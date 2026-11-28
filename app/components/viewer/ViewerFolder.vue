@@ -16,7 +16,9 @@ const groups = computed(() => {
     const domain = child.domain ?? ""
     byDomain.set(domain, [...(byDomain.get(domain) ?? []), child])
   }
-  return [...byDomain].map(([domain, items]) => ({ domain, items }))
+  return [...byDomain]
+    .map(([domain, items]) => ({ domain, items }))
+    .sort((left, right) => Number(Boolean(left.domain)) - Number(Boolean(right.domain)))
 })
 const ordered = computed(() => groups.value.flatMap((group) => group.items))
 const to = (child: DropSummary) => child.href ?? (props.publicView ? dropPath(child) : `/drops/${child.id}`)
