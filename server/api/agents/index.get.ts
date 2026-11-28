@@ -4,7 +4,12 @@ import { db } from "vite-hub/database"
 import { oauthClient, oauthConsent } from "../../databases/default/index"
 import { requireIdentity } from "../../utils/identity"
 
-const EXTENSION_REDIRECT = /https:\/\/[a-z0-9-]+\.(?:chromiumapp\.org|extensions\.allizom\.org)\//
+const EXTENSION_REDIRECT = /^https:\/\/[a-z0-9-]+\.(?:chromiumapp\.org|extensions\.allizom\.org)\/$/
+
+const isExtension = (redirects: string | null) => {
+  const uris: unknown = redirects ? JSON.parse(redirects) : []
+  return Array.isArray(uris) && uris.length > 0 && uris.every((uri) => EXTENSION_REDIRECT.test(String(uri)))
+}
 
 export default defineHandler(async (event) => {
   const who = await requireIdentity(event)
@@ -22,7 +27,7 @@ export default defineHandler(async (event) => {
     .orderBy(desc(oauthConsent.createdAt))
   return rows.map((row) => ({
     id: row.id,
-    name: EXTENSION_REDIRECT.test(row.redirects ?? "") ? "Browser extension" : row.name || "MCP client",
+    name: isExtension(row.redirects) ? "Browser extension" : row.name || "MCP client",
     connectedAt: row.createdAt?.getTime() ?? null,
   }))
 })

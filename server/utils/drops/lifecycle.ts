@@ -1,5 +1,5 @@
-import { and, eq, isNotNull, isNull, lte, sql } from "drizzle-orm"
-import { type H3Event } from "h3"
+import { and, eq, isNotNull, isNull, lte, ne, sql } from "drizzle-orm"
+import { type H3Event, HTTPError } from "h3"
 import { db } from "vite-hub/database"
 import { drops, dropVersions } from "../../databases/default/index"
 import { slugify, dropPath } from "#shared/links"
@@ -19,11 +19,27 @@ export async function trashDrop(row: DropRow, now = Date.now()) {
   await db.update(drops).set({ trashedAt: now, trashReason: "deleted" }).where(eq(drops.id, row.id))
 }
 
+const ROLE_TAKEN = {
+  "notes-folder": "You already have a Browser notes folder. Move it to the Trash first, then restore this one.",
+  notes: "You already have Browser notes for this site. Move them to the Trash first, then restore these.",
+}
+
+async function roleTaken(row: DropRow) {
+  const same =
+    row.role === "notes-folder"
+      ? eq(drops.ownerId, row.ownerId)
+      : and(eq(drops.parentId, row.parentId ?? ""), eq(drops.siteUrl, row.siteUrl ?? ""))
+  const [other] = await db
+    .select({ id: drops.id })
+    .from(drops)
+    .where(and(same, eq(drops.role, row.role!), isNull(drops.trashedAt), ne(drops.id, row.id)))
+    .limit(1)
+  return Boolean(other)
+}
+
 export async function restoreDrop(row: DropRow, now = Date.now()) {
-  const restored = { trashedAt: null, trashReason: null, lastAccessedAt: now }
-  const restore = (fields: Partial<typeof drops.$inferInsert>) =>
-    db.update(drops).set(fields).where(eq(drops.id, row.id))
-  await (row.role ? restore(restored).catch(() => restore({ ...restored, role: null })) : restore(restored))
+  if (row.role && (await roleTaken(row))) throw new HTTPError({ status: 409, statusText: ROLE_TAKEN[row.role] })
+  await db.update(drops).set({ trashedAt: null, trashReason: null, lastAccessedAt: now }).where(eq(drops.id, row.id))
 }
 
 export async function deleteDrop(row: DropRow, gone = new Set<string>()) {

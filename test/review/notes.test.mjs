@@ -27,6 +27,8 @@ const { default: presencePost } = await import("../../server/api/review/presence
 const { default: membersOnly } = await import("../../server/middleware/0.2.members-only.ts")
 const { default: agentsList } = await import("../../server/api/agents/index.get.ts")
 const { default: agentDelete } = await import("../../server/api/agents/[id].delete.ts")
+const { findDrop } = await import("../../server/utils/drops/query.ts")
+const { restoreDrop } = await import("../../server/utils/drops/lifecycle.ts")
 
 const DROP = "https://drop.example"
 const SITE = "https://app.acme.example.com"
@@ -437,4 +439,44 @@ test("unlinking in the extension revokes its notes refresh token, which ends its
   assert.equal((await openSession({ origin: SITE, target: "notes", create: true })).status, 401)
   notesToken = await link(`${DROP}/api/review/notes`)
   assert.equal((await listTargets(SITE)).status, 200)
+})
+
+test("index lists every review you can comment on, past the first page, and skips others' private ones", async () => {
+  state.who = ada
+  const mine = Array.from({ length: 620 }, (_, i) => `https://s${String(i).padStart(3, "0")}.example.com`)
+  for (const [i, url] of mine.entries()) review(`mine-${i}`, { site_url: url, filename: new URL(url).host })
+  for (let i = 0; i < 40; i++)
+    insertDrop(`theirs-${i}`, {
+      kind: "site",
+      blob_key: null,
+      site_url: `https://t${i}.example.com`,
+      visibility: "private",
+    })
+  const listed = await index()
+  assert.equal(listed.status, 200)
+  assert.deepEqual(listed.body.origins, mine)
+})
+
+test("restoring notes or a notes folder that a newer one replaced says so and changes nothing", async () => {
+  state.who = ada
+  assert.equal((await openSession({ origin: SITE, target: "notes", create: true })).status, 200)
+  const first = sql.prepare("SELECT id FROM drops WHERE role = 'notes'").get().id
+  sql.prepare("UPDATE drops SET trashed_at = ? WHERE id = ?").run(Date.now(), first)
+  assert.equal((await openSession({ origin: SITE, target: "notes", create: true })).status, 200)
+  const refused = await restoreDrop(await findDrop(first)).catch((error) => error)
+  assert.equal(refused.status, 409)
+  assert.match(refused.statusText, /already have Browser notes for this site/)
+  assert.equal(count(`id = '${first}' AND trashed_at IS NOT NULL AND role = 'notes'`), 1)
+
+  sql.prepare("UPDATE drops SET trashed_at = ? WHERE role = 'notes' AND id != ?").run(Date.now(), first)
+  await restoreDrop(await findDrop(first))
+  assert.equal(count(`id = '${first}' AND trashed_at IS NULL AND role = 'notes'`), 1)
+
+  const folder = sql.prepare("SELECT id FROM drops WHERE role = 'notes-folder'").get().id
+  sql.prepare("UPDATE drops SET trashed_at = ? WHERE id = ?").run(Date.now(), folder)
+  assert.equal((await openSession({ origin: OTHER, target: "notes", create: true })).status, 200)
+  const again = await restoreDrop(await findDrop(folder)).catch((error) => error)
+  assert.equal(again.status, 409)
+  assert.match(again.statusText, /already have a Browser notes folder/)
+  assert.equal(count("role = 'notes-folder' AND trashed_at IS NULL"), 1)
 })

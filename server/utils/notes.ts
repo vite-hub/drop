@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull, like, or } from "drizzle-orm"
+import { and, eq, gt, isNotNull, isNull, like, ne, or } from "drizzle-orm"
 import { type H3Event, HTTPError } from "h3"
 import { verifyMcpRequest } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
@@ -7,7 +7,7 @@ import type { ReviewTarget } from "#shared/review-host"
 import { hex, sha256 } from "#shared/utils/bytes"
 import { drops, oauthConsent, oauthRefreshToken } from "../databases/default/index"
 import { siteCoversDrop } from "./content-origin"
-import { type DropRow, findDrop, permissions } from "./drops"
+import { findDrop, permissions } from "./drops"
 import { expiryPolicy } from "./expiry"
 import { createFolder } from "./folders"
 import { authFor, type Identity, identityOf } from "./identity"
@@ -17,7 +17,7 @@ import { createSiteDrop, sitesFor } from "./review"
 
 export const NOTES_TARGET = "notes"
 const NOTES_NAME = "Browser notes"
-const INDEXED_SITES = 500
+const INDEX_PAGE = 500
 
 const signedOut = () =>
   new HTTPError({
@@ -129,6 +129,39 @@ export async function targetSite(who: Identity, origin: string, target: string, 
     : null
 }
 
+async function commentableReviews(who: Identity) {
+  const { days } = expiryPolicy()
+  const reach =
+    who.role === "admin"
+      ? undefined
+      : or(eq(drops.ownerId, who.userId), ne(drops.share, "private"), isNotNull(drops.parentId))
+  const origins: string[] = []
+  for (let after = ""; ;) {
+    const rows = await db
+      .select()
+      .from(drops)
+      .where(
+        and(
+          eq(drops.kind, "site"),
+          isNull(drops.role),
+          isNull(drops.trashedAt),
+          isNull(drops.quarantinedAt),
+          reach,
+          gt(drops.id, after),
+        ),
+      )
+      .orderBy(drops.id)
+      .limit(INDEX_PAGE)
+    const ancestors = await ancestorsOf(rows)
+    for (const row of rows) {
+      const site = resolveNode(row, ancestors.get(row.id) ?? [], days)
+      if (site.siteUrl && permissions(site, who).comment) origins.push(site.siteUrl)
+    }
+    if (rows.length < INDEX_PAGE) return origins
+    after = rows.at(-1)!.id
+  }
+}
+
 export async function notesIndex(who: Identity) {
   const [folder] = await liveFolder(who)
   const notes = folder
@@ -137,18 +170,7 @@ export async function notesIndex(who: Identity) {
         .from(drops)
         .where(and(eq(drops.parentId, folder.id), eq(drops.role, "notes"), isNull(drops.trashedAt)))
     : []
-  const rows = await db
-    .select()
-    .from(drops)
-    .where(and(eq(drops.kind, "site"), isNull(drops.role), isNull(drops.trashedAt), isNull(drops.quarantinedAt)))
-    .orderBy(desc(drops.updatedAt))
-    .limit(INDEXED_SITES)
-  const ancestors = await ancestorsOf(rows)
-  const { days } = expiryPolicy()
-  const reviews = rows
-    .map((row) => resolveNode(row, ancestors.get(row.id) ?? [], days))
-    .filter((site: DropRow) => site.siteUrl && permissions(site, who).comment)
-    .map((site) => site.siteUrl!)
+  const reviews = await commentableReviews(who)
   const origins = [...new Set([...reviews, ...notes.flatMap((row) => (row.siteUrl ? [row.siteUrl] : []))])].toSorted()
   const body = JSON.stringify({ origins })
   return { body, etag: `"${hex(await sha256(new TextEncoder().encode(body)))}"` }
