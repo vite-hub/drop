@@ -21,24 +21,16 @@ describe("stable", () => {
 })
 
 describe("beta", () => {
-  test("the first beta of a version is .1", () => {
-    expect(betaVersion("0.1.0")).toBe("0.1.0.1")
-    expect(betaVersion("0.2.0", "0.1.0.9")).toBe("0.2.0.1")
+  test("a beta is the package version and the workflow's run number", () => {
+    expect(betaVersion("0.1.0", "1")).toBe("0.1.0.1")
+    expect(betaVersion("0.2.0", "417")).toBe("0.2.0.417")
   })
 
-  test("each beta of the same version counts up", () => {
-    expect(betaVersion("0.1.0", "0.1.0.1")).toBe("0.1.0.2")
-    expect(betaVersion("0.1.0", "0.1.0.9")).toBe("0.1.0.10")
-  })
-
-  test("a beta never goes back below the last one", () => {
-    expect(() => betaVersion("0.1.0", "0.1.1.3")).toThrow("newer than 0.1.0")
-    expect(() => betaVersion("0.9.0", "0.10.0.1")).toThrow("newer than 0.9.0")
-    expect(() => betaVersion("0.1.0", "0.1.0.65535")).toThrow("needs a new X.Y.Z")
-  })
-
-  test("the last beta has four numbers", () => {
-    expect(() => betaVersion("0.1.0", "0.1.0")).toThrow("isn't X.Y.Z.N")
+  test("the run number must fit a browser version's fourth number", () => {
+    expect(() => betaVersion("0.1.0", "")).toThrow("from 1 to 65535")
+    expect(() => betaVersion("0.1.0", "0")).toThrow("from 1 to 65535")
+    expect(() => betaVersion("0.1.0", "65536")).toThrow("from 1 to 65535")
+    expect(() => betaVersion("0.1.0", "007")).toThrow("from 1 to 65535")
   })
 })
 

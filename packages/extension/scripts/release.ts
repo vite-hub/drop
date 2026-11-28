@@ -49,16 +49,6 @@ function release(version: string) {
   return version
 }
 
-function compare(a: string, b: string) {
-  const left = parts(a)
-  const right = parts(b)
-  for (let index = 0; index < Math.max(left.length, right.length); index++) {
-    const difference = (left[index] ?? 0) - (right[index] ?? 0)
-    if (difference) return Math.sign(difference)
-  }
-  return 0
-}
-
 export function stableVersion(tag: string, version: string) {
   release(version)
   if (tag !== `extension-v${version}`)
@@ -66,16 +56,11 @@ export function stableVersion(tag: string, version: string) {
   return version
 }
 
-export function betaVersion(version: string, previous = "") {
+export function betaVersion(version: string, run: string) {
   release(version)
-  if (!previous) return `${version}.1`
-  const [major, minor, patch, build, ...rest] = parts(previous)
-  if (build === undefined || rest.length) throw new Error(`The last beta ${previous} isn't X.Y.Z.N.`)
-  const base = `${major}.${minor}.${patch}`
-  if (compare(base, version) > 0) throw new Error(`The last beta ${previous} is newer than ${version}.`)
-  if (base !== version) return `${version}.1`
-  if (build === 65_535) throw new Error(`The beta after ${previous} needs a new X.Y.Z in package.json.`)
-  return `${version}.${build + 1}`
+  if (!PART.test(run) || Number(run) < 1 || Number(run) > 65_535)
+    throw new Error(`The run number ${run} can't be a beta's fourth number, which goes from 1 to 65535.`)
+  return `${version}.${run}`
 }
 
 export function sourcesReadme(version: string, beta: boolean) {
@@ -229,7 +214,7 @@ async function chromeWebStore(file: string, item: string) {
 
 const USAGE = `Usage: node scripts/release.ts <command>
   version stable <tag>          checks the tag against package.json and prints X.Y.Z
-  version beta [last beta]      prints the next X.Y.Z.N
+  version beta <run number>     prints X.Y.Z.N for this run
   changed <ref>                 prints whether the extension's sources changed since ref
   notes [ref]                   prints release notes from commit subjects since ref
   pack <version> <stable|beta>  zips .output into .output/release with the sources zip
@@ -249,7 +234,7 @@ function env(name: string) {
 
 async function main([command, first, second]: (string | undefined)[]) {
   if (command === "version" && first === "stable") return stableVersion(argument(second), packageVersion())
-  if (command === "version" && first === "beta") return betaVersion(packageVersion(), second)
+  if (command === "version" && first === "beta") return betaVersion(packageVersion(), argument(second))
   if (command === "changed") return String(changed(argument(first)))
   if (command === "notes") return notes(first).trimEnd()
   if (command === "pack" && (second === "stable" || second === "beta")) return pack(argument(first), second)

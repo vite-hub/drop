@@ -5,6 +5,7 @@ name: extension
 #   beta           nightly when the extension's files changed since the last beta, or by hand from main: the rolling
 #                  extension-beta prerelease, a signed self-updating "Drop Beta" for Firefox, the "Drop Beta" Chrome item
 #   stable         a tag extension-vX.Y.Z naming packages/extension/package.json's version: both stores and a release
+# A beta's version is X.Y.Z from package.json and this workflow's run number, so each beta is newer than the last.
 # Store steps skip, with a line in the run's summary, until their secrets and variables exist:
 #   secrets    AMO_JWT_ISSUER, AMO_JWT_SECRET, CWS_CLIENT_ID, CWS_CLIENT_SECRET, CWS_REFRESH_TOKEN
 #   variables  CWS_PUBLISHER_ID, CWS_ITEM_ID (Drop), CWS_BETA_ITEM_ID (Drop Beta)
@@ -25,6 +26,7 @@ on:
       - .npmrc
       - .pnpmfile.cjs
       - patches/**
+      - packages/nuxt/package.json
       - .github/workflows/extension.yml
   push:
     tags: ["extension-v*"]
@@ -91,11 +93,9 @@ jobs:
       - id: plan
         working-directory: packages/extension
         run: |
-          last=""
           if git rev-parse -q --verify refs/tags/extension-beta >/dev/null; then
-            last=$(gh release view extension-beta --json name --jq '.name | split(" ") | last' 2>/dev/null || true)
             if [ "$EVENT" = schedule ] && [ "$(node scripts/release.ts changed extension-beta)" = false ]; then
-              echo "The extension hasn't changed since beta $last." >> "$GITHUB_STEP_SUMMARY"
+              echo "The extension hasn't changed since the last beta." >> "$GITHUB_STEP_SUMMARY"
               echo "build=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
@@ -103,12 +103,12 @@ jobs:
           else
             node scripts/release.ts notes > "$RUNNER_TEMP/notes.md"
           fi
-          version=$(node scripts/release.ts version beta "$last")
+          version=$(node scripts/release.ts version beta "$RUN")
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "build=true" >> "$GITHUB_OUTPUT"
         env:
           EVENT: ${{ github.event_name }}
-          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.run_number }}
       - id: stores
         if: steps.plan.outputs.build == 'true'
         run: |
@@ -200,7 +200,8 @@ jobs:
       - working-directory: packages/extension/.output/release
         run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag --latest=false --title "Drop extension $VERSION" \
-            --notes-file "$RUNNER_TEMP/notes.md" "drop-$VERSION-chrome.zip" "drop-$VERSION-sources.zip"
+            --notes-file "$RUNNER_TEMP/notes.md" "drop-$VERSION-chrome.zip" "drop-$VERSION-firefox-unsigned.xpi" \
+            "drop-$VERSION-sources.zip"
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.plan.outputs.version }}
