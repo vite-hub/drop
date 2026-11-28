@@ -1,12 +1,14 @@
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
-import { test, vi } from "vite-plus/test"
+import { beforeAll, test, vi } from "vite-plus/test"
 import { previewSandbox } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
 import { migrate } from "../cost/harness.mjs"
 
 const { renderMarkdownCached } = await import("../../server/utils/markdown-document.ts")
 const { recordAnswer } = await import("../../server/utils/answers.ts")
+
+beforeAll(() => migrate())
 
 const source = `# Lunch\n\n::poll{#lunch note}\nWhere do we eat on Friday?\n\n- [ ] Pizza\n- [ ] Tacos\n::\n`
 
@@ -93,7 +95,6 @@ test(
 )
 
 test("a vote in a stale tab cannot undo a note edit or clear", { timeout: 30000 }, async () => {
-  migrate()
   const browser = await chromium.launch()
   try {
     const tabs = []
@@ -138,7 +139,6 @@ test("a vote in a stale tab cannot undo a note edit or clear", { timeout: 30000 
 })
 
 test("reversed frame actions keep the latest choice and explicit note", { timeout: 30000 }, async () => {
-  migrate()
   const browser = await chromium.launch()
   try {
     const page = await open(browser)
