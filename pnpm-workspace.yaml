@@ -43,20 +43,16 @@ overrides:
   "@vite-hub/workflow": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workflow@01e74a652447e72a4c1ad2be3f06ba8b2db6157b
   "@vite-hub/workspace": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workspace@01e74a652447e72a4c1ad2be3f06ba8b2db6157b
   # ViteHub Content renders the docs with Drop's comark-ui, so the app holds one copy.
-  "@vite-hub/content>comark-ui": https://pkg.pr.new/onmax/comark-ui/comark-ui@ff46bb306dae773c41001472af8a9316599f020a
+  "@vite-hub/content>comark-ui": 0.14.4
   # Keep ViteHub auth and the app on one Better Auth type surface.
   better-auth: 1.7.28
   "@better-auth/oauth-provider": 1.7.28
   vite@*: "catalog:"
 
 patchedDependencies:
-  # A slide that is one image shows the photo filling the slide at 4:3, with no panel, scrolled to the end, a bleeding
-  # carousel's last page lines up with the text column, and with --cc-bleed-start the slides scroll out to the frame's
-  # left edge (onmax/comark-ui#503, which took in #502). The pkg.pr.new build Drop pins keeps comark-ui's version, 0.14.3.
-  # Delete with the next comark-ui bump that includes #503.
-  comark-carousel@0.14.3: patches/comark-carousel@0.14.3.patch
-  # Keep a vote-only event from writing the note cached in its tab. Drop this patch once the pin emits only note edits.
-  comark-quiz@0.14.3: patches/comark-quiz@0.14.3.patch
+  # Keep a vote-only event from writing the note cached in its tab (onmax/comark-ui#506). Delete with the comark-ui
+  # bump that includes it.
+  comark-quiz@0.14.4: patches/comark-quiz@0.14.4.patch
   # Logs the error behind a JSON-RPC "Internal error"; upstream returns it without a trace.
   # Preserves the full server identity in both protocol eras.
   # Names a refused token `invalid_token` on the 401 challenge (RFC 6750 §3.1), as h3js/mcp@998d52a does; unreleased.
@@ -137,56 +133,57 @@ minimumReleaseAgeExclude:
   - "@better-auth/stripe@1.7.28"
   - "@better-auth/telemetry@1.7.28"
   - better-auth@1.7.28
-  - comark-annotate@0.14.3
-  - comark-badge@0.14.3
-  - comark-bundle@0.14.3
-  - comark-cards@0.14.3
-  - comark-carousel@0.14.3
-  - comark-cast@0.14.3
-  - comark-charts@0.14.3
-  - comark-chips@0.14.3
-  - comark-cjk@0.14.3
-  - comark-code-notes@0.14.3
-  - comark-code@0.14.3
-  - comark-colors@0.14.3
-  - comark-comments@0.14.3
-  - comark-critic@0.14.3
-  - comark-deflist@0.14.3
-  - comark-details@0.14.3
-  - comark-diagrams@0.14.3
-  - comark-diff@0.14.3
-  - comark-embed@0.14.3
-  - comark-fields@0.14.3
-  - comark-figure@0.14.3
-  - comark-file-tree@0.14.3
-  - comark-footnotes@0.14.3
-  - comark-git-graph@0.14.3
-  - comark-github@0.14.3
-  - comark-icon@0.14.3
-  - comark-include@0.14.3
-  - comark-keys@0.14.3
-  - comark-links@0.14.3
-  - comark-linter@0.14.3
-  - comark-magic-move@0.14.3
-  - comark-mark@0.14.3
-  - comark-mathml@0.14.3
-  - comark-media@0.14.3
-  - comark-metrics@0.14.3
-  - comark-motion@0.14.3
-  - comark-outline@0.14.3
-  - comark-properties@0.14.3
-  - comark-qr@0.14.3
-  - comark-quiz@0.14.3
-  - comark-reading-time@0.14.3
-  - comark-sources@0.14.3
-  - comark-steps@0.14.3
-  - comark-table@0.14.3
-  - comark-tabs@0.14.3
-  - comark-tests@0.14.3
-  - comark-time@0.14.3
-  - comark-ui@0.14.3
-  - comark-xref@0.14.3
-  - comark-zoom@0.14.3
+  - comark-annotate@0.14.4
+  - comark-badge@0.14.4
+  - comark-bundle@0.14.4
+  - comark-cards@0.14.4
+  - comark-carousel@0.14.4
+  - comark-cast@0.14.4
+  - comark-charts@0.14.4
+  - comark-chips@0.14.4
+  - comark-cjk@0.14.4
+  - comark-code-notes@0.14.4
+  - comark-code@0.14.4
+  - comark-colors@0.14.4
+  - comark-comments@0.14.4
+  - comark-critic@0.14.4
+  - comark-deflist@0.14.4
+  - comark-details@0.14.4
+  - comark-diagrams@0.14.4
+  - comark-diff@0.14.4
+  - comark-embed@0.14.4
+  - comark-fields@0.14.4
+  - comark-figure@0.14.4
+  - comark-file-tree@0.14.4
+  - comark-footnotes@0.14.4
+  - comark-git-graph@0.14.4
+  - comark-github@0.14.4
+  - comark-icon@0.14.4
+  - comark-include@0.14.4
+  - comark-keys@0.14.4
+  - comark-links@0.14.4
+  - comark-linter@0.14.4
+  - comark-magic-move@0.14.4
+  - comark-mark@0.14.4
+  - comark-mathml@0.14.4
+  - comark-media@0.14.4
+  - comark-metrics@0.14.4
+  - comark-motion@0.14.4
+  - comark-outline@0.14.4
+  - comark-properties@0.14.4
+  - comark-qr@0.14.4
+  - comark-quiz@0.14.4
+  - comark-reading-time@0.14.4
+  - comark-social@0.14.4
+  - comark-sources@0.14.4
+  - comark-steps@0.14.4
+  - comark-table@0.14.4
+  - comark-tabs@0.14.4
+  - comark-tests@0.14.4
+  - comark-time@0.14.4
+  - comark-ui@0.14.4
+  - comark-xref@0.14.4
+  - comark-zoom@0.14.4
   - "@ui-sdk/core@0.1.0-beta.19"
   - "@ui-sdk/vue@0.1.0-beta.19"
 catalog:
