@@ -253,6 +253,7 @@ export interface ReviewThread {
   author: { name: string; image: string | null }
   createdAt: number
   resolved: boolean
+  waiting: boolean
   mine: boolean
   canResolve: boolean
   page: string | null

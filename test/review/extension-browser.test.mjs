@@ -80,7 +80,10 @@ async function open(browser) {
 }
 
 async function inject(page) {
-  await page.evaluate(() => (globalThis.__dropReviewHost = window.fakeHost))
+  await page.evaluate(() => {
+    if (!window.stopPill || window.stopPill.signal.aborted) window.stopPill = new AbortController()
+    globalThis.__dropReviewHost = Object.assign(window.fakeHost, { signal: window.stopPill.signal })
+  })
   await page.addScriptTag({ content: SCRIPT })
 }
 const sent = (page, type) => page.evaluate((type) => window.sent.filter((m) => !type || m.type === type), type)
@@ -138,7 +141,11 @@ test("the extension's toolbar sends through its host, to the target it names, an
     await ui.getByRole("button", { name: /open comment/ }).click()
     await ui.getByRole("combobox", { name: "Where comments go" }).selectOption("notes")
     await page.waitForFunction(() => window.sent.some((m) => m.type === "list" && m.target === "notes"))
-    assert.ok((await sent(page, "session")).some((m) => m.target === "notes"))
+    assert.ok(
+      (await sent(page, "session")).some((m) => m.target === "notes" && m.chosen === true),
+      "a target picked in the list is one the extension remembers",
+    )
+    assert.ok(!(await sent(page, "session")).slice(0, 1)[0].chosen, "the first session is not a choice")
     await compose(page, ui, "Note to self")
     assert.equal(await ui.locator(".target").textContent(), "My notes · Private")
     await ui.getByRole("button", { name: "Send" }).click()
@@ -151,7 +158,7 @@ test("the extension's toolbar sends through its host, to the target it names, an
   }
 }, 30_000)
 
-test("drop-review:yield takes the toolbar off, a second copy waits for that, and a new one starts after", async () => {
+test("only its host takes the toolbar off, not the page; a second copy waits for that, and a new one starts after", async () => {
   const browser = await chromium.launch()
   try {
     const { page, ui } = await open(browser)
@@ -165,6 +172,8 @@ test("drop-review:yield takes the toolbar off, a second copy waits for that, and
     assert.equal((await sent(page)).length, before)
 
     await page.evaluate(() => window.dispatchEvent(new Event("drop-review:yield")))
+    assert.equal(await page.locator("drop-review").count(), 1, "a page can't remove the extension's toolbar")
+    await page.evaluate(() => window.stopPill.abort())
     assert.equal(await page.locator("drop-review").count(), 0)
     const after = (await sent(page)).length
     // What would make a running toolbar ask Drop again: focus, and a single-page app's new address.
@@ -174,12 +183,53 @@ test("drop-review:yield takes the toolbar off, a second copy waits for that, and
       document.body.append(document.createElement("p"))
     })
     await page.waitForTimeout(1500)
-    assert.equal((await sent(page)).length, after, "nothing is sent after the yield")
+    assert.equal((await sent(page)).length, after, "nothing is sent after it stops")
 
     await inject(page)
     await ui.getByRole("button", { name: "Comment", exact: true }).waitFor()
     await page.waitForFunction((after) => window.sent.slice(after).some((m) => m.type === "list"), after)
     assert.equal((await sent(page, "list")).at(-1).page, "/plans")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("shown by itself the hand starts folded, and an unlinked extension asks to connect only at Send, keeping the note", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser)
+    await page.evaluate(() => {
+      const answer = window.fakeHost.send
+      window.fakeHost.collapsed = true
+      window.fakeHost.send = async (message) => {
+        if (message.type === "session") {
+          window.sent.push(message)
+          return null
+        }
+        if (message.type === "connect") {
+          window.sent.push(message)
+          throw new Error("Connect to Drop in the tab that opened, then press Send again.")
+        }
+        return answer(message)
+      }
+    })
+    await inject(page)
+    const pill = ui.locator("drop-review-pill")
+    await pill.waitFor({ state: "attached" })
+    assert.equal(await pill.getAttribute("collapsed"), "", "folded")
+    assert.equal(await page.evaluate(() => globalThis.__dropReviewHost.unfold()), true, "the toolbar button opens it")
+    assert.equal(await pill.getAttribute("collapsed"), null)
+    assert.equal(
+      await page.evaluate(() => globalThis.__dropReviewHost.unfold()),
+      false,
+      "and on an open one, does nothing",
+    )
+    await compose(page, ui, "Should be 10 €")
+    assert.equal((await sent(page, "connect")).length, 0, "drawing and writing ask nothing")
+    await ui.getByRole("button", { name: "Send" }).click()
+    await ui.getByText("Connect to Drop in the tab that opened, then press Send again.").waitFor()
+    assert.equal((await sent(page, "connect")).length, 1)
+    assert.equal(await ui.getByRole("textbox", { name: "Comment" }).inputValue(), "Should be 10 €")
   } finally {
     await browser.close()
   }

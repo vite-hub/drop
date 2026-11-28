@@ -299,7 +299,9 @@ const EXTENSION_HEADER = String.raw`// The extension's content script sets the h
   const drop = new URL(bridge.drop).origin;
   const targets = () => (Array.isArray(bridge.targets) ? bridge.targets : []);
   let session = null, targetId = bridge.target || (targets()[0] && targets()[0].id) || "";
-  const startDock = { edge: "bottom", at: 50 }, startCollapsed = false;
+  // Shown by itself the hand starts folded; a press on the toolbar button opens the tools.
+  const startDock = { edge: "bottom", at: 50 }, startCollapsed = bridge.collapsed === true;
+  try { localStorage.removeItem("drop-review-extension-collapsed"); } catch (e) {}
   const trustedOnly = true;`
 
 const EXTENSION_TRANSPORT = String.raw`// One message to the extension's background for the current target. Nothing goes once the toolbar is gone.
@@ -341,9 +343,10 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
   function store(value) {
     if (!value) hostSend("session", { clear: true }).catch(() => {});
   }
-  async function resume() {
+  // chosen: the person picked this target, so the extension remembers it for the site.
+  async function resume(chosen) {
     try {
-      const found = await hostSend("session", {});
+      const found = await hostSend("session", chosen ? { chosen: true } : {});
       if (found && found.expiresAt > Date.now()) session = found;
     } catch (e) {}
     return session;
@@ -410,11 +413,22 @@ const EXTENSION_CAPTURE = String.raw`${DESCRIBE_PINNED}
     }
   }`
 
+const EXTENSION_UNFOLD = String.raw`// The toolbar button on a folded hand opens it, as a press on the hand does.
+  bridge.unfold = () => {
+    if (!pill.hasAttribute("collapsed")) return false;
+    pill.shadowRoot.querySelector("button.mark").click();
+    return true;
+  };`
+
+const SIGN_IN_FIRST = String.raw`try { await ensureToken(); }
+    catch (error) { if (error.message) say(error.message); return; }`
+
 export function reviewScript({ host }: { host: "page" | "extension" }) {
   const page = host === "page"
+  const signInFirst = page ? SIGN_IN_FIRST : ""
   return String.raw`(() => {
   ${page ? PAGE_HEADER : EXTENSION_HEADER}
-  // The toolbar's listeners, timers and requests stop with this signal: drop-review:yield (below) takes it off the page.
+  // The toolbar's listeners, timers and requests stop with this signal, when the toolbar comes off the page (below).
   const life = new AbortController(), signal = life.signal;
   const addEventListener = (type, listener, options) =>
     window.addEventListener(type, listener, Object.assign(typeof options === "object" ? {} : { capture: Boolean(options) }, options, { signal }));
@@ -468,7 +482,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     label: "Drop review tools",
     mark: document.importNode(dropMark, true),
     slots: ["review", "related", "highlight"],
-    storage: { collapsed: "drop-review-collapsed", dock: "drop-review-dock" },
+    storage: { collapsed: ${JSON.stringify(page ? "drop-review-collapsed" : "drop-review-extension-collapsed")}, dock: "drop-review-dock" },
     initial: {
       dock: ViteHubPagePill.readViteHubPageDock(startDock),
       collapsed: startCollapsed,
@@ -478,6 +492,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     signal,
   });
   pill.append(bar, related, tools);
+  ${page ? "" : EXTENSION_UNFOLD}
   let area = null, start = null, busy = false, toastTimer = 0;
   // The comment on its way to Drop. Its pin shows at once while the composer waits hidden, so a failed send can open
   // it again with the note.
@@ -541,7 +556,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     targetId = id;
     session = null; reads++;
     closeThread(); forgetRelated(); leavePresence(); paintTarget();
-    await resume();
+    await resume(true);
     if (targetId !== id) return;
     if (session) await refresh();
     else { threads = []; render(); }
@@ -679,7 +694,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const shown = session ? visible() : [];
     // The list shows once the page has threads: before someone connects there is nothing to count.
     copyButton.hidden = pinsButton.hidden = listButton.hidden = !threads.length;
-    promptButton.hidden = !threads.some((item) => !item.resolved);
+    // Copy prompt shows while a thread waits for an answer, as Drop's prompt counts them: an agent's reply ends the wait.
+    promptButton.hidden = !threads.some((item) => item.waiting);
     if (listButton.hidden) list.hidden = true;
     for (const [n, pin] of pinFor) if (!shown.some((item) => item.n === n && item.element)) { pin.remove(); pinFor.delete(n); }
     for (const item of shown) {
@@ -1296,8 +1312,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
 
   $("[data-act=mark]", bar).addEventListener("click", async () => {
-    try { await ensureToken(); }
-    catch (error) { if (error.message) say(error.message); return; }
+    ${signInFirst}
     startMarking();
   });
   // A press on a size or colour keeps the label being typed open, so the pick goes to it.
@@ -1472,8 +1487,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
 
   $("[data-act=comment]", bar).addEventListener("click", async () => {
-    try { await ensureToken(); }
-    catch (error) { if (error.message) say(error.message); return; }
+    ${signInFirst}
     startDrawing();
   });
   listButton.addEventListener("click", () => { if (list.hidden || listOnly) openList(); else list.hidden = true; });
@@ -1855,8 +1869,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // element, not here, so it's stopped on its way down when focus is moving into the toolbar. Otherwise the note's box
   // loses focus as it opens and the words go into the slideover (drop#164).
   addEventListener("focusout", (e) => { if (e.relatedTarget === host) e.stopPropagation(); }, true);
-  // drop-review:yield takes the toolbar off the page, as the browser extension asks before it puts its own on. The
-  // listeners above go with the signal; the rest goes here, and a new copy of the script can start after.
+  // drop-review:yield takes the page's toolbar off, as the browser extension asks before it puts its own on. The
+  // extension's own toolbar ignores that event, so a page can't remove it: only its host's signal does. The listeners
+  // above go with the signal; the rest goes here, and a new copy of the script can start after.
   signal.addEventListener("abort", () => {
     observer.disconnect();
     leavePresence();
@@ -1869,7 +1884,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     host.remove();
     window.__dropReview = false;
   });
-  addEventListener("drop-review:yield", () => life.abort());
+  ${page ? `addEventListener("drop-review:yield", () => life.abort());` : `bridge.signal.addEventListener("abort", () => life.abort(), { once: true });`}
   document.documentElement.appendChild(host);
   paintTarget();
   ${page ? "void refresh();" : "void resume().then(refresh);"}

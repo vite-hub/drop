@@ -1386,6 +1386,7 @@ test("an agent on a pull request finds the review by its preview's address, says
   const ole = (await token(SITE)).body.token
   await comment(ole, { body: "Button covers the table" })
   await comment(ole, { body: "Typo in the footer", page: "/about" })
+  assert.equal((await json(await count(ole, "/about"))).threads[0].waiting, true)
   const pr13 = "https://pr13-acme.preview.example.com"
   await comment((await token(pr13)).body.token, { body: "Other PR", page: "/pricing" }, { origin: pr13 })
 
@@ -1431,6 +1432,8 @@ test("an agent on a pull request finds the review by its preview's address, says
     /Every open comment has your answer\. Waiting on the reviewer after your reply: #2 on /,
   )
   assert.deepEqual(asked.structuredContent.stillOpen, [{ n: 2, answered: true, page: `${SITE}/about` }])
+  const [answered] = (await json(await count(ole, "/about"))).threads
+  assert.deepEqual([answered.resolved, answered.waiting], [false, false], "Copy prompt skips what an agent answered")
   const after = (await call(readDrop, { id: `${SITE}/pricing` })).content[0].text
   assert.match(after, /1 open on 1 page, from Owner; 1 answered by an agent and waiting on the reviewer/)
   assert.deepEqual((await call(updateDrop, { id: `${SITE}/about`, resolves: [2] })).structuredContent.resolved, [2])

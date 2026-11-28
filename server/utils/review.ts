@@ -676,6 +676,7 @@ function reviewThread(item: ReviewItem, others: boolean, signedIn: boolean): Rev
     author: { name: writtenBy(item), image: item.agent ? null : item.authorImage },
     createdAt: item.createdAt,
     resolved: item.resolved,
+    waiting: !item.resolved && !(item.replies.at(-1) ?? item).agent,
     mine: item.mine,
     canResolve: others || (signedIn && item.mine),
     page: item.page,
