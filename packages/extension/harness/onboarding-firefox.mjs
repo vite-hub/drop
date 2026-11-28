@@ -27,7 +27,7 @@ if (headless) options.addArguments("-headless")
 const service = new firefox.ServiceBuilder().addArguments("--allow-system-access")
 const driver = await new Builder().forBrowser("firefox").setFirefoxOptions(options).setFirefoxService(service).build()
 
-const button = (name) => driver.findElement(By.xpath(`//button[normalize-space()="${name}"]`))
+const button = (name) => driver.wait(until.elementLocated(By.xpath(`//button[normalize-space()="${name}"]`)), 10_000)
 const statusText = () => driver.findElement(By.css("[data-testid=drop-status]")).getText()
 
 try {
