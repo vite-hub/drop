@@ -50,6 +50,7 @@ export async function startDrop() {
     const request = new Request(`${DROP}${url.pathname}${url.search}`, {
       method: req.method,
       headers,
+      credentials: req.headers.cookie ? "include" : "omit",
       ...(body && req.method !== "GET" && req.method !== "HEAD" ? { body } : {}),
     })
     const response = await fake.fetch(request).catch((error) => new Response(String(error), { status: 500 }))

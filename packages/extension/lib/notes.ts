@@ -30,6 +30,7 @@ async function notes(path: string, init: { method?: string; body?: unknown; head
     const token = renew ? (await refresh()).access.token : await accessToken()
     const response = await fetch(`${base}/api/review/notes/${path}`, {
       method: init.method ?? "GET",
+      credentials: "omit",
       headers: {
         accept: "application/json",
         ...(init.body === undefined ? {} : { "content-type": "application/json" }),
@@ -234,6 +235,7 @@ export async function reviewFetch(
     if (!held) return ENDED
     const response = await fetch(url, {
       method: init.method,
+      credentials: "omit",
       headers: { authorization: `Bearer ${held.token}`, ...(init.type ? { "content-type": init.type } : {}) },
       body: init.body?.(),
     })

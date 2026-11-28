@@ -196,6 +196,8 @@ export function createFakeDrop(drop = DROP) {
   async function handle(request: Request): Promise<Response> {
     const url = new URL(request.url)
     if (url.origin !== drop) throw new TypeError("Failed to fetch")
+    if (request.method !== "GET" && request.method !== "HEAD" && request.credentials !== "omit")
+      return json({ error: { code: "VITEHUB_CROSS_ORIGIN_WRITE" } }, { status: 403 })
     const multipart = request.headers.get("content-type")?.startsWith("multipart/")
     const body = request.method === "GET" || multipart ? undefined : await request.clone().text()
     requests.push({

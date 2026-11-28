@@ -50,6 +50,7 @@ export async function checkDrop(input: string, fetcher: typeof fetch = fetch): P
   let response: Response
   try {
     response = await fetcher(`${drop}/api/review/notes/hello`, {
+      credentials: "omit",
       headers: { accept: "application/json" },
       redirect: "manual",
     })
@@ -76,6 +77,7 @@ export async function checkDrop(input: string, fetcher: typeof fetch = fetch): P
 
 async function offersSignIn(drop: string, fetcher: typeof fetch) {
   const response = await fetcher(`${drop}/.well-known/oauth-authorization-server`, {
+    credentials: "omit",
     headers: { accept: "application/json" },
     redirect: "manual",
   }).catch(() => undefined)

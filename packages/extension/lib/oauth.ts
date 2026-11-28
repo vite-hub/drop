@@ -30,7 +30,9 @@ export function onUnlink(listener: () => void) {
 }
 
 async function discover(drop: string): Promise<Discovery> {
-  const response = await fetch(`${drop}/.well-known/oauth-authorization-server`).catch(() => undefined)
+  const response = await fetch(`${drop}/.well-known/oauth-authorization-server`, { credentials: "omit" }).catch(
+    () => undefined,
+  )
   if (!response?.ok) throw new LinkError("This Drop doesn't offer sign-in for apps.")
   // SAFETY: RFC 8414 metadata; the fields used are checked below.
   const metadata = (await response.json()) as Partial<Discovery>
@@ -46,6 +48,7 @@ async function client(drop: string, discovery: Discovery, redirectUri: string) {
   if (known?.redirectUri === redirectUri) return known.clientId
   const response = await fetch(discovery.registration_endpoint, {
     method: "POST",
+    credentials: "omit",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       client_name: "Drop browser extension",
@@ -99,6 +102,7 @@ function account(idToken: string | undefined) {
 async function postToken(endpoint: string, form: Record<string, string>) {
   return fetch(endpoint, {
     method: "POST",
+    credentials: "omit",
     headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
     body: new URLSearchParams(form),
   })
