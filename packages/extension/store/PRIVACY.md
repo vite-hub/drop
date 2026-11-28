@@ -9,8 +9,7 @@ makers or anyone else: it has no analytics, no ads, and no tracking.
 
 **What it sends, and when.** Nothing on a site until you press Drop there or turn on **On this site** or **On every
 page**. With them on, it sends only what [What's sent, and when](https://drop.vitehub.dev/docs/extension#data) lists.
-On a site where you have no notes and no review, Drop learns the site's address only when you press **Comment** or
-**Highlight**.
+On a site where you have no notes and no review, Drop learns the site's address only when you send a comment there.
 
 **Screenshots.** A screenshot is taken only when you mark something for a comment, and leaves your browser only when
 you press **Send**. It shows the visible part of the tab, without Drop's toolbar.

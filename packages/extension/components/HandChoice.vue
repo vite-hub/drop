@@ -51,7 +51,7 @@ const choice = defineModel<Hand>("choice", { default: "press" })
       <p class="mt-1 text-muted">
         It will say Drop can "read and change all your data on all websites". Browsers say that about every extension
         that shows something on pages. Drop only draws the hand and your comments. It tells your Drop which site you're
-        on only where you already have notes or a review, or when you press Comment or Highlight.
+        on only where you already have notes or a review, or when you send a comment.
       </p>
     </div>
   </div>

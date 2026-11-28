@@ -3,7 +3,7 @@ import { hold, release } from "./secrets"
 import { local, session, type Access, type Link } from "./storage"
 
 export const SCOPE = "openid profile email offline_access"
-const EARLY = 30_000
+export const EARLY = 30_000
 
 export const notesResource = (drop: string) => `${drop}/api/review/notes`
 

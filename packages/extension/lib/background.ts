@@ -1,6 +1,6 @@
 import { browser } from "wxt/browser"
 import { checkDrop, currentDrop, DEFAULT_DROP, originPattern, type DropCheck } from "./deployment"
-import { blocked, inject, markClosed, onTabLoaded, openTabs, probe, type Policy } from "./injection"
+import { blocked, folded, inject, markClosed, onTabLoaded, openTabs, probe, type Policy } from "./injection"
 import type { Hand, LinkProblem, LinkResult, SiteState, State } from "./messages"
 import { host, start } from "./host"
 import { siteIndex } from "./notes"
@@ -170,7 +170,7 @@ const pageHandlers: PageHandlers = {
   },
   async "tab.inject"({ tabId }) {
     void refreshIndex()
-    return inject(tabId, await policy())
+    return inject(tabId, await policy(), false)
   },
 }
 
@@ -179,7 +179,8 @@ const contentHandlers: ContentHandlers = {
     await markClosed(tabId)
     return null
   },
-  "notes.targets": async (_payload, { origin }) => start(origin, await policy()),
+  "notes.targets": async (_payload, { origin, tabId }) =>
+    start(origin, await policy(), { collapsed: await folded(tabId) }),
   "review.host": ({ request }, from) => host(request, from),
 }
 
@@ -193,7 +194,7 @@ async function press(tabId: number) {
     const shown = await browser.tabs.sendMessage(tabId, { type: "pill.toggle" }, { frameId: 0 }).catch(() => undefined)
     if (shown !== undefined) return
   }
-  await inject(tabId, await policy())
+  await inject(tabId, await policy(), false)
 }
 
 export function startBackground() {

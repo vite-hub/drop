@@ -9,6 +9,7 @@ const YIELD = "drop-review:yield"
 
 interface Pill {
   host?: Element
+  stop?: AbortController
   mounting: boolean
 }
 
@@ -37,12 +38,15 @@ async function mount(pill: Pill) {
       if (!ownScript(start.drop)) return
       window.dispatchEvent(new CustomEvent(YIELD))
     }
+    pill.stop = new AbortController()
     globalThis.__dropReviewHost = {
       version: REVIEW_HOST_VERSION,
       drop: start.drop,
       targets: start.targets,
       ...(start.target ? { target: start.target } : {}),
+      ...(start.collapsed ? { collapsed: true } : {}),
       send: hostSend,
+      signal: pill.stop.signal,
       realtime: { connectRealtimeRoom },
     }
     const before = new Set(document.querySelectorAll(TAG))
@@ -55,8 +59,9 @@ async function mount(pill: Pill) {
 
 function close(pill: Pill) {
   if (!pill.host?.isConnected) return
-  window.dispatchEvent(new CustomEvent(YIELD))
+  pill.stop?.abort()
   pill.host = undefined
+  pill.stop = undefined
   void send("pill.closed", {}).catch(() => undefined)
 }
 
@@ -66,7 +71,8 @@ export default defineContentScript({
   main() {
     if (window.top !== window) return
     if (globalThis.__dropExtension) {
-      void mount(globalThis.__dropExtension)
+      if (globalThis.__dropExtension.host?.isConnected) globalThis.__dropReviewHost?.unfold?.()
+      else void mount(globalThis.__dropExtension)
       return
     }
     const pill: Pill = { mounting: false }
@@ -75,6 +81,10 @@ export default defineContentScript({
       if (typeof message !== "object" || message === null || !("type" in message) || message.type !== "pill.toggle")
         return undefined
       if (pill.host?.isConnected) {
+        if (globalThis.__dropReviewHost?.unfold?.()) {
+          reply(true)
+          return undefined
+        }
         close(pill)
         reply(false)
         return undefined

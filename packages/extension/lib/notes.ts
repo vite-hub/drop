@@ -1,10 +1,9 @@
 import { siteMatches } from "../../../shared/review"
 import type { ReviewSession, ReviewTarget } from "../../../shared/review-host"
-import { accessToken, linked, onUnlink, refresh, Unlinked } from "./oauth"
+import { accessToken, EARLY, linked, onUnlink, refresh, Unlinked } from "./oauth"
 import { hold, release } from "./secrets"
 import { session as stored, type SiteIndex } from "./storage"
 
-const EARLY = 30_000
 const INDEX_FRESH = 5 * 60_000
 
 export const NOTES_TARGET: ReviewTarget = { id: "notes", name: "My notes", access: "Private" }
@@ -84,6 +83,11 @@ export async function siteIndex({ fresh = false } = {}) {
     indexing = undefined
   })
   return indexing
+}
+
+export async function lastIndex(from: string) {
+  const cached = await stored.get("index")
+  return cached?.drop === from ? cached : undefined
 }
 
 export const indexed = (index: SiteIndex | undefined, origin: string) =>

@@ -40,6 +40,7 @@ interface Local {
 
 interface Session {
   open: Record<string, string>
+  folded: Record<string, true>
   access: Access
   index: SiteIndex
 }

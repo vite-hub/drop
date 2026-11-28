@@ -144,6 +144,27 @@ describe("welcome", () => {
     expect(wrapper.find("[data-testid=connect-problem]").text()).toBe(message)
   })
 
+  test("opened by Send on a page, it starts at connecting and takes you back to that page", async () => {
+    history.replaceState(null, "", "/welcome.html?back=42")
+    try {
+      await startBrowser()
+      await fakeBrowser.storage.local.set({ drop: DROP })
+      const update = vi.spyOn(fakeBrowser.tabs, "update").mockResolvedValue(undefined as never)
+      // SAFETY: the fake types getCurrent() as returning void; the real API resolves to the tab.
+      vi.spyOn(fakeBrowser.tabs, "getCurrent").mockResolvedValue({ id: 9 } as never)
+      const remove = vi.spyOn(fakeBrowser.tabs, "remove").mockResolvedValue(undefined)
+      const wrapper = await render(Welcome)
+      expect(heading(wrapper)).toBe("Connect to your Drop")
+      await press(wrapper, "Connect")
+      expect(wrapper.text()).toContain("Go back to your page and press Send again.")
+      await press(wrapper, "Back to your page")
+      expect(update).toHaveBeenCalledWith(42, { active: true })
+      expect(remove).toHaveBeenCalledWith(9)
+    } finally {
+      history.replaceState(null, "", "/")
+    }
+  })
+
   test("step 3 can be skipped, and step 5 offers to connect", async () => {
     const { wrapper } = await atConnect()
     await press(wrapper, "Skip for now")

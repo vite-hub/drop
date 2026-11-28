@@ -102,6 +102,22 @@ describe("after a load", () => {
     expect(await onTabLoaded(4, { url: pages[4] }, policy, everywhere)).toMatchObject({ ok: true })
     expect(injected).toEqual([1, 4])
   })
+
+  test("a hand that shows by itself starts folded; a press opens it, and a reload keeps what the tab had", async () => {
+    const { folded, inject, markClosed, onTabLoaded } = await import("../lib/injection")
+    const kept = { hand: "press" as const, kept: ["https://example.com"] }
+    await onTabLoaded(1, { url: "https://example.com/a" }, policy, kept)
+    expect(await folded(1)).toBe(true)
+    await onTabLoaded(1, { url: "https://example.com/b" }, policy, kept)
+    expect(await folded(1)).toBe(true)
+    await inject(1, policy, false)
+    expect(await folded(1)).toBe(false)
+    await onTabLoaded(1, { url: "https://example.com/c" }, policy, kept)
+    expect(await folded(1)).toBe(false)
+    await markClosed(1)
+    await onTabLoaded(1, { url: "https://example.com/d" }, policy, kept)
+    expect(await folded(1)).toBe(true)
+  })
 })
 
 describe("deployment", () => {

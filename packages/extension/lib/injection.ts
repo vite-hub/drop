@@ -38,17 +38,28 @@ export async function openTabs() {
 export async function markClosed(tabId: number) {
   const { [String(tabId)]: _closed, ...rest } = await openTabs()
   await session.set("open", rest)
+  await fold(tabId, false)
+}
+
+export async function folded(tabId: number) {
+  return String(tabId) in ((await session.get("folded")) ?? {})
+}
+
+async function fold(tabId: number, on: boolean) {
+  const { [String(tabId)]: _was, ...rest } = (await session.get("folded")) ?? {}
+  await session.set("folded", on ? { ...rest, [String(tabId)]: true } : rest)
 }
 
 async function markOpen(tabId: number, origin: string) {
   await session.set("open", { ...(await openTabs()), [String(tabId)]: origin })
 }
 
-export async function inject(tabId: number, policy: Policy): Promise<InjectResult> {
+export async function inject(tabId: number, policy: Policy, startFolded?: boolean): Promise<InjectResult> {
   const url = await probe(tabId)
   if (!url) return { ok: false, reason: "no-grant" }
   const reason = blocked(url, policy)
   if (reason) return { ok: false, reason: reason === "drop" ? "blocked" : "unsupported" }
+  if (startFolded !== undefined) await fold(tabId, startFolded)
   try {
     await browser.scripting.executeScript({ target: { tabId }, files: [REVIEW_SCRIPT] })
   } catch (error) {
@@ -87,7 +98,7 @@ export async function onTabLoaded(
     origin !== undefined &&
     (await browser.permissions.contains({ origins: ["<all_urls>"] }))
   if (!wasOpen && !kept && !(await everywhere())) return undefined
-  const result = await inject(tabId, policy)
+  const result = await inject(tabId, policy, wasOpen ? undefined : true)
   if (!result.ok) await markClosed(tabId)
   return result
 }

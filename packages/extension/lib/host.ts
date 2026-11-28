@@ -12,6 +12,7 @@ import {
   forgetSession,
   heldSession,
   indexed,
+  lastIndex,
   NOTES_TARGET,
   reviewFetch,
   reviewSession,
@@ -28,7 +29,7 @@ export interface HostSender {
   windowId: number
 }
 
-export type PillStart = { drop: string; targets: ReviewTarget[]; target?: string } | { blocked: true }
+export type PillStart = { drop: string; targets: ReviewTarget[]; target?: string; collapsed?: true } | { blocked: true }
 
 const METHODS = new Set(["GET", "POST", "PATCH"])
 
@@ -53,17 +54,18 @@ async function reachable(origin: string) {
   try {
     return indexed(await siteIndex(), origin)
   } catch {
-    return true
+    return indexed(await lastIndex(link.drop), origin)
   }
 }
 
-export async function start(origin: string, policy: Policy): Promise<PillStart> {
+export async function start(origin: string, policy: Policy, { collapsed = false } = {}): Promise<PillStart> {
   if (blocked(origin, policy)) return { blocked: true }
   const drop = policy.drop
-  if (!(await reachable(origin))) return { drop, targets: [NOTES_TARGET] }
+  const folded = collapsed ? { collapsed: true as const } : {}
+  if (!(await reachable(origin))) return { drop, targets: [NOTES_TARGET], ...folded }
   const targets = await siteTargets(origin).catch(() => [NOTES_TARGET])
   const target = await picked(origin)
-  return { drop, targets, ...(target && targets.some((item) => item.id === target) ? { target } : {}) }
+  return { drop, targets, ...(target && targets.some((item) => item.id === target) ? { target } : {}), ...folded }
 }
 
 const bytes = (base64: string) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
@@ -117,19 +119,17 @@ export async function host(request: ReviewHostRequest, from: HostSender): Promis
         await forgetSession(origin, target)
         return null
       }
+      if (request.chosen) await pick(origin, target)
       if (!(await reachable(origin))) return null
-      const held = await reviewSession(origin, target)
-      if (held) await pick(origin, target)
-      return held?.reply ?? null
+      return (await reviewSession(origin, target))?.reply ?? null
     }
     case "connect": {
       if (!(await linked())) {
-        await browser.tabs.create({ url: browser.runtime.getURL("/welcome.html") })
-        throw new Error("Connect the extension to your Drop first.")
+        await browser.tabs.create({ url: `${browser.runtime.getURL("/welcome.html")}?back=${from.tabId}` })
+        throw new Error("Connect to Drop in the tab that opened, then press Send again.")
       }
       const held = await reviewSession(origin, target, { create: target === NOTES_TARGET.id })
       if (!held) throw new Error("Drop didn't connect.")
-      await pick(origin, target)
       return held.reply
     }
     case "list":

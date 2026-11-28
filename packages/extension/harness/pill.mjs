@@ -14,11 +14,14 @@ const out = { browser: "chromium", checks: {} }
 const { fake, local } = await startDrop()
 const server = await startServer(local)
 const tunnels = []
-server.on("connect", (req) => tunnels.push(req.url))
+server.on("connect", (req) => {
+  if (!/\.(googleapis|gvt1)\.com:443$/.test(req.url)) tunnels.push(req.url)
+})
 const profile = mkdtempSync(join(tmpdir(), "drop-e2e-pill-"))
 const context = await chromium.launchPersistentContext(profile, {
   channel: "chromium",
   headless,
+  slowMo: Number(process.env.DROP_E2E_SLOWMO ?? 0),
   viewport: null,
   args: [
     `--disable-extensions-except=${extension}`,
@@ -134,6 +137,30 @@ try {
     30_000,
   )
 
+  out.checks.connectAtSend = await step(
+    "unlinked, a pressed pill draws and writes, and Send opens Connect in a new tab, keeps the note and sends nothing",
+    async () => {
+      const page = await context.newPage()
+      await page.goto(`${ACME}/pricing`)
+      await press(page)
+      const ui = page.locator("drop-review")
+      await compose(page, "Later")
+      const opened = context.waitForEvent("page", { predicate: (p) => p.url().startsWith(`${welcome}?back=`) })
+      await ui.getByRole("button", { name: "Send" }).click()
+      const tab = await opened
+      await tab.locator("[data-step=connect]").waitFor()
+      await ui.getByText(/Connect to Drop in the tab that opened/).waitFor()
+      const kept = await ui.getByRole("textbox", { name: "Comment" }).inputValue()
+      if (kept !== "Later") throw new Error(`the note says ${JSON.stringify(kept)}`)
+      if (fake.requests.length || tunnels.length)
+        throw new Error(`requests: ${JSON.stringify([...fake.requests.map((r) => r.url), ...tunnels])}`)
+      await tab.close()
+      await page.close()
+      return { welcome: tab.url().replace(welcome, "welcome.html") }
+    },
+    30_000,
+  )
+
   out.storageAccess = await worker.evaluate(async () => {
     const answers = {}
     for (const [name, area] of [
@@ -160,7 +187,7 @@ try {
   })
 
   out.checks.handIndexGate = await step(
-    "with the hand on, five note-less sites show the hand and ask Drop nothing, and a site with a review gets the pill",
+    "with the hand on, five note-less sites show the hand and ask Drop nothing, and a site with a review gets a folded pill the toolbar button opens",
     async () => {
       await background("hand.set", { hand: "everywhere" })
       await until(() => fake.counts.index > 0, "the index")
@@ -179,7 +206,12 @@ try {
         throw new Error(`injected ${JSON.stringify(found)}, asked ${JSON.stringify(asked)}`)
       const acme = await context.newPage()
       await acme.goto(`${ACME}/hand`)
-      await acme.locator("drop-review").getByRole("button", { name: "Comment", exact: true }).waitFor()
+      const comment = acme.locator("drop-review").getByRole("button", { name: "Comment", exact: true })
+      await acme.locator("drop-review").waitFor({ state: "attached" })
+      await acme.waitForTimeout(500)
+      if (await comment.isVisible()) throw new Error("the hand started open")
+      await press(acme)
+      await comment.waitFor()
       await acme.close()
       await worker.evaluate(() => chrome.storage.local.set({ hand: "press" }))
       return { sites: found, index: fake.counts.index }

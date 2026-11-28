@@ -27,7 +27,7 @@ The extension asks for no website when you install it. Your browser asks you eac
 1. Your browser asks to let Drop talk to your Drop's address. Choose **Allow**.
 2. A small Drop window asks whether this browser may save notes to your account. Sign in if you need to, then choose **Allow**.
 
-The extension never sees your password. It gets a sign-in that only works for saving and reading comments, not for the rest of your Drop. Without connecting, **Measure** still works; **Comment** and **Highlight** ask you to connect first.
+The extension never sees your password. It gets a sign-in that only works for saving and reading comments, not for the rest of your Drop. Without connecting, you can still measure, draw and write a comment; Drop asks you to connect when you press **Send**, and keeps what you wrote. Until you connect, your Drop's pages keep suggesting the extension, because it only tells a Drop it's installed once it's connected there.
 
 ## Use your own Drop {#own-drop}
 
@@ -75,7 +75,7 @@ By default, Drop only shows up when you press it. Two switches in the toolbar bu
 | Switch | What it does | Your browser asks for |
 | --- | --- | --- |
 | **On this site** | The hand comes back every time you open this site. | This one site. |
-| **On every page** | The hand waits in the corner of every site. Drop loads comments only where you have notes or a review; elsewhere it asks your Drop nothing until you press **Comment** or **Highlight**. | Every site. |
+| **On every page** | The hand waits in the corner of every site. Drop loads comments only where you have notes or a review; elsewhere it tells your Drop nothing about the site until you send a comment. The hand starts folded; press it, or Drop's button, to open the tools. | Every site. |
 
 Turn a switch off and the extension gives that permission back. Settings lists the sites where Drop stays, and you can remove any of them.
 
@@ -90,7 +90,7 @@ A comment goes to one of two places, and the comment box says which before you s
 
 To switch, open the comment list on the page and pick another place in the list's header. The extension remembers your choice for that site.
 
-**Browser notes** is a private folder in your Drop that holds your notes. Drop makes it the first time you press **Comment** or **Highlight** on a site no review covers, with one notes drop per site. A site here means its exact address, so `app.example.com` and `example.com` get separate notes, as do `http://` and `https://`. Notes are kept until you delete them and don't count against your kept drops. Open them in Drop like any other drop.
+**Browser notes** is a private folder in your Drop that holds your notes. Drop makes it the first time you send a comment on a site no review covers, with one notes drop per site. A site here means its exact address, so `app.example.com` and `example.com` get separate notes, as do `http://` and `https://`. Notes are kept until you delete them and don't count against your kept drops. Open them in Drop like any other drop.
 
 ## Permissions {#permissions}
 
@@ -117,9 +117,9 @@ The extension talks only to the Drop you connect it to, and only after you act.
 | --- | --- |
 | Install it, or browse without pressing Drop | Nothing. |
 | Press Drop on a site, once connected | A request for the list of sites where you have notes or reviews. It names no site. |
+| Browse with **On this site** or **On every page** on, once connected | The same list, at most every five minutes as pages open. It names no site. |
 | Open Drop on a site that has your notes or a review | That site's address, to find where comments go. |
-| Press **Comment** or **Highlight** | That site's address. On a site with no review, this makes your notes for it. |
-| Press **Send** | Your comment: the text, the page's address, a description of the element you picked, where you clicked, and a screenshot. |
+| Press **Send** | Your comment: the text, the page's address, a description of the element you picked, where you clicked, and a screenshot. On a site with no notes and no review, this is when your Drop learns the site's address and makes your notes for it. |
 | Open Drop on a page of a site you've commented on | A request for that page's comments, to show them on the page. |
 | Comment on a shared review | Your face and cursor for the others on the review, as on a [live site](/docs/sites#presence). Notes have no one else to show. |
 
@@ -150,7 +150,7 @@ This section is the privacy policy of the Drop browser extension.
 
 **Who gets your data.** The extension sends data only to the Drop you connect it to: drop.vitehub.dev, unless you choose another. Whoever runs that Drop holds what you send, under that Drop's [terms](/terms). The extension sends nothing to its makers or anyone else: it has no analytics, no ads, and no tracking.
 
-**What it sends, and when.** Nothing on a site until you press Drop there or turn on **On this site** or **On every page**. With them on, it sends only what [What's sent, and when](#data) lists. On a site where you have no notes and no review, Drop learns the site's address only when you press **Comment** or **Highlight**.
+**What it sends, and when.** Nothing on a site until you press Drop there or turn on **On this site** or **On every page**. With them on, it sends only what [What's sent, and when](#data) lists. On a site where you have no notes and no review, Drop learns the site's address only when you send a comment there.
 
 **Screenshots.** A screenshot is taken only when you mark something for a comment, and leaves your browser only when you press **Send**. It shows the visible part of the tab, without Drop's toolbar.
 

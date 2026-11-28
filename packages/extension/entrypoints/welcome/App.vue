@@ -24,7 +24,8 @@ const TRY_URL = "https://example.com/"
 
 const { state, error, busy, act } = useBackground()
 const { problem, detail, connecting, connect } = useConnect(state)
-const step = ref(1)
+const back = Number(new URLSearchParams(location.search).get("back")) || undefined
+const step = ref(back === undefined ? 1 : 3)
 const heading = useTemplateRef<HTMLElement>("heading")
 const choice = ref<DropChoice>()
 const allowed = ref(false)
@@ -77,6 +78,13 @@ async function saveHand() {
 watch(hand, (next) => {
   if (next === "everywhere") handDenied.value = false
 })
+
+async function backToPage() {
+  if (back === undefined) return
+  await browser.tabs.update(back, { active: true }).catch(() => undefined)
+  const own = await browser.tabs.getCurrent()
+  if (own?.id !== undefined) await browser.tabs.remove(own.id)
+}
 
 function tryIt() {
   tried.value = true
@@ -139,7 +147,11 @@ function tryIt() {
           <h1 ref="heading" tabindex="-1" class="text-2xl font-semibold text-highlighted outline-none">
             You're connected
           </h1>
-          <p class="text-muted">Notes you write in this browser go to your Drop.</p>
+          <p class="text-muted">
+            Notes you write in this browser go to your Drop.<template v-if="back !== undefined">
+              Go back to your page and press Send again.</template
+            >
+          </p>
         </div>
         <div class="flex items-center gap-3 rounded-lg border border-default p-4">
           <UAvatar :alt="who" size="lg" />
@@ -187,8 +199,8 @@ function tryIt() {
           </li>
         </ol>
         <p class="rounded-lg bg-elevated p-4 text-sm text-muted">
-          You can disconnect this browser from your Drop at any time. If you skip this, Measure still works, and Comment
-          and Highlight ask you to connect.
+          You can disconnect this browser from your Drop at any time. If you skip this, you can still measure, draw and
+          write, and Drop asks you to connect when you send a comment.
         </p>
         <ConnectProblem :problem="problem" :detail="detail" :host="host" />
       </section>
@@ -247,7 +259,10 @@ function tryIt() {
         </p>
         <div v-if="!connected" class="flex items-center gap-3 rounded-lg bg-elevated p-4 text-sm">
           <UIcon name="i-mingcute-information-line" class="size-5 shrink-0 text-muted" />
-          <span class="flex-1">Not connected yet. Measure works now. Comment and Highlight ask you to connect.</span>
+          <span class="flex-1"
+            >Not connected yet. You can measure, draw and write now; Drop asks you to connect when you send a
+            comment.</span
+          >
           <UButton color="neutral" variant="outline" size="sm" label="Connect" :loading="connecting" @click="connect" />
         </div>
         <ConnectProblem :problem="problem" :detail="detail" :host="host" />
@@ -281,6 +296,13 @@ function tryIt() {
           :disabled="!choice"
           :loading="busy === 'deployment.set' || busy === 'deployment.reset'"
           @click="saveDrop"
+        />
+        <UButton
+          v-else-if="step === 3 && connected && back !== undefined"
+          color="neutral"
+          label="Back to your page"
+          trailing-icon="i-mingcute-arrow-right-line"
+          @click="backToPage"
         />
         <UButton v-else-if="step === 3 && connected" color="neutral" label="Continue" @click="step = 4" />
         <span v-else-if="step === 3" class="flex gap-2">

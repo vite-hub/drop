@@ -40,8 +40,10 @@ describe("before linking", () => {
 
   test("connecting opens the welcome page instead", async () => {
     const create = vi.spyOn(fakeBrowser.tabs, "create")
-    await expect(ask({ type: "connect", origin: site })).rejects.toThrow("Connect the extension to your Drop first.")
-    expect(create).toHaveBeenCalledWith({ url: expect.stringMatching(/\/welcome\.html$/) })
+    await expect(ask({ type: "connect", origin: site })).rejects.toThrow(
+      "Connect to Drop in the tab that opened, then press Send again.",
+    )
+    expect(create).toHaveBeenCalledWith({ url: expect.stringMatching(/\/welcome\.html\?back=7$/) })
   })
 
   test("Drop's own pages and its content origin are refused", async () => {
@@ -68,15 +70,34 @@ describe("linked", () => {
     expect(drop.requests.map((r) => new URL(r.url).pathname)).toEqual(["/api/review/notes/index"])
   })
 
-  test("a covered site lists its reviews first and resumes the remembered target", async () => {
+  test("a covered site lists its reviews first and resumes only a target picked in the list", async () => {
     drop.reviews.set(site, [review])
     const { start } = await import("../lib/host")
     expect(await start(site, { drop: DROP })).toEqual({
       drop: DROP,
       targets: [review, { id: "notes", name: "My notes", access: "Private" }],
     })
+    await ask({ type: "connect", origin: site, target: review.id })
     expect(await ask({ type: "session", target: review.id })).toMatchObject({ title: "Acme launch" })
-    expect(await start(site, { drop: DROP })).toMatchObject({ target: review.id })
+    expect(await start(site, { drop: DROP })).not.toHaveProperty("target")
+    await ask({ type: "session", target: "notes", chosen: true })
+    expect(await start(site, { drop: DROP })).toMatchObject({ target: "notes" })
+  })
+
+  test("shown by itself the hand starts folded", async () => {
+    const { start } = await import("../lib/host")
+    expect(await start(site, { drop: DROP }, { collapsed: true })).toMatchObject({ collapsed: true })
+  })
+
+  test("when the index can't be reached, a site it didn't list asks Drop nothing more", async () => {
+    const { siteIndex } = await import("../lib/notes")
+    await siteIndex({ fresh: true })
+    const { index } = await fakeBrowser.storage.session.get<{ index: object }>("index")
+    await fakeBrowser.storage.session.set({ index: { ...index, at: 0 } })
+    const offline = vi.fn(() => Promise.reject(new TypeError("offline")))
+    vi.stubGlobal("fetch", offline)
+    expect(await ask({ type: "session" })).toBeNull()
+    expect(offline).toHaveBeenCalledTimes(1)
   })
 
   test("connect creates the notes, and the next session and index know them", async () => {
@@ -89,7 +110,7 @@ describe("linked", () => {
     expect(JSON.stringify(connected)).not.toContain("review-")
     expect(drop.notesDrops.has(site)).toBe(true)
     expect(await ask({ type: "session" })).toEqual(connected)
-    expect(await fakeBrowser.storage.local.get("picked")).toEqual({ picked: { [site]: "notes" } })
+    expect(await fakeBrowser.storage.local.get("picked")).toEqual({})
   })
 
   test("list, call and upload reach the review API with the session's token", async () => {
