@@ -390,3 +390,9 @@ test("DROP_EXPIRY_DAYS=0 keeps every drop and hides expiry", async () => {
   assert.equal(summary.expiresAt, null)
   assert.equal(permissions(await findDrop("ancient"), null).view, true)
 })
+
+test("cleanup runs only on its cron, so nobody can start it with a later date and purge the trash early", () => {
+  assert.equal(cleanup.cron, "0 * * * *")
+  // test/stubs.ts makes defineSchedule return its input, so this reads the declared option.
+  assert.equal(cleanup.manual, false)
+})
