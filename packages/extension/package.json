@@ -20,6 +20,8 @@
     "e2e:pill:firefox": "node harness/pill-firefox.mjs",
     "e2e:onboarding": "node harness/onboarding.mjs",
     "e2e:onboarding:firefox": "node harness/onboarding-firefox.mjs",
+    "e2e:real": "node harness/real-drop.mjs chromium",
+    "e2e:real:firefox": "node harness/real-drop.mjs firefox",
     "zip": "wxt zip && wxt zip -b firefox"
   },
   "devDependencies": {
