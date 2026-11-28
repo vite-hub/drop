@@ -1,11 +1,11 @@
-import { and, desc, eq, isNull } from "drizzle-orm"
+import { and, desc, eq, gt, isNull, like, or } from "drizzle-orm"
 import { type H3Event, HTTPError } from "h3"
 import { verifyMcpRequest } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
 import { siteAddress, siteMatches } from "#shared/review"
 import type { ReviewTarget } from "#shared/review-host"
 import { hex, sha256 } from "#shared/utils/bytes"
-import { drops, oauthConsent } from "../databases/default/index"
+import { drops, oauthConsent, oauthRefreshToken } from "../databases/default/index"
 import { siteCoversDrop } from "./content-origin"
 import { type DropRow, findDrop, permissions } from "./drops"
 import { expiryPolicy } from "./expiry"
@@ -28,17 +28,27 @@ const signedOut = () =>
 
 export async function notesCaller(event: H3Event): Promise<Identity> {
   event.res.headers.set("Cache-Control", "no-store")
-  const [error, caller] = await verifyMcpRequest(event.req, {
-    auth: authFor(event),
-    resource: notesResource(event.url.origin),
-  })
+  const resource = notesResource(event.url.origin)
+  const [error, caller] = await verifyMcpRequest(event.req, { auth: authFor(event), resource })
   if (error) throw signedOut()
-  const [consent] = await db
-    .select({ id: oauthConsent.id })
-    .from(oauthConsent)
-    .where(and(eq(oauthConsent.clientId, caller.clientId), eq(oauthConsent.userId, caller.user.id)))
+  const [grant] = await db
+    .select({ id: oauthRefreshToken.id })
+    .from(oauthRefreshToken)
+    .innerJoin(
+      oauthConsent,
+      and(eq(oauthConsent.clientId, oauthRefreshToken.clientId), eq(oauthConsent.userId, oauthRefreshToken.userId)),
+    )
+    .where(
+      and(
+        eq(oauthRefreshToken.clientId, caller.clientId),
+        eq(oauthRefreshToken.userId, caller.user.id),
+        isNull(oauthRefreshToken.revoked),
+        like(oauthRefreshToken.resources, `%${JSON.stringify(resource)}%`),
+        or(isNull(oauthRefreshToken.expiresAt), gt(oauthRefreshToken.expiresAt, new Date())),
+      ),
+    )
     .limit(1)
-  const who = consent ? await identityOf(caller.user.id) : null
+  const who = grant ? await identityOf(caller.user.id) : null
   if (!who) throw signedOut()
   return who
 }

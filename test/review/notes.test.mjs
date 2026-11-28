@@ -129,9 +129,11 @@ async function link(resource) {
   })
   const body = await issued.json()
   assert.equal(issued.status, 200, JSON.stringify(body))
+  refreshTokens[resource] = body.refresh_token
   return body.access_token
 }
 
+const refreshTokens = {}
 let notesToken = await link(`${DROP}/api/review/notes`)
 const mcpToken = await link(`${DROP}/mcp`)
 
@@ -418,6 +420,21 @@ test("Connected agents names the extension, and disconnecting it ends its notes 
   assert.equal((await openSession({ origin: SITE, target: "notes", create: true })).status, 401)
   assert.equal((await index()).status, 401)
   assert.equal(count("1"), 0)
+  notesToken = await link(`${DROP}/api/review/notes`)
+  assert.equal((await listTargets(SITE)).status, 200)
+})
+
+test("unlinking in the extension revokes its notes refresh token, which ends its notes access at once", async () => {
+  state.who = ada
+  assert.equal((await listTargets(SITE)).status, 200)
+  const revoked = await call("/oauth2/revoke", {
+    from: chromeOrigin,
+    form: { token: refreshTokens[`${DROP}/api/review/notes`], token_type_hint: "refresh_token", client_id: clientId },
+  })
+  assert.equal(revoked.status, 200, await revoked.clone().text())
+  assert.equal((await listTargets(SITE)).status, 401)
+  assert.equal((await index()).status, 401)
+  assert.equal((await openSession({ origin: SITE, target: "notes", create: true })).status, 401)
   notesToken = await link(`${DROP}/api/review/notes`)
   assert.equal((await listTargets(SITE)).status, 200)
 })
