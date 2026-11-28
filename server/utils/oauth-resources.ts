@@ -14,6 +14,10 @@ export function dropOAuth(origin: string): McpOAuthOptions {
       codeExpiresIn: 30 * 60,
       enforcePerClientResources: false,
       resources: [mcp, { identifier: notes, accessTokenTtl: NOTES_TOKEN_SECONDS }],
+      customIdTokenClaims: ({ user, scopes }) => ({
+        ...(scopes.includes("profile") ? { name: user.name } : {}),
+        ...(scopes.includes("email") ? { email: user.email } : {}),
+      }),
     },
   }
 }

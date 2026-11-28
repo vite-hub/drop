@@ -205,6 +205,8 @@ test("3a. the code exchange issues a notes-audience access token and a refresh t
   assert.equal(claims(issued.body.access_token).azp, state.client)
   assert.match(issued.body.scope, /offline_access/)
   assert.ok(issued.body.refresh_token, "offline_access gets a refresh token")
+  assert.equal(claims(issued.body.id_token).email, "reviewer@example.com")
+  assert.equal(claims(issued.body.id_token).name, "Reviewer")
   state.notes = issued.body
 })
 
