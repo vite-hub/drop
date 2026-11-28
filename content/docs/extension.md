@@ -43,6 +43,17 @@ The extension uses **drop.vitehub.dev** unless you pick another Drop. If your te
 
 Addresses must start with `https://`. Only a Drop on your own computer (`localhost`) may use `http://`. Changing your Drop disconnects this browser, so connect again afterwards.
 
+**Behind a sign-in proxy.** The extension sends no cookies, so a proxy that guards the whole host, rather than only `/signin/start` as in [Reuse GitHub oauth2-proxy](/docs/self-host/vps#auth-proxy), must let these paths through to Drop. Drop still checks the extension's token wherever it reads or saves comments.
+
+| Path | Used for |
+| --- | --- |
+| `/.well-known/oauth-authorization-server` | Finding where to connect |
+| `/api/auth/oauth2/register`, `/api/auth/oauth2/token`, `/api/auth/oauth2/revoke` | Connecting and disconnecting |
+| `/api/review/` and everything under it | Comments, notes and the site list |
+| `/_vitehub/realtime/presence/` and everything under it | Seeing who else is on a reviewed site |
+
+The consent page at `/oauth` and `/api/auth/oauth2/authorize` open in a browser window with the person's cookies, so they stay behind the proxy.
+
 ## The hand and the toolbar {#toolbar}
 
 The **hand** is Drop's mark on a page. It opens the **toolbar**, the bar of tools at the bottom of the page. You open Drop on a page in three ways:
