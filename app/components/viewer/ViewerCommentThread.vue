@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { CommentComposer, type CommentComposerSubmit, CommentThread } from "vite-hub/ui"
+import type { CommentCan } from "vite-hub/ui/headless"
+import type { DropdownMenuItem } from "@nuxt/ui"
 import { COMMENT_IMAGE_TYPES, type CommentInput } from "#shared/schemas"
 import type { DropComment, SiteReviewItem } from "#shared/types"
 
@@ -28,7 +30,10 @@ const emit = defineEmits<{
   accept: [id: string]
 }>()
 const dropComments = injectDropComments()!
-const { user, people, attachmentUrl, can } = dropComments
+const { user, people, attachmentUrl } = dropComments
+const can: CommentCan = (action, context) =>
+  !(action === "delete" && props.comment && context.message?.id === props.comment.messageId) &&
+  dropComments.can(action, context)
 const accept = COMMENT_IMAGE_TYPES.join(",")
 
 const draft = props.pending ? injectReviewDraft()! : undefined
@@ -87,6 +92,34 @@ const t3Link = computed(() => {
   const url = new URL("https://app.t3.codes/new")
   url.searchParams.set("prompt", prompt.value)
   return url.href
+})
+const confirm = useConfirm()
+const menu = computed<DropdownMenuItem[][]>(() => {
+  const comment = props.comment
+  const current = thread.value
+  if (!comment || !current) return []
+  const first = current.messages.find((message) => message.id === comment.messageId)
+  const groups: DropdownMenuItem[][] = []
+  if (!comment.delivery)
+    groups.push([{ label: "Copy link", icon: "i-mingcute-link-line", onSelect: () => emit("copyLink", comment) }])
+  if (first && dropComments.can("delete", { thread: current, message: first }))
+    groups.push([
+      {
+        label: "Delete thread",
+        icon: "i-mingcute-delete-2-line",
+        color: "error",
+        onSelect: async () => {
+          const ok = await confirm({
+            title: "Delete this thread?",
+            description: "The comment and every reply to it go away for everyone.",
+            confirmLabel: "Delete thread",
+            destructive: true,
+          })
+          if (ok) emit("delete", comment.id)
+        },
+      },
+    ])
+  return groups
 })
 const versionTo = useVersionTo()
 const state = injectDrop()!
@@ -226,43 +259,9 @@ const edit = (messageId: string, text: string, ids: string[]) =>
             @click="emit('accept', comment.id)"
           />
         </UTooltip>
-        <template v-if="prompt">
-          <UTooltip text="Open in T3 Code">
-            <UButton
-              aria-label="Open in T3 Code"
-              color="neutral"
-              data-action="open-in-t3-code"
-              rel="noopener noreferrer"
-              size="xs"
-              target="_blank"
-              :to="t3Link"
-              variant="ghost"
-            >
-              <AgentIcon class="size-3.5" kind="agent" name="T3 Code" />
-            </UButton>
-          </UTooltip>
-          <UTooltip text="Copy a prompt for your agent">
-            <DropCopyButton
-              aria-label="Copy prompt"
-              color="neutral"
-              data-action="copy-prompt"
-              icon="i-mingcute-copy-2-line"
-              size="xs"
-              :value="prompt"
-              variant="ghost"
-            />
-          </UTooltip>
-        </template>
-        <UTooltip v-if="!comment.delivery" text="Copy link">
-          <UButton
-            aria-label="Copy link"
-            color="neutral"
-            icon="i-mingcute-link-line"
-            size="xs"
-            variant="ghost"
-            @click="emit('copyLink', comment)"
-          />
-        </UTooltip>
+        <UDropdownMenu v-if="menu.length" :content="{ align: 'end' }" :items="menu">
+          <UButton aria-label="More actions" color="neutral" icon="i-mingcute-more-1-fill" size="xs" variant="ghost" />
+        </UDropdownMenu>
       </template>
       <template #anchor>
         <div class="space-y-2 px-3 pt-3 empty:hidden">
@@ -287,8 +286,33 @@ const edit = (messageId: string, text: string, ids: string[]) =>
       <template #status="{ message, delivery }">
         <ViewerDeliveryStatus :delivery="delivery" :message="message" />
       </template>
-      <template v-if="screenshot" #after>
-        <ViewerReviewScreenshot :comment="comment" :screenshot="screenshot" />
+      <template v-if="prompt || screenshot" #after>
+        <div v-if="prompt" class="flex items-center gap-1 px-3 pt-1 pb-2">
+          <UButton
+            color="neutral"
+            data-action="open-in-t3-code"
+            label="Fix in T3 Code"
+            rel="noopener noreferrer"
+            size="xs"
+            target="_blank"
+            :to="t3Link"
+            variant="outline"
+          >
+            <template #leading><AgentIcon class="size-3.5" kind="agent" name="T3 Code" /></template>
+          </UButton>
+          <UTooltip text="Copy a prompt for your agent">
+            <DropCopyButton
+              aria-label="Copy prompt"
+              color="neutral"
+              data-action="copy-prompt"
+              icon="i-mingcute-copy-2-line"
+              size="xs"
+              :value="prompt"
+              variant="ghost"
+            />
+          </UTooltip>
+        </div>
+        <ViewerReviewScreenshot v-if="screenshot" :comment="comment" :screenshot="screenshot" />
       </template>
     </CommentThread>
   </div>
