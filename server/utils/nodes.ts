@@ -76,11 +76,13 @@ export function walkUp(
 }
 
 export function resolveNode(row: Row, ancestors: Row[], days: number, now = Date.now()): DropRow {
+  const path = [row, ...ancestors]
+  const privateNotes = path.some((node) => node.role === "notes" || node.role === "notes-folder")
   const mode =
     sharePolicy().mode === "team" || [row, ...ancestors].some((node) => node.teamFolder && node.teamId)
       ? "team"
       : "personal"
-  const own = shareNow(row, now, mode)
+  const own = privateNotes ? "private" : shareNow(row, now, mode)
   if (!ancestors.length)
     return {
       ...row,
@@ -90,8 +92,7 @@ export function resolveNode(row: Row, ancestors: Row[], days: number, now = Date
       grants: own === "private" ? [] : [{ share: own }],
       expired: Boolean(row.trashedAt) || isExpired(row, now, days),
     }
-  const path = [row, ...ancestors]
-  const shares = path.map((node) => shareNow(node, now, mode))
+  const shares = path.map((node) => (privateNotes ? "private" : shareNow(node, now, mode)))
   const root = ancestors.at(-1)!
   const widestAt = shares.reduce(
     (best, share, index) => (SHARE_RANK[share] > SHARE_RANK[shares[best]!] ? index : best),

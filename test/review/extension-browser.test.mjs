@@ -158,6 +158,79 @@ test("the extension's toolbar sends through its host, to the target it names, an
   }
 }, 30_000)
 
+test("a remembered target without a session still lets you pick another review", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser)
+    await page.evaluate(() => {
+      const send = window.fakeHost.send
+      window.fakeHost.target = "notes"
+      window.fakeHost.send = async (message) => {
+        if (message.type === "session" && message.target === "notes") return null
+        return send(message)
+      }
+    })
+    await inject(page)
+    await ui.locator(".bar [data-act=list]").click()
+    const picker = ui.getByRole("combobox", { name: "Where comments go" })
+    assert.equal(await picker.inputValue(), "notes")
+    await picker.selectOption("pr-12")
+    await page.waitForFunction(() =>
+      window.sent.some((message) => message.type === "list" && message.target === "pr-12"),
+    )
+    assert.equal((await sent(page, "upload")).length, 0)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("two targets with a thread #1 put their pins on different elements", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser)
+    await page.evaluate(() => {
+      const second = document.createElement("h2")
+      second.id = "other"
+      second.style.marginTop = "200px"
+      second.textContent = "Other heading"
+      document.body.append(second)
+      const send = window.fakeHost.send
+      window.fakeHost.send = async (message) => {
+        if (message.type !== "list") return send(message)
+        const selector = message.target === "notes" ? "#other" : "#price"
+        const thread = {
+          n: 1,
+          author: { name: "Ada" },
+          body: selector,
+          element: { selector },
+          createdAt: Date.now(),
+          replies: [],
+        }
+        return { status: 200, type: "application/json", text: JSON.stringify({ threads: [thread] }) }
+      }
+    })
+    await inject(page)
+    const at = async (selector) => {
+      const box = await page.locator(selector).boundingBox()
+      return `${Math.round(box.x)}px ${Math.round(box.y)}px`
+    }
+    const first = await at("#price")
+    const second = await at("#other")
+    const waitForPin = (translate) =>
+      page.waitForFunction(
+        (expected) =>
+          document.querySelector("drop-review")?.shadowRoot.querySelector(".pin")?.style.translate === expected,
+        translate,
+      )
+    await waitForPin(first)
+    await ui.getByRole("button", { name: /open comment/ }).click()
+    await ui.getByRole("combobox", { name: "Where comments go" }).selectOption("notes")
+    await waitForPin(second)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("only its host takes the toolbar off, not the page; a second copy waits for that, and a new one starts after", async () => {
   const browser = await chromium.launch()
   try {

@@ -2,7 +2,7 @@ import { defineHandler } from "h3"
 import { notesCaller, notesIndex } from "../../../../utils/notes"
 
 export default defineHandler(async (event) => {
-  const who = await notesCaller(event)
+  const { who } = await notesCaller(event)
   const { body, etag } = await notesIndex(who)
   event.res.headers.set("Cache-Control", "private, no-cache")
   event.res.headers.set("ETag", etag)
