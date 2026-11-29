@@ -108,7 +108,6 @@ async function postToken(endpoint: string, form: Record<string, string>) {
   })
 }
 
-// Saving a link and Disconnect take turns, so a refresh can't save over a Disconnect or a newer link.
 let writes: Promise<unknown> = Promise.resolve()
 function serial<T>(task: () => Promise<T>): Promise<T> {
   const run = writes.then(task, task)

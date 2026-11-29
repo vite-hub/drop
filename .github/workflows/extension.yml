@@ -57,7 +57,7 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm install --frozen-lockfile --ignore-scripts && pnpm exec nuxt prepare
       - working-directory: packages/extension
         run: |
           pnpm build:firefox
@@ -115,7 +115,7 @@ jobs:
           echo "amo=${{ secrets.AMO_JWT_ISSUER != '' && secrets.AMO_JWT_SECRET != '' }}" >> "$GITHUB_OUTPUT"
           echo "cws=${{ secrets.CWS_CLIENT_ID != '' && secrets.CWS_CLIENT_SECRET != '' && secrets.CWS_REFRESH_TOKEN != '' && vars.CWS_PUBLISHER_ID != '' && vars.CWS_BETA_ITEM_ID != '' }}" >> "$GITHUB_OUTPUT"
       - if: steps.plan.outputs.build == 'true'
-        run: pnpm install --frozen-lockfile --ignore-scripts
+        run: pnpm install --frozen-lockfile --ignore-scripts && pnpm exec nuxt prepare
       - if: steps.plan.outputs.build == 'true'
         working-directory: packages/extension
         run: |
@@ -188,7 +188,7 @@ jobs:
           node scripts/release.ts notes "$previous" > "$RUNNER_TEMP/notes.md"
           echo "amo=${{ secrets.AMO_JWT_ISSUER != '' && secrets.AMO_JWT_SECRET != '' }}" >> "$GITHUB_OUTPUT"
           echo "cws=${{ secrets.CWS_CLIENT_ID != '' && secrets.CWS_CLIENT_SECRET != '' && secrets.CWS_REFRESH_TOKEN != '' && vars.CWS_PUBLISHER_ID != '' && vars.CWS_ITEM_ID != '' }}" >> "$GITHUB_OUTPUT"
-      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm install --frozen-lockfile --ignore-scripts && pnpm exec nuxt prepare
       - working-directory: packages/extension
         run: |
           pnpm build:firefox
