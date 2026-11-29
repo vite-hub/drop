@@ -32,7 +32,6 @@ export async function noticeComments(event: H3Event | undefined, drop: Pick<Drop
   )
 }
 
-// Whoever may comment joins too, so a signed-in reader of a public link shows up while they comment.
 export const presenceOpen = (drop: DropRow, who: Identity | null) =>
   openable(drop, who) || Boolean(who && permissions(drop, who).comment)
 
