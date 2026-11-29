@@ -322,6 +322,36 @@ test("a review session opens on a review the person may comment on, never someon
   assert.equal((await openSession({ origin: SITE, target: "their-notes" })).status, 404)
 })
 
+test("a review in a team folder takes comments from a teammate's extension", async () => {
+  state.teams = true
+  sql.exec(`INSERT OR IGNORE INTO organization (id, name, slug) VALUES ('acme', 'Acme', 'acme');
+    INSERT OR IGNORE INTO user (id, name, email) VALUES ('mate', 'Mate', 'mate@example.com');
+    INSERT OR IGNORE INTO member (id, organization_id, user_id, role) VALUES ('m-ada', 'acme', '${adaId}', 'member')`)
+  state.identities[adaId] = { ...ada, teams: { acme: "member" } }
+  insertDrop("team", {
+    kind: "folder",
+    filename: "team",
+    blob_key: null,
+    share: "team",
+    team_folder: 1,
+    team_id: "acme",
+  })
+  review("teams-site", { owner_id: "mate", parent_id: "team", visibility: "team", share: "team" })
+  try {
+    const opened = await openSession({ origin: SITE, target: "teams-site" })
+    assert.equal(opened.status, 200, JSON.stringify(opened.body))
+    const listed = await answer(
+      commentsGet,
+      request("/api/review/comments?page=/", { headers: { authorization: `Bearer ${opened.body.token}` } }),
+    )
+    assert.equal(listed.status, 200)
+  } finally {
+    state.identities[adaId] = ada
+    state.teams = false
+    sql.exec("DELETE FROM member WHERE id = 'm-ada'")
+  }
+})
+
 test("index lists notes origins and commentable reviews, answers 304 to its ETag, and writes nothing", async () => {
   review("site")
   review("pattern", { site_url: "https://*.preview.acme.example.com" })

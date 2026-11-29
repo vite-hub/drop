@@ -302,7 +302,6 @@ const EXTENSION_HEADER = String.raw`// The extension's content script sets the h
   let session = null, targetId = bridge.target || (targets()[0] && targets()[0].id) || "";
   // Shown by itself the hand starts folded; a press on the toolbar button opens the tools.
   const startDock = { edge: "bottom", at: 50 }, startCollapsed = bridge.collapsed === true;
-  try { localStorage.removeItem("drop-review-extension-collapsed"); } catch (e) {}
   const trustedOnly = true;`
 
 const EXTENSION_TRANSPORT = String.raw`// One message to the extension's background for the current target. Nothing goes once the toolbar is gone.
@@ -559,10 +558,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     targetId = id;
     session = null; reads++;
     closeThread(); forgetRelated(); leavePresence(); paintTarget();
+    threads = []; render();
     await resume(true);
     if (targetId !== id) return;
     if (session) await refresh();
-    else { threads = []; render(); }
     paintTarget();
   }
   targetSwitch.addEventListener("change", () => void switchTarget(targetSwitch.value));
@@ -696,7 +695,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function render() {
     const shown = session ? visible() : [];
     // The list shows once the page has threads: before someone connects there is nothing to count.
-    copyButton.hidden = pinsButton.hidden = listButton.hidden = !threads.length;
+    copyButton.hidden = pinsButton.hidden = !threads.length;
+    // With more than one place to send to, the list stays reachable for its switch.
+    listButton.hidden = !threads.length && targets().length < 2;
     // Copy prompt shows while a thread waits for an answer, as Drop's prompt counts them: an agent's reply ends the wait.
     promptButton.hidden = !threads.some((item) => item.waiting);
     if (listButton.hidden) list.hidden = true;
@@ -1662,7 +1663,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       commented();
       newBox.reset();
       cancel();
-      say("Sent as #" + answer.n + ". ", true);
+      say("Sent as #" + answer.n + (shot || ${page} ? ". " : " without a screenshot. To include one next time, open Drop from the toolbar button. "), true);
       // A resend that found the earlier submission answers its number only.
       if (saved) render(); else void refresh();
     } catch (error) {

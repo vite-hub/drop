@@ -54,6 +54,7 @@ import {
 import { type Identity, roleOf } from "./identity"
 import { background, logDrop } from "./logs"
 import { isMember, membersOnly } from "./members"
+import { teamsOf } from "./teams"
 import { DropQuotaError, requireKeepSlot, withDropQuota } from "./quotas"
 import { modeFor, shareFields } from "./share"
 import { shareReviewFor } from "./trust"
@@ -220,7 +221,8 @@ export async function reviewer(claims: Pick<ReviewClaims, "u">): Promise<Identit
   if (!claims.u) return membersOnly() ? false : null
   const [row] = await db.select().from(user).where(eq(user.id, claims.u)).limit(1)
   if (!row || row.banned) return false
-  if (!(await isMember(row.id))) return false
+  const [member, teams] = await Promise.all([isMember(row.id), teamsOf(row.id)])
+  if (!member) return false
   return {
     userId: row.id,
     name: row.name,
@@ -229,6 +231,7 @@ export async function reviewer(claims: Pick<ReviewClaims, "u">): Promise<Identit
     role: roleOf(row),
     actorKind: "browser",
     actorName: row.name,
+    teams,
   }
 }
 
