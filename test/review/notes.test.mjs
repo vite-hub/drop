@@ -448,13 +448,20 @@ test("Connected agents names the extension, and disconnecting it ends its notes 
   const extension = listed.find((row) => row.name === "Browser extension")
   assert.ok(extension, JSON.stringify(listed))
   assert.equal((await listTargets(SITE)).status, 200)
+  review("site")
+  const { token } = (await openSession({ origin: SITE, target: "site" })).body
+  const headers = bearer(token)
+  const comments = () => answer(commentsGet, request("/api/review/comments?page=/", { headers }))
+  assert.equal((await comments()).status, 200)
   assert.deepEqual(
     await agentDelete(request(`/api/agents/${extension.id}`, { method: "DELETE", params: { id: extension.id } })),
     { ok: true },
   )
   assert.equal((await openSession({ origin: SITE, target: "notes", create: true })).status, 401)
   assert.equal((await index()).status, 401)
-  assert.equal(count("1"), 0)
+  assert.equal((await comments()).status, 401)
+  assert.equal((await answer(commentsPost, request("/api/review/comments", { method: "POST", headers }))).status, 401)
+  assert.equal(count("role IS NOT NULL"), 0)
   notesToken = await link(`${DROP}/api/review/notes`)
   assert.equal((await listTargets(SITE)).status, 200)
 })
@@ -508,16 +515,36 @@ test("private notes cannot be shared or moved into public folders", async () => 
     assert.equal(permissions(await findDrop(id), null).view, false)
 })
 
-test("targets finds an older review behind newer inaccessible candidates", async () => {
+test("ordinary reviews keep direct sharing inside Browser notes", async () => {
+  state.who = ada
+  assert.equal((await openSession({ origin: SITE, target: "notes", create: true })).status, 200)
+  const folder = sql.prepare("SELECT id FROM drops WHERE role = 'notes-folder'").get().id
+  review("already-public", { visibility: "public" })
+  review("newly-public")
+  for (const id of ["already-public", "newly-public"]) {
+    await updateDrop(await findDrop(id), ada, { folder })
+    if (id === "newly-public") await updateDrop(await findDrop(id), ada, { share: "public" })
+    const drop = await findDrop(id)
+    assert.equal(drop.parentId, folder)
+    assert.equal(drop.share, id === "already-public" ? "public_comment" : "public")
+    assert.equal(permissions(drop, null).view, true)
+  }
+  assert.equal(permissions(await findDrop(folder), null).view, false)
+})
+
+test("targets finds an older review behind 1,000 inaccessible candidates within the query budget", async () => {
   review("mine", { updated_at: 100 })
   insertDrop("private-folder", { kind: "folder", blob_key: null, owner_id: "another-owner", visibility: "private" })
-  for (let i = 0; i < 52; i++)
+  for (let i = 0; i < 1_000; i++)
     review(`theirs-${i}`, { owner_id: "another-owner", parent_id: "private-folder", updated_at: 200 })
   assert.deepEqual((await index()).body.origins, [SITE])
+  const before = queries.length
   assert.deepEqual(
     (await listTargets(SITE)).body.targets.map(({ id }) => id),
     ["mine", "notes"],
   )
+  const used = queries.length - before
+  assert.ok(used <= 15, `targets issued ${used} queries`)
 })
 
 test("index lists every review you can comment on, past the first page, and skips others' private ones", async () => {

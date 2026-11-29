@@ -1,6 +1,6 @@
 import type { AgentMetadata } from "#shared/agent"
 import { writtenBy } from "#shared/agents"
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql } from "drizzle-orm"
 import { defineHandler, type H3Event, HTTPError } from "h3"
 import * as v from "valibot"
 import { hex, sha256 } from "#shared/utils/bytes"
@@ -42,6 +42,7 @@ import { siteCoversDrop } from "./content-origin"
 import { isExpired, expiryPolicy, renewDrop } from "./expiry"
 import { createFolder } from "./folders"
 import {
+  currentReview,
   deleteDrop,
   type DropRow,
   findDrop,
@@ -58,7 +59,7 @@ import { teamsOf } from "./teams"
 import { DropQuotaError, requireKeepSlot, withDropQuota } from "./quotas"
 import { modeFor, shareFields } from "./share"
 import { shareReviewFor } from "./trust"
-import { touchFolder, uniqueSlug } from "./nodes"
+import { resolveNode, touchFolder, uniqueSlug, walkUp, withAncestors } from "./nodes"
 import { liveNotesGrant, NOTES_TOKEN_SECONDS } from "./oauth-resources"
 import { findableBy } from "./related"
 
@@ -166,6 +167,8 @@ export async function sitesFor(origin: string, who: Identity | null, event?: H3E
   const where = sitesCovering(origin)
   if (!where) return []
   const limit = 50
+  const pageSize = 500
+  const days = expiryPolicy(event).days
   const found: { site: DropRow; owner: string }[] = []
   const reach =
     who?.role === "admin"
@@ -173,29 +176,48 @@ export async function sitesFor(origin: string, who: Identity | null, event?: H3E
       : or(who ? eq(drops.ownerId, who.userId) : undefined, ne(drops.share, "private"), isNotNull(drops.parentId))
   let after: { id: string; updatedAt: number } | undefined
   while (found.length < limit) {
-    const rows: { id: string; updatedAt: number; owner: string | null }[] = await db
-      .select({ id: drops.id, updatedAt: drops.updatedAt, owner: user.name })
+    const cursor: SQL | undefined = after
+      ? or(lt(drops.updatedAt, after.updatedAt), and(eq(drops.updatedAt, after.updatedAt), gt(drops.id, after.id)))
+      : undefined
+    const page = db.$with("review_candidates").as(
+      db
+        .select({ id: drops.id })
+        .from(drops)
+        .where(and(where, reach, cursor))
+        .orderBy(desc(drops.updatedAt), asc(drops.id))
+        .limit(pageSize),
+    )
+    const rows = await db
+      .with(page)
+      .select({ drop: drops, owner: user, candidateId: page.id })
       .from(drops)
+      .leftJoin(page, eq(page.id, drops.id))
       .leftJoin(user, eq(user.id, drops.ownerId))
-      .where(
-        and(
-          where,
-          reach,
-          after &&
-            or(lt(drops.updatedAt, after.updatedAt), and(eq(drops.updatedAt, after.updatedAt), gt(drops.id, after.id))),
-        ),
-      )
+      .where(inArray(drops.id, withAncestors(sql`select id from ${page}`)))
       .orderBy(desc(drops.updatedAt), asc(drops.id))
-      .limit(limit)
-    const sites = await Promise.all(rows.map((row) => findDrop(row.id, event)))
-    for (const [index, site] of sites.entries()) {
-      if (site?.kind === "site" && site.siteUrl && siteMatches(site.siteUrl, origin) && permissions(site, who).comment)
-        found.push({ site, owner: rows[index]!.owner ?? "" })
+    const candidates = rows.filter((row) => row.candidateId !== null)
+    const ancestors = walkUp(
+      candidates.map(({ drop }) => drop),
+      new Map(rows.map(({ drop }) => [drop.id, drop])),
+    )
+    for (const { drop, owner } of candidates) {
+      if (!drop.siteUrl || !siteMatches(drop.siteUrl, origin)) continue
+      const site = await currentReview(
+        {
+          ...resolveNode(drop, ancestors.get(drop.id) ?? [], days),
+          ownerBanned: !owner || Boolean(owner.banned),
+          ...(owner ? { ownerProfile: { name: owner.name, image: owner.image } } : {}),
+        },
+        owner,
+        event,
+      )
+      if (permissions(site, who).comment) found.push({ site, owner: owner?.name ?? "" })
+      if (found.length === limit) return found
     }
-    if (rows.length < limit) break
-    after = rows.at(-1)
+    if (candidates.length < pageSize) break
+    after = candidates.at(-1)?.drop
   }
-  return found.slice(0, limit)
+  return found
 }
 
 async function siteForPage(address: string, who: Identity, event?: H3Event) {
