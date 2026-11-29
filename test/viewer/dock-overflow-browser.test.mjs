@@ -309,38 +309,44 @@ test("the phone canvas dock reports its top as a bottom ViteHub mark appears, mo
   }
 })
 
-test("All comments scrolls between the island and the Drop dock on a short viewport", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage({ viewport: { width: 780, height: 280 }, reducedMotion: "reduce" })
-    await openDock(page, "?noMark&vitehub")
-    await page.getByRole("button", { name: "Show ViteHub tools" }).click()
-    await page.locator("vitehub-pill").getByRole("button", { name: "Comments", exact: true }).click()
-    await page.getByRole("button", { name: "All comments", exact: true }).click()
-    const dock = await page.getByRole("group", { name: "Document tools" }).boundingBox()
-    const pill = await page.locator('vitehub-pill [role="toolbar"]').boundingBox()
-    const panel = await page.locator("vitehub-window .window").boundingBox()
-    const body = page.locator("vitehub-window .body")
-    assert.ok(dock && pill && panel)
-    assert.ok(panel.y >= 52, "the window stays below the comments island")
-    assert.ok(panel.y + panel.height <= dock.y, "the window stays above Drop's toolbar")
-    assert.ok(panel.x + panel.width <= pill.x, "the window leaves the side pill accessible")
-    await body.getByText("A comment at the end of the list").waitFor()
-    const scroll = await body.evaluate((element) => {
-      element.scrollTop = element.scrollHeight
-      return { view: element.clientHeight, offset: element.scrollTop }
-    })
-    assert.ok(scroll.view > 0 && scroll.offset > 0, "the nonempty comment list can scroll")
-  } finally {
-    await browser.close()
-  }
-})
+test.each([false, true])(
+  "All comments stays scrollable and minimizable on a short viewport (touch: %s)",
+  async (hasTouch) => {
+    const browser = await chromium.launch()
+    try {
+      const page = await browser.newPage({ viewport: { width: 780, height: 280 }, reducedMotion: "reduce", hasTouch })
+      const press = (button) => (hasTouch ? button.tap() : button.click())
+      await openDock(page, "?noMark&vitehub")
+      await press(page.getByRole("button", { name: "Show ViteHub tools" }))
+      await press(page.locator("vitehub-pill").getByRole("button", { name: "Comments", exact: true }))
+      await press(page.getByRole("button", { name: "All comments", exact: true }))
+      const dock = await page.getByRole("group", { name: "Document tools" }).boundingBox()
+      const pill = await page.locator('vitehub-pill [role="toolbar"]').boundingBox()
+      const panel = await page.locator("vitehub-window .window").boundingBox()
+      const body = page.locator("vitehub-window .body")
+      assert.ok(dock && pill && panel)
+      assert.ok(panel.y >= 52, "the window stays below the comments island")
+      assert.ok(panel.y + panel.height <= dock.y, "the window stays above Drop's toolbar")
+      assert.ok(panel.x + panel.width <= pill.x, "the window leaves the side pill accessible")
+      await body.getByText("A comment at the end of the list").waitFor()
+      const scroll = await body.evaluate((element) => {
+        element.scrollTop = element.scrollHeight
+        return { view: element.clientHeight, offset: element.scrollTop }
+      })
+      assert.ok(scroll.view > 0 && scroll.offset > 0, "the nonempty comment list can scroll")
+      await press(page.getByRole("button", { name: "Minimize window", exact: true }))
+      await body.waitFor({ state: "hidden" })
+    } finally {
+      await browser.close()
+    }
+  },
+)
 
 const commentsTool = `
   export default ({ bar, createWindow }) => {
     const controls = bar.attachShadow({ mode: "open" })
     const style = document.createElement("style")
-    style.textContent = ':host { display: flex; flex-direction: column; } button { height: 28px; white-space: nowrap; }'
+    style.textContent = ':host { display: flex; flex-direction: column; } button { height: 28px; white-space: nowrap; } @media (any-pointer: coarse) { button { height: 44px; min-width: 173px; } }'
     controls.append(style)
     const addButton = (label) => {
       const button = document.createElement("button")

@@ -16,11 +16,30 @@ const root = useTemplateRef<HTMLElement>("root")
 const panel = useTemplateRef<HTMLElement>("panel")
 const toolbar = useTemplateRef<HTMLElement>("toolbar")
 const { top, update } = useElementBounding(toolbar)
+const pill = shallowRef<HTMLElement | null>(null)
+const pillWidthProperty = "--drop-vitehub-pill-width"
+useResizeObserver(
+  pill,
+  ([entry]) => {
+    if (entry)
+      document.documentElement.style.setProperty(
+        pillWidthProperty,
+        `${entry.borderBoxSize[0]?.inlineSize ?? entry.contentRect.width}px`,
+      )
+  },
+  { box: "border-box" },
+)
 onMounted(() => {
   const html = document.documentElement
+  const syncPill = () => {
+    pill.value = html.querySelector(":scope > vitehub-pill")
+    if (!pill.value) html.style.removeProperty(pillWidthProperty)
+  }
+  syncPill()
   useMutationObserver(
     html,
     (records) => {
+      if (records.some(({ type, target }) => type === "childList" && target === html)) syncPill()
       if (
         records.some(
           ({ type, target }) =>
@@ -35,6 +54,7 @@ onMounted(() => {
     { subtree: true, childList: true, attributeFilter: ["edge"] },
   )
 })
+onUnmounted(() => document.documentElement.style.removeProperty(pillWidthProperty))
 function focusTrigger() {
   root.value?.querySelector<HTMLButtonElement>("[data-review-trigger]")?.focus({ preventScroll: true })
 }
@@ -256,25 +276,26 @@ watch(
   max-width: calc(100% - 6rem);
 }
 
+/* Workaround: vite-hub/vitehub#5768 reports the side pill's height to bottom-docked windows, not its width. */
 @media (height <= 24rem) {
   :global(
     :root[data-vitehub-pill="mark"]:has(> vitehub-pill:is([edge="left"], [edge="right"]):not([collapsed]))
       > vitehub-window[edge="bottom"]
   ) {
     --dock: calc(max(1rem, env(safe-area-inset-bottom)) + var(--drop-window-dock-space, 4rem));
-    --drop-window-pill-space: min(10rem, 30vw);
+    --drop-window-pill-space: calc(var(--drop-vitehub-pill-width, 0px) + 8px);
   }
 
   :global(
     :root[data-vitehub-pill="mark"]:has(> vitehub-pill[edge="left"]:not([collapsed])) > vitehub-window[edge="bottom"]
   ) {
-    --start: max(var(--drop-window-pill-space), env(safe-area-inset-left));
+    --safe-left: calc(max(16px, env(safe-area-inset-left)) + var(--drop-window-pill-space));
   }
 
   :global(
     :root[data-vitehub-pill="mark"]:has(> vitehub-pill[edge="right"]:not([collapsed])) > vitehub-window[edge="bottom"]
   ) {
-    --end: max(var(--drop-window-pill-space), env(safe-area-inset-right));
+    --safe-right: calc(max(16px, env(safe-area-inset-right)) + var(--drop-window-pill-space));
   }
 }
 
