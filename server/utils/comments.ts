@@ -80,7 +80,7 @@ const CommentMeta = v.object({
 type CommentMeta = v.InferOutput<typeof CommentMeta>
 export type DropThread = CommentThread & { meta: CommentMeta; version: number }
 
-function dropThread(thread: CommentThread): DropThread | null {
+export function dropThread(thread: CommentThread): DropThread | null {
   if (thread.subject.kind !== "drop" && thread.subject.kind !== "site") return null
   const parsed = v.safeParse(CommentMeta, thread.metadata)
   return parsed.success ? { ...thread, meta: parsed.output, version: thread.revision ?? 1 } : null

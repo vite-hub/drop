@@ -295,6 +295,44 @@ watch([presence.commentsChange, presence.notices], () => {
 })
 useEventListener("focus", refreshComments)
 
+const typingSpot = computed(() => {
+  const open = popover.value
+  const anchor =
+    open?.type === "new"
+      ? open.pending
+      : open?.type === "thread"
+        ? comments.value.find((comment) => comment.id === open.id)
+        : undefined
+  return anchor?.selector ? { selector: anchor.selector, x: anchor.ox, y: anchor.oy } : null
+})
+const typingField = shallowRef<HTMLTextAreaElement | null>(null)
+const typingText = ref("")
+const sendTyping = useThrottleFn(() => presence.type(typingText.value, typingSpot.value), 120, true)
+useEventListener(
+  "input",
+  (event: Event) => {
+    const field = event.target
+    if (!(field instanceof HTMLTextAreaElement) || !field.closest("[data-slot='comment-composer']")) return
+    typingField.value = field
+    typingText.value = field.value
+  },
+  { capture: true },
+)
+useEventListener(
+  "focusout",
+  (event: FocusEvent) => {
+    if (event.target === typingField.value && !typingField.value?.value.trim()) typingText.value = ""
+  },
+  { capture: true },
+)
+watch([typingText, typingSpot], () => void sendTyping())
+watch(
+  () => (popover.value?.type === "thread" ? popover.value.id : (popover.value?.type ?? null)),
+  () => (typingText.value = typingField.value?.isConnected ? typingField.value.value : ""),
+  { flush: "post" },
+)
+state.onWrote(() => (typingText.value = ""))
+
 function startEdit() {
   if (lightbox.value) return
   closeComments()
