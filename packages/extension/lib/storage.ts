@@ -7,6 +7,7 @@ export interface Client {
 }
 
 export interface Link {
+  id: string
   drop: string
   clientId: string
   refreshToken: string
@@ -15,12 +16,14 @@ export interface Link {
 }
 
 export interface Access {
+  connection: string
   drop: string
   token: string
   expiresAt: number
 }
 
 export interface SiteIndex {
+  connection: string
   drop: string
   etag?: string
   origins: string[]

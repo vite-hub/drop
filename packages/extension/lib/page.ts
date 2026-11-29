@@ -58,7 +58,7 @@ export function useBackground() {
 
 export type ConnectProblem = "permission" | LinkProblem
 
-export function useConnect(state: Ref<State | undefined>) {
+export function useConnect(state: Ref<State | undefined>, tabId?: Ref<number | undefined>) {
   const problem = ref<ConnectProblem>()
   const detail = ref("")
   const connecting = ref(false)
@@ -74,7 +74,8 @@ export function useConnect(state: Ref<State | undefined>) {
           problem.value = "permission"
           return false
         }
-        const result = await send("link.start", {})
+        const id = tabId?.value
+        const result = await send("link.start", id === undefined ? {} : { tabId: id })
         state.value = result.state
         if (result.ok) return true
         problem.value = result.problem

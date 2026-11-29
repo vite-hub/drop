@@ -90,7 +90,7 @@ A comment goes to one of two places, and the comment box says which before you s
 
 To switch, open the comment list on the page and pick another place in the list's header. The extension remembers your choice for that site.
 
-**Browser notes** is a private folder in your Drop that holds your notes. Drop makes it the first time you send a comment on a site no review covers, with one notes drop per site. A site here means its exact address, so `app.example.com` and `example.com` get separate notes, as do `http://` and `https://`. Notes are kept until you delete them and don't count against your kept drops. Open them in Drop like any other drop.
+**Browser notes** is a private folder in your Drop that holds your notes. Drop makes it the first time you send a comment on a site no review covers, with one notes drop per origin (scheme, host, and port). Comments work on HTTPS and on local HTTP addresses like `localhost`. On other HTTP pages you can still measure and highlight. Notes are kept until you delete them and don't count against your kept drops. Open them in Drop like any other drop.
 
 ## Permissions {#permissions}
 
@@ -123,7 +123,7 @@ The extension talks only to the Drop you connect it to, and only after you act.
 | Open Drop on a page of a site you've commented on | A request for that page's comments, to show them on the page. |
 | Comment on a shared review | Your face and cursor for the others on the review, as on a [live site](/docs/sites#presence). Notes have no one else to show. |
 
-The **screenshot** is of the part of the page you see, without Drop's toolbar. It's taken when you mark something and sent only when you press **Send**.
+The **screenshot** is of the part of the page you see, without Drop's toolbar. It's taken when you mark something and sent only when you press **Send**. If the browser hasn't granted screenshot access, press Drop in the browser toolbar, then choose **Retry screenshot** in the same draft. You can also choose **Send without screenshot**.
 
 ## Beta {#beta}
 

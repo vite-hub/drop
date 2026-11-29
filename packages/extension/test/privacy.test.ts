@@ -82,6 +82,7 @@ describe("disconnecting", () => {
   afterEach(() => vi.unstubAllGlobals())
 
   test("forgets the sign-in in the browser and asks the Drop to revoke it", async () => {
+    await fakeBrowser.storage.local.set({ drop: DROP })
     const link = await linkTo(drop)
     const oauth = await import("../lib/oauth")
     await oauth.unlink()

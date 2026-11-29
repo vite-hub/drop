@@ -1,4 +1,5 @@
 import { browser } from "wxt/browser"
+import { currentDrop, DEFAULT_DROP } from "./deployment"
 import { hold, release } from "./secrets"
 import { local, session, type Access, type Link } from "./storage"
 
@@ -115,11 +116,14 @@ function serial<T>(task: () => Promise<T>): Promise<T> {
   return run
 }
 
-async function save(drop: string, clientId: string, tokens: TokenResponse, previous?: Link) {
+let generation = 0
+
+async function save(drop: string, clientId: string, tokens: TokenResponse, started: number, previous?: Link) {
   const refreshToken = tokens.refresh_token ?? previous?.refreshToken
   if (!tokens.access_token || !refreshToken)
     throw new LinkError("This Drop didn't return a token the extension can keep.")
   const saved: Link = {
+    id: previous?.id ?? crypto.randomUUID(),
     drop,
     clientId,
     refreshToken,
@@ -127,10 +131,20 @@ async function save(drop: string, clientId: string, tokens: TokenResponse, previ
     ...(previous?.email ? { email: previous.email } : {}),
     ...account(tokens.id_token),
   }
-  const access: Access = { drop, token: tokens.access_token, expiresAt: Date.now() + tokens.expires_in * 1000 }
+  const access: Access = {
+    connection: saved.id,
+    drop,
+    token: tokens.access_token,
+    expiresAt: Date.now() + tokens.expires_in * 1000,
+  }
   return serial(async () => {
-    if (previous && (await local.get("link"))?.refreshToken !== previous.refreshToken)
+    const current = await local.get("link")
+    if (started !== generation || drop !== (await currentDrop()) || (previous && current?.id !== previous.id))
       throw new Unlinked("The link changed.")
+    if (!previous) {
+      generation++
+      for (const listener of unlinkListeners) listener()
+    }
     hold(access.token, saved.refreshToken)
     await local.set("link", saved)
     await session.set("access", access)
@@ -149,6 +163,8 @@ const browserLink = (): LinkDeps => ({
 })
 
 export async function link(drop: string, deps: LinkDeps = browserLink()) {
+  const started = generation
+  if (drop !== (await currentDrop())) throw new Unlinked("The Drop address changed.")
   const discovery = await discover(drop)
   const clientId = await client(drop, discovery, deps.redirectUri)
   const { verifier, challenge } = await pkce()
@@ -190,23 +206,23 @@ export async function link(drop: string, deps: LinkDeps = browserLink()) {
   const body = (await response.json().catch(() => ({}))) as TokenResponse & { error?: string }
   if (body.error === "invalid_client") await forgetClient(drop)
   if (!response.ok) throw new LinkError(body.error ?? `The Drop answered ${response.status}.`)
-  return save(drop, clientId, body)
+  return save(drop, clientId, body, started)
 }
 
 type Saved = Awaited<ReturnType<typeof save>>
 
-let refreshing: Promise<Saved> | undefined
+const refreshing = new Map<string, Promise<Saved>>()
 
-export function refresh(): Promise<Saved> {
-  refreshing ??= renew().finally(() => {
-    refreshing = undefined
-  })
-  return refreshing
+export async function refresh(expected?: string): Promise<Saved> {
+  const current = await requireLink(expected)
+  const pending = refreshing.get(current.id)
+  if (pending) return pending
+  const task = renew(current, generation).finally(() => refreshing.delete(current.id))
+  refreshing.set(current.id, task)
+  return task
 }
 
-async function renew() {
-  const current = await local.get("link")
-  if (!current) throw new Unlinked("Not linked.")
+async function renew(current: Link, started: number) {
   const discovery = await discover(current.drop)
   const response = await postToken(discovery.token_endpoint, {
     grant_type: "refresh_token",
@@ -217,34 +233,71 @@ async function renew() {
   if (!response || response.status >= 500)
     throw new LinkError("Couldn't reach the Drop. The link is kept; try again later.")
   if (!response.ok) {
-    await unlink({ revoke: false })
-    throw new Unlinked("The Drop ended this link. Connect again.")
+    const body: unknown = await response.json().catch(() => undefined)
+    const error = body && typeof body === "object" && "error" in body ? body.error : undefined
+    if (response.status < 429 && (error === "invalid_grant" || error === "invalid_client")) {
+      await unlink({ revoke: false, expected: current.id })
+      throw new Unlinked("The Drop ended this link. Connect again.")
+    }
+    throw new LinkError(`The Drop answered ${response.status}. The link is kept; try again later.`)
   }
   // SAFETY: an OAuth token response.
-  return save(current.drop, current.clientId, (await response.json()) as TokenResponse, current)
+  return save(current.drop, current.clientId, (await response.json()) as TokenResponse, started, current)
 }
 
-export async function accessToken(): Promise<string> {
-  const current = await local.get("link")
-  if (!current) throw new Unlinked("Not linked.")
+export async function accessToken(expected?: string): Promise<string> {
+  const current = await requireLink(expected)
   const access = await session.get("access")
-  hold(access?.token, current.refreshToken)
-  if (access?.drop === current.drop && access.expiresAt - EARLY > Date.now()) return access.token
-  return (await refresh()).access.token
+  if (access?.connection === current.id && access.expiresAt - EARLY > Date.now()) {
+    hold(access.token, current.refreshToken)
+    return access.token
+  }
+  return (await refresh(current.id)).access.token
 }
 
 export async function linked() {
-  return local.get("link")
+  const current = await local.get("link")
+  return current?.id && current.drop === (await currentDrop()) ? current : undefined
 }
 
-export async function unlink({ revoke = true } = {}) {
-  const { current, access } = await serial(async () => {
+export async function requireLink(expected?: string) {
+  const current = await linked()
+  if (!current || (expected !== undefined && current.id !== expected)) throw new Unlinked("The link changed.")
+  return current
+}
+
+export async function setDeployment(drop?: string) {
+  await unlink({ deployment: { drop } })
+}
+
+export async function unlink({
+  revoke = true,
+  expected,
+  deployment,
+}: {
+  revoke?: boolean
+  expected?: string
+  deployment?: { drop?: string }
+} = {}) {
+  const removed = await serial(async () => {
     const stored = { current: await local.get("link"), access: await session.get("access") }
-    await local.remove("link")
-    await session.remove("access")
+    if (expected !== undefined && stored.current?.id !== expected) return undefined
+    const changing = deployment !== undefined && (deployment.drop ?? DEFAULT_DROP) !== (await currentDrop())
+    if (!deployment || changing) {
+      generation++
+      await local.remove("link")
+      await session.remove("access")
+      for (const listener of unlinkListeners) listener()
+    }
+    if (deployment) {
+      if (deployment.drop) await local.set("drop", deployment.drop)
+      else await local.remove("drop")
+    }
+    if (deployment && !changing) return undefined
     return stored
   })
-  for (const listener of unlinkListeners) listener()
+  if (!removed) return
+  const { current, access } = removed
   if (!current) return
   release(access?.token, current.refreshToken)
   if (!revoke) return

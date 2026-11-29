@@ -4,11 +4,12 @@ import {
   type HostFile,
   type ReviewHostReply,
   type ReviewHostRequest,
-  type ReviewTarget,
+  type ReviewDestination,
 } from "../../../shared/review-host"
-import { currentDrop } from "./deployment"
+import { siteAddress } from "../../../shared/review"
 import { blocked, type Policy } from "./injection"
 import {
+  ENDED,
   forgetSession,
   heldSession,
   indexed,
@@ -16,11 +17,12 @@ import {
   NOTES_TARGET,
   reviewFetch,
   reviewSession,
+  sessionEnded,
   siteIndex,
   siteTargets,
   type HostReply,
 } from "./notes"
-import { linked } from "./oauth"
+import { linked, requireLink } from "./oauth"
 import { local } from "./storage"
 
 export interface HostSender {
@@ -29,7 +31,9 @@ export interface HostSender {
   windowId: number
 }
 
-export type PillStart = { drop: string; targets: ReviewTarget[]; target?: string; collapsed?: true } | { blocked: true }
+export type PillStart = (ReviewDestination & { collapsed?: true; commentError?: string }) | { blocked: true }
+export type Binding = Pick<ReviewDestination, "drop" | "connection">
+const HTTP_COMMENT_ERROR = "Comments need HTTPS, or HTTP on localhost. You can still measure and highlight here."
 
 const METHODS = new Set(["GET", "POST", "PATCH"])
 
@@ -48,24 +52,28 @@ async function pick(origin: string, target: string) {
   if (all[origin] !== target) await local.set("picked", { ...all, [origin]: target })
 }
 
-async function reachable(origin: string) {
-  const link = await linked()
-  if (!link || link.drop !== (await currentDrop())) return false
+async function reachable(origin: string, drop: string, connection: string) {
   try {
-    return indexed(await siteIndex(), origin)
+    return indexed(await siteIndex({ expected: connection }), origin)
   } catch {
-    return indexed(await lastIndex(link.drop), origin)
+    return indexed(await lastIndex(drop, connection), origin)
   }
 }
 
 export async function start(origin: string, policy: Policy, { collapsed = false } = {}): Promise<PillStart> {
   if (blocked(origin, policy)) return { blocked: true }
-  const drop = policy.drop
   const folded = collapsed ? { collapsed: true as const } : {}
-  if (!(await reachable(origin))) return { drop, targets: [NOTES_TARGET], ...folded }
-  const targets = await siteTargets(origin).catch(() => [NOTES_TARGET])
+  return { ...(await destination(origin, policy.drop)), ...folded }
+}
+
+async function destination(origin: string, drop: string): Promise<ReviewDestination & { commentError?: string }> {
+  const link = await linked()
+  const connection = link?.drop === drop ? link.id : null
+  if (!siteAddress(origin)) return { drop, connection, targets: [], commentError: HTTP_COMMENT_ERROR }
+  if (!connection || !(await reachable(origin, drop, connection))) return { drop, connection, targets: [NOTES_TARGET] }
+  const targets = await siteTargets(origin, connection).catch(() => [NOTES_TARGET])
   const target = await picked(origin)
-  return { drop, targets, ...(target && targets.some((item) => item.id === target) ? { target } : {}), ...folded }
+  return { drop, connection, targets, ...(target && targets.some((item) => item.id === target) ? { target } : {}) }
 }
 
 const bytes = (base64: string) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
@@ -90,10 +98,15 @@ async function capture({ tabId, windowId }: HostSender) {
 
 const DROP_WINDOW = { "copy-link": "copy", "copy-prompt": "prompt" } as const
 
-async function openInDrop(origin: string, target: string, what: "copy-link" | "copy-prompt" | "review") {
-  const held = await reviewSession(origin, target)
-  const link = await linked()
-  if (!held || !link) throw new Error("Connect to Drop first.")
+async function openInDrop(
+  origin: string,
+  target: string,
+  what: "copy-link" | "copy-prompt" | "review",
+  expected: string,
+) {
+  const held = await reviewSession(origin, target, { expected })
+  const link = await requireLink(expected)
+  if (!held) throw new Error("Connect to Drop first.")
   const hash = `#${encodeURIComponent(held.token)}`
   if (what === "review") await browser.tabs.create({ url: `${link.drop}/review/open${hash}` })
   else
@@ -108,29 +121,74 @@ async function openInDrop(origin: string, target: string, what: "copy-link" | "c
 
 type Reply = ReviewHostReply[keyof ReviewHostReply]
 
-export async function host(request: ReviewHostRequest, from: HostSender): Promise<Reply> {
-  if (request?.v !== REVIEW_HOST_VERSION || typeof request.target !== "string" || !request.target)
+export async function host(request: ReviewHostRequest, from: HostSender, binding: Binding): Promise<Reply> {
+  if (
+    request?.v !== REVIEW_HOST_VERSION ||
+    typeof request.target !== "string" ||
+    !binding ||
+    typeof binding.drop !== "string" ||
+    (binding.connection !== null && typeof binding.connection !== "string")
+  )
     throw new Error("Drop's toolbar and the extension don't match. Reload the page.")
   const { origin } = from
+  const { target } = request
+  if (request.type === "capture") return capture(from)
+  if (!siteAddress(origin)) throw new Error(HTTP_COMMENT_ERROR)
+  const link = await linked()
+  const matches = link && link.id === binding.connection && link.drop === binding.drop
+  if (request.type === "connect") {
+    if (!link) {
+      await browser.tabs.create({ url: `${browser.runtime.getURL("/welcome.html")}?back=${from.tabId}` })
+      throw new Error("Connect to Drop in the tab that opened, then press Send again.")
+    }
+    const firstLink = binding.connection === null && binding.drop === link.drop && target === NOTES_TARGET.id
+    if (!matches && !firstLink) {
+      if (!request.changeDestination)
+        throw new Error("Your Drop connection changed. Start a new comment to connect again.")
+      return { destination: await destination(origin, link.drop) }
+    }
+    const held = await reviewSession(origin, target, { create: target === NOTES_TARGET.id, expected: link.id })
+    if (!held) throw new Error("Drop didn't connect.")
+    return matches
+      ? held.reply
+      : {
+          destination: { drop: link.drop, connection: link.id, targets: [NOTES_TARGET] },
+          session: held.reply,
+        }
+  }
+  if (!matches) {
+    if (request.type === "session") return null
+    if (request.type === "open") return { opened: false }
+    if (request.type === "related" && request.probe && binding.connection === null)
+      return answer(200, { linked: false })
+    return ENDED
+  }
+  try {
+    return await boundHost(request, origin, link.drop, link.id)
+  } catch (error) {
+    if (!sessionEnded(error)) throw error
+    if (request.type === "session") return null
+    if (request.type === "open") return { opened: false }
+    return ENDED
+  }
+}
+
+async function boundHost(
+  request: Exclude<ReviewHostRequest, { type: "capture" | "connect" }>,
+  origin: string,
+  drop: string,
+  expected: string,
+): Promise<Reply> {
   const { target } = request
   switch (request.type) {
     case "session": {
       if (request.clear) {
-        await forgetSession(origin, target)
+        await forgetSession(origin, target, undefined, expected)
         return null
       }
       if (request.chosen) await pick(origin, target)
-      if (!(await reachable(origin))) return null
-      return (await reviewSession(origin, target))?.reply ?? null
-    }
-    case "connect": {
-      if (!(await linked())) {
-        await browser.tabs.create({ url: `${browser.runtime.getURL("/welcome.html")}?back=${from.tabId}` })
-        throw new Error("Connect to Drop in the tab that opened, then press Send again.")
-      }
-      const held = await reviewSession(origin, target, { create: target === NOTES_TARGET.id })
-      if (!held) throw new Error("Drop didn't connect.")
-      return held.reply
+      if (!(await reachable(origin, drop, expected))) return null
+      return (await reviewSession(origin, target, { expected }))?.reply ?? null
     }
     case "list":
       return reviewFetch(
@@ -138,28 +196,33 @@ export async function host(request: ReviewHostRequest, from: HostSender): Promis
         target,
         `/api/review/comments${request.refresh ? "/refresh" : ""}?page=${encodeURIComponent(request.page)}`,
         { method: request.refresh ? "POST" : "GET" },
+        expected,
       )
     case "call": {
       if (!METHODS.has(request.method)) throw new Error("That request isn't part of the review API.")
       const { json } = request
-      return reviewFetch(origin, target, request.path, {
-        method: request.method,
-        ...(json === undefined ? {} : { body: () => JSON.stringify(json), type: "application/json" }),
-      })
+      return reviewFetch(
+        origin,
+        target,
+        request.path,
+        {
+          method: request.method,
+          ...(json === undefined ? {} : { body: () => JSON.stringify(json), type: "application/json" }),
+        },
+        expected,
+      )
     }
     case "upload": {
       const { data, files } = request
-      return reviewFetch(origin, target, request.path, { method: "POST", body: () => form(data, files) })
+      return reviewFetch(origin, target, request.path, { method: "POST", body: () => form(data, files) }, expected)
     }
     case "related":
-      if (request.probe && !(await heldSession(origin, target))) return answer(200, { linked: false })
-      return reviewFetch(origin, target, "/api/review/related", { method: "GET" })
+      if (request.probe && !(await heldSession(origin, target, expected))) return answer(200, { linked: false })
+      return reviewFetch(origin, target, "/api/review/related", { method: "GET" }, expected)
     case "presence":
       if (target === NOTES_TARGET.id) return answer(404, { message: "Notes are private: nobody else is here." })
-      return reviewFetch(origin, target, "/api/review/presence", { method: "POST" })
-    case "capture":
-      return capture(from)
+      return reviewFetch(origin, target, "/api/review/presence", { method: "POST" }, expected)
     case "open":
-      return openInDrop(origin, target, request.what)
+      return openInDrop(origin, target, request.what, expected)
   }
 }

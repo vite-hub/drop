@@ -4,7 +4,7 @@
 | --- | --- |
 | Name | Drop |
 | Add-on URL | `drop` |
-| Summary (196 of 250) | Comment on any website: click anything on a page, write a note, and Drop saves it with a screenshot to a review of that site or to your private notes. Works with drop.vitehub.dev or your own Drop. |
+| Summary | Comment on HTTPS sites: click anything on the page and save a note with a screenshot to a site review or to your private notes. Works with drop.vitehub.dev or your own Drop. |
 | Categories | Other, Web Development |
 | Tags | `feedback`, `review`, `annotation`, `screenshot` |
 | Homepage | https://drop.vitehub.dev/docs/extension |
@@ -37,6 +37,8 @@ The extension works with drop.vitehub.dev, or with your team's own Drop: type it
 
 <b>Privacy</b>
 The extension asks for no website when you install it. It runs on a page only after you press it, or on sites you choose. It talks only to your Drop: no analytics, no ads, no tracking. A screenshot leaves your browser only when you press Send. In Firefox, press Drop again after the page changes, or turn on "On this site".
+
+Comments work on HTTPS and local HTTP pages. On other HTTP pages, measure and highlight still work. If the browser needs permission to take a screenshot, press Drop in the browser toolbar and retry it, or send without one.
 
 Firefox 128 or newer. Guide: https://drop.vitehub.dev/docs/extension
 ```

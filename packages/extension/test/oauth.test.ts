@@ -5,9 +5,10 @@ import { createFakeDrop, DROP, NOTES, REDIRECT, type FakeDrop } from "./fake-dro
 
 let drop: FakeDrop
 
-beforeEach(() => {
+beforeEach(async () => {
   drop = createFakeDrop()
   vi.stubGlobal("fetch", drop.fetch)
+  await fakeBrowser.storage.local.set({ drop: DROP })
 })
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -87,6 +88,25 @@ describe("link", () => {
     })
     await expect(linking).rejects.toThrow(oauth.LinkError)
     expect(await storage.local.get("link")).toBeUndefined()
+  })
+
+  test("a pending sign-in cannot restore a deployment after the address changes", async () => {
+    const { oauth } = await load()
+    const { promise, resolve } = Promise.withResolvers<string>()
+    const { promise: opened, resolve: openedWith } = Promise.withResolvers<string>()
+    const pending = oauth.link(DROP, {
+      redirectUri: REDIRECT,
+      launch: (url) => {
+        openedWith(url)
+        return promise
+      },
+    })
+    const returned = drop.approve(await opened)
+    await oauth.setDeployment("https://other.example.com")
+    await oauth.setDeployment(DROP)
+    resolve(returned)
+    await expect(pending).rejects.toThrow(oauth.Unlinked)
+    expect(await oauth.linked()).toBeUndefined()
   })
 })
 

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import type { ReviewHostRequest } from "../../../shared/review-host"
+import type { Binding } from "../lib/host"
 import { createFakeDrop, DROP, linkTo, type FakeDrop } from "./fake-drop"
 
 let drop: FakeDrop
@@ -18,10 +19,15 @@ const from = { origin: site, tabId: 7, windowId: 1 }
 
 type Fields<T> = T extends unknown ? Omit<T, "v" | "target"> & { target?: string } : never
 
-async function ask(request: Fields<ReviewHostRequest>) {
+async function ask(request: Fields<ReviewHostRequest>, binding?: Binding) {
   const { host } = await import("../lib/host")
+  const { linked } = await import("../lib/oauth")
   // SAFETY: the test adds the version and default target that every request carries.
-  return host({ v: 1, target: "notes", ...request } as ReviewHostRequest, from)
+  return host(
+    { v: 1, target: "notes", ...request } as ReviewHostRequest,
+    from,
+    binding ?? { drop: DROP, connection: (await linked())?.id ?? null },
+  )
 }
 
 const sent = () => drop.requests.length
@@ -31,6 +37,7 @@ describe("before linking", () => {
     const { start } = await import("../lib/host")
     expect(await start(site, { drop: DROP })).toEqual({
       drop: DROP,
+      connection: null,
       targets: [{ id: "notes", name: "My notes", access: "Private" }],
     })
     expect(await ask({ type: "session" })).toBeNull()
@@ -75,6 +82,7 @@ describe("linked", () => {
     const { start } = await import("../lib/host")
     expect(await start(site, { drop: DROP })).toEqual({
       drop: DROP,
+      connection: expect.any(String),
       targets: [review, { id: "notes", name: "My notes", access: "Private" }],
     })
     await ask({ type: "connect", origin: site, target: review.id })
@@ -193,6 +201,41 @@ describe("linked", () => {
     const { host } = await import("../lib/host")
     // SAFETY: a request as an older script would send it.
     const old = { v: 0, type: "session", target: "notes" } as unknown as ReviewHostRequest
-    await expect(host(old, from)).rejects.toThrow("Reload the page.")
+    await expect(host(old, from, { drop: DROP, connection: null })).rejects.toThrow("Reload the page.")
+  })
+
+  test("sign-out ends the old transport and a replacement link requires explicit confirmation", async () => {
+    const { linked, unlink } = await import("../lib/oauth")
+    const original = { drop: DROP, connection: (await linked())!.id }
+    await ask({ type: "connect", origin: site }, original)
+    await unlink()
+    const upload = { type: "upload", path: "/api/review/comments", data: { body: "old draft" }, files: [] } as const
+    expect(await ask({ ...upload, files: [] }, original)).toMatchObject({ status: 401 })
+    const replacement = await linkTo(drop)
+    const before = sent()
+    expect(await ask({ ...upload, files: [] }, original)).toMatchObject({ status: 401 })
+    expect(await ask({ type: "open", what: "review" }, original)).toEqual({ opened: false })
+    expect(sent()).toBe(before)
+    expect(await ask({ type: "connect", origin: site, changeDestination: true }, original)).toEqual({
+      destination: {
+        drop: DROP,
+        connection: replacement.id,
+        targets: [{ id: "notes", name: "My notes", access: "Private" }],
+      },
+    })
+    expect(drop.requests.filter((request) => request.url.endsWith("/api/review/comments"))).toHaveLength(0)
+  })
+
+  test("ordinary HTTP keeps local tools but does not offer a writable target", async () => {
+    const { host, start } = await import("../lib/host")
+    const origin = "http://intranet.example.com"
+    const state = await start(origin, { drop: DROP })
+    expect(state).toMatchObject({ targets: [], commentError: expect.stringContaining("HTTPS") })
+    if ("blocked" in state) throw new Error("Local tools should be available")
+    await expect(host({ v: 1, type: "connect", target: "notes", origin }, { ...from, origin }, state)).rejects.toThrow(
+      "HTTPS",
+    )
+    expect(sent()).toBe(0)
+    expect(await start("http://localhost:8080", { drop: DROP })).toMatchObject({ targets: [{ id: "notes" }] })
   })
 })

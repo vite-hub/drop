@@ -6,8 +6,8 @@ import { send, type InjectResult } from "../../lib/messages"
 import { allowOrigin, hostOf, setHand, useBackground, useConnect } from "../../lib/page"
 
 const { state, error, busy, act } = useBackground()
-const { problem, detail, connecting, connect } = useConnect(state)
 const tabId = ref<number>()
+const { problem, detail, connecting, connect } = useConnect(state, tabId)
 const injected = ref<InjectResult>()
 const denied = ref<"everywhere" | "site">()
 
@@ -31,7 +31,9 @@ const who = computed(() => state.value?.account?.name ?? state.value?.account?.e
 
 async function setEverywhere(on: boolean) {
   denied.value = undefined
-  const outcome = await setHand(on ? "everywhere" : "press", state.value?.hand, act)
+  const outcome = await setHand(on ? "everywhere" : "press", state.value?.hand, (type, payload) =>
+    act(type, tabId.value === undefined ? payload : { ...payload, tabId: tabId.value }),
+  )
   if (outcome === "denied") denied.value = "everywhere"
 }
 
@@ -39,8 +41,8 @@ async function setKept(on: boolean) {
   denied.value = undefined
   const origin = site.value?.origin
   if (!origin) return
-  if (!on) await act("site.keep", { origin, keep: false })
-  else if (await allowOrigin(origin)) await act("site.keep", { origin, keep: true })
+  if (!on || (await allowOrigin(origin)))
+    await act("site.keep", { origin, keep: on, ...(tabId.value === undefined ? {} : { tabId: tabId.value }) })
   else denied.value = "site"
 }
 

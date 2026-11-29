@@ -125,16 +125,6 @@ jobs:
           node scripts/release.ts pack "$DROP_BETA" beta
         env:
           DROP_BETA: ${{ steps.plan.outputs.version }}
-      - if: steps.plan.outputs.build == 'true'
-        working-directory: packages/extension/.output/release
-        run: |
-          if gh release view extension-beta >/dev/null 2>&1; then gh release delete extension-beta --cleanup-tag --yes; fi
-          gh release create extension-beta --prerelease --latest=false --target "$GITHUB_SHA" \
-            --title "Drop Beta $VERSION" --notes-file "$RUNNER_TEMP/notes.md" \
-            "drop-beta-$VERSION-chrome.zip" "drop-beta-$VERSION-sources.zip"
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.plan.outputs.version }}
       - if: steps.plan.outputs.build == 'true' && steps.stores.outputs.amo != 'true'
         run: echo "Skipped signing the Firefox beta until the AMO_JWT_ISSUER and AMO_JWT_SECRET secrets exist." >> "$GITHUB_STEP_SUMMARY"
       - if: steps.plan.outputs.build == 'true' && steps.stores.outputs.amo == 'true'
@@ -142,11 +132,10 @@ jobs:
         run: |
           pnpm exec web-ext sign --channel unlisted --source-dir .output/firefox-mv3 --artifacts-dir .output/signed \
             --upload-source-code ".output/release/drop-beta-$VERSION-sources.zip"
-          mv .output/signed/*.xpi ".output/release/drop-beta-$VERSION-firefox.xpi"
-          node scripts/release.ts updates ".output/release/drop-beta-$VERSION-firefox.xpi"
-          gh release upload extension-beta ".output/release/drop-beta-$VERSION-firefox.xpi" .output/release/updates.json
+          xpi=".output/release/drop-beta-$VERSION-${GITHUB_RUN_ATTEMPT}-firefox.xpi"
+          mv .output/signed/*.xpi "$xpi"
+          node scripts/release.ts updates "$xpi"
         env:
-          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.plan.outputs.version }}
           WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
           WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
@@ -162,6 +151,12 @@ jobs:
           CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
           CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
           CWS_BETA_ITEM_ID: ${{ vars.CWS_BETA_ITEM_ID }}
+      - if: steps.plan.outputs.build == 'true'
+        working-directory: packages/extension/.output/release
+        run: bash ../../scripts/publish-beta.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
 
   stable:
     if: github.repository == 'vite-hub/drop' && startsWith(github.ref, 'refs/tags/extension-v')

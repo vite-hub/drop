@@ -77,7 +77,7 @@ describe("after a load", () => {
     await inject(1, policy)
     expect(await onTabLoaded(1, {}, policy, press)).toMatchObject({ ok: true })
     granted.delete(1)
-    expect(await onTabLoaded(1, {}, policy, press)).toMatchObject({ ok: false, reason: "no-grant" })
+    expect(await onTabLoaded(1, {}, policy, press)).toBeUndefined()
     expect(await openTabs()).toEqual({})
   })
 
@@ -101,6 +101,18 @@ describe("after a load", () => {
     granted.add(4)
     expect(await onTabLoaded(4, { url: pages[4] }, policy, everywhere)).toMatchObject({ ok: true })
     expect(injected).toEqual([1, 4])
+  })
+
+  test("a kept-site mount does not follow a tab across ports or survive disabling the setting", async () => {
+    const { inject, onTabLoaded, openTabs } = await import("../lib/injection")
+    const kept = { hand: "press" as const, kept: ["https://example.com"] }
+    expect(await onTabLoaded(1, { url: pages[1] }, policy, kept)).toMatchObject({ ok: true })
+    expect(await openTabs()).toEqual({})
+    expect(await onTabLoaded(1, { url: pages[1] }, policy, press)).toBeUndefined()
+    await inject(1, policy)
+    pages[1] = "https://example.com:8443/"
+    expect(await onTabLoaded(1, { url: pages[1] }, policy, kept)).toBeUndefined()
+    expect(await openTabs()).toEqual({})
   })
 
   test("a hand that shows by itself starts folded; a press opens it, and a reload keeps what the tab had", async () => {

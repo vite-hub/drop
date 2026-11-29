@@ -1,7 +1,9 @@
 import { existsSync, readFileSync } from "node:fs"
 import { dirname, relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { Script } from "node:vm"
 import { describe, expect, test } from "vite-plus/test"
+import { reviewScript } from "../../../shared/review-script"
 
 const PACKAGE = fileURLToPath(new URL("..", import.meta.url))
 const ENTRY = resolve(PACKAGE, "entrypoints/review.content.ts")
@@ -32,6 +34,12 @@ function reachable(entry: string) {
 }
 
 describe("the content script", () => {
+  test("both generated review scripts parse as browser JavaScript", () => {
+    for (const host of ["extension", "page"] as const) {
+      expect(() => new Script(reviewScript({ host }))).not.toThrow()
+    }
+  })
+
   test("can't reach the token store or the OAuth code", () => {
     const files = reachable(ENTRY)
     expect(files).toContain("lib/messages.ts")

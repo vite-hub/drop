@@ -1,7 +1,12 @@
 import { connectRealtimeRoom } from "@vite-hub/realtime/client/browser.js"
 import mountReview from "virtual:drop-review"
 import { browser } from "wxt/browser"
-import { REVIEW_HOST_VERSION, type ReviewHost, type ReviewHostSend } from "../../../shared/review-host"
+import {
+  REVIEW_HOST_VERSION,
+  type ReviewHost,
+  type ReviewHostReply,
+  type ReviewHostSend,
+} from "../../../shared/review-host"
 import { send } from "../lib/messages"
 
 const TAG = "drop-review"
@@ -25,9 +30,6 @@ const ownScript = (drop: string) =>
     return url.origin === drop && url.pathname.endsWith("/review.js")
   })
 
-// SAFETY: the background answers each review.host request with ReviewHostReply for its type (lib/host.ts).
-const hostSend = ((request) => send("review.host", { request })) as ReviewHostSend
-
 async function mount(pill: Pill) {
   if (pill.host?.isConnected || pill.mounting) return
   pill.mounting = true
@@ -39,12 +41,26 @@ async function mount(pill: Pill) {
       window.dispatchEvent(new CustomEvent(YIELD))
     }
     pill.stop = new AbortController()
+    let binding = { drop: start.drop, connection: start.connection }
+    // SAFETY: the background answers each request with the corresponding ReviewHostReply (lib/host.ts).
+    const hostSend = (async (request) => {
+      const result = await send("review.host", { request, binding })
+      if (request.type === "connect") {
+        const connected = result as ReviewHostReply["connect"]
+        if ("destination" in connected) {
+          const { drop, connection } = connected.destination
+          binding = { drop, connection }
+        }
+      }
+      return result
+    }) as ReviewHostSend
     globalThis.__dropReviewHost = {
       version: REVIEW_HOST_VERSION,
       drop: start.drop,
       targets: start.targets,
       ...(start.target ? { target: start.target } : {}),
       ...(start.collapsed ? { collapsed: true } : {}),
+      ...(start.commentError ? { commentError: start.commentError } : {}),
       send: hostSend,
       signal: pill.stop.signal,
       realtime: { connectRealtimeRoom },

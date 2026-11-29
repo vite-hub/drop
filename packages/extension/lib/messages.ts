@@ -1,7 +1,7 @@
 import { browser } from "wxt/browser"
 import type { ReviewHostRequest } from "../../../shared/review-host"
 import type { DropCheck } from "./deployment"
-import type { PillStart } from "./host"
+import type { Binding, PillStart } from "./host"
 
 export type Hand = "press" | "everywhere"
 
@@ -38,17 +38,17 @@ export interface PageRequests {
   "deployment.check": [{ drop: string }, DropCheck]
   "deployment.set": [{ drop: string }, State]
   "deployment.reset": [Record<string, never>, State]
-  "link.start": [Record<string, never>, LinkResult]
+  "link.start": [{ tabId?: number }, LinkResult]
   "link.remove": [Record<string, never>, State]
-  "hand.set": [{ hand: Hand }, State]
-  "site.keep": [{ origin: string; keep: boolean }, State]
+  "hand.set": [{ hand: Hand; tabId?: number }, State]
+  "site.keep": [{ origin: string; keep: boolean; tabId?: number }, State]
   "tab.inject": [{ tabId: number }, InjectResult]
 }
 
 export interface ContentRequests {
   "pill.closed": [Record<string, never>, null]
   "notes.targets": [Record<string, never>, PillStart]
-  "review.host": [{ request: ReviewHostRequest }, unknown]
+  "review.host": [{ request: ReviewHostRequest; binding: Binding }, unknown]
 }
 
 export type Requests = PageRequests & ContentRequests

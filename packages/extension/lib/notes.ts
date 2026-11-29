@@ -1,6 +1,6 @@
 import { siteMatches } from "../../../shared/review"
 import type { ReviewSession, ReviewTarget } from "../../../shared/review-host"
-import { accessToken, EARLY, linked, onUnlink, refresh, Unlinked } from "./oauth"
+import { accessToken, EARLY, linked, onUnlink, refresh, requireLink, Unlinked } from "./oauth"
 import { hold, release } from "./secrets"
 import { session as stored, type SiteIndex } from "./storage"
 
@@ -17,16 +17,15 @@ export class NotesError extends Error {
   }
 }
 
-async function drop() {
-  const link = await linked()
-  if (!link) throw new Unlinked("Not linked.")
-  return link.drop
-}
-
-async function notes(path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}) {
-  const base = await drop()
+async function notes(
+  path: string,
+  init: { method?: string; body?: unknown; headers?: Record<string, string> },
+  expected?: string,
+) {
+  const { drop: base, id } = await requireLink(expected)
   for (const renew of [false, true]) {
-    const token = renew ? (await refresh()).access.token : await accessToken()
+    const token = renew ? (await refresh(id)).access.token : await accessToken(id)
+    await requireLink(id)
     const response = await fetch(`${base}/api/review/notes/${path}`, {
       method: init.method ?? "GET",
       credentials: "omit",
@@ -38,6 +37,7 @@ async function notes(path: string, init: { method?: string; body?: unknown; head
       },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
     })
+    await requireLink(id)
     if (response.status !== 401) return response
   }
   throw new NotesError("The Drop refused this account's token.", 401)
@@ -56,46 +56,47 @@ function originsOf(body: unknown) {
   return list.filter((item): item is string => typeof item === "string")
 }
 
-let indexing: Promise<SiteIndex> | undefined
+const indexing = new Map<string, Promise<SiteIndex>>()
 
-async function loadIndex(base: string, cached: SiteIndex | undefined) {
-  const response = await notes("index", cached?.etag ? { headers: { "if-none-match": cached.etag } } : {})
+async function loadIndex(base: string, id: string, cached: SiteIndex | undefined) {
+  const response = await notes("index", cached?.etag ? { headers: { "if-none-match": cached.etag } } : {}, id)
   const at = Date.now()
   const next: SiteIndex =
     cached && response.status === 304
       ? { ...cached, at }
       : await json(response).then((body) => {
           const etag = response.headers.get("etag")
-          return { drop: base, origins: originsOf(body), at, ...(etag ? { etag } : {}) }
+          return { drop: base, connection: id, origins: originsOf(body), at, ...(etag ? { etag } : {}) }
         })
-  if ((await linked())?.drop === base) await stored.set("index", next)
+  await requireLink(id)
+  await stored.set("index", next)
   return next
 }
 
-export async function siteIndex({ fresh = false } = {}) {
-  const link = await linked()
+export async function siteIndex({ fresh = false, expected }: { fresh?: boolean; expected?: string } = {}) {
+  const link = expected === undefined ? await linked() : await requireLink(expected)
   if (!link) return undefined
-  if (indexing) return indexing
   const cached = await stored.get("index")
-  const usable = cached?.drop === link.drop ? cached : undefined
+  const pending = indexing.get(link.id)
+  if (pending) return pending
+  const usable = cached?.connection === link.id ? cached : undefined
   if (usable && !fresh && Date.now() - usable.at < INDEX_FRESH) return usable
-  indexing ??= loadIndex(link.drop, usable).finally(() => {
-    indexing = undefined
-  })
-  return indexing
+  const task = loadIndex(link.drop, link.id, usable).finally(() => indexing.delete(link.id))
+  indexing.set(link.id, task)
+  return task
 }
 
-export async function lastIndex(from: string) {
+export async function lastIndex(from: string, expected?: string) {
   const cached = await stored.get("index")
-  return cached?.drop === from ? cached : undefined
+  return cached?.drop === from && cached.connection === (expected ?? (await linked())?.id) ? cached : undefined
 }
 
 export const indexed = (index: SiteIndex | undefined, origin: string) =>
   !!index && index.origins.some((address) => siteMatches(address, origin))
 
-async function remember(origin: string) {
+async function remember(origin: string, id: string) {
   const index = await stored.get("index")
-  if (!index || indexed(index, origin)) return
+  if (index?.connection !== id || indexed(index, origin)) return
   await stored.set("index", { ...index, origins: [...index.origins, origin] })
 }
 
@@ -109,8 +110,8 @@ function targetsOf(body: unknown) {
   return targets.some((target) => target.id === NOTES_TARGET.id) ? targets : [...targets, NOTES_TARGET]
 }
 
-export async function siteTargets(origin: string) {
-  return targetsOf(await json(await notes("targets", { method: "POST", body: { origin } })))
+export async function siteTargets(origin: string, expected?: string) {
+  return targetsOf(await json(await notes("targets", { method: "POST", body: { origin } }, expected)))
 }
 
 interface Held {
@@ -126,7 +127,6 @@ onUnlink(() => {
   for (const { token } of sessions.values()) release(token)
   sessions.clear()
   opening.clear()
-  indexing = undefined
   void stored.remove("index")
 })
 
@@ -137,9 +137,13 @@ function live(key: string) {
   return held && held.expiresAt - EARLY > Date.now() ? held : undefined
 }
 
-export async function reviewSession(origin: string, target: string, { create = false } = {}) {
-  const base = await drop()
-  const key = sessionKey(base, origin, target)
+export async function reviewSession(
+  origin: string,
+  target: string,
+  { create = false, expected }: { create?: boolean; expected?: string } = {},
+) {
+  const { id } = await requireLink(expected)
+  const key = sessionKey(id, origin, target)
   const cached = live(key)
   if (cached) return cached
   const pending = opening.get(key)
@@ -147,30 +151,34 @@ export async function reviewSession(origin: string, target: string, { create = f
     const found = await pending
     if (found || !create) return found
   }
-  const started = open(key, origin, target, create).finally(() => {
+  const started = open(key, origin, target, create, id).finally(() => {
     if (opening.get(key) === started) opening.delete(key)
   })
   opening.set(key, started)
   return started
 }
 
-export async function heldSession(origin: string, target: string) {
-  const link = await linked()
-  if (!link) return null
-  const key = sessionKey(link.drop, origin, target)
+export async function heldSession(origin: string, target: string, expected?: string) {
+  const { id } = await requireLink(expected)
+  const key = sessionKey(id, origin, target)
   return live(key) ?? (await opening.get(key)) ?? null
 }
 
-async function open(key: string, origin: string, target: string, create: boolean) {
-  const response = await notes("session", {
-    method: "POST",
-    body: { origin, target, ...(create ? { create: true } : {}) },
-  })
+async function open(key: string, origin: string, target: string, create: boolean, id: string) {
+  const response = await notes(
+    "session",
+    {
+      method: "POST",
+      body: { origin, target, ...(create ? { create: true } : {}) },
+    },
+    id,
+  )
   if (response.status === 404 && !create) return null
   const body = await json(response)
   const { token, expiresAt, name, title } = isRecord(body) ? body : {}
   if (typeof token !== "string" || typeof expiresAt !== "number")
     throw new NotesError("The Drop sent no review session.")
+  await requireLink(id)
   hold(token)
   const previous = sessions.get(key)
   if (previous) release(previous.token)
@@ -180,14 +188,14 @@ async function open(key: string, origin: string, target: string, create: boolean
     reply: { name: typeof name === "string" ? name : "", expiresAt, ...(typeof title === "string" ? { title } : {}) },
   }
   sessions.set(key, held)
-  if (create) await remember(origin)
+  if (create) await remember(origin, id)
   return held
 }
 
-export async function forgetSession(origin: string, target: string, token?: string) {
+export async function forgetSession(origin: string, target: string, token?: string, expected?: string) {
   const link = await linked()
-  if (!link) return
-  const key = sessionKey(link.drop, origin, target)
+  if (!link || (expected !== undefined && link.id !== expected)) return
+  const key = sessionKey(link.id, origin, target)
   const held = sessions.get(key)
   if (!held || (token && held.token !== token)) return
   sessions.delete(key)
@@ -219,32 +227,53 @@ export interface HostReply {
   base64?: string
 }
 
-const ENDED: HostReply = {
+export const ENDED: HostReply = {
   status: 401,
   type: "application/json",
   text: JSON.stringify({ message: "Your review session ended. Connect again to comment." }),
 }
+
+export const sessionEnded = (error: unknown) =>
+  error instanceof Unlinked || (error instanceof NotesError && error.status === 401)
 
 export async function reviewFetch(
   origin: string,
   target: string,
   path: string,
   init: { method: string; body?: () => BodyInit; type?: string },
+  expected?: string,
 ): Promise<HostReply> {
-  const base = await drop()
+  try {
+    return await fetchReview(origin, target, path, init, expected)
+  } catch (error) {
+    if (sessionEnded(error)) return ENDED
+    throw error
+  }
+}
+
+async function fetchReview(
+  origin: string,
+  target: string,
+  path: string,
+  init: { method: string; body?: () => BodyInit; type?: string },
+  expected?: string,
+): Promise<HostReply> {
+  const { drop: base, id } = await requireLink(expected)
   const url = reviewUrl(base, path)
   if (!url) throw new NotesError("That path isn't part of the review API.")
   for (const retry of [false, true]) {
-    const held = await reviewSession(origin, target)
+    const held = await reviewSession(origin, target, { expected: id })
     if (!held) return ENDED
+    await requireLink(id)
     const response = await fetch(url, {
       method: init.method,
       credentials: "omit",
       headers: { authorization: `Bearer ${held.token}`, ...(init.type ? { "content-type": init.type } : {}) },
       body: init.body?.(),
     })
+    await requireLink(id)
     if (response.status === 401 && !retry) {
-      await forgetSession(origin, target, held.token)
+      await forgetSession(origin, target, held.token, id)
       continue
     }
     const type = response.headers.get("content-type") ?? undefined

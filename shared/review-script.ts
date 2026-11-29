@@ -297,7 +297,7 @@ const EXTENSION_HEADER = String.raw`// The extension's content script sets the h
   const bridge = globalThis.__dropReviewHost;
   if (!bridge || bridge.version !== ${REVIEW_HOST_VERSION} || window.__dropReview || document.querySelector("drop-review")) return;
   window.__dropReview = true;
-  const drop = new URL(bridge.drop).origin;
+  let drop = new URL(bridge.drop).origin;
   const targets = () => (Array.isArray(bridge.targets) ? bridge.targets : []);
   let session = null, targetId = bridge.target || (targets()[0] && targets()[0].id) || "";
   // Shown by itself the hand starts folded; a press on the toolbar button opens the tools.
@@ -355,9 +355,25 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
     } catch (e) {}
     return session;
   }
-  async function connect() {
-    const found = await hostSend("connect", { origin: location.origin });
+  async function connect(changeDestination) {
+    const found = await hostSend("connect", { origin: location.origin, ...(changeDestination ? { changeDestination: true } : {}) });
     if (!found) throw new Error("Drop didn't connect.");
+    if (found.destination) {
+      const next = found.destination;
+      drop = bridge.drop = next.drop;
+      bridge.targets = next.targets;
+      targetId = next.target || next.targets[0].id;
+      resumes++; reads++;
+      if (!found.session) {
+        save(null);
+        paintTarget();
+        $(".who", pop).textContent = "";
+        throw new Error("Your Drop connection changed. Press Send again to send to " + next.drop + " · " + targetName() + ".");
+      }
+      paintTarget();
+      save(found.session);
+      return;
+    }
     save(found);
   }
   const targetName = () => {
@@ -365,7 +381,9 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
     return found ? found.name + " · " + found.access : "";
   };
   // Drop's windows open from the background, which holds the review's link.
-  const openInDrop = (what) => hostSend("open", { what }).catch((error) => { if (error.message) say(error.message); });
+  const openInDrop = (what) => hostSend("open", { what }).then((answer) => {
+    if (!answer.opened) { save(null); say("Your review session ended. Connect again to comment."); }
+  }).catch((error) => { if (error.message) say(error.message); });
   const linkReview = (a) => {
     a.href = drop + "/";
     a.onclick = (e) => { e.preventDefault(); void openInDrop("review"); };
@@ -1137,6 +1155,36 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
   const newBox = composer(pop), replyBox = composer($(".reply", thread));
   const send = $("[type=submit]", pop), replySend = $("[type=submit]", thread);
+  ${
+    page
+      ? ""
+      : String.raw`
+  const captureNote = document.createElement("p"), retryCapture = document.createElement("button");
+  captureNote.className = "target";
+  captureNote.setAttribute("role", "status");
+  captureNote.textContent = "No screenshot. Press Drop in the browser toolbar, then retry the screenshot here.";
+  retryCapture.type = "button";
+  retryCapture.textContent = "Retry screenshot";
+  captureNote.append(" ", retryCapture);
+  captureNote.hidden = true;
+  targetChip.after(captureNote);
+  retryCapture.addEventListener("click", () => {
+    if (area && !busy && !retryCapture.disabled) trackScreenshot(area, area.retake());
+  });
+  function trackScreenshot(draft, shot) {
+    retryCapture.disabled = true;
+    draft.noScreenshot = false;
+    draft.shot = shot.catch(() => null).then((taken) => {
+      if (draft === area) {
+        draft.noScreenshot = !taken;
+        captureNote.hidden = !!taken;
+        retryCapture.disabled = false;
+        if (!busy) send.textContent = taken ? "Send" : "Send without screenshot";
+      }
+      return taken;
+    });
+  }`
+  }
 
   function place(node, r) {
     node.style.left = r.left + "px"; node.style.top = r.top + "px"; node.style.width = r.width + "px"; node.style.height = r.height + "px";
@@ -1202,16 +1250,25 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     box.hidden = Boolean(point);
     place(box, r);
     // The screenshot is of this moment, so it still matches the box if the reviewer scrolls while writing.
-    compose(r, target, point, capture().catch(() => null));
+    compose(r, target, point, capture().catch(() => null), capture);
   });
   draw.addEventListener("pointercancel", () => { start = null; box.hidden = true; });
 
   // The note for an area: point is a click's spot, or null for a box or strokes, whose pin goes on its corner.
-  function compose(r, target, point, shot) {
+  function compose(r, target, point, shot, retake) {
     const er = target.getBoundingClientRect();
     const pinAt = point || { x: r.left, y: r.top };
     const spot = { x: er.width ? clamp(((pinAt.x - er.left) / er.width) * 1000) : 0, y: er.height ? clamp(((pinAt.y - er.top) / er.height) * 1000) : 0 };
     area = { rect: r, viewport: { width: innerWidth, height: innerHeight }, selector: pathOf(target), label: describe(target), spot, shot };
+    ${
+      page
+        ? ""
+        : String.raw`
+    captureNote.hidden = true;
+    send.textContent = "Send";
+    area.retake = retake;
+    trackScreenshot(area, shot);`
+    }
     const width = Math.min(320, innerWidth - 16);
     pop.style.width = width + "px";
     paintTarget();
@@ -1311,6 +1368,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function finishMark() {
     commitLabel();
     if (!strokes.length) return;
+    ${page ? "" : `if (bridge.commentError) return say(bridge.commentError);`}
     const list = strokes.slice(), picture = still;
     let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
     for (const s of list) {
@@ -1321,7 +1379,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const r = rectOf({ x: Math.max(0, left), y: Math.max(0, top) }, { x: Math.min(innerWidth, right), y: Math.min(innerHeight, bottom) });
     paint.hidden = tools.hidden = pill.hidden = true;
     const target = anchorFor(r.left, r.top, r.right, r.bottom, host);
-    compose(r, target, null, picture.then((taken) => taken && withInk(taken, list).catch(() => taken)));
+    const inkShot = (pending) => pending.then((taken) => taken && withInk(taken, list).catch(() => taken));
+    compose(r, target, null, inkShot(picture), () => inkShot(capture()));
   }
 
   $("[data-act=mark]", bar).addEventListener("click", async () => {
@@ -1493,13 +1552,14 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   let captureRun = 0;
   const capture = () => { const run = ++captureRun; return captureViewport(host, () => run !== captureRun); };
 
-  async function ensureToken() {
+  async function ensureToken(changeDestination) {
     if (session) return;
-    await connect();
+    await connect(changeDestination);
     void refresh();
   }
 
   $("[data-act=comment]", bar).addEventListener("click", async () => {
+    ${page ? "" : `if (bridge.commentError) return say(bridge.commentError);`}
     ${signInFirst}
     startDrawing();
   });
@@ -1550,6 +1610,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!item || !body || busy) return;
     busy = true; replySend.disabled = true; replyBox.show("");
     try {
+      ${page ? "" : `if (!session) throw new Error("Your review session ended. Reopen the thread before replying.");`}
       await ensureToken();
       const path = api + "/" + item.n + "/replies", data = { body: body.slice(0, 4000) }, files = replyBox.files().map(imageFile);
       await checked(files.length ? hostUpload(path, data, files) : hostCall(path, "POST", data));
@@ -1646,8 +1707,17 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!body || busy || !area) return;
     busy = true; send.disabled = true; send.textContent = "Sending…"; newBox.show("");
     try {
+      ${
+        page
+          ? ""
+          : String.raw`
+      if (bridge.commentError) throw new Error(bridge.commentError);
+      const draft = area, withoutScreenshot = draft.noScreenshot;
+      const shot = await draft.shot;
+      if (area !== draft || (!shot && !withoutScreenshot)) return;`
+      }
       // After a session ended, this click opens the popup again and the note is kept.
-      await ensureToken();
+      await ensureToken(true);
       const r = area.rect, w = area.viewport.width, h = area.viewport.height;
       const at = (value, size) => clamp((value / size) * 1000);
       const ox = at(r.left, w), oy = at(r.top, h);
@@ -1661,7 +1731,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       // The screenshot may still be drawing; the pin doesn't wait for it, or for Drop.
       const from = pageKey();
       showSending(data);
-      const shot = await area.shot;
+      ${page ? "const shot = await area.shot;" : ""}
       const files = (shot ? [{ field: "screenshot", blob: shot, name: "screenshot" }] : []).concat(newBox.files().map(imageFile));
       const answer = await postComment(data, files);
       const saved = answer.thread && answer.thread.n === answer.n ? answer.thread : null;
@@ -1677,7 +1747,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       unsend();
       newBox.show((error && error.message) || "Couldn't reach Drop.");
     } finally {
-      busy = false; send.disabled = false; send.textContent = "Send";
+      busy = false; send.disabled = false; send.textContent = ${page ? '"Send"' : 'area?.noScreenshot ? "Send without screenshot" : "Send"'};
     }
   });
 

@@ -1,11 +1,11 @@
 import { browser } from "wxt/browser"
-import { checkDrop, currentDrop, DEFAULT_DROP, originPattern, type DropCheck } from "./deployment"
-import { blocked, folded, inject, markClosed, onTabLoaded, openTabs, probe, type Policy } from "./injection"
+import { checkDrop, currentDrop, originPattern, type DropCheck } from "./deployment"
+import { blocked, folded, inject, markClosed, markOpen, onTabLoaded, probe, type Policy } from "./injection"
 import type { Hand, LinkProblem, LinkResult, SiteState, State } from "./messages"
 import { host, start } from "./host"
 import { siteIndex } from "./notes"
 import { syncMarker } from "./marker"
-import { link, linked, unlink } from "./oauth"
+import { link, linked, setDeployment, unlink } from "./oauth"
 import { listen, type ContentHandlers, type PageHandlers } from "./router"
 import { local, trustedOnly } from "./storage"
 
@@ -88,7 +88,7 @@ async function remember(checked: Extract<DropCheck, { ok: true }>) {
   })
 }
 
-async function connect(): Promise<LinkResult> {
+async function connect({ tabId }: { tabId?: number }): Promise<LinkResult> {
   const drop = await currentDrop()
   let ended: LinkProblem | undefined
   const launch = (url: string) =>
@@ -107,15 +107,15 @@ async function connect(): Promise<LinkResult> {
     await link(drop, { launch, redirectUri: browser.identity.getRedirectURL() })
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
-    return { ok: false, problem: ended ?? "failed", detail, state: await state() }
+    return { ok: false, problem: ended ?? "failed", detail, state: await state(tabId) }
   }
   if ((await local.get("hello"))?.drop !== drop) {
     const checked = await checkDrop(drop)
-    if (checked.ok) await remember(checked)
+    if (checked.ok && (await currentDrop()) === drop) await remember(checked)
   }
   void refreshIndex()
   await syncMarker()
-  return { ok: true, state: await state() }
+  return { ok: true, state: await state(tabId) }
 }
 
 const pageHandlers: PageHandlers = {
@@ -124,15 +124,13 @@ const pageHandlers: PageHandlers = {
   async "deployment.set"({ drop }) {
     const checked = await checkDrop(drop)
     if (!checked.ok) throw new Error(CHECK_ERRORS[checked.error])
-    if (checked.drop !== (await currentDrop())) await unlink()
-    await local.set("drop", checked.drop)
+    await setDeployment(checked.drop)
     await remember(checked)
     await syncMarker()
     return state()
   },
   async "deployment.reset"() {
-    if ((await currentDrop()) !== DEFAULT_DROP) await unlink()
-    await local.remove("drop")
+    await setDeployment()
     await syncMarker()
     return state()
   },
@@ -142,15 +140,15 @@ const pageHandlers: PageHandlers = {
     await syncMarker()
     return state()
   },
-  async "hand.set"({ hand }) {
+  async "hand.set"({ hand, tabId }) {
     if (hand === "everywhere" && !(await browser.permissions.contains({ origins: [ALL_SITES] })))
       throw new Error("Allow Drop on every site first.")
     if (hand === "press") await browser.permissions.remove({ origins: [ALL_SITES] })
     await local.set("hand", hand)
     if (hand === "everywhere") void refreshIndex()
-    return state()
+    return state(tabId)
   },
-  async "site.keep"({ origin: input, keep }) {
+  async "site.keep"({ origin: input, keep, tabId }) {
     const origin = siteOrigin(input)
     if (!origin) throw new Error("That isn't a site Drop can run on.")
     const pattern = originPattern(origin)
@@ -159,14 +157,14 @@ const pageHandlers: PageHandlers = {
       if (!(await browser.permissions.contains({ origins: [pattern] })))
         throw new Error("Allow Drop on this site first.")
       if (!kept.includes(origin)) await local.set("kept", [...kept, origin])
-      return state()
+      return state(tabId)
     }
     const rest = kept.filter((item) => item !== origin)
     await local.set("kept", rest)
     const needed =
       rest.some((item) => originPattern(item) === pattern) || originPattern(await currentDrop()) === pattern
     if (!needed) await browser.permissions.remove({ origins: [pattern] })
-    return state()
+    return state(tabId)
   },
   async "tab.inject"({ tabId }) {
     void refreshIndex()
@@ -181,7 +179,7 @@ const contentHandlers: ContentHandlers = {
   },
   "notes.targets": async (_payload, { origin, tabId }) =>
     start(origin, await policy(), { collapsed: await folded(tabId) }),
-  "review.host": ({ request }, from) => host(request, from),
+  "review.host": ({ request, binding }, from) => host(request, from, binding),
 }
 
 function refreshIndex() {
@@ -190,11 +188,15 @@ function refreshIndex() {
 
 async function press(tabId: number) {
   void refreshIndex()
-  if (String(tabId) in (await openTabs())) {
-    const shown = await browser.tabs.sendMessage(tabId, { type: "pill.toggle" }, { frameId: 0 }).catch(() => undefined)
-    if (shown !== undefined) return
+  const url = await probe(tabId)
+  const rules = await policy()
+  if (!url || blocked(url, rules)) return
+  const shown = await browser.tabs.sendMessage(tabId, { type: "pill.toggle" }, { frameId: 0 }).catch(() => undefined)
+  if (shown !== undefined) {
+    if (shown) await markOpen(tabId, new URL(url).origin)
+    return
   }
-  await inject(tabId, await policy(), false)
+  await inject(tabId, rules, false)
 }
 
 export function startBackground() {

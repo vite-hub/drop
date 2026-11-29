@@ -3,6 +3,7 @@ export const REVIEW_HOST_VERSION = 1
 export type ReviewTarget = { id: string; name: string; access: string }
 
 export type ReviewSession = { name: string; expiresAt: number; title?: string }
+export type ReviewDestination = { drop: string; connection: string | null; targets: ReviewTarget[]; target?: string }
 
 export type HostResponse = { status: number; type?: string; text?: string; base64?: string }
 
@@ -19,7 +20,7 @@ type Base = { v: typeof REVIEW_HOST_VERSION; target: string }
 
 export type ReviewHostRequest =
   | (Base & { type: "session"; clear?: true; chosen?: true })
-  | (Base & { type: "connect"; origin: string })
+  | (Base & { type: "connect"; origin: string; changeDestination?: true })
   | (Base & { type: "list"; page: string; refresh?: true })
   | (Base & { type: "call"; path: string; method: "GET" | "POST" | "PATCH"; json?: unknown })
   | (Base & { type: "upload"; path: string; data: unknown; files: HostFile[] })
@@ -30,7 +31,7 @@ export type ReviewHostRequest =
 
 export type ReviewHostReply = {
   session: ReviewSession | null
-  connect: ReviewSession
+  connect: ReviewSession | { destination: ReviewDestination; session?: ReviewSession }
   list: HostResponse
   call: HostResponse
   upload: HostResponse
@@ -60,6 +61,7 @@ export type ReviewHost = {
   send: ReviewHostSend
   signal: AbortSignal
   collapsed?: boolean
+  commentError?: string
   unfold?: () => boolean
   realtime?: ReviewRealtime
 }

@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test"
 import { fakeBrowser } from "wxt/testing/fake-browser"
-import { createFakeDrop, linkTo, type FakeDrop } from "./fake-drop"
+import { createFakeDrop, DROP, linkTo, type FakeDrop } from "./fake-drop"
 
 let drop: FakeDrop
 
 beforeEach(async () => {
   drop = createFakeDrop()
   vi.stubGlobal("fetch", drop.fetch)
+  await fakeBrowser.storage.local.set({ drop: DROP })
   await linkTo(drop)
 })
 afterEach(() => {
@@ -94,6 +95,20 @@ describe("review API proxy", () => {
     const reply = await notes.reviewFetch(site, "notes", "/api/review/comments?page=%2F", { method: "GET" })
     expect(reply.status).toBe(401)
     expect(drop.counts.review).toBe(0)
+  })
+
+  test("a revoked grant returns 401, while an offline request still rejects", async () => {
+    const notes = await import("../lib/notes")
+    await notes.reviewSession(site, "notes", { create: true })
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")))
+    await expect(notes.reviewFetch(site, "notes", "/api/review/comments", { method: "GET" })).rejects.toThrow("offline")
+    vi.stubGlobal("fetch", drop.fetch)
+    drop.revokeAll()
+    drop.reviewTokens.clear()
+    await fakeBrowser.storage.session.remove("access")
+    await expect(notes.reviewFetch(site, "notes", "/api/review/comments", { method: "GET" })).resolves.toMatchObject({
+      status: 401,
+    })
   })
 
   test("images come back as base64", async () => {

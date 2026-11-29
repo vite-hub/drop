@@ -4,12 +4,13 @@ import { fakeBrowser } from "wxt/testing/fake-browser"
 import { createFakeDrop, DROP, linkTo, type FakeDrop } from "./fake-drop"
 
 let drop: FakeDrop
+let connection: string
 
 beforeEach(async () => {
   drop = createFakeDrop()
   vi.stubGlobal("fetch", drop.fetch)
   await fakeBrowser.storage.local.set({ drop: DROP })
-  await linkTo(drop)
+  connection = (await linkTo(drop)).id
 })
 afterEach(() => vi.unstubAllGlobals())
 
@@ -22,7 +23,11 @@ const content = {
   frameId: 0,
   tab: { id: 7, windowId: 1 },
 } as Browser.runtime.MessageSender
-const hostRequest = (request: object) => ({ type: "review.host", request: { v: 1, target: "notes", ...request } })
+const hostRequest = (request: object) => ({
+  type: "review.host",
+  binding: { drop: DROP, connection },
+  request: { v: 1, target: "notes", ...request },
+})
 const page = { id: "test-extension-id", url: "chrome-extension://test-extension-id/popup.html" }
 
 /**

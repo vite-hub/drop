@@ -5,7 +5,7 @@
 | Field | Value |
 | --- | --- |
 | Name | Drop |
-| Short description (107 of 132) | Comment on any website. Click anything on a page, write a note, and save it with a screenshot to your Drop. |
+| Short description | Comment on HTTPS sites. Click anything on a page and save a note with a screenshot to your Drop. |
 | Category | Workflow & Planning |
 | Language | English |
 | Homepage | https://drop.vitehub.dev/docs/extension |
@@ -32,6 +32,8 @@ The extension works with drop.vitehub.dev, or with your team's own Drop: type it
 
 Privacy
 The extension asks for no website when you install it. It runs on a page only after you press it, or on sites you choose. It talks only to your Drop: no analytics, no ads, no tracking. A screenshot leaves your browser only when you press Send.
+
+Comments work on HTTPS and local HTTP pages. On other HTTP pages, measure and highlight still work. If the browser needs permission to take a screenshot, press Drop in the browser toolbar and retry it, or send without one.
 
 Privacy policy: https://drop.vitehub.dev/docs/extension#privacy
 ```

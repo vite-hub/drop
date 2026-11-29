@@ -37,6 +37,14 @@ describe("popup", () => {
     await settle()
     expect(browser.asked).toEqual(["https://www.example.com/*"])
     expect(await fakeBrowser.storage.local.get("kept")).toEqual({ kept: ["https://www.example.com:8443"] })
+    expect(wrapper.find("[data-testid=site]").text()).toBe("www.example.com:8443")
+    expect(switchFor(wrapper, "On this site").attributes("aria-checked")).toBe("true")
+    await switchFor(wrapper, "On this site").trigger("click")
+    await settle()
+    expect(switchFor(wrapper, "On this site").attributes("aria-checked")).toBe("false")
+    await switchFor(wrapper, "On every page").trigger("click")
+    await settle()
+    expect(wrapper.find("[data-testid=site]").text()).toBe("www.example.com:8443")
   })
 
   test("says so when the browser won't allow every page", async () => {
