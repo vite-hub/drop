@@ -286,8 +286,8 @@ const edit = (messageId: string, text: string, ids: string[]) =>
       <template #status="{ message, delivery }">
         <ViewerDeliveryStatus :delivery="delivery" :message="message" />
       </template>
-      <template v-if="prompt || screenshot" #after>
-        <div v-if="prompt" class="flex items-center gap-1 px-3 pt-1 pb-2">
+      <template v-if="prompt" #footer="{ message }">
+        <div v-if="message.id === comment.messageId" class="flex flex-wrap items-center gap-1 pt-1.5">
           <UButton
             color="neutral"
             data-action="open-in-t3-code"
@@ -300,19 +300,19 @@ const edit = (messageId: string, text: string, ids: string[]) =>
           >
             <template #leading><AgentIcon class="size-3.5" kind="agent" name="T3 Code" /></template>
           </UButton>
-          <UTooltip text="Copy a prompt for your agent">
-            <DropCopyButton
-              aria-label="Copy prompt"
-              color="neutral"
-              data-action="copy-prompt"
-              icon="i-mingcute-copy-2-line"
-              size="xs"
-              :value="prompt"
-              variant="ghost"
-            />
-          </UTooltip>
+          <DropCopyButton
+            color="neutral"
+            data-action="copy-prompt"
+            icon="i-mingcute-copy-2-line"
+            label="Copy prompt"
+            size="xs"
+            :value="prompt"
+            variant="ghost"
+          />
         </div>
-        <ViewerReviewScreenshot v-if="screenshot" :comment="comment" :screenshot="screenshot" />
+      </template>
+      <template v-if="screenshot" #after>
+        <ViewerReviewScreenshot :comment="comment" :screenshot="screenshot" />
       </template>
     </CommentThread>
   </div>
