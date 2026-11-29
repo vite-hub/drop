@@ -115,6 +115,22 @@ describe("refresh", () => {
     expect(form.get("resource")).toBe(NOTES)
   })
 
+  test("a refresh that answers after Disconnect doesn't link again", async () => {
+    const { oauth, storage } = await load()
+    const { link } = await linkOnce(oauth)
+    vi.useFakeTimers({ now: link.access.expiresAt, toFake: ["Date"] })
+    let open!: () => void
+    drop.options.refreshGate = new Promise((resolve) => (open = resolve))
+    const refreshing = oauth.accessToken()
+    await vi.waitFor(() => expect(drop.counts.refresh).toBe(1))
+    await oauth.unlink({ revoke: false })
+    open()
+
+    await expect(refreshing).rejects.toThrow(oauth.Unlinked)
+    expect(await storage.local.get("link")).toBeUndefined()
+    expect(await storage.session.get("access")).toBeUndefined()
+  })
+
   test("a fresh access token is returned without a refresh", async () => {
     const { oauth } = await load()
     const { link } = await linkOnce(oauth)

@@ -108,6 +108,14 @@ async function postToken(endpoint: string, form: Record<string, string>) {
   })
 }
 
+// Saving a link and Disconnect take turns, so a refresh can't save over a Disconnect or a newer link.
+let writes: Promise<unknown> = Promise.resolve()
+function serial<T>(task: () => Promise<T>): Promise<T> {
+  const run = writes.then(task, task)
+  writes = run.catch(() => {})
+  return run
+}
+
 async function save(drop: string, clientId: string, tokens: TokenResponse, previous?: Link) {
   const refreshToken = tokens.refresh_token ?? previous?.refreshToken
   if (!tokens.access_token || !refreshToken)
@@ -121,10 +129,14 @@ async function save(drop: string, clientId: string, tokens: TokenResponse, previ
     ...account(tokens.id_token),
   }
   const access: Access = { drop, token: tokens.access_token, expiresAt: Date.now() + tokens.expires_in * 1000 }
-  hold(access.token, saved.refreshToken)
-  await local.set("link", saved)
-  await session.set("access", access)
-  return { ...saved, access }
+  return serial(async () => {
+    if (previous && (await local.get("link"))?.refreshToken !== previous.refreshToken)
+      throw new Unlinked("The link changed.")
+    hold(access.token, saved.refreshToken)
+    await local.set("link", saved)
+    await session.set("access", access)
+    return { ...saved, access }
+  })
 }
 
 export interface LinkDeps {
@@ -227,10 +239,12 @@ export async function linked() {
 }
 
 export async function unlink({ revoke = true } = {}) {
-  const current = await local.get("link")
-  const access = await session.get("access")
-  await local.remove("link")
-  await session.remove("access")
+  const { current, access } = await serial(async () => {
+    const stored = { current: await local.get("link"), access: await session.get("access") }
+    await local.remove("link")
+    await session.remove("access")
+    return stored
+  })
   for (const listener of unlinkListeners) listener()
   if (!current) return
   release(access?.token, current.refreshToken)
