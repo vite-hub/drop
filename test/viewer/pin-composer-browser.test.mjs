@@ -71,6 +71,7 @@ writeFileSync(
   window.injectReviewDraft = injectReviewDraft
   window.useVersionTo = () => () => ""
   window.injectDrop = () => ({})
+  window.useConfirm = () => async () => false
   window.guest = false
   window.injectDropComments = () => ({ people: Vue.ref([]), user: window.guest ? undefined : { id: "me", name: "Me" }, users: async () => window.guest ? [] : [{ id: "ana", name: "Ana Ruiz" }] })
   window.submissions = []
