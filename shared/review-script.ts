@@ -1746,9 +1746,11 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const here = herePage(), shown = [];
     if (cursorsShown) {
       for (const [clientId, state] of states) {
-        const person = people.find((p) => p.clientId === clientId), spot = state.cursor;
+        // Someone writing a comment points at what they comment on, and their words show before they send them.
+        const typing = state.typing && typeof state.typing.text === "string" ? state.typing : null;
+        const person = people.find((p) => p.clientId === clientId), spot = (typing && typing.spot) || state.cursor;
         if (!person || person.id === me || state.at !== here || !spot || typeof spot.selector !== "string" || !Number.isFinite(spot.x) || !Number.isFinite(spot.y)) continue;
-        shown.push({ key: String(clientId), name: person.name, color: person.color, selector: spot.selector.slice(0, 1000), x: spot.x, y: spot.y });
+        shown.push({ key: String(clientId), name: person.name, color: person.color, selector: spot.selector.slice(0, 1000), x: spot.x, y: spot.y, ...(typing ? { typing: typing.text.slice(0, 500) } : {}) });
       }
     }
     cursors.set(shown);

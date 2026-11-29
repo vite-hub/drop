@@ -891,7 +891,7 @@ test("the embedded review needs comment access to the site", async () => {
   assert.equal(threads().length, 0)
 })
 
-test("MCP replies and batch resolutions notify both the site and capture rooms", async () => {
+test("comments, MCP replies and batch resolutions notify both the site and capture rooms", async () => {
   site("previews", { site_url: PATTERN })
   state.who = who
   assert.equal((await embedded("previews", {}, { screenshot: PNG })).status, 200)
@@ -902,6 +902,8 @@ test("MCP replies and batch resolutions notify both the site and capture rooms",
     assert.ok(state.notices.every(({ body }) => body.type === "comments"))
     state.notices.length = 0
   }
+  // The reviewer's own comment tells both rooms too, so pages whose reader can't join a room still hear of it.
+  expectNotices()
   state.who = { ...who, actorKind: "agent" }
   for (const id of ["previews", image.id]) {
     assert.equal((await call(replyTool, { id, comment: 1, body: "Investigating" })).structuredContent.comment, 1)

@@ -300,6 +300,38 @@ test("review.js shows who else is on the review and their cursors on this page",
     await people.click()
     await cursor.waitFor()
 
+    // Ben writes a comment on the heading: his cursor sits on what he comments on, with his words before he sends them.
+    await page.evaluate(
+      (ben) =>
+        window.__presence.set(2, ben, {
+          active: true,
+          at: "https://site.test/",
+          cursor: { selector: "body > h1", x: 1000, y: 1000 },
+          typing: { text: "Too quiet,\nmake it bigger", spot: { selector: "body > h1", x: 500, y: 500 } },
+        }),
+      BEN,
+    )
+    const words = page.locator("drop-review .pc em")
+    await words.waitFor()
+    assert.equal(await words.textContent(), "Too quiet,\nmake it bigger")
+    await page.waitForTimeout(150)
+    const writing = await cursor.evaluate((node) => new DOMMatrix(getComputedStyle(node).transform))
+    assert.ok(
+      Math.abs(writing.m41 - 300) < 2 && Math.abs(writing.m42 - 250) < 2,
+      "the cursor sits on the comment's spot",
+    )
+    await page.evaluate(
+      (ben) =>
+        window.__presence.set(2, ben, {
+          active: true,
+          at: "https://site.test/",
+          cursor: { selector: "body > h1", x: 0, y: 0 },
+          typing: null,
+        }),
+      BEN,
+    )
+    await words.waitFor({ state: "hidden" })
+
     // A cursor on another page of the site doesn't show here.
     await page.evaluate(
       (ben) =>

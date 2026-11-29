@@ -80,14 +80,14 @@ type Choice = v.InferOutput<typeof Choice>
 
 const encoder = new TextEncoder()
 
-function authSecret(event: H3Event) {
+function authSecret(event?: H3Event) {
   const secret = useServerEnv(event).auth?.secret?.unseal()
   if (!secret)
     throw new HTTPError({ status: 503, statusText: "Site review needs the auth secret (BETTER_AUTH_SECRET)." })
   return secret
 }
 
-export async function keyedName(event: H3Event, purpose: string, value: string) {
+export async function keyedName(event: H3Event | undefined, purpose: string, value: string) {
   const key = await crypto.subtle.importKey(
     "raw",
     await sha256(encoder.encode(`${purpose}:${authSecret(event)}`)),

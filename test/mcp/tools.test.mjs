@@ -923,6 +923,7 @@ test("a comment carried to v2 takes replies; the agent answers in the thread and
     .structuredContent
   state.who = { ...who, actorKind: "browser", actorName: who.name }
   await commentsPost(route(v1.id, { kind: "text", selector: "p", ox: 0, oy: 0, quote: "Friday", body: "Why Friday?" }))
+  assert.equal(state.notices.length, 1, "a comment from the page tells the drop's open pages, whoever wrote it")
   // The agent comes through Claude Code's MCP client, which registered as "Claude Code (drop)".
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code (drop)" }
   const v2 = (
@@ -930,6 +931,7 @@ test("a comment carried to v2 takes replies; the agent answers in the thread and
   ).structuredContent
 
   // #1 was written on v1; the thread still takes a reply through v2's chain.
+  state.notices.length = 0
   const answered = await call(reply, {
     id: v2.id,
     comment: 1,
