@@ -1,0 +1,13 @@
+diff --git a/dist/comment-thread-D6-DY49K.js b/dist/comment-thread-D6-DY49K.js
+index d2192e8879826d0435a189ff52f1d42ef02bbaee..7593a83ee70bbf77d12827f0b9c101868e4a2418 100644
+--- a/dist/comment-thread-D6-DY49K.js
++++ b/dist/comment-thread-D6-DY49K.js
+@@ -721,7 +721,7 @@ const CommentThread = defineComponent({
+ 						size: "xs",
+ 						variant: "ghost"
+ 					}) : null,
+-					h("span", { "data-slot": "comment-thread-title" }, commentTitle(thread)),
++					h("span", { "data-slot": "comment-thread-title" }, thread.n ? `#${thread.n}` : "Comment"),
+ 					h("span", { "data-slot": "comment-thread-spacer" }),
+ 					slots.actions ? h("div", { "data-slot": "comment-thread-actions" }, slots.actions({ thread })) : null,
+ 					!allowed("resolve") ? null : h(UButton, {

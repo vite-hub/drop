@@ -50,6 +50,9 @@ overrides:
   vite@*: "catalog:"
 
 patchedDependencies:
+  # The comment card's header reads "#54" instead of "Comment 54", so its actions fit on one line (vite-hub/vitehub#5846).
+  # Delete with the ViteHub bump that includes it.
+  "@vite-hub/ui@0.0.0-preview-01e74a6": patches/@vite-hub__ui@0.0.0-preview-01e74a6.patch
   # Keep a vote-only event from writing the note cached in its tab (onmax/comark-ui#506). Delete with the comark-ui
   # bump that includes it.
   comark-quiz@0.14.4: patches/comark-quiz@0.14.4.patch
