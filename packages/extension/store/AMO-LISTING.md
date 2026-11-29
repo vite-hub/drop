@@ -40,5 +40,3 @@ The extension asks for no website when you install it. It runs on a page only af
 
 Firefox 128 or newer. Guide: https://drop.vitehub.dev/docs/extension
 ```
-
-<!-- TODO(Maxi): approve the summary, the description and the license choice before submitting. -->

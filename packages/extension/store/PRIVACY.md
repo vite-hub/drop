@@ -4,21 +4,30 @@ Published at https://drop.vitehub.dev/docs/extension#privacy. This file holds th
 [PRIVACY-CLAIMS.md](PRIVACY-CLAIMS.md) names the test that proves each claim.
 
 **Who gets your data.** The extension sends data only to the Drop you connect it to: drop.vitehub.dev, unless you
-choose another. Whoever runs that Drop holds what you send, under that Drop's terms. The extension sends nothing to its
-makers or anyone else: it has no analytics, no ads, and no tracking.
+choose another. Whoever runs that Drop holds what you send, under that Drop's terms. The extension sends nothing
+anywhere else: it has no analytics, no ads, and no tracking. Its makers run drop.vitehub.dev, so they hold your data
+only if that is your Drop.
 
 **What it sends, and when.** Nothing on a site until you press Drop there or turn on **On this site** or **On every
 page**. With them on, it sends only what [What's sent, and when](https://drop.vitehub.dev/docs/extension#data) lists.
 On a site where you have no notes and no review, Drop learns the site's address only when you send a comment there.
 
+**What it's for.** Everything the extension sends is used to save your comments and show them to you and, on a review,
+to the people it's shared with. The extension doesn't sell your data, use it for ads, or pass it to anyone but the Drop
+you connect. Its use of your data follows the Chrome Web Store User Data Policy, including the Limited Use
+requirements.
+
 **Screenshots.** A screenshot is taken only when you mark something for a comment, and leaves your browser only when
 you press **Send**. It shows the visible part of the tab, without Drop's toolbar.
 
-**What it keeps in your browser.** Your Drop's address, your sign-in, and your settings: where the hand shows, the
-sites where Drop stays, and where comments go on each site. Your sign-in never reaches the websites you visit.
+**What it keeps in your browser.** Your Drop's address; your sign-in, which is the tokens your Drop issues and the
+account name and email it returns; and your settings: where the hand shows, the sites where Drop stays, and where
+comments go on each site. Until you close the browser, it also keeps the list of sites where you have notes or reviews.
+The extension never sees your password, and your sign-in never reaches the websites you visit.
 
-**Your notes.** Notes are private to you in your Drop's Browser notes folder. A review's comments are seen by the
-people that review is shared with.
+**Your notes.** Notes are private to you in your Drop's Browser notes folder. A review's comments and replies are seen,
+with your name, by the people that review is shared with. They also see your face and cursor while you have the toolbar
+open there.
 
 **Your control.** Every site permission is optional and can be taken back in the extension's settings or your
 browser's. [Disconnect](https://drop.vitehub.dev/docs/extension#disconnect) the extension in its settings, or on

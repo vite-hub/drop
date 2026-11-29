@@ -82,9 +82,9 @@ another), and only for the single purpose above.
 | Website content | Yes | When the person presses Send: the comment's screenshot of the visible tab, the description of the element they picked. |
 | Web history | Yes | The address of a site and page the person comments on, or opens Drop on where they have notes or a review. |
 | User activity | Yes | Where the person clicked for a comment. On a review shared with others, their cursor position while the toolbar is open, shown to the others on that review. |
-| Personal communications | Ask Maxi | The comments the person writes. They are notes about the page, not messages, but a shared review shows them to others. |
-| Authentication information | Ask Maxi | The sign-in tokens the person's Drop issues. They stay in the browser and go only back to that Drop. |
-| Personally identifiable information | Ask Maxi | The account name and email the Drop returns at sign-in, shown in the extension. The extension doesn't send them anywhere. |
+| Personal communications | Yes | The comments and replies the person writes, and images they attach. On a shared review the others on it read them and reply. |
+| Authentication information | Yes | The sign-in tokens the person's Drop issues, kept in the browser and sent only back to that Drop. Never a password. |
+| Personally identifiable information | Yes | The account name and email the Drop returns at sign-in, kept in the browser and shown in the extension. |
 | Health, financial and payment, location | No | |
 
 Certify all three:
@@ -92,5 +92,3 @@ Certify all three:
 - I do not sell or transfer user data to third parties, outside of the approved use cases.
 - I do not use or transfer user data for purposes that are unrelated to my item's single purpose.
 - I do not use or transfer user data to determine creditworthiness or for lending purposes.
-
-<!-- TODO(Maxi): approve the listing, the privacy wording and the three "Ask Maxi" data types before submitting. -->

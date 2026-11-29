@@ -48,11 +48,16 @@ supports Firefox 128 ESR, so `strict_min_version` stays at 128.0; older versions
 
 ## Data collection
 
-`wxt.config.ts` declares `data_collection_permissions: { required: ["browsingActivity", "websiteContent"] }`. What
-leaves the browser goes only to the Drop the person connects: the origin of each site they press Drop on
-(browsingActivity), and what they review there: comments, element references and screenshots (websiteContent).
+`wxt.config.ts` declares six required `data_collection_permissions`. Everything leaves the browser only for the Drop
+the person connects:
+
+- `browsingActivity`: the origin and page address of a site they open Drop on or comment on.
+- `websiteContent`: the screenshot and the element reference of each comment.
+- `websiteActivity`: where they clicked for a comment, and their cursor while the toolbar is open on a shared review.
+- `personalCommunications`: their comments and replies, with any images they attach.
+- `authenticationInfo`: the OAuth tokens their Drop issues, kept in the background and sent only back to that Drop.
+- `personallyIdentifyingInfo`: the account name and email their Drop returns at sign-in; others on a shared review see
+  the name.
 
 The privacy policy is [PRIVACY.md](PRIVACY.md), published at https://drop.vitehub.dev/docs/extension#privacy.
 [PRIVACY-CLAIMS.md](PRIVACY-CLAIMS.md) names the test behind each of its claims.
-
-<!-- TODO(Maxi): approve this wording and these two types before submitting. -->

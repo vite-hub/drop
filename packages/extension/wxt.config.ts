@@ -67,7 +67,16 @@ export default defineConfig({
               id: BETA ? "drop-beta@vitehub.dev" : "drop@vitehub.dev",
               strict_min_version: "128.0",
               ...(BETA ? { update_url: `${BETA_RELEASE}updates.json` } : {}),
-              data_collection_permissions: { required: ["browsingActivity", "websiteContent"] },
+              data_collection_permissions: {
+                required: [
+                  "authenticationInfo",
+                  "browsingActivity",
+                  "personalCommunications",
+                  "personallyIdentifyingInfo",
+                  "websiteActivity",
+                  "websiteContent",
+                ],
+              },
             },
           },
         }

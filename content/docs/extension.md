@@ -119,7 +119,7 @@ The extension talks only to the Drop you connect it to, and only after you act.
 | Press Drop on a site, once connected | A request for the list of sites where you have notes or reviews. It names no site. |
 | Browse with **On this site** or **On every page** on, once connected | The same list, at most every five minutes as pages open. It names no site. |
 | Open Drop on a site that has your notes or a review | That site's address, to find where comments go. |
-| Press **Send** | Your comment: the text, the page's address, a description of the element you picked, where you clicked, and a screenshot. On a site with no notes and no review, this is when your Drop learns the site's address and makes your notes for it. |
+| Press **Send** | Your comment or reply: the text, any images you attach, the page's address, a description of the element you picked, where you clicked, and a screenshot. On a site with no notes and no review, this is when your Drop learns the site's address and makes your notes for it. |
 | Open Drop on a page of a site you've commented on | A request for that page's comments, to show them on the page. |
 | Comment on a shared review | Your face and cursor for the others on the review, as on a [live site](/docs/sites#presence). Notes have no one else to show. |
 
@@ -148,15 +148,17 @@ Removing the extension from your browser deletes what it kept there. Your notes 
 
 This section is the privacy policy of the Drop browser extension.
 
-**Who gets your data.** The extension sends data only to the Drop you connect it to: drop.vitehub.dev, unless you choose another. Whoever runs that Drop holds what you send, under that Drop's [terms](/terms). The extension sends nothing to its makers or anyone else: it has no analytics, no ads, and no tracking.
+**Who gets your data.** The extension sends data only to the Drop you connect it to: drop.vitehub.dev, unless you choose another. Whoever runs that Drop holds what you send, under that Drop's [terms](/terms). The extension sends nothing anywhere else: it has no analytics, no ads, and no tracking. Its makers run drop.vitehub.dev, so they hold your data only if that is your Drop.
 
 **What it sends, and when.** Nothing on a site until you press Drop there or turn on **On this site** or **On every page**. With them on, it sends only what [What's sent, and when](#data) lists. On a site where you have no notes and no review, Drop learns the site's address only when you send a comment there.
 
+**What it's for.** Everything the extension sends is used to save your comments and show them to you and, on a review, to the people it's shared with. The extension doesn't sell your data, use it for ads, or pass it to anyone but the Drop you connect. Its use of your data follows the Chrome Web Store User Data Policy, including the Limited Use requirements.
+
 **Screenshots.** A screenshot is taken only when you mark something for a comment, and leaves your browser only when you press **Send**. It shows the visible part of the tab, without Drop's toolbar.
 
-**What it keeps in your browser.** Your Drop's address, your sign-in, and your settings: where the hand shows, the sites where Drop stays, and where comments go on each site. Your sign-in never reaches the websites you visit.
+**What it keeps in your browser.** Your Drop's address; your sign-in, which is the tokens your Drop issues and the account name and email it returns; and your settings: where the hand shows, the sites where Drop stays, and where comments go on each site. Until you close the browser, it also keeps the list of sites where you have notes or reviews. The extension never sees your password, and your sign-in never reaches the websites you visit.
 
-**Your notes.** Notes are private to you in your Drop's Browser notes folder. A review's comments are seen by the people that review is shared with.
+**Your notes.** Notes are private to you in your Drop's Browser notes folder. A review's comments and replies are seen, with your name, by the people that review is shared with. They also see your face and cursor while you have the toolbar open there.
 
 **Your control.** Every site permission is optional and can be taken back in the extension's settings or your browser's. [Disconnect](#disconnect) the extension in its settings, or on Drop's Agents page. Delete notes and comments in Drop.
 

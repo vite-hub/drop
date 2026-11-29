@@ -33,6 +33,25 @@ describe("the manifest", () => {
     vi.unstubAllEnvs()
   }, 30_000)
 
+  test("Firefox declares the data the store listings disclose", async () => {
+    vi.stubEnv("DROP_E2E", "")
+    const { default: config } = await import("../wxt.config")
+    if (typeof config.manifest !== "function") throw new Error("wxt.config.ts builds its manifest per browser.")
+    // SAFETY: the manifest function reads only `browser` from WXT's config environment.
+    const manifest = await config.manifest({ browser: "firefox" } as never)
+    expect(manifest.browser_specific_settings?.gecko?.data_collection_permissions).toEqual({
+      required: [
+        "authenticationInfo",
+        "browsingActivity",
+        "personalCommunications",
+        "personallyIdentifyingInfo",
+        "websiteActivity",
+        "websiteContent",
+      ],
+    })
+    vi.unstubAllEnvs()
+  }, 30_000)
+
   test("the page script is registered at run time and matches no site by itself", () => {
     const entry = readFileSync(join(PACKAGE, "entrypoints/review.content.ts"), "utf8")
     expect(entry).toMatch(/registration:\s*"runtime"/)
