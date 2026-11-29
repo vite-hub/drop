@@ -309,25 +309,99 @@ test("the phone canvas dock reports its top as a bottom ViteHub mark appears, mo
   }
 })
 
+test("All comments scrolls between the island and the Drop dock on a short viewport", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 780, height: 280 }, reducedMotion: "reduce" })
+    await openDock(page, "?noMark&vitehub")
+    await page.getByRole("button", { name: "Show ViteHub tools" }).click()
+    await page.locator("vitehub-pill").getByRole("button", { name: "Comments", exact: true }).click()
+    await page.getByRole("button", { name: "All comments", exact: true }).click()
+    const dock = await page.getByRole("group", { name: "Document tools" }).boundingBox()
+    const pill = await page.locator('vitehub-pill [role="toolbar"]').boundingBox()
+    const panel = await page.locator("vitehub-window .window").boundingBox()
+    const body = page.locator("vitehub-window .body")
+    assert.ok(dock && pill && panel)
+    assert.ok(panel.y >= 52, "the window stays below the comments island")
+    assert.ok(panel.y + panel.height <= dock.y, "the window stays above Drop's toolbar")
+    assert.ok(panel.x + panel.width <= pill.x, "the window leaves the side pill accessible")
+    await body.getByText("A comment at the end of the list").waitFor()
+    const scroll = await body.evaluate((element) => {
+      element.scrollTop = element.scrollHeight
+      return { view: element.clientHeight, offset: element.scrollTop }
+    })
+    assert.ok(scroll.view > 0 && scroll.offset > 0, "the nonempty comment list can scroll")
+  } finally {
+    await browser.close()
+  }
+})
+
+const commentsTool = `
+  export default ({ bar, createWindow }) => {
+    const controls = bar.attachShadow({ mode: "open" })
+    const style = document.createElement("style")
+    style.textContent = ':host { display: flex; flex-direction: column; } button { height: 28px; white-space: nowrap; }'
+    controls.append(style)
+    const addButton = (label) => {
+      const button = document.createElement("button")
+      button.textContent = label
+      controls.append(button)
+      return button
+    }
+    addButton("New comment")
+    addButton("Hide pins")
+    const all = addButton("All comments")
+    addButton("Copy prompt")
+    all.onclick = () => {
+      const panel = createWindow({ id: "comments", title: "Comments", trigger: all, expand: false })
+      panel.body.innerHTML = '<p style="margin-top: 220px">A comment at the end of the list</p>'
+      panel.show()
+    }
+  }
+`
+
 async function openDock(page, path = "") {
+  const withViteHub = new URLSearchParams(path).has("vitehub")
   await page.unroute("**/*")
+  if (withViteHub) {
+    await page.route("**/_vitehub/**", (route) => {
+      switch (new URL(route.request().url()).pathname) {
+        case "/_vitehub/page/assets/loader.js":
+          return route.fulfill({
+            contentType: "text/javascript",
+            body: readFileSync(`${root}node_modules/@vite-hub/comments/dist/page/loader.js`, "utf8"),
+          })
+        case "/_vitehub/page/tools":
+          return route.fulfill({
+            json: { tools: [{ id: "comments", label: "Comments", script: "/_vitehub/comments.js", lazy: true }] },
+          })
+        case "/_vitehub/comments.js":
+          return route.fulfill({ contentType: "text/javascript", body: commentsTool })
+        default:
+          return route.abort()
+      }
+    })
+  }
   await page.route("**/*", (route) =>
-    route.fulfill(
-      new URL(route.request().url()).pathname === "/fixture.js"
-        ? { contentType: "text/javascript", body: script }
-        : new URL(route.request().url()).pathname === "/frame"
-          ? { contentType: "text/html; charset=utf-8", body: frameHtml }
-          : {
-              contentType: "text/html",
-              body: `<style>${styles}</style><div id="app"></div>
+    new URL(route.request().url()).pathname.startsWith("/_vitehub/")
+      ? route.fallback()
+      : route.fulfill(
+          new URL(route.request().url()).pathname === "/fixture.js"
+            ? { contentType: "text/javascript", body: script }
+            : new URL(route.request().url()).pathname === "/frame"
+              ? { contentType: "text/html; charset=utf-8", body: frameHtml }
+              : {
+                  contentType: "text/html",
+                  body: `${withViteHub ? '<!doctype html><html data-vitehub-pill="mark">' : ""}<style>${styles}</style><div id="app"></div>
           ${path === "?zen" ? `<button id="outside">Outside</button><iframe title="Preview" sandbox="${PREVIEW_SANDBOX}" src="/frame"></iframe>` : ""}
           <script>window.posts = []; addEventListener("message", (event) => {
             if (event.source === frames[0] && event.data?.__drop) window.posts.push(event.data);
           });</script>
           ${new URLSearchParams(path).has("noMark") ? "" : "<script>document.documentElement.appendChild(document.createElement('vitehub-pill')).setAttribute('edge','bottom')</script>"}
-          <script type="module" src="/fixture.js"></script>`,
-            },
-    ),
+          <script type="module" src="/fixture.js"></script>
+          ${withViteHub ? '<script type="module" src="/_vitehub/page/assets/loader.js"></script>' : ""}`,
+                },
+        ),
   )
   await page.goto(`https://drop.test/${path}`)
 }

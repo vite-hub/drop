@@ -256,6 +256,34 @@ watch(
   max-width: calc(100% - 6rem);
 }
 
+@media (height <= 24rem) {
+  :global(
+    :root[data-vitehub-pill="mark"]:has(> vitehub-pill:is([edge="left"], [edge="right"]):not([collapsed]))
+      > vitehub-window[edge="bottom"]
+  ) {
+    --dock: calc(max(1rem, env(safe-area-inset-bottom)) + var(--drop-window-dock-space, 4rem));
+    --drop-window-pill-space: min(10rem, 30vw);
+  }
+
+  :global(
+    :root[data-vitehub-pill="mark"]:has(> vitehub-pill[edge="left"]:not([collapsed])) > vitehub-window[edge="bottom"]
+  ) {
+    --start: max(var(--drop-window-pill-space), env(safe-area-inset-left));
+  }
+
+  :global(
+    :root[data-vitehub-pill="mark"]:has(> vitehub-pill[edge="right"]:not([collapsed])) > vitehub-window[edge="bottom"]
+  ) {
+    --end: max(var(--drop-window-pill-space), env(safe-area-inset-right));
+  }
+}
+
+@media (height <= 24rem) and (pointer: coarse) {
+  :global(:root[data-vitehub-pill="mark"] > vitehub-window[edge="bottom"]) {
+    --drop-window-dock-space: 6rem;
+  }
+}
+
 .review-toolbar :deep(button) {
   min-width: 28px;
   height: 28px;
