@@ -3,7 +3,7 @@ import * as v from "valibot"
 import { isRealtimeAvailable, notifyRealtimeRoom } from "vite-hub/realtime/server"
 import { siteMatches } from "#shared/review"
 import type { DropThread } from "./comments"
-import { type DropRow, findDrop } from "./drops"
+import { type DropRow, findDrop, permissions } from "./drops"
 import { type Identity, identify } from "./identity"
 import { logError } from "./logs"
 import { isMember, membersOnly } from "./members"
@@ -11,9 +11,10 @@ import { activeReviewGrant, keyedName, openable, type ReviewClaims, reviewer, se
 
 export const PRESENCE = isRealtimeAvailable()
 
-export const presenceRoom = (event: H3Event, drop: Pick<DropRow, "id">) => keyedName(event, "presence", drop.id)
+export const presenceRoom = (event: H3Event | undefined, drop: Pick<DropRow, "id">) =>
+  keyedName(event, "presence", drop.id)
 
-export async function noticeComments(event: H3Event, drop: Pick<DropRow, "id">, threads: DropThread[]) {
+export async function noticeComments(event: H3Event | undefined, drop: Pick<DropRow, "id">, threads: DropThread[]) {
   if (!PRESENCE) return
   const ids = new Set([drop.id])
   for (const thread of threads) {
@@ -30,6 +31,9 @@ export async function noticeComments(event: H3Event, drop: Pick<DropRow, "id">, 
     ),
   )
 }
+
+export const presenceOpen = (drop: DropRow, who: Identity | null) =>
+  openable(drop, who) || Boolean(who && permissions(drop, who).comment)
 
 const Ticket = v.object({
   d: v.string(),
@@ -97,7 +101,7 @@ export async function presenceOrigin(event: H3Event, request: Request, origin: s
 
 export async function presenceIdentity(event: H3Event, request: Request) {
   const member = await memberOf(event, request)
-  if (!member || !openable(member.drop, member.who)) return null
+  if (!member || !presenceOpen(member.drop, member.who)) return null
   const { userId, name, image } = member.who
   return { id: userId, name, ...(image ? { image } : {}) }
 }
@@ -105,5 +109,7 @@ export async function presenceIdentity(event: H3Event, request: Request) {
 export async function presenceAllows(event: H3Event, request: Request, documentId: string | null, mode: string) {
   if (mode !== "read" || documentId === null) return false
   const member = await memberOf(event, request)
-  return Boolean(member && openable(member.drop, member.who) && documentId === (await presenceRoom(event, member.drop)))
+  return Boolean(
+    member && presenceOpen(member.drop, member.who) && documentId === (await presenceRoom(event, member.drop)),
+  )
 }

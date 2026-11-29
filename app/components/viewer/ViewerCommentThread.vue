@@ -17,7 +17,6 @@ const props = defineProps<{
   draft?: string
   draftError?: string
   floating?: boolean
-  agentPrompt?: (comment: DropComment) => string | undefined
 }>()
 const emit = defineEmits<{
   submit: [body: string, files: File[], mentions: string[]]
@@ -82,17 +81,6 @@ defineExpose({
 })
 
 const thread = computed(() => (props.comment ? dropComments.thread(props.comment) : undefined))
-const prompt = computed(() =>
-  props.comment && props.agentPrompt && !props.comment.delivery && !props.comment.resolved
-    ? props.agentPrompt(props.comment)
-    : undefined,
-)
-const t3Link = computed(() => {
-  if (!prompt.value) return undefined
-  const url = new URL("https://app.t3.codes/new")
-  url.searchParams.set("prompt", prompt.value)
-  return url.href
-})
 const confirm = useConfirm()
 const menu = computed<DropdownMenuItem[][]>(() => {
   const comment = props.comment
@@ -286,33 +274,8 @@ const edit = (messageId: string, text: string, ids: string[]) =>
       <template #status="{ message, delivery }">
         <ViewerDeliveryStatus :delivery="delivery" :message="message" />
       </template>
-      <template v-if="prompt || screenshot" #after>
-        <div v-if="prompt" class="flex items-center gap-1 px-3 pt-1 pb-2">
-          <UButton
-            color="neutral"
-            data-action="open-in-t3-code"
-            label="Fix in T3 Code"
-            rel="noopener noreferrer"
-            size="xs"
-            target="_blank"
-            :to="t3Link"
-            variant="outline"
-          >
-            <template #leading><AgentIcon class="size-3.5" kind="agent" name="T3 Code" /></template>
-          </UButton>
-          <UTooltip text="Copy a prompt for your agent">
-            <DropCopyButton
-              aria-label="Copy prompt"
-              color="neutral"
-              data-action="copy-prompt"
-              icon="i-mingcute-copy-2-line"
-              size="xs"
-              :value="prompt"
-              variant="ghost"
-            />
-          </UTooltip>
-        </div>
-        <ViewerReviewScreenshot v-if="screenshot" :comment="comment" :screenshot="screenshot" />
+      <template v-if="screenshot" #after>
+        <ViewerReviewScreenshot :comment="comment" :screenshot="screenshot" />
       </template>
     </CommentThread>
   </div>

@@ -11,13 +11,23 @@ onMounted(load)
 useEventListener("focus", () => agents.value?.length === 0 && void load())
 const noAgent = computed(() => agents.value?.length === 0)
 const open = ref(false)
-const tip = computed(() => {
+async function openInT3() {
+  if (noAgent.value) return void (open.value = true)
+  const tab = window.open("", "_blank")
+  if (tab) tab.opener = null
+  const url = new URL("https://app.t3.codes/new")
+  url.searchParams.set("prompt", typeof props.value === "function" ? await props.value() : props.value)
+  if (tab) tab.location.href = url.href
+  else window.open(url.href, "_blank", "noopener")
+}
+const what = computed(() => {
   const comments = props.count
     ? `${props.count === 1 ? "the comment" : `the ${props.count} comments`} that wait for an answer`
     : ""
   const errors = props.errors ? (props.errors === 1 ? "the page error" : `the ${props.errors} page errors`) : ""
-  return `Copy a prompt with ${[comments, errors].filter(Boolean).join(" and ")}, for your agent`
+  return [comments, errors].filter(Boolean).join(" and ")
 })
+const tip = computed(() => `Copy a prompt with ${what.value}, for your agent`)
 const button = {
   "aria-label": "Copy prompt for your agent",
   class: "[animation:pop-in_200ms_var(--ease-out)]",
@@ -30,6 +40,19 @@ const button = {
 </script>
 
 <template>
+  <UTooltip :text="`Fix ${what} in T3 Code`">
+    <UButton
+      aria-label="Fix in T3 Code"
+      class="[animation:pop-in_200ms_var(--ease-out)]"
+      color="neutral"
+      data-action="open-in-t3-code"
+      size="xs"
+      variant="ghost"
+      @click="openInT3"
+    >
+      <AgentIcon class="size-3.5" kind="agent" name="T3 Code" />
+    </UButton>
+  </UTooltip>
   <UTooltip :text="tip">
     <UButton v-if="noAgent" v-bind="button" @click="open = true">
       <span class="hidden sm:inline">Copy prompt</span>

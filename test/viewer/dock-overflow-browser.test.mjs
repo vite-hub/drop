@@ -314,6 +314,8 @@ test.each([
   [780, 280, true],
   [640, 280, false],
   [640, 280, true],
+  [360, 320, false],
+  [360, 320, true],
   [320, 360, false],
   [320, 360, true],
 ])(
@@ -328,15 +330,21 @@ test.each([
       await press(page.locator("vitehub-pill").getByRole("button", { name: "Comments", exact: true }))
       await press(page.getByRole("button", { name: "All comments", exact: true }))
       const dock = await page.getByRole("group", { name: "Document tools" }).boundingBox()
-      const pill = await page.locator('vitehub-pill [role="toolbar"]').boundingBox()
+      // With no room beside or above the open pill, the pill folds to its mark while the window shows.
+      const folded = await page.locator("vitehub-pill").evaluate((pill) => pill.hasAttribute("collapsed"))
+      const pill = await (folded ? page.locator("vitehub-pill").getByRole("button", { name: "Show ViteHub tools" }) : page.locator('vitehub-pill [role="toolbar"]')).boundingBox()
       const panel = await page.locator("vitehub-window .window").boundingBox()
       const body = page.locator("vitehub-window .body")
       assert.ok(dock && pill && panel)
-      const where = `window ${JSON.stringify(panel)}, pill ${JSON.stringify(pill)}, toolbar ${JSON.stringify(dock)}`
+      const where = `window ${JSON.stringify(panel)}, pill ${JSON.stringify(pill)} (folded: ${folded}), toolbar ${JSON.stringify(dock)}`
       assert.ok(panel.y + panel.height <= dock.y, `the window stays above Drop's toolbar: ${where}`)
       const meets = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
-      assert.ok(!meets(panel, pill), `the window leaves the side pill accessible: ${where}`)
+      assert.ok(!meets(panel, pill), `the window leaves the pill accessible: ${where}`)
       assert.ok((await body.boundingBox()).height >= 40, `the window keeps room for its list: ${where}`)
+      // A comment thread's header with Resolve and Copy needs about 274px, so the window keeps 300px or the screen width.
+      assert.ok(panel.width >= Math.min(300, width - 32) - 1, `the window is wide enough for thread actions: ${where}`)
+      const overflow = await body.evaluate((element) => element.scrollWidth - element.clientWidth)
+      assert.ok(overflow <= 0, `the window needs no horizontal scroll (${overflow}px): ${where}`)
       if (width > 640) assert.ok(panel.y >= 52, `the window stays below the comments island: ${where}`)
       await press(body.getByRole("button", { name: "Resolved", exact: true }))
       await body.getByText("Showing resolved comments").waitFor()
