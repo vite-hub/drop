@@ -962,10 +962,6 @@ const waiting = computed(() => waitingForAnswer(publishedComments.value, { me: r
 const promptTarget = computed(() => feedbackPromptTarget(drop.value, feedbackLink.value))
 const prompt = () =>
   promptMarkdown(promptTarget.value.drop, promptTarget.value.url, waiting.value, pageErrors.value.length)
-const threadPrompt = (comment: DropComment) => {
-  const thread = waiting.value.find((item) => item.id === comment.id)
-  if (thread) return promptMarkdown(promptTarget.value.drop, promptTarget.value.url, [thread])
-}
 function copyLink(announce?: string) {
   if (owner.value && drop.value.share === "private") return void (shareOpen.value = true)
   const url = new URL(link.value)
@@ -1736,7 +1732,6 @@ watch(
       :draft="popover.type === 'new' ? popover.body : undefined"
       :draft-error="popover.type === 'new' ? popover.error : undefined"
       :floating="pinThread"
-      :agent-prompt="threadPrompt"
       :can-accept="canAccept"
       :accepting="Boolean(accepting) && accepting === threadComment?.id"
       :version="drop.version"

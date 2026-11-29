@@ -17,7 +17,6 @@ const props = defineProps<{
   draft?: string
   draftError?: string
   floating?: boolean
-  agentPrompt?: (comment: DropComment) => string | undefined
 }>()
 const emit = defineEmits<{
   submit: [body: string, files: File[], mentions: string[]]
@@ -82,17 +81,6 @@ defineExpose({
 })
 
 const thread = computed(() => (props.comment ? dropComments.thread(props.comment) : undefined))
-const prompt = computed(() =>
-  props.comment && props.agentPrompt && !props.comment.delivery && !props.comment.resolved
-    ? props.agentPrompt(props.comment)
-    : undefined,
-)
-const t3Link = computed(() => {
-  if (!prompt.value) return undefined
-  const url = new URL("https://app.t3.codes/new")
-  url.searchParams.set("prompt", prompt.value)
-  return url.href
-})
 const confirm = useConfirm()
 const menu = computed<DropdownMenuItem[][]>(() => {
   const comment = props.comment
@@ -285,31 +273,6 @@ const edit = (messageId: string, text: string, ids: string[]) =>
       </template>
       <template #status="{ message, delivery }">
         <ViewerDeliveryStatus :delivery="delivery" :message="message" />
-      </template>
-      <template v-if="prompt" #footer="{ message }">
-        <div v-if="message.id === comment.messageId" class="flex flex-wrap items-center gap-1 pt-1.5">
-          <UButton
-            color="neutral"
-            data-action="open-in-t3-code"
-            label="Fix in T3 Code"
-            rel="noopener noreferrer"
-            size="xs"
-            target="_blank"
-            :to="t3Link"
-            variant="outline"
-          >
-            <template #leading><AgentIcon class="size-3.5" kind="agent" name="T3 Code" /></template>
-          </UButton>
-          <DropCopyButton
-            color="neutral"
-            data-action="copy-prompt"
-            icon="i-mingcute-copy-2-line"
-            label="Copy prompt"
-            size="xs"
-            :value="prompt"
-            variant="ghost"
-          />
-        </div>
       </template>
       <template v-if="screenshot" #after>
         <ViewerReviewScreenshot :comment="comment" :screenshot="screenshot" />
