@@ -1,6 +1,6 @@
 import type { AgentMetadata } from "#shared/agent"
 import { writtenBy } from "#shared/agents"
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql } from "drizzle-orm"
 import { defineHandler, type H3Event, HTTPError } from "h3"
 import * as v from "valibot"
 import { hex, sha256 } from "#shared/utils/bytes"
@@ -42,6 +42,7 @@ import { siteCoversDrop } from "./content-origin"
 import { isExpired, expiryPolicy, renewDrop } from "./expiry"
 import { createFolder } from "./folders"
 import {
+  currentReview,
   deleteDrop,
   type DropRow,
   findDrop,
@@ -58,7 +59,8 @@ import { teamsOf } from "./teams"
 import { DropQuotaError, requireKeepSlot, withDropQuota } from "./quotas"
 import { modeFor, shareFields } from "./share"
 import { shareReviewFor } from "./trust"
-import { touchFolder, uniqueSlug } from "./nodes"
+import { resolveNode, touchFolder, uniqueSlug, walkUp, withAncestors } from "./nodes"
+import { liveNotesGrant, NOTES_TOKEN_SECONDS } from "./oauth-resources"
 import { findableBy } from "./related"
 
 const ReviewClaims = v.object({
@@ -69,6 +71,7 @@ const ReviewClaims = v.object({
   e: v.number(),
   g: v.optional(v.pipe(v.string(), v.startsWith("guest:"), v.maxLength(80))),
   x: v.optional(v.literal(1)),
+  grant: v.optional(v.string()),
 })
 export type ReviewClaims = v.InferOutput<typeof ReviewClaims>
 
@@ -116,7 +119,7 @@ export async function unseal<T extends v.GenericSchema>(
   return error ? null : value
 }
 
-const EXTENSION_TOKEN_MS = 300_000
+const EXTENSION_TOKEN_MS = NOTES_TOKEN_SECONDS * 1000
 
 export async function signReviewToken(event: H3Event, claims: Omit<ReviewClaims, "e">, now = Date.now()) {
   const full: ReviewClaims = { ...claims, e: now + (claims.x ? EXTENSION_TOKEN_MS : REVIEW_TOKEN_HOURS * 3_600_000) }
@@ -125,7 +128,13 @@ export async function signReviewToken(event: H3Event, claims: Omit<ReviewClaims,
 
 export async function readReviewToken(event: H3Event, token: string, now = Date.now()): Promise<ReviewClaims | null> {
   const claims = await unseal(event, "token", ReviewClaims, token)
-  return claims && claims.e > now ? claims : null
+  if (!claims || claims.e <= now) return null
+  if (claims.x && !(await activeReviewGrant(event, claims, now))) return null
+  return claims
+}
+
+export async function activeReviewGrant(event: H3Event, claims: Pick<ReviewClaims, "u" | "grant">, now: number) {
+  return Boolean(claims.u && claims.grant && (await liveNotesGrant(event, claims.u, { grant: claims.grant }, now)))
 }
 
 export const sealChoice = (
@@ -157,19 +166,58 @@ function sitesCovering(origin: string) {
 export async function sitesFor(origin: string, who: Identity | null, event?: H3Event) {
   const where = sitesCovering(origin)
   if (!where) return []
-  const rows = await db
-    .select({ id: drops.id, owner: user.name })
-    .from(drops)
-    .leftJoin(user, eq(user.id, drops.ownerId))
-    .where(where)
-    .orderBy(desc(drops.updatedAt))
-    .limit(50)
-  const found = await Promise.all(rows.map((row) => findDrop(row.id, event)))
-  return found.flatMap((site, index) =>
-    site?.kind === "site" && site.siteUrl && siteMatches(site.siteUrl, origin) && permissions(site, who).comment
-      ? [{ site, owner: rows[index]!.owner ?? "" }]
-      : [],
-  )
+  const limit = 50
+  const pageSize = 500
+  const days = expiryPolicy(event).days
+  const found: { site: DropRow; owner: string }[] = []
+  const reach =
+    who?.role === "admin"
+      ? undefined
+      : or(who ? eq(drops.ownerId, who.userId) : undefined, ne(drops.share, "private"), isNotNull(drops.parentId))
+  let after: { id: string; updatedAt: number } | undefined
+  while (found.length < limit) {
+    const cursor: SQL | undefined = after
+      ? or(lt(drops.updatedAt, after.updatedAt), and(eq(drops.updatedAt, after.updatedAt), gt(drops.id, after.id)))
+      : undefined
+    const page = db.$with("review_candidates").as(
+      db
+        .select({ id: drops.id })
+        .from(drops)
+        .where(and(where, reach, cursor))
+        .orderBy(desc(drops.updatedAt), asc(drops.id))
+        .limit(pageSize),
+    )
+    const rows = await db
+      .with(page)
+      .select({ drop: drops, owner: user, candidateId: page.id })
+      .from(drops)
+      .leftJoin(page, eq(page.id, drops.id))
+      .leftJoin(user, eq(user.id, drops.ownerId))
+      .where(inArray(drops.id, withAncestors(sql`select id from ${page}`)))
+      .orderBy(desc(drops.updatedAt), asc(drops.id))
+    const candidates = rows.filter((row) => row.candidateId !== null)
+    const ancestors = walkUp(
+      candidates.map(({ drop }) => drop),
+      new Map(rows.map(({ drop }) => [drop.id, drop])),
+    )
+    for (const { drop, owner } of candidates) {
+      if (!drop.siteUrl || !siteMatches(drop.siteUrl, origin)) continue
+      const site = await currentReview(
+        {
+          ...resolveNode(drop, ancestors.get(drop.id) ?? [], days),
+          ownerBanned: !owner || Boolean(owner.banned),
+          ...(owner ? { ownerProfile: { name: owner.name, image: owner.image } } : {}),
+        },
+        owner,
+        event,
+      )
+      if (permissions(site, who).comment) found.push({ site, owner: owner?.name ?? "" })
+      if (found.length === limit) return found
+    }
+    if (candidates.length < pageSize) break
+    after = candidates.at(-1)?.drop
+  }
+  return found
 }
 
 async function siteForPage(address: string, who: Identity, event?: H3Event) {

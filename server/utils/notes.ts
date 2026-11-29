@@ -1,18 +1,18 @@
-import { and, eq, gt, isNotNull, isNull, like, ne, or } from "drizzle-orm"
+import { and, eq, gt, isNotNull, isNull, ne, or } from "drizzle-orm"
 import { type H3Event, HTTPError } from "h3"
 import { verifyMcpRequest } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
 import { siteAddress, siteMatches } from "#shared/review"
 import type { ReviewTarget } from "#shared/review-host"
 import { hex, sha256 } from "#shared/utils/bytes"
-import { drops, oauthConsent, oauthRefreshToken } from "../databases/default/index"
+import { drops } from "../databases/default/index"
 import { siteCoversDrop } from "./content-origin"
 import { findDrop, permissions } from "./drops"
 import { expiryPolicy } from "./expiry"
 import { createFolder } from "./folders"
 import { authFor, type Identity, identityOf } from "./identity"
 import { ancestorsOf, resolveNode } from "./nodes"
-import { notesResource } from "./oauth-resources"
+import { liveNotesGrant, notesResource } from "./oauth-resources"
 import { createSiteDrop, sitesFor } from "./review"
 
 export const NOTES_TARGET = "notes"
@@ -26,31 +26,16 @@ const signedOut = () =>
     headers: { "WWW-Authenticate": 'Bearer realm="drop"' },
   })
 
-export async function notesCaller(event: H3Event): Promise<Identity> {
+export async function notesCaller(event: H3Event) {
   event.res.headers.set("Cache-Control", "no-store")
   const resource = notesResource(event.url.origin)
   const [error, caller] = await verifyMcpRequest(event.req, { auth: authFor(event), resource })
   if (error) throw signedOut()
-  const [grant] = await db
-    .select({ id: oauthRefreshToken.id })
-    .from(oauthRefreshToken)
-    .innerJoin(
-      oauthConsent,
-      and(eq(oauthConsent.clientId, oauthRefreshToken.clientId), eq(oauthConsent.userId, oauthRefreshToken.userId)),
-    )
-    .where(
-      and(
-        eq(oauthRefreshToken.clientId, caller.clientId),
-        eq(oauthRefreshToken.userId, caller.user.id),
-        isNull(oauthRefreshToken.revoked),
-        like(oauthRefreshToken.resources, `%${JSON.stringify(resource)}%`),
-        or(isNull(oauthRefreshToken.expiresAt), gt(oauthRefreshToken.expiresAt, new Date())),
-      ),
-    )
-    .limit(1)
-  const who = grant ? await identityOf(caller.user.id) : null
+  const grant = await liveNotesGrant(event, caller.user.id, { clientId: caller.clientId })
+  if (!grant) throw signedOut()
+  const who = await identityOf(caller.user.id)
   if (!who) throw signedOut()
-  return who
+  return { who, grant }
 }
 
 export function exactOrigin(event: H3Event, origin: string) {

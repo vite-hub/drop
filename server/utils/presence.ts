@@ -7,7 +7,7 @@ import { type DropRow, findDrop } from "./drops"
 import { type Identity, identify } from "./identity"
 import { logError } from "./logs"
 import { isMember, membersOnly } from "./members"
-import { keyedName, openable, type ReviewClaims, reviewer, seal, unseal } from "./review"
+import { activeReviewGrant, keyedName, openable, type ReviewClaims, reviewer, seal, unseal } from "./review"
 
 export const PRESENCE = isRealtimeAvailable()
 
@@ -31,7 +31,14 @@ export async function noticeComments(event: H3Event, drop: Pick<DropRow, "id">, 
   )
 }
 
-const Ticket = v.object({ d: v.string(), u: v.string(), o: v.string(), e: v.number(), x: v.optional(v.literal(1)) })
+const Ticket = v.object({
+  d: v.string(),
+  u: v.string(),
+  o: v.string(),
+  e: v.number(),
+  x: v.optional(v.literal(1)),
+  grant: v.optional(v.string()),
+})
 
 const TICKET_MS = 3_600_000
 
@@ -43,7 +50,7 @@ export async function presenceTicket(event: H3Event, claims: ReviewClaims, now =
     u: claims.u,
     o: claims.o,
     e: expiresAt,
-    ...(claims.x ? { x: claims.x } : {}),
+    ...(claims.x ? { x: claims.x, grant: claims.grant } : {}),
   })
   return { ticket, expiresAt }
 }
@@ -70,6 +77,7 @@ async function resolve(event: H3Event, request: Request, now: number): Promise<M
   if (text !== null) {
     const ticket = await unseal(event, "presence", Ticket, text)
     if (!ticket || ticket.e <= now || (!ticket.x && request.headers.get("origin") !== ticket.o)) return null
+    if (ticket.x && !(await activeReviewGrant(event, ticket, now))) return null
     const [who, drop] = await Promise.all([reviewer({ u: ticket.u }), findDrop(ticket.d, event)])
     if (!who || drop?.kind !== "site" || !drop.siteUrl || !siteMatches(drop.siteUrl, ticket.o)) return null
     return { who, drop, origin: ticket.o, ...(ticket.x ? { extension: true as const } : {}) }

@@ -8,7 +8,7 @@ import { signReviewToken } from "../../../utils/review"
 export default defineValidatedHandler({
   validate: { body: NotesSessionSchema },
   async handler(event) {
-    const who = await notesCaller(event)
+    const { who, grant } = await notesCaller(event)
     await requireRateLimit(event, "review-notes", { key: who.userId, limit: 60, window: "1m" })
     const body = await event.req.json()
     const origin = exactOrigin(event, body.origin)
@@ -32,6 +32,7 @@ export default defineValidatedHandler({
       n: who.name,
       o: origin,
       x: 1,
+      grant,
     })
     return { token, expiresAt, origin, title: site.title, name: who.name }
   },

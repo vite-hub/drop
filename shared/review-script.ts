@@ -346,10 +346,12 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
     if (!value) hostSend("session", { clear: true }).catch(() => {});
   }
   // chosen: the person picked this target, so the extension remembers it for the site.
+  let resumes = 0;
   async function resume(chosen) {
+    const read = ++resumes;
     try {
       const found = await hostSend("session", chosen ? { chosen: true } : {});
-      if (found && found.expiresAt > Date.now()) session = found;
+      if (read === resumes && found && found.expiresAt > Date.now()) session = found;
     } catch (e) {}
     return session;
   }
@@ -526,8 +528,12 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
 
   // Every answer from Drop: a 401 means the session ended.
   async function checked(pending) {
+    const current = session, target = targetId;
     const response = await pending;
-    if (response.status === 401) { save(null); throw new Error("Your review session ended. Connect again to comment."); }
+    if (response.status === 401) {
+      if (session === current && targetId === target) save(null);
+      throw new Error("Your review session ended. Connect again to comment.");
+    }
     if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message || "Drop didn't take that.");
     return response;
   }
@@ -557,7 +563,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (busy || sending) { targetSwitch.value = targetId; return say("Sending your comment…"); }
     targetId = id;
     session = null; reads++;
-    closeThread(); forgetRelated(); leavePresence(); paintTarget();
+    closeThread(); forgetRelated(); leavePresence();
+    elementFor.clear(); hoverN = listOnly = null;
     threads = []; render();
     await resume(true);
     if (targetId !== id) return;
@@ -1893,7 +1900,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   ${page ? `addEventListener("drop-review:yield", () => life.abort());` : `bridge.signal.addEventListener("abort", () => life.abort(), { once: true });`}
   document.documentElement.appendChild(host);
   paintTarget();
-  ${page ? "void refresh();" : "void resume().then(refresh);"}
+  ${page ? "void refresh();" : "render(); void resume().then(refresh);"}
   void probeRelated();
 })();`
 }
