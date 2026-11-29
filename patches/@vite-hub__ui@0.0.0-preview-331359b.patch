@@ -1,0 +1,13 @@
+diff --git a/dist/comment-thread-DNBIJdEZ.js b/dist/comment-thread-DNBIJdEZ.js
+index 9b7961024cde3eb046a75bb17a4204126b629989..0a3be2da162bcf9b965759dccd016894472292c8 100644
+--- a/dist/comment-thread-DNBIJdEZ.js
++++ b/dist/comment-thread-DNBIJdEZ.js
+@@ -721,7 +721,7 @@ const CommentThread = defineComponent({
+ 						size: "xs",
+ 						variant: "ghost"
+ 					}) : null,
+-					h("span", { "data-slot": "comment-thread-title" }, commentTitle(thread)),
++					h("span", { "data-slot": "comment-thread-title" }, thread.n ? `#${thread.n}` : "Comment"),
+ 					h("span", { "data-slot": "comment-thread-spacer" }),
+ 					slots.actions ? h("div", { "data-slot": "comment-thread-actions" }, slots.actions({ thread })) : null,
+ 					!allowed("resolve") ? null : h(UButton, {

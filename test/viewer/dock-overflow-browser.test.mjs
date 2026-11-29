@@ -309,12 +309,17 @@ test("the phone canvas dock reports its top as a bottom ViteHub mark appears, mo
   }
 })
 
-test.each([false, true])(
-  "All comments stays scrollable and minimizable on a short viewport (touch: %s)",
-  async (hasTouch) => {
+test.each([
+  [780, 280, false],
+  [780, 280, true],
+  [320, 360, false],
+  [320, 360, true],
+])(
+  "All comments stays usable and minimizable at %ix%i (touch: %s)",
+  async (width, height, hasTouch) => {
     const browser = await chromium.launch()
     try {
-      const page = await browser.newPage({ viewport: { width: 780, height: 280 }, reducedMotion: "reduce", hasTouch })
+      const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce", hasTouch })
       const press = (button) => (hasTouch ? button.tap() : button.click())
       await openDock(page, "?noMark&vitehub")
       await press(page.getByRole("button", { name: "Show ViteHub tools" }))
@@ -325,9 +330,17 @@ test.each([false, true])(
       const panel = await page.locator("vitehub-window .window").boundingBox()
       const body = page.locator("vitehub-window .body")
       assert.ok(dock && pill && panel)
-      assert.ok(panel.y >= 52, "the window stays below the comments island")
-      assert.ok(panel.y + panel.height <= dock.y, "the window stays above Drop's toolbar")
-      assert.ok(panel.x + panel.width <= pill.x, "the window leaves the side pill accessible")
+      const where = `window ${JSON.stringify(panel)}, pill ${JSON.stringify(pill)}, toolbar ${JSON.stringify(dock)}`
+      assert.ok(panel.y + panel.height <= dock.y, `the window stays above Drop's toolbar: ${where}`)
+      if (width > 640) {
+        assert.ok(panel.y >= 52, `the window stays below the comments island: ${where}`)
+        assert.ok(panel.x + panel.width <= pill.x, `the window leaves the side pill accessible: ${where}`)
+      } else {
+        assert.ok(panel.y + panel.height <= pill.y, `the phone sheet leaves the side pill accessible: ${where}`)
+        assert.ok(panel.width >= width - 32, `the phone sheet spans the screen: ${where}`)
+      }
+      await press(body.getByRole("button", { name: "Resolved", exact: true }))
+      await body.getByText("Showing resolved comments").waitFor()
       await body.getByText("A comment at the end of the list").waitFor()
       const scroll = await body.evaluate((element) => {
         element.scrollTop = element.scrollHeight
@@ -340,6 +353,7 @@ test.each([false, true])(
       await browser.close()
     }
   },
+  30_000,
 )
 
 const commentsTool = `
@@ -360,7 +374,9 @@ const commentsTool = `
     addButton("Copy prompt")
     all.onclick = () => {
       const panel = createWindow({ id: "comments", title: "Comments", trigger: all, expand: false })
-      panel.body.innerHTML = '<p style="margin-top: 220px">A comment at the end of the list</p>'
+      panel.body.innerHTML = '<button>Resolved</button><output></output><p style="margin-top: 220px">A comment at the end of the list</p>'
+      const resolved = panel.body.querySelector("button")
+      resolved.onclick = () => { panel.body.querySelector("output").textContent = "Showing resolved comments" }
       panel.show()
     }
   }
