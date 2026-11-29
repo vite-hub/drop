@@ -5,43 +5,43 @@ packages:
 blockExoticSubdeps: false
 
 overrides:
-  "@vite-hub/agent": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/agent@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/auth": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/auth@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/blob": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/blob@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/browser": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/browser@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/bundle": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/bundle@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/channels": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/channels@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/cli": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/cli@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/cms": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/cms@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/codemods": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/codemods@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/comments": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/comments@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/connections": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/connections@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/content": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/content@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/database": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/database@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/docs": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/docs@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/email": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/email@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/env": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/env@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/forge": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/forge@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/forms": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/forms@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/gateways": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/gateways@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/i18n": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/i18n@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/kit": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/kit@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/kv": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/kv@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/markdown-template": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/markdown-template@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/mcp": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/mcp@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/presets": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/presets@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/queue": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/queue@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/rate-limit": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/rate-limit@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/realtime": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/realtime@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/runtime": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/runtime@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/sandbox": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/sandbox@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/schedule": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/schedule@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/shell": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/shell@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/source": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/source@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/ui": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/web-container": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/web-container@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/workflow": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workflow@331359b1a9ca88fe2860f42d9bbde6d24927a894
-  "@vite-hub/workspace": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workspace@331359b1a9ca88fe2860f42d9bbde6d24927a894
+  "@vite-hub/agent": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/agent@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/auth": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/auth@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/blob": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/blob@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/browser": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/browser@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/bundle": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/bundle@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/channels": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/channels@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/cli": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/cli@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/cms": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/cms@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/codemods": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/codemods@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/comments": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/comments@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/connections": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/connections@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/content": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/content@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/database": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/database@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/docs": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/docs@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/email": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/email@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/env": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/env@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/forge": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/forge@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/forms": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/forms@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/gateways": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/gateways@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/i18n": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/i18n@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/kit": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/kit@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/kv": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/kv@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/markdown-template": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/markdown-template@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/mcp": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/mcp@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/presets": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/presets@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/queue": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/queue@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/rate-limit": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/rate-limit@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/realtime": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/realtime@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/runtime": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/runtime@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/sandbox": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/sandbox@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/schedule": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/schedule@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/shell": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/shell@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/source": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/source@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/ui": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/web-container": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/web-container@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/workflow": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workflow@b63b833f121cea0efada47be22080da63dbd6e72
+  "@vite-hub/workspace": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workspace@b63b833f121cea0efada47be22080da63dbd6e72
   # ViteHub Content renders the docs with Drop's comark-ui, so the app holds one copy.
   "@vite-hub/content>comark-ui": 0.14.4
   # Keep ViteHub auth and the app on one Better Auth type surface.
@@ -50,9 +50,6 @@ overrides:
   vite@*: "catalog:"
 
 patchedDependencies:
-  # The comment card's header reads "#54" instead of "Comment 54", so its actions fit on one line (vite-hub/vitehub#5846).
-  # Delete with the ViteHub bump that includes it.
-  "@vite-hub/ui@0.0.0-preview-331359b": patches/@vite-hub__ui@0.0.0-preview-331359b.patch
   # Keep a vote-only event from writing the note cached in its tab (onmax/comark-ui#506). Delete with the comark-ui
   # bump that includes it.
   comark-quiz@0.14.4: patches/comark-quiz@0.14.4.patch

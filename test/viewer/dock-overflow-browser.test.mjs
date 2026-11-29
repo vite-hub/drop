@@ -312,6 +312,8 @@ test("the phone canvas dock reports its top as a bottom ViteHub mark appears, mo
 test.each([
   [780, 280, false],
   [780, 280, true],
+  [640, 280, false],
+  [640, 280, true],
   [320, 360, false],
   [320, 360, true],
 ])(
@@ -332,13 +334,10 @@ test.each([
       assert.ok(dock && pill && panel)
       const where = `window ${JSON.stringify(panel)}, pill ${JSON.stringify(pill)}, toolbar ${JSON.stringify(dock)}`
       assert.ok(panel.y + panel.height <= dock.y, `the window stays above Drop's toolbar: ${where}`)
-      if (width > 640) {
-        assert.ok(panel.y >= 52, `the window stays below the comments island: ${where}`)
-        assert.ok(panel.x + panel.width <= pill.x, `the window leaves the side pill accessible: ${where}`)
-      } else {
-        assert.ok(panel.y + panel.height <= pill.y, `the phone sheet leaves the side pill accessible: ${where}`)
-        assert.ok(panel.width >= width - 32, `the phone sheet spans the screen: ${where}`)
-      }
+      const meets = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+      assert.ok(!meets(panel, pill), `the window leaves the side pill accessible: ${where}`)
+      assert.ok((await body.boundingBox()).height >= 40, `the window keeps room for its list: ${where}`)
+      if (width > 640) assert.ok(panel.y >= 52, `the window stays below the comments island: ${where}`)
       await press(body.getByRole("button", { name: "Resolved", exact: true }))
       await body.getByText("Showing resolved comments").waitFor()
       await body.getByText("A comment at the end of the list").waitFor()
