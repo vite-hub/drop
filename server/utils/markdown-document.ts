@@ -322,7 +322,7 @@ export async function lintMarkdown(markdown: string, event?: H3Event): Promise<M
   })
   if (!TASK_OPEN.test(source) || comark.some((problem) => problem.severity === "error")) return comark
   const { meta } = await parseTasks(source)
-  const tasks = taskIdProblems(source, meta.taskBlocks)
+  const tasks = taskIdProblems(meta.taskBlocks)
   return [...comark, ...tasks.map((problem) => ({ rule: "drop/task-id", severity: "error" as const, ...problem }))]
 }
 

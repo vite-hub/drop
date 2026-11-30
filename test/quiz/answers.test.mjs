@@ -597,6 +597,9 @@ test("publishing a queue needs a short, unique #id on each task, and a task rend
   assert.deepEqual(await problems(source), [14, 18, 22])
   assert.deepEqual(await problems(`::queue\n:::task{#a}\n### A\n:::\n::\n`), [])
   assert.deepEqual(await problems(`---\ntitle: Queue\n---\n\n${source}`), [18, 22, 26])
+  assert.deepEqual(await problems(`::queue\n:::task{#ENG-221}\n### A\n:::\n::\n\n:task[Second]{#ENG-221}\n`), [7])
+  assert.deepEqual(await problems(`::queue\n:::task\n### A\n:::\n::\n\n$$\nx`), [2])
+  assert.deepEqual(await problems(`::queue\n:::task\n### A\n:::\n::\n\n- one\n-`), [2])
   const formula =
     "$$\n\\begin{gathered}\n::task::State \\to \\mathrm{done} \\\\\n::\n\\mathrm{job}::State \\to \\mathrm{idle}\n\\end{gathered}\n$$\n"
   assert.deepEqual(await lintMarkdown(formula), [])

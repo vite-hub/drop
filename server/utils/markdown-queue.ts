@@ -93,27 +93,36 @@ export const renderQueue: NodeHandler = async (node, state) => {
 
 export const renderTask: NodeHandler = (node, state) => taskHtml(node, "task", state)
 
-export const TASK_OPEN = /^\s*:{2,}task(?![\w-])/m
+export const TASK_OPEN = /:task(?![\w-])/
 
 interface TaskBlock {
   line: number
   id?: string
 }
 
-export const taskBlocks: ComarkPlugin<{ taskBlocks: { lines: number; tasks: TaskBlock[] } }> = {
+export const taskBlocks: ComarkPlugin<{ taskBlocks: TaskBlock[] }> = {
   name: "drop-task-blocks",
-  post({ markdown, tokens, tree }) {
-    const tasks = tokens.flatMap((token): TaskBlock[] =>
-      token.type === "mdc_block_open" && token.tag === "task" && token.map
-        ? [{ line: token.map[0], id: textValue(token.attrGet("id"))?.trim() || undefined }]
-        : [],
-    )
-    tree.meta.taskBlocks = { lines: markdown.split("\n").length, tasks }
+  post({ tokens, tree, parsedLines }) {
+    let at = 0
+    const lines = tokens.flatMap((token) => {
+      if (token.map) at = token.map[0] + (parsedLines ?? 0) + 1
+      return [token, ...(token.children ?? [])].flatMap((part) =>
+        part.tag === "task" && !part.type.endsWith("_close") ? [at] : [],
+      )
+    })
+    tree.meta.taskBlocks = tasksIn(tree.nodes).map((task, index) => ({
+      line: lines[index] ?? 1,
+      id: textValue(task[1].id)?.trim() || undefined,
+    }))
   },
 }
 
-export function taskIdProblems(source: string, { lines, tasks }: { lines: number; tasks: TaskBlock[] }) {
-  const offset = source.split("\n").length - lines + 1
+const tasksIn = (nodes: Node[]): Element[] =>
+  nodes.flatMap((node) =>
+    !isElement(node) ? [] : node[0] === "task" ? [node, ...tasksIn(childrenOf(node))] : tasksIn(childrenOf(node)),
+  )
+
+export function taskIdProblems(tasks: TaskBlock[]) {
   const seen = new Set<string>()
   return tasks.flatMap(({ line, id }) => {
     const message = !id
@@ -126,6 +135,6 @@ export function taskIdProblems(source: string, { lines, tasks }: { lines: number
     if (id) seen.add(id)
     if (!message) return []
     const fix = "Give each task its own short #id that never changes, such as the issue key: :::task{#ENG-221}."
-    return [{ line: line + offset, message: `${message} A decision is kept by its task's id.`, fix }]
+    return [{ line, message: `${message} A decision is kept by its task's id.`, fix }]
   })
 }
