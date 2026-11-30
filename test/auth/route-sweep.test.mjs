@@ -42,6 +42,7 @@ const OPEN = {
   "POST /api/review/notes/session": "browser extension: checks its notes OAuth token and consent",
   "OPTIONS /api/review/presence": "review.js: CORS preflight",
   "PUT /api/uploads/x": "checks its one-use upload ticket",
+  "PUT /api/uploads/images/x": "checks its one-use image ticket and the identity it was signed for",
   "GET /d/x.md": "checks the drop's share",
   "GET /d/x/y.md": "checks the drop's share",
   "GET /mcp": "MCP: checks its OAuth token",

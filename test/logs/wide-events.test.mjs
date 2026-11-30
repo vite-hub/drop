@@ -23,6 +23,7 @@ const { identify, requireIdentity } = await import("../../server/utils/identity.
 const { default: patchDrop } = await import("../../server/api/drops/[id].patch.ts")
 const { default: deleteDropRoute } = await import("../../server/api/drops/[id].delete.ts")
 const { default: upload } = await import("../../server/api/uploads/[ticket].put.ts")
+const { default: imageUpload } = await import("../../server/api/uploads/images/[ticket].put.ts")
 const { default: cleanup } = await import("../../server/schedules/cleanup.ts")
 const { default: report } = await import("../../server/api/reports.post.ts")
 const { mcpFor } = await import("../../server/mcp/index.ts")
@@ -140,26 +141,32 @@ test("a write names its drop and what it changed; a lookup of another drop doesn
   assert.equal(gone.event.drop.change, "trash")
 })
 
-test("an upload URL's ticket never reaches the log", async () => {
+test.each([
+  ["/api/uploads", upload],
+  ["/api/uploads/images", imageUpload],
+])("an upload ticket on %s never reaches the log", async (path, handler) => {
   state.authSecret = "test-auth-secret"
   const ticket = "Fe26.2**sealed-ticket-that-stands-in-for-a-sign-in**0123456789abcdef"
-  const { event, failure } = await request(`/api/uploads/${ticket}`, upload, {
+  const { event, failure } = await request(`${path}/${ticket}`, handler, {
     method: "PUT",
     body: "bytes",
     params: { ticket },
   })
   assert.equal(failure.status, 403)
-  assert.equal(event.path, "/api/uploads/[REDACTED]")
+  assert.equal(event.path, `${path}/[REDACTED]`)
   assert.ok(!JSON.stringify(event).includes("sealed-ticket"), JSON.stringify(event))
 })
 
-test("an upload URL quoted in an error's text loses its ticket, and the event stays whole", async () => {
-  const { event } = await request("/api/me", () => {
-    throw new Error('Upload failed: "https://drop.example/api/uploads/Fe26.2**sealed-ticket**abc" answered 500')
-  })
-  assert.equal(event.error.message, 'Upload failed: "https://drop.example/api/uploads/[REDACTED]" answered 500')
-  assert.deepEqual(event.deployment, { host: "vps" })
-})
+test.each(["/api/uploads", "/api/uploads/images"])(
+  "a %s URL quoted in an error's text loses its ticket, and the event stays whole",
+  async (path) => {
+    const { event } = await request("/api/me", () => {
+      throw new Error(`Upload failed: "https://drop.example${path}/Fe26.2**sealed-ticket**abc" answered 500`)
+    })
+    assert.equal(event.error.message, `Upload failed: "https://drop.example${path}/[REDACTED]" answered 500`)
+    assert.deepEqual(event.deployment, { host: "vps" })
+  },
+)
 
 test("an event outside a request is redacted too and names the host", async () => {
   const { logError } = await import("../../server/utils/logs.ts")
