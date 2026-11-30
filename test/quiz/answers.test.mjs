@@ -545,3 +545,41 @@ test("a voter's note is kept with their vote, comes back only to them, and an ed
   })
   assert.equal(sql.prepare("SELECT note FROM drop_answers WHERE link = 'notes-q'").get().note, null)
 })
+
+test("a queue's tasks take a decision, an undo, and keep their own cap; the doc stops showing tasks it dropped", async () => {
+  const { renderMarkdownCached } = await import("../../server/utils/markdown-document.ts")
+  const task = (id, options = "") => `:::task{#${id}}\n### Task ${id}\n${options}:::\n`
+  const queue = (...tasks) => `::queue\n${tasks.join("\n")}::\n`
+  const render = async (name, source) => (await renderMarkdownCached(name, async () => source)).html
+  const both = await render("both.md", queue(task("ENG-1", "\n#options\n- Merge\n- Close\n"), task("ENG-2")))
+  const one = await render("one.md", queue(task("ENG-2")))
+  const blocks = quizBlocks(both)
+  assert.deepEqual(blocks.get("ENG-1"), { kind: "task", keys: new Set(["done", "1", "2"]), correct: new Set() })
+  assert.deepEqual(blocks.get("ENG-2"), { kind: "task", keys: new Set(["done"]), correct: new Set() })
+
+  await quizDoc("queue", { version: 2, visibility: "public", access: "view" }, one)
+  insertVersion("queue", 1)
+  await cachedMarkdown(
+    "queue-v1.md",
+    async () => "# Queue",
+    async () => ({ title: "Queue", html: both }),
+  )
+  state.who = ada
+  const decide = (id, choice, note = "") => post("queue", { id, kind: "task", choice, correct: null, note }, 1)
+  assert.deepEqual(await decide("ENG-1", ["2"], "after the release"), {
+    answer: { choice: ["2"], correct: null, note: "after the release" },
+  })
+  assert.deepEqual((await decide("ENG-2", ["done"])).answer, { choice: ["done"], correct: null, note: "" })
+  for (const choice of [["3"], ["done", "1"]]) await assert.rejects(decide("ENG-1", choice), status(400))
+  await assert.rejects(decide("ENG-2", ["1"]), status(400), "a task without options is only done")
+  assert.deepEqual((await decide("ENG-2", [])).answer, { choice: [], correct: null, note: "" }, "Ctrl+Z")
+
+  assert.deepEqual(Object.keys((await detail("queue", 1)).quiz.answers).sort(), ["ENG-1", "ENG-2"])
+  assert.deepEqual(Object.keys((await detail("queue")).quiz.answers), ["ENG-2"], "ENG-1 left the doc")
+  assert.equal((await quizResults("queue")).size, 0, "a decision isn't a vote")
+
+  const poll = (id) => ({ id, kind: "poll", choice: ["a"], correct: null })
+  for (let n = 0; n < MAX_QUIZ_BLOCKS; n++) assert.ok(await recordAnswer("doc", "ada", poll(`q${n}`)))
+  assert.ok(await recordAnswer("doc", "ada", { id: "ENG-9", kind: "task", choice: ["done"], correct: null, note: "" }))
+  assert.equal(await recordAnswer("doc", "ada", poll("one-more")), false, "tasks don't free room for polls")
+})

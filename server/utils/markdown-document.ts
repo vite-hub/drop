@@ -18,6 +18,7 @@ import { textValue } from "#shared/utils/text"
 import { loadHighlighter } from "#shared/highlighter"
 import { logError } from "./logs"
 import { cachedMarkdown } from "./markdown-cache"
+import { QUEUE_TAGS, renderQueue, renderTask } from "./markdown-queue"
 import { FAVICON_PATH, faviconUrl, linkText } from "#shared/resources"
 import { chipNode } from "comark-chips"
 import outline, { scripts as outlineScripts } from "comark-outline/html"
@@ -68,7 +69,13 @@ function scriptsOf(html: string): string[] {
 export const COMPONENT_TAGS =
   "alert annotation callout caution compare important info note screenshot tip warning".split(" ")
 const LEGACY_TAGS = ["drop"]
-const ALLOWED_TAGS = [...preset.tags, ...Object.keys(preset.components), ...COMPONENT_TAGS, ...LEGACY_TAGS]
+const ALLOWED_TAGS = [
+  ...preset.tags,
+  ...Object.keys(preset.components),
+  ...COMPONENT_TAGS,
+  ...LEGACY_TAGS,
+  ...QUEUE_TAGS,
+]
 
 export const renderPlugins = [
   linkify(),
@@ -359,6 +366,8 @@ async function renderMarkdownBody(
         important: renderCallout,
         info: renderCallout,
         note: renderCallout,
+        queue: renderQueue,
+        task: renderTask,
         tip: renderCallout,
         warning: renderCallout,
       },

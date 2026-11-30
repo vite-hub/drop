@@ -1,0 +1,204 @@
+import assert from "node:assert/strict"
+import { chromium } from "playwright"
+import { afterAll, beforeAll, test, vi } from "vite-plus/test"
+import { previewSandbox } from "../../app/utils/feedback.ts"
+import { planDocument } from "../../shared/documents.ts"
+
+const { renderMarkdownCached } = await import("../../server/utils/markdown-document.ts")
+
+const source = `# This week
+
+::queue
+:::task{#ENG-101 href="https://example.com/issues/ENG-101"}
+### Review the presence PR
+The cursor list flickers when two people join at once.
+
+#options
+- Merge as is
+- Ask for a test first
+- Close it
+
+#context
+CI is green.
+:::
+
+:::task{#reply-42}
+### Reply to a question about pricing
+> Is there a free tier for small teams?
+:::
+
+:::task{#ENG-102}
+### Rename the export button
+:::
+::
+`
+
+let browser
+beforeAll(async () => {
+  browser = await chromium.launch()
+})
+afterAll(() => browser?.close())
+
+async function open(viewport = { width: 1100, height: 760 }) {
+  const { html } = await renderMarkdownCached("queue.md", async () => source)
+  vi.stubGlobal("location", { origin: "https://drop.test" })
+  const escaped = planDocument("markdown", source, false, html).replaceAll("&", "&amp;").replaceAll('"', "&quot;")
+  vi.unstubAllGlobals()
+  const page = await browser.newPage({ viewport })
+  page.on("pageerror", (error) => console.error("page error", error))
+  page.on("console", (message) => message.type() === "error" && console.error("console", message.text()))
+  page.setDefaultTimeout(5000)
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url())
+    if (url.hostname !== "drop.test" || url.pathname !== "/") return route.abort()
+    return route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      // Drop's side of the relay, as the viewer does it: keep each answer and send the state back.
+      body: `<style>body{margin:0}iframe{display:block;width:100vw;height:100vh;border:0}</style>
+        <iframe sandbox="${previewSandbox("markdown")}" srcdoc="${escaped}"></iframe>
+        <script>
+          window.quiz = []; window.answers = {}
+          addEventListener("message", (e) => {
+            const m = e.data
+            if (!String(m?.type).startsWith("comark-quiz:")) return
+            window.quiz.push(m)
+            if (m.type === "comark-quiz:answer") window.answers[m.detail.id] = { choice: m.detail.choice, correct: null, note: m.detail.note }
+            e.source.postMessage({ type: "comark-quiz:state", detail: { answers: window.answers, results: {}, voting: { open: true } } }, "*")
+          })
+        </script>`,
+    })
+  })
+  await page.goto("https://drop.test/")
+  await page.waitForFunction(() => window.quiz.some((m) => m.type === "comark-quiz:ready"))
+  const frame = page.frames()[1]
+  await frame.waitForFunction(() => !document.documentElement.classList.contains("drop-queue-wait"))
+  await page.locator("iframe").focus()
+  return { page, frame }
+}
+
+const shown = (frame) =>
+  frame.evaluate(() => ({
+    ids: [...document.querySelectorAll(".drop-task")]
+      .filter((task) => task.checkVisibility())
+      .map((task) => task.dataset.quizId),
+    field: document.querySelector(".dq-field").value,
+    typing: document.activeElement === document.querySelector(".dq-field"),
+    scrolls: document.scrollingElement.scrollHeight > innerHeight,
+  }))
+// The answer a key sends up to Drop, once it arrives: postMessage is asynchronous.
+async function answerAfter(page, key) {
+  const before = await page.evaluate(() => window.quiz.filter((m) => m.type === "comark-quiz:answer").length)
+  await page.keyboard.press(key)
+  await page.waitForFunction((n) => window.quiz.filter((m) => m.type === "comark-quiz:answer").length > n, before)
+  return page.evaluate(() => window.quiz.findLast((m) => m.type === "comark-quiz:answer").detail)
+}
+
+test("a queue shows one task with the field focused, and Enter decides it", { timeout: 30000 }, async () => {
+  const { page, frame } = await open()
+  const ready = await page.evaluate(() => window.quiz.find((m) => m.type === "comark-quiz:ready").detail.ids)
+  assert.deepEqual(ready, ["ENG-101", "reply-42", "ENG-102"])
+  assert.deepEqual(await shown(frame), { ids: ["ENG-101"], field: "", typing: true, scrolls: false })
+
+  await page.keyboard.type("test first")
+  assert.equal(await frame.locator(".drop-task-options li[data-match]").textContent(), "Ask for a test first")
+  // Drop's state can arrive mid-sentence, as the reply to an earlier decision: it keeps what you typed.
+  await page.evaluate(() =>
+    document
+      .querySelector("iframe")
+      .contentWindow.postMessage(
+        { type: "comark-quiz:state", detail: { answers: {}, results: {}, voting: { open: true } } },
+        "*",
+      ),
+  )
+  await frame.waitForTimeout(100)
+  assert.equal((await shown(frame)).field, "test first")
+  assert.deepEqual(await answerAfter(page, "Enter"), {
+    id: "ENG-101",
+    kind: "task",
+    choice: ["2"],
+    correct: null,
+    note: "",
+  })
+  assert.deepEqual((await shown(frame)).ids, ["reply-42"])
+
+  await page.keyboard.type("Yes, up to 3 people")
+  assert.deepEqual(await answerAfter(page, "Enter"), {
+    id: "reply-42",
+    kind: "task",
+    choice: ["done"],
+    correct: null,
+    note: "Yes, up to 3 people",
+  })
+  assert.deepEqual((await shown(frame)).ids, ["ENG-102"])
+  await page.close()
+})
+
+test(
+  "Esc frees J and K to move, typing goes back to the field, and Ctrl+Z brings a task back",
+  { timeout: 30000 },
+  async () => {
+    const { page, frame } = await open()
+    await page.keyboard.type("draft")
+    await page.keyboard.press("Escape")
+    await page.keyboard.press("j")
+    assert.deepEqual(await shown(frame), { ids: ["reply-42"], field: "", typing: false, scrolls: false })
+    await page.keyboard.press("k")
+    assert.deepEqual(await shown(frame), { ids: ["ENG-101"], field: "draft", typing: false, scrolls: false })
+    await page.keyboard.press("ArrowDown")
+    await page.keyboard.press("3")
+    assert.deepEqual(await shown(frame), { ids: ["reply-42"], field: "3", typing: true, scrolls: false })
+    await page.keyboard.press("ArrowUp")
+    assert.equal((await shown(frame)).ids[0], "ENG-101")
+
+    await frame.locator(".dq-field").fill("2 but add a note on flicker")
+    assert.deepEqual(await answerAfter(page, "Enter"), {
+      id: "ENG-101",
+      kind: "task",
+      choice: ["2"],
+      correct: null,
+      note: "but add a note on flicker",
+    })
+    // The next task kept its draft, "3", so Ctrl+Z there would undo typing: out of the field, it undoes the decision.
+    assert.equal((await shown(frame)).field, "3")
+    await page.keyboard.press("Escape")
+    assert.deepEqual(await answerAfter(page, "Control+z"), {
+      id: "ENG-101",
+      kind: "task",
+      choice: [],
+      correct: null,
+      note: "",
+    })
+    assert.deepEqual(await shown(frame), {
+      ids: ["ENG-101"],
+      field: "2 but add a note on flicker",
+      typing: true,
+      scrolls: false,
+    })
+    await page.close()
+  },
+)
+
+test(
+  "Drop's state hides decided tasks, and the last decision leaves an all-done screen",
+  { timeout: 30000 },
+  async () => {
+    const { page, frame } = await open()
+    for (const id of ["ENG-101", "reply-42"])
+      await page.evaluate((id) => (window.answers[id] = { choice: ["done"], correct: null, note: "" }), id)
+    await page.evaluate(() =>
+      document
+        .querySelector("iframe")
+        .contentWindow.postMessage(
+          { type: "comark-quiz:state", detail: { answers: window.answers, results: {}, voting: { open: true } } },
+          "*",
+        ),
+    )
+    await frame.waitForFunction(() => document.querySelector(".drop-task[data-on]")?.dataset.quizId === "ENG-102")
+    await page.keyboard.press("Enter")
+    await frame.waitForFunction(() => document.querySelector(".drop-queue").hasAttribute("data-empty"))
+    assert.equal(await frame.locator(".dq-empty strong").textContent(), "All done")
+    await page.keyboard.press("Control+z")
+    await frame.waitForFunction(() => document.querySelector(".drop-task[data-on]")?.dataset.quizId === "ENG-102")
+    await page.close()
+  },
+)

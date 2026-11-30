@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm"
 import { decodeHTMLAttribute } from "entities"
 import * as v from "valibot"
 import { db } from "vite-hub/database"
-import { MAX_QUIZ_BLOCKS, QUIZ_KINDS, type QuizAnswerRequest, type QuizKind } from "#shared/quiz"
+import { MAX_QUEUE_TASKS, MAX_QUIZ_BLOCKS, QUIZ_KINDS, type QuizAnswerRequest, type QuizKind } from "#shared/quiz"
 import type { DropQuiz, QuizAnswer, QuizResult } from "#shared/types"
 import type { H3Event } from "h3"
 import type { DropRow } from "./drops"
@@ -81,12 +81,14 @@ export async function recordAnswer(link: string, userId: string, answer: QuizAns
   const session = answer.order?.session ?? null
   const sequence = answer.order?.sequence ?? null
   const issuedAt = answer.order?.issuedAt === undefined ? null : Math.min(answer.order.issuedAt, (now + 1) * 1000 - 1)
-  const note = answer.kind === "poll" ? answer.note : undefined
+  const note = answer.kind === "poll" || answer.kind === "task" ? answer.note : undefined
   const previousFirstIssuedAt = sql`min(first_issued_at, (created_at + 1) * 1000 - 1)`
   const first = sql`(excluded.first_session = first_session AND excluded.first_sequence < first_sequence)
     OR (excluded.first_session <> first_session AND (excluded.first_issued_at < ${previousFirstIssuedAt}
       OR (excluded.first_issued_at = ${previousFirstIssuedAt} AND excluded.first_session < first_session)))`
   const latest = newerOrder("session", "sequence", "issued_at", "updated_at")
+  const task = answer.kind === "task"
+  const sameCap = task ? sql`kind = 'task'` : sql`kind <> 'task'`
   const latestNote = sql`excluded.note_at IS NOT NULL AND ${newerOrder("note_session", "note_sequence", "note_issued_at", "note_at")}`
   const kept = await db.all<{
     choice: string
@@ -101,7 +103,7 @@ export async function recordAnswer(link: string, userId: string, answer: QuizAns
       ${note === undefined ? null : now}, ${note === undefined ? null : session},
       ${note === undefined ? null : sequence}, ${note === undefined ? null : issuedAt}
     WHERE EXISTS (SELECT 1 FROM drop_answers WHERE link = ${link} AND question = ${answer.id})
-      OR (SELECT count(DISTINCT question) FROM drop_answers WHERE link = ${link}) < ${MAX_QUIZ_BLOCKS}
+      OR (SELECT count(DISTINCT question) FROM drop_answers WHERE link = ${link} AND ${sameCap}) < ${task ? MAX_QUEUE_TASKS : MAX_QUIZ_BLOCKS}
     ON CONFLICT (link, question, user_id) DO UPDATE SET
       first_choice = CASE WHEN ${first} THEN excluded.first_choice ELSE first_choice END,
       first_correct = CASE WHEN ${first} THEN excluded.first_correct ELSE first_correct END,
@@ -130,7 +132,7 @@ export async function recordAnswer(link: string, userId: string, answer: QuizAns
 const latestAnswer = (kind: QuizKind, row: { choice: string; correct: number | null; note: unknown }): QuizAnswer => ({
   choice: v.parse(Keys, row.choice),
   correct: v.parse(Correct, row.correct),
-  ...(kind === "poll" ? { note: v.parse(Note, row.note) } : {}),
+  ...(kind === "poll" || kind === "task" ? { note: v.parse(Note, row.note) } : {}),
 })
 
 const Keys = v.pipe(v.string(), v.parseJson(), v.array(v.string()))
@@ -205,7 +207,7 @@ export async function pollNotes(link: string): Promise<Map<string, PollNote[]>> 
   return notes
 }
 
-export type QuizTally = QuizResult & { kind: Exclude<QuizKind, "recall"> }
+export type QuizTally = QuizResult & { kind: Exclude<QuizKind, "recall" | "task"> }
 
 export async function quizResults(
   link: string,
@@ -222,11 +224,11 @@ export async function quizResults(
     db.all<{ question: string; option: string | null; people: number; kind: string | null }>(sql`
       SELECT a.question, o.value AS option, count(*) AS people, NULL AS kind
       FROM drop_answers a, json_each(${counted}) o
-      WHERE a.link = ${link} AND a.kind <> 'recall'${only}
+      WHERE a.link = ${link} AND a.kind NOT IN ('recall', 'task')${only}
       GROUP BY a.question, o.value
       UNION ALL
       SELECT a.question, NULL, count(*), max(a.kind) FROM drop_answers a
-      WHERE a.link = ${link} AND a.kind <> 'recall' AND ${counted} <> '[]'${only}
+      WHERE a.link = ${link} AND a.kind NOT IN ('recall', 'task') AND ${counted} <> '[]'${only}
       GROUP BY a.question`),
   )
   const tallies = new Map<string, { kind: QuizTally["kind"]; counts: Map<string, number>; total: number }>()

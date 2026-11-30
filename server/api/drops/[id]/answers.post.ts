@@ -1,6 +1,6 @@
 import { defineValidatedHandler, HTTPError } from "h3"
 import { requireRateLimit } from "vite-hub/rate-limit"
-import { MAX_QUIZ_BLOCKS, QuizAnswerRequest } from "#shared/quiz"
+import { MAX_QUEUE_TASKS, MAX_QUIZ_BLOCKS, QuizAnswerRequest } from "#shared/quiz"
 import type { QuizSaved } from "#shared/types"
 import { answerable, quizBlocks, quizResults, recordAnswer } from "../../../utils/answers"
 import { expiredLink, findDropAt, permissions, readText, waitingForReview } from "../../../utils/drops"
@@ -39,9 +39,15 @@ export default defineValidatedHandler({
     const link = drop.id
     const kept = await recordAnswer(link, who.userId, answer)
     if (!kept)
-      throw new HTTPError({ status: 409, statusText: `A doc keeps answers to ${MAX_QUIZ_BLOCKS} blocks at most.` })
+      throw new HTTPError({
+        status: 409,
+        statusText:
+          answer.kind === "task"
+            ? `A doc keeps decisions on ${MAX_QUEUE_TASKS} tasks at most.`
+            : `A doc keeps answers to ${MAX_QUIZ_BLOCKS} blocks at most.`,
+      })
     logDrop(event, drop, { change: "answer" })
-    if (answer.kind === "recall") return { answer: kept }
+    if (answer.kind === "recall" || answer.kind === "task") return { answer: kept }
     const { counts, total } = (await quizResults(link, { question: answer.id })).get(answer.id) ?? {
       counts: {},
       total: 0,

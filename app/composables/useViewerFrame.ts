@@ -3,6 +3,7 @@ import type { FrameMessage } from "#shared/frame-messages"
 import { embedDocument, injectRuntime, withVariantBar } from "#shared/plan-runtime"
 import { appLocation, appPageFor, appStaticPageFor, buildProjectDocument } from "#shared/project-bundle"
 import type { DropComment, DropDetail, DropRuntimeError } from "#shared/types"
+import { QUEUE_MARK } from "#shared/queue"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
 import type { CommentStyle } from "~/composables/usePreferences"
 import type { Presence } from "~/composables/usePresence"
@@ -353,6 +354,7 @@ export function useViewerFrame(options: {
         variants.value = null
         frameTool.value = "browse"
         restoreMedia()
+        if (drop.value.kind === "markdown" && drop.value.html?.includes(QUEUE_MARK)) options.frame.value?.focus()
         if (options.variantBar) send({ type: "picker", do: "sync" })
         return
       case "variants":

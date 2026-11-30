@@ -1,0 +1,72 @@
+import type { Node } from "@comark/html/parse"
+import type { NodeHandler } from "@comark/html/render"
+import { escapeUTF8 as escapeHtml } from "entities"
+import { textValue } from "#shared/utils/text"
+
+export const QUEUE_TAGS = ["queue", "task", "template"]
+
+type Element = Parameters<NodeHandler>[0]
+type State = Parameters<NodeHandler>[1]
+
+const isElement = (child: Node): child is Element => Array.isArray(child) && typeof child[0] === "string"
+const childrenOf = ([, , ...children]: Element): Node[] => children
+const slotName = (child: Node) => (isElement(child) && child[0] === "template" ? textValue(child[1].name) : undefined)
+
+function safeHref(input: unknown) {
+  const value = textValue(input)?.trim()
+  if (!value) return
+  try {
+    const url = new URL(value)
+    if (url.protocol === "http:" || url.protocol === "https:") return url.href
+  } catch {}
+}
+
+function optionsOf(slot: Element | undefined): Node[][] {
+  const list = slot && childrenOf(slot).find((child) => isElement(child) && (child[0] === "ul" || child[0] === "ol"))
+  if (!list || !isElement(list)) return []
+  return childrenOf(list).flatMap((item) => (isElement(item) && item[0] === "li" ? [childrenOf(item)] : []))
+}
+
+const renderEach = async (children: Node[], parent: Element, state: State) =>
+  (await Promise.all(children.map((child) => state.one(child, state, parent)))).join("")
+
+async function taskHtml([, attrs, ...children]: Element, fallbackId: string, state: State) {
+  const id = textValue(attrs.id)?.trim() || fallbackId
+  const href = safeHref(attrs.href)
+  const slot = (name: string) => children.find((child): child is Element => slotName(child) === name)
+  const body = children.filter((child) => slotName(child) === undefined)
+  const options = optionsOf(slot("options"))
+  const context = slot("context")
+  const label = escapeHtml(id)
+  const head = href
+    ? `<a class="drop-task-id" href="${escapeHtml(href)}">${label}</a>`
+    : `<span class="drop-task-id">${label}</span>`
+  const optionItems = await Promise.all(
+    options.map(
+      async (option, index) => `<li data-key="${index + 1}">${await renderEach(option, ["li", {}], state)}</li>`,
+    ),
+  )
+  return (
+    `<article class="drop-task" data-quiz-id="${label}" data-quiz-kind="task"><span data-key="done" hidden></span>` +
+    `<header class="drop-task-head">${head}</header>` +
+    `<div class="drop-task-body">${await renderEach(body, ["div", {}], state)}</div>` +
+    (optionItems.length ? `<ol class="drop-task-options">${optionItems.join("")}</ol>` : "") +
+    (context
+      ? `<aside class="drop-task-context">${await renderEach(childrenOf(context), ["p", {}], state)}</aside>`
+      : "") +
+    `</article>`
+  )
+}
+
+export const renderQueue: NodeHandler = async (node, state) => {
+  const children = childrenOf(node)
+  let n = 0
+  const parts = await Promise.all(
+    children.map((child) =>
+      isElement(child) && child[0] === "task" ? taskHtml(child, `task-${++n}`, state) : state.one(child, state, node),
+    ),
+  )
+  return `<section class="drop-queue" data-drop-queue>${parts.join("")}</section>`
+}
+
+export const renderTask: NodeHandler = (node, state) => taskHtml(node, "task", state)

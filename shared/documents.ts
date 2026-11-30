@@ -2,6 +2,7 @@ import { escapeUTF8 as escapeHtml } from "entities"
 import type { PlanKind } from "./plans"
 import { DOC_HEADER_SCRIPT } from "./doc-header"
 import { injectRuntime, THEME_CSS } from "./plan-runtime"
+import { QUEUE_CSS, QUEUE_MARK, QUEUE_SCRIPT } from "./queue"
 import { TYPESET_CSS } from "./typeset"
 
 export const DOC_WIDTHS = { readable: "52rem", wide: "64rem", full: "80rem" } as const
@@ -181,8 +182,9 @@ export function planDocument(
     )
   }
   const relay = globalThis.location ? ` data-quiz-relay="${escapeHtml(globalThis.location.origin)}"` : ""
+  const queue = html.includes(QUEUE_MARK)
   return injectRuntime(
-    `<!doctype html><html lang="en"${relay}${zen ? ' class="drop-zen"' : ""} style="--drop-column: ${DOC_WIDTHS[width]}"><head><meta charset="utf-8"><style>${TYPESET_CSS}${THEME_CSS}${DOCUMENT_EXTRA_CSS}</style></head><body><main><article class="typeset">${html}</article></main><script>${OUTLINE_HEADING_SCRIPT};${DEFERRED_FILES_SCRIPT};${EMBEDS_SCRIPT};${DOC_HEADER_SCRIPT}</script></body></html>`,
+    `<!doctype html><html lang="en"${relay}${zen ? ' class="drop-zen"' : ""} style="--drop-column: ${DOC_WIDTHS[width]}"><head><meta charset="utf-8"><style>${TYPESET_CSS}${THEME_CSS}${DOCUMENT_EXTRA_CSS}${queue ? QUEUE_CSS : ""}</style></head><body><main><article class="typeset">${html}</article></main><script>${OUTLINE_HEADING_SCRIPT};${DEFERRED_FILES_SCRIPT};${EMBEDS_SCRIPT};${DOC_HEADER_SCRIPT}${queue ? `;${QUEUE_SCRIPT}` : ""}</script></body></html>`,
     dark,
     inset,
   )
