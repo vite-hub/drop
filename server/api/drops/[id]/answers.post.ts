@@ -23,8 +23,11 @@ export default defineValidatedHandler({
       throw new HTTPError({ status: 404, statusText: "This drop is private, or it was deleted." })
     if (!answerable(drop, who) || !drop.blobKey)
       throw new HTTPError({ status: 403, statusText: "Only people answer, on a Markdown doc that isn't in the Trash." })
-    await requireRateLimit(event, "quiz-answer", { key: `${drop.id}:${who.userId}`, limit: 30, window: "1m" })
     const answer = await event.req.json()
+    const limitKey = `${drop.id}:${who.userId}`
+    if (answer.kind === "task")
+      await requireRateLimit(event, "queue-decision", { key: limitKey, limit: 120, window: "1m" })
+    else await requireRateLimit(event, "quiz-answer", { key: limitKey, limit: 30, window: "1m" })
     const key = drop.blobKey
     const block = quizBlocks((await renderMarkdownCached(key, () => readText(key), event)).html).get(answer.id)
     if (

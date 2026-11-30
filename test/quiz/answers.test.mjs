@@ -556,6 +556,10 @@ test("a queue's tasks take a decision, an undo, and keep their own cap; the doc 
   const blocks = quizBlocks(both)
   assert.deepEqual(blocks.get("ENG-1"), { kind: "task", keys: new Set(["done", "1", "2"]), correct: new Set() })
   assert.deepEqual(blocks.get("ENG-2"), { kind: "task", keys: new Set(["done"]), correct: new Set() })
+  const long = await render("long.md", queue(...Array.from({ length: MAX_QUIZ_BLOCKS + 1 }, (_, n) => task(`T-${n}`))))
+  assert.equal(quizBlocks(long).get(`T-${MAX_QUIZ_BLOCKS}`)?.kind, "task")
+  const longId = "x".repeat(101)
+  assert.deepEqual([...quizBlocks(await render("long-id.md", queue(task(longId)))).keys()], [longId.slice(0, 100)])
 
   await quizDoc("queue", { version: 2, visibility: "public", access: "view" }, one)
   insertVersion("queue", 1)

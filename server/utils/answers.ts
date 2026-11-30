@@ -2,7 +2,14 @@ import { sql } from "drizzle-orm"
 import { decodeHTMLAttribute } from "entities"
 import * as v from "valibot"
 import { db } from "vite-hub/database"
-import { MAX_QUEUE_TASKS, MAX_QUIZ_BLOCKS, QUIZ_KINDS, type QuizAnswerRequest, type QuizKind } from "#shared/quiz"
+import {
+  MAX_DOC_BLOCKS,
+  MAX_QUEUE_TASKS,
+  MAX_QUIZ_BLOCKS,
+  QUIZ_KINDS,
+  type QuizAnswerRequest,
+  type QuizKind,
+} from "#shared/quiz"
 import type { DropQuiz, QuizAnswer, QuizResult } from "#shared/types"
 import type { H3Event } from "h3"
 import type { DropRow } from "./drops"
@@ -261,7 +268,7 @@ export async function quizOf(row: Pick<DropRow, "id">, userId: string, event?: H
 
 export function quizBlocks(html: string) {
   const blocks = new Map<string, { kind: string; keys: Set<string>; correct: Set<string> }>()
-  const found = [...html.matchAll(/<[a-z][^>]*\sdata-quiz-id="([^"]*)"[^>]*>/gi)].slice(0, MAX_QUIZ_BLOCKS)
+  const found = [...html.matchAll(/<[a-z][^>]*\sdata-quiz-id="([^"]*)"[^>]*>/gi)].slice(0, MAX_DOC_BLOCKS)
   for (const [index, match] of found.entries()) {
     const id = decodeHTMLAttribute(match[1]!)
     if (blocks.has(id)) continue

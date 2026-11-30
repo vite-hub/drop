@@ -1,3 +1,5 @@
+import { MAX_QUIZ_NOTE } from "./quiz"
+
 export const QUEUE_MARK = "data-drop-queue"
 
 export const QUEUE_CSS = `
@@ -7,9 +9,8 @@ export const QUEUE_CSS = `
 :root.drop-queue-wait .drop-queue { visibility: hidden; }
 .drop-queue { position: fixed; inset: 0; display: flex; flex-direction: column; box-sizing: border-box;
   padding: clamp(1.25rem, 6vh, 4rem) max(1.5rem, calc((100vw - 46rem) / 2)) calc(clamp(1rem, 4vh, 2.5rem) + var(--drop-bottom, 0px)); }
-.drop-task { display: none; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; font-size: calc(1.25rem * var(--dq-scale, 1)); line-height: 1.55; }
+.drop-task { display: none; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; font-size: calc(1.25rem * var(--dq-scale, 1)); line-height: 1.55; }
 .drop-task[data-on] { display: flex; }
-.drop-task[data-clipped] { mask-image: linear-gradient(#000 calc(100% - 3rem), transparent); }
 .drop-task-body a.drop-task-link { color: inherit; text-decoration: none; }
 .drop-task-body a.drop-task-link:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .15em; }
 .drop-task-body a.drop-task-source { color: var(--muted-foreground); font-size: .8em; }
@@ -77,6 +78,7 @@ export const QUEUE_SCRIPT = String.raw`(() => {
   const bar = el("form", "dq-bar");
   const field = el("textarea", "dq-field");
   field.rows = 1;
+  field.maxLength = ${MAX_QUIZ_NOTE};
   field.setAttribute("aria-label", "Your decision");
   field.setAttribute("autocomplete", "off");
   field.spellcheck = true;
@@ -143,9 +145,9 @@ export const QUEUE_SCRIPT = String.raw`(() => {
       scale = Math.round((scale - 0.06) * 100) / 100;
       task.style.setProperty("--dq-scale", String(scale));
     }
-    task.toggleAttribute("data-clipped", over());
   }
   const resized = new ResizeObserver(() => current && fit(current));
+  document.addEventListener("load", (e) => current && current.contains(e.target) && fit(current), true);
 
   // Drop's state arrives while you type, and shows the same task again: only a different task swaps the field's text.
   function show(task) {
@@ -192,7 +194,7 @@ export const QUEUE_SCRIPT = String.raw`(() => {
     const choice = [option ? option.dataset.key : "done"];
     history.push({ id, text: field.value });
     decided.add(id);
-    drafts.delete(id);
+    drafts.set(id, field.value);
     field.value = "";
     post(id, choice, note);
     current = null;
@@ -200,7 +202,8 @@ export const QUEUE_SCRIPT = String.raw`(() => {
   }
 
   function undo() {
-    const last = history.pop();
+    let last;
+    while ((last = history.pop()) && !decided.has(last.id));
     if (!last) return;
     const task = tasks.find((other) => other.dataset.quizId === last.id);
     decided.delete(last.id);
@@ -214,6 +217,7 @@ export const QUEUE_SCRIPT = String.raw`(() => {
   function type(text) {
     moving = false;
     field.focus();
+    if (field.value.length - (field.selectionEnd - field.selectionStart) + text.length > field.maxLength) return;
     field.setRangeText(text, field.selectionStart, field.selectionEnd, "end");
     match();
   }
@@ -237,7 +241,7 @@ export const QUEUE_SCRIPT = String.raw`(() => {
     }
     if (!current) return;
     if (inField) {
-      if (e.key === "Enter" && !e.shiftKey && !mod && !e.altKey) { use(); return decide(); }
+      if (e.key === "Enter" && !e.shiftKey && !mod && !e.altKey) { use(); return e.repeat || decide(); }
       if (e.key === "Escape") { use(); moving = true; field.blur(); return; }
       if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !mod && !e.altKey && !e.shiftKey && !field.value.includes("\n")) {
         use();

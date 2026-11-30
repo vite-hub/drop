@@ -213,3 +213,82 @@ test(
     await page.close()
   },
 )
+
+test(
+  "a held Enter decides one task, and a save Drop couldn't keep brings the task back with its reply",
+  { timeout: 30000 },
+  async () => {
+    const { page, frame } = await open()
+    await page.keyboard.type("Ship it")
+    await page.keyboard.down("Enter")
+    await page.keyboard.down("Enter")
+    await page.keyboard.up("Enter")
+    await frame.waitForTimeout(100)
+    const decided = await page.evaluate(() =>
+      window.quiz.filter((m) => m.type === "comark-quiz:answer").map((m) => m.detail.id),
+    )
+    assert.deepEqual(decided, ["ENG-101"])
+    assert.deepEqual((await shown(frame)).ids, ["reply-42"])
+
+    await page.evaluate(() => {
+      window.answers["ENG-101"] = { choice: [], correct: null, note: "" }
+      document
+        .querySelector("iframe")
+        .contentWindow.postMessage(
+          { type: "comark-quiz:state", detail: { answers: window.answers, results: {}, voting: { open: true } } },
+          "*",
+        )
+    })
+    await frame.waitForTimeout(100)
+    await page.keyboard.press("Escape")
+    await page.keyboard.press("k")
+    assert.deepEqual(await shown(frame), { ids: ["ENG-101"], field: "Ship it", typing: false, scrolls: false })
+    await page.close()
+  },
+)
+
+test("Ctrl+Z skips a decision Drop couldn't save and undoes the last one it kept", { timeout: 30000 }, async () => {
+  const { page, frame } = await open()
+  await answerAfter(page, "Enter")
+  await answerAfter(page, "Enter")
+  await page.evaluate(() => {
+    window.answers["reply-42"] = { choice: [], correct: null, note: "" }
+    document
+      .querySelector("iframe")
+      .contentWindow.postMessage(
+        { type: "comark-quiz:state", detail: { answers: window.answers, results: {}, voting: { open: true } } },
+        "*",
+      )
+  })
+  await frame.waitForTimeout(100)
+  assert.equal((await answerAfter(page, "Control+z")).id, "ENG-101")
+  await page.close()
+})
+
+test(
+  "an image that loads late shrinks to fit, and what still overflows scrolls inside the task",
+  { timeout: 30000 },
+  async () => {
+    const { page, frame } = await open({ width: 390, height: 650 })
+    await page.route("https://drop.test/tall.svg", (route) =>
+      route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="2000"/>',
+      }),
+    )
+    await frame.evaluate(() => {
+      const image = new Image()
+      image.src = "https://drop.test/tall.svg"
+      document.querySelector(".drop-task[data-on] .drop-task-body").append(image)
+    })
+    await frame.waitForFunction(() =>
+      document.querySelector(".drop-task[data-on]").style.getPropertyValue("--dq-media"),
+    )
+    assert.equal(
+      await frame.evaluate(() => getComputedStyle(document.querySelector(".drop-task[data-on]")).overflowY),
+      "auto",
+    )
+    assert.equal((await shown(frame)).scrolls, false)
+    await page.close()
+  },
+)

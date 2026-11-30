@@ -2,10 +2,11 @@ import * as v from "valibot"
 
 export const MAX_QUIZ_BLOCKS = 200
 export const MAX_QUEUE_TASKS = 5000
-const MAX_QUIZ_ID = 100
+export const MAX_DOC_BLOCKS = MAX_QUIZ_BLOCKS + MAX_QUEUE_TASKS
+export const MAX_QUIZ_ID = 100
 const MAX_QUIZ_KEY = 64
 const MAX_QUIZ_CHOICES = 20
-const MAX_QUIZ_NOTE = 2000
+export const MAX_QUIZ_NOTE = 2000
 
 export const QUIZ_KINDS = ["question", "poll", "recall", "task"] as const
 export type QuizKind = (typeof QUIZ_KINDS)[number]

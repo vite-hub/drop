@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { test, vi } from "vite-plus/test"
 const { parseFrameMessage } = await import("../../shared/frame-messages.ts")
 const { planDocument } = await import("../../shared/documents.ts")
+const { MAX_DOC_BLOCKS } = await import("../../shared/quiz.ts")
 
 const answer = (detail) => parseFrameMessage({ type: "comark-quiz:answer", detail })
 
@@ -52,8 +53,16 @@ test("comark-quiz's relayed messages carry block ids, option keys, and how a rec
     { id: "q", kind: "survey", choice: ["a"] },
   ])
     assert.equal(answer(fields), null, JSON.stringify(fields))
-  const ids = Array.from({ length: 201 }, (_, n) => `q${n}`)
-  assert.deepEqual(parseFrameMessage({ type: "comark-quiz:ready", detail: { ids } }).detail.ids, ids.slice(0, 200))
+  const ids = Array.from({ length: MAX_DOC_BLOCKS + 1 }, (_, n) => `q${n}`)
+  assert.deepEqual(
+    parseFrameMessage({ type: "comark-quiz:ready", detail: { ids } }).detail.ids,
+    ids.slice(0, MAX_DOC_BLOCKS),
+  )
+  assert.deepEqual(
+    parseFrameMessage({ type: "comark-quiz:ready", detail: { ids: ["short", "x".repeat(101)] } }).detail.ids,
+    ["short"],
+    "one id too long doesn't drop the others",
+  )
   assert.equal(parseFrameMessage({ type: "quiz-ready", ids: [] }), null, "only Drop's runtimes' own messages")
   assert.equal(parseFrameMessage({ type: "selection", clear: true }), null, "unmarked, only comark-quiz's")
 })
