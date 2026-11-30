@@ -32,6 +32,9 @@ Mark.
 ::::
 :::
 
+:::screenshot{src="${image}" alt="Small screenshot" viewport="200x500"}
+:::
+
 **![Bold portrait](${image})**
 
 | Photo |
@@ -89,12 +92,14 @@ Mark.
     )
     await page.goto(`${origin}${path}`)
 
-    const screenshot = page.locator(".ca-frame img")
+    const screenshot = page.locator(".ca-frame img").first()
     assert.equal(await screenshot.evaluate((img) => getComputedStyle(img).maxHeight), "none")
 
     for (const [alt, expected] of [
       // A portrait narrower than the column keeps its size, however tall: a reader scrolls past it.
       ["Bold portrait", [400, 1000]],
+      // A screenshot captured at 2x shows at its viewport width, not stretched to the column (onmax/comark-ui#510).
+      ["Small screenshot", [200, 500]],
       // A thumbnail: comark-zoom gives an image in a table cell with no size written a 3:2 box.
       ["Table portrait", [96, 64]],
       ["Sized portrait", [400, 1000]],

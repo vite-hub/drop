@@ -50,6 +50,9 @@ overrides:
   vite@*: "catalog:"
 
 patchedDependencies:
+  # Keep a screenshot narrower than the column at its viewport width instead of stretching it (onmax/comark-ui#510).
+  # Delete with the comark-ui bump that includes it.
+  comark-annotate@0.14.4: patches/comark-annotate@0.14.4.patch
   # Keep a vote-only event from writing the note cached in its tab (onmax/comark-ui#506). Delete with the comark-ui
   # bump that includes it.
   comark-quiz@0.14.4: patches/comark-quiz@0.14.4.patch
