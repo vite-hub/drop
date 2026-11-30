@@ -22,7 +22,7 @@ export default defineHandler(async (event) => {
   if (path.startsWith("/api/favicons/")) return
   if (path === "/_vitehub/browser-errors") return
   if (REVIEW_SCRIPT.test(path) || PRESENCE_ROOM.test(path) || SEND_PAIR.test(path)) return
-  if (/^\/api\/uploads\/[^/]+$/.test(path)) return
+  if (/^\/api\/uploads\/(?:images\/)?[^/]+$/.test(path)) return
   if (/^\/(?:api|[dfi])(?:\/|$)/.test(path) || VITEHUB_DATA.test(path)) {
     event.res.headers.set("Cache-Control", "private, no-store")
     if (PUBLIC_LINK.test(path) || HUB_SKILLS_PATH.test(path)) return
