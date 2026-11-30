@@ -4,15 +4,15 @@
 <!-- Layout: split -->
 
 **Headline:** "Your team comments. Your agent fixes it."
-**Subhead:** "Your coding agent drops plans, prototypes and live preview reviews at a link. You mark a paragraph, a teammate marks a button, and the agent reads both and publishes the next version."
+**Subhead:** "Mark a paragraph in a plan or box a button on a live preview. Each has its own review link, and your coding agent reads both without you pasting the comments into chat."
 **Checklist:**
 - ✓ Review Markdown plans, interactive HTML, static apps and live preview sites
-- ✓ Share a link where anyone comments with no account or extension
+- ✓ Enable guest comments without an account or extension
 - ✓ Works with Claude Code, Codex, Cursor, VS Code, ChatGPT and any MCP client
 
 **CTA Primary:** `Connect your agent` → #connect
 **Next to the button:** "Opens a one-line setup command for your agent. Free on drop.vitehub.dev, no card."
-**CTA Secondary:** `Sign in with GitHub` → /login
+**CTA Secondary:** `Sign in with GitHub` → /signin
 
 > **Visual:** Pinned plan comment beside boxed live preview comment
 <!-- TODO: needs demo screenshot or recording of one agent reading a doc comment and a live preview comment (proof.md C1) -->

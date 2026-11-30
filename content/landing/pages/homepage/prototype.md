@@ -5,7 +5,7 @@
 Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.md`, `story.md`, `research/icp.md`, `seo-brief.md`, `proof/proof.md`, `competitors.md`, `pages/homepage/openings/story.md`. Missing: approved customer quotes (both candidates in `proof.md` are marked ask first), product screenshots and demo recording, the founder's own sentence on why he built Drop, and a public sample drop for a transitional CTA.
 
 - **Title tag:** Drop: Review plans and previews with your agent and team
-- **Meta description:** Your agent drops a plan, prototype or live preview at one link. You and your team comment on the exact spot, and the agent publishes the next version.
+- **Meta description:** Review plans, prototypes and live previews in Drop. Comment on the exact spot and let your agent read the feedback without pasting it into chat.
 - **URL:** /
 
 ## Page strategy
@@ -26,7 +26,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
   - Long plans are hard to read and review in terminal chat, and edits hide what changed → Docs, The agent reads your feedback (Versions)
   - Agent output doesn't travel to teammates outside the terminal without emailing HTML files or forcing accounts → Apps, Sharing
 - **Promises:**
-  - Anyone with the link comments, no account (`features.md`: Sharing)
+  - Enable guest comments without an account (`features.md`: Sharing)
   - Every open comment goes to your agent (`features.md`: The agent reads your feedback)
   - Plans, apps and live previews in one place (`features.md`: Docs, Apps, Review a live site)
   - Free hosted, or run your own Drop (`product.md`: Offer; `features.md`: Run your own Drop)
@@ -44,18 +44,18 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 <!-- Layout: split -->
 
 **Headline:** "Stop pasting comments into your agent."
-**Subhead:** "Your agent drops a plan, prototype or live preview at one link. You mark a line, a teammate marks a button, and the agent reads both and publishes the next version."
+**Subhead:** "Mark a line in a plan or box a button on a live preview. Each has its own Drop review link, and your agent reads the feedback without you pasting it into chat."
 **Checklist:**
 - ✓ Markdown plans, interactive HTML, static apps and live preview sites
-- ✓ Anyone with the link comments, no account or extension required
-- ✓ One link stays at the latest version while open comments carry over
+- ✓ Enable guest comments, no account or extension required
+- ✓ Docs keep their link, version history and open threads
 
 **CTA Primary:** `Connect your agent` → #connect
 **Next to the button:** "Opens setup tabs with a one-line command for Claude Code, Codex, ChatGPT or any MCP client. Free on drop.vitehub.dev, no card."
-**CTA Secondary:** `Sign in with GitHub` → /login
+**CTA Secondary:** `Sign in with GitHub` → /signin
 
 > **Visual:** Pinned plan comment beside boxed comment on live preview
-<!-- TODO: needs demo recording or screenshot of one agent reading a doc comment and a live preview box comment and publishing both fixes (proof.md C1) -->
+<!-- TODO: record one agent reading the plan and the site review with a separate read_drop call for each link, then publishing a doc revision and deploying the site fix through its host (proof.md C1) -->
 
 ---
 
@@ -97,18 +97,18 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 ## 5. Solution
 <!-- Layout: statement -->
 
-**Headline:** "Drop puts the work at one link, and sends every comment straight back to your agent."
-**Subhead:** "Whether you're marking up a Markdown plan alone or sending a live preview to your product owner, the versions, the pins and the agent's replies all stay in one place."
+**Headline:** "Review plans and live previews in Drop. Let your agent read the feedback."
+**Subhead:** "Give the Markdown plan and the live preview their own review links. The same agent can read and reply to both sets of threads."
 
 > **Visual:** Drop workspace showing pinned plan and boxed live preview
-<!-- TODO: needs wide screenshot or 20-30 s demo recording of a doc comment and a live site comment answered by the same agent (proof.md C1) -->
+<!-- TODO: show separate plan and site review links (optionally linked under Related), with one read_drop call per link and replies on both (proof.md C1) -->
 
 ---
 
 ## 6. How it works
 <!-- Layout: cards -->
 
-**Headline:** "How a drop turns into the next version"
+**Headline:** "From the first review to the fix"
 
 ### Connect your agent
 **Body:** "Paste the MCP URL into your agent, or install the Claude Code or Codex plugin. It signs you in through your browser with no API key to paste."
@@ -117,13 +117,13 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 <!-- TODO: needs screenshot of the in-place agent setup tabs -->
 
 ### Drop a plan, prototype or live preview
-**Body:** "Ask your agent to drop a Markdown doc, an interactive HTML page, a static app or a board, or point a site review at your preview deploys. Everything opens at one link."
+**Body:** "Ask your agent to drop a Markdown doc, an interactive HTML page, a static app or a board, or point a site review at your preview deploys. Each drop has its own review link."
 
 > **Visual:** Agent publishing doc and preview link over MCP
 <!-- TODO: needs screenshot of an agent publishing a drop and returning its link -->
 
-### Mark the spot and get the next version
-**Body:** "Select a sentence, draw on an image or drag a box on the running preview. Share the link when you want teammates' eyes on it. Your agent reads the open threads, replies, resolves what it fixed and publishes the next version at the same link."
+### Mark the spot and close the loop
+**Body:** "Select a sentence, draw on an image or drag a box on the running preview. Choose who can comment before sharing the link. Your agent reads the open threads for each drop. It can publish a new doc version at the same link or deploy a site fix through the site's host, then reply and resolve the threads it fixed in Drop."
 
 > **Visual:** Pinned comment answered with agent reply and v2
 <!-- TODO: needs screenshot of an agent replying "Done in v3" and resolving a comment thread on a doc (proof.md C1, C5) -->
@@ -135,7 +135,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 
 **Headline:** "No setup for reviewers. No lock-in for teams."
 
-### Anyone with the link comments, no account
+### Turn on guest comments, no account needed
 ### Every open comment goes to your agent
 ### Plans, apps and live previews in one place
 ### Free hosted, or run your own Drop
@@ -148,13 +148,13 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 **Headline:** "Built for plans, prototypes and live previews"
 
 ### Comments on the exact spot
-**Body:** "Select a sentence in a doc, click a point on an image, drag a box over part of a page or draw with 'Marker'. Each pin stays attached to what it points at with its own reply thread, and reviewers can suggest edits directly on Markdown docs."
+**Body:** "Select a sentence in a doc, click a point on an image, drag a box over part of a page or draw with 'Marker'. Each pin starts a reply thread, and reviewers can suggest edits directly on Markdown docs. If a revision removes the selected text or a site changes the pinned element, the thread is still available even if the pin isn't."
 
 > **Visual:** Doc with highlighted passage and pinned comment thread
 <!-- TODO: needs screenshot of a doc with a highlighted sentence and pinned comment thread (proof.md C1, C5) -->
 
 ### The agent reads your feedback
-**Body:** "Your agent fetches every open thread over MCP, replies, accepts suggested edits and publishes the next version at the same link. Every version gets a number, a note and a 'History' diff against the one before while open comments carry over. If an agent isn't connected yet, 'Copy feedback for your agent' copies every open comment as Markdown."
+**Body:** "Your agent fetches the open threads for each drop over MCP, replies and resolves them. On docs it can publish a new numbered version at the same link, with a note and a diff in 'History'. Open doc threads carry over. If an agent isn't connected yet, 'Copy feedback for your agent' copies every open comment as Markdown."
 
 > **Visual:** Version history diff with carried-over comment thread
 <!-- TODO: needs screenshot of the version history with a comment carried over (proof.md C5) -->
@@ -172,13 +172,13 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 <!-- TODO: needs screenshot of a rendered Markdown doc with Mermaid diagram and tables -->
 
 ### Apps
-**Body:** "Upload a folder of static files or a built dist archive and run it full screen on its own origin, up to 1,000 files and 25 MiB, or 300 files and 10 MiB on Free. Slidev decks open with presenter view, and the Prototypes skill puts live UI versions side by side on one canvas so people can compare and pick. Drop also holds images, PDFs, videos, spreadsheets and Excalidraw boards."
+**Body:** "Upload a folder of static files or a built dist archive and run it full screen on its own origin, up to 1,000 files and 25 MiB, or 300 files and 10 MiB on Free. Republish an app at the same link; Drop keeps only the latest file set. Slidev decks open with presenter view, and the Prototypes skill puts live UI variants side by side on one canvas so people can compare and pick. Drop also holds images, PDFs, videos, spreadsheets and Excalidraw boards."
 
 > **Visual:** Side-by-side live UI prototypes on one canvas
 <!-- TODO: needs screenshot of live UI prototype variants side by side on one canvas -->
 
 ### Sharing
-**Body:** "Pick from five choices: 'Only me', 'Team', 'Team can edit', 'Public link' and 'Public link where anyone comments'. Guests comment without an account, teammates edit Markdown drafts together with live cursors and presence, and folder descriptions tell your agents where each new drop belongs."
+**Body:** "On a personal Drop, new drops start at 'Only me'. 'Public link' lets anyone view, but commenting requires sign-in. Choose 'Public, anyone comments' to let guests comment without an account. Team Drops default to 'Team' sharing and offer 'Team can edit' for Markdown docs and folders where teammates can edit Markdown together."
 
 > **Visual:** Guest commenting on public drop with no login
 <!-- TODO: needs screenshot of a guest comment on a public "anyone comments" drop (proof.md C3) -->
@@ -216,11 +216,11 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 **Headline:** "Drop against patching tools together"
 
 **Row:** "Plans and live previews"
-**With Drop:** "Both in one place: Markdown docs, HTML apps and live preview site reviews"
+**With Drop:** "One product for Markdown docs, HTML apps and live site reviews, each with its own link"
 **Without:** "One tool for agent docs, a separate toolbar for previews, or terminal chat only"
 
 **Row:** "Getting feedback to your agent"
-**With Drop:** "Agent reads open pins over MCP, replies and publishes the next version"
+**With Drop:** "Agent reads each review over MCP, replies and resolves threads after the fix"
 **Without:** "Screenshot each comment and paste it into chat one by one"
 
 **Row:** "Reviewers outside the terminal"
@@ -228,11 +228,11 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 **Without:** "Sign up for a vendor account, install an extension or trade HTML files"
 
 **Row:** "Diagrams, math and versions"
-**With Drop:** "Mermaid, math, charts and interactive HTML render as built, with version diffs"
+**With Drop:** "Mermaid, math, charts and interactive HTML render as built; docs keep version history and diffs"
 **Without:** "Diagrams and LaTeX break on paste, and copies drift out of sync"
 
 **Row:** "Hosting and control"
-**With Drop:** "Free on drop.vitehub.dev, or self-host in your own account closed to the internet"
+**With Drop:** "Free on drop.vitehub.dev, or self-host in your own account and set your own access controls"
 **Without:** "Hosted-only workspaces with no self-host option, or local-only scripts"
 
 ---
@@ -263,13 +263,13 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 
 **CTA Primary:** `Connect your agent` → #connect
 **Next to the button:** "Free, no card, no trial clock."
-**CTA Secondary:** `Sign in with GitHub` → /login
+**CTA Secondary:** `Sign in with GitHub` → /signin
 
 ### Self-hosted
 **Price:** "Free for 1 or 2 people, then $9 per member a month from 3 members"
-**Body:** "For teams that outgrow the free hosted limits or want Drop inside their own account, closed to the internet. Licenses are bought by email."
+**Body:** "For teams that outgrow the free hosted limits or want to run Drop in their own account. Licenses are bought by email."
 - Deploy to Cloudflare, Vercel, Netlify, Deno Deploy or your own server
-- Team mode closed to the internet, with any sign-in Better Auth supports
+- Team sharing by default in team mode, not network isolation. Limit sign-ins with a member allowlist; public links still work for seven days by default unless you disable them with `DROP_PUBLIC_LINK_DAYS=0`.
 - Shared team folders, and static apps up to 1,000 files and 25 MiB
 - Source-available under BUSL
 
@@ -281,7 +281,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 **Headline:** "Common questions"
 
 ### Do reviewers need an account or an extension to comment?
-No. Set a drop to 'Public link where anyone comments' and guests pin comments in the browser with no sign-up. For live preview sites, a script in preview builds or a bookmarklet loads the review bar without an extension, and the Chrome and Firefox extension is optional.
+Choose 'Public, anyone comments' to let guests comment in the browser without signing up. With 'Public link', anyone can view but commenters must sign in. For live preview sites, a script in preview builds or a bookmarklet loads the review bar without an extension, and the Chrome and Firefox extension is optional.
 
 ### Which coding agents work with Drop?
 Any MCP client works, including Claude Code, Codex, Cursor, VS Code, Claude, ChatGPT and Microsoft 365 Copilot. Paste one MCP URL and sign in through your browser with no API key, or install the Claude Code or Codex plugin. For an agent that isn't connected, 'Copy feedback for your agent' copies every open comment as Markdown.
@@ -293,13 +293,13 @@ No. Drop hosts static apps and sandboxed HTML pages, not server code, API routes
 Drops nobody opens expire after 14 or 30 days, and expired drops wait 15 days in the Trash. You can set a drop to never expire, up to 10 kept forever at once on the free hosted plan, or self-host Drop and keep everything in your own account.
 
 ### Can my team edit a doc together, or only leave comments?
-Both on Markdown docs, comments only on HTML pages and apps. Everyone with edit access works in the same Markdown draft with live cursors, and pressing 'Publish' creates the next version.
+On a team Drop, use 'Team can edit' on a Markdown doc or a folder to let teammates edit Markdown together. Everyone with edit access works in the same Markdown draft with live cursors, and pressing 'Publish' creates the next doc version. Apps and site reviews don't support team editing.
 
 ### Does Drop have formal sign-off or approval states?
-Not today. Drop tracks open and resolved comment threads and version history, and a resolved thread is not a formal approval button. If you need formal sign-off states, Drop doesn't cover that yet.
+Not today. Drop tracks open and resolved comment threads and keeps version history for docs. A resolved thread is not formal approval.
 
 ### Why not write plans to Markdown files in our repository?
-That works when only engineers read them. Drop gives teammates who never open an editor one link with rendered diagrams, interactive previews, pinned comments and version diffs, while your agent reads every note back over MCP.
+That works when only engineers read them. A Drop doc gives teammates who never open an editor a rendered plan with diagrams, pinned comments and version diffs. Your agent reads the threads over MCP.
 
 ---
 
@@ -307,11 +307,11 @@ That works when only engineers read them. Drop gives teammates who never open an
 <!-- Layout: banner -->
 
 **Headline:** "Connect your agent before the next review round."
-**Subhead:** "Drop the next plan, prototype or live preview at one link. You and your team comment on the exact spot, and your agent picks up every thread."
+**Subhead:** "Share a review link for your next plan, prototype or live preview. Your agent can read the feedback right where reviewers leave it."
 
 **CTA Primary:** `Connect your agent` → #connect
 **Next to the button:** "Opens one-line setup tabs for Claude Code, Codex, ChatGPT or any MCP client. Free on drop.vitehub.dev, no card."
-**CTA Secondary:** `Sign in with GitHub` → /login
+**CTA Secondary:** `Sign in with GitHub` → /signin
 
 > **Visual:** Updated doc and preview with every comment resolved
 <!-- TODO: needs demo screenshot of resolved comment threads on an updated drop -->

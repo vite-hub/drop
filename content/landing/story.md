@@ -6,7 +6,7 @@ Based on: `product.md`, `features.md`, `pages/homepage/brief.md`, `pages/homepag
 
 ## One-liner
 
-> Your agents drop their work at a link; you, or anyone you share it with, comment on the exact spot, and the agent publishes the next version. (founder, positioning.md decision 1)
+> Share a Drop review link, let reviewers comment on the exact spot, and have your agent read the feedback and make the fix. (positioning.md decision 1)
 
 ## Character
 
@@ -36,8 +36,8 @@ Based on: `product.md`, `features.md`, `pages/homepage/brief.md`, `pages/homepag
 ## Plan
 
 1. Connect your agent: one URL or command; it signs you in.
-2. Ask it to drop its work: a plan, a page, a prototype, a preview.
-3. Share the link. Everyone comments on the exact spot; the agent reads it and publishes the next version.
+2. Ask it to drop its work or set up a site review for a running preview. Each drop has its own review link.
+3. Choose who can comment and share the link. The agent reads each review separately. It publishes doc revisions in Drop, replaces static app files at the app's link, or deploys a site fix through the site's host and resolves the threads in Drop.
 
 **Promises:**
 
@@ -60,7 +60,7 @@ Based on: `product.md`, `features.md`, `pages/homepage/brief.md`, `pages/homepag
 
 ## Success
 
-- Every plan, page and preview their agents make sits at one link, with the team's comments on it and the agent's next version answering them (positioning.md decision 3; own usage)
+- The plan and preview each have a review link. The same agent reads both, publishes a revised plan, and replies to the site review once the preview fix is deployed (positioning.md decision 3).
 
 ## Transformation
 
@@ -69,7 +69,7 @@ Based on: `product.md`, `features.md`, `pages/homepage/brief.md`, `pages/homepag
 | **Who they are** | The relay between their team and their agents | The one who decides what ships |
 | **Have** | Feedback scattered across chat, screenshots and toolbars | Every comment on the spot it's about, where the agent reads it |
 | **Feel** | Behind, skimming to keep up | In control of what their agents make |
-| **Average day** | Pasting comments, re-explaining which button | Reading the next version |
+| **Average day** | Pasting comments, re-explaining which button | Checking the revised plan or updated preview |
 | **How others see them** | The bottleneck | The teammate whose work everyone can weigh in on |
 
 ## Segments
@@ -97,7 +97,7 @@ Based on: `product.md`, `features.md`, `pages/homepage/brief.md`, `pages/homepag
 - **Headline patterns:**
   1. Outcome for the hero: "Your team comments. Your agent fixes it."
   2. Name the villain: "Stop pasting comments into your agent."
-  3. The loop in three beats: "Drop it. Mark it. Next version."
+  3. The loop in three beats: "Share it. Mark it. Fix it."
 
 ## Gaps
 

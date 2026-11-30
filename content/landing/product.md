@@ -1,6 +1,6 @@
 # Drop
 
-Your agents drop their work at a link; you, or anyone you share it with, comment on the exact spot, and the agent publishes the next version.
+Share a Drop review link, let reviewers comment on the exact spot, and have your agent read the feedback and make the fix.
 
 - **Live URL:** https://drop.vitehub.dev
 - **Stage:** live (public with users; no paid plan on drop.vitehub.dev)

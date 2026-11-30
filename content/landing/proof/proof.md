@@ -6,11 +6,11 @@ Based on: read-only counts on drop.vitehub.dev's production database (2026-11-30
 
 | # | Claim | Proof | Status |
 |---|---|---|---|
-| C1 | One Drop takes comments on the plan and the running UI, and your agent reads both from one place | Feature (docs + site reviews read by `read_drop`); demo recording missing | weak |
+| C1 | The plan and the running UI each have their own Drop review link, and the same agent reads both | Feature (one `read_drop` call for each review link); demo recording missing | weak |
 | C2 | Teammates who never open a terminal comment, and the agent picks it up | Team Drop numbers 4–6 (ask first) | weak |
-| C3 | Anyone with the link can comment, without an account | Feature (`public_comment` sharing); screenshot missing | weak |
+| C3 | Anyone with the link can comment without an account when 'Public, anyone comments' is enabled | Feature (`public_comment` sharing); screenshot missing | weak |
 | C4 | Works with the agent you already use | Numbers 3 and 7; MCP client list in `features.md` | found |
-| C5 | Comments stay on the spot and carry over to the next version | Feature (`content/docs/features.md#versions`); screenshot missing | weak |
+| C5 | Open doc threads carry over to the next version, even if their text is gone and the pin no longer appears | Feature (`content/docs/review.md#versions`); screenshot missing | weak |
 | C6 | Free on drop.vitehub.dev, no card; teams can run their own | Offer in `product.md`; self-host guide | found |
 | C7 | Built by someone who uses it all day | Numbers 1, 2, 8 | found |
 
@@ -49,7 +49,7 @@ None yet. Candidates, all **ask first**:
 
 ## Numbers about the problem
 
-- 22 of 111 public posts complain that comments on preview deploys don't reach the agent (`research/findings.md`, 2026-11-30)
+- 22 of 111 quotes cover problems with website and preview-feedback tools: agent access, detached pins, account requirements or price (`research/findings.md`, 2026-11-30)
 - 20 of 111 say long agent plans are hard to read and answer in the terminal (same)
 
 ## Risk reversal
@@ -71,7 +71,7 @@ None. Agent logos (Claude Code, Codex, Cursor, ChatGPT) show which clients conne
 
 ## Missing
 
-- A 20–30 s recording: one agent reads a doc comment and a site comment, then publishes both fixes (C1). Make it from a demo account with no real names; the launch film can reuse it.
+- A 20–30 s recording: show the plan and site review links, then one `read_drop` call for each. Publish the revised doc in Drop, deploy the site fix through its host, and show the reply and resolved thread in the site review (C1). Use a demo account with no real names so the launch film can reuse it.
 - Permission from the support lead and the friend (C2, C7), asked by the founder in person.
 - The founder's own sentence on why he built it.
 - Product screenshots from a demo account (list above).
