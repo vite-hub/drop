@@ -18,6 +18,7 @@ import { textValue } from "#shared/utils/text"
 import { loadHighlighter } from "#shared/highlighter"
 import { logError } from "./logs"
 import { cachedMarkdown } from "./markdown-cache"
+import { QUEUE_TAGS, TASK_OPEN, renderQueue, renderTask, taskBlocks, taskIdProblems } from "./markdown-queue"
 import { FAVICON_PATH, faviconUrl, linkText } from "#shared/resources"
 import { chipNode } from "comark-chips"
 import outline, { scripts as outlineScripts } from "comark-outline/html"
@@ -68,7 +69,13 @@ function scriptsOf(html: string): string[] {
 export const COMPONENT_TAGS =
   "alert annotation callout caution compare important info note screenshot tip warning".split(" ")
 const LEGACY_TAGS = ["drop"]
-const ALLOWED_TAGS = [...preset.tags, ...Object.keys(preset.components), ...COMPONENT_TAGS, ...LEGACY_TAGS]
+const ALLOWED_TAGS = [
+  ...preset.tags,
+  ...Object.keys(preset.components),
+  ...COMPONENT_TAGS,
+  ...LEGACY_TAGS,
+  ...QUEUE_TAGS,
+]
 
 export const renderPlugins = [
   linkify(),
@@ -90,6 +97,7 @@ export const renderPlugins = [
 ]
 
 const parse = createMarkdownParser({ plugins: renderPlugins, registerDefaultPlugins: false })
+const parseTasks = createMarkdownParser({ plugins: [...renderPlugins, taskBlocks], registerDefaultPlugins: false })
 
 const LEGACY_BLOCK = /^(\s*:{2,}(screenshot|compare)\{)(.*)$/gm
 const renameLegacyProps = (markdown: string) =>
@@ -302,8 +310,9 @@ const DROP_ERROR_RULE = /^comark\/(?:unclosed-block|malformed-attributes|unknown
 const LINT_COMPONENTS = [...ALLOWED_TAGS, ...preset.blocks]
 
 export async function lintMarkdown(markdown: string, event?: H3Event): Promise<MarkdownProblem[]> {
-  const found = await lint(renameLegacyProps(markdown), { plugins: renderPlugins, components: LINT_COMPONENTS })
-  return found.flatMap(({ rule, severity, line, column, message, fix, cause }) => {
+  const source = renameLegacyProps(markdown)
+  const found = await lint(source, { plugins: renderPlugins, components: LINT_COMPONENTS })
+  const comark = found.flatMap(({ rule, severity, line, column, message, fix, cause }): MarkdownProblem[] => {
     if (cause !== undefined && !(rule === "comark/invalid-frontmatter" || message.startsWith("Comark could not"))) {
       logError(event, cause, { action: "markdown_lint", rule, message })
       return []
@@ -311,6 +320,10 @@ export async function lintMarkdown(markdown: string, event?: H3Event): Promise<M
     const error = cause !== undefined || severity === "error" || DROP_ERROR_RULE.test(rule)
     return [{ rule, severity: error ? "error" : "warning", line, ...(column && { column }), message, fix }]
   })
+  if (!TASK_OPEN.test(source) || comark.some((problem) => problem.severity === "error")) return comark
+  const { meta } = await parseTasks(source.replace(/\r\n?/g, "\n"))
+  const tasks = taskIdProblems(meta.taskBlocks)
+  return [...comark, ...tasks.map((problem) => ({ rule: "drop/task-id", severity: "error" as const, ...problem }))]
 }
 
 export const problemLine = ({ line, column, rule, message, fix }: MarkdownProblem) =>
@@ -359,6 +372,8 @@ async function renderMarkdownBody(
         important: renderCallout,
         info: renderCallout,
         note: renderCallout,
+        queue: renderQueue,
+        task: renderTask,
         tip: renderCallout,
         warning: renderCallout,
       },

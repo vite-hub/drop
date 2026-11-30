@@ -1,5 +1,5 @@
 import * as v from "valibot"
-import { MAX_QUIZ_BLOCKS, QuizAnswerInput, QuizId } from "./quiz"
+import { MAX_DOC_BLOCKS, QuizAnswerInput, QuizId } from "./quiz"
 import { InkSchema } from "./schemas"
 
 const Rect = v.object({ left: v.number(), top: v.number(), right: v.number(), bottom: v.number() })
@@ -155,8 +155,8 @@ const QuizMessage = v.variant("type", [
     type: v.literal("comark-quiz:ready"),
     detail: v.object({
       ids: v.pipe(
-        v.array(QuizId),
-        v.transform((ids) => ids.slice(0, MAX_QUIZ_BLOCKS)),
+        v.array(v.string()),
+        v.transform((ids) => ids.filter((id) => v.is(QuizId, id)).slice(0, MAX_DOC_BLOCKS)),
       ),
     }),
   }),

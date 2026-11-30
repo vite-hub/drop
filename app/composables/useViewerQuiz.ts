@@ -86,7 +86,7 @@ export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<stri
       else results.delete(answer.id)
     } catch (error) {
       if (!current()) return
-      if (answer.kind === "poll") {
+      if (answer.kind === "poll" || answer.kind === "task") {
         failedPolls.add(answer.id)
         const saved = confirmed.get(answer.id)?.saved
         answers.set(
@@ -117,7 +117,7 @@ export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<stri
       }
       return
     }
-    if (answer.kind !== "poll") answers.set(answer.id, { choice: answer.choice, correct: answer.correct })
+    if (answer.kind !== "poll") answers.set(answer.id, shownAnswer(answer))
     push()
   }
 
@@ -127,5 +127,5 @@ export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<stri
 const shownAnswer = (answer: Extract<QuizMessage, { type: "comark-quiz:answer" }>["detail"]): QuizAnswer => ({
   choice: answer.choice,
   correct: answer.correct,
-  ...(answer.kind === "poll" && answer.note !== undefined ? { note: answer.note } : {}),
+  ...((answer.kind === "poll" || answer.kind === "task") && answer.note !== undefined ? { note: answer.note } : {}),
 })

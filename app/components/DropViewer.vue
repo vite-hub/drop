@@ -9,6 +9,7 @@ import type { ViewerVariants } from "~/composables/useViewerFrame"
 import { expiryLabel } from "#shared/expiry"
 import { dropPath } from "#shared/links"
 import { isPdf, videoType } from "#shared/plans"
+import { QUEUE_MARK } from "#shared/queue"
 import { clock, startTime } from "#shared/video-time"
 import type { DocHeader, DocHeaderFact, DocHeaderFolder, DocHeaderKindIcon, DocHeaderWho } from "#shared/doc-header"
 import { knownAgent } from "#shared/agents"
@@ -1724,6 +1725,7 @@ const reviewing = computed(
     Boolean(lightbox.value),
 )
 const pillNeeded = computed(() => reviewing.value || Boolean(variants.value && !lightbox.value && !shownVersion.value))
+const queueDoc = computed(() => drop.value.kind === "markdown" && Boolean(drop.value.html?.includes(QUEUE_MARK)))
 function leaveZen() {
   if (reviewing.value || selection.value) return false
   if (peek.value) peek.value = false
@@ -1986,7 +1988,7 @@ watch(
           :settle="whenHeld"
           :heading="popover?.type === 'new' || siteRef?.pending ? 'row' : 'none'"
           v-model:peek="peek"
-          :folded="zen && !pillNeeded"
+          :folded="(zen || queueDoc) && !pillNeeded"
           :handle-label="handleLabel"
           title="New comment"
           @close="closeComments"

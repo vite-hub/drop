@@ -6,6 +6,7 @@ import type {
   DropAttachment,
   DropCrumb,
   DropDetail,
+  DropQuiz,
   DropGalleryItem,
   DropKind,
   DropSummary,
@@ -35,7 +36,7 @@ import {
 import { modeFor, shareNow, sharePolicy } from "../share"
 import { searchDrops, searchWords } from "../search"
 import { resourcesOf } from "../resources"
-import { answerable, quizOf } from "../answers"
+import { answerable, quizBlocks, quizOf } from "../answers"
 import { viewsOf } from "../views"
 import { dropExcerpt } from "../og"
 import { dropFiles, dropPins, drops, dropVersions, dropVisits, user } from "../../databases/default/index"
@@ -580,11 +581,19 @@ export async function dropDetail(
   if (row.kind === "site" && row.siteUrl) detail.siteUrl = row.siteUrl
   if (views) detail.views = views
   if (resources.length) detail.resources = resources
-  if (quiz) detail.quiz = quiz
+  if (quiz) detail.quiz = detail.html ? onlyShown(quiz, detail.html) : quiz
   if (gallery) detail.gallery = gallery
   if (owner) detail.owner = owner
   if (pinned) detail.pinned = true
   return detail
+}
+
+function onlyShown(quiz: DropQuiz, html: string): DropQuiz {
+  const ids = Object.keys(quiz.answers)
+  if (!ids.length) return quiz
+  const shown = quizBlocks(html)
+  if (ids.every((id) => shown.has(id))) return quiz
+  return { ...quiz, answers: Object.fromEntries(Object.entries(quiz.answers).filter(([id]) => shown.has(id))) }
 }
 
 async function bodyOf(
