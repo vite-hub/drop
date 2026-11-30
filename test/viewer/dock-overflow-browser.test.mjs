@@ -309,25 +309,132 @@ test("the phone canvas dock reports its top as a bottom ViteHub mark appears, mo
   }
 })
 
+test.each([
+  [780, 280, false],
+  [780, 280, true],
+  [640, 280, false],
+  [640, 280, true],
+  [360, 320, false],
+  [360, 320, true],
+  [320, 360, false],
+  [320, 360, true],
+])(
+  "All comments stays usable and minimizable at %ix%i (touch: %s)",
+  async (width, height, hasTouch) => {
+    const browser = await chromium.launch()
+    try {
+      const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce", hasTouch })
+      const press = (button) => (hasTouch ? button.tap() : button.click())
+      await openDock(page, "?noMark&vitehub")
+      await press(page.getByRole("button", { name: "Show ViteHub tools" }))
+      await press(page.locator("vitehub-pill").getByRole("button", { name: "Comments", exact: true }))
+      await press(page.getByRole("button", { name: "All comments", exact: true }))
+      const dock = await page.getByRole("group", { name: "Document tools" }).boundingBox()
+      // With no room beside or above the open pill, the pill folds to its mark while the window shows.
+      const folded = await page.locator("vitehub-pill").evaluate((pill) => pill.hasAttribute("collapsed"))
+      const pill = await (
+        folded
+          ? page.locator("vitehub-pill").getByRole("button", { name: "Show ViteHub tools" })
+          : page.locator('vitehub-pill [role="toolbar"]')
+      ).boundingBox()
+      const panel = await page.locator("vitehub-window .window").boundingBox()
+      const body = page.locator("vitehub-window .body")
+      assert.ok(dock && pill && panel)
+      const where = `window ${JSON.stringify(panel)}, pill ${JSON.stringify(pill)} (folded: ${folded}), toolbar ${JSON.stringify(dock)}`
+      assert.ok(panel.y + panel.height <= dock.y, `the window stays above Drop's toolbar: ${where}`)
+      const meets = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+      assert.ok(!meets(panel, pill), `the window leaves the pill accessible: ${where}`)
+      assert.ok((await body.boundingBox()).height >= 40, `the window keeps room for its list: ${where}`)
+      // A comment thread's header with Resolve and Copy needs about 274px, so the window keeps 300px or the screen width.
+      assert.ok(panel.width >= Math.min(300, width - 32) - 1, `the window is wide enough for thread actions: ${where}`)
+      const overflow = await body.evaluate((element) => element.scrollWidth - element.clientWidth)
+      assert.ok(overflow <= 0, `the window needs no horizontal scroll (${overflow}px): ${where}`)
+      if (width > 640) assert.ok(panel.y >= 52, `the window stays below the comments island: ${where}`)
+      await press(body.getByRole("button", { name: "Resolved", exact: true }))
+      await body.getByText("Showing resolved comments").waitFor()
+      await body.getByText("A comment at the end of the list").waitFor()
+      const scroll = await body.evaluate((element) => {
+        element.scrollTop = element.scrollHeight
+        return { view: element.clientHeight, offset: element.scrollTop }
+      })
+      assert.ok(scroll.view > 0 && scroll.offset > 0, "the nonempty comment list can scroll")
+      await press(page.getByRole("button", { name: "Minimize window", exact: true }))
+      await body.waitFor({ state: "hidden" })
+    } finally {
+      await browser.close()
+    }
+  },
+  30_000,
+)
+
+const commentsTool = `
+  export default ({ bar, createWindow }) => {
+    const controls = bar.attachShadow({ mode: "open" })
+    const style = document.createElement("style")
+    style.textContent = ':host { display: flex; flex-direction: column; } button { height: 28px; white-space: nowrap; } @media (any-pointer: coarse) { button { height: 44px; min-width: 173px; } }'
+    controls.append(style)
+    const addButton = (label) => {
+      const button = document.createElement("button")
+      button.textContent = label
+      controls.append(button)
+      return button
+    }
+    addButton("New comment")
+    addButton("Hide pins")
+    const all = addButton("All comments")
+    addButton("Copy prompt")
+    all.onclick = () => {
+      const panel = createWindow({ id: "comments", title: "Comments", trigger: all, expand: false })
+      panel.body.innerHTML = '<button>Resolved</button><output></output><p style="margin-top: 220px">A comment at the end of the list</p>'
+      const resolved = panel.body.querySelector("button")
+      resolved.onclick = () => { panel.body.querySelector("output").textContent = "Showing resolved comments" }
+      panel.show()
+    }
+  }
+`
+
 async function openDock(page, path = "") {
+  const withViteHub = new URLSearchParams(path).has("vitehub")
   await page.unroute("**/*")
+  if (withViteHub) {
+    await page.route("**/_vitehub/**", (route) => {
+      switch (new URL(route.request().url()).pathname) {
+        case "/_vitehub/page/assets/loader.js":
+          return route.fulfill({
+            contentType: "text/javascript",
+            body: readFileSync(`${root}node_modules/@vite-hub/comments/dist/page/loader.js`, "utf8"),
+          })
+        case "/_vitehub/page/tools":
+          return route.fulfill({
+            json: { tools: [{ id: "comments", label: "Comments", script: "/_vitehub/comments.js", lazy: true }] },
+          })
+        case "/_vitehub/comments.js":
+          return route.fulfill({ contentType: "text/javascript", body: commentsTool })
+        default:
+          return route.abort()
+      }
+    })
+  }
   await page.route("**/*", (route) =>
-    route.fulfill(
-      new URL(route.request().url()).pathname === "/fixture.js"
-        ? { contentType: "text/javascript", body: script }
-        : new URL(route.request().url()).pathname === "/frame"
-          ? { contentType: "text/html; charset=utf-8", body: frameHtml }
-          : {
-              contentType: "text/html",
-              body: `<style>${styles}</style><div id="app"></div>
+    new URL(route.request().url()).pathname.startsWith("/_vitehub/")
+      ? route.fallback()
+      : route.fulfill(
+          new URL(route.request().url()).pathname === "/fixture.js"
+            ? { contentType: "text/javascript", body: script }
+            : new URL(route.request().url()).pathname === "/frame"
+              ? { contentType: "text/html; charset=utf-8", body: frameHtml }
+              : {
+                  contentType: "text/html",
+                  body: `${withViteHub ? '<!doctype html><html data-vitehub-pill="mark">' : ""}<style>${styles}</style><div id="app"></div>
           ${path === "?zen" ? `<button id="outside">Outside</button><iframe title="Preview" sandbox="${PREVIEW_SANDBOX}" src="/frame"></iframe>` : ""}
           <script>window.posts = []; addEventListener("message", (event) => {
             if (event.source === frames[0] && event.data?.__drop) window.posts.push(event.data);
           });</script>
           ${new URLSearchParams(path).has("noMark") ? "" : "<script>document.documentElement.appendChild(document.createElement('vitehub-pill')).setAttribute('edge','bottom')</script>"}
-          <script type="module" src="/fixture.js"></script>`,
-            },
-    ),
+          <script type="module" src="/fixture.js"></script>
+          ${withViteHub ? '<script type="module" src="/_vitehub/page/assets/loader.js"></script>' : ""}`,
+                },
+        ),
   )
   await page.goto(`https://drop.test/${path}`)
 }

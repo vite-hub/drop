@@ -207,6 +207,7 @@ async function boundHost(
         request.path,
         {
           method: request.method,
+          mutation: request.method !== "GET",
           ...(json === undefined ? {} : { body: () => JSON.stringify(json), type: "application/json" }),
         },
         expected,
@@ -214,7 +215,13 @@ async function boundHost(
     }
     case "upload": {
       const { data, files } = request
-      return reviewFetch(origin, target, request.path, { method: "POST", body: () => form(data, files) }, expected)
+      return reviewFetch(
+        origin,
+        target,
+        request.path,
+        { method: "POST", mutation: true, body: () => form(data, files) },
+        expected,
+      )
     }
     case "related":
       if (request.probe && !(await heldSession(origin, target, expected))) return answer(200, { linked: false })

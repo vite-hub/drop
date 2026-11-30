@@ -236,11 +236,13 @@ export const ENDED: HostReply = {
 export const sessionEnded = (error: unknown) =>
   error instanceof Unlinked || (error instanceof NotesError && error.status === 401)
 
+type ReviewFetchInit = { method: string; body?: () => BodyInit; type?: string; mutation?: boolean }
+
 export async function reviewFetch(
   origin: string,
   target: string,
   path: string,
-  init: { method: string; body?: () => BodyInit; type?: string },
+  init: ReviewFetchInit,
   expected?: string,
 ): Promise<HostReply> {
   try {
@@ -255,7 +257,7 @@ async function fetchReview(
   origin: string,
   target: string,
   path: string,
-  init: { method: string; body?: () => BodyInit; type?: string },
+  init: ReviewFetchInit,
   expected?: string,
 ): Promise<HostReply> {
   const { drop: base, id } = await requireLink(expected)
@@ -271,16 +273,20 @@ async function fetchReview(
       headers: { authorization: `Bearer ${held.token}`, ...(init.type ? { "content-type": init.type } : {}) },
       body: init.body?.(),
     })
-    await requireLink(id)
+    const committed = response.ok && init.mutation
+    if (!committed) await requireLink(id)
     if (response.status === 401 && !retry) {
       await forgetSession(origin, target, held.token, id)
       continue
     }
     const type = response.headers.get("content-type") ?? undefined
     if ([204, 205, 304].includes(response.status)) return { status: response.status, ...(type ? { type } : {}) }
-    return type === undefined || TEXT.test(type)
-      ? { status: response.status, ...(type ? { type } : {}), text: await response.text() }
-      : { status: response.status, type, base64: base64(await response.arrayBuffer()) }
+    const reply =
+      type === undefined || TEXT.test(type)
+        ? { status: response.status, ...(type ? { type } : {}), text: await response.text() }
+        : { status: response.status, type, base64: base64(await response.arrayBuffer()) }
+    if (!committed) await requireLink(id)
+    return reply
   }
   return ENDED
 }

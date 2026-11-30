@@ -32,6 +32,35 @@ async function ask(request: Fields<ReviewHostRequest>, binding?: Binding) {
 
 const sent = () => drop.requests.length
 
+test.each(["upload", "list", "refresh"] as const)("disconnect after the Drop handles %s", async (kind) => {
+  await linkTo(drop)
+  const { unlink } = await import("../lib/oauth")
+  const { reviewSession } = await import("../lib/notes")
+  await reviewSession(site, "notes", { create: true })
+  vi.stubGlobal("fetch", async (url: string | URL | Request, init?: RequestInit) => {
+    const response = await drop.fetch(url, init)
+    const href = typeof url === "string" ? url : url instanceof URL ? url.href : url.url
+    if (href.startsWith(`${DROP}/api/review/comments`)) await unlink({ revoke: false })
+    return response
+  })
+
+  if (kind === "upload") {
+    await expect(
+      ask({
+        type: "upload",
+        path: "/api/review/comments",
+        files: [],
+        data: { body: "Saved once", page: "/" },
+      }),
+    ).resolves.toMatchObject({ status: 200, text: expect.stringContaining('"n":1') })
+    expect([...drop.threads.values()].flat()).toHaveLength(1)
+  } else {
+    await expect(
+      ask({ type: "list", page: "/", ...(kind === "refresh" ? { refresh: true } : {}) }),
+    ).resolves.toMatchObject({ status: 401 })
+  }
+})
+
 describe("before linking", () => {
   test("the pill starts with private notes and asks nothing of the Drop", async () => {
     const { start } = await import("../lib/host")

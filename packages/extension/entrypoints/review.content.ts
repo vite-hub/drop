@@ -46,6 +46,7 @@ async function mount(pill: Pill) {
     const hostSend = (async (request) => {
       const result = await send("review.host", { request, binding })
       if (request.type === "connect") {
+        // SAFETY: the background returns only a session or a destination for a successful connect request.
         const connected = result as ReviewHostReply["connect"]
         if ("destination" in connected) {
           const { drop, connection } = connected.destination

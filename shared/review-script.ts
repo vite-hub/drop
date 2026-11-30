@@ -67,6 +67,7 @@ textarea { display: block; width: 100%; min-height: 64px; max-height: 200px; res
 .row { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
 .row .icon { margin-left: -2px; }
 .target { display: block; width: fit-content; max-width: 100%; margin: 0 0 8px; padding: 2px 8px; overflow: hidden; border-radius: 10px; background: var(--soft); color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.capture-note { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
 .head select { min-width: 0; max-width: 160px; margin-right: auto; text-overflow: ellipsis; height: 26px; padding: 0 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-size: 12px; }
 .head:has(select:not([hidden])) .title { display: none; }
 .who { flex: 1; min-width: 0; padding-left: 2px; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
@@ -1159,18 +1160,36 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     page
       ? ""
       : String.raw`
-  const captureNote = document.createElement("p"), retryCapture = document.createElement("button");
-  captureNote.className = "target";
-  captureNote.setAttribute("role", "status");
-  captureNote.textContent = "No screenshot. Press Drop in the browser toolbar, then retry the screenshot here.";
+  const captureNote = document.createElement("div"), captureStatus = document.createElement("span"), retryCapture = document.createElement("button");
+  captureNote.className = "capture-note";
+  captureStatus.setAttribute("role", "status");
   retryCapture.type = "button";
   retryCapture.textContent = "Retry screenshot";
-  captureNote.append(" ", retryCapture);
+  captureNote.append(captureStatus, " ", retryCapture);
   captureNote.hidden = true;
   targetChip.after(captureNote);
   retryCapture.addEventListener("click", () => {
-    if (area && !busy && !retryCapture.disabled) trackScreenshot(area, area.retake());
+    if (area && !busy && !retryCapture.disabled) trackScreenshot(area, captureInView(area.sameView, area.retake));
   });
+  let viewRevision = 0, inkView;
+  const viewChanged = () => { viewRevision++; };
+  addEventListener("scroll", viewChanged, { capture: true, passive: true });
+  addEventListener("resize", viewChanged, { passive: true });
+  function viewStamp(target) {
+    const visual = window.visualViewport, rect = target?.getBoundingClientRect();
+    return [location.href, viewRevision, scrollX, scrollY, innerWidth, innerHeight, devicePixelRatio,
+      visual?.offsetLeft, visual?.offsetTop, visual?.width, visual?.height, visual?.scale,
+      target?.isConnected, rect?.left, rect?.top, rect?.width, rect?.height].join("|");
+  }
+  function sameView(target) {
+    const stamp = viewStamp(target);
+    return () => stamp === viewStamp(target);
+  }
+  async function captureInView(matches, take) {
+    if (!matches()) return null;
+    const taken = await take();
+    return matches() ? taken : null;
+  }
   function trackScreenshot(draft, shot) {
     retryCapture.disabled = true;
     draft.noScreenshot = false;
@@ -1178,8 +1197,14 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       if (draft === area) {
         draft.noScreenshot = !taken;
         captureNote.hidden = !!taken;
+        const canRetry = draft.sameView();
+        retryCapture.hidden = !canRetry;
+        captureStatus.textContent = canRetry
+          ? "No screenshot. Press Drop in the browser toolbar, then retry here."
+          : "The page moved. Send without a screenshot, or start a new selection to capture this view.";
         retryCapture.disabled = false;
         if (!busy) send.textContent = taken ? "Send" : "Send without screenshot";
+        if (!pop.hidden) positionComposer(draft.anchor);
       }
       return taken;
     });
@@ -1250,16 +1275,23 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     box.hidden = Boolean(point);
     place(box, r);
     // The screenshot is of this moment, so it still matches the box if the reviewer scrolls while writing.
-    compose(r, target, point, capture().catch(() => null), capture);
+    ${
+      page
+        ? "compose(r, target, point, capture().catch(() => null));"
+        : String.raw`
+    const matches = sameView(target);
+    compose(r, target, point, captureInView(matches, capture), capture, matches);`
+    }
   });
   draw.addEventListener("pointercancel", () => { start = null; box.hidden = true; });
 
   // The note for an area: point is a click's spot, or null for a box or strokes, whose pin goes on its corner.
-  function compose(r, target, point, shot, retake) {
+  function compose(r, target, point, shot, retake, matches) {
     const er = target.getBoundingClientRect();
     const pinAt = point || { x: r.left, y: r.top };
     const spot = { x: er.width ? clamp(((pinAt.x - er.left) / er.width) * 1000) : 0, y: er.height ? clamp(((pinAt.y - er.top) / er.height) * 1000) : 0 };
-    area = { rect: r, viewport: { width: innerWidth, height: innerHeight }, selector: pathOf(target), label: describe(target), spot, shot };
+    const anchor = point ? { left: point.x, top: point.y, bottom: point.y } : r;
+    area = { rect: r, anchor, viewport: { width: innerWidth, height: innerHeight }, selector: pathOf(target), label: describe(target), spot, shot };
     ${
       page
         ? ""
@@ -1267,19 +1299,22 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     captureNote.hidden = true;
     send.textContent = "Send";
     area.retake = retake;
+    area.sameView = matches;
     trackScreenshot(area, shot);`
     }
-    const width = Math.min(320, innerWidth - 16);
-    pop.style.width = width + "px";
     paintTarget();
     pop.hidden = false;
-    const anchor = point ? { left: point.x, top: point.y, bottom: point.y } : r;
+    positionComposer(anchor);
+    $(".who", pop).textContent = authorName() ? "As " + authorName() : "";
+    newBox.note.focus({ preventScroll: true });
+    layout();
+  }
+  function positionComposer(anchor) {
+    const width = Math.min(320, innerWidth - 16);
+    pop.style.width = width + "px";
     const below = anchor.bottom + 8 + pop.offsetHeight <= innerHeight;
     pop.style.left = Math.max(8, Math.min(anchor.left, innerWidth - width - 8)) + "px";
     pop.style.top = Math.max(8, below ? anchor.bottom + 8 : anchor.top - pop.offsetHeight - 8) + "px";
-    $(".who", pop).textContent = authorName() ? "As " + authorName() : "";
-    newBox.note.focus();
-    layout();
   }
 
   // ---- Highlighting: a marker, a pen, and arrows on a screenshot of the page ----
@@ -1317,7 +1352,13 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     list.hidden = true;
     closeRelated();
     // The screenshot starts now, with the page as the reviewer marks it; it holds still until Done.
-    still = capture().catch(() => null);
+    ${
+      page
+        ? "still = capture().catch(() => null);"
+        : String.raw`
+    inkView = sameView();
+    still = captureInView(inkView, capture).catch(() => null);`
+    }
     inkAt = { x: scrollX, y: scrollY };
     bar.hidden = true;
     tools.hidden = paint.hidden = inked.hidden = false;
@@ -1380,7 +1421,14 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     paint.hidden = tools.hidden = pill.hidden = true;
     const target = anchorFor(r.left, r.top, r.right, r.bottom, host);
     const inkShot = (pending) => pending.then((taken) => taken && withInk(taken, list).catch(() => taken));
-    compose(r, target, null, inkShot(picture), () => inkShot(capture()));
+    ${
+      page
+        ? "compose(r, target, null, inkShot(picture));"
+        : String.raw`
+    const originalView = inkView, targetView = sameView(target);
+    const matches = () => originalView() && targetView();
+    compose(r, target, null, inkShot(matches() ? picture : Promise.resolve(null)), () => inkShot(capture()), matches);`
+    }
   }
 
   $("[data-act=mark]", bar).addEventListener("click", async () => {

@@ -16,6 +16,14 @@ const root = useTemplateRef<HTMLElement>("root")
 const panel = useTemplateRef<HTMLElement>("panel")
 const toolbar = useTemplateRef<HTMLElement>("toolbar")
 const { top, update } = useElementBounding(toolbar)
+const { height: viewportHeight } = useWindowSize()
+watchEffect(() => {
+  if (import.meta.server) return
+  const style = document.documentElement.style
+  if (toolbar.value) style.setProperty("--vitehub-page-bar", `${Math.max(0, viewportHeight.value - top.value)}px`)
+  else style.removeProperty("--vitehub-page-bar")
+})
+onBeforeUnmount(() => document.documentElement.style.removeProperty("--vitehub-page-bar"))
 onMounted(() => {
   const html = document.documentElement
   useMutationObserver(
