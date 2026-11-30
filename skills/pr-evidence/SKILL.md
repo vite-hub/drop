@@ -28,52 +28,53 @@ Call `list_folders` first. If a folder's description says it's for pull request 
 
 ## Write
 
-The screenshots are the evidence for UI changes; the text only points into them. Mark them up the way a designer marks up a review board: one ink, notes in the margin, and arrows that land on the exact spot, so the screenshot reads without a key. For code changes, the diff is the evidence; show the changed lines as described in [Code changes](#code-changes).
+The screenshots are the evidence for UI changes, and the reader looks at them, not at the words around them. Every sentence you add is one more the reader skips, so the doc stays nearly wordless: a heading per board, the images, and a note only where the eye would miss the change. For code changes, the diff is the evidence; show the changed lines as described in [Code changes](#code-changes).
 
 Split the change into boards, one per thing a reviewer should notice. Each board is:
 
-- a `##` heading that says what the change does, as a claim: "Lead with what actually failed.", not "Error screen";
+- a `##` heading that says what the change does, as a claim: "Lead with what actually failed.", not "Error screen". The heading is the board's explanation, and often its only text;
 - a `::compare` of before and after, or one `::screenshot` when a single state shows it;
 - a `::diff`, when the code is the point. See [Code changes](#code-changes).
-- inside each screenshot, after its annotations, one sentence on the state it shows, which becomes its caption.
 
 When the change is to copy or a doc, mark it in the text with `:suggestion` and `:comment`, each with its reason as a note, as [the comments reference](references/review.md#comments) shows.
 
-Leave `color` and `ink` off: the default violet reads on light and dark screenshots alike, and one ink is the point. Each annotation is a side note in the margin above or below the image, `side="top"` or `"bottom"`, whichever is nearer its point. Use `mark="none"` with `to` on the exact spot, so the arrow does the pointing and nothing covers the screen. Set the note off with `at`, a tenth of the image or more from its point, so its arrow sweeps in; a top or bottom note reads away from its point, so give it room on that side. Use `mark="bracket"` for a run of rows or a group, and `circle` or `underline` only when the area itself is the point. Left and right notes only work on a single screenshot; in a compare they fall back to the numbered list.
+### Marks and notes
 
-Two or three notes per screenshot. Write the notes of a compare as a pair that makes the case: the before says what's wrong, in the words the screen shows ("The type gets the headline…", "…but the useful message is down here."), and the after says what the change does about it ("The message becomes the starting point."). A value the screenshot doesn't show stays out of the note. Mark the change at its own size; what stayed the same goes unmarked.
+A board gets at most one mark, on the after screenshot, around the spot that changed. Mark it only when the change is small or easy to miss next to its before; a change that fills the clip, or that the heading names, needs no mark. Mark the before only when its problem is an absence the eye can't find, such as a missing value.
+
+A note says what the image can't say by itself: why the change matters, or what to compare. Keep it under ten words. Before you keep a note, check it against the screenshot and the heading, and delete it when it:
+
+- quotes or paraphrases text the screenshot shows ("Customer, pieces, and kr");
+- restates a number or date the screenshot shows ("211.816 kr first, then +1.161 pcs");
+- repeats the heading in other words;
+- describes what stayed the same.
+
+Write no caption under a screenshot. The one exception is a fact outside the image that changes how to read it, such as "No before: the base preview has no alert of this type."
+
+In a `::compare`, write each note as a numbered note, with no `side`: each image is under half of Drop's column, too narrow for margin notes, so a side note always stacks under the image as a lettered list, and its letter lands on the screenshot's own text. On a single `::screenshot`, a margin note with an arrow works: `side="top"` or `"bottom"`, `mark="none"`, and `to` on the exact spot, set off with `at` a tenth of the image or more from its point. Leave `color` and `ink` off: the default violet reads on light and dark screenshots alike.
 
 ```md
 ## Lead with what actually failed.
 
 ::compare
 :::screenshot{src="<before fileUrl>" alt="Error screen with the type as its heading" viewport="1280x900" href="https://main.preview.example.com/errors"}
-::::annotation{x=9 y=16 w=11 h=4 mark="none" side="top" at=36 to="12.3,18.3"}
-The type gets the headline…
-::::
-
-::::annotation{x=9 y=22 w=42 h=3 mark="underline" side="bottom" at=62 to="40,25.5"}
-…but the useful message is down here.
-::::
-
-The error type is the heading; the message follows under it.
 :::
 
-:::screenshot{src="<after fileUrl>" alt="Error screen with the message as its heading" viewport="1280x900" href="https://pr12.preview.example.com/errors" title="Proposed"}
-::::annotation{x=12 y=13 w=40 h=5 mark="none" side="top" at=24 to="12.3,15.6"}
-The message becomes the starting point.
+:::screenshot{src="<after fileUrl>" alt="Error screen with the message as its heading" viewport="1280x900" href="https://pr12.preview.example.com/errors"}
+::::annotation{x=12 y=13 w=40 h=5}
+The first thing a reader can act on.
 ::::
-
-The message is the heading, with one source excerpt under it.
 :::
 ::
 ```
 
 Before writing a mark, read [the annotations reference](references/review.md#annotations) for the syntax Drop renders.
 
-Above the first board, write one line with the steps to reach the screen. Each preview URL goes in its screenshot's `href`, not in the text. Beyond the headings and captions, no tables or paragraphs that describe what the images show, and never a doc that explains a change it doesn't show.
+Above the first board, write one line with the steps to reach the screen. Each preview URL goes in its screenshot's `href`, not in the text. What changed since the last version goes in the version's `note`, never in the doc. No tables or paragraphs that describe what the images show, and never a doc that explains a change it doesn't show.
 
 The doc shows the change, and nothing the page or the pull request already shows: not its links, its date, its CI or check results. How the work went (the checks you ran, retries, CI counts, who has reviewed) belongs in your report to the user. When you're asked to put that report in the doc, end it with one `## For <name>` section of at most five bullets: the verdict first (ready, or blocked and why), the cause in one sentence, each decision they have to make as a question, and anything you couldn't check. A side question gets its answer in one line there.
+
+Before publishing, read every note and caption once more against its screenshot. Delete a second note on a board, a caption that isn't the exception above, and a note that fails the checks above.
 
 ### Code changes
 
