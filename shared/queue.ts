@@ -5,12 +5,12 @@ export const QUEUE_MARK = "data-drop-queue"
 export const QUEUE_CSS = `
 :root.drop-queue-on, :root.drop-queue-on body { height: 100%; overflow: hidden; }
 :root.drop-queue-on main { width: auto; margin: 0; padding: 0; }
-:root.drop-queue-on .typeset > :not(.drop-queue), :root.drop-queue-on .cto-rail, .drop-queue > :not(.drop-task, .dq-bar, .dq-count, .dq-empty, .dq-help) { display: none !important; }
+:root.drop-queue-on :is(.typeset, .typeset > .cr) > :not(.drop-queue, :has(.drop-queue)), :root.drop-queue-on .cto-rail, .drop-queue > :not(.drop-task, .dq-bar, .dq-count, .dq-empty, .dq-help) { display: none !important; }
 :root.drop-queue-wait .drop-queue { visibility: hidden; }
-.drop-queue { position: fixed; inset: 0; display: flex; flex-direction: column; box-sizing: border-box;
+:root.drop-queue-on .drop-queue { position: fixed; inset: 0; display: flex; flex-direction: column; box-sizing: border-box;
   padding: clamp(1.25rem, 6vh, 4rem) max(1.5rem, calc((100vw - 46rem) / 2)) calc(clamp(1rem, 4vh, 2.5rem) + var(--drop-bottom, 0px)); }
-.drop-task { display: none; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; font-size: calc(1.25rem * var(--dq-scale, 1)); line-height: 1.55; }
-.drop-task[data-on] { display: flex; }
+:root.drop-queue-on .drop-task { display: none; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; font-size: calc(1.25rem * var(--dq-scale, 1)); line-height: 1.55; }
+:root.drop-queue-on .drop-task[data-on] { display: flex; }
 .drop-task-body a.drop-task-link { color: inherit; text-decoration: none; }
 .drop-task-body a.drop-task-link:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .15em; }
 .drop-task-body a.drop-task-source { color: var(--muted-foreground); font-size: .8em; }
@@ -66,6 +66,7 @@ export const QUEUE_SCRIPT = String.raw`(() => {
   const decided = new Set();
   const drafts = new Map();
   const history = [];
+  const undoing = new Map();
   let current = null;
   let moving = false;
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -193,6 +194,7 @@ export const QUEUE_SCRIPT = String.raw`(() => {
     const { option, note } = reading(task, field.value);
     const choice = [option ? option.dataset.key : "done"];
     history.push({ id, text: field.value });
+    undoing.delete(id);
     decided.add(id);
     drafts.set(id, field.value);
     field.value = "";
@@ -206,6 +208,7 @@ export const QUEUE_SCRIPT = String.raw`(() => {
     while ((last = history.pop()) && !decided.has(last.id));
     if (!last) return;
     const task = tasks.find((other) => other.dataset.quizId === last.id);
+    undoing.set(last.id, last);
     decided.delete(last.id);
     drafts.set(last.id, last.text);
     post(last.id, [], "");
@@ -267,7 +270,7 @@ export const QUEUE_SCRIPT = String.raw`(() => {
   field.addEventListener("input", match);
   help.addEventListener("click", () => { help.hidden = true; });
   queue.addEventListener("click", (e) => {
-    const option = e.target instanceof Element && !e.target.closest("a[href]") ? e.target.closest(".drop-task-options > li[data-key]") : null;
+    const option = e.target instanceof Element && !e.target.closest("a[href], button, summary, input, select, textarea, label, [role=tab]") ? e.target.closest(".drop-task-options > li[data-key]") : null;
     if (!option) return;
     field.value = option.dataset.key;
     field.focus();
@@ -279,8 +282,14 @@ export const QUEUE_SCRIPT = String.raw`(() => {
     const answers = state && typeof state.answers === "object" && state.answers ? state.answers : {};
     for (const id of ids) {
       const answer = answers[id];
-      if (answer && Array.isArray(answer.choice) && answer.choice.length) decided.add(id);
-      else if (answer) decided.delete(id);
+      if (answer && Array.isArray(answer.choice) && answer.choice.length) {
+        decided.add(id);
+        if (undoing.has(id)) history.push(undoing.get(id));
+        undoing.delete(id);
+      } else if (answer) {
+        decided.delete(id);
+        undoing.delete(id);
+      }
     }
     const voting = state && state.voting;
     field.placeholder = voting && voting.open === false ? "Sign in to keep your decisions." : "";

@@ -39,10 +39,10 @@ beforeAll(async () => {
 })
 afterAll(() => browser?.close())
 
-async function open(viewport = { width: 1100, height: 760 }) {
-  const { html } = await renderMarkdownCached("queue.md", async () => source)
+async function open(viewport = { width: 1100, height: 760 }, markdown = source, name = "queue.md") {
+  const { html } = await renderMarkdownCached(name, async () => markdown)
   vi.stubGlobal("location", { origin: "https://drop.test" })
-  const escaped = planDocument("markdown", source, false, html).replaceAll("&", "&amp;").replaceAll('"', "&quot;")
+  const escaped = planDocument("markdown", markdown, false, html).replaceAll("&", "&amp;").replaceAll('"', "&quot;")
   vi.unstubAllGlobals()
   const page = await browser.newPage({ viewport })
   page.on("pageerror", (error) => console.error("page error", error))
@@ -62,7 +62,7 @@ async function open(viewport = { width: 1100, height: 760 }) {
             const m = e.data
             if (!String(m?.type).startsWith("comark-quiz:")) return
             window.quiz.push(m)
-            if (m.type === "comark-quiz:answer") window.answers[m.detail.id] = { choice: m.detail.choice, correct: null, note: m.detail.note }
+            if (m.type === "comark-quiz:answer" && !window.failing) window.answers[m.detail.id] = { choice: m.detail.choice, correct: null, note: m.detail.note }
             e.source.postMessage({ type: "comark-quiz:state", detail: { answers: window.answers, results: {}, voting: { open: true } } }, "*")
           })
         </script>`,
@@ -292,3 +292,62 @@ test(
     await page.close()
   },
 )
+
+test("an undo Drop couldn't save can be tried again", { timeout: 30000 }, async () => {
+  const { page, frame } = await open()
+  await answerAfter(page, "Enter")
+  await answerAfter(page, "Enter")
+  await page.evaluate(() => (window.failing = true))
+  await answerAfter(page, "Control+z")
+  await page.evaluate(() => (window.failing = false))
+  await frame.waitForFunction(() => document.querySelector(".drop-task[data-on]")?.dataset.quizId === "ENG-102")
+  assert.deepEqual(await answerAfter(page, "Control+z"), {
+    id: "reply-42",
+    kind: "task",
+    choice: [],
+    correct: null,
+    note: "",
+  })
+  await page.close()
+})
+
+test("clicking inside an option's own controls keeps the draft", { timeout: 30000 }, async () => {
+  const { page, frame } = await open()
+  await page.keyboard.type("my note")
+  await frame.evaluate(() => {
+    const details = document.createElement("details")
+    details.innerHTML = "<summary>Evidence</summary>CI log"
+    document.querySelector(".drop-task[data-on] .drop-task-options li").append(details)
+  })
+  await frame.locator(".drop-task[data-on] summary").click()
+  assert.equal((await shown(frame)).field, "my note")
+  await frame
+    .locator(".drop-task[data-on] .drop-task-options li")
+    .first()
+    .click({ position: { x: 5, y: 5 } })
+  assert.equal((await shown(frame)).field, "1")
+  await page.close()
+})
+
+test("a queue with an inline comment still shows its task and field", { timeout: 30000 }, async () => {
+  const commented = source.replace(
+    "The cursor list flickers",
+    'The cursor :comment[list]{by="Ada" note="Which list?"} flickers',
+  )
+  const { page, frame } = await open(undefined, commented, "queue-comment.md")
+  assert.equal(await frame.locator(".typeset > .cr").count(), 1)
+  assert.equal(await frame.locator(".drop-task[data-on]").isVisible(), true)
+  assert.equal(await frame.locator(".dq-field").isVisible(), true)
+  await page.close()
+})
+
+test("without scripts, as in a folder's preview, every task shows as a plain doc", { timeout: 30000 }, async () => {
+  const { html } = await renderMarkdownCached("queue.md", async () => source)
+  const page = await browser.newPage({ javaScriptEnabled: false })
+  await page.setContent(planDocument("markdown", source, false, html))
+  assert.deepEqual(
+    await page.locator(".drop-task").evaluateAll((tasks) => tasks.map((task) => task.checkVisibility())),
+    [true, true, true],
+  )
+  await page.close()
+})

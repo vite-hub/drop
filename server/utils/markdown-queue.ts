@@ -1,4 +1,4 @@
-import type { Node } from "@comark/html/parse"
+import { createMarkdownParser, type Node } from "@comark/html/parse"
 import type { NodeHandler } from "@comark/html/render"
 import { escapeUTF8 as escapeHtml } from "entities"
 import { MAX_QUIZ_ID } from "#shared/quiz"
@@ -38,12 +38,14 @@ const renderEach = async (children: Node[], parent: Element, state: State) =>
   (await mapInOrder(children, (child) => state.one(child, state, parent))).join("")
 
 const HEADINGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"])
+const hasLink = (node: Node): boolean =>
+  isElement(node) && (node[1].href !== undefined || childrenOf(node).some(hasLink))
 
 function linkTitle(body: Node[], href: string | undefined, id: string): Node[] {
   if (!href) return body
   const at = body.findIndex(isElement)
   const first = body[at]
-  if (!first || !isElement(first) || !HEADINGS.has(first[0]))
+  if (!first || !isElement(first) || !HEADINGS.has(first[0]) || hasLink(first))
     return [...body, ["p", {}, ["a", { href, class: "drop-task-source" }, id]]]
   const [tag, attrs, ...inside] = first
   return body.with(at, [tag, attrs, ["a", { href, class: "drop-task-link" }, ...inside]])
@@ -54,7 +56,11 @@ async function taskHtml([, attrs, ...children]: Element, fallbackId: string, sta
   const href = safeHref(attrs.href)
   const slot = (name: string) => children.find((child): child is Element => slotName(child) === name)
   const body = linkTitle(
-    children.filter((child) => slotName(child) === undefined),
+    children.flatMap((child) => {
+      const name = slotName(child)
+      if (name === undefined) return [child]
+      return name === "default" && isElement(child) ? childrenOf(child) : []
+    }),
     href,
     id,
   )
@@ -86,3 +92,41 @@ export const renderQueue: NodeHandler = async (node, state) => {
 }
 
 export const renderTask: NodeHandler = (node, state) => taskHtml(node, "task", state)
+
+const parseTasks = createMarkdownParser({})
+const TASK_OPEN = /^\s*:{2,}task(?![\w-])/m
+const FENCE = /^\s*(`{3,}|~{3,})/
+
+function taskLines(markdown: string) {
+  const lines: number[] = []
+  let fence: string | undefined
+  for (const [index, text] of markdown.split("\n").entries()) {
+    const marks = FENCE.exec(text)?.[1]
+    if (marks && (!fence || (marks[0] === fence[0] && marks.length >= fence.length))) fence = fence ? undefined : marks
+    else if (!fence && TASK_OPEN.test(text)) lines.push(index + 1)
+  }
+  return lines
+}
+
+const tasksIn = (nodes: Node[]): Element[] =>
+  nodes.flatMap((node) => (!isElement(node) ? [] : node[0] === "task" ? [node] : tasksIn(childrenOf(node))))
+
+export async function taskIdProblems(markdown: string) {
+  if (!TASK_OPEN.test(markdown)) return []
+  const lines = taskLines(markdown)
+  const seen = new Set<string>()
+  return tasksIn((await parseTasks(markdown)).nodes).flatMap((task, index) => {
+    const id = textValue(task[1].id)?.trim()
+    const message = !id
+      ? "This task has no #id."
+      : id.length > MAX_QUIZ_ID
+        ? `This task's #id is longer than ${MAX_QUIZ_ID} characters.`
+        : seen.has(id)
+          ? `Another task already uses #${id}.`
+          : undefined
+    if (id) seen.add(id)
+    if (!message) return []
+    const fix = "Give each task its own short #id that never changes, such as the issue key: :::task{#ENG-221}."
+    return [{ line: lines[index] ?? 1, message: `${message} A decision is kept by its task's id.`, fix }]
+  })
+}

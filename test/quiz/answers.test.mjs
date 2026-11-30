@@ -587,3 +587,23 @@ test("a queue's tasks take a decision, an undo, and keep their own cap; the doc 
   assert.ok(await recordAnswer("doc", "ada", { id: "ENG-9", kind: "task", choice: ["done"], correct: null, note: "" }))
   assert.equal(await recordAnswer("doc", "ada", poll("one-more")), false, "tasks don't free room for polls")
 })
+
+test("publishing a queue needs a short, unique #id on each task, and a task renders all its Markdown", async () => {
+  const { lintMarkdown, renderMarkdownCached } = await import("../../server/utils/markdown-document.ts")
+  const problems = async (source) =>
+    (await lintMarkdown(source)).filter(({ rule }) => rule === "drop/task-id").map(({ line }) => line)
+  const fenced = "```md\n::queue\n:::task\n### Shown as code\n:::\n::\n```\n\n"
+  const source = `${fenced}::queue\n:::task{#a}\n### A\n:::\n\n:::task\n### B\n:::\n\n:::task{#a}\n### C\n:::\n\n:::task{#${"x".repeat(101)}}\n### D\n:::\n::\n`
+  assert.deepEqual(await problems(source), [14, 18, 22])
+  assert.deepEqual(await problems(`::queue\n:::task{#a}\n### A\n:::\n::\n`), [])
+
+  const { html } = await renderMarkdownCached(
+    "slots.md",
+    async () =>
+      `::queue\n:::task{#a href="https://example.com/a"}\n#default\n### [The proposal](https://example.com/proposal)\nBody\n\n#context\nWhy\n:::\n::\n`,
+  )
+  assert.doesNotMatch(html, /drop-task-link/)
+  assert.match(html, /href="https:\/\/example.com\/proposal"/)
+  assert.match(html, /Body/)
+  assert.match(html, /<a href="https:\/\/example.com\/a" class="drop-task-source">a<\/a>/)
+})
