@@ -26,7 +26,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
   - Long plans are hard to read and review in terminal chat, and edits hide what changed → Docs, The agent reads your feedback (Versions)
   - Agent output doesn't travel to teammates outside the terminal without emailing HTML files or forcing accounts → Apps, Sharing
 - **Promises:**
-  - Enable guest comments without an account (`features.md`: Sharing)
+  - Let guests comment without an account by choosing 'Public, anyone comments' (`features.md`: Sharing)
   - Every open comment goes to your agent (`features.md`: The agent reads your feedback)
   - Plans, apps and live previews in one place (`features.md`: Docs, Apps, Review a live site)
   - Free hosted, or run your own Drop (`product.md`: Offer; `features.md`: Run your own Drop)
@@ -178,7 +178,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 <!-- TODO: needs screenshot of live UI prototype variants side by side on one canvas -->
 
 ### Sharing
-**Body:** "On a personal Drop, new drops start at 'Only me'. 'Public link' lets anyone view, but commenting requires sign-in. Choose 'Public, anyone comments' to let guests comment without an account. Team Drops default to 'Team' sharing and offer 'Team can edit' for Markdown docs and folders where teammates can edit Markdown together."
+**Body:** "New personal drops start at 'Only me'. Where public sharing is enabled, 'Public link' lets anyone view, but commenting requires sign-in. Choose 'Public, anyone comments' to let guests comment without an account. In a team context, new drops start at 'Team'. 'Team can edit' grants edit access to Markdown docs, including Markdown in team-editable folders. Editing together also requires Drop to run on Cloudflare or a VPS."
 
 > **Visual:** Guest commenting on public drop with no login
 <!-- TODO: needs screenshot of a guest comment on a public "anyone comments" drop (proof.md C3) -->
@@ -224,7 +224,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 **Without:** "Screenshot each comment and paste it into chat one by one"
 
 **Row:** "Reviewers outside the terminal"
-**With Drop:** "Anyone with a public comment link leaves pins with no account or extension"
+**With Drop:** "Choose 'Public, anyone comments' to let guests leave pins without an account or extension"
 **Without:** "Sign up for a vendor account, install an extension or trade HTML files"
 
 **Row:** "Diagrams, math and versions"
@@ -269,7 +269,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 **Price:** "Free for 1 or 2 people, then $9 per member a month from 3 members"
 **Body:** "For teams that outgrow the free hosted limits or want to run Drop in their own account. Licenses are bought by email."
 - Deploy to Cloudflare, Vercel, Netlify, Deno Deploy or your own server
-- Team sharing by default in team mode, not network isolation. Limit sign-ins with a member allowlist; public links still work for seven days by default unless you disable them with `DROP_PUBLIC_LINK_DAYS=0`.
+- Team sharing by default in team mode, not network isolation. Limit sign-ins with a member allowlist. New public links expire after seven days by default in team mode. Set `DROP_PUBLIC_LINK_DAYS=0` to block new public sharing. Existing shares keep their original expiry or stay open if they have none. To revoke access right away, remove the public share, including on the parent folder if the drop inherits it.
 - Shared team folders, and static apps up to 1,000 files and 25 MiB
 - Source-available under BUSL
 
@@ -281,7 +281,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 **Headline:** "Common questions"
 
 ### Do reviewers need an account or an extension to comment?
-Choose 'Public, anyone comments' to let guests comment in the browser without signing up. With 'Public link', anyone can view but commenters must sign in. For live preview sites, a script in preview builds or a bookmarklet loads the review bar without an extension, and the Chrome and Firefox extension is optional.
+If public sharing is enabled, choose 'Public, anyone comments' to let guests comment in the browser without signing up. With 'Public link', anyone can view but commenters must sign in. For live preview sites, a script in preview builds or a bookmarklet loads the review bar without an extension, and the Chrome and Firefox extension is optional.
 
 ### Which coding agents work with Drop?
 Any MCP client works, including Claude Code, Codex, Cursor, VS Code, Claude, ChatGPT and Microsoft 365 Copilot. Paste one MCP URL and sign in through your browser with no API key, or install the Claude Code or Codex plugin. For an agent that isn't connected, 'Copy feedback for your agent' copies every open comment as Markdown.
@@ -293,7 +293,7 @@ No. Drop hosts static apps and sandboxed HTML pages, not server code, API routes
 Drops nobody opens expire after 14 or 30 days, and expired drops wait 15 days in the Trash. You can set a drop to never expire, up to 10 kept forever at once on the free hosted plan, or self-host Drop and keep everything in your own account.
 
 ### Can my team edit a doc together, or only leave comments?
-On a team Drop, use 'Team can edit' on a Markdown doc or a folder to let teammates edit Markdown together. Everyone with edit access works in the same Markdown draft with live cursors, and pressing 'Publish' creates the next doc version. Apps and site reviews don't support team editing.
+If Drop runs on Cloudflare or a VPS, use 'Team can edit' in your team's sharing settings on a Markdown doc or its folder. Teammates with edit access work in the same draft with live cursors, and pressing 'Publish' creates the next doc version. On Vercel, Netlify and Deno Deploy, teammates can comment but can't edit together. Apps and site reviews don't support team editing on any host.
 
 ### Does Drop have formal sign-off or approval states?
 Not today. Drop tracks open and resolved comment threads and keeps version history for docs. A resolved thread is not formal approval.

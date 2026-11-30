@@ -43,7 +43,7 @@ Based on: `product.md`, `features.md`, `pages/homepage/brief.md`, `pages/homepag
 
 | Objection | Promise | Source |
 |---|---|---|
-| "If the person receiving … has to install the extension or sign up … you're dead on arrival" (R22) | A link can let anyone comment, no account | features.md: Sharing |
+| "If the person receiving … has to install the extension or sign up … you're dead on arrival" (R22) | Choose 'Public, anyone comments' to let guests comment without an account | features.md: Sharing |
 | "the actual comment content … locked in Vercel's UI" (V01) | The agent reads every open comment over MCP | features.md: The agent reads your feedback |
 | "Pay the 280% upgrade, or they DELETE your entire space" (T02) | Free hosted, no card; run your own Drop and keep everything | product.md: Offer |
 

@@ -19,6 +19,7 @@ What the founder has decided, in order. The launch film reads this file: its scr
 - "The agent reads your comments and publishes the next doc version" explains the doc loop but doesn't set Drop apart: display.dev, Claude artifacts and Plannotator all claim a similar loop (`competitors.md`).
 - Neither loop alone is the story: "your agent reads the comments" is shared with competitors, and "your team comments" is every review tool. Show both loops on a plan and on a running UI, each with its own review link and `read_drop` call. Publish the doc revision in Drop; deploy the site fix through its host, then reply and resolve its threads in Drop.
 - The visitor installs Drop alone and then shares a link. So the first screen talks to one person about their agent, and the team arrives in the payoff, not as the buyer.
+- Show the sharing choice before sending the link: guests can comment with 'Public, anyone comments', while 'Public link' requires sign-in to comment.
 
 ## Open
 
