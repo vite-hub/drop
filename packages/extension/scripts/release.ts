@@ -144,7 +144,7 @@ export function updates(manifest: unknown, xpi: string, hash: string) {
         updates: [
           {
             version: manifest.version,
-            update_link: new URL(xpi, gecko.update_url).href,
+            update_link: new URL(`../extension-beta-firefox-${manifest.version}/${xpi}`, gecko.update_url).href,
             update_hash: `sha256:${hash}`,
           },
         ],

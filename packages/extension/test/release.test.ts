@@ -45,14 +45,15 @@ describe("Firefox self-update", () => {
     },
   }
 
-  test("updates.json points the beta's id at the signed XPI beside it", () => {
-    expect(updates(manifest, "drop-beta-0.1.0.4.xpi", "ab12")).toEqual({
+  test("updates.json points to the signed XPI in its versioned archive", () => {
+    expect(updates(manifest, "drop-beta-0.1.0.4-2-firefox.xpi", "ab12")).toEqual({
       addons: {
         "drop-beta@vitehub.dev": {
           updates: [
             {
               version: "0.1.0.4",
-              update_link: "https://github.com/vite-hub/drop/releases/download/extension-beta/drop-beta-0.1.0.4.xpi",
+              update_link:
+                "https://github.com/vite-hub/drop/releases/download/extension-beta-firefox-0.1.0.4/drop-beta-0.1.0.4-2-firefox.xpi",
               update_hash: "sha256:ab12",
             },
           ],

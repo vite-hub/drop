@@ -158,6 +158,74 @@ test("the extension's toolbar sends through its host, to the target it names, an
   }
 }, 30_000)
 
+test("a delayed receipt confirms Send without restoring a thread after sign-out", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser)
+    await page.evaluate(() => {
+      const answer = window.fakeHost.send
+      window.fakeHost.send = async (message) => {
+        if (message.type === "list" && window.releaseReceipt) return { status: 401 }
+        const response = await answer(message)
+        if (message.type === "upload") await new Promise((resolve) => (window.releaseReceipt = resolve))
+        return response
+      }
+    })
+    await inject(page)
+    await page.waitForFunction(() => window.sent.some((message) => message.type === "list"))
+    await compose(page, ui, "Saved just before disconnect")
+    await ui.getByRole("button", { name: "Send", exact: true }).click()
+    await page.waitForFunction(() => Boolean(window.releaseReceipt))
+    await ui.locator(".pin.sending").waitFor({ state: "attached" })
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")))
+    await ui.locator(".pin").waitFor({ state: "detached" })
+    await page.evaluate(() => window.releaseReceipt())
+    await ui.getByText("Sent as #1.").waitFor()
+    assert.equal(await ui.locator(".pin").count(), 0)
+    await ui.locator("[data-act=list]").click()
+    assert.equal(await ui.getByText("Saved just before disconnect", { exact: true }).count(), 0)
+    assert.equal(await ui.locator(".pop textarea").inputValue(), "")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("a screenshot retry cannot attach a viewport that scrolled since selection", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser)
+    await page.evaluate(() => {
+      document.body.style.minHeight = "2000px"
+      const answer = window.fakeHost.send
+      window.fakeHost.send = async (message) => {
+        if (message.type === "capture" && !window.canCapture) {
+          window.sent.push(message)
+          throw new Error("Press the toolbar button first.")
+        }
+        return answer(message)
+      }
+    })
+    await inject(page)
+    await page.waitForFunction(() => window.sent.some((message) => message.type === "list"))
+    await compose(page, ui, "Keep this draft")
+    const retry = ui.getByRole("button", { name: "Retry screenshot" })
+    await retry.waitFor()
+    await page.evaluate(() => {
+      window.canCapture = true
+      window.scrollTo(0, 700)
+    })
+    await retry.click()
+    await ui.getByText(/The page moved/).waitFor()
+    assert.equal((await sent(page, "capture")).length, 1)
+    assert.equal(await ui.getByRole("textbox", { name: "Comment" }).inputValue(), "Keep this draft")
+    await ui.getByRole("button", { name: "Send without screenshot" }).click()
+    await ui.getByText(/Sent as #1 without a screenshot/).waitFor()
+    assert.deepEqual((await sent(page, "upload"))[0].files, [])
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("a remembered target without a session still lets you pick another review", async () => {
   const browser = await chromium.launch()
   try {

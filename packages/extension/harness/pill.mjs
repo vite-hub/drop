@@ -266,10 +266,9 @@ try {
 
   out.checks.reload = await step("the comment is still there after a reload", async () => {
     await page.reload()
-    await ui.locator("[data-act=list]:not([hidden])").waitFor()
-    const title = await ui.locator("[data-act=list]").getAttribute("title")
-    if (!/^1 open comment\b/.test(title ?? "")) throw new Error(`list says ${title}`)
-    return { title, hosts: await ui.count() }
+    const list = ui.getByRole("button", { name: /^1 open comment\b/ })
+    await list.waitFor()
+    return { title: await list.getAttribute("title"), hosts: await ui.count() }
   })
 
   out.checks.noTokens = await step("no token reaches the page", async () => {

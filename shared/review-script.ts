@@ -1778,19 +1778,22 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       };
       // The screenshot may still be drawing; the pin doesn't wait for it, or for Drop.
       const from = pageKey();
+      const submittedSession = session, submittedTarget = targetId;
       showSending(data);
       ${page ? "const shot = await area.shot;" : ""}
       const files = (shot ? [{ field: "screenshot", blob: shot, name: "screenshot" }] : []).concat(newBox.files().map(imageFile));
       const answer = await postComment(data, files);
-      const saved = answer.thread && answer.thread.n === answer.n ? answer.thread : null;
+      const sameSession = session && session === submittedSession && targetId === submittedTarget;
+      const saved = sameSession && from === pageKey() && answer.thread?.n === answer.n ? answer.thread : null;
       forgetSending();
-      if (saved && from === pageKey()) { reads++; threads = [saved].concat(threads.filter((item) => item.n !== saved.n)); }
+      if (saved) { reads++; threads = [saved].concat(threads.filter((item) => item.n !== saved.n)); }
       commented();
       newBox.reset();
       cancel();
       say("Sent as #" + answer.n + (shot || ${page} ? ". " : " without a screenshot. To include one next time, open Drop from the toolbar button. "), true);
       // A resend that found the earlier submission answers its number only.
-      if (saved) render(); else void refresh();
+      render();
+      if (!saved) void refresh();
     } catch (error) {
       unsend();
       newBox.show((error && error.message) || "Couldn't reach Drop.");

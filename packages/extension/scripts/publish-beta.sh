@@ -5,11 +5,32 @@ tag=extension-beta
 title="Drop Beta $VERSION"
 notes="$RUNNER_TEMP/notes.md"
 assets=("drop-beta-$VERSION-chrome.zip" "drop-beta-$VERSION-sources.zip")
+has_release=false
+if gh release view "$tag" >/dev/null; then has_release=true; fi
+
+firefox_url=
 if [[ -f updates.json ]]; then
-  assets+=("drop-beta-$VERSION-${GITHUB_RUN_ATTEMPT}-firefox.xpi")
+  xpi="drop-beta-$VERSION-${GITHUB_RUN_ATTEMPT}-firefox.xpi"
+  archive="extension-beta-firefox-$VERSION"
+  firefox_url=$(jq -er '.addons[].updates[-1].update_link' updates.json)
+  test "$firefox_url" = "https://github.com/$GITHUB_REPOSITORY/releases/download/$archive/$xpi"
+  test -f "$xpi"
+  if gh release view "$archive" >/dev/null; then
+    gh release upload "$archive" "$xpi"
+  else
+    gh release create "$archive" --prerelease --latest=false --target "$GITHUB_SHA" \
+      --title "Drop Beta $VERSION for Firefox" --notes "Signed Firefox packages for Drop Beta $VERSION." "$xpi"
+  fi
+elif [[ "$has_release" = true ]]; then
+  if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx updates.json >/dev/null; then
+    firefox_url=$(gh release download "$tag" --pattern updates.json --output - | jq -er '.addons[].updates[-1].update_link')
+  fi
+fi
+if [[ -n "$firefox_url" ]]; then
+  printf '\n[Install the signed Firefox beta](%s)\n' "$firefox_url" >> "$notes"
 fi
 
-if ! gh release view "$tag" >/dev/null; then
+if [[ "$has_release" = false ]]; then
   if [[ -f updates.json ]]; then assets+=(updates.json); fi
   gh release create "$tag" --prerelease --latest=false --target "$GITHUB_SHA" \
     --title "$title" --notes-file "$notes" "${assets[@]}"
@@ -17,7 +38,6 @@ if ! gh release view "$tag" >/dev/null; then
 fi
 
 gh release upload "$tag" "${assets[@]}" --clobber
-previous_xpi=
 if [[ -f updates.json ]]; then
   staged="updates-$VERSION.json"
   cp updates.json "$staged"
@@ -29,7 +49,6 @@ if [[ -f updates.json ]]; then
   new_url=$(asset_url "$staged")
   test -n "$new_url"
   if [[ -n "$old_url" ]]; then
-    previous_xpi=$(gh release download "$tag" --pattern updates.json --output - | jq -er '.addons[].updates[-1].update_link | split("/")[-1]')
     gh api --method PATCH "$old_url" -f "name=updates-previous-$VERSION.json" --silent
   fi
   if ! gh api --method PATCH "$new_url" -f name=updates.json --silent; then
@@ -46,9 +65,9 @@ gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$tag" -f "sha=$GIT
 if asset_names=$(gh release view "$tag" --json assets --jq '.assets[].name'); then
   while IFS= read -r asset; do
     case "$asset" in
-      "${assets[0]}"|"${assets[1]}"|"${assets[2]:-}"|"$previous_xpi"|updates.json) continue ;;
+      "${assets[0]}"|"${assets[1]}"|updates.json) continue ;;
       drop-beta-*-chrome.zip|drop-beta-*-sources.zip) ;;
-      drop-beta-*-firefox.xpi|updates-*.json) [[ -f updates.json ]] || continue ;;
+      updates-*.json) [[ -f updates.json ]] || continue ;;
       *) continue ;;
     esac
     gh release delete-asset "$tag" "$asset" --yes || echo "Could not prune beta asset: $asset" >&2

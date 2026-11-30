@@ -131,7 +131,7 @@ The **beta** gets new versions before the stores do. It updates more often and m
 
 | Browser | How to get the beta |
 | --- | --- |
-| Firefox | Install the file from the `extension-beta` release on [GitHub](https://github.com/vite-hub/drop/releases). It updates itself. |
+| Firefox | Use **Install the signed Firefox beta** in the notes for the `extension-beta` release on [GitHub](https://github.com/vite-hub/drop/releases/tag/extension-beta). It updates itself. |
 | Chrome | A separate **Drop Beta** item in the Chrome Web Store, coming later. |
 
 To leave the beta, remove it and install Drop from your browser's store. Your notes stay in your Drop.
