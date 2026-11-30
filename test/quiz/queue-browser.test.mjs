@@ -98,6 +98,17 @@ test("a queue shows one task with the field focused, and Enter decides it", { ti
   const ready = await page.evaluate(() => window.quiz.find((m) => m.type === "comark-quiz:ready").detail.ids)
   assert.deepEqual(ready, ["ENG-101", "reply-42", "ENG-102"])
   assert.deepEqual(await shown(frame), { ids: ["ENG-101"], field: "", typing: true, scrolls: false })
+  assert.equal(
+    await frame.locator(".drop-task[data-on] h3 a").getAttribute("href"),
+    "https://example.com/issues/ENG-101",
+  )
+  assert.equal(await frame.locator(".dq-count").textContent(), "1 / 3")
+  assert.equal(await frame.locator(".dq-help").isVisible(), false)
+  await page.keyboard.press("Control+Shift+Slash")
+  assert.equal(await frame.locator(".dq-help").isVisible(), true)
+  await page.keyboard.press("Escape")
+  assert.equal(await frame.locator(".dq-help").isVisible(), false)
+  assert.equal((await shown(frame)).typing, true)
 
   await page.keyboard.type("test first")
   assert.equal(await frame.locator(".drop-task-options li[data-match]").textContent(), "Ask for a test first")

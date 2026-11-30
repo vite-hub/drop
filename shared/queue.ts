@@ -3,20 +3,22 @@ export const QUEUE_MARK = "data-drop-queue"
 export const QUEUE_CSS = `
 :root.drop-queue-on, :root.drop-queue-on body { height: 100%; overflow: hidden; }
 :root.drop-queue-on main { width: auto; margin: 0; padding: 0; }
-:root.drop-queue-on .typeset > :not(.drop-queue), :root.drop-queue-on .cto-rail, .drop-queue > :not(.drop-task, .dq-bar, .dq-count, .dq-empty) { display: none !important; }
+:root.drop-queue-on .typeset > :not(.drop-queue), :root.drop-queue-on .cto-rail, .drop-queue > :not(.drop-task, .dq-bar, .dq-count, .dq-empty, .dq-help) { display: none !important; }
 :root.drop-queue-wait .drop-queue { visibility: hidden; }
 .drop-queue { position: fixed; inset: 0; display: flex; flex-direction: column; box-sizing: border-box;
   padding: clamp(1.25rem, 6vh, 4rem) max(1.5rem, calc((100vw - 46rem) / 2)) calc(clamp(1rem, 4vh, 2.5rem) + var(--drop-bottom, 0px)); }
 .drop-task { display: none; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; font-size: calc(1.25rem * var(--dq-scale, 1)); line-height: 1.55; }
 .drop-task[data-on] { display: flex; }
 .drop-task[data-clipped] { mask-image: linear-gradient(#000 calc(100% - 3rem), transparent); }
-.drop-task-head { flex: none; margin: 0 0 1.25rem; font: 500 .8125rem/1.25rem ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .01em; }
-.drop-task-id { color: var(--muted-foreground); text-decoration: none; }
-a.drop-task-id:hover { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; }
+.drop-task-body a.drop-task-link { color: inherit; text-decoration: none; }
+.drop-task-body a.drop-task-link:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .15em; }
+.drop-task-body a.drop-task-source { color: var(--muted-foreground); font-size: .8em; }
 .dq-count { position: absolute; top: clamp(1.25rem, 6vh, 4rem); right: max(1.5rem, calc((100vw - 46rem) / 2)); font: 500 .8125rem/1.25rem ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
-.drop-task-body > :first-child, .drop-task-body > .cl-heading:first-child > * { margin-top: 0; }
+.drop-task-body > :nth-child(1 of :not(style, script)), .drop-task-body > .cl-heading:nth-child(1 of :not(style, script)) > * { margin-top: 0; }
+.drop-task-body > :nth-child(1 of :not(style, script)) { padding-right: 4.5rem; }
 .drop-task-body :is(h1, h2, h3) { font-size: 1.6em; line-height: 1.2; letter-spacing: -.015em; text-wrap: balance; margin: 0 0 .6em; }
 .drop-task-body :is(h4, h5, h6) { font-size: 1em; }
+.drop-task :is(img, video, canvas, svg[viewBox]) { max-height: var(--dq-media, none); }
 .drop-task .cl-anchor { display: none; }
 .drop-task-body > :last-child { margin-bottom: 0; }
 .drop-task-options { list-style: none; margin: 1.25em 0 0; padding: 0; display: grid; gap: .5em; counter-reset: dq-option; }
@@ -35,10 +37,12 @@ a.drop-task-id:hover { color: var(--foreground); text-decoration: underline; tex
   transition: border-color .12s ease-out, box-shadow .12s ease-out; }
 .dq-field::placeholder { color: var(--muted-foreground); opacity: 1; }
 .dq-field:focus { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 30%, transparent); }
-.dq-keys { display: flex; justify-content: space-between; gap: 1rem; min-height: 1.25rem; margin-top: .55rem; color: var(--muted-foreground); font-size: .75rem; line-height: 1.25rem; }
-.dq-keys > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dq-keys [data-flash] { color: var(--foreground); }
-.dq-keys kbd { display: inline-block; min-width: 1.1em; padding: 0 .3em; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: .3rem; background: var(--muted); color: var(--foreground); font: 500 .6875rem/1.1rem ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; }
+.dq-help { position: absolute; inset: 0; display: grid; place-items: center; padding: 1.5rem; background: color-mix(in oklab, var(--background) 70%, transparent); }
+.dq-help[hidden] { display: none; }
+.dq-help dl { display: grid; grid-template-columns: auto auto; gap: .6rem 1.5rem; align-items: baseline; margin: 0; padding: 1.25rem 1.5rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--background); box-shadow: 0 8px 30px rgb(0 0 0 / .12); font-size: .875rem; line-height: 1.4; }
+.dq-help dt { justify-self: end; white-space: nowrap; }
+.dq-help dd { margin: 0; color: var(--muted-foreground); }
+.dq-help kbd { display: inline-block; min-width: 1.1em; padding: 0 .3em; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: .3rem; background: var(--muted); color: var(--foreground); font: 500 .6875rem/1.1rem ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; }
 .dq-empty { display: none; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; text-align: center; }
 .drop-queue[data-empty] .dq-empty { display: flex; }
 .drop-queue[data-empty] :is(.dq-bar .dq-field, .dq-count) { display: none; }
@@ -62,10 +66,9 @@ export const QUEUE_SCRIPT = String.raw`(() => {
   const drafts = new Map();
   const history = [];
   let current = null;
-  let closed = "";
-  let flashed = 0;
   let moving = false;
-  const undoKey = /Mac|iPhone|iPad/.test(navigator.platform) ? "\u2318Z" : "Ctrl+Z";
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  const undoKey = mac ? "\u2318Z" : "Ctrl+Z";
 
   const el = (tag, cls, text) => { const node = document.createElement(tag); if (cls) node.className = cls; if (text) node.textContent = text; return node; };
   const count = el("div", "dq-count");
@@ -77,13 +80,28 @@ export const QUEUE_SCRIPT = String.raw`(() => {
   field.setAttribute("aria-label", "Your decision");
   field.setAttribute("autocomplete", "off");
   field.spellcheck = true;
-  const keys = el("div", "dq-keys");
-  const left = el("span");
-  const right = el("span");
-  left.setAttribute("aria-live", "polite");
-  keys.append(left, right);
-  bar.append(field, keys);
-  queue.append(count, empty, bar);
+  bar.append(field);
+  const help = el("div", "dq-help");
+  help.hidden = true;
+  const keys = el("dl");
+  const helpKey = (mac ? "\u2318" : "Ctrl+") + "?";
+  for (const [combo, what] of [
+    [["Enter"], "Done, or the option you typed"],
+    [["2", "Enter"], "Option 2; words after it are a note"],
+    [["Shift", "Enter"], "New line"],
+    [["\u2191", "\u2193"], "Previous, next"],
+    [["Esc", "J", "K"], "Leave the field, then move"],
+    [[undoKey], "Undo the last decision"],
+    [[helpKey], "These keys"],
+  ]) {
+    const dt = el("dt");
+    for (const key of combo) dt.append(el("kbd", "", key), " ");
+    keys.append(dt, el("dd", "", what));
+  }
+  help.append(keys);
+  help.setAttribute("role", "dialog");
+  help.setAttribute("aria-label", "Keys");
+  queue.append(count, empty, bar, help);
 
   const fold = (text) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
   const optionsOf = (task) => [...task.querySelectorAll(".drop-task-options > li[data-key]")];
@@ -109,42 +127,23 @@ export const QUEUE_SCRIPT = String.raw`(() => {
   }
 
   const open = () => tasks.filter((task) => !decided.has(task.dataset.quizId));
-  const kbd = (text) => "<kbd>" + text + "</kbd>";
-
-  function hints() {
-    if (Date.now() < flashed) return;
+  function match() {
     const task = current;
-    let say = "";
-    if (task && document.activeElement === field) {
-      const { option, note } = reading(task, field.value);
-      say = option
-        ? kbd("Enter") + " picks " + option.dataset.key + (note ? ", with your note" : "")
-        : kbd("Enter") + (note ? " marks it done, with your note" : " marks it done");
-    } else if (task) say = kbd("J") + " " + kbd("K") + " move · type to decide";
-    if (closed) left.textContent = closed;
-    else left.innerHTML = say;
-    left.removeAttribute("data-flash");
-    right.innerHTML = document.activeElement === field
-      ? kbd("↑") + " " + kbd("↓") + " move · " + kbd("Esc") + " then " + kbd("J") + " " + kbd("K") + " · " + kbd(undoKey) + " undo"
-      : kbd(undoKey) + " undo";
-    for (const option of task ? optionsOf(task) : []) option.toggleAttribute("data-match", option === reading(task, field.value).option);
-  }
-
-  function flash(text) {
-    flashed = Date.now() + 2600;
-    left.textContent = text;
-    left.setAttribute("data-flash", "");
-    setTimeout(hints, 2700);
+    const picked = task ? reading(task, field.value).option : null;
+    for (const option of task ? optionsOf(task) : []) option.toggleAttribute("data-match", option === picked);
   }
 
   function fit(task) {
+    const over = () => task.scrollHeight > task.clientHeight + 1;
     let scale = 1;
     task.style.setProperty("--dq-scale", "1");
-    while (task.scrollHeight > task.clientHeight + 1 && scale > 0.62) {
+    task.style.removeProperty("--dq-media");
+    for (let media = 60; over() && media >= 25; media -= 5) task.style.setProperty("--dq-media", media + "vh");
+    while (over() && scale > 0.62) {
       scale = Math.round((scale - 0.06) * 100) / 100;
       task.style.setProperty("--dq-scale", String(scale));
     }
-    task.toggleAttribute("data-clipped", task.scrollHeight > task.clientHeight + 1);
+    task.toggleAttribute("data-clipped", over());
   }
   const resized = new ResizeObserver(() => current && fit(current));
 
@@ -159,11 +158,11 @@ export const QUEUE_SCRIPT = String.raw`(() => {
     const remaining = open();
     if (task) {
       if (!same) field.value = drafts.get(task.dataset.quizId) || "";
-      count.textContent = (remaining.indexOf(task) + 1) + " / " + remaining.length + (decided.size ? " · " + decided.size + " done" : "");
+      count.textContent = (remaining.indexOf(task) + 1) + " / " + remaining.length;
       fit(task);
       resized.observe(task);
     }
-    hints();
+    match();
   }
 
   // The next open task after this one in the doc's order, else the first open one: deciding the last task wraps back
@@ -178,8 +177,7 @@ export const QUEUE_SCRIPT = String.raw`(() => {
     const remaining = open();
     const at = remaining.indexOf(current);
     const next = remaining[at + step];
-    if (!next) return flash(step > 0 ? "That's the last one." : "That's the first one.");
-    show(next);
+    if (next) show(next);
   }
 
   const post = (id, choice, note) => {
@@ -199,12 +197,11 @@ export const QUEUE_SCRIPT = String.raw`(() => {
     post(id, choice, note);
     current = null;
     show(after(task));
-    flash((option ? "Picked " + option.dataset.key + " on " : "Done: ") + id + ". " + undoKey + " brings it back.");
   }
 
   function undo() {
     const last = history.pop();
-    if (!last) return flash("Nothing to undo.");
+    if (!last) return;
     const task = tasks.find((other) => other.dataset.quizId === last.id);
     decided.delete(last.id);
     drafts.set(last.id, last.text);
@@ -212,14 +209,13 @@ export const QUEUE_SCRIPT = String.raw`(() => {
     if (task) show(task);
     moving = false;
     field.focus();
-    flash("Back: " + last.id + ".");
   }
 
   function type(text) {
     moving = false;
     field.focus();
     field.setRangeText(text, field.selectionStart, field.selectionEnd, "end");
-    hints();
+    match();
   }
 
   // Caught first, before Drop's own keys (plan-runtime), which skip a key once it's used.
@@ -228,6 +224,12 @@ export const QUEUE_SCRIPT = String.raw`(() => {
     const inField = document.activeElement === field;
     const mod = e.metaKey || e.ctrlKey;
     const use = () => { e.preventDefault(); e.stopPropagation(); };
+    if ((mod && (e.key === "?" || e.key === "/")) || (!help.hidden && e.key === "Escape")) {
+      use();
+      help.hidden = !help.hidden;
+      return;
+    }
+    if (!help.hidden && !["Shift", "Control", "Meta", "Alt"].includes(e.key)) help.hidden = true;
     if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "z") {
       if (inField && field.value) return;
       use();
@@ -236,7 +238,7 @@ export const QUEUE_SCRIPT = String.raw`(() => {
     if (!current) return;
     if (inField) {
       if (e.key === "Enter" && !e.shiftKey && !mod && !e.altKey) { use(); return decide(); }
-      if (e.key === "Escape") { use(); moving = true; field.blur(); return hints(); }
+      if (e.key === "Escape") { use(); moving = true; field.blur(); return; }
       if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !mod && !e.altKey && !e.shiftKey && !field.value.includes("\n")) {
         use();
         return move(e.key === "ArrowDown" ? 1 : -1);
@@ -249,7 +251,7 @@ export const QUEUE_SCRIPT = String.raw`(() => {
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (key === "j" || key === "ArrowDown") { use(); return move(1); }
     if (key === "k" || key === "ArrowUp") { use(); return move(-1); }
-    if (key === "Enter") { use(); moving = false; field.focus(); return hints(); }
+    if (key === "Enter") { use(); moving = false; field.focus(); return; }
     if (e.key.length === 1 && e.key !== " ") { use(); return type(e.key); }
   }, true);
 
@@ -258,19 +260,14 @@ export const QUEUE_SCRIPT = String.raw`(() => {
   // focuses the frame, unless Esc left the field to move with J and K.
   addEventListener("focus", () => { if (!moving && current) field.focus(); });
   field.addEventListener("pointerdown", () => { moving = false; });
-  // Typing ends a "Done: ..." message early: the hint line then says what Enter will do with the text.
-  field.addEventListener("input", () => {
-    flashed = 0;
-    hints();
-  });
-  field.addEventListener("focus", hints);
-  field.addEventListener("blur", hints);
+  field.addEventListener("input", match);
+  help.addEventListener("click", () => { help.hidden = true; });
   queue.addEventListener("click", (e) => {
     const option = e.target instanceof Element && !e.target.closest("a[href]") ? e.target.closest(".drop-task-options > li[data-key]") : null;
     if (!option) return;
     field.value = option.dataset.key;
     field.focus();
-    hints();
+    match();
   });
 
   // Drop's state: a task with a decision (any choice) is out of the queue; one without, or undone, is back.
@@ -282,7 +279,7 @@ export const QUEUE_SCRIPT = String.raw`(() => {
       else if (answer) decided.delete(id);
     }
     const voting = state && state.voting;
-    closed = voting && voting.open === false ? "Sign in to keep your decisions." : "";
+    field.placeholder = voting && voting.open === false ? "Sign in to keep your decisions." : "";
     const waited = root.classList.contains("drop-queue-wait");
     root.classList.remove("drop-queue-wait");
     show(current && !decided.has(current.dataset.quizId) ? current : after(current));
