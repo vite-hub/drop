@@ -197,14 +197,15 @@ Run one instance. Rate limits count in its memory. Code images are SVG, and an h
 | Volume | `/app/.data`, persistent. The image runs as user 1000; on Kubernetes set `fsGroup: 1000`. |
 | Instances | One. SQLite has one writer, so replace the old instance before starting the new one (Kubernetes `strategy: Recreate`). |
 | Health | `GET /api/health` answers `{ ok, version, commit }` without a sign-in. It checks only the database, not KV or Blob. |
-| Restarts | Point a liveness probe at `/api/health` too, not only a readiness probe. Readiness takes a stuck instance out of traffic, and with one instance that is the whole site. Liveness restarts it. |
+| Restarts | For the published SQLite image, point a liveness probe at `/api/health`, not just a readiness probe. Readiness takes a stuck instance out of traffic but does not restart it. Liveness restarts the container. |
 
-On Kubernetes, give startup time for migrations, then restart after a minute without an answer:
+For the published SQLite image on Kubernetes, give startup time for migrations, then restart after about a minute of failed liveness checks:
 
 ```yaml
 startupProbe:
   httpGet: { path: /api/health, port: 3000 }
   periodSeconds: 10
+  timeoutSeconds: 5
   failureThreshold: 12 # 2 min: Drop migrates before it listens
 livenessProbe:
   httpGet: { path: /api/health, port: 3000 }
@@ -214,5 +215,7 @@ livenessProbe:
 ```
 
 Raise the startup limit if your database is large: a release that migrates copies the database first.
+
+If you build the image with [D1](#d1), use `/api/health` for readiness and a database-independent HTTP check for startup and liveness. Restarting Drop won't fix a remote D1 outage.
 
 To update, restart it on a moving tag such as `latest`, with the image pulled again (Kubernetes `imagePullPolicy: Always`), or change a pinned tag.
