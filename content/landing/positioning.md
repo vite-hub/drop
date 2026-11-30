@@ -12,6 +12,7 @@ What the founder has decided, in order. The launch film reads this file: its scr
 | 4 | **Offer:** drop.vitehub.dev is free (Free plan limits); teams that outgrow it self-host, free for 1–2 people and $9 per member a month from 3. No paid hosted plan at launch. | 2026-11-30 |
 | 5 | **Main action:** connect your agent (one URL or command; it signs you in on first connect). Sign in with GitHub is the secondary link. | 2026-11-30 |
 | 6 | **Visitors:** they arrive from the launch film and posts on X and LinkedIn, and they feel the problem but don't know tools like Drop exist, so the page names the pain before it shows Drop. | 2026-11-30 |
+| 7 | **H1 and subheadline (draft, waiting on the founder's review):** "Stop pasting comments into your agent." Subhead: "Your agent drops a plan, prototype or live preview at one link. You mark a line, a teammate marks a button, and the agent reads both and publishes the next version." Three alternatives are in `pages/homepage/heroes.json`, and all four sit side by side in the coded prototype. The film's end card follows whichever one the founder keeps. | 2026-11-30 |
 
 ## What follows from it
 
@@ -21,5 +22,5 @@ What the founder has decided, in order. The launch film reads this file: its scr
 
 ## Open
 
-- H1 and subheadline (written at the copy step)
+- The founder's pick between the draft H1 (decision 7) and the alternatives in `pages/homepage/heroes.json`
 - The sentence against the alternatives (`competitors.md`, The sentence)

@@ -1,0 +1,23 @@
+[
+  {
+    "slug": "team-to-agent",
+    "name": "The team payoff",
+    "note": "Leads with the team-to-agent outcome instead of the copy-paste pain.",
+    "headline": "Your team comments. Your agent fixes it.",
+    "subhead": "Your agent drops Markdown plans, interactive prototypes and live preview reviews at one link. Anyone you share it with pins feedback to the exact spot, and your agent reads it over MCP."
+  },
+  {
+    "slug": "every-comment",
+    "name": "The core promise",
+    "note": "Makes the mechanism a five-word claim covering both solo review and team comments.",
+    "headline": "Every comment reaches your agent.",
+    "subhead": "Whether you mark a Markdown plan alone or a designer boxes a button on a live preview, every pin lands at one link your agent reads, replies to and resolves."
+  },
+  {
+    "slug": "out-of-terminal",
+    "name": "The trigger moment",
+    "note": "Starts at the moment a long terminal plan or local prototype needs outside eyes.",
+    "headline": "Out of the terminal, onto one link.",
+    "subhead": "Your agent drops plans, interactive pages and live preview reviews where you and your team comment on the exact spot, and reads every note back without you retyping a word."
+  }
+]

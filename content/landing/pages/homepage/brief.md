@@ -13,7 +13,7 @@
 
 ## Goal
 
-- **Main action:** connect your agent: paste one URL or command (https://drop.vitehub.dev/mcp, or the Claude Code and Codex plugins) into the agent, which signs you in on first connect. Button text written at the copy step.
+- **Main action:** connect your agent: paste one URL or command (https://drop.vitehub.dev/mcp, or the Claude Code and Codex plugins) into the agent, which signs you in on first connect. Button text: `Connect your agent`.
 - **Secondary link:** Sign in with GitHub
 - **Traffic source:** social (the launch film, X and LinkedIn posts)
   - **Visitors know:** problem-aware
