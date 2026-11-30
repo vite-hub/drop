@@ -332,7 +332,11 @@ test.each([
       const dock = await page.getByRole("group", { name: "Document tools" }).boundingBox()
       // With no room beside or above the open pill, the pill folds to its mark while the window shows.
       const folded = await page.locator("vitehub-pill").evaluate((pill) => pill.hasAttribute("collapsed"))
-      const pill = await (folded ? page.locator("vitehub-pill").getByRole("button", { name: "Show ViteHub tools" }) : page.locator('vitehub-pill [role="toolbar"]')).boundingBox()
+      const pill = await (
+        folded
+          ? page.locator("vitehub-pill").getByRole("button", { name: "Show ViteHub tools" })
+          : page.locator('vitehub-pill [role="toolbar"]')
+      ).boundingBox()
       const panel = await page.locator("vitehub-window .window").boundingBox()
       const body = page.locator("vitehub-window .body")
       assert.ok(dock && pill && panel)
