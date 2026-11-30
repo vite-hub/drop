@@ -51,21 +51,21 @@ function linkTitle(body: Node[], href: string | undefined, id: string): Node[] {
   return body.with(at, [tag, attrs, ["a", { href, class: "drop-task-link" }, ...inside]])
 }
 
+function taskParts(children: Node[]) {
+  const slot = (name: string) => children.find((child): child is Element => slotName(child) === name)
+  const body = children.flatMap((child) => {
+    const name = slotName(child)
+    if (name === undefined) return [child]
+    return name === "default" && isElement(child) ? childrenOf(child) : []
+  })
+  return { body, options: optionsOf(slot("options")), context: slot("context") }
+}
+
 async function taskHtml([, attrs, ...children]: Element, fallbackId: string, state: State) {
   const id = (textValue(attrs.id)?.trim() || fallbackId).slice(0, MAX_QUIZ_ID)
-  const href = safeHref(attrs.href)
-  const slot = (name: string) => children.find((child): child is Element => slotName(child) === name)
-  const body = linkTitle(
-    children.flatMap((child) => {
-      const name = slotName(child)
-      if (name === undefined) return [child]
-      return name === "default" && isElement(child) ? childrenOf(child) : []
-    }),
-    href,
-    id,
-  )
-  const options = optionsOf(slot("options"))
-  const context = slot("context")
+  const parts = taskParts(children)
+  const body = linkTitle(parts.body, safeHref(attrs.href), id)
+  const { options, context } = parts
   const label = escapeHtml(id)
   const optionItems = await mapInOrder(
     options,
@@ -110,10 +110,10 @@ export const taskBlocks: ComarkPlugin<{ taskBlocks: TaskBlock[] }> = {
         part.tag === "task" && !part.type.endsWith("_close") ? [at] : [],
       )
     })
-    tree.meta.taskBlocks = tasksIn(tree.nodes).map((task, index) => ({
-      line: lines[index] ?? 1,
-      id: textValue(task[1].id)?.trim() || undefined,
-    }))
+    const shown = new Set(renderedTasks(tree.nodes))
+    tree.meta.taskBlocks = tasksIn(tree.nodes).flatMap((task, index) =>
+      shown.has(task) ? [{ line: lines[index] ?? 1, id: textValue(task[1].id)?.trim() || undefined }] : [],
+    )
   },
 }
 
@@ -121,6 +121,15 @@ const tasksIn = (nodes: Node[]): Element[] =>
   nodes.flatMap((node) =>
     !isElement(node) ? [] : node[0] === "task" ? [node, ...tasksIn(childrenOf(node))] : tasksIn(childrenOf(node)),
   )
+
+function renderedTasks(nodes: Node[]): Element[] {
+  return nodes.flatMap((node) => {
+    if (!isElement(node)) return []
+    if (node[0] !== "task") return renderedTasks(childrenOf(node))
+    const { body, options, context } = taskParts(childrenOf(node))
+    return [node, ...renderedTasks([...body, ...options.flat(), ...(context ? childrenOf(context) : [])])]
+  })
+}
 
 export function taskIdProblems(tasks: TaskBlock[]) {
   const seen = new Set<string>()
