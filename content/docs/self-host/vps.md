@@ -197,5 +197,22 @@ Run one instance. Rate limits count in its memory. Code images are SVG, and an h
 | Volume | `/app/.data`, persistent. The image runs as user 1000; on Kubernetes set `fsGroup: 1000`. |
 | Instances | One. SQLite has one writer, so replace the old instance before starting the new one (Kubernetes `strategy: Recreate`). |
 | Health | `GET /api/health` answers `{ ok, version, commit }` without a sign-in. It checks only the database, not KV or Blob. |
+| Restarts | Point a liveness probe at `/api/health` too, not only a readiness probe. Readiness takes a stuck instance out of traffic, and with one instance that is the whole site. Liveness restarts it. |
+
+On Kubernetes, give startup time for migrations, then restart after a minute without an answer:
+
+```yaml
+startupProbe:
+  httpGet: { path: /api/health, port: 3000 }
+  periodSeconds: 10
+  failureThreshold: 12 # 2 min: Drop migrates before it listens
+livenessProbe:
+  httpGet: { path: /api/health, port: 3000 }
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 6
+```
+
+Raise the startup limit if your database is large: a release that migrates copies the database first.
 
 To update, restart it on a moving tag such as `latest`, with the image pulled again (Kubernetes `imagePullPolicy: Always`), or change a pinned tag.
