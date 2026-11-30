@@ -67,7 +67,9 @@ textarea { display: block; width: 100%; min-height: 64px; max-height: 200px; res
 .row { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
 .row .icon { margin-left: -2px; }
 .target { display: block; width: fit-content; max-width: 100%; margin: 0 0 8px; padding: 2px 8px; overflow: hidden; border-radius: 10px; background: var(--soft); color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.head select { max-width: 160px; height: 26px; padding: 0 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-size: 12px; }
+.capture-note { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
+.head select { min-width: 0; max-width: 160px; margin-right: auto; text-overflow: ellipsis; height: 26px; padding: 0 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-size: 12px; }
+.head:has(select:not([hidden])) .title { display: none; }
 .who { flex: 1; min-width: 0; padding-left: 2px; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .msg { margin: 6px 0 0; color: var(--error); font-size: 13px; }
 .empty { padding: 16px 12px; color: var(--muted); }
@@ -216,7 +218,7 @@ const GAUGE_STYLE =
 
 const PAGE_HEADER = String.raw`// A bookmarklet adds this script with a plain script element, where currentScript works too.
   const script = document.currentScript || Array.from(document.scripts).find((s) => /\/review\.js(?:[?#]|$)/.test(s.src));
-  if (!script || window.__dropReview) return;
+  if (!script || window.__dropReview || document.querySelector("drop-review")) return;
   window.__dropReview = true;
   const drop = new URL(script.src).origin;
   const stored = "drop-review:" + drop;
@@ -296,7 +298,7 @@ const EXTENSION_HEADER = String.raw`// The extension's content script sets the h
   const bridge = globalThis.__dropReviewHost;
   if (!bridge || bridge.version !== ${REVIEW_HOST_VERSION} || window.__dropReview || document.querySelector("drop-review")) return;
   window.__dropReview = true;
-  const drop = new URL(bridge.drop).origin;
+  let drop = new URL(bridge.drop).origin;
   const targets = () => (Array.isArray(bridge.targets) ? bridge.targets : []);
   let session = null, targetId = bridge.target || (targets()[0] && targets()[0].id) || "";
   // Shown by itself the hand starts folded; a press on the toolbar button opens the tools.
@@ -311,12 +313,14 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
     return answer;
   }
   const bytesOf = (base64) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-  async function base64Of(blob) {
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    let text = "";
-    for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-    return btoa(text);
-  }
+  // Firefox hands a content script page-made Blobs whose bytes it may not slice ("Permission denied to access property
+  // constructor"), so the bytes go as the data URL's text.
+  const base64Of = (blob) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => { const url = String(reader.result); resolve(url.slice(url.indexOf(",") + 1)); };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
   // The background's answer, as the Response a fetch would give.
   async function answered(pending) {
     const answer = await pending;
@@ -352,9 +356,25 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
     } catch (e) {}
     return session;
   }
-  async function connect() {
-    const found = await hostSend("connect", { origin: location.origin });
+  async function connect(changeDestination) {
+    const found = await hostSend("connect", { origin: location.origin, ...(changeDestination ? { changeDestination: true } : {}) });
     if (!found) throw new Error("Drop didn't connect.");
+    if (found.destination) {
+      const next = found.destination;
+      drop = bridge.drop = next.drop;
+      bridge.targets = next.targets;
+      targetId = next.target || next.targets[0].id;
+      resumes++; reads++;
+      if (!found.session) {
+        save(null);
+        paintTarget();
+        $(".who", pop).textContent = "";
+        throw new Error("Your Drop connection changed. Press Send again to send to " + next.drop + " · " + targetName() + ".");
+      }
+      paintTarget();
+      save(found.session);
+      return;
+    }
     save(found);
   }
   const targetName = () => {
@@ -362,7 +382,9 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
     return found ? found.name + " · " + found.access : "";
   };
   // Drop's windows open from the background, which holds the review's link.
-  const openInDrop = (what) => hostSend("open", { what }).catch((error) => { if (error.message) say(error.message); });
+  const openInDrop = (what) => hostSend("open", { what }).then((answer) => {
+    if (!answer.opened) { save(null); say("Your review session ended. Connect again to comment."); }
+  }).catch((error) => { if (error.message) say(error.message); });
   const linkReview = (a) => {
     a.href = drop + "/";
     a.onclick = (e) => { e.preventDefault(); void openInDrop("review"); };
@@ -1134,12 +1156,68 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
   const newBox = composer(pop), replyBox = composer($(".reply", thread));
   const send = $("[type=submit]", pop), replySend = $("[type=submit]", thread);
+  ${
+    page
+      ? ""
+      : String.raw`
+  const captureNote = document.createElement("div"), captureStatus = document.createElement("span"), retryCapture = document.createElement("button");
+  captureNote.className = "capture-note";
+  captureStatus.setAttribute("role", "status");
+  retryCapture.type = "button";
+  retryCapture.textContent = "Retry screenshot";
+  captureNote.append(captureStatus, " ", retryCapture);
+  captureNote.hidden = true;
+  targetChip.after(captureNote);
+  retryCapture.addEventListener("click", () => {
+    if (area && !busy && !retryCapture.disabled) trackScreenshot(area, captureInView(area.sameView, area.retake));
+  });
+  let viewRevision = 0, inkView;
+  const viewChanged = () => { viewRevision++; };
+  addEventListener("scroll", viewChanged, { capture: true, passive: true });
+  addEventListener("resize", viewChanged, { passive: true });
+  function viewStamp(target) {
+    const visual = window.visualViewport, rect = target?.getBoundingClientRect();
+    return [location.href, viewRevision, scrollX, scrollY, innerWidth, innerHeight, devicePixelRatio,
+      visual?.offsetLeft, visual?.offsetTop, visual?.width, visual?.height, visual?.scale,
+      target?.isConnected, rect?.left, rect?.top, rect?.width, rect?.height].join("|");
+  }
+  function sameView(target) {
+    const stamp = viewStamp(target);
+    return () => stamp === viewStamp(target);
+  }
+  async function captureInView(matches, take) {
+    if (!matches()) return null;
+    const taken = await take();
+    return matches() ? taken : null;
+  }
+  function trackScreenshot(draft, shot) {
+    retryCapture.disabled = true;
+    draft.noScreenshot = false;
+    draft.shot = shot.catch(() => null).then((taken) => {
+      if (draft === area) {
+        draft.noScreenshot = !taken;
+        captureNote.hidden = !!taken;
+        const canRetry = draft.sameView();
+        retryCapture.hidden = !canRetry;
+        captureStatus.textContent = canRetry
+          ? "No screenshot. Press Drop in the browser toolbar, then retry here."
+          : "The page moved. Send without a screenshot, or start a new selection to capture this view.";
+        retryCapture.disabled = false;
+        if (!busy) send.textContent = taken ? "Send" : "Send without screenshot";
+        if (!pop.hidden) positionComposer(draft.anchor);
+      }
+      return taken;
+    });
+  }`
+  }
 
   function place(node, r) {
     node.style.left = r.left + "px"; node.style.top = r.top + "px"; node.style.width = r.width + "px"; node.style.height = r.height + "px";
   }
   const rectOf = (a, b) => ({ left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) });
   const clamp = (value) => Math.min(1000, Math.max(0, Math.round(value)));
+  // crypto.randomUUID exists only in secure contexts. An http page, or *.localhost in Firefox, builds the UUID itself.
+  const uuid = () => crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
 
   function startDrawing() {
     if (sending) return say("Sending your comment…");
@@ -1197,27 +1275,46 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     box.hidden = Boolean(point);
     place(box, r);
     // The screenshot is of this moment, so it still matches the box if the reviewer scrolls while writing.
-    compose(r, target, point, capture().catch(() => null));
+    ${
+      page
+        ? "compose(r, target, point, capture().catch(() => null));"
+        : String.raw`
+    const matches = sameView(target);
+    compose(r, target, point, captureInView(matches, capture), capture, matches);`
+    }
   });
   draw.addEventListener("pointercancel", () => { start = null; box.hidden = true; });
 
   // The note for an area: point is a click's spot, or null for a box or strokes, whose pin goes on its corner.
-  function compose(r, target, point, shot) {
+  function compose(r, target, point, shot, retake, matches) {
     const er = target.getBoundingClientRect();
     const pinAt = point || { x: r.left, y: r.top };
     const spot = { x: er.width ? clamp(((pinAt.x - er.left) / er.width) * 1000) : 0, y: er.height ? clamp(((pinAt.y - er.top) / er.height) * 1000) : 0 };
-    area = { rect: r, viewport: { width: innerWidth, height: innerHeight }, selector: pathOf(target), label: describe(target), spot, shot };
-    const width = Math.min(320, innerWidth - 16);
-    pop.style.width = width + "px";
+    const anchor = point ? { left: point.x, top: point.y, bottom: point.y } : r;
+    area = { rect: r, anchor, viewport: { width: innerWidth, height: innerHeight }, selector: pathOf(target), label: describe(target), spot, shot };
+    ${
+      page
+        ? ""
+        : String.raw`
+    captureNote.hidden = true;
+    send.textContent = "Send";
+    area.retake = retake;
+    area.sameView = matches;
+    trackScreenshot(area, shot);`
+    }
     paintTarget();
     pop.hidden = false;
-    const anchor = point ? { left: point.x, top: point.y, bottom: point.y } : r;
+    positionComposer(anchor);
+    $(".who", pop).textContent = authorName() ? "As " + authorName() : "";
+    newBox.note.focus({ preventScroll: true });
+    layout();
+  }
+  function positionComposer(anchor) {
+    const width = Math.min(320, innerWidth - 16);
+    pop.style.width = width + "px";
     const below = anchor.bottom + 8 + pop.offsetHeight <= innerHeight;
     pop.style.left = Math.max(8, Math.min(anchor.left, innerWidth - width - 8)) + "px";
     pop.style.top = Math.max(8, below ? anchor.bottom + 8 : anchor.top - pop.offsetHeight - 8) + "px";
-    $(".who", pop).textContent = authorName() ? "As " + authorName() : "";
-    newBox.note.focus();
-    layout();
   }
 
   // ---- Highlighting: a marker, a pen, and arrows on a screenshot of the page ----
@@ -1255,7 +1352,13 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     list.hidden = true;
     closeRelated();
     // The screenshot starts now, with the page as the reviewer marks it; it holds still until Done.
-    still = capture().catch(() => null);
+    ${
+      page
+        ? "still = capture().catch(() => null);"
+        : String.raw`
+    inkView = sameView();
+    still = captureInView(inkView, capture).catch(() => null);`
+    }
     inkAt = { x: scrollX, y: scrollY };
     bar.hidden = true;
     tools.hidden = paint.hidden = inked.hidden = false;
@@ -1306,6 +1409,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function finishMark() {
     commitLabel();
     if (!strokes.length) return;
+    ${page ? "" : `if (bridge.commentError) return say(bridge.commentError);`}
     const list = strokes.slice(), picture = still;
     let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
     for (const s of list) {
@@ -1316,7 +1420,15 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const r = rectOf({ x: Math.max(0, left), y: Math.max(0, top) }, { x: Math.min(innerWidth, right), y: Math.min(innerHeight, bottom) });
     paint.hidden = tools.hidden = pill.hidden = true;
     const target = anchorFor(r.left, r.top, r.right, r.bottom, host);
-    compose(r, target, null, picture.then((taken) => taken && withInk(taken, list).catch(() => taken)));
+    const inkShot = (pending) => pending.then((taken) => taken && withInk(taken, list).catch(() => taken));
+    ${
+      page
+        ? "compose(r, target, null, inkShot(picture));"
+        : String.raw`
+    const originalView = inkView, targetView = sameView(target);
+    const matches = () => originalView() && targetView();
+    compose(r, target, null, inkShot(matches() ? picture : Promise.resolve(null)), () => inkShot(capture()), matches);`
+    }
   }
 
   $("[data-act=mark]", bar).addEventListener("click", async () => {
@@ -1488,13 +1600,14 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   let captureRun = 0;
   const capture = () => { const run = ++captureRun; return captureViewport(host, () => run !== captureRun); };
 
-  async function ensureToken() {
+  async function ensureToken(changeDestination) {
     if (session) return;
-    await connect();
+    await connect(changeDestination);
     void refresh();
   }
 
   $("[data-act=comment]", bar).addEventListener("click", async () => {
+    ${page ? "" : `if (bridge.commentError) return say(bridge.commentError);`}
     ${signInFirst}
     startDrawing();
   });
@@ -1545,6 +1658,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!item || !body || busy) return;
     busy = true; replySend.disabled = true; replyBox.show("");
     try {
+      ${page ? "" : `if (!session) throw new Error("Your review session ended. Reopen the thread before replying.");`}
       await ensureToken();
       const path = api + "/" + item.n + "/replies", data = { body: body.slice(0, 4000) }, files = replyBox.files().map(imageFile);
       await checked(files.length ? hostUpload(path, data, files) : hostCall(path, "POST", data));
@@ -1641,38 +1755,50 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!body || busy || !area) return;
     busy = true; send.disabled = true; send.textContent = "Sending…"; newBox.show("");
     try {
+      ${
+        page
+          ? ""
+          : String.raw`
+      if (bridge.commentError) throw new Error(bridge.commentError);
+      const draft = area, withoutScreenshot = draft.noScreenshot;
+      const shot = await draft.shot;
+      if (area !== draft || (!shot && !withoutScreenshot)) return;`
+      }
       // After a session ended, this click opens the popup again and the note is kept.
-      await ensureToken();
+      await ensureToken(true);
       const r = area.rect, w = area.viewport.width, h = area.viewport.height;
       const at = (value, size) => clamp((value / size) * 1000);
       const ox = at(r.left, w), oy = at(r.top, h);
       const data = {
         body: body.slice(0, 4000), page: (location.pathname + location.search + location.hash).slice(0, 1000),
-        requestId: crypto.randomUUID(),
+        requestId: uuid(),
         selector: area.selector.slice(0, 2000), label: area.label.slice(0, 200), spot: area.spot,
         ox, oy, ow: Math.max(1, Math.min(1000 - ox, at(r.right, w) - ox)), oh: Math.max(1, Math.min(1000 - oy, at(r.bottom, h) - oy)),
         viewport: { width: w, height: h },
       };
       // The screenshot may still be drawing; the pin doesn't wait for it, or for Drop.
       const from = pageKey();
+      const submittedSession = session, submittedTarget = targetId;
       showSending(data);
-      const shot = await area.shot;
+      ${page ? "const shot = await area.shot;" : ""}
       const files = (shot ? [{ field: "screenshot", blob: shot, name: "screenshot" }] : []).concat(newBox.files().map(imageFile));
       const answer = await postComment(data, files);
-      const saved = answer.thread && answer.thread.n === answer.n ? answer.thread : null;
+      const sameSession = session && session === submittedSession && targetId === submittedTarget;
+      const saved = sameSession && from === pageKey() && answer.thread?.n === answer.n ? answer.thread : null;
       forgetSending();
-      if (saved && from === pageKey()) { reads++; threads = [saved].concat(threads.filter((item) => item.n !== saved.n)); }
+      if (saved) { reads++; threads = [saved].concat(threads.filter((item) => item.n !== saved.n)); }
       commented();
       newBox.reset();
       cancel();
       say("Sent as #" + answer.n + (shot || ${page} ? ". " : " without a screenshot. To include one next time, open Drop from the toolbar button. "), true);
       // A resend that found the earlier submission answers its number only.
-      if (saved) render(); else void refresh();
+      render();
+      if (!saved) void refresh();
     } catch (error) {
       unsend();
       newBox.show((error && error.message) || "Couldn't reach Drop.");
     } finally {
-      busy = false; send.disabled = false; send.textContent = "Send";
+      busy = false; send.disabled = false; send.textContent = ${page ? '"Send"' : 'area?.noScreenshot ? "Send without screenshot" : "Send"'};
     }
   });
 
@@ -1778,7 +1904,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   });
   // Tells the others the comments changed (Drop's viewers too), so they load them now.
   function commented() {
-    if (presence) presence.room.setLocal("comments", crypto.randomUUID());
+    if (presence) presence.room.setLocal("comments", uuid());
   }
 
   // The reviewer's pointer, at most every 50 ms, only while someone else is here to see it.
