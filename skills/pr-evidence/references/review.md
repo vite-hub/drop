@@ -19,14 +19,11 @@ Use `:suggestion[new]{from="old" note="reason"}` for a replacement. Leave `from`
 ```md
 ::compare
 :::screenshot{src="https://example.com/before.png" alt="Filters wrap to a second row" viewport="1440x900"}
-::::annotation{x=12 y=18 w=36 h=9 color="red"}
-The filters wrap and push the results down.
-::::
 :::
 
 :::screenshot{src="https://example.com/after.png" alt="Filters fit on one row" viewport="1440x900"}
-::::annotation{x=12 y=18 w=36 h=5 side="top" mark="none" to="24,20"}
-The controls now fit on one line.
+::::annotation{x=12 y=18 w=36 h=5}
+Compare how much of the first result is visible.
 ::::
 :::
 ::
@@ -36,7 +33,7 @@ The controls now fit on one line.
 - Each screenshot needs `src` (the uploaded image URL) and `alt`. Optional attributes include `viewport`, `title`, and `href` (the page in the screenshot).
 - Put each `annotation` directly inside its screenshot, with enough colons to nest it. Measure `x`, `y`, `w`, and `h` in the actual image: subtract the capture's origin from the element's top-left, then divide the horizontal values by image width and vertical values by image height. Multiply each result by 100 and omit `%`.
 - `mark` accepts `box` (default), `circle`, `underline`, `line`, `highlight`, `bracket`, `cross`, `check`, or `none`. `color` accepts `violet`, `red`, `amber`, `green`, `blue`, `gray`, or a three- or six-digit hex color.
-- Use `side="top"`, `"bottom"`, `"left"`, or `"right"` for a margin note with an arrow. `mark="none"` needs a side and draws just the arrow. `at` sets the note's position along the margin as a percentage, and `to="x,y"` aims the arrow at a point in image percentages. Omit `side` for a numbered note below the image. In a `::compare`, each image is too narrow in Drop's column for margin notes: a side note stacks under the image with a letter on the screenshot, so use numbered notes there. Slider notes are always numbered.
+- Use `side="top"`, `"bottom"`, `"left"`, or `"right"` for a margin note with an arrow. `mark="none"` needs a side and draws just the arrow. `at` sets the note's position along the margin as a percentage, and `to="x,y"` aims the arrow at a point in image percentages. In a `::compare`, omit `side` for a numbered note below the image. A top or bottom margin note can show its arrow when it fits in a side-by-side compare; if it doesn't fit, it stacks below the image as a lettered note. Slider notes are always numbered.
 
 ## Diff
 

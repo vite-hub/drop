@@ -42,7 +42,7 @@ When the change is to copy or a doc, mark it in the text with `:suggestion` and 
 
 A board gets at most one mark, on the after screenshot, around the spot that changed. Mark it only when the change is small or easy to miss next to its before; a change that fills the clip, or that the heading names, needs no mark. Mark the before only when its problem is an absence the eye can't find, such as a missing value.
 
-A note says what the image can't say by itself: why the change matters, or what to compare. Keep it under ten words. Before you keep a note, check it against the screenshot and the heading, and delete it when it:
+A note says what the image can't say by itself: why the change matters, or what to compare. Keep it under ten words. Before you keep a note, check it against the screenshot and the heading. Delete the whole `annotation` block, not just the note text, when the note:
 
 - quotes or paraphrases text the screenshot shows ("Customer, pieces, and kr");
 - restates a number or date the screenshot shows ("211.816 kr first, then +1.161 pcs");
@@ -51,7 +51,7 @@ A note says what the image can't say by itself: why the change matters, or what 
 
 Write no caption under a screenshot. The one exception is a fact outside the image that changes how to read it, such as "No before: the base preview has no alert of this type."
 
-In a `::compare`, write each note as a numbered note, with no `side`: each image is under half of Drop's column, too narrow for margin notes, so a side note always stacks under the image as a lettered list, and its letter lands on the screenshot's own text. On a single `::screenshot`, a margin note with an arrow works: `side="top"` or `"bottom"`, `mark="none"`, and `to` on the exact spot, set off with `at` a tenth of the image or more from its point. Leave `color` and `ink` off: the default violet reads on light and dark screenshots alike.
+In a `::compare`, use a numbered note with no `side`. A top or bottom margin note can show its arrow when it fits in a side-by-side compare, but falls back to a lettered note below the image when space is tight. On a single `::screenshot`, use `side="top"` or `"bottom"` for a margin note with an arrow, `mark="none"`, and `to` on the exact spot, set off with `at` a tenth of the image or more from its point. Leave `color` and `ink` off: the default violet reads on light and dark screenshots alike.
 
 ```md
 ## Lead with what actually failed.
@@ -74,7 +74,7 @@ Above the first board, write one line with the steps to reach the screen. Each p
 
 The doc shows the change, and nothing the page or the pull request already shows: not its links, its date, its CI or check results. How the work went (the checks you ran, retries, CI counts, who has reviewed) belongs in your report to the user. When you're asked to put that report in the doc, end it with one `## For <name>` section of at most five bullets: the verdict first (ready, or blocked and why), the cause in one sentence, each decision they have to make as a question, and anything you couldn't check. A side question gets its answer in one line there.
 
-Before publishing, read every note and caption once more against its screenshot. Delete a second note on a board, a caption that isn't the exception above, and a note that fails the checks above.
+Before publishing, read every note and caption once more against its screenshot. Delete any caption that isn't the exception above. If a note is the second on a board or fails the checks above, delete its entire `annotation` block; Drop rejects empty annotations.
 
 ### Code changes
 
