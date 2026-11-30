@@ -178,7 +178,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 <!-- TODO: needs screenshot of live UI prototype variants side by side on one canvas -->
 
 ### Sharing
-**Body:** "New personal drops start at 'Only me'. Where public sharing is enabled, 'Public link' lets anyone view, but commenting requires sign-in. Choose 'Public, anyone comments' to let guests comment without an account. In a team context, new drops start at 'Team'. 'Team can edit' grants edit access to Markdown docs, including Markdown in team-editable folders. Editing together also requires Drop to run on Cloudflare or a VPS."
+**Body:** "Before any folder sharing applies, new personal drops default to 'Only me'. Where public sharing is enabled, 'Public link' lets anyone view, but commenting requires sign-in. Choose 'Public, anyone comments' to let guests comment without an account. 'Team' is available only in a team context, where it is the default. In that context, 'Team can edit' grants edit access to Markdown docs, including those in team-editable folders. Editing together also requires Drop to run on Cloudflare or a VPS."
 
 > **Visual:** Guest commenting on public drop with no login
 <!-- TODO: needs screenshot of a guest comment on a public "anyone comments" drop (proof.md C3) -->
@@ -269,7 +269,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 **Price:** "Free for 1 or 2 people, then $9 per member a month from 3 members"
 **Body:** "For teams that outgrow the free hosted limits or want to run Drop in their own account. Licenses are bought by email."
 - Deploy to Cloudflare, Vercel, Netlify, Deno Deploy or your own server
-- Team sharing by default in team mode, not network isolation. Limit sign-ins with a member allowlist. New public links expire after seven days by default in team mode. Set `DROP_PUBLIC_LINK_DAYS=0` to block new public sharing. Existing shares keep their original expiry or stay open if they have none. To revoke access right away, remove the public share, including on the parent folder if the drop inherits it.
+- Team sharing by default in team mode, not network isolation. Limit sign-ins with a member allowlist. New public links expire after seven days by default in team mode. Set `DROP_PUBLIC_LINK_DAYS=0` to prevent explicitly setting a public share. Existing public shares keep their original expiry or stay open if they have none. Even new drops can inherit public access from an already-public folder. To revoke public access immediately, remove every active public share on the drop and its ancestor folders.
 - Shared team folders, and static apps up to 1,000 files and 25 MiB
 - Source-available under BUSL
 
