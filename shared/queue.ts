@@ -67,6 +67,7 @@ export const QUEUE_SCRIPT = String.raw`(() => {
   const drafts = new Map();
   const history = [];
   const undoing = new Map();
+  let decisions = 0;
   let current = null;
   let moving = false;
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -193,7 +194,7 @@ export const QUEUE_SCRIPT = String.raw`(() => {
     const id = task.dataset.quizId;
     const { option, note } = reading(task, field.value);
     const choice = [option ? option.dataset.key : "done"];
-    history.push({ id, text: field.value });
+    history.push({ id, text: field.value, at: ++decisions });
     undoing.delete(id);
     decided.add(id);
     drafts.set(id, field.value);
@@ -284,12 +285,14 @@ export const QUEUE_SCRIPT = String.raw`(() => {
       const answer = answers[id];
       if (answer && Array.isArray(answer.choice) && answer.choice.length) {
         decided.add(id);
-        if (undoing.has(id)) history.push(undoing.get(id));
+        const entry = undoing.get(id);
         undoing.delete(id);
-      } else if (answer) {
-        decided.delete(id);
-        undoing.delete(id);
-      }
+        if (entry) {
+          let at = history.length;
+          while (at && history[at - 1].at > entry.at) at--;
+          history.splice(at, 0, entry);
+        }
+      } else if (answer) decided.delete(id);
     }
     const voting = state && state.voting;
     field.placeholder = voting && voting.open === false ? "Sign in to keep your decisions." : "";

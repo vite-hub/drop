@@ -596,6 +596,15 @@ test("publishing a queue needs a short, unique #id on each task, and a task rend
   const source = `${fenced}::queue\n:::task{#a}\n### A\n:::\n\n:::task\n### B\n:::\n\n:::task{#a}\n### C\n:::\n\n:::task{#${"x".repeat(101)}}\n### D\n:::\n::\n`
   assert.deepEqual(await problems(source), [14, 18, 22])
   assert.deepEqual(await problems(`::queue\n:::task{#a}\n### A\n:::\n::\n`), [])
+  assert.deepEqual(await problems(`---\ntitle: Queue\n---\n\n${source}`), [18, 22, 26])
+  const formula =
+    "$$\n\\begin{gathered}\n::task::State \\to \\mathrm{done} \\\\\n::\n\\mathrm{job}::State \\to \\mathrm{idle}\n\\end{gathered}\n$$\n"
+  assert.deepEqual(await lintMarkdown(formula), [])
+  const broken = await lintMarkdown(`---\ntitle: [\n---\n\n::queue\n:::task\n### A\n:::\n::\n`)
+  assert.deepEqual(
+    broken.map(({ rule }) => rule),
+    ["comark/invalid-frontmatter"],
+  )
 
   const { html } = await renderMarkdownCached(
     "slots.md",

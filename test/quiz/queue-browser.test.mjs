@@ -62,6 +62,7 @@ async function open(viewport = { width: 1100, height: 760 }, markdown = source, 
             const m = e.data
             if (!String(m?.type).startsWith("comark-quiz:")) return
             window.quiz.push(m)
+            if (window.holding) return
             if (m.type === "comark-quiz:answer" && !window.failing) window.answers[m.detail.id] = { choice: m.detail.choice, correct: null, note: m.detail.note }
             e.source.postMessage({ type: "comark-quiz:state", detail: { answers: window.answers, results: {}, voting: { open: true } } }, "*")
           })
@@ -308,6 +309,33 @@ test("an undo Drop couldn't save can be tried again", { timeout: 30000 }, async 
     correct: null,
     note: "",
   })
+  await page.close()
+})
+
+test("two undos that fail out of order still leave Ctrl+Z on the last decision", { timeout: 30000 }, async () => {
+  const { page, frame } = await open()
+  await answerAfter(page, "Enter")
+  await answerAfter(page, "Enter")
+  await page.evaluate(() => (window.holding = true))
+  await answerAfter(page, "Control+z")
+  await answerAfter(page, "Control+z")
+  const state = (answers) =>
+    page.evaluate((answers) => {
+      document
+        .querySelector("iframe")
+        .contentWindow.postMessage(
+          { type: "comark-quiz:state", detail: { answers, results: {}, voting: { open: true } } },
+          "*",
+        )
+    }, answers)
+  const done = { choice: ["done"], correct: null, note: "" }
+  const pending = { choice: [], correct: null, note: "" }
+  await state({ "ENG-101": done, "reply-42": pending })
+  await state({ "ENG-101": done, "reply-42": done })
+  await frame.waitForFunction(() => document.querySelector(".drop-task[data-on]")?.dataset.quizId === "ENG-102")
+  await page.evaluate(() => (window.holding = false))
+  assert.equal((await answerAfter(page, "Control+z")).id, "reply-42")
+  assert.equal((await answerAfter(page, "Control+z")).id, "ENG-101")
   await page.close()
 })
 

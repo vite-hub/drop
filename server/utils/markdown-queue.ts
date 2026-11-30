@@ -1,4 +1,4 @@
-import { createMarkdownParser, type Node } from "@comark/html/parse"
+import type { ComarkPlugin, Node } from "@comark/html/parse"
 import type { NodeHandler } from "@comark/html/render"
 import { escapeUTF8 as escapeHtml } from "entities"
 import { MAX_QUIZ_ID } from "#shared/quiz"
@@ -93,30 +93,29 @@ export const renderQueue: NodeHandler = async (node, state) => {
 
 export const renderTask: NodeHandler = (node, state) => taskHtml(node, "task", state)
 
-const parseTasks = createMarkdownParser({})
-const TASK_OPEN = /^\s*:{2,}task(?![\w-])/m
-const FENCE = /^\s*(`{3,}|~{3,})/
+export const TASK_OPEN = /^\s*:{2,}task(?![\w-])/m
 
-function taskLines(markdown: string) {
-  const lines: number[] = []
-  let fence: string | undefined
-  for (const [index, text] of markdown.split("\n").entries()) {
-    const marks = FENCE.exec(text)?.[1]
-    if (marks && (!fence || (marks[0] === fence[0] && marks.length >= fence.length))) fence = fence ? undefined : marks
-    else if (!fence && TASK_OPEN.test(text)) lines.push(index + 1)
-  }
-  return lines
+interface TaskBlock {
+  line: number
+  id?: string
 }
 
-const tasksIn = (nodes: Node[]): Element[] =>
-  nodes.flatMap((node) => (!isElement(node) ? [] : node[0] === "task" ? [node] : tasksIn(childrenOf(node))))
+export const taskBlocks: ComarkPlugin<{ taskBlocks: { lines: number; tasks: TaskBlock[] } }> = {
+  name: "drop-task-blocks",
+  post({ markdown, tokens, tree }) {
+    const tasks = tokens.flatMap((token): TaskBlock[] =>
+      token.type === "mdc_block_open" && token.tag === "task" && token.map
+        ? [{ line: token.map[0], id: textValue(token.attrGet("id"))?.trim() || undefined }]
+        : [],
+    )
+    tree.meta.taskBlocks = { lines: markdown.split("\n").length, tasks }
+  },
+}
 
-export async function taskIdProblems(markdown: string) {
-  if (!TASK_OPEN.test(markdown)) return []
-  const lines = taskLines(markdown)
+export function taskIdProblems(source: string, { lines, tasks }: { lines: number; tasks: TaskBlock[] }) {
+  const offset = source.split("\n").length - lines + 1
   const seen = new Set<string>()
-  return tasksIn((await parseTasks(markdown)).nodes).flatMap((task, index) => {
-    const id = textValue(task[1].id)?.trim()
+  return tasks.flatMap(({ line, id }) => {
     const message = !id
       ? "This task has no #id."
       : id.length > MAX_QUIZ_ID
@@ -127,6 +126,6 @@ export async function taskIdProblems(markdown: string) {
     if (id) seen.add(id)
     if (!message) return []
     const fix = "Give each task its own short #id that never changes, such as the issue key: :::task{#ENG-221}."
-    return [{ line: lines[index] ?? 1, message: `${message} A decision is kept by its task's id.`, fix }]
+    return [{ line: line + offset, message: `${message} A decision is kept by its task's id.`, fix }]
   })
 }

@@ -18,7 +18,7 @@ import { textValue } from "#shared/utils/text"
 import { loadHighlighter } from "#shared/highlighter"
 import { logError } from "./logs"
 import { cachedMarkdown } from "./markdown-cache"
-import { QUEUE_TAGS, renderQueue, renderTask, taskIdProblems } from "./markdown-queue"
+import { QUEUE_TAGS, TASK_OPEN, renderQueue, renderTask, taskBlocks, taskIdProblems } from "./markdown-queue"
 import { FAVICON_PATH, faviconUrl, linkText } from "#shared/resources"
 import { chipNode } from "comark-chips"
 import outline, { scripts as outlineScripts } from "comark-outline/html"
@@ -97,6 +97,7 @@ export const renderPlugins = [
 ]
 
 const parse = createMarkdownParser({ plugins: renderPlugins, registerDefaultPlugins: false })
+const parseTasks = createMarkdownParser({ plugins: [...renderPlugins, taskBlocks], registerDefaultPlugins: false })
 
 const LEGACY_BLOCK = /^(\s*:{2,}(screenshot|compare)\{)(.*)$/gm
 const renameLegacyProps = (markdown: string) =>
@@ -310,11 +311,7 @@ const LINT_COMPONENTS = [...ALLOWED_TAGS, ...preset.blocks]
 
 export async function lintMarkdown(markdown: string, event?: H3Event): Promise<MarkdownProblem[]> {
   const source = renameLegacyProps(markdown)
-  const [found, tasks] = await Promise.all([
-    lint(source, { plugins: renderPlugins, components: LINT_COMPONENTS }),
-    taskIdProblems(source),
-  ])
-  const taskProblems = tasks.map((problem) => ({ rule: "drop/task-id", severity: "error" as const, ...problem }))
+  const found = await lint(source, { plugins: renderPlugins, components: LINT_COMPONENTS })
   const comark = found.flatMap(({ rule, severity, line, column, message, fix, cause }): MarkdownProblem[] => {
     if (cause !== undefined && !(rule === "comark/invalid-frontmatter" || message.startsWith("Comark could not"))) {
       logError(event, cause, { action: "markdown_lint", rule, message })
@@ -323,7 +320,10 @@ export async function lintMarkdown(markdown: string, event?: H3Event): Promise<M
     const error = cause !== undefined || severity === "error" || DROP_ERROR_RULE.test(rule)
     return [{ rule, severity: error ? "error" : "warning", line, ...(column && { column }), message, fix }]
   })
-  return [...comark, ...taskProblems]
+  if (!TASK_OPEN.test(source) || comark.some((problem) => problem.severity === "error")) return comark
+  const { meta } = await parseTasks(source)
+  const tasks = taskIdProblems(source, meta.taskBlocks)
+  return [...comark, ...tasks.map((problem) => ({ rule: "drop/task-id", severity: "error" as const, ...problem }))]
 }
 
 export const problemLine = ({ line, column, rule, message, fix }: MarkdownProblem) =>
