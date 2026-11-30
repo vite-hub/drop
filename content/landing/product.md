@@ -1,8 +1,8 @@
 # Drop
 
-Share a Drop review link, let reviewers comment on the exact spot, and have your agent read the feedback and make the fix.
+Choose who can comment, then share a Drop review link so reviewers can mark the exact spot and your agent can read the feedback and make the fix.
 
-Choose who can comment before you share. To let guests comment without signing in, use 'Public, anyone comments' where public sharing is enabled.
+To let guests comment without signing in, use 'Public, anyone comments' where public sharing is enabled.
 
 - **Live URL:** https://drop.vitehub.dev
 - **Stage:** live (public with users; no paid plan on drop.vitehub.dev)

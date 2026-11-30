@@ -6,7 +6,7 @@ What the founder has decided, in order. The launch film reads this file: its scr
 
 | # | Decision | Date |
 |---|---|---|
-| 1 | **One-liner:** Share a Drop review link, let reviewers comment on the exact spot, and have your agent read the feedback and make the fix. | 2026-11-30 |
+| 1 | **One-liner:** Choose who can comment, then share a Drop review link so reviewers can mark the exact spot and your agent can read the feedback and make the fix. | 2026-11-30 |
 | 2 | **Who the page speaks to:** the engineer who runs coding agents and installs Drop. The payoff is the team: people who never open a terminal (product owner, designer, support lead, client) comment on the agent's work, and the agent reads it. | 2026-11-30 |
 | 3 | **Two loops, both kinds of work:** Drop is the feedback loop with your agents *and* within your team, and it covers UI (pages, prototypes, live previews) as much as Markdown (plans, reports, docs). The page and the film show both loops and both kinds. | 2026-11-30 |
 | 4 | **Offer:** drop.vitehub.dev is free (Free plan limits); teams that outgrow it self-host, free for 1–2 people and $9 per member a month from 3. No paid hosted plan at launch. | 2026-11-30 |

@@ -6,7 +6,7 @@ Based on: `product.md`, `features.md`, `pages/homepage/brief.md`, `pages/homepag
 
 ## One-liner
 
-> Share a Drop review link, let reviewers comment on the exact spot, and have your agent read the feedback and make the fix. (positioning.md decision 1)
+> Choose who can comment, then share a Drop review link so reviewers can mark the exact spot and your agent can read the feedback and make the fix. (positioning.md decision 1)
 
 ## Character
 

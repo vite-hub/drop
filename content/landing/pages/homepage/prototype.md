@@ -47,7 +47,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 **Subhead:** "Mark a line in a plan or box a button on a live preview. Each has its own Drop review link, and your agent reads the feedback without you pasting it into chat."
 **Checklist:**
 - ✓ Markdown plans, interactive HTML, static apps and live preview sites
-- ✓ Enable guest comments, no account or extension required
+- ✓ Choose 'Public, anyone comments' for feedback without an account or extension
 - ✓ Docs keep their link, version history and open threads
 
 **CTA Primary:** `Connect your agent` → #connect
@@ -133,9 +133,9 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 ## 7. Promise strip
 <!-- Layout: cards -->
 
-**Headline:** "No setup for reviewers. No lock-in for teams."
+**Headline:** "Review in the browser. Run Drop on your terms."
 
-### Turn on guest comments, no account needed
+### Choose 'Public, anyone comments' for no-account feedback
 ### Every open comment goes to your agent
 ### Plans, apps and live previews in one place
 ### Free hosted, or run your own Drop
