@@ -160,7 +160,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 <!-- TODO: needs screenshot of the version history with a comment carried over (proof.md C5) -->
 
 ### Review a live site
-**Body:** "Point Drop at preview deploys with a script, bookmarklet, frame or extension. Box bugs or use 'Measure'; notes include screenshots."
+**Body:** "Point Drop at preview deploys with a script, bookmarklet, frame or extension. Box bugs or use 'Measure'; notes can include screenshots."
 
 > **Visual:** Live preview site with boxed comment and screenshot
 <!-- TODO: needs screenshot of a live preview under review with a box comment (proof.md C1) -->
@@ -269,7 +269,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 **Price:** "Free for 1 or 2 people, then $9 per member a month from 3 members"
 **Body:** "Run Drop in your account. Licenses by email."
 - Cloudflare, Vercel, Netlify, Deno Deploy, VPS
-- Member allowlist; 7-day default public link expiry
+- Member allowlist; new public links expire after 7 days by default in team mode
 - Team folders; static apps, 1,000 files, 25 MiB
 - Source-available under BUSL
 
