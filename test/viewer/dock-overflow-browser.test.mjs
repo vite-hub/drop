@@ -24,7 +24,7 @@ const frameHtml = injectRuntime(
   true,
 )
 
-// Mount the real dock, details segment and nested preview toolbar with their production CSS.
+// Mount the real dock, ⋯ menu, page composer and nested preview toolbar with their production CSS.
 const require = createRequire(import.meta.url)
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const components = new Map()
@@ -41,7 +41,8 @@ let styles = readFileSync(require.resolve("tailwindcss/preflight.css"), "utf8")
 styles += readFileSync(root + "node_modules/@vite-hub/ui/dist/styles.css", "utf8")
 for (const name of [
   "ViewerReviewDock",
-  "ViewerDetailsSegment",
+  "ViewerMoreMenu",
+  "ViewerPageComposer",
   "ViewerToolbar",
   "ViewerVariants",
   "ViewerCommentsSegment",
@@ -72,12 +73,54 @@ const entry = `
   import * as VueUse from "@vueuse/core"
   import Dock from "ViewerReviewDock"
   import Comments from "ViewerCommentsSegment"
-  import Details from "ViewerDetailsSegment"
+  import More from "ViewerMoreMenu"
+  import Composer from "ViewerPageComposer"
   import Toolbar from "ViewerToolbar"
   import Variants from "ViewerVariants"
   import FolderNav from "ViewerFolderNav"
   Object.assign(window, Vue, VueUse)
   window.useHead = () => {}
+  window.COMMENT_ICON = ""
+  window.sent = []
+  window.toasts = []
+  window.picked = []
+  const picks = Vue.shallowRef([])
+  window.useImagePicks = () => ({
+    picks,
+    problem: Vue.ref(),
+    files: Vue.computed(() => picks.value.map(pick => pick.file)),
+    add: files => { picks.value = [...picks.value, ...files.map(file => ({ file, url: "" }))] },
+    remove: pick => { picks.value = picks.value.filter(item => item !== pick) },
+    clear: () => { picks.value = [] },
+    open: () => {},
+    paste: () => {},
+    drop: () => {},
+  })
+  window.useNotify = () => ({ done: title => window.toasts.push(title) })
+  window.injectDropComments = () => ({
+    addPageComment: async (body, files) => {
+      if (window.failSend) return { error: "Offline. Try again." }
+      window.sent.push({ kind: "page", body, files: files.length })
+      return { value: {} }
+    },
+  })
+  const pick = id => () => window.picked.push(id)
+  const menu = [
+    [
+      { label: "Share…", onSelect: pick("share") },
+      { label: "Details and history", kbds: ["H"], onSelect: pick("details") },
+      { label: "Download original", kbds: ["D"], to: "#download" },
+      { label: "Lifetime", slot: "value", value: "Forever", disabled: true },
+    ],
+    [
+      {
+        label: "Width", slot: "value", value: "Wide", kbds: ["W"],
+        children: [["Readable", "Wide", "Widest"].map(label => ({ label, type: "checkbox", checked: label === "Wide", onSelect: pick(label) }))],
+      },
+      { label: "Rulers and guides", kbds: ["U"], type: "checkbox", checked: false, onSelect: pick("rulers") },
+    ],
+    [{ label: "Move to Trash", color: "error", onSelect: pick("trash") }],
+  ]
   const app = Vue.createApp({
     setup() {
       const open = Vue.ref(false)
@@ -97,10 +140,15 @@ const entry = `
       const dock = Vue.ref(null)
       const hand = Vue.ref(params.has("hand"))
       const spacer = () => Vue.h("span", { "aria-hidden": true, class: "w-1 shrink-0 max-sm:hidden" })
-      return () => [Vue.h(Dock, { ref: dock, open: false, heading: "none", overlay: true }, {
+      const earlier = Array.from({ length: Number(params.get("composer")) }, (_, index) => ({
+        id: "c" + index, kind: "page", body: "Earlier note " + (index + 1), author: { name: "Maxi" },
+        replies: index ? [] : [{ id: "r", body: "Done in v2", author: { name: "Agent" } }],
+      }))
+      return () => [Vue.h(Dock, { ref: dock, open: false, heading: "none", overlay: true, composer: params.has("composer") }, {
+        composer: () => Vue.h(Composer, { earlier }),
         toolbar: () => withPrompt ? [
           ...["Drop", "View", "Mark"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
-          Vue.h(Comments, { on: false, count: 1, listOpen: false, canComment: true, canUseMode: true, pins: true, pinsShown: true }, {
+          Vue.h(Comments, { on: false, count: 1, listOpen: false, canUseMode: true, pins: true, pinsShown: true }, {
             tools: () => Vue.h("button", { "aria-label": "Copy prompt" }),
           }),
           ...["Share", "Tools", "More"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
@@ -108,30 +156,20 @@ const entry = `
           ...(inFolder ? [
             Vue.h(FolderNav, { folder: "Reviews", items: folderItems, at: 1, canApprove: true, to: item => "/drops/" + item.id }),
             spacer(),
-            Vue.h("a", { href: "/", "aria-label": "Drop", "data-review-home": "", class: "inline-flex items-center justify-center" }, "D"),
-            spacer(),
           ] : []),
-          ...["Marker", "Comments"].map(button).filter(() => !hasCanvas),
+          ...(hasCanvas ? [] : [button("Comments")]),
           ...(hasCanvas ? [
-            Vue.h("a", { href: "/", "aria-label": "Drop", "data-review-home": "", class: "inline-flex items-center justify-center" }, "D"),
-            spacer(),
             Vue.h(Variants, {
               state: { canvas: true, zoom: 100, tool: hand.value ? "hand" : "move", current: 0, variants: [{ id: "v-first", label: "First" }] },
               onCommand: command => { (window.commands ??= []).push(command); if (command === "move") hand.value = false },
             }),
             spacer(),
-            Vue.h(Toolbar, { tool: "browse", sizable: false, tools: ["mark"], views: [] }),
-            Vue.h(Comments, { on: false, count: params.has("pins") ? 42 : 0, canComment: true, canUseMode: true, listOpen: false, pins: params.has("pins"), pinsShown: false, onToggle: () => { window.toggles = (window.toggles ?? 0) + 1 } }),
+            Vue.h(Comments, { on: false, count: params.has("pins") ? 42 : 0, canUseMode: true, listOpen: false, pins: params.has("pins"), pinsShown: false, onToggle: () => { window.toggles = (window.toggles ?? 0) + 1 } }),
           ] : []),
-          Vue.h(Details, {
+          Vue.h(More, {
             open: open.value, "onUpdate:open": value => open.value = value,
-            pop: false, chip: "v2 · 42 views", details: true, history: true,
-            actions: [
-              { id: "edit", label: "Edit", icon: "" },
-              { id: "download", label: "Download original", icon: "", to: "#download" },
-              { id: "trash", label: "Move to Trash", icon: "", destructive: true },
-            ],
-          }, { tools: () => Vue.h(Toolbar, { tool: "browse", sizable: true, tools: ["measure"], views: ["rulers", "xray"] }) }),
+            pop: false, details: true, history: true, items: menu,
+          }),
         ],
       }), Vue.h("output", { id: "dock-top", hidden: true }, dock.value?.top)]
     },
@@ -139,7 +177,49 @@ const entry = `
   const passthrough = { setup: (_, { slots }) => () => slots.default?.() }
   app.component("UTooltip", passthrough)
   app.component("UPopover", passthrough)
-  app.component("UDropdownMenu", passthrough)
+  // Nuxt UI's menu, as plain rows in the body: a group of items, a row's trailing slot, and a submenu that opens under its row.
+  app.component("UDropdownMenu", {
+    props: { open: Boolean, items: Array },
+    emits: ["update:open"],
+    setup: (props, { slots, emit }) => {
+      const sub = Vue.shallowRef()
+      const row = item => {
+        const checkbox = item.type === "checkbox"
+        const press = event => {
+          if (item.children) return (sub.value = sub.value === item ? undefined : item)
+          item.onSelect?.(event)
+          emit("update:open", false)
+        }
+        return [
+          Vue.h(item.to ? "a" : "button", {
+            role: checkbox ? "menuitemcheckbox" : "menuitem",
+            "aria-checked": checkbox ? String(Boolean(item.checked)) : undefined,
+            "aria-haspopup": item.children ? "menu" : undefined,
+            disabled: item.disabled,
+            href: item.to,
+            onClick: press,
+          }, [item.label, " ", slots[item.slot + "-trailing"]?.({ item }) ?? (item.kbds ?? []).map(kbd => Vue.h("kbd", null, kbd))]),
+          item.children && sub.value === item
+            ? Vue.h("div", { role: "menu", "aria-label": item.label }, item.children.flat().map(row))
+            : null,
+        ]
+      }
+      return () => [
+        Vue.h("span", { style: "display: contents", onClick: () => emit("update:open", !props.open) }, slots.default?.()),
+        props.open
+          ? Vue.h(Vue.Teleport, { to: "body" }, Vue.h("div", { role: "menu", "aria-label": "More", style: "position: fixed; right: 8px; bottom: 64px; display: grid" }, props.items.flat().map(row)))
+          : null,
+      ]
+    },
+  })
+  app.component("UKbd", { props: { value: String }, setup: props => () => Vue.h("kbd", null, props.value) })
+  app.component("UButton", { setup: (_, { attrs }) => () => Vue.h("button", { type: "button", ...attrs }) })
+  app.component("ViewerImagePicks", { render: () => null })
+  app.component("ViewerQueueMessages", {
+    props: { comments: Array },
+    setup: props => () => props.comments.map(comment => [comment, ...comment.replies].map(message =>
+      Vue.h("li", null, message.author.name + ": " + message.body))),
+  })
   app.component("UIcon", { render: () => Vue.h("span", { class: "iconify" }) })
   app.component("NuxtLink", { setup: (_, { attrs, slots }) => () => Vue.h("a", { ...attrs, href: "#download" }, slots.default?.()) })
   app.component("ViewerDeviceButton", { render: () => Vue.h("button", { "aria-label": "Device mode" }, "Device") })
@@ -177,8 +257,8 @@ test("collapsed prototype tools stay on one row with full phone touch targets", 
         const dock = page.getByRole("group", { name: "Document tools" })
         await dock.getByRole("button", { name: "More", exact: true }).waitFor()
         const bounds = []
-        for (const label of ["Drop", "Zoom, 100%", "Marker", "Comments", "More", ...(hand ? ["Hand"] : [])]) {
-          const control = dock.getByRole(label === "Drop" ? "link" : "button", { name: label, exact: true })
+        for (const label of ["Zoom, 100%", "Comments", "More", ...(hand ? ["Hand"] : [])]) {
+          const control = dock.getByRole("button", { name: label, exact: true })
           const rect = await control.boundingBox()
           assert.ok(rect && rect.width >= 44 && rect.height >= 44, `${width}px: ${label} has a full touch target`)
           assert.ok(rect.x >= 0 && rect.x + rect.width <= width, `${width}px: ${label} is within the viewport`)
@@ -214,19 +294,10 @@ test("the folder nav sits first in the toolbar and never pushes it past the scre
           await dock.evaluate((toolbar) => toolbar.firstElementChild?.getAttribute("aria-label")),
           "Folder review",
         )
-        const labels = [
-          "Reviews, 2 of 3. Show the list",
-          "Next",
-          "Previous",
-          "Approve",
-          "Drop",
-          "Marker",
-          "Comments",
-          "More",
-        ]
+        const labels = ["Reviews, 2 of 3. Show the list", "Next", "Previous", "Approve", "Comments", "More"]
         const bounds = []
         for (const label of labels) {
-          const control = dock.getByRole(label === "Drop" ? "link" : "button", { name: label, exact: true })
+          const control = dock.getByRole("button", { name: label, exact: true })
           const rect = await control.boundingBox()
           assert.ok(rect && rect.x >= 0 && rect.x + rect.width <= width, `${width}px: ${label} is within the viewport`)
           if (hasTouch) assert.ok(rect.width >= 44 && rect.height >= 44, `${width}px: ${label} has a full touch target`)
@@ -556,40 +627,129 @@ test("comment tools wrap independently on phones and share a track on wider dock
   }
 }, 30_000)
 
-for (const width of [320, 640, 667, 1440])
-  test(`expanded dock actions remain tappable at ${width}px with history and the bottom mark`, async () => {
-    const browser = await chromium.launch()
-    try {
-      const page = await browser.newPage({ viewport: { width, height: 600 }, hasTouch: true, reducedMotion: "reduce" })
-      await openDock(page)
-      await page.getByRole("button", { name: "More", exact: true }).click()
-      for (const label of [
-        "Measure",
-        "Rulers and guides",
-        "X-ray",
-        "Device mode",
-        "Edit",
-        "Details and history, v2 · 42 views",
-        "Download original",
+test("⋯ opens one menu with every action, its shortcut and its value, and closes on a pick", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
+    page.setDefaultTimeout(5000)
+    await openDock(page)
+    const dock = page.getByRole("group", { name: "Document tools" })
+    const more = dock.getByRole("button", { name: "More", exact: true })
+    assert.equal(await more.getAttribute("aria-keyshortcuts"), "I")
+    assert.equal(await more.getAttribute("data-usage"), "more")
+    assert.equal(await dock.getByRole("link", { name: "Drop" }).count(), 0, "the home button is gone from the pill")
+    await more.click()
+    const menu = page.getByRole("menu", { name: "More", exact: true })
+    assert.deepEqual(
+      await menu.locator("> [role^=menuitem]").evaluateAll((rows) => rows.map((row) => row.textContent.trim())),
+      [
+        "Share…",
+        "Details and history H",
+        "Download original D",
+        "Lifetime Forever",
+        "Width WideW",
+        "Rulers and guides U",
         "Move to Trash",
-      ]) {
-        const control = page.getByLabel(label, { exact: true })
-        assert.equal(
-          await control.evaluate((el) => {
-            const rect = el.getBoundingClientRect()
-            return [2, rect.width / 2, rect.width - 2].every((x) => {
-              const hit = document.elementFromPoint(rect.x + x, rect.y + rect.height / 2)
-              return hit === el || el.contains(hit)
-            })
-          }),
-          true,
-          label + " is fully reachable",
-        )
-        await control.tap()
-      }
-      await page.getByRole("button", { name: "Close", exact: true }).click()
-      assert.equal(await page.getByRole("button", { name: "Measure", exact: true }).count(), 0)
-    } finally {
-      await browser.close()
+      ],
+    )
+    assert.equal(await menu.getByRole("menuitem", { name: /^Lifetime/ }).isDisabled(), true)
+    await menu.getByRole("menuitem", { name: /^Width/ }).click()
+    const widths = menu.getByRole("menu", { name: "Width" }).getByRole("menuitemcheckbox")
+    assert.deepEqual(
+      await widths.evaluateAll((rows) => rows.map((row) => `${row.textContent.trim()}: ${row.ariaChecked}`)),
+      ["Readable: false", "Wide: true", "Widest: false"],
+    )
+    await widths.nth(2).click()
+    await menu.waitFor({ state: "detached" })
+    await more.click()
+    await menu.getByRole("menuitem", { name: "Share…" }).click()
+    assert.deepEqual(await page.evaluate(() => window.picked), ["Widest", "share"])
+    assert.equal(await menu.count(), 0)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("the comment box floats above the pill: Enter sends a page comment, Shift+Enter starts a new line", async () => {
+  const browser = await chromium.launch()
+  try {
+    for (const width of [320, 1000]) {
+      const page = await browser.newPage({ viewport: { width, height: 700 }, reducedMotion: "reduce" })
+      page.setDefaultTimeout(5000)
+      await openDock(page, "?composer=0")
+      const field = page.getByRole("textbox", { name: "Comment on this item", exact: true })
+      await field.waitFor()
+      assert.equal(await field.getAttribute("placeholder"), null)
+      assert.equal(await page.getByRole("button", { name: /earlier/ }).count(), 0)
+      assert.equal(await page.getByRole("button", { name: "Send comment" }).isDisabled(), true)
+      const box = await page.locator("[data-page-composer]").boundingBox()
+      const pill = await page.getByRole("group", { name: "Document tools" }).boundingBox()
+      assert.ok(box && pill && box.y + box.height <= pill.y, `${width}px: the box sits above the pill`)
+      assert.ok(box.x >= 0 && box.x + box.width <= width, `${width}px: the box stays on screen`)
+      const line = (await field.boundingBox()).height
+
+      await field.fill("First line")
+      await field.press("Shift+Enter")
+      assert.deepEqual(await page.evaluate(() => window.sent), [])
+      await field.pressSequentially("second line")
+      assert.equal(await field.inputValue(), "First line\nsecond line")
+      assert.ok((await field.boundingBox()).height > line, "the box grows with a second line")
+      await field.press("Enter")
+      await page.waitForFunction(() => window.sent.length === 1)
+      assert.deepEqual(await page.evaluate(() => window.sent), [
+        { kind: "page", body: "First line\nsecond line", files: 0 },
+      ])
+      assert.equal(await field.inputValue(), "")
+      assert.deepEqual(await page.evaluate(() => window.toasts), ["Comment sent"])
+
+      await field.fill(Array.from({ length: 40 }, (_, index) => "line " + index).join("\n"))
+      const tall = await field.boundingBox()
+      assert.ok(tall.height > 150 && tall.height <= 200, `the box stops growing at 200px: ${tall.height}`)
+      const grown = await page.locator("[data-page-composer]").boundingBox()
+      assert.ok(grown.y >= 0 && grown.y + grown.height <= pill.y, "a tall box still sits above the pill")
+
+      await page.evaluate(() => (window.failSend = true))
+      await field.fill("Kept on a failure")
+      await field.press("Enter")
+      await page.getByRole("alert").getByText("Offline. Try again.").waitFor()
+      assert.equal(await field.inputValue(), "Kept on a failure")
+      assert.equal(await page.evaluate(() => window.sent.length), 1)
+      await page.close()
     }
-  }, 30_000)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("N earlier unfolds the item's thread above the box, and a comment sent with it open shows no toast", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
+    page.setDefaultTimeout(5000)
+    await openDock(page, "?composer=2")
+    const field = page.getByRole("textbox", { name: "Comment on this item", exact: true })
+    const earlier = page.getByRole("button", { name: "2 earlier", exact: true })
+    const thread = page.getByRole("list", { name: "Earlier comments" })
+    await earlier.waitFor()
+    assert.equal(await earlier.getAttribute("aria-expanded"), "false")
+    assert.equal(await thread.count(), 0)
+    await earlier.click()
+    assert.equal(await earlier.getAttribute("aria-expanded"), "true")
+    assert.deepEqual(await thread.getByRole("listitem").allTextContents(), [
+      "Maxi: Earlier note 1",
+      "Agent: Done in v2",
+      "Maxi: Earlier note 2",
+    ])
+    const list = await thread.boundingBox()
+    const input = await field.boundingBox()
+    assert.ok(list.y + list.height <= input.y, "the thread opens above the input")
+    await field.fill("With the thread open")
+    await field.press("Enter")
+    await page.waitForFunction(() => window.sent.length === 1)
+    assert.deepEqual(await page.evaluate(() => window.toasts), [])
+    await earlier.click()
+    assert.equal(await thread.count(), 0)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)

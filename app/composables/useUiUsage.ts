@@ -99,6 +99,12 @@ export function useUiUsage(options: {
 
   return {
     key,
+    menu(control: UiControl, select: () => unknown) {
+      return () => {
+        count(control, "click")
+        select()
+      }
+    },
     palette(control: UiControl, select: NonNullable<CommandPaletteItem["onSelect"]>) {
       return (event: Event) => {
         count(control, "palette")

@@ -39,7 +39,7 @@ test("counts for the same control merge into one batch", () => {
 test("a batch goes out on its own when it reaches 200 counts", () => {
   const sent = []
   const usage = createUsageCounter({ on: () => true, send: (body) => sent.push(body) })
-  const controls = ["home", "comments", "list", "pins", "share"]
+  const controls = ["more", "comments", "list", "pins", "share"]
   const vias = ["shown", "click", "key", "palette"]
   const kinds = ["markdown", "html", "site", "image", "board"]
   for (const control of controls)

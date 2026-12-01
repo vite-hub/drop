@@ -53,3 +53,44 @@ test("while editing, Share stays in the toolbar, since the More menu is gone", (
   assert.match(button, /v-if="editing"/)
   assert.match(button, /@click="openShare"/)
 })
+
+test("each ⋯ action counts under its own usage id and shows its shortcut", async () => {
+  const { UI_CONTROLS } = await import("../../shared/ui-usage.ts")
+  const menu = source.match(/const moreItems = computed[\s\S]*?\n\}\)\n/)[0]
+  const ids = [...new Set([...menu.matchAll(/pick\(\s*"([^"]+)"/g)].map((match) => match[1]))]
+  assert.deepEqual(
+    ids.toSorted(),
+    [
+      "details",
+      "device",
+      "download",
+      "edit",
+      "list",
+      "mark",
+      "markdown",
+      "measure",
+      "pin",
+      "report",
+      "rulers",
+      "share",
+      "trash",
+      "width",
+      "window",
+      "xray",
+      "zen",
+    ].toSorted(),
+  )
+  for (const id of ids) assert.ok(UI_CONTROLS.includes(id), `${id} is a counted control`)
+  for (const gone of ["home", "style-card", "style-pin"]) assert.ok(!UI_CONTROLS.includes(gone), `${gone} is gone`)
+  for (const [label, key] of Object.entries({
+    "Download original": "D",
+    "Copy as Markdown": "M",
+    Width: "W",
+    Highlight: "B",
+    "Rulers and guides": "U",
+    Measure: "S",
+    "X-ray": "X",
+    "Zen mode": "Z",
+  }))
+    assert.match(menu, new RegExp(`label: "${label}",(?:\\n\\s+(?!label:).*){0,4}\\n\\s+kbds: \\["${key}"\\]`), label)
+})

@@ -39,11 +39,14 @@ const headingId = useId()
 let returnFocus: HTMLElement | undefined
 function focusPanel(event: Event) {
   event.preventDefault()
-  returnFocus = props.invoker ?? props.reference?.querySelector<HTMLElement>('[data-usage="share"]') ?? undefined
-  if (event.target instanceof HTMLElement) {
-    event.target.setAttribute("aria-labelledby", headingId)
-    event.target.focus({ preventScroll: true })
-  }
+  returnFocus =
+    props.invoker ??
+    props.reference?.querySelector<HTMLElement>('[data-usage="share"], [data-usage="more"]') ??
+    undefined
+  if (!(event.target instanceof HTMLElement)) return
+  const panel = event.target.querySelector<HTMLElement>('[role="dialog"]') ?? event.target
+  panel.setAttribute("aria-labelledby", headingId)
+  panel.focus({ preventScroll: true })
 }
 function closePanel(event: Event) {
   event.preventDefault()
