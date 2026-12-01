@@ -272,6 +272,14 @@ test("the extension's folder comes from its host, for the review target only, an
     assert.equal(await slot.locator("[data-act=items]").textContent(), "1/ 2")
     assert.equal(await slot.locator("[data-act=prev]").isDisabled(), true)
 
+    // A click or an A the page's script makes approves nothing.
+    await page.evaluate(() => {
+      document.querySelector("drop-review").shadowRoot.querySelector("[data-act=approve]").click()
+      document.documentElement.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }))
+    })
+    await page.waitForTimeout(300)
+    assert.ok(!(await sent(page, "call")).some((m) => m.path === "/api/review/approval"))
+
     await slot.getByRole("button", { name: "Approve" }).click()
     await page.waitForFunction(() => window.sent.some((m) => m.type === "call" && m.path === "/api/review/approval"))
     const call = (await sent(page, "call")).find((m) => m.path === "/api/review/approval")

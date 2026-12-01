@@ -1243,7 +1243,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   spot.addEventListener("click", toggleFolderList);
   nextButton.addEventListener("click", () => stepFolder(1));
   prevButton.addEventListener("click", () => stepFolder(-1));
-  approveButton.addEventListener("click", () => void approveItem());
+  approveButton.addEventListener("click", (e) => { if (!trustedOnly || e.isTrusted) void approveItem(); });
   // J and K step, [ opens the list, A approves, L copies the review's link: on the bare page or in the toolbar, never
   // while typing or drawing, and after the page had its chance at the key.
   const FOLDER_KEYS = { j: () => stepFolder(1), k: () => stepFolder(-1), "[": toggleFolderList, a: () => void approveItem(), l: () => copyReviewLink() };
@@ -1252,7 +1252,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!paint.hidden || !draw.hidden || !pop.hidden) return;
     const key = event.key === "[" ? "[" : event.altKey || event.shiftKey ? "" : event.key.toLowerCase();
     const run = Object.hasOwn(FOLDER_KEYS, key) ? FOLDER_KEYS[key] : null;
-    if (!run) return;
+    if (!run || (key === "a" && trustedOnly && !event.isTrusted)) return;
     if (event.currentTarget === host) {
       if (!root.activeElement || typing(root.activeElement)) return;
       event.preventDefault();

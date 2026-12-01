@@ -89,7 +89,9 @@ const entry = `
   const drop = Vue.ref(detail(Number(params.get("at") ?? 0)))
   window.navigateTo = (to) => {
     const index = items.findIndex((item) => "/drops/" + item.id === to)
-    drop.value = detail(index)
+    const go = () => (drop.value = detail(index))
+    if (window.holdNavigation) window.arrive = go
+    else go()
   }
   const app = Vue.createApp({
     setup() {
@@ -263,6 +265,27 @@ test("A approves a pull request's drop and turns its check green, and a failed s
     await page.keyboard.press("j")
     await page.locator("#at", { hasText: "d2" }).waitFor()
     assert.equal(await nav.getByRole("button", { name: /^Approve/ }).count(), 0, "no Approve on an item with no PR")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("A while the next item is still loading approves nothing, and then approves the item that's shown", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ reducedMotion: "reduce" })
+    await open(page)
+    const nav = page.getByRole("group", { name: "Folder review" })
+    await nav.getByRole("button", { name: /^Reviews, / }).waitFor()
+    await page.evaluate(() => (window.holdNavigation = true))
+    await page.keyboard.press("j")
+    await page.keyboard.press("a")
+    assert.equal(await nav.getByRole("button", { name: "Approve", exact: true }).count(), 0)
+    assert.deepEqual(await page.evaluate(() => window.requests), [])
+    await page.evaluate(() => window.arrive())
+    await page.locator("#at", { hasText: "d1" }).waitFor()
+    await page.keyboard.press("a")
+    assert.deepEqual(await page.evaluate(() => window.requests), ["PUT /api/drops/d1/approval"])
   } finally {
     await browser.close()
   }

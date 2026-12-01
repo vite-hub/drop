@@ -544,7 +544,7 @@ const gallery = useGallery(drop, publicView)
 const { items: galleryItems, at: galleryAt, prev: prevImage, next: nextImage } = gallery
 const inFolder = useFolderReview(drop, {
   publicView,
-  available: () => !editing.value && !trashed.value && !older.value && !shownVersion.value && !queueDoc.value,
+  available: () => !editing.value && !trashed.value && !older.value && !shownVersion.value,
   canApprove: () => Boolean(me.value) && drop.value.canComment,
 })
 const {
@@ -721,8 +721,8 @@ defineShortcuts({
   b: () => usage.key("b", () => canMark.value && annotations.mark("marker")),
   p: () => usage.key("p", () => canMark.value && annotations.mark("pen")),
   a: () => inFolder.press("a", marking.value) || usage.key("a", () => canMark.value && annotations.mark("arrow")),
-  j: () => usage.key("j", () => inFolder.press("j", marking.value)),
-  k: () => usage.key("k", () => inFolder.press("k", marking.value)),
+  j: () => usage.key("j", () => folderKey("j")),
+  k: () => usage.key("k", () => folderKey("k")),
   t: () => usage.key("t", () => canMark.value && annotations.mark("text")),
   meta_z: () => undoMark(),
   u: () => usage.key("u", () => framed.value && toggleOverlay("rulers")),
@@ -1755,9 +1755,13 @@ const reviewing = computed(
 )
 const pillNeeded = computed(() => reviewing.value || Boolean(variants.value && !lightbox.value && !shownVersion.value))
 const queueDoc = computed(() => drop.value.kind === "markdown" && Boolean(drop.value.html?.includes(QUEUE_MARK)))
+function folderKey(key: string) {
+  return !(queueDoc.value && (key === "j" || key === "k")) && inFolder.press(key, marking.value)
+}
 function frameShortcut(key: string, under?: ViewerTool) {
   if (isApp.value && (under ?? "browse") === "browse") return false
-  if (key !== "l") return inFolder.press(key, marking.value)
+  if (key === "a") return false
+  if (key !== "l") return folderKey(key)
   if (!editing.value) copyLink("Link copied")
   return true
 }
@@ -2023,7 +2027,7 @@ watch(
           :settle="whenHeld"
           :heading="popover?.type === 'new' || siteRef?.pending ? 'row' : 'none'"
           v-model:peek="peek"
-          :folded="(zen || queueDoc) && !pillNeeded"
+          :folded="(zen || (queueDoc && !folderShown)) && !pillNeeded"
           :handle-label="handleLabel"
           title="New comment"
           @close="closeComments"
@@ -2245,6 +2249,18 @@ watch(
               v-if="drop.kind !== 'markdown'"
               :related-to="relatesTo"
               :resources="drop.resources ?? []"
+            />
+            <UButton
+              v-if="editing"
+              aria-label="Share drop"
+              class="shrink-0"
+              data-usage="share"
+              color="neutral"
+              :icon="SHARE_ICONS[drop.share]"
+              label="Share"
+              size="xs"
+              variant="ghost"
+              @click="shareOpen = true"
             />
             <ViewerShare v-model:open="shareOpen" :drop="drop" :reference="reviewDock?.toolbar ?? undefined" />
             <template v-if="!editing">

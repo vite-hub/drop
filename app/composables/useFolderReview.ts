@@ -12,10 +12,16 @@ export function useFolderReview(
     (review.value?.items ?? []).map((item) => ({ ...item, approved: overrides.value[item.id] ?? item.approved })),
   )
   const going = ref<number>()
+  watch(
+    () => drop.value.id,
+    () => (going.value = undefined),
+  )
   const at = computed(() => going.value ?? review.value?.at ?? -1)
-  const current = computed(() => items.value[at.value])
+  const current = computed(() =>
+    going.value === undefined ? items.value.find((item) => item.id === drop.value.id) : undefined,
+  )
   const shown = computed(() => at.value >= 0 && options.available())
-  const canApprove = computed(() => options.canApprove())
+  const canApprove = computed(() => going.value === undefined && options.canApprove())
   const approvable = computed(() => shown.value && canApprove.value && Boolean(current.value?.pr))
   const listOpen = ref(false)
   const saving = ref(false)
