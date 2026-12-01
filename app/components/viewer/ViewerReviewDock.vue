@@ -8,6 +8,7 @@ const props = defineProps<{
   settle?: () => Promise<void>
   folded?: boolean
   handleLabel?: string
+  composer?: boolean
 }>()
 const emit = defineEmits<{ close: [] }>()
 const peek = defineModel<boolean>("peek", { default: false })
@@ -46,10 +47,13 @@ onMounted(() => {
 function focusTrigger() {
   root.value?.querySelector<HTMLButtonElement>("[data-review-trigger]")?.focus({ preventScroll: true })
 }
-defineExpose({ focusTrigger, top, toolbar })
-
-const handle = useTemplateRef<HTMLElement>("handle")
+const handle = useTemplateRef<HTMLButtonElement>("handle")
 const collapsed = computed(() => Boolean(props.folded) && !peek.value)
+function focusTool(button?: HTMLElement | null) {
+  if (collapsed.value) handle.value?.focus({ preventScroll: true })
+  else button?.focus({ preventScroll: true })
+}
+defineExpose({ focusTrigger, focusTool, top, toolbar })
 watch(
   () => props.folded,
   (folded) => !folded && (peek.value = false),
@@ -137,6 +141,20 @@ watch(
           </div>
           <div class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"><slot name="panel" /></div>
         </section>
+      </Transition>
+      <Transition
+        enter-active-class="motion-safe:transition-[opacity,translate] motion-safe:duration-150 motion-safe:ease-(--ease-out)"
+        enter-from-class="translate-y-1.5 opacity-0"
+        :leave-active-class="
+          open
+            ? ''
+            : 'motion-safe:transition-[opacity,translate] motion-safe:duration-100 motion-safe:ease-(--ease-out)'
+        "
+        leave-to-class="translate-y-1.5 opacity-0"
+      >
+        <div v-if="$slots.composer" v-show="composer" class="pointer-events-auto w-full max-w-md shrink-0">
+          <slot name="composer" />
+        </div>
       </Transition>
       <div class="review-place grid max-w-full shrink-0 justify-items-center" :style="foldTo">
         <div
@@ -338,8 +356,7 @@ watch(
 }
 
 @media (pointer: coarse) {
-  .review-toolbar :deep(button),
-  .review-toolbar :deep([data-review-home]) {
+  .review-toolbar :deep(button) {
     min-width: 44px;
     height: 44px;
   }

@@ -1,5 +1,4 @@
 export const UI_CONTROLS = [
-  "home",
   "folder-list",
   "folder-next",
   "folder-previous",
@@ -7,8 +6,6 @@ export const UI_CONTROLS = [
   "comments",
   "list",
   "pins",
-  "style-card",
-  "style-pin",
   "page",
   "area",
   "copy-prompt",

@@ -4,6 +4,7 @@ import { isPublic, type Share, SHARE_LABELS } from "#shared/share"
 import type { DropDetail } from "#shared/types"
 
 const props = defineProps<{ drop: DropDetail; invoker?: HTMLElement; reference?: HTMLElement }>()
+const emit = defineEmits<{ restoreFocus: [invoker?: HTMLElement] }>()
 const open = defineModel<boolean>("open", { default: false })
 const notify = useNotify()
 const { setShare } = useDropActions()
@@ -39,19 +40,16 @@ const headingId = useId()
 let returnFocus: HTMLElement | undefined
 function focusPanel(event: Event) {
   event.preventDefault()
-  returnFocus = props.invoker ?? props.reference?.querySelector<HTMLElement>('[data-usage="share"]') ?? undefined
-  if (event.target instanceof HTMLElement) {
-    event.target.setAttribute("aria-labelledby", headingId)
-    event.target.focus({ preventScroll: true })
-  }
+  returnFocus =
+    props.invoker ??
+    props.reference?.querySelector<HTMLElement>('[data-usage="share"], [data-usage="more"]') ??
+    undefined
+  if (!(event.target instanceof HTMLElement)) return
+  const panel = event.target.querySelector<HTMLElement>('[role="dialog"]') ?? event.target
+  panel.setAttribute("aria-labelledby", headingId)
+  panel.focus({ preventScroll: true })
 }
-function closePanel(event: Event) {
-  event.preventDefault()
-  if (!returnFocus?.isConnected) return
-  const { activeElement, body } = returnFocus.ownerDocument
-  if (activeElement === body || (event.target instanceof Node && event.target.contains(activeElement)))
-    returnFocus.focus({ preventScroll: true })
-}
+const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocus))
 </script>
 
 <template>
@@ -62,7 +60,7 @@ function closePanel(event: Event) {
       side: 'top',
       sideOffset: 8,
       onOpenAutoFocus: focusPanel,
-      onCloseAutoFocus: closePanel,
+      ...focusReturn,
     }"
     :reference="reference"
     :ui="{

@@ -5,7 +5,6 @@ import { appLocation, appPageFor, appStaticPageFor, buildProjectDocument } from 
 import type { DropComment, DropDetail, DropRuntimeError } from "#shared/types"
 import { QUEUE_MARK } from "#shared/queue"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
-import type { CommentStyle } from "~/composables/usePreferences"
 import type { Presence } from "~/composables/usePresence"
 import { readMediaSpots, saveMediaSpot } from "../lib/media-resume.client"
 
@@ -42,7 +41,7 @@ export function useViewerFrame(options: {
   width: Ref<DocWidth>
   zen?: Ref<boolean>
   annotations: ReturnType<typeof useViewerAnnotations>
-  comments?: Ref<{ style: CommentStyle; me: { name: string; image: string | null } | null; only: string[] }>
+  comments?: Ref<{ style: "card" | "pin"; me: { name: string; image: string | null } | null; only: string[] }>
   clickComments?: Ref<boolean>
   threadOverCard?: Ref<boolean>
   variantBar?: boolean

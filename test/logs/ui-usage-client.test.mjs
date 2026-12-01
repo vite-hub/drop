@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test, vi } from "vite-plus/test"
-import { effectScope, nextTick, ref, toValue, watch } from "vue"
+import { effectScope, nextTick, ref, shallowRef, toValue, watch } from "vue"
 import { useUiUsage } from "../../app/composables/useUiUsage.ts"
 import { createUsageCounter } from "../../app/utils/ui-usage.ts"
 
@@ -39,7 +39,7 @@ test("counts for the same control merge into one batch", () => {
 test("a batch goes out on its own when it reaches 200 counts", () => {
   const sent = []
   const usage = createUsageCounter({ on: () => true, send: (body) => sent.push(body) })
-  const controls = ["home", "comments", "list", "pins", "share"]
+  const controls = ["more", "comments", "list", "pins", "share"]
   const vias = ["shown", "click", "key", "palette"]
   const kinds = ["markdown", "html", "site", "image", "board"]
   for (const control of controls)
@@ -58,6 +58,8 @@ test("mode changes retain visible controls; reappearances and new drops count ag
   const view = ref("first")
   let scan
   let flush
+  let menuChanged
+  let intersect
   const scope = effectScope()
   const isActive = ref(false)
   function frame() {
@@ -67,10 +69,13 @@ test("mode changes retain visible controls; reappearances and new drops count ag
   }
   const element = (control) => ({ getAttribute: () => control, closest: () => null })
   const pill = { querySelectorAll: () => [element("more"), ...(commenting.value ? [element("list")] : [])] }
+  let menuRows = []
+  const menuPortal = { querySelectorAll: () => menuRows }
   const globals = {
     window: {},
     document,
     toValue,
+    shallowRef,
     watch,
     useState: () => ref(true),
     createUsageCounter,
@@ -86,8 +91,14 @@ test("mode changes retain visible controls; reappearances and new drops count ag
     useEventListener: (target, name, callback) => {
       if (target === document && name === "visibilitychange") flush = callback
     },
-    useMutationObserver() {},
+    useMutationObserver(targets, callback) {
+      assert.deepEqual(targets(), [pill, menuPortal])
+      menuChanged = callback
+    },
     useResizeObserver() {},
+    useIntersectionObserver(_targets, callback) {
+      intersect = callback
+    },
     onBeforeUnmount() {},
   }
   for (const [name, value] of Object.entries(globals)) vi.stubGlobal(name, value)
@@ -95,6 +106,7 @@ test("mode changes retain visible controls; reappearances and new drops count ag
     const usage = scope.run(() =>
       useUiUsage({
         pill,
+        menuPortal: () => menuPortal,
         kind: () => "markdown",
         commenting: () => commenting.value,
         view: () => view.value,
@@ -136,6 +148,53 @@ test("mode changes retain visible controls; reappearances and new drops count ag
       [
         ["comment", "more", "shown", 2],
         ["comment", "list", "shown", 2],
+      ],
+    )
+
+    sent.length = 0
+    let selected = 0
+    const share = usage.menu("share", () => selected++)
+    assert.equal(share.usageControl, "share")
+    const shareRow = element(share.usageControl)
+    const listRow = element("list")
+    const widthRow = element("width")
+    const trashRow = element("trash")
+    menuRows = [shareRow, listRow, widthRow, trashRow]
+    menuChanged()
+    frame()
+    flush()
+    assert.deepEqual(sent, [])
+    intersect([shareRow, listRow, widthRow].map((target) => ({ target, intersectionRatio: 1 })))
+    frame()
+    share.onSelect()
+    assert.equal(selected, 1)
+    flush()
+    assert.deepEqual(
+      sent.map(({ control, via, count }) => [control, via, count]),
+      [
+        ["share", "shown", 1],
+        ["width", "shown", 1],
+        ["share", "click", 1],
+      ],
+    )
+    sent.length = 0
+    for (const intersectionRatio of [1, 0, 1]) {
+      intersect([{ target: trashRow, intersectionRatio }])
+      frame()
+    }
+    const detailsRow = element("details")
+    const otherWidthRow = element("width")
+    menuRows.push(detailsRow, otherWidthRow)
+    menuChanged()
+    frame()
+    intersect([detailsRow, otherWidthRow].map((target) => ({ target, intersectionRatio: 1 })))
+    frame()
+    flush()
+    assert.deepEqual(
+      sent.map(({ control, via }) => [control, via]),
+      [
+        ["trash", "shown"],
+        ["details", "shown"],
       ],
     )
   } finally {

@@ -11,14 +11,14 @@ import { compileScript, compileStyle, parse } from "vue/compiler-sfc"
 import { parseFrameMessage } from "../../shared/frame-messages.ts"
 import { injectRuntime } from "../../shared/plan-runtime.ts"
 
-// The real dock, folder nav, details segment and useFolderReview, with Nuxt's globals stubbed on window.
+// The real dock, folder nav, ⋯ menu and useFolderReview, with Nuxt's globals stubbed on window.
 const require = createRequire(import.meta.url)
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const modules = new Map()
 const candidates = []
 let styles = readFileSync(require.resolve("tailwindcss/preflight.css"), "utf8")
 styles += readFileSync(root + "node_modules/@vite-hub/ui/dist/styles.css", "utf8")
-for (const name of ["ViewerReviewDock", "ViewerFolderNav", "ViewerDetailsSegment"]) {
+for (const name of ["ViewerReviewDock", "ViewerFolderNav", "ViewerMoreMenu"]) {
   const { descriptor } = parse(readFileSync(`${root}app/components/viewer/${name}.vue`, "utf8"))
   const id = `data-v-${name}`
   let code = transpileModule(compileScript(descriptor, { id, inlineTemplate: true }).content, {
@@ -52,9 +52,11 @@ const entry = `
   import * as VueUse from "@vueuse/core"
   import Dock from "ViewerReviewDock"
   import FolderNav from "ViewerFolderNav"
-  import Details from "ViewerDetailsSegment"
+  import More from "ViewerMoreMenu"
   import { useFolderReview } from "useFolderReview"
+  import { useViewerPopoverReturn } from "${root}app/composables/useViewerPopoverReturn.ts"
   Object.assign(window, Vue, VueUse)
+  window.useViewerPopoverReturn = useViewerPopoverReturn
   window.useHead = () => {}
   const states = new Map()
   window.useState = (key, init) => {
@@ -99,7 +101,7 @@ const entry = `
   const app = Vue.createApp({
     setup() {
       const folder = useFolderReview(drop, { publicView: false, available: () => true, canApprove: () => !params.has("visitor"), approvalNotices: Vue.ref(0) })
-      const detailsOpen = Vue.ref(false)
+      const moreOpen = Vue.ref(false)
       const shareOpen = Vue.ref(false)
       window.addEventListener("keydown", (event) => folder.press(event.key.toLowerCase(), false) && event.preventDefault())
       return () => [
@@ -120,13 +122,13 @@ const entry = `
                 })
               : null,
             Vue.h("button", null, "Comments"),
-            Vue.h(Details, {
-              open: detailsOpen.value,
-              "onUpdate:open": (value) => (detailsOpen.value = value),
+            Vue.h(More, {
+              open: moreOpen.value,
+              "onUpdate:open": (value) => (moreOpen.value = value),
               pop: false,
               details: false,
               history: false,
-              actions: [{ id: "share", label: "Share", icon: "", press: () => (shareOpen.value = true) }],
+              items: [[{ label: "Share…", onSelect: () => (shareOpen.value = true) }]],
             }),
           ],
         }),
@@ -143,6 +145,17 @@ const entry = `
     setup: (props, { slots, emit }) => () => [
       Vue.h("span", { style: "display: contents", onClick: () => emit("update:open", !props.open) }, slots.default?.()),
       props.open ? Vue.h("div", { "data-popover": "" }, slots.content?.()) : null,
+    ],
+  })
+  app.component("UDropdownMenu", {
+    props: { open: Boolean, items: Array },
+    emits: ["update:open"],
+    setup: (props, { slots, emit }) => () => [
+      Vue.h("span", { style: "display: contents", onClick: () => emit("update:open", !props.open) }, slots.default?.()),
+      props.open
+        ? Vue.h(Vue.Teleport, { to: "body" }, Vue.h("div", { role: "menu" }, props.items.flat().map((item) =>
+            Vue.h("button", { role: "menuitem", onClick: (event) => (item.onSelect(event), emit("update:open", false)) }, item.label))))
+        : null,
     ],
   })
   app.component("UIcon", { render: () => Vue.h("span", { class: "iconify" }) })
@@ -313,18 +326,26 @@ test("visitors see an approved check they can't press, and nothing on an unappro
   }
 }, 30_000)
 
-test("outside a folder there's no nav, and Share is in the More menu", async () => {
+test("outside a folder the pill is Comments and ⋯, with Share in the menu", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ reducedMotion: "reduce" })
     await open(page, "?outside")
     await page.getByRole("button", { name: "Comments", exact: true }).waitFor()
     assert.equal(await page.getByRole("group", { name: "Folder review" }).count(), 0)
+    assert.deepEqual(
+      await page
+        .getByRole("group", { name: "Document tools" })
+        .getByRole("button")
+        .evaluateAll((buttons) => buttons.map((button) => button.ariaLabel ?? button.textContent)),
+      ["Comments", "More"],
+    )
     await page.keyboard.press("j")
     assert.equal(await page.locator("#at").textContent(), "d0")
     await page.getByRole("button", { name: "More", exact: true }).click()
-    await page.getByRole("button", { name: "Share", exact: true }).click()
+    await page.getByRole("menuitem", { name: "Share…", exact: true }).click()
     await page.locator("#share").waitFor()
+    assert.equal(await page.getByRole("menu").count(), 0)
   } finally {
     await browser.close()
   }
