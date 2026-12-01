@@ -1176,7 +1176,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
   function folderRow(item, index) {
     const row = document.createElement("li"), anchor = document.createElement("a");
-    anchor.href = itemUrl(item);
+    if (index !== folder.at) anchor.href = itemUrl(item);
+    else anchor.tabIndex = 0;
     anchor.append(el("span", "num", String(index + 1)), el("span", "name", item.title));
     if (item.approved) {
       const ok = iconFrom(${JSON.stringify(ICONS.check)});

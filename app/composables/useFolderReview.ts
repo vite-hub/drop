@@ -12,6 +12,7 @@ export function useFolderReview(
     (review.value?.items ?? []).map((item) => ({ ...item, approved: overrides.value[item.id] ?? item.approved })),
   )
   const going = ref<number>()
+  let moves = 0
   watch(
     () => drop.value.id,
     () => (going.value = undefined),
@@ -33,8 +34,9 @@ export function useFolderReview(
     if (!item || index === at.value) return false
     going.value = index
     listOpen.value = false
+    const move = ++moves
     const settle = () => {
-      if (going.value === index) going.value = undefined
+      if (move === moves) going.value = undefined
     }
     void Promise.resolve(navigateTo(to(item))).then((failure) => failure && settle(), settle)
     return true

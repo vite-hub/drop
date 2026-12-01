@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import type { FolderReviewItem } from "#shared/types"
 
-const props = defineProps<{
-  folder: string
-  items: FolderReviewItem[]
-  at: number
-  canApprove: boolean
-  keys?: boolean
-  to: (item: FolderReviewItem) => string
-}>()
+const props = withDefaults(
+  defineProps<{
+    folder: string
+    items: FolderReviewItem[]
+    at: number
+    canApprove: boolean
+    keys?: boolean
+    to: (item: FolderReviewItem) => string
+  }>(),
+  { keys: true },
+)
 const emit = defineEmits<{ show: [index: number]; step: [by: -1 | 1]; approve: [] }>()
 const open = defineModel<boolean>("open", { default: false })
 
@@ -72,9 +75,9 @@ const row =
         </nav>
       </template>
     </UPopover>
-    <UTooltip text="Next" :kbds="keys === false ? undefined : ['J']" :content="{ side: 'top', sideOffset: 8 }">
+    <UTooltip text="Next" :kbds="!keys ? undefined : ['J']" :content="{ side: 'top', sideOffset: 8 }">
       <button
-        :aria-keyshortcuts="keys === false ? undefined : 'J'"
+        :aria-keyshortcuts="!keys ? undefined : 'J'"
         aria-label="Next"
         class="folder-arrow"
         data-usage="folder-next"
@@ -85,9 +88,9 @@ const row =
         <UIcon name="i-mingcute-arrow-down-line" />
       </button>
     </UTooltip>
-    <UTooltip text="Previous" :kbds="keys === false ? undefined : ['K']" :content="{ side: 'top', sideOffset: 8 }">
+    <UTooltip text="Previous" :kbds="!keys ? undefined : ['K']" :content="{ side: 'top', sideOffset: 8 }">
       <button
-        :aria-keyshortcuts="keys === false ? undefined : 'K'"
+        :aria-keyshortcuts="!keys ? undefined : 'K'"
         aria-label="Previous"
         class="folder-arrow"
         data-usage="folder-previous"

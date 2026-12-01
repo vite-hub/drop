@@ -322,6 +322,11 @@ test("a review in a folder shows its place, steps with J and K, lists the items,
       "Checkout",
     ])
     assert.equal(await items.locator("a[aria-current=page]").textContent(), "2Shop")
+    assert.equal(
+      await items.locator("a[aria-current=page]").getAttribute("href"),
+      null,
+      "the review it's on links nowhere",
+    )
     assert.equal(await spot.getAttribute("aria-expanded"), "true")
     await page.keyboard.press("Escape")
     assert.equal(await items.isVisible(), false)
