@@ -16,6 +16,8 @@ const emit = defineEmits<{ restoreFocus: [] }>()
 const row = (item: unknown) => item as DropdownMenuItem
 const labelSlots = ["item-label", "value-label"] as const
 const keepFocus = (event: Event) => props.handoff && event.preventDefault()
+const ownLetters = (event: KeyboardEvent) =>
+  event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey && event.stopPropagation()
 const mounted = useMounted()
 const portal = useTemplateRef<HTMLElement>("portal")
 const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus"))
@@ -24,7 +26,7 @@ defineExpose({ portal })
 
 <template>
   <Teleport v-if="mounted" to="body">
-    <div ref="portal" />
+    <div ref="portal" class="relative z-[60]" @keydown="ownLetters" />
   </Teleport>
   <UDropdownMenu
     v-model:open="open"

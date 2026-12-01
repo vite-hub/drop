@@ -1,12 +1,12 @@
 import assert from "node:assert/strict"
 import { afterEach, test, vi } from "vite-plus/test"
-import { computed, effectScope, nextTick, ref, shallowRef, watch } from "vue"
+import { computed, effectScope, nextTick, onScopeDispose, ref, shallowRef, watch } from "vue"
 import { useFolderReview } from "../../app/composables/useFolderReview.ts"
 
 afterEach(() => vi.unstubAllGlobals())
 
 function mockViewer(fetch) {
-  for (const [name, value] of Object.entries({ computed, ref, shallowRef, watch, $fetch: fetch }))
+  for (const [name, value] of Object.entries({ computed, onScopeDispose, ref, shallowRef, watch, $fetch: fetch }))
     vi.stubGlobal(name, value)
   vi.stubGlobal("useNotify", () => ({}))
   vi.stubGlobal("useState", (_key, init) => ref(init()))

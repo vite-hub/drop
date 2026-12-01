@@ -1138,12 +1138,13 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
 
   let folder = null, folderFor = null, folderReads = 0, approving = null;
   const itemUrl = (item) => drop + "/review/open#doc=" + encodeURIComponent(item.open);
-  async function loadFolder() {
+  // fresh reads the primary: after a notice, a replica may still hold the old approval.
+  async function loadFolder(fresh) {
     if (!session || folderFor === session || targetId === "notes") return;
-    const read = ++folderReads;
+    const read = ++folderReads, before = folder;
     folderFor = session;
     try {
-      const answer = await (await checked(hostCall("/api/review/folder", "GET"))).json();
+      const answer = await (await checked(fresh ? hostCall("/api/review/folder/refresh", "POST") : hostCall("/api/review/folder", "GET"))).json();
       if (read !== folderReads) return;
       folder = answer && answer.folder && Array.isArray(answer.items) && answer.items[answer.at] ? answer : null;
     } catch (e) {
@@ -1151,9 +1152,14 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     }
     paintFolder();
     if (!folder || folderList.hidden) return;
-    const rows = () => [...folderList.querySelectorAll("a")], focused = rows().indexOf(folderList.getRootNode().activeElement);
+    // Focus stays on the same item, matched by title, since a new version can reorder the list; otherwise on n / N.
+    const focused = [...folderList.querySelectorAll("a")].indexOf(folderList.getRootNode().activeElement);
+    const title = focused >= 0 && before && before.items[focused] ? before.items[focused].title : null;
     renderFolderList();
-    if (focused >= 0 && rows()[focused]) rows()[focused].focus({ preventScroll: true });
+    if (title === null) return;
+    const same = folder.items.flatMap((item, index) => (item.title === title ? [index] : []));
+    const row = same.length === 1 && folderList.querySelectorAll("a")[same[0]];
+    (row || spot).focus({ preventScroll: true });
   }
   function forgetFolder() {
     folder = folderFor = null;
@@ -2017,7 +2023,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       presence = { room, you: answer.you && answer.you.id, expiresAt: Number(answer.expiresAt) || 0, comments: "" };
       room.onUpdate(onPresence);
       room.onNotice((body) => {
-        if (body && body.type === "approval") { folderFor = null; void loadFolder(); return; }
+        if (body && body.type === "approval") { folderFor = null; void loadFolder(true); return; }
         primaryComments = true;
         void refresh();
       });

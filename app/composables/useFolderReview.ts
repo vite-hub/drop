@@ -19,6 +19,7 @@ export function useFolderReview(
   )
   const going = ref<number>()
   let moves = 0
+  onScopeDispose(() => moves++)
   watch(
     () => drop.value.id,
     () => (going.value = undefined),
@@ -69,7 +70,7 @@ export function useFolderReview(
       if (move === moves) going.value = undefined
     }
     void Promise.resolve(save)
-      .then(() => navigateTo(to(item)))
+      .then(() => (move === moves ? navigateTo(to(item)) : undefined))
       .then((failure) => failure && settle(), settle)
     return true
   }

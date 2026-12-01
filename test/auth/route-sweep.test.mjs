@@ -37,6 +37,8 @@ const OPEN = {
   "OPTIONS /api/review/related": "review.js: CORS preflight",
   "GET /api/review/folder": "review.js: checks its review token",
   "OPTIONS /api/review/folder": "review.js: CORS preflight",
+  "POST /api/review/folder/refresh": "review.js: checks its review token",
+  "OPTIONS /api/review/folder/refresh": "review.js: CORS preflight",
   "POST /api/review/approval": "review.js: checks its review token and the reviewer's sign-in",
   "OPTIONS /api/review/approval": "review.js: CORS preflight",
   "POST /api/review/presence": "review.js: checks its review token",
