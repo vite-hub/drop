@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { transpileModule } from "typescript"
-import { test } from "vite-plus/test"
+import { test, vi } from "vite-plus/test"
 import { parse } from "vue/compiler-sfc"
 
 // The viewer's own folder and frame key handlers, run with plain state in place of the page's.
@@ -11,12 +11,21 @@ const handlers = transpileModule(
   {},
 ).outputText
 const options = source.match(/const inFolder = useFolderReview\(drop, (\{[\s\S]*?\n\})\)/)[1]
+const recovery = transpileModule(
+  source.match(/const confirmRecovery[\s\S]*?(?=const inFolder)/)?.[0] ?? "",
+  {},
+).outputText
 
-function viewer({ queue = false, route = { path: "/drops/first", query: { in: "folder" }, hash: "" } } = {}) {
+function viewer({
+  queue = false,
+  route = { path: "/drops/first", query: { in: "folder" }, hash: "" },
+  confirm = vi.fn(),
+} = {}) {
   const pressed = []
   const state = new Function(
     "pressed",
     "route",
+    "confirm",
     `
     const ref = (value) => ({ value })
     const isApp = ref(false), editing = ref(false), marking = ref(false), queueDoc = ref(${queue})
@@ -27,25 +36,55 @@ function viewer({ queue = false, route = { path: "/drops/first", query: { in: "f
       drop: { refresh: () => pressed.push("refresh detail") },
       comments: { refresh: () => pressed.push("refresh comments") },
     }
-    const router = { resolve: (location) => ({ fullPath: location }) }
-    const window = { location: { assign: (location) => pressed.push(location) } }
+    const router = { currentRoute: ref({ fullPath: route.path }), resolve: (location) => ({ fullPath: location }) }
+    const window = { location: { assign: (location) => pressed.push(location), reload: () => pressed.push("reload") } }
+    const useConfirm = () => confirm, getCurrentScope = () => ({ active: true })
+    const live = { opening: ref(false) }, commentsOpen = ref(false), popover = ref(null)
+    const pageDrafts = new Set(), reviewDraft = { images: { picks: ref([]) } }
+    const notify = { say: (message) => pressed.push(message) }
     const inFolder = { press: (key) => (pressed.push(key), true) }
     const copyLink = () => pressed.push("copy")
     ${handlers}
-    return { folderKey, frameShortcut, options: ${options} }
+    ${recovery}
+    return { folderKey, frameShortcut, options: ${options}, pageDrafts, editing, live }
   `,
-  )(pressed, route)
+  )(pressed, route, confirm)
   return { ...state, pressed }
 }
 
 test("opening the latest revision keeps the linked folder context", () => {
   const current = viewer()
   current.options.openLatest()
-  assert.deepEqual(current.pressed, ["refresh detail", "refresh comments"])
+  assert.deepEqual(current.pressed, ["reload"])
 
   const pinned = viewer({ route: { path: "/d/link/title", query: { in: "folder", v: "1" }, hash: "#section" } })
   pinned.options.openLatest()
   assert.deepEqual(pinned.pressed, [{ path: "/d/link/title", query: { in: "folder" }, hash: "#section" }])
+})
+
+test("Open latest asks before replacing draft comments and never closes a live editor", async () => {
+  const confirm = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  const { options, pageDrafts, editing, live, pressed } = viewer({ confirm })
+  pageDrafts.add("cached-page")
+  options.openLatest()
+  await Promise.resolve()
+  assert.equal(confirm.mock.calls.length, 1)
+  assert.deepEqual(pressed, [])
+  assert.equal(pageDrafts.size, 1)
+
+  editing.value = true
+  options.openLatest()
+  editing.value = false
+  live.opening.value = true
+  options.openLatest()
+  assert.deepEqual(pressed.splice(0), Array(2).fill("Close the editor before opening the latest revision"))
+  assert.equal(confirm.mock.calls.length, 1)
+
+  live.opening.value = false
+  options.openLatest()
+  await Promise.resolve()
+  assert.equal(confirm.mock.calls.length, 2)
+  assert.deepEqual(pressed, ["reload"])
 })
 
 test("a key the framed page sends never approves, while J, K, [ and L still work from it", () => {

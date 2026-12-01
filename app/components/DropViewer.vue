@@ -170,6 +170,11 @@ watch(commentMode, (on) => {
   } else if (commentsOpen.value) closeComments()
 })
 const pageComposer = useTemplateRef<{ focus: () => void }>("pageComposer")
+const pageDrafts = new Set<string>()
+function trackPageDraft(id: string, pending: boolean) {
+  if (pending) pageDrafts.add(id)
+  else pageDrafts.delete(id)
+}
 async function commentOnPage() {
   popover.value = null
   if (canUseCommentMode.value && canCommentOnPage.value) {
@@ -547,19 +552,44 @@ watch(zen, (on) => on && (moreOpen.value = false))
 const gallery = useGallery(drop, publicView)
 const { items: galleryItems, at: galleryAt, prev: prevImage, next: nextImage } = gallery
 const router = useRouter()
+const confirmRecovery = useConfirm()
+const recoveryScope = getCurrentScope()
+const editorOpen = () => editing.value || live.opening.value
+let confirmingRecovery = false
+async function openLatestReview() {
+  if (confirmingRecovery) return
+  if (editorOpen()) {
+    notify.say("Close the editor before opening the latest revision")
+    return
+  }
+  const from = router.currentRoute.value.fullPath
+  if (pageDrafts.size || reviewDraft.images.picks.value.length || commentsOpen.value || popover.value) {
+    confirmingRecovery = true
+    try {
+      if (
+        !(await confirmRecovery({
+          title: "Open the latest revision?",
+          description: "Any unsent comments or attachments may be lost.",
+          confirmLabel: "Open latest",
+          destructive: true,
+        }))
+      )
+        return
+    } finally {
+      confirmingRecovery = false
+    }
+  }
+  if (!recoveryScope?.active || router.currentRoute.value.fullPath !== from || editorOpen()) return
+  const { v: version, ...query } = route.query
+  if (version === undefined) window.location.reload()
+  else window.location.assign(router.resolve({ path: route.path, query, hash: route.hash }).fullPath)
+}
 const inFolder = useFolderReview(drop, {
   publicView,
   available: () => !editing.value && !trashed.value && !older.value && !shownVersion.value,
   canApprove: () => Boolean(me.value) && drop.value.canComment,
   approvalNotices: presence.approvalNotices,
-  openLatest: () => {
-    if (route.query.v !== undefined) {
-      const { v: _version, ...query } = route.query
-      window.location.assign(router.resolve({ path: route.path, query, hash: route.hash }).fullPath)
-    } else {
-      void Promise.all([state.drop.refresh(), state.comments.refresh()])
-    }
-  },
+  openLatest: () => void openLatestReview(),
 })
 const {
   items: folderItems,
@@ -2315,7 +2345,12 @@ watch(
           </template>
           <template #composer>
             <KeepAlive>
-              <ViewerPageComposer :key="isApp ? page : undefined" ref="pageComposer" :earlier="pageNotes" />
+              <ViewerPageComposer
+                :key="isApp ? page : undefined"
+                ref="pageComposer"
+                :earlier="pageNotes"
+                @draft-change="trackPageDraft"
+              />
             </KeepAlive>
           </template>
           <template #toolbar>
