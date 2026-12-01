@@ -99,7 +99,14 @@ function dictate() {
     focusComposer()
   }
 }
-watch([draft, narrow, () => props.canComment], dictation.cancel, { flush: "sync" })
+watch(
+  [draft, narrow, () => props.canComment],
+  () => {
+    dictation.cancel()
+    keyboardDictation = undefined
+  },
+  { flush: "sync" },
+)
 
 let summaryTouch: Touch | undefined
 function startSummarySwipe(event: TouchEvent) {
