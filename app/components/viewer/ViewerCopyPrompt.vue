@@ -11,15 +11,6 @@ onMounted(load)
 useEventListener("focus", () => agents.value?.length === 0 && void load())
 const noAgent = computed(() => agents.value?.length === 0)
 const open = ref(false)
-async function openInT3() {
-  if (noAgent.value) return void (open.value = true)
-  const tab = window.open("", "_blank")
-  if (tab) tab.opener = null
-  const url = new URL("https://app.t3.codes/new")
-  url.searchParams.set("prompt", typeof props.value === "function" ? await props.value() : props.value)
-  if (tab) tab.location.href = url.href
-  else window.open(url.href, "_blank", "noopener")
-}
 const what = computed(() => {
   const comments = props.count
     ? `${props.count === 1 ? "the comment" : `the ${props.count} comments`} that wait for an answer`
@@ -30,7 +21,6 @@ const what = computed(() => {
 const tip = computed(() => `Copy a prompt with ${what.value}, for your agent`)
 const button = {
   "aria-label": "Copy prompt for your agent",
-  class: "[animation:pop-in_200ms_var(--ease-out)]",
   color: "neutral",
   "data-usage": "copy-prompt",
   icon: "i-mingcute-copy-2-line",
@@ -40,39 +30,31 @@ const button = {
 </script>
 
 <template>
-  <UTooltip :text="`Fix ${what} in T3 Code`">
-    <UButton
-      aria-label="Fix in T3 Code"
-      class="[animation:pop-in_200ms_var(--ease-out)]"
-      color="neutral"
-      data-action="open-in-t3-code"
-      size="xs"
-      variant="ghost"
-      @click="openInT3"
-    >
-      <AgentIcon class="size-3.5" kind="agent" name="T3 Code" />
-    </UButton>
-  </UTooltip>
-  <UTooltip :text="tip">
-    <UButton v-if="noAgent" v-bind="button" @click="open = true">
-      <span class="hidden sm:inline">Copy prompt</span>
-    </UButton>
-    <DropCopyButton v-else v-bind="button" :value="value">
-      <span class="hidden sm:inline">Copy prompt</span>
-    </DropCopyButton>
-  </UTooltip>
-  <UModal
-    v-model:open="open"
-    description="The prompt has your agent read this drop through Drop's MCP server, and no agent is connected to your account. Connect one, then paste the prompt into it."
-    title="No agent connected"
-  >
-    <template #footer>
-      <div class="flex w-full justify-end gap-2">
-        <DropCopyButton color="neutral" icon="i-mingcute-copy-2-line" size="sm" :value="value" variant="ghost">
-          Copy anyway
+  <!-- The grid's one column grows from 0fr while it enters (DropViewer's Transition), so the toolbar widens instead of jumping. -->
+  <div class="grid grid-cols-[1fr]">
+    <div class="flex min-w-0 items-center">
+      <UTooltip :text="tip">
+        <UButton v-if="noAgent" v-bind="button" @click="open = true">
+          <span class="hidden sm:inline">Copy prompt</span>
+        </UButton>
+        <DropCopyButton v-else v-bind="button" :value="value">
+          <span class="hidden sm:inline">Copy prompt</span>
         </DropCopyButton>
-        <UButton autofocus color="neutral" label="Connect an agent" size="sm" target="_blank" to="/agents" />
-      </div>
-    </template>
-  </UModal>
+      </UTooltip>
+    </div>
+    <UModal
+      v-model:open="open"
+      description="The prompt has your agent read this drop through Drop's MCP server, and no agent is connected to your account. Connect one, then paste the prompt into it."
+      title="No agent connected"
+    >
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <DropCopyButton color="neutral" icon="i-mingcute-copy-2-line" size="sm" :value="value" variant="ghost">
+            Copy anyway
+          </DropCopyButton>
+          <UButton autofocus color="neutral" label="Connect an agent" size="sm" target="_blank" to="/agents" />
+        </div>
+      </template>
+    </UModal>
+  </div>
 </template>
