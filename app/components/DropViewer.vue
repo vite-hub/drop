@@ -2434,6 +2434,7 @@ watch(
                   <Transition
                     enter-active-class="motion-safe:[animation:col-in_240ms_var(--ease-out)] *:overflow-hidden"
                     leave-active-class="motion-safe:[animation:col-in_180ms_var(--ease-out)_reverse] *:overflow-hidden"
+                    @before-leave="(element) => element.setAttribute('inert', '')"
                   >
                     <ViewerCopyPrompt
                       v-if="(pageErrors.length || waiting.length) && !lightbox"
