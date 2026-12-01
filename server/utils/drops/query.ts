@@ -301,7 +301,7 @@ function toApproval(row: ApprovalRow | undefined, who: Identity | null): DropApp
   return { at: row.at, version: row.version, ...(who && row.by ? { by: row.by } : {}) }
 }
 
-async function approvalOf(dropId: string, who: Identity | null) {
+export async function approvalOf(dropId: string, who: Identity | null) {
   const [row] = await db
     .select(approvalColumns)
     .from(dropApprovals)

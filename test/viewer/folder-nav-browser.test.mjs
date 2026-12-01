@@ -98,7 +98,7 @@ const entry = `
   }
   const app = Vue.createApp({
     setup() {
-      const folder = useFolderReview(drop, { publicView: false, available: () => true, canApprove: () => !params.has("visitor") })
+      const folder = useFolderReview(drop, { publicView: false, available: () => true, canApprove: () => !params.has("visitor"), approvalNotices: Vue.ref(0) })
       const detailsOpen = Vue.ref(false)
       const shareOpen = Vue.ref(false)
       window.addEventListener("keydown", (event) => folder.press(event.key.toLowerCase(), false) && event.preventDefault())

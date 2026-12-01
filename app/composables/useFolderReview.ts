@@ -3,13 +3,18 @@ import type { DropDetail, FolderReviewItem } from "#shared/types"
 
 export function useFolderReview(
   drop: Ref<DropDetail>,
-  options: { publicView: boolean; available: () => boolean; canApprove: () => boolean },
+  options: { publicView: boolean; available: () => boolean; canApprove: () => boolean; approvalNotices: Ref<number> },
 ) {
   const notify = useNotify()
   const review = computed(() => drop.value.folderReview)
   const overrides = useState<Record<string, boolean>>("folder-approvals", () => ({}))
+  const committed = shallowRef<{ detail: DropDetail; approved: boolean }>()
   const items = computed(() =>
-    (review.value?.items ?? []).map((item) => ({ ...item, approved: overrides.value[item.id] ?? item.approved })),
+    (review.value?.items ?? []).map((item) => {
+      const live =
+        committed.value?.detail === drop.value && item.id === drop.value.id ? committed.value.approved : undefined
+      return { ...item, approved: overrides.value[item.id] ?? live ?? item.approved }
+    }),
   )
   const going = ref<number>()
   let moves = 0
@@ -27,6 +32,27 @@ export function useFolderReview(
   const listOpen = ref(false)
   const saving = ref(false)
   let save: Promise<void> | undefined
+  watch(options.approvalNotices, async (_, __, onCleanup) => {
+    if (!review.value) return
+    const detail = drop.value
+    const pending = save
+    const controller = new AbortController()
+    onCleanup(() => controller.abort())
+    try {
+      if (saving.value) await pending
+      if (controller.signal.aborted || drop.value !== detail || save !== pending) return
+      const { approved } = await $fetch<{ approved: boolean }>(`/api/drops/${detail.id}/refresh`, {
+        method: "POST",
+        signal: controller.signal,
+      })
+      if (controller.signal.aborted || drop.value !== detail || save !== pending) return
+      committed.value = { detail, approved }
+      const { [detail.id]: _mine, ...others } = overrides.value
+      overrides.value = others
+    } catch {
+      return
+    }
+  })
   const to = (item: Pick<FolderReviewItem, "id" | "link" | "slug" | "linked">) =>
     `${options.publicView ? dropPath(item) : `/drops/${item.id}`}${item.linked && review.value ? `?in=${review.value.folder.id}` : ""}`
 
@@ -66,11 +92,6 @@ export function useFolderReview(
     }
   }
 
-  function forget() {
-    const { [drop.value.id]: _mine, ...others } = overrides.value
-    overrides.value = others
-  }
-
   function press(key: string, marking: boolean) {
     if (!shown.value) return false
     if (key === "j" || key === "k") return step(key === "j" ? 1 : -1)
@@ -94,6 +115,5 @@ export function useFolderReview(
     step,
     toggleApproval,
     press,
-    forget,
   }
 }

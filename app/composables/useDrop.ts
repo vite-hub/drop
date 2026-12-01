@@ -11,19 +11,10 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
   const notify = useNotify()
   const query = computed(() => (toValue(version) ? { v: toValue(version) } : {}))
   const route = useRoute()
-  let primaryDrop = false
   const drop = useApi<DropDetail>(() => `/api/drops/${toValue(id)}`, {
     key: () => keys.drop(toValue(id), toValue(version)),
     query: computed(() => ({ ...query.value, ...(typeof route.query.in === "string" ? { in: route.query.in } : {}) })),
-    onRequest(context) {
-      if (!primaryDrop || typeof context.request !== "string") return
-      context.request += "/refresh"
-      context.options.method = "POST"
-    },
   })
-  const preferPrimaryDrop = () => {
-    primaryDrop = true
-  }
   let primaryComments = false
   const commentRead = (context: FetchContext) => {
     if (!primaryComments || typeof context.request !== "string") return
@@ -305,7 +296,6 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     comments,
     commentRead,
     preferPrimaryComments,
-    preferPrimaryDrop,
     list,
     outboxEntries: app.entries,
     onWrote: wrote.on,

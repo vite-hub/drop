@@ -552,11 +552,7 @@ const inFolder = useFolderReview(drop, {
   publicView,
   available: () => !editing.value && !trashed.value && !older.value && !shownVersion.value,
   canApprove: () => Boolean(me.value) && drop.value.canComment,
-})
-watch(presence.approvalNotices, async () => {
-  state.preferPrimaryDrop()
-  await state.drop.refresh({ dedupe: "cancel" })
-  if (!state.drop.error.value) inFolder.forget()
+  approvalNotices: presence.approvalNotices,
 })
 const {
   items: folderItems,

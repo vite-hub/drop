@@ -89,7 +89,7 @@ test("approving marks the item for everyone, survives a new version, and undo cl
 
 test("approval and undo notify the item's room and a second viewer can refresh the committed state", async () => {
   state.authSecret = "test-secret"
-  const request = event("/api/drops/first/refresh?in=folder", "POST")
+  const request = event("/api/drops/first/refresh", "POST")
   request.context.params = { id: "first" }
   const room = await presenceRoom(request, { id: "first" })
   for (const [handler, approved] of [
@@ -99,10 +99,17 @@ test("approval and undo notify the item's room and a second viewer can refresh t
     await call(handler, "first", who)
     assert.deepEqual(state.notices.pop(), { definition: "presence", room, body: { type: "approval" } })
     state.who = mate
-    const detail = await refresh(request)
-    assert.equal(detail.folderReview.items[0].approved, approved)
-    assert.equal(Boolean(detail.approval), approved)
+    assert.deepEqual(await refresh(request), { approved })
   }
+})
+
+test("the live approval read does not expose a drop the viewer cannot open", async () => {
+  await call(approve, "first", who)
+  sql.prepare("UPDATE drops SET quarantined_at = 1 WHERE id = 'first'").run()
+  state.who = mate
+  const request = event("/api/drops/first/refresh", "POST")
+  request.context.params = { id: "first" }
+  await assert.rejects(refresh(request), { status: 404 })
 })
 
 test("someone who can comment approves; an agent, a visitor, or someone who can't open it can't", async () => {
