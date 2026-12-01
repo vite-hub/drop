@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { afterAll, beforeAll, beforeEach, test } from "vite-plus/test"
+import { deferPdfs, embeddedPdfPaths } from "../../shared/embedded-images.ts"
 import { migrate, reset } from "../cost/harness.mjs"
 const { COMPONENT_TAGS, lintMarkdown, parseMarkdown, renderMarkdownCached } =
   await import("../../server/utils/markdown-document.ts")
@@ -273,6 +274,25 @@ test("an attached PDF written as an image becomes the PDF's box in the doc, or a
   assert.match(html, new RegExp(`<li><a href="${pdf}\\?raw">Old CV</a></li>`))
   assert.doesNotMatch(html, /<img|<p><figure|render-error/)
   assert.deepEqual(await lintMarkdown(markdown), [])
+})
+
+test("an invalid PDF URL leaves the doc and other PDF boxes renderable", async () => {
+  const pdf = "/f/11111111-1111-4111-8111-111111111111.pdf"
+  const malformed = `https://drop.example.com:65536${pdf}`
+  const valid = `HTTPS://drop.example.com${pdf}`
+  const external = `HTTPS://other.example.com${pdf}`
+  const { html } = await renderMarkdownCached(
+    "malformed-pdf.md",
+    async () => `![Broken](${malformed})\n\nThe rest of the doc.\n\n![CV](${valid})\n\n![External](${external})`,
+  )
+
+  assert.ok(html.includes(`data-drop-src="${malformed}"`))
+  const deferred = deferPdfs(html, "drop.example.com")
+  assert.ok(deferred.includes(`data-drop-src="${malformed}" data-kind="pdf"`))
+  assert.ok(deferred.includes(`<p>The rest of the doc.</p>`))
+  assert.ok(deferred.includes(`data-drop-src="${valid}" data-drop-file="${pdf}"`))
+  assert.ok(deferred.includes(`data-drop-src="${external}" data-kind="pdf"`))
+  assert.deepEqual(embeddedPdfPaths(html, "drop.example.com"), [pdf])
 })
 
 test("documented Graphviz fences render a diagram rather than falling back to source", async () => {

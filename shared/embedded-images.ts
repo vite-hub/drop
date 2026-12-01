@@ -30,7 +30,9 @@ const ONE_FILE_LINK = new RegExp(`^${FILE_LINK.source}$`, "i")
 export function localPdf(src: string, host: string) {
   const [link, path] = src.match(ONE_FILE_LINK) ?? []
   if (!link || !path || !PDF_FILE.test(path)) return
-  return link.startsWith("http") && new URL(link).host !== host ? undefined : path
+  if (link.startsWith("/")) return path
+  const url = URL.parse(link)
+  if (url && url.host === host) return path
 }
 
 const PDF_BOX = /<figure\b[^>]*?\sdata-drop-src="([^"]*)"/gi
