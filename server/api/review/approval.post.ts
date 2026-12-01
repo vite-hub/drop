@@ -1,8 +1,7 @@
 import { HTTPError } from "h3"
 import * as v from "valibot"
 import { requireRateLimit } from "vite-hub/rate-limit"
-import { approvable } from "../../utils/approvals"
-import { setApproval } from "../../utils/drops"
+import { changeApproval } from "../../utils/approvals"
 import { reviewApi, reviewSession } from "../../utils/review"
 
 const ApprovalSchema = v.object({ approved: v.boolean() })
@@ -17,6 +16,5 @@ export default reviewApi(async (event) => {
   await requireRateLimit(event, "review-approval", { key: who.userId, limit: 30, window: "1m" })
   const body = v.safeParse(ApprovalSchema, await event.req.json().catch(() => null))
   if (!body.success) throw new HTTPError({ status: 400, statusText: "Say whether the drop is approved." })
-  approvable(site, who)
-  return { approval: await setApproval(site, who, body.output.approved) }
+  return changeApproval(event, site, who, body.output.approved)
 })

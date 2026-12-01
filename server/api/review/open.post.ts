@@ -12,15 +12,15 @@ export default defineValidatedHandler({
     const body = await event.req.json()
     if ("doc" in body) {
       if (!who) throw authError("DOCUMENT_SIGN_IN_REQUIRED")
-      const doc = await openDoc(event, body.doc, who)
-      if (!doc)
+      const opened = await openDoc(event, body.doc, who)
+      if (!opened)
         throw new HTTPError({
           status: 404,
           statusText:
             "Only people the document is shared with can open it. If it is shared with you, open it from the site again.",
         })
       event.res.headers.set("Cache-Control", "no-store")
-      return { to: `/drops/${doc.id}` }
+      return { to: `/drops/${opened.doc.id}${opened.in ? `?in=${opened.in}` : ""}` }
     }
     const claims = await readReviewToken(event, body.token)
     const site = claims ? await findDrop(claims.d, event) : null

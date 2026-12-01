@@ -33,6 +33,7 @@ import { TREE_ROWS } from "#shared/types"
 import { isPublic } from "#shared/share"
 import { DAY_MS } from "#shared/expiry"
 import { MAX_DEPTH } from "#shared/nodes"
+import { linkedDropId } from "#shared/links"
 import { isTextFile } from "#shared/project-bundle"
 import { folderOrder, reviewedInFolder } from "#shared/folder-order"
 import { hasPullRequest } from "#shared/resources"
@@ -300,7 +301,7 @@ function toApproval(row: ApprovalRow | undefined, who: Identity | null): DropApp
   return { at: row.at, version: row.version, ...(who && row.by ? { by: row.by } : {}) }
 }
 
-async function approvalOf(dropId: string, who: Identity | null) {
+export async function approvalOf(dropId: string, who: Identity | null) {
   const [row] = await db
     .select(approvalColumns)
     .from(dropApprovals)
@@ -313,38 +314,93 @@ export async function folderReviewOf(
   row: DropRow,
   who: Identity | null,
   days: number,
+  from: { origin: string; in?: string },
 ): Promise<{ review?: FolderReview; approval: DropApproval | null }> {
+  const through = from.in && from.in !== row.parentId ? await findDrop(from.in) : null
+  const linked =
+    through?.kind === "folder" && !through.trashedAt
+      ? await reviewIn(row, through.raw ?? through, through.ancestors ?? [], who, days, from.origin)
+      : undefined
+  if (linked) return linked
   const [parent, ...above] = row.ancestors ?? []
-  if (parent?.kind !== "folder") return { approval: await approvalOf(row.id, who) }
+  const own = parent?.kind === "folder" ? await reviewIn(row, parent, above, who, days, from.origin) : undefined
+  return own ?? { approval: await approvalOf(row.id, who) }
+}
+
+type Raw = typeof drops.$inferSelect
+
+async function reviewIn(
+  row: DropRow,
+  parent: Raw,
+  above: Raw[],
+  who: Identity | null,
+  days: number,
+  origin: string,
+): Promise<{ review: FolderReview; approval: DropApproval | null } | undefined> {
   const folder = resolveNode(parent, above, days)
-  if (!permissions(folder, who).view) return { approval: await approvalOf(row.id, who) }
+  if (!permissions(folder, who).view) return undefined
   const owned = folder.teamFolder ? undefined : eq(drops.ownerId, folder.ownerId)
-  const rows = await db
-    .select({
-      drop: drops,
-      approval: approvalColumns,
-      live: ownerLive(drops.ownerId),
-      folderLive: ownerLive(folder.ownerId),
-    })
-    .from(drops)
-    .leftJoin(dropApprovals, eq(dropApprovals.dropId, drops.id))
-    .leftJoin(user, eq(user.id, dropApprovals.userId))
-    .where(
-      and(owned, eq(drops.parentId, parent.id), isNull(drops.trashedAt), notInArray(drops.kind, ["folder", "link"])),
+  const reviewRows = (where: SQL | undefined) =>
+    db
+      .select({
+        drop: drops,
+        approval: approvalColumns,
+        live: ownerLive(drops.ownerId),
+        folderLive: ownerLive(folder.ownerId),
+      })
+      .from(drops)
+      .leftJoin(dropApprovals, eq(dropApprovals.dropId, drops.id))
+      .leftJoin(user, eq(user.id, dropApprovals.userId))
+      .where(and(where, isNull(drops.trashedAt)))
+      .orderBy(desc(drops.updatedAt))
+      .limit(500)
+  const candidate = or(
+    notInArray(drops.kind, ["folder", "link"]),
+    and(
+      eq(drops.kind, "link"),
+      sql`(instr(${drops.siteUrl}, ${`${origin}/d/`}) = 1 OR instr(${drops.siteUrl}, ${`${origin}/drops/`}) = 1)`,
+    ),
+  )
+  const rows = await reviewRows(and(owned, eq(drops.parentId, parent.id), candidate))
+  if (!rows[0]?.folderLive) return undefined
+  const inside = new Set(rows.map((item) => item.drop.id))
+  const linkedAt = new Map<string, number>()
+  for (const { drop, live } of rows) {
+    const target = drop.kind === "link" && drop.siteUrl ? linkedDropId(drop.siteUrl, origin) : null
+    if (!target || inside.has(target) || linkedAt.has(target)) continue
+    const link = { ...resolveNode(drop, [parent, ...above], days), ownerBanned: !live }
+    if (permissions(link, who).view) linkedAt.set(target, drop.updatedAt)
+  }
+  const targets = (
+    await Promise.all(
+      chunkParameters([...linkedAt.keys()], { reserved: 10 }).map((ids) =>
+        reviewRows(and(inArray(drops.id, ids), notInArray(drops.kind, ["folder", "link"]))),
+      ),
     )
-    .orderBy(desc(drops.updatedAt))
-    .limit(500)
-  const approvals = new Map(rows.map((item) => [item.drop.id, toApproval(item.approval, who)]))
-  const nodes = (rows[0]?.folderLive ? rows : [])
-    .map((item) => ({ ...resolveNode(item.drop, [parent, ...above], days), ownerBanned: !item.live }))
-    .filter((node) => (folder.expired || !node.expired) && permissions(node, who).view)
+  ).flat()
+  const targetAncestors = targets.length
+    ? await ancestorsOf(targets.map((item) => item.drop))
+    : new Map<string, Raw[]>()
+  const approvals = new Map([...rows, ...targets].map((item) => [item.drop.id, toApproval(item.approval, who)]))
+  const nodes = [
+    ...rows
+      .filter((item) => item.drop.kind !== "link")
+      .map((item) => ({ ...resolveNode(item.drop, [parent, ...above], days), ownerBanned: !item.live }))
+      .filter((node) => folder.expired || !node.expired),
+    ...targets
+      .map((item) => ({
+        ...resolveNode(item.drop, targetAncestors.get(item.drop.id) ?? [], days),
+        ownerBanned: !item.live,
+      }))
+      .filter((node) => !node.expired && !isAttachment(node)),
+  ].filter((node) => permissions(node, who).view)
   const byId = new Map(nodes.map((node) => [node.id, node]))
   const ordered = folderOrder(
-    nodes.map((node) => toSummary(node, undefined, days)),
+    nodes.map((node) => ({ ...toSummary(node, undefined, days), updatedAt: linkedAt.get(node.id) ?? node.updatedAt })),
     folder.role ?? undefined,
   )
   const at = ordered.findIndex((item) => item.id === row.id)
-  if (at === -1) return { approval: await approvalOf(row.id, who) }
+  if (at === -1) return undefined
   return {
     approval: approvals.get(row.id) ?? null,
     review: {
@@ -358,9 +414,78 @@ export async function folderReviewOf(
         kind: item.kind,
         approved: Boolean(approvals.get(item.id)),
         pr: hasPullRequest(resourcesOf(byId.get(item.id)!)),
+        ...(linkedAt.has(item.id) ? { linked: true as const } : {}),
       })),
     },
   }
+}
+
+export interface ChildReview {
+  approval?: DropApproval
+  linked?: { id: string; title: string; kind: DropKind; version: number }
+}
+
+export async function childReviews(
+  folder: DropRow,
+  children: DropSummary[],
+  who: Identity,
+  origin: string,
+  event?: H3Event,
+): Promise<Map<string, ChildReview>> {
+  const candidates = children.filter(
+    (child) =>
+      reviewedInFolder(child.kind) || (child.kind === "link" && child.href && linkedDropId(child.href, origin)),
+  )
+  const { days } = expiryPolicy(event)
+  const above = [folder.raw ?? folder, ...(folder.ancestors ?? [])]
+  const visible = new Set<string>()
+  for (const ids of chunkParameters(
+    candidates.map((child) => child.id),
+    { reserved: 10 },
+  )) {
+    const sources = await db
+      .select({ drop: drops, live: ownerLive(drops.ownerId) })
+      .from(drops)
+      .where(and(eq(drops.parentId, folder.id), isNull(drops.trashedAt), inArray(drops.id, ids)))
+    for (const { drop, live } of sources) {
+      const source = { ...resolveNode(drop, above, days), ownerBanned: !live }
+      if (permissions(source, who).view) visible.add(drop.id)
+    }
+  }
+  const readable = candidates.filter((child) => visible.has(child.id))
+  const links = new Map<string, string>()
+  for (const child of readable) {
+    const target = child.kind === "link" && child.href ? linkedDropId(child.href, origin) : null
+    if (target) links.set(child.id, target)
+  }
+  const found = await Promise.all([...new Set(links.values())].map((id) => findDrop(id, event)))
+  const targets = new Map(
+    found.flatMap((drop) =>
+      drop && !drop.expired && reviewedInFolder(drop.kind) && permissions(drop, who).view ? [[drop.id, drop]] : [],
+    ),
+  )
+  const ids = [...readable.filter((child) => reviewedInFolder(child.kind)).map((child) => child.id), ...targets.keys()]
+  const approvals = new Map<string, DropApproval>()
+  for (const chunk of chunkParameters(ids, { reserved: 10 }))
+    for (const row of await db
+      .select({ dropId: dropApprovals.dropId, ...approvalColumns })
+      .from(dropApprovals)
+      .leftJoin(user, eq(user.id, dropApprovals.userId))
+      .where(inArray(dropApprovals.dropId, chunk))) {
+      const approval = toApproval(row, who)
+      if (approval) approvals.set(row.dropId, approval)
+    }
+  const reviews = new Map<string, ChildReview>()
+  for (const child of readable) {
+    const target = targets.get(links.get(child.id) ?? "")
+    const approval = approvals.get(target?.id ?? child.id)
+    if (!target && !approval) continue
+    reviews.set(child.id, {
+      ...(approval ? { approval } : {}),
+      ...(target ? { linked: { id: target.id, title: target.title, kind: target.kind, version: target.version } } : {}),
+    })
+  }
+  return reviews
 }
 
 export async function setApproval(drop: DropRow, who: Identity, approved: boolean): Promise<DropApproval | null> {
@@ -662,6 +787,7 @@ export async function dropDetail(
   origin: string,
   event?: H3Event,
   appText: AppText = "all",
+  inFolder?: string,
 ): Promise<DropDetail> {
   const can = permissions(row, who)
   if (!can.view) throw new HTTPError({ status: 404, statusText: "Not found" })
@@ -676,7 +802,7 @@ export async function dropDetail(
     galleryOf(row, who, days),
     who ? (row.ownerProfile ?? ownerProfileOf(row.ownerId)) : null,
     who && canPinDrop(row, who) ? isPinned(row.id, who) : false,
-    reviewable ? folderReviewOf(row, who, days) : undefined,
+    reviewable ? folderReviewOf(row, who, days, { origin, in: inFolder }) : undefined,
   ])
   const resources = isAttachment(row) ? [] : resourcesOf(row)
   const detail: DropDetail = {

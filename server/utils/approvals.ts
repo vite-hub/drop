@@ -1,8 +1,16 @@
-import { HTTPError } from "h3"
+import { type H3Event, HTTPError } from "h3"
 import { reviewedInFolder } from "#shared/folder-order"
 import { isAttachment } from "./nodes"
-import { type DropRow, permissions } from "./drops"
+import { type DropRow, permissions, setApproval } from "./drops"
 import type { Identity } from "./identity"
+import { noticeApproval } from "./presence"
+
+export async function changeApproval(event: H3Event, drop: DropRow, who: Identity, approved: boolean) {
+  approvable(drop, who)
+  const approval = await setApproval(drop, who, approved)
+  await noticeApproval(event, drop)
+  return { approval }
+}
 
 export function approvable(drop: DropRow, who: Identity) {
   if (who.actorKind !== "browser")

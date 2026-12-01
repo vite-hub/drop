@@ -66,6 +66,7 @@ const entry = `
   window.useNotify = () => ({ fail: (title) => window.failures.push(title) })
   window.$fetch = async (url, options) => {
     window.requests.push(options.method + " " + url)
+    if (window.holdApproval) await new Promise((release) => (window.releaseApproval = release))
     if (window.failApproval) throw new Error("Offline")
     return { approval: null }
   }
@@ -78,6 +79,7 @@ const entry = `
     kind: "markdown",
     approved: index === 3,
     pr: index % 2 === 1,
+    ...(index === 2 && params.has("linked") ? { linked: true } : {}),
   }))
   const detail = (at) => ({
     id: items[at].id,
@@ -88,14 +90,15 @@ const entry = `
   })
   const drop = Vue.ref(detail(Number(params.get("at") ?? 0)))
   window.navigateTo = (to) => {
-    const index = items.findIndex((item) => "/drops/" + item.id === to)
+    window.wentTo = to
+    const index = items.findIndex((item) => "/drops/" + item.id === to.split("?")[0])
     const go = () => (drop.value = detail(index))
     if (window.holdNavigation) window.arrive = go
     else go()
   }
   const app = Vue.createApp({
     setup() {
-      const folder = useFolderReview(drop, { publicView: false, available: () => true, canApprove: () => !params.has("visitor") })
+      const folder = useFolderReview(drop, { publicView: false, available: () => true, canApprove: () => !params.has("visitor"), approvalNotices: Vue.ref(0) })
       const detailsOpen = Vue.ref(false)
       const shareOpen = Vue.ref(false)
       window.addEventListener("keydown", (event) => folder.press(event.key.toLowerCase(), false) && event.preventDefault())
@@ -352,6 +355,57 @@ test("a framed doc hands J, K, L and [ to the viewer", async () => {
       ["j", "k", "l", "["],
     )
     for (const message of keys) assert.ok(parseFrameMessage(message), `${message.key} is a valid frame message`)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("an item linked from another folder is marked in the list and opens through this folder", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ reducedMotion: "reduce" })
+    await open(page, "?linked&at=1")
+    await page.getByRole("group", { name: "Folder review" }).waitFor()
+    await page.keyboard.press("[")
+    const list = page.getByRole("navigation", { name: "Items in Reviews" })
+    await list.waitFor()
+    assert.deepEqual(
+      await list
+        .getByRole("link")
+        .evaluateAll((links) =>
+          links.map((link) => [
+            link.getAttribute("href"),
+            link.querySelector("[data-linked]")?.getAttribute("aria-label"),
+          ]),
+        ),
+      [
+        ["/drops/d0", undefined],
+        ["/drops/d1", undefined],
+        ["/drops/d2?in=f", "Linked from another folder"],
+        ["/drops/d3", undefined],
+      ],
+    )
+    await page.keyboard.press("Escape")
+    await page.keyboard.press("j")
+    await page.locator("#at", { hasText: "d2" }).waitFor()
+    assert.equal(await page.evaluate(() => window.wentTo), "/drops/d2?in=f")
+  } finally {
+    await browser.close()
+  }
+})
+
+test("J while an approval is saving leaves the item only once the save lands", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ reducedMotion: "reduce" })
+    await open(page, "?at=1")
+    await page.getByRole("group", { name: "Folder review" }).waitFor()
+    await page.evaluate(() => (window.holdApproval = true))
+    await page.keyboard.press("a")
+    await page.keyboard.press("j")
+    assert.equal(await page.evaluate(() => window.wentTo), undefined)
+    await page.evaluate(() => window.releaseApproval())
+    await page.locator("#at", { hasText: "d2" }).waitFor()
   } finally {
     await browser.close()
   }

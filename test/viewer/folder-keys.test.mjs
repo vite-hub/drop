@@ -21,6 +21,7 @@ function viewer({ queue = false } = {}) {
     const isApp = ref(false), editing = ref(false), marking = ref(false), queueDoc = ref(${queue})
     const trashed = ref(false), older = ref(false), shownVersion = ref(false), me = ref({}), drop = ref({ canComment: true })
     const publicView = false
+    const presence = { approvalNotices: ref(0) }
     const inFolder = { press: (key) => (pressed.push(key), true) }
     const copyLink = () => pressed.push("copy")
     ${handlers}
