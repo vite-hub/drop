@@ -122,6 +122,28 @@ export interface DropRuntimeError {
   lastAt: number
 }
 
+export interface DropApproval {
+  at: number
+  version: number
+  by?: string
+}
+
+export interface FolderReviewItem {
+  id: string
+  link: string
+  slug: string
+  title: string
+  kind: DropKind
+  approved: boolean
+  pr: boolean
+}
+
+export interface FolderReview {
+  folder: { id: string; link: string; slug: string; title: string }
+  at: number
+  items: FolderReviewItem[]
+}
+
 export interface DropDetail extends DropSummary {
   siteScreenshot?: boolean
   lifetimeFixed?: boolean
@@ -143,6 +165,8 @@ export interface DropDetail extends DropSummary {
   ancestors: DropCrumb[]
   children?: DropSummary[]
   gallery?: DropGalleryItem[]
+  folderReview?: FolderReview
+  approval?: DropApproval | null
   siteUrl?: string
   views?: Record<ViewerKind, number>
   resources?: DropResource[]

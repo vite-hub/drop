@@ -70,6 +70,15 @@ export const dropPins = sqliteTable(
   (table) => [primaryKey({ columns: [table.userId, table.dropId] }), index("drop_pins_drop_idx").on(table.dropId)],
 )
 
+export const dropApprovals = sqliteTable("drop_approvals", {
+  dropId: text("drop_id")
+    .primaryKey()
+    .references(() => drops.id, { onDelete: "cascade" }),
+  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+  version: integer("version").notNull(),
+  at: integer("at").notNull(),
+})
+
 export const session = sqliteTable(
   "session",
   {
@@ -188,6 +197,7 @@ export default defineDatabase({
     codeImages,
     commentAttachments,
     commentCleanup,
+    dropApprovals,
     dropFiles,
     dropPins,
     dropRuntimeErrors,

@@ -2,6 +2,7 @@
 import { RelativeTime } from "vite-hub/ui"
 import { breakpointsTailwind } from "@vueuse/core"
 import { dropPath } from "#shared/links"
+import { folderGroups } from "#shared/folder-order"
 import { linkSource } from "#shared/resources"
 import type { DropDetail, DropSummary } from "#shared/types"
 
@@ -9,17 +10,7 @@ const props = defineProps<{ drop: DropDetail; publicView?: boolean }>()
 const { createBoard, createDoc, createFolder, newSite, rename, remove } = useDropActions()
 const folderDialog = useFolderDialog()
 const children = computed(() => props.drop.children ?? [])
-const groups = computed(() => {
-  if (props.drop.role !== "notes-folder") return [{ domain: "", items: children.value }]
-  const byDomain = new Map<string, DropSummary[]>()
-  for (const child of children.value) {
-    const domain = child.domain ?? ""
-    byDomain.set(domain, [...(byDomain.get(domain) ?? []), child])
-  }
-  return [...byDomain]
-    .map(([domain, items]) => ({ domain, items }))
-    .sort((left, right) => Number(Boolean(left.domain)) - Number(Boolean(right.domain)))
-})
+const groups = computed(() => folderGroups(children.value, props.drop.role))
 const ordered = computed(() => groups.value.flatMap((group) => group.items))
 const to = (child: DropSummary) => child.href ?? (props.publicView ? dropPath(child) : `/drops/${child.id}`)
 const open = (child: DropSummary) =>

@@ -71,6 +71,11 @@ export default defineMcpTool({
     const meta = mcpDrop(detail, event.url.origin, drop)
     const views = detail.views ? mcpViews(detail.views) : null
     const links = detail.resources ? `\n${resourcesLines(detail.resources)}` : ""
+    const approved = detail.approval
+      ? `\nApproved at v${detail.approval.version}${detail.approval.by ? ` by ${detail.approval.by}` : ""}, ${new Date(detail.approval.at).toISOString()}.`
+      : detail.folderReview
+        ? "\nNot approved yet."
+        : ""
     const resources = detail.resources ? { resources: detail.resources } : {}
     const toolbar = await toolbarComments(drop.id, new URL(meta.url).pathname, who)
     if (drop.kind === "site") {
@@ -152,7 +157,7 @@ export default defineMcpTool({
         ? ""
         : `Publish the next version with base ${drop.version}, the version you read.\n`
     const sections = [
-      `${meta.title} (${meta.kind} v${meta.version}, ${meta.share}${meta.sharedThrough ? ` through ${meta.sharedThrough}` : ""}, ${meta.lifetime}, ${meta.status.toLowerCase()}) ${meta.url}${folder ? `\nIn ${folder}` : ""}${views ? `\n${viewsLine(views)}` : ""}${links}`,
+      `${meta.title} (${meta.kind} v${meta.version}, ${meta.share}${meta.sharedThrough ? ` through ${meta.sharedThrough}` : ""}, ${meta.lifetime}, ${meta.status.toLowerCase()}) ${meta.url}${folder ? `\nIn ${folder}` : ""}${views ? `\n${viewsLine(views)}` : ""}${links}${approved}`,
       ...(children ? [`## In this folder\n${children.map(dropLine).join("\n") || "Nothing yet."}`] : []),
       ...(meta.href ? [`## Link\nOpens ${meta.href}${drop.note ? `\n${drop.note}` : ""}`] : []),
       `## Versions\n${versionsLead}${versions.map((item) => `v${item.version}${item.note ? `: ${item.note}` : ""} (${[item.by, agentLabel(item.agent), sessionLabel(item.agent)].filter(Boolean).join(" · ")})`).join("\n")}`,

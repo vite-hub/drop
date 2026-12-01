@@ -1,0 +1,14 @@
+import { HTTPError } from "h3"
+import { reviewedInFolder } from "#shared/folder-order"
+import { isAttachment } from "./nodes"
+import { type DropRow, permissions } from "./drops"
+import type { Identity } from "./identity"
+
+export function approvable(drop: DropRow, who: Identity) {
+  if (who.actorKind !== "browser")
+    throw new HTTPError({ status: 403, statusText: "Only people can approve a drop, not agents." })
+  if (!reviewedInFolder(drop.kind) || isAttachment(drop) || drop.trashedAt)
+    throw new HTTPError({ status: 400, statusText: "This drop can't be approved." })
+  if (!permissions(drop, who).comment)
+    throw new HTTPError({ status: 403, statusText: "Only people who can comment on this drop can approve it." })
+}
