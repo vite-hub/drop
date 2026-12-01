@@ -191,7 +191,9 @@ export const QUEUE_SCRIPT = String.raw`(() => {
     if (mod && !e.altKey && (e.key === "?" || e.key === "/")) return send("help");
     if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "z") return send("undo");
     if (mod || e.altKey) return;
-    const target = e.target;
+    // The element typed in, even inside a shadow root such as Drop's comments: their fields keep their keys.
+    const target = e.composedPath()[0];
+    if (target instanceof Element && target.getRootNode() !== document) return;
     if (target instanceof Element && target.closest("a[href], button, summary, input, select, textarea, [contenteditable], [role=tab]")) return;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (key === "j" || key === "ArrowDown" || key === "ArrowRight") { if (!relayed) step(1); return send("next"); }

@@ -444,3 +444,20 @@ test("without scripts, as in a folder's preview, every task shows as a plain doc
   )
   await page.close()
 })
+
+test("keys typed in a field inside a shadow root stay in that field", { timeout: 30000 }, async () => {
+  const { page, frame } = await open()
+  try {
+    await frame.evaluate(() => {
+      const host = document.createElement("x-comments")
+      host.attachShadow({ mode: "open" }).innerHTML = "<textarea></textarea>"
+      document.body.append(host)
+    })
+    await frame.locator("x-comments textarea").focus()
+    await page.keyboard.type("jk 2")
+    assert.equal(await frame.locator("x-comments textarea").inputValue(), "jk 2")
+    assert.deepEqual(await sent(page, "queue-key"), [])
+  } finally {
+    await page.close()
+  }
+})

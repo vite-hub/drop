@@ -28,9 +28,8 @@ async function send(sent: CommentComposerSubmit) {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col">
-    <section v-if="task" aria-labelledby="queue-decision" class="border-b border-default px-4 py-3">
-      <h2 id="queue-decision" class="mb-2 text-[13px] font-medium text-muted">Decision</h2>
-      <div class="flex flex-col gap-0.5" role="group" aria-labelledby="queue-decision">
+    <section v-if="task" aria-label="Decision" class="border-b border-default px-4 py-3">
+      <div class="flex flex-col gap-0.5" role="group" aria-label="Decision">
         <button
           v-for="(option, index) in task.options"
           :key="index"
@@ -88,7 +87,6 @@ async function send(sent: CommentComposerSubmit) {
 
     <section aria-labelledby="queue-notes" class="flex min-h-0 flex-1 flex-col px-4 py-3">
       <h2 id="queue-notes" class="text-[13px] font-medium text-muted">Notes for the agent</h2>
-      <p class="mt-0.5 text-xs text-dimmed">Anything not about one task. The agent reads them with the queue.</p>
       <ol v-if="queue.notes.value.length" class="mt-3 min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain">
         <ViewerQueueMessages :comments="queue.notes.value" />
       </ol>
