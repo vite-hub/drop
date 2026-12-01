@@ -21,6 +21,11 @@ function pick(event: MouseEvent, index: number) {
   event.preventDefault()
   emit("show", index)
 }
+const list = useTemplateRef<HTMLElement>("list")
+function focusCurrent(event: Event) {
+  event.preventDefault()
+  list.value?.querySelector<HTMLElement>("[aria-current=page]")?.focus()
+}
 const row =
   "flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-sm text-toned outline-none hover:bg-elevated hover:text-highlighted focus-visible:bg-elevated aria-[current=page]:font-medium aria-[current=page]:text-highlighted"
 </script>
@@ -29,7 +34,7 @@ const row =
   <div aria-label="Folder review" class="flex shrink-0 items-center gap-0.5" data-folder-nav role="group">
     <UPopover
       v-model:open="open"
-      :content="{ align: 'start', side: 'top', sideOffset: 8 }"
+      :content="{ align: 'start', side: 'top', sideOffset: 8, onOpenAutoFocus: focusCurrent }"
       :ui="{ content: 'w-[min(20rem,calc(100vw-1rem))] max-h-[min(24rem,60dvh)] overflow-y-auto overscroll-contain' }"
     >
       <button
@@ -42,7 +47,7 @@ const row =
         {{ at + 1 }}<span class="text-muted">&nbsp;/ {{ items.length }}</span>
       </button>
       <template #content>
-        <nav :aria-label="`Items in ${folder}`" class="p-1">
+        <nav ref="list" :aria-label="`Items in ${folder}`" class="p-1">
           <p class="truncate px-2 pt-1 pb-1.5 text-xs text-muted">{{ folder }}</p>
           <ol class="flex flex-col gap-px">
             <li v-for="(item, index) in items" :key="item.id">
