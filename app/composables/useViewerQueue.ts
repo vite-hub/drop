@@ -17,6 +17,7 @@ export const isTaskComment = (comment: DropComment) =>
 
 type TaskDraft = {
   body: string
+  commentOnly: boolean
   files: File[]
   mentions: string[]
   people: Map<string, CommentUser>
@@ -27,6 +28,7 @@ type TaskDraft = {
 function emptyDraft() {
   return reactive<TaskDraft>({
     body: "",
+    commentOnly: false,
     files: [],
     mentions: [],
     people: new Map(),
@@ -104,7 +106,9 @@ export function useViewerQueue(options: {
   )
 
   const match = computed(() =>
-    options.canDecide() && task.value ? readTyped(draft.value?.body ?? "", task.value.options).option : null,
+    options.canDecide() && task.value && !draft.value?.commentOnly
+      ? readTyped(draft.value?.body ?? "", task.value.options).option
+      : null,
   )
   function show() {
     const current = task.value
@@ -215,7 +219,7 @@ export function useViewerQueue(options: {
     sentDraft.sending = true
     sentDraft.error = undefined
     try {
-      const allowed = options.canDecide()
+      const allowed = options.canDecide() && !sentDraft.commentOnly
       const read = allowed ? readTyped(body, item.options) : { option: null, comment: body.trim() }
       const hasComment = Boolean(read.comment || files.length)
       const choice = read.option
@@ -231,7 +235,12 @@ export function useViewerQueue(options: {
       if (posted.value && "error" in posted.value) throw new Error(posted.value.error)
       const decisionFailed = saved.status === "rejected" || !saved.value
       if (hasComment || !decisionFailed) {
-        Object.assign(sentDraft, { body: decisionFailed ? (read.option ?? "") : "", files: [], mentions: [] })
+        Object.assign(sentDraft, {
+          body: decisionFailed ? (read.option ?? "") : "",
+          commentOnly: false,
+          files: [],
+          mentions: [],
+        })
         sentDraft.people.clear()
       }
       if (decisionFailed) throw new Error("Couldn't save your decision. Try again.")

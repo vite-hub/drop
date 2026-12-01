@@ -1,6 +1,12 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 import { chromium } from "playwright"
+import { compile } from "tailwindcss"
+import { ModuleKind, transpileModule } from "typescript"
+import { build } from "vite-plus"
 import { afterAll, beforeAll, test, vi } from "vite-plus/test"
+import { compileScript, parse } from "vue/compiler-sfc"
 import { previewSandbox } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
 
@@ -35,7 +41,9 @@ CI is green.
 `
 
 let browser
+let overlay
 beforeAll(async () => {
+  overlay = await viewerOverlay()
   browser = await chromium.launch()
 })
 afterAll(() => browser?.close())
@@ -44,13 +52,13 @@ async function open(
   viewport = { width: 1100, height: 760 },
   markdown = source,
   name = "queue.md",
-  { silent = false, touch = false } = {},
+  { silent = false, touch = false, overlay = "" } = {},
 ) {
   const { html } = await renderMarkdownCached(name, async () => markdown)
   vi.stubGlobal("location", { origin: "https://drop.test" })
   const escaped = planDocument("markdown", markdown, false, html).replaceAll("&", "&amp;").replaceAll('"', "&quot;")
   vi.unstubAllGlobals()
-  const page = await browser.newPage({ viewport, hasTouch: touch })
+  const page = await browser.newPage({ viewport, hasTouch: touch, reducedMotion: overlay ? "reduce" : "no-preference" })
   page.on("pageerror", (error) => console.error("page error", error))
   page.on("console", (message) => message.type() === "error" && console.error("console", message.text()))
   page.setDefaultTimeout(5000)
@@ -71,7 +79,7 @@ async function open(
             window.messages.push(e.data)
             if (e.data?.type === "queue" && !window.silent) window.show(e.data.tasks[0].id)
           })
-        </script>`,
+        </script>${overlay}`,
     })
   })
   await page.goto("https://drop.test/")
@@ -264,6 +272,106 @@ async function drag(page, from, by) {
   }
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
 }
+
+async function viewerOverlay() {
+  const root = fileURLToPath(new URL("../../", import.meta.url))
+  const { descriptor } = parse(readFileSync(`${root}app/components/viewer/ViewerQueue.vue`, "utf8"))
+  const component = transpileModule(compileScript(descriptor, { id: "queue", inlineTemplate: true }).content, {
+    compilerOptions: { module: ModuleKind.ESNext },
+  }).outputText.replace('from "vite-hub/ui"', 'from "queue-composer"')
+  const utilities = await compile("@theme { --spacing: .25rem; } @tailwind utilities;")
+  const css = utilities.build([...new Set(descriptor.template.content.match(/[^\s'"<>]+/g))])
+  const fixture = `
+    import * as Vue from 'vue'
+    import * as VueUse from '@vueuse/core'
+    import Overlay from 'queue-overlay'
+    import { useDictation } from '${root}app/composables/useDictation.ts'
+    import { useViewerQueue } from '${root}app/composables/useViewerQueue.ts'
+    Object.assign(window, Vue, VueUse, {
+      useDictation, useHead() {}, injectDrop: () => ({}),
+      injectDropComments: () => ({ people: Vue.ref([]) }),
+    })
+    const app = Vue.createApp({ setup() {
+      const queue = window.queue = useViewerQueue({
+        drop: Vue.ref({ link: 'test' }), comments: Vue.ref([]), quiz: { decision() {} },
+        canDecide: () => false, send: ({ id, picked, match }) => window.show(id, picked, match),
+      })
+      const receive = (message) => {
+        if (['queue', 'queue-at'].includes(message?.type)) queue.receive(message)
+      }
+      window.messages.forEach(receive)
+      addEventListener('message', ({ data }) => receive(data))
+      return () => Vue.h(Overlay, { queue, canComment: false, canDecide: false })
+    } })
+    app.component('UTooltip', { setup: (_, { slots }) => () => slots.default?.() })
+    for (const name of ['UIcon', 'UButton', 'UBadge', 'UKbd', 'USlideover', 'UModal', 'ViewerQueueMessages']) {
+      app.component(name, { render: () => null })
+    }
+    app.mount('#overlay')
+  `
+  const modules = {
+    "queue-fixture": fixture,
+    "queue-overlay": component,
+    "queue-composer": "export const CommentComposer = {}",
+  }
+  const result = await build({
+    configFile: false,
+    logLevel: "silent",
+    define: { "process.env.NODE_ENV": JSON.stringify("production") },
+    resolve: { alias: { "#shared": `${root}shared` } },
+    plugins: [
+      {
+        name: "queue-fixture",
+        resolveId: (id) => {
+          if (id.endsWith("queue-fixture")) return "\0queue-fixture"
+          if (Object.hasOwn(modules, id)) return `\0${id}`
+        },
+        load: (id) => (id.startsWith("\0") ? modules[id.slice(1)] : undefined),
+      },
+    ],
+    build: { write: false, lib: { entry: "\0queue-fixture", formats: ["es"] } },
+  })
+  const script = (Array.isArray(result) ? result[0] : result).output.find(
+    (item) => item.type === "chunk" && item.isEntry,
+  ).code
+  return `<style>${css}</style><div id="overlay"></div><script type="module">${script}</script>`
+}
+
+test("the real phone Summary swipes back, scrolls vertically, and opens task links", { timeout: 30000 }, async () => {
+  const extra = Array.from({ length: 24 }, (_, index) => `:::task{#extra-${index}}\nExtra task ${index}\n:::\n`).join(
+    "\n",
+  )
+  const markdown = source.replace(":::task{#ENG-102}", `${extra}\n:::task{#ENG-102}`)
+  const { page, frame } = await open({ width: 390, height: 844 }, markdown, "queue.md", {
+    silent: true,
+    touch: true,
+    overlay,
+  })
+  const summary = page.getByRole("region", { name: "Summary" })
+  const last = frame.locator('.drop-task[data-on][data-quiz-id="ENG-102"]')
+  try {
+    await page.waitForFunction(() => window.queue?.tasks.value.length)
+    await page.evaluate(() => window.queue.open("ENG-102"))
+    await last.waitFor()
+    await frame.waitForFunction(() => {
+      const track = document.querySelector(".drop-queue")
+      return track.scrollLeft === track.scrollWidth - 2 * track.clientWidth
+    })
+    await drag(page, { x: 300, y: 300 }, { x: -240, y: 0 })
+    await summary.waitFor()
+    await drag(page, { x: 140, y: 550 }, { x: 0, y: -280 })
+    await page.waitForFunction(() => document.querySelector('[aria-label="Summary"]')?.scrollTop > 0)
+    await drag(page, { x: 75, y: 310 }, { x: 240, y: 0 })
+    await summary.waitFor({ state: "hidden" })
+    await last.waitFor()
+    await page.getByRole("button", { name: "Queue", exact: true }).tap()
+    await summary.getByRole("button", { name: /ENG-101/ }).tap()
+    await frame.locator('.drop-task[data-on][data-quiz-id="ENG-101"]').waitFor()
+    assert.deepEqual(await sent(page, "queue-pick"), [])
+  } finally {
+    await page.close()
+  }
+})
 
 test("on a phone, a swipe asks Drop for the next task and never decides", { timeout: 30000 }, async () => {
   const { page, frame } = await open({ width: 390, height: 844 }, source, "queue.md", { touch: true })

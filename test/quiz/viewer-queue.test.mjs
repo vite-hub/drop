@@ -97,6 +97,18 @@ test("typed decisions replace an earlier option; guests post the original text",
   assert.equal(fetch.mock.calls.length, 2)
 })
 
+test.each(["Merge", "2 tests are failing"])("dictated text is sent intact as a comment (%s)", async (body) => {
+  const { queue, fetch, addComment } = viewer()
+  Object.assign(queue.draft.value, { body, commentOnly: true })
+  assert.equal(queue.match.value, null)
+  await queue.submit(body, [], [])
+  assert.equal(addComment.mock.lastCall[1], body)
+  assert.equal(fetch.mock.calls.length, 0)
+  assert.equal(queue.draft.value.commentOnly, false)
+  await queue.submit("2", [], [])
+  assert.equal(queue.decision(tasks[0]).key, "2")
+})
+
 test("a comment and its attachments reach the outbox even if the decision fails", async () => {
   const { queue, fetch, addComment } = viewer()
   const image = new File(["hello"], "sample.png", { type: "image/png" })

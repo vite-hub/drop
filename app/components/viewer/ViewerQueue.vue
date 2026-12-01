@@ -56,7 +56,7 @@ const draft = queue.draft
 const draftPeople = computed(() => [...(draft.value?.people.values() ?? []), ...people.value])
 const searchPeople = (query: string) => queue.searchPeople(query, dropComments.users)
 const send = (sent: CommentComposerSubmit) => {
-  dictation.stop()
+  dictation.cancel()
   return queue.submit(sent.body, sent.files, sent.mentions)
 }
 
@@ -67,23 +67,54 @@ function focusComposer(text = "") {
   const field = composer.value?.querySelector("textarea")
   if (!field) return
   field.focus({ preventScroll: true })
-  if (text && draft.value && !draft.value.sending) draft.value.body += text
+  if (text && draft.value && !draft.value.sending) {
+    dictation.cancel()
+    draft.value.body += text
+  }
 }
 const dictation = useDictation()
+function editDraft(body: string) {
+  dictation.cancel()
+  if (!draft.value) return
+  draft.value.body = body
+  draft.value.error = undefined
+  if (!body) draft.value.commentOnly = false
+}
 function dictate() {
   const target = draft.value
   if (!target || target.sending) return
   if (dictation.listening.value) return dictation.stop()
   const typed = target.body.trimEnd()
   const listening = dictation.start((spoken) => {
-    if (!target.sending) target.body = [typed, spoken].filter(Boolean).join(" ")
+    if (spoken) target.commentOnly = true
+    target.body = [typed, spoken].filter(Boolean).join(" ")
   })
-  if (!listening) focusComposer()
+  if (!listening) {
+    target.commentOnly = true
+    focusComposer()
+  }
 }
-watch(
-  () => task.value?.id,
-  () => dictation.stop(),
-)
+watch([draft, narrow, () => props.canComment], dictation.cancel, { flush: "sync" })
+
+let summaryTouch: Touch | undefined
+function startSummarySwipe(event: TouchEvent) {
+  summaryTouch = narrow.value && event.touches.length === 1 ? event.touches[0] : undefined
+}
+function cancelSummarySwipe() {
+  summaryTouch = undefined
+}
+function endSummarySwipe(event: TouchEvent) {
+  const start = summaryTouch
+  cancelSummarySwipe()
+  if (!start || !narrow.value || event.touches.length) return
+  const end = Array.from(event.changedTouches).find((touch) => touch.identifier === start.identifier)
+  if (!end) return
+  const across = end.clientX - start.clientX
+  const down = end.clientY - start.clientY
+  if (across < 48 || across <= Math.abs(down) * 1.5) return
+  event.preventDefault()
+  queue.prev()
+}
 async function focusNotes() {
   if (!wide.value) notesOpen.value = true
   await nextTick()
@@ -150,7 +181,7 @@ function composerKeys(event: KeyboardEvent) {
   if (event.key === "Enter" && !current.body) {
     event.preventDefault()
     event.stopPropagation()
-    if (props.canDecide) queue.done()
+    if (props.canDecide && !current.commentOnly && !dictation.listening.value) queue.done()
     return
   }
   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -297,7 +328,7 @@ const shortcuts = [
             >
               <CommentComposer
                 :key="task.id"
-                v-model="draft.body"
+                :model-value="draft.body"
                 v-model:files="draft.files"
                 v-model:mentions="draft.mentions"
                 :accept="accept"
@@ -312,7 +343,7 @@ const shortcuts = [
                 size="md"
                 :user="user"
                 :users="searchPeople"
-                @update:model-value="draft.error = undefined"
+                @update:model-value="editDraft"
                 @submit="send"
               />
             </div>
@@ -346,7 +377,11 @@ const shortcuts = [
       v-if="queue.summary.value"
       aria-label="Summary"
       class="pointer-events-auto absolute bottom-0 left-0 overflow-y-auto bg-default"
+      :class="{ 'touch-pan-y touch-pinch-zoom': narrow }"
       :style="{ top: `${BAR}px`, right: wide ? `${SIDE}px` : '0' }"
+      @touchstart.passive="startSummarySwipe"
+      @touchend="endSummarySwipe"
+      @touchcancel="cancelSummarySwipe"
     >
       <div class="mx-auto w-full max-w-[49rem] px-6 py-10">
         <h1 class="text-2xl font-semibold tracking-tight">Summary</h1>

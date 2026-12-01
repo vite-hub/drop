@@ -28,14 +28,9 @@ const PROBLEMS: Record<string, string> = {
 }
 
 export function spokenText(results: ArrayLike<ArrayLike<{ transcript: string }>>) {
-  let text = ""
-  for (const result of Array.from(results)) {
-    const said = result[0]?.transcript.trim()
-    if (!said) continue
-    if (!text || said.toLowerCase().startsWith(text.toLowerCase())) text = said
-    else text = `${text} ${said}`
-  }
-  return text
+  return Array.from(results, (result) => result[0]?.transcript.trim())
+    .filter(Boolean)
+    .join(" ")
 }
 
 export function useDictation() {
@@ -47,13 +42,15 @@ export function useDictation() {
   function start(write: (spoken: string) => void) {
     const Recognizer = recognizerClass()
     if (!Recognizer) return false
-    current?.abort()
+    cancel()
     const engine = new Recognizer()
     current = engine
     engine.lang = navigator.language
     engine.continuous = true
     engine.interimResults = true
-    engine.addEventListener("result", (event) => write(spokenText(event.results)))
+    engine.addEventListener("result", (event) => {
+      if (current === engine) write(spokenText(event.results))
+    })
     engine.addEventListener("error", (event) => {
       if (current === engine) problem.value = PROBLEMS[event.error]
     })
@@ -79,10 +76,15 @@ export function useDictation() {
     listening.value = false
   }
 
-  onScopeDispose(() => {
-    current?.abort()
+  function cancel() {
+    const engine = current
     current = undefined
-  })
+    listening.value = false
+    problem.value = undefined
+    engine?.abort()
+  }
 
-  return { supported, listening, problem, start, stop }
+  onScopeDispose(cancel)
+
+  return { supported, listening, problem, start, stop, cancel }
 }
