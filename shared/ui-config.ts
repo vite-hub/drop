@@ -23,7 +23,7 @@ export const iconAliases: Record<string, string> = {
   "lucide-list": "mingcute:list-check-line",
   "lucide-list-ordered": "mingcute:list-ordered-line",
   "lucide-loader-circle": "mingcute:loading-line",
-  "lucide-message-circle": "mingcute:chat-3-line",
+  "lucide-message-circle": "mingcute:chat-1-line",
   "lucide-minus": "mingcute:minimize-line",
   "lucide-pencil": "mingcute:edit-2-line",
   "lucide-plus": "mingcute:add-line",
