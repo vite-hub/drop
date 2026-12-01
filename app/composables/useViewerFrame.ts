@@ -57,7 +57,7 @@ export function useViewerFrame(options: {
   palette?: () => void
   toggleZen?: () => void
   escape?: () => boolean
-  queue?: (message: Extract<FrameMessage, { type: "queue" | "queue-key" | "queue-pick" }>) => void
+  queue?: (message: Extract<FrameMessage, { type: "queue" | "queue-key" | "queue-pick" | "queue-at" }>) => void
   errors?: Ref<DropRuntimeError[]>
 }) {
   const {
@@ -248,6 +248,7 @@ export function useViewerFrame(options: {
       case "queue":
       case "queue-key":
       case "queue-pick":
+      case "queue-at":
         if (drop.value.kind === "markdown" && drop.value.html?.includes(QUEUE_MARK)) options.queue?.(message)
         return
       case "runtime-error":

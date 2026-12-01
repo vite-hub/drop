@@ -31,6 +31,7 @@ for (const [name, value] of Object.entries({
   useMe: () => ({ data: ref({ id: "ada", name: "Ada", image: null }), status: ref("success") }),
   useRoute: () => ({ query: {} }),
   useNotify: () => ({ problem: (error) => error.message, alert() {}, fail() {} }),
+  onMounted: () => {},
   useCommentsOutbox: () => app,
   refreshNuxtData: async () => {},
   quotaFailureOf: () => undefined,

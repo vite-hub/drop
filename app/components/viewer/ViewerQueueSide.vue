@@ -15,6 +15,8 @@ const mentions = ref<string[]>([])
 const error = ref<string>()
 const busy = ref(false)
 watch(body, () => (error.value = undefined))
+watchEffect(() => (queue.notesUnsent.value = busy.value || Boolean(body.value.trim()) || files.value.length > 0))
+onBeforeUnmount(() => (queue.notesUnsent.value = false))
 async function send(sent: CommentComposerSubmit) {
   busy.value = true
   const result = await queue.note(sent.body, sent.files, sent.mentions)
@@ -92,7 +94,7 @@ async function send(sent: CommentComposerSubmit) {
       <ol v-if="queue.notes.value.length" class="mt-3 min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain">
         <ViewerQueueMessages :comments="queue.notes.value" />
       </ol>
-      <div v-if="canComment" class="mt-3" data-queue-notes data-comment-editor>
+      <div v-if="canComment" class="mt-3 pointer-coarse:[&_textarea]:text-base" data-queue-notes data-comment-editor>
         <CommentComposer
           v-model="body"
           v-model:files="files"
