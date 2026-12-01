@@ -1213,7 +1213,7 @@ onMounted(async () => {
       .toBe(true, { timeout: 10000 })
       .catch(() => {})
   const comment = comments.value.find((item) => item.n === n)
-  if (!comment) return notify.say(`Comment #${n} isn't on this version`, { icon: "i-mingcute-chat-1-line" })
+  if (!comment) return notify.say(`Comment #${n} isn't on this version`, { icon: COMMENT_ICON })
   void focusComment(comment)
 })
 
@@ -1358,7 +1358,7 @@ function dropPalette() {
               {
                 label: "Comment mode",
                 description: "Click or drag on the page to comment there",
-                icon: "i-mingcute-chat-3-line",
+                icon: COMMENT_ICON,
                 kbds: ["C"],
                 active: commentMode.value,
                 onSelect: usage.palette("comments", toggleCommentMode),
@@ -1385,7 +1385,7 @@ function dropPalette() {
           ? [
               {
                 label: "Comment on an area",
-                icon: "i-mingcute-message-1-line",
+                icon: "i-mingcute-focus-square-line",
                 kbds: ["R"],
                 onSelect: usage.palette("area", toggleCommentArea),
               },
@@ -2048,7 +2048,7 @@ watch(
           <template #handle>
             <DropMark class="h-3.5 w-5" />
             <span v-if="openCount" aria-hidden="true" class="inline-flex items-center gap-0.5">
-              <UIcon name="i-mingcute-chat-1-line" class="size-3" />{{ openCount }}
+              <UIcon :name="COMMENT_ICON" class="size-3" />{{ openCount }}
             </span>
             <span v-if="presence.people.value.length" aria-hidden="true" class="flex -space-x-0.5">
               <span

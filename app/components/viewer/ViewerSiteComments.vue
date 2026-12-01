@@ -102,7 +102,7 @@ function pageLabel(comment: DropComment) {
               }"
             />
           </span>
-          <UIcon v-else name="i-mingcute-chat-3-line" class="size-5 text-dimmed" />
+          <UIcon v-else :name="COMMENT_ICON" class="size-5 text-dimmed" />
         </figure>
         <div class="flex min-w-0 flex-1 flex-col gap-1">
           <button
@@ -133,7 +133,7 @@ function pageLabel(comment: DropComment) {
           <p v-else-if="comment.quote" class="line-clamp-2 text-sm text-muted">{{ comment.quote }}</p>
           <div class="relative mt-auto flex min-h-6 items-center gap-3 text-xs text-muted">
             <span v-if="comment.replies.length" class="flex shrink-0 items-center gap-1">
-              <UIcon name="i-mingcute-chat-3-line" class="size-3.5" />{{
+              <UIcon :name="COMMENT_ICON" class="size-3.5" />{{
                 comment.replies.length === 1 ? "1 reply" : `${comment.replies.length} replies`
               }}
             </span>

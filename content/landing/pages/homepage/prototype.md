@@ -1,11 +1,9 @@
 # Prototype: homepage
 
-**Status: draft**
-
 Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.md`, `story.md`, `research/icp.md`, `seo-brief.md`, `proof/proof.md`, `competitors.md`, `pages/homepage/openings/story.md`. Missing: approved customer quotes (both candidates in `proof.md` are marked ask first), product screenshots and demo recording, the founder's own sentence on why he built Drop, and a public sample drop for a transitional CTA.
 
-- **Title tag:** Drop: Review plans and previews with your agent and team
-- **Meta description:** Review plans, prototypes and live previews in Drop. Comment on the exact spot and let your agent read the feedback without pasting it into chat.
+- **Title tag:** Plan and website feedback tool your agent reads | Drop
+- **Meta description:** Drop is a website feedback tool for coding agents. Share plans, docs and live previews as links, pin comments on the exact spot and let your agent read them.
 - **URL:** /
 
 ## Page strategy
@@ -14,12 +12,12 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 - **Want:** ship what their agents make with the right people's eyes on it, without becoming the person who copies feedback between their team and their agents
 - **Main action:** connect your agent (button: `Connect your agent`)
 - **Visitors know:** problem-aware
-- **Primary keyword:** none
+- **Primary keyword:** website feedback tool
 - **Lead:** story-led
 
 ## Page plan
 
-- **Hero headline:** "Stop pasting comments into your agent." Picked by the founder on 2026-12-01. Chosen over the team-payoff and core-promise angles because visitors are problem-aware engineers arriving from the launch film and social posts. It speaks to one engineer first, names the copy-paste pain immediately, works aloud as a six-word film end card, and covers both solo and team comments across Markdown plans and live UI.
+- **Hero headline:** "Give your agent feedback right on its work." Picked because it explains the shift on first read, works aloud as an eight-word film end card, and fits both solo and team feedback on plans and live UI. The founder questioned the old line "Stop pasting comments into your agent." on 2026-12-01. Other options: "A better way to give your agent feedback." and "Leave feedback your coding agent can read."
 - **Pains → features:**
   - Copying preview and review comments into chat one by one → Review a live site, The agent reads your feedback
   - Feedback loses context once typed in chat instead of on the spot it points at → Comments on the exact spot
@@ -29,6 +27,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
   - Let guests comment without an account by choosing 'Public, anyone comments' (`features.md`: Sharing)
   - Every open comment goes to your agent (`features.md`: The agent reads your feedback)
   - Plans, apps and live previews in one place (`features.md`: Docs, Apps, Review a live site)
+  - Before/after PR screenshots and live prototypes from built-in skills (`features.md`: Skills, PR evidence, Prototypes)
   - Free hosted, or run your own Drop (`product.md`: Offer; `features.md`: Run your own Drop)
 - **Left out:** Showcase: `proof.md` has no real output screenshots or approved customer examples yet. Add once demo drops or approved team examples exist.
 - **Added:** none
@@ -43,8 +42,8 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 ## 2. Hero
 <!-- Layout: split -->
 
-**Headline:** "Stop pasting comments into your agent."
-**Subhead:** "Mark a plan or box a live preview. Each has a Drop link your agent reads."
+**Headline:** "Give your agent feedback right on its work."
+**Subhead:** "You or your team can open a plan or live preview at its Drop link and pin comments. Your agent reads them where you left them, so you stop pasting comments into chat."
 **Checklist:**
 - ✓ Plans, HTML, static apps and live previews
 - ✓ No account needed with 'Public, anyone comments'
@@ -138,6 +137,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 ### No-account comments with 'Public, anyone comments'
 ### Open threads go to your agent
 ### Plans, apps and previews together
+### Before/after PR screenshots and live prototypes
 ### Free hosted or self-hosted
 
 ---
@@ -166,7 +166,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 <!-- TODO: needs screenshot of a live preview under review with a box comment (proof.md C1) -->
 
 ### Docs
-**Body:** "Publish Markdown with Mermaid, math, charts, diffs and up to 30 images, or sandboxed HTML. Agents embed quizzes and polls and read answers."
+**Body:** "Publish Markdown with Mermaid, math, charts, diffs, comark-ui blocks and up to 30 images, or sandboxed HTML. Agents embed quizzes and polls and read answers."
 
 > **Visual:** Rendered Markdown plan with Mermaid diagram and table
 <!-- TODO: needs screenshot of a rendered Markdown doc with Mermaid diagram and tables -->
@@ -176,6 +176,12 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 
 > **Visual:** Side-by-side live UI prototypes on one canvas
 <!-- TODO: needs screenshot of live UI prototype variants side by side on one canvas -->
+
+### Built-in skills
+**Body:** "Your agent posts a link to marked-up before/after screenshots on the PR and builds live prototypes side by side to pick from. The skills load on their own if your client supports MCP skills; otherwise, run `npx skills add https://drop.vitehub.dev`."
+
+> **Visual:** Before and after PR screenshots with hand-drawn marks
+<!-- TODO: needs screenshot of a before/after PR evidence drop with hand-drawn marks and comark-ui blocks -->
 
 ### Sharing
 **Body:** "'Public link' lets anyone view, but commenters must sign in; 'Public, anyone comments' needs no account. Team editing is Markdown-only, on Cloudflare or a VPS."
@@ -280,26 +286,35 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 
 **Headline:** "Common questions"
 
-### Do reviewers need an account or extension?
-'Public, anyone comments' needs no account; 'Public link' lets anyone view, but commenters must sign in. Live previews use a script or bookmarklet; the extension is optional.
+### Which tool lets my team comment on a plan, prototype or preview so the agent fixes it?
+Drop is a website feedback tool built for coding agents. Reviewers pin comments and screenshots to the exact spot on live previews, or mark Markdown plans and prototypes. Your agent reads each link's open threads over MCP, replies and resolves what it fixed.
 
-### Which agents work with Drop?
-Any MCP client works, including Claude Code, Codex, Cursor and ChatGPT. Paste the MCP URL, use the Claude Code or Codex plugin, or copy Markdown.
+### How do I share an HTML file or Claude Code output as a link?
+Ask your agent to drop the HTML file, Markdown doc or static folder and share the link instead of emailing files that drift. People outside Claude need no account with 'Public, anyone comments'. Drop hosts static apps and sandboxed HTML, not backends or databases, so point site reviews at preview deploys.
 
-### Can Drop host a full-stack app?
-No. Drop hosts static apps and sandboxed HTML, not backends or databases. Point site reviews at preview deploys.
+### How do I review a Claude Code plan before it runs?
+Ask Claude Code to drop the plan as a Markdown doc before it writes code. Open the link to highlight text or suggest edits inline. Claude Code reads your open threads over MCP and publishes the next version with a diff at the same link.
 
-### Do old drops get deleted?
-Drops nobody opens expire after 14 or 30 days, then wait 15 days in Trash. Keep up to 10 forever at once on Free, or self-host.
+### Do reviewers need an account or an extension to comment?
+No, not with 'Public, anyone comments'. 'Public link' lets anyone view, but commenters must sign in. Live previews take visual feedback through a script, bookmarklet or frame, so the browser extension is optional.
+
+### What happens to a comment when the page changes?
+The thread stays open even if the pin disappears. On docs, open threads carry over to the next version when edits remove the selected text. On live sites, the thread and its screenshot stay accessible if the pinned element changes.
+
+### Does Drop work with Claude Code, Codex and Cursor?
+Yes. Drop works with Claude Code, Codex, Cursor, ChatGPT and any MCP client. Add https://drop.vitehub.dev/mcp or the Claude Code or Codex plugin to sign in through your browser, or copy comments as Markdown without MCP.
+
+### How is Drop different from a Markdown file in my repo?
+A repo file works when only engineers read it. Drop gives non-engineers rendered Mermaid diagrams, math, version diffs and pinned threads your agent reads over MCP.
+
+### Do my links expire or get deleted?
+Yes, drops nobody opens expire after 14 or 30 days, then wait 15 days in Trash. Keep up to 10 forever at once on Free, or self-host. On a team Drop, new public links expire after 7 days by default.
 
 ### Can my team edit docs together?
-Only on Markdown docs, on Cloudflare or a VPS. 'Team can edit' adds live cursors; other hosts, apps and site reviews are comment-only.
+Only on Markdown docs, on Cloudflare or a VPS. 'Team can edit' adds live cursors. Other hosts, HTML docs, apps and site reviews are comment-only.
 
-### Does Drop have formal approvals?
-Not today. Drop tracks open and resolved threads, not formal sign-off or approval.
-
-### Why not keep plans in our repo?
-That works if only engineers read them. Drop gives teammates rendered diagrams, diffs and pinned threads your agent reads.
+### Can someone approve a plan, not only resolve comments?
+No, not today. Drop tracks open and resolved threads, not formal sign-off or approval. When you need an explicit yes before the agent runs, confirm it in a comment or an inline poll inside the doc.
 
 ---
 

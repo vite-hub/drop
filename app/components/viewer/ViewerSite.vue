@@ -237,7 +237,7 @@ function openHere(event: SubmitEvent) {
                 :href="bookmarklet"
                 @click.prevent
               >
-                <UIcon name="i-mingcute-chat-1-line" class="size-4 text-muted" />Review with Drop
+                <UIcon :name="COMMENT_ICON" class="size-4 text-muted" />Review with Drop
               </a>
             </UTooltip>
           </li>

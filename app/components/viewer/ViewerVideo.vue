@@ -250,7 +250,7 @@ const variables = {
                 :disabled="commenting"
                 @click="commentOnFrame"
               >
-                <UIcon name="i-mingcute-chat-3-line" class="size-5" />
+                <UIcon :name="COMMENT_ICON" class="size-5" />
               </button>
             </UTooltip>
             <UTooltip :text="linkLabel">
