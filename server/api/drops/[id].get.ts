@@ -27,13 +27,14 @@ export default defineHandler(async (event) => {
   if (!drop || !permissions(drop, who).view)
     throw new HTTPError({ status: 404, statusText: "This drop is private, or it was deleted." })
   event.res.headers.set("Cache-Control", "private, no-store")
-  const visited = who
-    ? Promise.all([
-        recordVisit(event, drop, who, "beacon"),
-        countView(event, drop, who, "beacon"),
-        recordSharedVisit(drop, who, event),
-      ])
-    : undefined
+  const visited =
+    who && event.url.searchParams.get("prefetch") !== "1"
+      ? Promise.all([
+          recordVisit(event, drop, who, "beacon"),
+          countView(event, drop, who, "beacon"),
+          recordSharedVisit(drop, who, event),
+        ])
+      : undefined
   const frameOrigin = drop.kind === "app" || drop.kind === "html" ? await contentOrigin(event, drop.id) : null
   const served = drop.kind === "app" && !!frameOrigin && perDropOrigins(event)
   const hub =
