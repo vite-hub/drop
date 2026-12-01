@@ -137,7 +137,9 @@ drop-review-pill:is([edge=left], [edge=right]) .seg .sep { width: 16px; height: 
 
 const svg = (path: string) => `<svg viewBox="0 0 256 256" aria-hidden="true">${path}</svg>`
 const ICONS = {
-  comment: svg(`<path d="M132 36a92 92 0 0 1 0 184H56a16 16 0 0 1-16-16v-76a92 92 0 0 1 92-92z"/><path d="M104 108h60M104 150h28"/>`),
+  comment: svg(
+    `<path d="M132 36a92 92 0 0 1 0 184H56a16 16 0 0 1-16-16v-76a92 92 0 0 1 92-92z"/><path d="M104 108h60M104 150h28"/>`,
+  ),
   list: svg(`<path d="M40 72h176M40 128h176M40 184h112"/>`),
   eye: svg(
     `<path d="M24 128s40-72 104-72 104 72 104 72-40 72-104 72S24 128 24 128z"/><circle cx="128" cy="128" r="28"/>`,
