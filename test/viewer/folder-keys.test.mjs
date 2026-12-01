@@ -12,7 +12,10 @@ const handlers = transpileModule(
 ).outputText
 const options = source.match(/const inFolder = useFolderReview\(drop, (\{[\s\S]*?\n\})\)/)[1]
 const recovery = transpileModule(
-  source.match(/const confirmRecovery[\s\S]*?(?=const inFolder)/)?.[0] ?? "",
+  (source.match(/const confirmRecovery[\s\S]*?(?=const inFolder)/)?.[0] ?? "").replaceAll(
+    "import.meta.server",
+    "false",
+  ),
   {},
 ).outputText
 
@@ -40,13 +43,13 @@ function viewer({
     const window = { location: { assign: (location) => pressed.push(location), reload: () => pressed.push("reload") } }
     const useConfirm = () => confirm, getCurrentScope = () => ({ active: true })
     const live = { opening: ref(false) }, commentsOpen = ref(false), popover = ref(null)
-    const pageDrafts = new Set(), reviewDraft = { images: { picks: ref([]) } }
+    const pageDrafts = new Set(), reviewDraft = { images: { picks: ref([]) } }, siteRef = ref(null)
     const notify = { say: (message) => pressed.push(message) }
     const inFolder = { press: (key) => (pressed.push(key), true) }
     const copyLink = () => pressed.push("copy")
     ${handlers}
     ${recovery}
-    return { folderKey, frameShortcut, options: ${options}, pageDrafts, editing, live }
+    return { folderKey, frameShortcut, options: ${options}, pageDrafts, editing, live, siteRef }
   `,
   )(pressed, route, confirm)
   return { ...state, pressed }
@@ -85,6 +88,16 @@ test("Open latest asks before replacing draft comments and never closes a live e
   await Promise.resolve()
   assert.equal(confirm.mock.calls.length, 2)
   assert.deepEqual(pressed, ["reload"])
+})
+
+test("Open latest asks before dropping a site screenshot that waits to be sent", async () => {
+  const confirm = vi.fn().mockResolvedValue(false)
+  const { options, siteRef, pressed } = viewer({ confirm })
+  siteRef.value = { pending: true }
+  options.openLatest()
+  await Promise.resolve()
+  assert.equal(confirm.mock.calls.length, 1)
+  assert.deepEqual(pressed, [])
 })
 
 test("a key the framed page sends never approves, while J, K, [ and L still work from it", () => {

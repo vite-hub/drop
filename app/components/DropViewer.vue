@@ -563,7 +563,13 @@ async function openLatestReview() {
     return
   }
   const from = router.currentRoute.value.fullPath
-  if (pageDrafts.size || reviewDraft.images.picks.value.length || commentsOpen.value || popover.value) {
+  if (
+    pageDrafts.size ||
+    reviewDraft.images.picks.value.length ||
+    siteRef.value?.pending ||
+    commentsOpen.value ||
+    popover.value
+  ) {
     confirmingRecovery = true
     try {
       if (
