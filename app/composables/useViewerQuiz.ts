@@ -61,13 +61,17 @@ export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<stri
     })
   }
 
-  async function save(answer: Extract<QuizMessage, { type: "comark-quiz:answer" }>["detail"]) {
+  function actionTime() {
+    issuedAt = Math.max(issuedAt + 1, Math.round((performance.timeOrigin + performance.now()) * 1000))
+    return issuedAt
+  }
+
+  async function save(answer: Extract<QuizMessage, { type: "comark-quiz:answer" }>["detail"], time: number) {
     const { id: dropId, version } = drop.value
     const before = drop.value.quiz?.answers[answer.id]
     const sequence = (sequences.get(answer.id) ?? 0) + 1
     sequences.set(answer.id, sequence)
-    issuedAt = Math.max(issuedAt + 1, Math.round((performance.timeOrigin + performance.now()) * 1000))
-    const order = { session, sequence, issuedAt }
+    const order = { session, sequence, issuedAt: time }
     const current = () => session === order.session && sequences.get(answer.id) === sequence
     failedPolls.delete(answer.id)
     answers.set(answer.id, shownAnswer(answer))
@@ -116,9 +120,9 @@ export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<stri
     void submitAnswer(message.detail)
   }
 
-  function submitAnswer(answer: Extract<QuizMessage, { type: "comark-quiz:answer" }>["detail"]) {
+  function submitAnswer(answer: Extract<QuizMessage, { type: "comark-quiz:answer" }>["detail"], time = actionTime()) {
     if (drop.value.quiz) {
-      const saving = save(answer)
+      const saving = save(answer, time)
       if (answer.kind === "poll" && answer.note !== undefined) {
         pendingNotes.set(answer.id, saving)
         void saving.finally(() => {
@@ -134,6 +138,7 @@ export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<stri
   return {
     receive,
     answer: submitAnswer,
+    actionTime,
     decision(id: string): QuizAnswer | undefined {
       void revision.value
       return answers.get(id) ?? drop.value.quiz?.answers[id]

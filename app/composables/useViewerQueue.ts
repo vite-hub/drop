@@ -1,3 +1,4 @@
+import type { CommentUser } from "vite-hub/comments/client"
 import type { FrameMessage } from "#shared/frame-messages"
 import { type QueueTask, readTyped, taskSelector } from "#shared/queue"
 import type { DropComment, DropDetail, QuizAnswer } from "#shared/types"
@@ -14,13 +15,22 @@ export type TaskDecision =
 export const isTaskComment = (comment: DropComment) =>
   comment.kind === "text" && comment.selector.startsWith(".drop-task[data-quiz-id=")
 
+type TaskDraft = {
+  body: string
+  files: File[]
+  mentions: string[]
+  people: Map<string, CommentUser>
+  sending: boolean
+  error?: string
+}
+
 function emptyDraft() {
-  return reactive({
+  return reactive<TaskDraft>({
     body: "",
-    files: [] as File[],
-    mentions: [] as string[],
+    files: [],
+    mentions: [],
+    people: new Map(),
     sending: false,
-    error: undefined as string | undefined,
   })
 }
 
@@ -48,6 +58,13 @@ export function useViewerQueue(options: {
     if (!value) drafts.set(id, (value = emptyDraft()))
     return value
   })
+
+  async function searchPeople(query: string, search: (query: string) => Promise<CommentUser[]>) {
+    const current = draft.value
+    const people = await search(query)
+    for (const person of people) current?.people.set(person.id, person)
+    return people
+  }
 
   watch(
     () => drop.value.link,
@@ -112,12 +129,13 @@ export function useViewerQueue(options: {
     const index = history.indexOf(entry)
     if (index >= 0) history.splice(index, 1)
   }
-  function save(item: QueueTask, change: () => Promise<boolean>) {
+  function save(item: QueueTask, change: (time: number) => Promise<boolean>) {
     const previous = pending.get(item.id)
     const link = drop.value.link
+    const time = quiz.actionTime()
     const saving = (async () => {
       if (previous) await previous
-      return link === drop.value.link && options.canDecide() && (await change())
+      return link === drop.value.link && options.canDecide() && (await change(time))
     })()
     pending.set(item.id, saving)
     return saving.finally(() => {
@@ -126,9 +144,9 @@ export function useViewerQueue(options: {
   }
   function decide(item: QueueTask, choice: string[] | ((before: string[]) => string[])) {
     if (!options.canDecide()) return Promise.resolve(false)
-    const entry = { id: item.id, before: [] as string[] }
+    const entry: (typeof history)[number] = { id: item.id, before: [] }
     history.push(entry)
-    return save(item, async () => {
+    return save(item, async (time) => {
       const before = quiz.decision(item.id)?.choice ?? []
       const desired = typeof choice === "function" ? choice(before) : choice
       entry.before = [...before]
@@ -136,7 +154,7 @@ export function useViewerQueue(options: {
         removeHistory(entry)
         return true
       }
-      return (await quiz.answer({ id: item.id, kind: "task", choice: desired, correct: null })) === true
+      return (await quiz.answer({ id: item.id, kind: "task", choice: desired, correct: null }, time)) === true
     }).then((saved) => {
       if (!saved) removeHistory(entry)
       return saved
@@ -161,7 +179,8 @@ export function useViewerQueue(options: {
     open(item.id)
     const saved = await save(
       item,
-      async () => (await quiz.answer({ id: item.id, kind: "task", choice: last.before, correct: null })) === true,
+      async (time) =>
+        (await quiz.answer({ id: item.id, kind: "task", choice: last.before, correct: null }, time)) === true,
     )
     if (saved) removeHistory(last)
     return saved
@@ -193,7 +212,6 @@ export function useViewerQueue(options: {
     if (!item || !sentDraft || sentDraft.sending) return
     sentDraft.sending = true
     sentDraft.error = undefined
-    const link = drop.value.link
     try {
       const allowed = options.canDecide()
       const read = allowed ? readTyped(body, item.options) : { option: null, comment: body.trim() }
@@ -203,12 +221,18 @@ export function useViewerQueue(options: {
         : allowed && !hasComment && decision(item).kind === "open"
           ? ["done"]
           : undefined
-      if (choice && !(await decide(item, choice))) throw new Error("Couldn't save your decision. Try again.")
-      if (hasComment && link === drop.value.link) {
-        const sent = await addTaskComment(item, read.comment, files, mentions)
-        if ("error" in sent) throw new Error(sent.error)
+      const [saved, posted] = await Promise.allSettled([
+        choice ? decide(item, choice) : true,
+        hasComment ? addTaskComment(item, read.comment, files, mentions) : undefined,
+      ])
+      if (posted.status === "rejected") throw posted.reason
+      if (posted.value && "error" in posted.value) throw new Error(posted.value.error)
+      const decisionFailed = saved.status === "rejected" || !saved.value
+      if (hasComment || !decisionFailed) {
+        Object.assign(sentDraft, { body: decisionFailed ? (read.option ?? "") : "", files: [], mentions: [] })
+        sentDraft.people.clear()
       }
-      Object.assign(sentDraft, { body: "", files: [], mentions: [] })
+      if (decisionFailed) throw new Error("Couldn't save your decision. Try again.")
     } catch (problem) {
       sentDraft.error = problem instanceof Error ? problem.message : "Couldn't send. Try again."
     } finally {
@@ -267,6 +291,7 @@ export function useViewerQueue(options: {
     clear,
     undo,
     submit,
+    searchPeople,
     note,
     receive,
   }

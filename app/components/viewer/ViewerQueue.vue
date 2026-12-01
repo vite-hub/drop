@@ -41,6 +41,8 @@ watch(
 )
 
 const draft = queue.draft
+const draftPeople = computed(() => [...(draft.value?.people.values() ?? []), ...people.value])
+const searchPeople = (query: string) => queue.searchPeople(query, dropComments.users)
 const send = (sent: CommentComposerSubmit) => queue.submit(sent.body, sent.files, sent.mentions)
 
 const composer = useTemplateRef<HTMLElement>("composer")
@@ -268,10 +270,10 @@ const shortcuts = [
               :guard="false"
               layout="box"
               :placeholder="placeholder"
-              :people="people"
+              :people="draftPeople"
               size="md"
               :user="user"
-              :users="dropComments.users"
+              :users="searchPeople"
               @update:model-value="draft.error = undefined"
               @submit="send"
             />
