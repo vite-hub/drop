@@ -76,17 +76,17 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 ### Copy comments one by one
 **Body:** "Designers or PMs mark up a preview; you paste every note into chat."
 
-> **Visual:** Engineer copying preview notes into terminal chat
+> **Visual:** Figma comments on a design, and the engineer pasting them one by one into Claude Code
 
 ### Feedback loses its spot
 **Body:** "In chat, describe a button on your preview or a paragraph of a plan. Your agent guesses which one."
 
-> **Visual:** Chat note beside mis-edited preview button and doc paragraph
+> **Visual:** Slack thread with a marked-up screenshot and "which button?"
 
 ### Walls of text in agent chat
 **Body:** "Claude Code and Codex have a limited UI. Everything comes back as long text nobody reads any more."
 
-> **Visual:** Wall of agent text scrolling inside a chat box
+> **Visual:** Realistic Claude Code plan mode output, faded so it reads as a wall of text, not noise
 
 ### Prototypes stay on your machine
 **Body:** "You send teammates a screenshot they can't click, or set up a deploy just to show a draft."
@@ -158,7 +158,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 ### Your agent reads feedback
 **Body:** "Your agent reads, replies and resolves threads over MCP. Docs keep numbered versions and diffs at the same link; without MCP, copy Markdown."
 
-> **Visual:** Version history diff with carried-over comment thread
+> **Visual:** Long comment thread: reviewer comment, agent replies with v3 and v4, resolved
 <!-- TODO: needs screenshot of the version history with a comment carried over (proof.md C5) -->
 
 ### Review a live site
@@ -205,7 +205,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 ## 10. Numbers
 <!-- Layout: stat-row -->
 
-**Headline:** "Used all day by its builder"
+**Headline:** "People and their agents use Drop every day."
 **Subhead:** "Production counts, November 2026."
 
 ### 95%
@@ -224,27 +224,27 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 ## 11. Comparison
 <!-- Layout: table -->
 
-**Headline:** "Drop vs. patching tools"
+**Headline:** "Drop vs. Claude Code and Codex chat"
 
-**Row:** "Plans and live previews"
-**With Drop:** "Docs, apps and site reviews, each with its link"
-**Without:** "Separate doc tools, preview toolbars, or chat"
+**Row:** "What you review"
+**With Drop:** "Live sites, HTML previews, prototypes, rendered Mermaid and math"
+**Without:** "Long terminal text, raw Mermaid and math"
 
-**Row:** "Getting feedback to your agent"
-**With Drop:** "Agent reads over MCP, replies and resolves"
-**Without:** "Screenshot and paste comments by hand"
+**Row:** "Giving feedback"
+**With Drop:** "Pin the spot; agent reads and resolves over MCP"
+**Without:** "Describe the spot in words, or paste screenshots"
 
-**Row:** "Reviewers outside the terminal"
-**With Drop:** "'Public, anyone comments' needs no account"
-**Without:** "Vendor accounts, extensions, or HTML files"
+**Row:** "Plans and versions"
+**With Drop:** "One link, comment threads, versions and diffs"
+**Without:** "Plan mode blocks edits; no links, threads or versions"
 
-**Row:** "Diagrams, math and versions"
-**With Drop:** "Mermaid and math render; docs keep versions and diffs"
-**Without:** "Diagrams and LaTeX break; copies drift"
+**Row:** "Designers, PMs and clients"
+**With Drop:** "Share a link; 'Public, anyone comments' needs no account"
+**Without:** "Can't see your terminal, so you paste their notes"
 
-**Row:** "Hosting and control"
-**With Drop:** "Free on drop.vitehub.dev, or self-host"
-**Without:** "Hosted-only workspaces, or local-only scripts"
+**Row:** "Cost and setup"
+**With Drop:** "Free on drop.vitehub.dev or self-host; one MCP URL"
+**Without:** "Free and already installed"
 
 ---
 
