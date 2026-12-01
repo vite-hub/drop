@@ -73,7 +73,6 @@ function focusComposer(text = "") {
   }
 }
 const dictation = useDictation()
-// With no recognizer the mic opens the keyboard, whose own dictation may type next; only text that arrives makes the draft a comment.
 let keyboardDictation: typeof draft.value
 function editDraft(body: string) {
   dictation.cancel()
