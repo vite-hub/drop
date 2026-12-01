@@ -1912,7 +1912,7 @@ test("people who may comment approve from the review's toolbar; guests and agent
 
   state.who = null
   const guest = (await token(SITE, { name: "Ole" })).body.token
-  assert.equal((await json(await folderOf(guest))).canApprove, false)
+  assert.deepEqual(await json(await folderOf(guest)), { folder: null }, "guests can't open the items, so no folder")
   assert.equal((await approveAs(guest, { approved: true })).status, 403)
 
   state.who = { ...ada, actorKind: "agent", actorName: "Agent" }

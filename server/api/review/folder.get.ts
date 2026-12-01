@@ -4,7 +4,7 @@ import { folderReviewOf } from "../../utils/drops"
 
 export default reviewApi(async (event) => {
   const { site, claims, who } = await reviewSession(event)
-  const found = site.role === "notes" ? null : await folderReviewOf(site, who, expiryPolicy(event).days)
+  const found = site.role === "notes" || !who ? null : await folderReviewOf(site, who, expiryPolicy(event).days)
   const review = found?.review
   if (!review) return { folder: null }
   const open = (id: string) => sealDoc(event, { id }, claims.e)
@@ -21,6 +21,6 @@ export default reviewApi(async (event) => {
       })),
     ),
     approval: found.approval,
-    canApprove: who !== null && !claims.a,
+    canApprove: !claims.a,
   }
 })
