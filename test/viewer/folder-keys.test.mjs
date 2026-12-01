@@ -47,11 +47,12 @@ test("a queue doc in a folder keeps the folder nav, and leaves J and K to the qu
   assert.deepEqual(pressed, ["["])
 })
 
-test("while editing, Share stays in the toolbar, since the More menu is gone", () => {
+test("Share is a button on the pill, editing or not", () => {
   const { template } = parse(source).descriptor
   const button = template.content.match(/<UButton\s[^>]*aria-label="Share drop"[^>]*>/)?.[0]
   assert.ok(button, "a Share button in the toolbar")
-  assert.match(button, /v-if="editing"/)
+  assert.doesNotMatch(button, /v-if=/)
+  assert.doesNotMatch(source, /label: "Share…", icon/)
   assert.match(button, /@click="openShare"/)
 })
 
@@ -73,7 +74,6 @@ test("each ⋯ action counts under its own usage id and shows its shortcut", asy
       "pin",
       "report",
       "rulers",
-      "share",
       "trash",
       "width",
       "window",

@@ -14,7 +14,9 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
   const drop = useApi<DropDetail>(() => `/api/drops/${toValue(id)}`, {
     key: () => keys.drop(toValue(id), toValue(version)),
     query: computed(() => ({ ...query.value, ...(typeof route.query.in === "string" ? { in: route.query.in } : {}) })),
+    ...(import.meta.client ? { getCachedData: prefetchedData() } : {}),
   })
+  let prefetchedComments = false
   let primaryComments = false
   const commentRead = (context: FetchContext) => {
     if (!primaryComments || typeof context.request !== "string") return
@@ -29,7 +31,9 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     query,
     default: () => [],
     onRequest: commentRead,
+    ...(import.meta.client ? { getCachedData: prefetchedData(() => (prefetchedComments = true)) } : {}),
   })
+  onMounted(() => prefetchedComments && void comments.refresh())
 
   const wrote = createEventHook<void>()
 

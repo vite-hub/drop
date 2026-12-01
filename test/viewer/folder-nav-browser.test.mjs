@@ -326,7 +326,7 @@ test("visitors see an approved check they can't press, and nothing on an unappro
   }
 }, 30_000)
 
-test("outside a folder the pill is Comments and ⋯, with Share in the menu", async () => {
+test("outside a folder the pill has no folder group, and a menu row that opens a dialog closes the menu", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ reducedMotion: "reduce" })

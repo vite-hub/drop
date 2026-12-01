@@ -1000,7 +1000,6 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
   const d = drop.value
   const pick = usage.menu
   const about: DropdownMenuItem[] = [
-    { label: "Share…", icon: SHARE_ICONS[d.share], ...pick("share", () => openShare()) },
     ...(hasDetails.value
       ? [
           {
@@ -2462,7 +2461,6 @@ watch(
               :resources="drop.resources ?? []"
             />
             <UButton
-              v-if="editing"
               aria-label="Share drop"
               aria-haspopup="dialog"
               :aria-expanded="shareOpen"

@@ -60,6 +60,17 @@ export function useFolderReview(
   const to = (item: Pick<FolderReviewItem, "id" | "link" | "slug" | "linked">) =>
     `${options.publicView ? dropPath(item) : `/drops/${item.id}`}${item.linked && review.value ? `?in=${review.value.folder.id}` : ""}`
 
+  onMounted(() => {
+    if (!shown.value) return
+    for (const item of [items.value[at.value + 1], items.value[at.value - 1]]) {
+      if (!item) continue
+      const within = item.linked && review.value ? `?in=${review.value.folder.id}` : ""
+      if (options.publicView) prefetch(keys.dropLink(item.link), () => $fetch(`/api/links/${item.link}`))
+      prefetch(keys.drop(item.id), () => $fetch<DropDetail>(`/api/drops/${item.id}${within}`))
+      prefetch(keys.comments(item.id), () => $fetch(`/api/drops/${item.id}/comments`))
+    }
+  })
+
   function show(index: number) {
     const item = items.value[index]
     if (!item || index === at.value) return false

@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import { afterEach, test, vi } from "vite-plus/test"
 import { computed, effectScope, nextTick, onScopeDispose, ref, shallowRef, watch } from "vue"
 import { useFolderReview } from "../../app/composables/useFolderReview.ts"
+import { keys } from "../../app/utils/keys.ts"
+import { prefetch, prefetchedData } from "../../app/utils/prefetched.ts"
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -10,7 +12,54 @@ function mockViewer(fetch) {
     vi.stubGlobal(name, value)
   vi.stubGlobal("useNotify", () => ({}))
   vi.stubGlobal("useState", (_key, init) => ref(init()))
+  vi.stubGlobal("onMounted", () => {})
 }
+
+test("an open folder item fetches its neighbours ahead, and each one is served once", async () => {
+  const fetch = vi.fn(async (url) => ({ url }))
+  mockViewer(fetch)
+  let mounted
+  for (const [name, value] of Object.entries({ keys, prefetch, onMounted: (run) => (mounted = run) }))
+    vi.stubGlobal(name, value)
+  const item = (id, more = {}) => ({ id, link: `l-${id}`, slug: id, approved: false, pr: false, ...more })
+  const drop = shallowRef({
+    id: "b",
+    folderReview: { folder: { id: "f" }, at: 1, items: [item("a"), item("b"), item("c", { linked: true })] },
+  })
+  const scope = effectScope()
+  try {
+    scope.run(() =>
+      useFolderReview(drop, {
+        publicView: true,
+        available: () => true,
+        canApprove: () => true,
+        approvalNotices: ref(0),
+      }),
+    )
+    mounted()
+    await nextTick()
+    assert.deepEqual(
+      fetch.mock.calls.map(([url]) => url),
+      [
+        "/api/links/l-c",
+        "/api/drops/c?in=f",
+        "/api/drops/c/comments",
+        "/api/links/l-a",
+        "/api/drops/a",
+        "/api/drops/a/comments",
+      ],
+    )
+    const app = { isHydrating: false, payload: { data: {} } }
+    let hits = 0
+    const read = prefetchedData(() => hits++)
+    assert.equal(read(keys.drop("c"), app, { cause: "refresh:manual" }), undefined)
+    assert.deepEqual(read(keys.drop("c"), app, { cause: "initial" }), { url: "/api/drops/c?in=f" })
+    assert.equal(read(keys.drop("c"), app, { cause: "initial" }), undefined)
+    assert.equal(hits, 1)
+  } finally {
+    scope.stop()
+  }
+})
 
 test("an approval notice updates the badge without replacing the open document, even on a 503", async () => {
   const fetch = vi

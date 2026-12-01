@@ -16,6 +16,7 @@ const presenting = computed(() => route.query.present !== undefined)
 const target = await useApi<DropLink>(() => `/api/links/${route.params.id}`, {
   key: () => keys.dropLink(route.params.id, pinned.value),
   query: computed(() => (pinned.value ? { v: pinned.value } : {})),
+  ...(import.meta.client ? { getCachedData: prefetchedData() } : {}),
 })
 
 async function settle() {

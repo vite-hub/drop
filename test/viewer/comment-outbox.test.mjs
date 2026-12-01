@@ -53,6 +53,8 @@ for (const [name, value] of Object.entries({
   useMe: () => ({ data: me, status: identityStatus }),
   useRoute: () => ({ query: {} }),
   useNotify: () => ({ problem: () => "problem", alert() {}, fail() {} }),
+  useRoute: () => ({ query: {} }),
+  onMounted: () => {},
   useCommentsOutbox: () => app,
   useNuxtApp: () => ({ $auth: {} }),
   useUserSession: () => ({ signOut }),
