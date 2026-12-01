@@ -190,6 +190,12 @@ body {
     opacity: 0;
   }
 }
+@keyframes col-in {
+  from {
+    grid-template-columns: 0fr;
+    opacity: 0;
+  }
+}
 @keyframes row-out {
   to {
     grid-template-rows: 0fr;

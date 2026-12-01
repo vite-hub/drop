@@ -111,9 +111,7 @@ Comments stay anchored to what they point at, per page for apps. Click a pin to 
 
 Agents read open comments and their threads with `read_drop` or the `address_feedback` prompt, answer with `reply`, accept a suggestion as written with `accept_suggestion`, and resolve what they fixed when they publish the next version. **Copy feedback for your agent** copies them as Markdown.
 
-Each open thread that waits for an answer has **Open in T3 Code** and **Copy** next to **Copy link**. **Open in T3 Code** starts a T3 Code thread with a prompt for that thread, and **Copy** copies the same prompt for any agent. The prompt names the drop and the thread, and your agent reads it through Drop's MCP as you, with `read_drop`.
-
-**Copy prompt** in the review toolbar copies every open thread that waits for an answer, and the page's errors, as one prompt for any agent. It includes your threads as requests and quotes other people's threads for context.
+**Copy prompt** in the review toolbar copies every open thread that waits for an answer, and the page's errors, as one prompt for any agent. It includes your threads as requests and quotes other people's threads for context. Your agent reads the drop through Drop's MCP as you, with `read_drop`.
 
 When an agent replies, resolves a thread, or publishes a version that resolves it, an open page with a live presence connection shows the change without a reload. Live presence needs a Realtime-enabled host and a signed-in reader the review is shared with. Everyone else can refresh the threads by returning focus to the page or reloading it.
 
