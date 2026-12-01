@@ -30,7 +30,6 @@ const button = {
 </script>
 
 <template>
-  <!-- The grid's one column grows from 0fr while it enters (DropViewer's Transition), so the toolbar widens instead of jumping. -->
   <div class="grid grid-cols-[1fr]">
     <div class="flex min-w-0 items-center">
       <UTooltip :text="tip">
