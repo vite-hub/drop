@@ -43,7 +43,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 <!-- Layout: split -->
 
 **Headline:** "Give your agent feedback right on its work."
-**Subhead:** "You or your team can open a plan or live preview at its Drop link and pin comments. Your agent reads them where you left them, so you stop pasting comments into chat."
+**Subhead:** "You and your team pin comments on plans and live previews. Your agent reads them there, so you stop pasting comments into chat."
 **Checklist:**
 - ✓ Plans, HTML, static apps and live previews
 - ✓ No account needed with 'Public, anyone comments'
@@ -59,9 +59,10 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 ---
 
 ## 3. Trust line
-<!-- Layout: strip -->
+<!-- Layout: logo-cloud -->
 
-**Body:** "Works with Claude Code, Codex, Cursor, VS Code, Claude, ChatGPT, Microsoft 365 Copilot and any MCP client. 95% of drop.vitehub.dev drops come from agents; 900+ comments as of November 2026."
+**Label:** "Works with"
+**Logos:** Claude Code · Codex · Cursor · VS Code · Claude · ChatGPT · Microsoft 365 Copilot
 
 ---
 
@@ -204,10 +205,10 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 **Body:** "Agent-published on drop.vitehub.dev, 5,538 of 5,813."
 
 ### 3,500+
-**Body:** "Builder's drops, including PR evidence on 8 repositories."
+**Body:** "Total drops on the founder's own account."
 
 ### ~100 a day
-**Body:** "Drops for the builder, late November 2026."
+**Body:** "Drops published for the founder in late November 2026."
 
 ### 900+
 **Body:** "Comments on drop.vitehub.dev."
