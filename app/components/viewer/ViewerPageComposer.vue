@@ -29,7 +29,7 @@ async function send() {
   images.clear()
   const sent = await addPageComment(text, files)
   if ("value" in sent) {
-    if (folded) notify.done("Comment sent")
+    if (folded) notify.done(sent.value.delivery ? "Comment queued" : "Comment sent")
     return
   }
   body.value = [text, body.value].filter(Boolean).join("\n")

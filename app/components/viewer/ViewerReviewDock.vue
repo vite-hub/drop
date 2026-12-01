@@ -47,10 +47,13 @@ onMounted(() => {
 function focusTrigger() {
   root.value?.querySelector<HTMLButtonElement>("[data-review-trigger]")?.focus({ preventScroll: true })
 }
-defineExpose({ focusTrigger, top, toolbar })
-
-const handle = useTemplateRef<HTMLElement>("handle")
+const handle = useTemplateRef<HTMLButtonElement>("handle")
 const collapsed = computed(() => Boolean(props.folded) && !peek.value)
+function focusTool(button?: HTMLElement | null) {
+  if (collapsed.value) handle.value?.focus({ preventScroll: true })
+  else button?.focus({ preventScroll: true })
+}
+defineExpose({ focusTrigger, focusTool, top, toolbar })
 watch(
   () => props.folded,
   (folded) => !folded && (peek.value = false),
@@ -149,7 +152,7 @@ watch(
         "
         leave-to-class="translate-y-1.5 opacity-0"
       >
-        <div v-if="composer && $slots.composer" class="pointer-events-auto w-full max-w-md shrink-0">
+        <div v-if="$slots.composer" v-show="composer" class="pointer-events-auto w-full max-w-md shrink-0">
           <slot name="composer" />
         </div>
       </Transition>

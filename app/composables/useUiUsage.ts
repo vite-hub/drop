@@ -21,6 +21,7 @@ const visible = (element: Element) =>
 
 export function useUiUsage(options: {
   pill: MaybeRefOrGetter<HTMLElement | null | undefined>
+  menuPortal: () => HTMLElement | null | undefined
   kind: () => DropKind
   commenting: () => boolean
   view: () => string
@@ -49,12 +50,13 @@ export function useUiUsage(options: {
       shown = new Set()
       shownView = view
     }
-    const pill = toValue(options.pill)
     const now = new Set<UiControl>()
-    if (pill && !options.hidden()) {
-      for (const element of pill.querySelectorAll("[data-usage]")) {
-        const control = element.getAttribute("data-usage")
-        if (isUiControl(control) && visible(element)) now.add(control)
+    if (!options.hidden()) {
+      for (const root of [toValue(options.pill), options.menuPortal()]) {
+        for (const element of root?.querySelectorAll("[data-usage]") ?? []) {
+          const control = element.getAttribute("data-usage")
+          if (isUiControl(control) && visible(element)) now.add(control)
+        }
       }
     }
     for (const control of now) if (!shown.has(control)) count(control, "shown")
@@ -75,17 +77,20 @@ export function useUiUsage(options: {
       },
       { capture: true },
     )
-    useMutationObserver(() => toValue(options.pill), queue, {
+    useMutationObserver(() => [toValue(options.pill), options.menuPortal()], queue, {
       subtree: true,
       childList: true,
       attributes: true,
       attributeFilter: ["class", "hidden", "inert", "style", "data-usage"],
     })
     useEventListener(() => toValue(options.pill), "transitionend", queue)
+    useEventListener(options.menuPortal, "animationend", queue)
     useResizeObserver(() => toValue(options.pill), queue)
     useEventListener(window, "resize", queue)
     watch(options.hidden, queue)
-    watch([() => toValue(options.pill), options.view, options.commenting], queue, { immediate: true })
+    watch([() => toValue(options.pill), options.menuPortal, options.view, options.commenting], queue, {
+      immediate: true,
+    })
     useEventListener(window, "pagehide", flush)
     useEventListener(document, "visibilitychange", () => document.visibilityState === "hidden" && flush())
     onBeforeUnmount(flush)
@@ -100,9 +105,12 @@ export function useUiUsage(options: {
   return {
     key,
     menu(control: UiControl, select: () => unknown) {
-      return () => {
-        count(control, "click")
-        select()
+      return {
+        usageControl: control,
+        onSelect() {
+          count(control, "click")
+          select()
+        },
       }
     },
     palette(control: UiControl, select: NonNullable<CommandPaletteItem["onSelect"]>) {

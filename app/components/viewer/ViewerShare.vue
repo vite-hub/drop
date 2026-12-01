@@ -4,6 +4,7 @@ import { isPublic, type Share, SHARE_LABELS } from "#shared/share"
 import type { DropDetail } from "#shared/types"
 
 const props = defineProps<{ drop: DropDetail; invoker?: HTMLElement; reference?: HTMLElement }>()
+const emit = defineEmits<{ restoreFocus: [invoker?: HTMLElement] }>()
 const open = defineModel<boolean>("open", { default: false })
 const notify = useNotify()
 const { setShare } = useDropActions()
@@ -48,13 +49,7 @@ function focusPanel(event: Event) {
   panel.setAttribute("aria-labelledby", headingId)
   panel.focus({ preventScroll: true })
 }
-function closePanel(event: Event) {
-  event.preventDefault()
-  if (!returnFocus?.isConnected) return
-  const { activeElement, body } = returnFocus.ownerDocument
-  if (activeElement === body || (event.target instanceof Node && event.target.contains(activeElement)))
-    returnFocus.focus({ preventScroll: true })
-}
+const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocus))
 </script>
 
 <template>
@@ -65,7 +60,7 @@ function closePanel(event: Event) {
       side: 'top',
       sideOffset: 8,
       onOpenAutoFocus: focusPanel,
-      onCloseAutoFocus: closePanel,
+      ...focusReturn,
     }"
     :reference="reference"
     :ui="{

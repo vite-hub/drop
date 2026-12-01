@@ -58,6 +58,7 @@ test("mode changes retain visible controls; reappearances and new drops count ag
   const view = ref("first")
   let scan
   let flush
+  let menuChanged
   const scope = effectScope()
   const isActive = ref(false)
   function frame() {
@@ -67,6 +68,8 @@ test("mode changes retain visible controls; reappearances and new drops count ag
   }
   const element = (control) => ({ getAttribute: () => control, closest: () => null })
   const pill = { querySelectorAll: () => [element("more"), ...(commenting.value ? [element("list")] : [])] }
+  let menuRows = []
+  const menuPortal = { querySelectorAll: () => menuRows }
   const globals = {
     window: {},
     document,
@@ -86,7 +89,10 @@ test("mode changes retain visible controls; reappearances and new drops count ag
     useEventListener: (target, name, callback) => {
       if (target === document && name === "visibilitychange") flush = callback
     },
-    useMutationObserver() {},
+    useMutationObserver(targets, callback) {
+      assert.deepEqual(targets(), [pill, menuPortal])
+      menuChanged = callback
+    },
     useResizeObserver() {},
     onBeforeUnmount() {},
   }
@@ -95,6 +101,7 @@ test("mode changes retain visible controls; reappearances and new drops count ag
     const usage = scope.run(() =>
       useUiUsage({
         pill,
+        menuPortal: () => menuPortal,
         kind: () => "markdown",
         commenting: () => commenting.value,
         view: () => view.value,
@@ -137,6 +144,34 @@ test("mode changes retain visible controls; reappearances and new drops count ag
         ["comment", "more", "shown", 2],
         ["comment", "list", "shown", 2],
       ],
+    )
+
+    sent.length = 0
+    let selected = 0
+    const share = usage.menu("share", () => selected++)
+    assert.equal(share.usageControl, "share")
+    menuRows = [element(share.usageControl), element("list"), element("width")]
+    menuChanged()
+    frame()
+    share.onSelect()
+    assert.equal(selected, 1)
+    flush()
+    assert.deepEqual(
+      sent.map(({ control, via, count }) => [control, via, count]),
+      [
+        ["share", "shown", 1],
+        ["width", "shown", 1],
+        ["share", "click", 1],
+      ],
+    )
+    sent.length = 0
+    menuRows.push(element("details"), element("width"))
+    menuChanged()
+    frame()
+    flush()
+    assert.deepEqual(
+      sent.map(({ control, via }) => [control, via]),
+      [["details", "shown"]],
     )
   } finally {
     scope.stop()

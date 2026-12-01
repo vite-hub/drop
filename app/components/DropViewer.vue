@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { DocWidth } from "#shared/documents"
+import type ViewerMoreMenu from "~/components/viewer/ViewerMoreMenu.vue"
 import type { PdfPage } from "~/components/viewer/ViewerPdf.vue"
+import type ViewerReviewDock from "~/components/viewer/ViewerReviewDock.vue"
 import type { VideoFrame } from "~/components/viewer/ViewerVideo.vue"
 import { breakpointsTailwind } from "@vueuse/core"
 import type { ViewerVariants } from "~/composables/useViewerFrame"
@@ -122,7 +124,12 @@ const siteRef = useTemplateRef<{
   pending: boolean
 }>("siteRef")
 const commentsRef = useTemplateRef<{ focusComposer: () => void; focusComment: (id: string) => void }>("commentsRef")
-const reviewDock = useTemplateRef<{ focusTrigger: () => void; top: number; toolbar: HTMLElement | null }>("reviewDock")
+const reviewDock = useTemplateRef<InstanceType<typeof ViewerReviewDock>>("reviewDock")
+const moreMenu = useTemplateRef<InstanceType<typeof ViewerMoreMenu>>("moreMenu")
+function restoreToolFocus(invoker?: HTMLElement) {
+  const dock = reviewDock.value
+  dock?.focusTool(invoker?.isConnected ? invoker : dock.toolbar?.querySelector<HTMLElement>('[data-usage="more"]'))
+}
 function showComments() {
   if (!hasComments.value || editing.value) return
   shareOpen.value = false
@@ -145,6 +152,7 @@ function toggleComments() {
 const commentMode = ref(false)
 const usage = useUiUsage({
   pill: () => reviewDock.value?.toolbar,
+  menuPortal: () => moreMenu.value?.portal,
   kind: () => drop.value.kind,
   commenting: () => commentMode.value,
   view: () => drop.value.id,
@@ -162,7 +170,6 @@ watch(commentMode, (on) => {
   } else if (commentsOpen.value) closeComments()
 })
 const pageComposer = useTemplateRef<{ focus: () => void }>("pageComposer")
-const moreMenu = useTemplateRef<{ giveBack: (event: Event) => void }>("moreMenu")
 async function commentOnPage() {
   popover.value = null
   if (canUseCommentMode.value && canCommentOnPage.value) {
@@ -371,6 +378,12 @@ const pinned = computed(() =>
 )
 
 let listBefore = false
+function toggleAllComments() {
+  if (!popover.value) return toggleComments()
+  listBefore = true
+  popover.value = null
+  showComments()
+}
 function startComment() {
   listBefore = commentsOpen.value
   showComments()
@@ -986,14 +999,14 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
   const d = drop.value
   const pick = usage.menu
   const about: DropdownMenuItem[] = [
-    { label: "Share…", icon: SHARE_ICONS[d.share], onSelect: pick("share", () => openShare()) },
+    { label: "Share…", icon: SHARE_ICONS[d.share], ...pick("share", () => openShare()) },
     ...(hasDetails.value
       ? [
           {
             label: d.kind === "markdown" ? "History" : hasHistory.value ? "Details and history" : "Details",
             icon: hasHistory.value ? "i-mingcute-history-line" : "i-mingcute-document-2-line",
             kbds: hasHistory.value && !canvasShown.value ? ["H"] : undefined,
-            onSelect: pick("details", showDetails),
+            ...pick("details", showDetails),
           },
         ]
       : []),
@@ -1003,7 +1016,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
             label: "Download original",
             icon: "i-mingcute-download-2-line",
             kbds: ["D"],
-            onSelect: pick("download", download),
+            ...pick("download", download),
           },
         ]
       : []),
@@ -1013,7 +1026,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
             label: "Copy as Markdown",
             icon: "i-mingcute-markdown-line",
             kbds: ["M"],
-            onSelect: pick("markdown", () => void copyMarkdown("Markdown copied")),
+            ...pick("markdown", () => void copyMarkdown("Markdown copied")),
           },
         ]
       : []),
@@ -1022,7 +1035,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
           {
             label: "Open in new window",
             icon: "i-mingcute-external-link-line",
-            onSelect: pick("window", openWindow),
+            ...pick("window", openWindow),
           },
         ]
       : []),
@@ -1033,7 +1046,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
             label: "Pin",
             icon: d.pinned ? "i-mingcute-pin-fill" : "i-mingcute-pin-line",
             checked: Boolean(d.pinned),
-            onSelect: pick("pin", () => togglePin(true)),
+            ...pick("pin", () => togglePin(true)),
           },
         ]
       : []),
@@ -1055,13 +1068,14 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
             label: "Width",
             icon: "i-mingcute-text-line",
             slot: "value",
+            usageControl: "width",
             value: widths.find((width) => width.value === docWidth.value)?.label,
             kbds: ["W"],
             children: widths.map((width) => ({
               type: "checkbox" as const,
               label: width.label,
               checked: docWidth.value === width.value,
-              onSelect: pick("width", () => (docWidth.value = width.value)),
+              ...pick("width", () => (docWidth.value = width.value)),
             })),
           },
         ]
@@ -1072,7 +1086,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
             label: "Highlight",
             icon: "i-mingcute-mark-pen-line",
             kbds: ["B"],
-            onSelect: pick("mark", () => setTool("mark")),
+            ...pick("mark", () => setTool("mark")),
           },
         ]
       : []),
@@ -1084,7 +1098,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
             icon: "i-mingcute-ruler-line",
             kbds: ["U"],
             checked: overlays.rulers,
-            onSelect: pick("rulers", () => toggleOverlay("rulers")),
+            ...pick("rulers", () => toggleOverlay("rulers")),
           },
         ]
       : []),
@@ -1096,7 +1110,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
             icon: "i-mingcute-aiming-2-line",
             kbds: ["S"],
             checked: tool.value === "measure",
-            onSelect: pick("measure", () => setTool("measure")),
+            ...pick("measure", () => setTool("measure")),
           },
         ]
       : []),
@@ -1108,7 +1122,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
             icon: "i-mingcute-layout-grid-line",
             kbds: ["X"],
             checked: overlays.xray,
-            onSelect: pick("xray", () => toggleOverlay("xray")),
+            ...pick("xray", () => toggleOverlay("xray")),
           },
         ]
       : []),
@@ -1119,7 +1133,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
             label: "Device mode",
             icon: "i-mingcute-device-line",
             checked: deviceSize.value.on,
-            onSelect: pick("device", () => (deviceSize.value = { ...deviceSize.value, on: !deviceSize.value.on })),
+            ...pick("device", () => (deviceSize.value = { ...deviceSize.value, on: !deviceSize.value.on })),
           },
         ]
       : []),
@@ -1130,7 +1144,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
             icon: "i-mingcute-pencil-line",
             kbds: ["E"],
             loading: live.opening.value,
-            onSelect: pick("edit", edit),
+            ...pick("edit", edit),
           },
         ]
       : []),
@@ -1140,7 +1154,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
       icon: "i-mingcute-zazen-line",
       kbds: ["Z"],
       checked: zen.value,
-      onSelect: pick("zen", toggleZen),
+      ...pick("zen", toggleZen),
     },
   ]
   const review: DropdownMenuItem[] =
@@ -1151,9 +1165,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
             label: "All comments",
             icon: "i-mingcute-list-check-line",
             checked: commentsOpen.value && !popover.value,
-            onSelect: pick("list", () =>
-              commentsOpen.value && popover.value ? (popover.value = null) : toggleComments(),
-            ),
+            ...pick("list", toggleAllComments),
           },
         ]
       : []
@@ -1164,7 +1176,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
             label: "Report",
             icon: "i-mingcute-flag-1-line",
             to: { path: "/report", query: { target: `/d/${d.link}` } },
-            onSelect: pick("report", () => {}),
+            ...pick("report", () => {}),
           },
         ]
       : []),
@@ -1174,7 +1186,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
             label: "Move to Trash",
             icon: "i-mingcute-delete-2-line",
             color: "error" as const,
-            onSelect: pick("trash", () => void deleteDrop()),
+            ...pick("trash", () => void deleteDrop()),
           },
         ]
       : []),
@@ -2464,6 +2476,7 @@ watch(
               :drop="drop"
               :invoker="shareInvoker"
               :reference="reviewDock?.toolbar ?? undefined"
+              @restore-focus="restoreToolFocus"
             />
             <template v-if="!editing">
               <ViewerToolbar
@@ -2485,6 +2498,7 @@ watch(
                 :history="hasHistory"
                 :items="moreItems"
                 :reference="reviewDock?.toolbar ?? undefined"
+                @restore-focus="restoreToolFocus()"
               >
                 <template #details><ReuseDetails /></template>
                 <template #history><ReuseHistory /></template>
@@ -2495,7 +2509,7 @@ watch(
                 :can-comment="drop.canComment"
                 :note="drop.editNote"
                 :reference="reviewDock?.toolbar ?? undefined"
-                @closed="moreMenu?.giveBack($event)"
+                @restore-focus="restoreToolFocus()"
                 @copy="copyMarkdown('Markdown copied')"
               />
             </template>

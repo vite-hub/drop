@@ -78,7 +78,9 @@ const entry = `
   import Toolbar from "ViewerToolbar"
   import Variants from "ViewerVariants"
   import FolderNav from "ViewerFolderNav"
+  import { useViewerPopoverReturn } from "${root}app/composables/useViewerPopoverReturn.ts"
   Object.assign(window, Vue, VueUse)
+  window.useViewerPopoverReturn = useViewerPopoverReturn
   window.useHead = () => {}
   window.COMMENT_ICON = ""
   window.sent = []
@@ -94,20 +96,20 @@ const entry = `
     clear: () => { picks.value = [] },
     open: () => {},
     paste: () => {},
-    drop: () => {},
+    drop: event => { picks.value = [...event.dataTransfer.files].map(file => ({ file, url: "" })) },
   })
   window.useNotify = () => ({ done: title => window.toasts.push(title) })
   window.injectDropComments = () => ({
     addPageComment: async (body, files) => {
       if (window.failSend) return { error: "Offline. Try again." }
       window.sent.push({ kind: "page", body, files: files.length })
-      return { value: {} }
+      return { value: window.queueSend ? { delivery: { state: "queued" } } : {} }
     },
   })
   const pick = id => () => window.picked.push(id)
   const menu = [
     [
-      { label: "Share…", onSelect: pick("share") },
+      { label: "Share…", usageControl: "share", onSelect: pick("share") },
       { label: "Details and history", kbds: ["H"], onSelect: pick("details") },
       { label: "Download original", kbds: ["D"], to: "#download" },
       { label: "Lifetime", slot: "value", value: "Forever", disabled: true },
@@ -132,20 +134,38 @@ const entry = `
         handle: () => "Tools",
         toolbar: () => Vue.h("button", { onClick: () => frames[0].postMessage({ __drop: true, type: "tool", tool: "comment" }, "*") }, "Comment"),
       })
+      if (params.has("focusReturn")) {
+        const dock = Vue.ref(null)
+        const tool = Vue.ref(null)
+        const open = Vue.ref(true)
+        const focusReturn = useViewerPopoverReturn(() => dock.value.focusTool(tool.value))
+        window.closeTool = async outside => {
+          if (outside) focusReturn.onInteractOutside()
+          open.value = false
+          await Vue.nextTick()
+          focusReturn.onCloseAutoFocus(new Event("close-auto-focus", { cancelable: true }))
+        }
+        return () => Vue.h(Dock, { ref: dock, open: false, heading: "none", overlay: true, folded: !open.value }, {
+          handle: () => "Tools",
+          toolbar: () => Vue.h("button", { ref: tool }, "More"),
+        })
+      }
       const hasCanvas = params.has("canvas")
       const inFolder = params.has("folder")
       const folderItems = ["Plan", "Pull request", "Notes"].map((title, index) => ({
         id: "d" + index, link: "l" + index, slug: "", title, kind: "markdown", approved: false, pr: index === 1,
       }))
       const dock = Vue.ref(null)
+      const showList = Vue.ref(false)
       const hand = Vue.ref(params.has("hand"))
       const spacer = () => Vue.h("span", { "aria-hidden": true, class: "w-1 shrink-0 max-sm:hidden" })
       const earlier = Array.from({ length: Number(params.get("composer")) }, (_, index) => ({
         id: "c" + index, kind: "page", body: "Earlier note " + (index + 1), author: { name: "Maxi" },
         replies: index ? [] : [{ id: "r", body: "Done in v2", author: { name: "Agent" } }],
       }))
-      return () => [Vue.h(Dock, { ref: dock, open: false, heading: "none", overlay: true, composer: params.has("composer") }, {
+      return () => [Vue.h(Dock, { ref: dock, open: showList.value, onClose: () => { showList.value = false }, heading: "none", overlay: true, composer: params.has("composer") && !showList.value }, {
         composer: () => Vue.h(Composer, { earlier }),
+        panel: () => "Comment list",
         toolbar: () => withPrompt ? [
           ...["Drop", "View", "Mark"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
           Vue.h(Comments, { on: false, count: 1, listOpen: false, canUseMode: true, pins: true, pinsShown: true }, {
@@ -157,7 +177,7 @@ const entry = `
             Vue.h(FolderNav, { folder: "Reviews", items: folderItems, at: 1, canApprove: true, to: item => "/drops/" + item.id }),
             spacer(),
           ] : []),
-          ...(hasCanvas ? [] : [button("Comments")]),
+          ...(hasCanvas ? [] : [Vue.h("button", { onClick: () => { showList.value = true } }, "Comments")]),
           ...(hasCanvas ? [
             Vue.h(Variants, {
               state: { canvas: true, zoom: 100, tool: hand.value ? "hand" : "move", current: 0, variants: [{ id: "v-first", label: "First" }] },
@@ -179,7 +199,7 @@ const entry = `
   app.component("UPopover", passthrough)
   // Nuxt UI's menu, as plain rows in the body: a group of items, a row's trailing slot, and a submenu that opens under its row.
   app.component("UDropdownMenu", {
-    props: { open: Boolean, items: Array },
+    props: { open: Boolean, items: Array, portal: { type: [Boolean, Object], default: true } },
     emits: ["update:open"],
     setup: (props, { slots, emit }) => {
       const sub = Vue.shallowRef()
@@ -198,7 +218,7 @@ const entry = `
             disabled: item.disabled,
             href: item.to,
             onClick: press,
-          }, [item.label, " ", slots[item.slot + "-trailing"]?.({ item }) ?? (item.kbds ?? []).map(kbd => Vue.h("kbd", null, kbd))]),
+          }, [slots[(item.slot ?? "item") + "-label"]?.({ item }) ?? item.label, " ", slots[item.slot + "-trailing"]?.({ item }) ?? (item.kbds ?? []).map(kbd => Vue.h("kbd", null, kbd))]),
           item.children && sub.value === item
             ? Vue.h("div", { role: "menu", "aria-label": item.label }, item.children.flat().map(row))
             : null,
@@ -207,7 +227,7 @@ const entry = `
       return () => [
         Vue.h("span", { style: "display: contents", onClick: () => emit("update:open", !props.open) }, slots.default?.()),
         props.open
-          ? Vue.h(Vue.Teleport, { to: "body" }, Vue.h("div", { role: "menu", "aria-label": "More", style: "position: fixed; right: 8px; bottom: 64px; display: grid" }, props.items.flat().map(row)))
+          ? Vue.h(Vue.Teleport, { to: props.portal === true ? "body" : props.portal }, Vue.h("div", { role: "menu", "aria-label": "More", style: "position: fixed; right: 8px; bottom: 64px; display: grid" }, props.items.flat().map(row)))
           : null,
       ]
     },
@@ -640,6 +660,8 @@ test("⋯ opens one menu with every action, its shortcut and its value, and clos
     assert.equal(await dock.getByRole("link", { name: "Drop" }).count(), 0, "the home button is gone from the pill")
     await more.click()
     const menu = page.getByRole("menu", { name: "More", exact: true })
+    assert.equal(await menu.locator('[data-usage="share"]').textContent(), "Share…")
+    assert.equal(await dock.locator('[data-usage="share"]').count(), 0)
     assert.deepEqual(
       await menu.locator("> [role^=menuitem]").evaluateAll((rows) => rows.map((row) => row.textContent.trim())),
       [
@@ -715,6 +737,57 @@ test("the comment box floats above the pill: Enter sends a page comment, Shift+E
       assert.equal(await field.inputValue(), "Kept on a failure")
       assert.equal(await page.evaluate(() => window.sent.length), 1)
       await page.close()
+    }
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("switching to the list preserves the page draft and an offline send is acknowledged as queued", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
+    page.setDefaultTimeout(5000)
+    await openDock(page, "?composer=0")
+    const field = page.getByRole("textbox", { name: "Comment on this item", exact: true })
+    await field.fill("Unsent\npage draft")
+    const dataTransfer = await page.evaluateHandle(() => {
+      const transfer = new DataTransfer()
+      transfer.items.add(new File(["image"], "draft.png", { type: "image/png" }))
+      return transfer
+    })
+    await page.locator("[data-page-composer]").dispatchEvent("drop", { dataTransfer })
+    await page.getByRole("button", { name: "Comments", exact: true }).click()
+    const list = page.getByRole("region", { name: "Comments", exact: true })
+    await list.waitFor()
+    await field.waitFor({ state: "hidden" })
+    await list.press("Escape")
+    await field.waitFor()
+    assert.equal(await field.inputValue(), "Unsent\npage draft")
+    await page.evaluate(() => (window.queueSend = true))
+    await field.press("Enter")
+    await page.waitForFunction(() => window.toasts.length === 1)
+    assert.deepEqual(await page.evaluate(() => window.sent), [{ kind: "page", body: "Unsent\npage draft", files: 1 }])
+    assert.deepEqual(await page.evaluate(() => window.toasts), ["Comment queued"])
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("a popover closing as Zen folds focuses the handle unless dismissed from outside", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ reducedMotion: "reduce" })
+    page.setDefaultTimeout(5000)
+    for (const outside of [false, true]) {
+      await openDock(page, "?focusReturn")
+      await page.getByRole("button", { name: "More", exact: true }).waitFor()
+      await page.evaluate((outside) => window.closeTool(outside), outside)
+      assert.equal(
+        await page.evaluate(() => document.activeElement.getAttribute("aria-label")),
+        outside ? null : "Show tools",
+      )
+      await page.unroute("**/*")
     }
   } finally {
     await browser.close()

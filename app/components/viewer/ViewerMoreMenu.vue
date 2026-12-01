@@ -10,32 +10,32 @@ const props = defineProps<{
   reference?: HTMLElement
   handoff?: boolean
 }>()
+const emit = defineEmits<{ restoreFocus: [] }>()
 
 // SAFETY: the menu passes its own item to the slot; it types it `never` only because a computed list has no literal `slot` names.
 const row = (item: unknown) => item as DropdownMenuItem
+const labelSlots = ["item-label", "value-label"] as const
 const keepFocus = (event: Event) => props.handoff && event.preventDefault()
-const trigger = useTemplateRef<HTMLButtonElement>("trigger")
-function giveBack(event: Event) {
-  const button = trigger.value
-  if (!button) return
-  const { activeElement, body } = button.ownerDocument
-  if (activeElement === body || (event.target instanceof Node && event.target.contains(activeElement)))
-    button.focus({ preventScroll: true })
-}
-defineExpose({ giveBack })
+const mounted = useMounted()
+const portal = useTemplateRef<HTMLElement>("portal")
+const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus"))
+defineExpose({ portal })
 </script>
 
 <template>
+  <Teleport v-if="mounted" to="body">
+    <div ref="portal" />
+  </Teleport>
   <UDropdownMenu
     v-model:open="open"
     :content="{ side: 'top', align: 'end', sideOffset: 10, collisionPadding: 8, onCloseAutoFocus: keepFocus }"
     :items="items"
     :modal="false"
+    :portal="portal ?? true"
     :ui="{ content: 'w-60 max-h-[min(36rem,calc(100dvh-5rem))]' }"
   >
     <UTooltip :disabled="open" text="More" :kbds="['I']" :content="{ side: 'top', sideOffset: 8 }">
       <button
-        ref="trigger"
         aria-keyshortcuts="I"
         aria-label="More"
         class="grid size-7 shrink-0 place-items-center rounded-md text-toned transition-colors hover:bg-elevated hover:text-highlighted focus-visible:outline-2 focus-visible:outline-inverted active:scale-96 motion-reduce:active:scale-100"
@@ -45,6 +45,9 @@ defineExpose({ giveBack })
         <UIcon name="i-mingcute-more-1-fill" class="size-4" />
       </button>
     </UTooltip>
+    <template v-for="slot in labelSlots" #[slot]="{ item }">
+      <span :data-usage="row(item).usageControl">{{ row(item).label }}</span>
+    </template>
     <template #value-trailing="{ item }">
       <span class="text-xs text-muted">{{ row(item).value }}</span>
       <UKbd v-for="kbd in row(item).kbds" :key="String(kbd)" size="sm" :value="String(kbd)" />
@@ -54,7 +57,7 @@ defineExpose({ giveBack })
   <UPopover
     v-if="details || history"
     v-model:open="pop"
-    :content="{ side: 'top', sideOffset: 10, onCloseAutoFocus: giveBack }"
+    :content="{ side: 'top', sideOffset: 10, ...focusReturn }"
     :reference="reference"
     :ui="{ content: 'w-[min(24rem,calc(100vw-1rem))] max-h-[min(32rem,70dvh)] overflow-y-auto overscroll-contain' }"
   >

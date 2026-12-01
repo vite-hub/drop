@@ -54,7 +54,9 @@ const entry = `
   import FolderNav from "ViewerFolderNav"
   import More from "ViewerMoreMenu"
   import { useFolderReview } from "useFolderReview"
+  import { useViewerPopoverReturn } from "${root}app/composables/useViewerPopoverReturn.ts"
   Object.assign(window, Vue, VueUse)
+  window.useViewerPopoverReturn = useViewerPopoverReturn
   window.useHead = () => {}
   const states = new Map()
   window.useState = (key, init) => {
