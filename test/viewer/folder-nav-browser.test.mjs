@@ -54,8 +54,11 @@ const entry = `
   import FolderNav from "ViewerFolderNav"
   import More from "ViewerMoreMenu"
   import { useFolderReview } from "useFolderReview"
+  import { keys } from "${root}app/utils/keys.ts"
+  import { prefetchedDropKey } from "${root}app/utils/prefetched.ts"
   import { useViewerPopoverReturn } from "${root}app/composables/useViewerPopoverReturn.ts"
   Object.assign(window, Vue, VueUse)
+  Object.assign(window, { keys, prefetchedDropKey, prefetch: () => {} })
   window.useViewerPopoverReturn = useViewerPopoverReturn
   window.useHead = () => {}
   const states = new Map()

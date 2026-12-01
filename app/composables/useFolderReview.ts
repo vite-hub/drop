@@ -58,16 +58,18 @@ export function useFolderReview(
     }
   })
   const to = (item: Pick<FolderReviewItem, "id" | "link" | "slug" | "linked">) =>
-    `${options.publicView ? dropPath(item) : `/drops/${item.id}`}${item.linked && review.value ? `?in=${review.value.folder.id}` : ""}`
+    `${options.publicView ? dropPath(item) : `/drops/${item.id}`}${item.linked && review.value ? `?in=${encodeURIComponent(review.value.folder.id)}` : ""}`
 
   onMounted(() => {
     if (!shown.value) return
     for (const item of [items.value[at.value + 1], items.value[at.value - 1]]) {
       if (!item) continue
-      const within = item.linked && review.value ? `?in=${review.value.folder.id}` : ""
-      if (options.publicView) prefetch(keys.dropLink(item.link), () => $fetch(`/api/links/${item.link}`))
-      prefetch(keys.drop(item.id), () => $fetch<DropDetail>(`/api/drops/${item.id}${within}`))
-      prefetch(keys.comments(item.id), () => $fetch(`/api/drops/${item.id}/comments`))
+      const folder = item.linked ? review.value?.folder.id : undefined
+      if (options.publicView) void prefetch(keys.dropLink(item.link), () => $fetch(`/api/links/${item.link}`))
+      void prefetch(prefetchedDropKey(keys.drop(item.id), folder), () =>
+        $fetch<DropDetail>(`/api/drops/${item.id}`, { query: { prefetch: 1, in: folder } }),
+      )
+      void prefetch(keys.comments(item.id), () => $fetch(`/api/drops/${item.id}/comments`))
     }
   })
 
@@ -98,7 +100,10 @@ export function useFolderReview(
     overrides.value = { ...overrides.value, [item.id]: next }
     saving.value = true
     try {
-      await $fetch(`/api/drops/${item.id}/approval`, { method: next ? "PUT" : "DELETE" })
+      await $fetch(
+        `/api/drops/${item.id}/approval`,
+        next ? { method: "PUT", query: { v: drop.value.version } } : { method: "DELETE" },
+      )
     } catch (error) {
       overrides.value = { ...overrides.value, [item.id]: !next }
       notify.fail(next ? "Couldn't approve it" : "Couldn't undo the approval", error)

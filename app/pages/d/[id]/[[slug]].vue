@@ -34,6 +34,7 @@ const { drop, comments } = provideDrop(
   () => target.data.value?.id ?? route.params.id,
   () =>
     target.data.value && target.data.value.version !== target.data.value.latest ? target.data.value.version : undefined,
+  true,
 )
 await Promise.all([drop, comments])
 useSeoMeta({ title: () => drop.data.value?.title ?? "Drop", robots: "noindex, nofollow" })
@@ -58,13 +59,6 @@ useHeadSafe({
           },
         ]
       : [],
-})
-onMounted(() => {
-  const id = drop.data.value?.id
-  if (id)
-    $fetch(`/api/drops/${id}/visit`, { method: "POST" }).catch((error: unknown) =>
-      reportClientError("visit", error, { drop: id }),
-    )
 })
 const waiting = computed(() => waitingForReview(drop.error.value))
 const here = useHerePath()

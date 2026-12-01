@@ -5,6 +5,7 @@ import { computed, effectScope, onScopeDispose, readonly, ref, shallowRef, toVal
 import { createMemoryOutboxStore, replyMessageId } from "vite-hub/comments/client"
 import { createEventHook, createInjectionState, useEventListener, useTimeoutFn } from "@vueuse/core"
 import { keys } from "../../app/utils/keys.ts"
+import { duringSessionChange } from "../../app/utils/prefetched.ts"
 import { toThread } from "../../app/utils/comment-threads.ts"
 import { RETURNING_COOKIE } from "../../shared/sign-in.ts"
 
@@ -58,6 +59,7 @@ for (const [name, value] of Object.entries({
   useCommentsOutbox: () => app,
   useNuxtApp: () => ({ $auth: {} }),
   useUserSession: () => ({ signOut }),
+  duringSessionChange,
   useCookie: (name) => {
     assert.equal(name, RETURNING_COOKIE)
     return returning

@@ -7,14 +7,23 @@ import type { CommentPlace, SiteCommentPlace } from "../utils/comment-outbox"
 
 export type Sent<T> = { value: T } | { error?: string }
 
-function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number | undefined>) {
+function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number | undefined>, publicView = false) {
   const notify = useNotify()
   const query = computed(() => (toValue(version) ? { v: toValue(version) } : {}))
   const route = useRoute()
+  const folder = () => (typeof route.query.in === "string" ? route.query.in : undefined)
+  let prefetchedDrop = false
   const drop = useApi<DropDetail>(() => `/api/drops/${toValue(id)}`, {
     key: () => keys.drop(toValue(id), toValue(version)),
-    query: computed(() => ({ ...query.value, ...(typeof route.query.in === "string" ? { in: route.query.in } : {}) })),
-    ...(import.meta.client ? { getCachedData: prefetchedData() } : {}),
+    query: computed(() => ({ ...query.value, in: folder() })),
+    ...(import.meta.client
+      ? {
+          getCachedData: prefetchedData(
+            () => (prefetchedDrop = true),
+            (key) => prefetchedDropKey(key, folder()),
+          ),
+        }
+      : {}),
   })
   let prefetchedComments = false
   let primaryComments = false
@@ -33,7 +42,15 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     onRequest: commentRead,
     ...(import.meta.client ? { getCachedData: prefetchedData(() => (prefetchedComments = true)) } : {}),
   })
-  onMounted(() => prefetchedComments && void comments.refresh())
+  onMounted(() => {
+    if (prefetchedComments) void comments.refresh()
+    const opened = drop.data.value?.id
+    if (opened && (publicView || prefetchedDrop))
+      $fetch(`/api/drops/${opened}/visit`, {
+        method: "POST",
+        ...(prefetchedDrop ? { query: { prefetched: 1 } } : {}),
+      }).catch((error: unknown) => reportClientError("visit", error, { drop: opened }))
+  })
 
   const wrote = createEventHook<void>()
 
