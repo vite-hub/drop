@@ -33,10 +33,12 @@ export function readTyped(text: string, options: readonly string[]): { option: s
   return { option: null, comment: typed }
 }
 
+export const QUEUE_NARROW = 767
+
 export const QUEUE_CSS = `
 :root.drop-queue-on, :root.drop-queue-on body { height: 100%; overflow: hidden; }
 :root.drop-queue-on main { width: auto; margin: 0; padding: 0; }
-:root.drop-queue-on :is(.typeset, .typeset > .cr) > :not(.drop-queue, :has(.drop-queue)), :root.drop-queue-on .cto-rail, .drop-queue > :not(.drop-task, .dq-count) { display: none !important; }
+:root.drop-queue-on :is(.typeset, .typeset > .cr) > :not(.drop-queue, :has(.drop-queue)), :root.drop-queue-on .cto-rail, .drop-queue > :not(.drop-task, .dq-count, .dq-end) { display: none !important; }
 :root.drop-queue-wait .drop-queue { visibility: hidden; }
 :root.drop-queue-on .drop-queue { --dq-side: max(1.5rem, calc((100vw - var(--drop-inset, 0px) - 46rem) / 2)); position: fixed; inset: 0; display: flex; flex-direction: column; box-sizing: border-box;
   padding: var(--drop-top, clamp(1.25rem, 6vh, 4rem)) calc(var(--dq-side) + var(--drop-inset, 0px)) calc(clamp(.75rem, 3vh, 2rem) + var(--drop-bottom, 0px)) var(--dq-side); }
@@ -57,14 +59,26 @@ export const QUEUE_CSS = `
 .drop-task-options li { counter-increment: dq-option; position: relative; display: flex; align-items: baseline; gap: .75em; margin: 0; padding: .5em .8em; border: 1px solid var(--border); border-radius: calc(var(--radius) * .9); cursor: pointer; font-size: .95em; transition: border-color .12s ease-out, background-color .12s ease-out; }
 .drop-task-options li > p { margin: 0; }
 .drop-task-options li::before { content: counter(dq-option); flex: none; display: inline-grid; place-items: center; min-width: 1.375rem; height: 1.375rem; border-radius: .375rem; background: var(--muted); color: var(--muted-foreground); font: 600 .6875rem/1 ui-monospace, SFMono-Regular, Menlo, monospace; transform: translateY(-.1em); }
-.drop-task-options li:hover { border-color: var(--ring); }
+@media (hover: hover) and (pointer: fine) { .drop-task-options li:hover { border-color: var(--ring); } }
+.drop-task-options li:active { border-color: var(--ring); }
 .drop-task-options li[data-match] { border-color: var(--ring); background: var(--accent); }
 .drop-task-options li[data-picked] { border-color: var(--foreground); background: var(--accent); }
 .drop-task-options li[data-picked]::before { content: "\\2713"; background: var(--foreground); color: var(--background); }
 .drop-task-context { margin: 1.25em 0 0; padding: .9em 0 0; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: .85em; }
 .drop-task-context > :first-child { margin-top: 0; }
 .drop-task-context > :last-child { margin-bottom: 0; }
+.dq-end { display: none; }
 @media (prefers-reduced-motion: reduce) { .drop-task-options li { transition: none; } }
+/* A phone's queue is a carousel: one task per screen, side by side, and a swipe moves to the next or the previous one.
+   The browser's own scroll and snap route each gesture by its first direction, so a long task still scrolls down. */
+@media (max-width: ${QUEUE_NARROW}px) {
+  :root.drop-queue-on .drop-queue { padding: 0; flex-direction: row; overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-x pan-y pinch-zoom; }
+  :root.drop-queue-on :is(.drop-task, .dq-end) { display: flex; flex: 0 0 100%; min-width: 0; box-sizing: border-box; scroll-snap-align: start; scroll-snap-stop: always; padding: 1.25rem 1.25rem 1rem; }
+  :root.drop-queue-on .drop-task { overflow: hidden auto; overscroll-behavior: auto contain; }
+  :root.drop-queue-on .dq-end { align-items: center; justify-content: center; color: var(--muted-foreground); font-size: .9375rem; }
+  :root.drop-queue-on .dq-count { position: fixed; top: .75rem; right: 1.25rem; }
+  .drop-task-options li { min-height: 44px; box-sizing: border-box; touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+}
 `
 
 export const QUEUE_SCRIPT = String.raw`(() => {
@@ -82,6 +96,15 @@ export const QUEUE_SCRIPT = String.raw`(() => {
   const count = document.createElement("div");
   count.className = "dq-count";
   if (!relayed) queue.append(count);
+  const narrow = matchMedia("(max-width: ${QUEUE_NARROW}px)");
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const end = document.createElement("div");
+  end.className = "dq-end";
+  end.setAttribute("aria-hidden", "true");
+  end.textContent = "Summary";
+  if (relayed) queue.append(end);
+  const slides = relayed ? tasks.concat(end) : tasks;
+  let at = -1, asked = -1;
 
   const words = (node) => (node ? node.textContent : "").replace(/\s+/g, " ").trim();
   const optionsOf = (task) => [...task.querySelectorAll(":scope > .drop-task-options > li[data-key]")];
@@ -105,22 +128,55 @@ export const QUEUE_SCRIPT = String.raw`(() => {
   const resized = new ResizeObserver(() => current && fit(current));
   document.addEventListener("load", (e) => current && current.contains(e.target) && fit(current), true);
 
+  function slide(n, smooth) {
+    const target = slides[n];
+    if (!narrow.matches || !target || Math.abs(queue.scrollLeft - target.offsetLeft) < 2) return;
+    queue.scrollTo({ left: target.offsetLeft, behavior: smooth && !still.matches ? "smooth" : "instant" });
+  }
+
   function show(task, picked, match) {
     root.classList.remove("drop-queue-wait");
-    for (const other of tasks) other.toggleAttribute("data-on", other === task);
+    for (const other of tasks) {
+      other.toggleAttribute("data-on", other === task);
+      other.inert = other !== task;
+    }
     for (const option of task ? optionsOf(task) : []) {
       option.toggleAttribute("data-picked", option.dataset.key === picked);
       option.toggleAttribute("data-match", option.dataset.key === match && match !== picked);
     }
-    if (task === current) return;
+    const n = task ? tasks.indexOf(task) : tasks.length;
+    if (n === at) return;
+    slide(n, at !== -1);
+    at = n;
+    asked = -1;
     resized.disconnect();
     current = task;
     if (!task) return;
     task.scrollTop = 0;
-    count.textContent = (tasks.indexOf(task) + 1) + " / " + tasks.length;
+    count.textContent = (n + 1) + " / " + tasks.length;
     fit(task);
     resized.observe(task);
   }
+
+  // A swipe asks Drop for the slide it came to rest on, once the snap has finished: an answer that slides the track while it still moves fights the snap.
+  let touching = false, rest = 0;
+  function settled() {
+    if (!narrow.matches || touching || at === -1) return;
+    const width = queue.clientWidth;
+    const n = width ? Math.round(queue.scrollLeft / width) : at;
+    if (n === at || n === asked || !slides[n] || Math.abs(queue.scrollLeft - slides[n].offsetLeft) >= 2) return;
+    asked = n;
+    if (relayed) post({ type: "queue-at", id: n < tasks.length ? ids[n] : null });
+    else show(tasks[n], null, null);
+  }
+  queue.addEventListener("touchstart", () => { touching = true; }, { passive: true });
+  addEventListener("touchend", () => { touching = false; clearTimeout(rest); rest = setTimeout(settled, 150); }, { passive: true });
+  addEventListener("touchcancel", () => { touching = false; }, { passive: true });
+  if ("onscrollend" in window) queue.addEventListener("scrollend", settled);
+  else queue.addEventListener("scroll", () => { clearTimeout(rest); rest = setTimeout(settled, 150); }, { passive: true });
+  const realign = () => { if (at !== -1) slide(at, false); if (current) fit(current); };
+  addEventListener("resize", realign);
+  narrow.addEventListener("change", realign);
 
   function step(by) {
     const next = tasks[tasks.indexOf(current) + by];

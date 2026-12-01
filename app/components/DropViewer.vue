@@ -2114,8 +2114,9 @@ watch(
             queueShown
               ? {
                   paddingTop: `${queueInsets.top}px`,
-                  paddingRight: `${queueInsets.right}px`,
+                  paddingRight: `max(${queueInsets.right}px, env(safe-area-inset-right, 0px))`,
                   paddingBottom: `${queueInsets.bottom}px`,
+                  paddingLeft: 'env(safe-area-inset-left, 0px)',
                 }
               : undefined
           "
