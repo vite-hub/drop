@@ -19,11 +19,11 @@ const gone = [
     options: ["Merge", "Retry"],
     version: 1,
     handledAt: 5,
-    answer: { choice: ["2"], correct: null, note: "next week" },
+    answer: { choice: ["2"], correct: null, note: "next week", pickedLabel: "Retry" },
   },
 ]
 
-function viewer(start) {
+function viewer(start, initialTasks = tasks) {
   const scope = effectScope()
   scopes.push(scope)
   const allowed = ref(true)
@@ -31,7 +31,9 @@ function viewer(start) {
   const comments = ref([])
   const addComment = vi.fn().mockResolvedValue({ value: {} })
   const fetch = vi.fn(async (url, { body } = {}) =>
-    url.endsWith("/queue-history") ? { tasks: gone } : { answer: { choice: body.choice, correct: null } },
+    url.endsWith("/queue-history")
+      ? { scanning: false, tasks: gone, nextOffset: null }
+      : { answer: { choice: body.choice, correct: null } },
   )
   for (const [name, value] of Object.entries({ computed, reactive, ref, shallowRef, watch, $fetch: fetch })) {
     vi.stubGlobal(name, value)
@@ -52,7 +54,7 @@ function viewer(start) {
       key: vi.fn(),
     })
   })
-  queue.receive({ type: "queue", tasks })
+  queue.receive({ type: "queue", tasks: initialTasks })
   return { allowed, addComment, comments, drop, fetch, queue }
 }
 
@@ -260,5 +262,30 @@ test("the summary loads the tasks that left the queue once per version, each wit
   await Promise.resolve()
   assert.equal(history(), 1)
   drop.value = { ...drop.value, version: 2 }
+  await Promise.resolve()
+  queue.receive({ type: "queue", tasks: [] })
   await vi.waitFor(() => assert.equal(history(), 2))
+})
+
+test("an empty queue shows history, resumes scanning, and can load later pages", async () => {
+  const { queue, fetch } = viewer(undefined, [])
+  const legacy = { ...gone[0], id: "legacy", answer: { ...gone[0].answer, pickedLabel: null } }
+  fetch.mockResolvedValueOnce({ scanning: true })
+  fetch.mockResolvedValueOnce({ scanning: false, tasks: gone, nextOffset: 200 })
+  fetch.mockResolvedValueOnce({ scanning: false, tasks: [legacy], nextOffset: null })
+  assert.equal(queue.ready.value, true)
+  assert.equal(queue.summary.value, true)
+  await vi.waitFor(() => assert.equal(queue.nextOffset.value, 200))
+  await queue.loadHandled()
+  assert.deepEqual(
+    fetch.mock.calls.map(([, { query }]) => query),
+    [
+      { version: 1, offset: 0 },
+      { version: 1, offset: 0 },
+      { version: 1, offset: 200 },
+    ],
+  )
+  assert.deepEqual(queue.handled.value, [...gone, legacy])
+  assert.equal(queue.decision({ ...gone[0], options: ["Other", "Close"] }).label, "Retry")
+  assert.equal(queue.decision(legacy).label, "Option label unavailable")
 })

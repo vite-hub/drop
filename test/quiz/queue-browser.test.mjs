@@ -77,7 +77,7 @@ async function open(
             document.querySelector("iframe").contentWindow.postMessage({ __drop: true, type: "queue-show", id, picked, match }, "*")
           addEventListener("message", (e) => {
             window.messages.push(e.data)
-            if (e.data?.type === "queue" && !window.silent) window.show(e.data.tasks[0].id)
+            if (e.data?.type === "queue" && !window.silent) window.show(e.data.tasks[0]?.id ?? null)
           })
         </script>${overlay}`,
     })
@@ -98,6 +98,17 @@ const shown = (frame) =>
     match: document.querySelector(".drop-task[data-on] li[data-match]")?.dataset.key ?? null,
     scrolls: document.scrollingElement.scrollHeight > innerHeight,
   }))
+
+test("a recognized empty queue reports its summary to the viewer", async () => {
+  const { page, frame } = await open(undefined, "::queue\n::\n", "empty-queue.md", { overlay })
+  try {
+    assert.deepEqual((await sent(page, "queue"))[0].tasks, [])
+    await page.waitForFunction(() => window.queue?.summary.value)
+    await frame.waitForFunction(() => !document.documentElement.classList.contains("drop-queue-wait"))
+  } finally {
+    await page.close()
+  }
+})
 const sent = (page, type) => page.evaluate((type) => window.messages.filter((m) => m.type === type), type)
 
 test("the browser and read_drop share the first queue's task catalogue", { timeout: 30000 }, async () => {

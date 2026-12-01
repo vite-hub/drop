@@ -15,8 +15,10 @@ export interface QueueTask {
 export interface HandledTask extends QueueTask {
   version: number
   handledAt: number | null
-  answer: QuizAnswer | null
+  answer: (QuizAnswer & { pickedLabel: string | null }) | null
 }
+
+export type QueueHistoryPage = { scanning: true } | { scanning: false; tasks: HandledTask[]; nextOffset: number | null }
 
 const cssString = (text: string) => `"${text.replace(/["\\]/g, "\\$&").replace(/\n/g, "\\a ")}"`
 
@@ -94,9 +96,9 @@ export const QUEUE_SCRIPT = String.raw`(() => {
   if (!queue) return;
   const root = document.documentElement;
   const tasks = [...queue.querySelectorAll(":scope > article.drop-task[data-quiz-id]")];
-  if (!tasks.length) return;
   const origin = root.getAttribute("data-quiz-relay");
   const relayed = !!origin && window.parent !== window;
+  if (!tasks.length && !relayed) return;
   root.classList.add("drop-queue-on");
   if (relayed) root.classList.add("drop-queue-wait");
   const ids = tasks.map((task) => task.dataset.quizId);

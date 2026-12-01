@@ -1,9 +1,11 @@
 import assert from "node:assert/strict"
 import { H3Event } from "h3"
 import { beforeEach, test } from "vite-plus/test"
-import { insertDrop, insertVersion, migrate, objects, reset, sql, state, who } from "../cost/harness.mjs"
+import { insertDrop, insertVersion, migrate, objects, queries, reset, sql, state, who } from "../cost/harness.mjs"
 const { recordAnswer } = await import("../../server/utils/answers.ts")
+const { cachedMarkdown } = await import("../../server/utils/markdown-cache.ts")
 const { default: historyHandler } = await import("../../server/api/drops/[id]/queue-history.get.ts")
+const { default: answersPost } = await import("../../server/api/drops/[id]/answers.post.ts")
 
 migrate()
 beforeEach(() => {
@@ -16,8 +18,8 @@ const task = (id, title) => `:::task{#${id}}\n### ${title}\n\n#options\n- Merge\
 const queue = (...tasks) => `::queue\n${tasks.join("\n")}::\n`
 const write = (key, markdown) => objects.set(key, { body: new Blob([markdown]), uploadedAt: new Date() })
 
-function history(id) {
-  const event = new H3Event(new Request(`https://drop.example/api/drops/${id}/queue-history`))
+function history(id, query = "") {
+  const event = new H3Event(new Request(`https://drop.example/api/drops/${id}/queue-history${query}`))
   event.context.log = { set() {}, error() {}, warn() {} }
   event.context.params = { id }
   return historyHandler(event)
@@ -49,7 +51,7 @@ test("a task that left the queue stays listed with the last version it was in an
       options: ["Merge", "Close"],
       version: 1,
       handledAt: 20,
-      answer: { choice: ["2"], correct: null, note: "later" },
+      answer: { choice: ["2"], correct: null, note: "later", pickedLabel: null },
     },
   ])
 
@@ -65,6 +67,77 @@ test("a task that left the queue stays listed with the last version it was in an
       { id: "DROP-1", version: 1 },
     ],
   )
+})
+
+test("a decision stores the picked label from the answered revision, not the last appearance", async () => {
+  insertDrop("changed", { version: 3 })
+  insertVersion("changed", 1)
+  insertVersion("changed", 2)
+  write("changed-v1.md", queue(task("A", "Old")))
+  write("changed-v2.md", queue(task("A", "New").replace("Merge", "Retry")))
+  write("changed.md", queue())
+  state.who = who
+  const post = (version, sequence, choice) => {
+    const event = new H3Event(
+      new Request(`https://drop.example/api/drops/changed/answers?v=${version}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          id: "A",
+          kind: "task",
+          correct: null,
+          choice,
+          order: { session: "0a51eeb3-3024-4b2d-93b0-bffe93ea34dd", sequence, issuedAt: 1 },
+        }),
+      }),
+    )
+    event.context.log = { set() {}, error() {} }
+    event.context.params = { id: "changed" }
+    return answersPost(event)
+  }
+  assert.equal((await post(1, 2, ["1"])).applied, true)
+  assert.equal((await post(2, 1, ["1"])).applied, false)
+  const {
+    tasks: [removed],
+  } = await history("changed")
+  assert.equal(removed.version, 2)
+  assert.equal(removed.options[0], "Retry")
+  assert.equal(removed.answer.pickedLabel, "Merge")
+})
+
+test("large histories stay within the write budget, finish indexing, and page all removed tasks", async () => {
+  insertDrop("large", { version: 17, share: "public" })
+  const ids = Array.from({ length: 1000 }, (_, index) => `task-${String(index).padStart(4, "0")}`)
+  const html = `<div data-drop-queue>${ids.map((id) => `<article class="drop-task" data-quiz-id="${id}"></article>`).join("")}</div>`
+  for (let version = 1; version <= 16; version++) {
+    insertVersion("large", version)
+    await cachedMarkdown(
+      `large-v${version}.md`,
+      async () => "",
+      async () => ({ title: "Queue", html }),
+    )
+  }
+  write("large.md", queue())
+  let page
+  for (const cursor of [7, 14, 17]) {
+    const start = queries.length
+    page = await history("large", "?version=17")
+    assert.ok(queries.length - start <= 505)
+    assert.equal(sql.prepare("SELECT version FROM drop_queue_scans WHERE drop_id = 'large'").get().version, cursor)
+    assert.equal(page.scanning, cursor !== 17)
+    if (page.scanning) assert.equal(page.tasks, undefined)
+  }
+  const all = [...page.tasks]
+  while (page.nextOffset !== null) {
+    page = await history("large", `?version=17&offset=${page.nextOffset}`)
+    all.push(...page.tasks)
+  }
+  assert.deepEqual(
+    all.map(({ id }) => id),
+    ids,
+  )
+  assert.ok(all.every(({ version }) => version === 16))
+  await assert.rejects(history("large", "?version=16&offset=200"), (error) => error.status === 409)
 })
 
 test("someone who can't see the drop gets a 404, and a stranger sees no one's decisions", async () => {

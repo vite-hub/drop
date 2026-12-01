@@ -73,7 +73,7 @@ test("a database without the answers table gets it on the first read, index and 
     sql
       .prepare("PRAGMA table_info(drop_answers)")
       .all()
-      .slice(-11)
+      .slice(-12)
       .map((column) => column.name),
     [
       "first_session",
@@ -87,6 +87,7 @@ test("a database without the answers table gets it on the first read, index and 
       "note_session",
       "note_sequence",
       "note_issued_at",
+      "picked_label",
     ],
   )
 })

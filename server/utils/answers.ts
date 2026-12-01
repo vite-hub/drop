@@ -34,6 +34,7 @@ const ADDED_COLUMNS = {
   note_session: "text",
   note_sequence: "integer",
   note_issued_at: "integer",
+  picked_label: "text",
 }
 let table: Promise<void> | undefined
 function ensureTable() {
@@ -81,7 +82,13 @@ function newerOrder(session: string, sequence: string, issuedAt: string, savedAt
     ELSE ${page} IS NULL END`
 }
 
-export async function recordAnswer(link: string, userId: string, answer: QuizAnswerRequest, now = Date.now()) {
+export async function recordAnswer(
+  link: string,
+  userId: string,
+  answer: QuizAnswerRequest,
+  now = Date.now(),
+  pickedLabel: string | null = null,
+) {
   await ensureTable()
   const choice = JSON.stringify(answer.choice)
   const correct = answer.correct === null ? null : Number(answer.correct)
@@ -106,11 +113,11 @@ export async function recordAnswer(link: string, userId: string, answer: QuizAns
   }>(sql`INSERT INTO drop_answers
       (link, question, user_id, kind, first_choice, first_correct, choice, correct, attempts, created_at, updated_at,
        first_session, first_sequence, session, sequence, first_issued_at, issued_at, note, note_at,
-       note_session, note_sequence, note_issued_at)
+       note_session, note_sequence, note_issued_at, picked_label)
     SELECT ${link}, ${answer.id}, ${userId}, ${answer.kind}, ${choice}, ${correct}, ${choice}, ${correct}, 1, ${now}, ${now},
       ${session}, ${sequence}, ${session}, ${sequence}, ${issuedAt}, ${issuedAt}, ${note || null},
       ${note === undefined ? null : now}, ${note === undefined ? null : session},
-      ${note === undefined ? null : sequence}, ${note === undefined ? null : issuedAt}
+      ${note === undefined ? null : sequence}, ${note === undefined ? null : issuedAt}, ${pickedLabel}
     WHERE EXISTS (SELECT 1 FROM drop_answers WHERE link = ${link} AND question = ${answer.id})
       OR (SELECT count(DISTINCT question) FROM drop_answers WHERE link = ${link} AND ${sameCap}) < ${task ? MAX_QUEUE_TASKS : MAX_QUIZ_BLOCKS}
     ON CONFLICT (link, question, user_id) DO UPDATE SET
@@ -121,6 +128,7 @@ export async function recordAnswer(link: string, userId: string, answer: QuizAns
       first_issued_at = CASE WHEN ${first} THEN COALESCE(excluded.first_issued_at, first_issued_at) ELSE first_issued_at END,
       kind = CASE WHEN ${latest} THEN excluded.kind ELSE kind END,
       choice = CASE WHEN ${latest} THEN excluded.choice ELSE choice END,
+      picked_label = CASE WHEN ${latest} THEN excluded.picked_label ELSE picked_label END,
       correct = CASE WHEN ${latest} THEN excluded.correct ELSE correct END,
       updated_at = CASE WHEN ${latest} THEN excluded.updated_at ELSE updated_at END,
       session = CASE WHEN ${latest} THEN excluded.session ELSE session END,
@@ -155,6 +163,22 @@ const Note = v.pipe(
   v.nullable(v.string()),
   v.transform((value) => value ?? ""),
 )
+
+export async function taskAnswersOf(link: string, userId: string) {
+  const rows = await reading(() =>
+    db.all<{
+      question: string
+      choice: string
+      correct: number | null
+      note: string | null
+      picked_label: string | null
+    }>(
+      sql`SELECT question, choice, correct, note, picked_label FROM drop_answers
+        WHERE link = ${link} AND user_id = ${userId} AND kind = 'task'`,
+    ),
+  )
+  return new Map(rows.map((row) => [row.question, { ...latestAnswer("task", row), pickedLabel: row.picked_label }]))
+}
 const AnswerRow = v.object({
   question: v.string(),
   kind: v.picklist(QUIZ_KINDS),

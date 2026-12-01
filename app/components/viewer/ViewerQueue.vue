@@ -522,6 +522,21 @@ const shortcuts = [
             </li>
           </ol>
         </template>
+        <p v-if="queue.historyLoading.value" class="mt-4 text-sm text-muted" role="status">Loading queue history…</p>
+        <p v-if="queue.historyError.value" class="mt-4 text-sm text-muted" role="status">
+          {{ queue.historyError.value }}
+        </p>
+        <UButton
+          v-if="
+            !queue.historyLoading.value &&
+            (queue.historyError.value || (handled.length && queue.nextOffset.value !== null))
+          "
+          class="mt-4"
+          color="neutral"
+          variant="outline"
+          :label="queue.historyError.value ? 'Retry queue history' : 'Load more handled tasks'"
+          @click="queue.loadHandled()"
+        />
       </div>
     </section>
 

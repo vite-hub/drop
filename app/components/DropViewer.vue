@@ -646,9 +646,7 @@ const queue = useViewerQueue({
   key: (key, extra) => queuePanel.value?.press(key, extra),
 })
 const queueInsets = ref({ top: 0, right: 0, bottom: 0 })
-const queueShown = computed(
-  () => queueDoc.value && !editing.value && !shownVersion.value && queue.tasks.value.length > 0,
-)
+const queueShown = computed(() => queueDoc.value && !editing.value && !shownVersion.value && queue.ready.value)
 const canvasShown = computed(() => prototypeCanvas.value && !editing.value && !lightbox.value && !shownVersion.value)
 function canvasTool(command: "move" | "hand") {
   if (command === "hand") {
