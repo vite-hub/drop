@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { CommentComposer, type CommentComposerSubmit, CommentThread } from "vite-hub/ui"
+import type { CommentCan } from "vite-hub/ui/headless"
+import type { DropdownMenuItem } from "@nuxt/ui"
 import { COMMENT_IMAGE_TYPES, type CommentInput } from "#shared/schemas"
 import type { DropComment, SiteReviewItem } from "#shared/types"
 
@@ -27,7 +29,10 @@ const emit = defineEmits<{
   accept: [id: string]
 }>()
 const dropComments = injectDropComments()!
-const { user, people, attachmentUrl, can } = dropComments
+const { user, people, attachmentUrl } = dropComments
+const can: CommentCan = (action, context) =>
+  !(action === "delete" && props.comment && context.message?.id === props.comment.messageId) &&
+  dropComments.can(action, context)
 const accept = COMMENT_IMAGE_TYPES.join(",")
 
 const draft = props.pending ? injectReviewDraft()! : undefined
@@ -41,27 +46,8 @@ const lookup = async (query: string) => {
 }
 const error = ref<string | undefined>(props.draftError)
 watch(body, () => (error.value = undefined))
-const busy = computed(() => Boolean(draft?.waiting.value))
 const files = draft?.images.files ?? ref<File[]>([])
 const problem = computed(() => draft?.images.problem.value)
-const composerBody = computed({
-  get: () => body.value,
-  set: (value) => {
-    if (!busy.value) body.value = value
-  },
-})
-const composerFiles = computed({
-  get: () => files.value,
-  set: (value) => {
-    if (!busy.value) files.value = value
-  },
-})
-const composerMentions = computed({
-  get: () => mentions.value,
-  set: (value) => {
-    if (!busy.value) mentions.value = value
-  },
-})
 
 const suggesting = computed(() => props.pending?.suggestion !== undefined)
 const suggestion = computed({
@@ -78,7 +64,6 @@ onMounted(() => {
 })
 
 function send(submit?: CommentComposerSubmit) {
-  if (busy.value) return
   const text = submit?.body ?? body.value
   const changed = suggesting.value && suggestion.value !== props.pending?.quote
   if (!text.trim() && !files.value.length && !changed) return
@@ -96,6 +81,34 @@ defineExpose({
 })
 
 const thread = computed(() => (props.comment ? dropComments.thread(props.comment) : undefined))
+const confirm = useConfirm()
+const menu = computed<DropdownMenuItem[][]>(() => {
+  const comment = props.comment
+  const current = thread.value
+  if (!comment || !current) return []
+  const first = current.messages.find((message) => message.id === comment.messageId)
+  const groups: DropdownMenuItem[][] = []
+  if (!comment.delivery)
+    groups.push([{ label: "Copy link", icon: "i-mingcute-link-line", onSelect: () => emit("copyLink", comment) }])
+  if (first && dropComments.can("delete", { thread: current, message: first }))
+    groups.push([
+      {
+        label: "Delete thread",
+        icon: "i-mingcute-delete-2-line",
+        color: "error",
+        onSelect: async () => {
+          const ok = await confirm({
+            title: "Delete this thread?",
+            description: "The comment and every reply to it go away for everyone.",
+            confirmLabel: "Delete thread",
+            destructive: true,
+          })
+          if (ok) emit("delete", comment.id)
+        },
+      },
+    ])
+  return groups
+})
 const versionTo = useVersionTo()
 const state = injectDrop()!
 const earlier = computed(() =>
@@ -142,13 +155,12 @@ const edit = (messageId: string, text: string, ids: string[]) =>
         {{ pending.quote }}
       </p>
       <CommentComposer
-        v-model="composerBody"
-        v-model:files="composerFiles"
-        v-model:mentions="composerMentions"
+        v-model="body"
+        v-model:files="files"
+        v-model:mentions="mentions"
         :accept="accept"
         allow-empty
         :autofocus="false"
-        :busy="busy"
         :error="error || problem"
         :guard="false"
         layout="row"
@@ -192,7 +204,6 @@ const edit = (messageId: string, text: string, ids: string[]) =>
                 color="neutral"
                 :disabled="suggestion === pending.quote && !body.trim()"
                 icon="i-mingcute-arrow-up-line"
-                :loading="busy"
                 size="sm"
                 variant="ghost"
                 @click="send()"
@@ -236,16 +247,9 @@ const edit = (messageId: string, text: string, ids: string[]) =>
             @click="emit('accept', comment.id)"
           />
         </UTooltip>
-        <UTooltip v-if="!comment.delivery" text="Copy link">
-          <UButton
-            aria-label="Copy link"
-            color="neutral"
-            icon="i-mingcute-link-line"
-            size="xs"
-            variant="ghost"
-            @click="emit('copyLink', comment)"
-          />
-        </UTooltip>
+        <UDropdownMenu v-if="menu.length" :content="{ align: 'end' }" :items="menu">
+          <UButton aria-label="More actions" color="neutral" icon="i-mingcute-more-1-fill" size="xs" variant="ghost" />
+        </UDropdownMenu>
       </template>
       <template #anchor>
         <div class="space-y-2 px-3 pt-3 empty:hidden">
@@ -255,7 +259,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
             >. What it points at may have changed since.
           </p>
           <p v-if="comment.kind === 'page'" class="flex items-center gap-1.5 text-xs text-muted">
-            <UIcon name="i-mingcute-chat-3-line" class="size-3.5" />General feedback
+            <UIcon :name="COMMENT_ICON" class="size-3.5" />General feedback
           </p>
           <ViewerSuggestion
             v-else-if="comment.quote && comment.suggestion !== null"

@@ -1,0 +1,217 @@
+import assert from "node:assert/strict"
+import { afterEach, test, vi } from "vite-plus/test"
+import { computed, effectScope, reactive, ref, shallowRef, watch } from "vue"
+import { useViewerQueue } from "../../app/composables/useViewerQueue.ts"
+import { useViewerQuiz } from "../../app/composables/useViewerQuiz.ts"
+
+const tasks = ["first", "second"].map((id) => ({ id, title: id, options: ["Merge", "Retry"] }))
+
+const scopes = []
+afterEach(() => {
+  for (const scope of scopes.splice(0)) scope.stop()
+  vi.unstubAllGlobals()
+})
+
+function viewer() {
+  const scope = effectScope()
+  scopes.push(scope)
+  const allowed = ref(true)
+  const drop = ref({ link: "test", id: "test", version: 1, quiz: { answers: {}, results: {} } })
+  const comments = ref([])
+  const addComment = vi.fn().mockResolvedValue({ value: {} })
+  const fetch = vi.fn(async (_url, { body }) => ({ answer: { choice: body.choice, correct: null } }))
+  for (const [name, value] of Object.entries({ computed, reactive, ref, shallowRef, watch, $fetch: fetch })) {
+    vi.stubGlobal(name, value)
+  }
+  vi.stubGlobal("injectDrop", () => ({ addComment }))
+  vi.stubGlobal("useNotify", () => ({ fail: vi.fn() }))
+  const send = vi.fn()
+  const queue = scope.run(() => {
+    const quiz = useViewerQuiz(drop, send)
+    return useViewerQueue({ drop, comments, quiz, canDecide: () => allowed.value, send, key: vi.fn() })
+  })
+  queue.receive({ type: "queue", tasks })
+  return { allowed, addComment, comments, fetch, queue }
+}
+
+test("each draft survives navigation and only the submitted draft is cleared", async () => {
+  const { queue, addComment } = viewer()
+  const image = new File(["hello"], "sample.png", { type: "image/png" })
+  const delivery = Promise.withResolvers()
+  addComment.mockReturnValueOnce(delivery.promise)
+  const first = queue.draft.value
+  Object.assign(first, { body: "First draft", files: [image], mentions: ["ada"] })
+  queue.next()
+  queue.next()
+  assert.equal(queue.summary.value, true)
+  queue.prev()
+  queue.prev()
+  assert.equal(queue.draft.value, first)
+  assert.deepEqual(first.files, [image])
+  assert.deepEqual(first.mentions, ["ada"])
+
+  const send = queue.submit(first.body, first.files, first.mentions)
+  queue.next()
+  queue.draft.value.body = "Second draft"
+  delivery.resolve({ value: {} })
+  await send
+  assert.equal(first.body, "")
+  assert.deepEqual(first.files, [])
+  assert.equal(queue.draft.value.body, "Second draft")
+})
+
+test("autocomplete users outside comment history are known when a task draft is restored", async () => {
+  const { queue, addComment } = viewer()
+  const ada = { id: "ada", name: "Ada Example" }
+  const search = vi.fn().mockResolvedValue([ada])
+  const [picked] = await queue.searchPeople("Ada", search)
+  queue.draft.value.body = `@${picked.name} can you review?`
+  queue.draft.value.mentions = [picked.id]
+  queue.next()
+  queue.next()
+  assert.equal(queue.summary.value, true)
+  queue.open("first")
+
+  const draft = queue.draft.value
+  assert.deepEqual([...draft.people.values()], [ada])
+  const restoredMentions = draft.mentions.filter((id) => draft.body.includes(`@${draft.people.get(id)?.name}`))
+  await queue.submit(draft.body, draft.files, restoredMentions)
+  assert.deepEqual(addComment.mock.lastCall[3], ["ada"])
+  assert.equal(search.mock.calls.length, 1)
+})
+
+test("typed decisions replace an earlier option; guests post the original text", async () => {
+  const { queue, fetch, allowed, addComment } = viewer()
+  await queue.submit("1", [], [])
+  queue.draft.value.body = "2. Please rerun CI"
+  assert.equal(queue.match.value, "2")
+  await queue.submit(queue.draft.value.body, [], [])
+  assert.equal(queue.decision(tasks[0]).key, "2")
+  assert.equal(addComment.mock.lastCall[1], "Please rerun CI")
+
+  allowed.value = false
+  queue.draft.value.body = "1. This is just a comment"
+  assert.equal(queue.match.value, null)
+  await queue.submit(queue.draft.value.body, [], [])
+  assert.equal(addComment.mock.lastCall[1], "1. This is just a comment")
+  assert.equal(fetch.mock.calls.length, 2)
+})
+
+test.each(["Merge", "2 tests are failing"])("dictated text is sent intact as a comment (%s)", async (body) => {
+  const { queue, fetch, addComment } = viewer()
+  Object.assign(queue.draft.value, { body, commentOnly: true })
+  assert.equal(queue.match.value, null)
+  await queue.submit(body, [], [])
+  assert.equal(addComment.mock.lastCall[1], body)
+  assert.equal(fetch.mock.calls.length, 0)
+  assert.equal(queue.draft.value.commentOnly, false)
+  await queue.submit("2", [], [])
+  assert.equal(queue.decision(tasks[0]).key, "2")
+})
+
+test("a comment and its attachments reach the outbox even if the decision fails", async () => {
+  const { queue, fetch, addComment } = viewer()
+  const image = new File(["hello"], "sample.png", { type: "image/png" })
+  const pending = Promise.withResolvers()
+  fetch.mockReturnValueOnce(pending.promise)
+  const draft = queue.draft.value
+  draft.body = "2. Please rerun CI"
+  draft.files = [image]
+  const sent = queue.submit(draft.body, draft.files, draft.mentions)
+  const comment = addComment.mock.calls[0]
+  pending.reject(new Error("Offline"))
+  await sent
+
+  assert.equal(comment?.[1], "Please rerun CI")
+  assert.deepEqual(comment?.[2], [image])
+  assert.equal(draft.body, "2")
+  assert.deepEqual(draft.files, [])
+  assert.match(draft.error, /save your decision/)
+  await queue.submit(draft.body, draft.files, draft.mentions)
+  assert.equal(queue.decision(tasks[0]).key, "2")
+  assert.equal(addComment.mock.calls.length, 1)
+})
+
+test("a delayed decision retains its original action time across tabs", async () => {
+  const clock = vi.spyOn(performance, "now").mockReturnValue(10)
+  const first = viewer()
+  const pending = Promise.withResolvers()
+  first.fetch.mockReturnValueOnce(pending.promise)
+  const merge = first.queue.submit("1", [], [])
+  first.queue.pick("2")
+  assert.equal(first.fetch.mock.calls.length, 1)
+
+  clock.mockReturnValue(20)
+  const second = viewer()
+  second.queue.done()
+  const done = second.fetch.mock.calls[0][1].body.order
+  vi.stubGlobal("$fetch", first.fetch)
+  clock.mockReturnValue(30)
+  pending.resolve({ answer: { choice: ["1"], correct: null } })
+  await merge
+  assert.equal(second.fetch.mock.calls.length, 1)
+  const retry = first.fetch.mock.calls[1][1].body.order
+  assert.ok(retry.issuedAt < done.issuedAt)
+})
+
+test.each(["done", "2"])("undo cannot clear a superseding decision from another tab (%s)", async (choice) => {
+  const first = viewer()
+  const pending = Promise.withResolvers()
+  first.fetch.mockReturnValueOnce(pending.promise)
+  const merge = first.queue.submit("1", [], [])
+  first.queue.pick("2")
+
+  const second = viewer()
+  await second.queue.submit(choice === "done" ? "" : choice, [], [])
+  const answer = { choice: [choice], correct: null }
+  first.fetch.mockResolvedValueOnce({ answer, applied: false })
+  vi.stubGlobal("$fetch", first.fetch)
+  pending.reject(new Error("Offline"))
+  await merge
+  await vi.waitFor(() => assert.equal(first.queue.decision(tasks[0]).kind, choice === "done" ? "done" : "option"))
+
+  assert.equal(await first.queue.undo(), false)
+  assert.equal(first.fetch.mock.calls.length, 2)
+  assert.equal(first.queue.decision(tasks[0]).key, choice === "done" ? undefined : choice)
+})
+
+test("undo keeps decision order across concurrent saves and retries a failed reversal", async () => {
+  const { queue, fetch } = viewer()
+  const first = Promise.withResolvers()
+  fetch.mockReturnValueOnce(first.promise)
+  const firstSend = queue.submit("1", [], [])
+  queue.next()
+  await queue.submit("2", [], [])
+  first.resolve({ answer: { choice: ["1"], correct: null } })
+  await firstSend
+
+  fetch.mockRejectedValueOnce(new Error("Offline"))
+  assert.equal(await queue.undo(), false)
+  assert.equal(queue.decision(tasks[1]).key, "2")
+  assert.equal(await queue.undo(), true)
+  assert.equal(queue.decision(tasks[1]).kind, "open")
+  assert.equal(queue.decision(tasks[0]).key, "1")
+  assert.equal(await queue.undo(), true)
+  assert.equal(queue.decision(tasks[0]).kind, "open")
+  assert.deepEqual(
+    fetch.mock.calls.map(([, { body }]) => body.id),
+    ["first", "second", "second", "second", "first"],
+  )
+})
+
+test("handled page notes still show their replies", () => {
+  const { queue, comments } = viewer()
+  comments.value = [{ kind: "page", page: null, resolved: true, replies: [{ body: "Handled" }] }]
+  assert.equal(queue.notes.value[0].resolved, true)
+  assert.equal(queue.notes.value[0].replies[0].body, "Handled")
+})
+
+test("a swipe that settles on a task or past the last one moves the queue there", () => {
+  const { queue } = viewer()
+  queue.receive({ type: "queue-at", id: "second" })
+  assert.equal(queue.task.value?.id, "second")
+  queue.receive({ type: "queue-at", id: "gone" })
+  assert.equal(queue.task.value?.id, "second")
+  queue.receive({ type: "queue-at", id: null })
+  assert.equal(queue.summary.value, true)
+})

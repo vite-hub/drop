@@ -10,6 +10,7 @@ import { migrate, reset, state } from "../cost/harness.mjs"
 const OPEN = {
   "* /api/auth/x/y": "Better Auth's sign-in and sign-up; its admin routes stay gated",
   "GET /api/sign-in": "starts sign-in",
+  "POST /api/client-events": "sign-in steps from signed-out browsers: a closed list of names and codes, rate-limited",
   "GET /api/mcp": "MCP discovery; MCP calls carry an OAuth token",
   "GET /api/favicons/x": "site icons, fetched only from public icon services",
   "GET /api/me": "answers who is signed in, or nobody",
@@ -24,6 +25,8 @@ const OPEN = {
   "GET /api/review/comments": "review.js: checks its review token",
   "POST /api/review/comments": "review.js: checks its review token",
   "OPTIONS /api/review/comments": "review.js: CORS preflight",
+  "POST /api/review/comments/refresh": "review.js: checks its review token and comment access",
+  "OPTIONS /api/review/comments/refresh": "review.js: CORS preflight for an origin covered by a site review",
   "PATCH /api/review/comments/x": "review.js: checks its review token",
   "OPTIONS /api/review/comments/x": "review.js: CORS preflight",
   "POST /api/review/comments/x/replies": "review.js: checks its review token",
@@ -32,9 +35,20 @@ const OPEN = {
   "OPTIONS /api/review/images/x": "review.js: CORS preflight",
   "GET /api/review/related": "review.js: checks its review token",
   "OPTIONS /api/review/related": "review.js: CORS preflight",
+  "GET /api/review/folder": "review.js: checks its review token",
+  "OPTIONS /api/review/folder": "review.js: CORS preflight",
+  "POST /api/review/folder/refresh": "review.js: checks its review token",
+  "OPTIONS /api/review/folder/refresh": "review.js: CORS preflight",
+  "POST /api/review/approval": "review.js: checks its review token and the reviewer's sign-in",
+  "OPTIONS /api/review/approval": "review.js: CORS preflight",
   "POST /api/review/presence": "review.js: checks its review token",
+  "GET /api/review/notes/hello": "browser extension: names this Drop before it links, and says nothing about anyone",
+  "GET /api/review/notes/index": "browser extension: checks its notes OAuth token and consent",
+  "POST /api/review/notes/targets": "browser extension: checks its notes OAuth token and consent",
+  "POST /api/review/notes/session": "browser extension: checks its notes OAuth token and consent",
   "OPTIONS /api/review/presence": "review.js: CORS preflight",
   "PUT /api/uploads/x": "checks its one-use upload ticket",
+  "PUT /api/uploads/images/x": "checks its one-use image ticket and the identity it was signed for",
   "GET /d/x.md": "checks the drop's share",
   "GET /d/x/y.md": "checks the drop's share",
   "GET /mcp": "MCP: checks its OAuth token",
@@ -60,8 +74,8 @@ function routeOf(file) {
   const method = METHODS.has(last.at(-1)) ? last.pop().toUpperCase() : "*"
   parts.push(last.join("."))
   let fill = 0
+  if (parts.at(-1) === "index") parts.pop()
   const path = parts
-    .filter((part) => part !== "index")
     .map((part) =>
       part.replace(/\[\.\.\.[^\]]+\]/g, "x/y").replace(/\[[^\]]+\]/g, () => String.fromCharCode(120 + fill++)),
     )

@@ -12,8 +12,11 @@ import { user as users } from "./databases/default/index"
 import { ac, roles } from "./utils/access"
 import { authAccessLines, countDropsByUser } from "./utils/auth-console"
 import { authRequest, logAudit, requestLog } from "./utils/logs"
+import { oauthLog } from "./utils/oauth-log"
 import { roleOf, syncRole } from "./utils/identity"
 import { authProxy, proxyAuth } from "./utils/proxy-auth"
+import { DROP_SECURE_COOKIE_PREFIX } from "./utils/proxy-auth-config"
+import { logSignedIn } from "./utils/sign-in-attempt"
 import {
   authorizeBilling,
   billingConfig,
@@ -26,6 +29,7 @@ import {
 } from "./utils/teams"
 import { currentRoleAdapter } from "./utils/current-role-adapter"
 import { lazyClient } from "./utils/lazy-client"
+import { dropOAuth } from "./utils/oauth-resources"
 import { teamLimitAdapter } from "./utils/team-limit-adapter"
 import { TIERS } from "#shared/quotas"
 
@@ -60,7 +64,7 @@ export default defineAuth(({ env, requestOrigin }) => {
         plans: teamPlans(billing),
       }
     : undefined
-  const password = import.meta.dev === true || env.drop.testSignin
+  const password = import.meta.dev || env.drop.testSignin
   const quotas = env.drop.quotas.enabled
   const { clientIpHeader } = useRuntimeConfig()
   return {
@@ -71,12 +75,16 @@ export default defineAuth(({ env, requestOrigin }) => {
     ),
     events: { store: createDatabaseAuthEventStore({ db }) },
     secret: env.auth.secret.unseal(),
-    rateLimit: { enabled: import.meta.dev !== true, storage: "database" },
+    rateLimit: { enabled: !import.meta.dev, storage: "database" },
     route: false,
     advanced: {
       ...(clientIpHeader ? { ipAddress: { ipAddressHeaders: [clientIpHeader] } } : {}),
       ...(requestOrigin.startsWith("https://")
-        ? { useSecureCookies: false, cookiePrefix: "__Host-drop", defaultCookieAttributes: { secure: true } }
+        ? {
+            useSecureCookies: false,
+            cookiePrefix: DROP_SECURE_COOKIE_PREFIX,
+            defaultCookieAttributes: { secure: true },
+          }
         : {}),
     },
     disabledPaths: [
@@ -154,8 +162,9 @@ export default defineAuth(({ env, requestOrigin }) => {
       },
       session: {
         create: {
-          after: async (session) => {
+          after: async (session, context) => {
             await syncRole(session.userId)
+            logSignedIn(authRequest.getStore(), context)
           },
         },
       },
@@ -187,14 +196,8 @@ export default defineAuth(({ env, requestOrigin }) => {
             }),
           ]
         : []),
-      ...mcpOAuth({
-        resource: `${requestOrigin}/mcp`,
-        loginPage: "/oauth",
-        provider: {
-          codeExpiresIn: 30 * 60,
-          enforcePerClientResources: false,
-        },
-      }),
+      ...mcpOAuth(dropOAuth(requestOrigin)),
+      oauthLog(),
     ],
   }
 })

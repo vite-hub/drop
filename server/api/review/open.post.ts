@@ -1,5 +1,6 @@
 import { defineValidatedHandler, HTTPError } from "h3"
 import { ReviewOpenSchema } from "#shared/schemas"
+import { authError } from "../../utils/auth-errors"
 import { dropPageUrl, findDrop } from "../../utils/drops"
 import { identify } from "../../utils/identity"
 import { openable, openDoc, readReviewToken } from "../../utils/review"
@@ -10,20 +11,20 @@ export default defineValidatedHandler({
     const who = await identify(event)
     const body = await event.req.json()
     if ("doc" in body) {
-      if (!who) throw new HTTPError({ status: 401, statusText: "Sign in to open the document." })
-      const doc = await openDoc(event, body.doc, who)
-      if (!doc)
+      if (!who) throw authError("DOCUMENT_SIGN_IN_REQUIRED")
+      const opened = await openDoc(event, body.doc, who)
+      if (!opened)
         throw new HTTPError({
           status: 404,
           statusText:
             "Only people the document is shared with can open it. If it is shared with you, open it from the site again.",
         })
       event.res.headers.set("Cache-Control", "no-store")
-      return { to: `/drops/${doc.id}` }
+      return { to: `/drops/${opened.doc.id}${opened.in ? `?in=${opened.in}` : ""}` }
     }
     const claims = await readReviewToken(event, body.token)
     const site = claims ? await findDrop(claims.d, event) : null
-    if (!who) throw new HTTPError({ status: 401, statusText: "Sign in to open the review." })
+    if (!who) throw authError("REVIEW_SIGN_IN_REQUIRED")
     if (!site || site.kind !== "site" || !openable(site, who))
       throw new HTTPError({
         status: 404,

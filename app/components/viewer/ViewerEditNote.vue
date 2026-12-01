@@ -1,7 +1,12 @@
 <script setup lang="ts">
-defineProps<{ note: string; canComment: boolean }>()
-const emit = defineEmits<{ copy: [] }>()
+defineProps<{
+  note: string
+  canComment: boolean
+  reference?: HTMLElement
+}>()
+const emit = defineEmits<{ copy: []; restoreFocus: [] }>()
 const open = defineModel<boolean>("open", { default: false })
+const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus"))
 
 function copy() {
   emit("copy")
@@ -12,10 +17,11 @@ function copy() {
 <template>
   <UPopover
     v-model:open="open"
-    :content="{ side: 'top', sideOffset: 8, collisionPadding: 8 }"
+    :content="{ side: 'top', sideOffset: 8, collisionPadding: 8, ...focusReturn }"
+    :reference="reference"
     :ui="{ content: 'w-80 max-w-[calc(100vw-1rem)] motion-reduce:animate-none' }"
   >
-    <template #default="{ open: shown }">
+    <template v-if="!reference" #default="{ open: shown }">
       <UTooltip :disabled="shown" text="Why can't I edit?">
         <UButton
           aria-label="Edit, unavailable"

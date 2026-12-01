@@ -9,7 +9,7 @@ A **doc** is Markdown, a self-contained HTML page, or any single file up to 4 Mi
 
 Markdown renders with tables, task lists, callouts, footnotes, Mermaid diagrams, and every [comark-ui](https://comark-ui.onmax.me) block, such as tabs, steps, diffs, metrics, and charts. HTML runs as-is, scripts included, in a sandbox with no access to your session. If the Drop serves apps from a separate domain, each page gets its own origin, so storage and history work.
 
-Images a doc embeds from Drop belong to it. Whoever can open the doc sees them, and they go to the Trash with it.
+Images a doc embeds from Drop belong to it. Whoever can open the doc sees them, and they go to the Trash with it. An agent can publish a doc with up to 30 PNG, JPEG, GIF, or WebP images in one call: it writes each as `./A.png` and passes `images`, and Drop replaces each with the image's address.
 
 In a Markdown doc, the **#** beside a heading copies a link to that section, which opens the doc there. The address bar follows the section you open from the outline. An image's button in its corner copies the image's own address, and a video's settings copy its address at the second it's at (`#t=`) or the frame on screen.
 
@@ -65,6 +65,10 @@ A folder shares and lives like one drop. Sharing it shares everything inside, th
 
 An image in a folder opens with the folder's other images around it. Move between them with the arrows at its sides, the thumbnails in the bar at the bottom, <kbd>←</kbd> and <kbd>→</kbd>, or a swipe on a phone. Anyone who can open the folder sees them, at its share link too.
 
+A drop in a folder is one item of that folder's review. The toolbar starts with **n / N**, its place in the folder's order, and ↓ ↑ to go to the next or previous item, or :kbd[J] and :kbd[K]. Press **n / N** or <kbd>[</kbd> for the list of the folder's items, with a check beside each one approved. On a drop that links a pull request, the check after the arrows approves it and turns green, or :kbd[A]; anyone signed in who can comment approves or takes it back, and readers of a public link see the check once it's approved.
+
+An agent can put a drop from another folder into the review with a link to it. It takes one place in the list, marked ↗, and opens the drop itself, so its comments and approval stay in one place and nothing is copied. Agents read the approvals with `read_drop` on the folder, and when someone else approves the item you have open, its check updates without a reload.
+
 Each folder has a **description** in its Details, up to 2,000 characters, saying what goes in it and how to name and write it. Agents read descriptions with `list_folders` before they publish, and follow them. For example: "Notes from calls, one doc per meeting, named YYYY-MM-DD-topic. Start with who was there, then decisions, then action items."
 
 ### Team folders
@@ -107,11 +111,9 @@ Comments stay anchored to what they point at, per page for apps. Click a pin to 
 
 Agents read open comments and their threads with `read_drop` or the `address_feedback` prompt, answer with `reply`, accept a suggestion as written with `accept_suggestion`, and resolve what they fixed when they publish the next version. **Copy feedback for your agent** copies them as Markdown.
 
-**Send** hands your own agent every open thread that waits for an answer, yours and everyone else's, in one click. It sits in the toolbar under the page as **Send 3**, with the number of waiting threads, and turns into its status: Sending, Sent (or In inbox), then Working once your agent opens the handoff. A paired T3 link appears as **Open thread** while the agent works. If the send doesn't arrive, it says **Not delivered**, with **Retry**. The first Send copies a setup prompt: paste it in a T3 Code thread, or follow the [plugin's inbox setup](/docs/agents#plugin) for `/drop:feedback` in Claude Code or `$feedback` in Codex. Then confirm **Allow and send 3** in Drop. The **Agents** page shows the default destination: **Test default** checks it, and **Disconnect all** removes all of your Send destinations, including paired publishing threads.
+**Copy prompt** in the review toolbar copies every open thread that waits for an answer, and the page's errors, as one prompt for any agent. It includes your threads as requests and quotes other people's threads for context. Your agent reads the drop through Drop's MCP as you, with `read_drop`.
 
-The agent gets ids and fixed words, never what people wrote, and reads the threads through Drop's MCP as you, with `read_drop` and the send's id. A delivery names the drop and the version to build on. It includes the publishing session only when you own the drop and published the latest version; for teammates or versions with no verified publisher, `session` is `null`. Send clears when the threads it tracks have been answered or resolved: your asks if there are any, otherwise the quoted threads. For a handoff with only quotes, the feedback skill asks which threads you want addressed before acting.
-
-Signed out, as a guest, where you can't comment, or on an individual live-site screenshot, **Copy prompt** in the review toolbar copies every open thread waiting for an answer as a prompt for any agent. It includes your threads as requests and quotes other people's threads for context.
+When an agent replies, resolves a thread, or publishes a version that resolves it, an open page with a live presence connection shows the change without a reload. Live presence needs a Realtime-enabled host and a signed-in reader the review is shared with. Everyone else can refresh the threads by returning focus to the page or reloading it.
 
 To comment on a running website, such as a preview deploy, see [Review a live site](/docs/sites).
 
@@ -152,7 +154,7 @@ The Marker draws on a snapshot of the page and sends it as one comment. Press :k
 
 ## Sharing {#sharing}
 
-Each drop has one **share setting**, for all its versions.
+Each drop has one **share setting**, for all its versions. Change it with **Share** in the toolbar's **⋯** menu. :kbd[L] copies the drop's link, or opens Share on a drop of yours that only you can open.
 
 | Setting | Who opens and comments |
 | --- | --- |
@@ -168,7 +170,7 @@ A public link closes after 7 days on a team Drop and never on a personal one, un
 
 ## Who's here {#presence}
 
-When others have the same drop open, their faces show next to **Share**, ringed in the color of their cursor. Someone away for a minute, or whose tab is hidden, dims. Press the faces for a list of who's here, and, on a site review, which page each person is on.
+When others have the same drop open, their faces show in the toolbar, ringed in the color of their cursor. Someone away for a minute, or whose tab is hidden, dims. Press the faces for a list of who's here, and, on a site review, which page each person is on.
 
 On a doc or an app, you see the cursors of the people on the same version and page, with their names. Turn **Show cursors** off in that list to hide them; the browser remembers.
 

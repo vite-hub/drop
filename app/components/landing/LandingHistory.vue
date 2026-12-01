@@ -32,7 +32,7 @@ const VERSIONS = [
       <span class="text-muted">Plans</span><UIcon name="i-mingcute-right-line" class="size-3 text-dimmed" />
       <span class="font-medium">Billing migration</span>
       <span class="ml-auto flex items-center gap-3 text-muted">
-        <UIcon name="i-mingcute-chat-1-line" class="size-4" />
+        <UIcon :name="COMMENT_ICON" class="size-4" />
         <span class="grid size-6 place-items-center rounded-md bg-elevated text-highlighted"
           ><UIcon name="i-mingcute-history-line" class="size-4"
         /></span>

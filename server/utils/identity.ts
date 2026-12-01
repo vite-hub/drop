@@ -1,8 +1,9 @@
 import { eq } from "drizzle-orm"
-import { type H3Event, HTTPError } from "h3"
+import type { H3Event } from "h3"
 import { requireCaller, useAuth } from "vite-hub/auth/server"
 import { db } from "vite-hub/database"
 import { user as users } from "../databases/default/index"
+import { authError } from "./auth-errors"
 import { logActor, logDenied, logError, requestLog } from "./logs"
 import { isMember, rethrowMembershipOutage } from "./members"
 import { type TeamRole, teamsOf } from "./teams"
@@ -33,7 +34,7 @@ export interface Identity {
 export const roleOf = (
   person: { email: string; emailVerified?: boolean | null },
   admins = useServerEnv().drop.admins.unseal(),
-): Role => roleFor(person, admins, import.meta.dev === true || useServerEnv().drop.testSignin)
+): Role => roleFor(person, admins, import.meta.dev || useServerEnv().drop.testSignin)
 
 export async function syncRole(userId: string) {
   const [row] = await db
@@ -103,7 +104,16 @@ async function resolveIdentity(event: H3Event): Promise<Identity | null> {
   if (!result) return null
   const [error, caller] = result
   if (error) {
-    if (error.code === "AUTH_MCP_TOKEN_INVALID") requestLog(event)?.set({ token: { rejected: error.message } })
+    if (error.code === "AUTH_MCP_TOKEN_INVALID") {
+      const { reason, clientId } = error.data
+      requestLog(event)?.set({
+        mcp: { auth: { presented: true, result: "rejected", reason, ...(clientId ? { clientId } : {}) } },
+      })
+    }
+    if (error.code === "AUTH_SIGNED_OUT")
+      requestLog(event)?.set({
+        identity: { cookie: SESSION_COOKIE.test(event.req.headers.get("cookie") ?? "") ? "stale" : "absent" },
+      })
     return null
   }
   const { user } = caller
@@ -122,6 +132,8 @@ async function resolveIdentity(event: H3Event): Promise<Identity | null> {
     actorName: caller.kind === "agent" ? (caller.client.name ?? "MCP client") : user.name,
   }
 }
+
+const SESSION_COOKIE = /(?:^|;)\s*[^=;\s]+\.session_token=[^;\s]/
 
 export async function identityOf(userId: string): Promise<Identity | null> {
   const [person] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
@@ -145,12 +157,11 @@ export async function requireIdentity(event: H3Event): Promise<Identity> {
   const who = await identify(event)
   if (who) return who
   event.res.headers.set("WWW-Authenticate", 'Bearer realm="drop"')
-  throw new HTTPError({ status: 401, statusText: "Sign in, or connect your agent through Drop's MCP server." })
+  throw authError("SIGN_IN_REQUIRED")
 }
 
 export async function requireAdmin(event: H3Event): Promise<Identity> {
   const who = await requireIdentity(event)
-  if (who.role !== "admin" || who.actorKind !== "browser")
-    throw new HTTPError({ status: 403, statusText: "Only admins, in the browser, can do that." })
+  if (who.role !== "admin" || who.actorKind !== "browser") throw authError("ADMIN_REQUIRED")
   return who
 }

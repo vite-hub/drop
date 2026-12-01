@@ -55,7 +55,13 @@ function viewer(kind = "markdown", optionsOverride = {}) {
 
 test("entering a prototype canvas clears inspection and blocks toolbar and frame shortcuts", () => {
   const canvas = ref(false)
-  const state = viewer("html", { canvas })
+  const pressed = []
+  const state = viewer("html", {
+    canvas,
+    onShortcut: (key, action) => {
+      if (action()) pressed.push(key)
+    },
+  })
   state.setTool("measure")
   state.toggleOverlay("xray")
   assert.equal(state.frameTool.value, "measure")
@@ -70,16 +76,23 @@ test("entering a prototype canvas clears inspection and blocks toolbar and frame
   for (const key of ["s", "x"]) state.receive({ type: "key", key }, frame)
   assert.equal(state.frameTool.value, "browse")
   assert.equal(state.overlays.xray, false)
+  assert.deepEqual(pressed, [])
 
   canvas.value = false
   for (const key of ["s", "x"]) state.receive({ type: "key", key }, frame)
   assert.equal(state.frameTool.value, "measure")
   assert.equal(state.overlays.xray, true)
+  assert.deepEqual(pressed, ["s", "x"])
 })
 const frame = { left: 0, top: 0, scale: 1 }
 
-test("a frame Marker retry releases Done without leaving Marker mode or losing strokes", () => {
-  const annotations = viewer()
+test("a frame Marker retry releases Done and app browse keys do not dispatch shortcuts", () => {
+  const pressed = []
+  const annotations = viewer("app", {
+    onShortcut: (key, action) => {
+      if (action()) pressed.push(key)
+    },
+  })
   let receive
   const globals = {
     useCopy: () => ({ copy: () => {} }),
@@ -107,9 +120,17 @@ test("a frame Marker retry releases Done without leaving Marker mode or losing s
         bottom: ref(0),
         width: ref("readable"),
         annotations,
+        toggleZen: () => pressed.push("z"),
       }),
     )
-    annotations.setTool("mark")
+    receive({ type: "key", key: "z", tool: "browse" }, frame)
+    receive({ type: "key", key: "b", tool: "browse" }, frame)
+    assert.deepEqual(pressed, [])
+    assert.equal(annotations.frameTool.value, "browse")
+    receive({ type: "key", key: "z", tool: "comment" }, frame)
+    receive({ type: "key", key: "b", tool: "comment" }, frame)
+    assert.deepEqual(pressed, ["z", "b"])
+    assert.equal(annotations.frameTool.value, "mark")
     receive({ type: "marks", count: 1 }, frame)
     annotations.finishing.value = true
     receive({ type: "mark-retry" }, frame)
@@ -329,4 +350,52 @@ test("text, mentions and attached images survive plain/area composer replacement
   author.value = { id: "ada" }
   assert.equal(draft.body.value, "Ada's own draft")
   reload.unmount()
+})
+
+test("a screenshot that takes a heavy page's 2.5 s after Send still joins its comment", async () => {
+  vi.useFakeTimers()
+  try {
+    const state = viewer("html")
+    state.reviewOpen.value = true
+    state.receive({ ...area, shot: 1 }, frame)
+    const shot = state.shotFor(state.popover.value.shot)
+    state.popover.value = null
+    await vi.advanceTimersByTimeAsync(2500)
+    state.receive({ type: "area-shot", shot: 1, image: new Blob([new Uint8Array([1])], { type: "image/webp" }) }, frame)
+    assert.equal((await shot)?.size, 1)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test("a screenshot that comes in after the next area started lands on its own comment only", async () => {
+  const state = viewer("html")
+  state.reviewOpen.value = true
+  state.receive({ ...area, shot: 1 }, frame)
+  const first = state.popover.value.shot
+  const firstShot = state.shotFor(first, 10_000)
+  // Send closes the composer before the picture is in, and the reviewer draws the next area at once.
+  state.popover.value = null
+  state.receive({ ...area, shot: 2 }, frame)
+  const second = state.popover.value.shot
+  assert.notEqual(second, first)
+  const secondShot = state.shotFor(second, 10_000)
+  const one = new Blob([new Uint8Array([1])], { type: "image/png" })
+  state.receive({ type: "area-shot", shot: 1, image: one }, frame)
+  const landed = await firstShot
+  assert.ok(landed instanceof File)
+  assert.equal(landed.size, 1)
+  // The second comment's draft never sees the first picture.
+  assert.deepEqual(state.shots, [])
+  const two = new Blob([new Uint8Array([2, 2])], { type: "image/webp" })
+  state.receive({ type: "area-shot", shot: 2, image: two }, frame)
+  assert.equal((await secondShot).size, 2)
+  assert.equal(state.shots.length, 1)
+  assert.equal(state.shots[0].size, 2)
+  // Asked again, a capture answers the same picture; one that never comes in answers null at the cap.
+  assert.equal((await state.shotFor(first, 0)).size, 1)
+  state.popover.value = null
+  state.receive({ ...area, shot: 3 }, frame)
+  assert.equal(await state.shotFor(state.popover.value.shot, 5), null)
+  assert.equal(await state.shotFor(undefined), null)
 })

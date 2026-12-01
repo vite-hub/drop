@@ -2,13 +2,15 @@
 import type { DropdownMenuItem } from "@nuxt/ui"
 import type { PickerCommand, ViewerVariants } from "~/composables/useViewerFrame"
 
-const props = defineProps<{ state: ViewerVariants }>()
-const emit = defineEmits<{ command: [command: PickerCommand, index?: number] }>()
+const props = defineProps<{ state: ViewerVariants; version: number }>()
+const emit = defineEmits<{ command: [command: PickerCommand, index?: number]; view: [hash: string] }>()
 const group = useTemplateRef<HTMLElement>("group")
 const shown = computed(() => props.state.variants[props.state.current]!)
 const count = computed(() => props.state.variants.length)
 
 const named = () => props.state.variants.findIndex((variant) => variant.id && `#${variant.id}` === location.hash)
+const viewed = () => location.hash.startsWith("#@")
+const viewHere = () => canvasViewOn(location.hash, props.version)
 let opened = false
 watch(
   () => props.state,
@@ -17,10 +19,15 @@ watch(
       opened = true
       const at = named()
       if (at >= 0 && (state.canvas || at !== state.current)) return emit("command", "show", at)
+      const view = viewHere()
+      if (view) return emit("view", view)
     }
     if (!state.canvas && shown.value.id) {
       if (location.hash !== `#${shown.value.id}`) history.replaceState(history.state, "", `#${shown.value.id}`)
-    } else if (state.canvas && named() >= 0)
+    } else if (state.canvas && state.view) {
+      const hash = new URL(canvasViewHash(state.view, props.version), location.href).hash
+      if (location.hash !== hash) history.replaceState(history.state, "", hash)
+    } else if (state.canvas && (named() >= 0 || viewed()))
       history.replaceState(history.state, "", location.pathname + location.search)
   },
   { immediate: true },
@@ -28,7 +35,9 @@ watch(
 
 useEventListener("hashchange", () => {
   const at = named()
+  const view = viewHere()
   if (at >= 0) emit("command", "show", at)
+  else if (view) emit("view", view)
 })
 
 let navigating = false
@@ -63,12 +72,18 @@ const release = () => {
   if (holding) emit("command", "release")
   holding = false
 }
-useEventListener("keyup", (event: KeyboardEvent) => {
-  if (event.key !== " " || !holding) return
-  event.preventDefault()
-  release()
-})
+useEventListener(
+  "keyup",
+  (event: KeyboardEvent) => {
+    if (!holding || (event.key !== " " && event.key !== "Meta")) return
+    if (event.key === " ") event.preventDefault()
+    release()
+  },
+  { capture: true },
+)
 useEventListener("blur", release)
+useEventListener(document, "visibilitychange", () => document.hidden && release())
+onBeforeUnmount(release)
 
 const tool = computed(() => props.state.tool ?? "move")
 const zoomItems = computed<DropdownMenuItem[][]>(() => [

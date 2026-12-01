@@ -13,9 +13,12 @@
 // `<body data-layout="single">` opens in focus instead. A section with `data-src="https://…"` shows that page live: it
 // loads once the item comes near the screen, two at a time, and sleeps (empty, its name shown) after a while far away.
 // In an item, a control with `data-go="<screen id>"` and `data-label` gets an arrow from it to that `[data-screen]`.
-// `data-x` and `data-y` (plane px) on an item place it on the canvas; items without them follow in a row to the right.
-// The page remembers the canvas camera and where the reader moved items (never content); Reset layout forgets the moves.
-// The URL hash (#v-…) names the item in focus.
+// `data-x` and `data-y` (plane px) on an item place it on the canvas; items without them follow in rows to the right,
+// a new row once one passes 5600px. The page remembers the canvas camera and where the reader moved items (never
+// content); Reset layout forgets the moves. ⌘Z or Ctrl+Z takes back a move or a Reset layout, ⇧⌘Z or Ctrl+Y redoes it.
+// The URL hash names the item in focus (#v-…), or on the canvas where the reader is looking, as Google Maps keeps its
+// map in the address: #@v-…,x,y,zoomz puts the screen's middle x, y plane px from that item's top-left corner at zoom
+// percent, so a link or a reload opens on the same spot. Fit all clears it.
 // Inside Drop the camera is remembered per version: a new version opens fitted.
 // `variantchange` fires on document ({ detail: { id, label, visible } }) whenever the visible set or the current item
 // changes: `visible` lists the ids on screen, so an item animates while `visible.includes(its id)`. `canvasmove` fires
@@ -103,9 +106,9 @@
     .tags.on { display: block; }
     .shield { position: absolute; inset: 0; display: none; cursor: grab; touch-action: none; }
     .tags.hand .shield { display: block; pointer-events: auto; }
-    .tags.hand .tag { pointer-events: none; }
+    .tags:not(.hand) .tag > :is(button, .tnote) { pointer-events: auto; }
     .tags.grabbing .shield { cursor: grabbing; }
-    .tag { position: absolute; left: 0; top: 0; display: grid; grid-template-columns: 20px minmax(0, 1fr) 20px; align-items: center; min-height: 22px; pointer-events: auto;
+    .tag { position: absolute; left: 0; top: 0; display: grid; grid-template-columns: 20px minmax(0, 1fr) 20px; align-items: center; min-height: 22px; pointer-events: none;
       color: #171717; font: 500 12px/1 ui-sans-serif, system-ui, sans-serif; overflow: hidden; }
     .tag button { height: 22px; border-radius: 5px; color: inherit; cursor: default; }
     .tag button:hover { background: none; }
@@ -113,6 +116,8 @@
     .tag > .name, .tag > .tnote { min-width: 0; white-space: nowrap; }
     .tag > .tnote { box-sizing: border-box; grid-column: 1 / -1; width: 100%; padding: 2px 0 0 24px; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
     .tag > .tnote:empty, .tag.narrow > .tnote { display: none; }
+    .tag.tight > .tnote { position: absolute; left: 0; top: 100%; visibility: hidden; }
+    .tag.hide, .tag.nohandle > .handle { visibility: hidden; }
     .handle, .open { width: 20px; padding: 0; display: grid; place-items: center; color: #a3a3a3 !important; }
     .handle { touch-action: none; opacity: 0; }
     .tag:hover .handle, .handle:focus-visible { opacity: 1; }
@@ -158,7 +163,8 @@
   $(".count").textContent = variants.length + " items";
 
   // Canvas state. Positions and the camera are in plane pixels; screen = camera + plane × zoom.
-  const GAP = 160, MIN_Z = 0.05, MAX_Z = 4, LIMIT = 1e6, URL_HEIGHT = 900, LABEL_INSET = 24, KEEP = 160;
+  const GAP = 160, ROW = 5600, ROW_GAP = 240, MIN_Z = 0.05, MAX_Z = 4, LIMIT = 1e6, URL_HEIGHT = 900, LABEL_INSET = 24, KEEP = 160;
+  const NAME_H = 22, HANDLE_W = 20, LABEL_GAP = 6, LABEL_CLEAR = 4;
   const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
   const finite = (n) => typeof n === "number" && Number.isFinite(n) && Math.abs(n) <= LIMIT;
   const size = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? clamp(n, lo, hi) : null; };
@@ -166,17 +172,23 @@
   const at = (el) => { const { x, y } = el.dataset; if (x == null && y == null) return null; const p = [coord(x), coord(y)]; return p.includes(null) ? null : p; };
   // Drop names the version it shows; a new version opens fitted, as a first visit, and keeps where the items were moved.
   const version = typeof self.__dropVersion === "string" ? self.__dropVersion : null;
-  // `moved` separates reader moves from cached defaults so an authored layout can replace the defaults.
-  const saved = { camera: null, positions: {}, authored: false }, moved = new Set();
+  const saved = { camera: null };
+  let legacy = null, moves = new Map();
+  const hasAuthored = variants.some((el) => at(el) !== null);
   try {
     const doc = JSON.parse(localStorage.getItem(canvasKey) || "null");
     if (doc && doc.v === 1) {
-      saved.authored = doc.authored === true;
       const c = (doc.version ?? null) === version ? doc.camera : null;
       if (c && finite(c.x) && finite(c.y) && finite(c.z) && c.z >= MIN_Z && c.z <= MAX_Z) saved.camera = { x: c.x, y: c.y, z: c.z };
       const ids = new Set(variants.map((el) => el.id));
-      for (const [id, p] of Object.entries(doc.positions || {})) if (ids.has(id) && Array.isArray(p) && finite(p[0]) && finite(p[1])) saved.positions[id] = [p[0], p[1]];
-      if (Array.isArray(doc.moved)) for (const id of doc.moved) if (ids.has(id)) moved.add(id);
+      const moved = new Set(Array.isArray(doc.moved) ? doc.moved : []), positions = new Map();
+      for (const [id, p] of Object.entries(doc.positions || {})) {
+        if (!ids.has(id) || !Array.isArray(p) || !finite(p[0]) || !finite(p[1])) continue;
+        positions.set(id, [p[0], p[1]]);
+        if (moved.has(id)) moves.set(id, [p[0], p[1]]);
+      }
+      const oneRow = doc.rows !== true && positions.size && [...positions].every(([id, p]) => moved.has(id) || p[1] === 0);
+      if (!hasAuthored && doc.authored !== true && oneRow) legacy = positions;
     }
   } catch {}
 
@@ -192,9 +204,11 @@
     open.title = "Open (" + (i < 9 ? i + 1 : "double-click the name") + ")";
     name.textContent = it.name;
     name.title = "Click to copy “" + it.name + "” · double-click to open";
-    tag.querySelector(".tnote").textContent = el.dataset.note || "";
-    tag.querySelector(".tnote").title = el.dataset.note || "";
+    const note = tag.querySelector(".tnote");
+    note.textContent = el.dataset.note || "";
+    note.title = note.textContent;
     it.tag = tag;
+    it.note = note;
     let timer = 0;
     name.onclick = async () => {
       clearTimeout(timer);
@@ -218,7 +232,7 @@
       e.preventDefault();
       handle.focus();
       try { handle.setPointerCapture(e.pointerId); } catch {}
-      gesture = { kind: "move", id: e.pointerId, it, x: e.clientX, y: e.clientY, moved: false };
+      gesture = { kind: "move", id: e.pointerId, it, x: e.clientX, y: e.clientY, moved: false, before: snap() };
     });
     handle.addEventListener("keydown", (e) => {
       const step = e.shiftKey ? 64 : 8;
@@ -226,6 +240,8 @@
       if (!d) return;
       e.preventDefault();
       e.stopPropagation();
+      if (gesture?.kind === "move") return;
+      record(snap());
       place(it, it.x + d[0], it.y + d[1]);
       settle();
     });
@@ -233,31 +249,50 @@
     return it;
   });
   // Keep legacy positions on unauthored canvases. Otherwise lay out the page before applying reader moves.
-  const hasAuthored = items.some((it) => it.at !== null);
-  const start = (it) => it.at || (!hasAuthored && !saved.authored && saved.positions[it.el.id]);
+  const start = (it) => it.at || legacy?.get(it.el.id);
   function arrange() {
     let right = -Infinity;
     for (const it of items) {
       const p = start(it);
       if (p) { [it.x, it.y] = p; right = Math.max(right, it.x + it.w); }
     }
+    // The rest follow in rows, each as tall as its tallest item; heights are known once measured.
+    const left = right === -Infinity ? 0 : right + GAP;
+    let x = left, y = 0, tall = 0;
     for (const it of items) {
       if (start(it)) continue;
-      it.x = right === -Infinity ? 0 : right + GAP;
-      it.y = 0;
-      right = it.x + it.w;
+      if (!legacy && x > left && x + it.w > left + ROW) { x = left; y += tall + ROW_GAP; tall = 0; }
+      it.x = x; it.y = y;
+      x += it.w + GAP; tall = Math.max(tall, it.mh || it.h || 0);
     }
     for (const it of items) {
-      const position = saved.positions[it.el.id];
-      if (position && moved.has(it.el.id)) [it.x, it.y] = position;
+      const position = moves.get(it.el.id);
+      if (position) [it.x, it.y] = position;
     }
   }
   arrange();
-  const place = (it, x, y) => { it.x = clamp(x, -LIMIT, LIMIT); it.y = clamp(y, -LIMIT, LIMIT); moved.add(it.el.id); schedule(); };
+  const place = (it, x, y) => {
+    it.x = clamp(x, -LIMIT, LIMIT); it.y = clamp(y, -LIMIT, LIMIT);
+    moves.set(it.el.id, [it.x, it.y]);
+    fitted = null; schedule();
+  };
+  // Undo and redo: each step keeps the layout from before a move or a Reset layout, and goes back saved as a drag is.
+  const undos = [], redos = [];
+  const snap = () => ({ moves: new Map(moves), legacy });
+  const record = (before) => { undos.push(before); if (undos.length > 100) undos.shift(); redos.length = 0; };
+  function rewind(from, to) {
+    const s = from.pop();
+    if (!s) return false;
+    to.push(snap());
+    ({ moves, legacy } = s);
+    updateArrangement();
+    return true;
+  }
 
   let mode = "", current = -1, gesture = null, space = false, tool = "move", frame = 0, settleTimer = 0, touched = false, suppressUntil = 0;
-  let synced = false, reportedZoom = 0;
+  let synced = false, reportedZoom = 0, placed = false, wanted = null, shared = "";
   let dockBottom = 72, fitted = null;
+  let labelFocusFrame = 0;
   const cam = saved.camera ? { ...saved.camera } : { x: 48, y: 64, z: 1 };
   const inset = () => parseFloat(getComputedStyle(root).getPropertyValue("--drop-inset")) || 0;
   const view = () => ({ w: Math.max(1, innerWidth - inset()), h: Math.max(1, innerHeight) });
@@ -276,18 +311,47 @@
     setDockBottom(overlaps ? Math.max(72, raisedBottom + minimap.height + 8) : 72);
   }
 
-  // One transform write per item per frame; previews never re-render for the camera. Labels stay at screen size.
+  // One transform write per item per frame; previews never re-render for the camera. Labels stay at screen size while
+  // the gaps between items shrink with the zoom, so a label shows only the rows that fit above its item without
+  // touching another: name and note, then the name alone, then nothing. The handle, in the gap to the left, goes the same way.
   function render() {
     frame = 0;
     if (mode !== "canvas") return;
-    for (const it of items) {
-      const sx = cam.x + it.x * cam.z, sy = cam.y + it.y * cam.z;
-      it.el.style.setProperty("transform", `translate(${sx}px, ${sy}px) scale(${cam.z})`, "important");
+    const rects = items.map((it) => {
+      const b = box(it), l = cam.x + it.x * cam.z, t = cam.y + it.y * cam.z;
+      return { l, t, r: l + b.w * cam.z, b: t + b.h * cam.z };
+    });
+    const clear = (self, l, t, r, b) => rects.every((o) => o === self || o.l >= r || o.r <= l || o.t >= b || o.b + LABEL_CLEAR <= t);
+    const focused = document.hasFocus() ? tags.getRootNode().activeElement : null;
+    let watchLabelFocus = false;
+    for (const [i, it] of items.entries()) {
+      const width = rects[i].r - rects[i].l;
+      it.tag.style.width = width + LABEL_INSET + "px";
+      it.tag.classList.toggle("narrow", width < 160);
+    }
+    const noteHeights = items.map((it) => it.note.getBoundingClientRect().height);
+    for (const [i, it] of items.entries()) {
+      const s = rects[i], bottom = s.t - LABEL_GAP, noteHeight = noteHeights[i];
+      it.el.style.setProperty("transform", `translate(${s.l}px, ${s.t}px) scale(${cam.z})`, "important");
       // The handle sits in the gap left of the item, so the name and note start at the item's edge and end with it.
-      const w = box(it).w * cam.z;
-      it.tag.style.transform = `translate(${sx - LABEL_INSET}px, ${sy - 6}px) translateY(-100%)`;
-      it.tag.style.width = w + LABEL_INSET + "px";
-      it.tag.classList.toggle("narrow", w < 160);
+      it.tag.style.transform = `translate(${s.l - LABEL_INSET}px, ${bottom}px) translateY(-100%)`;
+      const note = noteHeight > 0 && clear(s, s.l, bottom - NAME_H - noteHeight, s.r, bottom);
+      const top = bottom - NAME_H - (note ? noteHeight : 0);
+      // A label someone is using with the keyboard stays, so its focus isn't lost mid-move.
+      const kept = Boolean(focused) && it.tag.contains(focused);
+      const hide = !note && !clear(s, s.l, bottom - NAME_H, s.r, bottom);
+      const left = s.l - LABEL_INSET;
+      const noHandle = !clear(s, left, top, left + HANDLE_W, top + NAME_H);
+      it.tag.classList.toggle("tight", noteHeight > 0 && !note);
+      it.tag.classList.toggle("hide", !kept && hide);
+      it.tag.classList.toggle("nohandle", !kept && noHandle);
+      watchLabelFocus ||= kept && (hide || noHandle);
+    }
+    if (watchLabelFocus && !labelFocusFrame) {
+      labelFocusFrame = requestAnimationFrame(checkLabelFocus);
+    } else if (!watchLabelFocus && labelFocusFrame) {
+      cancelAnimationFrame(labelFocusFrame);
+      labelFocusFrame = 0;
     }
     drawMap();
     rest();
@@ -298,6 +362,18 @@
     document.dispatchEvent(new Event("canvasmove"));
   }
   const schedule = () => { if (!frame) frame = requestAnimationFrame(render); };
+  function checkLabelFocus() {
+    labelFocusFrame = 0;
+    if (mode !== "canvas") return;
+    if (document.hasFocus()) labelFocusFrame = requestAnimationFrame(checkLabelFocus);
+    else schedule();
+  }
+  tags.addEventListener("focusout", (event) => {
+    const tag = event.target.closest(".tag");
+    if (tag && !tag.contains(event.relatedTarget)) schedule();
+  });
+  window.addEventListener("blur", schedule);
+  window.addEventListener("focus", schedule);
   // Live pages load when their item is within NEAR px of the screen, LOADING at a time, and sleep once it has been
   // further away for SLEEP ms. A page still loading after STALL ms is stopped and tried again only once its item has
   // left and come back near or the reader clicks Retry. The item in focus never sleeps (it's the only one near), nor
@@ -481,12 +557,12 @@
   // After a gesture: save, and let Drop's comment pins measure their anchors again.
   function settle() {
     clearTimeout(settleTimer);
-    settleTimer = setTimeout(() => { settleTimer = 0; save(); window.dispatchEvent(new Event("resize")); }, 160);
+    settleTimer = setTimeout(() => { settleTimer = 0; save(); share(); window.dispatchEvent(new Event("resize")); }, 160);
   }
   function save() {
     const positions = {};
     for (const it of items) positions[it.el.id] = [Math.round(it.x), Math.round(it.y)];
-    const doc = { v: 1, camera: mode === "canvas" || saved.camera ? { x: Math.round(cam.x * 100) / 100, y: Math.round(cam.y * 100) / 100, z: Math.round(cam.z * 1e4) / 1e4 } : null, positions, moved: [...moved], authored: hasAuthored, version };
+    const doc = { v: 1, camera: mode === "canvas" || saved.camera ? { x: Math.round(cam.x * 100) / 100, y: Math.round(cam.y * 100) / 100, z: Math.round(cam.z * 1e4) / 1e4 } : null, positions, moved: [...moves.keys()], authored: hasAuthored, version, rows: !legacy };
     try { localStorage.setItem(canvasKey, JSON.stringify(doc)); } catch {}
   }
   function zoomAt(z, px, py) {
@@ -499,7 +575,7 @@
   const box = (it) => ({ x: it.x, y: it.y, w: it.mw || it.w, h: it.mh || it.h || 1 });
   // Fits the given items between the top labels and the bottom bar, at 100% or less.
   function fit(list = items) {
-    const v = view(), top = 56, bottom = dockBottom, side = 32, b = extent(list);
+    const v = view(), top = 56, bottom = dockBottom, side = 64, b = extent(list);
     if (!b) return;
     fitted = list;
     const { x0, y0, x1, y1 } = b;
@@ -510,8 +586,51 @@
     bound(); schedule(); settle();
   }
   function reset() { cam.x = 48; cam.y = 64; cam.z = 1; touched = true; fitted = null; bound(); schedule(); settle(); }
+  // The view in the address: the screen's middle (between the labels and the bar), from the item nearest it, so it
+  // lands on the same spot for a reader whose items stand elsewhere (moved, or on another version) or whose screen is
+  // another size. Fitting everything has none: a link without one fits the reader's own screen.
+  const VIEW = /^@(.+),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(\d+(?:\.\d+)?)z$/;
+  const middle = () => { const v = view(); return { x: v.w / 2, y: (56 + v.h - dockBottom) / 2 }; };
+  function viewOf(text) {
+    let s = text;
+    try { s = decodeURIComponent(text); } catch {}
+    const m = VIEW.exec(s), it = m && items.find((it) => it.el.id === m[1]);
+    const ox = it && Number(m[2]), oy = it && Number(m[3]), z = it && Number(m[4]) / 100;
+    return it && finite(ox) && finite(oy) && z > 0 ? { it, ox, oy, z } : null;
+  }
+  function viewText() {
+    const anchors = items.filter((it) => it.el.id);
+    if (mode !== "canvas" || fitted === items || !anchors.length) return "";
+    const m = middle(), px = (m.x - cam.x) / cam.z, py = (m.y - cam.y) / cam.z;
+    const gap = (it) => { const b = box(it); return Math.hypot(Math.max(b.x - px, 0, px - b.x - b.w), Math.max(b.y - py, 0, py - b.y - b.h)); };
+    const it = anchors.reduce((a, b) => (gap(b) < gap(a) ? b : a));
+    return `@${it.el.id},${Math.round(px - it.x)},${Math.round(py - it.y)},${Math.round(cam.z * 1000) / 10}z`;
+  }
+  function look(v) {
+    const m = middle();
+    cam.z = clamp(v.z, MIN_Z, MAX_Z);
+    cam.x = m.x - (v.it.x + v.ox) * cam.z; cam.y = m.y - (v.it.y + v.oy) * cam.z;
+    touched = true; fitted = null; bound(); schedule(); settle();
+  }
+  // A view from the address or Drop: on the canvas once it's laid out.
+  function goTo(v) {
+    wanted = v;
+    if (mode !== "canvas") toCanvas();
+    else if (placed) { wanted = null; look(v); }
+  }
+  function share() {
+    const next = viewText();
+    if (next === shared) return;
+    shared = next;
+    if (mode === "canvas") hash(next);
+    report();
+  }
   // Reset layout: forget this reader's moves, so every item stands where the page places it, and fit them all.
-  function relayout() { saved.positions = {}; moved.clear(); arrange(); fit(); }
+  function relayout() {
+    if (gesture?.kind === "move") return;
+    if (moves.size || legacy) record(snap());
+    legacy = null; moves.clear(); arrange(); fit();
+  }
   // Centres an item at the current zoom, or fits it when it's bigger than the screen.
   function reveal(it) {
     const v = view(), b = box(it);
@@ -521,8 +640,22 @@
     cam.y = Math.max(56, (v.h - dockBottom - b.h * cam.z) / 2) - b.y * cam.z;
     bound(); schedule(); settle();
   }
+  function measure() {
+    let changed = false;
+    for (const it of items) {
+      const width = it.el.offsetWidth, height = it.el.offsetHeight;
+      if (width && width !== it.mw) { it.mw = width; changed = true; }
+      if (height && height !== it.mh) { it.mh = height; changed = true; }
+    }
+    return changed;
+  }
+  function updateArrangement() {
+    arrange();
+    if (fitted) fit(fitted);
+    else { bound(); schedule(); settle(); }
+  }
   const sizes = new ResizeObserver(() => {
-    for (const it of items) { if (it.el.offsetWidth) it.mw = it.el.offsetWidth; if (it.el.offsetHeight) it.mh = it.el.offsetHeight; }
+    if (mode === "canvas" && measure() && gesture?.kind !== "move") updateArrangement();
   });
 
   // Every switch starts from the author's own style attribute, so nothing from the other mode lingers.
@@ -542,6 +675,7 @@
       if (it.h) set(it.el, [["height", it.h + "px"], ["overflow", it.src ? "hidden" : "auto"]]);
       sizes.observe(it.el);
     }
+    measure(); arrange();
     scrollTo(0, 0);
     tags.classList.add("on");
     bar.classList.add("canvas");
@@ -549,13 +683,16 @@
     schedule();
     // Coming back from focus centres that item; the first visit fits everything, unless a camera is saved.
     const go = () => requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (mode !== "canvas") return;
-      if (from) reveal(from);
+      if (mode !== "canvas" || gesture?.kind === "move") return;
+      placed = true;
+      if (wanted) { look(wanted); wanted = null; }
+      else if (from) reveal(from);
       else if (!saved.camera && !touched) fit();
-      else { bound(); schedule(); }
+      else { bound(); schedule(); settle(); }
     }));
     (document.fonts ? document.fonts.ready : Promise.resolve()).then(go, go);
-    hash(null);
+    // An item's id leaves the address; a view on its way stays.
+    if (!wanted) hash(null);
     window.dispatchEvent(new Event("resize"));
     announce();
     save();
@@ -591,6 +728,7 @@
     noteText.title = it.el.dataset.note || "";
     noteText.hidden = !it.el.dataset.note;
     try { localStorage.setItem(key, it.el.id); } catch {}
+    shared = "";
     hash(it.el.id);
     rest();
     // Comment pins measure their anchors on resize, so they follow the item that just appeared.
@@ -598,11 +736,11 @@
     announce();
   }
 
-  // The hash names the item in focus; the canvas has none.
-  function hash(id) {
+  // The hash names the item in focus, or the canvas's view; a canvas fitted to everything has none.
+  function hash(text) {
     try {
-      if (id) history.replaceState(history.state, "", "#" + id);
-      else if (find(location.hash.slice(1)) >= 0) history.replaceState(history.state, "", location.pathname + location.search);
+      if (text) { if (location.hash !== "#" + text) history.replaceState(history.state, "", "#" + text); }
+      else if (find(location.hash.slice(1)) >= 0 || location.hash.startsWith("#@")) history.replaceState(history.state, "", location.pathname + location.search);
     } catch {}
   }
 
@@ -618,7 +756,7 @@
     if (!hosted || !synced || !several) return;
     reportedZoom = Math.round(cam.z * 100);
     const list = variants.map((el) => ({ id: el.id, label: nameOf(el), note: el.dataset.note || "" }));
-    parent.postMessage({ __drop: true, type: "variants", variants: list, current: Math.max(current, 0), canvas: mode === "canvas", zoom: reportedZoom, tool }, "*");
+    parent.postMessage({ __drop: true, type: "variants", variants: list, current: Math.max(current, 0), canvas: mode === "canvas", zoom: reportedZoom, tool, view: shared }, "*");
   }
   const commands = {
     sync: () => { synced = true; report(); },
@@ -626,6 +764,8 @@
     prev: () => mode === "focus" && toFocus(current - 1),
     next: () => mode === "focus" && toFocus(current + 1),
     canvas: () => toCanvas(),
+    // The view in Drop's address; one that names no item here is dropped there.
+    view: (m) => { const v = typeof m.hash === "string" && viewOf(m.hash.replace(/^#/, "")); if (v) goTo(v); else report(); },
     "zoom-in": () => mode === "canvas" && zoomCenter(1.25),
     "zoom-out": () => mode === "canvas" && zoomCenter(1 / 1.25),
     fit: () => mode === "canvas" && fit(),
@@ -658,13 +798,22 @@
   $(".layout").onclick = relayout;
   moveButton.onclick = () => pick("move");
   handButton.onclick = () => pick("hand");
-  window.addEventListener("hashchange", () => { const i = find(location.hash.slice(1)); if (i >= 0) toFocus(i); });
+  window.addEventListener("hashchange", () => {
+    const i = find(location.hash.slice(1)), v = viewOf(location.hash.slice(1));
+    if (i >= 0) toFocus(i); else if (v) goTo(v);
+  });
 
   const typing = (t) => t && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName));
   const interactive = (t) => t === host || typing(t) || (t && t.closest && t.closest("a[href], button, summary, [tabindex], [contenteditable]"));
   const digit = (e) => /^[1-9]$/.test(e.key) && Number(e.key) <= variants.length;
   window.addEventListener("keydown", (e) => {
     const t = e.target;
+    // ⌘Z or Ctrl+Z takes back the last move, ⇧⌘Z or Ctrl+Y redoes it. A field keeps its own undo, and Drop's Marker its own.
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && mode === "canvas" && !e.defaultPrevented && !commenting && !typing(e.composedPath()[0])) {
+      const k = e.key.toLowerCase(), again = k === "y" ? e.ctrlKey && !e.metaKey : k === "z" && e.shiftKey;
+      if ((k === "z" || again) && (gesture?.kind === "move" || (again ? rewind(redos, undos) : rewind(undos, redos)))) e.preventDefault();
+      return;
+    }
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || typing(t) || !several) return;
     // With text selected, C is Drop's: it comments on the selection.
     if ((e.key === "c" || e.key === "C") && !String(getSelection() || "")) { if (mode === "canvas") toFocus(Math.max(current, 0)); else toCanvas(); e.preventDefault(); return; }
@@ -693,7 +842,8 @@
     else return;
     e.preventDefault();
   });
-  window.addEventListener("keyup", (e) => { if (e.key === " ") hold(false); });
+  // On a Mac, Space let go while ⌘ is down sends no keyup, so ⌘'s own keyup puts the Hand down too.
+  window.addEventListener("keyup", (e) => { if (e.key === " " || e.key === "Meta") hold(false); });
 
   // The Hand tool, or Space held: a shield over the items takes the pointer, so a drag pans from anywhere, live pages
   // included, and the items get no clicks or hovers until it's put down. The cursor says which: grab, then grabbing.
@@ -721,9 +871,12 @@
   function endGesture() {
     if (!gesture) return;
     if (gesture.moved) suppressUntil = performance.now() + 400;
+    const moving = gesture.kind === "move";
+    if (moving && gesture.moved) record(gesture.before);
     gesture = null;
     hand();
-    settle();
+    if (moving && mode === "canvas") updateArrangement();
+    else settle();
   }
   window.addEventListener("pointerdown", (e) => {
     if (mode !== "canvas" || gesture) return;
@@ -912,10 +1065,11 @@
   if (hosted || !several) bar.remove();
   document.body.append(host);
   if (bar.isConnected) new ResizeObserver(dockMinimap).observe(bar);
-  // A hash names an item to open in focus; otherwise two or more items open on the canvas.
-  const named = find(location.hash.slice(1));
+  // A hash names an item to open in focus or a view of the canvas; otherwise two or more items open on the canvas.
+  const named = find(location.hash.slice(1)), opening = several ? viewOf(location.hash.slice(1)) : null;
   current = Math.max(find(remembered()), 0);
   if (named >= 0) toFocus(named);
+  else if (opening) goTo(opening);
   else if (!several || /^(single|picker)$/.test(document.body.dataset.layout || "")) toFocus(current);
   else toCanvas();
 })();

@@ -56,13 +56,17 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under) {
         if (!node) {
           node = document.createElement("div");
           node.className = "pc new";
-          node.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16"><path d="M1.5 1.5 14 6.6 8.3 8.3 6.6 14z"/></svg><span></span>';
+          node.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16"><path d="M1.5 1.5 14 6.6 8.3 8.3 6.6 14z"/></svg><span></span><em></em>';
           layer.append(node);
           nodes.set(cursor.key, node);
         }
         node.style.setProperty("--pc", cursor.color);
         node.style.setProperty("--pc-ink", inkOn(cursor.color));
-        node.lastChild.textContent = cursor.name;
+        node.children[1].textContent = cursor.name;
+        // What they're writing in a comment, before they send it: the end of it, so the newest words show.
+        const typing = typeof cursor.typing === "string" ? cursor.typing.trim() : "";
+        node.classList.toggle("typing", Boolean(typing));
+        node.lastChild.textContent = typing.length > 200 ? "\u2026" + typing.slice(-200) : typing;
         const at = cursor.selector + " " + cursor.x + " " + cursor.y, was = moved.get(cursor.key);
         if (!was || was.at !== at) moved.set(cursor.key, { at, t: Date.now() });
       }
@@ -80,5 +84,8 @@ export const PRESENCE_CURSOR_STYLE =
   ".pc{position:absolute;left:0;top:0;display:flex;align-items:flex-start;gap:2px;transition:transform 80ms linear,opacity 200ms ease;will-change:transform}" +
   ".pc svg{flex:none;display:block;fill:var(--pc);stroke:#fff;stroke-width:1.25;stroke-linejoin:round;filter:drop-shadow(0 1px 1px rgb(0 0 0/.3))}" +
   ".pc span{margin-top:12px;max-width:160px;padding:2px 6px;border-radius:4px 8px 8px 8px;background:var(--pc);color:var(--pc-ink);font:600 11px/16px ui-sans-serif,system-ui,-apple-system,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 1px 3px rgb(0 0 0/.2);transition:opacity 200ms ease}" +
-  ".pc.still span{opacity:0}.pc.off{opacity:0}.pc.new{transition:opacity 200ms ease;opacity:0}" +
-  "@media (prefers-reduced-motion:reduce){.pc{transition:opacity 200ms ease}}"
+  ".pc em{position:absolute;left:18px;top:31px;width:max-content;max-width:240px;padding:4px 8px;border:1.5px solid var(--pc);border-radius:2px 8px 8px 8px;background:#fff;color:#0a0a0a;font:400 12px/16px ui-sans-serif,system-ui,-apple-system,sans-serif;font-style:normal;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 1px 3px rgb(0 0 0/.2)}" +
+  ".pc em::after{content:'';display:inline-block;width:1px;height:13px;margin-left:1px;vertical-align:-2px;background:currentColor;animation:pcb 1s steps(1) infinite}" +
+  "@keyframes pcb{50%{opacity:0}}" +
+  ".pc:not(.typing) em{display:none}.pc.still:not(.typing) span{opacity:0}.pc.off{opacity:0}.pc.new{transition:opacity 200ms ease;opacity:0}" +
+  "@media (prefers-reduced-motion:reduce){.pc{transition:opacity 200ms ease}.pc em::after{animation:none}}"
