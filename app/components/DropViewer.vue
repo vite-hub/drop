@@ -546,11 +546,20 @@ watch(zen, (on) => on && (moreOpen.value = false))
 
 const gallery = useGallery(drop, publicView)
 const { items: galleryItems, at: galleryAt, prev: prevImage, next: nextImage } = gallery
+const router = useRouter()
 const inFolder = useFolderReview(drop, {
   publicView,
   available: () => !editing.value && !trashed.value && !older.value && !shownVersion.value,
   canApprove: () => Boolean(me.value) && drop.value.canComment,
   approvalNotices: presence.approvalNotices,
+  openLatest: () => {
+    if (route.query.v !== undefined) {
+      const { v: _version, ...query } = route.query
+      window.location.assign(router.resolve({ path: route.path, query, hash: route.hash }).fullPath)
+    } else {
+      void Promise.all([state.drop.refresh(), state.comments.refresh()])
+    }
+  },
 })
 const {
   items: folderItems,
@@ -676,7 +685,6 @@ const outdated = computed(
         .map((comment) => comment.id),
     ),
 )
-const router = useRouter()
 const setQuery = useSetQuery()
 const shownVersion = computed(() => {
   const n = Number(route.query.changes)

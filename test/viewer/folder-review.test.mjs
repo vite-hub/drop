@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { afterEach, test, vi } from "vite-plus/test"
-import { computed, effectScope, nextTick, onScopeDispose, ref, shallowRef, watch } from "vue"
+import { computed, effectScope, getCurrentScope, nextTick, onScopeDispose, ref, shallowRef, watch } from "vue"
 import { useFolderReview } from "../../app/composables/useFolderReview.ts"
 import { keys } from "../../app/utils/keys.ts"
 import {
@@ -21,7 +21,7 @@ const app = { isHydrating: false, payload: { data: {} } }
 const initial = { cause: "initial" }
 
 function mockViewer(fetch) {
-  for (const [name, value] of Object.entries({ computed, onScopeDispose, ref, shallowRef, watch, $fetch: fetch }))
+  for (const [name, value] of Object.entries({ computed, getCurrentScope, onScopeDispose, ref, shallowRef, watch, $fetch: fetch }))
     vi.stubGlobal(name, value)
   vi.stubGlobal("useNotify", () => ({}))
   vi.stubGlobal("useState", (_key, init) => ref(init()))
@@ -111,6 +111,42 @@ test("new prefetches evict expired entries and bound retained data", async () =>
   for (let index = 0; index < 24; index++) await prefetch(`drop:${index}`, async () => index)
   assert.equal(read("new", app, initial), undefined)
   assert.equal(read("drop:23", app, initial), 23)
+})
+
+test("a stale approval offers the latest revision without approving it automatically", async () => {
+  const fetch = vi.fn().mockRejectedValueOnce(Object.assign(new Error("New revision"), { status: 409 }))
+  mockViewer(fetch)
+  const say = vi.fn()
+  const fail = vi.fn()
+  vi.stubGlobal("useNotify", () => ({ say, fail }))
+  const review = { at: 0, items: [{ id: "first", approved: false, pr: true }] }
+  const drop = shallowRef({ id: "first", version: 1, folderReview: review })
+  const openLatest = vi.fn(() => (drop.value = { ...drop.value, version: 2 }))
+  const scope = effectScope()
+  try {
+    const folder = scope.run(() =>
+      useFolderReview(drop, {
+        publicView: false,
+        available: () => true,
+        canApprove: () => true,
+        approvalNotices: ref(0),
+        openLatest,
+      }),
+    )
+    await folder.toggleApproval()
+    assert.equal(folder.current.value.approved, false)
+    assert.equal(fail.mock.calls.length, 0)
+    assert.equal(openLatest.mock.calls.length, 0)
+    const { action } = say.mock.calls[0][1]
+    assert.equal(action.label, "Open latest")
+    action.onClick()
+    assert.equal(drop.value.version, 2)
+    assert.deepEqual(fetch.mock.calls, [["/api/drops/first/approval", { method: "PUT", query: { v: 1 } }]])
+    await folder.toggleApproval()
+    assert.deepEqual(fetch.mock.calls[1], ["/api/drops/first/approval", { method: "PUT", query: { v: 2 } }])
+  } finally {
+    scope.stop()
+  }
 })
 
 test("an approval notice updates the badge without replacing the open document, even on a 503", async () => {

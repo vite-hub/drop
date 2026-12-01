@@ -12,14 +12,16 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
   const query = computed(() => (toValue(version) ? { v: toValue(version) } : {}))
   const route = useRoute()
   const folder = () => (typeof route.query.in === "string" ? route.query.in : undefined)
-  let prefetchedDrop = false
+  const prefetchedDrops = new WeakSet<object>()
   const drop = useApi<DropDetail>(() => `/api/drops/${toValue(id)}`, {
     key: () => keys.drop(toValue(id), toValue(version)),
     query: computed(() => ({ ...query.value, in: folder() })),
     ...(import.meta.client
       ? {
           getCachedData: prefetchedData(
-            () => (prefetchedDrop = true),
+            (data) => {
+              if (typeof data === "object" && data !== null) prefetchedDrops.add(toRaw(data))
+            },
             (key) => prefetchedDropKey(key, folder()),
           ),
         }
@@ -42,14 +44,19 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     onRequest: commentRead,
     ...(import.meta.client ? { getCachedData: prefetchedData(() => (prefetchedComments = true)) } : {}),
   })
+  function visit(detail: DropDetail | undefined, initial = false) {
+    if (!detail) return
+    const prefetched = prefetchedDrops.delete(toRaw(detail))
+    if (!prefetched && !(initial && publicView)) return
+    $fetch(`/api/drops/${detail.id}/visit`, {
+      method: "POST",
+      ...(prefetched ? { query: { prefetched: 1 } } : {}),
+    }).catch((error: unknown) => reportClientError("visit", error, { drop: detail.id }))
+  }
   onMounted(() => {
     if (prefetchedComments) void comments.refresh()
-    const opened = drop.data.value?.id
-    if (opened && (publicView || prefetchedDrop))
-      $fetch(`/api/drops/${opened}/visit`, {
-        method: "POST",
-        ...(prefetchedDrop ? { query: { prefetched: 1 } } : {}),
-      }).catch((error: unknown) => reportClientError("visit", error, { drop: opened }))
+    visit(drop.data.value, true)
+    watch(drop.data, (detail) => visit(detail), { flush: "post" })
   })
 
   const wrote = createEventHook<void>()

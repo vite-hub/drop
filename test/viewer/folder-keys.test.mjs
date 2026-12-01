@@ -12,24 +12,41 @@ const handlers = transpileModule(
 ).outputText
 const options = source.match(/const inFolder = useFolderReview\(drop, (\{[\s\S]*?\n\})\)/)[1]
 
-function viewer({ queue = false } = {}) {
+function viewer({ queue = false, route = { path: "/drops/first", query: { in: "folder" }, hash: "" } } = {}) {
   const pressed = []
   const state = new Function(
     "pressed",
+    "route",
     `
     const ref = (value) => ({ value })
     const isApp = ref(false), editing = ref(false), marking = ref(false), queueDoc = ref(${queue})
     const trashed = ref(false), older = ref(false), shownVersion = ref(false), me = ref({}), drop = ref({ canComment: true })
     const publicView = false
     const presence = { approvalNotices: ref(0) }
+    const state = {
+      drop: { refresh: () => pressed.push("refresh detail") },
+      comments: { refresh: () => pressed.push("refresh comments") },
+    }
+    const router = { resolve: (location) => ({ fullPath: location }) }
+    const window = { location: { assign: (location) => pressed.push(location) } }
     const inFolder = { press: (key) => (pressed.push(key), true) }
     const copyLink = () => pressed.push("copy")
     ${handlers}
     return { folderKey, frameShortcut, options: ${options} }
   `,
-  )(pressed)
+  )(pressed, route)
   return { ...state, pressed }
 }
+
+test("opening the latest revision keeps the linked folder context", () => {
+  const current = viewer()
+  current.options.openLatest()
+  assert.deepEqual(current.pressed, ["refresh detail", "refresh comments"])
+
+  const pinned = viewer({ route: { path: "/d/link/title", query: { in: "folder", v: "1" }, hash: "#section" } })
+  pinned.options.openLatest()
+  assert.deepEqual(pinned.pressed, [{ path: "/d/link/title", query: { in: "folder" }, hash: "#section" }])
+})
 
 test("a key the framed page sends never approves, while J, K, [ and L still work from it", () => {
   const { frameShortcut, pressed } = viewer()

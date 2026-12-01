@@ -46,12 +46,12 @@ function take(key: string) {
   return entry && Date.now() < entry.expires ? entry.data : undefined
 }
 
-export function prefetchedData(onHit?: () => void, cacheKey = (key: string) => key) {
+export function prefetchedData(onHit?: (data: unknown) => void, cacheKey = (key: string) => key) {
   return (key: string, nuxtApp: NuxtApp, context: { cause: string }) => {
     if (nuxtApp.isHydrating) return nuxtApp.payload.data[key]
     if (context.cause !== "initial") return undefined
     const data = take(cacheKey(key))
-    if (data !== undefined) onHit?.()
+    if (data !== undefined) onHit?.(data)
     // SAFETY: the entry holds what the same request for this key returned, so it is the type the caller reads.
     return data as never
   }
