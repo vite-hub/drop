@@ -44,19 +44,35 @@ export function useUiUsage(options: {
   }
   let shown = new Set<UiControl>()
   let shownView: string | undefined
+  const menuRows = shallowRef<Element[]>([])
+  const intersectingRows = new WeakSet<Element>()
+  let exposedRows = new WeakSet<Element>()
   function scan() {
     const view = options.view()
-    if (view !== shownView) {
+    const hidden = options.hidden()
+    if (view !== shownView || hidden) {
       shown = new Set()
       shownView = view
+      exposedRows = new WeakSet()
     }
+    const rows = [...(options.menuPortal()?.querySelectorAll("[data-usage]") ?? [])]
+    if (rows.length !== menuRows.value.length || rows.some((row, index) => row !== menuRows.value[index]))
+      menuRows.value = rows
+
     const now = new Set<UiControl>()
-    if (!options.hidden()) {
-      for (const root of [toValue(options.pill), options.menuPortal()]) {
-        for (const element of root?.querySelectorAll("[data-usage]") ?? []) {
-          const control = element.getAttribute("data-usage")
-          if (isUiControl(control) && visible(element)) now.add(control)
+    if (!hidden) {
+      for (const element of toValue(options.pill)?.querySelectorAll("[data-usage]") ?? []) {
+        const control = element.getAttribute("data-usage")
+        if (isUiControl(control) && visible(element)) now.add(control)
+      }
+      for (const row of rows) {
+        if (!visible(row)) {
+          exposedRows.delete(row)
+          continue
         }
+        if (intersectingRows.has(row)) exposedRows.add(row)
+        const control = row.getAttribute("data-usage")
+        if (isUiControl(control) && exposedRows.has(row)) now.add(control)
       }
     }
     for (const control of now) if (!shown.has(control)) count(control, "shown")
@@ -65,6 +81,17 @@ export function useUiUsage(options: {
   const soon = useRafFn(scan, { once: true, immediate: false })
   const queue = () => counting.value && !soon.isActive.value && soon.resume()
   if (client && counting.value) {
+    useIntersectionObserver(
+      menuRows,
+      (entries) => {
+        for (const { target, intersectionRatio } of entries) {
+          if (intersectionRatio > 0) intersectingRows.add(target)
+          else intersectingRows.delete(target)
+        }
+        queue()
+      },
+      { threshold: Number.EPSILON },
+    )
     useEventListener(
       () => toValue(options.pill),
       "click",

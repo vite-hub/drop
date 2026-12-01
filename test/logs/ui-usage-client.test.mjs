@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test, vi } from "vite-plus/test"
-import { effectScope, nextTick, ref, toValue, watch } from "vue"
+import { effectScope, nextTick, ref, shallowRef, toValue, watch } from "vue"
 import { useUiUsage } from "../../app/composables/useUiUsage.ts"
 import { createUsageCounter } from "../../app/utils/ui-usage.ts"
 
@@ -59,6 +59,7 @@ test("mode changes retain visible controls; reappearances and new drops count ag
   let scan
   let flush
   let menuChanged
+  let intersect
   const scope = effectScope()
   const isActive = ref(false)
   function frame() {
@@ -74,6 +75,7 @@ test("mode changes retain visible controls; reappearances and new drops count ag
     window: {},
     document,
     toValue,
+    shallowRef,
     watch,
     useState: () => ref(true),
     createUsageCounter,
@@ -94,6 +96,9 @@ test("mode changes retain visible controls; reappearances and new drops count ag
       menuChanged = callback
     },
     useResizeObserver() {},
+    useIntersectionObserver(_targets, callback) {
+      intersect = callback
+    },
     onBeforeUnmount() {},
   }
   for (const [name, value] of Object.entries(globals)) vi.stubGlobal(name, value)
@@ -150,8 +155,16 @@ test("mode changes retain visible controls; reappearances and new drops count ag
     let selected = 0
     const share = usage.menu("share", () => selected++)
     assert.equal(share.usageControl, "share")
-    menuRows = [element(share.usageControl), element("list"), element("width")]
+    const shareRow = element(share.usageControl)
+    const listRow = element("list")
+    const widthRow = element("width")
+    const trashRow = element("trash")
+    menuRows = [shareRow, listRow, widthRow, trashRow]
     menuChanged()
+    frame()
+    flush()
+    assert.deepEqual(sent, [])
+    intersect([shareRow, listRow, widthRow].map((target) => ({ target, intersectionRatio: 1 })))
     frame()
     share.onSelect()
     assert.equal(selected, 1)
@@ -165,13 +178,24 @@ test("mode changes retain visible controls; reappearances and new drops count ag
       ],
     )
     sent.length = 0
-    menuRows.push(element("details"), element("width"))
+    for (const intersectionRatio of [1, 0, 1]) {
+      intersect([{ target: trashRow, intersectionRatio }])
+      frame()
+    }
+    const detailsRow = element("details")
+    const otherWidthRow = element("width")
+    menuRows.push(detailsRow, otherWidthRow)
     menuChanged()
+    frame()
+    intersect([detailsRow, otherWidthRow].map((target) => ({ target, intersectionRatio: 1 })))
     frame()
     flush()
     assert.deepEqual(
       sent.map(({ control, via }) => [control, via]),
-      [["details", "shown"]],
+      [
+        ["trash", "shown"],
+        ["details", "shown"],
+      ],
     )
   } finally {
     scope.stop()

@@ -2305,7 +2305,9 @@ watch(
             </ViewerComments>
           </template>
           <template #composer>
-            <ViewerPageComposer ref="pageComposer" :earlier="pageNotes" />
+            <KeepAlive>
+              <ViewerPageComposer :key="isApp ? page : undefined" ref="pageComposer" :earlier="pageNotes" />
+            </KeepAlive>
           </template>
           <template #toolbar>
             <template v-if="folderShown && drop.folderReview">

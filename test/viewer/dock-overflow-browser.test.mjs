@@ -86,23 +86,26 @@ const entry = `
   window.sent = []
   window.toasts = []
   window.picked = []
-  const picks = Vue.shallowRef([])
-  window.useImagePicks = () => ({
-    picks,
-    problem: Vue.ref(),
-    files: Vue.computed(() => picks.value.map(pick => pick.file)),
-    add: files => { picks.value = [...picks.value, ...files.map(file => ({ file, url: "" }))] },
-    remove: pick => { picks.value = picks.value.filter(item => item !== pick) },
-    clear: () => { picks.value = [] },
-    open: () => {},
-    paste: () => {},
-    drop: event => { picks.value = [...event.dataTransfer.files].map(file => ({ file, url: "" })) },
-  })
+  const appPage = Vue.ref(undefined)
+  window.useImagePicks = () => {
+    const picks = Vue.shallowRef([])
+    return {
+      picks,
+      problem: Vue.ref(),
+      files: Vue.computed(() => picks.value.map(pick => pick.file)),
+      add: files => { picks.value = [...picks.value, ...files.map(file => ({ file, url: "" }))] },
+      remove: pick => { picks.value = picks.value.filter(item => item !== pick) },
+      clear: () => { picks.value = [] },
+      open: () => {},
+      paste: () => {},
+      drop: event => { picks.value = [...event.dataTransfer.files].map(file => ({ file, url: "" })) },
+    }
+  }
   window.useNotify = () => ({ done: title => window.toasts.push(title) })
   window.injectDropComments = () => ({
     addPageComment: async (body, files) => {
       if (window.failSend) return { error: "Offline. Try again." }
-      window.sent.push({ kind: "page", body, files: files.length })
+      window.sent.push({ kind: "page", body, files: files.length, ...(appPage.value ? { page: appPage.value } : {}) })
       return { value: window.queueSend ? { delivery: { state: "queued" } } : {} }
     },
   })
@@ -157,6 +160,8 @@ const entry = `
       }))
       const dock = Vue.ref(null)
       const showList = Vue.ref(false)
+      if (params.has("app")) appPage.value = "home.html"
+      window.changeAppPage = path => { appPage.value = path }
       const hand = Vue.ref(params.has("hand"))
       const spacer = () => Vue.h("span", { "aria-hidden": true, class: "w-1 shrink-0 max-sm:hidden" })
       const earlier = Array.from({ length: Number(params.get("composer")) }, (_, index) => ({
@@ -164,7 +169,7 @@ const entry = `
         replies: index ? [] : [{ id: "r", body: "Done in v2", author: { name: "Agent" } }],
       }))
       return () => [Vue.h(Dock, { ref: dock, open: showList.value, onClose: () => { showList.value = false }, heading: "none", overlay: true, composer: params.has("composer") && !showList.value }, {
-        composer: () => Vue.h(Composer, { earlier }),
+        composer: () => Vue.h(Vue.KeepAlive, null, () => Vue.h(Composer, { key: appPage.value, earlier })),
         panel: () => "Comment list",
         toolbar: () => withPrompt ? [
           ...["Drop", "View", "Mark"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
@@ -769,6 +774,42 @@ test("switching to the list preserves the page draft and an offline send is ackn
     await page.waitForFunction(() => window.toasts.length === 1)
     assert.deepEqual(await page.evaluate(() => window.sent), [{ kind: "page", body: "Unsent\npage draft", files: 1 }])
     assert.deepEqual(await page.evaluate(() => window.toasts), ["Comment queued"])
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("switching app pages keeps each comment draft and its attachments on the original page", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
+    page.setDefaultTimeout(5000)
+    await openDock(page, "?composer=0&app")
+    const field = page.getByRole("textbox", { name: "Comment on this item", exact: true })
+    const list = page.getByRole("region", { name: "Comments", exact: true })
+    await field.fill("Draft for Home")
+    const dataTransfer = await page.evaluateHandle(() => {
+      const transfer = new DataTransfer()
+      transfer.items.add(new File(["image"], "home.png", { type: "image/png" }))
+      return transfer
+    })
+    await page.locator("[data-page-composer]").dispatchEvent("drop", { dataTransfer })
+    await page.getByRole("button", { name: "Comments", exact: true }).click()
+    await list.waitFor()
+    await page.evaluate(() => window.changeAppPage("about.html"))
+    await list.press("Escape")
+    await field.waitFor()
+    assert.equal(await field.inputValue(), "")
+    assert.equal(await page.getByRole("button", { name: "Send comment", exact: true }).isDisabled(), true)
+    await field.fill("Note for About")
+    await field.press("Enter")
+    await page.evaluate(() => window.changeAppPage("home.html"))
+    assert.equal(await field.inputValue(), "Draft for Home")
+    await field.press("Enter")
+    assert.deepEqual(await page.evaluate(() => window.sent), [
+      { kind: "page", body: "Note for About", files: 0, page: "about.html" },
+      { kind: "page", body: "Draft for Home", files: 1, page: "home.html" },
+    ])
   } finally {
     await browser.close()
   }
