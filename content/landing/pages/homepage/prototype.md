@@ -1,7 +1,5 @@
 # Prototype: homepage
 
-**Status: draft**
-
 Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.md`, `story.md`, `research/icp.md`, `seo-brief.md`, `proof/proof.md`, `competitors.md`, `pages/homepage/openings/story.md`. Missing: approved customer quotes (both candidates in `proof.md` are marked ask first), product screenshots and demo recording, the founder's own sentence on why he built Drop, and a public sample drop for a transitional CTA.
 
 - **Title tag:** Plan and website feedback tool your agent reads | Drop
