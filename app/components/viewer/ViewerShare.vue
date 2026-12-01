@@ -49,7 +49,8 @@ function closePanel(event: Event) {
   event.preventDefault()
   if (!returnFocus?.isConnected) return
   const { activeElement, body } = returnFocus.ownerDocument
-  if (activeElement === body) returnFocus.focus({ preventScroll: true })
+  if (activeElement === body || (event.target instanceof Node && event.target.contains(activeElement)))
+    returnFocus.focus({ preventScroll: true })
 }
 </script>
 
