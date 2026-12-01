@@ -364,7 +364,11 @@ test("the real phone Summary swipes back, scrolls vertically, and opens task lin
     await drag(page, { x: 75, y: 310 }, { x: 240, y: 0 })
     await summary.waitFor({ state: "hidden" })
     await last.waitFor()
-    await page.getByRole("button", { name: "Queue", exact: true }).tap()
+    // A tap while the swipe's fling still runs only stops the fling, as on a phone, so tap until Summary opens.
+    for (let tries = 0; tries < 5 && !(await summary.isVisible()); tries++) {
+      await page.getByRole("button", { name: "Queue", exact: true }).tap()
+      await summary.waitFor({ timeout: 1000 }).catch(() => {})
+    }
     await summary.getByRole("button", { name: /ENG-101/ }).tap()
     await frame.locator('.drop-task[data-on][data-quiz-id="ENG-101"]').waitFor()
     assert.deepEqual(await sent(page, "queue-pick"), [])
