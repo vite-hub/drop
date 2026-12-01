@@ -275,7 +275,7 @@ defineExpose({ pageAt })
           <UButton
             :aria-label="`Comment on page ${current}`"
             color="neutral"
-            icon="i-mingcute-chat-3-line"
+            :icon="COMMENT_ICON"
             :loading="taking"
             size="xs"
             variant="ghost"

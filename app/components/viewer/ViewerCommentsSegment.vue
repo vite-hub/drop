@@ -46,7 +46,7 @@ const item =
         type="button"
         @click="emit('toggle')"
       >
-        <UIcon name="i-mingcute-chat-3-line" class="size-3.5" />
+        <UIcon :name="COMMENT_ICON" class="size-3.5" />
         <span data-review-label>{{ on ? "Click anywhere" : "Comments" }}</span>
         <span
           v-if="count && !on"
