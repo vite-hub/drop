@@ -117,6 +117,7 @@ export const FrameMessage = v.variant("type", [
     text: v.optional(v.pipe(v.string(), v.maxLength(4))),
   }),
   v.object({ type: v.literal("queue-pick"), id: QuizId, key: v.pipe(v.string(), v.regex(/^[1-9]\d?$/)) }),
+  v.object({ type: v.literal("queue-at"), id: v.nullable(QuizId) }),
   v.object({
     type: v.literal("key"),
     key: v.picklist([

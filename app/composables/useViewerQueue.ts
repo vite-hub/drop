@@ -4,7 +4,7 @@ import { type QueueTask, readTyped, taskSelector } from "#shared/queue"
 import type { DropComment, DropDetail, QuizAnswer } from "#shared/types"
 import type { useViewerQuiz } from "~/composables/useViewerQuiz"
 
-type QueueMessage = Extract<FrameMessage, { type: "queue" | "queue-key" | "queue-pick" }>
+type QueueMessage = Extract<FrameMessage, { type: "queue" | "queue-key" | "queue-pick" | "queue-at" }>
 export type QueueKey = Extract<QueueMessage, { type: "queue-key" }>["key"]
 
 export type TaskDecision =
@@ -254,6 +254,11 @@ export function useViewerQueue(options: {
         at.value = start === -1 ? 0 : start
       } else go(at.value)
       return show()
+    }
+    if (message.type === "queue-at") {
+      if (message.id === null) return go(tasks.value.length)
+      if (tasks.value.some((item) => item.id === message.id)) open(message.id)
+      return
     }
     if (message.type === "queue-pick") {
       const item = tasks.value.find((other) => other.id === message.id)

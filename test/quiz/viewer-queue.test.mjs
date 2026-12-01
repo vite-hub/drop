@@ -193,3 +193,13 @@ test("handled page notes still show their replies", () => {
   assert.equal(queue.notes.value[0].resolved, true)
   assert.equal(queue.notes.value[0].replies[0].body, "Handled")
 })
+
+test("a swipe that settles on a task or past the last one moves the queue there", () => {
+  const { queue } = viewer()
+  queue.receive({ type: "queue-at", id: "second" })
+  assert.equal(queue.task.value?.id, "second")
+  queue.receive({ type: "queue-at", id: "gone" })
+  assert.equal(queue.task.value?.id, "second")
+  queue.receive({ type: "queue-at", id: null })
+  assert.equal(queue.summary.value, true)
+})

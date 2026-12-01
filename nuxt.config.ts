@@ -238,7 +238,7 @@ export default defineNuxtConfig({
       strictTransportSecurity: { maxAge: 31536000, includeSubdomains: false },
       permissionsPolicy: {
         camera: [],
-        microphone: [],
+        microphone: ["self"],
         geolocation: [],
         payment: [],
         usb: [],

@@ -44,13 +44,13 @@ async function open(
   viewport = { width: 1100, height: 760 },
   markdown = source,
   name = "queue.md",
-  { silent = false } = {},
+  { silent = false, touch = false } = {},
 ) {
   const { html } = await renderMarkdownCached(name, async () => markdown)
   vi.stubGlobal("location", { origin: "https://drop.test" })
   const escaped = planDocument("markdown", markdown, false, html).replaceAll("&", "&amp;").replaceAll('"', "&quot;")
   vi.unstubAllGlobals()
-  const page = await browser.newPage({ viewport })
+  const page = await browser.newPage({ viewport, hasTouch: touch })
   page.on("pageerror", (error) => console.error("page error", error))
   page.on("console", (message) => message.type() === "error" && console.error("console", message.text()))
   page.setDefaultTimeout(5000)
@@ -249,6 +249,59 @@ test("a queue with an inline comment still shows its task", { timeout: 30000 }, 
   assert.equal(await frame.locator(".typeset > .cr").count(), 1)
   assert.equal(await frame.locator(".drop-task[data-on]").isVisible(), true)
   await page.close()
+})
+
+// A finger dragged across the frame, as CDP's touch events (synthesized scroll gestures don't reach into a frame).
+const touchscreens = new WeakMap()
+async function drag(page, from, by) {
+  if (!touchscreens.has(page)) touchscreens.set(page, await page.context().newCDPSession(page))
+  const cdp = touchscreens.get(page)
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] })
+  for (let i = 1; i <= 12; i++) {
+    const point = { x: from.x + (by.x * i) / 12, y: from.y + (by.y * i) / 12 }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [point] })
+    await page.waitForTimeout(16)
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+}
+
+test("on a phone, a swipe asks Drop for the next task and never decides", { timeout: 30000 }, async () => {
+  const { page, frame } = await open({ width: 390, height: 844 }, source, "queue.md", { touch: true })
+  const track = () =>
+    frame.evaluate(() => {
+      const queue = document.querySelector(".drop-queue")
+      return {
+        at: Math.round(queue.scrollLeft / queue.clientWidth),
+        inert: [...queue.querySelectorAll(".drop-task")].map((task) => task.inert),
+      }
+    })
+  try {
+    assert.deepEqual(await track(), { at: 0, inert: [false, true, true] })
+    await drag(page, { x: 300, y: 300 }, { x: -240, y: 0 })
+    await page.waitForFunction(() => window.messages.some((m) => m.type === "queue-at"))
+    assert.deepEqual(
+      (await sent(page, "queue-at")).map(({ id }) => id),
+      ["reply-42"],
+    )
+    assert.deepEqual(await sent(page, "queue-pick"), [])
+    await page.evaluate(() => window.show("reply-42"))
+    await frame.waitForFunction(() => document.querySelector(".drop-task[data-on]")?.dataset.quizId === "reply-42")
+    assert.deepEqual(await track(), { at: 1, inert: [true, false, true] })
+
+    // Drop moving on (its arrows, or the summary's list) slides the carousel along.
+    await page.evaluate(() => window.show("ENG-102"))
+    await frame.waitForFunction(() => {
+      const queue = document.querySelector(".drop-queue")
+      return queue.scrollLeft === 2 * queue.clientWidth
+    })
+
+    // Past the last task, the summary.
+    await drag(page, { x: 300, y: 300 }, { x: -240, y: 0 })
+    await page.waitForFunction(() => window.messages.some((m) => m.type === "queue-at" && m.id === null))
+    assert.deepEqual(await sent(page, "queue-pick"), [])
+  } finally {
+    await page.close()
+  }
 })
 
 test("opened outside Drop, J and K step through the tasks with a count", { timeout: 30000 }, async () => {

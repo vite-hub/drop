@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { CommentComposer, type CommentComposerSubmit } from "vite-hub/ui"
+import { QUEUE_NARROW } from "#shared/queue"
 import { COMMENT_IMAGE_TYPES } from "#shared/schemas"
 import type { DropComment } from "#shared/types"
 import type { QueueKey, TaskDecision, ViewerQueue } from "~/composables/useViewerQueue"
@@ -12,13 +13,24 @@ const { user, people } = dropComments
 const accept = COMMENT_IMAGE_TYPES.join(",")
 
 const wide = useMediaQuery("(min-width: 1024px)")
+const narrow = useMediaQuery(`(max-width: ${QUEUE_NARROW}px)`)
 const BAR = 44
 const SIDE = 288
+useHead({
+  meta: [
+    {
+      name: "viewport",
+      content: "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content",
+    },
+  ],
+})
+const bar = useTemplateRef<HTMLElement>("bar")
+const { height: barHeight } = useElementSize(bar, undefined, { box: "border-box" })
 const activity = useTemplateRef<HTMLElement>("activity")
 const { height: activityHeight } = useElementSize(activity, undefined, { box: "border-box" })
 watchEffect(() =>
   emit("insets", {
-    top: BAR,
+    top: Math.ceil(barHeight.value) || BAR,
     right: wide.value ? SIDE : 0,
     bottom: queue.summary.value ? 0 : Math.ceil(activityHeight.value),
   }),
@@ -43,7 +55,10 @@ watch(
 const draft = queue.draft
 const draftPeople = computed(() => [...(draft.value?.people.values() ?? []), ...people.value])
 const searchPeople = (query: string) => queue.searchPeople(query, dropComments.users)
-const send = (sent: CommentComposerSubmit) => queue.submit(sent.body, sent.files, sent.mentions)
+const send = (sent: CommentComposerSubmit) => {
+  dictation.stop()
+  return queue.submit(sent.body, sent.files, sent.mentions)
+}
 
 const composer = useTemplateRef<HTMLElement>("composer")
 const notesOpen = ref(false)
@@ -54,6 +69,21 @@ function focusComposer(text = "") {
   field.focus({ preventScroll: true })
   if (text && draft.value && !draft.value.sending) draft.value.body += text
 }
+const dictation = useDictation()
+function dictate() {
+  const target = draft.value
+  if (!target || target.sending) return
+  if (dictation.listening.value) return dictation.stop()
+  const typed = target.body.trimEnd()
+  const listening = dictation.start((spoken) => {
+    if (!target.sending) target.body = [typed, spoken].filter(Boolean).join(" ")
+  })
+  if (!listening) focusComposer()
+}
+watch(
+  () => task.value?.id,
+  () => dictation.stop(),
+)
 async function focusNotes() {
   if (!wide.value) notesOpen.value = true
   await nextTick()
@@ -135,6 +165,7 @@ const decisionLabel = (decision: TaskDecision) =>
   decision.kind === "open" ? "Not decided" : decision.kind === "done" ? "Done" : decision.label
 const placeholder = computed(() => {
   const count = task.value?.options.length ?? 0
+  if (narrow.value) return "Write or dictate your answer…"
   if (!props.canDecide) return "Leave a comment…"
   return count
     ? `Leave a comment, or type 1–${count} to pick. ↵ on an empty box marks it done.`
@@ -161,8 +192,9 @@ const shortcuts = [
 <template>
   <div class="pointer-events-none absolute inset-0 z-10 text-default" data-queue>
     <header
-      class="pointer-events-auto absolute top-0 left-0 flex items-center gap-2 border-b border-default bg-default px-4"
-      :style="{ height: `${BAR}px`, right: wide ? `${SIDE}px` : '0' }"
+      ref="bar"
+      class="pointer-events-auto absolute top-0 left-0 flex items-center gap-2 border-b border-default bg-default pt-[env(safe-area-inset-top)] pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]"
+      :style="{ height: `calc(${BAR}px + env(safe-area-inset-top, 0px))`, right: wide ? `${SIDE}px` : '0' }"
     >
       <nav aria-label="Queue" class="flex min-w-0 items-center gap-1.5 text-sm">
         <button
@@ -184,8 +216,9 @@ const shortcuts = [
         <UTooltip :kbds="['K']" text="Previous task">
           <UButton
             aria-label="Previous task"
+            class="pointer-coarse:size-11 pointer-coarse:justify-center"
             color="neutral"
-            icon="i-mingcute-up-line"
+            :icon="narrow ? 'i-mingcute-left-line' : 'i-mingcute-up-line'"
             size="sm"
             variant="ghost"
             :disabled="queue.at.value === 0"
@@ -195,8 +228,9 @@ const shortcuts = [
         <UTooltip :kbds="['J']" :text="queue.at.value + 1 >= total ? 'Summary' : 'Next task'">
           <UButton
             aria-label="Next task"
+            class="pointer-coarse:size-11 pointer-coarse:justify-center"
             color="neutral"
-            icon="i-mingcute-down-line"
+            :icon="narrow ? 'i-mingcute-right-line' : 'i-mingcute-down-line'"
             size="sm"
             variant="ghost"
             :disabled="queue.summary.value"
@@ -209,11 +243,12 @@ const shortcuts = [
           icon="i-mingcute-inbox-line"
           :label="queue.notes.value.length ? String(queue.notes.value.length) : undefined"
           aria-label="Notes for the agent"
+          class="pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center"
           size="sm"
           variant="ghost"
           @click="notesOpen = true"
         />
-        <UTooltip :kbds="['meta', '?']" text="Shortcuts">
+        <UTooltip v-if="!narrow" :kbds="['meta', '?']" text="Shortcuts">
           <UButton
             aria-label="Shortcuts"
             color="neutral"
@@ -233,13 +268,15 @@ const shortcuts = [
       class="pointer-events-auto absolute bottom-0 left-0 bg-default"
       :style="{ right: wide ? `${SIDE}px` : '0' }"
     >
-      <div class="mx-auto w-full max-w-[49rem] px-6 pb-14">
+      <div
+        class="mx-auto w-full max-w-[49rem] px-6 pb-14 max-md:pr-[max(1rem,env(safe-area-inset-right))] max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))] max-md:pl-[max(1rem,env(safe-area-inset-left))]"
+      >
         <div class="border-t border-default pt-3">
           <h2 class="mb-2 text-[13px] font-medium text-muted">Activity</h2>
           <ol
             v-if="comments.length || decided?.kind !== 'open'"
             ref="log"
-            class="mb-3 max-h-[22vh] space-y-3 overflow-y-auto overscroll-contain"
+            class="mb-3 max-h-[22dvh] space-y-3 overflow-y-auto overscroll-contain"
           >
             <li v-if="decided && decided.kind !== 'open'" class="flex items-center gap-2 text-[13px] text-muted">
               <UIcon name="i-mingcute-check-circle-line" class="size-4 shrink-0" />
@@ -250,35 +287,57 @@ const shortcuts = [
             </li>
             <ViewerQueueMessages :comments="comments" />
           </ol>
-          <div
-            v-if="canComment && draft"
-            ref="composer"
-            data-comment-editor
-            data-queue-composer
-            @keydown.capture="composerKeys"
-          >
-            <CommentComposer
-              :key="task.id"
-              v-model="draft.body"
-              v-model:files="draft.files"
-              v-model:mentions="draft.mentions"
-              :accept="accept"
-              allow-empty
-              :autofocus="false"
-              :busy="draft.sending"
-              :error="draft.error"
-              :guard="false"
-              layout="box"
-              :placeholder="placeholder"
-              :people="draftPeople"
-              size="md"
-              :user="user"
-              :users="searchPeople"
-              @update:model-value="draft.error = undefined"
-              @submit="send"
-            />
+          <div v-if="canComment && draft" class="flex items-end gap-2">
+            <div
+              ref="composer"
+              class="min-w-0 flex-1 pointer-coarse:[&_textarea]:text-base"
+              data-comment-editor
+              data-queue-composer
+              @keydown.capture="composerKeys"
+            >
+              <CommentComposer
+                :key="task.id"
+                v-model="draft.body"
+                v-model:files="draft.files"
+                v-model:mentions="draft.mentions"
+                :accept="accept"
+                allow-empty
+                :autofocus="false"
+                :busy="draft.sending"
+                :error="draft.error"
+                :guard="false"
+                layout="box"
+                :placeholder="placeholder"
+                :people="draftPeople"
+                size="md"
+                :user="user"
+                :users="searchPeople"
+                @update:model-value="draft.error = undefined"
+                @submit="send"
+              />
+            </div>
+            <button
+              v-if="narrow"
+              :aria-label="dictation.listening.value ? 'Stop dictating' : 'Dictate an answer'"
+              :aria-pressed="dictation.listening.value"
+              class="relative mb-1 grid size-14 shrink-0 touch-manipulation place-items-center rounded-full border border-default bg-elevated text-default transition-transform duration-100 ease-out select-none active:scale-[.96] disabled:opacity-50 aria-pressed:border-transparent aria-pressed:bg-inverted aria-pressed:text-inverted motion-reduce:transition-none"
+              :disabled="draft.sending"
+              type="button"
+              @click="dictate"
+            >
+              <span
+                v-if="dictation.listening.value"
+                aria-hidden="true"
+                class="absolute -inset-1 animate-pulse rounded-full border-2 border-inverted/40 motion-reduce:animate-none"
+              />
+              <span v-if="dictation.listening.value" aria-hidden="true" class="size-4 rounded-[3px] bg-current" />
+              <UIcon v-else name="i-mingcute-mic-line" class="size-6" />
+            </button>
           </div>
-          <p v-else class="text-[13px] text-muted">Sign in to comment on tasks.</p>
+          <p v-if="narrow && dictation.problem.value" class="mt-2 text-[13px] text-muted" role="status">
+            {{ dictation.problem.value }}
+          </p>
+          <p v-if="!canComment || !draft" class="text-[13px] text-muted">Sign in to comment on tasks.</p>
         </div>
       </div>
     </section>
