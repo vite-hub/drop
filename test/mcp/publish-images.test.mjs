@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { beforeEach, test, vi } from "vite-plus/test"
-import { H3Event, toResponse } from "h3"
+import { H3, H3Event, toResponse } from "h3"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { migrate, objects, reset, sql, state, who } from "../cost/harness.mjs"
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
@@ -9,6 +9,7 @@ const { default: uploadPut } = await import("../../server/api/uploads/[ticket].p
 const { deleteDrop, deleteExpiredDrops, findDrop } = await import("../../server/utils/drops.ts")
 const { drainBlobCleanup } = await import("../../server/utils/drops/write.ts")
 const { requireBlobAccess } = await import("../../server/utils/content-access.ts")
+const { default: membersOnly } = await import("../../server/middleware/0.2.members-only.ts")
 
 migrate()
 beforeEach(() => {
@@ -128,6 +129,56 @@ test("three images give three upload URLs, and ./name in the doc becomes each im
   const reader = new H3Event(new Request(a))
   reader.context.log = { set() {}, error() {}, warn() {} }
   await requireBlobAccess(reader, rows[0].blob_key)
+})
+
+test("on a members-only Drop, curl -T uploads a doc's image with no session; a wrong, used, expired or non-member URL fails", async () => {
+  state.members = who.email
+  try {
+    const doc = (
+      await call({
+        markdown: "![](./A.png)\n\n![](./B.png)",
+        images: [{ name: "A.png" }, { name: "B.png" }],
+        lifetime: "review",
+      })
+    ).structuredContent
+    // The image route behind the same gate a request meets in production, so it goes red when the gate wants a session.
+    const app = new H3()
+      .use((event) => {
+        event.context.log = { set() {}, error() {}, warn() {} }
+      })
+      .use(membersOnly)
+      .put("/api/uploads/images/:ticket", imagePut)
+    const curl = (url, body = png) =>
+      app.fetch(new Request(url, { method: "PUT", body, headers: { "content-length": String(body.length) } }))
+    const [a, b] = doc.images
+    state.who = null
+
+    const stored = await curl(a.uploadUrl)
+    assert.equal(stored.status, 200, await stored.clone().text())
+    assert.equal((await stored.json()).fileUrl, a.fileUrl)
+    assert.deepEqual(
+      children(doc.id).map((row) => row.filename),
+      ["A.png"],
+    )
+
+    assert.equal((await curl(a.uploadUrl)).status, 409, "a used URL")
+    assert.equal((await curl(`${b.uploadUrl}x`)).status, 403, "a wrong ticket")
+    state.members = "someone-else@example.com"
+    assert.equal((await curl(b.uploadUrl)).status, 403, "a ticket signed for someone who is no longer a member")
+    state.members = who.email
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse(b.expiresAt))
+    try {
+      assert.equal((await curl(b.uploadUrl)).status, 403, "an expired ticket")
+    } finally {
+      clock.mockRestore()
+    }
+    assert.deepEqual(
+      children(doc.id).map((row) => row.filename),
+      ["A.png"],
+    )
+  } finally {
+    state.members = ""
+  }
 })
 
 test("an upload that isn't an image, or for a doc that's gone, is refused", async () => {
