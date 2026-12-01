@@ -579,7 +579,8 @@ async function openLatestReview() {
       confirmingRecovery = false
     }
   }
-  if (!recoveryScope?.active || router.currentRoute.value.fullPath !== from || editorOpen()) return
+  if (import.meta.server || !recoveryScope?.active || router.currentRoute.value.fullPath !== from || editorOpen())
+    return
   const { v: version, ...query } = route.query
   if (version === undefined) window.location.reload()
   else window.location.assign(router.resolve({ path: route.path, query, hash: route.hash }).fullPath)

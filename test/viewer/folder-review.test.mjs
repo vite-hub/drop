@@ -21,7 +21,15 @@ const app = { isHydrating: false, payload: { data: {} } }
 const initial = { cause: "initial" }
 
 function mockViewer(fetch) {
-  for (const [name, value] of Object.entries({ computed, getCurrentScope, onScopeDispose, ref, shallowRef, watch, $fetch: fetch }))
+  for (const [name, value] of Object.entries({
+    computed,
+    getCurrentScope,
+    onScopeDispose,
+    ref,
+    shallowRef,
+    watch,
+    $fetch: fetch,
+  }))
     vi.stubGlobal(name, value)
   vi.stubGlobal("useNotify", () => ({}))
   vi.stubGlobal("useState", (_key, init) => ref(init()))
