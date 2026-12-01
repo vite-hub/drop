@@ -133,6 +133,23 @@ drop-review-pill:is([edge=left], [edge=right]) .seg .sep { width: 16px; height: 
 .seg .people:hover { background: var(--vitehub-pill-hover); }
 .people[aria-pressed=false] .face { box-shadow: 0 0 0 1.5px var(--vitehub-pill-line); }
 @media (prefers-reduced-motion: reduce) { .people .face { transition: none; } }
+.folder:has(~ .bar[hidden]) { display: none !important; }
+.folder .spot { padding: 0 6px; min-width: 5ch; color: var(--vitehub-pill-strong); font-variant-numeric: tabular-nums; }
+.folder .spot .of { margin-left: 3px; color: var(--vitehub-pill-muted); }
+.folder .spot[aria-expanded=true] { background: var(--vitehub-pill-hover); color: var(--vitehub-pill-strong); box-shadow: inset 0 0 0 1px var(--vitehub-pill-line); }
+.folder .step { min-width: 24px; padding: 0; }
+.folder .step:disabled { opacity: .35; cursor: default; }
+.folder .approve { padding: 0; background: var(--vitehub-pill-on); color: var(--vitehub-pill-on-text); }
+.folder .approve[aria-pressed=true] { background: #16a34a; color: #fff; }
+.folder .approve:disabled { cursor: default; }
+@media (hover: hover) {
+  .folder .approve:not(:disabled):hover { background: #e5e5e5; color: #0a0a0a; }
+  .folder .approve[aria-pressed=true]:not(:disabled):hover { background: #15803d; color: #fff; }
+}
+.folder .approve svg { stroke-width: 26; }
+.links .num { min-width: 2ch; color: #a3a3a3; font: 500 11px/18px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; font-variant-numeric: tabular-nums; }
+.links a[aria-current=page] { background: rgb(255 255 255 / .08); color: #fafafa; }
+.links svg.ok { color: #22c55e; stroke-width: 26; }
 ` + PRESENCE_CURSOR_STYLE
 
 const svg = (path: string) => `<svg viewBox="0 0 256 256" aria-hidden="true">${path}</svg>`
@@ -160,6 +177,8 @@ const ICONS = {
   prompt: svg(
     `<path d="M96 40h64v40H96z"/><path d="M160 60h24a16 16 0 0 1 16 16v132a16 16 0 0 1-16 16H72a16 16 0 0 1-16-16V76a16 16 0 0 1 16-16h24"/><path d="M96 136h64M96 176h40"/>`,
   ),
+  down: svg(`<path d="M128 40v176M56 144l72 72 72-72"/>`),
+  up: svg(`<path d="M128 216V40M56 112l72-72 72 72"/>`),
   link: svg(
     `<path d="M107 139a53 53 0 0 0 80 6l32-32a53 53 0 0 0-75-75l-18 18"/><path d="M149 117a53 53 0 0 0-80-6l-32 32a53 53 0 0 0 75 75l18-18"/>`,
   ),
@@ -195,11 +214,21 @@ const TOOLS =
   `<button class="icon" type="button" data-act="undo" aria-keyshortcuts="Meta+Z Control+Z" aria-label="Undo" title="Undo" disabled>${ICONS.reopen}</button>` +
   `<button type="button" data-act="cancel">Cancel</button><button class="go" type="button" data-act="done" aria-keyshortcuts="Enter" disabled>Done</button></div>`
 
+const FOLDER =
+  `<div class="seg folder" slot="folder" role="group" aria-label="Folder" hidden>` +
+  `<button type="button" class="spot" data-act="items" aria-haspopup="true" aria-expanded="false" aria-controls="folder-items" aria-keyshortcuts="["></button>` +
+  `<button type="button" class="step" data-act="next" aria-keyshortcuts="J" aria-label="Next" title="Next (J)">${ICONS.down}</button>` +
+  `<button type="button" class="step" data-act="prev" aria-keyshortcuts="K" aria-label="Previous" title="Previous (K)">${ICONS.up}</button>` +
+  SEPARATOR +
+  `<button type="button" class="approve" data-act="approve" aria-keyshortcuts="A" aria-pressed="false" hidden>${ICONS.check}</button>` +
+  `<span class="sep approve-sep" aria-hidden="true" hidden></span></div>`
+
 const MARKUP = `<div class="ui">
 <div class="pins"></div>
 <div class="gauge" hidden></div>
 <div class="mark" hidden></div>
 <div class="inked" hidden><svg class="ink"></svg></div>
+${FOLDER}
 <div class="seg bar" slot="review"><button type="button" data-act="comment">${ICONS.comment}Comment</button><button type="button" data-act="mark" title="Draw on the page with a marker, a pen, or arrows, or label it">${ICONS.marker}Highlight</button><button type="button" data-act="measure" aria-pressed="false" aria-keyshortcuts="S" title="Measure an element, and the space from it to another (S)">${ICONS.measure}Measure</button><button type="button" data-act="list" hidden>${ICONS.list}<span class="count"></span></button><button type="button" data-act="copy" hidden title="Copy the review's link" aria-label="Copy the review's link">${ICONS.link}</button><button type="button" data-act="prompt" hidden title="Copy a prompt for your agent to answer the open comments" aria-label="Copy a prompt for your agent">${ICONS.prompt}</button><button type="button" data-act="pins" hidden aria-pressed="false" title="Hide comments" aria-label="Hide comments">${ICONS.eye}</button><button type="button" class="people" data-act="people" hidden aria-pressed="true"></button></div>
 <div class="seg related" slot="related" hidden><button type="button" data-act="related" aria-haspopup="true" aria-expanded="false" aria-controls="related-links">${ICONS.link}Related links</button></div>
 <div class="draw" hidden><div class="hint">Click a spot or drag over an area. Esc cancels.</div></div>
@@ -210,6 +239,7 @@ ${TOOLS}
 <div class="card thread" role="dialog" hidden><div class="head"><span class="title"></span><button class="icon" type="button" data-act="resolve"></button><button class="icon" type="button" data-act="close" aria-label="Close">${ICONS.close}</button></div><div class="items"></div><form class="reply">${COMPOSE("Reply", "Reply", "Reply", false)}</form></div>
 <div class="card list" role="dialog" aria-label="Comments on this page" hidden><div class="head"><span class="title">Comments</span><select data-act="target" aria-label="Where comments go" hidden></select><label class="away-toggle" hidden><input type="checkbox" data-act="outdated"><span></span></label><label><input type="checkbox" data-act="resolved">Resolved</label><a target="_blank" rel="noopener">Open in Drop</a><button class="icon" type="button" data-act="close" aria-label="Close">${ICONS.close}</button></div><div class="items"></div></div>
 <nav class="links" id="related-links" aria-label="Related links" hidden></nav>
+<nav class="links" id="folder-items" aria-label="Items in this folder" hidden></nav>
 <div class="toast" role="status" hidden></div>
 </div>`
 
@@ -484,12 +514,15 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const gauge = $(".gauge"), measureButton = $("[data-act=measure]", bar);
 
   const related = $(".related"), relatedButton = $("button", related), links = $(".links");
+  const folderSeg = $(".folder"), folderList = $("#folder-items"), spot = $("[data-act=items]", folderSeg);
+  const nextButton = $("[data-act=next]", folderSeg), prevButton = $("[data-act=prev]", folderSeg);
+  const approveButton = $("[data-act=approve]", folderSeg), approveSep = $(".approve-sep", folderSeg);
 
   // The comment list, Related links, and the notes open beside the pill, on its edge, at the end of the edge it is nearer to.
   function dockCards(place) {
     const side = place.edge === "left" || place.edge === "right";
     const off = (place.collapsed ? 2 : 16) + place.thickness + 8 + "px";
-    for (const card of [list, links, toast]) {
+    for (const card of [list, links, folderList, toast]) {
       const style = card.style;
       style.left = style.right = style.top = style.bottom = style.translate = "";
       style[place.edge] = off;
@@ -506,7 +539,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     name: "drop-review-pill",
     label: "Drop review tools",
     mark: document.importNode(dropMark, true),
-    slots: ["review", "related", "highlight"],
+    slots: ["folder", "review", "related", "highlight"],
     storage: { collapsed: ${JSON.stringify(page ? "drop-review-collapsed" : "drop-review-extension-collapsed")}, dock: "drop-review-dock" },
     initial: {
       dock: ViteHubPagePill.readViteHubPageDock(startDock),
@@ -516,7 +549,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     parent: $(".ui"),
     signal,
   });
-  pill.append(bar, related, tools);
+  pill.append(folderSeg, bar, related, tools);
   ${page ? "" : EXTENSION_UNFOLD}
   let area = null, start = null, busy = false, toastTimer = 0;
   // The comment on its way to Drop. Its pin shows at once while the composer waits hidden, so a failed send can open
@@ -529,7 +562,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function save(value) {
     session = value || null;
     store(session);
-    if (!session) { threads = []; forgetRelated(); leavePresence(); render(); }
+    if (!session) { threads = []; forgetRelated(); forgetFolder(); leavePresence(); render(); }
   }
 
   function say(text, link) {
@@ -584,7 +617,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (busy || sending) { targetSwitch.value = targetId; return say("Sending your comment…"); }
     targetId = id;
     session = null; reads++;
-    closeThread(); forgetRelated(); leavePresence();
+    closeThread(); forgetRelated(); forgetFolder(); leavePresence();
     elementFor.clear(); hoverN = listOnly = null;
     threads = []; render();
     await resume(true);
@@ -615,6 +648,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       if (sending && sending.page === here && !threads.some((item) => item.requestId === sending.requestId)) threads.unshift(sending);
       render();
       void joinPresence();
+      void loadFolder();
     } catch (e) {}
   }
 
@@ -1097,7 +1131,138 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   root.addEventListener("pointerdown", (e) => {
     const path = e.composedPath();
     if (!path.includes(links) && !path.includes(related)) closeRelated();
+    if (!path.includes(folderList) && !path.includes(folderSeg)) closeFolderList();
   }, true);
+
+  // ---- Folder: a review that sits in a folder is one of its items, in the folder page's order ----
+
+  let folder = null, folderFor = null, folderReads = 0, approving = false;
+  const itemUrl = (item) => drop + "/review/open#doc=" + encodeURIComponent(item.open);
+  async function loadFolder() {
+    if (!session || folderFor === session || targetId === "notes") return;
+    const read = ++folderReads;
+    folderFor = session;
+    try {
+      const answer = await (await checked(hostCall("/api/review/folder", "GET"))).json();
+      if (read !== folderReads) return;
+      folder = answer && answer.folder && Array.isArray(answer.items) && answer.items[answer.at] ? answer : null;
+    } catch (e) {
+      if (read === folderReads) folderFor = null;
+    }
+    paintFolder();
+  }
+  function forgetFolder() {
+    folder = folderFor = null;
+    folderReads++;
+    paintFolder();
+  }
+  function paintFolder() {
+    const item = folder && folder.items[folder.at];
+    folderSeg.hidden = !item || !session || inDrop;
+    if (folderSeg.hidden) return closeFolderList();
+    const at = folder.at, total = folder.items.length, shown = !folderList.hidden;
+    spot.replaceChildren(String(at + 1), el("span", "of", "/ " + total));
+    spot.title = folder.folder.title + " · " + (at + 1) + " of " + total + " · " + (shown ? "Hide" : "Show") + " the list ([)";
+    spot.setAttribute("aria-label", folder.folder.title + ", " + (at + 1) + " of " + total + ". " + (shown ? "Hide" : "Show") + " the list");
+    nextButton.disabled = at >= total - 1;
+    prevButton.disabled = at <= 0;
+    const done = Boolean(item.approved), can = folder.canApprove === true;
+    const by = done && folder.approval && folder.approval.by ? " by " + folder.approval.by : "";
+    approveButton.hidden = approveSep.hidden = !item.pr || (!can && !done);
+    approveButton.disabled = !can;
+    approveButton.setAttribute("aria-pressed", String(done));
+    approveButton.title = can ? (done ? "Approved" + by + " · undo (A)" : "Approve (A)") : "Approved" + by;
+    approveButton.setAttribute("aria-label", can ? (done ? "Approved" + by + ". Undo" : "Approve") : "Approved" + by);
+  }
+  function folderRow(item, index) {
+    const row = document.createElement("li"), anchor = document.createElement("a");
+    anchor.href = itemUrl(item);
+    anchor.append(el("span", "num", String(index + 1)), el("span", "name", item.title));
+    if (item.approved) {
+      const ok = iconFrom(${JSON.stringify(ICONS.check)});
+      ok.setAttribute("class", "ok");
+      anchor.appendChild(ok);
+    }
+    anchor.setAttribute("aria-label", item.title + (item.approved ? ", approved" : ""));
+    if (index === folder.at) {
+      anchor.setAttribute("aria-current", "page");
+      anchor.addEventListener("click", (e) => { e.preventDefault(); closeFolderList(); });
+    }
+    row.appendChild(anchor);
+    return row;
+  }
+  function renderFolderList() {
+    const body = document.createElement("ul");
+    body.append(...folder.items.map(folderRow));
+    folderList.replaceChildren(el("p", "", folder.folder.title), body);
+  }
+  function closeFolderList() {
+    folderList.hidden = true;
+    spot.setAttribute("aria-expanded", "false");
+  }
+  function toggleFolderList() {
+    if (!folderList.hidden) { closeFolderList(); return paintFolder(); }
+    if (!folder || folderSeg.hidden) return;
+    cancel();
+    closeThread();
+    list.hidden = true;
+    closeRelated();
+    renderFolderList();
+    folderList.hidden = false;
+    spot.setAttribute("aria-expanded", "true");
+    paintFolder();
+    const current = $("[aria-current]", folderList);
+    if (current) { current.scrollIntoView({ block: "nearest" }); current.focus({ preventScroll: true }); }
+  }
+  function stepFolder(by) {
+    const item = folder && !folderSeg.hidden && folder.items[folder.at + by];
+    if (item) location.assign(itemUrl(item));
+  }
+  async function approveItem() {
+    const current = folder, item = current && current.items[current.at];
+    if (!item || !item.pr || current.canApprove !== true || approving || folderSeg.hidden) return;
+    const next = !item.approved;
+    approving = true;
+    item.approved = next;
+    paintFolder();
+    try {
+      const answer = await (await checked(hostCall("/api/review/approval", "POST", { approved: next }))).json();
+      current.approval = answer.approval || null;
+      item.approved = Boolean(answer.approval);
+    } catch (error) {
+      item.approved = !next;
+      if (error.message) say(error.message);
+    } finally {
+      approving = false;
+      if (folder === current) {
+        paintFolder();
+        if (!folderList.hidden) renderFolderList();
+      }
+    }
+  }
+  spot.addEventListener("click", toggleFolderList);
+  nextButton.addEventListener("click", () => stepFolder(1));
+  prevButton.addEventListener("click", () => stepFolder(-1));
+  approveButton.addEventListener("click", () => void approveItem());
+  // J and K step, [ opens the list, A approves, L copies the review's link: on the bare page or in the toolbar, never
+  // while typing or drawing, and after the page had its chance at the key.
+  const FOLDER_KEYS = { j: () => stepFolder(1), k: () => stepFolder(-1), "[": toggleFolderList, a: () => void approveItem(), l: () => copyReviewLink() };
+  function folderKey(event) {
+    if (folderSeg.hidden || event.defaultPrevented || event.isComposing || event.repeat || event.metaKey || event.ctrlKey) return;
+    if (!paint.hidden || !draw.hidden || !pop.hidden) return;
+    const key = event.key === "[" ? "[" : event.altKey || event.shiftKey ? "" : event.key.toLowerCase();
+    const run = Object.hasOwn(FOLDER_KEYS, key) ? FOLDER_KEYS[key] : null;
+    if (!run) return;
+    if (event.currentTarget === host) {
+      if (!root.activeElement || typing(root.activeElement)) return;
+      event.preventDefault();
+      return run();
+    }
+    if (event.target !== document.documentElement && (event.target !== document.body || document.body.matches(":focus-within"))) return;
+    setTimeout(() => { if (!event.defaultPrevented && !folderSeg.hidden) run(); }, 0);
+  }
+  addEventListener("keydown", folderKey);
+  host.addEventListener("keydown", folderKey);
 
   // ---- Writing: a box with images from a button, a paste, or a drop ----
 
@@ -1480,6 +1645,11 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     else if (!draw.hidden || !pop.hidden) { e.preventDefault(); e.stopPropagation(); cancel(); }
     else if (!thread.hidden) { e.stopPropagation(); closeThread(); }
     else if (!list.hidden) { e.stopPropagation(); list.hidden = true; }
+    else if (!folderList.hidden) {
+      e.stopPropagation();
+      if (root.activeElement && folderList.contains(root.activeElement)) spot.focus({ preventScroll: true });
+      closeFolderList();
+    }
     else if (!links.hidden || relatedOpening) {
       e.stopPropagation();
       // The focus goes back to the button when it was in the menu.
@@ -1620,6 +1790,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!thread.hidden) closeThread();
     list.hidden = true;
     closeRelated();
+    closeFolderList();
   }, true);
   pinsButton.addEventListener("click", () => {
     pinsShown = !pinsShown;
@@ -1993,7 +2164,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const m = e.data;
     if (e.source !== parent || e.origin !== drop || !m || m.__drop !== true) return;
     if (m.type === "scroll-key") keyScroll(m.key, m.shift === true);
-    if (m.type === "hello") inDrop = true;
+    if (m.type === "hello") { inDrop = true; paintFolder(); }
   });
   if (parent !== window) parent.postMessage({ __drop: true, type: "review-ready" }, drop);
 

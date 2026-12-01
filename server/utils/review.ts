@@ -71,6 +71,7 @@ const ReviewClaims = v.object({
   e: v.number(),
   g: v.optional(v.pipe(v.string(), v.startsWith("guest:"), v.maxLength(80))),
   x: v.optional(v.literal(1)),
+  a: v.optional(v.literal(1)),
   grant: v.optional(v.string()),
 })
 export type ReviewClaims = v.InferOutput<typeof ReviewClaims>

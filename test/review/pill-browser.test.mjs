@@ -31,7 +31,8 @@ const THREADS = [
   },
 ]
 
-async function open(browser, attributes = "") {
+// Drop's answers by path, over the default threads; `frame` puts the site in a Drop page, as Drop's site review does.
+async function open(browser, attributes = "", { api = {}, frame = false } = {}) {
   const context = await browser.newContext({ viewport: { width: 900, height: 600 } })
   // The toolbar's shadow root is closed; opened here so the test can reach it. A connected reviewer.
   await context.addInitScript(
@@ -57,12 +58,15 @@ async function open(browser, attributes = "") {
       })
     if (url.origin !== DROP) return route.abort()
     if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
+    if (url.pathname === "/frame")
+      return route.fulfill({ contentType: "text/html", body: `<!doctype html><iframe src="${SITE}/"></iframe>` })
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS })
+    if (Object.hasOwn(api, url.pathname)) return api[url.pathname](route)
     return route.fulfill({ contentType: "application/json", headers: CORS, body: JSON.stringify({ threads: THREADS }) })
   })
   const page = await context.newPage()
-  await page.goto(SITE + "/")
-  const pill = page.locator("drop-review drop-review-pill")
+  await page.goto(frame ? DROP + "/frame" : SITE + "/")
+  const pill = (frame ? page.frameLocator("iframe") : page).locator("drop-review drop-review-pill")
   // The mark shows in either state; a collapsed pill hides its buttons.
   await pill.locator("button.mark").waitFor()
   return { context, page, pill, mark: pill.locator("button.mark") }
@@ -253,3 +257,130 @@ test("Copy link copies the requested review while an earlier fallback window sta
     await browser.close()
   }
 })
+
+const reply = (route, body, status = 200) =>
+  route.fulfill({ status, contentType: "application/json", headers: CORS, body: JSON.stringify(body) })
+const FOLDER = () => ({
+  folder: { title: "Launch", open: "f" },
+  at: 1,
+  items: [
+    { title: "Plan", kind: "document", pr: false, approved: true, open: "h0" },
+    { title: "Shop", kind: "site", pr: true, approved: false, open: "h1" },
+    { title: "Checkout", kind: "site", pr: true, approved: false, open: "h2" },
+  ],
+  approval: null,
+  canApprove: true,
+})
+
+test("a review in a folder shows its place, steps with J and K, lists the items, and approves", async () => {
+  const browser = await chromium.launch()
+  try {
+    const approvals = []
+    let fail = false
+    const { context, page, pill } = await open(browser, "", {
+      api: {
+        "/api/review/folder": (route) => reply(route, FOLDER()),
+        "/api/review/approval": async (route) => {
+          const { approved } = route.request().postDataJSON()
+          approvals.push(approved)
+          await new Promise((done) => setTimeout(done, 300))
+          if (fail) return reply(route, { message: "Drop is down." }, 500)
+          return reply(route, { approval: approved ? { by: "Ada", at: 0 } : null })
+        },
+      },
+    })
+    const slot = pill.locator("[slot=folder]")
+    const spot = slot.locator("[data-act=items]")
+    await slot.waitFor()
+    assert.equal(await spot.textContent(), "2/ 3")
+    assert.equal(await spot.getAttribute("aria-label"), "Launch, 2 of 3. Show the list")
+    const [folderBox, reviewBox] = [await slot.boundingBox(), await pill.locator("[slot=review]").boundingBox()]
+    assert.ok(folderBox.x < reviewBox.x, "the folder comes before the review's tools")
+
+    // Approve turns green at once and stays so when Drop agrees; a failure puts it back.
+    const approve = slot.locator("[data-act=approve]")
+    await approve.click()
+    assert.equal(await approve.getAttribute("aria-pressed"), "true")
+    await expect.poll(() => approvals).toEqual([true])
+    await expect.poll(() => approve.getAttribute("aria-label")).toBe("Approved by Ada. Undo")
+    await page.mouse.move(600, 400)
+    await expect.poll(() => approve.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(22, 163, 74)")
+    fail = true
+    await page.keyboard.press("a")
+    await expect.poll(() => approve.getAttribute("aria-pressed")).toBe("false")
+    await expect.poll(() => approve.getAttribute("aria-pressed")).toBe("true")
+    assert.deepEqual(approvals, [true, false])
+    await page.locator("drop-review").getByText("Drop is down.").waitFor()
+
+    // [ opens the list on the current item, with a check on the approved ones; Escape closes it.
+    await page.keyboard.press("[")
+    const items = page.locator("drop-review #folder-items")
+    await items.waitFor()
+    assert.deepEqual(await items.locator("a").evaluateAll((links) => links.map((a) => a.getAttribute("aria-label"))), [
+      "Plan, approved",
+      "Shop, approved",
+      "Checkout",
+    ])
+    assert.equal(await items.locator("a[aria-current=page]").textContent(), "2Shop")
+    assert.equal(await spot.getAttribute("aria-expanded"), "true")
+    await page.keyboard.press("Escape")
+    assert.equal(await items.isVisible(), false)
+
+    // J and K, on the page or in the toolbar, open the next and previous items through Drop, never their links.
+    await page.mouse.click(600, 400)
+    await page.keyboard.press("j")
+    await page.waitForURL(DROP + "/review/open#doc=h2")
+    await page.goBack()
+    await slot.waitFor()
+    await spot.focus()
+    await page.keyboard.press("k")
+    await page.waitForURL(DROP + "/review/open#doc=h0")
+    await page.goBack()
+    await spot.click()
+    await items.getByRole("link", { name: "Checkout" }).click()
+    await page.waitForURL(DROP + "/review/open#doc=h2")
+    await context.close()
+  } finally {
+    await browser.close()
+  }
+})
+
+test("the folder stays hidden outside a folder, while marking, and in Drop's own review frame", async () => {
+  const browser = await chromium.launch()
+  try {
+    const asked = []
+    const none = await open(browser, "", {
+      api: { "/api/review/folder": (route) => (asked.push(1), reply(route, { folder: null })) },
+    })
+    await expect.poll(() => asked.length).toBe(1)
+    await none.pill.getByRole("button", { name: "Comment", exact: true }).waitFor()
+    assert.equal(await none.pill.locator("[slot=folder]").isVisible(), false)
+    await none.page.keyboard.press("j")
+    await none.page.waitForTimeout(200)
+    assert.equal(none.page.url(), SITE + "/")
+    await none.context.close()
+
+    const marking = await open(browser, "", { api: { "/api/review/folder": (route) => reply(route, FOLDER()) } })
+    await marking.pill.locator("[slot=folder]").waitFor()
+    await marking.pill.getByRole("button", { name: "Highlight" }).click()
+    await marking.page.keyboard.press("a")
+    await marking.page.keyboard.press("[")
+    await marking.page.waitForTimeout(200)
+    assert.equal(await marking.pill.locator("[slot=folder]").isVisible(), false)
+    assert.equal(await marking.page.locator("drop-review #folder-items").isVisible(), false)
+    await marking.context.close()
+
+    const framed = await open(browser, "", {
+      frame: true,
+      api: { "/api/review/folder": (route) => reply(route, FOLDER()) },
+    })
+    await framed.pill.locator("[slot=folder]").waitFor()
+    await framed.page.evaluate((site) => {
+      document.querySelector("iframe").contentWindow.postMessage({ __drop: true, type: "hello" }, site)
+    }, SITE)
+    await framed.pill.locator("[slot=folder]").waitFor({ state: "hidden" })
+    await framed.context.close()
+  } finally {
+    await browser.close()
+  }
+}, 30_000)

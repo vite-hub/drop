@@ -293,7 +293,7 @@ async function approvalOf(dropId: string, who: Identity | null) {
   return toApproval(row, who)
 }
 
-async function folderReviewOf(
+export async function folderReviewOf(
   row: DropRow,
   who: Identity | null,
   days: number,
