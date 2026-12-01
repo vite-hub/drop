@@ -215,6 +215,24 @@ const placeholder = computed(() => {
     : "Leave a comment. ↵ on an empty box marks it done."
 })
 const firstOpen = computed(() => queue.counts.value.all.find((entry) => entry.decision.kind === "open"))
+const route = useRoute()
+const handledDay = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" })
+const handled = computed(() =>
+  queue.handled.value.map((item) => {
+    const thread = queue.threadsOf(item)
+    const count = messageCount(thread)
+    return {
+      item,
+      decision: queue.decision(item),
+      to: { query: { ...route.query, v: String(item.version), task: item.id } },
+      detail: [
+        `Last in v${item.version}`,
+        ...(item.handledAt ? [`gone ${handledDay.format(item.handledAt)}`] : []),
+        ...(count ? [`${count} ${count === 1 ? "comment" : "comments"}`] : []),
+      ].join(" · "),
+    }
+  }),
+)
 const preview = (comment: DropComment) => {
   const replies = comment.replies
   const last = replies.at(-1)?.body ?? comment.body
@@ -468,6 +486,42 @@ const shortcuts = [
             >Pick a task to change it. <UKbd value="meta" /> <UKbd value="Z" /> brings back the last decision.</span
           >
         </div>
+        <template v-if="handled.length">
+          <h2 class="mt-10 flex items-baseline gap-2 text-sm font-medium">
+            Handled <span class="font-mono text-xs font-normal text-muted tabular-nums">{{ handled.length }}</span>
+          </h2>
+          <p class="mt-1 text-[13px] text-muted">
+            Tasks that earlier versions had. Each opens the last version it was in.
+          </p>
+          <ol class="mt-3 divide-y divide-default border-y border-default" data-queue-handled>
+            <li v-for="entry in handled" :key="entry.item.id">
+              <NuxtLink
+                class="flex w-full items-start gap-3 px-1 py-3 hover:bg-elevated/60 focus-visible:outline-2 focus-visible:outline-primary"
+                :to="entry.to"
+              >
+                <span class="min-w-0 flex-1">
+                  <span class="flex items-baseline gap-2">
+                    <span class="shrink-0 font-mono text-xs text-muted">{{ entry.item.id }}</span>
+                    <span class="truncate text-sm font-medium">{{ entry.item.title }}</span>
+                  </span>
+                  <span
+                    v-if="entry.decision.kind !== 'open' && entry.decision.note"
+                    class="mt-1 block text-[13px] text-muted"
+                    >“{{ entry.decision.note }}”</span
+                  >
+                  <span class="mt-1 block text-[13px] text-muted">{{ entry.detail }}</span>
+                </span>
+                <UBadge
+                  class="shrink-0"
+                  color="neutral"
+                  :variant="entry.decision.kind === 'open' ? 'outline' : 'soft'"
+                  :label="decisionLabel(entry.decision)"
+                  size="sm"
+                />
+              </NuxtLink>
+            </li>
+          </ol>
+        </template>
       </div>
     </section>
 

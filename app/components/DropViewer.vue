@@ -640,6 +640,8 @@ const queue = useViewerQueue({
   comments,
   quiz,
   canDecide: () => Boolean(drop.value.quiz) && !trashed.value,
+  latest: () => !older.value,
+  start: () => route.query.task,
   send,
   key: (key, extra) => queuePanel.value?.press(key, extra),
 })

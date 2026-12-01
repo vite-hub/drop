@@ -1,6 +1,6 @@
 import type { CommentUser } from "vite-hub/comments/client"
 import type { FrameMessage } from "#shared/frame-messages"
-import { type QueueTask, readTyped, taskSelector } from "#shared/queue"
+import { type HandledTask, type QueueTask, readTyped, taskSelector } from "#shared/queue"
 import type { DropComment, DropDetail, QuizAnswer } from "#shared/types"
 import type { useViewerQuiz } from "~/composables/useViewerQuiz"
 
@@ -41,12 +41,16 @@ export function useViewerQueue(options: {
   comments: Ref<DropComment[]>
   quiz: ReturnType<typeof useViewerQuiz>
   canDecide: () => boolean
+  latest: () => boolean
+  start?: () => unknown
   send: (message: Record<string, unknown>) => void
   key: (key: QueueKey, extra: { n?: number; text?: string }) => void
 }) {
   const { drop, quiz } = options
   const state = injectDrop()!
   const tasks = shallowRef<QueueTask[]>([])
+  const handled = shallowRef<HandledTask[]>([])
+  let handledFor: string | undefined
   const at = ref(0)
   const drafts = new Map<string, ReturnType<typeof emptyDraft>>()
   const history: { id: string; before: string[] }[] = []
@@ -72,6 +76,8 @@ export function useViewerQueue(options: {
     () => drop.value.link,
     () => {
       tasks.value = []
+      handled.value = []
+      handledFor = undefined
       at.value = 0
       history.length = 0
       pending.clear()
@@ -79,8 +85,9 @@ export function useViewerQueue(options: {
     },
   )
 
-  function decision(item: QueueTask): TaskDecision {
-    const answer: QuizAnswer | undefined = quiz.decision(item.id)
+  function decision(item: QueueTask | HandledTask): TaskDecision {
+    const answer: QuizAnswer | undefined =
+      quiz.decision(item.id) ?? ("answer" in item ? item.answer : null) ?? undefined
     const note = answer?.note?.trim() || undefined
     const key = answer?.choice[0]
     if (!key) return { kind: "open" }
@@ -88,7 +95,25 @@ export function useViewerQueue(options: {
     return { kind: "option", key, label: item.options[Number(key) - 1] ?? `Option ${key}`, ...(note ? { note } : {}) }
   }
 
-  const selectors = computed(() => new Map(tasks.value.map((item) => [taskSelector(item.id), item.id])))
+  async function loadHandled() {
+    const { id, link, version } = drop.value
+    const key = `${link}@${version}`
+    if (handledFor === key) return
+    handledFor = key
+    try {
+      const found = await $fetch<{ tasks: HandledTask[] }>(`/api/drops/${id}/queue-history`)
+      if (handledFor === key) handled.value = found.tasks
+    } catch {
+      if (handledFor === key) handledFor = undefined
+    }
+  }
+  watch([summary, () => drop.value.version], ([on]) => {
+    if (on && options.latest()) void loadHandled()
+  })
+
+  const selectors = computed(
+    () => new Map([...tasks.value, ...handled.value].map((item) => [taskSelector(item.id), item.id])),
+  )
   const threads = computed(() => {
     const byTask = new Map<string, DropComment[]>()
     for (const entry of options.comments.value) {
@@ -259,7 +284,11 @@ export function useViewerQueue(options: {
       const first = tasks.value.length === 0
       tasks.value = message.tasks
       if (first) {
-        const start = message.tasks.findIndex((item) => decision(item).kind === "open" && !threadsOf(item).length)
+        const wanted = message.tasks.findIndex((item) => item.id === options.start?.())
+        const start =
+          wanted === -1
+            ? message.tasks.findIndex((item) => decision(item).kind === "open" && !threadsOf(item).length)
+            : wanted
         at.value = start === -1 ? 0 : start
       } else go(at.value)
       return show()
@@ -289,6 +318,7 @@ export function useViewerQueue(options: {
 
   return {
     tasks,
+    handled,
     at,
     task,
     summary,

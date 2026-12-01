@@ -1,3 +1,5 @@
+import type { QuizAnswer } from "./types"
+
 export const QUEUE_MARK = "data-drop-queue"
 
 export const MAX_TASK_TITLE = 200
@@ -8,6 +10,12 @@ export interface QueueTask {
   id: string
   title: string
   options: string[]
+}
+
+export interface HandledTask extends QueueTask {
+  version: number
+  handledAt: number | null
+  answer: QuizAnswer | null
 }
 
 const cssString = (text: string) => `"${text.replace(/["\\]/g, "\\$&").replace(/\n/g, "\\a ")}"`

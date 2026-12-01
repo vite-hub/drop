@@ -12,14 +12,27 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function viewer() {
+const gone = [
+  {
+    id: "zero",
+    title: "zero",
+    options: ["Merge", "Retry"],
+    version: 1,
+    handledAt: 5,
+    answer: { choice: ["2"], correct: null, note: "next week" },
+  },
+]
+
+function viewer(start) {
   const scope = effectScope()
   scopes.push(scope)
   const allowed = ref(true)
   const drop = ref({ link: "test", id: "test", version: 1, quiz: { answers: {}, results: {} } })
   const comments = ref([])
   const addComment = vi.fn().mockResolvedValue({ value: {} })
-  const fetch = vi.fn(async (_url, { body }) => ({ answer: { choice: body.choice, correct: null } }))
+  const fetch = vi.fn(async (url, { body } = {}) =>
+    url.endsWith("/queue-history") ? { tasks: gone } : { answer: { choice: body.choice, correct: null } },
+  )
   for (const [name, value] of Object.entries({ computed, reactive, ref, shallowRef, watch, $fetch: fetch })) {
     vi.stubGlobal(name, value)
   }
@@ -28,10 +41,19 @@ function viewer() {
   const send = vi.fn()
   const queue = scope.run(() => {
     const quiz = useViewerQuiz(drop, send)
-    return useViewerQueue({ drop, comments, quiz, canDecide: () => allowed.value, send, key: vi.fn() })
+    return useViewerQueue({
+      drop,
+      comments,
+      quiz,
+      canDecide: () => allowed.value,
+      latest: () => true,
+      start: () => start,
+      send,
+      key: vi.fn(),
+    })
   })
   queue.receive({ type: "queue", tasks })
-  return { allowed, addComment, comments, fetch, queue }
+  return { allowed, addComment, comments, drop, fetch, queue }
 }
 
 test("each draft survives navigation and only the submitted draft is cleared", async () => {
@@ -214,4 +236,29 @@ test("a swipe that settles on a task or past the last one moves the queue there"
   assert.equal(queue.task.value?.id, "second")
   queue.receive({ type: "queue-at", id: null })
   assert.equal(queue.summary.value, true)
+})
+
+test("a link to a task opens the queue on it", () => {
+  const { queue } = viewer("second")
+  assert.equal(queue.task.value?.id, "second")
+})
+
+test("the summary loads the tasks that left the queue once per version, each with the reader's decision", async () => {
+  const { queue, fetch, drop } = viewer()
+  const history = () => fetch.mock.calls.filter(([url]) => url.endsWith("/queue-history")).length
+  queue.go(tasks.length)
+  await vi.waitFor(() => assert.equal(queue.handled.value.length, 1))
+  assert.deepEqual(queue.decision(queue.handled.value[0]), {
+    kind: "option",
+    key: "2",
+    label: "Retry",
+    note: "next week",
+  })
+  queue.go(0)
+  await Promise.resolve()
+  queue.go(tasks.length)
+  await Promise.resolve()
+  assert.equal(history(), 1)
+  drop.value = { ...drop.value, version: 2 }
+  await vi.waitFor(() => assert.equal(history(), 2))
 })

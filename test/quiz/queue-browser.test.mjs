@@ -288,13 +288,13 @@ async function viewerOverlay() {
     import { useDictation } from '${root}app/composables/useDictation.ts'
     import { useViewerQueue } from '${root}app/composables/useViewerQueue.ts'
     Object.assign(window, Vue, VueUse, {
-      useDictation, useHead() {}, injectDrop: () => ({}),
+      useDictation, useHead() {}, useRoute: () => ({ query: {} }), injectDrop: () => ({}),
       injectDropComments: () => ({ people: Vue.ref([]) }),
     })
     const app = Vue.createApp({ setup() {
       const queue = window.queue = useViewerQueue({
         drop: Vue.ref({ link: 'test' }), comments: Vue.ref([]), quiz: { decision() {} },
-        canDecide: () => false, send: ({ id, picked, match }) => window.show(id, picked, match),
+        canDecide: () => false, latest: () => false, send: ({ id, picked, match }) => window.show(id, picked, match),
       })
       const receive = (message) => {
         if (['queue', 'queue-at'].includes(message?.type)) queue.receive(message)
@@ -304,7 +304,7 @@ async function viewerOverlay() {
       return () => Vue.h(Overlay, { queue, canComment: false, canDecide: false })
     } })
     app.component('UTooltip', { setup: (_, { slots }) => () => slots.default?.() })
-    for (const name of ['UIcon', 'UButton', 'UBadge', 'UKbd', 'USlideover', 'UModal', 'ViewerQueueMessages']) {
+    for (const name of ['UIcon', 'UButton', 'UBadge', 'UKbd', 'USlideover', 'UModal', 'ViewerQueueMessages', 'NuxtLink']) {
       app.component(name, { render: () => null })
     }
     app.mount('#overlay')

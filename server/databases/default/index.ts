@@ -79,6 +79,31 @@ export const dropApprovals = sqliteTable("drop_approvals", {
   at: integer("at").notNull(),
 })
 
+export const dropQueueTasks = sqliteTable(
+  "drop_queue_tasks",
+  {
+    dropId: text("drop_id")
+      .notNull()
+      .references(() => drops.id, { onDelete: "cascade" }),
+    taskId: text("task_id").notNull(),
+    title: text("title").notNull(),
+    options: text("options", { mode: "json" }).$type<string[]>().notNull(),
+    firstVersion: integer("first_version").notNull(),
+    lastVersion: integer("last_version").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.dropId, table.taskId] }),
+    index("drop_queue_tasks_last_idx").on(table.dropId, table.lastVersion),
+  ],
+)
+
+export const dropQueueScans = sqliteTable("drop_queue_scans", {
+  dropId: text("drop_id")
+    .primaryKey()
+    .references(() => drops.id, { onDelete: "cascade" }),
+  version: integer("version").notNull(),
+})
+
 export const session = sqliteTable(
   "session",
   {
@@ -200,6 +225,8 @@ export default defineDatabase({
     dropApprovals,
     dropFiles,
     dropPins,
+    dropQueueScans,
+    dropQueueTasks,
     dropRuntimeErrors,
     drops,
     dropTexts,
