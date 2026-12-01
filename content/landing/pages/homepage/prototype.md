@@ -178,7 +178,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 <!-- TODO: needs screenshot of live UI prototype variants side by side on one canvas -->
 
 ### Built-in skills
-**Body:** "Your agent posts a link to marked-up before/after screenshots on the PR and builds live prototypes side by side to pick from. The skills load over MCP, or you can install them with `npx skills add`."
+**Body:** "Your agent posts a link to marked-up before/after screenshots on the PR and builds live prototypes side by side to pick from. The skills load on their own if your client supports MCP skills; otherwise, run `npx skills add https://drop.vitehub.dev`."
 
 > **Visual:** Before and after PR screenshots with hand-drawn marks
 <!-- TODO: needs screenshot of a before/after PR evidence drop with hand-drawn marks and comark-ui blocks -->
