@@ -8,7 +8,7 @@ watch(
   { immediate: true },
 )
 const count = computed(() => troubleCount(entries.value, clock(second.now.value.getTime())) + heldIds.value.length)
-const open = ref(false)
+const { open, docked } = useCommentsRecovery()
 const urls = fileUrls()
 watch(
   () => route.fullPath,
@@ -47,7 +47,7 @@ const items = computed(() =>
     description="Recover comments and replies even when the original page is unavailable. Discard only removes this browser’s copy."
   >
     <UButton
-      v-if="count"
+      v-if="count && !docked"
       class="fixed bottom-3 left-3 z-40 shadow-sm"
       color="neutral"
       icon="i-mingcute-time-line"

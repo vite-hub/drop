@@ -8,6 +8,10 @@ const props = defineProps<{
   canComment: boolean
   outdated: Set<string>
   screenshots?: Map<string, SiteReviewItem["screenshot"]>
+  /** Threads with a comment or reply that wasn't sent. They lead the list, under Not sent. */
+  unsent: ReadonlySet<string>
+  /** What wasn't sent from other drops, or from a signed-out account: the Unsent comments dialog shows it. */
+  elsewhere: number
 }>()
 const emit = defineEmits<{ focus: [comment: DropComment] }>()
 const { comments: state, people, upload, attachmentUrl, can } = injectDropComments()!
@@ -25,8 +29,17 @@ const suggestions = computed(() => {
   return rows
 })
 
-const group = (thread: { id: string; status: string }) =>
-  thread.status === "open" && props.outdated.has(thread.id) ? "From earlier versions" : undefined
+const recovery = useCommentsRecovery().open
+const NOT_SENT = "Not sent"
+// CommentPanel lists unnamed rows first, so while some aren't sent the rest are named too. The source lists the unsent
+// threads first and the outdated ones last, so the groups come in this order.
+const anyUnsent = computed(() => props.comments.some((comment) => props.unsent.has(comment.id)))
+function group(thread: { id: string; status: string }) {
+  if (thread.status !== "open") return undefined
+  if (props.unsent.has(thread.id)) return NOT_SENT
+  if (props.outdated.has(thread.id)) return "From earlier versions"
+  return anyUnsent.value ? "Open" : undefined
+}
 
 const screenshotOf = (id: string) => props.screenshots?.get(id) ?? null
 const shotOf = (id: string) =>
@@ -42,6 +55,17 @@ function select(thread: { id: string }) {
 
 <template>
   <div ref="root" class="flex min-h-0 flex-1 flex-col">
+    <button
+      v-if="elsewhere"
+      class="mx-2 mt-2 flex shrink-0 items-center gap-1.5 rounded-md bg-(--warning-surface) px-2.5 py-1.5 text-left text-xs text-(--warning) transition-colors hover:bg-(--warning-surface)/70 focus-visible:outline-2 focus-visible:outline-inverted"
+      data-unsent-elsewhere
+      type="button"
+      @click="recovery = true"
+    >
+      <UIcon name="i-mingcute-time-line" class="size-3.5 shrink-0" />
+      <span class="min-w-0 flex-1 tabular-nums">{{ elsewhere }} not sent outside this drop</span>
+      <span class="font-medium">Review</span>
+    </button>
     <CommentPanel
       :accept="COMMENT_IMAGE_TYPES.join(',')"
       :attachment-url="attachmentUrl"
@@ -56,6 +80,12 @@ function select(thread: { id: string }) {
       @select="select"
     >
       <template #list-actions><slot name="actions" /></template>
+      <template #group-header="{ group: label, threads }">
+        <span v-if="label === NOT_SENT" class="inline-flex items-center gap-1 text-(--warning) tabular-nums">
+          <UIcon name="i-mingcute-time-line" class="size-3.5" />{{ label }} · {{ threads.length }}
+        </span>
+        <template v-else>{{ label }}</template>
+      </template>
       <template #preview="{ thread, text }">
         <ViewerSuggestion v-if="!text && suggestions.has(thread.id)" v-bind="suggestions.get(thread.id)!" inline />
         <template v-else-if="screenshotOf(thread.id)">

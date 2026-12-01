@@ -75,7 +75,23 @@ const visitor = computed(() => publicView && !me.value)
 const openCount = computed(() => comments.value.filter(needsLook).length)
 const second = useNow({ scheduler: (update) => useIntervalFn(update, 1000) })
 const outbox = useCommentsOutbox()
-const deliveryCount = computed(() => waitingCount(comments.value, outbox.clock(second.value.getTime())))
+const deliveryClock = computed(() => outbox.clock(second.value.getTime()))
+const deliveryCount = computed(() => waitingCount(comments.value, deliveryClock.value))
+// The ids as a string, so the set changes only when they do, not on every tick of the clock.
+const unsentIds = computed(() =>
+  comments.value
+    .filter((comment) => waitingCount([comment], deliveryClock.value))
+    .map((comment) => comment.id)
+    .join(" "),
+)
+const unsent = computed(() => new Set(unsentIds.value.split(" ").filter(Boolean)))
+const elsewhere = computed(
+  () =>
+    troubleCount(
+      outbox.entries.value.filter((entry) => dropOf(entry) !== drop.value.id),
+      deliveryClock.value,
+    ) + outbox.heldIds.value.length,
+)
 const link = useShareUrl(drop)
 const now = useRelativeNow()
 const trashed = computed(() => drop.value.trashedAt !== null)
@@ -116,6 +132,9 @@ watch(
   { flush: "sync" },
 )
 const hasComments = computed(() => drop.value.kind !== "folder")
+const recovery = useCommentsRecovery()
+watchEffect(() => (recovery.docked.value = hasComments.value && !trashed.value))
+onScopeDispose(() => (recovery.docked.value = false))
 const commentsOpen = ref(false)
 const reviewDraft = provideReviewDraft(() => drop.value.id)
 const siteRef = useTemplateRef<{
@@ -136,6 +155,12 @@ function showComments() {
   tool.value = "browse"
   commentsOpen.value = true
   detailsPop.value = false
+}
+function showUnsent() {
+  if (!deliveryCount.value) return void (recovery.open.value = true)
+  commentMode.value = false
+  if (popover.value?.type === "thread") popover.value = null
+  showComments()
 }
 function closeComments() {
   if (popover.value?.type === "thread") popover.value = null
@@ -1906,8 +1931,14 @@ function showPage(still: PdfPage) {
     from: still.rect,
   }
 }
+// The panel groups what wasn't sent first and what was left on earlier versions last (ViewerComments).
+const panelRank = (comment: DropComment) => (unsent.value.has(comment.id) ? 0 : outdated.value.has(comment.id) ? 2 : 1)
+const panelComments = computed(() => {
+  const list = lightbox.value ? imageComments.value : comments.value
+  return unsent.value.size ? [...list].sort((a, b) => panelRank(a) - panelRank(b)) : list
+})
 provideDropComments({
-  source: () => (lightbox.value ? imageComments.value : comments.value),
+  source: () => panelComments.value,
   page: () => (isApp.value ? page.value : undefined),
 })
 const threadComment = computed(() => {
@@ -2288,6 +2319,8 @@ watch(
               :comments="lightbox ? imageComments : comments"
               :outdated="outdated"
               :screenshots="screenshots"
+              :unsent="unsent"
+              :elsewhere="elsewhere"
               @focus="focusComment"
             >
               <template #actions>
@@ -2417,7 +2450,7 @@ watch(
                 v-model:on="commentMode"
                 :can-use-mode="canUseCommentMode"
                 :count="openCount"
-                :waiting="deliveryCount"
+                :waiting="deliveryCount + elsewhere"
                 :list-open="commentsOpen && !popover"
                 :pins="
                   !lightbox &&
@@ -2429,6 +2462,7 @@ watch(
                 :pins-shown="overlays.pins"
                 @toggle="toggleCommentMode"
                 @pins="toggleOverlay('pins')"
+                @unsent="showUnsent"
               >
                 <template #tools>
                   <ViewerCopyPrompt
