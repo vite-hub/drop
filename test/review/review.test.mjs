@@ -1931,7 +1931,12 @@ test("on a personal Drop the toolbar's folder lists only the items its reviewer 
   site("site", { parent_id: "folder", updated_at: 20 })
   state.who = ada
   const bearer = (await token()).body.token
-  assert.deepEqual(await json(await folderOf(bearer)), { folder: null }, "not even the review itself, unvisited")
+  const unvisited = await json(await folderOf(bearer))
+  assert.deepEqual(
+    unvisited.items.map((item) => item.title),
+    ["site"],
+    "the review itself stays, so its reviewer can approve it",
+  )
   sql.prepare("INSERT INTO drop_visits (user_id, drop_id, at) VALUES ('ada', 'site', 1)").run()
   const body = await json(await folderOf(bearer))
   assert.equal(body.at, 0)

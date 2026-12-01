@@ -2080,6 +2080,7 @@ watch(
                 :can-approve="folderCanApprove"
                 :folder="drop.folderReview.folder.title"
                 :items="folderItems"
+                :keys="!queueDoc"
                 :to="inFolder.to"
                 @approve="inFolder.toggleApproval"
                 @show="inFolder.show"

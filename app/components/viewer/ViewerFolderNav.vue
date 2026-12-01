@@ -6,6 +6,7 @@ const props = defineProps<{
   items: FolderReviewItem[]
   at: number
   canApprove: boolean
+  keys?: boolean
   to: (item: FolderReviewItem) => string
 }>()
 const emit = defineEmits<{ show: [index: number]; step: [by: -1 | 1]; approve: [] }>()
@@ -71,9 +72,9 @@ const row =
         </nav>
       </template>
     </UPopover>
-    <UTooltip text="Next" :kbds="['J']" :content="{ side: 'top', sideOffset: 8 }">
+    <UTooltip text="Next" :kbds="keys === false ? undefined : ['J']" :content="{ side: 'top', sideOffset: 8 }">
       <button
-        aria-keyshortcuts="J"
+        :aria-keyshortcuts="keys === false ? undefined : 'J'"
         aria-label="Next"
         class="folder-arrow"
         data-usage="folder-next"
@@ -84,9 +85,9 @@ const row =
         <UIcon name="i-mingcute-arrow-down-line" />
       </button>
     </UTooltip>
-    <UTooltip text="Previous" :kbds="['K']" :content="{ side: 'top', sideOffset: 8 }">
+    <UTooltip text="Previous" :kbds="keys === false ? undefined : ['K']" :content="{ side: 'top', sideOffset: 8 }">
       <button
-        aria-keyshortcuts="K"
+        :aria-keyshortcuts="keys === false ? undefined : 'K'"
         aria-label="Previous"
         class="folder-arrow"
         data-usage="folder-previous"

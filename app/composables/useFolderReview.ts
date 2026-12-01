@@ -33,7 +33,10 @@ export function useFolderReview(
     if (!item || index === at.value) return false
     going.value = index
     listOpen.value = false
-    void navigateTo(to(item))
+    const settle = () => {
+      if (going.value === index) going.value = undefined
+    }
+    void Promise.resolve(navigateTo(to(item))).then((failure) => failure && settle(), settle)
     return true
   }
   const step = (by: -1 | 1) => at.value >= 0 && show(at.value + by)
