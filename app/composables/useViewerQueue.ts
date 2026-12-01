@@ -14,10 +14,21 @@ export type TaskDecision =
 export const isTaskComment = (comment: DropComment) =>
   comment.kind === "text" && comment.selector.startsWith(".drop-task[data-quiz-id=")
 
+function emptyDraft() {
+  return reactive({
+    body: "",
+    files: [] as File[],
+    mentions: [] as string[],
+    sending: false,
+    error: undefined as string | undefined,
+  })
+}
+
 export function useViewerQueue(options: {
   drop: Ref<DropDetail>
   comments: Ref<DropComment[]>
   quiz: ReturnType<typeof useViewerQuiz>
+  canDecide: () => boolean
   send: (message: Record<string, unknown>) => void
   key: (key: QueueKey, extra: { n?: number; text?: string }) => void
 }) {
@@ -25,10 +36,18 @@ export function useViewerQueue(options: {
   const state = injectDrop()!
   const tasks = shallowRef<QueueTask[]>([])
   const at = ref(0)
-  const typed = ref("")
+  const drafts = new Map<string, ReturnType<typeof emptyDraft>>()
   const history: { id: string; before: string[] }[] = []
+  const pending = new Map<string, Promise<boolean>>()
   const summary = computed(() => tasks.value.length > 0 && at.value >= tasks.value.length)
   const task = computed(() => (summary.value ? undefined : tasks.value[at.value]))
+  const draft = computed(() => {
+    const id = task.value?.id
+    if (!id) return undefined
+    let value = drafts.get(id)
+    if (!value) drafts.set(id, (value = emptyDraft()))
+    return value
+  })
 
   watch(
     () => drop.value.link,
@@ -36,6 +55,8 @@ export function useViewerQueue(options: {
       tasks.value = []
       at.value = 0
       history.length = 0
+      pending.clear()
+      drafts.clear()
     },
   )
 
@@ -61,11 +82,13 @@ export function useViewerQueue(options: {
   const threadsOf = (item: QueueTask) => threads.value.get(item.id) ?? []
   const notes = computed(() =>
     options.comments.value
-      .filter((entry) => entry.kind === "page" && !entry.page && !entry.resolved)
+      .filter((entry) => entry.kind === "page" && !entry.page)
       .sort((a, b) => a.createdAt - b.createdAt),
   )
 
-  const match = computed(() => (task.value ? readTyped(typed.value, task.value.options).option : null))
+  const match = computed(() =>
+    options.canDecide() && task.value ? readTyped(draft.value?.body ?? "", task.value.options).option : null,
+  )
   function show() {
     const current = task.value
     const picked = current ? decision(current) : undefined
@@ -85,31 +108,63 @@ export function useViewerQueue(options: {
   const prev = () => go(at.value - 1)
   const open = (id: string) => go(tasks.value.findIndex((item) => item.id === id))
 
-  function decide(item: QueueTask, choice: string[]) {
-    const before = quiz.decision(item.id)?.choice ?? []
-    if (before.join() === choice.join()) return
-    history.push({ id: item.id, before: [...before] })
-    quiz.answer({ id: item.id, kind: "task", choice, correct: null })
+  function removeHistory(entry: (typeof history)[number]) {
+    const index = history.indexOf(entry)
+    if (index >= 0) history.splice(index, 1)
+  }
+  function save(item: QueueTask, change: () => Promise<boolean>) {
+    const previous = pending.get(item.id)
+    const link = drop.value.link
+    const saving = (async () => {
+      if (previous) await previous
+      return link === drop.value.link && options.canDecide() && (await change())
+    })()
+    pending.set(item.id, saving)
+    return saving.finally(() => {
+      if (pending.get(item.id) === saving) pending.delete(item.id)
+    })
+  }
+  function decide(item: QueueTask, choice: string[] | ((before: string[]) => string[])) {
+    if (!options.canDecide()) return Promise.resolve(false)
+    const entry = { id: item.id, before: [] as string[] }
+    history.push(entry)
+    return save(item, async () => {
+      const before = quiz.decision(item.id)?.choice ?? []
+      const desired = typeof choice === "function" ? choice(before) : choice
+      entry.before = [...before]
+      if (before.join() === desired.join()) {
+        removeHistory(entry)
+        return true
+      }
+      return (await quiz.answer({ id: item.id, kind: "task", choice: desired, correct: null })) === true
+    }).then((saved) => {
+      if (!saved) removeHistory(entry)
+      return saved
+    })
   }
   function pick(key: string, item = task.value) {
-    if (!item || Number(key) > item.options.length) return
-    const now = decision(item)
-    decide(item, now.kind === "option" && now.key === key ? [] : [key])
+    if (!item || !/^[1-9]\d*$/.test(key) || Number(key) > item.options.length) return
+    void decide(item, (before) => (before[0] === key ? [] : [key]))
   }
   function done(item = task.value) {
     if (!item) return
-    decide(item, decision(item).kind === "done" ? [] : ["done"])
+    void decide(item, (before) => (before[0] === "done" ? [] : ["done"]))
   }
   function clear(item = task.value) {
-    if (item) decide(item, [])
+    if (item) void decide(item, [])
   }
-  function undo() {
-    const last = history.pop()
+  async function undo() {
+    if (!options.canDecide() || pending.size) return false
+    const last = history.at(-1)
     const item = last && tasks.value.find((other) => other.id === last.id)
     if (!last || !item) return false
-    quiz.answer({ id: item.id, kind: "task", choice: last.before, correct: null })
     open(item.id)
-    return true
+    const saved = await save(
+      item,
+      async () => (await quiz.answer({ id: item.id, kind: "task", choice: last.before, correct: null })) === true,
+    )
+    if (saved) removeHistory(last)
+    return saved
   }
 
   async function addTaskComment(item: QueueTask, body: string, files: File[], mentions: string[]) {
@@ -134,16 +189,31 @@ export function useViewerQueue(options: {
 
   async function submit(body: string, files: File[], mentions: string[]) {
     const item = task.value
-    if (!item) return
-    const read = readTyped(body, item.options)
-    if (!read.comment && !files.length) {
-      if (read.option) pick(read.option, item)
-      else if (decision(item).kind === "open") done(item)
-      return
+    const sentDraft = draft.value
+    if (!item || !sentDraft || sentDraft.sending) return
+    sentDraft.sending = true
+    sentDraft.error = undefined
+    const link = drop.value.link
+    try {
+      const allowed = options.canDecide()
+      const read = allowed ? readTyped(body, item.options) : { option: null, comment: body.trim() }
+      const hasComment = Boolean(read.comment || files.length)
+      const choice = read.option
+        ? [read.option]
+        : allowed && !hasComment && decision(item).kind === "open"
+          ? ["done"]
+          : undefined
+      if (choice && !(await decide(item, choice))) throw new Error("Couldn't save your decision. Try again.")
+      if (hasComment && link === drop.value.link) {
+        const sent = await addTaskComment(item, read.comment, files, mentions)
+        if ("error" in sent) throw new Error(sent.error)
+      }
+      Object.assign(sentDraft, { body: "", files: [], mentions: [] })
+    } catch (problem) {
+      sentDraft.error = problem instanceof Error ? problem.message : "Couldn't send. Try again."
+    } finally {
+      sentDraft.sending = false
     }
-    if (read.option && decision(item).kind !== "option") decide(item, [read.option])
-    const sent = await addTaskComment(item, read.option ? read.comment : body.trim(), files, mentions)
-    if ("error" in sent) throw new Error(sent.error)
   }
 
   const note = (body: string, files: File[], mentions: string[]) =>
@@ -182,7 +252,7 @@ export function useViewerQueue(options: {
     at,
     task,
     summary,
-    typed,
+    draft,
     match,
     notes,
     counts,

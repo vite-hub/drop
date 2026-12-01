@@ -9,7 +9,7 @@ export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<stri
   const results = new Map<string, QuizResult>()
   const sequences = new Map<string, number>()
   const confirmed = new Map<string, { sequence: number; saved: QuizSaved }>()
-  const pendingNotes = new Map<string, Promise<void>>()
+  const pendingNotes = new Map<string, Promise<boolean>>()
   const failedPolls = new Set<string>()
   let issuedAt = 0
   let session = crypto.randomUUID()
@@ -75,21 +75,21 @@ export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<stri
     try {
       const pendingNote = pendingNotes.get(answer.id)
       if (pendingNote) await pendingNote
-      if (session !== order.session) return
+      if (session !== order.session) return false
       const saved = await $fetch<QuizSaved>(`/api/drops/${dropId}/answers`, {
         method: "POST",
         query: { v: version },
         body: { ...answer, order },
       })
-      if (session !== order.session) return
-      if (sequence <= (confirmed.get(answer.id)?.sequence ?? 0)) return
+      if (session !== order.session) return false
+      if (sequence <= (confirmed.get(answer.id)?.sequence ?? 0)) return true
       confirmed.set(answer.id, { sequence, saved })
-      if (!current() && !failedPolls.has(answer.id)) return
+      if (!current() && !failedPolls.has(answer.id)) return true
       answers.set(answer.id, saved.answer)
       if (saved.results) results.set(answer.id, saved.results)
       else results.delete(answer.id)
     } catch (error) {
-      if (!current()) return
+      if (!current()) return false
       if (answer.kind === "poll" || answer.kind === "task") {
         failedPolls.add(answer.id)
         const saved = confirmed.get(answer.id)?.saved
@@ -101,8 +101,11 @@ export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<stri
         else results.delete(answer.id)
       }
       notify.fail("Couldn't save your answer", error)
+      push()
+      return false
     }
     push()
+    return true
   }
 
   function receive(message: QuizMessage) {
@@ -110,7 +113,10 @@ export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<stri
       shown = message.detail.ids
       return push()
     }
-    const answer = message.detail
+    void submitAnswer(message.detail)
+  }
+
+  function submitAnswer(answer: Extract<QuizMessage, { type: "comark-quiz:answer" }>["detail"]) {
     if (drop.value.quiz) {
       const saving = save(answer)
       if (answer.kind === "poll" && answer.note !== undefined) {
@@ -119,7 +125,7 @@ export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<stri
           if (pendingNotes.get(answer.id) === saving) pendingNotes.delete(answer.id)
         })
       }
-      return
+      return saving
     }
     if (answer.kind !== "poll") answers.set(answer.id, shownAnswer(answer))
     push()
@@ -127,8 +133,7 @@ export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<stri
 
   return {
     receive,
-    answer: (detail: Extract<QuizMessage, { type: "comark-quiz:answer" }>["detail"]) =>
-      receive({ type: "comark-quiz:answer", detail }),
+    answer: submitAnswer,
     decision(id: string): QuizAnswer | undefined {
       void revision.value
       return answers.get(id) ?? drop.value.quiz?.answers[id]

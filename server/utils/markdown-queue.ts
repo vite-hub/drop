@@ -1,6 +1,7 @@
 import type { ComarkPlugin, Node } from "@comark/html/parse"
 import type { NodeHandler } from "@comark/html/render"
-import { decodeHTML, decodeHTMLAttribute, escapeUTF8 as escapeHtml } from "entities"
+import { escapeUTF8 as escapeHtml } from "entities"
+import { defaultTreeAdapter as htmlTree, parseFragment, type DefaultTreeAdapterTypes as Html } from "parse5"
 import { MAX_TASK_OPTION, MAX_TASK_OPTIONS, MAX_TASK_TITLE, QUEUE_MARK, type QueueTask } from "#shared/queue"
 import { MAX_DOC_BLOCKS, MAX_QUIZ_ID } from "#shared/quiz"
 import { textValue } from "#shared/utils/text"
@@ -149,34 +150,47 @@ export function taskIdProblems(tasks: TaskBlock[]) {
   })
 }
 
-const plainText = (html: string) =>
-  decodeHTML(html.replace(/<[^>]*>/g, " "))
-    .replace(/\s+/g, " ")
-    .trim()
+const attribute = (node: Html.Element, name: string) => node.attrs.find((attr) => attr.name === name)?.value
+const hasClass = (node: Html.Element, name: string) =>
+  attribute(node, "class")
+    ?.split(/[\t\n\f\r ]+/)
+    .includes(name) ?? false
+
+function firstElement(parent: Html.ParentNode, matches: (node: Html.Element) => boolean): Html.Element | undefined {
+  for (const child of parent.childNodes) {
+    if (!htmlTree.isElementNode(child)) continue
+    if (matches(child)) return child
+    const descendant = firstElement(child, matches)
+    if (descendant) return descendant
+  }
+}
+
+function textContent(node: Html.ChildNode): string {
+  if (htmlTree.isTextNode(node)) return node.value
+  return htmlTree.isElementNode(node) ? node.childNodes.map(textContent).join("") : ""
+}
+
+const words = (node: Html.Element | undefined) => (node ? textContent(node) : "").replace(/\s+/g, " ").trim()
 
 export function queueTasks(html: string): QueueTask[] {
   if (!html.includes(QUEUE_MARK)) return []
-  const starts = [...html.matchAll(/<article class="drop-task" data-quiz-id="([^"]*)"[^>]*>/g)]
-  return starts.slice(0, MAX_DOC_BLOCKS).map((start, index) => {
-    const from = start.index + start[0].length
-    const block = html.slice(from, starts[index + 1]?.index ?? html.length)
-    const body =
-      /<div class="drop-task-body">([\s\S]*?)<\/div>(?=<ol class="drop-task-options">|<aside class="drop-task-context">|<\/article>)/.exec(
-        block,
-      )?.[1] ?? ""
-    const heading = /<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/.exec(body)?.[1]
-    const id = decodeHTMLAttribute(start[1]!)
-    const list =
-      /<ol class="drop-task-options">([\s\S]*?)<\/ol>(?=<aside class="drop-task-context">|<\/article>)/.exec(
-        block,
-      )?.[1] ?? ""
-    return {
-      id,
-      title: (plainText(heading ?? body) || id).slice(0, MAX_TASK_TITLE),
-      options: list
-        .split(/<li data-key="\d+">/)
-        .slice(1, MAX_TASK_OPTIONS + 1)
-        .map((option) => plainText(option.replace(/<\/li>\s*$/, "")).slice(0, MAX_TASK_OPTION)),
-    }
-  })
+  const queue = firstElement(parseFragment(html), (node) => attribute(node, QUEUE_MARK) !== undefined)
+  if (!queue) return []
+  return queue.childNodes
+    .filter((child) => htmlTree.isElementNode(child))
+    .flatMap((task) => {
+      const id = attribute(task, "data-quiz-id")
+      if (id === undefined || task.tagName !== "article" || !hasClass(task, "drop-task")) return []
+      const children = task.childNodes.filter((child) => htmlTree.isElementNode(child))
+      const body = children.find((node) => hasClass(node, "drop-task-body"))
+      const heading = body && firstElement(body, (node) => /^h[1-6]$/.test(node.tagName))
+      const options = children
+        .filter((node) => hasClass(node, "drop-task-options"))
+        .flatMap((list) => list.childNodes.filter((child) => htmlTree.isElementNode(child)))
+        .filter((node) => node.tagName === "li" && attribute(node, "data-key") !== undefined)
+        .slice(0, MAX_TASK_OPTIONS)
+        .map((option) => words(option).slice(0, MAX_TASK_OPTION))
+      return [{ id, title: (words(heading) || words(body) || id).slice(0, MAX_TASK_TITLE), options }]
+    })
+    .slice(0, MAX_DOC_BLOCKS)
 }

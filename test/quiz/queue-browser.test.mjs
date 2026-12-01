@@ -5,6 +5,7 @@ import { previewSandbox } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
 
 const { renderMarkdownCached } = await import("../../server/utils/markdown-document.ts")
+const { queueTasks } = await import("../../server/utils/markdown-queue.ts")
 
 const source = `# This week
 
@@ -90,6 +91,38 @@ const shown = (frame) =>
     scrolls: document.scrollingElement.scrollHeight > innerHeight,
   }))
 const sent = (page, type) => page.evaluate((type) => window.messages.filter((m) => m.type === type), type)
+
+test("the browser and read_drop share the first queue's task catalogue", { timeout: 30000 }, async () => {
+  const markdown = `:::task{#standalone}
+Not part of this queue.
+:::
+
+::queue
+:::task{#first}
+### Re**try** &amp; verify
+
+#options
+- Re**try** the check
+:::
+::
+
+::queue
+:::task{#second}
+Not part of the first queue.
+:::
+::
+`
+  const name = "multiple-queues.md"
+  const { page } = await open(undefined, markdown, name)
+  try {
+    const [queue] = await sent(page, "queue")
+    const { html } = await renderMarkdownCached(name, async () => markdown)
+    assert.deepEqual(queueTasks(html), queue.tasks)
+    assert.deepEqual(queue.tasks, [{ id: "first", title: "Retry & verify", options: ["Retry the check"] }])
+  } finally {
+    await page.close()
+  }
+})
 // What a key sends up to Drop, once it arrives: postMessage is asynchronous.
 async function keyAfter(page, key) {
   const before = (await sent(page, "queue-key")).length

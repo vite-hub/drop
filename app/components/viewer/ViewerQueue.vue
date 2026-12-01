@@ -40,30 +40,8 @@ watch(
   { flush: "post" },
 )
 
-const files = ref<File[]>([])
-const mentions = ref<string[]>([])
-const sending = ref(false)
-const error = ref<string>()
-watch(queue.typed, () => (error.value = undefined))
-watch(task, () => {
-  queue.typed.value = ""
-  files.value = []
-  mentions.value = []
-  error.value = undefined
-})
-async function send(sent: CommentComposerSubmit) {
-  sending.value = true
-  try {
-    await queue.submit(sent.body, sent.files, sent.mentions)
-    queue.typed.value = ""
-    files.value = []
-    mentions.value = []
-  } catch (problem) {
-    error.value = problem instanceof Error ? problem.message : "Couldn't send. Try again."
-  } finally {
-    sending.value = false
-  }
-}
+const draft = queue.draft
+const send = (sent: CommentComposerSubmit) => queue.submit(sent.body, sent.files, sent.mentions)
 
 const composer = useTemplateRef<HTMLElement>("composer")
 const notesOpen = ref(false)
@@ -72,7 +50,7 @@ function focusComposer(text = "") {
   const field = composer.value?.querySelector("textarea")
   if (!field) return
   field.focus({ preventScroll: true })
-  if (text) queue.typed.value += text
+  if (text && draft.value && !draft.value.sending) draft.value.body += text
 }
 async function focusNotes() {
   if (!wide.value) notesOpen.value = true
@@ -128,14 +106,16 @@ useEventListener(
 function composerKeys(event: KeyboardEvent) {
   const field = event.target instanceof HTMLTextAreaElement ? event.target : null
   if (!field || event.isComposing) return
-  const empty = !queue.typed.value.trim() && !files.value.length
+  const current = draft.value
+  if (!current || current.sending) return
+  const empty = !current.body.trim() && !current.files.length
   if (event.key === "Escape") {
     field.blur()
     event.stopPropagation()
     return
   }
   if (!empty || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
-  if (event.key === "Enter" && !queue.typed.value) {
+  if (event.key === "Enter" && !current.body) {
     event.preventDefault()
     event.stopPropagation()
     if (props.canDecide) queue.done()
@@ -268,16 +248,23 @@ const shortcuts = [
             </li>
             <ViewerQueueMessages :comments="comments" />
           </ol>
-          <div v-if="canComment" ref="composer" data-comment-editor data-queue-composer @keydown.capture="composerKeys">
+          <div
+            v-if="canComment && draft"
+            ref="composer"
+            data-comment-editor
+            data-queue-composer
+            @keydown.capture="composerKeys"
+          >
             <CommentComposer
-              v-model="queue.typed.value"
-              v-model:files="files"
-              v-model:mentions="mentions"
+              :key="task.id"
+              v-model="draft.body"
+              v-model:files="draft.files"
+              v-model:mentions="draft.mentions"
               :accept="accept"
               allow-empty
               :autofocus="false"
-              :busy="sending"
-              :error="error"
+              :busy="draft.sending"
+              :error="draft.error"
               :guard="false"
               layout="box"
               :placeholder="placeholder"
@@ -285,6 +272,7 @@ const shortcuts = [
               size="md"
               :user="user"
               :users="dropComments.users"
+              @update:model-value="draft.error = undefined"
               @submit="send"
             />
           </div>

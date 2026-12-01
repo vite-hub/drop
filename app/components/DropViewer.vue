@@ -625,6 +625,7 @@ const queue = useViewerQueue({
   drop,
   comments,
   quiz,
+  canDecide: () => Boolean(drop.value.quiz) && !trashed.value,
   send,
   key: (key, extra) => queuePanel.value?.press(key, extra),
 })

@@ -51,6 +51,30 @@ const comment = (n, kind, selector, extra = {}) => ({
   ...extra,
 })
 
+test("queue extraction uses direct tasks of the first queue and preserves inline text", async () => {
+  const markdown = `:::task{#standalone}
+Not part of this queue.
+:::
+
+::queue
+:::task{#first}
+### Re**try** &amp; verify
+
+#options
+- Re**try** the check
+:::
+::
+
+::queue
+:::task{#second}
+Not part of the first queue.
+:::
+::
+`
+  const { html } = await renderMarkdownCached("multi-queue.md", async () => markdown)
+  assert.deepEqual(queueTasks(html), [{ id: "first", title: "Retry & verify", options: ["Retry the check"] }])
+})
+
 test("read_drop lists each task with its decision, its comments and the notes", async () => {
   const { html } = await renderMarkdownCached("queue.md", async () => source)
   const tasks = queueTasks(html)

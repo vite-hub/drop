@@ -42,6 +42,10 @@ const remove = (entry: Entry) => async () => {
       :user="user"
       :on-delete="remove(entry)"
       :on-edit="edit(entry)"
-    />
+    >
+      <template #status="{ message, delivery }">
+        <ViewerDeliveryStatus :delivery="delivery" :message="message" />
+      </template>
+    </CommentReply>
   </li>
 </template>

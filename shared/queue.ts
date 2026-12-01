@@ -26,7 +26,7 @@ export function readTyped(text: string, options: readonly string[]): { option: s
   const typed = text.trim()
   const number = /^(\d{1,2})(?:[.):]?(?:\s+([\s\S]*))?)$/.exec(typed)
   if (number && Number(number[1]) >= 1 && Number(number[1]) <= options.length)
-    return { option: number[1]!, comment: (number[2] ?? "").trim() }
+    return { option: String(Number(number[1])), comment: (number[2] ?? "").trim() }
   const said = fold(typed)
   const same = said ? options.flatMap((option, index) => (fold(option) === said ? [String(index + 1)] : [])) : []
   if (same.length === 1) return { option: same[0]!, comment: "" }
@@ -84,9 +84,9 @@ export const QUEUE_SCRIPT = String.raw`(() => {
   if (!relayed) queue.append(count);
 
   const words = (node) => (node ? node.textContent : "").replace(/\s+/g, " ").trim();
-  const optionsOf = (task) => [...task.querySelectorAll(".drop-task-options > li[data-key]")];
+  const optionsOf = (task) => [...task.querySelectorAll(":scope > .drop-task-options > li[data-key]")];
   function titleOf(task) {
-    const body = task.querySelector(".drop-task-body");
+    const body = task.querySelector(":scope > .drop-task-body");
     return (words(body && body.querySelector("h1, h2, h3, h4, h5, h6")) || words(body) || task.dataset.quizId).slice(0, ${MAX_TASK_TITLE});
   }
   const post = (message) => window.parent.postMessage(Object.assign({ __drop: true }, message), origin);
@@ -150,7 +150,7 @@ export const QUEUE_SCRIPT = String.raw`(() => {
   queue.addEventListener("click", (e) => {
     const target = e.target;
     const option = target instanceof Element && !target.closest("a[href], button, summary, input, select, textarea, label, [role=tab]") ? target.closest(".drop-task-options > li[data-key]") : null;
-    if (option && current && relayed) post({ type: "queue-pick", id: current.dataset.quizId, key: option.dataset.key });
+    if (option && current && optionsOf(current).includes(option) && relayed) post({ type: "queue-pick", id: current.dataset.quizId, key: option.dataset.key });
   });
 
   if (relayed) {
