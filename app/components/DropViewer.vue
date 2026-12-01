@@ -169,14 +169,14 @@ watch(commentMode, (on) => {
     tool.value = "browse"
   } else if (commentsOpen.value) closeComments()
 })
-const pageComposer = useTemplateRef<{ focus: () => void }>("pageComposer")
+const pageIsland = useTemplateRef<{ show: () => Promise<void>; close: () => void }>("pageIsland")
 async function commentOnPage() {
   popover.value = null
   if (canUseCommentMode.value && canCommentOnPage.value) {
     if (commentsOpen.value) closeComments()
     commentMode.value = true
     await nextTick()
-    return pageComposer.value?.focus()
+    return pageIsland.value?.show()
   }
   showComments()
   await nextTick()
@@ -1953,19 +1953,17 @@ const reviewing = computed(
 const dockOpen = computed(
   () => commentsOpen.value && !editing.value && !trashed.value && !floating.value && !awaitingSpot.value,
 )
-const pageNotes = computed(() =>
+const wholePage = computed(() =>
   pageComments.value.filter(
-    (comment) => comment.kind === "page" && comment.mine && !(queueDoc.value && isTaskComment(comment)),
+    (comment) => comment.kind === "page" && !comment.resolved && !(queueDoc.value && isTaskComment(comment)),
   ),
 )
-const composerShown = computed(
+// A board shows its save status where the island would sit.
+const islandShown = computed(
   () =>
-    (commentMode.value || commentsOpen.value) &&
-    canCommentOnPage.value &&
-    !dockOpen.value &&
-    !marking.value &&
-    !shownVersion.value,
+    drop.value.kind !== "board" && annotationsEnabled.value && !editing.value && !lightbox.value && !shownVersion.value,
 )
+watch(popover, (shown) => shown && pageIsland.value?.close())
 const pillNeeded = computed(() => reviewing.value || Boolean(variants.value && !lightbox.value && !shownVersion.value))
 function folderKey(key: string) {
   return !(queueDoc.value && (key === "j" || key === "k")) && inFolder.press(key, marking.value)
@@ -2243,6 +2241,16 @@ watch(
             @insets="queueInsets = $event"
           />
 
+          <ViewerPageIsland
+            v-if="islandShown"
+            ref="pageIsland"
+            :can-comment="canCommentOnPage && !marking"
+            :comments="overlays.pins ? wholePage : []"
+            :commenting="commentMode"
+            :draft-key="isApp ? page : undefined"
+            :style="queueShown ? { top: `calc(${queueInsets.top}px + 0.75rem)` } : undefined"
+            @open="focusComment"
+          />
           <LazyViewerDiff
             v-if="shownVersion && !editing"
             :key="shownVersion.version"
@@ -2256,7 +2264,6 @@ watch(
           ref="reviewDock"
           :class="{ invisible: siteRef?.capturing }"
           :open="dockOpen"
-          :composer="composerShown"
           :overlay="Boolean(lightbox)"
           :settle="whenHeld"
           :heading="popover?.type === 'new' || siteRef?.pending ? 'row' : 'none'"
@@ -2305,11 +2312,6 @@ watch(
                 />
               </template>
             </ViewerComments>
-          </template>
-          <template #composer>
-            <KeepAlive>
-              <ViewerPageComposer :key="isApp ? page : undefined" ref="pageComposer" :earlier="pageNotes" />
-            </KeepAlive>
           </template>
           <template #toolbar>
             <template v-if="folderShown && drop.folderReview">

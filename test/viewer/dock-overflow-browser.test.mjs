@@ -24,7 +24,7 @@ const frameHtml = injectRuntime(
   true,
 )
 
-// Mount the real dock, ⋯ menu, page composer and nested preview toolbar with their production CSS.
+// Mount the real dock, ⋯ menu, whole-page island and nested preview toolbar with their production CSS.
 const require = createRequire(import.meta.url)
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const components = new Map()
@@ -43,6 +43,7 @@ for (const name of [
   "ViewerReviewDock",
   "ViewerMoreMenu",
   "ViewerPageComposer",
+  "ViewerPageIsland",
   "ViewerToolbar",
   "ViewerVariants",
   "ViewerCommentsSegment",
@@ -75,6 +76,7 @@ const entry = `
   import Comments from "ViewerCommentsSegment"
   import More from "ViewerMoreMenu"
   import Composer from "ViewerPageComposer"
+  import Island from "ViewerPageIsland"
   import Toolbar from "ViewerToolbar"
   import Variants from "ViewerVariants"
   import FolderNav from "ViewerFolderNav"
@@ -164,12 +166,22 @@ const entry = `
       window.changeAppPage = path => { appPage.value = path }
       const hand = Vue.ref(params.has("hand"))
       const spacer = () => Vue.h("span", { "aria-hidden": true, class: "w-1 shrink-0 max-sm:hidden" })
-      const earlier = Array.from({ length: Number(params.get("composer")) }, (_, index) => ({
-        id: "c" + index, kind: "page", body: "Earlier note " + (index + 1), author: { name: "Maxi" },
-        replies: index ? [] : [{ id: "r", body: "Done in v2", author: { name: "Agent" } }],
+      const wholePage = Array.from({ length: Number(params.get("composer")) }, (_, index) => ({
+        id: "c" + index, kind: "page", body: "Earlier note " + (index + 1),
+        authorId: index ? "u2" : "u1", authorName: index ? "Ana" : "Maxi", authorImage: null,
+        replies: index ? [] : [{ id: "r", body: "Done in v2" }],
       }))
-      return () => [Vue.h(Dock, { ref: dock, open: showList.value, onClose: () => { showList.value = false }, heading: "none", overlay: true, composer: params.has("composer") && !showList.value }, {
-        composer: () => Vue.h(Vue.KeepAlive, null, () => Vue.h(Composer, { key: appPage.value, earlier })),
+      window.opened = []
+      const island = () => params.has("composer")
+        ? [Vue.h("div", { style: "position: fixed; inset: 0; pointer-events: none" }, Vue.h(Island, {
+            comments: wholePage,
+            commenting: !params.has("idle") && !showList.value,
+            canComment: true,
+            draftKey: appPage.value,
+            onOpen: comment => window.opened.push(comment.id),
+          }))]
+        : []
+      return () => [...island(), Vue.h(Dock, { ref: dock, open: showList.value, onClose: () => { showList.value = false }, heading: "none", overlay: true }, {
         panel: () => "Comment list",
         toolbar: () => withPrompt ? [
           ...["Drop", "View", "Mark"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
@@ -240,11 +252,8 @@ const entry = `
   app.component("UKbd", { props: { value: String }, setup: props => () => Vue.h("kbd", null, props.value) })
   app.component("UButton", { setup: (_, { attrs }) => () => Vue.h("button", { type: "button", ...attrs }) })
   app.component("ViewerImagePicks", { render: () => null })
-  app.component("ViewerQueueMessages", {
-    props: { comments: Array },
-    setup: props => () => props.comments.map(comment => [comment, ...comment.replies].map(message =>
-      Vue.h("li", null, message.author.name + ": " + message.body))),
-  })
+  app.component("ViewerPageComposer", Composer)
+  app.component("UAvatar", { render: () => Vue.h("span", { class: "avatar" }) })
   app.component("UIcon", { render: () => Vue.h("span", { class: "iconify" }) })
   app.component("NuxtLink", { setup: (_, { attrs, slots }) => () => Vue.h("a", { ...attrs, href: "#download" }, slots.default?.()) })
   app.component("ViewerDeviceButton", { render: () => Vue.h("button", { "aria-label": "Device mode" }, "Device") })
@@ -697,21 +706,26 @@ test("⋯ opens one menu with every action, its shortcut and its value, and clos
   }
 }, 30_000)
 
-test("the comment box floats above the pill: Enter sends a page comment, Shift+Enter starts a new line", async () => {
+test("in comment mode the island at the top opens a box: Enter sends a page comment, Shift+Enter starts a new line", async () => {
   const browser = await chromium.launch()
   try {
     for (const width of [320, 1000]) {
       const page = await browser.newPage({ viewport: { width, height: 700 }, reducedMotion: "reduce" })
       page.setDefaultTimeout(5000)
       await openDock(page, "?composer=0")
+      const trigger = page.getByRole("button", { name: "Comment on the whole page", exact: true })
+      assert.equal(await trigger.getAttribute("aria-expanded"), "false")
+      await trigger.click()
       const field = page.getByRole("textbox", { name: "Comment on this item", exact: true })
       await field.waitFor()
+      assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Comment on this item")
       assert.equal(await field.getAttribute("placeholder"), null)
-      assert.equal(await page.getByRole("button", { name: /earlier/ }).count(), 0)
       assert.equal(await page.getByRole("button", { name: "Send comment" }).isDisabled(), true)
       const box = await page.locator("[data-page-composer]").boundingBox()
       const pill = await page.getByRole("group", { name: "Document tools" }).boundingBox()
-      assert.ok(box && pill && box.y + box.height <= pill.y, `${width}px: the box sits above the pill`)
+      const island = await page.locator("[data-page-island-trigger]").boundingBox()
+      assert.ok(island.y < 24, `${width}px: the island sits at the top`)
+      assert.ok(box && pill && box.y + box.height <= pill.y, `${width}px: the box stays clear of the pill`)
       assert.ok(box.x >= 0 && box.x + box.width <= width, `${width}px: the box stays on screen`)
       const line = (await field.boundingBox()).height
 
@@ -727,13 +741,17 @@ test("the comment box floats above the pill: Enter sends a page comment, Shift+E
         { kind: "page", body: "First line\nsecond line", files: 0 },
       ])
       assert.equal(await field.inputValue(), "")
-      assert.deepEqual(await page.evaluate(() => window.toasts), ["Comment sent"])
+      assert.deepEqual(
+        await page.evaluate(() => window.toasts),
+        [],
+        "the island stays open, so a sent comment needs no toast",
+      )
 
       await field.fill(Array.from({ length: 40 }, (_, index) => "line " + index).join("\n"))
       const tall = await field.boundingBox()
       assert.ok(tall.height > 150 && tall.height <= 200, `the box stops growing at 200px: ${tall.height}`)
       const grown = await page.locator("[data-page-composer]").boundingBox()
-      assert.ok(grown.y >= 0 && grown.y + grown.height <= pill.y, "a tall box still sits above the pill")
+      assert.ok(grown.y >= 0 && grown.y + grown.height <= pill.y, "a tall box still stays clear of the pill")
 
       await page.evaluate(() => (window.failSend = true))
       await field.fill("Kept on a failure")
@@ -754,6 +772,8 @@ test("switching to the list preserves the page draft and an offline send is ackn
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
     page.setDefaultTimeout(5000)
     await openDock(page, "?composer=0")
+    const trigger = page.getByRole("button", { name: "Comment on the whole page", exact: true })
+    await trigger.click()
     const field = page.getByRole("textbox", { name: "Comment on this item", exact: true })
     await field.fill("Unsent\npage draft")
     const dataTransfer = await page.evaluateHandle(() => {
@@ -767,6 +787,7 @@ test("switching to the list preserves the page draft and an offline send is ackn
     await list.waitFor()
     await field.waitFor({ state: "hidden" })
     await list.press("Escape")
+    await trigger.click()
     await field.waitFor()
     assert.equal(await field.inputValue(), "Unsent\npage draft")
     await page.evaluate(() => (window.queueSend = true))
@@ -785,6 +806,8 @@ test("switching app pages keeps each comment draft and its attachments on the or
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
     page.setDefaultTimeout(5000)
     await openDock(page, "?composer=0&app")
+    const trigger = page.getByRole("button", { name: "Comment on the whole page", exact: true })
+    await trigger.click()
     const field = page.getByRole("textbox", { name: "Comment on this item", exact: true })
     const list = page.getByRole("region", { name: "Comments", exact: true })
     await field.fill("Draft for Home")
@@ -798,6 +821,7 @@ test("switching app pages keeps each comment draft and its attachments on the or
     await list.waitFor()
     await page.evaluate(() => window.changeAppPage("about.html"))
     await list.press("Escape")
+    await trigger.click()
     await field.waitFor()
     assert.equal(await field.inputValue(), "")
     assert.equal(await page.getByRole("button", { name: "Send comment", exact: true }).isDisabled(), true)
@@ -835,34 +859,33 @@ test("a popover closing as Zen folds focuses the handle unless dismissed from ou
   }
 }, 30_000)
 
-test("N earlier unfolds the item's thread above the box, and a comment sent with it open shows no toast", async () => {
+test("the island counts the open whole-page comments, lists them above the box, and a row opens its thread", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
     page.setDefaultTimeout(5000)
-    await openDock(page, "?composer=2")
-    const field = page.getByRole("textbox", { name: "Comment on this item", exact: true })
-    const earlier = page.getByRole("button", { name: "2 earlier", exact: true })
-    const thread = page.getByRole("list", { name: "Earlier comments" })
-    await earlier.waitFor()
-    assert.equal(await earlier.getAttribute("aria-expanded"), "false")
-    assert.equal(await thread.count(), 0)
-    await earlier.click()
-    assert.equal(await earlier.getAttribute("aria-expanded"), "true")
-    assert.deepEqual(await thread.getByRole("listitem").allTextContents(), [
-      "Maxi: Earlier note 1",
-      "Agent: Done in v2",
-      "Maxi: Earlier note 2",
-    ])
-    const list = await thread.boundingBox()
-    const input = await field.boundingBox()
-    assert.ok(list.y + list.height <= input.y, "the thread opens above the input")
-    await field.fill("With the thread open")
-    await field.press("Enter")
-    await page.waitForFunction(() => window.sent.length === 1)
-    assert.deepEqual(await page.evaluate(() => window.toasts), [])
-    await earlier.click()
-    assert.equal(await thread.count(), 0)
+    await openDock(page, "?composer=2&idle")
+    const trigger = page.getByRole("button", { name: "2 comments on the whole page", exact: true })
+    assert.equal(await trigger.innerText(), "2")
+    assert.equal(await page.getByRole("textbox", { name: "Comment on this item", exact: true }).isVisible(), false)
+    await trigger.click()
+    const opened = page.getByRole("button", { name: "Comment on the whole page, 2 open", exact: true })
+    assert.equal(await opened.getAttribute("aria-expanded"), "true")
+    const rows = page.getByRole("list", { name: "Comments on the whole page" }).getByRole("listitem")
+    assert.deepEqual(
+      (await rows.allInnerTexts()).map((text) => text.replace(/\s+/g, " ").trim()),
+      ["Maxi Earlier note 1 1 reply", "Ana Earlier note 2"],
+    )
+    const list = await page.getByRole("list", { name: "Comments on the whole page" }).boundingBox()
+    const input = await page.getByRole("textbox", { name: "Comment on this item", exact: true }).boundingBox()
+    assert.ok(list.y + list.height <= input.y, "the comments sit above the box")
+    await page.getByRole("textbox", { name: "Comment on this item", exact: true }).press("Escape")
+    assert.equal(await trigger.getAttribute("aria-expanded"), "false")
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.pageIslandTrigger), "")
+    await trigger.click()
+    await rows.nth(1).getByRole("button").click()
+    assert.deepEqual(await page.evaluate(() => window.opened), ["c1"])
+    assert.equal(await trigger.getAttribute("aria-expanded"), "false")
   } finally {
     await browser.close()
   }
