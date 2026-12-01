@@ -57,6 +57,7 @@ export function useViewerFrame(options: {
   palette?: () => void
   toggleZen?: () => void
   escape?: () => boolean
+  queue?: (message: Extract<FrameMessage, { type: "queue" | "queue-key" | "queue-pick" }>) => void
   errors?: Ref<DropRuntimeError[]>
 }) {
   const {
@@ -244,6 +245,11 @@ export function useViewerFrame(options: {
       case "comark-quiz:answer":
         if (drop.value.kind === "markdown") quiz.receive(message)
         return
+      case "queue":
+      case "queue-key":
+      case "queue-pick":
+        if (drop.value.kind === "markdown" && drop.value.html?.includes(QUEUE_MARK)) options.queue?.(message)
+        return
       case "runtime-error":
         if (!isApp.value && drop.value.kind !== "html" && message.kind !== "load" && message.message)
           reportClientError(`frame-${message.kind}`, message.message, {
@@ -354,7 +360,6 @@ export function useViewerFrame(options: {
         variants.value = null
         frameTool.value = "browse"
         restoreMedia()
-        if (drop.value.kind === "markdown" && drop.value.html?.includes(QUEUE_MARK)) options.frame.value?.focus()
         if (options.variantBar) send({ type: "picker", do: "sync" })
         return
       case "variants":
@@ -514,5 +519,6 @@ export function useViewerFrame(options: {
     variants,
     picker,
     whenHeld,
+    quiz,
   }
 }

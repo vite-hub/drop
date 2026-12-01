@@ -14,6 +14,7 @@ export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<stri
   let issuedAt = 0
   let session = crypto.randomUUID()
   let shown: string[] = []
+  const revision = shallowRef(0)
   watch(
     () => drop.value.link,
     () => {
@@ -24,10 +25,12 @@ export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<stri
       pendingNotes.clear()
       failedPolls.clear()
       session = crypto.randomUUID()
+      revision.value++
     },
   )
 
   function push() {
+    revision.value++
     const saved = drop.value.quiz
     const answer = (id: string) => answers.get(id) ?? saved?.answers[id]
     const result = (id: string) => results.get(id) ?? saved?.results[id]
@@ -68,6 +71,7 @@ export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<stri
     const current = () => session === order.session && sequences.get(answer.id) === sequence
     failedPolls.delete(answer.id)
     answers.set(answer.id, shownAnswer(answer))
+    revision.value++
     try {
       const pendingNote = pendingNotes.get(answer.id)
       if (pendingNote) await pendingNote
@@ -121,7 +125,15 @@ export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<stri
     push()
   }
 
-  return { receive }
+  return {
+    receive,
+    answer: (detail: Extract<QuizMessage, { type: "comark-quiz:answer" }>["detail"]) =>
+      receive({ type: "comark-quiz:answer", detail }),
+    decision(id: string): QuizAnswer | undefined {
+      void revision.value
+      return answers.get(id) ?? drop.value.quiz?.answers[id]
+    },
+  }
 }
 
 const shownAnswer = (answer: Extract<QuizMessage, { type: "comark-quiz:answer" }>["detail"]): QuizAnswer => ({

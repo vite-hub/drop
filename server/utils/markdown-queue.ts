@@ -1,7 +1,8 @@
 import type { ComarkPlugin, Node } from "@comark/html/parse"
 import type { NodeHandler } from "@comark/html/render"
-import { escapeUTF8 as escapeHtml } from "entities"
-import { MAX_QUIZ_ID } from "#shared/quiz"
+import { decodeHTML, decodeHTMLAttribute, escapeUTF8 as escapeHtml } from "entities"
+import { MAX_TASK_OPTION, MAX_TASK_OPTIONS, MAX_TASK_TITLE, QUEUE_MARK, type QueueTask } from "#shared/queue"
+import { MAX_DOC_BLOCKS, MAX_QUIZ_ID } from "#shared/quiz"
 import { textValue } from "#shared/utils/text"
 
 export const QUEUE_TAGS = ["queue", "task", "template"]
@@ -145,5 +146,37 @@ export function taskIdProblems(tasks: TaskBlock[]) {
     if (!message) return []
     const fix = "Give each task its own short #id that never changes, such as the issue key: :::task{#ENG-221}."
     return [{ line, message: `${message} A decision is kept by its task's id.`, fix }]
+  })
+}
+
+const plainText = (html: string) =>
+  decodeHTML(html.replace(/<[^>]*>/g, " "))
+    .replace(/\s+/g, " ")
+    .trim()
+
+export function queueTasks(html: string): QueueTask[] {
+  if (!html.includes(QUEUE_MARK)) return []
+  const starts = [...html.matchAll(/<article class="drop-task" data-quiz-id="([^"]*)"[^>]*>/g)]
+  return starts.slice(0, MAX_DOC_BLOCKS).map((start, index) => {
+    const from = start.index + start[0].length
+    const block = html.slice(from, starts[index + 1]?.index ?? html.length)
+    const body =
+      /<div class="drop-task-body">([\s\S]*?)<\/div>(?=<ol class="drop-task-options">|<aside class="drop-task-context">|<\/article>)/.exec(
+        block,
+      )?.[1] ?? ""
+    const heading = /<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/.exec(body)?.[1]
+    const id = decodeHTMLAttribute(start[1]!)
+    const list =
+      /<ol class="drop-task-options">([\s\S]*?)<\/ol>(?=<aside class="drop-task-context">|<\/article>)/.exec(
+        block,
+      )?.[1] ?? ""
+    return {
+      id,
+      title: (plainText(heading ?? body) || id).slice(0, MAX_TASK_TITLE),
+      options: list
+        .split(/<li data-key="\d+">/)
+        .slice(1, MAX_TASK_OPTIONS + 1)
+        .map((option) => plainText(option.replace(/<\/li>\s*$/, "")).slice(0, MAX_TASK_OPTION)),
+    }
   })
 }
