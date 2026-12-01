@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { RelativeTime } from "vite-hub/ui"
 import { breakpointsTailwind } from "@vueuse/core"
-import { dropPath, linkedDropId } from "#shared/links"
+import { dropPath, linkedDropPath } from "#shared/links"
 import { folderGroups } from "#shared/folder-order"
 import { linkSource } from "#shared/resources"
 import type { DropDetail, DropSummary } from "#shared/types"
@@ -13,8 +13,7 @@ const children = computed(() => props.drop.children ?? [])
 const groups = computed(() => folderGroups(children.value, props.drop.role))
 const ordered = computed(() => groups.value.flatMap((group) => group.items))
 const origin = useRequestURL().origin
-const linked = (child: DropSummary) =>
-  child.href && linkedDropId(child.href, origin) ? `${new URL(child.href).pathname}?in=${props.drop.id}` : undefined
+const linked = (child: DropSummary) => (child.href ? linkedDropPath(child.href, origin, props.drop.id) : undefined)
 const outside = (child: DropSummary) => (linked(child) ? undefined : child.href)
 const to = (child: DropSummary) =>
   linked(child) ?? child.href ?? (props.publicView ? dropPath(child) : `/drops/${child.id}`)

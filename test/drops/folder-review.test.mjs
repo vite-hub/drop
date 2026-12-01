@@ -5,6 +5,8 @@ import { sql, state, event, migrate, reset, insertDrop, who } from "../cost/harn
 const { dropDetail, findDrop } = await import("../../server/utils/drops.ts")
 const { default: approve } = await import("../../server/api/drops/[id]/approval.put.ts")
 const { default: unapprove } = await import("../../server/api/drops/[id]/approval.delete.ts")
+const { default: refresh } = await import("../../server/api/drops/[id]/refresh.post.ts")
+const { presenceRoom } = await import("../../server/utils/presence.ts")
 
 migrate()
 const mate = { ...who, userId: "mate", name: "Mate", email: "mate@example.com", actorName: "Mate" }
@@ -83,6 +85,24 @@ test("approving marks the item for everyone, survives a new version, and undo cl
   assert.equal(sql.prepare("SELECT version FROM drop_approvals").get().version, 2)
   assert.deepEqual(await call(unapprove, "first", who), { approval: null })
   assert.equal((await detailOf("first")).approval, null)
+})
+
+test("approval and undo notify the item's room and a second viewer can refresh the committed state", async () => {
+  state.authSecret = "test-secret"
+  const request = event("/api/drops/first/refresh?in=folder", "POST")
+  request.context.params = { id: "first" }
+  const room = await presenceRoom(request, { id: "first" })
+  for (const [handler, approved] of [
+    [approve, true],
+    [unapprove, false],
+  ]) {
+    await call(handler, "first", who)
+    assert.deepEqual(state.notices.pop(), { definition: "presence", room, body: { type: "approval" } })
+    state.who = mate
+    const detail = await refresh(request)
+    assert.equal(detail.folderReview.items[0].approved, approved)
+    assert.equal(Boolean(detail.approval), approved)
+  }
 })
 
 test("someone who can comment approves; an agent, a visitor, or someone who can't open it can't", async () => {
@@ -231,6 +251,15 @@ test("a quarantined link doesn't bring its drop into the review", async () => {
   )
 })
 
+test("new external bookmarks don't use up the folder review candidate limit", async () => {
+  for (let index = 0; index < 500; index++)
+    linkTo(`bookmark-${index}`, "first", { site_url: `https://elsewhere.example/d/first`, updated_at: 100 + index })
+  assert.deepEqual(
+    (await detailOf("first")).folderReview.items.map((item) => item.id),
+    ["first", "second", "third"],
+  )
+})
+
 test("a folder's children carry their approvals and the drops their links stand for, for agents", async () => {
   const { childReviews, listFolder } = await import("../../server/utils/drops.ts")
   insertDrop("notes", { kind: "folder", blob_key: null, title: "Notes", visibility: "public" })
@@ -240,8 +269,9 @@ test("a folder's children carry their approvals and the drops their links stand 
   linkTo("to-secret", "secret")
   await call(approve, "weekly", who)
   await call(approve, "first", who)
-  const children = await listFolder(await findDrop("folder"), undefined, { who: mate })
-  const reviews = await childReviews(children, mate, "https://drop.example")
+  const folder = await findDrop("folder")
+  const children = await listFolder(folder, undefined, { who: mate })
+  const reviews = await childReviews(folder, children, mate, "https://drop.example")
   assert.deepEqual(reviews.get("to-weekly").linked, {
     id: "weekly",
     title: "Weekly notes",

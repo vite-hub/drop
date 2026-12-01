@@ -27,7 +27,6 @@ export function useFolderReview(
   const listOpen = ref(false)
   const saving = ref(false)
   let save: Promise<void> | undefined
-  const saved = createEventHook<void>()
   const to = (item: Pick<FolderReviewItem, "id" | "link" | "slug" | "linked">) =>
     `${options.publicView ? dropPath(item) : `/drops/${item.id}`}${item.linked && review.value ? `?in=${review.value.folder.id}` : ""}`
 
@@ -59,7 +58,6 @@ export function useFolderReview(
     saving.value = true
     try {
       await $fetch(`/api/drops/${item.id}/approval`, { method: next ? "PUT" : "DELETE" })
-      void saved.trigger()
     } catch (error) {
       overrides.value = { ...overrides.value, [item.id]: !next }
       notify.fail(next ? "Couldn't approve it" : "Couldn't undo the approval", error)
@@ -97,6 +95,5 @@ export function useFolderReview(
     toggleApproval,
     press,
     forget,
-    onSaved: saved.on,
   }
 }

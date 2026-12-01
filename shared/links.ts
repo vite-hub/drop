@@ -43,3 +43,10 @@ export function linkedDropId(href: string, origin: string) {
   if (url?.origin !== origin) return null
   return url.pathname.match(/^\/(?:d|drops)\/([\w-]+)(?:\/[^/]*)?\/?$/)?.[1] ?? null
 }
+
+export function linkedDropPath(href: string, origin: string, folderId: string) {
+  if (!linkedDropId(href, origin)) return undefined
+  const url = new URL(href)
+  url.searchParams.set("in", folderId)
+  return `${url.pathname}${url.search}${url.hash}`
+}

@@ -169,7 +169,9 @@ export default defineMcpTool({
     const tasks = drop.kind === "markdown" ? queueTasks(detail.html ?? "") : []
     const queue = tasks.length && !unavailable ? mcpQueue(tasks, answers, shown) : null
     const otherAnswers = queue ? answers?.filter((answer) => answer.kind !== "task") : answers
-    const reviews = detail.children ? await childReviews(detail.children, who, event.url.origin, event) : undefined
+    const reviews = detail.children
+      ? await childReviews(drop, detail.children, who, event.url.origin, event)
+      : undefined
     const children = detail.children?.map((child) => ({
       ...mcpDrop(child, event.url.origin),
       ...reviewFields(reviews?.get(child.id)),

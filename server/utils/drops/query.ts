@@ -354,7 +354,14 @@ async function reviewIn(
       .where(and(where, isNull(drops.trashedAt)))
       .orderBy(desc(drops.updatedAt))
       .limit(500)
-  const rows = await reviewRows(and(owned, eq(drops.parentId, parent.id), ne(drops.kind, "folder")))
+  const candidate = or(
+    notInArray(drops.kind, ["folder", "link"]),
+    and(
+      eq(drops.kind, "link"),
+      sql`(instr(${drops.siteUrl}, ${`${origin}/d/`}) = 1 OR instr(${drops.siteUrl}, ${`${origin}/drops/`}) = 1)`,
+    ),
+  )
+  const rows = await reviewRows(and(owned, eq(drops.parentId, parent.id), candidate))
   if (!rows[0]?.folderLive) return undefined
   const inside = new Set(rows.map((item) => item.drop.id))
   const linkedAt = new Map<string, number>()
@@ -419,13 +426,35 @@ export interface ChildReview {
 }
 
 export async function childReviews(
+  folder: DropRow,
   children: DropSummary[],
   who: Identity,
   origin: string,
   event?: H3Event,
 ): Promise<Map<string, ChildReview>> {
+  const candidates = children.filter(
+    (child) =>
+      reviewedInFolder(child.kind) || (child.kind === "link" && child.href && linkedDropId(child.href, origin)),
+  )
+  const { days } = expiryPolicy(event)
+  const above = [folder.raw ?? folder, ...(folder.ancestors ?? [])]
+  const visible = new Set<string>()
+  for (const ids of chunkParameters(
+    candidates.map((child) => child.id),
+    { reserved: 10 },
+  )) {
+    const sources = await db
+      .select({ drop: drops, live: ownerLive(drops.ownerId) })
+      .from(drops)
+      .where(and(eq(drops.parentId, folder.id), isNull(drops.trashedAt), inArray(drops.id, ids)))
+    for (const { drop, live } of sources) {
+      const source = { ...resolveNode(drop, above, days), ownerBanned: !live }
+      if (permissions(source, who).view) visible.add(drop.id)
+    }
+  }
+  const readable = candidates.filter((child) => visible.has(child.id))
   const links = new Map<string, string>()
-  for (const child of children) {
+  for (const child of readable) {
     const target = child.kind === "link" && child.href ? linkedDropId(child.href, origin) : null
     if (target) links.set(child.id, target)
   }
@@ -435,7 +464,7 @@ export async function childReviews(
       drop && !drop.expired && reviewedInFolder(drop.kind) && permissions(drop, who).view ? [[drop.id, drop]] : [],
     ),
   )
-  const ids = [...children.filter((child) => reviewedInFolder(child.kind)).map((child) => child.id), ...targets.keys()]
+  const ids = [...readable.filter((child) => reviewedInFolder(child.kind)).map((child) => child.id), ...targets.keys()]
   const approvals = new Map<string, DropApproval>()
   for (const chunk of chunkParameters(ids, { reserved: 10 }))
     for (const row of await db
@@ -447,7 +476,7 @@ export async function childReviews(
       if (approval) approvals.set(row.dropId, approval)
     }
   const reviews = new Map<string, ChildReview>()
-  for (const child of children) {
+  for (const child of readable) {
     const target = targets.get(links.get(child.id) ?? "")
     const approval = approvals.get(target?.id ?? child.id)
     if (!target && !approval) continue
