@@ -22,6 +22,7 @@ import { SHARE_ICONS } from "#shared/share"
 import type { CommandPaletteItem, DropdownMenuItem } from "@nuxt/ui"
 import type {
   DropComment,
+  DropDetail,
   DropKind,
   DropRuntimeError,
   DropSummary,
@@ -556,6 +557,15 @@ const confirmRecovery = useConfirm()
 const recoveryScope = getCurrentScope()
 const editorOpen = () => editing.value || live.opening.value
 let confirmingRecovery = false
+const unsentWork = () =>
+  Boolean(
+    pageDrafts.size ||
+    reviewDraft.images.picks.value.length ||
+    siteRef.value?.pending ||
+    queue.unsent() ||
+    commentsOpen.value ||
+    popover.value,
+  )
 async function openLatestReview() {
   if (confirmingRecovery) return
   if (editorOpen()) {
@@ -563,14 +573,8 @@ async function openLatestReview() {
     return
   }
   const from = router.currentRoute.value.fullPath
-  if (
-    pageDrafts.size ||
-    reviewDraft.images.picks.value.length ||
-    siteRef.value?.pending ||
-    queue.unsent() ||
-    commentsOpen.value ||
-    popover.value
-  ) {
+  const asked = unsentWork()
+  if (asked) {
     confirmingRecovery = true
     try {
       if (
@@ -589,8 +593,17 @@ async function openLatestReview() {
   if (import.meta.server || !recoveryScope?.active || router.currentRoute.value.fullPath !== from || editorOpen())
     return
   const { v: version, ...query } = route.query
-  if (version === undefined) await Promise.all([state.drop.refresh(), state.comments.refresh()])
-  else window.location.assign(router.resolve({ path: route.path, query, hash: route.hash }).fullPath)
+  if (version !== undefined)
+    return window.location.assign(router.resolve({ path: route.path, query, hash: route.hash }).fullPath)
+  const fresh = await $fetch<DropDetail>(`/api/drops/${drop.value.id}`, {
+    query: { in: typeof route.query.in === "string" ? route.query.in : undefined },
+  }).catch(() => undefined)
+  if (!recoveryScope?.active || router.currentRoute.value.fullPath !== from) return
+  if (!fresh) return notify.say("Couldn't load the latest revision")
+  if (editorOpen() || (!asked && unsentWork()))
+    return notify.say("Send or clear your draft, then open the latest revision")
+  state.drop.data.value = fresh
+  await state.comments.refresh()
 }
 const inFolder = useFolderReview(drop, {
   publicView,

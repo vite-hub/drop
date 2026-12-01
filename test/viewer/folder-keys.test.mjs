@@ -23,20 +23,23 @@ function viewer({
   queue = false,
   route = { path: "/drops/first", query: { in: "folder" }, hash: "" },
   confirm = vi.fn(),
+  latest = () => Promise.resolve({ id: "first", version: 2 }),
 } = {}) {
   const pressed = []
   const state = new Function(
     "pressed",
     "route",
     "confirm",
+    "latest",
     `
     const ref = (value) => ({ value })
     const isApp = ref(false), editing = ref(false), marking = ref(false), queueDoc = ref(${queue})
-    const trashed = ref(false), older = ref(false), shownVersion = ref(false), me = ref({}), drop = ref({ canComment: true })
+    const trashed = ref(false), older = ref(false), shownVersion = ref(false), me = ref({}), drop = ref({ id: "first", canComment: true })
+    const $fetch = (url, options) => (pressed.push(\`fetch \${url} in=\${options.query.in}\`), latest())
     const publicView = false
     const presence = { approvalNotices: ref(0) }
     const state = {
-      drop: { refresh: () => pressed.push("refresh detail") },
+      drop: { data: { set value(detail) { pressed.push(\`show v\${detail.version}\`) } } },
       comments: { refresh: () => pressed.push("refresh comments") },
     }
     const router = { currentRoute: ref({ fullPath: route.path }), resolve: (location) => ({ fullPath: location }) }
@@ -52,14 +55,15 @@ function viewer({
     ${recovery}
     return { folderKey, frameShortcut, options: ${options}, pageDrafts, editing, live, siteRef, queueDrafts }
   `,
-  )(pressed, route, confirm)
+  )(pressed, route, confirm, latest)
   return { ...state, pressed }
 }
 
-test("opening the latest revision keeps the linked folder context", () => {
+test("opening the latest revision keeps the linked folder context", async () => {
   const current = viewer()
   current.options.openLatest()
-  assert.deepEqual(current.pressed, ["refresh detail", "refresh comments"])
+  await vi.waitFor(() => assert.equal(current.pressed.length, 3))
+  assert.deepEqual(current.pressed, ["fetch /api/drops/first in=folder", "show v2", "refresh comments"])
 
   const pinned = viewer({ route: { path: "/d/link/title", query: { in: "folder", v: "1" }, hash: "#section" } })
   pinned.options.openLatest()
@@ -86,9 +90,23 @@ test("Open latest asks before replacing draft comments and never closes a live e
 
   live.opening.value = false
   options.openLatest()
-  await Promise.resolve()
+  await vi.waitFor(() => assert.equal(pressed.length, 3))
   assert.equal(confirm.mock.calls.length, 2)
-  assert.deepEqual(pressed, ["refresh detail", "refresh comments"])
+  assert.deepEqual(pressed, ["fetch /api/drops/first in=folder", "show v2", "refresh comments"])
+})
+
+test("a draft started while Open latest loads is kept, not replaced", async () => {
+  let arrive
+  const { options, queueDrafts, pressed } = viewer({ latest: () => new Promise((resolve) => (arrive = resolve)) })
+  options.openLatest()
+  await vi.waitFor(() => assert.ok(arrive))
+  queueDrafts.value = true
+  arrive({ id: "first", version: 2 })
+  await vi.waitFor(() => assert.equal(pressed.length, 2))
+  assert.deepEqual(pressed, [
+    "fetch /api/drops/first in=folder",
+    "Send or clear your draft, then open the latest revision",
+  ])
 })
 
 test("Open latest asks before dropping a site screenshot that waits to be sent", async () => {
