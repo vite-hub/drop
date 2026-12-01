@@ -44,12 +44,13 @@ function viewer({
     const useConfirm = () => confirm, getCurrentScope = () => ({ active: true })
     const live = { opening: ref(false) }, commentsOpen = ref(false), popover = ref(null)
     const pageDrafts = new Set(), reviewDraft = { images: { picks: ref([]) } }, siteRef = ref(null)
+    const queueDrafts = ref(false), queue = { unsent: () => queueDrafts.value }
     const notify = { say: (message) => pressed.push(message) }
     const inFolder = { press: (key) => (pressed.push(key), true) }
     const copyLink = () => pressed.push("copy")
     ${handlers}
     ${recovery}
-    return { folderKey, frameShortcut, options: ${options}, pageDrafts, editing, live, siteRef }
+    return { folderKey, frameShortcut, options: ${options}, pageDrafts, editing, live, siteRef, queueDrafts }
   `,
   )(pressed, route, confirm)
   return { ...state, pressed }
@@ -94,6 +95,16 @@ test("Open latest asks before dropping a site screenshot that waits to be sent",
   const confirm = vi.fn().mockResolvedValue(false)
   const { options, siteRef, pressed } = viewer({ confirm })
   siteRef.value = { pending: true }
+  options.openLatest()
+  await Promise.resolve()
+  assert.equal(confirm.mock.calls.length, 1)
+  assert.deepEqual(pressed, [])
+})
+
+test("Open latest asks before dropping a queue task's unsent draft", async () => {
+  const confirm = vi.fn().mockResolvedValue(false)
+  const { options, queueDrafts, pressed } = viewer({ confirm })
+  queueDrafts.value = true
   options.openLatest()
   await Promise.resolve()
   assert.equal(confirm.mock.calls.length, 1)

@@ -567,6 +567,7 @@ async function openLatestReview() {
     pageDrafts.size ||
     reviewDraft.images.picks.value.length ||
     siteRef.value?.pending ||
+    queue.unsent() ||
     commentsOpen.value ||
     popover.value
   ) {
