@@ -485,12 +485,16 @@ test("poll choice and note take the latest action independently", async () => {
     )
 
   await save(2, "workers")
-  assert.deepEqual(await save(1, "streams", "New note"), { choice: ["workers"], correct: null, note: "New note" })
+  assert.deepEqual((await save(1, "streams", "New note")).answer, {
+    choice: ["workers"],
+    correct: null,
+    note: "New note",
+  })
   await save(4, "streams", undefined, otherSession)
-  assert.deepEqual(await save(3, "workers", ""), { choice: ["streams"], correct: null, note: "" })
-  assert.equal((await save(1, "workers", "Delayed", otherSession)).note, "")
-  assert.equal((await save(6, "workers", "Newest", otherSession)).note, "Newest")
-  assert.equal((await save(5, "streams", "Delayed")).note, "Newest")
+  assert.deepEqual((await save(3, "workers", "")).answer, { choice: ["streams"], correct: null, note: "" })
+  assert.equal((await save(1, "workers", "Delayed", otherSession)).answer.note, "")
+  assert.equal((await save(6, "workers", "Newest", otherSession)).answer.note, "Newest")
+  assert.equal((await save(5, "streams", "Delayed")).answer.note, "Newest")
   assert.deepEqual((await pollNotes("doc")).get("next"), [
     { voter: "Someone", choice: ["workers"], note: "Newest", at: 20_006 },
   ])
@@ -572,11 +576,21 @@ test("a queue's tasks take a decision, an undo, and keep their own cap; the doc 
   const decide = (id, choice, note = "") => post("queue", { id, kind: "task", choice, correct: null, note }, 1)
   assert.deepEqual(await decide("ENG-1", ["2"], "after the release"), {
     answer: { choice: ["2"], correct: null, note: "after the release" },
+    applied: true,
   })
   assert.deepEqual((await decide("ENG-2", ["done"])).answer, { choice: ["done"], correct: null, note: "" })
   for (const choice of [["3"], ["done", "1"]]) await assert.rejects(decide("ENG-1", choice), status(400))
   await assert.rejects(decide("ENG-2", ["1"]), status(400), "a task without options is only done")
   assert.deepEqual((await decide("ENG-2", [])).answer, { choice: [], correct: null, note: "" }, "Ctrl+Z")
+
+  const earlier = crypto.randomUUID()
+  const later = crypto.randomUUID()
+  const orderedDecision = (session, issuedAt, choice, sequence = 1) =>
+    post("queue", { id: "ENG-2", kind: "task", choice, order: { session, sequence, issuedAt } })
+  const done = { choice: ["done"], correct: null, note: "" }
+  assert.deepEqual(await orderedDecision(later, 2000, ["done"]), { answer: done, applied: true })
+  assert.deepEqual(await orderedDecision(earlier, 1000, []), { answer: done, applied: false })
+  assert.deepEqual(await orderedDecision(earlier, 1500, ["done"], 2), { answer: done, applied: false })
 
   assert.deepEqual(Object.keys((await detail("queue", 1)).quiz.answers).sort(), ["ENG-1", "ENG-2"])
   assert.deepEqual(Object.keys((await detail("queue")).quiz.answers), ["ENG-2"], "ENG-1 left the doc")

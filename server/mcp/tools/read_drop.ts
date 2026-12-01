@@ -8,6 +8,7 @@ import type { SiteReviewItem } from "#shared/types"
 import { boardOutline } from "#shared/board"
 import { appPageLinks, MAX_LISTED_PAGES } from "#shared/project-bundle"
 import { answersOf, pollNotes, quizBlocks, quizResults } from "../../utils/answers"
+import { queueTasks } from "../../utils/markdown-queue"
 import { readBoard } from "../../utils/boards"
 import { agentFile } from "../../utils/agent-file"
 import { listComments, toolbarThreadsOn } from "../../utils/comments"
@@ -23,10 +24,12 @@ import { formatElementReference, formatSiteElementReference } from "#shared/elem
 import {
   answersLines,
   commentLine,
+  queueLines,
   dropLine,
   imageUrls,
   inlineFiguresNote,
   mcpAnswers,
+  mcpQueue,
   mcpDrop,
   mcpViews,
   pagesSection,
@@ -148,6 +151,9 @@ export default defineMcpTool({
         : null
     const { list: comments, unavailable } = await unlessUnavailable(listComments(drop, who.userId))
     const shown = comments.filter((comment) => resolved || !comment.resolved)
+    const tasks = drop.kind === "markdown" ? queueTasks(detail.html ?? "") : []
+    const queue = tasks.length && !unavailable ? mcpQueue(tasks, answers, shown) : null
+    const otherAnswers = queue ? answers?.filter((answer) => answer.kind !== "task") : answers
     const children = detail.children?.map((child) => mcpDrop(child, event.url.origin))
     const folder = detail.ancestors.map((crumb) => crumb.title).join(" / ")
     const pages = drop.kind === "app" ? appPageLinks(meta.url, detail.paths ?? []) : []
@@ -165,7 +171,8 @@ export default defineMcpTool({
       `## ${resolved ? "Comments" : "Open comments"}\n${unavailable ?? (shown.map((comment) => `${commentLine(comment, drop.version, event.url.origin)}${comment.resolved ? " [resolved]" : ""}`).join("\n") || "None.")}`,
       ...(toolbar ? [toolbar.text] : []),
       ...(errors.length ? [errorsSection(drop.version, errors)] : []),
-      ...(answers?.length ? [answersLines(answers)] : []),
+      ...(queue ? [queueLines(queue)] : []),
+      ...(otherAnswers?.length ? [answersLines(otherAnswers)] : []),
       ...(pages.length > 1 ? [pagesSection(pages)] : []),
       ...(detail.attachments?.length
         ? [
@@ -212,6 +219,7 @@ export default defineMcpTool({
         })),
         attachments: detail.attachments ?? [],
         ...(answers ? { answers } : {}),
+        ...(queue ? { queue } : {}),
         ...(pages.length ? { pages: pages.slice(0, MAX_LISTED_PAGES) } : {}),
         ...(drop.kind === "app" || drop.kind === "html"
           ? { errors: errors.map(({ lastAt, ...error }) => ({ ...error, lastAt: new Date(lastAt).toISOString() })) }

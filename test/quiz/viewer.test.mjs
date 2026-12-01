@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test, vi } from "vite-plus/test"
-import { effectScope, ref, watch } from "vue"
+import { effectScope, ref, shallowRef, watch } from "vue"
 import { useViewerQuiz } from "../../app/composables/useViewerQuiz.ts"
 
 test("the viewer saves an answer for the version the reader has open", async () => {
@@ -8,6 +8,7 @@ test("the viewer saves an answer for the version the reader has open", async () 
   const answer = { id: "capital", kind: "question", choice: ["rome"], correct: true }
   const fetch = vi.fn().mockResolvedValue({ answer: { choice: ["rome"], correct: true } })
   vi.stubGlobal("watch", watch)
+  vi.stubGlobal("shallowRef", shallowRef)
   vi.stubGlobal("useNotify", () => ({ fail: vi.fn() }))
   vi.stubGlobal("$fetch", fetch)
   try {
@@ -40,6 +41,7 @@ for (const staleFails of [false, true]) {
     const fetch = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
     const fail = vi.fn()
     vi.stubGlobal("watch", watch)
+    vi.stubGlobal("shallowRef", shallowRef)
     vi.stubGlobal("useNotify", () => ({ fail }))
     vi.stubGlobal("$fetch", fetch)
     try {
@@ -88,6 +90,7 @@ test("a failed vote restores the last confirmed vote, and old pages cannot updat
     .mockRejectedValueOnce(new Error("Failed vote"))
     .mockReturnValueOnce(pending.promise)
   vi.stubGlobal("watch", watch)
+  vi.stubGlobal("shallowRef", shallowRef)
   vi.stubGlobal("useNotify", () => ({ fail: vi.fn() }))
   vi.stubGlobal("$fetch", fetch)
   try {
@@ -123,6 +126,7 @@ for (const earlierCompletesFirst of [false, true]) {
     const first = Promise.withResolvers()
     const second = Promise.withResolvers()
     vi.stubGlobal("watch", watch)
+    vi.stubGlobal("shallowRef", shallowRef)
     vi.stubGlobal("useNotify", () => ({ fail: vi.fn() }))
     vi.stubGlobal("$fetch", vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise))
     try {
@@ -176,6 +180,7 @@ test("a voter's note goes with their vote, and the saved note comes back to the 
     .mockResolvedValueOnce({ answer: { choice: ["tacos"], correct: null, note: "Spicy" } })
     .mockRejectedValueOnce(new Error("Failed vote"))
   vi.stubGlobal("watch", watch)
+  vi.stubGlobal("shallowRef", shallowRef)
   vi.stubGlobal("useNotify", () => ({ fail: vi.fn() }))
   vi.stubGlobal("$fetch", fetch)
   try {
@@ -214,6 +219,7 @@ test("a vote after a pending note edit gets the updated note back", async () => 
   const updated = { choice: ["tacos"], correct: null, note: "" }
   const fetch = vi.fn().mockReturnValueOnce(edit.promise).mockResolvedValueOnce({ answer: updated })
   vi.stubGlobal("watch", watch)
+  vi.stubGlobal("shallowRef", shallowRef)
   vi.stubGlobal("useNotify", () => ({ fail: vi.fn() }))
   vi.stubGlobal("$fetch", fetch)
   try {

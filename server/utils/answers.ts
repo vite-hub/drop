@@ -101,6 +101,8 @@ export async function recordAnswer(link: string, userId: string, answer: QuizAns
     choice: string
     correct: number | null
     note: string | null
+    session: string | null
+    sequence: number | null
   }>(sql`INSERT INTO drop_answers
       (link, question, user_id, kind, first_choice, first_correct, choice, correct, attempts, created_at, updated_at,
        first_session, first_sequence, session, sequence, first_issued_at, issued_at, note, note_at,
@@ -131,9 +133,11 @@ export async function recordAnswer(link: string, userId: string, answer: QuizAns
       note_sequence = CASE WHEN ${latestNote} THEN excluded.note_sequence ELSE note_sequence END,
       note_issued_at = CASE WHEN ${latestNote} THEN COALESCE(excluded.note_issued_at, note_issued_at) ELSE note_issued_at END,
       attempts = attempts + 1
-    RETURNING choice, correct, note`)
+    RETURNING choice, correct, note, session, sequence`)
   const row = kept[0]
-  return row ? latestAnswer(answer.kind, row) : false
+  return row
+    ? { answer: latestAnswer(answer.kind, row), applied: row.session === session && row.sequence === sequence }
+    : false
 }
 
 const latestAnswer = (kind: QuizKind, row: { choice: string; correct: number | null; note: unknown }): QuizAnswer => ({
