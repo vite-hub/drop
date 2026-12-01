@@ -53,10 +53,12 @@ watch(
 )
 
 const draft = queue.draft
+let keyboardDictation: typeof draft.value
 const draftPeople = computed(() => [...(draft.value?.people.values() ?? []), ...people.value])
 const searchPeople = (query: string) => queue.searchPeople(query, dropComments.users)
 const send = (sent: CommentComposerSubmit) => {
   dictation.cancel()
+  keyboardDictation = undefined
   return queue.submit(sent.body, sent.files, sent.mentions)
 }
 
@@ -73,7 +75,6 @@ function focusComposer(text = "") {
   }
 }
 const dictation = useDictation()
-let keyboardDictation: typeof draft.value
 function editDraft(body: string) {
   dictation.cancel()
   if (!draft.value) return
