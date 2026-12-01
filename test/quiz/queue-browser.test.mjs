@@ -279,6 +279,13 @@ async function viewerOverlay() {
   const component = transpileModule(compileScript(descriptor, { id: "queue", inlineTemplate: true }).content, {
     compilerOptions: { module: ModuleKind.ESNext },
   }).outputText.replace('from "vite-hub/ui"', 'from "queue-composer"')
+  const viewer = readFileSync(`${root}app/components/DropViewer.vue`, "utf8")
+  const shortcuts = transpileModule(
+    viewer.slice(viewer.indexOf("function runShortcut("), viewer.indexOf('onKeyStroke(["["')),
+    {
+      compilerOptions: { module: ModuleKind.ESNext },
+    },
+  ).outputText
   const utilities = await compile("@theme { --spacing: .25rem; } @tailwind utilities;")
   const css = utilities.build([...new Set(descriptor.template.content.match(/[^\s'"<>]+/g))])
   const fixture = `
@@ -288,20 +295,36 @@ async function viewerOverlay() {
     import { useDictation } from '${root}app/composables/useDictation.ts'
     import { useViewerQueue } from '${root}app/composables/useViewerQueue.ts'
     Object.assign(window, Vue, VueUse, {
-      useDictation, useHead() {}, injectDrop: () => ({}),
+      useDictation, useHead() {}, injectDrop: () => ({ addComment: (_target, body) => window.posted.push(body) && { value: {} } }),
       injectDropComments: () => ({ people: Vue.ref([]) }),
     })
     const app = Vue.createApp({ setup() {
+      const { onKeyStroke } = VueUse
+      const useKbd = () => ({ macOS: Vue.ref(false) })
+      const editing = Vue.ref(false)
+      const copyLink = () => window.actions.push('copy')
+      const toggleZen = () => window.actions.push('zen')
+      const usage = { key: (_key, action) => action() }
+      window.actions = []
+      window.posted = []
+      ${shortcuts}
+      const panel = Vue.ref()
+      const writable = Boolean(window.canWrite)
       const queue = window.queue = useViewerQueue({
-        drop: Vue.ref({ link: 'test' }), comments: Vue.ref([]), quiz: { decision() {} },
-        canDecide: () => false, send: ({ id, picked, match }) => window.show(id, picked, match),
+        drop: Vue.ref({ link: 'test' }), comments: Vue.ref([]),
+        quiz: {
+          decision() {}, actionTime: () => 1,
+          answer: ({ choice }) => { window.actions.push(choice); return 'applied' },
+        },
+        canDecide: () => writable, send: ({ id, picked, match }) => window.show(id, picked, match),
+        key: (key, extra) => panel.value?.press(key, extra),
       })
       const receive = (message) => {
-        if (['queue', 'queue-at'].includes(message?.type)) queue.receive(message)
+        if (['queue', 'queue-at', 'queue-key'].includes(message?.type)) queue.receive(message)
       }
       window.messages.forEach(receive)
       addEventListener('message', ({ data }) => receive(data))
-      return () => Vue.h(Overlay, { queue, canComment: false, canDecide: false })
+      return () => Vue.h(Overlay, { ref: panel, queue, canComment: writable, canDecide: writable })
     } })
     app.component('UTooltip', { setup: (_, { slots }) => () => slots.default?.() })
     for (const name of ['UIcon', 'UButton', 'UBadge', 'UKbd', 'USlideover', 'UModal', 'ViewerQueueMessages']) {
@@ -312,7 +335,17 @@ async function viewerOverlay() {
   const modules = {
     "queue-fixture": fixture,
     "queue-overlay": component,
-    "queue-composer": "export const CommentComposer = {}",
+    "queue-composer": `
+      import { h } from 'vue'
+      export const CommentComposer = {
+        props: ['modelValue', 'placeholder'], emits: ['update:modelValue', 'submit'],
+        render() { return h('div', [
+          h('textarea', { value: this.modelValue, placeholder: this.placeholder,
+            onInput: (event) => this.$emit('update:modelValue', event.target.value) }),
+          h('button', { onClick: () => this.$emit('submit', { body: this.modelValue, files: [], mentions: [] }) }, 'Send'),
+        ]) },
+      }
+    `,
   }
   const result = await build({
     configFile: false,
@@ -454,9 +487,94 @@ test("keys typed in a field inside a shadow root stay in that field", { timeout:
       document.body.append(host)
     })
     await frame.locator("x-comments textarea").focus()
-    await page.keyboard.type("jk 2")
-    assert.equal(await frame.locator("x-comments textarea").inputValue(), "jk 2")
+    await page.keyboard.type("jk 2lz")
+    assert.equal(await frame.locator("x-comments textarea").inputValue(), "jk 2lz")
+    await page.keyboard.press("Control+z")
+    assert.equal(await frame.locator("x-comments textarea").inputValue(), "")
+    await page.keyboard.press("Control+Shift+Slash")
     assert.deepEqual(await sent(page, "queue-key"), [])
+    assert.deepEqual(await sent(page, "key"), [])
+  } finally {
+    await page.close()
+  }
+})
+
+test(
+  "moving focus from a comment thread to Reply keeps viewer shortcuts out of the editor",
+  { timeout: 30000 },
+  async () => {
+    const { page } = await open(undefined, source, "queue.md", { overlay })
+    try {
+      await page.waitForFunction(() => window.queue?.task.value)
+      await page.evaluate(() => {
+        const host = document.createElement("x-comments")
+        host.attachShadow({ mode: "open" }).innerHTML = '<div tabindex="0">Thread</div><textarea></textarea>'
+        document.body.append(host)
+        const pageButton = document.createElement("button")
+        pageButton.textContent = "Page control"
+        document.body.append(pageButton)
+      })
+      await page.locator("x-comments div").focus()
+      const reply = page.locator("x-comments textarea")
+      await reply.focus()
+      await page.keyboard.type("lz")
+      assert.equal(await reply.inputValue(), "lz")
+      assert.deepEqual(await page.evaluate(() => window.actions), [])
+      await page.getByRole("button", { name: "Page control" }).focus()
+      await page.keyboard.press("l")
+      await page.keyboard.press("z")
+      assert.deepEqual(await page.evaluate(() => window.actions), ["copy", "zen"])
+    } finally {
+      await page.close()
+    }
+  },
+)
+
+test(
+  "the numbered composer posts the whole comment without deciding from either surface",
+  { timeout: 30000 },
+  async () => {
+    const { page } = await open(undefined, source, "queue.md", {
+      overlay: `<script>window.canWrite = true</script>${overlay}`,
+    })
+    const field = page.locator("[data-queue-composer] textarea")
+    try {
+      await field.waitFor()
+      await page.locator("body").evaluate((body) => {
+        body.tabIndex = -1
+        body.focus()
+      })
+      for (const inFrame of [false, true]) {
+        if (inFrame) await page.locator("iframe").focus()
+        await page.keyboard.press("4")
+        await page.waitForFunction(() => document.activeElement?.matches("[data-queue-composer] textarea"))
+        await field.fill("1. Please do not merge")
+        await page.getByRole("button", { name: "Send" }).click()
+        await page.waitForFunction(() => window.queue.draft.value.body === "")
+      }
+      assert.deepEqual(await page.evaluate(() => window.posted), ["1. Please do not merge", "1. Please do not merge"])
+      assert.deepEqual(await page.evaluate(() => window.actions), [])
+      await field.fill("1. Ship it")
+      await page.getByRole("button", { name: "Send" }).click()
+      await page.waitForFunction(() => window.queue.draft.value.body === "")
+      assert.deepEqual(await page.evaluate(() => window.actions), [["1"]])
+    } finally {
+      await page.close()
+    }
+  },
+)
+
+test("a queue with nine options does not advertise an unusable composer digit", { timeout: 30000 }, async () => {
+  const markdown = source.replace(
+    "- Close it",
+    ["- Close it", ...Array.from({ length: 6 }, (_, index) => `- Option ${index + 4}`)].join("\n"),
+  )
+  const { page } = await open(undefined, markdown, "nine-options.md", {
+    overlay: `<script>window.canWrite = true</script>${overlay}`,
+  })
+  try {
+    await page.locator("[data-queue-composer]").waitFor()
+    assert.equal(await page.locator("[data-queue-composer-key]").count(), 0)
   } finally {
     await page.close()
   }

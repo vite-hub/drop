@@ -139,7 +139,10 @@ function press(key: QueueKey, extra: { n?: number; text?: string } = {}) {
   if (key === "prev") return queue.prev()
   if (key === "undo") return void queue.undo()
   if (key === "help") return void (helpOpen.value = !helpOpen.value)
-  if (key === "pick" && extra.n === writeKey.value && !queue.summary.value && props.canComment) return focusComposer()
+  if (key === "pick" && extra.n && extra.n === writeKey.value && !queue.summary.value && props.canComment) {
+    if (draft.value && !draft.value.sending) draft.value.commentOnly = true
+    return focusComposer()
+  }
   if (key === "pick" && extra.n && props.canDecide) return queue.pick(String(extra.n))
   if (key === "focus" && !queue.summary.value) return focusComposer()
   if (key === "type" && extra.text && !queue.summary.value && props.canComment) return focusComposer(extra.text)
@@ -209,8 +212,11 @@ function composerKeys(event: KeyboardEvent) {
 
 const decisionLabel = (decision: TaskDecision) =>
   decision.kind === "open" ? "Not decided" : decision.kind === "done" ? "Done" : decision.label
-const writeKey = computed(() => (task.value?.options.length ?? 0) + 1)
+const writeKey = computed(() =>
+  task.value && task.value.options.length < 9 ? task.value.options.length + 1 : undefined,
+)
 const placeholder = computed(() => {
+  if (draft.value?.commentOnly) return "Leave a comment…"
   if (narrow.value) return "Write or dictate your answer…"
   if (!props.canDecide) return "Leave a comment…"
   return task.value?.options.length
@@ -224,16 +230,17 @@ const preview = (comment: DropComment) => {
   const last = replies.at(-1)?.body ?? comment.body
   return last.length > 160 ? `${last.slice(0, 157)}…` : last
 }
-const shortcuts = [
+const shortcuts = computed(() => [
   { keys: ["J"], label: "Next task" },
   { keys: ["K"], label: "Previous task" },
-  { keys: ["1–9"], label: "Pick an option, again to unpick; the number after the last writes a comment" },
-  { keys: ["↵"], label: "Write a comment; on an empty box, mark done" },
+  { keys: ["1–9"], label: "Pick an option, again to unpick" },
+  ...(props.canComment && writeKey.value ? [{ keys: [String(writeKey.value)], label: "Write only a comment" }] : []),
+  { keys: ["↵"], label: "Focus the box; on an empty box, mark done unless writing only a comment" },
   { keys: ["N"], label: "Write a note for the agent" },
   { keys: ["Esc"], label: "Leave the box" },
   { keys: ["⌘", "Z"], label: "Undo the last decision" },
   { keys: ["⌘", "?"], label: "These shortcuts" },
-]
+])
 </script>
 
 <template>
@@ -328,7 +335,7 @@ const shortcuts = [
               data-queue-composer
               @keydown.capture="composerKeys"
             >
-              <span aria-hidden="true" data-queue-composer-key>{{ writeKey }}</span>
+              <span v-if="writeKey" aria-hidden="true" data-queue-composer-key>{{ writeKey }}</span>
               <CommentComposer
                 :key="task.id"
                 :model-value="draft.body"

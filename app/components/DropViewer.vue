@@ -727,7 +727,7 @@ function runShortcut(action: () => unknown) {
 function zenShortcut() {
   usage.key("z", () => runShortcut(toggleZen))
 }
-defineShortcuts({
+const viewerShortcuts: Record<string, () => unknown> = {
   c: () => {
     if (selection.value) return commentOnSelection()
     usage.key("c", () => hasComments.value && !editing.value && !trashed.value && runShortcut(toggleCommentMode))
@@ -753,7 +753,6 @@ defineShortcuts({
   j: () => usage.key("j", () => folderKey("j")),
   k: () => usage.key("k", () => folderKey("k")),
   t: () => usage.key("t", () => canMark.value && annotations.mark("text")),
-  meta_z: () => undoMark(),
   u: () => usage.key("u", () => framed.value && toggleOverlay("rulers")),
   x: () => usage.key("x", () => framed.value && toggleOverlay("xray")),
   l: () => !editing.value && copyLink("Link copied"),
@@ -762,13 +761,36 @@ defineShortcuts({
     usage.key("m", () => !editing.value && copiesMarkdown.value && runShortcut(() => copyMarkdown("Markdown copied"))),
   w: () => usage.key("w", () => widens.value && runShortcut(nextWidth)),
   z: zenShortcut,
-  meta_s: { usingInput: true, handler: () => editing.value && void live.publish() },
-})
+}
+const { macOS } = useKbd()
+const fromWidget = (event: KeyboardEvent) => {
+  const origin = event.composedPath()[0]
+  return origin instanceof Element && origin.getRootNode() !== document
+}
 const typing = (event: KeyboardEvent) =>
   event.target instanceof HTMLElement &&
   (event.target.isContentEditable || /^(input|textarea|select)$/i.test(event.target.tagName))
+onKeyStroke(true, (event) => {
+  if (event.defaultPrevented || event.isComposing || fromWidget(event) || event.altKey || event.shiftKey) return
+  const key = event.key.toLowerCase()
+  if (event.ctrlKey || event.metaKey) {
+    if (macOS.value ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return
+    if (key === "s") {
+      event.preventDefault()
+      if (editing.value) void live.publish()
+    } else if (key === "z" && !typing(event)) {
+      event.preventDefault()
+      undoMark()
+    }
+    return
+  }
+  if (typing(event) || !Object.hasOwn(viewerShortcuts, key)) return
+  event.preventDefault()
+  viewerShortcuts[key]?.()
+})
 onKeyStroke(["[", "]", "Enter"], (event) => {
-  if (event.defaultPrevented || typing(event) || event.metaKey || event.ctrlKey || event.altKey) return
+  if (event.defaultPrevented || fromWidget(event) || typing(event) || event.metaKey || event.ctrlKey || event.altKey)
+    return
   if (!marking.value) {
     if (event.key !== "[") return
     usage.key("[", () => {
@@ -789,7 +811,7 @@ const inLayer = (event: KeyboardEvent) =>
   event.target instanceof Element &&
   Boolean(event.target.closest('[role="dialog"], [role="menu"], [role="listbox"], [data-reka-popper-content-wrapper]'))
 onKeyStroke("Escape", (event) => {
-  if (event.defaultPrevented || shareOpen.value || lightbox.value || editing.value) return
+  if (event.defaultPrevented || fromWidget(event) || shareOpen.value || lightbox.value || editing.value) return
   if (event.target instanceof Element && event.target.closest('[role="menu"]')) return
   if (detailsPop.value) {
     detailsPop.value = false
