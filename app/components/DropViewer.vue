@@ -22,6 +22,7 @@ import { SHARE_ICONS } from "#shared/share"
 import type { CommandPaletteItem, DropdownMenuItem } from "@nuxt/ui"
 import type {
   DropComment,
+  DropDetail,
   DropKind,
   DropRuntimeError,
   DropSummary,
@@ -170,6 +171,11 @@ watch(commentMode, (on) => {
   } else if (commentsOpen.value) closeComments()
 })
 const pageComposer = useTemplateRef<{ focus: () => void }>("pageComposer")
+const pageDrafts = new Set<string>()
+function trackPageDraft(id: string, pending: boolean) {
+  if (pending) pageDrafts.add(id)
+  else pageDrafts.delete(id)
+}
 async function commentOnPage() {
   popover.value = null
   if (canUseCommentMode.value && canCommentOnPage.value) {
@@ -546,11 +552,70 @@ watch(zen, (on) => on && (moreOpen.value = false))
 
 const gallery = useGallery(drop, publicView)
 const { items: galleryItems, at: galleryAt, prev: prevImage, next: nextImage } = gallery
+const router = useRouter()
+const confirmRecovery = useConfirm()
+const recoveryScope = getCurrentScope()
+const editorOpen = () => editing.value || live.opening.value
+let recovering = false
+const unsentWork = () =>
+  Boolean(
+    pageDrafts.size ||
+    reviewDraft.images.picks.value.length ||
+    siteRef.value?.pending ||
+    queue.unsent() ||
+    commentsOpen.value ||
+    popover.value,
+  )
+async function openLatestReview() {
+  if (import.meta.server || recovering) return
+  if (editorOpen()) {
+    notify.say("Close the editor before opening the latest revision")
+    return
+  }
+  const from = router.currentRoute.value.fullPath
+  const stillHere = () => recoveryScope?.active && router.currentRoute.value.fullPath === from
+  const canReplace = () => {
+    if (!stillHere()) return false
+    if (!editorOpen()) return true
+    notify.say("Close the editor before opening the latest revision")
+    return false
+  }
+  const { v: version, ...query } = route.query
+  recovering = true
+  try {
+    const fresh =
+      version === undefined
+        ? await $fetch<DropDetail>(`/api/drops/${drop.value.id}`, {
+            query: { in: typeof query.in === "string" ? query.in : undefined },
+          }).catch(() => undefined)
+        : undefined
+    if (!canReplace()) return
+    if (version === undefined && !fresh) return notify.say("Couldn't load the latest revision")
+    if (unsentWork()) {
+      if (
+        !(await confirmRecovery({
+          title: "Open the latest revision?",
+          description: "Any unsent comments or attachments may be lost.",
+          confirmLabel: "Open latest",
+          destructive: true,
+        }))
+      )
+        return
+      if (!canReplace()) return
+    }
+    if (!fresh) return window.location.assign(router.resolve({ path: route.path, query, hash: route.hash }).fullPath)
+    state.drop.data.value = fresh
+    await state.comments.refresh()
+  } finally {
+    recovering = false
+  }
+}
 const inFolder = useFolderReview(drop, {
   publicView,
   available: () => !editing.value && !trashed.value && !older.value && !shownVersion.value,
   canApprove: () => Boolean(me.value) && drop.value.canComment,
   approvalNotices: presence.approvalNotices,
+  openLatest: () => void openLatestReview(),
 })
 const {
   items: folderItems,
@@ -676,7 +741,6 @@ const outdated = computed(
         .map((comment) => comment.id),
     ),
 )
-const router = useRouter()
 const setQuery = useSetQuery()
 const shownVersion = computed(() => {
   const n = Number(route.query.changes)
@@ -1022,7 +1086,6 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
   const d = drop.value
   const pick = usage.menu
   const about: DropdownMenuItem[] = [
-    { label: "Share…", icon: SHARE_ICONS[d.share], ...pick("share", () => openShare()) },
     ...(hasDetails.value
       ? [
           {
@@ -2330,7 +2393,12 @@ watch(
           </template>
           <template #composer>
             <KeepAlive>
-              <ViewerPageComposer :key="isApp ? page : undefined" ref="pageComposer" :earlier="pageNotes" />
+              <ViewerPageComposer
+                :key="isApp ? page : undefined"
+                ref="pageComposer"
+                :earlier="pageNotes"
+                @draft-change="trackPageDraft"
+              />
             </KeepAlive>
           </template>
           <template #toolbar>
@@ -2484,7 +2552,6 @@ watch(
               :resources="drop.resources ?? []"
             />
             <UButton
-              v-if="editing"
               aria-label="Share drop"
               aria-haspopup="dialog"
               :aria-expanded="shareOpen"

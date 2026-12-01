@@ -15,6 +15,8 @@ const mentions = ref<string[]>([])
 const error = ref<string>()
 const busy = ref(false)
 watch(body, () => (error.value = undefined))
+watchEffect(() => (queue.notesUnsent.value = busy.value || Boolean(body.value.trim()) || files.value.length > 0))
+onBeforeUnmount(() => (queue.notesUnsent.value = false))
 async function send(sent: CommentComposerSubmit) {
   busy.value = true
   const result = await queue.note(sent.body, sent.files, sent.mentions)

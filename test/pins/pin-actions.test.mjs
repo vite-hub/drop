@@ -22,6 +22,8 @@ function setup(data, fetch) {
   vi.stubGlobal("computed", computed)
   vi.stubGlobal("useNotify", () => ({ say: vi.fn(), fail: vi.fn() }))
   vi.stubGlobal("useConfirm", () => undefined)
+  vi.stubGlobal("useRoute", () => ({ query: {} }))
+  vi.stubGlobal("onMounted", () => {})
   vi.stubGlobal("useSiteDialog", () => undefined)
   vi.stubGlobal("effectScope", effectScope)
   vi.stubGlobal("refreshNuxtData", refresh)

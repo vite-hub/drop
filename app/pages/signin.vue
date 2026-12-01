@@ -20,11 +20,13 @@ async function connect() {
   try {
     if (method.value?.proxy) {
       const start = signInPath(next.value, { proxy: true })
-      await (switchingProxyAccount ? switchProxyAccount(start, { signOut, navigate: leave }) : leave(start))
+      await (switchingProxyAccount
+        ? duringSessionChange(() => switchProxyAccount(start, { signOut, navigate: leave }))
+        : leave(start))
       return
     }
     if (me.value) {
-      const result = await signOut()
+      const result = await duringSessionChange(() => signOut())
       if (result.error)
         throw answerError(result.error.message ?? "Couldn't sign out.", result.error.status, answerCode(result.error))
       clearNuxtData()
