@@ -19,7 +19,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 
 ## Page plan
 
-- **Hero headline:** "Stop pasting comments into your agent." Picked by the founder on 2026-12-01. Chosen over the team-payoff and core-promise angles because visitors are problem-aware engineers arriving from the launch film and social posts. It speaks to one engineer first, names the copy-paste pain immediately, works aloud as a six-word film end card, and covers both solo and team comments across Markdown plans and live UI.
+- **Hero headline:** "Give your agent feedback right on its work." Picked because it explains the shift on first read, works aloud as an eight-word film end card, and fits both solo and team feedback on plans and live UI. The founder questioned the old line "Stop pasting comments into your agent." on 2026-12-01. Other options: "A better way to give your agent feedback." and "Leave feedback your coding agent can read."
 - **Pains → features:**
   - Copying preview and review comments into chat one by one → Review a live site, The agent reads your feedback
   - Feedback loses context once typed in chat instead of on the spot it points at → Comments on the exact spot
@@ -29,6 +29,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
   - Let guests comment without an account by choosing 'Public, anyone comments' (`features.md`: Sharing)
   - Every open comment goes to your agent (`features.md`: The agent reads your feedback)
   - Plans, apps and live previews in one place (`features.md`: Docs, Apps, Review a live site)
+  - Before/after PR screenshots and live prototypes from built-in skills (`features.md`: Skills, PR evidence, Prototypes)
   - Free hosted, or run your own Drop (`product.md`: Offer; `features.md`: Run your own Drop)
 - **Left out:** Showcase: `proof.md` has no real output screenshots or approved customer examples yet. Add once demo drops or approved team examples exist.
 - **Added:** none
@@ -43,8 +44,8 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 ## 2. Hero
 <!-- Layout: split -->
 
-**Headline:** "Stop pasting comments into your agent."
-**Subhead:** "Mark a plan or box a live preview. Each has a Drop link your agent reads."
+**Headline:** "Give your agent feedback right on its work."
+**Subhead:** "You or your team can open a plan or live preview at its Drop link and pin comments. Your agent reads them where you left them, so you stop pasting comments into chat."
 **Checklist:**
 - ✓ Plans, HTML, static apps and live previews
 - ✓ No account needed with 'Public, anyone comments'
@@ -138,6 +139,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 ### No-account comments with 'Public, anyone comments'
 ### Open threads go to your agent
 ### Plans, apps and previews together
+### Before/after PR screenshots and live prototypes
 ### Free hosted or self-hosted
 
 ---
@@ -166,7 +168,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 <!-- TODO: needs screenshot of a live preview under review with a box comment (proof.md C1) -->
 
 ### Docs
-**Body:** "Publish Markdown with Mermaid, math, charts, diffs and up to 30 images, or sandboxed HTML. Agents embed quizzes and polls and read answers."
+**Body:** "Publish Markdown with Mermaid, math, charts, diffs, comark-ui blocks and up to 30 images, or sandboxed HTML. Agents embed quizzes and polls and read answers."
 
 > **Visual:** Rendered Markdown plan with Mermaid diagram and table
 <!-- TODO: needs screenshot of a rendered Markdown doc with Mermaid diagram and tables -->
@@ -176,6 +178,12 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 
 > **Visual:** Side-by-side live UI prototypes on one canvas
 <!-- TODO: needs screenshot of live UI prototype variants side by side on one canvas -->
+
+### Built-in skills
+**Body:** "Your agent posts a link to marked-up before/after screenshots on the PR and builds live prototypes side by side to pick from. The skills load over MCP, or you can install them with `npx skills add`."
+
+> **Visual:** Before and after PR screenshots with hand-drawn marks
+<!-- TODO: needs screenshot of a before/after PR evidence drop with hand-drawn marks and comark-ui blocks -->
 
 ### Sharing
 **Body:** "'Public link' lets anyone view, but commenters must sign in; 'Public, anyone comments' needs no account. Team editing is Markdown-only, on Cloudflare or a VPS."
