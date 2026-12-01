@@ -29,6 +29,7 @@ for (const [name, value] of Object.entries({
   useApi: (_url, options) => ({ data: ref(options.default?.()), refresh: async () => {} }),
   reportClientError: () => {},
   useMe: () => ({ data: ref({ id: "ada", name: "Ada", image: null }), status: ref("success") }),
+  useRoute: () => ({ query: {} }),
   useNotify: () => ({ problem: (error) => error.message, alert() {}, fail() {} }),
   useCommentsOutbox: () => app,
   refreshNuxtData: async () => {},
