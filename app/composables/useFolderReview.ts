@@ -1,5 +1,5 @@
 import { dropPath } from "#shared/links"
-import type { DropDetail, FolderReviewItem } from "#shared/types"
+import type { DropDetail, FolderReview, FolderReviewItem } from "#shared/types"
 
 export function useFolderReview(
   drop: Ref<DropDetail>,
@@ -8,11 +8,12 @@ export function useFolderReview(
   const notify = useNotify()
   const review = computed(() => drop.value.folderReview)
   const overrides = useState<Record<string, boolean>>("folder-approvals", () => ({}))
-  const committed = shallowRef<{ detail: DropDetail; approved: boolean }>()
+  const committed = shallowRef<{ id: string; snapshot: FolderReview; approved: boolean }>()
+  const isCurrentReview = (id: string, snapshot: FolderReview) => drop.value.id === id && review.value === snapshot
   const items = computed(() =>
     (review.value?.items ?? []).map((item) => {
-      const live =
-        committed.value?.detail === drop.value && item.id === drop.value.id ? committed.value.approved : undefined
+      const state = committed.value
+      const live = state?.id === item.id && isCurrentReview(state.id, state.snapshot) ? state.approved : undefined
       return { ...item, approved: overrides.value[item.id] ?? live ?? item.approved }
     }),
   )
@@ -33,21 +34,23 @@ export function useFolderReview(
   const saving = ref(false)
   let save: Promise<void> | undefined
   watch(options.approvalNotices, async (_, __, onCleanup) => {
-    if (!review.value) return
-    const detail = drop.value
+    const snapshot = review.value
+    if (!snapshot) return
+    const { id } = drop.value
     const pending = save
     const controller = new AbortController()
     onCleanup(() => controller.abort())
+    const superseded = () => controller.signal.aborted || !isCurrentReview(id, snapshot) || save !== pending
     try {
       if (saving.value) await pending
-      if (controller.signal.aborted || drop.value !== detail || save !== pending) return
-      const { approved } = await $fetch<{ approved: boolean }>(`/api/drops/${detail.id}/refresh`, {
+      if (superseded()) return
+      const { approved } = await $fetch<{ approved: boolean }>(`/api/drops/${id}/refresh`, {
         method: "POST",
         signal: controller.signal,
       })
-      if (controller.signal.aborted || drop.value !== detail || save !== pending) return
-      committed.value = { detail, approved }
-      const { [detail.id]: _mine, ...others } = overrides.value
+      if (superseded()) return
+      committed.value = { id, snapshot, approved }
+      const { [id]: _mine, ...others } = overrides.value
       overrides.value = others
     } catch {
       return
