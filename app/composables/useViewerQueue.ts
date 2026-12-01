@@ -154,7 +154,9 @@ export function useViewerQueue(options: {
         removeHistory(entry)
         return true
       }
-      return (await quiz.answer({ id: item.id, kind: "task", choice: desired, correct: null }, time)) === true
+      const outcome = await quiz.answer({ id: item.id, kind: "task", choice: desired, correct: null }, time)
+      if (outcome === "superseded") removeHistory(entry)
+      return outcome === "applied" || outcome === "superseded"
     }).then((saved) => {
       if (!saved) removeHistory(entry)
       return saved
@@ -177,11 +179,11 @@ export function useViewerQueue(options: {
     const item = last && tasks.value.find((other) => other.id === last.id)
     if (!last || !item) return false
     open(item.id)
-    const saved = await save(
-      item,
-      async (time) =>
-        (await quiz.answer({ id: item.id, kind: "task", choice: last.before, correct: null }, time)) === true,
-    )
+    const saved = await save(item, async (time) => {
+      const outcome = await quiz.answer({ id: item.id, kind: "task", choice: last.before, correct: null }, time)
+      if (outcome === "superseded") removeHistory(last)
+      return outcome === "applied"
+    })
     if (saved) removeHistory(last)
     return saved
   }

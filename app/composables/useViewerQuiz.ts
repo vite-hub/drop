@@ -2,6 +2,7 @@ import type { FrameMessage } from "#shared/frame-messages"
 import type { DropDetail, QuizAnswer, QuizResult, QuizSaved } from "#shared/types"
 
 type QuizMessage = Extract<FrameMessage, { type: "comark-quiz:ready" | "comark-quiz:answer" }>
+type SaveOutcome = "applied" | "superseded" | "failed"
 
 export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<string, unknown>) => void) {
   const notify = useNotify()
@@ -9,7 +10,7 @@ export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<stri
   const results = new Map<string, QuizResult>()
   const sequences = new Map<string, number>()
   const confirmed = new Map<string, { sequence: number; saved: QuizSaved }>()
-  const pendingNotes = new Map<string, Promise<boolean>>()
+  const pendingNotes = new Map<string, Promise<SaveOutcome>>()
   const failedPolls = new Set<string>()
   let issuedAt = 0
   let session = crypto.randomUUID()
@@ -66,7 +67,10 @@ export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<stri
     return issuedAt
   }
 
-  async function save(answer: Extract<QuizMessage, { type: "comark-quiz:answer" }>["detail"], time: number) {
+  async function save(
+    answer: Extract<QuizMessage, { type: "comark-quiz:answer" }>["detail"],
+    time: number,
+  ): Promise<SaveOutcome> {
     const { id: dropId, version } = drop.value
     const before = drop.value.quiz?.answers[answer.id]
     const sequence = (sequences.get(answer.id) ?? 0) + 1
@@ -79,21 +83,24 @@ export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<stri
     try {
       const pendingNote = pendingNotes.get(answer.id)
       if (pendingNote) await pendingNote
-      if (session !== order.session) return false
+      if (session !== order.session) return "failed"
       const saved = await $fetch<QuizSaved>(`/api/drops/${dropId}/answers`, {
         method: "POST",
         query: { v: version },
         body: { ...answer, order },
       })
-      if (session !== order.session) return false
-      if (sequence <= (confirmed.get(answer.id)?.sequence ?? 0)) return true
+      if (session !== order.session) return "failed"
+      const outcome = saved.applied === false ? "superseded" : "applied"
+      if (sequence <= (confirmed.get(answer.id)?.sequence ?? 0)) return outcome
       confirmed.set(answer.id, { sequence, saved })
-      if (!current() && !failedPolls.has(answer.id)) return true
+      if (!current() && !failedPolls.has(answer.id)) return outcome
       answers.set(answer.id, saved.answer)
       if (saved.results) results.set(answer.id, saved.results)
       else results.delete(answer.id)
+      push()
+      return outcome
     } catch (error) {
-      if (!current()) return false
+      if (!current()) return "failed"
       if (answer.kind === "poll" || answer.kind === "task") {
         failedPolls.add(answer.id)
         const saved = confirmed.get(answer.id)?.saved
@@ -106,10 +113,8 @@ export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<stri
       }
       notify.fail("Couldn't save your answer", error)
       push()
-      return false
+      return "failed"
     }
-    push()
-    return true
   }
 
   function receive(message: QuizMessage) {

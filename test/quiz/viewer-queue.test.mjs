@@ -142,6 +142,27 @@ test("a delayed decision retains its original action time across tabs", async ()
   assert.ok(retry.issuedAt < done.issuedAt)
 })
 
+test.each(["done", "2"])("undo cannot clear a superseding decision from another tab (%s)", async (choice) => {
+  const first = viewer()
+  const pending = Promise.withResolvers()
+  first.fetch.mockReturnValueOnce(pending.promise)
+  const merge = first.queue.submit("1", [], [])
+  first.queue.pick("2")
+
+  const second = viewer()
+  await second.queue.submit(choice === "done" ? "" : choice, [], [])
+  const answer = { choice: [choice], correct: null }
+  first.fetch.mockResolvedValueOnce({ answer, applied: false })
+  vi.stubGlobal("$fetch", first.fetch)
+  pending.reject(new Error("Offline"))
+  await merge
+  await vi.waitFor(() => assert.equal(first.queue.decision(tasks[0]).kind, choice === "done" ? "done" : "option"))
+
+  assert.equal(await first.queue.undo(), false)
+  assert.equal(first.fetch.mock.calls.length, 2)
+  assert.equal(first.queue.decision(tasks[0]).key, choice === "done" ? undefined : choice)
+})
+
 test("undo keeps decision order across concurrent saves and retries a failed reversal", async () => {
   const { queue, fetch } = viewer()
   const first = Promise.withResolvers()

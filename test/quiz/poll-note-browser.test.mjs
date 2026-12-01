@@ -115,7 +115,7 @@ test("a vote in a stale tab cannot undo a note edit or clear", { timeout: 30000 
       const answer = await page.evaluate(
         () => window.quiz.splice(0).find((message) => message.type === "comark-quiz:answer").detail,
       )
-      return { answer, saved: await recordAnswer("poll-note", "reader", answer) }
+      return { answer, saved: (await recordAnswer("poll-note", "reader", answer)).answer }
     }
     for (const [note, option] of [
       ["New note", "Pizza"],
@@ -167,7 +167,7 @@ test("reversed frame actions keep the latest choice and explicit note", { timeou
       assert.equal(answer.note, note)
       return answer
     }
-    const save = (answer) => recordAnswer("reversed-poll-note", "reader", answer)
+    const save = async (answer) => (await recordAnswer("reversed-poll-note", "reader", answer)).answer
     for (const [note, option, key] of [
       ["New note", "Pizza", pizza],
       ["", "Tacos", tacos],

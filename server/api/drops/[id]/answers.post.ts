@@ -50,11 +50,12 @@ export default defineValidatedHandler({
             : `A doc keeps answers to ${MAX_QUIZ_BLOCKS} blocks at most.`,
       })
     logDrop(event, drop, { change: "answer" })
-    if (answer.kind === "recall" || answer.kind === "task") return { answer: kept }
+    if (answer.kind === "task") return kept
+    if (answer.kind === "recall") return { answer: kept.answer }
     const { counts, total } = (await quizResults(link, { question: answer.id })).get(answer.id) ?? {
       counts: {},
       total: 0,
     }
-    return { answer: kept, results: { counts, total } }
+    return { answer: kept.answer, results: { counts, total } }
   },
 })
