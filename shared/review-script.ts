@@ -1136,7 +1136,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
 
   // ---- Folder: a review that sits in a folder is one of its items, in the folder page's order ----
 
-  let folder = null, folderFor = null, folderReads = 0, approving = false;
+  let folder = null, folderFor = null, folderReads = 0, approving = null;
   const itemUrl = (item) => drop + "/review/open#doc=" + encodeURIComponent(item.open);
   async function loadFolder() {
     if (!session || folderFor === session || targetId === "notes") return;
@@ -1150,6 +1150,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       if (read === folderReads) folderFor = null;
     }
     paintFolder();
+    if (!folder || folderList.hidden) return;
+    const rows = () => [...folderList.querySelectorAll("a")], focused = rows().indexOf(folderList.getRootNode().activeElement);
+    renderFolderList();
+    if (focused >= 0 && rows()[focused]) rows()[focused].focus({ preventScroll: true });
   }
   function forgetFolder() {
     folder = folderFor = null;
@@ -1176,8 +1180,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
   function folderRow(item, index) {
     const row = document.createElement("li"), anchor = document.createElement("a");
-    if (index !== folder.at) anchor.href = itemUrl(item);
-    else anchor.tabIndex = 0;
+    if (index !== folder.at) {
+      anchor.href = itemUrl(item);
+      anchor.addEventListener("click", (e) => { if (approving && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) { e.preventDefault(); void leaveFor(anchor.href); } });
+    } else anchor.tabIndex = 0;
     anchor.append(el("span", "num", String(index + 1)), el("span", "name", item.title));
     if (item.approved) {
       const ok = iconFrom(${JSON.stringify(ICONS.check)});
@@ -1220,13 +1226,19 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
   function stepFolder(by) {
     const item = folder && !folderSeg.hidden && folder.items[folder.at + by];
-    if (item) location.assign(itemUrl(item));
+    if (item) void leaveFor(itemUrl(item));
+  }
+  // A step waits for the approval in flight: leaving the page could cancel its request.
+  async function leaveFor(url) {
+    if (approving) await approving;
+    location.assign(url);
   }
   async function approveItem() {
     const current = folder, item = current && current.items[current.at];
     if (!item || !item.pr || current.canApprove !== true || approving || folderSeg.hidden) return;
     const next = !item.approved;
-    approving = true;
+    let done;
+    approving = new Promise((resolve) => (done = resolve));
     item.approved = next;
     paintFolder();
     try {
@@ -1237,7 +1249,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       item.approved = !next;
       if (error.message) say(error.message);
     } finally {
-      approving = false;
+      approving = null;
+      done();
       if (folder === current) {
         paintFolder();
         if (!folderList.hidden) renderFolderList();
@@ -2003,7 +2016,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       room.setLocal("at", herePage());
       presence = { room, you: answer.you && answer.you.id, expiresAt: Number(answer.expiresAt) || 0, comments: "" };
       room.onUpdate(onPresence);
-      room.onNotice(() => {
+      room.onNotice((body) => {
+        if (body && body.type === "approval") { folderFor = null; void loadFolder(); return; }
         primaryComments = true;
         void refresh();
       });

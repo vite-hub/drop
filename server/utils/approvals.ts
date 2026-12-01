@@ -12,7 +12,7 @@ export async function changeApproval(event: H3Event, drop: DropRow, who: Identit
   return { approval }
 }
 
-export function approvable(drop: DropRow, who: Identity) {
+function approvable(drop: DropRow, who: Identity) {
   if (who.actorKind !== "browser")
     throw new HTTPError({ status: 403, statusText: "Only people can approve a drop, not agents." })
   if (!reviewedInFolder(drop.kind) || isAttachment(drop) || drop.trashedAt)

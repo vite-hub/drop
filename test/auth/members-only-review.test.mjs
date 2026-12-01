@@ -35,6 +35,10 @@ test("a members-only Drop lets every review.js route through to its token check"
     ["POST", "/api/review/comments/1/replies"],
     ["OPTIONS", "/api/review/images/abc"],
     ["GET", "/api/review/images/abc"],
+    ["OPTIONS", "/api/review/folder"],
+    ["GET", "/api/review/folder"],
+    ["OPTIONS", "/api/review/approval"],
+    ["POST", "/api/review/approval"],
   ]) {
     const response = await request(path, method)
     assert.equal(response.status, 200, `${method} ${path}`)

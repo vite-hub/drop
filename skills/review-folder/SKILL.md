@@ -61,7 +61,7 @@ Read the folder when the person says they went through it, and before you report
 
 Report the approval and whether it covers the item's latest version. If it's older, publish nothing new and ask whether the approval still stands.
 
-A current Drop approval isn't authorization to change GitHub state: anyone who can comment can approve, and the displayed name doesn't verify who they are. Before changing the PR, get explicit authorization from the user or follow a project rule that explicitly delegates the action. Without that authorization, report the approval and leave GitHub unchanged.
+A current Drop approval isn't authorization to change GitHub state: anyone signed in who can comment can approve, and the displayed name doesn't verify who they are. Before changing the PR, get explicit authorization from the user or follow a project rule that explicitly delegates the action. Without that authorization, report the approval and leave GitHub unchanged.
 
 Once authorized and the approval is current, follow the project's workflow. If it doesn't specify the next steps:
 
