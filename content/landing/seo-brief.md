@@ -1,7 +1,5 @@
 # SEO brief: Drop
 
-**Status: draft**
-
 Based on: `product.md`, `pages/homepage/brief.md`, `research/icp.md` (Pain, Objections, In their words), `competitors.md`, `story.md`. Data from OpenSEO (DataForSEO), US, English, pulled 2026-12-01: volumes and difficulty for 100 candidates, keyword ideas for 5 seeds, 12 Google SERPs, and 2 prompts asked to ChatGPT and Perplexity. OpenSEO's SERP rows hide the ranking domains, so the domains below come from a web search the same day. Candidates, SERPs and AI answers are in `research/data/seo-keywords.md`. No Search Console data.
 
 Social traffic still feeds the homepage, so the hero keeps the film's promise. This brief covers the title tag, the meta description and the FAQ, which search and AI assistants read.
