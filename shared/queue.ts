@@ -77,7 +77,7 @@ export const QUEUE_CSS = `
   :root.drop-queue-on .drop-task { overflow: hidden auto; overscroll-behavior: auto contain; }
   :root.drop-queue-on .dq-end { align-items: center; justify-content: center; color: var(--muted-foreground); font-size: .9375rem; }
   :root.drop-queue-on .dq-count { position: fixed; top: .75rem; right: 1.25rem; }
-  .drop-task-options li { touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+  .drop-task-options li { min-height: 44px; box-sizing: border-box; touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
 }
 `
 

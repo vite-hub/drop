@@ -229,7 +229,7 @@ const shortcuts = [
     >
       <nav aria-label="Queue" class="flex min-w-0 items-center gap-1.5 text-sm">
         <button
-          class="shrink-0 rounded px-1 text-muted hover:text-default focus-visible:outline-2 focus-visible:outline-primary"
+          class="shrink-0 rounded px-1 text-muted hover:text-default focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:min-h-11"
           type="button"
           @click="queue.go(total)"
         >
@@ -378,7 +378,7 @@ const shortcuts = [
       aria-label="Summary"
       class="pointer-events-auto absolute bottom-0 left-0 overflow-y-auto bg-default"
       :class="{ 'touch-pan-y touch-pinch-zoom': narrow }"
-      :style="{ top: `${BAR}px`, right: wide ? `${SIDE}px` : '0' }"
+      :style="{ top: `${Math.ceil(barHeight) || BAR}px`, right: wide ? `${SIDE}px` : '0' }"
       @touchstart.passive="startSummarySwipe"
       @touchend="endSummarySwipe"
       @touchcancel="cancelSummarySwipe"

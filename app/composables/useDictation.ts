@@ -36,7 +36,6 @@ export function spokenText(results: ArrayLike<ArrayLike<{ transcript: string }>>
 export function useDictation() {
   const listening = ref(false)
   const problem = ref<string>()
-  const supported = useSupported(() => Boolean(recognizerClass()))
   let current: Recognizer | undefined
 
   function start(write: (spoken: string) => void) {
@@ -86,5 +85,5 @@ export function useDictation() {
 
   onScopeDispose(cancel)
 
-  return { supported, listening, problem, start, stop, cancel }
+  return { listening, problem, start, stop, cancel }
 }
