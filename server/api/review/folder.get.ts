@@ -1,10 +1,14 @@
 import { reviewApi, reviewSession, sealDoc } from "../../utils/review"
+import { findableBy } from "../../utils/related"
 import { expiryPolicy } from "../../utils/expiry"
 import { folderReviewOf } from "../../utils/drops"
 
 export default reviewApi(async (event) => {
   const { site, claims, who } = await reviewSession(event)
-  const found = site.role === "notes" || !who ? null : await folderReviewOf(site, who, expiryPolicy(event).days)
+  const found =
+    site.role === "notes" || !who
+      ? null
+      : await folderReviewOf(site, who, expiryPolicy(event).days, (nodes) => findableBy(who, nodes, event))
   const review = found?.review
   if (!review) return { folder: null }
   const open = (id: string) => sealDoc(event, { id }, claims.e)

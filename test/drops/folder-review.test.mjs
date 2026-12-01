@@ -119,3 +119,15 @@ test("a notes folder orders its notes by domain, as its page does", async () => 
   )
   assert.equal(detail.folderReview.at, 3)
 })
+
+test("a team folder checks each item's own owner, and the folder's, before listing it", async () => {
+  sql.prepare("INSERT INTO user (id, name, email, banned) VALUES ('gone', 'Gone', 'gone@example.com', 1)").run()
+  sql.prepare("UPDATE drops SET team_folder = 1 WHERE id = 'folder'").run()
+  sql.prepare("UPDATE drops SET owner_id = 'gone' WHERE id = 'third'").run()
+  assert.deepEqual(
+    (await detailOf("second")).folderReview.items.map((item) => item.id),
+    ["first", "second"],
+  )
+  sql.prepare("UPDATE drops SET owner_id = 'gone' WHERE id = 'folder'").run()
+  assert.equal((await detailOf("second")).folderReview, undefined)
+})

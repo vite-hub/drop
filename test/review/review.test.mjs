@@ -1924,3 +1924,20 @@ test("people who may comment approve from the review's toolbar; guests and agent
   assert.equal((await approveAs("nonsense", { approved: true })).status, 401)
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_approvals").get().n, 0)
 })
+
+test("on a personal Drop the toolbar's folder lists only the items its reviewer can open from it", async () => {
+  insertDrop("folder", { kind: "folder", blob_key: null, title: "Reviews" })
+  insertDrop("doc", { parent_id: "folder", updated_at: 30 })
+  site("site", { parent_id: "folder", updated_at: 20 })
+  state.who = ada
+  const bearer = (await token()).body.token
+  assert.deepEqual(await json(await folderOf(bearer)), { folder: null }, "not even the review itself, unvisited")
+  sql.prepare("INSERT INTO drop_visits (user_id, drop_id, at) VALUES ('ada', 'site', 1)").run()
+  const body = await json(await folderOf(bearer))
+  assert.equal(body.at, 0)
+  assert.deepEqual(
+    body.items.map((item) => item.title),
+    ["site"],
+  )
+  assert.equal((await openPost(post("/api/review/open", { doc: body.items[0].open }))).to, "/drops/site")
+})
