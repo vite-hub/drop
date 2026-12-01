@@ -48,6 +48,7 @@ export function useViewerFrame(options: {
   variantBar?: boolean
   variants?: Ref<ViewerVariants | null>
   arrow?: (key: "ArrowLeft" | "ArrowRight") => void
+  shortcut?: (key: string, tool?: ViewerTool) => boolean
   presence?: Presence
   heading?: (id: string, copy: boolean) => void
   docAction?: (action: "markdown" | "download" | "pdf") => void
@@ -366,6 +367,7 @@ export function useViewerFrame(options: {
           return isApp.value && (message.tool ?? "browse") === "browse" ? undefined : options.toggleZen?.()
         if (message.key === "Escape" && options.escape?.()) return
         if (message.key === "ArrowLeft" || message.key === "ArrowRight") return options.arrow?.(message.key)
+        if (options.shortcut?.(message.key, message.tool)) return
         return annotations.receive(message, box)
       case "selection":
       case "image":

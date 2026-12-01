@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { daysUntil } from "#shared/expiry"
-import { isPublic, type Share, SHARE_ICONS, SHARE_LABELS } from "#shared/share"
+import { isPublic, type Share, SHARE_LABELS } from "#shared/share"
 import type { DropDetail } from "#shared/types"
 
-const props = defineProps<{ drop: DropDetail }>()
+const props = defineProps<{ drop: DropDetail; reference?: HTMLElement }>()
 const open = defineModel<boolean>("open", { default: false })
 const notify = useNotify()
 const { setShare } = useDropActions()
@@ -35,9 +35,6 @@ async function pick(next: Share) {
   if (done && renew) notify.done("Public link renewed")
 }
 
-const trigger = useTemplateRef<{ $el: HTMLElement }>("trigger")
-const bar = computed(() => trigger.value?.$el?.closest<HTMLElement>('[aria-label="Document tools"]') ?? undefined)
-
 function focusPanel(event: Event) {
   event.preventDefault()
   if (event.target instanceof HTMLElement) event.target.focus({ preventScroll: true })
@@ -48,24 +45,12 @@ function focusPanel(event: Event) {
   <UPopover
     v-model:open="open"
     :content="{ align: 'center', side: 'top', sideOffset: 8, onOpenAutoFocus: focusPanel }"
-    :reference="bar"
+    :reference="reference"
     :ui="{
       content:
         'w-[min(23rem,calc(100vw-1rem))] max-h-[min(36rem,calc(100dvh-5rem))] overflow-y-auto overscroll-contain rounded-[12px]',
     }"
   >
-    <UButton
-      ref="trigger"
-      aria-label="Share drop"
-      class="shrink-0"
-      data-usage="share"
-      color="neutral"
-      :icon="SHARE_ICONS[drop.share]"
-      label="Share"
-      size="xs"
-      :ui="{ label: 'review-share-label' }"
-      variant="ghost"
-    />
     <template #content>
       <div class="flex flex-col gap-3 p-3">
         <div class="flex items-center justify-between gap-2 pl-1">

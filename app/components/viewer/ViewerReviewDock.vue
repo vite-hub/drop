@@ -372,7 +372,7 @@ watch(
     padding-inline: 2px;
   }
 
-  .review-toolbar:has(:deep([data-review-canvas])) :deep(:is([data-review-label], .review-share-label)),
+  .review-toolbar:has(:deep([data-review-canvas])) :deep([data-review-label]),
   .review-toolbar :deep([data-review-zoom] > .iconify) {
     display: none;
   }

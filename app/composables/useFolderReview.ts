@@ -1,0 +1,62 @@
+import { dropPath } from "#shared/links"
+import type { DropDetail, FolderReviewItem } from "#shared/types"
+
+export function useFolderReview(
+  drop: Ref<DropDetail>,
+  options: { publicView: boolean; available: () => boolean; canApprove: () => boolean },
+) {
+  const notify = useNotify()
+  const review = computed(() => drop.value.folderReview)
+  const overrides = useState<Record<string, boolean>>("folder-approvals", () => ({}))
+  const items = computed(() =>
+    (review.value?.items ?? []).map((item) => ({ ...item, approved: overrides.value[item.id] ?? item.approved })),
+  )
+  const going = ref<number>()
+  const at = computed(() => going.value ?? review.value?.at ?? -1)
+  const current = computed(() => items.value[at.value])
+  const shown = computed(() => at.value >= 0 && options.available())
+  const canApprove = computed(() => options.canApprove())
+  const approvable = computed(() => shown.value && canApprove.value && Boolean(current.value?.pr))
+  const listOpen = ref(false)
+  const saving = ref(false)
+  const to = (item: Pick<FolderReviewItem, "id" | "link" | "slug">) =>
+    options.publicView ? dropPath(item) : `/drops/${item.id}`
+
+  function show(index: number) {
+    const item = items.value[index]
+    if (!item || index === at.value) return false
+    going.value = index
+    listOpen.value = false
+    void navigateTo(to(item))
+    return true
+  }
+  const step = (by: -1 | 1) => at.value >= 0 && show(at.value + by)
+
+  async function toggleApproval() {
+    const item = current.value
+    if (!item?.pr || saving.value) return
+    const next = !item.approved
+    overrides.value = { ...overrides.value, [item.id]: next }
+    saving.value = true
+    try {
+      await $fetch(`/api/drops/${item.id}/approval`, { method: next ? "PUT" : "DELETE" })
+    } catch (error) {
+      overrides.value = { ...overrides.value, [item.id]: !next }
+      notify.fail(next ? "Couldn't approve it" : "Couldn't undo the approval", error)
+    } finally {
+      saving.value = false
+    }
+  }
+
+  function press(key: string, marking: boolean) {
+    if (!shown.value) return false
+    if (key === "j" || key === "k") return step(key === "j" ? 1 : -1)
+    if (marking) return false
+    if (key === "[") listOpen.value = !listOpen.value
+    else if (key === "a" && approvable.value) void toggleApproval()
+    else return false
+    return true
+  }
+
+  return { review, items, at, current, shown, canApprove, listOpen, to, show, step, toggleApproval, press }
+}

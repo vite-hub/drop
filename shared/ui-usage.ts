@@ -1,5 +1,9 @@
 export const UI_CONTROLS = [
   "home",
+  "folder-list",
+  "folder-next",
+  "folder-previous",
+  "approve",
   "comments",
   "list",
   "pins",
@@ -58,4 +62,7 @@ export const KEY_CONTROLS: Partial<Record<string, UiControl>> = {
   m: "markdown",
   d: "download",
   z: "zen",
+  j: "folder-next",
+  k: "folder-previous",
+  "[": "folder-list",
 }

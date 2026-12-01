@@ -6,6 +6,7 @@ import type { VideoFrame } from "~/components/viewer/ViewerVideo.vue"
 import { breakpointsTailwind } from "@vueuse/core"
 import type { CommentStyle } from "~/composables/usePreferences"
 import type { ViewerVariants } from "~/composables/useViewerFrame"
+import type { ViewerTool } from "~/composables/useViewerAnnotations"
 import { expiryLabel } from "#shared/expiry"
 import { dropPath } from "#shared/links"
 import { isPdf, videoType } from "#shared/plans"
@@ -541,6 +542,18 @@ watch(zen, (on) => on && (detailsOpen.value = false))
 
 const gallery = useGallery(drop, publicView)
 const { items: galleryItems, at: galleryAt, prev: prevImage, next: nextImage } = gallery
+const inFolder = useFolderReview(drop, {
+  publicView,
+  available: () => !editing.value && !trashed.value && !older.value && !shownVersion.value && !queueDoc.value,
+  canApprove: () => Boolean(me.value) && drop.value.canComment,
+})
+const {
+  items: folderItems,
+  at: folderAt,
+  listOpen: folderListOpen,
+  shown: folderShown,
+  canApprove: folderCanApprove,
+} = inFolder
 
 const pageErrors = ref<DropRuntimeError[]>([])
 watch(
@@ -575,6 +588,7 @@ const { srcdoc, contentOrigin, frameSrc, frameKey, frameScheme, ready, send, unp
     variantBar: true,
     variants,
     arrow: (key) => galleryShown.value && gallery.step(key === "ArrowLeft" ? -1 : 1),
+    shortcut: frameShortcut,
     presence,
     heading: (id, copySection) => {
       const here = new URL(route.fullPath, link.value)
@@ -706,7 +720,9 @@ defineShortcuts({
   s: () => usage.key("s", () => framed.value && setTool("measure")),
   b: () => usage.key("b", () => canMark.value && annotations.mark("marker")),
   p: () => usage.key("p", () => canMark.value && annotations.mark("pen")),
-  a: () => usage.key("a", () => canMark.value && annotations.mark("arrow")),
+  a: () => inFolder.press("a", marking.value) || usage.key("a", () => canMark.value && annotations.mark("arrow")),
+  j: () => usage.key("j", () => inFolder.press("j", marking.value)),
+  k: () => usage.key("k", () => inFolder.press("k", marking.value)),
   t: () => usage.key("t", () => canMark.value && annotations.mark("text")),
   meta_z: () => undoMark(),
   u: () => usage.key("u", () => framed.value && toggleOverlay("rulers")),
@@ -723,8 +739,16 @@ const typing = (event: KeyboardEvent) =>
   event.target instanceof HTMLElement &&
   (event.target.isContentEditable || /^(input|textarea|select)$/i.test(event.target.tagName))
 onKeyStroke(["[", "]", "Enter"], (event) => {
-  if (!marking.value || event.defaultPrevented || typing(event) || event.metaKey || event.ctrlKey || event.altKey)
+  if (event.defaultPrevented || typing(event) || event.metaKey || event.ctrlKey || event.altKey) return
+  if (!marking.value) {
+    if (event.key !== "[") return
+    usage.key("[", () => {
+      const done = inFolder.press("[", false)
+      if (done) event.preventDefault()
+      return done
+    })
     return
+  }
   if (event.key === "Enter") {
     if (event.target instanceof HTMLButtonElement) return
     event.preventDefault()
@@ -914,6 +938,7 @@ const detailsChip = computed(() => {
 const canPin = computed(() => Boolean(me.value) && !trashed.value)
 const togglePin = (quiet = false) => void setPinned(drop.value, !drop.value.pinned, { quiet })
 const detailsActions = computed<DetailsAction[]>(() => [
+  { id: "share", label: "Share", icon: SHARE_ICONS[drop.value.share], press: openShare },
   ...(canPin.value
     ? [
         {
@@ -1001,8 +1026,12 @@ const waiting = computed(() => waitingForAnswer(publishedComments.value, { me: r
 const promptTarget = computed(() => feedbackPromptTarget(drop.value, feedbackLink.value))
 const prompt = () =>
   promptMarkdown(promptTarget.value.drop, promptTarget.value.url, waiting.value, pageErrors.value.length)
+function openShare() {
+  detailsOpen.value = true
+  shareOpen.value = true
+}
 function copyLink(announce?: string) {
-  if (owner.value && drop.value.share === "private") return void (shareOpen.value = true)
+  if (owner.value && drop.value.share === "private") return openShare()
   const url = new URL(link.value)
   if (isApp.value && appAt.value !== "/") url.searchParams.set("path", appAt.value)
   const shown = variants.value && !editing.value && !lightbox.value && !shownVersion.value ? variants.value : null
@@ -1726,6 +1755,12 @@ const reviewing = computed(
 )
 const pillNeeded = computed(() => reviewing.value || Boolean(variants.value && !lightbox.value && !shownVersion.value))
 const queueDoc = computed(() => drop.value.kind === "markdown" && Boolean(drop.value.html?.includes(QUEUE_MARK)))
+function frameShortcut(key: string, under?: ViewerTool) {
+  if (isApp.value && (under ?? "browse") === "browse") return false
+  if (key !== "l") return inFolder.press(key, marking.value)
+  if (!editing.value) copyLink("Link copied")
+  return true
+}
 function leaveZen() {
   if (reviewing.value || selection.value) return false
   if (peek.value) peek.value = false
@@ -2034,6 +2069,20 @@ watch(
             </ViewerComments>
           </template>
           <template #toolbar>
+            <template v-if="folderShown && drop.folderReview">
+              <ViewerFolderNav
+                v-model:open="folderListOpen"
+                :at="folderAt"
+                :can-approve="folderCanApprove"
+                :folder="drop.folderReview.folder.title"
+                :items="folderItems"
+                :to="inFolder.to"
+                @approve="inFolder.toggleApproval"
+                @show="inFolder.show"
+                @step="inFolder.step"
+              />
+              <span aria-hidden="true" class="w-1 shrink-0" />
+            </template>
             <template v-if="!editing">
               <UTooltip :text="visitor ? 'Open Drop' : 'Go to your drops'">
                 <UButton
@@ -2197,7 +2246,7 @@ watch(
               :related-to="relatesTo"
               :resources="drop.resources ?? []"
             />
-            <ViewerShare v-model:open="shareOpen" :drop="drop" />
+            <ViewerShare v-model:open="shareOpen" :drop="drop" :reference="reviewDock?.toolbar ?? undefined" />
             <template v-if="!editing">
               <ViewerToolbar
                 v-if="!detailsOpen && (pinnedTools.length || pinnedViews.length)"

@@ -45,6 +45,7 @@ for (const name of [
   "ViewerToolbar",
   "ViewerVariants",
   "ViewerCommentsSegment",
+  "ViewerFolderNav",
 ]) {
   const { descriptor } = parse(readFileSync(`${root}app/components/viewer/${name}.vue`, "utf8"))
   const id = `data-v-${name}`
@@ -74,6 +75,7 @@ const entry = `
   import Details from "ViewerDetailsSegment"
   import Toolbar from "ViewerToolbar"
   import Variants from "ViewerVariants"
+  import FolderNav from "ViewerFolderNav"
   Object.assign(window, Vue, VueUse)
   window.useHead = () => {}
   const app = Vue.createApp({
@@ -88,6 +90,10 @@ const entry = `
         toolbar: () => Vue.h("button", { onClick: () => frames[0].postMessage({ __drop: true, type: "tool", tool: "comment" }, "*") }, "Comment"),
       })
       const hasCanvas = params.has("canvas")
+      const inFolder = params.has("folder")
+      const folderItems = ["Plan", "Pull request", "Notes"].map((title, index) => ({
+        id: "d" + index, link: "l" + index, slug: "", title, kind: "markdown", approved: false, pr: index === 1,
+      }))
       const dock = Vue.ref(null)
       const hand = Vue.ref(params.has("hand"))
       const spacer = () => Vue.h("span", { "aria-hidden": true, class: "w-1 shrink-0 max-sm:hidden" })
@@ -99,7 +105,13 @@ const entry = `
           }),
           ...["Share", "Tools", "More"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
         ] : [
-          ...["Marker", "Comments", "Share"].map(button).filter(() => !hasCanvas),
+          ...(inFolder ? [
+            Vue.h(FolderNav, { folder: "Reviews", items: folderItems, at: 1, canApprove: true, to: item => "/drops/" + item.id }),
+            spacer(),
+            Vue.h("a", { href: "/", "aria-label": "Drop", "data-review-home": "", class: "inline-flex items-center justify-center" }, "D"),
+            spacer(),
+          ] : []),
+          ...["Marker", "Comments"].map(button).filter(() => !hasCanvas),
           ...(hasCanvas ? [
             Vue.h("a", { href: "/", "aria-label": "Drop", "data-review-home": "", class: "inline-flex items-center justify-center" }, "D"),
             spacer(),
@@ -110,8 +122,6 @@ const entry = `
             spacer(),
             Vue.h(Toolbar, { tool: "browse", sizable: false, tools: ["mark"], views: [] }),
             Vue.h(Comments, { on: false, count: params.has("pins") ? 42 : 0, canComment: true, canUseMode: true, listOpen: false, pins: params.has("pins"), pinsShown: false, onToggle: () => { window.toggles = (window.toggles ?? 0) + 1 } }),
-            spacer(),
-            Vue.h("button", { "aria-label": "Share drop", class: "inline-flex shrink-0 items-center" }, [Vue.h("span", { class: "iconify" }), Vue.h("span", { class: "review-share-label" }, "Share")]),
           ] : []),
           Vue.h(Details, {
             open: open.value, "onUpdate:open": value => open.value = value,
@@ -167,15 +177,7 @@ test("collapsed prototype tools stay on one row with full phone touch targets", 
         const dock = page.getByRole("group", { name: "Document tools" })
         await dock.getByRole("button", { name: "More", exact: true }).waitFor()
         const bounds = []
-        for (const label of [
-          "Drop",
-          "Zoom, 100%",
-          "Marker",
-          "Comments",
-          "Share drop",
-          "More",
-          ...(hand ? ["Hand"] : []),
-        ]) {
+        for (const label of ["Drop", "Zoom, 100%", "Marker", "Comments", "More", ...(hand ? ["Hand"] : [])]) {
           const control = dock.getByRole(label === "Drop" ? "link" : "button", { name: label, exact: true })
           const rect = await control.boundingBox()
           assert.ok(rect && rect.width >= 44 && rect.height >= 44, `${width}px: ${label} has a full touch target`)
@@ -196,6 +198,55 @@ test("collapsed prototype tools stay on one row with full phone touch targets", 
     await browser.close()
   }
 }, 30_000)
+
+test("the folder nav sits first in the toolbar and never pushes it past the screen", async () => {
+  const browser = await chromium.launch()
+  try {
+    for (const hasTouch of [false, true]) {
+      const page = await browser.newPage({ viewport: { width: 320, height: 600 }, hasTouch, reducedMotion: "reduce" })
+      for (const width of [320, 375, 640, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 600 })
+        await openDock(page, "?folder")
+        const dock = page.getByRole("group", { name: "Document tools" })
+        const nav = dock.getByRole("group", { name: "Folder review" })
+        await nav.waitFor()
+        assert.equal(
+          await dock.evaluate((toolbar) => toolbar.firstElementChild?.getAttribute("aria-label")),
+          "Folder review",
+        )
+        const labels = [
+          "Reviews, 2 of 3. Show the list",
+          "Next",
+          "Previous",
+          "Approve",
+          "Drop",
+          "Marker",
+          "Comments",
+          "More",
+        ]
+        const bounds = []
+        for (const label of labels) {
+          const control = dock.getByRole(label === "Drop" ? "link" : "button", { name: label, exact: true })
+          const rect = await control.boundingBox()
+          assert.ok(rect && rect.x >= 0 && rect.x + rect.width <= width, `${width}px: ${label} is within the viewport`)
+          if (hasTouch) assert.ok(rect.width >= 44 && rect.height >= 44, `${width}px: ${label} has a full touch target`)
+          bounds.push(rect)
+        }
+        const box = await dock.boundingBox()
+        assert.ok(box && box.x >= 0 && box.x + box.width <= width, `${width}px: the toolbar stays on screen`)
+        assert.equal(await dock.evaluate((toolbar) => toolbar.scrollWidth <= toolbar.clientWidth), true)
+        if (width >= 640)
+          assert.ok(
+            bounds.every((rect) => Math.abs(rect.y + rect.height / 2 - (bounds[0].y + bounds[0].height / 2)) < 1),
+            `${width}px: the nav and the tools share one row: ${JSON.stringify(bounds)}`,
+          )
+      }
+      await page.close()
+    }
+  } finally {
+    await browser.close()
+  }
+}, 60_000)
 
 test("on the canvas, Space on a clicked Comments button holds the Hand; on one reached with Tab it presses it", async () => {
   const browser = await chromium.launch()
