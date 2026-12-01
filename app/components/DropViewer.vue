@@ -556,7 +556,7 @@ const router = useRouter()
 const confirmRecovery = useConfirm()
 const recoveryScope = getCurrentScope()
 const editorOpen = () => editing.value || live.opening.value
-let confirmingRecovery = false
+let recovering = false
 const unsentWork = () =>
   Boolean(
     pageDrafts.size ||
@@ -567,16 +567,31 @@ const unsentWork = () =>
     popover.value,
   )
 async function openLatestReview() {
-  if (confirmingRecovery) return
+  if (import.meta.server || recovering) return
   if (editorOpen()) {
     notify.say("Close the editor before opening the latest revision")
     return
   }
   const from = router.currentRoute.value.fullPath
-  const asked = unsentWork()
-  if (asked) {
-    confirmingRecovery = true
-    try {
+  const stillHere = () => recoveryScope?.active && router.currentRoute.value.fullPath === from
+  const canReplace = () => {
+    if (!stillHere()) return false
+    if (!editorOpen()) return true
+    notify.say("Close the editor before opening the latest revision")
+    return false
+  }
+  const { v: version, ...query } = route.query
+  recovering = true
+  try {
+    const fresh =
+      version === undefined
+        ? await $fetch<DropDetail>(`/api/drops/${drop.value.id}`, {
+            query: { in: typeof query.in === "string" ? query.in : undefined },
+          }).catch(() => undefined)
+        : undefined
+    if (!canReplace()) return
+    if (version === undefined && !fresh) return notify.say("Couldn't load the latest revision")
+    if (unsentWork()) {
       if (
         !(await confirmRecovery({
           title: "Open the latest revision?",
@@ -586,24 +601,14 @@ async function openLatestReview() {
         }))
       )
         return
-    } finally {
-      confirmingRecovery = false
+      if (!canReplace()) return
     }
+    if (!fresh) return window.location.assign(router.resolve({ path: route.path, query, hash: route.hash }).fullPath)
+    state.drop.data.value = fresh
+    await state.comments.refresh()
+  } finally {
+    recovering = false
   }
-  if (import.meta.server || !recoveryScope?.active || router.currentRoute.value.fullPath !== from || editorOpen())
-    return
-  const { v: version, ...query } = route.query
-  if (version !== undefined)
-    return window.location.assign(router.resolve({ path: route.path, query, hash: route.hash }).fullPath)
-  const fresh = await $fetch<DropDetail>(`/api/drops/${drop.value.id}`, {
-    query: { in: typeof route.query.in === "string" ? route.query.in : undefined },
-  }).catch(() => undefined)
-  if (!recoveryScope?.active || router.currentRoute.value.fullPath !== from) return
-  if (!fresh) return notify.say("Couldn't load the latest revision")
-  if (editorOpen() || (!asked && unsentWork()))
-    return notify.say("Send or clear your draft, then open the latest revision")
-  state.drop.data.value = fresh
-  await state.comments.refresh()
 }
 const inFolder = useFolderReview(drop, {
   publicView,

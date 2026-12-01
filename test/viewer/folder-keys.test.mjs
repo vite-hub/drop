@@ -75,9 +75,8 @@ test("Open latest asks before replacing draft comments and never closes a live e
   const { options, pageDrafts, editing, live, pressed } = viewer({ confirm })
   pageDrafts.add("cached-page")
   options.openLatest()
-  await Promise.resolve()
-  assert.equal(confirm.mock.calls.length, 1)
-  assert.deepEqual(pressed, [])
+  await vi.waitFor(() => assert.equal(confirm.mock.calls.length, 1))
+  assert.deepEqual(pressed.splice(0), ["fetch /api/drops/first in=folder"])
   assert.equal(pageDrafts.size, 1)
 
   editing.value = true
@@ -95,18 +94,40 @@ test("Open latest asks before replacing draft comments and never closes a live e
   assert.deepEqual(pressed, ["fetch /api/drops/first in=folder", "show v2", "refresh comments"])
 })
 
-test("a draft started while Open latest loads is kept, not replaced", async () => {
+test("Open latest asks about a draft started during the fetch", async () => {
   let arrive
-  const { options, queueDrafts, pressed } = viewer({ latest: () => new Promise((resolve) => (arrive = resolve)) })
+  const confirm = vi.fn().mockResolvedValue(false)
+  const { options, queueDrafts, pressed } = viewer({
+    confirm,
+    latest: () => new Promise((resolve) => (arrive = resolve)),
+  })
   options.openLatest()
   await vi.waitFor(() => assert.ok(arrive))
   queueDrafts.value = true
   arrive({ id: "first", version: 2 })
-  await vi.waitFor(() => assert.equal(pressed.length, 2))
-  assert.deepEqual(pressed, [
-    "fetch /api/drops/first in=folder",
-    "Send or clear your draft, then open the latest revision",
-  ])
+  await vi.waitFor(() => assert.equal(confirm.mock.calls.length, 1))
+  assert.deepEqual(pressed, ["fetch /api/drops/first in=folder"])
+  assert.equal(queueDrafts.value, true)
+})
+
+test("Open latest asks about drafts only after the latest revision arrives", async () => {
+  let arrive
+  const confirm = vi.fn().mockResolvedValue(false)
+  const { options, pageDrafts, queueDrafts, pressed } = viewer({
+    confirm,
+    latest: () => new Promise((resolve) => (arrive = resolve)),
+  })
+  pageDrafts.add("cached-page")
+  options.openLatest()
+  assert.equal(confirm.mock.calls.length, 0)
+  assert.ok(arrive)
+  queueDrafts.value = true
+  options.openLatest()
+  arrive({ id: "first", version: 2 })
+  await vi.waitFor(() => assert.equal(confirm.mock.calls.length, 1))
+  assert.deepEqual(pressed, ["fetch /api/drops/first in=folder"])
+  assert.equal(pageDrafts.size, 1)
+  assert.equal(queueDrafts.value, true)
 })
 
 test("Open latest asks before dropping a site screenshot that waits to be sent", async () => {
@@ -114,9 +135,8 @@ test("Open latest asks before dropping a site screenshot that waits to be sent",
   const { options, siteRef, pressed } = viewer({ confirm })
   siteRef.value = { pending: true }
   options.openLatest()
-  await Promise.resolve()
-  assert.equal(confirm.mock.calls.length, 1)
-  assert.deepEqual(pressed, [])
+  await vi.waitFor(() => assert.equal(confirm.mock.calls.length, 1))
+  assert.deepEqual(pressed, ["fetch /api/drops/first in=folder"])
 })
 
 test("Open latest asks before dropping a queue task's unsent draft", async () => {
@@ -124,9 +144,8 @@ test("Open latest asks before dropping a queue task's unsent draft", async () =>
   const { options, queueDrafts, pressed } = viewer({ confirm })
   queueDrafts.value = true
   options.openLatest()
-  await Promise.resolve()
-  assert.equal(confirm.mock.calls.length, 1)
-  assert.deepEqual(pressed, [])
+  await vi.waitFor(() => assert.equal(confirm.mock.calls.length, 1))
+  assert.deepEqual(pressed, ["fetch /api/drops/first in=folder"])
 })
 
 test("a key the framed page sends never approves, while J, K, [ and L still work from it", () => {
