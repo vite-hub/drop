@@ -6,6 +6,7 @@ import type { VideoFrame } from "~/components/viewer/ViewerVideo.vue"
 import { breakpointsTailwind } from "@vueuse/core"
 import type { CommentStyle } from "~/composables/usePreferences"
 import type { ViewerVariants } from "~/composables/useViewerFrame"
+import type { QueueKey } from "~/composables/useViewerQueue"
 import { expiryLabel } from "#shared/expiry"
 import { dropPath } from "#shared/links"
 import { isPdf, videoType } from "#shared/plans"
@@ -66,6 +67,7 @@ const { width: windowWidth, height: windowHeight } = useWindowSize()
 const isApp = computed(() => drop.value.kind === "app")
 const video = computed(() => (drop.value.kind === "file" ? videoType(drop.value.filename) : undefined))
 const pdf = computed(() => drop.value.kind === "file" && isPdf(drop.value.filename))
+const queueDoc = computed(() => drop.value.kind === "markdown" && Boolean(drop.value.html?.includes(QUEUE_MARK)))
 const owner = computed(() => drop.value.isOwner)
 const { data: me } = useMe()
 const visitor = computed(() => publicView && !me.value)
@@ -358,7 +360,10 @@ const replaced = (comment: DropComment) => drop.value.kind === "image" && commen
 const onPage = (comment: DropComment) =>
   !comment.resolved || (popover.value?.type === "thread" && popover.value.id === comment.id)
 const pinned = computed(() =>
-  pageComments.value.filter((comment) => onPage(comment) && !replaced(comment) && comment.kind !== "page"),
+  pageComments.value.filter(
+    (comment) =>
+      onPage(comment) && !replaced(comment) && comment.kind !== "page" && !(queueDoc.value && isTaskComment(comment)),
+  ),
 )
 
 let listBefore = false
@@ -550,56 +555,84 @@ watch(
 )
 const frame = useTemplateRef<HTMLIFrameElement>("frame")
 const { bottom: frameBottom } = useElementBounding(frame)
-const { srcdoc, contentOrigin, frameSrc, frameKey, frameScheme, ready, send, unplaced, openPath, picker, whenHeld } =
-  useViewerFrame({
-    drop,
-    frame,
-    app,
-    pinned,
-    inset: ref(0),
-    bottom: computed(() => {
-      const top = reviewDock.value?.top
-      if (prototypeCanvas.value && top && !lightbox.value) return Math.max(0, Math.ceil(frameBottom.value - top))
-      return hasComments.value && !trashed.value && !dockClearance.value ? 72 : 0
-    }),
-    width: docWidth,
-    zen,
-    annotations,
-    clickComments: commentMode,
-    threadOverCard: computed(() => Boolean(threadSpot.value?.rail)),
-    comments: computed(() => ({
-      style: pinStyle.value ? "pin" : "card",
-      me: me.value ? { name: me.value.name, image: me.value.image ?? null } : null,
-      only: [...shownWhileHidden.value],
-    })),
-    variantBar: true,
-    variants,
-    arrow: (key) => galleryShown.value && gallery.step(key === "ArrowLeft" ? -1 : 1),
-    presence,
-    heading: (id, copySection) => {
-      const here = new URL(route.fullPath, link.value)
-      here.hash = id
-      history.replaceState(history.state, "", `${here.pathname}${here.search}${here.hash}`)
-      if (!copySection) return
-      const shared = new URL(link.value)
-      shared.hash = id
-      void copy(shared.href, { announce: "Link to the section copied" })
-    },
-    docAction: (action) => {
-      if (action === "markdown") void copyMarkdown()
-      else if (action === "download") download()
-      else if (printsPdf.value) exportPdf()
-    },
-    docIntent: (what) => (what === "markdown" ? sendMarkdown() : void sendFolder()),
-    docCopied: (ok, error) => {
-      if (!ok) reportClientError("copy", new Error(`The doc header's Copy: ${error ?? "refused"}`))
-    },
-    openDrop: (id) => void router.push(`/drops/${id}`),
-    palette: usePaletteOpener(),
-    toggleZen: zenShortcut,
-    escape: leaveZen,
-    errors: pageErrors,
-  })
+const {
+  srcdoc,
+  contentOrigin,
+  frameSrc,
+  frameKey,
+  frameScheme,
+  ready,
+  send,
+  unplaced,
+  openPath,
+  picker,
+  whenHeld,
+  quiz,
+} = useViewerFrame({
+  drop,
+  frame,
+  app,
+  pinned,
+  inset: ref(0),
+  bottom: computed(() => {
+    const top = reviewDock.value?.top
+    if (prototypeCanvas.value && top && !lightbox.value) return Math.max(0, Math.ceil(frameBottom.value - top))
+    return hasComments.value && !trashed.value && !dockClearance.value && !queueDoc.value ? 72 : 0
+  }),
+  width: docWidth,
+  zen,
+  annotations,
+  clickComments: commentMode,
+  threadOverCard: computed(() => Boolean(threadSpot.value?.rail)),
+  comments: computed(() => ({
+    style: pinStyle.value ? "pin" : "card",
+    me: me.value ? { name: me.value.name, image: me.value.image ?? null } : null,
+    only: [...shownWhileHidden.value],
+  })),
+  variantBar: true,
+  variants,
+  arrow: (key) => galleryShown.value && gallery.step(key === "ArrowLeft" ? -1 : 1),
+  presence,
+  heading: (id, copySection) => {
+    const here = new URL(route.fullPath, link.value)
+    here.hash = id
+    history.replaceState(history.state, "", `${here.pathname}${here.search}${here.hash}`)
+    if (!copySection) return
+    const shared = new URL(link.value)
+    shared.hash = id
+    void copy(shared.href, { announce: "Link to the section copied" })
+  },
+  docAction: (action) => {
+    if (action === "markdown") void copyMarkdown()
+    else if (action === "download") download()
+    else if (printsPdf.value) exportPdf()
+  },
+  docIntent: (what) => (what === "markdown" ? sendMarkdown() : void sendFolder()),
+  docCopied: (ok, error) => {
+    if (!ok) reportClientError("copy", new Error(`The doc header's Copy: ${error ?? "refused"}`))
+  },
+  openDrop: (id) => void router.push(`/drops/${id}`),
+  palette: usePaletteOpener(),
+  toggleZen: zenShortcut,
+  escape: leaveZen,
+  queue: (message) => queue.receive(message),
+  errors: pageErrors,
+})
+const queuePanel = useTemplateRef<{ press: (key: QueueKey, extra?: { n?: number; text?: string }) => void }>(
+  "queuePanel",
+)
+const queue = useViewerQueue({
+  drop,
+  comments,
+  quiz,
+  canDecide: () => Boolean(drop.value.quiz) && !trashed.value,
+  send,
+  key: (key, extra) => queuePanel.value?.press(key, extra),
+})
+const queueInsets = ref({ top: 0, right: 0, bottom: 0 })
+const queueShown = computed(
+  () => queueDoc.value && !editing.value && !shownVersion.value && queue.tasks.value.length > 0,
+)
 const canvasShown = computed(() => prototypeCanvas.value && !editing.value && !lightbox.value && !shownVersion.value)
 function canvasTool(command: "move" | "hand") {
   if (command === "hand") {
@@ -1725,7 +1758,6 @@ const reviewing = computed(
     Boolean(lightbox.value),
 )
 const pillNeeded = computed(() => reviewing.value || Boolean(variants.value && !lightbox.value && !shownVersion.value))
-const queueDoc = computed(() => drop.value.kind === "markdown" && Boolean(drop.value.html?.includes(QUEUE_MARK)))
 function leaveZen() {
   if (reviewing.value || selection.value) return false
   if (peek.value) peek.value = false
@@ -1857,7 +1889,18 @@ watch(
       </div>
 
       <div class="relative flex min-h-0 flex-1 flex-col" :class="dockClearance ? 'pb-28 sm:pb-20' : ''">
-        <div class="relative flex min-h-0 flex-1 flex-col">
+        <div
+          class="relative flex min-h-0 flex-1 flex-col"
+          :style="
+            queueShown
+              ? {
+                  paddingTop: `${queueInsets.top}px`,
+                  paddingRight: `${queueInsets.right}px`,
+                  paddingBottom: `${queueInsets.bottom}px`,
+                }
+              : undefined
+          "
+        >
           <LazyViewerEditor
             v-if="editing"
             :drop-id="drop.id"
@@ -1970,6 +2013,15 @@ watch(
               />
             </UTooltip>
           </template>
+
+          <ViewerQueue
+            v-if="queueShown"
+            ref="queuePanel"
+            :can-comment="drop.canComment && !trashed"
+            :can-decide="Boolean(drop.quiz) && !trashed"
+            :queue="queue"
+            @insets="queueInsets = $event"
+          />
 
           <LazyViewerDiff
             v-if="shownVersion && !editing"

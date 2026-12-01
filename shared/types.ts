@@ -176,6 +176,7 @@ export interface DropQuiz {
 
 export interface QuizSaved {
   answer: QuizAnswer
+  applied?: boolean
   results?: QuizResult
 }
 
