@@ -136,6 +136,7 @@ export interface FolderReviewItem {
   kind: DropKind
   approved: boolean
   pr: boolean
+  linked?: true
 }
 
 export interface FolderReview {

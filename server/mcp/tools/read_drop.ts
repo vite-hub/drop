@@ -12,7 +12,7 @@ import { queueTasks } from "../../utils/markdown-queue"
 import { readBoard } from "../../utils/boards"
 import { agentFile } from "../../utils/agent-file"
 import { listComments, toolbarThreadsOn } from "../../utils/comments"
-import { dropDetail, permissions } from "../../utils/drops"
+import { type ChildReview, childReviews, dropDetail, permissions } from "../../utils/drops"
 import { recordVisit } from "../../utils/expiry"
 import { type Identity, requireIdentity } from "../../utils/identity"
 import { findDropOrSite, originOf, siteItems } from "../../utils/review"
@@ -39,6 +39,21 @@ import {
   viewsLine,
   withoutInlineData,
 } from "../format"
+
+const reviewFields = (review: ChildReview | undefined) => ({
+  ...(review?.linked ? { linkedDrop: review.linked } : {}),
+  ...(review?.approval ? { approval: review.approval } : {}),
+})
+
+function reviewMark(child: ReturnType<typeof reviewFields> & { version: number }) {
+  const version = child.linkedDrop?.version ?? child.version
+  const linked = child.linkedDrop
+    ? `; links the drop ${child.linkedDrop.title} (${child.linkedDrop.kind} v${version}) id=${child.linkedDrop.id}`
+    : ""
+  if (!child.approval) return linked
+  const stale = child.approval.version < version ? `, before v${version} was published` : ""
+  return `${linked}; approved at v${child.approval.version}${child.approval.by ? ` by ${child.approval.by}` : ""}${stale}`
+}
 
 export default defineMcpTool({
   name: "read_drop",
@@ -154,7 +169,11 @@ export default defineMcpTool({
     const tasks = drop.kind === "markdown" ? queueTasks(detail.html ?? "") : []
     const queue = tasks.length && !unavailable ? mcpQueue(tasks, answers, shown) : null
     const otherAnswers = queue ? answers?.filter((answer) => answer.kind !== "task") : answers
-    const children = detail.children?.map((child) => mcpDrop(child, event.url.origin))
+    const reviews = detail.children ? await childReviews(detail.children, who, event.url.origin, event) : undefined
+    const children = detail.children?.map((child) => ({
+      ...mcpDrop(child, event.url.origin),
+      ...reviewFields(reviews?.get(child.id)),
+    }))
     const folder = detail.ancestors.map((crumb) => crumb.title).join(" / ")
     const pages = drop.kind === "app" ? appPageLinks(meta.url, detail.paths ?? []) : []
     const source = detail.content !== undefined ? withoutInlineData(detail.content) : null
@@ -165,7 +184,11 @@ export default defineMcpTool({
         : `Publish the next version with base ${drop.version}, the version you read.\n`
     const sections = [
       `${meta.title} (${meta.kind} v${meta.version}, ${meta.share}${meta.sharedThrough ? ` through ${meta.sharedThrough}` : ""}, ${meta.lifetime}, ${meta.status.toLowerCase()}) ${meta.url}${folder ? `\nIn ${folder}` : ""}${views ? `\n${viewsLine(views)}` : ""}${links}${approved}`,
-      ...(children ? [`## In this folder\n${children.map(dropLine).join("\n") || "Nothing yet."}`] : []),
+      ...(children
+        ? [
+            `## In this folder\n${children.map((child) => `${dropLine(child)}${reviewMark(child)}`).join("\n") || "Nothing yet."}${children.length ? "\nAn item with no approval mark isn't approved." : ""}`,
+          ]
+        : []),
       ...(meta.href ? [`## Link\nOpens ${meta.href}${drop.note ? `\n${drop.note}` : ""}`] : []),
       `## Versions\n${versionsLead}${versions.map((item) => `v${item.version}${item.note ? `: ${item.note}` : ""} (${[item.by, agentLabel(item.agent), sessionLabel(item.agent)].filter(Boolean).join(" · ")})`).join("\n")}`,
       `## ${resolved ? "Comments" : "Open comments"}\n${unavailable ?? (shown.map((comment) => `${commentLine(comment, drop.version, event.url.origin)}${comment.resolved ? " [resolved]" : ""}`).join("\n") || "None.")}`,

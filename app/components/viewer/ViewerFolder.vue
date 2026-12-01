@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { RelativeTime } from "vite-hub/ui"
 import { breakpointsTailwind } from "@vueuse/core"
-import { dropPath } from "#shared/links"
+import { dropPath, linkedDropId } from "#shared/links"
 import { folderGroups } from "#shared/folder-order"
 import { linkSource } from "#shared/resources"
 import type { DropDetail, DropSummary } from "#shared/types"
@@ -12,9 +12,14 @@ const folderDialog = useFolderDialog()
 const children = computed(() => props.drop.children ?? [])
 const groups = computed(() => folderGroups(children.value, props.drop.role))
 const ordered = computed(() => groups.value.flatMap((group) => group.items))
-const to = (child: DropSummary) => child.href ?? (props.publicView ? dropPath(child) : `/drops/${child.id}`)
+const origin = useRequestURL().origin
+const linked = (child: DropSummary) =>
+  child.href && linkedDropId(child.href, origin) ? `${new URL(child.href).pathname}?in=${props.drop.id}` : undefined
+const outside = (child: DropSummary) => (linked(child) ? undefined : child.href)
+const to = (child: DropSummary) =>
+  linked(child) ?? child.href ?? (props.publicView ? dropPath(child) : `/drops/${child.id}`)
 const open = (child: DropSummary) =>
-  child.href ? void window.open(child.href, "_blank", "noopener,noreferrer") : void navigateTo(to(child))
+  outside(child) ? void window.open(child.href, "_blank", "noopener,noreferrer") : void navigateTo(to(child))
 const [DefineRowParts, ReuseRowParts] = createReusableTemplate<{ child: DropSummary; part: "icon" | "meta" }>()
 const meta = (child: DropSummary) =>
   [
@@ -95,7 +100,6 @@ async function renamed(child: DropSummary, title: string | null) {
 
 const moveTo = useMoveDialog()
 const { copy } = useCopy()
-const origin = useRequestURL().origin
 const menuDrop = shallowRef<DropSummary | null>(null)
 function aim(event: MouseEvent) {
   const row = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-id]") : null
@@ -364,8 +368,8 @@ async function newBoard() {
                     :class="picked?.id === child.id ? 'bg-accented/70' : 'hover:bg-elevated'"
                     :data-id="child.id"
                     draggable="false"
-                    :rel="child.href ? 'noopener noreferrer' : undefined"
-                    :target="child.href ? '_blank' : undefined"
+                    :rel="outside(child) ? 'noopener noreferrer' : undefined"
+                    :target="outside(child) ? '_blank' : undefined"
                     :to="to(child)"
                     @click.capture="pick($event, child)"
                   >

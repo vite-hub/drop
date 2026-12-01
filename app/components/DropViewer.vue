@@ -553,6 +553,11 @@ const inFolder = useFolderReview(drop, {
   available: () => !editing.value && !trashed.value && !older.value && !shownVersion.value,
   canApprove: () => Boolean(me.value) && drop.value.canComment,
 })
+inFolder.onSaved(() => presence.approved())
+watch(presence.approvalChange, async () => {
+  await state.drop.refresh()
+  inFolder.forget()
+})
 const {
   items: folderItems,
   at: folderAt,

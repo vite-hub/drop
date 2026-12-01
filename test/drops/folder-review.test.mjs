@@ -144,3 +144,113 @@ test("a team folder checks each item's own owner, and the folder's, before listi
   sql.prepare("UPDATE drops SET owner_id = 'gone' WHERE id = 'folder'").run()
   assert.equal((await detailOf("second")).folderReview, undefined)
 })
+
+const linkTo = (id, target, extra = {}) =>
+  insertDrop(id, {
+    kind: "link",
+    blob_key: null,
+    parent_id: "folder",
+    site_url: `https://drop.example/d/${target}/its-slug`,
+    ...extra,
+  })
+
+test("a link to a drop in another folder stands for that drop in the review, at the link's place, once", async () => {
+  insertDrop("notes", { kind: "folder", blob_key: null, title: "Notes", visibility: "public" })
+  insertDrop("weekly", { parent_id: "notes", updated_at: 5, resources: PR })
+  linkTo("to-weekly", "weekly", { updated_at: 25 })
+  linkTo("to-weekly-again", "weekly", { updated_at: 15 })
+  linkTo("to-second", "second", { updated_at: 99 })
+  linkTo("to-folder", "sub", { updated_at: 98 })
+  linkTo("to-nothing", "missing", { updated_at: 97 })
+  const detail = await detailOf("second")
+  assert.deepEqual(
+    detail.folderReview.items.map(({ id, linked, pr }) => ({ id, linked, pr })),
+    [
+      { id: "first", linked: undefined, pr: true },
+      { id: "weekly", linked: true, pr: true },
+      { id: "second", linked: undefined, pr: false },
+      { id: "third", linked: undefined, pr: false },
+    ],
+  )
+  assert.equal(detail.folderReview.at, 2)
+})
+
+test("a linked drop opened through the folder counts that folder; opened on its own, its own", async () => {
+  insertDrop("notes", { kind: "folder", blob_key: null, title: "Notes", visibility: "public" })
+  insertDrop("weekly", { parent_id: "notes", updated_at: 5 })
+  insertDrop("other-note", { parent_id: "notes", updated_at: 4 })
+  linkTo("to-weekly", "weekly", { updated_at: 25 })
+  const through = (folder) =>
+    findDrop("weekly").then((row) => dropDetail(row, who, "https://drop.example", undefined, "all", folder))
+  const linked = await through("folder")
+  assert.equal(linked.folderReview.folder.id, "folder")
+  assert.equal(linked.folderReview.at, 1)
+  await call(approve, "weekly", who)
+  assert.equal((await through("folder")).folderReview.items[1].approved, true)
+  assert.equal((await detailOf("first")).folderReview.items[1].approved, true)
+  const own = await detailOf("weekly")
+  assert.equal(own.folderReview.folder.id, "notes")
+  assert.deepEqual(
+    own.folderReview.items.map((item) => item.id),
+    ["weekly", "other-note"],
+  )
+  for (const elsewhere of ["notes", "missing", "sub", "first"])
+    assert.equal((await through(elsewhere)).folderReview.folder.id, "notes")
+  insertDrop("unrelated", { kind: "folder", blob_key: null, title: "Unrelated", visibility: "public" })
+  insertDrop("stranger", { parent_id: "unrelated" })
+  assert.equal((await through("unrelated")).folderReview.folder.id, "notes")
+})
+
+test("a linked drop the viewer can't open, or on another Drop, stays out of the review", async () => {
+  insertDrop("secret", { visibility: "private" })
+  linkTo("to-secret", "secret", { updated_at: 25 })
+  insertDrop("elsewhere", {
+    kind: "link",
+    blob_key: null,
+    parent_id: "folder",
+    site_url: "https://other.example/d/first",
+  })
+  assert.deepEqual(
+    (await detailOf("second", mate)).folderReview.items.map((item) => item.id),
+    ["first", "second", "third"],
+  )
+  assert.deepEqual(
+    (await detailOf("second")).folderReview.items.map((item) => item.id),
+    ["first", "secret", "second", "third"],
+  )
+  const secret = await findDrop("secret")
+  await assert.rejects(dropDetail(secret, mate, "https://drop.example", undefined, "all", "folder"), { status: 404 })
+})
+
+test("a quarantined link doesn't bring its drop into the review", async () => {
+  insertDrop("away", { visibility: "public" })
+  linkTo("to-away", "away", { updated_at: 25, quarantined_at: Date.now() })
+  assert.deepEqual(
+    (await detailOf("second", mate)).folderReview.items.map((item) => item.id),
+    ["first", "second", "third"],
+  )
+})
+
+test("a folder's children carry their approvals and the drops their links stand for, for agents", async () => {
+  const { childReviews, listFolder } = await import("../../server/utils/drops.ts")
+  insertDrop("notes", { kind: "folder", blob_key: null, title: "Notes", visibility: "public" })
+  insertDrop("weekly", { parent_id: "notes", title: "Weekly notes", version: 3 })
+  insertDrop("secret", { visibility: "private" })
+  linkTo("to-weekly", "weekly")
+  linkTo("to-secret", "secret")
+  await call(approve, "weekly", who)
+  await call(approve, "first", who)
+  const children = await listFolder(await findDrop("folder"), undefined, { who: mate })
+  const reviews = await childReviews(children, mate, "https://drop.example")
+  assert.deepEqual(reviews.get("to-weekly").linked, {
+    id: "weekly",
+    title: "Weekly notes",
+    kind: "markdown",
+    version: 3,
+  })
+  assert.equal(reviews.get("to-weekly").approval.version, 3)
+  assert.equal(reviews.get("first").approval.by, "Owner")
+  assert.equal(reviews.has("second"), false)
+  assert.equal(reviews.has("to-secret"), false)
+  assert.equal(reviews.has("link"), false)
+})

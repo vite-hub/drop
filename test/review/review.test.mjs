@@ -1871,6 +1871,21 @@ test("a review in a folder gets the folder's items in its page's order, each beh
     "the page never learns the items' links",
   )
   assert.equal((await openPost(post("/api/review/open", { doc: body.items[0].open }))).to, "/drops/doc")
+  insertDrop("far", { updated_at: 5 })
+  insertDrop("to-far", {
+    kind: "link",
+    blob_key: null,
+    parent_id: "folder",
+    site_url: "https://drop.example/d/far",
+    updated_at: 5,
+  })
+  const far = (await json(await folderOf(bearer))).items.at(-1)
+  assert.equal(far.title, "far")
+  assert.equal(
+    (await openPost(post("/api/review/open", { doc: far.open }))).to,
+    "/drops/far?in=folder",
+    "a linked drop opens in the folder that links it",
+  )
   for (const preflight of [folderPreflight, approvalPreflight]) {
     const answered = await answer(
       preflight,

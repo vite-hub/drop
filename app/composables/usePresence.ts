@@ -30,6 +30,7 @@ const PresenceState = v.object({
   at: v.fallback(v.nullish(v.string()), undefined),
   cursor: v.fallback(v.nullish(Spot), undefined),
   comments: v.fallback(v.optional(v.string()), undefined),
+  approval: v.fallback(v.optional(v.string()), undefined),
   typing: v.fallback(v.nullish(Typing), undefined),
 })
 const stateOf = (state: unknown) => {
@@ -163,7 +164,31 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
     return [...current.states().values()].map((state) => stateOf(state).comments ?? "").join()
   })
 
-  return { people, cursors, sharing, showCursors, point, type, activity, commented, commentsChange, notices }
+  function approved() {
+    room.value?.setLocal("approval", crypto.randomUUID())
+  }
+
+  const approvalChange = computed(() => {
+    void tick.value
+    const current = room.value
+    if (!current) return ""
+    return [...current.states().values()].map((state) => stateOf(state).approval ?? "").join()
+  })
+
+  return {
+    people,
+    cursors,
+    sharing,
+    showCursors,
+    point,
+    type,
+    activity,
+    commented,
+    commentsChange,
+    approved,
+    approvalChange,
+    notices,
+  }
 }
 
 export type Presence = ReturnType<typeof usePresence>
