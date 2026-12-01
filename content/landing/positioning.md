@@ -12,7 +12,7 @@ What the founder has decided, in order. The launch film reads this file: its scr
 | 4 | **Offer:** drop.vitehub.dev is free (Free plan limits); teams that outgrow it self-host, free for 1–2 people and $9 per member a month from 3. No paid hosted plan at launch. | 2026-11-30 |
 | 5 | **Main action:** connect your agent (one URL or command; it signs you in on first connect). Sign in with GitHub is the secondary link; use the app's `signInHref` for the `/signin` route when implementing it. | 2026-11-30 |
 | 6 | **Visitors:** they arrive from the launch film and posts on X and LinkedIn, and they feel the problem but don't know tools like Drop exist, so the page names the pain before it shows Drop. | 2026-11-30 |
-| 7 | **H1 and subheadline:** "Stop pasting comments into your agent." Subhead: "Mark a line in a plan or box a button on a live preview. Each has its own Drop review link, and your agent reads the feedback without you pasting it into chat." The founder picked it over three alternatives; the film's end card follows it. | 2026-12-01 |
+| 7 | **H1 and subheadline:** "Stop pasting comments into your agent." Subhead: "Mark a plan or box a live preview. Each has a Drop link your agent reads." The founder picked the H1 over three alternatives and asked for shorter copy on 2026-12-01, which cut the subhead to this; the film's end card follows it. | 2026-12-01 |
 
 ## What follows from it
 
