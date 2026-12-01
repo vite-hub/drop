@@ -2,8 +2,8 @@
 
 Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.md`, `story.md`, `research/icp.md`, `seo-brief.md`, `proof/proof.md`, `competitors.md`, `pages/homepage/openings/story.md`. Missing: approved customer quotes (both candidates in `proof.md` are marked ask first), product screenshots and demo recording, the founder's own sentence on why he built Drop, and a public sample drop for a transitional CTA.
 
-- **Title tag:** Plan and website feedback tool your agent reads | Drop
-- **Meta description:** Drop is a website feedback tool for coding agents. Share plans, docs and live previews as links, pin comments on the exact spot and let your agent read them.
+- **Title tag:** Website feedback tool for coding agents | Drop
+- **Meta description:** Share live previews, prototypes and docs as links. Drop is a website feedback tool where your agent reads every comment, and a pin tells it which part you mean.
 - **URL:** /
 
 ## Page strategy
@@ -20,14 +20,15 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 - **Hero headline:** "Give your agent feedback right on its work." Picked because it explains the shift on first read, works aloud as an eight-word film end card, and fits both solo and team feedback on plans and live UI. The founder questioned the old line "Stop pasting comments into your agent." on 2026-12-01. Other options: "A better way to give your agent feedback." and "Leave feedback your coding agent can read."
 - **Pains → features:**
   - Copying preview and review comments into chat one by one → Review a live site, The agent reads your feedback
-  - Feedback loses context once typed in chat instead of on the spot it points at → Comments on the exact spot
-  - Long plans are hard to read and review in terminal chat, and edits hide what changed → Docs, The agent reads your feedback (Versions)
-  - Agent output doesn't travel to teammates outside the terminal without emailing HTML files or forcing accounts → Apps, Sharing
+  - Feedback loses its spot, on a doc or a live preview, so the agent guesses which part you mean → Comments on the exact spot, Review a live site
+  - Claude Code, Codex and other chat clients show agent output as a wall of text, and nobody reads long plans any more → Docs (diagrams, charts, sandboxed HTML), PR evidence, Prototypes. The founder doesn't read long plans or long text in drops either (2026-12-01), so the page sells what the agent shows, not what it writes.
+  - Sharing a prototype with teammates means local HTML files, screenshots or a deploy → Apps, Prototypes, Sharing
+- **Features the founder uses most** (2026-12-01): before/after PR screenshots, HTML previews, the prototype canvas, and shaping Drop with your own skills (`features.md`: PR evidence, Docs, Prototypes, Skills, Folders agents follow). They lead the Features rows after the core comment loop.
 - **Promises:**
-  - Let guests comment without an account by choosing 'Public, anyone comments' (`features.md`: Sharing)
   - Every open comment goes to your agent (`features.md`: The agent reads your feedback)
-  - Plans, apps and live previews in one place (`features.md`: Docs, Apps, Review a live site)
   - Before/after PR screenshots and live prototypes from built-in skills (`features.md`: Skills, PR evidence, Prototypes)
+  - Plans, apps and live previews in one place (`features.md`: Docs, Apps, Review a live site)
+  - Let guests comment without an account by choosing 'Public, anyone comments' (`features.md`: Sharing). Not first: it's a sharing detail, not why people come.
   - Free hosted, or run your own Drop (`product.md`: Offer; `features.md`: Run your own Drop)
 - **Left out:** Showcase: `proof.md` has no real output screenshots or approved customer examples yet. Add once demo drops or approved team examples exist.
 - **Added:** none
@@ -78,19 +79,19 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 > **Visual:** Engineer copying preview notes into terminal chat
 
 ### Feedback loses its spot
-**Body:** "Ask in chat to fix a button, and your agent guesses which one."
+**Body:** "In chat, describe a button on your preview or a paragraph of a plan. Your agent guesses which one."
 
-> **Visual:** Ambiguous chat message beside mis-edited page element
+> **Visual:** Chat note beside mis-edited preview button and doc paragraph
 
-### Two screens of terminal plan
-**Body:** "Plan mode dumps walls of text. Approve all, or ask for one edit and guess what moved."
+### Walls of text in agent chat
+**Body:** "Claude Code and Codex have a limited UI. Everything comes back as long text nobody reads any more."
 
-> **Visual:** Wall of plan text scrolling inside terminal
+> **Visual:** Wall of agent text scrolling inside a chat box
 
-### Passing final-final.html around
-**Body:** "Repo plans and local HTML shut out teammates. Paste elsewhere and diagrams break, copies drift or signups block them."
+### Prototypes stay on your machine
+**Body:** "You send teammates a screenshot they can't click, or set up a deploy just to show a draft."
 
-> **Visual:** Chat thread full of versioned HTML attachments
+> **Visual:** Local prototype folder beside screenshots pasted in chat
 
 ---
 
@@ -135,10 +136,10 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 
 **Headline:** "Review in the browser, on your terms."
 
-### No-account comments with 'Public, anyone comments'
 ### Open threads go to your agent
-### Plans, apps and previews together
 ### Before/after PR screenshots and live prototypes
+### Plans, apps and previews together
+### No-account comments with 'Public, anyone comments'
 ### Free hosted or self-hosted
 
 ---
@@ -166,23 +167,29 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 > **Visual:** Live preview site with boxed comment and screenshot
 <!-- TODO: needs screenshot of a live preview under review with a box comment (proof.md C1) -->
 
-### Docs
-**Body:** "Publish Markdown with Mermaid, math, charts, diffs, comark-ui blocks and up to 30 images, or sandboxed HTML. Agents embed quizzes and polls and read answers."
+### Before/after PR screenshots
+**Body:** "Your agent captures the old and new screens, adds hand-drawn marks and posts the Drop link on your pull request."
 
-> **Visual:** Rendered Markdown plan with Mermaid diagram and table
-<!-- TODO: needs screenshot of a rendered Markdown doc with Mermaid diagram and tables -->
+> **Visual:** Before and after PR screenshots with hand-drawn marks
+<!-- TODO: needs screenshot of a before/after PR evidence drop with hand-drawn marks and comark-ui blocks -->
 
-### Apps
-**Body:** "Run static apps up to 1,000 files and 25 MiB, or 300 and 10 MiB on Free, keeping the latest upload. Drop also holds Slidev, prototypes and boards."
+### Prototypes on one canvas
+**Body:** "Your agent builds live UI options side by side so teammates can comment and pick. Static apps run full screen at their own link."
 
 > **Visual:** Side-by-side live UI prototypes on one canvas
 <!-- TODO: needs screenshot of live UI prototype variants side by side on one canvas -->
 
-### Built-in skills
-**Body:** "Your agent posts a link to marked-up before/after screenshots on the PR and builds live prototypes side by side to pick from. The skills load on their own if your client supports MCP skills; otherwise, run `npx skills add https://drop.vitehub.dev`."
+### HTML previews
+**Body:** "Share an HTML page as a link instead of passing files around. Markdown docs render Mermaid, math, charts, diffs and up to 30 images."
 
-> **Visual:** Before and after PR screenshots with hand-drawn marks
-<!-- TODO: needs screenshot of a before/after PR evidence drop with hand-drawn marks and comark-ui blocks -->
+> **Visual:** Rendered Markdown plan with Mermaid diagram and table
+<!-- TODO: needs screenshot of a rendered Markdown doc with Mermaid diagram and tables -->
+
+### Your own skills
+**Body:** "Customize Drop with your own skills alongside the built-in ones. Share them in a folder with `skill-hub`; folder descriptions tell agents what goes where."
+
+> **Visual:** Drop folder with a team's own skills and description
+<!-- TODO: needs screenshot of a team's own skills in a Drop folder -->
 
 ### Sharing
 **Body:** "'Public link' lets anyone view, but commenters must sign in; 'Public, anyone comments' needs no account. Team editing is Markdown-only, on Cloudflare or a VPS."
@@ -203,9 +210,6 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 
 ### 95%
 **Body:** "Agent-published on drop.vitehub.dev, 5,538 of 5,813."
-
-### 3,500+
-**Body:** "Total drops on the founder's own account."
 
 ### ~100 a day
 **Body:** "Drops published for the founder in late November 2026."
