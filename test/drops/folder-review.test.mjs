@@ -106,6 +106,19 @@ test("a folder the viewer can't open gives no folder review", async () => {
   assert.equal(detail.approval, null)
 })
 
+test("folder review checks the folder and each child's own publisher", async () => {
+  sql.exec("UPDATE drops SET team_folder = 1, owner_id = 'mate' WHERE id = 'folder'")
+  insertDrop("missing-owner", { parent_id: "folder", owner_id: "deleted", resources: PR })
+  sql.exec("INSERT INTO user (id, name, email, banned) VALUES ('banned', 'Banned', 'banned@example.com', 1)")
+  insertDrop("banned-owner", { parent_id: "folder", owner_id: "banned", resources: PR })
+  assert.deepEqual(
+    (await detailOf("first")).folderReview.items.map((item) => item.id),
+    ["first", "second", "third"],
+  )
+  sql.exec("UPDATE user SET banned = 1 WHERE id = 'mate'")
+  assert.equal((await detailOf("first")).folderReview, undefined)
+})
+
 test("a notes folder orders its notes by domain, as its page does", async () => {
   insertDrop("notes", { kind: "folder", blob_key: null, role: "notes-folder", title: "Notes" })
   insertDrop("plain", { parent_id: "notes", updated_at: 90 })

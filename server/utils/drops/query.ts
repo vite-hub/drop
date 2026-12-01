@@ -313,11 +313,10 @@ export async function folderReviewOf(
   row: DropRow,
   who: Identity | null,
   days: number,
-  keep?: (nodes: DropRow[]) => Promise<DropRow[]>,
 ): Promise<{ review?: FolderReview; approval: DropApproval | null }> {
   const [parent, ...above] = row.ancestors ?? []
   if (parent?.kind !== "folder") return { approval: await approvalOf(row.id, who) }
-  const folder = { ...resolveNode(parent, above, days), ownerBanned: row.ownerBanned }
+  const folder = resolveNode(parent, above, days)
   if (!permissions(folder, who).view) return { approval: await approvalOf(row.id, who) }
   const owned = folder.teamFolder ? undefined : eq(drops.ownerId, folder.ownerId)
   const rows = await db
@@ -336,10 +335,9 @@ export async function folderReviewOf(
     .orderBy(desc(drops.updatedAt))
     .limit(500)
   const approvals = new Map(rows.map((item) => [item.drop.id, toApproval(item.approval, who)]))
-  const viewable = (rows[0]?.folderLive ? rows : [])
+  const nodes = (rows[0]?.folderLive ? rows : [])
     .map((item) => ({ ...resolveNode(item.drop, [parent, ...above], days), ownerBanned: !item.live }))
     .filter((node) => (folder.expired || !node.expired) && permissions(node, who).view)
-  const nodes = keep ? await keep(viewable) : viewable
   const byId = new Map(nodes.map((node) => [node.id, node]))
   const ordered = folderOrder(
     nodes.map((node) => toSummary(node, undefined, days)),

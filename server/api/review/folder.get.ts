@@ -1,20 +1,14 @@
-import { reviewApi, reviewSession, sealDoc } from "../../utils/review"
-import { findableBy } from "../../utils/related"
+import { reviewApi, reviewSession, sealFolderDoc } from "../../utils/review"
 import { expiryPolicy } from "../../utils/expiry"
 import { folderReviewOf } from "../../utils/drops"
 
 export default reviewApi(async (event) => {
   const { site, claims, who } = await reviewSession(event)
-  const found =
-    site.role === "notes" || !who
-      ? null
-      : await folderReviewOf(site, who, expiryPolicy(event).days, async (nodes) => {
-          const findable = new Set(await findableBy(who, nodes, event))
-          return nodes.filter((node) => node.id === site.id || findable.has(node))
-        })
+  if (site.role === "notes" || !who) return { folder: null }
+  const found = await folderReviewOf(site, who, expiryPolicy(event).days)
   const review = found?.review
   if (!review) return { folder: null }
-  const open = (id: string) => sealDoc(event, { id }, claims.e)
+  const open = (id: string) => sealFolderDoc(event, id, who, claims.e)
   return {
     folder: { title: review.folder.title, open: await open(review.folder.id) },
     at: review.at,

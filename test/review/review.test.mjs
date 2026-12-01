@@ -1882,6 +1882,39 @@ test("a review in a folder gets the folder's items in its page's order, each beh
   assert.equal((await folderOf("nonsense")).status, 401)
 })
 
+test("a first-time personal-mode reviewer can open public folder items, but a different account cannot use the handle", async () => {
+  reviewFolder()
+  state.mode = "personal"
+  sql.exec(
+    "UPDATE drops SET share = 'public_comment' WHERE id = 'folder'; UPDATE drops SET share = 'private' WHERE parent_id = 'folder'",
+  )
+  state.who = ada
+  const bearer = (await token()).body.token
+  const body = await json(await folderOf(bearer))
+  const open = (doc) => post("/api/review/open", { doc })
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_visits").get().n, 0)
+  assert.deepEqual(await openPost(open(body.folder.open)), { to: "/drops/folder" })
+  const handle = body.items.find((item) => item.title === "doc").open
+  assert.deepEqual(await openPost(open(handle)), { to: "/drops/doc" })
+  state.who = who
+  assert.equal((await answer(openPost, open(handle))).status, 404)
+  state.who = ada
+  sql.exec("UPDATE drops SET share = 'private' WHERE id = 'folder'")
+  assert.equal((await answer(openPost, open(handle))).status, 404)
+})
+
+test("read_drop reports site approval in text and structured results by ID and preview URL", async () => {
+  reviewFolder()
+  state.who = ada
+  const bearer = (await token()).body.token
+  assert.equal((await approveAs(bearer, { approved: true })).status, 200)
+  for (const id of ["site", SITE]) {
+    const read = await call(readDrop, { id })
+    assert.match(read.content[0].text, /Approved at v1 by Ada/)
+    assert.equal(read.structuredContent.approval.by, "Ada")
+  }
+})
+
 test("a review outside a folder, and someone's own notes, have no folder in the toolbar", async () => {
   state.mode = "team"
   site()
@@ -1925,24 +1958,17 @@ test("people who may comment approve from the review's toolbar; guests and agent
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_approvals").get().n, 0)
 })
 
-test("on a personal Drop the toolbar's folder lists only the items its reviewer can open from it", async () => {
+test("on a personal Drop the toolbar's folder lists every item its reviewer can view, visited or not", async () => {
   insertDrop("folder", { kind: "folder", blob_key: null, title: "Reviews" })
   insertDrop("doc", { parent_id: "folder", updated_at: 30 })
   site("site", { parent_id: "folder", updated_at: 20 })
   state.who = ada
   const bearer = (await token()).body.token
-  const unvisited = await json(await folderOf(bearer))
-  assert.deepEqual(
-    unvisited.items.map((item) => item.title),
-    ["site"],
-    "the review itself stays, so its reviewer can approve it",
-  )
-  sql.prepare("INSERT INTO drop_visits (user_id, drop_id, at) VALUES ('ada', 'site', 1)").run()
   const body = await json(await folderOf(bearer))
-  assert.equal(body.at, 0)
   assert.deepEqual(
     body.items.map((item) => item.title),
-    ["site"],
+    ["doc", "site"],
   )
-  assert.equal((await openPost(post("/api/review/open", { doc: body.items[0].open }))).to, "/drops/site")
+  assert.equal(body.at, 1)
+  assert.equal((await openPost(post("/api/review/open", { doc: body.items[0].open }))).to, "/drops/doc")
 })

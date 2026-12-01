@@ -271,6 +271,7 @@ function closeLightbox() {
 }
 const popoverRef = useTemplateRef<{ fail: (reason?: string, text?: string) => Promise<void> }>("popoverRef")
 const shareOpen = ref(false)
+const shareInvoker = shallowRef<HTMLElement>()
 watch(shareOpen, (open) => {
   if (!open) return
   detailsPop.value = false
@@ -1026,8 +1027,10 @@ const waiting = computed(() => waitingForAnswer(publishedComments.value, { me: r
 const promptTarget = computed(() => feedbackPromptTarget(drop.value, feedbackLink.value))
 const prompt = () =>
   promptMarkdown(promptTarget.value.drop, promptTarget.value.url, waiting.value, pageErrors.value.length)
-function openShare() {
-  detailsOpen.value = true
+function openShare(event?: MouseEvent) {
+  const control = event?.currentTarget
+  shareInvoker.value = control instanceof HTMLElement ? control : undefined
+  if (!editing.value) detailsOpen.value = true
   shareOpen.value = true
 }
 function copyLink(announce?: string) {
@@ -1281,7 +1284,7 @@ function dropPalette() {
     {
       label: "Share…",
       icon: SHARE_ICONS[drop.value.share],
-      onSelect: usage.palette("share", () => (shareOpen.value = true)),
+      onSelect: usage.palette("share", () => openShare()),
     },
     { label: "Copy link", icon: "i-mingcute-link-line", kbds: ["L"], onSelect: () => copyLink("Link copied") },
     ...(canPin.value
@@ -2254,6 +2257,8 @@ watch(
             <UButton
               v-if="editing"
               aria-label="Share drop"
+              aria-haspopup="dialog"
+              :aria-expanded="shareOpen"
               class="shrink-0"
               data-usage="share"
               color="neutral"
@@ -2261,9 +2266,14 @@ watch(
               label="Share"
               size="xs"
               variant="ghost"
-              @click="shareOpen = true"
+              @click="openShare"
             />
-            <ViewerShare v-model:open="shareOpen" :drop="drop" :reference="reviewDock?.toolbar ?? undefined" />
+            <ViewerShare
+              v-model:open="shareOpen"
+              :drop="drop"
+              :invoker="shareInvoker"
+              :reference="reviewDock?.toolbar ?? undefined"
+            />
             <template v-if="!editing">
               <ViewerToolbar
                 v-if="!detailsOpen && (pinnedTools.length || pinnedViews.length)"

@@ -100,7 +100,7 @@ export async function keyedName(event: H3Event | undefined, purpose: string, val
   return hex(mac.subarray(0, 16))
 }
 
-type SealPurpose = "token" | "choice" | "doc" | "upload" | "image" | "app-files" | "presence"
+type SealPurpose = "token" | "choice" | "doc" | "folder-doc" | "upload" | "image" | "app-files" | "presence"
 
 const sealRoot = async (event: H3Event) => hex(await sha256(encoder.encode(`review-token:${authSecret(event)}`)))
 
@@ -256,14 +256,23 @@ export function openable(site: DropRow, who: Identity | null) {
 }
 
 const DocHandle = v.object({ d: v.string(), e: v.number() })
+const FolderDocHandle = v.object({ ...DocHandle.entries, u: v.string() })
 
 export const sealDoc = (event: H3Event, doc: Pick<DropRow, "id">, until: number) =>
   seal(event, "doc", { d: doc.id, e: until } satisfies v.InferOutput<typeof DocHandle>)
 
+export const sealFolderDoc = (event: H3Event, id: string, who: Identity, until: number) =>
+  seal(event, "folder-doc", { d: id, e: until, u: who.userId } satisfies v.InferOutput<typeof FolderDocHandle>)
+
 export async function openDoc(event: H3Event, handle: string, who: Identity, now = Date.now()) {
   const claims = await unseal(event, "doc", DocHandle, handle)
-  const doc = claims && claims.e > now ? await findDrop(claims.d, event) : null
-  return doc && (await findableBy(who, [doc], event)).length ? doc : null
+  if (claims) {
+    const doc = claims.e > now ? await findDrop(claims.d, event) : null
+    return doc && (await findableBy(who, [doc], event)).length ? doc : null
+  }
+  const folder = await unseal(event, "folder-doc", FolderDocHandle, handle)
+  const doc = folder && folder.e > now && folder.u === who.userId ? await findDrop(folder.d, event) : null
+  return doc && permissions(doc, who).view ? doc : null
 }
 
 export async function reviewer(claims: Pick<ReviewClaims, "u">): Promise<Identity | null | false> {

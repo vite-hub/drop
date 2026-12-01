@@ -3,7 +3,7 @@ import { daysUntil } from "#shared/expiry"
 import { isPublic, type Share, SHARE_LABELS } from "#shared/share"
 import type { DropDetail } from "#shared/types"
 
-const props = defineProps<{ drop: DropDetail; reference?: HTMLElement }>()
+const props = defineProps<{ drop: DropDetail; invoker?: HTMLElement; reference?: HTMLElement }>()
 const open = defineModel<boolean>("open", { default: false })
 const notify = useNotify()
 const { setShare } = useDropActions()
@@ -35,16 +35,34 @@ async function pick(next: Share) {
   if (done && renew) notify.done("Public link renewed")
 }
 
+const headingId = useId()
+let returnFocus: HTMLElement | undefined
 function focusPanel(event: Event) {
   event.preventDefault()
-  if (event.target instanceof HTMLElement) event.target.focus({ preventScroll: true })
+  returnFocus = props.invoker ?? props.reference?.querySelector<HTMLElement>('[data-usage="share"]') ?? undefined
+  if (event.target instanceof HTMLElement) {
+    event.target.setAttribute("aria-labelledby", headingId)
+    event.target.focus({ preventScroll: true })
+  }
+}
+function closePanel(event: Event) {
+  event.preventDefault()
+  if (!returnFocus?.isConnected) return
+  const { activeElement, body } = returnFocus.ownerDocument
+  if (activeElement === body) returnFocus.focus({ preventScroll: true })
 }
 </script>
 
 <template>
   <UPopover
     v-model:open="open"
-    :content="{ align: 'center', side: 'top', sideOffset: 8, onOpenAutoFocus: focusPanel }"
+    :content="{
+      align: 'center',
+      side: 'top',
+      sideOffset: 8,
+      onOpenAutoFocus: focusPanel,
+      onCloseAutoFocus: closePanel,
+    }"
     :reference="reference"
     :ui="{
       content:
@@ -54,7 +72,7 @@ function focusPanel(event: Event) {
     <template #content>
       <div class="flex flex-col gap-3 p-3">
         <div class="flex items-center justify-between gap-2 pl-1">
-          <h2 class="text-sm font-medium text-highlighted">Share drop</h2>
+          <h2 :id="headingId" class="text-sm font-medium text-highlighted">Share drop</h2>
           <UButton
             aria-label="Close sharing"
             class="hover:bg-inverted/8 active:bg-inverted/12"

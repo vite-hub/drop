@@ -7,7 +7,7 @@ export type DetailsAction = {
   destructive?: boolean
   pressed?: boolean
   to?: string | { path: string; query?: Record<string, string> }
-  press?: () => void
+  press?: (event: MouseEvent) => void
 }
 
 const open = defineModel<boolean>("open", { required: true })
@@ -115,7 +115,7 @@ const popoverUi = {
           :class="square"
           :data-usage="action.id"
           type="button"
-          @click="action.press?.()"
+          @click="action.press?.($event)"
         >
           <UIcon :name="action.icon" class="size-4" />
         </button>
@@ -133,7 +133,7 @@ const popoverUi = {
             :class="[square, 'hover:text-error']"
             :data-usage="action.id"
             type="button"
-            @click="action.press?.()"
+            @click="action.press?.($event)"
           >
             <UIcon :name="action.icon" class="size-4" />
           </button>

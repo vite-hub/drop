@@ -51,5 +51,5 @@ test("while editing, Share stays in the toolbar, since the More menu is gone", (
   const button = template.content.match(/<UButton\s[^>]*aria-label="Share drop"[^>]*>/)?.[0]
   assert.ok(button, "a Share button in the toolbar")
   assert.match(button, /v-if="editing"/)
-  assert.match(button, /@click="shareOpen = true"/)
+  assert.match(button, /@click="openShare"/)
 })
