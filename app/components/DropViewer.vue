@@ -1958,7 +1958,6 @@ const wholePage = computed(() =>
     (comment) => comment.kind === "page" && !comment.resolved && !(queueDoc.value && isTaskComment(comment)),
   ),
 )
-// A board shows its save status where the island would sit.
 const islandShown = computed(
   () =>
     drop.value.kind !== "board" && annotationsEnabled.value && !editing.value && !lightbox.value && !shownVersion.value,

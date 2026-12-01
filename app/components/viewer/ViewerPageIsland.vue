@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import type { DropComment } from "#shared/types"
 
-// The island at the top center of the drop for comments on the whole page, as ViteHub Comments has on a site: it
-// counts the open whole-page comments, and in comment mode it says "Comment on the whole page". A click opens it as a
-// card with those comments and a box for a new one.
 const props = defineProps<{
   comments: DropComment[]
   commenting: boolean
@@ -57,7 +54,6 @@ function open(comment: DropComment) {
   emit("open", comment)
 }
 onClickOutside(root, () => close())
-// A click in the drop's frame doesn't reach this document; the window losing focus to the frame says it happened.
 useEventListener("blur", () => document.activeElement instanceof HTMLIFrameElement && close())
 watch(state, (now) => now === "none" && (expanded.value = false))
 
