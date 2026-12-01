@@ -67,6 +67,8 @@ An image in a folder opens with the folder's other images around it. Move betwee
 
 A drop in a folder is one item of that folder's review. The toolbar starts with **n / N**, its place in the folder's order, and ↓ ↑ to go to the next or previous item, or :kbd[J] and :kbd[K]. Press **n / N** or <kbd>[</kbd> for the list of the folder's items, with a check beside each one approved. On a drop that links a pull request, the check after the arrows approves it and turns green, or :kbd[A]; anyone who can comment approves or takes it back, and readers of a public link see the check once it's approved.
 
+An agent can put a drop from another folder into the review with a link to it. It takes one place in the list, marked ↗, and opens the drop itself, so its comments and approval stay in one place and nothing is copied. Agents read the approvals with `read_drop` on the folder, and when someone else approves the item you have open, its check updates without a reload.
+
 Each folder has a **description** in its Details, up to 2,000 characters, saying what goes in it and how to name and write it. Agents read descriptions with `list_folders` before they publish, and follow them. For example: "Notes from calls, one doc per meeting, named YYYY-MM-DD-topic. Start with who was there, then decisions, then action items."
 
 ### Team folders

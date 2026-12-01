@@ -256,23 +256,28 @@ export function openable(site: DropRow, who: Identity | null) {
 }
 
 const DocHandle = v.object({ d: v.string(), e: v.number() })
-const FolderDocHandle = v.object({ ...DocHandle.entries, u: v.string() })
+const FolderDocHandle = v.object({ ...DocHandle.entries, u: v.string(), f: v.optional(v.string()) })
 
 export const sealDoc = (event: H3Event, doc: Pick<DropRow, "id">, until: number) =>
   seal(event, "doc", { d: doc.id, e: until } satisfies v.InferOutput<typeof DocHandle>)
 
-export const sealFolderDoc = (event: H3Event, id: string, who: Identity, until: number) =>
-  seal(event, "folder-doc", { d: id, e: until, u: who.userId } satisfies v.InferOutput<typeof FolderDocHandle>)
+export const sealFolderDoc = (event: H3Event, id: string, who: Identity, until: number, inFolder?: string) =>
+  seal(event, "folder-doc", {
+    d: id,
+    e: until,
+    u: who.userId,
+    ...(inFolder ? { f: inFolder } : {}),
+  } satisfies v.InferOutput<typeof FolderDocHandle>)
 
 export async function openDoc(event: H3Event, handle: string, who: Identity, now = Date.now()) {
   const claims = await unseal(event, "doc", DocHandle, handle)
   if (claims) {
     const doc = claims.e > now ? await findDrop(claims.d, event) : null
-    return doc && (await findableBy(who, [doc], event)).length ? doc : null
+    return doc && (await findableBy(who, [doc], event)).length ? { doc } : null
   }
   const folder = await unseal(event, "folder-doc", FolderDocHandle, handle)
   const doc = folder && folder.e > now && folder.u === who.userId ? await findDrop(folder.d, event) : null
-  return doc && permissions(doc, who).view ? doc : null
+  return doc && permissions(doc, who).view ? { doc, in: folder?.f } : null
 }
 
 export async function reviewer(claims: Pick<ReviewClaims, "u">): Promise<Identity | null | false> {

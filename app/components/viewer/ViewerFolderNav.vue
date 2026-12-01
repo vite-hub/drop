@@ -64,6 +64,13 @@ const row =
                 <span class="w-5 shrink-0 text-right text-xs text-muted tabular-nums">{{ index + 1 }}</span>
                 <span class="min-w-0 flex-1 truncate">{{ item.title }}</span>
                 <UIcon
+                  v-if="item.linked"
+                  aria-label="Linked from another folder"
+                  class="size-3.5 shrink-0 text-muted"
+                  data-linked
+                  name="i-mingcute-arrow-right-up-line"
+                />
+                <UIcon
                   v-if="item.approved"
                   aria-label="Approved"
                   class="size-4 shrink-0 text-success"

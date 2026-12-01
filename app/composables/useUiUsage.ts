@@ -44,7 +44,7 @@ export function useUiUsage(options: {
   }
   let shown = new Set<UiControl>()
   let shownView: string | undefined
-  const menuRows = shallowRef<Element[]>([])
+  const menuRows = shallowRef<HTMLElement[]>([])
   const intersectingRows = new WeakSet<Element>()
   let exposedRows = new WeakSet<Element>()
   function scan() {
@@ -55,7 +55,7 @@ export function useUiUsage(options: {
       shownView = view
       exposedRows = new WeakSet()
     }
-    const rows = [...(options.menuPortal()?.querySelectorAll("[data-usage]") ?? [])]
+    const rows = [...(options.menuPortal()?.querySelectorAll<HTMLElement>("[data-usage]") ?? [])]
     if (rows.length !== menuRows.value.length || rows.some((row, index) => row !== menuRows.value[index]))
       menuRows.value = rows
 

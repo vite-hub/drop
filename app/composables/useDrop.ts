@@ -10,9 +10,10 @@ export type Sent<T> = { value: T } | { error?: string }
 function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number | undefined>) {
   const notify = useNotify()
   const query = computed(() => (toValue(version) ? { v: toValue(version) } : {}))
+  const route = useRoute()
   const drop = useApi<DropDetail>(() => `/api/drops/${toValue(id)}`, {
     key: () => keys.drop(toValue(id), toValue(version)),
-    query,
+    query: computed(() => ({ ...query.value, ...(typeof route.query.in === "string" ? { in: route.query.in } : {}) })),
   })
   let primaryComments = false
   const commentRead = (context: FetchContext) => {

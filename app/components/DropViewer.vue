@@ -550,6 +550,7 @@ const inFolder = useFolderReview(drop, {
   publicView,
   available: () => !editing.value && !trashed.value && !older.value && !shownVersion.value,
   canApprove: () => Boolean(me.value) && drop.value.canComment,
+  approvalNotices: presence.approvalNotices,
 })
 const {
   items: folderItems,

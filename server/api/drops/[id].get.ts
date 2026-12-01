@@ -48,7 +48,14 @@ export default defineHandler(async (event) => {
           })
       : undefined
   const [detail, install, errors] = await Promise.all([
-    dropDetail(drop, who, event.url.origin, event, served ? "none" : "all"),
+    dropDetail(
+      drop,
+      who,
+      event.url.origin,
+      event,
+      served ? "none" : "all",
+      event.url.searchParams.get("in") ?? undefined,
+    ),
     hub,
     drop.kind === "app" || drop.kind === "html" ? runtimeErrors(drop.id, drop.version) : undefined,
     visited,

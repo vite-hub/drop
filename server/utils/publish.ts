@@ -131,7 +131,7 @@ export const PublishInput = v.object({
         ),
       }),
       v.description(
-        "A link to a page outside Drop, such as a pull request, listed in its folder next to the docs and files that go with it, with the site's icon. It opens the page. Give it a title (a GitHub pull request without one takes its own title if its repository is public, else repo#number) and say in note what it is. It has no versions: change it with update_drop.",
+        "A link to a page outside Drop, such as a pull request, listed in its folder next to the docs and files that go with it, with the site's icon. It opens the page. Give it a title (a GitHub pull request without one takes its own title if its repository is public, else repo#number) and say in note what it is. Give a drop's own URL instead and the link stands for that drop in this folder's review: people step to it with J and K and approve it there, and it still lives in its own folder, so nothing is copied. It has no versions: change it with update_drop.",
       ),
     ),
   ),

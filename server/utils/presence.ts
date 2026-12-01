@@ -14,6 +14,15 @@ export const PRESENCE = isRealtimeAvailable()
 export const presenceRoom = (event: H3Event | undefined, drop: Pick<DropRow, "id">) =>
   keyedName(event, "presence", drop.id)
 
+export async function noticeApproval(event: H3Event, drop: Pick<DropRow, "id">) {
+  if (!PRESENCE) return
+  try {
+    await notifyRealtimeRoom("presence", await presenceRoom(event, drop), { type: "approval" })
+  } catch (error) {
+    logError(event, error, { approval: { notice: "failed" } })
+  }
+}
+
 export async function noticeComments(event: H3Event | undefined, drop: Pick<DropRow, "id">, threads: DropThread[]) {
   if (!PRESENCE) return
   const ids = new Set([drop.id])
