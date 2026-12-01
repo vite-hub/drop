@@ -1,0 +1,97 @@
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { transpileModule } from "typescript"
+import { test } from "vite-plus/test"
+import { parse } from "vue/compiler-sfc"
+
+// The viewer's own folder and frame key handlers, run with plain state in place of the page's.
+const source = readFileSync(new URL("../../app/components/DropViewer.vue", import.meta.url), "utf8")
+const handlers = transpileModule(
+  source.match(/function folderKey\([\s\S]*?\n\}\nfunction frameShortcut\([\s\S]*?\n\}/)[0],
+  {},
+).outputText
+const options = source.match(/const inFolder = useFolderReview\(drop, (\{[\s\S]*?\n\})\)/)[1]
+
+function viewer({ queue = false } = {}) {
+  const pressed = []
+  const state = new Function(
+    "pressed",
+    `
+    const ref = (value) => ({ value })
+    const isApp = ref(false), editing = ref(false), marking = ref(false), queueDoc = ref(${queue})
+    const trashed = ref(false), older = ref(false), shownVersion = ref(false), me = ref({}), drop = ref({ canComment: true })
+    const publicView = false
+    const presence = { approvalNotices: ref(0) }
+    const inFolder = { press: (key) => (pressed.push(key), true) }
+    const copyLink = () => pressed.push("copy")
+    ${handlers}
+    return { folderKey, frameShortcut, options: ${options} }
+  `,
+  )(pressed)
+  return { ...state, pressed }
+}
+
+test("a key the framed page sends never approves, while J, K, [ and L still work from it", () => {
+  const { frameShortcut, pressed } = viewer()
+  assert.equal(frameShortcut("a", "browse"), false, "A goes on to the arrow tool")
+  for (const key of ["j", "k", "[", "l"]) assert.equal(frameShortcut(key, "browse"), true)
+  assert.deepEqual(pressed, ["j", "k", "[", "copy"])
+})
+
+test("a queue doc in a folder keeps the folder nav, and leaves J and K to the queue", () => {
+  const { options, folderKey, frameShortcut, pressed } = viewer({ queue: true })
+  assert.equal(options.available(), true)
+  assert.equal(folderKey("j"), false)
+  assert.equal(frameShortcut("k", "browse"), false)
+  assert.equal(folderKey("["), true)
+  assert.deepEqual(pressed, ["["])
+})
+
+test("while editing, Share stays in the toolbar, since the More menu is gone", () => {
+  const { template } = parse(source).descriptor
+  const button = template.content.match(/<UButton\s[^>]*aria-label="Share drop"[^>]*>/)?.[0]
+  assert.ok(button, "a Share button in the toolbar")
+  assert.match(button, /v-if="editing"/)
+  assert.match(button, /@click="openShare"/)
+})
+
+test("each ⋯ action counts under its own usage id and shows its shortcut", async () => {
+  const { UI_CONTROLS } = await import("../../shared/ui-usage.ts")
+  const menu = source.match(/const moreItems = computed[\s\S]*?\n\}\)\n/)[0]
+  const ids = [...new Set([...menu.matchAll(/pick\(\s*"([^"]+)"/g)].map((match) => match[1]))]
+  assert.deepEqual(
+    ids.toSorted(),
+    [
+      "details",
+      "device",
+      "download",
+      "edit",
+      "list",
+      "mark",
+      "markdown",
+      "measure",
+      "pin",
+      "report",
+      "rulers",
+      "share",
+      "trash",
+      "width",
+      "window",
+      "xray",
+      "zen",
+    ].toSorted(),
+  )
+  for (const id of ids) assert.ok(UI_CONTROLS.includes(id), `${id} is a counted control`)
+  for (const gone of ["home", "style-card", "style-pin"]) assert.ok(!UI_CONTROLS.includes(gone), `${gone} is gone`)
+  for (const [label, key] of Object.entries({
+    "Download original": "D",
+    "Copy as Markdown": "M",
+    Width: "W",
+    Highlight: "B",
+    "Rulers and guides": "U",
+    Measure: "S",
+    "X-ray": "X",
+    "Zen mode": "Z",
+  }))
+    assert.match(menu, new RegExp(`label: "${label}",(?:\\n\\s+(?!label:).*){0,4}\\n\\s+kbds: \\["${key}"\\]`), label)
+})

@@ -51,6 +51,7 @@ for (const [name, value] of Object.entries({
     removeItem: (key) => void saved.delete(key),
   },
   useMe: () => ({ data: me, status: identityStatus }),
+  useRoute: () => ({ query: {} }),
   useNotify: () => ({ problem: () => "problem", alert() {}, fail() {} }),
   useCommentsOutbox: () => app,
   useNuxtApp: () => ({ $auth: {} }),

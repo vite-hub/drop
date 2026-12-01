@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import type { DocWidth } from "#shared/documents"
-import type { DetailsAction } from "~/components/viewer/ViewerDetailsSegment.vue"
+import type ViewerMoreMenu from "~/components/viewer/ViewerMoreMenu.vue"
 import type { PdfPage } from "~/components/viewer/ViewerPdf.vue"
+import type ViewerReviewDock from "~/components/viewer/ViewerReviewDock.vue"
 import type { VideoFrame } from "~/components/viewer/ViewerVideo.vue"
 import { breakpointsTailwind } from "@vueuse/core"
-import type { CommentStyle } from "~/composables/usePreferences"
 import type { ViewerVariants } from "~/composables/useViewerFrame"
+import type { ViewerTool } from "~/composables/useViewerAnnotations"
 import type { QueueKey } from "~/composables/useViewerQueue"
 import { expiryLabel } from "#shared/expiry"
 import { dropPath } from "#shared/links"
@@ -18,7 +19,7 @@ import { feedbackMarkdown, feedbackPromptTarget, promptMarkdown, waitingForAnswe
 import { describeTime } from "comark-time"
 import { resourceLabel } from "#shared/resources"
 import { SHARE_ICONS } from "#shared/share"
-import type { CommandPaletteItem } from "@nuxt/ui"
+import type { CommandPaletteItem, DropdownMenuItem } from "@nuxt/ui"
 import type {
   DropComment,
   DropKind,
@@ -96,22 +97,21 @@ async function restoreDrop() {
 const breakpoints = useBreakpoints(breakpointsTailwind, { ssrWidth: 1280 })
 const wide = breakpoints.greaterOrEqual("lg")
 const phone = breakpoints.smaller("sm")
-const detailsOpen = ref(false)
+const moreOpen = ref(false)
 const detailsPop = ref(false)
 const hasHistory = computed(() => drop.value.versions.length > 1)
-function showDetails(pop = false) {
+const hasDetails = computed(() => drop.value.kind !== "markdown" || hasHistory.value)
+function showDetails() {
   if (editing.value) return
-  detailsOpen.value = true
-  detailsPop.value = pop
+  if (hasDetails.value) detailsPop.value = true
+  else moreOpen.value = true
 }
-let detailsPopClosedAt = 0
 watch(
   detailsPop,
-  (value, before) => {
-    if (value) {
-      shareOpen.value = false
-      if (commentsOpen.value) closeComments()
-    } else if (before) detailsPopClosedAt = performance.now()
+  (value) => {
+    if (!value) return
+    shareOpen.value = false
+    if (commentsOpen.value) closeComments()
   },
   { flush: "sync" },
 )
@@ -124,7 +124,12 @@ const siteRef = useTemplateRef<{
   pending: boolean
 }>("siteRef")
 const commentsRef = useTemplateRef<{ focusComposer: () => void; focusComment: (id: string) => void }>("commentsRef")
-const reviewDock = useTemplateRef<{ focusTrigger: () => void; top: number; toolbar: HTMLElement | null }>("reviewDock")
+const reviewDock = useTemplateRef<InstanceType<typeof ViewerReviewDock>>("reviewDock")
+const moreMenu = useTemplateRef<InstanceType<typeof ViewerMoreMenu>>("moreMenu")
+function restoreToolFocus(invoker?: HTMLElement) {
+  const dock = reviewDock.value
+  dock?.focusTool(invoker?.isConnected ? invoker : dock.toolbar?.querySelector<HTMLElement>('[data-usage="more"]'))
+}
 function showComments() {
   if (!hasComments.value || editing.value) return
   shareOpen.value = false
@@ -147,6 +152,7 @@ function toggleComments() {
 const commentMode = ref(false)
 const usage = useUiUsage({
   pill: () => reviewDock.value?.toolbar,
+  menuPortal: () => moreMenu.value?.portal,
   kind: () => drop.value.kind,
   commenting: () => commentMode.value,
   view: () => drop.value.id,
@@ -159,14 +165,19 @@ function toggleCommentMode() {
 }
 watch(commentMode, (on) => {
   if (on) {
-    detailsOpen.value = false
     shareOpen.value = false
     tool.value = "browse"
   } else if (commentsOpen.value) closeComments()
 })
-watch(detailsOpen, (open) => open && (commentMode.value = false))
+const pageComposer = useTemplateRef<{ focus: () => void }>("pageComposer")
 async function commentOnPage() {
   popover.value = null
+  if (canUseCommentMode.value && canCommentOnPage.value) {
+    if (commentsOpen.value) closeComments()
+    commentMode.value = true
+    await nextTick()
+    return pageComposer.value?.focus()
+  }
   showComments()
   await nextTick()
   commentsRef.value?.focusComposer()
@@ -214,7 +225,6 @@ const annotations = useViewerAnnotations({
   },
   onPageClick: () => {
     if (pinThread.value) popover.value = null
-    else if (pinDraft.value && !reviewDraft.body.value.trim()) popover.value = null
   },
 })
 const {
@@ -272,6 +282,7 @@ function closeLightbox() {
 }
 const popoverRef = useTemplateRef<{ fail: (reason?: string, text?: string) => Promise<void> }>("popoverRef")
 const shareOpen = ref(false)
+const shareInvoker = shallowRef<HTMLElement>()
 watch(shareOpen, (open) => {
   if (!open) return
   detailsPop.value = false
@@ -367,6 +378,12 @@ const pinned = computed(() =>
 )
 
 let listBefore = false
+function toggleAllComments() {
+  if (!popover.value) return toggleComments()
+  listBefore = true
+  popover.value = null
+  showComments()
+}
 function startComment() {
   listBefore = commentsOpen.value
   showComments()
@@ -397,18 +414,6 @@ watch(
   () => siteRef.value?.pending,
   (pending) => pending && startComment(),
 )
-const commentStyle = useCommentStyle()
-const commentStyleModel = computed({
-  get: () => (drop.value.kind === "markdown" ? commentStyle.value : undefined),
-  set: (value?: CommentStyle) => {
-    if (value) commentStyle.value = value
-  },
-})
-const pinStyle = computed(() => commentStyle.value === "pin" && drop.value.kind === "markdown")
-const pinOpen = computed(() => commentsOpen.value && !editing.value && !trashed.value && !lightbox.value)
-const pinDraft = computed(
-  () => pinStyle.value && pinOpen.value && popover.value?.type === "new" && popover.value.pending.kind === "text",
-)
 const dockedThread = ref<string | null>(null)
 const threadSpot = computed(() => {
   const open = popover.value
@@ -426,13 +431,12 @@ function dropPinDraft() {
   reviewDraft.images.clear()
   popover.value = null
 }
-const PIN_BUBBLE_WIDTH = 300
 const THREAD_WIDTH = 340
 const pinRef = useTemplateRef<HTMLElement>("pinRef")
 const { height: bubbleHeight } = useElementSize(pinRef, undefined, { box: "border-box" })
 const pinBubbleStyle = computed(() => {
-  const spot = pinDraft.value ? undefined : threadSpot.value
-  const rect = pinDraft.value ? draftPlace.value?.rect : spot?.rect
+  const spot = threadSpot.value
+  const rect = spot?.rect
   if (!rect) return undefined
   const height = bubbleHeight.value || Math.min(448, windowHeight.value * 0.6)
   const inWindow = (top: number) => Math.max(56, Math.min(top, windowHeight.value - 12 - height))
@@ -441,7 +445,7 @@ const pinBubbleStyle = computed(() => {
     const left = Math.max(12, Math.min(rect.left, windowWidth.value - 12 - width))
     return { width: `${width}px`, left: `${left}px`, top: `${inWindow(rect.top)}px`, transformOrigin: "100% 0" }
   }
-  const width = Math.min(pinDraft.value ? PIN_BUBBLE_WIDTH : THREAD_WIDTH, windowWidth.value - 24)
+  const width = Math.min(THREAD_WIDTH, windowWidth.value - 24)
   let left = rect.right + 8
   let top = inWindow(rect.top)
   let origin = "0 14px"
@@ -454,11 +458,9 @@ const pinBubbleStyle = computed(() => {
   }
   return { width: `${width}px`, left: `${left}px`, top: `${top}px`, transformOrigin: origin }
 })
-const pinShown = computed(() => Boolean((pinDraft.value && draftPlace.value?.pin) || pinThread.value))
 
 const floating = computed(
   () =>
-    pinDraft.value ||
     pinThread.value ||
     (wide.value &&
       commentsOpen.value &&
@@ -470,7 +472,6 @@ const floating = computed(
 )
 const floatShown = computed(
   () =>
-    !pinStyle.value &&
     !pinThread.value &&
     floating.value &&
     (popover.value?.type !== "new" || popover.value.pending.kind !== "text" || !!draftPlace.value),
@@ -496,13 +497,12 @@ watch(floatShown, async (open) => {
   if (floatShown.value) floatRef.value?.querySelector<HTMLElement>("[data-comment-editor] textarea")?.focus()
 })
 watch(
-  () => pinShown.value && (pinDraft.value ? "new" : popover.value?.type === "thread" ? popover.value.id : null),
+  () => pinThread.value && (popover.value?.type === "thread" ? popover.value.id : null),
   async (open) => {
     if (!open) return
     await nextTick()
     await whenHeld()
     const box = pinRef.value?.getBoundingClientRect()
-    if (pinDraft.value) pinRef.value?.querySelector<HTMLElement>("textarea")?.focus({ preventScroll: true })
     if (!box) return
     const over = box.bottom - (windowHeight.value - 88)
     if (over > 0) send({ type: "scroll-by", y: Math.min(over, Math.max(0, box.top - 64)) })
@@ -526,7 +526,7 @@ function toggleCommentArea() {
   showComments()
   return !wasOpen && commentsOpen.value
 }
-if (route.query.changes && hasHistory.value) showDetails(true)
+onMounted(() => route.query.changes && hasHistory.value && showDetails())
 
 const docWidth = useDocWidth()
 const widths: { value: DocWidth; label: string }[] = [
@@ -542,10 +542,23 @@ function nextWidth() {
 const zen = useZen()
 const peek = ref(false)
 const toggleZen = () => (zen.value = !zen.value)
-watch(zen, (on) => on && (detailsOpen.value = false))
+watch(zen, (on) => on && (moreOpen.value = false))
 
 const gallery = useGallery(drop, publicView)
 const { items: galleryItems, at: galleryAt, prev: prevImage, next: nextImage } = gallery
+const inFolder = useFolderReview(drop, {
+  publicView,
+  available: () => !editing.value && !trashed.value && !older.value && !shownVersion.value,
+  canApprove: () => Boolean(me.value) && drop.value.canComment,
+  approvalNotices: presence.approvalNotices,
+})
+const {
+  items: folderItems,
+  at: folderAt,
+  listOpen: folderListOpen,
+  shown: folderShown,
+  canApprove: folderCanApprove,
+} = inFolder
 
 const pageErrors = ref<DropRuntimeError[]>([])
 watch(
@@ -585,13 +598,14 @@ const {
   clickComments: commentMode,
   threadOverCard: computed(() => Boolean(threadSpot.value?.rail)),
   comments: computed(() => ({
-    style: pinStyle.value ? "pin" : "card",
+    style: "card" as const,
     me: me.value ? { name: me.value.name, image: me.value.image ?? null } : null,
     only: [...shownWhileHidden.value],
   })),
   variantBar: true,
   variants,
   arrow: (key) => galleryShown.value && gallery.step(key === "ArrowLeft" ? -1 : 1),
+  shortcut: frameShortcut,
   presence,
   heading: (id, copySection) => {
     const here = new URL(route.fullPath, link.value)
@@ -724,13 +738,9 @@ defineShortcuts({
   },
   h: () => {
     if (canvasShown.value) return canvasTool("hand")
-    usage.key("h", () => hasHistory.value && !editing.value && runShortcut(() => showDetails(true)))
+    usage.key("h", () => hasHistory.value && !editing.value && runShortcut(showDetails))
   },
-  i: () =>
-    usage.key("i", () => {
-      if (detailsOpen.value) return runShortcut(() => (detailsOpen.value = false))
-      return !editing.value && runShortcut(showDetails)
-    }),
+  i: () => usage.key("i", () => !editing.value && runShortcut(() => (moreOpen.value = !moreOpen.value))),
   r: () => usage.key("r", toggleCommentArea),
   v: () => {
     tool.value = "browse"
@@ -739,7 +749,9 @@ defineShortcuts({
   s: () => usage.key("s", () => framed.value && setTool("measure")),
   b: () => usage.key("b", () => canMark.value && annotations.mark("marker")),
   p: () => usage.key("p", () => canMark.value && annotations.mark("pen")),
-  a: () => usage.key("a", () => canMark.value && annotations.mark("arrow")),
+  a: () => inFolder.press("a", marking.value) || usage.key("a", () => canMark.value && annotations.mark("arrow")),
+  j: () => usage.key("j", () => folderKey("j")),
+  k: () => usage.key("k", () => folderKey("k")),
   t: () => usage.key("t", () => canMark.value && annotations.mark("text")),
   meta_z: () => undoMark(),
   u: () => usage.key("u", () => framed.value && toggleOverlay("rulers")),
@@ -756,8 +768,16 @@ const typing = (event: KeyboardEvent) =>
   event.target instanceof HTMLElement &&
   (event.target.isContentEditable || /^(input|textarea|select)$/i.test(event.target.tagName))
 onKeyStroke(["[", "]", "Enter"], (event) => {
-  if (!marking.value || event.defaultPrevented || typing(event) || event.metaKey || event.ctrlKey || event.altKey)
+  if (event.defaultPrevented || typing(event) || event.metaKey || event.ctrlKey || event.altKey) return
+  if (!marking.value) {
+    if (event.key !== "[") return
+    usage.key("[", () => {
+      const done = inFolder.press("[", false)
+      if (done) event.preventDefault()
+      return done
+    })
     return
+  }
   if (event.key === "Enter") {
     if (event.target instanceof HTMLButtonElement) return
     event.preventDefault()
@@ -770,12 +790,9 @@ const inLayer = (event: KeyboardEvent) =>
   Boolean(event.target.closest('[role="dialog"], [role="menu"], [role="listbox"], [data-reka-popper-content-wrapper]'))
 onKeyStroke("Escape", (event) => {
   if (event.defaultPrevented || shareOpen.value || lightbox.value || editing.value) return
+  if (event.target instanceof Element && event.target.closest('[role="menu"]')) return
   if (detailsPop.value) {
     detailsPop.value = false
-    return
-  }
-  if (detailsOpen.value && !popover.value && !commentsOpen.value) {
-    if (performance.now() - detailsPopClosedAt > 100) detailsOpen.value = false
     return
   }
   if (!inLayer(event) && leaveZen()) return
@@ -930,65 +947,253 @@ watch(
   { immediate: true },
 )
 
-const detailsChip = computed(() => {
-  const d = drop.value
-  const details = d.kind !== "markdown"
-  const size =
-    d.kind === "folder"
-      ? itemCount(d.items ?? 0)
-      : d.kind === "site" || d.kind === "link"
-        ? KIND_LABELS[d.kind]
-        : formatBytes(d.size)
-  const lead = hasHistory.value ? `v${shownVersion.value?.version ?? d.version}` : details ? size : undefined
-  if (!lead) return undefined
-  const views = details && d.views ? d.views.person + d.views.anonymous + d.views.agent : null
-  return views === null ? lead : `${lead} · ${views} ${views === 1 ? "view" : "views"}`
-})
 const canPin = computed(() => Boolean(me.value) && !trashed.value)
 const togglePin = (quiet = false) => void setPinned(drop.value, !drop.value.pinned, { quiet })
-const detailsActions = computed<DetailsAction[]>(() => [
-  ...(canPin.value
-    ? [
-        {
-          id: "pin",
-          label: drop.value.pinned ? "Pinned" : "Pin",
-          icon: drop.value.pinned ? "i-mingcute-pin-fill" : "i-mingcute-pin-line",
-          pressed: Boolean(drop.value.pinned),
-          press: () => togglePin(true),
-        },
-      ]
-    : []),
-  ...(drop.value.url && drop.value.kind !== "markdown"
-    ? [{ id: "download", label: "Download original", icon: "i-mingcute-download-2-line", kbd: "D", press: download }]
-    : []),
-  ...(copiesMarkdown.value && !docHeader.value
-    ? [
-        {
-          id: "markdown",
-          label: copied("markdown") ? "Copied" : "Copy as Markdown",
-          icon: copied("markdown") ? "i-mingcute-check-line" : "i-mingcute-markdown-line",
-          kbd: "M",
-          press: () => void copyMarkdown(),
-        },
-      ]
-    : []),
-  ...(visitor.value && presents.value && !slidev.value
-    ? [{ id: "window", label: "Open in new window", icon: "i-mingcute-external-link-line", press: openWindow }]
-    : []),
-  ...(visitor.value
-    ? [
-        {
-          id: "report",
-          label: "Report",
-          icon: "i-mingcute-flag-1-line",
-          to: { path: "/report", query: { target: `/d/${drop.value.link}` } },
-        },
-      ]
-    : []),
-  ...(drop.value.canTrash && !trashed.value
-    ? [{ id: "trash", label: "Move to Trash", icon: "i-mingcute-delete-2-line", destructive: true, press: deleteDrop }]
-    : []),
-])
+const toolsShown = computed(
+  () => hasComments.value && !trashed.value && !marking.value && !lightbox.value && !shownVersion.value,
+)
+const lifetimeItem = computed<DropdownMenuItem[]>(() => {
+  if (!drop.value.isOwner) return []
+  const icon = "i-mingcute-time-line"
+  if (lifetime.fixed.value) return [{ label: "Lifetime", icon, slot: "value", value: "Forever", disabled: true }]
+  if (lifetime.days.value <= 0) return []
+  const folder = lifetime.folder.value
+  const reset = lifetime.reset.value
+  return [
+    {
+      label: "Lifetime",
+      icon,
+      slot: "value",
+      value: lifetime.span.value ? `${lifetime.span.value} d` : "Forever",
+      children: [
+        [
+          {
+            type: "label",
+            ui: { label: "font-normal text-muted", itemLabel: "whitespace-normal text-pretty" },
+            label: folder ? `Set on its folder, ${folder.title}` : "Goes to the Trash when nobody opens it for",
+          },
+          ...lifetime.choices.value.map((choice) => ({
+            type: "checkbox" as const,
+            label: choice.label,
+            checked: choice.on,
+            disabled: choice.disabled,
+            onSelect: choice.select,
+          })),
+        ],
+        ...(reset
+          ? [
+              [
+                {
+                  label: reset.label,
+                  icon: "i-mingcute-refresh-2-line",
+                  disabled: reset.disabled,
+                  onSelect: reset.select,
+                },
+              ],
+            ]
+          : []),
+      ],
+    },
+  ]
+})
+const moreItems = computed<DropdownMenuItem[][]>(() => {
+  const d = drop.value
+  const pick = usage.menu
+  const about: DropdownMenuItem[] = [
+    { label: "Share…", icon: SHARE_ICONS[d.share], ...pick("share", () => openShare()) },
+    ...(hasDetails.value
+      ? [
+          {
+            label: d.kind === "markdown" ? "History" : hasHistory.value ? "Details and history" : "Details",
+            icon: hasHistory.value ? "i-mingcute-history-line" : "i-mingcute-document-2-line",
+            kbds: hasHistory.value && !canvasShown.value ? ["H"] : undefined,
+            ...pick("details", showDetails),
+          },
+        ]
+      : []),
+    ...(d.url && d.kind !== "markdown"
+      ? [
+          {
+            label: "Download original",
+            icon: "i-mingcute-download-2-line",
+            kbds: ["D"],
+            ...pick("download", download),
+          },
+        ]
+      : []),
+    ...(copiesMarkdown.value && !docHeader.value
+      ? [
+          {
+            label: "Copy as Markdown",
+            icon: "i-mingcute-markdown-line",
+            kbds: ["M"],
+            ...pick("markdown", () => void copyMarkdown("Markdown copied")),
+          },
+        ]
+      : []),
+    ...(visitor.value && presents.value && !slidev.value
+      ? [
+          {
+            label: "Open in new window",
+            icon: "i-mingcute-external-link-line",
+            ...pick("window", openWindow),
+          },
+        ]
+      : []),
+    ...(canPin.value
+      ? [
+          {
+            type: "checkbox" as const,
+            label: "Pin",
+            icon: d.pinned ? "i-mingcute-pin-fill" : "i-mingcute-pin-line",
+            checked: Boolean(d.pinned),
+            ...pick("pin", () => togglePin(true)),
+          },
+        ]
+      : []),
+    ...(owner.value && !trashed.value
+      ? [
+          {
+            label: "Move to folder",
+            icon: "i-mingcute-new-folder-line",
+            onSelect: () => void moveTo({ drop: d }),
+          },
+        ]
+      : []),
+    ...lifetimeItem.value,
+  ]
+  const view: DropdownMenuItem[] = [
+    ...(widens.value
+      ? [
+          {
+            label: "Width",
+            icon: "i-mingcute-text-line",
+            slot: "value",
+            usageControl: "width",
+            value: widths.find((width) => width.value === docWidth.value)?.label,
+            kbds: ["W"],
+            children: widths.map((width) => ({
+              type: "checkbox" as const,
+              label: width.label,
+              checked: docWidth.value === width.value,
+              ...pick("width", () => (docWidth.value = width.value)),
+            })),
+          },
+        ]
+      : []),
+    ...(toolsShown.value && canMark.value
+      ? [
+          {
+            label: "Highlight",
+            icon: "i-mingcute-mark-pen-line",
+            kbds: ["B"],
+            ...pick("mark", () => setTool("mark")),
+          },
+        ]
+      : []),
+    ...(toolsShown.value && previewViews.value.includes("rulers")
+      ? [
+          {
+            type: "checkbox" as const,
+            label: "Rulers and guides",
+            icon: "i-mingcute-ruler-line",
+            kbds: ["U"],
+            checked: overlays.rulers,
+            ...pick("rulers", () => toggleOverlay("rulers")),
+          },
+        ]
+      : []),
+    ...(toolsShown.value && previewTools.value.length
+      ? [
+          {
+            type: "checkbox" as const,
+            label: "Measure",
+            icon: "i-mingcute-aiming-2-line",
+            kbds: ["S"],
+            checked: tool.value === "measure",
+            ...pick("measure", () => setTool("measure")),
+          },
+        ]
+      : []),
+    ...(toolsShown.value && previewViews.value.includes("xray")
+      ? [
+          {
+            type: "checkbox" as const,
+            label: "X-ray",
+            icon: "i-mingcute-layout-grid-line",
+            kbds: ["X"],
+            checked: overlays.xray,
+            ...pick("xray", () => toggleOverlay("xray")),
+          },
+        ]
+      : []),
+    ...(toolsShown.value && (sizable.value || siteRef.value?.canDraw)
+      ? [
+          {
+            type: "checkbox" as const,
+            label: "Device mode",
+            icon: "i-mingcute-device-line",
+            checked: deviceSize.value.on,
+            ...pick("device", () => (deviceSize.value = { ...deviceSize.value, on: !deviceSize.value.on })),
+          },
+        ]
+      : []),
+    ...(hasComments.value && !trashed.value && !marking.value && showEditTool.value
+      ? [
+          {
+            label: d.canEdit ? "Edit together" : "Edit",
+            icon: "i-mingcute-pencil-line",
+            kbds: ["E"],
+            loading: live.opening.value,
+            ...pick("edit", edit),
+          },
+        ]
+      : []),
+    {
+      type: "checkbox" as const,
+      label: "Zen mode",
+      icon: "i-mingcute-zazen-line",
+      kbds: ["Z"],
+      checked: zen.value,
+      ...pick("zen", toggleZen),
+    },
+  ]
+  const review: DropdownMenuItem[] =
+    hasComments.value && !trashed.value
+      ? [
+          {
+            type: "checkbox" as const,
+            label: "All comments",
+            icon: "i-mingcute-list-check-line",
+            checked: commentsOpen.value && !popover.value,
+            ...pick("list", toggleAllComments),
+          },
+        ]
+      : []
+  const danger: DropdownMenuItem[] = [
+    ...(visitor.value
+      ? [
+          {
+            label: "Report",
+            icon: "i-mingcute-flag-1-line",
+            to: { path: "/report", query: { target: `/d/${d.link}` } },
+            ...pick("report", () => {}),
+          },
+        ]
+      : []),
+    ...(d.canTrash && !trashed.value
+      ? [
+          {
+            label: "Move to Trash",
+            icon: "i-mingcute-delete-2-line",
+            color: "error" as const,
+            ...pick("trash", () => void deleteDrop()),
+          },
+        ]
+      : []),
+  ]
+  return [about, view, review, danger].filter((group) => group.length)
+})
 let markdownLoad: { key: string; text: Promise<string> } | null = null
 function markdownText() {
   const d = drop.value
@@ -1034,8 +1239,13 @@ const waiting = computed(() => waitingForAnswer(publishedComments.value, { me: r
 const promptTarget = computed(() => feedbackPromptTarget(drop.value, feedbackLink.value))
 const prompt = () =>
   promptMarkdown(promptTarget.value.drop, promptTarget.value.url, waiting.value, pageErrors.value.length)
+function openShare(event?: MouseEvent) {
+  const control = event?.currentTarget
+  shareInvoker.value = control instanceof HTMLElement ? control : undefined
+  shareOpen.value = true
+}
 function copyLink(announce?: string) {
-  if (owner.value && drop.value.share === "private") return void (shareOpen.value = true)
+  if (owner.value && drop.value.share === "private") return openShare()
   const url = new URL(link.value)
   if (isApp.value && appAt.value !== "/") url.searchParams.set("path", appAt.value)
   const shown = variants.value && !editing.value && !lightbox.value && !shownVersion.value ? variants.value : null
@@ -1275,17 +1485,14 @@ function dropPalette() {
             label: "Edit together",
             icon: "i-mingcute-pencil-line",
             kbds: ["E"],
-            onSelect: usage.palette("edit", () => {
-              if (!drop.value.canEdit) showDetails()
-              edit()
-            }),
+            onSelect: usage.palette("edit", edit),
           },
         ]
       : []),
     {
       label: "Share…",
       icon: SHARE_ICONS[drop.value.share],
-      onSelect: usage.palette("share", () => (shareOpen.value = true)),
+      onSelect: usage.palette("share", () => openShare()),
     },
     { label: "Copy link", icon: "i-mingcute-link-line", kbds: ["L"], onSelect: () => copyLink("Link copied") },
     ...(canPin.value
@@ -1350,7 +1557,6 @@ function dropPalette() {
 
   const reviewing = hasComments.value && !marking.value
   const listOpen = commentsOpen.value && !popover.value
-  const review: CommentStyle | undefined = reviewing ? commentStyleModel.value : undefined
   const commenting: CommandPaletteItem[] = reviewing
     ? [
         ...(canUseCommentMode.value
@@ -1375,7 +1581,7 @@ function dropPalette() {
         ...(canCommentOnPage.value
           ? [
               {
-                label: "Comment on the whole page",
+                label: "Comment on this item",
                 icon: "i-mingcute-file-line",
                 onSelect: usage.palette("page", () => void commentOnPage()),
               },
@@ -1390,19 +1596,6 @@ function dropPalette() {
                 onSelect: usage.palette("area", toggleCommentArea),
               },
             ]
-          : []),
-        ...(review
-          ? (
-              [
-                { value: "card", label: "Cards beside the text", icon: "i-mingcute-layout-right-line" },
-                { value: "pin", label: "Pins beside the text", icon: "i-mingcute-map-pin-line" },
-              ] as const
-            ).map((style) => ({
-              label: style.label,
-              icon: style.icon,
-              active: review === style.value,
-              onSelect: usage.palette(`style-${style.value}`, () => (commentStyleModel.value = style.value)),
-            }))
           : []),
         ...(!lightbox.value && !shownVersion.value && framed.value && pinned.value.length > 0
           ? [
@@ -1550,16 +1743,15 @@ function dropPalette() {
             suffix: `v${shownVersion.value?.version ?? drop.value.version} · ${timeAgo(shownAt.value, now.value)}`,
             icon: "i-mingcute-history-line",
             kbds: canvasShown.value ? undefined : ["H"],
-            onSelect: usage.palette("details", () => showDetails(true)),
+            onSelect: usage.palette("details", showDetails),
           },
         ]
       : []),
     {
       label: "Details",
-      suffix: [detailsChip.value, `dropped ${timeAgo(drop.value.createdAt, now.value)}`].filter(Boolean).join(" · "),
+      suffix: `dropped ${timeAgo(drop.value.createdAt, now.value)}`,
       icon: "i-mingcute-information-line",
-      kbds: ["I"],
-      onSelect: usage.palette("details", () => showDetails(Boolean(detailsChip.value))),
+      onSelect: usage.palette("details", showDetails),
     },
   ]
 
@@ -1752,12 +1944,39 @@ const reviewing = computed(
     awaitingSpot.value ||
     Boolean(siteRef.value?.pending) ||
     shareOpen.value ||
-    detailsOpen.value ||
+    moreOpen.value ||
+    detailsPop.value ||
     editNoteOpen.value ||
     Boolean(shownVersion.value) ||
     Boolean(lightbox.value),
 )
+const dockOpen = computed(
+  () => commentsOpen.value && !editing.value && !trashed.value && !floating.value && !awaitingSpot.value,
+)
+const pageNotes = computed(() =>
+  pageComments.value.filter(
+    (comment) => comment.kind === "page" && comment.mine && !(queueDoc.value && isTaskComment(comment)),
+  ),
+)
+const composerShown = computed(
+  () =>
+    (commentMode.value || commentsOpen.value) &&
+    canCommentOnPage.value &&
+    !dockOpen.value &&
+    !marking.value &&
+    !shownVersion.value,
+)
 const pillNeeded = computed(() => reviewing.value || Boolean(variants.value && !lightbox.value && !shownVersion.value))
+function folderKey(key: string) {
+  return !(queueDoc.value && (key === "j" || key === "k")) && inFolder.press(key, marking.value)
+}
+function frameShortcut(key: string, under?: ViewerTool) {
+  if (isApp.value && (under ?? "browse") === "browse") return false
+  if (key === "a") return false
+  if (key !== "l") return folderKey(key)
+  if (!editing.value) copyLink("Link copied")
+  return true
+}
 function leaveZen() {
   if (reviewing.value || selection.value) return false
   if (peek.value) peek.value = false
@@ -2035,12 +2254,13 @@ watch(
         <ViewerReviewDock
           ref="reviewDock"
           :class="{ invisible: siteRef?.capturing }"
-          :open="commentsOpen && !editing && !trashed && !floating && !awaitingSpot"
+          :open="dockOpen"
+          :composer="composerShown"
           :overlay="Boolean(lightbox)"
           :settle="whenHeld"
           :heading="popover?.type === 'new' || siteRef?.pending ? 'row' : 'none'"
           v-model:peek="peek"
-          :folded="(zen || queueDoc) && !pillNeeded"
+          :folded="(zen || (queueDoc && !folderShown)) && !pillNeeded"
           :handle-label="handleLabel"
           title="New comment"
           @close="closeComments"
@@ -2085,22 +2305,26 @@ watch(
               </template>
             </ViewerComments>
           </template>
+          <template #composer>
+            <KeepAlive>
+              <ViewerPageComposer :key="isApp ? page : undefined" ref="pageComposer" :earlier="pageNotes" />
+            </KeepAlive>
+          </template>
           <template #toolbar>
-            <template v-if="!editing">
-              <UTooltip :text="visitor ? 'Open Drop' : 'Go to your drops'">
-                <UButton
-                  aria-label="Drop"
-                  data-review-home
-                  data-usage="home"
-                  color="neutral"
-                  size="xs"
-                  :to="visitor ? '/' : '/drops'"
-                  variant="ghost"
-                >
-                  <DropMark class="h-3.5 w-5" /><span class="hidden sm:inline">Drop</span>
-                </UButton>
-              </UTooltip>
-              <span aria-hidden="true" class="w-1 shrink-0" :class="prototypeCanvas && 'max-sm:hidden'" />
+            <template v-if="folderShown && drop.folderReview">
+              <ViewerFolderNav
+                v-model:open="folderListOpen"
+                :at="folderAt"
+                :can-approve="folderCanApprove"
+                :folder="drop.folderReview.folder.title"
+                :items="folderItems"
+                :keys="!queueDoc"
+                :to="inFolder.to"
+                @approve="inFolder.toggleApproval"
+                @show="inFolder.show"
+                @step="inFolder.step"
+              />
+              <span aria-hidden="true" class="w-1 shrink-0" />
             </template>
             <template v-if="galleryShown">
               <LazyViewerGallery
@@ -2179,15 +2403,6 @@ watch(
               />
             </template>
             <template v-else-if="hasComments && !trashed">
-              <ViewerToolbar
-                v-if="canMark && !lightbox"
-                :overlays="overlays"
-                :sizable="false"
-                :tool="tool"
-                :tools="['mark']"
-                :views="[]"
-                @tool="setTool"
-              />
               <UButton
                 size="xs"
                 v-if="slidev && contentOrigin && !lightbox && !shownVersion"
@@ -2200,8 +2415,6 @@ watch(
               />
               <ViewerCommentsSegment
                 v-model:on="commentMode"
-                v-model:style="commentStyleModel"
-                :can-comment="canCommentOnPage"
                 :can-use-mode="canUseCommentMode"
                 :count="openCount"
                 :waiting="deliveryCount"
@@ -2215,8 +2428,6 @@ watch(
                 "
                 :pins-shown="overlays.pins"
                 @toggle="toggleCommentMode"
-                @list="toggleComments"
-                @page="commentOnPage"
                 @pins="toggleOverlay('pins')"
               >
                 <template #tools>
@@ -2249,10 +2460,30 @@ watch(
               :related-to="relatesTo"
               :resources="drop.resources ?? []"
             />
-            <ViewerShare v-model:open="shareOpen" :drop="drop" />
+            <UButton
+              v-if="editing"
+              aria-label="Share drop"
+              aria-haspopup="dialog"
+              :aria-expanded="shareOpen"
+              class="shrink-0"
+              data-usage="share"
+              color="neutral"
+              :icon="SHARE_ICONS[drop.share]"
+              label="Share"
+              size="xs"
+              variant="ghost"
+              @click="openShare"
+            />
+            <ViewerShare
+              v-model:open="shareOpen"
+              :drop="drop"
+              :invoker="shareInvoker"
+              :reference="reviewDock?.toolbar ?? undefined"
+              @restore-focus="restoreToolFocus"
+            />
             <template v-if="!editing">
               <ViewerToolbar
-                v-if="!detailsOpen && (pinnedTools.length || pinnedViews.length)"
+                v-if="pinnedTools.length || pinnedViews.length"
                 :overlays="overlays"
                 :sizable="false"
                 :tool="tool"
@@ -2261,74 +2492,29 @@ watch(
                 @toggle="toggleOverlay"
                 @tool="setTool"
               />
-              <ViewerDetailsSegment
-                v-model:open="detailsOpen"
+              <ViewerMoreMenu
+                ref="moreMenu"
+                v-model:open="moreOpen"
                 v-model:pop="detailsPop"
-                :actions="detailsActions"
-                :chip="detailsChip"
                 :details="drop.kind !== 'markdown'"
+                :handoff="shareOpen || detailsPop || editNoteOpen"
                 :history="hasHistory"
-                :width="widens ? widths.find((item) => item.value === docWidth)?.label : undefined"
-                @width="nextWidth"
+                :items="moreItems"
+                :reference="reviewDock?.toolbar ?? undefined"
+                @restore-focus="restoreToolFocus()"
               >
-                <template #tools>
-                  <ViewerToolbar
-                    v-if="
-                      hasComments &&
-                      !trashed &&
-                      !marking &&
-                      !lightbox &&
-                      !shownVersion &&
-                      (measurable || sizable || siteRef?.canDraw)
-                    "
-                    :overlays="overlays"
-                    :sizable="sizable || Boolean(siteRef?.canDraw)"
-                    :tool="tool"
-                    :tools="previewTools"
-                    :views="previewViews"
-                    @toggle="toggleOverlay"
-                    @tool="setTool"
-                  />
-                  <UTooltip
-                    v-if="hasComments && !trashed && !marking && showEditTool && drop.canEdit"
-                    :kbds="['E']"
-                    text="Edit together"
-                  >
-                    <UButton
-                      size="xs"
-                      color="neutral"
-                      data-usage="edit"
-                      icon="i-mingcute-pencil-line"
-                      label="Edit"
-                      :loading="live.opening.value"
-                      variant="ghost"
-                      @click="startEdit"
-                    />
-                  </UTooltip>
-                  <LazyViewerEditNote
-                    v-else-if="hasComments && !trashed && !marking && showEditTool && drop.editNote"
-                    v-model:open="editNoteOpen"
-                    :can-comment="drop.canComment"
-                    :note="drop.editNote"
-                    @copy="copyMarkdown('Markdown copied')"
-                  />
-                  <UTooltip :kbds="['Z']" text="Zen mode: no outline, the pill folded to a handle">
-                    <UButton
-                      size="xs"
-                      :aria-pressed="zen"
-                      color="neutral"
-                      data-usage="zen"
-                      icon="i-mingcute-zazen-line"
-                      label="Zen"
-                      variant="ghost"
-                      @click="toggleZen"
-                    />
-                  </UTooltip>
-                </template>
-                <template v-if="drop.isOwner" #lifetime><ViewerLifetime :drop="drop" /></template>
                 <template #details><ReuseDetails /></template>
                 <template #history><ReuseHistory /></template>
-              </ViewerDetailsSegment>
+              </ViewerMoreMenu>
+              <LazyViewerEditNote
+                v-if="drop.editNote && !drop.canEdit"
+                v-model:open="editNoteOpen"
+                :can-comment="drop.canComment"
+                :note="drop.editNote"
+                :reference="reviewDock?.toolbar ?? undefined"
+                @restore-focus="restoreToolFocus()"
+                @copy="copyMarkdown('Markdown copied')"
+              />
             </template>
           </template>
         </ViewerReviewDock>
@@ -2359,25 +2545,16 @@ watch(
       leave-to-class="scale-98 opacity-0"
     >
       <section
-        v-if="pinShown"
+        v-if="pinThread"
         ref="pinRef"
-        :aria-label="pinDraft ? 'Comment on selected text' : 'Comment thread'"
-        class="fixed z-40 flex flex-col overscroll-contain border border-default bg-default shadow-lg"
-        :class="
-          pinDraft && compactFloat
-            ? 'overflow-visible rounded-[6px_18px_18px_18px] has-[textarea:focus-visible]:border-accented'
-            : pinDraft
-              ? 'max-h-[min(28rem,60dvh)] overflow-y-auto rounded-[6px_18px_18px_18px] has-[textarea:focus-visible]:border-accented'
-              : threadSpot?.rail
-                ? 'max-h-[min(28rem,60dvh)] overflow-hidden rounded-xl'
-                : 'max-h-[min(28rem,60dvh)] overflow-hidden rounded-[6px_16px_16px_16px]'
-        "
+        aria-label="Comment thread"
+        class="fixed z-40 flex max-h-[min(28rem,60dvh)] flex-col overflow-hidden overscroll-contain border border-default bg-default shadow-lg"
+        :class="threadSpot?.rail ? 'rounded-xl' : 'rounded-[6px_16px_16px_16px]'"
         role="dialog"
         :style="pinBubbleStyle"
         @keydown.esc="popover = null"
       >
-        <ViewerPinComposer v-if="pinDraft && compactFloat" ref="popoverRef" @cancel="dropPinDraft" @submit="submit" />
-        <ReuseComposer v-else />
+        <ReuseComposer />
       </section>
     </Transition>
     <div

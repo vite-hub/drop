@@ -5,7 +5,6 @@ import { appLocation, appPageFor, appStaticPageFor, buildProjectDocument } from 
 import type { DropComment, DropDetail, DropRuntimeError } from "#shared/types"
 import { QUEUE_MARK } from "#shared/queue"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
-import type { CommentStyle } from "~/composables/usePreferences"
 import type { Presence } from "~/composables/usePresence"
 import { readMediaSpots, saveMediaSpot } from "../lib/media-resume.client"
 
@@ -42,12 +41,13 @@ export function useViewerFrame(options: {
   width: Ref<DocWidth>
   zen?: Ref<boolean>
   annotations: ReturnType<typeof useViewerAnnotations>
-  comments?: Ref<{ style: CommentStyle; me: { name: string; image: string | null } | null; only: string[] }>
+  comments?: Ref<{ style: "card" | "pin"; me: { name: string; image: string | null } | null; only: string[] }>
   clickComments?: Ref<boolean>
   threadOverCard?: Ref<boolean>
   variantBar?: boolean
   variants?: Ref<ViewerVariants | null>
   arrow?: (key: "ArrowLeft" | "ArrowRight") => void
+  shortcut?: (key: string, tool?: ViewerTool) => boolean
   presence?: Presence
   heading?: (id: string, copy: boolean) => void
   docAction?: (action: "markdown" | "download" | "pdf") => void
@@ -371,6 +371,7 @@ export function useViewerFrame(options: {
           return isApp.value && (message.tool ?? "browse") === "browse" ? undefined : options.toggleZen?.()
         if (message.key === "Escape" && options.escape?.()) return
         if (message.key === "ArrowLeft" || message.key === "ArrowRight") return options.arrow?.(message.key)
+        if (options.shortcut?.(message.key, message.tool)) return
         return annotations.receive(message, box)
       case "selection":
       case "image":

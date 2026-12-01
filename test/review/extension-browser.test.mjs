@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
-import { test } from "vite-plus/test"
+import { expect, test } from "vite-plus/test"
 import { reviewScript } from "../../shared/review-script.ts"
 
 const SITE = "https://shop.example.com"
@@ -41,6 +41,10 @@ async function open(browser) {
         if (message.type === "related") return json(200, { linked: false })
         if (message.type === "presence") return json(404, { message: "No one else sees this review." })
         if (message.type === "capture") return { dataUrl: shot() }
+        if (message.type === "call" && message.path === "/api/review/folder")
+          return json(200, (window.folders || {})[message.target] || { folder: null })
+        if (message.type === "call" && message.path === "/api/review/approval")
+          return json(200, { approval: message.json.approved ? { by: "Ada", at: 0 } : null })
         if (message.type !== "upload") return json(200, {})
         const { data } = message
         const list = (threads[message.target] ||= [])
@@ -247,6 +251,55 @@ test("a remembered target without a session still lets you pick another review",
       window.sent.some((message) => message.type === "list" && message.target === "pr-12"),
     )
     assert.equal((await sent(page, "upload")).length, 0)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("the extension's folder comes from its host, for the review target only, and approves through it", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, elsewhere, ui } = await open(browser)
+    await page.evaluate(() => {
+      const item = (title, open, pr) => ({ title, kind: "site", pr, approved: false, open })
+      const folder = { folder: { title: "Launch", open: "f" }, at: 0, approval: null, canApprove: true }
+      const items = [item("Shop", "h0", true), item("Plan", "h1", false)]
+      window.folders = { "pr-12": { ...folder, items }, notes: { ...folder, items } }
+    })
+    await inject(page)
+    const slot = ui.locator("[slot=folder]")
+    await slot.waitFor()
+    assert.equal(await slot.locator("[data-act=items]").textContent(), "1/ 2")
+    assert.equal(await slot.locator("[data-act=prev]").isDisabled(), true)
+
+    // A click or an A the page's script makes approves nothing.
+    await page.evaluate(() => {
+      document.querySelector("drop-review").shadowRoot.querySelector("[data-act=approve]").click()
+      document.documentElement.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }))
+    })
+    await page.waitForTimeout(300)
+    assert.ok(!(await sent(page, "call")).some((m) => m.path === "/api/review/approval"))
+
+    await slot.getByRole("button", { name: "Approve" }).click()
+    await page.waitForFunction(() => window.sent.some((m) => m.type === "call" && m.path === "/api/review/approval"))
+    const call = (await sent(page, "call")).find((m) => m.path === "/api/review/approval")
+    assert.deepEqual(call, {
+      v: 1,
+      type: "call",
+      target: "pr-12",
+      path: "/api/review/approval",
+      method: "POST",
+      json: { approved: true },
+    })
+    await expect.poll(() => slot.locator("[data-act=approve]").getAttribute("aria-label")).toBe("Approved by Ada. Undo")
+
+    // Someone's own notes are never in a folder: the toolbar doesn't ask, and the slot goes.
+    await ui.locator(".bar [data-act=list]").click()
+    await ui.getByRole("combobox", { name: "Where comments go" }).selectOption("notes")
+    await page.waitForFunction(() => window.sent.some((m) => m.type === "list" && m.target === "notes"))
+    await slot.waitFor({ state: "hidden" })
+    assert.ok(!(await sent(page, "call")).some((m) => m.path === "/api/review/folder" && m.target === "notes"))
+    assert.deepEqual(elsewhere, [])
   } finally {
     await browser.close()
   }

@@ -19,9 +19,6 @@ export const useDocWidth = () =>
 
 export const useZen = () => useCookie<boolean>("drop-zen", { default: () => false, maxAge: year, sameSite: "lax" })
 
-export type CommentStyle = "card" | "pin"
-export const useCommentStyle = () =>
-  useCookie<CommentStyle>("drop-comment-style", { default: () => "card", maxAge: year, sameSite: "lax" })
 export const useCommentsShown = () =>
   useCookie<boolean>("drop-comments-shown", { default: () => true, maxAge: year, sameSite: "lax" })
 

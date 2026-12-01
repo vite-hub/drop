@@ -71,6 +71,7 @@ const ReviewClaims = v.object({
   e: v.number(),
   g: v.optional(v.pipe(v.string(), v.startsWith("guest:"), v.maxLength(80))),
   x: v.optional(v.literal(1)),
+  a: v.optional(v.literal(1)),
   grant: v.optional(v.string()),
 })
 export type ReviewClaims = v.InferOutput<typeof ReviewClaims>
@@ -99,7 +100,7 @@ export async function keyedName(event: H3Event | undefined, purpose: string, val
   return hex(mac.subarray(0, 16))
 }
 
-type SealPurpose = "token" | "choice" | "doc" | "upload" | "image" | "app-files" | "presence"
+type SealPurpose = "token" | "choice" | "doc" | "folder-doc" | "upload" | "image" | "app-files" | "presence"
 
 const sealRoot = async (event: H3Event) => hex(await sha256(encoder.encode(`review-token:${authSecret(event)}`)))
 
@@ -255,14 +256,28 @@ export function openable(site: DropRow, who: Identity | null) {
 }
 
 const DocHandle = v.object({ d: v.string(), e: v.number() })
+const FolderDocHandle = v.object({ ...DocHandle.entries, u: v.string(), f: v.optional(v.string()) })
 
 export const sealDoc = (event: H3Event, doc: Pick<DropRow, "id">, until: number) =>
   seal(event, "doc", { d: doc.id, e: until } satisfies v.InferOutput<typeof DocHandle>)
 
+export const sealFolderDoc = (event: H3Event, id: string, who: Identity, until: number, inFolder?: string) =>
+  seal(event, "folder-doc", {
+    d: id,
+    e: until,
+    u: who.userId,
+    ...(inFolder ? { f: inFolder } : {}),
+  } satisfies v.InferOutput<typeof FolderDocHandle>)
+
 export async function openDoc(event: H3Event, handle: string, who: Identity, now = Date.now()) {
   const claims = await unseal(event, "doc", DocHandle, handle)
-  const doc = claims && claims.e > now ? await findDrop(claims.d, event) : null
-  return doc && (await findableBy(who, [doc], event)).length ? doc : null
+  if (claims) {
+    const doc = claims.e > now ? await findDrop(claims.d, event) : null
+    return doc && (await findableBy(who, [doc], event)).length ? { doc } : null
+  }
+  const folder = await unseal(event, "folder-doc", FolderDocHandle, handle)
+  const doc = folder && folder.e > now && folder.u === who.userId ? await findDrop(folder.d, event) : null
+  return doc && permissions(doc, who).view ? { doc, in: folder?.f } : null
 }
 
 export async function reviewer(claims: Pick<ReviewClaims, "u">): Promise<Identity | null | false> {
