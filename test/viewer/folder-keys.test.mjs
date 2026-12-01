@@ -59,7 +59,7 @@ function viewer({
 test("opening the latest revision keeps the linked folder context", () => {
   const current = viewer()
   current.options.openLatest()
-  assert.deepEqual(current.pressed, ["reload"])
+  assert.deepEqual(current.pressed, ["refresh detail", "refresh comments"])
 
   const pinned = viewer({ route: { path: "/d/link/title", query: { in: "folder", v: "1" }, hash: "#section" } })
   pinned.options.openLatest()
@@ -88,7 +88,7 @@ test("Open latest asks before replacing draft comments and never closes a live e
   options.openLatest()
   await Promise.resolve()
   assert.equal(confirm.mock.calls.length, 2)
-  assert.deepEqual(pressed, ["reload"])
+  assert.deepEqual(pressed, ["refresh detail", "refresh comments"])
 })
 
 test("Open latest asks before dropping a site screenshot that waits to be sent", async () => {

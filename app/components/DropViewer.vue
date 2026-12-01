@@ -589,7 +589,7 @@ async function openLatestReview() {
   if (import.meta.server || !recoveryScope?.active || router.currentRoute.value.fullPath !== from || editorOpen())
     return
   const { v: version, ...query } = route.query
-  if (version === undefined) window.location.reload()
+  if (version === undefined) await Promise.all([state.drop.refresh(), state.comments.refresh()])
   else window.location.assign(router.resolve({ path: route.path, query, hash: route.hash }).fullPath)
 }
 const inFolder = useFolderReview(drop, {

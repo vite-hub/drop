@@ -60,7 +60,9 @@ export function useViewerQueue(options: {
     if (!value) drafts.set(id, (value = emptyDraft()))
     return value
   })
-  const unsent = () => [...drafts.values()].some((value) => value.sending || value.body.trim() || value.files.length)
+  const notesUnsent = ref(false)
+  const unsent = () =>
+    notesUnsent.value || [...drafts.values()].some((value) => value.sending || value.body.trim() || value.files.length)
 
   async function searchPeople(query: string, search: (query: string) => Promise<CommentUser[]>) {
     const current = draft.value
@@ -312,6 +314,7 @@ export function useViewerQueue(options: {
     note,
     receive,
     unsent,
+    notesUnsent,
   }
 }
 
