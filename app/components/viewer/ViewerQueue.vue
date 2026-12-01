@@ -73,12 +73,17 @@ function focusComposer(text = "") {
   }
 }
 const dictation = useDictation()
+// With no recognizer the mic opens the keyboard, whose own dictation may type next; only text that arrives makes the draft a comment.
+let keyboardDictation: typeof draft.value
 function editDraft(body: string) {
   dictation.cancel()
   if (!draft.value) return
   draft.value.body = body
   draft.value.error = undefined
-  if (!body) draft.value.commentOnly = false
+  if (!body) {
+    draft.value.commentOnly = false
+    keyboardDictation = undefined
+  } else if (keyboardDictation === draft.value) draft.value.commentOnly = true
 }
 function dictate() {
   const target = draft.value
@@ -90,7 +95,7 @@ function dictate() {
     target.body = [typed, spoken].filter(Boolean).join(" ")
   })
   if (!listening) {
-    target.commentOnly = true
+    keyboardDictation = target
     focusComposer()
   }
 }
