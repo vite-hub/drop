@@ -19,7 +19,7 @@
   - **Visitors know:** problem-aware
 - **For:** engineers who run coding agents; the team that reviews their work is the payoff
 - **Want:** ship what their agents make with the right people's eyes on it, without becoming the person who copies feedback between their team and their agents
-- **Primary keyword:** none (social traffic; `seo-brief.md`)
+- **Primary keyword:** website feedback tool, for the title tag, meta description and FAQ only; the hero keeps the film's promise (`seo-brief.md`)
 - **Lead:** story-led (picked 2026-11-30 from the two openings: the traffic is social and problem-aware, so the page names the pain first; the founder asked the course to run on its own)
 - **Added sections:** none (checked 2026-11-30 against display.dev, Plannotator, Vercel Comments and human-review in `competitors.md`: their extra blocks are an agent list and a self-host note, which the Trust line and Pricing already carry)
 
