@@ -327,6 +327,12 @@ test("a review in a folder shows its place, steps with J and K, lists the items,
       null,
       "the review it's on links nowhere",
     )
+    await items.locator("a[aria-current=page]").focus()
+    await page.keyboard.press("Enter")
+    assert.equal(await items.isVisible(), false, "Enter on it closes the list")
+    assert.equal(await spot.evaluate((node) => node.getRootNode().activeElement === node), true)
+    await page.keyboard.press("[")
+    await items.waitFor()
     assert.equal(await spot.getAttribute("aria-expanded"), "true")
     await page.keyboard.press("Escape")
     assert.equal(await items.isVisible(), false)

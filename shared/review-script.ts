@@ -1187,7 +1187,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     anchor.setAttribute("aria-label", item.title + (item.approved ? ", approved" : ""));
     if (index === folder.at) {
       anchor.setAttribute("aria-current", "page");
-      anchor.addEventListener("click", (e) => { e.preventDefault(); closeFolderList(); });
+      anchor.setAttribute("role", "button");
+      const close = (e) => { e.preventDefault(); closeFolderList(); spot.focus(); };
+      anchor.addEventListener("click", close);
+      anchor.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") close(e); });
     }
     row.appendChild(anchor);
     return row;
