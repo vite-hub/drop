@@ -58,6 +58,7 @@ function choose(index: number) {
               :disabled="busy || readonly"
               type="button"
               @click="choose(index)"
+              @keydown="$event.repeat && $event.preventDefault()"
             >
               <span
                 class="mt-px grid size-5 shrink-0 place-items-center rounded-md text-xs font-semibold tabular-nums ring-1 ring-default ring-inset"
