@@ -6,7 +6,7 @@ import { folderGroups } from "#shared/folder-order"
 import { linkSource } from "#shared/resources"
 import type { DropDetail, DropLabel, DropSummary } from "#shared/types"
 
-const props = defineProps<{ drop: DropDetail; publicView?: boolean }>()
+const props = defineProps<{ drop: DropDetail; publicView?: boolean; showDescription?: boolean }>()
 const { createBoard, createDoc, createFolder, newSite, rename, remove } = useDropActions()
 const folderDialog = useFolderDialog()
 const children = computed(() => props.drop.children ?? [])
@@ -15,17 +15,20 @@ const labelCounts = computed(() => {
   const counts = new Map<string, { label: DropLabel; count: number }>()
   for (const child of children.value) {
     if (!child.label) continue
-    const entry = counts.get(child.label.key)
+    const entry = counts.get(child.label.definitionId)
     if (entry) entry.count++
-    else counts.set(child.label.key, { label: child.label, count: 1 })
+    else counts.set(child.label.definitionId, { label: child.label, count: 1 })
   }
   return [...counts.values()].toSorted((a, b) => a.label.key.localeCompare(b.label.key))
 })
 watch(labelCounts, (list) => {
-  if (labelFilter.value && !list.some((entry) => entry.label.key === labelFilter.value)) labelFilter.value = null
+  if (labelFilter.value && !list.some((entry) => entry.label.definitionId === labelFilter.value))
+    labelFilter.value = null
 })
 const shown = computed(() =>
-  labelFilter.value ? children.value.filter((child) => child.label?.key === labelFilter.value) : children.value,
+  labelFilter.value
+    ? children.value.filter((child) => child.label?.definitionId === labelFilter.value)
+    : children.value,
 )
 const groups = computed(() => folderGroups(shown.value, props.drop.role))
 const wherePlaces = computed(() => children.value.some((child) => child.where || child.href))
@@ -294,7 +297,9 @@ async function newBoard() {
       <div class="max-w-5xl px-4 py-3 sm:px-6 sm:py-4" :class="{ 'mx-auto': !previewing }" :style="listStyle">
         <header class="mb-4">
           <h1 class="text-xl font-semibold text-highlighted">{{ drop.title }}</h1>
-          <p v-if="drop.note" class="mt-1 max-w-2xl text-sm text-muted" data-folder-description>{{ drop.note }}</p>
+          <p v-if="showDescription && drop.note" class="mt-1 max-w-2xl text-sm text-muted" data-folder-description>
+            {{ drop.note }}
+          </p>
         </header>
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
           <button
@@ -357,11 +362,11 @@ async function newBoard() {
           </button>
           <button
             v-for="entry in labelCounts"
-            :key="entry.label.key"
+            :key="entry.label.definitionId"
             class="inline-flex items-center gap-1 rounded-md opacity-70 outline-none hover:opacity-100 focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) aria-pressed:opacity-100"
-            :aria-pressed="labelFilter === entry.label.key"
+            :aria-pressed="labelFilter === entry.label.definitionId"
             type="button"
-            @click="labelFilter = labelFilter === entry.label.key ? null : entry.label.key"
+            @click="labelFilter = labelFilter === entry.label.definitionId ? null : entry.label.definitionId"
           >
             <DropLabelChip :label="{ ...entry.label, id: entry.label.key }" />
             <span class="text-xs text-muted tabular-nums">{{ entry.count }}</span>

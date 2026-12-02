@@ -51,7 +51,7 @@ A pick names the version it was made at. A new version keeps it, and `read_drop`
 
 ## Read what they did
 
-`read_drop` on the folder lists every item with its id. An item with a decision ends with `picked <n>. <option> ... (v<n>, by <name>)`; an item with no mark has no pick yet. Every item shows its ID, like `VHUB-58`. A link to a drop names the drop it stands for.
+`read_drop` on the folder lists every item with its id. An answered decision shows `answered` with the selected options, the reviewer's own words, or both, followed by the version and reviewer. No answer mark means no answer yet. Drops with a label show their ID, like `VHUB-58`. A link to a drop names the drop it stands for.
 
 `read_drop` on an item gives its comments. A comment with no place in the doc is about the item as a whole. Answer each with `reply`, in the thread, and keep the answer to what they asked.
 

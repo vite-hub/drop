@@ -5,7 +5,7 @@ import { dropPath } from "#shared/links"
 type FolderComment = {
   id: string
   n: number
-  drop: { id: string; title: string; link?: string; slug?: string; linked?: true }
+  drop: { id: string; title: string; link: string; slug: string; version?: number; linked?: true }
   author: { name: string; image: string | null }
   body: string
   createdAt: number
@@ -18,11 +18,10 @@ const { data } = useApi<{ comments: FolderComment[] }>(() => `/api/drops/${props
 })
 const comments = computed(() => data.value?.comments ?? [])
 const to = (comment: FolderComment) => {
-  const base =
-    props.publicView && comment.drop.link
-      ? dropPath({ link: comment.drop.link, slug: comment.drop.slug ?? "" })
-      : `/drops/${comment.drop.id}`
-  return `${base}?in=${encodeURIComponent(props.folder)}&comment=${comment.n}`
+  const base = props.publicView ? dropPath(comment.drop) : `/drops/${comment.drop.id}`
+  const params = new URLSearchParams({ in: props.folder, comment: String(comment.n) })
+  if (comment.drop.version !== undefined) params.set("v", String(comment.drop.version))
+  return `${base}?${params}`
 }
 </script>
 

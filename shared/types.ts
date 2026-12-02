@@ -137,6 +137,7 @@ export interface UncheckedEmbeds {
 
 export interface DropLabel {
   id: string
+  definitionId: string
   key: string
   number: number
   name: string
@@ -149,6 +150,7 @@ export interface DropDecision {
   question: string
   options: { title: string; detail?: string }[]
   multiple?: true
+  revisedAt?: number
 }
 
 export interface DropChoice {
@@ -163,6 +165,7 @@ export interface DropPick {
   version: number
   at: number
   by: string | null
+  beforeEdit?: true
 }
 
 export interface DropApproval {

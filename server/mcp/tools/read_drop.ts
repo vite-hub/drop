@@ -59,7 +59,7 @@ function reviewMark(child: ReturnType<typeof reviewFields> & { version: number }
     ? `; links the drop ${child.linkedDrop.title} (${child.linkedDrop.kind} v${version}) id=${child.linkedDrop.id}`
     : ""
   const picked = child.pick
-    ? `; answered ${answered(child.pick)} for "${child.pick.question}" (v${child.pick.version}${child.pick.by ? `, by ${child.pick.by}` : ""}${child.pick.version < version ? `, before v${version} was published` : ""})`
+    ? `; answered ${answered(child.pick)} for "${child.pick.question}" (v${child.pick.version}${child.pick.by ? `, by ${child.pick.by}` : ""}${child.pick.version < version ? `, before v${version} was published` : child.pick.beforeEdit ? ", before the content was edited" : ""})`
     : ""
   if (!child.approval) return `${linked}${picked}`
   const stale = child.approval.version < version ? `, before v${version} was published` : ""
@@ -69,7 +69,7 @@ function reviewMark(child: ReturnType<typeof reviewFields> & { version: number }
 function decisionLines(decision: NonNullable<DropDetail["decision"]>, version: number) {
   const { pick } = decision
   const result = pick
-    ? `Answered: ${answered(pick)} (v${pick.version}${pick.by ? `, by ${pick.by}` : ""}, ${new Date(pick.at).toISOString()})${pick.version < version ? `. This answer is older than v${version}, the version you read: it answered "${pick.question}" on an earlier version, so check it still applies.` : ""}`
+    ? `Answered: ${answered(pick)} (v${pick.version}${pick.by ? `, by ${pick.by}` : ""}, ${new Date(pick.at).toISOString()})${pick.version < version ? `. This answer is older than v${version}, the version you read: it answered "${pick.question}" on an earlier version, so check it still applies.` : pick.beforeEdit ? ". This answer was made before the content was edited, so check it still applies." : ""}`
     : "Not answered yet."
   return `## Decision\n${decision.question}${decision.multiple ? " (more than one option allowed)" : ""}\n${decision.options.map((option, index) => `${index + 1}. ${option.title}${option.detail ? ` - ${option.detail}` : ""}`).join("\n")}\n${result}`
 }

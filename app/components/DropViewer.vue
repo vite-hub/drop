@@ -72,6 +72,7 @@ const pdf = computed(() => drop.value.kind === "file" && isPdf(drop.value.filena
 const queueDoc = computed(() => drop.value.kind === "markdown" && Boolean(drop.value.html?.includes(QUEUE_MARK)))
 const owner = computed(() => drop.value.isOwner)
 const { data: me } = useMe()
+const showDescription = computed(() => owner.value || (Boolean(me.value) && !publicView))
 const visitor = computed(() => publicView && !me.value)
 const openCount = computed(() => comments.value.filter(needsLook).length)
 const second = useNow({ scheduler: (update) => useIntervalFn(update, 1000) })
@@ -2099,7 +2100,7 @@ const decision = computed(() =>
 )
 const currentPick = computed(() => {
   const pick = drop.value.decision?.pick
-  return pick && pick.version === drop.value.version ? pick : null
+  return pick && !pick.beforeEdit && pick.version === drop.value.version ? pick : null
 })
 const decisionCollapsed = ref(false)
 watch(
@@ -2113,16 +2114,26 @@ async function decide(value: DecisionAnswer | null) {
   if (!made || deciding.value) return
   deciding.value = true
   const before = currentPick.value
-  const set = (pick: typeof before) => (state.drop.data.value = { ...current, decision: { ...made, pick } })
+  const query = { v: current.version, revision: made.revisedAt }
+  const set = (pick: typeof before) => {
+    const shown = drop.value
+    if (
+      shown.id === current.id &&
+      shown.version === current.version &&
+      shown.decision &&
+      shown.decision.revisedAt === made.revisedAt
+    )
+      state.drop.data.value = { ...shown, decision: { ...shown.decision, pick } }
+  }
   try {
     if (value === null) {
       set(null)
-      await $fetch(`/api/drops/${current.id}/decision`, { method: "DELETE", query: { v: current.version } })
+      await $fetch(`/api/drops/${current.id}/decision`, { method: "DELETE", query })
     } else {
       set(pickFrom(made, value, current.version, me.value?.name ?? null))
       const saved = await $fetch<NonNullable<typeof before>>(`/api/drops/${current.id}/decision`, {
         method: "PUT",
-        query: { v: current.version },
+        query,
         body: value,
       })
       if (drop.value.id === current.id && drop.value.decision) set(saved)
@@ -2185,11 +2196,7 @@ watch(
 
 <template>
   <DefineDetails>
-    <ViewerOverview
-      :drop="drop"
-      :facts-in-doc="drop.kind === 'markdown'"
-      :show-description="owner || (Boolean(me) && !publicView)"
-    />
+    <ViewerOverview :drop="drop" :facts-in-doc="drop.kind === 'markdown'" :show-description="showDescription" />
   </DefineDetails>
   <DefineHistory>
     <LazyViewerHistory :comments="comments" :drop="drop" :selected="shownVersion?.version" @open="showVersion" />
@@ -2312,7 +2319,12 @@ watch(
             :synced="live.synced.value || live.refused.value !== undefined"
             :width="docWidth"
           />
-          <LazyViewerFolder v-else-if="drop.kind === 'folder'" :drop="drop" :public-view="publicView" />
+          <LazyViewerFolder
+            v-else-if="drop.kind === 'folder'"
+            :drop="drop"
+            :public-view="publicView"
+            :show-description="showDescription"
+          />
           <LazyViewerSite
             v-else-if="drop.kind === 'site'"
             ref="siteRef"

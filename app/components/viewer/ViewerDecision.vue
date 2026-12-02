@@ -32,11 +32,11 @@ function write() {
 <template>
   <section
     aria-label="Decision"
-    class="decision pointer-events-auto relative w-full max-w-md overflow-hidden"
+    class="decision pointer-events-auto relative flex w-full max-w-md flex-col overflow-hidden"
     :class="
       collapsed
-        ? 'decision-tab border border-b-0 border-default bg-default'
-        : 'rounded-[12px] bg-default shadow-md ring ring-default'
+        ? 'decision-tab shrink-0 border border-b-0 border-default bg-default'
+        : 'min-h-24 rounded-[12px] bg-default shadow-md ring ring-default'
     "
     data-decision
     :data-collapsed="collapsed || undefined"
@@ -44,7 +44,7 @@ function write() {
     <button
       :aria-expanded="!collapsed"
       :aria-label="collapsed ? `Question: ${decision.question}${answered ? ` · answered ${answered}` : ''}` : undefined"
-      class="flex w-full min-w-0 items-center text-left outline-none focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
+      class="flex w-full min-w-0 shrink-0 items-center text-left outline-none focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
       :class="collapsed ? 'h-6 gap-1 px-2.5 text-[11px] text-muted hover:text-toned' : 'h-10 gap-2 px-3'"
       :title="collapsed ? decision.question : undefined"
       type="button"
@@ -64,8 +64,8 @@ function write() {
         name="i-mingcute-down-line"
       />
     </button>
-    <div class="decision-body" :inert="collapsed">
-      <div class="min-h-0 overflow-hidden">
+    <div class="decision-body min-h-0" :inert="collapsed">
+      <div class="min-h-0 overflow-y-auto overscroll-contain" :class="collapsed && 'overflow-hidden'">
         <ol class="flex flex-col gap-1 border-t border-default p-1.5">
           <li v-for="(option, index) in decision.options" :key="index">
             <button

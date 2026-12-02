@@ -16,6 +16,7 @@ import {
 } from "#shared/board"
 import { base64 } from "#shared/utils/bytes"
 import { drops } from "../databases/default/index"
+import { reviseDecision } from "./decisions"
 import { type DropRow, escapesFolder, MAX_FILE_BYTES, readText, storageFailure } from "./drops"
 import type { Identity } from "./identity"
 import { textStatements } from "./search"
@@ -53,7 +54,10 @@ export async function writeBoard(
   if (error) throw storageFailure(error)
   const now = Date.now()
   await db.batch([
-    db.update(drops).set({ size: bytes.byteLength, updatedAt: now }).where(eq(drops.id, drop.id)),
+    db
+      .update(drops)
+      .set({ size: bytes.byteLength, updatedAt: now, ...(changed ? { decision: reviseDecision(now) } : {}) })
+      .where(eq(drops.id, drop.id)),
     ...textStatements(drop, text),
   ])
   return { board, changed, updatedAt: now }

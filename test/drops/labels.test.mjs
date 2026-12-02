@@ -10,6 +10,7 @@ const { default: createFolder } = await import("../../server/mcp/tools/create_fo
 const { default: labelsGet } = await import("../../server/api/labels/index.get.ts")
 const { default: labelPatch } = await import("../../server/api/labels/[key].patch.ts")
 const { createDocDrop, dropDetail, findDrop } = await import("../../server/utils/drops.ts")
+const { createSiteDrop } = await import("../../server/utils/review.ts")
 
 migrate()
 beforeEach(() => {
@@ -55,6 +56,7 @@ test("a drop from no project takes MISC, created lazily, and numbers count up", 
   const second = await idOf(publish, doc())
   assert.equal(first.label.id, "MISC-1")
   assert.equal(second.label.id, "MISC-2")
+  assert.equal(first.label.definitionId, second.label.definitionId)
   assert.equal(sql.prepare("SELECT locked FROM drop_labels WHERE key = 'MISC'").get().locked, 1)
   assert.match((await call(publish, doc())).content[0].text, /MISC-3 /)
 })
@@ -63,6 +65,27 @@ test("a drop made in the browser, with no project, takes MISC too", async () => 
   state.who = who
   const made = await createDocDrop(who, { filename: "note.md", bytes: new TextEncoder().encode("# Note") }, event("/"))
   assert.equal(sql.prepare("SELECT label_key, label_number FROM drops WHERE id = ?").get(made.id).label_key, "MISC")
+})
+
+test("ordinary browser site reviews get an ID; browser notes do not", async () => {
+  state.who = who
+  const site = await createSiteDrop(who, { url: "https://preview.example.com", lifetime: "temporary" }, event("/"))
+  const notes = await createSiteDrop(
+    who,
+    { url: "https://notes.example.com", lifetime: "temporary", role: "notes" },
+    event("/"),
+  )
+  assert.equal((await dropDetail(await findDrop(site.id), who, "https://drop.example")).label.id, "MISC-1")
+  assert.ok(!(await dropDetail(await findDrop(notes.id), who, "https://drop.example")).label)
+})
+
+test("the same display ID from another owner gets a different filter identity", async () => {
+  const first = await idOf(publish, doc())
+  sql.prepare("INSERT INTO user (id, name, email) VALUES ('mate', 'Mate', 'mate@example.com')").run()
+  state.who = { ...state.who, userId: "mate", email: "mate@example.com" }
+  const second = await idOf(publish, doc())
+  assert.equal(first.label.id, second.label.id)
+  assert.notEqual(first.label.definitionId, second.label.definitionId)
 })
 
 test("a project gets a label once: key from label.key or the project, then it never changes", async () => {
@@ -86,9 +109,14 @@ test("a project gets a label once: key from label.key or the project, then it ne
 test("numbers are never reused, a new version keeps its ID, and concurrent publishes get distinct numbers", async () => {
   const [a, b, c] = await Promise.all([1, 2, 3].map(() => idOf(publish, from("drop-app", { label: { key: "DROP" } }))))
   assert.deepEqual([a, b, c].map((item) => item.label.id).sort(), ["DROP-1", "DROP-2", "DROP-3"])
-  const next = await idOf(publish, from("drop-app", { previous: a.id, markdown: "# Plan\n\nTwo" }))
+  const next = await idOf(
+    publish,
+    from("drop-app", { previous: a.id, markdown: "# Plan\n\nTwo", label: { key: "OTHR", color: "#112233" } }),
+  )
   assert.equal(next.version, 2)
   assert.equal(next.label.id, a.label.id)
+  assert.equal(next.label.definitionId, a.label.definitionId)
+  assert.equal(next.label.color, "#112233")
   sql.prepare("DELETE FROM drops WHERE id = ?").run(c.id)
   const later = await idOf(publish, from("drop-app"))
   assert.equal(later.label.id, "DROP-4", "a deleted drop's number stays spent")
