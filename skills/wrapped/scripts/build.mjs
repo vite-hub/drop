@@ -29,8 +29,11 @@ if (result.errors.length) {
   process.exit(1)
 }
 const { wrapped, brand, used } = result
-// The page carries only the stats the deck shows: the rest of the working ledger, and its notes, stay in the folder.
-const ledger = Object.fromEntries(Object.entries(result.ledger).filter(([id]) => used.has(id)))
+const ledger = Object.fromEntries(
+  Object.entries(result.ledger)
+    .filter(([id]) => used.has(id))
+    .map(([id, { value, display, label }]) => [id, { value, display, label }]),
+)
 
 // SVGs come in as one line with no size, painted with currentColor so the theme colours them.
 function svg(file, what) {

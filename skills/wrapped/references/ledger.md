@@ -40,13 +40,13 @@ Ids are dotted by source and subject (`code.commits`, `code.commits.by_repo`, `s
 - **A partial period says so.** A year that ends today is `January to November 2026` in the cover's `source`, and no slide compares it with a full year as if it were one: a cut-short year reads as a decline.
 - **Read headline numbers twice.** Any number a slide shows big gets a second read by another route: the API against the UI's count, a total against the sum of its parts, a sample checked by hand. When the two disagree, find out why before you pick one.
 - **Rough is rough.** A sampled, scaled or partly missing number is `rough`, and its slide says "about", "at least" or "~" beside it; the build warns when one doesn't. Round its `display` to what you can defend: `182,000` or `182K`, not `182,417`.
-- **Leave contact details out.** No emails or phone numbers anywhere in the ledger; the build rejects both. People appear by first name in a Wrapped for the team they belong to; a public Wrapped of an open-source project may name contributors by their public GitHub login. A customer's name appears only where the audience may see it.
+- **Leave contact details out.** Keep emails and phone numbers out of the ledger. The build checks for emails and for phone numbers in displayed text; it leaves provenance out of the published HTML. People appear by first name in a Wrapped for the team they belong to; a public Wrapped of an open-source project may name contributors by their public GitHub login. A customer's name appears only where the audience may see it.
 
 ## Where moments come from
 
 | Source | How to read it | Moments it gives |
 | --- | --- | --- |
-| GitHub | `gh api`, `gh search prs`, `git log` on each default branch. Search's `total_count` is exact, but it returns at most 1,000 rows: count rows only below that, or split the query by month | commits, PRs merged, median time to merge, top repos, busiest month or hour, the most common word in PR titles, most reviews given, biggest cleanup (lines deleted), first-time contributors |
+| GitHub | `gh api`, `gh search prs`, `git log` on each default branch. Check `incomplete_results` before using search's `total_count` as exact. If true, retry or narrow the query until complete, or mark the result `rough`. Search returns at most 1,000 rows: count rows only below that, or split the query by month | commits, PRs merged, median time to merge, top repos, busiest month or hour, the most common word in PR titles, most reviews given, biggest cleanup (lines deleted), first-time contributors |
 | Product analytics (PostHog, Amplitude, Plausible) | Its query API or an export, through Executor when it has the app | active users or accounts per month, the peak month, top features or pages, sessions, the busiest day, countries reached |
 | CRM and billing (HubSpot, Stripe) | Their APIs | customers now, new customers this year as a name wall, the first customer in a new country, deals won |
 | Support (Intercom, Front, a shared inbox) | Their APIs | threads answered, median first reply, the busiest day, the most asked-about topic |

@@ -41,12 +41,15 @@ export function strayDigits(text, { year, phrases }) {
 const SCALE = { k: 1e3, thousand: 1e3, m: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9 }
 export function displayDisagrees(entry) {
   if (typeof entry?.value !== "number" || typeof entry.display !== "string") return false
-  const m = entry.display.match(/(\d[\d,]*(?:\.(\d+))?)\s*(%|thousand|million|billion|bn|[kmb](?![a-z]))?/i)
+  const m = entry.display.match(/(?:([+\-−])\s*)?((?:\d[\d,]*(?:\.\d+)?|\.\d+))\s*(%|thousand|million|billion|bn|[kmb](?![a-z]))?/i)
   if (!m) return false
-  const n = Number(m[1].replace(/,/g, ""))
-  const unit = (m[3] || "").toLowerCase()
+  const [, sign, magnitude, suffix] = m
+  const negative = sign === "-" || sign === "−"
+  if ((negative && entry.value > 0) || (sign === "+" && entry.value < 0)) return true
+  const n = (negative ? -1 : 1) * Number(magnitude.replace(/,/g, ""))
+  const unit = (suffix || "").toLowerCase()
   const scale = SCALE[unit] ?? 1
-  const half = 0.5 * 10 ** -(m[2]?.length ?? 0) * scale
+  const half = 0.5 * 10 ** -(magnitude.split(".")[1]?.length ?? 0) * scale
   const near = (v) => Math.abs(n * scale - v) <= half + 1e-9
   return !(near(entry.value) || (unit === "%" && near(entry.value * 100)))
 }
@@ -217,7 +220,7 @@ export function lint(dir) {
       } else if (s.value !== undefined && !["number", "string"].includes(typeof s.value))
         err(`${at}: \`value\` must be a number, a string, or a list of { label, value }`)
       // Only what the page shows: a long id or timestamp in `method` isn't a phone number.
-      for (const [, str] of strings([s.value, s.display])) {
+      for (const [, str] of strings([s.value, s.display, s.label])) {
         const phone = phoneLike(str)
         if (phone) err(`${at}: "${phone}" looks like a phone number; leave contact details out`)
       }

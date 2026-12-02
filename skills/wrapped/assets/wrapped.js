@@ -603,7 +603,7 @@ const LAYOUTS = {
 // ---------- share ----------
 // The share card: a 1080×1920 PNG drawn locally on a canvas.
 const CARD = { w: 1080, h: 1920, pad: 72 }
-const FILE_NAME = `${BRAND.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'wrapped'}.png`
+const FILE_NAME = `${BRAND.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 120) || 'wrapped'}.png`
 
 function cardStats () {
   const summary = DECK.find(s => s.layout === 'summary')
@@ -768,6 +768,13 @@ async function sharePNG () {
 }
 
 async function downloadPNG () {
+  if (window.parent !== window && window.__dropPicker) {
+    const card = await drawCard()
+    const image = await new Promise(resolve => card.toBlob(resolve, 'image/png'))
+    if (!image) throw new Error('Could not generate PNG')
+    window.parent.postMessage({ __drop: true, type: 'download-png', name: FILE_NAME, image }, '*')
+    return
+  }
   const a = document.createElement('a')
   a.href = await sharePNG()
   a.download = FILE_NAME
@@ -880,9 +887,11 @@ function go (i) {
   stage.dataset.theme = next.dataset.theme
   layoutSlide(next)
   setProgress()
-  const url = new URL(location.href)
-  url.searchParams.set('slide', String(i))
-  history.replaceState(null, '', url)
+  if (location.protocol !== 'about:') {
+    const url = new URL(location.href)
+    url.searchParams.set('slide', String(i))
+    history.replaceState(null, '', url)
+  }
 
   const thisRun = run = { anims: [], timers: [], finish: [], cancelled: false }
   if (REDUCED) { next.dataset.settled = 'true'; return }

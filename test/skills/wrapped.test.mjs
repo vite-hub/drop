@@ -1,8 +1,9 @@
 // The wrapped skill's build fills assets/page.html, the same page an agent without Node fills by hand. This runs it on
 // the example in references/example, as an agent would, and reads the page it writes.
 import assert from "node:assert/strict"
-import { execFileSync } from "node:child_process"
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { spawn } from "node:child_process"
+import { once } from "node:events"
+import { closeSync, cpSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -18,29 +19,34 @@ const wrapped = JSON.parse(readFileSync(join(example, "wrapped.json"), "utf8"))
 const dirs = []
 afterAll(() => dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true })))
 
-function build(edit = (deck) => deck, ledgerEdit = (l) => l) {
+async function build(edit = (deck) => deck, ledgerEdit = (l) => l) {
   const dir = mkdtempSync(join(tmpdir(), "wrapped-"))
   dirs.push(dir)
   cpSync(example, dir, { recursive: true })
   writeFileSync(join(dir, "wrapped.json"), JSON.stringify(edit(structuredClone(wrapped))))
   writeFileSync(join(dir, "ledger.json"), JSON.stringify(ledgerEdit(structuredClone(ledger))))
-  try {
-    const log = execFileSync("node", [join(skill, "scripts/build.mjs"), dir], { cwd: dir, encoding: "utf8" })
-    return { ok: true, log, html: readFileSync(join(dir, "wrapped.html"), "utf8") }
-  } catch (error) {
-    return { ok: false, log: String(error.stdout), html: "" }
-  }
+  const logFile = join(dir, "build.log")
+  const output = openSync(logFile, "w")
+  const child = spawn(process.execPath, [join(skill, "scripts/build.mjs"), dir], { stdio: ["ignore", output, output] })
+  closeSync(output)
+  const [code] = await once(child, "close")
+  const log = readFileSync(logFile, "utf8")
+  assert.ok(code === 0 || code === 1, log)
+  return { ok: code === 0, log, html: code === 0 ? readFileSync(join(dir, "wrapped.html"), "utf8") : "" }
 }
 
 const slide = (deck, id) => deck.slides.find((s) => s.id === id)
 
-test("the build fills every slot of the page with the example, and nothing else", () => {
-  const { ok, log, html } = build()
+test("the build fills every slot of the page with the example, and nothing else", async () => {
+  const { ok, log, html } = await build()
   assert.ok(ok, log)
   assert.match(log, /0 warning\(s\)/)
   assert.ok(html.includes("<title>Fernwood Wrapped 2026</title>"))
   const data = JSON.parse(/<script type="application\/json" id="wrapped-data">([\s\S]*?)<\/script>/.exec(html)[1])
-  for (const [id, stat] of Object.entries(data.ledger)) assert.deepEqual(stat, ledger[id])
+  for (const [id, stat] of Object.entries(data.ledger)) {
+    const { value, display, label } = ledger[id]
+    assert.deepEqual(stat, { value, ...(display === undefined ? {} : { display }), label })
+  }
   assert.deepEqual(data.deck, wrapped.slides)
   assert.equal(data.brand.name, "Fernwood")
   assert.match(html, /@font-face\{font-family:'Wrapped Display'/)
@@ -51,8 +57,8 @@ test("the build fills every slot of the page with the example, and nothing else"
   assert.doesNotMatch(html, /\b(?:src|href)="https?:|url\((?!data:)/)
 })
 
-test("the build rejects a number written into the copy and names the placeholder fix", () => {
-  const { ok, log } = build((deck) => {
+test("the build rejects a number written into the copy and names the placeholder fix", async () => {
+  const { ok, log } = await build((deck) => {
     slide(deck, "commits").body = ["You merged 1,288 of them."]
     return deck
   })
@@ -60,16 +66,16 @@ test("the build rejects a number written into the copy and names the placeholder
   assert.match(log, /error\s+slides\[1\] \(commits\): `body` has the digits 1, 288 .*\{\{id\}\}/)
 })
 
-test("the build allows the year and a date beside a month", () => {
-  const { ok, log } = build((deck) => {
+test("the build allows the year and a date beside a month", async () => {
+  const { ok, log } = await build((deck) => {
     slide(deck, "launches").source = "Changelog · 2026, read on 1 Dec"
     return deck
   })
   assert.ok(ok, log)
 })
 
-test("the page carries only the stats the deck uses, and a name in brand.terms, a package version and a long id pass", () => {
-  const { ok, log, html } = build(
+test("the page carries only the stats the deck uses, and a name in brand.terms, a package version and a long id pass", async () => {
+  const { ok, log, html } = await build(
     (deck) => {
       deck.brand.terms = ["Fernwood 4"]
       slide(deck, "intro").body = ["Fernwood 4 shipped."]
@@ -85,15 +91,15 @@ test("the page carries only the stats the deck uses, and a name in brand.terms, 
   assert.doesNotMatch(html, /unpublished roadmap/)
   assert.doesNotMatch(html, /<p id="wrapped-missing"/)
   assert.match(html, /<meta name="description" content="Fernwood Wrapped 2026 · Made by the whole team">/)
-  const { ok: bare } = build((deck) => {
+  const { ok: bare } = await build((deck) => {
     slide(deck, "intro").body = ["We shipped 4 majors."]
     return deck
   })
   assert.equal(bare, false)
 })
 
-test("the build rejects a display that isn't its value and a toplist out of order", () => {
-  const { ok, log } = build(undefined, (l) => {
+test("the build rejects a display that isn't its value and a toplist out of order", async () => {
+  const { ok, log } = await build(undefined, (l) => {
     l["code.commits"].display = "99,000"
     l["code.commits.by_repo"].value.reverse()
     return l
@@ -103,8 +109,43 @@ test("the build rejects a display that isn't its value and a toplist out of orde
   assert.match(log, /isn't sorted largest first/)
 })
 
-test("the build rejects a placeholder the ledger doesn't hold", () => {
-  const { ok, log } = build((deck) => {
+test("the build compares signed displays, including typographic minus and percentages", async () => {
+  const withDisplay = (value, display) => (ledger) => {
+    Object.assign(ledger["code.commits"], { value, display })
+    return ledger
+  }
+  for (const [value, display] of [
+    [-12, "-12%"],
+    [-0.12, "−12%"],
+    [-1234, "−1.2k"],
+  ]) {
+    const { ok, log } = await build(undefined, withDisplay(value, display))
+    assert.ok(ok, log)
+  }
+  for (const [value, display] of [
+    [12, "-12%"],
+    [-12, "+12%"],
+    [0.1, "−0%"],
+  ]) {
+    const { ok, log } = await build(undefined, withDisplay(value, display))
+    assert.equal(ok, false)
+    assert.match(log, /doesn't read as its value/)
+  }
+})
+
+test("the built HTML leaves out a referenced stat's provenance", async () => {
+  const phone = "+1 (202) 555-0138"
+  const { ok, log, html } = await build(undefined, (ledger) => {
+    ledger["code.commits"].method = `Support query for ${phone}`
+    return ledger
+  })
+  assert.ok(ok, log)
+  assert.ok(!html.includes(phone))
+  assert.ok(!html.includes("Support query for"))
+})
+
+test("the build rejects a placeholder the ledger doesn't hold", async () => {
+  const { ok, log } = await build((deck) => {
     slide(deck, "commits").title = "You pushed {{code.comits}} commits"
     return deck
   })
@@ -112,8 +153,8 @@ test("the build rejects a placeholder the ledger doesn't hold", () => {
   assert.match(log, /placeholder "code\.comits" isn't in ledger\.json/)
 })
 
-test("the build warns when a rough number isn't hedged", () => {
-  const { ok, log } = build((deck) => {
+test("the build warns when a rough number isn't hedged", async () => {
+  const { ok, log } = await build((deck) => {
     const s = slide(deck, "sessions")
     s.title = "{{product.sessions}} sessions"
     s.body = ["Sampled from the product."]
@@ -123,8 +164,8 @@ test("the build warns when a rough number isn't hedged", () => {
   assert.match(log, /warning\s+.*"product\.sessions" is rough/)
 })
 
-test("the build rejects two neighbouring slides in one theme and an email in the ledger", () => {
-  const { ok, log } = build(
+test("the build rejects two neighbouring slides in one theme and an email in the ledger", async () => {
+  const { ok, log } = await build(
     (deck) => {
       deck.slides[1].theme = deck.slides[0].theme
       return deck
