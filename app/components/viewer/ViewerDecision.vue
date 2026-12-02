@@ -35,7 +35,7 @@ function write() {
     class="decision pointer-events-auto relative w-full max-w-md overflow-hidden"
     :class="
       collapsed
-        ? 'decision-tab surface-review border border-b-0 border-default'
+        ? 'decision-tab border border-b-0 border-default bg-default'
         : 'rounded-[12px] bg-default shadow-md ring ring-default'
     "
     data-decision
@@ -45,7 +45,7 @@ function write() {
       :aria-expanded="!collapsed"
       :aria-label="collapsed ? `Question: ${decision.question}${answered ? ` · answered ${answered}` : ''}` : undefined"
       class="flex w-full min-w-0 items-center text-left outline-none focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
-      :class="collapsed ? 'h-7 gap-1.5 px-3 text-xs text-muted hover:text-toned' : 'h-10 gap-2 px-3'"
+      :class="collapsed ? 'h-6 gap-1 px-2.5 text-[11px] text-muted hover:text-toned' : 'h-10 gap-2 px-3'"
       :title="collapsed ? decision.question : undefined"
       type="button"
       @click="collapsed = !collapsed"
@@ -59,8 +59,8 @@ function write() {
         <span v-if="decision.multiple" class="text-muted"> · Multiple</span>
       </span>
       <UIcon
-        class="size-4 shrink-0 text-muted transition-transform duration-200 ease-(--ease-out)"
-        :class="collapsed ? 'rotate-180' : ''"
+        class="shrink-0 text-muted transition-transform duration-200 ease-(--ease-out)"
+        :class="collapsed ? 'size-3.5 rotate-180' : 'size-4'"
         name="i-mingcute-down-line"
       />
     </button>
@@ -151,10 +151,8 @@ function write() {
   width: fit-content;
   max-width: min(100%, 28rem);
   z-index: 1;
-  margin-bottom: calc(-0.5rem - 1px);
-  border-radius: 10px 10px 0 0;
-  background-color: rgb(48 48 48 / 88%);
-  box-shadow: none;
+  margin-bottom: -0.5rem;
+  border-radius: 8px 8px 0 0;
 }
 
 .decision-tab .decision-body {

@@ -85,7 +85,7 @@ drop-doc-actions { position: absolute; top: 0; right: 0; display: flex; align-it
 drop-doc-actions[hidden], drop-doc-more[hidden], drop-doc-facts[hidden] { display: none; }
 .drop-split { display: inline-flex; }
 .drop-btn { display: inline-flex; align-items: center; gap: .375rem; height: 1.75rem; padding: 0 .625rem; border: 1px solid var(--border); background: var(--background); color: var(--foreground); font: 500 .8125rem/1 var(--font-sans); cursor: pointer; white-space: nowrap; transition: background-color .12s, color .12s, transform .12s; }
-.drop-btn:hover { background: var(--accent); }
+@media (hover: hover) { .drop-btn:hover { background: var(--accent); } }
 .drop-btn:active { transform: scale(.97); }
 .drop-btn svg { width: .9375rem; height: .9375rem; }
 .drop-btn[data-pending] { cursor: progress; }
@@ -123,7 +123,7 @@ drop-folder-menu p { margin: 0; padding: .5rem; color: var(--muted-foreground); 
 .drop-who .drop-dot { color: var(--muted-foreground); }
 drop-doc-more { position: absolute; right: 0; display: flex; align-items: center; height: 2rem; user-select: none; }
 .drop-more { display: inline-flex; align-items: center; gap: .25rem; height: 1.75rem; padding: 0 .375rem 0 .5rem; border: 0; border-radius: calc(var(--radius) - 4px); background: none; color: var(--muted-foreground); font: 400 .8125rem/1 var(--font-sans); cursor: pointer; transition: background-color .12s, color .12s; }
-.drop-more:hover { background: var(--accent); color: var(--foreground); }
+@media (hover: hover) { .drop-more:hover { background: var(--accent); color: var(--foreground); } }
 .drop-more svg { width: .875rem; height: .875rem; transition: transform .24s cubic-bezier(.23,1,.32,1); }
 .drop-open .drop-more svg { transform: rotate(180deg); }
 drop-doc-facts { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .24s cubic-bezier(.23,1,.32,1), opacity .18s cubic-bezier(.23,1,.32,1); }
@@ -149,7 +149,7 @@ drop-doc-label dd { display: flex; align-items: center; margin: 0; }
 .drop-head .cp.drop-folded { display: none; }
 .drop-links-toggle { display: inline-flex; align-items: center; gap: .25rem; height: 1.5rem; padding: 0 .375rem 0 .5rem; border: 0; border-radius: calc(var(--radius) - 4px); background: none; color: var(--muted-foreground); font: 400 .8125rem/1 var(--font-sans); font-variant-numeric: tabular-nums; vertical-align: middle; cursor: pointer; user-select: none; transition: background-color .12s, color .12s, transform .12s; }
 .drop-links-toggle::before { content: attr(data-label); }
-.drop-links-toggle:hover { background: var(--accent); color: var(--foreground); }
+@media (hover: hover) { .drop-links-toggle:hover { background: var(--accent); color: var(--foreground); } }
 .drop-links-toggle:active { transform: scale(.97); }
 .drop-links-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .drop-links-toggle svg { width: .875rem; height: .875rem; transition: transform .24s cubic-bezier(.23,1,.32,1); }
