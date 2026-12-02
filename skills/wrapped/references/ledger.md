@@ -30,7 +30,7 @@ The full example is [example/ledger.json](example/ledger.json), with its deck in
 | `readAt` | The day the script read it, `YYYY-MM-DD`. |
 | `window` | The period it covers, `2026-01-01..2026-11-30`, or one day for a snapshot such as a customer count. |
 | `confidence` | `exact` for a count, `rough` for an estimate, a sample, or a lower bound. |
-| `display` | Optional: the text the page shows, such as `1,288`, `19 hours` or `182K`. Without it the page formats `value`. A unit after the number (`42 minutes`) renders smaller beside it. |
+| `display` | Optional: the text the page shows, such as `1,288`, `19 hours` or `182K`. Without it the page formats `value`. Its number is the value rounded, and the build rejects one that isn't: `88 million` for 87,950,552 passes, `99,000` for 4,212 doesn't. A unit after the number (`42 minutes`) renders smaller beside it. |
 
 Ids are dotted by source and subject (`code.commits`, `code.commits.by_repo`, `support.median_reply`) so the deck reads as a map of the ledger.
 
@@ -40,18 +40,18 @@ Ids are dotted by source and subject (`code.commits`, `code.commits.by_repo`, `s
 - **A partial period says so.** A year that ends today is `January to November 2026` in the cover's `source`, and no slide compares it with a full year as if it were one: a cut-short year reads as a decline.
 - **Read headline numbers twice.** Any number a slide shows big gets a second read by another route: the API against the UI's count, a total against the sum of its parts, a sample checked by hand. When the two disagree, find out why before you pick one.
 - **Rough is rough.** A sampled, scaled or partly missing number is `rough`, and its slide says "about", "at least" or "~" beside it; the build warns when one doesn't. Round its `display` to what you can defend: `182,000` or `182K`, not `182,417`.
-- **Leave contact details out.** No emails or phone numbers anywhere in the ledger; the build rejects both. People appear by first name, and only in a Wrapped for the team they belong to. A customer's name appears only where the audience may see it.
+- **Leave contact details out.** No emails or phone numbers anywhere in the ledger; the build rejects both. People appear by first name in a Wrapped for the team they belong to; a public Wrapped of an open-source project may name contributors by their public GitHub login. A customer's name appears only where the audience may see it.
 
 ## Where moments come from
 
 | Source | How to read it | Moments it gives |
 | --- | --- | --- |
-| GitHub | `gh api`, `gh search prs`, `git log` on each default branch | commits, PRs merged, median time to merge, top repos, busiest month or hour, the most common word in PR titles, most reviews given, biggest cleanup (lines deleted), first-time contributors |
+| GitHub | `gh api`, `gh search prs`, `git log` on each default branch. Search's `total_count` is exact, but it returns at most 1,000 rows: count rows only below that, or split the query by month | commits, PRs merged, median time to merge, top repos, busiest month or hour, the most common word in PR titles, most reviews given, biggest cleanup (lines deleted), first-time contributors |
 | Product analytics (PostHog, Amplitude, Plausible) | Its query API or an export, through Executor when it has the app | active users or accounts per month, the peak month, top features or pages, sessions, the busiest day, countries reached |
 | CRM and billing (HubSpot, Stripe) | Their APIs | customers now, new customers this year as a name wall, the first customer in a new country, deals won |
 | Support (Intercom, Front, a shared inbox) | Their APIs | threads answered, median first reply, the busiest day, the most asked-about topic |
 | Changelog, releases, project tracker | The repo's releases, Linear or Jira | a timeline of launches, issues closed, the longest-open issue finally closed |
 | Social and community (Discord, X, YouTube) | Their APIs or exports | followers gained, the post that went furthest, messages in the community |
-| Calendar and chat | Their APIs | meetings held, the word of the year in a channel, the night owl |
+| npm | `api.npmjs.org/downloads/range/<from>:<to>/<package>`, one package per call | downloads, the busiest month, the most downloaded packages in a set you name first |
 
 A moment is stronger as a comparison or a record than as a raw total: "your busiest month", "twice as fast as last year", "the first customer outside Europe". Compute those in the prep script and store the result as its own stat.

@@ -329,7 +329,7 @@ const LAYOUTS = {
       if (year) lines = [lines[0].trim().slice(0, 2), lines[0].trim().slice(2)]
       return `
         <div class="cv-top">${kicker(s, 0)}</div>
-        <h1 class="cv-title${year ? ' cv-year' : ''}"${year ? ` aria-label="${esc(s.title.trim())}" data-allow-digits` : ''}>${lines.map((l, k) => `<span class="sl${k === lines.length - 1 ? ' sl-hl' : ''}" data-in="${k === lines.length - 1 ? 'slam' : 'rise'}"${ind(1 + k * 1.4)}>${rich(l)}</span>`).join('')}</h1>
+        <h1 class="cv-title${year ? ' cv-year' : ''}"${year ? ` aria-label="${esc(YEAR)}" data-allow-digits` : ''}>${lines.map((l, k) => `<span class="sl${k === lines.length - 1 ? ' sl-hl' : ''}" data-in="${k === lines.length - 1 ? 'slam' : 'rise'}"${ind(1 + k * 1.4)}>${rich(l)}</span>`).join('')}</h1>
         <div class="cv-foot">${bodyLines(s, 6)}<p class="cv-hint" data-in="fade"${ind(8)}>Tap to start <span aria-hidden="true">→</span></p></div>
         ${moment(s, 9)}`
     },
@@ -440,8 +440,9 @@ const LAYOUTS = {
     html: s => {
       const items = listItems(s.list)
       const vals = items.map(x => +x.value || 0)
-      const max = Math.max(...vals, 1)
-      const peak = vals.indexOf(max)
+      // the peak is the data's own; the columns' scale never divides by zero
+      const peak = vals.indexOf(Math.max(...vals))
+      const max = vals[peak] > 0 ? vals[peak] : 1
       const every = items.length > 14 ? Math.ceil(items.length / 8) : 1
       const right = peak > (items.length - 1) / 2
       const pct = v => (100 * v / max).toFixed(2)
@@ -451,7 +452,7 @@ const LAYOUTS = {
           <div class="br-plot">
             <div class="br-callout ${right ? 'is-right' : ''}" style="--x:${((peak + (right ? 1 : 0)) / items.length * 100).toFixed(2)}%" data-in="slam"${ind(4 + items.length * 0.35)}>
               <span class="br-peak">Peak · ${labelSpan(s.list, peak, items[peak]?.label ?? '')}</span>
-              <span class="br-num"><span data-list="${esc(s.list)}" data-item="${peak}" data-allow-digits data-count>${esc(fmtNum(max))}</span></span>
+              <span class="br-num"><span data-list="${esc(s.list)}" data-item="${peak}" data-allow-digits data-count>${esc(fmtNum(vals[peak]))}</span></span>
             </div>
             <i class="br-line" data-in="wipe-r"${ind(3 + items.length * 0.35)}></i>
             <div class="br-cols">${items.map((x, k) => `<span class="br-col${k === peak ? ' is-peak' : ''}" style="height:${pct(vals[k])}%"><i data-in="grow-y"${ind(2 + k * 0.35)}></i></span>`).join('')}</div>
@@ -468,13 +469,13 @@ const LAYOUTS = {
 
   collage: {
     html: s => {
-      const raw = s.list ? listItems(s.list) : (s.items || []).map(x => typeof x === 'string' ? { label: x, value: null } : { label: x.name ?? x.label ?? '', value: x.value ?? null })
+      const raw = listItems(s.list)
       const vals = raw.map(x => +x.value || 0)
       const max = Math.max(...vals, 1)
       const cells = []
       raw.forEach((x, k) => {
         const weight = vals[k] ? 0.75 + 0.85 * Math.sqrt(vals[k] / max) : [1.3, 0.9, 1.1, 0.8, 1.2][k % 5]
-        const text = s.list ? labelSpan(s.list, k, x.label) : rich(x.label)
+        const text = labelSpan(s.list, k, x.label)
         cells.push(`<span class="cw cw-v${k % 4}" style="--wt:${weight.toFixed(2)}" data-fitword data-in="pop"${ind(1 + k * 0.45)}>${text}</span>`)
         if (k % 6 === 4) cells.push(`<span class="cw cw-sym" aria-hidden="true" data-in="spin"${ind(1 + k * 0.45)}>${MARK_SVG}</span>`)
       })
@@ -901,6 +902,8 @@ let down = null
 stage.addEventListener('pointerdown', e => {
   if (e.target.closest('button, a') || (e.button ?? 0) !== 0) return
   down = { x: e.clientX, y: e.clientY, timer: setTimeout(() => { holding = true; syncPause() }, 220) }
+  // a hold released outside the stage still ends here
+  try { stage.setPointerCapture(e.pointerId) } catch {}
 })
 stage.addEventListener('pointerup', e => {
   if (!down) return

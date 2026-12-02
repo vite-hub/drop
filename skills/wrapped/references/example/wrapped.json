@@ -26,7 +26,7 @@
       "kicker": "Let's start easy",
       "title": "You kept the lights on",
       "stat": "code.commits",
-      "body": ["{{code.prs.merged}} of them came in as pull requests."],
+      "body": ["Through {{code.prs.merged}} merged pull requests."],
       "moment": "Most of them landed in *web*",
       "source": "GitHub · default branches"
     },
@@ -83,7 +83,7 @@
       "kicker": "People showed up",
       "title": "About {{product.sessions}} sessions",
       "stat": "product.sessions",
-      "body": ["Sampled, so call it a lower bound."],
+      "body": ["Sampled, so treat it as an estimate."],
       "source": "Product analytics · sampled sessions"
     },
     {

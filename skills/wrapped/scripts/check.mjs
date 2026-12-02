@@ -37,7 +37,7 @@ if (linted.errors.length) {
   process.exit(1)
 }
 const ledger = linted.ledger
-const ALLOWED_DIGITS = [linted.brand.year, ...(linted.brand.name.match(/\d+/g) || [])]
+const ALLOWED = { year: linted.brand.year, phrases: [linted.brand.name, ...linted.brand.terms].sort((a, b) => b.length - a.length) }
 const PHONE = { width: 390, height: 844 }
 
 async function loadPlaywright() {
@@ -75,11 +75,12 @@ function fail(where, kind, msg) {
   failures.push({ where, kind, msg })
 }
 const warn = (where, msg) => warnings.push({ where, msg })
+for (const w of linted.warnings) warn('build', w)
 
 // ---------- in-page code (serialised by Playwright, must be self-contained) ----------
 
-function auditInPage({ index, dateSources, allowedDigits }) {
-  const res = { id: null, problems: [], stats: [], entries: [], digits: [] }
+function auditInPage({ index, dateSources, allowed }) {
+  const res = { id: null, problems: [], stats: [], items: [], entries: [], digits: [] }
   const slide = document.querySelector(`section.slide[data-slide="${index}"]`)
   if (!slide) { res.problems.push(['slide', `no section.slide[data-slide="${index}"]`]); return res }
   res.id = slide.dataset.id ?? null
@@ -103,6 +104,10 @@ function auditInPage({ index, dateSources, allowedDigits }) {
   for (const el of document.querySelectorAll('[data-stat]')) {
     if (!vis(el)) continue
     res.stats.push({ id: el.dataset.stat, text: el.textContent.replace(/\s+/g, ' ').trim() })
+  }
+  for (const el of slide.querySelectorAll('[data-list][data-item]')) {
+    if (!vis(el)) continue
+    res.items.push({ id: el.dataset.list, item: Number(el.dataset.item), text: el.textContent.replace(/\s+/g, ' ').trim() })
   }
 
   const dateRes = dateSources.map(s => new RegExp(s, 'g'))
@@ -166,8 +171,9 @@ function auditInPage({ index, dateSources, allowedDigits }) {
 
     if (!el.closest('[data-stat], [data-allow-digits]')) {
       let t = text
+      for (const p of allowed.phrases) t = t.split(p).join(' ')
       for (const re of dateRes) t = t.replace(re, ' ')
-      const runs = (t.match(/\d+/g) || []).filter(d => !allowedDigits.includes(d))
+      const runs = (t.match(/\d+/g) || []).filter(d => d !== allowed.year)
       if (runs.length) res.digits.push(`${label} has digits ${runs.join(', ')}`)
     }
 
@@ -177,7 +183,7 @@ function auditInPage({ index, dateSources, allowedDigits }) {
     const fill = cs.getPropertyValue('-webkit-text-fill-color') || cs.color
     const c = rgba(fill)
     if (c[3] * opacity > 0.01 && !el.closest('[aria-hidden="true"]')) {
-      res.entries.push({ label, color: c, opacity, fontSize: parseFloat(cs.fontSize), box })
+      res.entries.push({ label, color: c, opacity, fontSize: parseFloat(cs.fontSize), rects: rects.map(r => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom })) })
     }
   }
   return res
@@ -197,27 +203,31 @@ async function contrastInPage({ png, entries }) {
   const lum = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
   const out = []
   for (const en of entries) {
-    const x0 = Math.max(0, Math.floor(en.box.left))
-    const x1 = Math.min(cv.width - 1, Math.ceil(en.box.right))
-    const y0 = Math.max(0, Math.floor(en.box.top))
-    const y1 = Math.min(cv.height - 1, Math.ceil(en.box.bottom))
-    if (x1 <= x0 || y1 <= y0) continue
     const alpha = en.color[3] * en.opacity
     const ratios = []
     const NX = 14
     const NY = 6
-    for (let iy = 0; iy < NY; iy++) {
-      for (let ix = 0; ix < NX; ix++) {
-        const x = Math.min(x1, x0 + Math.floor(((ix + 0.5) / NX) * (x1 - x0 + 1)))
-        const y = Math.min(y1, y0 + Math.floor(((iy + 0.5) / NY) * (y1 - y0 + 1)))
-        const o = (y * cv.width + x) * 4
-        const bg = [data[o], data[o + 1], data[o + 2]]
-        const fg = [0, 1, 2].map(k => en.color[k] * alpha + bg[k] * (1 - alpha))
-        const l1 = lum(...fg)
-        const l2 = lum(...bg)
-        ratios.push((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05))
+    // each line box on its own: the union of a wrapped line's boxes covers whatever sits beside the text
+    for (const box of en.rects) {
+      const x0 = Math.max(0, Math.floor(box.left))
+      const x1 = Math.min(cv.width - 1, Math.ceil(box.right))
+      const y0 = Math.max(0, Math.floor(box.top))
+      const y1 = Math.min(cv.height - 1, Math.ceil(box.bottom))
+      if (x1 <= x0 || y1 <= y0) continue
+      for (let iy = 0; iy < NY; iy++) {
+        for (let ix = 0; ix < NX; ix++) {
+          const x = Math.min(x1, x0 + Math.floor(((ix + 0.5) / NX) * (x1 - x0 + 1)))
+          const y = Math.min(y1, y0 + Math.floor(((iy + 0.5) / NY) * (y1 - y0 + 1)))
+          const o = (y * cv.width + x) * 4
+          const bg = [data[o], data[o + 1], data[o + 2]]
+          const fg = [0, 1, 2].map(k => en.color[k] * alpha + bg[k] * (1 - alpha))
+          const l1 = lum(...fg)
+          const l2 = lum(...bg)
+          ratios.push((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05))
+        }
       }
     }
+    if (!ratios.length) continue
     ratios.sort((a, b) => a - b)
     const ratio = ratios[Math.floor(ratios.length * 0.05)]
     const need = en.fontSize >= 24 ? 3 : 4.5
@@ -293,7 +303,7 @@ async function slidePass(browser, vp, shots) {
     const idx = await page.evaluate(() => window.wrapped.index)
     if (idx !== i) fail(where, 'api', `wrapped.go(${i}) left index at ${idx}`)
 
-    const a = await page.evaluate(auditInPage, { index: i, dateSources: DATE_SOURCES, allowedDigits: ALLOWED_DIGITS })
+    const a = await page.evaluate(auditInPage, { index: i, dateSources: DATE_SOURCES, allowed: ALLOWED })
     const where2 = `${where} (${a.id})`
     for (const [kind, msg] of a.problems) fail(where2, kind, msg)
     for (const d of a.digits) fail(where2, 'digits', d)
@@ -302,6 +312,10 @@ async function slidePass(browser, vp, shots) {
       if (!ledger[s.id]) fail(where2, 'stat', `data-stat="${s.id}" is not in the ledger`)
       else if (!allowed.length) warn(where2, `data-stat="${s.id}" has no display and no scalar value to compare`)
       else if (!allowed.includes(s.text)) fail(where2, 'stat', `data-stat="${s.id}" shows "${s.text}", ledger says ${allowed.map(x => `"${x}"`).join(' or ')}`)
+    }
+    for (const it of a.items) {
+      const want = allowedTexts({ value: ledger[it.id]?.value?.[it.item]?.value })
+      if (!want.includes(it.text)) fail(where2, 'stat', `${it.id}[${it.item}] shows "${it.text}", ledger says ${want.map(x => `"${x}"`).join(' or ') || 'nothing'}`)
     }
 
     const file = path.join(outDir, vp.name, `${String(i).padStart(2, '0')}-${slug(a.id)}.png`)

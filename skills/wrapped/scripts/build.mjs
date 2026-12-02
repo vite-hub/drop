@@ -28,7 +28,9 @@ if (result.errors.length) {
   console.log(`build: ${result.errors.length} error(s), ${result.warnings.length} warning(s); nothing written`)
   process.exit(1)
 }
-const { ledger, wrapped, brand } = result
+const { wrapped, brand, used } = result
+// The page carries only the stats the deck shows: the rest of the working ledger, and its notes, stay in the folder.
+const ledger = Object.fromEntries(Object.entries(result.ledger).filter(([id]) => used.has(id)))
 
 // SVGs come in as one line with no size, painted with currentColor so the theme colours them.
 function svg(file, what) {
@@ -41,7 +43,10 @@ function svg(file, what) {
   return readFileSync(path, "utf8")
     .replace(/<\?xml[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[\s\S]*?>/g, "")
     .replace(/<script[\s\S]*?<\/script>/gi, "")
-    .replace(/<svg\b[^>]*>/, (tag) => tag.replace(/\s(width|height)="[^"]*"/g, ""))
+    .replace(/<svg\b[^>]*>/, (tag) => {
+      const bare = tag.replace(/\s(width|height)="[^"]*"/g, "")
+      return bare.includes("xmlns=") ? bare : bare.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"')
+    })
     .replace(/(fill|stroke)="(?!none)[^"]*"/g, '$1="currentColor"')
     .replace(/\s*\n\s*/g, " ")
     .trim()
@@ -67,8 +72,11 @@ const mark = logos.logo || `<b>${esc(brand.name)}</b>`
 
 const html = asset("page.html")
   .replace(/<!-- Paste[^>]*-->\n/g, "")
+  .replace(/<p id="wrapped-missing"[^\n]*<\/p>\n/, "")
   .replace('<meta name="theme-color" content="#211C55">', () => `<meta name="theme-color" content="${brand.colors.deep}">`)
-  .replace("<title>Wrapped</title>", () => `<title>${esc(brand.title)}</title>`)
+  .replace("<title>Wrapped</title>", () =>
+    `<title>${esc(brand.title)}</title>\n<meta name="description" content="${esc([brand.title, brand.tagline].filter(Boolean).join(" · "))}">`,
+  )
   .replace('aria-label="Wrapped"', () => `aria-label="${esc(brand.title)}"`)
   .replace('<style id="wrapped-style">\n', () => `<style id="wrapped-style">\n${asset("fonts.css")}${asset("style.css")}${vars}\n`)
   .replace('<script type="application/json" id="wrapped-data"></script>', () => `<script type="application/json" id="wrapped-data">${data}</script>`)

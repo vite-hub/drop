@@ -40,7 +40,7 @@ test("the build fills every slot of the page with the example, and nothing else"
   assert.match(log, /0 warning\(s\)/)
   assert.ok(html.includes("<title>Fernwood Wrapped 2026</title>"))
   const data = JSON.parse(/<script type="application\/json" id="wrapped-data">([\s\S]*?)<\/script>/.exec(html)[1])
-  assert.deepEqual(data.ledger, ledger)
+  for (const [id, stat] of Object.entries(data.ledger)) assert.deepEqual(stat, ledger[id])
   assert.deepEqual(data.deck, wrapped.slides)
   assert.equal(data.brand.name, "Fernwood")
   assert.match(html, /@font-face\{font-family:'Wrapped Display'/)
@@ -66,6 +66,41 @@ test("the build allows the year and a date beside a month", () => {
     return deck
   })
   assert.ok(ok, log)
+})
+
+test("the page carries only the stats the deck uses, and a name in brand.terms, a package version and a long id pass", () => {
+  const { ok, log, html } = build(
+    (deck) => {
+      deck.brand.terms = ["Fernwood 4"]
+      slide(deck, "intro").body = ["Fernwood 4 shipped."]
+      return deck
+    },
+    (l) => {
+      l["code.commits"].method += "; compared with npm view fernwood@4.0.0 and run 1234567890"
+      l["draft.roadmap"] = { ...l["code.commits"], label: "an unpublished roadmap number" }
+      return l
+    },
+  )
+  assert.ok(ok, log)
+  assert.doesNotMatch(html, /unpublished roadmap/)
+  assert.doesNotMatch(html, /<p id="wrapped-missing"/)
+  assert.match(html, /<meta name="description" content="Fernwood Wrapped 2026 · Made by the whole team">/)
+  const { ok: bare } = build((deck) => {
+    slide(deck, "intro").body = ["We shipped 4 majors."]
+    return deck
+  })
+  assert.equal(bare, false)
+})
+
+test("the build rejects a display that isn't its value and a toplist out of order", () => {
+  const { ok, log } = build(undefined, (l) => {
+    l["code.commits"].display = "99,000"
+    l["code.commits.by_repo"].value.reverse()
+    return l
+  })
+  assert.equal(ok, false)
+  assert.match(log, /`display` "99,000" doesn't read as its value 4212/)
+  assert.match(log, /isn't sorted largest first/)
 })
 
 test("the build rejects a placeholder the ledger doesn't hold", () => {

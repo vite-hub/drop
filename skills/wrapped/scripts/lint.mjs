@@ -20,17 +20,35 @@ export const LAYOUTS = {
 const DEFAULT_COLORS = { primary: "#FF5A1F", deep: "#1A1446", soft: "#FFD6C2" }
 const LEDGER_FIELDS = ["value", "label", "source", "method", "readAt", "window", "confidence"]
 const REF_KEYS = new Set(["id", "theme", "layout", "stat", "stats", "list", "statId"])
-const HEDGE = /\b(?:about|around|almost|nearly|at least|over|more than|under)\b|~/i
-const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/
+const HEDGE = /\b(?:about|around|almost|nearly|at least|more than|roughly)\b|~/i
+// The domain ends in letters, so a package version such as nuxt@3.12 isn't one.
+const EMAIL = /[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}\b/
 const MONTH = "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\\.?"
 // A day next to a month name ("2 Dec", "Dec 2") is a date, not a statistic.
 export const DATE_SOURCES = [`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH}(?![a-z])`, `\\b${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?\\b`]
 
-// Digit runs in copy that no placeholder covers. The brand's year and the digits of its name are allowed.
-export function strayDigits(text, allowed) {
+// Digit runs in copy that no placeholder covers. The brand's year is allowed, and so are digits inside the brand's
+// name or one of its `terms` ("Nuxt 4"), written out whole.
+export function strayDigits(text, { year, phrases }) {
   let t = text
+  for (const p of phrases) t = t.split(p).join(" ")
   for (const s of DATE_SOURCES) t = t.replace(new RegExp(s, "g"), " ")
-  return (t.match(/\d+/g) || []).filter((d) => !allowed.includes(d))
+  return (t.match(/\d+/g) || []).filter((d) => d !== year)
+}
+
+// The number a display leads with must be its value, rounded the way the display shows it: "88 million" for
+// 87,950,552 passes, "99,000" for 4,212 doesn't.
+const SCALE = { k: 1e3, thousand: 1e3, m: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9 }
+export function displayDisagrees(entry) {
+  if (typeof entry?.value !== "number" || typeof entry.display !== "string") return false
+  const m = entry.display.match(/(\d[\d,]*(?:\.(\d+))?)\s*(%|thousand|million|billion|bn|[kmb](?![a-z]))?/i)
+  if (!m) return false
+  const n = Number(m[1].replace(/,/g, ""))
+  const unit = (m[3] || "").toLowerCase()
+  const scale = SCALE[unit] ?? 1
+  const half = 0.5 * 10 ** -(m[2]?.length ?? 0) * scale
+  const near = (v) => Math.abs(n * scale - v) <= half + 1e-9
+  return !(near(entry.value) || (unit === "%" && near(entry.value * 100)))
 }
 
 // What a rendered stat may read: the ledger's display, or its value formatted.
@@ -150,11 +168,14 @@ export function resolveBrand(raw, err, warn) {
   colors.onSoft = inkOn(colors.soft, colors.deep)
   colors.themes = decoColors(colors)
   const year = String(b.year ?? "")
+  const terms = Array.isArray(b.terms) ? b.terms.map(String) : []
+  if (b.terms != null && !Array.isArray(b.terms)) err('brand.terms must be a list of names with digits in them, such as ["Nuxt 4", "Vue 3"]')
   return {
     name: String(b.name ?? ""),
     year,
     title: String(b.title ?? `${b.name ?? ""} Wrapped ${year}`.trim()),
     tagline: b.tagline ? String(b.tagline) : "",
+    terms,
     colors,
     logo: b.logo ?? "",
     mark: b.mark ?? "",
@@ -170,7 +191,8 @@ export function lint(dir) {
   const ledger = readJson(join(dir, "ledger.json"), "ledger.json", err)
   const wrapped = readJson(join(dir, "wrapped.json"), "wrapped.json", err)
   const brand = resolveBrand(wrapped?.brand, err, warn)
-  const allowedDigits = [brand.year, ...(brand.name.match(/\d+/g) || [])]
+  const allowed = { year: brand.year, phrases: [brand.name, ...brand.terms].sort((a, b) => b.length - a.length) }
+  const used = new Set()
 
   if (ledger && (typeof ledger !== "object" || Array.isArray(ledger)))
     err('ledger.json must be an object of stats keyed by id: { "code.commits": { value, label, … } }')
@@ -194,19 +216,22 @@ export function lint(dir) {
         if (bad >= 0) err(`${at}: item ${bad} needs a \`label\` (or \`month\` and \`headline\` for a timeline)`)
       } else if (s.value !== undefined && !["number", "string"].includes(typeof s.value))
         err(`${at}: \`value\` must be a number, a string, or a list of { label, value }`)
-      for (const [, str] of strings(s)) {
+      // Only what the page shows: a long id or timestamp in `method` isn't a phone number.
+      for (const [, str] of strings([s.value, s.display])) {
         const phone = phoneLike(str)
         if (phone) err(`${at}: "${phone}" looks like a phone number; leave contact details out`)
       }
+      if (displayDisagrees(s))
+        err(`${at}: \`display\` "${s.display}" doesn't read as its value ${s.value}; write the display from the value, rounded`)
     }
 
   const slides = wrapped?.slides
   if (wrapped && !Array.isArray(slides)) err("wrapped.json: `slides` must be an array of slides")
   if (Array.isArray(slides)) {
-    if (slides.length < 5) warn(`wrapped.json has ${slides.length} slides; a Wrapped reads as a story from about 12`)
-    if (slides.length > 30) warn(`wrapped.json has ${slides.length} slides; past 30 people stop tapping, so cut the weakest`)
+    if (slides.length < 6) warn(`wrapped.json has ${slides.length} slides; a Wrapped reads as a story from about 10`)
+    if (slides.length > 16) warn(`wrapped.json has ${slides.length} slides; past about 14 people stop tapping, so cut the weakest`)
     if (slides[0]?.layout !== "cover") warn("slides[0] isn't a `cover`: open with the year")
-    if (!slides.some((s) => s.layout === "summary"))
+    if (!slides.some((s) => s?.layout === "summary"))
       warn("no `summary` slide: the share card then picks its five numbers itself; end on a summary")
     const seen = new Set()
     slides.forEach((s, i) => {
@@ -220,7 +245,9 @@ export function lint(dir) {
       else
         for (const f of needs)
           if (s[f] == null || (Array.isArray(s[f]) && !s[f].length)) err(`${at}: a ${s.layout} slide needs \`${f}\``)
-      if (s.layout === "collage" && !s.list && !s.items?.length) err(`${at}: a collage slide needs \`list\` or \`items\``)
+      if (s.layout === "collage" && !s.list) err(`${at}: a collage slide needs \`list\`, a ledger list of names`)
+      for (const f of ["stats", "items"])
+        if (s[f] != null && !Array.isArray(s[f])) err(`${at}: \`${f}\` must be a list, such as [{ "id": "code.commits", "label": "Commits" }]`)
       if (!THEMES.includes(s.theme)) err(`${at}: \`theme\` "${s.theme}" isn't one of ${THEMES.join(", ")}`)
       if (i > 0 && slides[i - 1]?.theme === s.theme)
         err(`${at}: \`theme\` "${s.theme}" repeats the slide before it; neighbours need different colours to read as a cut`)
@@ -229,6 +256,9 @@ export function lint(dir) {
       if (s.layout === "stack" && ids(s.stats).length > 3) warn(`${at}: a stack shows 3 numbers; the rest are dropped`)
       if (s.layout === "summary" && ids(s.stats).length > 5) warn(`${at}: a summary shows 5 numbers; the rest are dropped`)
       if (s.layout === "toplist" && ledger?.[s.list]?.value?.length > 5) warn(`${at}: a toplist shows the first 5 items`)
+      const vals = s.layout === "toplist" && Array.isArray(ledger?.[s.list]?.value) ? ledger[s.list].value.map((x) => x?.value) : []
+      if (vals.every((v) => typeof v === "number") && vals.some((v, k) => k && v > vals[k - 1]))
+        err(`${at}: \`list\` "${s.list}" isn't sorted largest first; a toplist ranks its items in order`)
       if (s.layout === "awards" && s.items?.length > 6) warn(`${at}: awards shows 6 rows; the rest are dropped`)
       if (s.layout === "awards")
         s.items?.forEach((x, k) => {
@@ -239,6 +269,7 @@ export function lint(dir) {
       const need = (id, what) => {
         if (!id) return
         refs.add(id)
+        used.add(id)
         if (ledger && !(id in ledger)) err(`${at}: ${what} "${id}" isn't in ledger.json; add it there or fix the id`)
       }
       need(s.stat, "`stat`")
@@ -258,25 +289,27 @@ export function lint(dir) {
         text.push(str)
         const phone = phoneLike(str)
         if (phone) err(`${at}: "${phone}" looks like a phone number`)
-        const runs = strayDigits(str.replace(/\{\{[^}]*\}\}/g, " "), allowedDigits)
+        const runs = strayDigits(str.replace(/\{\{[^}]*\}\}/g, " "), allowed)
         if (runs.length)
           err(`${at}: \`${k}\` has the digits ${runs.join(", ")} in "${str.slice(0, 50)}"; every number comes from the ledger through {{id}}`)
         for (const m of str.matchAll(/\{\{\s*([^}]+?)\s*\}\}/g)) need(m[1], "placeholder")
       }
 
-      // An estimate reads as one: "about", "at least" or "~" next to it, or somewhere on the slide.
+      // An estimate reads as one: "about", "at least" or "~" just before its placeholder, or, for a number the
+      // layout draws itself (a bignum's `stat`), somewhere in the slide's copy.
       if (ledger) {
         const all = text.join("\n")
         for (const id of refs) {
           if (ledger[id]?.confidence !== "rough") continue
           const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-          const near = [...all.matchAll(new RegExp(`\\{\\{\\s*${escaped}\\s*\\}\\}`, "g"))].some((m) =>
-            HEDGE.test(all.slice(Math.max(0, m.index - 40), m.index)),
-          )
-          if (!near && !HEDGE.test(all)) warn(`${at}: "${id}" is rough; say "about", "at least" or "~" next to it`)
+          const places = [...all.matchAll(new RegExp(`\\{\\{\\s*${escaped}\\s*\\}\\}`, "g"))]
+          const ok = places.length
+            ? places.every((m) => HEDGE.test(all.slice(Math.max(0, m.index - 24), m.index)))
+            : HEDGE.test(all)
+          if (!ok) warn(`${at}: "${id}" is rough; say "about", "at least" or "~" next to it`)
         }
       }
     })
   }
-  return { errors, warnings, ledger: ledger ?? {}, wrapped: wrapped ?? { slides: [] }, brand }
+  return { errors, warnings, ledger: ledger ?? {}, wrapped: wrapped ?? { slides: [] }, brand, used }
 }
