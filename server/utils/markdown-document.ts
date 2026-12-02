@@ -250,6 +250,10 @@ function dropBox(link: string, height: unknown, title: string) {
   )
 }
 
+const EMBED_BOX = /<figure class="drop-embed" data-drop-embed="([0-9a-hjkmnp-tv-z]{12})"/g
+
+export const embeddedLinks = (html: string) => [...new Set(Array.from(html.matchAll(EMBED_BOX), ([, link]) => link!))]
+
 function boxLonePdfs(nodes: MarkdownNode[], inLink = false): void {
   nodes.forEach((node, index) => {
     if (!Array.isArray(node) || node[0] === null) return
