@@ -14,9 +14,9 @@ CREATE TABLE `drop_labels` (
 CREATE TABLE `drop_picks` (
 	`drop_id` text PRIMARY KEY,
 	`user_id` text,
-	`option` integer NOT NULL,
+	`choices` text NOT NULL,
+	`text` text,
 	`question` text NOT NULL,
-	`title` text NOT NULL,
 	`version` integer NOT NULL,
 	`at` integer NOT NULL,
 	CONSTRAINT `fk_drop_picks_drop_id_drops_id_fk` FOREIGN KEY (`drop_id`) REFERENCES `drops`(`id`) ON DELETE CASCADE,

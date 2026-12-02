@@ -4,7 +4,7 @@ import { HTTPError } from "h3"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
 import { isSitePattern, reviewSnippet } from "#shared/review"
-import type { DropDetail, SiteReviewItem } from "#shared/types"
+import type { DropDetail, DropPick, SiteReviewItem } from "#shared/types"
 import { boardOutline } from "#shared/board"
 import { appPageLinks, MAX_LISTED_PAGES } from "#shared/project-bundle"
 import { answersOf, pollNotes, quizBlocks, quizResults } from "../../utils/answers"
@@ -47,13 +47,19 @@ const reviewFields = (review: ChildReview | undefined) => ({
   ...(review?.pick ? { pick: review.pick } : {}),
 })
 
+function answered(pick: DropPick) {
+  const parts = pick.choices.map((choice) => `${choice.option + 1}. ${choice.title}`)
+  if (pick.text) parts.push(`in their own words: ${JSON.stringify(pick.text)}`)
+  return parts.join(", ")
+}
+
 function reviewMark(child: ReturnType<typeof reviewFields> & { version: number }) {
   const version = child.linkedDrop?.version ?? child.version
   const linked = child.linkedDrop
     ? `; links the drop ${child.linkedDrop.title} (${child.linkedDrop.kind} v${version}) id=${child.linkedDrop.id}`
     : ""
   const picked = child.pick
-    ? `; picked ${child.pick.option + 1}. ${child.pick.title} for "${child.pick.question}" (v${child.pick.version}${child.pick.by ? `, by ${child.pick.by}` : ""}${child.pick.version < version ? `, before v${version} was published` : ""})`
+    ? `; answered ${answered(child.pick)} for "${child.pick.question}" (v${child.pick.version}${child.pick.by ? `, by ${child.pick.by}` : ""}${child.pick.version < version ? `, before v${version} was published` : ""})`
     : ""
   if (!child.approval) return `${linked}${picked}`
   const stale = child.approval.version < version ? `, before v${version} was published` : ""
@@ -63,9 +69,9 @@ function reviewMark(child: ReturnType<typeof reviewFields> & { version: number }
 function decisionLines(decision: NonNullable<DropDetail["decision"]>, version: number) {
   const { pick } = decision
   const result = pick
-    ? `Picked: ${pick.option + 1}. ${pick.title} (v${pick.version}${pick.by ? `, by ${pick.by}` : ""}, ${new Date(pick.at).toISOString()})${pick.version < version ? `. This pick is older than v${version}, the version you read: it answered "${pick.question}" on an earlier version, so check it still applies.` : ""}`
-    : "Not picked yet."
-  return `## Decision\n${decision.question}\n${decision.options.map((option, index) => `${index + 1}. ${option.title}${option.detail ? ` - ${option.detail}` : ""}`).join("\n")}\n${result}`
+    ? `Answered: ${answered(pick)} (v${pick.version}${pick.by ? `, by ${pick.by}` : ""}, ${new Date(pick.at).toISOString()})${pick.version < version ? `. This answer is older than v${version}, the version you read: it answered "${pick.question}" on an earlier version, so check it still applies.` : ""}`
+    : "Not answered yet."
+  return `## Decision\n${decision.question}${decision.multiple ? " (more than one option allowed)" : ""}\n${decision.options.map((option, index) => `${index + 1}. ${option.title}${option.detail ? ` - ${option.detail}` : ""}`).join("\n")}\n${result}`
 }
 
 export default defineMcpTool({

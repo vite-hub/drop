@@ -2107,7 +2107,7 @@ watch(
   () => (decisionCollapsed.value = false),
 )
 const deciding = ref(false)
-async function decide(option: number | null) {
+async function decide(value: DecisionAnswer | null) {
   const current = drop.value
   const made = current.decision
   if (!made || deciding.value) return
@@ -2115,29 +2115,21 @@ async function decide(option: number | null) {
   const before = currentPick.value
   const set = (pick: typeof before) => (state.drop.data.value = { ...current, decision: { ...made, pick } })
   try {
-    if (option === null) {
+    if (value === null) {
       set(null)
       await $fetch(`/api/drops/${current.id}/decision`, { method: "DELETE", query: { v: current.version } })
     } else {
-      const title = made.options[option]!.title
-      set({
-        option,
-        question: made.question,
-        title,
-        version: current.version,
-        at: Date.now(),
-        by: me.value?.name ?? null,
-      })
+      set(pickFrom(made, value, current.version, me.value?.name ?? null))
       const saved = await $fetch<NonNullable<typeof before>>(`/api/drops/${current.id}/decision`, {
         method: "PUT",
         query: { v: current.version },
-        body: { option },
+        body: value,
       })
       if (drop.value.id === current.id && drop.value.decision) set(saved)
     }
   } catch (error) {
     if (drop.value.id === current.id) set(before)
-    notify.fail(option === null ? "Couldn't clear your pick" : "Couldn't save your pick", error)
+    notify.fail(value === null ? "Couldn't clear your answer" : "Couldn't save your answer", error)
   } finally {
     deciding.value = false
   }
@@ -2147,8 +2139,7 @@ function decisionKey(key: string) {
   const options = decision.value?.options.length ?? 0
   const number = /^[1-9]$/.test(key) ? Number(key) : 0
   if (!number || number > options || !canDecide.value) return false
-  const picked = currentPick.value?.option === number - 1
-  void decide(picked ? null : number - 1)
+  void decide(toggleOption(decision.value!, currentPick.value, number - 1))
   return true
 }
 const decisionRef = ref<{ $el: HTMLElement } | null>(null)
@@ -2491,8 +2482,7 @@ watch(
               :decision="decision"
               :pick="currentPick"
               :readonly="!canDecide"
-              @clear="decide(null)"
-              @pick="decide"
+              @answer="decide"
             />
           </template>
           <template #panel>

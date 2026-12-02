@@ -1,4 +1,5 @@
 import { defineDatabase } from "vite-hub/database"
+import type { DropChoice } from "../../../shared/types.ts"
 import { sql } from "drizzle-orm"
 import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core"
 import { quotaReservations } from "./quotas"
@@ -85,9 +86,9 @@ export const dropPicks = sqliteTable("drop_picks", {
     .primaryKey()
     .references(() => drops.id, { onDelete: "cascade" }),
   userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
-  option: integer("option").notNull(),
+  choices: text("choices", { mode: "json" }).$type<DropChoice[]>().notNull(),
+  text: text("text"),
   question: text("question").notNull(),
-  title: text("title").notNull(),
   version: integer("version").notNull(),
   at: integer("at").notNull(),
 })

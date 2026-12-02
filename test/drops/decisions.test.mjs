@@ -98,72 +98,91 @@ test("a decision publishes on any kind, each version declares its own, and a bad
 
 test("a person picks, changes and clears; the pick follows the drop's versions", async () => {
   const made = (await call(publish, doc({ decision }))).structuredContent
-  const first = await put(made.id, who, { option: 1 }, "?v=1")
-  assert.deepEqual([first.option, first.version, first.by], [1, 1, "Owner"])
-  assert.equal((await put(made.id, who, { option: 0 })).option, 0)
+  const first = await put(made.id, who, { options: [1] }, "?v=1")
+  assert.deepEqual([first.choices, first.version, first.by], [[{ option: 1, title: "Sidebar" }], 1, "Owner"])
+  assert.deepEqual((await put(made.id, who, { options: [0] })).choices, [{ option: 0, title: "Tabs" }])
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 1)
   const detail = await dropDetail(await findDrop(made.id), who, "https://drop.example")
-  assert.deepEqual(detail.decision.pick && [detail.decision.pick.option, detail.decision.pick.by], [0, "Owner"])
+  assert.deepEqual(detail.decision.pick && [detail.decision.pick.choices[0].option, detail.decision.pick.by], [
+    0,
+    "Owner",
+  ])
   assert.equal(detail.decision.question, "Which layout?")
   await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nTwo", decision }))
-  await assert.rejects(put(made.id, who, { option: 1 }, "?v=1"), { status: 409 })
+  await assert.rejects(put(made.id, who, { options: [1] }, "?v=1"), { status: 409 })
   assert.equal((await dropDetail(await findDrop(made.id), who, "https://drop.example")).decision.pick.version, 1)
   await assert.rejects(del(made.id, who, "?v=1"), { status: 409 })
   await assert.rejects(del(made.id, who), { status: 400 })
   // Clearing at the new revision leaves the older revision's pick alone, and the version is required.
   assert.deepEqual(await del(made.id, who, "?v=2"), { ok: true })
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 1)
-  await put(made.id, who, { option: 0 }, "?v=2")
+  await put(made.id, who, { options: [0] }, "?v=2")
   assert.deepEqual(await del(made.id, who, "?v=2"), { ok: true })
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 0)
 })
 
 test("a pick keeps the question and option it answered when a later version reorders the options", async () => {
   const made = (await call(publish, doc({ decision }))).structuredContent
-  await put(made.id, who, { option: 1 })
+  await put(made.id, who, { options: [1] })
   const reordered = { question: "Which nav?", options: [{ title: "Sidebar" }, { title: "Tabs" }, { title: "Rail" }] }
   await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nTwo", decision: reordered }))
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
   const { decision: read } = (await call(readDrop, { id: made.id })).structuredContent
-  assert.deepEqual([read.pick.title, read.pick.question], ["Sidebar", "Which layout?"])
+  assert.deepEqual([read.pick.choices[0].title, read.pick.question], ["Sidebar", "Which layout?"])
 })
 
 test("only people who can comment pick; no decision, a missing option or the Trash is a 400", async () => {
   const made = (await call(publish, doc({ decision }))).structuredContent
-  await assert.rejects(put(made.id, { ...who, actorKind: "agent" }, { option: 0 }), { status: 403 })
-  await assert.rejects(put(made.id, mate, { option: 0 }), { status: 404 })
+  await assert.rejects(put(made.id, { ...who, actorKind: "agent" }, { options: [0] }), { status: 403 })
+  await assert.rejects(put(made.id, mate, { options: [0] }), { status: 404 })
   sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run(made.id)
-  assert.equal((await put(made.id, mate, { option: 1 })).by, "Mate")
-  await assert.rejects(put(made.id, who, { option: 2 }), { status: 400 })
-  await assert.rejects(put(made.id, who, { option: -1 }), { status: 400 })
-  await assert.rejects(put(made.id, who, { option: "1" }), { status: 400 })
+  assert.equal((await put(made.id, mate, { options: [1] })).by, "Mate")
+  await assert.rejects(put(made.id, who, { options: [2] }), { status: 400 })
+  await assert.rejects(put(made.id, who, { options: [-1] }), { status: 400 })
+  await assert.rejects(put(made.id, who, { options: ["1"] }), { status: 400 })
   insertDrop("plain")
-  await assert.rejects(put("plain", who, { option: 0 }), { status: 400 })
+  await assert.rejects(put("plain", who, { options: [0] }), { status: 400 })
   sql.prepare("UPDATE drops SET trashed_at = ?, trash_reason = 'deleted' WHERE id = ?").run(Date.now(), made.id)
-  await assert.rejects(put(made.id, who, { option: 0 }), { status: 400 })
+  await assert.rejects(put(made.id, who, { options: [0] }), { status: 400 })
+})
+
+test("a single decision takes one answer, its own words included; a multiple one takes several and words too", async () => {
+  const made = (await call(publish, doc({ decision }))).structuredContent
+  await assert.rejects(put(made.id, who, { options: [0, 1] }), { status: 400 })
+  await assert.rejects(put(made.id, who, { options: [0], text: "Both" }), { status: 400 })
+  await assert.rejects(put(made.id, who, { options: [], text: "  " }), { status: 400 })
+  const own = await put(made.id, who, { options: [], text: " Neither, a rail " })
+  assert.deepEqual([own.choices, own.text], [[], "Neither, a rail"])
+  const many = (await call(publish, doc({ decision: { ...decision, multiple: true } }))).structuredContent
+  const both = await put(many.id, who, { options: [1, 0, 1], text: "and a footer" })
+  assert.deepEqual([both.choices.map((choice) => choice.option), both.text], [[0, 1], "and a footer"])
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  const text = (await call(readDrop, { id: many.id })).content[0].text
+  assert.match(text, /Which layout\? \(more than one option allowed\)/)
+  assert.match(text, /Answered: 1\. Tabs, 2\. Sidebar, in their own words: "and a footer" \(v1/)
 })
 
 test("read_drop tells the agent the decision, the pick, and when the pick is older than the version", async () => {
   const made = (await call(publish, doc({ decision }))).structuredContent
   let text = (await call(readDrop, { id: made.id })).content[0].text
-  assert.match(text, /## Decision\nWhich layout\?\n1\. Tabs - One page\n2\. Sidebar\nNot picked yet\./)
-  await put(made.id, who, { option: 1 })
+  assert.match(text, /## Decision\nWhich layout\?\n1\. Tabs - One page\n2\. Sidebar\nNot answered yet\./)
+  await put(made.id, who, { options: [1] })
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
   const read = await call(readDrop, { id: made.id })
-  assert.match(read.content[0].text, /Picked: 2\. Sidebar \(v1, by Owner, /)
-  assert.equal(read.structuredContent.decision.pick.option, 1)
+  assert.match(read.content[0].text, /Answered: 2\. Sidebar \(v1, by Owner, /)
+  assert.equal(read.structuredContent.decision.pick.choices[0].option, 1)
   await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nTwo", decision }))
   text = (await call(readDrop, { id: made.id })).content[0].text
-  assert.match(text, /Picked: 2\. Sidebar \(v1.*older than v2/)
+  assert.match(text, /Answered: 2\. Sidebar \(v1.*older than v2/)
 })
 
 test("a folder listing shows each item's pick next to the approval text", async () => {
   insertDrop("folder", { kind: "folder", blob_key: null, title: "Review" })
   const made = (await call(publish, doc({ decision, folder: "folder" }))).structuredContent
-  await put(made.id, who, { option: 0 })
+  await put(made.id, who, { options: [0] })
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
   const text = (await call(readDrop, { id: "folder" })).content[0].text
-  assert.match(text, /; picked 1\. Tabs for "Which layout\?" \(v1, by Owner\)/)
+  assert.match(text, /; answered 1\. Tabs for "Which layout\?" \(v1, by Owner\)/)
 })
 
 test("folder children carry where a linked drop lives, and folder-comments lists them", async () => {

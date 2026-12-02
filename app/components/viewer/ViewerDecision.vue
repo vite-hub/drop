@@ -2,22 +2,30 @@
 import type { DropDecision, DropPick } from "#shared/types"
 
 const props = defineProps<{ decision: DropDecision; pick: DropPick | null; busy?: boolean; readonly?: boolean }>()
-const emit = defineEmits<{ pick: [option: number]; clear: [] }>()
+const emit = defineEmits<{ answer: [value: DecisionAnswer | null] }>()
 const collapsed = defineModel<boolean>("collapsed", { default: false })
 
-const picked = computed(() => (props.pick ? props.decision.options[props.pick.option] : undefined))
-const count = computed(() => props.decision.options.length)
-const summary = computed(() =>
-  picked.value
-    ? `Picked ${picked.value.title}`
-    : props.readonly
-      ? `${count.value} options`
-      : `${count.value} options · 1–${count.value} to pick`,
+const chosen = (index: number) => props.pick?.choices.some((choice) => choice.option === index) ?? false
+const answered = computed(() =>
+  [
+    ...(props.pick?.choices ?? []).map((choice) => String(choice.option + 1)),
+    ...(props.pick?.text ? ["Other"] : []),
+  ].join(", "),
 )
+const draft = ref("")
+watch(
+  () => props.pick?.text ?? "",
+  (text) => (draft.value = text),
+  { immediate: true },
+)
+const changed = computed(() => draft.value.trim() !== (props.pick?.text ?? ""))
 function choose(index: number) {
   if (props.busy || props.readonly) return
-  if (props.pick?.option === index) emit("clear")
-  else emit("pick", index)
+  emit("answer", toggleOption(props.decision, props.pick, index))
+}
+function write() {
+  if (props.busy || props.readonly || !changed.value) return
+  emit("answer", writeAnswer(props.decision, props.pick, draft.value))
 }
 </script>
 
@@ -35,29 +43,21 @@ function choose(index: number) {
   >
     <button
       :aria-expanded="!collapsed"
-      :aria-label="collapsed ? `Question: ${decision.question} · ${summary}` : undefined"
+      :aria-label="collapsed ? `Question: ${decision.question}${answered ? ` · answered ${answered}` : ''}` : undefined"
       class="flex w-full min-w-0 items-center text-left outline-none focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
-      :class="collapsed ? 'h-7 gap-1.5 px-2.5 text-xs text-muted hover:text-highlighted' : 'h-10 gap-2 px-3'"
+      :class="collapsed ? 'h-7 gap-1.5 px-3 text-xs text-muted hover:text-toned' : 'h-10 gap-2 px-3'"
       :title="collapsed ? decision.question : undefined"
       type="button"
       @click="collapsed = !collapsed"
     >
       <template v-if="collapsed">
-        <UIcon
-          class="size-3.5 shrink-0"
-          :class="pick ? 'text-highlighted' : ''"
-          :name="pick ? 'i-mingcute-check-circle-line' : 'i-mingcute-checkbox-line'"
-        />
         <span class="font-medium">Question</span>
-        <span v-if="pick" class="tabular-nums">· {{ pick.option + 1 }}</span>
+        <span v-if="answered" class="tabular-nums">· {{ answered }}</span>
       </template>
-      <template v-else>
-        <UIcon class="size-3.5 shrink-0 text-muted" name="i-mingcute-checkbox-line" />
-        <span class="min-w-0 flex-1 truncate text-sm">
-          <span class="font-medium text-highlighted">{{ decision.question }}</span>
-          <span class="text-muted"> · {{ summary }}</span>
-        </span>
-      </template>
+      <span v-else class="min-w-0 flex-1 truncate text-sm">
+        <span class="font-medium text-highlighted">{{ decision.question }}</span>
+        <span v-if="decision.multiple" class="text-muted"> · Multiple</span>
+      </span>
       <UIcon
         class="size-4 shrink-0 text-muted transition-transform duration-200 ease-(--ease-out)"
         :class="collapsed ? 'rotate-180' : ''"
@@ -70,7 +70,7 @@ function choose(index: number) {
           <li v-for="(option, index) in decision.options" :key="index">
             <button
               :aria-keyshortcuts="readonly ? undefined : String(index + 1)"
-              :aria-pressed="pick?.option === index"
+              :aria-pressed="chosen(index)"
               class="option flex w-full items-start gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-inverted aria-pressed:bg-accented/70"
               :disabled="busy || readonly"
               type="button"
@@ -78,10 +78,13 @@ function choose(index: number) {
               @keydown.enter.space="$event.repeat && $event.preventDefault()"
             >
               <span
-                class="mt-px grid size-5 shrink-0 place-items-center rounded-md text-xs font-semibold tabular-nums ring-1 ring-default ring-inset"
-                :class="pick?.option === index ? 'bg-inverted text-inverted ring-0' : 'text-muted'"
+                class="mt-px grid size-5 shrink-0 place-items-center text-xs font-semibold tabular-nums ring-1 ring-default ring-inset"
+                :class="[
+                  chosen(index) ? 'bg-inverted text-inverted ring-0' : 'text-muted',
+                  decision.multiple ? 'rounded-md' : 'rounded-full',
+                ]"
               >
-                <UIcon v-if="pick?.option === index" class="size-3.5" name="i-mingcute-check-line" />
+                <UIcon v-if="chosen(index)" class="size-3.5" name="i-mingcute-check-line" />
                 <template v-else>{{ index + 1 }}</template>
               </span>
               <span class="min-w-0 flex-1">
@@ -89,6 +92,43 @@ function choose(index: number) {
                 <span v-if="option.detail" class="block text-xs text-muted">{{ option.detail }}</span>
               </span>
             </button>
+          </li>
+          <li>
+            <form
+              class="flex items-center gap-2.5 rounded-lg px-2 py-1 focus-within:ring-2 focus-within:ring-inverted"
+              :class="pick?.text ? 'bg-accented/70' : ''"
+              @submit.prevent="write"
+            >
+              <span
+                class="grid size-5 shrink-0 place-items-center ring-1 ring-default ring-inset"
+                :class="[
+                  pick?.text ? 'bg-inverted text-inverted ring-0' : 'text-muted',
+                  decision.multiple ? 'rounded-md' : 'rounded-full',
+                ]"
+              >
+                <UIcon class="size-3" :name="pick?.text ? 'i-mingcute-check-line' : 'i-mingcute-edit-2-line'" />
+              </span>
+              <input
+                v-model="draft"
+                aria-label="Your own answer"
+                class="h-7 min-w-0 flex-1 bg-transparent text-sm text-highlighted outline-none placeholder:text-dimmed"
+                :disabled="busy || readonly"
+                maxlength="500"
+                placeholder="Write your own answer"
+                type="text"
+                @keydown.esc.stop="draft = pick?.text ?? ''"
+              />
+              <UButton
+                v-if="changed"
+                :aria-label="draft.trim() ? 'Save answer' : 'Remove answer'"
+                color="neutral"
+                :disabled="busy || readonly"
+                icon="i-mingcute-arrow-right-up-line"
+                size="xs"
+                type="submit"
+                variant="ghost"
+              />
+            </form>
           </li>
         </ol>
       </div>
@@ -113,6 +153,7 @@ function choose(index: number) {
   z-index: 1;
   margin-bottom: calc(-0.5rem - 1px);
   border-radius: 10px 10px 0 0;
+  background-color: rgb(48 48 48 / 88%);
   box-shadow: none;
 }
 
