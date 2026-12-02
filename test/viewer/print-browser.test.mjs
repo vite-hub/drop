@@ -194,7 +194,6 @@ async function openLazy(
                     : { type: "embed-data", link, html: ${JSON.stringify(embed).replaceAll("<", "\\u003c")} });
                 if (e.data.type === "embed-page" && answering.embeds)
                   answer(source, { type: "embed-page-data", link: e.data.link, page: e.data.page, src: ${JSON.stringify(PNG)}, width: 1240, height: 1605, links: [], pins: [] });
-                if (e.data.type === "embeds" && answering.embeds) for (const link of e.data.links)
               });
               window.tell = (message) => frames[0].postMessage({ __drop: true, ...message }, "*");</script>`,
     })

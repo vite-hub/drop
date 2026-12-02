@@ -168,7 +168,6 @@ const EMBEDS_SCRIPT = String.raw`(() => {
   const videoUrls = new Map();
   const letGo = (box) => { if (videoUrls.has(box)) { URL.revokeObjectURL(videoUrls.get(box)); videoUrls.delete(box); } };
   addEventListener("pagehide", () => { for (const box of [...videoUrls.keys()]) letGo(box); });
-  const loading = new Set();
   const ask = (elements) => {
     const links = [];
     for (const box of elements) {
@@ -178,9 +177,6 @@ const EMBEDS_SCRIPT = String.raw`(() => {
     }
     // The viewer takes at most 20 links a message (shared/frame-messages.ts).
     for (let i = 0; i < links.length; i += 20) post({ type: "embeds", links: links.slice(i, i + 20) });
-      if (link && !asked.has(link)) { asked.add(link); links.push(link); }
-    }
-    // The viewer takes at most 20 links a message (shared/frame-messages.ts).
   };
   const near = new IntersectionObserver((entries) => {
     ask(entries.filter((entry) => entry.isIntersecting).map((entry) => entry.target));
@@ -211,7 +207,6 @@ const EMBEDS_SCRIPT = String.raw`(() => {
     printing = true;
     ask(boxes);
     for (const link of pdfs.keys()) askPages(link);
-  document.addEventListener("drop:print", (e) => {
     e.detail.waitUntil(new Promise((resolve) => {
       onArrive = () => {
         e.detail.progress();
@@ -379,8 +374,6 @@ const EMBEDS_SCRIPT = String.raw`(() => {
     }
     // A PDF arrives once its pages have; anything else once each copy of it is in place.
     if (m.kind !== "pdf" || !pdfs.has(m.link)) arrive(m.link);
-      box.replaceChildren(frame);
-    }
   });
 })()`
 
