@@ -1068,7 +1068,8 @@ stage.addEventListener('contextmenu', e => e.preventDefault())
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return
   if (e.target.closest?.('button, a') && (e.key === ' ' || e.key === 'Enter')) return
-  if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); next() }
+  if (e.key === ' ' && e.shiftKey) { e.preventDefault(); prev() }
+  else if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); next() }
   else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); prev() }
   else if (e.key === 'Home') { e.preventDefault(); go(0) }
   else if (e.key === 'End') { e.preventDefault(); go(slides.length - 1) }
@@ -1076,10 +1077,9 @@ addEventListener('keydown', e => {
 
 // Wheel and trackpad: deltas add up until they pass WHEEL_STEP, which moves one slide and locks.
 // The lock holds while events keep arriving (a fling's momentum tail) and lifts after WHEEL_QUIET ms
-// of silence, or WHEEL_MAX ms after the step, whichever is first.
+// of silence.
 const WHEEL_STEP = 40
 const WHEEL_QUIET = 220
-const WHEEL_MAX = 2400
 let wheelSum = 0
 let wheelLast = 0
 let wheelLockedAt = 0
@@ -1090,7 +1090,7 @@ addEventListener('wheel', e => {
   const quiet = now - wheelLast > WHEEL_QUIET
   wheelLast = now
   if (wheelLockedAt) {
-    if (!quiet && now - wheelLockedAt < WHEEL_MAX) return
+    if (!quiet) return
     wheelLockedAt = 0
   }
   if (quiet || Math.sign(d) !== Math.sign(wheelSum)) wheelSum = 0
