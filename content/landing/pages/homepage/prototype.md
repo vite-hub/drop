@@ -55,7 +55,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 **CTA Secondary:** `Sign in with GitHub` → /signin
 
 > **Visual:** Pinned plan comment beside boxed comment on live preview
-<!-- TODO: record one agent reading the plan and the site review with a separate read_drop call for each link, then publishing a doc revision and deploying the site fix through its host (proof.md C1) -->
+<!-- TODO: Claude records this in step 11 from a real session, no ask needed: one agent reading the plan and the site review with a separate read_drop call for each link, then publishing a doc revision and deploying the site fix through its host (proof.md C1) -->
 
 ---
 
@@ -102,7 +102,7 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 **Subhead:** "Each doc and site review gets a link. One agent reads and replies to both."
 
 > **Visual:** Drop workspace showing pinned plan and boxed live preview
-<!-- TODO: show separate plan and site review links (optionally linked under Related), with one read_drop call per link and replies on both (proof.md C1) -->
+<!-- TODO: Claude captures this in step 11 from real drops, no ask needed: separate plan and site review links (optionally linked under Related), with one read_drop call per link and replies on both (proof.md C1) -->
 
 ---
 
@@ -115,19 +115,19 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 **Body:** "Add the MCP URL, or the Claude Code or Codex plugin. Browser login, no API key."
 
 > **Visual:** Agent setup tabs with one-line MCP command
-<!-- TODO: needs screenshot of the in-place agent setup tabs -->
+<!-- TODO: Claude captures this in step 11 from real drops, no ask needed: screenshot of the in-place agent setup tabs -->
 
 ### Drop a plan, app or preview
 **Body:** "Your agent drops a doc, app or board, or points a site review at previews. Each gets its own link."
 
 > **Visual:** Agent publishing doc and preview link over MCP
-<!-- TODO: needs screenshot of an agent publishing a drop and returning its link -->
+<!-- TODO: Claude captures this in step 11 from real drops, no ask needed: screenshot of an agent publishing a drop and returning its link -->
 
 ### Mark the spot, ship the fix
 **Body:** "Choose who can comment and mark the spot. Your agent reads threads, publishes doc versions at that link or deploys site fixes through your host, then resolves them."
 
 > **Visual:** Pinned comment answered with agent reply and v2
-<!-- TODO: needs screenshot of an agent replying "Done in v3" and resolving a comment thread on a doc (proof.md C1, C5) -->
+<!-- TODO: Claude captures this in step 11 from real drops, no ask needed: screenshot of an agent replying "Done in v3" and resolving a comment thread on a doc (proof.md C1, C5) -->
 
 ---
 
@@ -153,49 +153,49 @@ Based on: `positioning.md`, `pages/homepage/brief.md`, `product.md`, `features.m
 **Body:** "Select text, click images, box pages or draw with 'Marker', and suggest Markdown edits. Threads stay available if edits remove the pin."
 
 > **Visual:** Doc with highlighted passage and pinned comment thread
-<!-- TODO: needs screenshot of a doc with a highlighted sentence and pinned comment thread (proof.md C1, C5) -->
+<!-- TODO: Claude captures this in step 11 from real drops, no ask needed: screenshot of a doc with a highlighted sentence and pinned comment thread (proof.md C1, C5) -->
 
 ### Your agent reads feedback
 **Body:** "Your agent reads, replies and resolves threads over MCP. Docs keep numbered versions and diffs at the same link; without MCP, copy Markdown."
 
 > **Visual:** Long comment thread: reviewer comment, agent replies with v3 and v4, resolved
-<!-- TODO: needs screenshot of the version history with a comment carried over (proof.md C5) -->
+<!-- TODO: Claude captures this in step 11 from real drops, no ask needed: screenshot of the version history with a comment carried over (proof.md C5) -->
 
 ### Review a live site
 **Body:** "Point Drop at preview deploys with a script, bookmarklet, frame or extension. Box bugs or use 'Measure'; notes can include screenshots."
 
 > **Visual:** Live preview site with boxed comment and screenshot
-<!-- TODO: needs screenshot of a live preview under review with a box comment (proof.md C1) -->
+<!-- TODO: Claude captures this in step 11 from real drops, no ask needed: screenshot of a live preview under review with a box comment (proof.md C1) -->
 
 ### Before/after PR screenshots
 **Body:** "Your agent captures the old and new screens, adds hand-drawn marks and posts the Drop link on your pull request."
 
 > **Visual:** Before and after PR screenshots with hand-drawn marks
-<!-- TODO: needs screenshot of a before/after PR evidence drop with hand-drawn marks and comark-ui blocks -->
+<!-- TODO: Claude captures this in step 11 from real drops, no ask needed: screenshot of a before/after PR evidence drop with hand-drawn marks and comark-ui blocks -->
 
 ### Prototypes on one canvas
 **Body:** "Your agent builds live UI options side by side so teammates can comment and pick. Static apps run full screen at their own link."
 
 > **Visual:** Side-by-side live UI prototypes on one canvas
-<!-- TODO: needs screenshot of live UI prototype variants side by side on one canvas -->
+<!-- TODO: Claude captures this in step 11 from real drops, no ask needed: screenshot of live UI prototype variants side by side on one canvas -->
 
 ### HTML previews
 **Body:** "Share an HTML page as a link instead of passing files around. Markdown docs render Mermaid, math, charts, diffs and up to 30 images."
 
 > **Visual:** Rendered Markdown plan with Mermaid diagram and table
-<!-- TODO: needs screenshot of a rendered Markdown doc with Mermaid diagram and tables -->
+<!-- TODO: Claude captures this in step 11 from real drops, no ask needed: screenshot of a rendered Markdown doc with Mermaid diagram and tables -->
 
 ### Your own skills
 **Body:** "Customize Drop with your own skills alongside the built-in ones. Share them in a folder with `skill-hub`; folder descriptions tell agents what goes where."
 
 > **Visual:** Drop folder with a team's own skills and description
-<!-- TODO: needs screenshot of a team's own skills in a Drop folder -->
+<!-- TODO: Claude captures this in step 11 from real drops, no ask needed: screenshot of a team's own skills in a Drop folder -->
 
 ### Sharing
 **Body:** "'Public link' lets anyone view, but commenters must sign in; 'Public, anyone comments' needs no account. Team editing is Markdown-only, on Cloudflare or a VPS."
 
 > **Visual:** Guest commenting on public drop with no login
-<!-- TODO: needs screenshot of a guest comment on a public "anyone comments" drop (proof.md C3) -->
+<!-- TODO: Claude captures this in step 11 from real drops, no ask needed: screenshot of a guest comment on a public "anyone comments" drop (proof.md C3) -->
 
 **CTA Primary:** `Connect your agent` → #connect
 **Next to the button:** "Free on drop.vitehub.dev, no card."
@@ -334,7 +334,7 @@ No, not today. Drop tracks open and resolved threads, not formal sign-off or app
 **CTA Secondary:** `Sign in with GitHub` → /signin
 
 > **Visual:** Updated doc and preview with every comment resolved
-<!-- TODO: needs demo screenshot of resolved comment threads on an updated drop -->
+<!-- TODO: Claude captures this in step 11 from real drops, no ask needed: demo screenshot of resolved comment threads on an updated drop -->
 
 ---
 
