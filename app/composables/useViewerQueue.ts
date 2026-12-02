@@ -1,7 +1,7 @@
 import type { CommentUser } from "vite-hub/comments/client"
 import type { FrameMessage } from "#shared/frame-messages"
-import { type QueueTask, readTyped, taskSelector } from "#shared/queue"
-import type { DropComment, DropDetail, QuizAnswer } from "#shared/types"
+import { type HandledTask, type QueueHistoryPage, type QueueTask, readTyped, taskSelector } from "#shared/queue"
+import type { DropComment, DropDetail } from "#shared/types"
 import type { useViewerQuiz } from "~/composables/useViewerQuiz"
 
 type QueueMessage = Extract<FrameMessage, { type: "queue" | "queue-key" | "queue-pick" | "queue-at" }>
@@ -41,17 +41,25 @@ export function useViewerQueue(options: {
   comments: Ref<DropComment[]>
   quiz: ReturnType<typeof useViewerQuiz>
   canDecide: () => boolean
+  latest: () => boolean
+  start?: () => unknown
   send: (message: Record<string, unknown>) => void
   key: (key: QueueKey, extra: { n?: number; text?: string }) => void
 }) {
   const { drop, quiz } = options
   const state = injectDrop()!
+  const ready = ref(false)
   const tasks = shallowRef<QueueTask[]>([])
+  const handled = shallowRef<HandledTask[]>([])
+  const nextOffset = ref<number | null>(0)
+  const historyLoading = ref(false)
+  const historyError = ref<"stale" | "retry" | null>(null)
+  let historyRequest: AbortController | undefined
   const at = ref(0)
   const drafts = new Map<string, ReturnType<typeof emptyDraft>>()
   const history: { id: string; before: string[] }[] = []
   const pending = new Map<string, Promise<boolean>>()
-  const summary = computed(() => tasks.value.length > 0 && at.value >= tasks.value.length)
+  const summary = computed(() => ready.value && at.value >= tasks.value.length)
   const task = computed(() => (summary.value ? undefined : tasks.value[at.value]))
   const draft = computed(() => {
     const id = task.value?.id
@@ -71,27 +79,83 @@ export function useViewerQueue(options: {
     return people
   }
 
-  watch(
-    () => drop.value.link,
-    () => {
-      tasks.value = []
-      at.value = 0
-      history.length = 0
-      pending.clear()
-      drafts.clear()
-    },
-  )
+  watch([() => drop.value.link, () => drop.value.version], ([link], [previousLink]) => {
+    ready.value = false
+    tasks.value = []
+    handled.value = []
+    nextOffset.value = 0
+    historyError.value = null
+    at.value = 0
+    if (link === previousLink) return
+    history.length = 0
+    pending.clear()
+    drafts.clear()
+  })
 
-  function decision(item: QueueTask): TaskDecision {
-    const answer: QuizAnswer | undefined = quiz.decision(item.id)
+  function decision(item: QueueTask | HandledTask): TaskDecision {
+    const historical = "answer" in item
+    const answer = historical ? item.answer : quiz.decision(item.id)
     const note = answer?.note?.trim() || undefined
     const key = answer?.choice[0]
     if (!key) return { kind: "open" }
     if (key === "done") return { kind: "done", ...(note ? { note } : {}) }
-    return { kind: "option", key, label: item.options[Number(key) - 1] ?? `Option ${key}`, ...(note ? { note } : {}) }
+    const label = historical
+      ? (item.answer?.pickedLabel ?? "Option label unavailable")
+      : (item.options[Number(key) - 1] ?? `Option ${key}`)
+    return { kind: "option", key, label, ...(note ? { note } : {}) }
   }
 
-  const selectors = computed(() => new Map(tasks.value.map((item) => [taskSelector(item.id), item.id])))
+  async function loadHandled() {
+    if (
+      !summary.value ||
+      !options.latest() ||
+      historyRequest ||
+      nextOffset.value === null ||
+      historyError.value === "stale"
+    )
+      return
+    const { id, version } = drop.value
+    const offset = nextOffset.value
+    const request = new AbortController()
+    historyRequest = request
+    historyLoading.value = true
+    historyError.value = null
+    try {
+      while (!request.signal.aborted) {
+        const found = await $fetch<QueueHistoryPage>(`/api/drops/${id}/queue-history`, {
+          query: { version, offset },
+          signal: request.signal,
+        })
+        if (request.signal.aborted) return
+        if (found.scanning) continue
+        handled.value = [...handled.value, ...found.tasks]
+        nextOffset.value = found.nextOffset
+        return
+      }
+    } catch (error) {
+      if (!request.signal.aborted) {
+        historyError.value = error instanceof Error && "status" in error && error.status === 409 ? "stale" : "retry"
+      }
+    } finally {
+      if (historyRequest === request) {
+        historyRequest = undefined
+        historyLoading.value = false
+      }
+    }
+  }
+  watch([summary, options.latest, () => drop.value.link, () => drop.value.version], ([on, latest], _, cleanup) => {
+    if (!on || !latest) return
+    if (nextOffset.value === 0) void loadHandled()
+    cleanup(() => {
+      historyRequest?.abort()
+      historyRequest = undefined
+      historyLoading.value = false
+    })
+  })
+
+  const selectors = computed(
+    () => new Map([...tasks.value, ...handled.value].map((item) => [taskSelector(item.id), item.id])),
+  )
   const threads = computed(() => {
     const byTask = new Map<string, DropComment[]>()
     for (const entry of options.comments.value) {
@@ -259,10 +323,15 @@ export function useViewerQueue(options: {
 
   function receive(message: QueueMessage) {
     if (message.type === "queue") {
-      const first = tasks.value.length === 0
+      const first = !ready.value
       tasks.value = message.tasks
+      ready.value = true
       if (first) {
-        const start = message.tasks.findIndex((item) => decision(item).kind === "open" && !threadsOf(item).length)
+        const wanted = message.tasks.findIndex((item) => item.id === options.start?.())
+        const start =
+          wanted === -1
+            ? message.tasks.findIndex((item) => decision(item).kind === "open" && !threadsOf(item).length)
+            : wanted
         at.value = start === -1 ? 0 : start
       } else go(at.value)
       return show()
@@ -291,7 +360,13 @@ export function useViewerQueue(options: {
   })
 
   return {
+    ready,
     tasks,
+    handled,
+    historyLoading,
+    historyError,
+    nextOffset,
+    loadHandled,
     at,
     task,
     summary,

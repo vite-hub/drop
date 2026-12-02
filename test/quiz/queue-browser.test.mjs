@@ -77,7 +77,7 @@ async function open(
             document.querySelector("iframe").contentWindow.postMessage({ __drop: true, type: "queue-show", id, picked, match }, "*")
           addEventListener("message", (e) => {
             window.messages.push(e.data)
-            if (e.data?.type === "queue" && !window.silent) window.show(e.data.tasks[0].id)
+            if (e.data?.type === "queue" && !window.silent) window.show(e.data.tasks[0]?.id ?? null)
           })
         </script>${overlay}`,
     })
@@ -98,6 +98,17 @@ const shown = (frame) =>
     match: document.querySelector(".drop-task[data-on] li[data-match]")?.dataset.key ?? null,
     scrolls: document.scrollingElement.scrollHeight > innerHeight,
   }))
+
+test("a recognized empty queue reports its summary to the viewer", async () => {
+  const { page, frame } = await open(undefined, "::queue\n::\n", "empty-queue.md", { overlay })
+  try {
+    assert.deepEqual((await sent(page, "queue"))[0].tasks, [])
+    await page.waitForFunction(() => window.queue?.summary.value)
+    await frame.waitForFunction(() => !document.documentElement.classList.contains("drop-queue-wait"))
+  } finally {
+    await page.close()
+  }
+})
 const sent = (page, type) => page.evaluate((type) => window.messages.filter((m) => m.type === type), type)
 
 test("the browser and read_drop share the first queue's task catalogue", { timeout: 30000 }, async () => {
@@ -295,7 +306,8 @@ async function viewerOverlay() {
     import { useDictation } from '${root}app/composables/useDictation.ts'
     import { useViewerQueue } from '${root}app/composables/useViewerQueue.ts'
     Object.assign(window, Vue, VueUse, {
-      useDictation, useHead() {}, injectDrop: () => ({ addComment: (_target, body) => window.posted.push(body) && { value: {} } }),
+      useDictation, useHead() {}, useRoute: () => ({ query: {} }),
+      injectDrop: () => ({ addComment: (_target, body) => window.posted.push(body) && { value: {} } }),
       injectDropComments: () => ({ people: Vue.ref([]) }),
     })
     const app = Vue.createApp({ setup() {
@@ -316,7 +328,7 @@ async function viewerOverlay() {
           decision() {}, actionTime: () => 1,
           answer: ({ choice }) => { window.actions.push(choice); return 'applied' },
         },
-        canDecide: () => writable, send: ({ id, picked, match }) => window.show(id, picked, match),
+        canDecide: () => writable, latest: () => false, send: ({ id, picked, match }) => window.show(id, picked, match),
         key: (key, extra) => panel.value?.press(key, extra),
       })
       const receive = (message) => {
@@ -327,7 +339,7 @@ async function viewerOverlay() {
       return () => Vue.h(Overlay, { ref: panel, queue, canComment: writable, canDecide: writable })
     } })
     app.component('UTooltip', { setup: (_, { slots }) => () => slots.default?.() })
-    for (const name of ['UIcon', 'UButton', 'UBadge', 'UKbd', 'USlideover', 'UModal', 'ViewerQueueMessages']) {
+    for (const name of ['UIcon', 'UButton', 'UBadge', 'UKbd', 'USlideover', 'UModal', 'ViewerQueueMessages', 'NuxtLink']) {
       app.component(name, { render: () => null })
     }
     app.mount('#overlay')

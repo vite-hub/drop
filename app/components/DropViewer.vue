@@ -566,7 +566,7 @@ const unsentWork = () =>
     commentsOpen.value ||
     popover.value,
   )
-async function openLatestReview() {
+async function openLatestRevision() {
   if (import.meta.server || recovering) return
   if (editorOpen()) {
     notify.say("Close the editor before opening the latest revision")
@@ -615,7 +615,7 @@ const inFolder = useFolderReview(drop, {
   available: () => !editing.value && !trashed.value && !older.value && !shownVersion.value,
   canApprove: () => Boolean(me.value) && drop.value.canComment,
   approvalNotices: presence.approvalNotices,
-  openLatest: () => void openLatestReview(),
+  openLatest: () => void openLatestRevision(),
 })
 const {
   items: folderItems,
@@ -705,13 +705,13 @@ const queue = useViewerQueue({
   comments,
   quiz,
   canDecide: () => Boolean(drop.value.quiz) && !trashed.value,
+  latest: () => !older.value,
+  start: () => route.query.task,
   send,
   key: (key, extra) => queuePanel.value?.press(key, extra),
 })
 const queueInsets = ref({ top: 0, right: 0, bottom: 0 })
-const queueShown = computed(
-  () => queueDoc.value && !editing.value && !shownVersion.value && queue.tasks.value.length > 0,
-)
+const queueShown = computed(() => queueDoc.value && !editing.value && !shownVersion.value && queue.ready.value)
 const canvasShown = computed(() => prototypeCanvas.value && !editing.value && !lightbox.value && !shownVersion.value)
 function canvasTool(command: "move" | "hand") {
   if (command === "hand") {
@@ -2326,6 +2326,7 @@ watch(
             :can-decide="Boolean(drop.quiz) && !trashed"
             :queue="queue"
             @insets="queueInsets = $event"
+            @open-latest="openLatestRevision"
           />
 
           <LazyViewerDiff
