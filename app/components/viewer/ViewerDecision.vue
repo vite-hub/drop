@@ -116,7 +116,13 @@ function reveal(index: number, mode: "show" | "next") {
     mode === "next" || height > view - PEEK
       ? top - PEEK
       : Math.min(Math.max(start, top + height - view + PEEK), top - PEEK)
-  const end = Math.max(0, Math.min(max, want))
+  glide(Math.max(0, Math.min(max, want)))
+}
+
+function glide(end: number) {
+  const box = scroller.value
+  if (!box) return
+  const start = box.scrollTop
   cancelAnimationFrame(follow)
   if (reduced.value === "reduce" || end === start) {
     box.scrollTop = end
@@ -151,9 +157,22 @@ watch(
       shown.value >= 0 && Boolean(props.decisions[shown.value]?.multiple && props.picks[shown.value]),
     ] as const,
   ([index, done], [was, wasDone]) => {
-    if (done && !wasDone && index === was) void nextTick(() => reveal(index, "show"))
+    if (done && !wasDone && index === was) void nextTick(() => revealDone(index))
   },
 )
+/** Scrolls just far enough to show Done, but never so far that the answer just picked leaves the top. */
+function revealDone(index: number) {
+  const box = scroller.value
+  const item = box?.querySelector<HTMLElement>(`[data-item="${index}"]`)
+  const done = item?.querySelector<HTMLElement>(".done")
+  if (!box || !item || !done) return
+  const view = box.getBoundingClientRect()
+  const below = done.getBoundingClientRect().bottom - (view.bottom - PEEK)
+  const picked = item.querySelector<HTMLElement>('[aria-pressed="true"], .composer.on')
+  const room = picked ? picked.getBoundingClientRect().top - (view.top + PEEK) : below
+  const by = Math.min(below, room)
+  if (by > 0) glide(Math.min(box.scrollTop + by, box.scrollHeight - box.clientHeight))
+}
 
 function nextOpen(from: number) {
   for (let step = 1; step <= props.decisions.length; step++) {

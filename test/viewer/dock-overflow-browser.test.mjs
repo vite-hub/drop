@@ -150,10 +150,17 @@ const entry = `
             detail: "This explanation wraps across lines on a phone. ".repeat(4),
           })),
         }
+        if (params.has("multiple")) decision.multiple = true
         const questions = params.has("multipleQuestions") ? [decision, { ...decision, id: "next", question: "What comes next?" }] : [decision]
+        // With ?saves, an answer comes back as the question's pick, as the server would return it.
+        const picks = Vue.ref(questions.map(() => null))
+        const save = (index, answer) => {
+          const choices = answer.options.map((option) => ({ option, title: questions[index].options[option].title }))
+          picks.value = picks.value.map((pick, at) => at === index ? { id: questions[index].id, choices, text: answer.text, question: questions[index].question, version: 1, at: 1, by: null } : pick)
+        }
         return () => Vue.h(Dock, { open: params.has("comments"), heading: "none", overlay: true }, {
           panel: () => Vue.h("p", "An open comment"),
-          decision: () => Vue.h(Decision, { decisions: questions, picks: questions.map(() => null), onAnswer: (index, answer) => { window.answer = answer } }),
+          decision: () => Vue.h(Decision, { decisions: questions, picks: picks.value, onAnswer: (index, answer) => { window.answer = answer; if (params.has("saves")) save(index, answer) } }),
           toolbar: () => button("Tools"),
         })
       }
@@ -360,6 +367,40 @@ test("a phone can scroll to and submit a written decision with nine choices", as
     await browser.close()
   }
 })
+
+test("a first pick near the end of a long multiple-choice question keeps it in view and shows Done", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 375, height: 667 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    })
+    await openDock(page, "?decision&multiple&saves")
+    const scroller = page.locator(".scroller")
+    const last = page.locator(".panel[data-open] .option").nth(8)
+    await last.scrollIntoViewIfNeeded()
+    const before = await scroller.evaluate((element) => element.scrollTop)
+    assert.ok(before > 0, "the ninth option sits below the fold")
+    await last.tap()
+    // The fixture's UButton renders no label, so Done is found by its class.
+    const done = page.locator(".panel[data-open] .done")
+    await done.waitFor()
+    await page.waitForTimeout(400)
+    const inView = (locator) =>
+      locator.evaluate((element) => {
+        const box = element.closest(".scroller").getBoundingClientRect()
+        const rect = element.getBoundingClientRect()
+        return rect.top >= box.top && rect.bottom <= box.bottom
+      })
+    assert.ok((await scroller.evaluate((element) => element.scrollTop)) >= before, "the pick doesn't scroll back up")
+    assert.equal(await last.getAttribute("aria-pressed"), "true")
+    assert.equal(await inView(last), true, "the ninth option stays in view")
+    assert.equal(await inView(done), true, "Done is in view")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
 
 test("collapsed prototype tools stay on one row with full phone touch targets", async () => {
   const browser = await chromium.launch()
