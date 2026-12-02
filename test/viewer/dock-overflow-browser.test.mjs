@@ -150,7 +150,7 @@ const entry = `
         }
         return () => Vue.h(Dock, { open: params.has("comments"), heading: "none", overlay: true }, {
           panel: () => Vue.h("p", "An open comment"),
-          decision: () => Vue.h(Decision, { decision, pick: null, onAnswer: answer => { window.answer = answer } }),
+          decision: () => Vue.h(Decision, { decisions: [decision], picks: [null], onAnswer: (index, answer) => { window.answer = answer } }),
           toolbar: () => button("Tools"),
         })
       }

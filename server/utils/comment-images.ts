@@ -151,7 +151,8 @@ export function imageDrop(
     role: null,
     labelKey: null,
     labelNumber: null,
-    decision: null,
+    decisions: null,
+    decisionsRevisedAt: null,
   }
 }
 

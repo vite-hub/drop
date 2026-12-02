@@ -750,7 +750,17 @@
       "table": "drop_picks",
       "name": "drop_id",
       "type": "text",
-      "notNull": false,
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "drop_picks",
+      "name": "question_index",
+      "type": "integer",
+      "notNull": true,
       "autoincrement": false,
       "default": null,
       "generated": null,
@@ -1598,8 +1608,18 @@
     },
     {
       "table": "drops",
-      "name": "decision",
+      "name": "decisions",
       "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "drops",
+      "name": "decisions_revised_at",
+      "type": "integer",
       "notNull": false,
       "autoincrement": false,
       "default": null,
@@ -5516,7 +5536,8 @@
       "table": "drop_picks",
       "name": "drop_picks_pk",
       "columns": [
-        "drop_id"
+        "drop_id",
+        "question_index"
       ],
       "nameExplicit": false,
       "entityType": "pks"

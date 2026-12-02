@@ -57,7 +57,8 @@ export const drops = sqliteTable(
     role: text("role", { enum: DROP_ROLES }),
     labelKey: text("label_key"),
     labelNumber: integer("label_number"),
-    decision: text("decision", { mode: "json" }).$type<DropDecision>(),
+    decisions: text("decisions", { mode: "json" }).$type<DropDecision[]>(),
+    decisionsRevisedAt: integer("decisions_revised_at"),
   },
   (table) => [
     index("drops_owner_idx").on(table.ownerId, table.updatedAt),

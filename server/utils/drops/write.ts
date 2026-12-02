@@ -163,7 +163,7 @@ export async function createDocDrop(
     share?: Share
     folder?: DropRow
     attachment?: DropRow
-    decision?: DropDecision
+    decisions?: DropDecision[]
     labeler?: Labeler
   },
   event?: H3Event,
@@ -327,7 +327,8 @@ export async function createDocDrop(
         role: own?.role ?? null,
         labelKey: own?.labelKey ?? labelled?.labelKey ?? null,
         labelNumber: own?.labelNumber ?? labelled?.labelNumber ?? null,
-        decision: input.decision ?? null,
+        decisions: input.decisions ?? null,
+        decisionsRevisedAt: null,
       }
       try {
         const write = own
@@ -503,7 +504,7 @@ export async function publishApp(
     replace?: boolean
     share?: Share
     folder?: DropRow
-    decision?: DropDecision
+    decisions?: DropDecision[]
     labeler?: Labeler
   },
   event?: H3Event,
@@ -667,7 +668,8 @@ export async function publishApp(
           role: own?.role ?? null,
           labelKey: own?.labelKey ?? labelled?.labelKey ?? null,
           labelNumber: own?.labelNumber ?? labelled?.labelNumber ?? null,
-          decision: input.decision ?? null,
+          decisions: input.decisions ?? null,
+          decisionsRevisedAt: null,
         }
         const fileRows = [
           ...kept.map((file) => ({ dropId: id, path: file.path, blobKey: file.blobKey, size: file.size })),
@@ -702,7 +704,8 @@ export async function publishApp(
               publishToken: token,
               ...life,
               note,
-              decision: next.decision,
+              decisions: next.decisions,
+              decisionsRevisedAt: null,
               ...share,
               shareReview,
             })

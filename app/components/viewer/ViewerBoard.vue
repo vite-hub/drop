@@ -219,7 +219,7 @@ function sync(ex: Excalidraw, api: Api, initial: BoardElement[], canEdit: boolea
     } finally {
       saving.value = false
     }
-    if (props.drop.decision && !unsaved.value && !stopped) await refreshScene()
+    if (props.drop.decisions?.length && !unsaved.value && !stopped) await refreshScene()
   }
 
   async function pull() {

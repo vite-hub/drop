@@ -13,6 +13,6 @@ export default defineHandler(async (event) => {
     snapshot: await readBoard(drop),
     canEdit: !drop.head && !drop.expired && permissions(drop, who).edit,
     updatedAt: drop.updatedAt,
-    decisionRevision: drop.decision?.revisedAt ?? 0,
+    decisionRevision: drop.decisionsRevisedAt ?? 0,
   }
 })

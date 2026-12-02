@@ -13,44 +13,47 @@ import { noticeApproval } from "./presence"
 const MAX_OPTION_TITLE = 160
 const MAX_OPTION_DETAIL = 400
 
-export const DecisionInput = v.pipe(
-  v.object({
-    question: v.pipe(v.string(), v.minLength(1), v.maxLength(160), v.description("The question people answer.")),
-    options: v.pipe(
-      v.array(
-        v.object({
-          title: v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_OPTION_TITLE)),
-          detail: v.optional(v.pipe(v.string(), v.maxLength(MAX_OPTION_DETAIL))),
-        }),
-      ),
-      v.minLength(2),
-      v.maxLength(9),
-      v.description("Two to nine choices, each a short title and an optional detail of a sentence or two."),
+const DecisionInput = v.object({
+  question: v.pipe(v.string(), v.minLength(1), v.maxLength(160), v.description("The question people answer.")),
+  options: v.pipe(
+    v.array(
+      v.object({
+        title: v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_OPTION_TITLE)),
+        detail: v.optional(v.pipe(v.string(), v.maxLength(MAX_OPTION_DETAIL))),
+      }),
     ),
-    multiple: v.optional(
-      v.pipe(v.boolean(), v.description("true when people may pick more than one option. Leave it out for one.")),
-    ),
-  }),
+    v.minLength(2),
+    v.maxLength(9),
+    v.description("Two to nine choices, each a short title and an optional detail of a sentence or two."),
+  ),
+  multiple: v.optional(
+    v.pipe(v.boolean(), v.description("true when people may pick more than one option. Leave it out for one.")),
+  ),
+})
+
+export const DecisionsInput = v.pipe(
+  v.array(DecisionInput),
+  v.minLength(1),
+  v.maxLength(5),
   v.description(
-    "A decision this version asks people to make, as { question, options: [{ title, detail? }], multiple? }: 2 to 9 options. The reviewer picks one, or several with multiple: true, on the drop's page, and can always write their own answer instead, after the options; read_drop then shows you the question, the options, and the answer (the options picked and any words written, with the version it was made on, and the comments). Each version declares its own: a version published without decision has none, so pass it again when it still applies. Works on any kind of drop.",
+    "Questions this version asks people to answer, 1 to 5, each as { question, options: [{ title, detail? }], multiple? } with 2 to 9 options. The reviewer sees one at a time and steps between them, picks one option, or several with multiple: true, and can always write their own answer after the options; read_drop then shows you each question, its options, and its answer (the options picked and any words written, with the version it was made on, and the comments). Ask several only when they are about this same drop. Each version declares its own: a version published without decisions has none, so pass them again when they still apply. Works on any kind of drop.",
   ),
 )
-export type DecisionInput = v.InferOutput<typeof DecisionInput>
 
-export function toDecision(input: DecisionInput | undefined): DropDecision | undefined {
-  if (!input) return undefined
-  return {
-    question: input.question.trim(),
-    options: input.options.map(({ title, detail }) =>
+export function toDecisions(input: v.InferOutput<typeof DecisionsInput> | undefined): DropDecision[] | undefined {
+  return input?.map((decision) => ({
+    question: decision.question.trim(),
+    options: decision.options.map(({ title, detail }) =>
       detail?.trim() ? { title: title.trim(), detail: detail.trim() } : { title: title.trim() },
     ),
-    ...(input.multiple ? { multiple: true as const } : {}),
-  }
+    ...(decision.multiple ? { multiple: true as const } : {}),
+  }))
 }
 
 export const MAX_ANSWER_TEXT = 500
 
 type PickRow = {
+  index: number
   at: number | null
   version: number | null
   choices: DropChoice[] | null
@@ -60,15 +63,16 @@ type PickRow = {
   revisedAt: number | null
 }
 
-const revisedAt = sql<number>`coalesce(json_extract(${drops.decision}, '$.revisedAt'), 0)`
+const revisedAt = sql<number>`coalesce(${drops.decisionsRevisedAt}, 0)`
 
-export const reviseDecision = (now: number) => sql`
-  case when ${drops.decision} is not null then json_set(${drops.decision}, '$.revisedAt',
-    max(${now}, ${revisedAt} + 1, coalesce((select ${dropPicks.at} from ${dropPicks} where ${dropPicks.dropId} = ${drops.id}), 0) + 1)) end`
+export const reviseDecisions = (now: number) => sql`
+  case when ${drops.decisions} is not null then max(${now}, ${revisedAt} + 1,
+    coalesce((select max(${dropPicks.at}) from ${dropPicks} where ${dropPicks.dropId} = ${drops.id}), 0) + 1) end`
 
 function toPick(row: PickRow | undefined, who: Identity | null): DropPick | null {
   if (row?.at == null || row.version == null || row.choices == null || row.question == null) return null
   return {
+    index: row.index,
     choices: row.choices,
     ...(row.text ? { text: row.text } : {}),
     question: row.question,
@@ -79,35 +83,22 @@ function toPick(row: PickRow | undefined, who: Identity | null): DropPick | null
   }
 }
 
-async function pickOf(dropId: string, who: Identity | null) {
-  const [row] = await db
-    .select({
-      at: dropPicks.at,
-      version: dropPicks.version,
-      choices: dropPicks.choices,
-      text: dropPicks.text,
-      question: dropPicks.question,
-      by: user.name,
-      revisedAt,
-    })
-    .from(dropPicks)
-    .innerJoin(drops, eq(drops.id, dropPicks.dropId))
-    .leftJoin(user, eq(user.id, dropPicks.userId))
-    .where(eq(dropPicks.dropId, dropId))
-  return toPick(row, who)
-}
-
-export async function decisionOf(row: Pick<DropRow, "id" | "decision">, who: Identity | null) {
-  if (!row.decision) return undefined
-  return { ...row.decision, pick: await pickOf(row.id, who) }
+export async function decisionsOf(row: Pick<DropRow, "id" | "decisions">, who: Identity | null) {
+  if (!row.decisions?.length) return undefined
+  const picks = (await picksOf([row.id], who)).get(row.id) ?? []
+  return row.decisions.map((decision, index) => ({
+    ...decision,
+    pick: picks.find((pick) => pick.index === index) ?? null,
+  }))
 }
 
 export async function picksOf(ids: string[], who: Identity | null) {
-  const found = new Map<string, DropPick>()
+  const found = new Map<string, DropPick[]>()
   for (const chunk of chunkParameters(ids, { reserved: 10 }))
     for (const row of await db
       .select({
         dropId: dropPicks.dropId,
+        index: dropPicks.index,
         at: dropPicks.at,
         version: dropPicks.version,
         choices: dropPicks.choices,
@@ -119,9 +110,10 @@ export async function picksOf(ids: string[], who: Identity | null) {
       .from(dropPicks)
       .innerJoin(drops, eq(drops.id, dropPicks.dropId))
       .leftJoin(user, eq(user.id, dropPicks.userId))
-      .where(inArray(dropPicks.dropId, chunk))) {
+      .where(inArray(dropPicks.dropId, chunk))
+      .orderBy(dropPicks.dropId, dropPicks.index)) {
       const pick = toPick(row, who)
-      if (pick) found.set(row.dropId, pick)
+      if (pick) found.set(row.dropId, [...(found.get(row.dropId) ?? []), pick])
     }
   return found
 }
@@ -140,18 +132,18 @@ export type Answer = { options: number[]; text?: string }
 const stale = () =>
   new HTTPError({ status: 409, statusText: "A newer revision is available. Open it before deciding." })
 
-export async function changePick(event: H3Event, drop: DropRow, who: Identity, answer: Answer | null) {
+export async function changePick(event: H3Event, drop: DropRow, who: Identity, index: number, answer: Answer | null) {
   pickable(drop, who)
-  const decision = drop.decision
   const version = drop.version
-  const revision = decision?.revisedAt ?? 0
+  const revision = drop.decisionsRevisedAt ?? 0
   const binding = event.url.searchParams.get("v")
   if (
     (binding !== null && binding !== String(version)) ||
     (event.url.searchParams.get("revision") ?? "0") !== String(revision)
   )
     throw stale()
-  if (!decision) throw new HTTPError({ status: 400, statusText: "This drop has no decision." })
+  const decision = drop.decisions?.[index]
+  if (!decision) throw new HTTPError({ status: 400, statusText: "This drop has no such question." })
   const current = and(eq(drops.id, drop.id), eq(drops.version, version), eq(revisedAt, revision))!
   if (answer === null) {
     const [matched] = await db.batch([
@@ -161,6 +153,7 @@ export async function changePick(event: H3Event, drop: DropRow, who: Identity, a
         .where(
           and(
             eq(dropPicks.dropId, drop.id),
+            eq(dropPicks.index, index),
             eq(dropPicks.version, version),
             sql`exists (select 1 from ${drops} where ${current})`,
           ),
@@ -185,6 +178,7 @@ export async function changePick(event: H3Event, drop: DropRow, who: Identity, a
       db
         .select({
           dropId: drops.id,
+          index: sql<number>`${index}`.as("question_index"),
           userId: sql<string>`${who.userId}`.as("user_id"),
           choices: sql<string>`${JSON.stringify(choices)}`.as("choices"),
           text: sql<string | null>`${text ?? null}`.as("text"),
@@ -196,11 +190,11 @@ export async function changePick(event: H3Event, drop: DropRow, who: Identity, a
         .where(current),
     )
     .onConflictDoUpdate({
-      target: dropPicks.dropId,
+      target: [dropPicks.dropId, dropPicks.index],
       set: { userId: who.userId, choices, text: text ?? null, question: decision.question, version, at },
     })
     .returning({ dropId: dropPicks.dropId })
   if (!saved.length) throw stale()
   await noticeApproval(event, drop)
-  return { choices, ...(text ? { text } : {}), question: decision.question, version, at, by: who.name }
+  return { index, choices, ...(text ? { text } : {}), question: decision.question, version, at, by: who.name }
 }

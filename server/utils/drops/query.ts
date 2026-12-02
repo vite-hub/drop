@@ -57,7 +57,7 @@ import { modeFor, shareNow, sharePolicy } from "../share"
 import { searchDrops, searchWords } from "../search"
 import { resourcesOf } from "../resources"
 import { labelsOf } from "../labels"
-import { decisionOf, picksOf } from "../decisions"
+import { decisionsOf, picksOf } from "../decisions"
 import { answerable, quizBlocks, quizOf } from "../answers"
 import { viewsOf } from "../views"
 import { dropExcerpt } from "../og"
@@ -479,7 +479,7 @@ async function reviewIn(
 
 export interface ChildReview {
   approval?: DropApproval
-  pick?: DropPick
+  picks?: DropPick[]
   linked?: { id: string; title: string; kind: DropKind; version: number }
 }
 
@@ -542,7 +542,7 @@ export async function childReviews(
     if (!target && !approval && !picked) continue
     reviews.set(child.id, {
       ...(approval ? { approval } : {}),
-      ...(picked ? { pick: picked } : {}),
+      ...(picked ? { picks: picked } : {}),
       ...(target ? { linked: { id: target.id, title: target.title, kind: target.kind, version: target.version } } : {}),
     })
   }
@@ -854,7 +854,7 @@ export async function dropDetail(
   if (!can.view) throw new HTTPError({ status: 404, statusText: "Not found" })
   const { days } = expiryPolicy(event)
   const reviewable = reviewedInFolder(row.kind) && !isAttachment(row)
-  const [versions, body, attachments, views, quiz, gallery, owner, pinned, review, labels, decision] =
+  const [versions, body, attachments, views, quiz, gallery, owner, pinned, review, labels, decisions] =
     await Promise.all([
       versionsOf(row, who),
       bodyOf(row, who, origin, event, appText),
@@ -866,7 +866,7 @@ export async function dropDetail(
       who && canPinDrop(row, who) ? isPinned(row.id, who) : false,
       reviewable ? folderReviewOf(row, who, days, { origin, in: inFolder }) : undefined,
       labelsOf([row]),
-      row.head ? undefined : decisionOf(row, who),
+      row.head ? undefined : decisionsOf(row, who),
     ])
   const resources = isAttachment(row) ? [] : resourcesOf(row)
   const detail: DropDetail = {
@@ -895,7 +895,8 @@ export async function dropDetail(
   if (pinned) detail.pinned = true
   const label = labels.get(row.id)
   if (label) detail.label = label
-  if (decision) detail.decision = decision
+  if (decisions) detail.decisions = decisions
+  if (decisions && row.decisionsRevisedAt) detail.decisionsRevisedAt = row.decisionsRevisedAt
   if (review) detail.approval = review.approval
   if (review?.review) detail.folderReview = review.review
   return detail

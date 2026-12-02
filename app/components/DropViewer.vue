@@ -2109,56 +2109,74 @@ watch(
   },
   { flush: "sync" },
 )
-const decision = computed(() => {
-  const { decision: published, kind } = drop.value
-  if (!published || editing.value || trashed.value || older.value) return null
-  return kind === "board" && boardRevision.value !== undefined
-    ? { ...published, revisedAt: boardRevision.value }
-    : published
-})
-const currentPick = computed(() => {
-  const pick = decision.value?.pick
-  if (!pick || pick.beforeEdit || pick.version !== drop.value.version) return null
-  if (drop.value.kind === "board" && (!boardReadyToDecide.value || pick.at < (boardRevision.value ?? 0))) return null
-  return pick
-})
+const decisions = computed(() =>
+  drop.value.decisions?.length && !editing.value && !trashed.value && !older.value ? drop.value.decisions : null,
+)
+const decisionsRevision = computed(() =>
+  drop.value.kind === "board" && boardRevision.value !== undefined
+    ? boardRevision.value
+    : drop.value.decisionsRevisedAt,
+)
+const currentPicks = computed(() =>
+  (drop.value.decisions ?? []).map(({ pick }) => {
+    if (!pick || pick.beforeEdit || pick.version !== drop.value.version) return null
+    if (drop.value.kind === "board" && (!boardReadyToDecide.value || pick.at < (boardRevision.value ?? 0))) return null
+    return pick
+  }),
+)
 const decisionCollapsed = ref(false)
+const shownQuestion = ref(0)
 watch(
   () => drop.value.id,
-  () => (decisionCollapsed.value = false),
+  () => {
+    decisionCollapsed.value = false
+    shownQuestion.value = Math.max(0, currentPicks.value.indexOf(null))
+  },
+  { immediate: true },
 )
 const deciding = ref(false)
-async function decide(value: DecisionAnswer | null) {
+async function decide(index: number, value: DecisionAnswer | null) {
   const current = drop.value
-  const made = decision.value
+  const made = decisions.value?.[index]
   if (!made || !canDecide.value || deciding.value) return
   deciding.value = true
-  const before = currentPick.value
-  const query = { v: current.version, revision: made.revisedAt }
+  const before = currentPicks.value[index] ?? null
+  const revision = decisionsRevision.value
+  const query = { v: current.version, revision }
   const set = (pick: typeof before) => {
     const shown = drop.value
     if (
       shown.id === current.id &&
       shown.version === current.version &&
-      shown.decision &&
-      decision.value?.revisedAt === made.revisedAt
+      shown.decisions &&
+      decisionsRevision.value === revision
     )
-      state.drop.data.value = { ...shown, decision: { ...shown.decision, pick } }
+      state.drop.data.value = {
+        ...shown,
+        decisions: shown.decisions.map((item, at) => (at === index ? { ...item, pick } : item)),
+      }
+  }
+  if (value?.options.length && !made.multiple && index === shownQuestion.value) {
+    const next = currentPicks.value.findIndex((pick, at) => at > index && !pick)
+    if (next > 0) shownQuestion.value = next
   }
   try {
     if (value === null) {
       set(null)
-      await $fetch(`/api/drops/${current.id}/decision`, { method: "DELETE", query })
+      await $fetch(`/api/drops/${current.id}/decision`, {
+        method: "DELETE",
+        query: { ...query, question: index },
+      })
     } else {
-      const optimistic = pickFrom(made, value, current.version, me.value?.name ?? null)
-      if (current.kind === "board") optimistic.at = made.revisedAt ?? 0
+      const optimistic = pickFrom(made, index, value, current.version, me.value?.name ?? null)
+      if (current.kind === "board") optimistic.at = revision ?? 0
       set(optimistic)
       const saved = await $fetch<NonNullable<typeof before>>(`/api/drops/${current.id}/decision`, {
         method: "PUT",
         query,
-        body: value,
+        body: { question: index, ...value },
       })
-      if (drop.value.id === current.id && drop.value.decision) set(saved)
+      if (drop.value.id === current.id && drop.value.decisions) set(saved)
     }
   } catch (error) {
     if (drop.value.id === current.id) set(before)
@@ -2170,17 +2188,19 @@ async function decide(value: DecisionAnswer | null) {
 const canDecide = computed(
   () => drop.value.canComment && Boolean(me.value) && (drop.value.kind !== "board" || boardReadyToDecide.value),
 )
+const shownDecision = computed(() => decisions.value?.[Math.min(shownQuestion.value, decisions.value.length - 1)])
 function decisionKey(key: string) {
-  const options = decision.value?.options.length ?? 0
+  const shown = shownDecision.value
   const number = /^[1-9]$/.test(key) ? Number(key) : 0
-  if (!number || number > options || !canDecide.value) return false
-  void decide(toggleOption(decision.value!, currentPick.value, number - 1))
+  if (!shown || !number || number > shown.options.length || !canDecide.value) return false
+  const index = decisions.value!.indexOf(shown)
+  void decide(index, toggleOption(shown, currentPicks.value[index] ?? null, number - 1))
   return true
 }
 const decisionRef = ref<{ $el: HTMLElement } | null>(null)
 function focusOption(key: string) {
   const number = Number(key)
-  if (!decision.value || number > decision.value.options.length || !canDecide.value) return false
+  if (!shownDecision.value || number > shownDecision.value.options.length || !canDecide.value) return false
   decisionCollapsed.value = false
   void nextTick(() => decisionRef.value?.$el.querySelectorAll<HTMLButtonElement>(".option")[number - 1]?.focus())
   return true
@@ -2515,13 +2535,14 @@ watch(
               />
             </span>
           </template>
-          <template v-if="decision" #decision>
+          <template v-if="decisions" #decision>
             <ViewerDecision
               ref="decisionRef"
               v-model:collapsed="decisionCollapsed"
+              v-model:shown="shownQuestion"
               :busy="deciding"
-              :decision="decision"
-              :pick="currentPick"
+              :decisions="decisions"
+              :picks="currentPicks"
               :readonly="!canDecide"
               @answer="decide"
             />

@@ -28,7 +28,7 @@ import type { Identity } from "./identity"
 import { problemLine } from "./markdown-document"
 import { createSiteDrop } from "./review"
 import { createLinkDrop } from "./link-items"
-import { DecisionInput, toDecision } from "./decisions"
+import { DecisionsInput, toDecisions } from "./decisions"
 import { LabelInput, labeler, syncExistingLabel, withLabels } from "./labels"
 import { unpackApp } from "./app-archive"
 import { perDropOrigins } from "./content-origin"
@@ -209,7 +209,7 @@ export const PublishInput = v.object({
     ),
   ),
   label: v.optional(LabelInput),
-  decision: v.optional(DecisionInput),
+  decisions: v.optional(DecisionsInput),
   folder: v.optional(
     v.pipe(
       v.string(),
@@ -246,7 +246,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
       message: "Say how long this drop should live: lifetime temporary, review, or keep.",
     })
   const folder = input.folder && !input.previous ? await requireFolder(input.folder, who, event) : undefined
-  const decision = toDecision(input.decision)
+  const decisions = toDecisions(input.decisions)
   const newLabel = input.previous ? undefined : labeler(agent?.session?.project, input.label)
   if (input.slug !== undefined && !slugify(input.slug))
     throw new HTTPError({ status: 400, message: "Use letters or numbers in the slug." })
@@ -276,7 +276,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
         keepReason: input.keepReason,
         note: input.note,
         agent,
-        decision,
+        decisions,
       },
       event,
     )
@@ -306,7 +306,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
         keepReason: input.keepReason,
         note: input.note,
         agent,
-        decision,
+        decisions,
         labeler: newLabel,
       },
       event,
@@ -376,7 +376,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
         removes: input.removes,
         replace: !!input.archive,
         folder,
-        decision,
+        decisions,
         labeler: newLabel,
         ...share,
         ...life,
@@ -454,7 +454,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
         nameFromSlug: !input.file,
         supersedes: previous?.id,
         folder,
-        decision,
+        decisions,
         labeler: newLabel,
         ...share,
         ...life,

@@ -6,7 +6,7 @@ import type { DropPatchSchema } from "#shared/schemas"
 import { isPublic, type Share } from "#shared/share"
 import { slugify } from "#shared/links"
 import { drops } from "../databases/default/index"
-import { reviseDecision } from "./decisions"
+import { reviseDecisions } from "./decisions"
 import { type DropRow, findDrop, lifetimeFields, permissions, restoreDrop, toSummary, trashDrop } from "./drops"
 import { embedResponse, openedEmbeds } from "./embed-access"
 import { expiryPolicy, renewDrop } from "./expiry"
@@ -96,7 +96,7 @@ export async function updateDrop(found: DropRow, who: Identity, body: DropChange
         ...change,
         ...(title.siteUrl !== undefined
           ? {
-              decision: sql`case when ${drops.siteUrl} is not ${title.siteUrl} then ${reviseDecision(now)} else ${drops.decision} end`,
+              decisionsRevisedAt: sql`case when ${drops.siteUrl} is not ${title.siteUrl} then ${reviseDecisions(now)} else ${drops.decisionsRevisedAt} end`,
             }
           : {}),
       })
