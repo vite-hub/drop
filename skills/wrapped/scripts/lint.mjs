@@ -45,7 +45,7 @@ const SCALE = { k: 1e3, thousand: 1e3, m: 1e6, million: 1e6, b: 1e9, bn: 1e9, bi
 export function displayDisagrees(entry) {
   if (typeof entry?.value !== "number" || typeof entry.display !== "string") return false
   const m = entry.display.match(/(?:([+\-−])\s*)?((?:\d[\d,]*(?:\.\d+)?|\.\d+))\s*(%|thousand|million|billion|bn|[kmb](?![a-z]))?/i)
-  if (!m) return entry.value !== 0
+  if (!m) return entry.display.trim() !== ""
   const rest = entry.display.slice(0, m.index) + entry.display.slice(m.index + m[0].length)
   if (/\d/.test(rest)) return true
   const [, sign, magnitude, suffix] = m

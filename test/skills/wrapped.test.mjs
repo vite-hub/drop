@@ -114,6 +114,17 @@ test("the build rejects a display with a second number, the wrong sign or no num
     assert.equal(ok, false, display)
     assert.match(log, /doesn't read as its value 4212/)
   }
+  const zero = await build(undefined, (l) => {
+    Object.assign(l["code.commits"], { value: 0, display: "one hundred" })
+    return l
+  })
+  assert.equal(zero.ok, false)
+  assert.match(zero.log, /doesn't read as its value 0/)
+  const empty = await build(undefined, (l) => {
+    l["code.commits"].display = ""
+    return l
+  })
+  assert.ok(empty.ok, empty.log)
   const { ok, log } = await build((deck) => {
     slide(deck, "intro").body = ["In May 12 people joined.", "Maybe 20 shipped."]
     deck.slides.find((s) => s.layout === "awards").items = { name: "Ana" }
