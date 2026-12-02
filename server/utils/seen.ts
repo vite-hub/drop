@@ -22,7 +22,7 @@ export async function markSeen(dropId: string, who: Identity, ids: string[]) {
       .insert(dropSeen)
       .select(
         db
-          .select({ userId: sql<string>`${who.userId}`, messageId: messages.id })
+          .select({ userId: sql<string>`${who.userId}`.as("user_id"), messageId: messages.id })
           .from(messages)
           .innerJoin(threads, eq(threads.id, messages.threadId))
           .where(
