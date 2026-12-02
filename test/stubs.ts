@@ -80,15 +80,12 @@ export const useAuth = () => {
 export default () => new Response(null, { status: 404 })`,
   "vite-hub/realtime/server":
     "export const isRealtimeAvailable = () => true; export const refreshRealtimeDocument = async () => true; export const blobDocument = () => ({ kind: 'blob' }); export const notifyRealtimeRoom = async (definition, room, body) => { globalThis.dropTest.notices.push({ definition, room, body }) }",
-  // Off unless a test sets \`dropTest.email\`, such as ViteHub's createTestEmail().
-  "vite-hub/email":
-    "export const email = { get canSend() { return Boolean(globalThis.dropTest.email) }, send: (message) => globalThis.dropTest.email.send(message) }",
   "vite-hub/env": `const optionalSecret = (value) => value ? { unseal: () => value } : undefined;
     export const deriveSecret = async (purpose) => \`test-secret:\${purpose}\`;
     export const useServerEnv = () => {
       const t = globalThis.dropTest;
       const billing = t.billing === true ? { stripeSecretKey: 'sk_test', stripeWebhookSecret: 'whsec_test', priceId: 'price_team' } : t.billing || {};
-      return { drop: { shareApproval: t.shareApproval, contentOrigin: t.contentOrigin ?? '', emailFrom: t.emailFrom ?? '', expiryDays: t.expiryDays, customExpiry: t.customExpiry, mode: t.mode ?? 'personal', publicLinkDays: t.publicLinkDays ?? '', authProxy: t.authProxy ?? false, authProxyCookie: t.authProxyCookie ?? '', testSignin: false, admins: { unseal: () => t.admins ?? '' }, members: optionalSecret(t.members), quotas: { enabled: t.quotasEnabled, plan: 'free', proDrops: undefined, proBytes: 1073741824, proWrites: 10000, freeKept: t.freeKept ?? 10 }, teams: t.teams ?? false, usageCounts: t.usageCounts ?? true, billing: { stripeSecretKey: optionalSecret(billing.stripeSecretKey), stripeWebhookSecret: optionalSecret(billing.stripeWebhookSecret), priceId: billing.priceId ?? '', annualPriceId: '', freeMembers: 3, managedPayments: true } }, ...(t.authSecret ? { auth: { secret: { unseal: () => t.authSecret } } } : {}) };
+      return { drop: { shareApproval: t.shareApproval, contentOrigin: t.contentOrigin ?? '', expiryDays: t.expiryDays, customExpiry: t.customExpiry, mode: t.mode ?? 'personal', publicLinkDays: t.publicLinkDays ?? '', authProxy: t.authProxy ?? false, authProxyCookie: t.authProxyCookie ?? '', testSignin: false, admins: { unseal: () => t.admins ?? '' }, members: optionalSecret(t.members), quotas: { enabled: t.quotasEnabled, plan: 'free', proDrops: undefined, proBytes: 1073741824, proWrites: 10000, freeKept: t.freeKept ?? 10 }, teams: t.teams ?? false, usageCounts: t.usageCounts ?? true, billing: { stripeSecretKey: optionalSecret(billing.stripeSecretKey), stripeWebhookSecret: optionalSecret(billing.stripeWebhookSecret), priceId: billing.priceId ?? '', annualPriceId: '', freeMembers: 3, managedPayments: true } }, ...(t.authSecret ? { auth: { secret: { unseal: () => t.authSecret } } } : {}) };
     };`,
 }
 // The client and viewer IP headers nuxt.config sets for the host, VPS unless a test sets `dropTest.clientIpHeader` or
