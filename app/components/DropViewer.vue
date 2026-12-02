@@ -170,7 +170,7 @@ watch(commentMode, (on) => {
     tool.value = "browse"
   } else if (commentsOpen.value) closeComments()
 })
-const pageComposer = useTemplateRef<{ focus: () => void }>("pageComposer")
+const pageIsland = useTemplateRef<{ show: () => Promise<void>; close: () => void }>("pageIsland")
 const pageDrafts = new Set<string>()
 function trackPageDraft(id: string, pending: boolean) {
   if (pending) pageDrafts.add(id)
@@ -182,7 +182,7 @@ async function commentOnPage() {
     if (commentsOpen.value) closeComments()
     commentMode.value = true
     await nextTick()
-    return pageComposer.value?.focus()
+    return pageIsland.value?.show()
   }
   showComments()
   await nextTick()
@@ -1682,7 +1682,8 @@ function dropPalette() {
               },
             ]
           : []),
-        ...(!lightbox.value && !shownVersion.value && framed.value && pinned.value.length > 0
+        ...(hasIslandComments.value ||
+        (!lightbox.value && !shownVersion.value && framed.value && pinned.value.length > 0)
           ? [
               {
                 label: "Hide comments",
@@ -2038,19 +2039,17 @@ const reviewing = computed(
 const dockOpen = computed(
   () => commentsOpen.value && !editing.value && !trashed.value && !floating.value && !awaitingSpot.value,
 )
-const pageNotes = computed(() =>
+const wholePage = computed(() =>
   pageComments.value.filter(
-    (comment) => comment.kind === "page" && comment.mine && !(queueDoc.value && isTaskComment(comment)),
+    (comment) => comment.kind === "page" && !comment.resolved && !(queueDoc.value && isTaskComment(comment)),
   ),
 )
-const composerShown = computed(
+const islandShown = computed(
   () =>
-    (commentMode.value || commentsOpen.value) &&
-    canCommentOnPage.value &&
-    !dockOpen.value &&
-    !marking.value &&
-    !shownVersion.value,
+    drop.value.kind !== "board" && annotationsEnabled.value && !editing.value && !lightbox.value && !shownVersion.value,
 )
+const hasIslandComments = computed(() => islandShown.value && wholePage.value.length > 0)
+watch(popover, (shown) => shown && pageIsland.value?.close())
 const pillNeeded = computed(() => reviewing.value || Boolean(variants.value && !lightbox.value && !shownVersion.value))
 function folderKey(key: string) {
   return !(queueDoc.value && (key === "j" || key === "k")) && inFolder.press(key, marking.value)
@@ -2329,6 +2328,17 @@ watch(
             @open-latest="openLatestRevision"
           />
 
+          <ViewerPageIsland
+            ref="pageIsland"
+            :can-comment="canCommentOnPage && !marking"
+            :comments="overlays.pins ? wholePage : []"
+            :commenting="commentMode"
+            :draft-key="isApp ? page : undefined"
+            :visible="islandShown"
+            :style="queueShown ? { top: `calc(${queueInsets.top}px + 0.75rem)` } : undefined"
+            @draft-change="trackPageDraft"
+            @open="focusComment"
+          />
           <LazyViewerDiff
             v-if="shownVersion && !editing"
             :key="shownVersion.version"
@@ -2342,7 +2352,6 @@ watch(
           ref="reviewDock"
           :class="{ invisible: siteRef?.capturing }"
           :open="dockOpen"
-          :composer="composerShown"
           :overlay="Boolean(lightbox)"
           :settle="whenHeld"
           :heading="popover?.type === 'new' || siteRef?.pending ? 'row' : 'none'"
@@ -2391,16 +2400,6 @@ watch(
                 />
               </template>
             </ViewerComments>
-          </template>
-          <template #composer>
-            <KeepAlive>
-              <ViewerPageComposer
-                :key="isApp ? page : undefined"
-                ref="pageComposer"
-                :earlier="pageNotes"
-                @draft-change="trackPageDraft"
-              />
-            </KeepAlive>
           </template>
           <template #toolbar>
             <template v-if="folderShown && drop.folderReview">
@@ -2512,11 +2511,12 @@ watch(
                 :waiting="deliveryCount"
                 :list-open="commentsOpen && !popover"
                 :pins="
-                  !lightbox &&
-                  !shownVersion &&
-                  (framed || pdf) &&
-                  pinned.length > 0 &&
-                  (commentMode || commentsOpen || !overlays.pins)
+                  hasIslandComments ||
+                  (!lightbox &&
+                    !shownVersion &&
+                    (framed || pdf) &&
+                    pinned.length > 0 &&
+                    (commentMode || commentsOpen || !overlays.pins))
                 "
                 :pins-shown="overlays.pins"
                 @toggle="toggleCommentMode"

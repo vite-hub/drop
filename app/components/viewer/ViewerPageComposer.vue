@@ -1,17 +1,11 @@
 <script setup lang="ts">
-import type { DropComment } from "#shared/types"
-
-const props = defineProps<{
-  earlier: DropComment[]
-}>()
 const emit = defineEmits<{ draftChange: [id: string, pending: boolean] }>()
+const draftId = useId()
 const { addPageComment } = injectDropComments()!
 const notify = useNotify()
 const images = useImagePicks()
 const body = ref("")
 const error = ref<string>()
-const unfolded = ref(false)
-const threadId = useId()
 const field = useTemplateRef<HTMLTextAreaElement>("field")
 useTextareaAutosize({ element: field, input: body })
 const touch = useMediaQuery("(hover: none) and (pointer: coarse)")
@@ -19,27 +13,22 @@ const empty = computed(() => !body.value.trim() && !images.picks.value.length)
 const sending = ref(0)
 watch(
   () => !empty.value || sending.value > 0,
-  (pending) => emit("draftChange", threadId, pending),
+  (pending) => emit("draftChange", draftId, pending),
   { flush: "sync" },
 )
-onBeforeUnmount(() => emit("draftChange", threadId, false))
-watch(
-  () => props.earlier.length,
-  (count) => !count && (unfolded.value = false),
-)
+onBeforeUnmount(() => emit("draftChange", draftId, false))
 
 async function send() {
   if (empty.value) return
   const text = body.value.trim()
   const files = [...images.files.value]
-  const folded = !unfolded.value
   sending.value++
   body.value = ""
   images.clear()
   try {
     const sent = await addPageComment(text, files)
     if ("value" in sent) {
-      if (folded) notify.done(sent.value.delivery ? "Comment queued" : "Comment sent")
+      if (sent.value.delivery) notify.done("Comment queued")
       return
     }
     body.value = [text, body.value].filter(Boolean).join("\n")
@@ -60,19 +49,11 @@ defineExpose({ focus: () => field.value?.focus({ preventScroll: true }) })
 <template>
   <section
     aria-label="Comment on this item"
-    class="page-composer flex max-h-[min(32rem,70dvh)] flex-col overflow-hidden rounded-[12px] border border-default surface-review"
+    class="flex flex-col"
     data-page-composer
     @dragover.prevent
     @drop="images.drop"
   >
-    <ul
-      v-if="unfolded && earlier.length"
-      :id="threadId"
-      aria-label="Earlier comments"
-      class="page-thread max-h-60 min-h-0 overflow-y-auto overscroll-contain border-b border-default py-1"
-    >
-      <ViewerQueueMessages :comments="earlier" />
-    </ul>
     <ViewerImagePicks class="px-2 pt-2" :picks="images.picks.value" @remove="images.remove" />
     <p v-if="error || images.problem.value" class="px-3 pt-2 text-xs text-error" role="alert">
       {{ error || images.problem.value }}
@@ -97,20 +78,8 @@ defineExpose({ focus: () => field.value?.focus({ preventScroll: true }) })
         rows="1"
         @input="error = undefined"
         @keydown.enter="enter"
-        @keydown.esc.stop="field?.blur()"
         @paste="images.paste"
       />
-      <button
-        v-if="earlier.length"
-        :aria-controls="unfolded ? threadId : undefined"
-        :aria-expanded="unfolded"
-        class="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs text-toned tabular-nums transition-colors hover:bg-elevated hover:text-highlighted focus-visible:outline-2 focus-visible:outline-inverted"
-        type="button"
-        @click="unfolded = !unfolded"
-      >
-        <UIcon :name="unfolded ? 'i-mingcute-down-line' : 'i-mingcute-up-line'" class="size-3.5" />{{ earlier.length }}
-        earlier
-      </button>
       <UButton
         aria-label="Send comment"
         color="neutral"
@@ -122,18 +91,3 @@ defineExpose({ focus: () => field.value?.focus({ preventScroll: true }) })
     </div>
   </section>
 </template>
-
-<style scoped>
-/* The thread opens at its full height at once: a height that animates makes the box above the pill jump. */
-@media (prefers-reduced-motion: no-preference) {
-  .page-thread {
-    animation: page-thread-in 120ms var(--ease-out);
-  }
-}
-
-@keyframes page-thread-in {
-  from {
-    opacity: 0;
-  }
-}
-</style>

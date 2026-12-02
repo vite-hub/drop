@@ -336,6 +336,8 @@ async function pageComment(page, body, { viaPalette = true } = {}) {
     await page.getByRole("option", { name: "Comment on this item", exact: true }).click()
   } else {
     await startCommenting(page)
+    const island = page.getByRole("button", { name: /^Comment on the whole page/ })
+    if ((await island.getAttribute("aria-expanded")) === "false") await island.click()
   }
   const box = page.getByRole("textbox", { name: "Comment on this item", exact: true })
   await box.waitFor()
