@@ -1,5 +1,5 @@
 import { defineDatabase } from "vite-hub/database"
-import type { DropChoice, DropDecision } from "../../../shared/types.ts"
+import type { DropChoice } from "../../../shared/types.ts"
 import { sql } from "drizzle-orm"
 import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core"
 import { quotaReservations } from "./quotas"
@@ -87,7 +87,7 @@ export const dropPicks = sqliteTable(
     dropId: text("drop_id")
       .notNull()
       .references(() => drops.id, { onDelete: "cascade" }),
-    questionIndex: integer("question_index").notNull().default(0),
+    index: integer("question_index").notNull(),
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
     choices: text("choices", { mode: "json" }).$type<DropChoice[]>().notNull(),
     text: text("text"),
@@ -95,17 +95,7 @@ export const dropPicks = sqliteTable(
     version: integer("version").notNull(),
     at: integer("at").notNull(),
   },
-  (table) => [primaryKey({ columns: [table.dropId, table.questionIndex] })],
-)
-
-export const uploadDecisions = sqliteTable(
-  "upload_decisions",
-  {
-    id: text("id").primaryKey(),
-    decision: text("decision", { mode: "json" }).$type<DropDecision | DropDecision[]>().notNull(),
-    expiresAt: integer("expires_at").notNull(),
-  },
-  (table) => [index("upload_decisions_expiry").on(table.expiresAt)],
+  (table) => [primaryKey({ columns: [table.dropId, table.index] })],
 )
 
 export const dropQueueTasks = sqliteTable(
@@ -267,7 +257,6 @@ export default defineDatabase({
     dropVersions,
     dropVisits,
     suggestionAcceptances,
-    uploadDecisions,
     invitation,
     jwks,
     member,

@@ -1,10 +1,10 @@
-import { eq, lte } from "drizzle-orm"
+import { eq } from "drizzle-orm"
 import { HTTPError, type H3Event } from "h3"
 import * as v from "valibot"
 import { db, withIdempotency } from "vite-hub/database"
 import { isRole } from "#shared/roles"
 import { ACTOR_KINDS } from "#shared/types"
-import { uploadDecisions, user as users } from "../databases/default/index"
+import { user as users } from "../databases/default/index"
 import type { Identity } from "./identity"
 import { isMember } from "./members"
 import { PublishInput } from "./publish"
@@ -19,7 +19,6 @@ const UploadTicket = v.object({
   k: v.picklist(ACTOR_KINDS),
   a: v.string(),
   i: v.lazy(() => PublishInput),
-  d: v.optional(v.literal(true)),
   j: v.string(),
   e: v.number(),
 })
@@ -34,41 +33,23 @@ export async function signUpload(event: H3Event, who: Identity, input: PublishIn
     j: crypto.randomUUID(),
     e: now + UPLOAD_MINUTES * 60_000,
   }
-  const tooLong = (sealed: string) =>
-    sealed.length > MAX_TICKET || (input.images?.length && `/api/uploads/${sealed}`.length > MAX_IMAGE_MANIFEST_PATH)
-  let sealed = await seal(event, "upload", ticket)
-  const { decision, ...rest } = ticket.i
-  if (decision && tooLong(sealed)) {
-    sealed = await seal(event, "upload", { ...ticket, i: rest, d: true })
-    if (!tooLong(sealed)) await db.insert(uploadDecisions).values({ id: ticket.j, decision, expiresAt: ticket.e })
-  }
-  if (tooLong(sealed))
+  const sealed = await seal(event, "upload", ticket)
+  const path = `/api/uploads/${sealed}`
+  if (sealed.length > MAX_TICKET || (input.images?.length && path.length > MAX_IMAGE_MANIFEST_PATH))
     throw new HTTPError({
       status: 400,
       message: input.images?.length
         ? "The Markdown upload URL would be too long. Shorten the image names, use fewer images, or pass markdown directly."
         : "The upload URL would be too long. Shorten the publish metadata and try again.",
     })
-  return { url: new URL(`/api/uploads/${sealed}`, event.url.origin).href, expiresAt: ticket.e }
-}
-
-export async function cleanupUploadDecisions(at: Date) {
-  await db.delete(uploadDecisions).where(lte(uploadDecisions.expiresAt, at.getTime()))
-  return {}
+  return { url: new URL(path, event.url.origin).href, expiresAt: ticket.e }
 }
 
 export async function readUpload(event: H3Event, sealed: string, now = Date.now()) {
   const ticket = await unseal(event, "upload", UploadTicket, sealed, MAX_TICKET)
   if (!ticket || ticket.e <= now || (!ticket.i.file && !ticket.i.archive)) return null
   const who = await ticketIdentity(event, ticket)
-  if (!who) return null
-  const input = ticket.i
-  if (ticket.d) {
-    const [stored] = await db.select().from(uploadDecisions).where(eq(uploadDecisions.id, ticket.j)).limit(1)
-    if (!stored || stored.expiresAt <= now) return null
-    input.decision = stored.decision
-  }
-  return { who, input, id: ticket.j, expiresAt: ticket.e }
+  return who && { who, input: ticket.i, id: ticket.j, expiresAt: ticket.e }
 }
 
 export async function ticketIdentity(

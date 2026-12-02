@@ -88,7 +88,9 @@ A doc runs no scripts. For something interactive in it, such as a demo or an ani
 
 Each drop that isn't a folder, link, attachment or notes drop gets an ID like `VHUB-58`: a four-letter label for the T3 Code project (from `agent.session.project`; `MISC` with none) and a number that is never reused. `read_drop` and `list_drops` show it next to the title. Pass `label: { key?, name?, color?, icon?, description? }` to set the project's look; the key is chosen once and never changes.
 
-Pass `decision: { question, options: [{ title, detail? }], multiple? }` (2 to 9 options) to ask the reviewer to pick one on the drop's page, or several with `multiple: true`; they can also write their own answer, including alongside selected options when multiple answers are allowed. When the drop asks several things, pass a list of up to 10 questions: the reviewer answers one at a time and moves on to the next unanswered one. `read_drop` shows each question, its answer, the version the answer was made on, and whether the content changed afterward. Each version declares its own `decision`; keep the questions in the same order, because an answer belongs to the question at its place in the list.
+Pass `decisions: [{ question, options: [{ title, detail? }], multiple? }]` (1 to 5 questions, 2 to 9 options each) to ask the reviewer about the drop on its page. They pick an option, several when `multiple` is true, or write their own answer. `read_drop` shows each question, its answer, the version it was made on, and whether a newer version was published or the content was edited since. Each version declares its own `decisions`.
+
+For example, `decisions: [{ question: "What should we ship?", options: [{ title: "Search" }, { title: "Filters" }], multiple: true }]` lets the reviewer choose both and add a written answer. Answers to removed questions appear separately under `Answers to earlier questions` in `read_drop`.
 
 ## Folders
 

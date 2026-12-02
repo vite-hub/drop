@@ -141,7 +141,6 @@ const entry = `
       const zen = params.has("zen")
       const button = label => Vue.h("button", null, label)
       if (params.has("decision")) {
-        const active = Vue.ref(0)
         const decision = {
           question: "Which approach should we take?",
           options: Array.from({ length: 9 }, (_, index) => ({
@@ -149,14 +148,10 @@ const entry = `
             detail: "This explanation wraps across lines on a phone. ".repeat(4),
           })),
         }
-        const decisions = params.has("multiple") ? [decision, { ...decision, question: "What comes next?" }] : [decision]
+        const questions = params.has("multipleQuestions") ? [decision, { ...decision, question: "What comes next?" }] : [decision]
         return () => Vue.h(Dock, { open: params.has("comments"), heading: "none", overlay: true }, {
           panel: () => Vue.h("p", "An open comment"),
-          decision: () => Vue.h(Decision, {
-            decisions, picks: [], active: active.value,
-            "onUpdate:active": index => { active.value = index },
-            onAnswer: (question, answer) => { window.answer = { question, ...answer } },
-          }),
+          decision: () => Vue.h(Decision, { decisions: questions, picks: questions.map(() => null), onAnswer: (index, answer) => { window.answer = answer } }),
           toolbar: () => button("Tools"),
         })
       }
@@ -286,7 +281,9 @@ const entry = `
     },
   })
   app.component("UKbd", { props: { value: String }, setup: props => () => Vue.h("kbd", null, props.value) })
-  app.component("UButton", { setup: (_, { attrs }) => () => Vue.h("button", { type: "button", ...attrs }) })
+  app.component("UButton", {
+    setup: (_, { attrs }) => () => Vue.h("button", { type: "button", ...attrs }, [Vue.h("span", { style: "display:inline-block;width:16px;height:16px", "aria-hidden": "true" })]),
+  })
   app.component("ViewerImagePicks", { render: () => null })
   app.component("ViewerPageComposer", Composer)
   app.component("UAvatar", { render: () => Vue.h("span", { class: "avatar" }) })
@@ -312,6 +309,25 @@ const script = (Array.isArray(bundle) ? bundle[0] : bundle).output.find(
   (item) => item.type === "chunk" && item.isEntry,
 ).code
 
+test("switching questions preserves each written draft", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    await openDock(page, "?decision&multipleQuestions")
+    const input = page.getByRole("textbox", { name: "Your own answer" })
+    await input.fill("First draft")
+    await page.getByRole("button", { name: "Next question" }).click()
+    assert.equal(await input.inputValue(), "")
+    await input.fill("Second draft")
+    await page.getByRole("button", { name: "Previous question" }).click()
+    assert.equal(await input.inputValue(), "First draft")
+    await page.getByRole("button", { name: "Next question" }).click()
+    assert.equal(await input.inputValue(), "Second draft")
+  } finally {
+    await browser.close()
+  }
+})
+
 test("a phone can scroll to and submit a written decision with nine choices", async () => {
   const browser = await chromium.launch()
   try {
@@ -332,33 +348,8 @@ test("a phone can scroll to and submit a written decision with nine choices", as
       await input.tap()
       await input.fill("A different option")
       await page.getByRole("button", { name: "Save answer" }).tap()
-      assert.deepEqual(await page.evaluate(() => window.answer), {
-        question: 0,
-        options: [],
-        text: "A different option",
-      })
+      assert.deepEqual(await page.evaluate(() => window.answer), { options: [], text: "A different option" })
     }
-  } finally {
-    await browser.close()
-  }
-})
-
-test("an unsaved custom decision answer does not move to the next question", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage({ reducedMotion: "reduce" })
-    await openDock(page, "?decision&multiple")
-    const input = page.getByRole("textbox", { name: "Your own answer" })
-    await input.fill("A draft for question one")
-    await page.getByRole("button", { name: "Next question" }).click()
-    assert.equal(await input.inputValue(), "")
-    await input.fill("An answer for question two")
-    await page.getByRole("button", { name: "Save answer" }).click()
-    assert.deepEqual(await page.evaluate(() => window.answer), {
-      question: 1,
-      options: [],
-      text: "An answer for question two",
-    })
   } finally {
     await browser.close()
   }

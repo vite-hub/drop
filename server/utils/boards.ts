@@ -16,7 +16,7 @@ import {
 } from "#shared/board"
 import { base64 } from "#shared/utils/bytes"
 import { drops } from "../databases/default/index"
-import { reviseDecision } from "./decisions"
+import { reviseDecisions } from "./decisions"
 import { type DropRow, escapesFolder, MAX_FILE_BYTES, readText, storageFailure } from "./drops"
 import type { Identity } from "./identity"
 import { textStatements } from "./search"
@@ -56,7 +56,7 @@ export async function writeBoard(
   await db.batch([
     db
       .update(drops)
-      .set({ size: bytes.byteLength, updatedAt: now, ...(changed ? { decision: reviseDecision(now) } : {}) })
+      .set({ size: bytes.byteLength, updatedAt: now, ...(changed ? { decisionsRevisedAt: reviseDecisions(now) } : {}) })
       .where(eq(drops.id, drop.id)),
     ...textStatements(drop, text),
   ])

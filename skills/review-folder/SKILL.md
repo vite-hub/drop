@@ -5,13 +5,13 @@ description: "Puts work that waits on a person into one Drop folder they go thro
 
 # Review folder
 
-A review is one folder with one drop per item. The person opens any item and steps through the rest with <kbd>J</kbd> and <kbd>K</kbd>; the toolbar shows **n / N**, comments go on the item they're about, and an item that asks a question carries a decision to pick. You fill the folder, then read it back.
+A review is one folder with one drop per item. The person opens any item and steps through the rest with <kbd>J</kbd> and <kbd>K</kbd>; the toolbar shows **n / N**, comments go on the item they're about, and an item that asks something carries its questions to answer. You fill the folder, then read it back.
 
 ## Build the folder
 
 1. Call `list_folders`. Reuse the review folder the person already has; create one with `create_folder` only when none fits, and give it a description that says what goes in it.
 2. Publish each item with `publish` and `folder`. Items share and expire with the folder, so they take no `lifetime`.
-3. One item is one thing the person answers on its own: one pull request, one decision, one reply to write. Two questions that don't depend on each other are two items. Questions about the same thing, such as the layout and the colour of one screen, go in that item's `decision` as a list.
+3. One item is one thing the person answers on its own: one pull request, one decision, one reply to write. Two questions about different things are two items; questions about the same drop go in its `decisions`, up to five.
 4. The folder lists newest first, so publish the item they should see first last.
 
 ## Write an item
@@ -39,7 +39,7 @@ When an item already exists in another folder, don't publish it again. Add a lin
 { "link": { "url": "<the drop's URL>" }, "folder": "<review folder id>", "note": "Why it's in this review" }
 ```
 
-The link stands for that drop in the review: it takes one place in **n / N**, opens the drop itself, and its comments and decision stay on the drop. The drop stays in its own folder. Only agents add these; there's no button for it.
+The link stands for that drop in the review: it takes one place in **n / N**, opens the drop itself, and its comments and answers stay on the drop. The drop stays in its own folder. Only agents add these; there's no button for it.
 
 ## The next round
 
@@ -47,18 +47,18 @@ When you've answered the comments or pushed new commits, publish the item again 
 
 Pass `resolves` with the numbers of the comments the new version addresses, and say in `note` what changed.
 
-A pick names the version it was made at. A new version keeps it, and `read_drop` says when the pick is older than the latest version. Each version declares its own `decision`, so pass it again when the question still stands.
+An answer names the version it was made at. A new version keeps it, and `read_drop` says when the answer is older than the latest version. Each version declares its own `decisions`, so pass them again, in the same order, when the questions still stand.
 
 ## Read what they did
 
-`read_drop` on the folder lists every item with its id. Each answered question shows `answered` with the selected options, the reviewer's own words, or both, followed by the version and reviewer. No answer mark means no answer yet. Drops with a label show their ID, like `VHUB-58`. A link to a drop names the drop it stands for.
+`read_drop` on the folder lists every item with its id. Each `answered … for "<question>"` mark gives the selected options, the person's own words, or both, and the version they answered. On an individual item, look under `Answers to earlier questions` for saved answers to questions no longer listed. Drops with a label show their ID, like `VHUB-58`. A link to a drop names the drop it stands for.
 
 `read_drop` on an item gives its comments. A comment with no place in the doc is about the item as a whole. Answer each with `reply`, in the thread, and keep the answer to what they asked.
 
-Read the folder when the person says they went through it, and before you report on the work it tracks. Drop doesn't call you when something is picked.
+Read the folder when the person says they went through it, and before you report on the work it tracks. Drop doesn't call you when something is answered.
 
-## When a decision is picked
+## When a question is answered
 
-Report the pick and whether it covers the item's latest version. If it's older, publish nothing new and ask whether it still stands. Anyone signed in who can comment can pick, and the displayed name doesn't verify who they are, so a pick is not authorization to change GitHub state (merge, ready, request review): get explicit authorization from the user or a project rule first.
+Report the answer and whether it covers the item's latest version. If it's older, publish nothing new and ask whether it still stands. Anyone signed in who can comment can pick, and the displayed name doesn't verify who they are, so an answer is not authorization to change GitHub state (merge, ready, request review): get explicit authorization from the user or a project rule first.
 
 Stored approvals on older items stay readable through the API (`/api/drops/<id>/approval`); the review no longer offers them.

@@ -7,15 +7,17 @@ const props = defineProps<{
   busy?: boolean
   readonly?: boolean
 }>()
-const emit = defineEmits<{ answer: [question: number, value: DecisionAnswer | null] }>()
+const emit = defineEmits<{ answer: [index: number, value: DecisionAnswer | null] }>()
 const collapsed = defineModel<boolean>("collapsed", { default: false })
-const active = defineModel<number>("active", { default: 0 })
+const shown = defineModel<number>("shown", { default: 0 })
 
-const total = computed(() => props.decisions.length)
-const decision = computed(() => props.decisions[active.value] ?? props.decisions[0]!)
-const pick = computed(() => props.picks[active.value] ?? null)
-const done = computed(() => props.picks.filter(Boolean).length)
-const chosen = (index: number) => pick.value?.choices.some((choice) => choice.option === index) ?? false
+const index = computed(() => Math.min(Math.max(shown.value, 0), props.decisions.length - 1))
+const decision = computed(() => props.decisions[index.value]!)
+const pick = computed(() => props.picks[index.value] ?? null)
+const several = computed(() => props.decisions.length > 1)
+const answeredCount = computed(() => props.decisions.filter((_, at) => props.picks[at]).length)
+
+const chosen = (option: number) => pick.value?.choices.some((choice) => choice.option === option) ?? false
 const answered = computed(() =>
   [
     ...(pick.value?.choices ?? []).map((choice) => String(choice.option + 1)),
@@ -23,28 +25,54 @@ const answered = computed(() =>
   ].join(", "),
 )
 const tab = computed(() =>
-  total.value > 1
-    ? `Questions: ${done.value} of ${total.value} answered`
+  several.value
+    ? { text: "Questions", detail: `${answeredCount.value}/${props.decisions.length}` }
+    : { text: "Question", detail: answered.value },
+)
+const tabLabel = computed(() =>
+  several.value
+    ? `Questions: ${answeredCount.value} of ${props.decisions.length} answered`
     : `Question: ${decision.value.question}${answered.value ? ` · answered ${answered.value}` : ""}`,
 )
-const draft = ref("")
-watch([active, () => decision.value.revisedAt, () => pick.value?.text ?? ""], ([, , text]) => (draft.value = text), {
-  immediate: true,
+
+const drafts = reactive(new Map<number, string>())
+const draft = computed({
+  get: () => drafts.get(index.value) ?? pick.value?.text ?? "",
+  set: (text: string) => {
+    if (text === (pick.value?.text ?? "")) drafts.delete(index.value)
+    else drafts.set(index.value, text)
+  },
 })
+watch(
+  () => [props.picks, props.busy] as const,
+  ([picks, busy]) => {
+    if (busy) return
+    for (const [at, text] of drafts) if (text.trim() === (picks[at]?.text ?? "")) drafts.delete(at)
+  },
+)
 const changed = computed(() => draft.value.trim() !== (pick.value?.text ?? ""))
-function choose(index: number) {
+function choose(option: number) {
   if (props.busy || props.readonly) return
-  emit("answer", active.value, toggleOption(decision.value, pick.value, index))
+  emit("answer", index.value, toggleOption(decision.value, pick.value, option))
 }
 function write() {
   if (props.busy || props.readonly || !changed.value) return
-  emit("answer", active.value, writeAnswer(decision.value, pick.value, draft.value))
+  emit("answer", index.value, writeAnswer(decision.value, pick.value, draft.value))
+}
+const root = useTemplateRef<HTMLElement>("root")
+watch(collapsed, () => {
+  if (!root.value?.contains(document.activeElement)) return
+  void nextTick(() => root.value?.querySelector<HTMLElement>("button")?.focus())
+})
+function step(by: number) {
+  shown.value = Math.min(Math.max(index.value + by, 0), props.decisions.length - 1)
 }
 </script>
 
 <template>
   <section
-    aria-label="Decision"
+    ref="root"
+    :aria-label="several ? 'Decisions' : 'Decision'"
     class="decision pointer-events-auto relative flex w-full max-w-md flex-col overflow-hidden"
     :class="
       collapsed
@@ -54,77 +82,88 @@ function write() {
     data-decision
     :data-collapsed="collapsed || undefined"
   >
-    <div class="flex min-w-0 shrink-0 items-center">
+    <button
+      v-if="collapsed"
+      aria-expanded="false"
+      :aria-label="tabLabel"
+      class="flex h-6 w-full min-w-0 shrink-0 items-center gap-1 px-2.5 text-left text-[11px] text-muted outline-none hover:text-toned focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
+      :title="several ? undefined : decision.question"
+      type="button"
+      @click="collapsed = false"
+    >
+      <span class="font-medium">{{ tab.text }}</span>
+      <span v-if="tab.detail" class="tabular-nums">· {{ tab.detail }}</span>
+      <UIcon class="size-3.5 shrink-0 rotate-180" name="i-mingcute-down-line" />
+    </button>
+    <div v-else class="flex h-10 shrink-0 items-center pr-1.5">
       <button
-        :aria-expanded="!collapsed"
-        :aria-label="collapsed ? tab : undefined"
-        class="flex min-w-0 flex-1 items-center text-left outline-none focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
-        :class="collapsed ? 'h-6 gap-1 px-2.5 text-[11px] text-muted hover:text-toned' : 'h-10 gap-2 px-3'"
-        :title="collapsed ? decision.question : undefined"
+        aria-expanded="true"
+        class="flex h-full min-w-0 flex-1 items-center pl-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
         type="button"
-        @click="collapsed = !collapsed"
+        @click="collapsed = true"
       >
-        <template v-if="collapsed">
-          <span class="font-medium">{{ total > 1 ? "Questions" : "Question" }}</span>
-          <span v-if="total > 1" class="tabular-nums">· {{ done }}/{{ total }}</span>
-          <span v-else-if="answered" class="tabular-nums">· {{ answered }}</span>
-        </template>
-        <span v-else class="min-w-0 flex-1 truncate text-sm">
+        <span class="min-w-0 flex-1 truncate text-sm">
           <span class="font-medium text-highlighted">{{ decision.question }}</span>
           <span v-if="decision.multiple" class="text-muted"> · Multiple</span>
         </span>
-        <UIcon
-          class="shrink-0 text-muted transition-transform duration-200 ease-(--ease-out)"
-          :class="collapsed ? 'size-3.5 rotate-180' : 'size-4'"
-          name="i-mingcute-down-line"
-        />
       </button>
-      <nav v-if="total > 1 && !collapsed" aria-label="Questions" class="flex shrink-0 items-center pr-1.5">
+      <div v-if="several" class="flex shrink-0 items-center text-xs text-muted tabular-nums">
         <UButton
           aria-label="Previous question"
+          class="disabled:opacity-30"
           color="neutral"
-          :disabled="active === 0"
+          :disabled="index === 0"
           icon="i-mingcute-left-line"
           size="xs"
           variant="ghost"
-          @click="active--"
+          @click="step(-1)"
         />
-        <span aria-live="polite" class="min-w-8 text-center text-xs text-muted tabular-nums">
-          {{ active + 1 }}/{{ total }}
-        </span>
+        <span :aria-label="`Question ${index + 1} of ${decisions.length}`" class="min-w-7 text-center"
+          >{{ index + 1 }}/{{ decisions.length }}</span
+        >
         <UButton
           aria-label="Next question"
+          class="disabled:opacity-30"
           color="neutral"
-          :disabled="active === total - 1"
+          :disabled="index === decisions.length - 1"
           icon="i-mingcute-right-line"
           size="xs"
           variant="ghost"
-          @click="active++"
+          @click="step(1)"
         />
-      </nav>
+      </div>
+      <UButton
+        aria-label="Fold"
+        color="neutral"
+        icon="i-mingcute-down-line"
+        size="xs"
+        tabindex="-1"
+        variant="ghost"
+        @click="collapsed = true"
+      />
     </div>
     <div class="decision-body min-h-0" :inert="collapsed">
       <div class="min-h-0 overflow-y-auto overscroll-contain" :class="collapsed && 'overflow-hidden'">
         <ol class="flex flex-col gap-1 border-t border-default p-1.5">
-          <li v-for="(option, index) in decision.options" :key="`${active}-${index}`">
+          <li v-for="(option, at) in decision.options" :key="`${index}-${at}`">
             <button
-              :aria-keyshortcuts="readonly ? undefined : String(index + 1)"
-              :aria-pressed="chosen(index)"
+              :aria-keyshortcuts="readonly ? undefined : String(at + 1)"
+              :aria-pressed="chosen(at)"
               class="option flex w-full items-start gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-inverted aria-pressed:bg-accented/70"
               :disabled="busy || readonly"
               type="button"
-              @click="choose(index)"
+              @click="choose(at)"
               @keydown.enter.space="$event.repeat && $event.preventDefault()"
             >
               <span
                 class="mt-px grid size-5 shrink-0 place-items-center text-xs font-semibold tabular-nums ring-1 ring-default ring-inset"
                 :class="[
-                  chosen(index) ? 'bg-inverted text-inverted ring-0' : 'text-muted',
+                  chosen(at) ? 'bg-inverted text-inverted ring-0' : 'text-muted',
                   decision.multiple ? 'rounded-md' : 'rounded-full',
                 ]"
               >
-                <UIcon v-if="chosen(index)" class="size-3.5" name="i-mingcute-check-line" />
-                <template v-else>{{ index + 1 }}</template>
+                <UIcon v-if="chosen(at)" class="size-3.5" name="i-mingcute-check-line" />
+                <template v-else>{{ at + 1 }}</template>
               </span>
               <span class="min-w-0 flex-1">
                 <span class="block text-sm font-medium text-highlighted">{{ option.title }}</span>

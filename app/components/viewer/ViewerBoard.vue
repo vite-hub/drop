@@ -3,6 +3,7 @@ import type { Board, BoardElement } from "#shared/board"
 import type { DropDetail } from "#shared/types"
 
 const props = defineProps<{ drop: DropDetail }>()
+const emit = defineEmits<{ revision: [revision: number | null] }>()
 const host = useTemplateRef<HTMLElement>("host")
 const colorMode = useColorMode()
 const state = ref<"loading" | "ready" | "failed">("loading")
@@ -12,6 +13,7 @@ const readOnly = ref(true)
 
 type Excalidraw = typeof import("@excalidraw/excalidraw")
 type Api = import("@excalidraw/excalidraw/types").ExcalidrawImperativeAPI
+type BoardSnapshot = { snapshot: Board; canEdit: boolean; decisionRevision: number }
 let root: import("react-dom/client").Root | undefined
 let stop: (() => void) | undefined
 let left = false
@@ -23,12 +25,12 @@ onMounted(async () => {
       import("react"),
       import("react-dom/client"),
       import("@excalidraw/excalidraw"),
-      $fetch<{ snapshot: Board; canEdit: boolean }>(`/api/drops/${id}/board`, { query: { v: props.drop.version } }),
+      $fetch<BoardSnapshot>(`/api/drops/${id}/board`, { query: { v: props.drop.version } }),
       import("@excalidraw/excalidraw/index.css"),
     ])
     if (left) return
     readOnly.value = !data.canEdit
-    const elements = data.snapshot.elements
+    const elements = restoreSnapshot(ex, data.snapshot.elements)
     let onChange: ((elements: readonly BoardElement[]) => void) | undefined
     root = createRoot(host.value!)
     const render = () =>
@@ -36,9 +38,8 @@ onMounted(async () => {
         createElement(
           ex.Excalidraw,
           {
-            // SAFETY: the server stores only elements with the fields Excalidraw's restore needs (isBoardElement).
             initialData: {
-              elements: elements as never,
+              elements,
               appState: { viewBackgroundColor: "transparent" },
               scrollToContent: true,
             },
@@ -59,6 +60,7 @@ onMounted(async () => {
             excalidrawAPI: (ready: Api) => {
               if (import.meta.dev) Object.assign(window, { boardApi: ready })
               ;({ stop, onChange } = sync(ex, ready, data.snapshot.elements, data.canEdit))
+              emit("revision", data.decisionRevision)
               state.value = "ready"
             },
             // SAFETY: Excalidraw's elements are plain objects with the fields BoardElement names.
@@ -143,8 +145,25 @@ function wrap(text: string, font: string, max: number) {
   return lines
 }
 
+function restoreSnapshot(ex: Excalidraw, stored: BoardElement[]) {
+  const indexed = stored
+    .filter((element) => element.index)
+    .sort((first, second) => {
+      if (first.index === second.index) return 0
+      return first.index! < second.index! ? -1 : 1
+    })
+  let nextIndexed = 0
+  const ordered = stored.map((element) => (element.index ? indexed[nextIndexed++]! : element))
+  const originals = new Map(ordered.map((element) => [element.id, element]))
+  return ex.restoreElements(ordered as never, null, { repairBindings: false }).map((element) => {
+    const original = originals.get(element.id)
+    return original ? { ...element, version: original.version, versionNonce: original.versionNonce } : element
+  })
+}
+
 function sync(ex: Excalidraw, api: Api, initial: BoardElement[], canEdit: boolean) {
   const id = props.drop.id
+  const version = props.drop.version
   const known = new Map(initial.map((element) => [element.id, element.version]))
   const pending = new Map<string, BoardElement>()
   const queued = new Map<string, number>()
@@ -181,6 +200,7 @@ function sync(ex: Excalidraw, api: Api, initial: BoardElement[], canEdit: boolea
         any = true
       }
     if (any) {
+      emit("revision", null)
       failures = 0
       schedule()
     }
@@ -214,36 +234,59 @@ function sync(ex: Excalidraw, api: Api, initial: BoardElement[], canEdit: boolea
     } finally {
       saving.value = false
     }
+    if (props.drop.decisions?.length && !unsaved.value && !stopped) await refreshScene()
   }
 
   async function pull() {
-    if (document.hidden) return
-    await busy
-    const data = await $fetch<{ snapshot: Board }>(`/api/drops/${id}/board`).catch((error: unknown) => {
-      reportClientError("board-pull", error, { drop: id })
-      return null
+    if (stopped) return
+    const data = await $fetch<BoardSnapshot>(`/api/drops/${id}/board`, { query: { v: version } })
+    if (stopped) return
+    const local = new Map(api.getSceneElementsIncludingDeleted().map((element) => [element.id, element]))
+    const remote = restoreSnapshot(ex, data.snapshot.elements)
+    const newer = remote.filter((element) => {
+      const current = local.get(element.id)
+      return (
+        !current ||
+        element.version > current.version ||
+        (element.version === current.version &&
+          (element.versionNonce < current.versionNonce ||
+            (element.versionNonce === current.versionNonce && element.index !== current.index)))
+      )
     })
-    if (!data) return
-    const local = new Map(api.getSceneElementsIncludingDeleted().map((element) => [element.id, element.version]))
-    const newer = data.snapshot.elements.filter((element) => element.version > (local.get(element.id) ?? 0))
     for (const element of data.snapshot.elements)
       if (element.version > (known.get(element.id) ?? 0)) known.set(element.id, element.version)
-    if (!newer.length) return
-    // SAFETY: newer contains the server's serialized Excalidraw elements, which restoreElements accepts as unknown input.
-    // This is only a partial scene. Repairing bindings here would clear a bound text or arrow's
-    // references when its unchanged container is not included in this batch.
-    const remote = ex.restoreElements(newer as never, null, { repairBindings: false })
-    const elements = ex.reconcileElements(
-      api.getSceneElementsIncludingDeleted(),
-      // SAFETY: elements from the server, restored by Excalidraw: what reconcileElements calls remote elements.
-      remote as never,
-      api.getAppState(),
-    )
-    api.updateScene({ elements, captureUpdate: ex.CaptureUpdateAction.NEVER })
-    measure()
-    imagesSoon()
+    if (newer.length) {
+      const elements = ex.reconcileElements(
+        api.getSceneElementsIncludingDeleted(),
+        newer as Parameters<Excalidraw["reconcileElements"]>[1],
+        api.getAppState(),
+      )
+      api.updateScene({ elements, captureUpdate: ex.CaptureUpdateAction.NEVER })
+      measure()
+      imagesSoon()
+    }
+    const scene = api.getSceneElementsIncludingDeleted()
+    const matches =
+      !pending.size &&
+      scene.length === remote.length &&
+      scene.every((element, index) => {
+        const saved = remote[index]
+        return (
+          saved?.id === element.id &&
+          saved.version === element.version &&
+          saved.versionNonce === element.versionNonce &&
+          saved.index === element.index
+        )
+      })
+    emit("revision", matches ? data.decisionRevision : null)
   }
-  const poll = useIntervalFn(() => void pull(), 3000)
+  const refreshScene = () => pull().catch((error: unknown) => reportClientError("board-pull", error, { drop: id }))
+  let polling = false
+  const poll = useIntervalFn(() => {
+    if (document.hidden || polling) return
+    polling = true
+    busy = busy.then(refreshScene).finally(() => (polling = false))
+  }, 3000)
 
   type Element = ReturnType<Api["getSceneElementsIncludingDeleted"]>[number]
   const next = <T extends Element>(element: T, fields: Partial<T>) =>

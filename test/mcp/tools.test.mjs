@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { readdirSync } from "node:fs"
-import { afterEach, beforeEach, test, vi } from "vite-plus/test"
+import { beforeEach, test, vi } from "vite-plus/test"
 import { H3Event, toResponse } from "h3"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { createTarGzip } from "nanotar"
@@ -35,10 +35,6 @@ migrate()
 beforeEach(() => {
   reset()
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
-})
-afterEach(() => {
-  state.authSecret = undefined
-  state.contentOrigin = undefined
 })
 
 // Through a real MCP handler, so each input schema validates the call the way clients see it.
@@ -1865,36 +1861,6 @@ test("an uploaded HTML doc returns the same missing-asset warnings as inline htm
     state.who = who
     state.authSecret = undefined
   }
-})
-
-test.each(["file", "archive"])("a signed %s upload preserves a full list of decisions", async (kind) => {
-  state.authSecret = "test-secret"
-  state.contentOrigin = "https://*-drop.example"
-  const decision = Array.from({ length: 10 }, (_, question) => ({
-    question: `Question ${question}`,
-    options: Array.from({ length: 9 }, (_, option) => ({ title: `Option ${option}`, detail: "x".repeat(400) })),
-  }))
-  const body = kind === "archive" ? await createTarGzip([{ name: "index.html", data: "<p>App</p>" }]) : "file contents"
-  const ticket = await call(publish, {
-    ...(kind === "archive" ? { archive: {} } : { file: { name: "test.txt" } }),
-    title: "Questions",
-    note: "Complete the upload",
-    lifetime: "temporary",
-    decision,
-  })
-  assert.ok(ticket.structuredContent?.uploadUrl, ticket.message)
-  const { uploadUrl } = ticket.structuredContent
-  assert.ok(uploadUrl.length < 8192)
-  state.who = null
-  const put = () => {
-    const upload = new H3Event(new Request(uploadUrl, { method: "PUT", body }))
-    upload.context.log = { set() {}, error() {}, warn() {} }
-    upload.context.params = { ticket: new URL(uploadUrl).pathname.split("/").pop() }
-    return uploadPut(upload)
-  }
-  const made = await put()
-  assert.deepEqual((await findDrop(made.id)).decision, decision)
-  await assert.rejects(put(), /already used/)
 })
 
 test("a built app goes up as one archive, binary files and all, and its next archive replaces every file", async () => {

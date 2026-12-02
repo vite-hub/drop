@@ -422,7 +422,7 @@ export async function createSiteDrop(
     share?: Share
     folder?: DropRow
     role?: "notes"
-    decision?: DropDecision[]
+    decisions?: DropDecision[]
     labeler?: Labeler
   },
   event?: H3Event,
@@ -487,7 +487,8 @@ export async function createSiteDrop(
       role: input.role ?? null,
       labelKey: labelled?.labelKey ?? null,
       labelNumber: labelled?.labelNumber ?? null,
-      decision: input.decision ?? null,
+      decisions: input.decisions ?? null,
+      decisionsRevisedAt: null,
     }
     await quota.commit([db.insert(drops).values(row), ...(folder ? [touchFolder(folder.id, now)] : [])])
     logDrop(event, row, { change: "create" })

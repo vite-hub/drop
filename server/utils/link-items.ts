@@ -50,7 +50,7 @@ export async function createLinkDrop(
     slug?: string
     share?: Share
     folder?: DropRow
-    decision?: DropDecision[]
+    decisions?: DropDecision[]
   },
   event?: H3Event,
 ) {
@@ -103,7 +103,8 @@ export async function createLinkDrop(
       role: null,
       labelKey: null,
       labelNumber: null,
-      decision: input.decision ?? null,
+      decisions: input.decisions ?? null,
+      decisionsRevisedAt: null,
     }
     await quota.commit([db.insert(drops).values(row), ...(folder ? [touchFolder(folder.id, now)] : [])])
     logDrop(event, row, { change: "create" })

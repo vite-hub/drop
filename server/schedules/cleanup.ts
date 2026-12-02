@@ -5,7 +5,6 @@ import { cleanupCodeImages, cleanupQuotaReservations } from "../utils/quotas"
 const STEPS = {
   quotaReservations: cleanupQuotaReservations,
   codeImages: cleanupCodeImages,
-  uploadDecisions: async (at) => (await import("../utils/uploads")).cleanupUploadDecisions(at),
   drops: async (at, note) =>
     (await import("../utils/drops")).deleteExpiredDrops(at, undefined, (deleted) => note({ deleted: [deleted] })),
   publicLinks: async (at) => (await import("../utils/share")).closePublicLinks(at),
