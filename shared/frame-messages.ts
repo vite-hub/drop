@@ -1,18 +1,11 @@
 import * as v from "valibot"
-import { MAX_DOC_BLOCKS, QuizAnswerInput, QuizId } from "./quiz"
-import { MAX_TASK_OPTION, MAX_TASK_OPTIONS, MAX_TASK_TITLE } from "./queue"
+import { MAX_QUIZ_BLOCKS, QuizAnswerInput, QuizId } from "./quiz"
 import { InkSchema } from "./schemas"
 
 const Rect = v.object({ left: v.number(), top: v.number(), right: v.number(), bottom: v.number() })
 const path = { path: v.string() }
 
 const MAX_VARIANTS = 100
-
-const QueueTask = v.object({
-  id: QuizId,
-  title: v.pipe(v.string(), v.maxLength(MAX_TASK_TITLE)),
-  options: v.pipe(v.array(v.pipe(v.string(), v.maxLength(MAX_TASK_OPTION))), v.maxLength(MAX_TASK_OPTIONS)),
-})
 
 const RuntimeErrorKind = v.picklist(["error", "rejection", "console", "load"])
 
@@ -115,21 +108,6 @@ export const FrameMessage = v.variant("type", [
   }),
   v.object({ type: v.literal("unplaced"), ids: v.array(v.string()) }),
   v.object({
-    type: v.literal("queue"),
-    tasks: v.pipe(
-      v.array(QueueTask),
-      v.transform((tasks) => tasks.slice(0, MAX_DOC_BLOCKS)),
-    ),
-  }),
-  v.object({
-    type: v.literal("queue-key"),
-    key: v.picklist(["next", "prev", "undo", "help", "focus", "escape", "pick", "type"]),
-    n: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(9))),
-    text: v.optional(v.pipe(v.string(), v.maxLength(4))),
-  }),
-  v.object({ type: v.literal("queue-pick"), id: QuizId, key: v.pipe(v.string(), v.regex(/^[1-9]\d?$/)) }),
-  v.object({ type: v.literal("queue-at"), id: v.nullable(QuizId) }),
-  v.object({
     type: v.literal("key"),
     key: v.picklist([
       "Escape",
@@ -215,7 +193,7 @@ const QuizMessage = v.variant("type", [
     detail: v.object({
       ids: v.pipe(
         v.array(v.string()),
-        v.transform((ids) => ids.filter((id) => v.is(QuizId, id)).slice(0, MAX_DOC_BLOCKS)),
+        v.transform((ids) => ids.filter((id) => v.is(QuizId, id)).slice(0, MAX_QUIZ_BLOCKS)),
       ),
     }),
   }),

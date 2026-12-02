@@ -1,16 +1,13 @@
 <script setup lang="ts">
 import type { FolderReviewItem } from "#shared/types"
 
-const props = withDefaults(
-  defineProps<{
-    folder: string
-    items: FolderReviewItem[]
-    at: number
-    keys?: boolean
-    to: (item: FolderReviewItem) => string
-  }>(),
-  { keys: true },
-)
+const props = defineProps<{
+  folder: string
+  folderTo: string
+  items: FolderReviewItem[]
+  at: number
+  to: (item: FolderReviewItem) => string
+}>()
 const emit = defineEmits<{ show: [index: number]; step: [by: -1 | 1] }>()
 const open = defineModel<boolean>("open", { default: false })
 
@@ -48,8 +45,13 @@ const row =
         {{ at + 1 }}<span class="text-muted">&nbsp;/ {{ items.length }}</span>
       </button>
       <template #content>
-        <nav ref="list" :aria-label="`Items in ${folder}`" class="p-1">
-          <p class="truncate px-2 pt-1 pb-1.5 text-xs text-muted">{{ folder }}</p>
+        <nav ref="list" :aria-label="`Tasks in ${folder}`" class="p-1">
+          <NuxtLink
+            class="block truncate rounded-md px-2 pt-1 pb-1.5 text-xs text-muted outline-none hover:text-highlighted focus-visible:text-highlighted"
+            :to="folderTo"
+          >
+            {{ folder }}
+          </NuxtLink>
           <ol class="flex flex-col gap-px">
             <li v-for="(item, index) in items" :key="item.id">
               <NuxtLink
@@ -74,9 +76,9 @@ const row =
         </nav>
       </template>
     </UPopover>
-    <UTooltip text="Next" :kbds="!keys ? undefined : ['J']" :content="{ side: 'top', sideOffset: 8 }">
+    <UTooltip text="Next" :kbds="['J']" :content="{ side: 'top', sideOffset: 8 }">
       <button
-        :aria-keyshortcuts="!keys ? undefined : 'J'"
+        aria-keyshortcuts="J"
         aria-label="Next"
         class="folder-arrow"
         data-usage="folder-next"
@@ -87,9 +89,9 @@ const row =
         <UIcon name="i-mingcute-arrow-down-line" />
       </button>
     </UTooltip>
-    <UTooltip text="Previous" :kbds="!keys ? undefined : ['K']" :content="{ side: 'top', sideOffset: 8 }">
+    <UTooltip text="Previous" :kbds="['K']" :content="{ side: 'top', sideOffset: 8 }">
       <button
-        :aria-keyshortcuts="!keys ? undefined : 'K'"
+        aria-keyshortcuts="K"
         aria-label="Previous"
         class="folder-arrow"
         data-usage="folder-previous"
