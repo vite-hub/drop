@@ -21,6 +21,7 @@ import { expiryPolicy } from "../expiry"
 import { touchFolder, uniqueSlug } from "../nodes"
 import { modeFor, shareFields } from "../share"
 import { textStatements } from "../search"
+import { docPolls } from "../decision-polls"
 import type { DropDecision, DropKind } from "#shared/types"
 import { labeler, type Labeler } from "../labels"
 import type { DropRow, LifetimeInput } from "./types"
@@ -252,10 +253,15 @@ export async function createDocDrop(
         ? { share: own.share, publicUntil: own.publicUntil }
         : { share: defaultShare(mode), publicUntil: null }
 
-  const warnings =
-    kind === "markdown" && text !== undefined
-      ? await (await import("../markdown-document")).requirePublishableMarkdown(text, event)
-      : []
+  const markdown = kind === "markdown" && text !== undefined ? await import("../markdown-document") : undefined
+  const warnings = markdown && text !== undefined ? await markdown.requirePublishableMarkdown(text, event) : []
+  const asked = markdown && text !== undefined ? await docPolls(text, await markdown.docQuestionIds(text)) : undefined
+  if (asked && input.decisions)
+    throw new HTTPError({
+      status: 400,
+      message: "This doc asks its questions with ::poll blocks in its body. Leave out decisions.",
+    })
+  const decisions = asked ?? input.decisions
   return withDropQuota(
     ownerId,
     { drops: previous || attachment ? 0 : 1, bytes: input.bytes.byteLength, writes: 1, targetId: previous?.id },
@@ -327,7 +333,7 @@ export async function createDocDrop(
         role: own?.role ?? null,
         labelKey: own?.labelKey ?? labelled?.labelKey ?? null,
         labelNumber: own?.labelNumber ?? labelled?.labelNumber ?? null,
-        decisions: input.decisions ?? null,
+        decisions: decisions ?? null,
         decisionsRevisedAt: null,
       }
       try {
@@ -348,6 +354,7 @@ export async function createDocDrop(
                     actorKind: drops.actorKind,
                     actorName: drops.actorName,
                     agent: drops.agent,
+                    decisions: drops.decisions,
                     createdAt: drops.createdAt,
                   })
                   .from(drops)

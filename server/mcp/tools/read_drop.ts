@@ -75,8 +75,8 @@ function decisionLines(decisions: NonNullable<DropDetail["decisions"]>, version:
     const result = pick
       ? `Answered: ${answered(pick)} (v${pick.version}${pick.by ? `, by ${pick.by}` : ""}, ${new Date(pick.at).toISOString()})${pick.version < version ? `. This answer is older than v${version}, the version you read: it answered "${pick.question}" on an earlier version, so check it still applies.` : pick.beforeEdit ? ". This answer was made before the content was edited, so check it still applies." : ""}`
       : "Not answered yet."
-    const heading = decisions.length > 1 ? `### ${index + 1}. ${decision.question}` : decision.question
-    return `${heading}${decision.multiple ? " (more than one option allowed)" : ""}\n${decision.options.map((option, at) => `${at + 1}. ${option.title}${option.detail ? ` - ${option.detail}` : ""}`).join("\n")}\n${result}`
+    const heading = `${decisions.length > 1 ? `### ${index + 1}. ` : ""}#${decision.id}: ${decision.question}`
+    return `${heading}${decision.multiple ? " (more than one option allowed)" : ""}\n${decision.options.map((option, at) => `${at + 1}. ${option.title}${option.recommended ? ` (${option.recommended})` : ""}${option.detail ? ` - ${option.detail}` : ""}`).join("\n")}\n${result}`
   })
   return `## ${decisions.length > 1 ? "Decisions" : "Decision"}\n${questions.join("\n\n")}`
 }
@@ -84,7 +84,7 @@ function decisionLines(decisions: NonNullable<DropDetail["decisions"]>, version:
 function previousDecisionLines(picks: DropPick[]) {
   const answers = picks.map(
     (pick) =>
-      `- ${JSON.stringify(pick.question)}: ${answered(pick)} (v${pick.version}${pick.by ? `, by ${pick.by}` : ""})`,
+      `- #${pick.id} ${JSON.stringify(pick.question)}: ${answered(pick)} (v${pick.version}${pick.by ? `, by ${pick.by}` : ""})`,
   )
   return `## Answers to earlier questions\n${answers.join("\n")}`
 }

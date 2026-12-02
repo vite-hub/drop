@@ -30,6 +30,7 @@ export const FrameMessage = v.variant("type", [
     image: v.pipe(v.blob(), v.mimeType(["image/png"]), v.minSize(8), v.maxSize(16 * 1024 * 1024)),
   }),
   v.object({ type: v.literal("heading"), id: v.pipe(v.string(), v.maxLength(300)), copy: v.optional(v.boolean()) }),
+  v.object({ type: v.literal("question"), id: v.pipe(v.string(), v.maxLength(300)) }),
   v.object({ type: v.literal("doc-action"), action: v.picklist(["markdown", "download", "pdf"]) }),
   v.object({ type: v.literal("doc-open"), id: v.pipe(v.string(), v.regex(/^[\w-]{1,64}$/)) }),
   v.object({ type: v.literal("doc-intent") }),

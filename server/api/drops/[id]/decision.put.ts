@@ -3,10 +3,11 @@ import * as v from "valibot"
 import { findDrop, permissions } from "../../../utils/drops"
 import { requireIdentity } from "../../../utils/identity"
 import { routeId } from "../../../utils/params"
+import { QuizId } from "#shared/quiz"
 import { changePick, MAX_ANSWER_TEXT } from "../../../utils/decisions"
 
 const Body = v.object({
-  question: v.pipe(v.number(), v.integer(), v.minValue(0)),
+  question: QuizId,
   options: v.pipe(v.array(v.number()), v.maxLength(9)),
   text: v.optional(v.pipe(v.string(), v.maxLength(MAX_ANSWER_TEXT))),
 })
@@ -21,7 +22,10 @@ export default defineHandler(async (event) => {
     throw new HTTPError({ status: 409, statusText: "A newer revision is available. Open it before deciding." })
   const body = v.safeParse(Body, await event.req.json().catch(() => null))
   if (!body.success)
-    throw new HTTPError({ status: 400, statusText: "Send { question: number, options: number[], text?: string }." })
+    throw new HTTPError({
+      status: 400,
+      statusText: "Send { question: the poll's id, options: number[], text?: string }.",
+    })
   const { question, ...answer } = body.output
   return changePick(event, drop, who, question, answer)
 })

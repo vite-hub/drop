@@ -87,7 +87,7 @@ export const dropPicks = sqliteTable(
     dropId: text("drop_id")
       .notNull()
       .references(() => drops.id, { onDelete: "cascade" }),
-    index: integer("question_index").notNull(),
+    questionId: text("question_id").notNull(),
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
     choices: text("choices", { mode: "json" }).$type<DropChoice[]>().notNull(),
     text: text("text"),
@@ -95,7 +95,7 @@ export const dropPicks = sqliteTable(
     version: integer("version").notNull(),
     at: integer("at").notNull(),
   },
-  (table) => [primaryKey({ columns: [table.dropId, table.index] })],
+  (table) => [primaryKey({ columns: [table.dropId, table.questionId] })],
 )
 
 export const dropQueueTasks = sqliteTable(

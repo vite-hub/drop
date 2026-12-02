@@ -246,7 +246,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
       message: "Say how long this drop should live: lifetime temporary, review, or keep.",
     })
   const folder = input.folder && !input.previous ? await requireFolder(input.folder, who, event) : undefined
-  const decisions = toDecisions(input.decisions)
+  const decisions = await toDecisions(input.decisions)
   const newLabel = input.previous ? undefined : labeler(agent?.session?.project, input.label)
   if (input.slug !== undefined && !slugify(input.slug))
     throw new HTTPError({ status: 400, message: "Use letters or numbers in the slug." })

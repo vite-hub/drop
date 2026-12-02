@@ -677,6 +677,7 @@ const {
   arrow: (key) => galleryShown.value && gallery.step(key === "ArrowLeft" ? -1 : 1),
   shortcut: frameShortcut,
   presence,
+  question: (id) => openQuestion(id),
   heading: (id, copySection) => {
     const here = new URL(route.fullPath, link.value)
     here.hash = id
@@ -2118,9 +2119,11 @@ const decisionsRevision = computed(() =>
     : drop.value.decisionsRevisedAt,
 )
 const currentPicks = computed(() =>
-  (drop.value.decisions ?? []).map(({ pick }) => {
-    if (!pick || pick.beforeEdit || pick.version !== drop.value.version) return null
-    if (drop.value.kind === "board" && (!boardReadyToDecide.value || pick.at < (boardRevision.value ?? 0))) return null
+  (drop.value.decisions ?? []).map((decision) => {
+    const pick = standingPick(decision, drop.value.version)
+    if (drop.value.kind !== "board" || !pick) return pick
+    if (pick.version !== drop.value.version || !boardReadyToDecide.value || pick.at < (boardRevision.value ?? 0))
+      return null
     return pick
   }),
 )
@@ -2130,11 +2133,24 @@ watch(
   () => drop.value.id,
   () => {
     decisionCollapsed.value = false
-    shownQuestion.value = Math.max(0, currentPicks.value.indexOf(null))
+    shownQuestion.value = currentPicks.value.indexOf(null)
   },
   { immediate: true },
 )
 const deciding = ref(false)
+const advance = useTimeoutFn(
+  (index: number) => {
+    if (shownQuestion.value === index && currentPicks.value[index]) shownQuestion.value = nextOpen(index)
+  },
+  320,
+  { immediate: false },
+)
+function nextOpen(from: number) {
+  const picks = currentPicks.value
+  for (let step = 1; step <= picks.length; step++)
+    if (!picks[(from + step) % picks.length]) return (from + step) % picks.length
+  return -1
+}
 async function decide(index: number, value: DecisionAnswer | null) {
   const current = drop.value
   const made = decisions.value?.[index]
@@ -2156,25 +2172,24 @@ async function decide(index: number, value: DecisionAnswer | null) {
         decisions: shown.decisions.map((item, at) => (at === index ? { ...item, pick } : item)),
       }
   }
-  if (value?.options.length && !made.multiple && index === shownQuestion.value) {
-    const next = currentPicks.value.findIndex((pick, at) => at > index && !pick)
-    if (next > 0) shownQuestion.value = next
+  if (value && !made.multiple && index === shownQuestion.value) {
+    advance.start(index)
   }
   try {
     if (value === null) {
       set(null)
       await $fetch(`/api/drops/${current.id}/decision`, {
         method: "DELETE",
-        query: { ...query, question: index },
+        query: { ...query, question: made.id },
       })
     } else {
-      const optimistic = pickFrom(made, index, value, current.version, me.value?.name ?? null)
+      const optimistic = pickFrom(made, value, current.version, me.value?.name ?? null)
       if (current.kind === "board") optimistic.at = revision ?? 0
       set(optimistic)
       const saved = await $fetch<NonNullable<typeof before>>(`/api/drops/${current.id}/decision`, {
         method: "PUT",
         query,
-        body: { question: index, ...value },
+        body: { question: made.id, ...value },
       })
       if (drop.value.id === current.id && drop.value.decisions) set(saved)
     }
@@ -2197,12 +2212,20 @@ function decisionKey(key: string) {
   void decide(index, toggleOption(shown, currentPicks.value[index] ?? null, number - 1))
   return true
 }
-const decisionRef = ref<{ $el: HTMLElement } | null>(null)
+const decisionRef = ref<{ $el: HTMLElement; open: (index: number) => void } | null>(null)
+function openQuestion(id: string) {
+  const index = decisions.value?.findIndex((decision) => decision.id === id) ?? -1
+  if (index < 0) return
+  if (pillFolded.value) peek.value = true
+  void nextTick(() => decisionRef.value?.open(index))
+}
 function focusOption(key: string) {
   const number = Number(key)
   if (!shownDecision.value || number > shownDecision.value.options.length || !canDecide.value) return false
   decisionCollapsed.value = false
-  void nextTick(() => decisionRef.value?.$el.querySelectorAll<HTMLButtonElement>(".option")[number - 1]?.focus())
+  void nextTick(() =>
+    decisionRef.value?.$el.querySelectorAll<HTMLButtonElement>(".panel[data-open] .option")[number - 1]?.focus(),
+  )
   return true
 }
 function folderKey(key: string) {

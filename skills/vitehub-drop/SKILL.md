@@ -94,9 +94,26 @@ A doc runs no scripts. For something interactive in it, such as a demo or an ani
 
 Each drop that isn't a folder, link, attachment or notes drop gets an ID like `VHUB-58`: a four-letter label for the T3 Code project (from `agent.session.project`; `MISC` with none) and a number that is never reused. `read_drop` and `list_drops` show it next to the title. Pass `label: { key?, name?, color?, icon?, description? }` to set the project's look; the key is chosen once and never changes.
 
-Pass `decisions: [{ question, options: [{ title, detail? }], multiple? }]` (1 to 5 questions, 2 to 9 options each) to ask the reviewer about the drop on its page. They pick an option, several when `multiple` is true, or write their own answer. `read_drop` shows each question, its answer, the version it was made on, and whether a newer version was published or the content was edited since. Each version declares its own `decisions`.
+To ask the reviewer about a drop, write comark-ui `::poll` blocks, 1 to 10 of them. In a Markdown doc, write them in its body, usually at the end; leave out `decisions`. A poll in the middle of the doc shows there as a "Question 2" button that opens it. For any other kind of drop, pass them as `decisions`, with nothing else between them. Each poll needs an `#id`, its question on the next line, and 2 to 9 options as `- [ ] Option`. Put a `> detail` line under an option that needs one, `{recommended}` after the option you would pick, `multiple` on a poll whose options can go together, and `note="Why?"` to set the placeholder of the box where people write their own answer. Drop shows the polls as a checklist above the comments, one open at a time. People pick an option, or several in a `multiple` poll, or write their own answer.
 
-For example, `decisions: [{ question: "What should we ship?", options: [{ title: "Search" }, { title: "Filters" }], multiple: true }]` lets the reviewer choose both and add a written answer. Answers to removed questions appear separately under `Answers to earlier questions` in `read_drop`.
+```md
+::poll{#layout}
+Which layout should the settings page use?
+
+- [ ] Rows {recommended}
+  > One column, scans fastest.
+- [ ] Cards
+::
+
+::poll{#ship multiple note="Anything else?"}
+What should we ship first?
+
+- [ ] Search
+- [ ] Filters
+::
+```
+
+`read_drop` shows each question with its id and its answer: the options picked, any words written, the version the answer was made on, and whether a newer version was published or the content was edited since. Answers follow the id, so keep the id when you reword a question. Each version declares its own `decisions`; answers to polls a version dropped appear under `Answers to earlier questions`.
 
 ## Folders
 
