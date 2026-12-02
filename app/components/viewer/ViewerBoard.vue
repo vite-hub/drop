@@ -155,6 +155,7 @@ function restoreSnapshot(ex: Excalidraw, stored: BoardElement[]) {
   let nextIndexed = 0
   const ordered = stored.map((element) => (element.index ? indexed[nextIndexed++]! : element))
   const originals = new Map(ordered.map((element) => [element.id, element]))
+  // SAFETY: restoreElements accepts persisted scene records and fills missing renderer fields and indices.
   return ex.restoreElements(ordered as never, null, { repairBindings: false }).map((element) => {
     const original = originals.get(element.id)
     return original ? { ...element, version: original.version, versionNonce: original.versionNonce } : element
@@ -280,11 +281,9 @@ function sync(
     for (const element of data.snapshot.elements)
       if (element.version > (known.get(element.id) ?? 0)) known.set(element.id, element.version)
     if (newer.length) {
-      const elements = ex.reconcileElements(
-        api.getSceneElementsIncludingDeleted(),
-        newer.map((element) => element as Parameters<Excalidraw["reconcileElements"]>[1][number]),
-        api.getAppState(),
-      )
+      // SAFETY: these are ordered elements restored from the remote snapshot; only the remote brand is missing.
+      const remoteElements = newer as Parameters<Excalidraw["reconcileElements"]>[1]
+      const elements = ex.reconcileElements(api.getSceneElementsIncludingDeleted(), remoteElements, api.getAppState())
       api.updateScene({ elements, captureUpdate: ex.CaptureUpdateAction.NEVER })
       measure()
       imagesSoon()

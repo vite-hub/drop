@@ -139,7 +139,12 @@ export function mergeElements(
   author?: string,
   indexRepairs?: BoardIndexRepair[],
 ) {
-  const at = new Map(board.elements.map((element, i) => [element.id, i]))
+  const at = new Map<string, number>()
+  const duplicateIds = new Set<string>()
+  for (const [position, { id }] of board.elements.entries()) {
+    if (indexRepairs?.length && at.has(id)) duplicateIds.add(id)
+    at.set(id, position)
+  }
   let changed = 0
   for (const element of incoming) {
     const i = at.get(element.id)
@@ -161,7 +166,7 @@ export function mergeElements(
   if (changed && indexRepairs) {
     for (const repair of indexRepairs) {
       const position = at.get(repair.id)
-      if (position === undefined) continue
+      if (position === undefined || duplicateIds.has(repair.id)) continue
       const stored = board.elements[position]!
       if (
         stored.version === repair.version &&

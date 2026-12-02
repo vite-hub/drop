@@ -88,6 +88,18 @@ test("layer index repairs neither replace a concurrent edit nor apply without a 
   assert.deepEqual(byId(board, "signup"), changedNote)
 })
 
+test("layer index repairs skip IDs shared by multiple stored elements", () => {
+  const board = emptyBoard()
+  const back = { id: "duplicate", version: 1, versionNonce: 10, index: null, x: 0 }
+  const middle = { ...back, id: "middle" }
+  const front = { ...back, x: 20 }
+  board.elements = [back, middle, front]
+  const moved = { ...middle, version: 2, x: 10 }
+  const repairs = [{ id: back.id, version: 1, versionNonce: 10, previousIndex: null, index: "a0" }]
+  assert.equal(mergeElements(board, [moved], undefined, repairs), 1)
+  assert.deepEqual(board.elements, [back, moved, front])
+})
+
 test("removing a frame deletes what's in it and the arrows between them, as tombstones every board merges", () => {
   const board = made()
   const { put } = boardChanges(board, { remove: ["flow"] }, "Claude")
