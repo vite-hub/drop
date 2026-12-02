@@ -23,6 +23,7 @@ for (const status of [429, 503, 403, 413])
     const api = { getSceneElementsIncludingDeleted: () => scene, getSceneElements: () => [] }
     const sync = new Function(
       "props",
+      "emit",
       "saving",
       "unsaved",
       "$fetch",
@@ -40,6 +41,7 @@ for (const status of [429, 503, 403, 413])
       `${code}; return sync`,
     )(
       { drop: { id: "board" } },
+      () => {},
       {},
       unsaved,
       (_url, options) => (options?.method === "POST" ? post() : Promise.resolve({ snapshot: { elements: [] } })),
