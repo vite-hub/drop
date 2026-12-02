@@ -17,11 +17,16 @@ export async function folderDecisions(folder: DropRow, who: Identity, event: H3E
     [...reviews.values()].flatMap((review) => (review.linked ? [review.linked.id] : [])),
     event,
   )
+  const seen = new Set(children.filter((child) => !reviews.get(child.id)?.linked).map((child) => child.id))
   const decided: FolderDecision[] = []
   let waiting = 0
   for (const child of children) {
     const review = reviews.get(child.id)
     if (!review) continue
+    if (review.linked) {
+      if (seen.has(review.linked.id)) continue
+      seen.add(review.linked.id)
+    }
     if (review.unanswered) waiting++
     const picks = review.picks ?? []
     if (!picks.length && !review.approval) continue

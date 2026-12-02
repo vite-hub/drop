@@ -32,7 +32,7 @@ const when = (pick: DropPick, version: number) =>
       <span>Decided</span>
       <span class="tabular-nums">{{ decided.length }}</span>
       <span v-if="waiting" class="ml-auto">
-        {{ waiting === 1 ? "1 more waits for an answer" : `${waiting} more wait for an answer` }}
+        {{ waiting === 1 ? "1 still waits for an answer" : `${waiting} still wait for an answer` }}
       </span>
     </h2>
     <ul class="-mx-2 flex flex-col gap-px">

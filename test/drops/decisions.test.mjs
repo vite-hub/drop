@@ -548,14 +548,24 @@ test("a folder listing shows each item's pick next to the approval text", async 
   assert.match(text, /; answered 1\. Tabs for "Which layout\?" \(v1, by Owner\)/)
 })
 
-test("folder-decisions lists the folder's answered tasks newest first, and counts the ones still waiting", async () => {
+test("folder-decisions lists the folder's answered tasks newest first, once each, and counts the ones still waiting", async () => {
   insertDrop("folder", { kind: "folder", blob_key: null, title: "Review" })
   const ask = async (title) =>
     (await call(publish, doc({ markdown: `# ${title}`, decisions: decision, folder: "folder" }))).structuredContent.id
   const first = await ask("First")
   const second = await ask("Second")
-  await ask("Waiting")
+  const waitingId = await ask("Waiting")
   await ask("Also waiting")
+  const link = (id, target) =>
+    insertDrop(id, {
+      kind: "link",
+      blob_key: null,
+      parent_id: "folder",
+      site_url: `https://drop.example/drops/${target}`,
+    })
+  link("again", first)
+  link("twice", waitingId)
+  link("thrice", waitingId)
   await put(first, who, { question: "layout", options: [1] })
   await put(second, who, { question: "layout", options: [], text: "With a rail" })
   state.who = who
