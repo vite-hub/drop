@@ -398,14 +398,27 @@ const AFTER_POLLS = (node: MarkdownNode) =>
       typeof node[0] === "string" &&
       (node[0] === "poll" || node[0] === "toc-rail" || node[0].endsWith("-runtime") || node[0].endsWith("-styles"))
 
+const rootsOf = (nodes: MarkdownNode[]) =>
+  nodes.flatMap((node): MarkdownNode[] => {
+    if (!Array.isArray(node) || node[0] !== "comments") return [node]
+    const [, , ...children] = node
+    return children
+  })
+
 function docPollsOf(nodes: MarkdownNode[]) {
+  const roots = rootsOf(nodes)
   const polls = new Map<MarkdownNode, { id: string; trailing: boolean }>()
-  nodes.forEach((node, index) => {
+  roots.forEach((node, index) => {
     if (!Array.isArray(node) || node[0] !== "poll") return
-    const id = textValue(node[1]["quiz-id"])
-    if (id) polls.set(node, { id, trailing: nodes.slice(index + 1).every(AFTER_POLLS) })
+    const id = textValue(node[1]["quiz-id"])?.trim() ?? ""
+    polls.set(node, { id, trailing: roots.slice(index + 1).every(AFTER_POLLS) })
   })
   return polls
+}
+
+export async function docQuestionIds(markdown: string) {
+  const { nodes } = await parseForReaders(renameLegacyProps(markdown))
+  return [...docPollsOf(nodes).values()].map((poll) => poll.id)
 }
 
 async function renderMarkdownBody(
@@ -429,7 +442,7 @@ async function renderMarkdownBody(
     const renderPoll: NodeHandler = async (node, state) => {
       const html = await preset.components.poll!(node, state)
       const poll = docPolls.get(node)
-      if (!poll) return html
+      if (!poll?.id) return html
       const at = html.indexOf(DOC_POLL_RUNTIME)
       return (
         `<div class="drop-doc-poll" data-drop-poll="${escapeHtml(poll.id)}"${poll.trailing ? " data-trailing" : ""}>` +

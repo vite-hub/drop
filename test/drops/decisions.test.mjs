@@ -187,6 +187,24 @@ test("a doc's top-level ::poll blocks are its questions: polls at the end leave 
   assert.equal(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(made.id).decisions, null)
 })
 
+test("publish and the page agree on which polls are questions, past a comment card and inside a <pre>", async () => {
+  const markdown = [
+    '# Plan\n\n:comment[Intro]{note="Keep it short."}',
+    poll("layout", "Which layout?", ["Tabs", "Sidebar"]),
+    "## Later\n\nMore",
+    `<pre>\n${poll("example", "An example?", ["Yes", "No"])}\n</pre>`,
+  ].join("\n\n")
+  const made = (await call(publish, doc({ markdown }))).structuredContent
+  const saved = JSON.parse(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(made.id).decisions)
+  assert.deepEqual(
+    saved.map(({ id }) => id),
+    ["layout"],
+  )
+  const { html } = await dropDetail(await findDrop(made.id), who, "https://drop.example")
+  assert.match(html, /<button type="button" data-question="layout" title="Which layout\?">Question 1<\/button>/)
+  assert.doesNotMatch(html, /data-quiz-id="layout"/)
+})
+
 test("a ::poll reads as comark-ui reads it: {recommended} on a loose option, and flags written false", async () => {
   const markdown = [
     '::poll{#layout multiple="false"}',

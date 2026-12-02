@@ -253,11 +253,9 @@ export async function createDocDrop(
         ? { share: own.share, publicUntil: own.publicUntil }
         : { share: defaultShare(mode), publicUntil: null }
 
-  const warnings =
-    kind === "markdown" && text !== undefined
-      ? await (await import("../markdown-document")).requirePublishableMarkdown(text, event)
-      : []
-  const asked = kind === "markdown" && text !== undefined ? await docPolls(text) : undefined
+  const markdown = kind === "markdown" && text !== undefined ? await import("../markdown-document") : undefined
+  const warnings = markdown && text !== undefined ? await markdown.requirePublishableMarkdown(text, event) : []
+  const asked = markdown && text !== undefined ? await docPolls(text, await markdown.docQuestionIds(text)) : undefined
   if (asked && input.decisions)
     throw new HTTPError({
       status: 400,

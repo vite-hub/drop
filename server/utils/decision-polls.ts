@@ -150,13 +150,26 @@ export async function pollsOf(markdown: string): Promise<DropDecision[]> {
   return polls
 }
 
-export async function docPolls(markdown: string): Promise<DropDecision[] | undefined> {
+export async function docPolls(markdown: string, ids: string[]): Promise<DropDecision[] | undefined> {
+  if (!ids.length) return undefined
+  if (ids.length > MAX_QUESTIONS)
+    refuse(`This doc asks ${ids.length} questions with ::poll; ask ${MAX_QUESTIONS} at most.`)
+  if (ids.some((id) => !id))
+    refuse("Give every ::poll an #id, like ::poll{#layout}. Drop keeps each answer by its poll's id.")
   const { nodes } = await parseDoc(markdown)
+  const found = new Map<string, Element>()
+  const walk = (list: ComarkNode[]) => {
+    for (const node of list) {
+      if (!isElement(node)) continue
+      const id = node[0] === "poll" ? textValue(node[1].id)?.trim() : undefined
+      if (id && ids.includes(id)) {
+        if (found.has(id)) refuse(`Two polls use #${id}. Give each its own id.`)
+        found.set(id, node)
+      }
+      walk(childrenOf(node))
+    }
+  }
+  walk(nodes)
   const seen = new Set<string>()
-  const polls = nodes
-    .filter((node): node is Element => isElement(node) && node[0] === "poll")
-    .map((node) => poll(node, seen))
-  if (polls.length > MAX_QUESTIONS)
-    refuse(`This doc asks ${polls.length} questions with ::poll; ask ${MAX_QUESTIONS} at most.`)
-  return polls.length ? polls : undefined
+  return ids.map((id) => poll(found.get(id) ?? refuse(`Drop couldn't read poll #${id}.`), seen))
 }
