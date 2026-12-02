@@ -537,7 +537,12 @@ export async function childReviews(
         target.id,
         target.decisions.map(({ id }) => id),
       )
-  const ids = [...readable.filter((child) => reviewedInFolder(child.kind)).map((child) => child.id), ...targets.keys()]
+  const ids = [
+    ...new Set([
+      ...readable.filter((child) => reviewedInFolder(child.kind)).map((child) => child.id),
+      ...targets.keys(),
+    ]),
+  ]
   const approvals = new Map<string, DropApproval>()
   for (const chunk of chunkParameters(ids, { reserved: 10 }))
     for (const row of await db
