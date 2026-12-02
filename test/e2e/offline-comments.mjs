@@ -330,8 +330,15 @@ async function selectText(page, words, body) {
   await newComment(page).fill(body)
   await newComment(page).press("Enter")
 }
-async function pageComment(page, body) {
-  await startCommenting(page)
+async function pageComment(page, body, { viaPalette = true } = {}) {
+  if (viaPalette) {
+    await page.keyboard.press("ControlOrMeta+k")
+    await page.getByRole("option", { name: "Comment on this item", exact: true }).click()
+  } else {
+    await startCommenting(page)
+    const island = page.getByRole("button", { name: /^Comment on the whole page/ })
+    if ((await island.getAttribute("aria-expanded")) === "false") await island.click()
+  }
   const box = page.getByRole("textbox", { name: "Comment on this item", exact: true })
   await box.waitFor()
   await box.fill(body)
@@ -737,7 +744,7 @@ await step("5b. Recover after leaving a drop that becomes unavailable", async (c
     const tab = await guest.newPage()
     await open(tab, revoked)
     network = "offline"
-    await pageComment(tab, words)
+    await pageComment(tab, words, { viaPalette: false })
     await until(async () => (await entriesWith(tab, words)).length === 1, WAIT, "the durable entry")
     await tab.goto(new URL("/home", origin).href)
     await api(owner, `/api/drops/${revoked.id}`, { share: "private" }, "PATCH")
@@ -970,7 +977,7 @@ await step("8. A guest writes offline, then signs in: it lands once, as them", a
   const tab = await guest.newPage()
   await open(tab, drop)
   network = "offline"
-  await pageComment(tab, GUEST)
+  await pageComment(tab, GUEST, { viaPalette: false })
   await showList(tab)
   check(
     await item(tab, GUEST)

@@ -7,6 +7,7 @@ import { expiredLink, findDropAt, permissions, readText, waitingForReview } from
 import { requireIdentity } from "../../../utils/identity"
 import { logDrop } from "../../../utils/logs"
 import { renderMarkdownCached } from "../../../utils/markdown-document"
+import { queueTasks } from "../../../utils/markdown-queue"
 import { routeId } from "../../../utils/params"
 
 export default defineValidatedHandler({
@@ -29,7 +30,8 @@ export default defineValidatedHandler({
       await requireRateLimit(event, "queue-decision", { key: limitKey, limit: 120, window: "1m" })
     else await requireRateLimit(event, "quiz-answer", { key: limitKey, limit: 30, window: "1m" })
     const key = drop.blobKey
-    const block = quizBlocks((await renderMarkdownCached(key, () => readText(key), event)).html).get(answer.id)
+    const { html } = await renderMarkdownCached(key, () => readText(key), event)
+    const block = quizBlocks(html).get(answer.id)
     if (
       block?.kind !== answer.kind ||
       (answer.kind !== "recall" && answer.choice.some((option) => !block.keys.has(option)))
@@ -40,7 +42,11 @@ export default defineValidatedHandler({
         ? answer.choice.length === block.correct.size && answer.choice.every((option) => block.correct.has(option))
         : null
     const link = drop.id
-    const kept = await recordAnswer(link, who.userId, answer)
+    const pickedLabel =
+      answer.kind === "task" && answer.choice[0] && answer.choice[0] !== "done"
+        ? queueTasks(html).find((task) => task.id === answer.id)?.options[Number(answer.choice[0]) - 1]
+        : undefined
+    const kept = await recordAnswer(link, who.userId, answer, Date.now(), pickedLabel)
     if (!kept)
       throw new HTTPError({
         status: 409,

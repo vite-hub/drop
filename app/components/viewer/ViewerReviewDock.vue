@@ -8,7 +8,6 @@ const props = defineProps<{
   settle?: () => Promise<void>
   folded?: boolean
   handleLabel?: string
-  composer?: boolean
 }>()
 const emit = defineEmits<{ close: [] }>()
 const peek = defineModel<boolean>("peek", { default: false })
@@ -141,20 +140,6 @@ watch(
           </div>
           <div class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"><slot name="panel" /></div>
         </section>
-      </Transition>
-      <Transition
-        enter-active-class="motion-safe:transition-[opacity,translate] motion-safe:duration-150 motion-safe:ease-(--ease-out)"
-        enter-from-class="translate-y-1.5 opacity-0"
-        :leave-active-class="
-          open
-            ? ''
-            : 'motion-safe:transition-[opacity,translate] motion-safe:duration-100 motion-safe:ease-(--ease-out)'
-        "
-        leave-to-class="translate-y-1.5 opacity-0"
-      >
-        <div v-if="$slots.composer" v-show="composer" class="pointer-events-auto w-full max-w-md shrink-0">
-          <slot name="composer" />
-        </div>
       </Transition>
       <div class="review-place grid max-w-full shrink-0 justify-items-center" :style="foldTo">
         <div

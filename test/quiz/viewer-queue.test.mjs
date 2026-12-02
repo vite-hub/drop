@@ -12,14 +12,29 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function viewer() {
+const gone = [
+  {
+    id: "zero",
+    title: "zero",
+    options: ["Merge", "Retry"],
+    version: 1,
+    handledAt: 5,
+    answer: { choice: ["2"], correct: null, note: "next week", pickedLabel: "Retry" },
+  },
+]
+
+function viewer(start, initialTasks = tasks) {
   const scope = effectScope()
   scopes.push(scope)
   const allowed = ref(true)
   const drop = ref({ link: "test", id: "test", version: 1, quiz: { answers: {}, results: {} } })
   const comments = ref([])
   const addComment = vi.fn().mockResolvedValue({ value: {} })
-  const fetch = vi.fn(async (_url, { body }) => ({ answer: { choice: body.choice, correct: null } }))
+  const fetch = vi.fn(async (url, { body } = {}) =>
+    url.endsWith("/queue-history")
+      ? { scanning: false, tasks: gone, nextOffset: null }
+      : { answer: { choice: body.choice, correct: null } },
+  )
   for (const [name, value] of Object.entries({ computed, reactive, ref, shallowRef, watch, $fetch: fetch })) {
     vi.stubGlobal(name, value)
   }
@@ -28,10 +43,19 @@ function viewer() {
   const send = vi.fn()
   const queue = scope.run(() => {
     const quiz = useViewerQuiz(drop, send)
-    return useViewerQueue({ drop, comments, quiz, canDecide: () => allowed.value, send, key: vi.fn() })
+    return useViewerQueue({
+      drop,
+      comments,
+      quiz,
+      canDecide: () => allowed.value,
+      latest: () => true,
+      start: () => start,
+      send,
+      key: vi.fn(),
+    })
   })
-  queue.receive({ type: "queue", tasks })
-  return { allowed, addComment, comments, fetch, queue }
+  queue.receive({ type: "queue", tasks: initialTasks })
+  return { allowed, addComment, comments, drop, fetch, queue }
 }
 
 test("each draft survives navigation and only the submitted draft is cleared", async () => {
@@ -199,11 +223,16 @@ test("undo keeps decision order across concurrent saves and retries a failed rev
   )
 })
 
-test("handled page notes still show their replies", () => {
+test("a note leaves the notes once the agent resolves it", () => {
   const { queue, comments } = viewer()
-  comments.value = [{ kind: "page", page: null, resolved: true, replies: [{ body: "Handled" }] }]
-  assert.equal(queue.notes.value[0].resolved, true)
-  assert.equal(queue.notes.value[0].replies[0].body, "Handled")
+  comments.value = [
+    { id: "old", kind: "page", page: null, resolved: true, createdAt: 1, replies: [{ body: "Handled" }] },
+    { id: "new", kind: "page", page: null, resolved: false, createdAt: 2, replies: [] },
+  ]
+  assert.deepEqual(
+    queue.notes.value.map((note) => note.id),
+    ["new"],
+  )
 })
 
 test("a swipe that settles on a task or past the last one moves the queue there", () => {
@@ -214,4 +243,82 @@ test("a swipe that settles on a task or past the last one moves the queue there"
   assert.equal(queue.task.value?.id, "second")
   queue.receive({ type: "queue-at", id: null })
   assert.equal(queue.summary.value, true)
+})
+
+test("a link to a task opens the queue on it", () => {
+  const { queue } = viewer("second")
+  assert.equal(queue.task.value?.id, "second")
+})
+
+test("the summary loads the tasks that left the queue once per version, each with the reader's decision", async () => {
+  const { queue, fetch, drop } = viewer()
+  const history = () => fetch.mock.calls.filter(([url]) => url.endsWith("/queue-history")).length
+  queue.go(tasks.length)
+  await vi.waitFor(() => assert.equal(queue.handled.value.length, 1))
+  assert.deepEqual(queue.decision(queue.handled.value[0]), {
+    kind: "option",
+    key: "2",
+    label: "Retry",
+    note: "next week",
+  })
+  queue.go(0)
+  await Promise.resolve()
+  queue.go(tasks.length)
+  await Promise.resolve()
+  assert.equal(history(), 1)
+  drop.value = { ...drop.value, version: 2 }
+  await Promise.resolve()
+  queue.receive({ type: "queue", tasks: [] })
+  await vi.waitFor(() => assert.equal(history(), 2))
+})
+
+test("an empty queue shows history, resumes scanning, and can load later pages", async () => {
+  const { queue, fetch } = viewer(undefined, [])
+  const legacy = { ...gone[0], id: "legacy", answer: { ...gone[0].answer, pickedLabel: null } }
+  fetch.mockResolvedValueOnce({ scanning: true })
+  fetch.mockResolvedValueOnce({ scanning: false, tasks: gone, nextOffset: 200 })
+  fetch.mockResolvedValueOnce({ scanning: false, tasks: [legacy], nextOffset: null })
+  assert.equal(queue.ready.value, true)
+  assert.equal(queue.summary.value, true)
+  await vi.waitFor(() => assert.equal(queue.nextOffset.value, 200))
+  await queue.loadHandled()
+  assert.deepEqual(
+    fetch.mock.calls.map(([, { query }]) => query),
+    [
+      { version: 1, offset: 0 },
+      { version: 1, offset: 0 },
+      { version: 1, offset: 200 },
+    ],
+  )
+  assert.deepEqual(queue.handled.value, [...gone, legacy])
+  assert.equal(queue.decision({ ...gone[0], options: ["Other", "Close"] }).label, "Retry")
+  assert.equal(queue.decision(legacy).label, "Option label unavailable")
+})
+
+test("a stale history page cannot be retried until the queue version changes", async () => {
+  const { queue, fetch, drop } = viewer(undefined, [])
+  fetch.mockResolvedValueOnce({ scanning: false, tasks: gone, nextOffset: 200 })
+  await vi.waitFor(() => assert.equal(queue.nextOffset.value, 200))
+  fetch.mockRejectedValueOnce(Object.assign(new Error("Conflict"), { status: 409 }))
+  await queue.loadHandled()
+  await queue.loadHandled()
+  assert.equal(fetch.mock.calls.length, 2)
+  assert.equal(queue.historyError.value, "stale")
+
+  drop.value = { ...drop.value, version: 2 }
+  await Promise.resolve()
+  queue.receive({ type: "queue", tasks: [] })
+  await vi.waitFor(() => assert.equal(queue.nextOffset.value, null))
+  assert.equal(queue.historyError.value, null)
+  assert.deepEqual(fetch.mock.calls.at(-1)[1].query, { version: 2, offset: 0 })
+})
+
+test("a transient history error can retry the same page", async () => {
+  const { queue, fetch } = viewer(undefined, [])
+  fetch.mockRejectedValueOnce(new Error("Offline"))
+  await vi.waitFor(() => assert.equal(queue.historyError.value, "retry"))
+  await queue.loadHandled()
+  assert.equal(queue.historyError.value, null)
+  assert.deepEqual(queue.handled.value, gone)
+  assert.deepEqual(fetch.mock.calls[0][1].query, fetch.mock.calls[1][1].query)
 })

@@ -183,7 +183,7 @@ watch(commentMode, (on) => {
     tool.value = "browse"
   } else if (commentsOpen.value) closeComments()
 })
-const pageComposer = useTemplateRef<{ focus: () => void }>("pageComposer")
+const pageIsland = useTemplateRef<{ show: () => Promise<void>; close: () => void }>("pageIsland")
 const pageDrafts = new Set<string>()
 function trackPageDraft(id: string, pending: boolean) {
   if (pending) pageDrafts.add(id)
@@ -195,7 +195,7 @@ async function commentOnPage() {
     if (commentsOpen.value) closeComments()
     commentMode.value = true
     await nextTick()
-    return pageComposer.value?.focus()
+    return pageIsland.value?.show()
   }
   showComments()
   await nextTick()
@@ -579,7 +579,7 @@ const unsentWork = () =>
     commentsOpen.value ||
     popover.value,
   )
-async function openLatestReview() {
+async function openLatestRevision() {
   if (import.meta.server || recovering) return
   if (editorOpen()) {
     notify.say("Close the editor before opening the latest revision")
@@ -628,7 +628,7 @@ const inFolder = useFolderReview(drop, {
   available: () => !editing.value && !trashed.value && !older.value && !shownVersion.value,
   canApprove: () => Boolean(me.value) && drop.value.canComment,
   approvalNotices: presence.approvalNotices,
-  openLatest: () => void openLatestReview(),
+  openLatest: () => void openLatestRevision(),
 })
 const {
   items: folderItems,
@@ -718,13 +718,13 @@ const queue = useViewerQueue({
   comments,
   quiz,
   canDecide: () => Boolean(drop.value.quiz) && !trashed.value,
+  latest: () => !older.value,
+  start: () => route.query.task,
   send,
   key: (key, extra) => queuePanel.value?.press(key, extra),
 })
 const queueInsets = ref({ top: 0, right: 0, bottom: 0 })
-const queueShown = computed(
-  () => queueDoc.value && !editing.value && !shownVersion.value && queue.tasks.value.length > 0,
-)
+const queueShown = computed(() => queueDoc.value && !editing.value && !shownVersion.value && queue.ready.value)
 const canvasShown = computed(() => prototypeCanvas.value && !editing.value && !lightbox.value && !shownVersion.value)
 function canvasTool(command: "move" | "hand") {
   if (command === "hand") {
@@ -804,7 +804,7 @@ function runShortcut(action: () => unknown) {
 function zenShortcut() {
   usage.key("z", () => runShortcut(toggleZen))
 }
-defineShortcuts({
+const viewerShortcuts: Record<string, () => unknown> = {
   c: () => {
     if (selection.value) return commentOnSelection()
     usage.key("c", () => hasComments.value && !editing.value && !trashed.value && runShortcut(toggleCommentMode))
@@ -830,7 +830,6 @@ defineShortcuts({
   j: () => usage.key("j", () => folderKey("j")),
   k: () => usage.key("k", () => folderKey("k")),
   t: () => usage.key("t", () => canMark.value && annotations.mark("text")),
-  meta_z: () => undoMark(),
   u: () => usage.key("u", () => framed.value && toggleOverlay("rulers")),
   x: () => usage.key("x", () => framed.value && toggleOverlay("xray")),
   l: () => !editing.value && copyLink("Link copied"),
@@ -839,13 +838,36 @@ defineShortcuts({
     usage.key("m", () => !editing.value && copiesMarkdown.value && runShortcut(() => copyMarkdown("Markdown copied"))),
   w: () => usage.key("w", () => widens.value && runShortcut(nextWidth)),
   z: zenShortcut,
-  meta_s: { usingInput: true, handler: () => editing.value && void live.publish() },
-})
+}
+const { macOS } = useKbd()
+const fromWidget = (event: KeyboardEvent) => {
+  const origin = event.composedPath()[0]
+  return origin instanceof Element && origin.getRootNode() !== document
+}
 const typing = (event: KeyboardEvent) =>
   event.target instanceof HTMLElement &&
   (event.target.isContentEditable || /^(input|textarea|select)$/i.test(event.target.tagName))
+onKeyStroke(true, (event) => {
+  if (event.defaultPrevented || event.isComposing || fromWidget(event) || event.altKey || event.shiftKey) return
+  const key = event.key.toLowerCase()
+  if (event.ctrlKey || event.metaKey) {
+    if (macOS.value ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return
+    if (key === "s") {
+      event.preventDefault()
+      if (editing.value) void live.publish()
+    } else if (key === "z" && !typing(event)) {
+      event.preventDefault()
+      undoMark()
+    }
+    return
+  }
+  if (typing(event) || !Object.hasOwn(viewerShortcuts, key)) return
+  event.preventDefault()
+  viewerShortcuts[key]?.()
+})
 onKeyStroke(["[", "]", "Enter"], (event) => {
-  if (event.defaultPrevented || typing(event) || event.metaKey || event.ctrlKey || event.altKey) return
+  if (event.defaultPrevented || fromWidget(event) || typing(event) || event.metaKey || event.ctrlKey || event.altKey)
+    return
   if (!marking.value) {
     if (event.key !== "[") return
     usage.key("[", () => {
@@ -866,7 +888,7 @@ const inLayer = (event: KeyboardEvent) =>
   event.target instanceof Element &&
   Boolean(event.target.closest('[role="dialog"], [role="menu"], [role="listbox"], [data-reka-popper-content-wrapper]'))
 onKeyStroke("Escape", (event) => {
-  if (event.defaultPrevented || shareOpen.value || lightbox.value || editing.value) return
+  if (event.defaultPrevented || fromWidget(event) || shareOpen.value || lightbox.value || editing.value) return
   if (event.target instanceof Element && event.target.closest('[role="menu"]')) return
   if (detailsPop.value) {
     detailsPop.value = false
@@ -1673,7 +1695,8 @@ function dropPalette() {
               },
             ]
           : []),
-        ...(!lightbox.value && !shownVersion.value && framed.value && pinned.value.length > 0
+        ...(hasIslandComments.value ||
+        (!lightbox.value && !shownVersion.value && framed.value && pinned.value.length > 0)
           ? [
               {
                 label: "Hide comments",
@@ -2036,19 +2059,17 @@ const reviewing = computed(
 const dockOpen = computed(
   () => commentsOpen.value && !editing.value && !trashed.value && !floating.value && !awaitingSpot.value,
 )
-const pageNotes = computed(() =>
+const wholePage = computed(() =>
   pageComments.value.filter(
-    (comment) => comment.kind === "page" && comment.mine && !(queueDoc.value && isTaskComment(comment)),
+    (comment) => comment.kind === "page" && !comment.resolved && !(queueDoc.value && isTaskComment(comment)),
   ),
 )
-const composerShown = computed(
+const islandShown = computed(
   () =>
-    (commentMode.value || commentsOpen.value) &&
-    canCommentOnPage.value &&
-    !dockOpen.value &&
-    !marking.value &&
-    !shownVersion.value,
+    drop.value.kind !== "board" && annotationsEnabled.value && !editing.value && !lightbox.value && !shownVersion.value,
 )
+const hasIslandComments = computed(() => islandShown.value && wholePage.value.length > 0)
+watch(popover, (shown) => shown && pageIsland.value?.close())
 const pillNeeded = computed(() => reviewing.value || Boolean(variants.value && !lightbox.value && !shownVersion.value))
 const pillFolded = computed(() => (zen.value || (queueDoc.value && !folderShown.value)) && !pillNeeded.value)
 const commentTrack = computed(() => hasComments.value && !trashed.value && !editing.value && !marking.value)
@@ -2332,8 +2353,20 @@ watch(
             :can-decide="Boolean(drop.quiz) && !trashed"
             :queue="queue"
             @insets="queueInsets = $event"
+            @open-latest="openLatestRevision"
           />
 
+          <ViewerPageIsland
+            ref="pageIsland"
+            :can-comment="canCommentOnPage && !marking"
+            :comments="overlays.pins ? wholePage : []"
+            :commenting="commentMode"
+            :draft-key="isApp ? page : undefined"
+            :visible="islandShown"
+            :style="queueShown ? { top: `calc(${queueInsets.top}px + 0.75rem)` } : undefined"
+            @draft-change="trackPageDraft"
+            @open="focusComment"
+          />
           <LazyViewerDiff
             v-if="shownVersion && !editing"
             :key="shownVersion.version"
@@ -2347,7 +2380,6 @@ watch(
           ref="reviewDock"
           :class="{ invisible: siteRef?.capturing }"
           :open="dockOpen"
-          :composer="composerShown"
           :overlay="Boolean(lightbox)"
           :settle="whenHeld"
           :heading="popover?.type === 'new' || siteRef?.pending ? 'row' : 'none'"
@@ -2400,16 +2432,6 @@ watch(
                 />
               </template>
             </ViewerComments>
-          </template>
-          <template #composer>
-            <KeepAlive>
-              <ViewerPageComposer
-                :key="isApp ? page : undefined"
-                ref="pageComposer"
-                :earlier="pageNotes"
-                @draft-change="trackPageDraft"
-              />
-            </KeepAlive>
           </template>
           <template #toolbar>
             <template v-if="folderShown && drop.folderReview">
@@ -2521,11 +2543,12 @@ watch(
                 :waiting="deliveryCount"
                 :list-open="commentsOpen && !popover"
                 :pins="
-                  !lightbox &&
-                  !shownVersion &&
-                  (framed || pdf) &&
-                  pinned.length > 0 &&
-                  (commentMode || commentsOpen || !overlays.pins)
+                  hasIslandComments ||
+                  (!lightbox &&
+                    !shownVersion &&
+                    (framed || pdf) &&
+                    pinned.length > 0 &&
+                    (commentMode || commentsOpen || !overlays.pins))
                 "
                 :pins-shown="overlays.pins"
                 @toggle="toggleCommentMode"

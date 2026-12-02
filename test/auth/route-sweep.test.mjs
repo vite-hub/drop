@@ -21,6 +21,7 @@ const OPEN = {
   "GET /api/drops/x/comments": "checks the drop's share",
   "POST /api/drops/x/comments": "checks the drop's share",
   "POST /api/drops/x/visit": "checks the drop's share",
+  "GET /api/drops/x/queue-history": "checks the drop's share",
   "POST /api/comments/x/replies": "checks the comment's drop and its share",
   "GET /api/review/comments": "review.js: checks its review token",
   "POST /api/review/comments": "review.js: checks its review token",

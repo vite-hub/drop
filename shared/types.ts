@@ -122,6 +122,17 @@ export interface DropRuntimeError {
   lastAt: number
 }
 
+export interface PrivateEmbed {
+  doc: { id: string; title: string }
+  link: string
+  title: string | null
+}
+
+export interface UncheckedEmbeds {
+  docs: number
+  embeds: number
+}
+
 export interface DropApproval {
   at: number
   version: number

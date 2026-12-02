@@ -2071,13 +2071,16 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     post({ type: "key", key: "Escape" });
   }, true);
   window.addEventListener("keydown", (e) => {
+    const t = e.composedPath()[0];
+    const root = t instanceof Element ? t.getRootNode() : document;
+    const fromPickerButton = t instanceof HTMLButtonElement && root instanceof ShadowRoot && root.host.localName === "prototype-picker";
+    // ⌘K opens Drop's palette from a page field or the prototype's own controls (PALETTE_KEY).
+    if ((root === document || fromPickerButton) && paletteKey(e)) { e.preventDefault(); return post({ type: "key", key: "meta_k" }); }
+    if (root !== document) return;
     // Escape the page used itself, to close its own dialog or menu, stays in the page. A native popover or modal dialog
     // takes it after this listener, so one that's open counts as the page's too.
     if (e.key === "Escape" && !e.defaultPrevented && !openLayer()) post({ type: "key", key: "Escape" });
-    // ⌘K opens Drop's palette, from a field in the page too (PALETTE_KEY).
-    if (paletteKey(e)) { e.preventDefault(); return post({ type: "key", key: "meta_k" }); }
     // Drop's tool shortcuts, for when the page has focus. Never while typing, and never once the page used the key.
-    const t = e.target;
     const typing = t && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName));
     const key = e.key.toLowerCase();
     // The Marker's own keys: Enter sends the snapshot, ⌘Z or Ctrl+Z takes back the last stroke.
