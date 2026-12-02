@@ -78,7 +78,8 @@ const MASKS = Object.fromEntries(
 )
 
 const CSS = `
-.drop-head { position: relative; }
+.drop-head { position: relative; grid-template-columns: max-content minmax(0, 1fr); column-gap: 1rem; }
+.drop-head > div, drop-doc-label, drop-doc-facts, drop-doc-facts > div, drop-doc-facts > div > div { grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 1rem; }
 .drop-head.drop-acts > div:first-of-type > dd { padding-right: 7.5rem; }
 drop-doc-actions { position: absolute; top: 0; right: 0; display: flex; align-items: center; height: 2rem; user-select: none; }
 drop-doc-actions[hidden], drop-doc-more[hidden], drop-doc-facts[hidden] { display: none; }
@@ -127,9 +128,8 @@ drop-doc-more { position: absolute; right: 0; display: flex; align-items: center
 .drop-open .drop-more svg { transform: rotate(180deg); }
 drop-doc-facts { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .24s cubic-bezier(.23,1,.32,1), opacity .18s cubic-bezier(.23,1,.32,1); }
 .drop-open > drop-doc-facts { grid-template-rows: 1fr; opacity: 1; }
-drop-doc-facts > div { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 1rem; row-gap: .125rem; min-height: 0; overflow: hidden; }
-drop-doc-facts > div > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: start; }
-drop-doc-label { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: .5rem; align-items: start; }
+drop-doc-facts > div { display: grid; row-gap: .125rem; min-height: 0; overflow: hidden; }
+drop-doc-facts > div > div, drop-doc-label { display: grid; align-items: start; }
 drop-doc-label dd { display: flex; align-items: center; margin: 0; }
 .drop-label { position: relative; display: inline-flex; align-items: center; gap: .3125rem; height: 1.375rem; padding: 0 .4375rem 0 .25rem; border-radius: .375rem; background: var(--c-bg); box-shadow: inset 0 0 0 1px var(--c-line); color: var(--c-fg); font: 600 .75rem/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: -.01em; cursor: default; }
 .drop-label img, .drop-label .drop-tile { width: .875rem; height: .875rem; flex: none; border-radius: .1875rem; object-fit: cover; }
@@ -143,9 +143,7 @@ drop-doc-label dd { display: flex; align-items: center; margin: 0; }
 .drop-fact-part + .drop-fact-part { margin-left: .5rem; }
 .drop-fact-part svg { width: .875rem; height: .875rem; }
 @container cfm (max-width: 22rem) {
-  drop-doc-facts > div { grid-template-columns: minmax(0, 1fr); }
-  drop-doc-facts > div > div { grid-template-columns: minmax(0, 1fr); }
-  drop-doc-label { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .drop-head > div, drop-doc-label, drop-doc-facts, drop-doc-facts > div, drop-doc-facts > div > div { grid-template-columns: minmax(0, 1fr); }
   .drop-head.drop-acts > div:first-of-type > dd { padding-right: 0; }
 }
 .drop-head .cp.drop-folded { display: none; }
