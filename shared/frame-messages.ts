@@ -1,6 +1,6 @@
 import * as v from "valibot"
 import { MAX_DOC_BLOCKS, QuizAnswerInput, QuizId } from "./quiz"
-import { MAX_TASK_OPTION, MAX_TASK_OPTIONS, MAX_TASK_TITLE } from "./queue"
+import { MAX_TASK_OPTION, MAX_TASK_OPTIONS, MAX_TASK_THREAD, MAX_TASK_TITLE } from "./queue"
 import { InkSchema } from "./schemas"
 
 const Rect = v.object({ left: v.number(), top: v.number(), right: v.number(), bottom: v.number() })
@@ -12,6 +12,7 @@ const QueueTask = v.object({
   id: QuizId,
   title: v.pipe(v.string(), v.maxLength(MAX_TASK_TITLE)),
   options: v.pipe(v.array(v.pipe(v.string(), v.maxLength(MAX_TASK_OPTION))), v.maxLength(MAX_TASK_OPTIONS)),
+  thread: v.optional(v.pipe(v.string(), v.maxLength(MAX_TASK_THREAD), v.regex(/^https?:\/\//))),
 })
 
 const RuntimeErrorKind = v.picklist(["error", "rejection", "console", "load"])

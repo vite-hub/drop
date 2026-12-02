@@ -117,7 +117,7 @@ Not part of this queue.
 :::
 
 ::queue
-:::task{#first}
+:::task{#first thread="https://app.t3.codes/threads/a"}
 ### Re**try** &amp; verify
 
 #options
@@ -137,7 +137,9 @@ Not part of the first queue.
     const [queue] = await sent(page, "queue")
     const { html } = await renderMarkdownCached(name, async () => markdown)
     assert.deepEqual(queueTasks(html), queue.tasks)
-    assert.deepEqual(queue.tasks, [{ id: "first", title: "Retry & verify", options: ["Retry the check"] }])
+    assert.deepEqual(queue.tasks, [
+      { id: "first", title: "Retry & verify", options: ["Retry the check"], thread: "https://app.t3.codes/threads/a" },
+    ])
   } finally {
     await page.close()
   }
@@ -286,10 +288,16 @@ async function drag(page, from, by) {
 
 async function viewerOverlay() {
   const root = fileURLToPath(new URL("../../", import.meta.url))
-  const { descriptor } = parse(readFileSync(`${root}app/components/viewer/ViewerQueue.vue`, "utf8"))
-  const component = transpileModule(compileScript(descriptor, { id: "queue", inlineTemplate: true }).content, {
-    compilerOptions: { module: ModuleKind.ESNext },
-  }).outputText.replace('from "vite-hub/ui"', 'from "queue-composer"')
+  const compileVue = (name, id) => {
+    const { descriptor } = parse(readFileSync(`${root}app/components/viewer/${name}.vue`, "utf8"))
+    const code = transpileModule(compileScript(descriptor, { id, inlineTemplate: true }).content, {
+      compilerOptions: { module: ModuleKind.ESNext },
+    }).outputText
+    return { code, template: descriptor.template.content }
+  }
+  const queueView = compileVue("ViewerQueue", "queue")
+  const taskId = compileVue("ViewerQueueTaskId", "task-id")
+  const component = queueView.code.replace('from "vite-hub/ui"', 'from "queue-composer"')
   const viewer = readFileSync(`${root}app/components/DropViewer.vue`, "utf8")
   const shortcuts = transpileModule(
     viewer.slice(viewer.indexOf("function runShortcut("), viewer.indexOf('onKeyStroke(["["')),
@@ -298,11 +306,12 @@ async function viewerOverlay() {
     },
   ).outputText
   const utilities = await compile("@theme { --spacing: .25rem; } @tailwind utilities;")
-  const css = utilities.build([...new Set(descriptor.template.content.match(/[^\s'"<>]+/g))])
+  const css = utilities.build([...new Set((queueView.template + taskId.template).match(/[^\s'"<>]+/g))])
   const fixture = `
     import * as Vue from 'vue'
     import * as VueUse from '@vueuse/core'
     import Overlay from 'queue-overlay'
+    import TaskId from 'queue-task-id'
     import { useDictation } from '${root}app/composables/useDictation.ts'
     import { useViewerQueue } from '${root}app/composables/useViewerQueue.ts'
     Object.assign(window, Vue, VueUse, {
@@ -339,6 +348,7 @@ async function viewerOverlay() {
       return () => Vue.h(Overlay, { ref: panel, queue, canComment: writable, canDecide: writable })
     } })
     app.component('UTooltip', { setup: (_, { slots }) => () => slots.default?.() })
+    app.component('ViewerQueueTaskId', TaskId)
     for (const name of ['UIcon', 'UButton', 'UBadge', 'UKbd', 'USlideover', 'UModal', 'ViewerQueueMessages', 'NuxtLink']) {
       app.component(name, { render: () => null })
     }
@@ -347,6 +357,7 @@ async function viewerOverlay() {
   const modules = {
     "queue-fixture": fixture,
     "queue-overlay": component,
+    "queue-task-id": taskId.code,
     "queue-composer": `
       import { h } from 'vue'
       export const CommentComposer = {

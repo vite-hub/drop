@@ -2,7 +2,14 @@ import type { ComarkPlugin, Node } from "@comark/html/parse"
 import type { NodeHandler } from "@comark/html/render"
 import { escapeUTF8 as escapeHtml } from "entities"
 import { defaultTreeAdapter as htmlTree, parseFragment, type DefaultTreeAdapterTypes as Html } from "parse5"
-import { MAX_TASK_OPTION, MAX_TASK_OPTIONS, MAX_TASK_TITLE, QUEUE_MARK, type QueueTask } from "#shared/queue"
+import {
+  MAX_TASK_OPTION,
+  MAX_TASK_OPTIONS,
+  MAX_TASK_THREAD,
+  MAX_TASK_TITLE,
+  QUEUE_MARK,
+  type QueueTask,
+} from "#shared/queue"
 import { MAX_DOC_BLOCKS, MAX_QUIZ_ID } from "#shared/quiz"
 import { textValue } from "#shared/utils/text"
 
@@ -69,12 +76,14 @@ async function taskHtml([, attrs, ...children]: Element, fallbackId: string, sta
   const body = linkTitle(parts.body, safeHref(attrs.href), id)
   const { options, context } = parts
   const label = escapeHtml(id)
+  const thread = safeHref(attrs.thread)
+  const waits = thread && thread.length <= MAX_TASK_THREAD ? ` data-thread="${escapeHtml(thread)}"` : ""
   const optionItems = await mapInOrder(
     options,
     async (option, index) => `<li data-key="${index + 1}">${await renderEach(option, ["li", {}], state)}</li>`,
   )
   return (
-    `<article class="drop-task" data-quiz-id="${label}" data-quiz-kind="task"><span data-key="done" hidden></span>` +
+    `<article class="drop-task" data-quiz-id="${label}" data-quiz-kind="task"${waits}><span data-key="done" hidden></span>` +
     `<div class="drop-task-body">${await renderEach(body, ["div", {}], state)}</div>` +
     (optionItems.length ? `<ol class="drop-task-options">${optionItems.join("")}</ol>` : "") +
     (context
@@ -190,7 +199,15 @@ export function queueTasks(html: string): QueueTask[] {
         .filter((node) => node.tagName === "li" && attribute(node, "data-key") !== undefined)
         .slice(0, MAX_TASK_OPTIONS)
         .map((option) => words(option).slice(0, MAX_TASK_OPTION))
-      return [{ id, title: (words(heading) || words(body) || id).slice(0, MAX_TASK_TITLE), options }]
+      const thread = attribute(task, "data-thread")
+      return [
+        {
+          id,
+          title: (words(heading) || words(body) || id).slice(0, MAX_TASK_TITLE),
+          options,
+          ...(thread ? { thread } : {}),
+        },
+      ]
     })
     .slice(0, MAX_DOC_BLOCKS)
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CommentComposer, type CommentComposerSubmit } from "vite-hub/ui"
-import { QUEUE_NARROW } from "#shared/queue"
+import { projectHues, QUEUE_NARROW } from "#shared/queue"
 import { COMMENT_IMAGE_TYPES } from "#shared/schemas"
 import type { DropComment } from "#shared/types"
 import type { QueueKey, TaskDecision, ViewerQueue } from "~/composables/useViewerQueue"
@@ -244,6 +244,7 @@ const handled = computed(() =>
     }
   }),
 )
+const hues = computed(() => projectHues([...queue.tasks.value, ...queue.handled.value].map((item) => item.id)))
 const preview = (comment: DropComment) => {
   const replies = comment.replies
   const last = replies.at(-1)?.body ?? comment.body
@@ -278,7 +279,14 @@ const shortcuts = computed(() => [
           Queue
         </button>
         <UIcon name="i-mingcute-right-line" class="size-3.5 shrink-0 text-dimmed" />
-        <span v-if="task" class="truncate font-mono text-[13px] text-default">{{ task.id }}</span>
+        <ViewerQueueTaskId
+          v-if="task"
+          :id="task.id"
+          :hues="hues"
+          class="text-[13px] text-default"
+          :thread="decided?.kind === 'open' ? task.thread : undefined"
+          linked
+        />
         <span v-else class="text-default">Summary</span>
       </nav>
       <div class="ml-auto flex items-center gap-1">
@@ -432,7 +440,12 @@ const shortcuts = computed(() => [
               }}</span>
               <span class="min-w-0 flex-1">
                 <span class="flex items-baseline gap-2">
-                  <span class="shrink-0 font-mono text-xs text-muted">{{ entry.item.id }}</span>
+                  <ViewerQueueTaskId
+                    :id="entry.item.id"
+                    :hues="hues"
+                    class="shrink-0 text-xs text-muted"
+                    :thread="entry.decision.kind === 'open' ? entry.item.thread : undefined"
+                  />
                   <span class="truncate text-sm font-medium">{{ entry.item.title }}</span>
                 </span>
                 <span
@@ -501,7 +514,7 @@ const shortcuts = computed(() => [
               >
                 <span class="min-w-0 flex-1">
                   <span class="flex items-baseline gap-2">
-                    <span class="shrink-0 font-mono text-xs text-muted">{{ entry.item.id }}</span>
+                    <ViewerQueueTaskId :id="entry.item.id" :hues="hues" class="shrink-0 text-xs text-muted" />
                     <span class="truncate text-sm font-medium">{{ entry.item.title }}</span>
                   </span>
                   <span

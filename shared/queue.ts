@@ -5,11 +5,32 @@ export const QUEUE_MARK = "data-drop-queue"
 export const MAX_TASK_TITLE = 200
 export const MAX_TASK_OPTION = 300
 export const MAX_TASK_OPTIONS = 20
+export const MAX_TASK_THREAD = 2000
 
 export interface QueueTask {
   id: string
   title: string
   options: string[]
+  thread?: string
+}
+
+export const projectOf = (id: string) => /^([A-Z][A-Z0-9]{1,9})-\d+$/.exec(id)?.[1]
+
+const HUES = 12
+
+export function projectHues(ids: string[]) {
+  const codes = [...new Set(ids.map(projectOf).filter((code) => code !== undefined))].sort()
+  const taken = new Set<number>()
+  const hues = new Map<string, number>()
+  for (const code of codes) {
+    let hash = 0
+    for (const char of code) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+    let slot = hash % HUES
+    for (let tries = 0; taken.has(slot) && tries < HUES; tries++) slot = (slot + 5) % HUES
+    taken.add(slot)
+    hues.set(code, slot * (360 / HUES))
+  }
+  return hues
 }
 
 export interface HandledTask extends QueueTask {
@@ -229,7 +250,7 @@ export const QUEUE_SCRIPT = String.raw`(() => {
       show(task, typeof data.picked === "string" ? data.picked : null, typeof data.match === "string" ? data.match : null);
     });
     window.parent.postMessage({ type: "comark-quiz:ready", detail: { ids } }, origin);
-    post({ type: "queue", tasks: tasks.map((task) => ({ id: task.dataset.quizId, title: titleOf(task), options: optionsOf(task).slice(0, ${MAX_TASK_OPTIONS}).map((option) => words(option).slice(0, ${MAX_TASK_OPTION})) })) });
+    post({ type: "queue", tasks: tasks.map((task) => Object.assign({ id: task.dataset.quizId, title: titleOf(task), options: optionsOf(task).slice(0, ${MAX_TASK_OPTIONS}).map((option) => words(option).slice(0, ${MAX_TASK_OPTION})) }, task.dataset.thread ? { thread: task.dataset.thread } : {})) });
     setTimeout(() => root.classList.contains("drop-queue-wait") && show(tasks[0], null, null), 1500);
   } else show(tasks[0], null, null);
 })()`

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "vite-plus/test"
-import { readTyped, taskSelector } from "../../shared/queue.ts"
+import { projectHues, projectOf, readTyped, taskSelector } from "../../shared/queue.ts"
 
 await import("../cost/harness.mjs")
 const { renderMarkdownCached } = await import("../../server/utils/markdown-document.ts")
@@ -73,6 +73,34 @@ Not part of the first queue.
 `
   const { html } = await renderMarkdownCached("multi-queue.md", async () => markdown)
   assert.deepEqual(queueTasks(html), [{ id: "first", title: "Retry & verify", options: ["Retry the check"] }])
+})
+
+test("a task names the T3 thread waiting on it only with a web link", async () => {
+  const markdown = `::queue
+:::task{#a thread="https://app.t3.codes/threads/a"}
+### Waits
+:::
+:::task{#b thread="javascript:alert(1)"}
+### Not a link
+:::
+::
+`
+  const { html } = await renderMarkdownCached("queue-thread.md", async () => markdown)
+  assert.deepEqual(
+    queueTasks(html).map((task) => task.thread),
+    ["https://app.t3.codes/threads/a", undefined],
+  )
+})
+
+test("an id's project is its code before the number, and each project in a queue gets its own colour", () => {
+  assert.equal(projectOf("VHUB-31"), "VHUB")
+  assert.equal(projectOf("ahora-0810"), undefined)
+  assert.equal(projectOf("task-1"), undefined)
+  const codes = ["VHUB", "DROP", "LOAD", "READ", "LIFE", "FITN", "CACT", "BLOG", "THAI", "QUIV"]
+  const hues = projectHues([...codes.map((code) => `${code}-1`), "VHUB-2", "ahora-0810"])
+  assert.deepEqual([...hues.keys()].sort(), [...codes].sort())
+  assert.equal(new Set(hues.values()).size, codes.length)
+  assert.equal(projectHues(["LOAD-1"]).get("LOAD"), projectHues(["LOAD-9", "VHUB-1"]).get("LOAD"))
 })
 
 test("read_drop lists each task with its decision, its comments and the notes", async () => {
