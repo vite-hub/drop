@@ -414,17 +414,17 @@ function wordsHTML (text, i0, a = 'rise') {
   }).join(' ')
 }
 
-const linesOf = title => {
+const linesOf = (title, lead) => {
   const t = String(title ?? '')
   if (t.includes('\n')) return t.split('\n')
-  const words = t.split(/\s+/).filter(Boolean)
+  const words = lead === 'title' ? t.match(/(?:\*[^*\n]+\*|[^\s*]|\*)+/g) || [] : t.split(/\s+/).filter(Boolean)
   return words.length <= 4 ? words : [t]
 }
 
 const LAYOUTS = {
   cover: {
     html: s => {
-      let lines = linesOf(s.title || YEAR)
+      let lines = linesOf(s.title || YEAR, s.lead)
       // a bare year gets the whole poster: 20 over 26
       const year = lines.length === 1 && lines[0].trim() === YEAR && YEAR.length === 4
       if (year) lines = [lines[0].trim().slice(0, 2), lines[0].trim().slice(2)]
@@ -674,7 +674,7 @@ const LAYOUTS = {
 
   archetype: {
     html: s => {
-      const lines = linesOf(s.title)
+      const lines = linesOf(s.title, s.lead)
       return `
         <div class="ar-top">${kicker(s, 0)}</div>
         <div class="ar-stage"></div>
@@ -1010,7 +1010,7 @@ const LEADS = {
   archetype: el => [el.querySelector('.ar-name .sl')],
   summary: el => [el.querySelector('.su-c0')],
 }
-const PICKS = { moment: el => [el.querySelector('.moment')], title: el => [el.querySelector(TITLE_HL)], floor: () => [] }
+const PICKS = { moment: el => [el.querySelector('.moment')], title: el => el.querySelectorAll(TITLE_HL), floor: () => [] }
 const opaque = c => !!c && c !== 'transparent' && !/^rgba\([^)]*,\s*0\)$/.test(c)
 
 function local (r) {
@@ -1054,11 +1054,10 @@ function fly (next, from, to, { at, ms, ease }, run) {
   const t = to.rect
   Object.assign(fl.style, { left: `${t.x}px`, top: `${t.y}px`, width: `${t.w}px`, height: `${t.h}px`, background: to.color || 'transparent' })
   if (from.color && from.color !== to.color) {
-    const top = document.createElement('i')
-    top.style.background = from.color
-    fl.append(top)
     const gone = f + 0.45 * (1 - f)
-    run.anims.push(top.animate([{ opacity: 1, offset: 0 }, { opacity: 1, offset: f }, { opacity: 0, offset: gone }, { opacity: 0, offset: 1 }], { ...opts, fill: 'forwards' }))
+    const start = { backgroundColor: from.color }
+    const end = { backgroundColor: to.color || 'transparent' }
+    run.anims.push(fl.animate([{ ...start, offset: 0 }, { ...start, offset: f }, { ...end, offset: gone }, { ...end, offset: 1 }], opts))
   }
   next.querySelector('.deco-host').after(fl)
   const r = from.rect
@@ -1094,7 +1093,7 @@ function go (i) {
   // a press mid-flight retargets it: the next flight starts at once from where the block is, with velocity
   const interrupted = !!run && !run.settled
   const flying = prev?.querySelector('.lead-fly')
-  const snap = flying ? { el: null, rect: local(flying.getBoundingClientRect()), color: opaque(getComputedStyle(flying).backgroundColor) ? getComputedStyle(flying).backgroundColor : null } : null
+  const snap = flying ? { el: null, rect: local(flying.getBoundingClientRect()), color: getComputedStyle(flying).backgroundColor } : null
   cancelRun(run)
   for (const s of slides) {
     s.removeAttribute('data-settled')
@@ -1136,7 +1135,7 @@ function go (i) {
     const from = snap || leadOf(prev)
     const to = leadOf(next)
     const win = fly(next, from, to, t, thisRun)
-    flight = { from: from.rect, to: to.rect }
+    flight = { from: from.rect, to: to.rect, toClass: to.el?.className ?? null, toColor: to.color }
     if (to.el) { to.el.setAttribute('data-flown', ''); flown = to.el }
     const out = []
     playExit(prev, out, snap ? null : from.el)
@@ -1268,7 +1267,7 @@ window.wrapped = {
   ready,
   sharePNG,
   errors: ERRORS,
-  // the last move's lead rects in stage pixels, { from, to }, or null
+  // the last move's lead rects in stage pixels and destination fill and class, or null
   get flight () { return flight },
   // slide n's lead as the next move would take it: { floor, rect, color, cls }. The slide must be showing.
   lead (n) {

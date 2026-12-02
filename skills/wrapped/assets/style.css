@@ -104,7 +104,6 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* The lead's flyer: a copy of the old slide's lead block flying into the new one's, under the words. While it
    flies, the new lead's own fill is see-through (data-flown). */
 .lead-fly { position: absolute; transform-origin: 0 0; pointer-events: none; }
-.lead-fly > i { position: absolute; inset: 0; }
 [data-flown] { background-color: transparent !important; }
 .content {
   position: absolute; inset: 0;

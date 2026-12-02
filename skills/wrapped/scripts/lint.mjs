@@ -21,6 +21,17 @@ const DEFAULT_COLORS = { primary: "#FF5A1F", deep: "#1A1446", soft: "#FFD6C2", i
 const LEDGER_FIELDS = ["value", "label", "source", "method", "readAt", "window", "confidence"]
 const REF_KEYS = new Set(["id", "theme", "layout", "stat", "stats", "list", "statId", "lead"])
 const LEADS = ["moment", "title", "floor"]
+const MOMENT_BLOCK_LAYOUTS = new Set(["cover", "bignum", "toplist", "collage", "statement", "archetype"])
+const TITLE_HIGHLIGHT = /\*[^*\n]*[^\s*][^*\n]*\*/
+const titleHasLead = (slide) => {
+  const title = String(slide.title ?? "")
+  if (!TITLE_HIGHLIGHT.test(title)) return false
+  if (slide.layout !== "statement") return true
+  return title.split(/\s+/).some((word) => {
+    const text = word.replace(/^\*|\*$/g, "")
+    return (word.startsWith("*") && text !== "") || TITLE_HIGHLIGHT.test(text)
+  })
+}
 // A hedge in the copy: "at least", "roughly" and "~" anywhere, "about" and its kin just before a number or at the
 // end of a line the layout's number follows.
 const HEDGE = /\b(?:at least|roughly|approximately)\b|~|\b(?:about|around|almost|nearly|more than)\b(?=(?:\s+(?!(?:the|a|an|my|our|your|their|its|this|that)\b)[^\s{]+){0,2}\s*\{\{|\s*[.,:]?\s*$)/i
@@ -126,7 +137,8 @@ export function displayDisagrees(entry) {
   if (/^\s*\+/.test(entry.display.slice(m.index + m[0].length)) && !sign) {
     const digits = magnitude.replace(/,/g, "")
     const step = (digits.includes(".") ? 10 ** -digits.split(".")[1].length : 10 ** (digits.match(/0*$/)[0].length)) * scale
-    return !(n * scale <= entry.value + 1e-9 && entry.value < n * scale + step)
+    const within = (value) => n * scale <= value + 1e-9 && value < n * scale + step
+    return !(within(entry.value) || (unit === "%" && within(entry.value * 100)))
   }
   const near = (v) => Math.abs(n * scale - v) <= half + 1e-9
   return !(near(entry.value) || (unit === "%" && near(entry.value * 100)))
@@ -155,12 +167,13 @@ export const contrast = (a, b) => {
   const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m)
   return (x + 0.05) / (y + 0.05)
 }
-const inkOn = (bg, prefer, dark = "#111111") =>
-  prefer && contrast(bg, prefer) >= 4.5
-    ? prefer
-    : contrast(bg, "#FFFFFF") >= contrast(bg, dark)
-      ? "#FFFFFF"
-      : dark
+const inkOn = (bg, ...preferences) => {
+  const preferred = preferences.find((color) => color && contrast(bg, color) >= 4.5)
+  if (preferred) return preferred
+  const white = contrast(bg, "#FFFFFF")
+  const dark = contrast(bg, "#111111")
+  return Math.max(white, dark) < 4.5 ? "#000000" : white >= dark ? "#FFFFFF" : "#111111"
+}
 
 const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))
 const toHex = (v) => `#${v.map((x) => Math.round(x).toString(16).padStart(2, "0")).join("").toUpperCase()}`
@@ -245,10 +258,11 @@ export function resolveBrand(raw, err, warn) {
   if (contrast(colors.primary, colors.deep) < 1.6)
     warn(`brand.colors.primary and deep are too close (${contrast(colors.primary, colors.deep).toFixed(1)}:1): blocks of one on the other won't show`)
   // A brand ink is also the dark text on light slides; without one, text is near-black.
-  colors.text = b.colors?.ink && hex(b.colors.ink) ? colors.ink : "#111111"
-  colors.onPrimary = inkOn(colors.primary, null, colors.text)
-  colors.onDeep = inkOn(colors.deep, null, colors.text)
-  colors.onSoft = inkOn(colors.soft, colors.deep, colors.text)
+  const ink = b.colors?.ink && hex(b.colors.ink) ? colors.ink : null
+  colors.text = ink && ["#FFFFFF", "#F6F6F3"].every((bg) => contrast(bg, ink) >= 4.5) ? ink : "#111111"
+  colors.onPrimary = inkOn(colors.primary, ink)
+  colors.onDeep = inkOn(colors.deep, ink)
+  colors.onSoft = inkOn(colors.soft, colors.deep, ink)
   colors.themes = decoColors(colors)
   const year = String(b.year ?? "")
   const terms = Array.isArray(b.terms) ? b.terms.map(String) : []
@@ -400,7 +414,9 @@ export function lint(dir) {
       if (s.lead != null) {
         if (!LEADS.includes(s.lead)) err(`${at}: \`lead\` "${s.lead}" isn't one of ${LEADS.join(", ")}`)
         else if (s.lead === "moment" && !s.moment) err(`${at}: \`lead\` is "moment" but the slide has no \`moment\``)
-        else if (s.lead === "title" && !/\*[^*]+\*/.test(String(s.title ?? "")))
+        else if (s.lead === "moment" && !MOMENT_BLOCK_LAYOUTS.has(s.layout))
+          err(`${at}: \`lead\` is "moment" but ${s.layout} does not render a moment block; use "title" or "floor" instead`)
+        else if (s.lead === "title" && !titleHasLead(s))
           err(`${at}: \`lead\` is "title" but the title has no *highlight*; mark the words the block carries`)
       }
       if (i > 0 && leadsWith(s) === "moment" && leadsWith(slides[i - 1]) === "moment")

@@ -108,7 +108,7 @@ A move between slides is carried by one block, the _lead_. On the slide being le
 | `archetype` | the name's block |
 | `summary` | the first cell |
 
-A slide without one moves on its _floor_, a line along the bottom of its main figure, which reads as a cut. Set `lead` to `moment` or `title` (the title's `*highlight*`) to pick another block, or to `floor` for a deliberate cut. Two neighbouring slides that both lead with their moment land the block where it left, and the build warns; give one a different lead.
+A slide without one moves on its _floor_, a line along the bottom of its main figure, which reads as a cut. Set `lead` to `moment` on a cover, bignum, toplist, collage, statement or archetype with a moment block. Or set it to `title` to carry a `*highlight*` on a single title line, or to `floor` for a deliberate cut. In a statement, highlight whole words. Two neighbouring slides that both lead with their moment land the block where it left, and the build warns; give one a different lead.
 
 ## Copy
 

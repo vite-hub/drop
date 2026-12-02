@@ -517,11 +517,11 @@ async function flightPass(browser, vp, cuts) {
     const r = await page.evaluate(({ a, b }) => {
       const from = window.wrapped.lead(a)
       window.wrapped.go(b)
-      const to = window.wrapped.lead(b)
+      const { to, toClass, toColor } = window.wrapped.flight
       const f = document.querySelector('.lead-fly')
       const o = document.getElementById('stage').getBoundingClientRect()
       const fr = f && f.getBoundingClientRect()
-      return { from, to, fly: fr && { x: fr.x - o.x, y: fr.y - o.y, w: fr.width, h: fr.height }, sw: o.width, sh: o.height }
+      return { from, to: { rect: to, cls: toClass, color: toColor }, fly: fr && { x: fr.x - o.x, y: fr.y - o.y, w: fr.width, h: fr.height }, sw: o.width, sh: o.height }
     }, { a, b })
     if (r.fly) {
       const off = Math.max(...['x', 'y', 'w', 'h'].map(k => Math.abs(r.fly[k] - r.from.rect[k])))
@@ -542,10 +542,35 @@ async function flightPass(browser, vp, cuts) {
   // A move that interrupts another starts from wherever the flyer is, and still cleans up.
   await page.evaluate(() => window.wrapped.go(0))
   await settle(0)
-  await page.evaluate(() => window.wrapped.go(1))
-  await sleep(300)
-  await page.evaluate(n => window.wrapped.go(n), 2 % count)
-  if (!await settle(2 % count)) fail(`${label} interrupt`, 'settle', 'go(1) then go(2) 300ms later never settled')
+  const interrupt = await page.evaluate(n => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 1
+    const pixel = canvas.getContext('2d')
+    const sample = (elapsed) => {
+      const flyer = document.querySelector('.lead-fly')
+      if (!flyer) return null
+      for (const animation of flyer.getAnimations({ subtree: true })) animation.currentTime = elapsed
+      pixel.clearRect(0, 0, 1, 1)
+      for (const layer of [flyer, ...flyer.children]) {
+        const style = getComputedStyle(layer)
+        pixel.globalAlpha = Number(style.opacity)
+        pixel.fillStyle = style.backgroundColor
+        pixel.fillRect(0, 0, 1, 1)
+      }
+      const [red, green, blue, alpha] = pixel.getImageData(0, 0, 1, 1).data
+      const { x, y, width, height } = flyer.getBoundingClientRect()
+      return { rgba: [red * alpha / 255, green * alpha / 255, blue * alpha / 255, alpha], rect: [x, y, width, height] }
+    }
+    window.wrapped.go(1)
+    const before = sample(300)
+    window.wrapped.go(n)
+    return { before, after: sample(0) }
+  }, 2 % count)
+  if (interrupt.before && (!interrupt.after || interrupt.before.rect.some((value, i) => Math.abs(value - interrupt.after.rect[i]) > 2)))
+    fail(`${label} interrupt`, 'flight', 'the retargeted flyer starts more than 2px from the interrupted flyer')
+  if (interrupt.before && (!interrupt.after || interrupt.before.rgba.some((value, i) => Math.abs(value - interrupt.after.rgba[i]) > 2)))
+    fail(`${label} interrupt`, 'flight', 'the retargeted flyer does not keep the interrupted flyer’s visible fill')
+  if (!await settle(2 % count)) fail(`${label} interrupt`, 'settle', 'the interrupted move never settled')
   else {
     const left = await page.evaluate(() => document.querySelectorAll('.lead-fly, [data-flown]').length)
     if (left) fail(`${label} interrupt`, 'flight', `${left} .lead-fly or [data-flown] element(s) left after an interrupted move`)

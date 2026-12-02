@@ -8,6 +8,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterAll, test } from "vite-plus/test"
+import { displayDisagrees } from "../../skills/wrapped/scripts/lint.mjs"
 import { migrate } from "../cost/harness.mjs"
 
 migrate()
@@ -227,6 +228,13 @@ test("a + display rounds down: 180K+ passes for 182,000, 190K+ doesn't", async (
   assert.match(log, /`display` "190K\+" doesn't read as its value 182000/)
 })
 
+test("percentage lower bounds can round down a fraction or a percentage", () => {
+  for (const value of [0.64, 64]) {
+    assert.equal(displayDisagrees({ value, display: "60%+" }), false)
+    assert.equal(displayDisagrees({ value, display: "70%+" }), true)
+  }
+})
+
 test("the build rejects a layout on two slides in a row and a lead the slide can't carry, and warns on a third use", async () => {
   const { ok, log } = await build((deck) => {
     const at = deck.slides.findIndex((s) => s.id === "sessions")
@@ -242,6 +250,25 @@ test("the build rejects a layout on two slides in a row and a lead the slide can
   assert.match(log, /\(word\): `lead` is "moment" but the slide has no `moment`/)
   assert.match(log, /\(repos\): `lead` is "title" but the title has no \*highlight\*/)
   assert.match(log, /warning\s+.*this is the third bignum/)
+})
+
+test("an explicit moment lead needs a layout with a moment block", async () => {
+  const { ok, log } = await build((deck) => {
+    slide(deck, "speed").lead = "moment"
+    return deck
+  })
+  assert.equal(ok, false)
+  assert.match(log, /\(speed\): `lead` is "moment" but stack does not render a moment block/)
+})
+
+test("custom ink is used only where it keeps text readable", async () => {
+  const { ok, log, html } = await build((deck) => {
+    Object.assign(deck.brand.colors, { primary: "#7D7D7D", ink: "#181818" })
+    return deck
+  })
+  assert.ok(ok, log)
+  assert.match(html, /--on-primary:#111111/)
+  assert.match(html, /--c-ink:#181818;--c-black:#181818/)
 })
 
 test("brand fields reach the page: ink, headline weight, written case, motifs and embedded fonts", async () => {
