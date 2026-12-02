@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { leaks, lint, ownText } from "./lint.mjs"
+import { leaks, lint, publicationValues } from "./lint.mjs"
 
 const skill = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const asset = (name) => readFileSync(join(skill, "assets", name), "utf8")
@@ -72,7 +72,8 @@ const vars = `:root{${Object.entries({
   .join("")}`
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
-const data = JSON.stringify({ ledger, deck: wrapped.slides, brand, logos }).replace(/</g, "\\u003c")
+const payload = { ledger, deck: wrapped.slides, brand, logos }
+const data = JSON.stringify(payload).replace(/</g, "\\u003c")
 // The page's only text before the script runs, so a link preview built from the body reads it too.
 const about = [brand.title, brand.tagline].filter(Boolean).join(" · ")
 const mark = logos.logo || `<b>${esc(brand.name)}</b>`
@@ -93,7 +94,7 @@ const html = asset("page.html")
   .replaceAll("<!--@YEAR-->", () => esc(brand.year))
 
 // Nobody is named who didn't ask to be: brand.private and the builder's home folder stay out of the page.
-const leaked = leaks(ownText(html), result.privateTerms)
+const leaked = leaks([about, ...publicationValues(payload)], result.privateTerms)
 if (leaked.length) {
   for (const l of leaked) console.log(`error    ${l}`)
   console.log(`build: ${leaked.length} error(s); nothing written`)

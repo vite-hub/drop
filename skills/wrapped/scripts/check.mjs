@@ -12,7 +12,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
-import { DATE_SOURCES, allowedTexts, leaks, lint, ownText } from './lint.mjs'
+import { DATE_SOURCES, allowedTexts, leaks, lint, publicationValues } from './lint.mjs'
 
 const argv = process.argv.slice(2)
 const opt = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d }
@@ -191,8 +191,13 @@ function auditInPage({ index, dateSources, allowed, minPx, rowPx, landscapeSpan 
     const bleed = !!el.closest('[data-bleed="true"]')
     const own = slide.contains(el) && !el.closest('[aria-hidden="true"]')
     if (own) {
-      spanL = Math.min(spanL, Math.max(0, box.left))
-      spanR = Math.max(spanR, Math.min(vw, box.right))
+      if (vw > vh && !bleed && el.closest('.content')) {
+        let host = el.closest('h1, h2') ?? el
+        while (host && !host.matches('.content') && /^(inline|contents)/.test(getComputedStyle(host).display)) host = host.parentElement
+        const bounds = host && !host.matches('.content') ? host.getBoundingClientRect() : box
+        spanL = Math.min(spanL, Math.max(0, bounds.left))
+        spanR = Math.max(spanR, Math.min(vw, bounds.right))
+      }
       if (!bleed) texts.push({ label, rects: inkRects(el, node), foot: !!el.closest('footer.source') })
       // Rendered size: the computed font-size times every ancestor's transform, scale and zoom.
       let k = 1
@@ -261,7 +266,7 @@ function auditInPage({ index, dateSources, allowed, minPx, rowPx, landscapeSpan 
   }
   // A wide screen gets a wide composition, not a phone column in the middle.
   if (vw > vh && spanR > spanL && (spanR - spanL) / vw < landscapeSpan - 1e-3) {
-    res.problems.push(['landscape', `the slide's text spans ${Math.round(spanL)} to ${Math.round(spanR)}px, ${Math.round(100 * (spanR - spanL) / vw)}% of the ${vw}px width; a landscape slide needs ${Math.round(landscapeSpan * 100)}%`])
+    res.problems.push(['landscape', `the slide's text layout spans ${Math.round(spanL)} to ${Math.round(spanR)}px, ${Math.round(100 * (spanR - spanL) / vw)}% of the ${vw}px width; a landscape slide needs ${Math.round(landscapeSpan * 100)}%`])
   }
   // No glyph sits on a glyph of the source footer, or on one of another text node by more than a quarter of the
   // shorter glyph. Glyphs of one text node aren't compared.
@@ -448,22 +453,43 @@ async function slidePass(browser, vp, shots) {
   await ctx.close()
 }
 
-// Nobody is named who didn't ask to be: the shipped file and the live page hold no name from brand.private and no
-// home folder. The template's own style and engine are left out, so "Max" doesn't match max-width.
+function privacyInPage(source) {
+  const doc = source == null ? document : new DOMParser().parseFromString(source, 'text/html')
+  const boundaries = /^(address|article|aside|blockquote|div|footer|h[1-6]|header|li|main|nav|ol|p|section|table|td|text|title|tr|ul)$/
+  const values = []
+  let run = ''
+  const flush = () => { if (run.trim()) values.push(run); run = '' }
+  function visit(node) {
+    if (node.nodeType === Node.TEXT_NODE) { run += node.nodeValue; return }
+    if (node.nodeType !== Node.ELEMENT_NODE || /^(script|style)$/.test(node.localName)) return
+    if (node.localName === 'br') run += ' '
+    const boundary = boundaries.test(node.localName)
+    if (boundary) flush()
+    for (const attr of node.attributes) values.push(attr.value)
+    const children = node.localName === 'template' ? node.content.childNodes : node.childNodes
+    for (const child of children) visit(child)
+    if (boundary) flush()
+  }
+  visit(doc.documentElement)
+  flush()
+  return { values, data: doc.querySelector('#wrapped-data')?.textContent }
+}
+
 async function leakPass(browser) {
   const label = 'leak'
+  const { ctx, page } = await open(browser, { viewport: PHONE, label })
+  const scan = async (where, source) => {
+    const { values, data } = await page.evaluate(privacyInPage, source)
+    if (data?.trim()) {
+      try { values.push(...publicationValues(JSON.parse(data))) }
+      catch { fail(where, 'leak', 'could not inspect the embedded Wrapped data as JSON') }
+    }
+    for (const l of leaks(values, linted.privateTerms)) fail(where, 'leak', l)
+  }
   if (!/^https?:\/\//.test(target)) {
-    for (const l of leaks(ownText(fs.readFileSync(path.resolve(target.split('?')[0]), 'utf8')), linted.privateTerms)) fail(`${label} file`, 'leak', l)
+    await scan(`${label} file`, fs.readFileSync(path.resolve(target.split('?')[0]), 'utf8'))
   }
-  const { ctx, page, count } = await open(browser, { viewport: PHONE, label })
-  if (count) {
-    const html = await page.evaluate(() => {
-      const doc = document.documentElement.cloneNode(true)
-      for (const el of doc.querySelectorAll('#wrapped-style, #wrapped-app')) el.textContent = ''
-      return doc.outerHTML
-    })
-    for (const l of leaks(html, linted.privateTerms)) fail(`${label} dom`, 'leak', l)
-  }
+  await scan(`${label} dom`)
   await ctx.close()
 }
 

@@ -19,10 +19,11 @@ const wrapped = JSON.parse(readFileSync(join(example, "wrapped.json"), "utf8"))
 const dirs = []
 afterAll(() => dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true })))
 
-async function build(edit = (deck) => deck, ledgerEdit = (l) => l) {
+async function build(edit = (deck) => deck, ledgerEdit = (l) => l, files = {}) {
   const dir = mkdtempSync(join(tmpdir(), "wrapped-"))
   dirs.push(dir)
   cpSync(example, dir, { recursive: true })
+  for (const [file, contents] of Object.entries(files)) writeFileSync(join(dir, file), contents)
   writeFileSync(join(dir, "wrapped.json"), JSON.stringify(edit(structuredClone(wrapped))))
   writeFileSync(join(dir, "ledger.json"), JSON.stringify(ledgerEdit(structuredClone(ledger))))
   const logFile = join(dir, "build.log")
@@ -314,7 +315,7 @@ test("the build fails when a name from brand.private or a home folder reaches th
 
   // "Max" is a name, not the template's max-width; the list itself never reaches the page.
   const clean = await build((deck) => {
-    deck.brand.private = ["Max", "zoe-secret"]
+    deck.brand.private = ["Max", "Mark", "zoe-secret"]
     return deck
   })
   assert.ok(clean.ok, clean.log)
@@ -326,6 +327,55 @@ test("the build fails when a name from brand.private or a home folder reaches th
   })
   assert.equal(wrong.ok, false)
   assert.match(wrong.log, /error\s+brand\.private must be a list of names and handles/)
+})
+
+test("the build checks private names across inline highlights and in shipped assets and metadata", async () => {
+  const highlighted = await build((deck) => {
+    deck.brand.private = ["Ana García"]
+    slide(deck, "commits").body = ["*Ana* García kept shipping."]
+    return deck
+  })
+  assert.equal(highlighted.ok, false)
+  assert.match(highlighted.log, /"Ana García" from brand\.private/)
+
+  const asset = await build(
+    (deck) => {
+      deck.brand.private = ["Ana García"]
+      deck.brand.mark = "symbol.svg"
+      return deck
+    },
+    (l) => l,
+    { "symbol.svg": '<svg><text><tspan>Ana</tspan> Garc&#237;a</text><image href="/Users/editor/art.svg"/></svg>' },
+  )
+  assert.equal(asset.ok, false)
+  assert.match(asset.log, /"Ana García" from brand\.private/)
+  assert.match(asset.log, /home folder "\/Users\/editor"/)
+
+  const metadata = await build(
+    (deck) => {
+      deck.brand.private = ["Ana García"]
+      return deck
+    },
+    (l) => {
+      l["code.commits"].label = "Ana García's commits"
+      return l
+    },
+  )
+  assert.equal(metadata.ok, false)
+  assert.match(metadata.log, /"Ana García" from brand\.private/)
+})
+
+test("awards and summary copy cannot echo numbers rendered in their own rows or cells", async () => {
+  const { ok, log } = await build((deck) => {
+    deck.slides.find((s) => s.layout === "awards").title = "{{award.reviews}} reviews"
+    const summary = deck.slides.find((s) => s.layout === "summary")
+    const first = summary.stats[0]
+    summary.title = `Look back at {{${typeof first === "string" ? first : first.id}}}`
+    return deck
+  })
+  assert.equal(ok, false)
+  assert.match(log, /\{\{award\.reviews\}\} shows 2 times \(an award row, `title`\)/)
+  assert.match(log, /shows 2 times \(a summary cell, `title`\)/)
 })
 
 test("Drop serves the skill's assets and scripts, and an unfilled page says what's missing", async () => {

@@ -40,27 +40,56 @@ const THIN = 10
 // A folder on the machine that built the page: it names the person who built it.
 const HOME_PATH = /(?:\/home\/|\/Users\/|[A-Za-z]:\\Users\\)[^\s/\\"'<>]+/
 
-// Names and handles from brand.private, and home folders, anywhere in the page's own text. `text` is the built page
-// with the template's style and script taken out, so a name such as "Max" doesn't match `max-width`.
-export function leaks(text, terms = []) {
-  const t = text.replace(/data:[^"')\s]+/g, " ")
+export function leaks(values, terms = []) {
+  const texts = values.map((text) => text.replace(/data:[^"')\s]+/g, " ").normalize().replace(/\s+/g, " "))
   const out = []
-  const around = (i, n) => t.slice(Math.max(0, i - 30), i + n + 30).replace(/\s+/g, " ")
+  const around = (text, match) => text.slice(Math.max(0, match.index - 30), match.index + match[0].length + 30)
   for (const term of terms) {
-    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-    const m = t.match(new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, "iu"))
-    if (m) out.push(`"${term}" from brand.private is in the page ("…${around(m.index, m[0].length)}…"); credit the work to a team or an area, such as "the frontend team", and take the name out of the deck and the ledger's labels`)
+    const escaped = term.trim().normalize().replace(/\s+/g, " ").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    const pattern = new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, "iu")
+    const text = texts.find((value) => pattern.test(value))
+    if (text) out.push(`"${term}" from brand.private is in the page ("…${around(text, text.match(pattern))}…"); credit the work to a team or an area, such as "the frontend team", and take the name out of the deck and the ledger's labels`)
   }
-  const home = t.match(HOME_PATH)
-  if (home) out.push(`the page holds the home folder "${home[0]}" ("…${around(home.index, home[0].length)}…"); take the path out of the deck, the ledger's labels and the logo files`)
+  const path = texts.find((text) => HOME_PATH.test(text))
+  if (path) {
+    const home = path.match(HOME_PATH)
+    out.push(`the page holds the home folder "${home[0]}" ("…${around(path, home)}…"); take the path out of the deck, the ledger's labels and the logo files`)
+  }
   return out
 }
 
-// The built page without the template's style and engine: what a deck, a ledger and a brand put there.
-export const ownText = (html) =>
-  html
-    .replace(/(<style id="wrapped-style">)[\s\S]*?(<\/style>)/, "$1$2")
-    .replace(/(<script id="wrapped-app">)[\s\S]*?(<\/script>)/, "$1$2")
+function svgValues(svg) {
+  const entities = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" }
+  const decode = (text) => text.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (whole, entity) => {
+    if (!entity.startsWith("#")) return entities[entity] ?? whole
+    const point = entity[1].toLowerCase() === "x" ? Number.parseInt(entity.slice(2), 16) : Number(entity.slice(1))
+    return point <= 0x10ffff ? String.fromCodePoint(point) : whole
+  })
+  const attributes = []
+  const text = svg.replace(/<!\[CDATA\[([\s\S]*?)\]\]>|<!--[\s\S]*?-->|<\/?[\w:.-]+(?:"[^"]*"|'[^']*'|[^'"<>])*>/g, (tag, cdata) => {
+    if (cdata !== undefined) return cdata
+    for (const attr of tag.matchAll(/=\s*(?:"([^"]*)"|'([^']*)')/g)) attributes.push(decode(attr[1] ?? attr[2]))
+    return /^<\/?(?:tspan|a)\b/i.test(tag) || tag.startsWith("<!--") ? "" : " "
+  })
+  return [decode(text), ...attributes]
+}
+
+export function publicationValues({ ledger, deck, brand, logos }) {
+  const values = [...strings([ledger, deck, brand])].map(([, value]) => value)
+  const stat = (id) => {
+    const entry = ledger?.[id]
+    if (!entry) return id
+    if (entry.display != null && entry.display !== "") return String(entry.display)
+    if (Array.isArray(entry.value)) return entry.value.map((item) => item && typeof item === "object" ? (item.label ?? item.month ?? "") : item).join(" · ")
+    return typeof entry.value === "number" ? entry.value.toLocaleString("en-US", { maximumFractionDigits: 2 }) : String(entry.value)
+  }
+  for (const [, value] of strings(deck)) {
+    const rendered = value.replace(/\{\{\s*([^}\s]+)\s*\}\}/g, (_, id) => stat(id)).replace(/\*/g, "")
+    if (rendered !== value) values.push(rendered)
+  }
+  for (const [, svg] of strings(logos)) values.push(...svgValues(svg))
+  return values
+}
 
 const words = (str) => str.replace(/\{\{[^}]*\}\}/g, " x ").replace(/\*/g, " ").split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length
 
@@ -332,8 +361,14 @@ export function lint(dir) {
       // The hero is the punchline: the copy sets it up and never says it again. Each {{id}} shows once per slide.
       const shown = new Map()
       const show = (id, where) => shown.set(id, [...(shown.get(id) ?? []), where])
-      if (s.stat) show(s.stat, "the hero")
-      if (s.layout === "stack") for (const id of ids(s.stats)) if (id) show(id, "a band")
+      if (s.layout === "bignum" && s.stat) show(s.stat, "the hero")
+      if (s.layout === "stack" || s.layout === "summary") {
+        const stack = s.layout === "stack"
+        for (const id of ids(s.stats).slice(0, stack ? 3 : 5)) if (id) show(id, stack ? "a band" : "a summary cell")
+      }
+      if (s.layout === "awards" && Array.isArray(s.items)) {
+        for (const item of s.items.slice(0, 6)) if (item?.statId) show(item.statId, "an award row")
+      }
       let count = 0
       for (const f of COPY)
         for (const [, str] of strings(s[f])) {
@@ -342,7 +377,7 @@ export function lint(dir) {
         }
       for (const [id, where] of shown)
         if (where.length > 1)
-          err(`${at}: {{${id}}} shows ${where.length} times (${where.join(", ")}); the copy sets the number up and never repeats it, so take it out of ${where.filter((w) => w !== "the hero" && w !== "a band").at(-1) ?? "one of them"}`)
+          err(`${at}: {{${id}}} shows ${where.length} times (${where.join(", ")}); the copy sets the number up and never repeats it, so take it out of ${where.filter((w) => w.startsWith("`")).at(-1) ?? "one of them"}`)
       if (count > MAX_WORDS)
         warn(`${at}: ${count} words of copy; keep a slide to about ${MAX_WORDS}: a short title, the number and one short line`)
 
