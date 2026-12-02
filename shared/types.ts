@@ -59,6 +59,8 @@ export interface DropSummary {
   pinned?: boolean
   role?: DropRole
   domain?: string
+  label?: DropLabel | null
+  where?: { id: string; title: string }
 }
 
 export interface DropPeek {
@@ -133,6 +135,39 @@ export interface UncheckedEmbeds {
   embeds: number
 }
 
+export interface DropLabel {
+  id: string
+  definitionId: string
+  key: string
+  number: number
+  name: string
+  color: string
+  icon: string | null
+  description: string | null
+}
+
+export interface DropDecision {
+  question: string
+  options: { title: string; detail?: string }[]
+  multiple?: true
+}
+
+export interface DropChoice {
+  option: number
+  title: string
+}
+
+export interface DropPick {
+  index: number
+  choices: DropChoice[]
+  text?: string
+  question: string
+  version: number
+  at: number
+  by: string | null
+  beforeEdit?: true
+}
+
 export interface DropApproval {
   at: number
   version: number
@@ -146,6 +181,7 @@ export interface FolderReviewItem {
   title: string
   kind: DropKind
   approved: boolean
+  label?: DropLabel | null
   pr: boolean
   linked?: true
 }
@@ -179,6 +215,9 @@ export interface DropDetail extends DropSummary {
   gallery?: DropGalleryItem[]
   folderReview?: FolderReview
   approval?: DropApproval | null
+  decisions?: (DropDecision & { pick: DropPick | null })[]
+  previousDecisionAnswers?: DropPick[]
+  decisionsRevisedAt?: number
   siteUrl?: string
   views?: Record<ViewerKind, number>
   resources?: DropResource[]

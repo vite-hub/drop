@@ -72,6 +72,7 @@ const pdf = computed(() => drop.value.kind === "file" && isPdf(drop.value.filena
 const queueDoc = computed(() => drop.value.kind === "markdown" && Boolean(drop.value.html?.includes(QUEUE_MARK)))
 const owner = computed(() => drop.value.isOwner)
 const { data: me } = useMe()
+const showDescription = computed(() => owner.value || (Boolean(me.value) && !publicView))
 const visitor = computed(() => publicView && !me.value)
 const openCount = computed(() => comments.value.filter(needsLook).length)
 const second = useNow({ scheduler: (update) => useIntervalFn(update, 1000) })
@@ -626,17 +627,8 @@ async function openLatestRevision() {
 const inFolder = useFolderReview(drop, {
   publicView,
   available: () => !editing.value && !trashed.value && !older.value && !shownVersion.value,
-  canApprove: () => Boolean(me.value) && drop.value.canComment,
-  approvalNotices: presence.approvalNotices,
-  openLatest: () => void openLatestRevision(),
 })
-const {
-  items: folderItems,
-  at: folderAt,
-  listOpen: folderListOpen,
-  shown: folderShown,
-  canApprove: folderCanApprove,
-} = inFolder
+const { items: folderItems, at: folderAt, listOpen: folderListOpen, shown: folderShown } = inFolder
 
 const pageErrors = ref<DropRuntimeError[]>([])
 watch(
@@ -838,6 +830,7 @@ const viewerShortcuts: Record<string, () => unknown> = {
     usage.key("m", () => !editing.value && copiesMarkdown.value && runShortcut(() => copyMarkdown("Markdown copied"))),
   w: () => usage.key("w", () => widens.value && runShortcut(nextWidth)),
   z: zenShortcut,
+  ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [String(i + 1), () => decisionKey(String(i + 1))])),
 }
 const { macOS } = useKbd()
 const fromWidget = (event: KeyboardEvent) => {
@@ -863,6 +856,7 @@ onKeyStroke(true, (event) => {
   }
   if (typing(event) || !Object.hasOwn(viewerShortcuts, key)) return
   event.preventDefault()
+  if (event.repeat && /^[1-9]$/.test(key)) return
   viewerShortcuts[key]?.()
 })
 onKeyStroke(["[", "]", "Enter"], (event) => {
@@ -1013,6 +1007,10 @@ async function sendFolder() {
   })
 }
 
+const linkedIn = computed(() => {
+  const review = drop.value.folderReview
+  return review && review.folder.id !== drop.value.parentId ? review.folder.title : null
+})
 const docHeader = computed<DocHeader | null>(() => {
   const d = drop.value
   if (d.kind !== "markdown" || editing.value) return null
@@ -1022,7 +1020,16 @@ const docHeader = computed<DocHeader | null>(() => {
     ...(views ? [viewsFact(views)] : []),
     { icon: "file", label: "File", value: d.filename, detail: `Markdown · ${formatBytes(d.size)}` },
     { icon: "person", label: "Dropped by", value: droppedBy.value.name, who: droppedBy.value },
-    ...(folder ? [{ icon: "folder" as const, label: "Folder", value: folder, folder: docFolder.value?.id }] : []),
+    ...(folder
+      ? [
+          {
+            icon: "folder" as const,
+            label: "Folder",
+            value: linkedIn.value ? `${folder} · linked in ${linkedIn.value}` : folder,
+            folder: docFolder.value?.id,
+          },
+        ]
+      : []),
   ]
   const origin = import.meta.client ? location.origin : ""
   return {
@@ -1031,6 +1038,15 @@ const docHeader = computed<DocHeader | null>(() => {
       ...(d.url ? [{ id: "download" as const, label: "Download original", kbd: "D" }] : []),
       ...(printsPdf.value ? [{ id: "pdf" as const, label: "Export as PDF" }] : []),
     ],
+    label: d.label
+      ? {
+          id: d.label.id,
+          name: d.label.name,
+          color: d.label.color,
+          icon: d.label.icon,
+          description: d.label.description,
+        }
+      : null,
     facts,
     related: related.value.map((item) => ({
       id: item.id,
@@ -1182,7 +1198,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
     ...(toolsShown.value && canMark.value
       ? [
           {
-            label: "Highlight",
+            label: "Marker",
             icon: "i-mingcute-mark-pen-line",
             kbds: ["B"],
             ...pick("mark", () => setTool("mark")),
@@ -1376,7 +1392,7 @@ const previewViews = computed(() => [
   ...(measurable.value ? (["rulers"] as const) : []),
   ...(inspectsPage.value ? (["xray"] as const) : []),
 ])
-const pinnedTools = computed(() => (tool.value === "measure" ? (["measure"] as const) : []))
+const toolOn = computed(() => tool.value === "measure" || tool.value === "mark")
 const pinnedViews = computed(() => previewViews.value.filter((view) => overlays[view]))
 function finishMark() {
   if (!marking.value || !annotations.marks.value || annotations.finishing.value) return
@@ -2079,12 +2095,122 @@ watchEffect(() => {
   )
 })
 onScopeDispose(() => (recovery.docked.value = false))
+const boardRevision = ref<number>()
+const boardReadyToDecide = ref(false)
+function applyBoardRevision(revision: number | null) {
+  boardReadyToDecide.value = revision !== null
+  if (revision !== null) boardRevision.value = revision
+}
+watch(
+  [() => drop.value.id, () => drop.value.version],
+  () => {
+    boardRevision.value = undefined
+    boardReadyToDecide.value = false
+  },
+  { flush: "sync" },
+)
+const decisions = computed(() =>
+  drop.value.decisions?.length && !editing.value && !trashed.value && !older.value ? drop.value.decisions : null,
+)
+const decisionsRevision = computed(() =>
+  drop.value.kind === "board" && boardRevision.value !== undefined
+    ? boardRevision.value
+    : drop.value.decisionsRevisedAt,
+)
+const currentPicks = computed(() =>
+  (drop.value.decisions ?? []).map(({ pick }) => {
+    if (!pick || pick.beforeEdit || pick.version !== drop.value.version) return null
+    if (drop.value.kind === "board" && (!boardReadyToDecide.value || pick.at < (boardRevision.value ?? 0))) return null
+    return pick
+  }),
+)
+const decisionCollapsed = ref(false)
+const shownQuestion = ref(0)
+watch(
+  () => drop.value.id,
+  () => {
+    decisionCollapsed.value = false
+    shownQuestion.value = Math.max(0, currentPicks.value.indexOf(null))
+  },
+  { immediate: true },
+)
+const deciding = ref(false)
+async function decide(index: number, value: DecisionAnswer | null) {
+  const current = drop.value
+  const made = decisions.value?.[index]
+  if (!made || !canDecide.value || deciding.value) return
+  deciding.value = true
+  const before = currentPicks.value[index] ?? null
+  const revision = decisionsRevision.value
+  const query = { v: current.version, revision }
+  const set = (pick: typeof before) => {
+    const shown = drop.value
+    if (
+      shown.id === current.id &&
+      shown.version === current.version &&
+      shown.decisions &&
+      decisionsRevision.value === revision
+    )
+      state.drop.data.value = {
+        ...shown,
+        decisions: shown.decisions.map((item, at) => (at === index ? { ...item, pick } : item)),
+      }
+  }
+  if (value?.options.length && !made.multiple && index === shownQuestion.value) {
+    const next = currentPicks.value.findIndex((pick, at) => at > index && !pick)
+    if (next > 0) shownQuestion.value = next
+  }
+  try {
+    if (value === null) {
+      set(null)
+      await $fetch(`/api/drops/${current.id}/decision`, {
+        method: "DELETE",
+        query: { ...query, question: index },
+      })
+    } else {
+      const optimistic = pickFrom(made, index, value, current.version, me.value?.name ?? null)
+      if (current.kind === "board") optimistic.at = revision ?? 0
+      set(optimistic)
+      const saved = await $fetch<NonNullable<typeof before>>(`/api/drops/${current.id}/decision`, {
+        method: "PUT",
+        query,
+        body: { question: index, ...value },
+      })
+      if (drop.value.id === current.id && drop.value.decisions) set(saved)
+    }
+  } catch (error) {
+    if (drop.value.id === current.id) set(before)
+    notify.fail(value === null ? "Couldn't clear your answer" : "Couldn't save your answer", error)
+  } finally {
+    deciding.value = false
+  }
+}
+const canDecide = computed(
+  () => drop.value.canComment && Boolean(me.value) && (drop.value.kind !== "board" || boardReadyToDecide.value),
+)
+const shownDecision = computed(() => decisions.value?.[Math.min(shownQuestion.value, decisions.value.length - 1)])
+function decisionKey(key: string) {
+  const shown = shownDecision.value
+  const number = /^[1-9]$/.test(key) ? Number(key) : 0
+  if (!shown || !number || number > shown.options.length || !canDecide.value) return false
+  const index = decisions.value!.indexOf(shown)
+  void decide(index, toggleOption(shown, currentPicks.value[index] ?? null, number - 1))
+  return true
+}
+const decisionRef = ref<{ $el: HTMLElement } | null>(null)
+function focusOption(key: string) {
+  const number = Number(key)
+  if (!shownDecision.value || number > shownDecision.value.options.length || !canDecide.value) return false
+  decisionCollapsed.value = false
+  void nextTick(() => decisionRef.value?.$el.querySelectorAll<HTMLButtonElement>(".option")[number - 1]?.focus())
+  return true
+}
 function folderKey(key: string) {
   return !(queueDoc.value && (key === "j" || key === "k")) && inFolder.press(key, marking.value)
 }
 function frameShortcut(key: string, under?: ViewerTool) {
   if (isApp.value && (under ?? "browse") === "browse") return false
-  if (key === "a") return false
+  if (/^[1-9]$/.test(key)) return focusOption(key)
   if (key !== "l") return folderKey(key)
   if (!editing.value) copyLink("Link copied")
   return true
@@ -2114,11 +2240,7 @@ watch(
 
 <template>
   <DefineDetails>
-    <ViewerOverview
-      :drop="drop"
-      :facts-in-doc="drop.kind === 'markdown'"
-      :show-description="owner || (Boolean(me) && !publicView)"
-    />
+    <ViewerOverview :drop="drop" :facts-in-doc="drop.kind === 'markdown'" :show-description="showDescription" />
   </DefineDetails>
   <DefineHistory>
     <LazyViewerHistory :comments="comments" :drop="drop" :selected="shownVersion?.version" @open="showVersion" />
@@ -2241,7 +2363,12 @@ watch(
             :synced="live.synced.value || live.refused.value !== undefined"
             :width="docWidth"
           />
-          <LazyViewerFolder v-else-if="drop.kind === 'folder'" :drop="drop" :public-view="publicView" />
+          <LazyViewerFolder
+            v-else-if="drop.kind === 'folder'"
+            :drop="drop"
+            :public-view="publicView"
+            :show-description="showDescription"
+          />
           <LazyViewerSite
             v-else-if="drop.kind === 'site'"
             ref="siteRef"
@@ -2253,7 +2380,12 @@ watch(
             @focus="focusComment"
             @resolve="resolve"
           />
-          <LazyViewerBoard v-else-if="drop.kind === 'board'" :key="drop.id" :drop="drop" />
+          <LazyViewerBoard
+            v-else-if="drop.kind === 'board'"
+            :key="`${drop.id}:${drop.version}`"
+            :drop="drop"
+            @revision="applyBoardRevision"
+          />
           <LazyViewerLink v-else-if="drop.kind === 'link'" :drop="drop" />
           <LazyViewerVideo
             v-else-if="video && drop.url"
@@ -2403,6 +2535,19 @@ watch(
               />
             </span>
           </template>
+          <template v-if="decisions" #decision>
+            <ViewerDecision
+              :key="`${drop.id}:${drop.version}:${decisionsRevision ?? 0}`"
+              ref="decisionRef"
+              v-model:collapsed="decisionCollapsed"
+              v-model:shown="shownQuestion"
+              :busy="deciding"
+              :decisions="decisions"
+              :picks="currentPicks"
+              :readonly="!canDecide"
+              @answer="decide"
+            />
+          </template>
           <template #panel>
             <ReuseComposer v-if="!floating" />
             <ViewerComments
@@ -2438,12 +2583,10 @@ watch(
               <ViewerFolderNav
                 v-model:open="folderListOpen"
                 :at="folderAt"
-                :can-approve="folderCanApprove"
                 :folder="drop.folderReview.folder.title"
                 :items="folderItems"
                 :keys="!queueDoc"
                 :to="inFolder.to"
-                @approve="inFolder.toggleApproval"
                 @show="inFolder.show"
                 @step="inFolder.step"
               />
@@ -2613,11 +2756,11 @@ watch(
             />
             <template v-if="!editing">
               <ViewerToolbar
-                v-if="pinnedTools.length || pinnedViews.length"
+                v-if="pinnedViews.length"
                 :overlays="overlays"
                 :sizable="false"
                 :tool="tool"
-                :tools="pinnedTools"
+                :tools="[]"
                 :views="pinnedViews"
                 @toggle="toggleOverlay"
                 @tool="setTool"
@@ -2626,6 +2769,7 @@ watch(
                 ref="moreMenu"
                 v-model:open="moreOpen"
                 v-model:pop="detailsPop"
+                :active="toolOn"
                 :details="drop.kind !== 'markdown'"
                 :handoff="shareOpen || detailsPop || editNoteOpen"
                 :history="hasHistory"

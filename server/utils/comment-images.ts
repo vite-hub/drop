@@ -149,6 +149,10 @@ export function imageDrop(
     teamId: parent.teamId,
     resources: null,
     role: null,
+    labelKey: null,
+    labelNumber: null,
+    decisions: null,
+    decisionsRevisedAt: null,
   }
 }
 

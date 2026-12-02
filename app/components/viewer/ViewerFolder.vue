@@ -4,13 +4,34 @@ import { breakpointsTailwind } from "@vueuse/core"
 import { dropPath, linkedDropPath } from "#shared/links"
 import { folderGroups } from "#shared/folder-order"
 import { linkSource } from "#shared/resources"
-import type { DropDetail, DropSummary } from "#shared/types"
+import type { DropDetail, DropLabel, DropSummary } from "#shared/types"
 
-const props = defineProps<{ drop: DropDetail; publicView?: boolean }>()
+const props = defineProps<{ drop: DropDetail; publicView?: boolean; showDescription?: boolean }>()
 const { createBoard, createDoc, createFolder, newSite, rename, remove } = useDropActions()
 const folderDialog = useFolderDialog()
 const children = computed(() => props.drop.children ?? [])
-const groups = computed(() => folderGroups(children.value, props.drop.role))
+const labelFilter = ref<string | null>(null)
+const labelCounts = computed(() => {
+  const counts = new Map<string, { label: DropLabel; count: number }>()
+  for (const child of children.value) {
+    if (!child.label) continue
+    const entry = counts.get(child.label.definitionId)
+    if (entry) entry.count++
+    else counts.set(child.label.definitionId, { label: child.label, count: 1 })
+  }
+  return [...counts.values()].toSorted((a, b) => a.label.key.localeCompare(b.label.key))
+})
+watch(labelCounts, (list) => {
+  if (labelFilter.value && !list.some((entry) => entry.label.definitionId === labelFilter.value))
+    labelFilter.value = null
+})
+const shown = computed(() =>
+  labelFilter.value
+    ? children.value.filter((child) => child.label?.definitionId === labelFilter.value)
+    : children.value,
+)
+const groups = computed(() => folderGroups(shown.value, props.drop.role))
+const wherePlaces = computed(() => children.value.some((child) => child.where || child.href))
 const ordered = computed(() => groups.value.flatMap((group) => group.items))
 const origin = useRequestURL().origin
 const linked = (child: DropSummary) => (child.href ? linkedDropPath(child.href, origin, props.drop.id) : undefined)
@@ -19,18 +40,24 @@ const to = (child: DropSummary) =>
   linked(child) ?? child.href ?? (props.publicView ? dropPath(child) : `/drops/${child.id}`)
 const open = (child: DropSummary) =>
   outside(child) ? void window.open(child.href, "_blank", "noopener,noreferrer") : void navigateTo(to(child))
-const [DefineRowParts, ReuseRowParts] = createReusableTemplate<{ child: DropSummary; part: "icon" | "meta" }>()
+const [DefineRowParts, ReuseRowParts] = createReusableTemplate<{
+  child: DropSummary
+  part: "icon" | "meta" | "label"
+}>()
 const meta = (child: DropSummary) =>
-  [
-    child.kind === "folder"
-      ? itemCount(child.items ?? 0)
-      : child.href
-        ? linkSource(child.href)
-        : KIND_LABELS[child.kind],
-    child.owner?.name,
-  ]
-    .filter(Boolean)
-    .join(" · ")
+  child.where
+    ? child.where.title
+    : [
+        child.kind === "folder"
+          ? itemCount(child.items ?? 0)
+          : child.href
+            ? linkSource(child.href)
+            : KIND_LABELS[child.kind],
+        child.owner?.name,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+const isLinked = (child: DropSummary) => Boolean(child.where || linked(child))
 const { data: me } = useMe()
 const palette = Boolean(injectPaletteContext())
 const openPalette = usePaletteOpener()
@@ -223,7 +250,10 @@ async function newBoard() {
 
 <template>
   <DefineRowParts v-slot="{ child, part }">
-    <span v-if="part === 'icon'" class="grid size-7 shrink-0 place-items-center">
+    <span v-if="part === 'label'" class="hidden w-24 shrink-0 sm:block">
+      <DropLabelChip v-if="child.label" :label="child.label" />
+    </span>
+    <span v-else-if="part === 'icon'" class="relative grid size-7 shrink-0 place-items-center">
       <span
         v-if="child.href"
         class="grid size-full place-items-center rounded-md bg-elevated ring-1 ring-default ring-inset dark:bg-white dark:ring-0"
@@ -243,9 +273,18 @@ async function newBoard() {
       >
         <UIcon :name="KIND_ICONS[child.kind]" class="size-4" />
       </span>
+      <span
+        v-if="isLinked(child)"
+        aria-label="Linked from another folder"
+        class="absolute -right-1 -bottom-1 grid size-3.5 place-items-center rounded-full bg-default text-muted ring-1 ring-default"
+        data-linked
+        title="Linked: it lives in another folder"
+      >
+        <UIcon name="i-mingcute-arrow-right-up-line" class="size-2.5" />
+      </span>
     </span>
     <template v-else>
-      <span class="hidden w-40 truncate text-xs text-muted sm:block">{{ meta(child) }}</span>
+      <span class="hidden w-48 truncate text-xs text-muted sm:block" :title="meta(child)">{{ meta(child) }}</span>
       <RelativeTime
         format="short"
         class="w-24 shrink-0 text-right text-xs text-muted tabular-nums"
@@ -256,6 +295,12 @@ async function newBoard() {
   <div ref="root" class="relative flex min-h-0 flex-1">
     <div class="min-w-0 flex-1 overflow-y-auto">
       <div class="max-w-5xl px-4 py-3 sm:px-6 sm:py-4" :class="{ 'mx-auto': !previewing }" :style="listStyle">
+        <header class="mb-4">
+          <h1 class="text-xl font-semibold text-highlighted">{{ drop.title }}</h1>
+          <p v-if="showDescription && drop.note" class="mt-1 max-w-2xl text-sm text-muted" data-folder-description>
+            {{ drop.note }}
+          </p>
+        </header>
         <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
           <button
             v-if="searchable && palette"
@@ -301,6 +346,32 @@ async function newBoard() {
             </template>
           </div>
         </div>
+        <div
+          v-if="labelCounts.length > 1 && !search.trim()"
+          aria-label="Filter by label"
+          class="mb-3 flex flex-wrap items-center gap-1.5"
+          role="group"
+        >
+          <button
+            class="h-[22px] rounded-md px-2 text-xs text-muted ring-1 ring-default ring-inset hover:bg-elevated aria-pressed:bg-accented aria-pressed:text-highlighted"
+            :aria-pressed="labelFilter === null"
+            type="button"
+            @click="labelFilter = null"
+          >
+            All {{ children.length }}
+          </button>
+          <button
+            v-for="entry in labelCounts"
+            :key="entry.label.definitionId"
+            class="inline-flex items-center gap-1 rounded-md opacity-70 outline-none hover:opacity-100 focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) aria-pressed:opacity-100"
+            :aria-pressed="labelFilter === entry.label.definitionId"
+            type="button"
+            @click="labelFilter = labelFilter === entry.label.definitionId ? null : entry.label.definitionId"
+          >
+            <DropLabelChip :label="{ ...entry.label, id: entry.label.key }" />
+            <span class="text-xs text-muted tabular-nums">{{ entry.count }}</span>
+          </button>
+        </div>
         <ul v-if="search.trim() && pending.length" aria-label="Uploading" class="-mx-2 mb-3 flex flex-col gap-px">
           <DropUpload v-for="item in pending" :key="item.key" class="px-2 py-1.5" layout="row" :upload="item" />
         </ul>
@@ -321,9 +392,10 @@ async function newBoard() {
             aria-hidden="true"
             class="-mx-2 flex items-center gap-3 border-b border-default px-2 pb-1.5 text-xs text-dimmed"
           >
+            <span class="hidden w-24 shrink-0 sm:block">ID</span>
             <span class="w-7 shrink-0" />
             <span class="flex-1">Name</span>
-            <span class="hidden w-40 sm:block">Kind</span>
+            <span class="hidden w-48 sm:block">{{ wherePlaces ? "Where" : "Kind" }}</span>
             <span class="w-24 shrink-0 text-right">Updated</span>
           </div>
           <UContextMenu :content="{ onCloseAutoFocus: menuClosed }" :external-icon="false" :items="menu">
@@ -350,6 +422,7 @@ async function newBoard() {
                     class="flex items-center gap-3 rounded-md bg-accented/70 px-2 py-1.5"
                     :data-id="child.id"
                   >
+                    <ReuseRowParts :child part="label" />
                     <ReuseRowParts :child part="icon" />
                     <div class="min-w-0 flex-1">
                       <ViewerRename
@@ -372,6 +445,7 @@ async function newBoard() {
                     :to="to(child)"
                     @click.capture="pick($event, child)"
                   >
+                    <ReuseRowParts :child part="label" />
                     <ReuseRowParts :child part="icon" />
                     <span class="min-w-0 flex-1 truncate text-sm font-medium text-highlighted">
                       <span data-name>{{ nameOf(child) }}</span>
@@ -382,6 +456,7 @@ async function newBoard() {
               </template>
             </ul>
           </UContextMenu>
+          <ViewerFolderComments v-if="me" :folder="drop.id" :public-view="publicView" />
         </template>
       </div>
     </div>

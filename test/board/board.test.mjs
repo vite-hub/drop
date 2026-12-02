@@ -71,6 +71,35 @@ test("merging keeps the higher version of each element, and who added it", () =>
   assert.match(boardOutline(board), /drawing sketch .* by Ana/)
 })
 
+test("layer index repairs neither replace a concurrent edit nor apply without a saved edit", () => {
+  const board = made()
+  const note = byId(board, "signup")
+  note.index = null
+  const repairs = [
+    { id: note.id, version: note.version, versionNonce: note.versionNonce, previousIndex: null, index: "a1" },
+  ]
+  assert.equal(mergeElements(board, [note], undefined, repairs), 0)
+  assert.equal(byId(board, "signup").index, null)
+
+  const changedNote = { ...note, version: note.version + 1, index: "a4" }
+  mergeElements(board, [changedNote])
+  const other = byId(board, "idea")
+  assert.equal(mergeElements(board, [{ ...other, version: other.version + 1 }], undefined, repairs), 1)
+  assert.deepEqual(byId(board, "signup"), changedNote)
+})
+
+test("layer index repairs skip IDs shared by multiple stored elements", () => {
+  const board = emptyBoard()
+  const back = { id: "duplicate", version: 1, versionNonce: 10, index: null, x: 0 }
+  const middle = { ...back, id: "middle" }
+  const front = { ...back, x: 20 }
+  board.elements = [back, middle, front]
+  const moved = { ...middle, version: 2, x: 10 }
+  const repairs = [{ id: back.id, version: 1, versionNonce: 10, previousIndex: null, index: "a0" }]
+  assert.equal(mergeElements(board, [moved], undefined, repairs), 1)
+  assert.deepEqual(board.elements, [back, moved, front])
+})
+
 test("removing a frame deletes what's in it and the arrows between them, as tombstones every board merges", () => {
   const board = made()
   const { put } = boardChanges(board, { remove: ["flow"] }, "Claude")

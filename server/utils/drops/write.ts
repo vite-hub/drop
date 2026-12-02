@@ -21,7 +21,8 @@ import { expiryPolicy } from "../expiry"
 import { touchFolder, uniqueSlug } from "../nodes"
 import { modeFor, shareFields } from "../share"
 import { textStatements } from "../search"
-import type { DropKind } from "#shared/types"
+import type { DropDecision, DropKind } from "#shared/types"
+import { labeler, type Labeler } from "../labels"
 import type { DropRow, LifetimeInput } from "./types"
 import { MAX_FILE_BYTES } from "#shared/schemas"
 import { editorImageExtension } from "#shared/editor-images"
@@ -162,6 +163,8 @@ export async function createDocDrop(
     share?: Share
     folder?: DropRow
     attachment?: DropRow
+    decisions?: DropDecision[]
+    labeler?: Labeler
   },
   event?: H3Event,
 ) {
@@ -239,6 +242,7 @@ export async function createDocDrop(
     ? lifetimeFields(who, {}, attachment ?? own ?? folder, event)
     : lifetimeFields(who, input, own, event)
   await requireKeepSlot(ownerId, life, own?.lifetime === "keep", !parentId)
+  const labelled = previous || attachment ? undefined : await (input.labeler ?? labeler(undefined))(ownerId)
   const mode = modeFor(previous ?? folder, event)
   const share = attachment
     ? { share: "private" as const, publicUntil: null }
@@ -321,6 +325,10 @@ export async function createDocDrop(
         siteUrl: null,
         resources: own?.resources ?? null,
         role: own?.role ?? null,
+        labelKey: own?.labelKey ?? labelled?.labelKey ?? null,
+        labelNumber: own?.labelNumber ?? labelled?.labelNumber ?? null,
+        decisions: input.decisions ?? null,
+        decisionsRevisedAt: null,
       }
       try {
         const write = own
@@ -496,6 +504,8 @@ export async function publishApp(
     replace?: boolean
     share?: Share
     folder?: DropRow
+    decisions?: DropDecision[]
+    labeler?: Labeler
   },
   event?: H3Event,
 ) {
@@ -539,6 +549,7 @@ export async function publishApp(
   const ownerId = row?.ownerId ?? (folder && !folder.teamFolder ? folder.ownerId : who.userId)
   const life = parentId ? lifetimeFields(who, {}, own ?? folder, event) : lifetimeFields(who, input, row, event)
   await requireKeepSlot(ownerId, life, row?.lifetime === "keep", !parentId)
+  const labelled = row ? undefined : await (input.labeler ?? labeler(undefined))(ownerId)
   const note = input.note?.trim() || null
   const mode = modeFor(row ?? folder, event)
   const share =
@@ -655,6 +666,10 @@ export async function publishApp(
           siteUrl: null,
           resources: own?.resources ?? null,
           role: own?.role ?? null,
+          labelKey: own?.labelKey ?? labelled?.labelKey ?? null,
+          labelNumber: own?.labelNumber ?? labelled?.labelNumber ?? null,
+          decisions: input.decisions ?? null,
+          decisionsRevisedAt: null,
         }
         const fileRows = [
           ...kept.map((file) => ({ dropId: id, path: file.path, blobKey: file.blobKey, size: file.size })),
@@ -689,6 +704,8 @@ export async function publishApp(
               publishToken: token,
               ...life,
               note,
+              decisions: next.decisions,
+              decisionsRevisedAt: null,
               ...share,
               shareReview,
             })

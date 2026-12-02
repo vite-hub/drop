@@ -6,20 +6,17 @@ const props = withDefaults(
     folder: string
     items: FolderReviewItem[]
     at: number
-    canApprove: boolean
     keys?: boolean
     to: (item: FolderReviewItem) => string
   }>(),
   { keys: true },
 )
-const emit = defineEmits<{ show: [index: number]; step: [by: -1 | 1]; approve: [] }>()
+const emit = defineEmits<{ show: [index: number]; step: [by: -1 | 1] }>()
 const open = defineModel<boolean>("open", { default: false })
 
-const current = computed(() => props.items[props.at])
 const countLabel = computed(
   () => `${props.folder}, ${props.at + 1} of ${props.items.length}. ${open.value ? "Hide" : "Show"} the list`,
 )
-const approveLabel = computed(() => (current.value?.approved ? "Approved, undo" : "Approve"))
 function pick(event: MouseEvent, index: number) {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
   event.preventDefault()
@@ -62,6 +59,7 @@ const row =
                 @click="pick($event, index)"
               >
                 <span class="w-5 shrink-0 text-right text-xs text-muted tabular-nums">{{ index + 1 }}</span>
+                <DropLabelChip v-if="item.label" :label="item.label" />
                 <span class="min-w-0 flex-1 truncate">{{ item.title }}</span>
                 <UIcon
                   v-if="item.linked"
@@ -69,12 +67,6 @@ const row =
                   class="size-3.5 shrink-0 text-muted"
                   data-linked
                   name="i-mingcute-arrow-right-up-line"
-                />
-                <UIcon
-                  v-if="item.approved"
-                  aria-label="Approved"
-                  class="size-4 shrink-0 text-success"
-                  name="i-mingcute-check-line"
                 />
               </NuxtLink>
             </li>
@@ -108,31 +100,6 @@ const row =
         <UIcon name="i-mingcute-arrow-up-line" />
       </button>
     </UTooltip>
-    <template v-if="current?.pr && (canApprove || current.approved)">
-      <span aria-hidden="true" class="mx-1 h-4 w-px shrink-0 bg-(--ui-border)" />
-      <UTooltip
-        v-if="canApprove"
-        :text="current.approved ? 'Approved · undo' : 'Approve'"
-        :kbds="['A']"
-        :content="{ side: 'top', sideOffset: 8 }"
-      >
-        <button
-          aria-keyshortcuts="A"
-          :aria-label="approveLabel"
-          :aria-pressed="current.approved"
-          class="folder-approve"
-          :data-approved="current.approved || undefined"
-          data-usage="approve"
-          type="button"
-          @click="emit('approve')"
-        >
-          <UIcon class="size-3.5" name="i-mingcute-check-line" />
-        </button>
-      </UTooltip>
-      <span v-else aria-label="Approved" class="folder-approve" data-approved role="img">
-        <UIcon class="size-3.5" name="i-mingcute-check-line" />
-      </span>
-    </template>
   </div>
 </template>
 
@@ -157,52 +124,12 @@ const row =
   cursor: default;
 }
 
-.folder-approve.folder-approve {
-  display: inline-grid;
-  width: 28px;
-  min-width: 28px;
-  height: 28px;
-  place-items: center;
-  padding: 0;
-  border-radius: 8px;
-  background: var(--ui-bg-inverted);
-  color: var(--ui-text-inverted);
-}
-
-.folder-approve.folder-approve[data-approved] {
-  background: var(--ui-success);
-  color: #fff;
-}
-
-button.folder-approve.folder-approve:focus-visible {
-  background: var(--ui-bg-inverted);
-  color: var(--ui-text-inverted);
-}
-
-button.folder-approve.folder-approve[data-approved]:focus-visible {
-  background: var(--ui-success);
-  color: #fff;
-}
-
-@media (hover: hover) {
-  button.folder-approve.folder-approve:hover {
-    background: color-mix(in oklab, var(--ui-bg-inverted) 88%, transparent);
-    color: var(--ui-text-inverted);
-  }
-
-  button.folder-approve.folder-approve[data-approved]:hover {
-    background: color-mix(in oklab, var(--ui-success) 88%, black);
-    color: #fff;
-  }
-}
-
 @media (pointer: coarse) {
   .folder-count.folder-count {
     min-width: 44px;
   }
 
-  .folder-arrow.folder-arrow,
-  .folder-approve.folder-approve {
+  .folder-arrow.folder-arrow {
     width: 44px;
     min-width: 44px;
     height: 44px;

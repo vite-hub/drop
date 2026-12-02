@@ -1,4 +1,5 @@
 import { defineDatabase } from "vite-hub/database"
+import type { DropChoice } from "../../../shared/types.ts"
 import { sql } from "drizzle-orm"
 import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core"
 import { quotaReservations } from "./quotas"
@@ -13,6 +14,7 @@ import {
   commentAttachments,
   commentCleanup,
   dropFiles,
+  dropLabels,
   dropRuntimeErrors,
   drops,
   dropTexts,
@@ -78,6 +80,23 @@ export const dropApprovals = sqliteTable("drop_approvals", {
   version: integer("version").notNull(),
   at: integer("at").notNull(),
 })
+
+export const dropPicks = sqliteTable(
+  "drop_picks",
+  {
+    dropId: text("drop_id")
+      .notNull()
+      .references(() => drops.id, { onDelete: "cascade" }),
+    index: integer("question_index").notNull(),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    choices: text("choices", { mode: "json" }).$type<DropChoice[]>().notNull(),
+    text: text("text"),
+    question: text("question").notNull(),
+    version: integer("version").notNull(),
+    at: integer("at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.dropId, table.index] })],
+)
 
 export const dropQueueTasks = sqliteTable(
   "drop_queue_tasks",
@@ -193,6 +212,7 @@ export {
   commentAttachments,
   commentCleanup,
   dropFiles,
+  dropLabels,
   dropRuntimeErrors,
   drops,
   dropTexts,
@@ -224,6 +244,8 @@ export default defineDatabase({
     commentCleanup,
     dropApprovals,
     dropFiles,
+    dropLabels,
+    dropPicks,
     dropPins,
     dropQueueScans,
     dropQueueTasks,

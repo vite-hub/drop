@@ -8,6 +8,7 @@ import {
   boardChanges,
   type BoardEdit,
   type BoardElement,
+  type BoardIndexRepair,
   boardFrames,
   isBoardElement,
   mergeElements,
@@ -16,6 +17,7 @@ import {
 } from "#shared/board"
 import { base64 } from "#shared/utils/bytes"
 import { drops } from "../databases/default/index"
+import { reviseDecisions } from "./decisions"
 import { type DropRow, escapesFolder, MAX_FILE_BYTES, readText, storageFailure } from "./drops"
 import type { Identity } from "./identity"
 import { textStatements } from "./search"
@@ -33,7 +35,9 @@ export async function readBoard(drop: DropRow): Promise<Board> {
 
 export async function writeBoard(
   drop: DropRow,
-  change: { elements: unknown[]; who: Identity | null } | { edit: BoardEdit; who: Identity },
+  change:
+    | { elements: unknown[]; indexRepairs?: BoardIndexRepair[]; who: Identity | null }
+    | { edit: BoardEdit; who: Identity },
 ) {
   const board = await readBoard(drop)
   let put: BoardElement[]
@@ -44,7 +48,12 @@ export async function writeBoard(
       throw new HTTPError({ status: 400, message: error instanceof Error ? error.message : String(error) })
     }
   } else put = change.elements.filter(isBoardElement)
-  const changed = mergeElements(board, put, change.who?.actorName)
+  const changed = mergeElements(
+    board,
+    put,
+    change.who?.actorName,
+    "indexRepairs" in change ? change.indexRepairs : undefined,
+  )
   const text = serializeBoard(board)
   const bytes = new TextEncoder().encode(text)
   if (bytes.byteLength > MAX_FILE_BYTES)
@@ -53,7 +62,10 @@ export async function writeBoard(
   if (error) throw storageFailure(error)
   const now = Date.now()
   await db.batch([
-    db.update(drops).set({ size: bytes.byteLength, updatedAt: now }).where(eq(drops.id, drop.id)),
+    db
+      .update(drops)
+      .set({ size: bytes.byteLength, updatedAt: now, ...(changed ? { decisionsRevisedAt: reviseDecisions(now) } : {}) })
+      .where(eq(drops.id, drop.id)),
     ...textStatements(drop, text),
   ])
   return { board, changed, updatedAt: now }

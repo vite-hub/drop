@@ -1,4 +1,4 @@
-import { and, count, desc, eq, like, or, type SQL, sql } from "drizzle-orm"
+import { and, count, desc, eq, inArray, like, or, type SQL, sql } from "drizzle-orm"
 import { HTTPError } from "h3"
 import * as v from "valibot"
 import type {
@@ -12,7 +12,7 @@ import type {
 import { knownAgent } from "#shared/agents"
 import { decodeInk } from "#shared/ink"
 import { commentsSchema } from "vite-hub/comments/database"
-import { db } from "vite-hub/database"
+import { chunkParameters, db } from "vite-hub/database"
 import type { CommentAgent, CommentAttachment, CommentReply, DropComment } from "#shared/types"
 import comments, { peopleByIds } from "../comments"
 import { commentCleanup, drops } from "../databases/default/index"
@@ -479,4 +479,35 @@ export async function drainCommentCleanup() {
       background.error({ action: "comment-cleanup", drop: item.dropId, error: String(error) })
     }
   }
+}
+
+export async function openCounts(ids: string[]): Promise<Map<string, number>> {
+  const threads = commentsSchema.vitehubCommentThreads
+  const open = count()
+  const counts = new Map<string, number>()
+  for (const chunk of chunkParameters(ids, { reserved: 10 }))
+    for (const row of await db
+      .select({ id: threads.subjectId, open })
+      .from(threads)
+      .where(
+        and(
+          inArray(threads.subjectKind, ["drop", "site"]),
+          inArray(threads.subjectId, chunk),
+          eq(threads.status, "open"),
+        ),
+      )
+      .groupBy(threads.subjectId))
+      counts.set(row.id, row.open)
+  return counts
+}
+
+export async function openThreadsFor(row: Pick<DropRow, "id" | "kind">, version?: number) {
+  const [error, threads] = await comments.list({
+    subject: { kind: row.kind === "site" ? "site" : "drop", id: row.id },
+    status: "open",
+    limit: 50,
+    ...(version === undefined ? {} : { revision: { lte: version } }),
+  })
+  if (error) throw commentsFailure(error)
+  return threads.flatMap((thread) => dropThread(thread) ?? [])
 }

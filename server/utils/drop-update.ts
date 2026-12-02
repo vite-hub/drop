@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 import { type H3Event, HTTPError } from "h3"
 import type * as v from "valibot"
 import { db } from "vite-hub/database"
@@ -6,6 +6,7 @@ import type { DropPatchSchema } from "#shared/schemas"
 import { isPublic, type Share } from "#shared/share"
 import { slugify } from "#shared/links"
 import { drops } from "../databases/default/index"
+import { reviseDecisions } from "./decisions"
 import { type DropRow, findDrop, lifetimeFields, permissions, restoreDrop, toSummary, trashDrop } from "./drops"
 import { embedResponse, openedEmbeds } from "./embed-access"
 import { expiryPolicy, renewDrop } from "./expiry"
@@ -88,7 +89,18 @@ export async function updateDrop(found: DropRow, who: Identity, body: DropChange
     await requireKeepSlot(drop.ownerId, { lifetime: body.lifetime }, drop.lifetime === "keep", !drop.parentId)
   const slug = body.slug !== undefined ? { slug: await uniqueSlug(drop.parentId, slugify(body.slug), own.id) } : {}
   const change = { ...share, ...life, ...slug, ...title }
-  if (Object.keys(change).length) await db.update(drops).set(change).where(eq(drops.id, drop.id))
+  if (Object.keys(change).length)
+    await db
+      .update(drops)
+      .set({
+        ...change,
+        ...(title.siteUrl !== undefined
+          ? {
+              decisionsRevisedAt: sql`case when ${drops.siteUrl} is not ${title.siteUrl} then ${reviseDecisions(now)} else ${drops.decisionsRevisedAt} end`,
+            }
+          : {}),
+      })
+      .where(eq(drops.id, drop.id))
   const renewed = body.renew || body.lifetime ? { lastAccessedAt: now } : {}
   if (renewed.lastAccessedAt) await renewDrop(rootOf(drop), now)
   if (body.trashed === true && !drop.expired) await trashDrop(drop, now)

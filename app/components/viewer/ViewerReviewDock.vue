@@ -141,6 +141,7 @@ watch(
           <div class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"><slot name="panel" /></div>
         </section>
       </Transition>
+      <slot name="decision" />
       <div class="review-place grid max-w-full shrink-0 justify-items-center" :style="foldTo">
         <div
           ref="toolbar"

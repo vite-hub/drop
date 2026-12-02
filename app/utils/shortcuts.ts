@@ -27,11 +27,6 @@ export const SHORTCUT_GROUPS: { title: string; where: string; shortcuts: Shortcu
       { keys: ["l"], label: "Copy the link" },
       { keys: ["j"], label: "Go to the folder's next item, or the previous one with K", where: "A drop in a folder" },
       { keys: ["["], label: "Show the folder's items", where: "A drop in a folder" },
-      {
-        keys: ["a"],
-        label: "Approve it, or undo the approval",
-        where: "A drop with a pull request, in a folder",
-      },
       { keys: ["m"], label: "Copy as Markdown", where: "A Markdown doc" },
       { keys: ["w"], label: "Switch the text width: readable, wide, or widest", where: "A Markdown doc" },
       { keys: ["z"], label: "Zen mode: hide the outline and fold the review pill to a handle" },
