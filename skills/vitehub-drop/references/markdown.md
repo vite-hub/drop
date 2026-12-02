@@ -84,7 +84,7 @@ diff --git a/server/api/drops.get.ts b/server/api/drops.get.ts
 ::
 `````
 
-`::pull` shows a pull request's whole `git diff`, closed to one line with its counts until a reader opens it. Paste the output of `git diff` or `gh pr diff` into a `diff` fence. With more than one intent, split the files into `:::scope`s, each with a title of four words or fewer and a line on why its files change; [the block's page](https://comark-ui.onmax.me/pull#scopes) has the rules for grouping them.
+`::pull` shows a pull request's whole `git diff`, closed to one line with its counts until a reader opens it. Paste the output of `git diff` or `gh pr diff` into a `diff` fence. With more than one intent, split the diff by file into `:::scope`s, each with a title of four words or fewer, a line on why its files change, and a fence containing only those files' diffs.
 
 ## Mermaid
 
