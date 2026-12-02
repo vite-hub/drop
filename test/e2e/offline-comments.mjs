@@ -332,7 +332,8 @@ async function selectText(page, words, body) {
 }
 async function pageComment(page, body) {
   await startCommenting(page)
-  await page.getByRole("button", { name: /^Comment on the whole page/ }).click()
+  const island = page.getByRole("button", { name: /^Comment on the whole page/ })
+  if ((await island.getAttribute("aria-expanded")) === "false") await island.click()
   const box = page.getByRole("textbox", { name: "Comment on this item", exact: true })
   await box.waitFor()
   await box.fill(body)

@@ -17,7 +17,7 @@ export function useSignOut() {
       if (!discard) return
       await outbox.clear(account)
     }
-    await Promise.resolve(signOut())
+    await duringSessionChange(() => signOut())
     returning.value = null
     await navigateTo("/home")
     clearNuxtData()

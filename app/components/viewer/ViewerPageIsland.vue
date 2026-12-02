@@ -5,9 +5,10 @@ const props = defineProps<{
   comments: DropComment[]
   commenting: boolean
   canComment: boolean
+  visible: boolean
   draftKey?: string
 }>()
-const emit = defineEmits<{ open: [comment: DropComment] }>()
+const emit = defineEmits<{ open: [comment: DropComment]; draftChange: [id: string, pending: boolean] }>()
 
 const hint = "Comment on the whole page"
 const expanded = ref(false)
@@ -16,6 +17,7 @@ const trigger = useTemplateRef<HTMLButtonElement>("trigger")
 const composer = useTemplateRef<{ focus: () => void }>("composer")
 const count = computed(() => props.comments.length)
 const state = computed(() => {
+  if (!props.visible) return "none"
   if (expanded.value && (count.value || props.canComment)) return "open"
   if (props.commenting && props.canComment) return "hint"
   return count.value ? "count" : "none"
@@ -34,6 +36,7 @@ const faces = computed(() => {
 })
 
 async function show() {
+  if (!props.visible) return
   expanded.value = true
   await nextTick()
   composer.value?.focus()
@@ -48,6 +51,12 @@ function press() {
   if (state.value === "open") return close()
   if (state.value === "hint") return void show()
   expanded.value = true
+}
+function escape(event: KeyboardEvent) {
+  if (state.value !== "open") return
+  event.stopPropagation()
+  event.preventDefault()
+  close(true)
 }
 function open(comment: DropComment) {
   expanded.value = false
@@ -78,7 +87,8 @@ defineExpose({ show, close })
         aria-label="Comments on the whole page"
         class="pointer-events-auto flex max-h-[min(28rem,60dvh)] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-default surface-review"
         :class="state === 'open' && 'w-[min(21.25rem,100%-1.5rem)]'"
-        @keydown.esc.stop.prevent="close(true)"
+        :inert="state === 'none'"
+        @keydown.esc="escape"
       >
         <button
           ref="trigger"
@@ -132,7 +142,11 @@ defineExpose({ show, close })
           </ul>
           <div v-show="canComment" class="shrink-0 border-t border-default">
             <KeepAlive>
-              <ViewerPageComposer :key="draftKey" ref="composer" @escape="close(true)" />
+              <ViewerPageComposer
+                :key="draftKey"
+                ref="composer"
+                @draft-change="(id, pending) => emit('draftChange', id, pending)"
+              />
             </KeepAlive>
           </div>
         </div>

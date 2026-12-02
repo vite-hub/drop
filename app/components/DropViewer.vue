@@ -22,6 +22,7 @@ import { SHARE_ICONS } from "#shared/share"
 import type { CommandPaletteItem, DropdownMenuItem } from "@nuxt/ui"
 import type {
   DropComment,
+  DropDetail,
   DropKind,
   DropRuntimeError,
   DropSummary,
@@ -170,6 +171,11 @@ watch(commentMode, (on) => {
   } else if (commentsOpen.value) closeComments()
 })
 const pageIsland = useTemplateRef<{ show: () => Promise<void>; close: () => void }>("pageIsland")
+const pageDrafts = new Set<string>()
+function trackPageDraft(id: string, pending: boolean) {
+  if (pending) pageDrafts.add(id)
+  else pageDrafts.delete(id)
+}
 async function commentOnPage() {
   popover.value = null
   if (canUseCommentMode.value && canCommentOnPage.value) {
@@ -546,11 +552,70 @@ watch(zen, (on) => on && (moreOpen.value = false))
 
 const gallery = useGallery(drop, publicView)
 const { items: galleryItems, at: galleryAt, prev: prevImage, next: nextImage } = gallery
+const router = useRouter()
+const confirmRecovery = useConfirm()
+const recoveryScope = getCurrentScope()
+const editorOpen = () => editing.value || live.opening.value
+let recovering = false
+const unsentWork = () =>
+  Boolean(
+    pageDrafts.size ||
+    reviewDraft.images.picks.value.length ||
+    siteRef.value?.pending ||
+    queue.unsent() ||
+    commentsOpen.value ||
+    popover.value,
+  )
+async function openLatestReview() {
+  if (import.meta.server || recovering) return
+  if (editorOpen()) {
+    notify.say("Close the editor before opening the latest revision")
+    return
+  }
+  const from = router.currentRoute.value.fullPath
+  const stillHere = () => recoveryScope?.active && router.currentRoute.value.fullPath === from
+  const canReplace = () => {
+    if (!stillHere()) return false
+    if (!editorOpen()) return true
+    notify.say("Close the editor before opening the latest revision")
+    return false
+  }
+  const { v: version, ...query } = route.query
+  recovering = true
+  try {
+    const fresh =
+      version === undefined
+        ? await $fetch<DropDetail>(`/api/drops/${drop.value.id}`, {
+            query: { in: typeof query.in === "string" ? query.in : undefined },
+          }).catch(() => undefined)
+        : undefined
+    if (!canReplace()) return
+    if (version === undefined && !fresh) return notify.say("Couldn't load the latest revision")
+    if (unsentWork()) {
+      if (
+        !(await confirmRecovery({
+          title: "Open the latest revision?",
+          description: "Any unsent comments or attachments may be lost.",
+          confirmLabel: "Open latest",
+          destructive: true,
+        }))
+      )
+        return
+      if (!canReplace()) return
+    }
+    if (!fresh) return window.location.assign(router.resolve({ path: route.path, query, hash: route.hash }).fullPath)
+    state.drop.data.value = fresh
+    await state.comments.refresh()
+  } finally {
+    recovering = false
+  }
+}
 const inFolder = useFolderReview(drop, {
   publicView,
   available: () => !editing.value && !trashed.value && !older.value && !shownVersion.value,
   canApprove: () => Boolean(me.value) && drop.value.canComment,
   approvalNotices: presence.approvalNotices,
+  openLatest: () => void openLatestReview(),
 })
 const {
   items: folderItems,
@@ -676,7 +741,6 @@ const outdated = computed(
         .map((comment) => comment.id),
     ),
 )
-const router = useRouter()
 const setQuery = useSetQuery()
 const shownVersion = computed(() => {
   const n = Number(route.query.changes)
@@ -1000,7 +1064,6 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
   const d = drop.value
   const pick = usage.menu
   const about: DropdownMenuItem[] = [
-    { label: "Share…", icon: SHARE_ICONS[d.share], ...pick("share", () => openShare()) },
     ...(hasDetails.value
       ? [
           {
@@ -1597,7 +1660,8 @@ function dropPalette() {
               },
             ]
           : []),
-        ...(!lightbox.value && !shownVersion.value && framed.value && pinned.value.length > 0
+        ...(hasIslandComments.value ||
+        (!lightbox.value && !shownVersion.value && framed.value && pinned.value.length > 0)
           ? [
               {
                 label: "Hide comments",
@@ -1962,6 +2026,7 @@ const islandShown = computed(
   () =>
     drop.value.kind !== "board" && annotationsEnabled.value && !editing.value && !lightbox.value && !shownVersion.value,
 )
+const hasIslandComments = computed(() => islandShown.value && wholePage.value.length > 0)
 watch(popover, (shown) => shown && pageIsland.value?.close())
 const pillNeeded = computed(() => reviewing.value || Boolean(variants.value && !lightbox.value && !shownVersion.value))
 function folderKey(key: string) {
@@ -2241,13 +2306,14 @@ watch(
           />
 
           <ViewerPageIsland
-            v-if="islandShown"
             ref="pageIsland"
             :can-comment="canCommentOnPage && !marking"
             :comments="overlays.pins ? wholePage : []"
             :commenting="commentMode"
             :draft-key="isApp ? page : undefined"
+            :visible="islandShown"
             :style="queueShown ? { top: `calc(${queueInsets.top}px + 0.75rem)` } : undefined"
+            @draft-change="trackPageDraft"
             @open="focusComment"
           />
           <LazyViewerDiff
@@ -2422,24 +2488,31 @@ watch(
                 :waiting="deliveryCount"
                 :list-open="commentsOpen && !popover"
                 :pins="
-                  !lightbox &&
-                  !shownVersion &&
-                  (framed || pdf) &&
-                  pinned.length > 0 &&
-                  (commentMode || commentsOpen || !overlays.pins)
+                  hasIslandComments ||
+                  (!lightbox &&
+                    !shownVersion &&
+                    (framed || pdf) &&
+                    pinned.length > 0 &&
+                    (commentMode || commentsOpen || !overlays.pins))
                 "
                 :pins-shown="overlays.pins"
                 @toggle="toggleCommentMode"
                 @pins="toggleOverlay('pins')"
               >
                 <template #tools>
-                  <ViewerCopyPrompt
-                    v-if="(pageErrors.length || waiting.length) && !lightbox"
-                    :count="waiting.length"
-                    :errors="pageErrors.length"
-                    :signed-in="Boolean(me)"
-                    :value="prompt"
-                  />
+                  <Transition
+                    enter-active-class="motion-safe:[animation:col-in_240ms_var(--ease-out)] *:overflow-hidden"
+                    leave-active-class="motion-safe:[animation:col-in_180ms_var(--ease-out)_reverse] *:overflow-hidden"
+                    @before-leave="(element) => element.setAttribute('inert', '')"
+                  >
+                    <ViewerCopyPrompt
+                      v-if="(pageErrors.length || waiting.length) && !lightbox"
+                      :count="waiting.length"
+                      :errors="pageErrors.length"
+                      :signed-in="Boolean(me)"
+                      :value="prompt"
+                    />
+                  </Transition>
                 </template>
               </ViewerCommentsSegment>
             </template>
@@ -2463,7 +2536,6 @@ watch(
               :resources="drop.resources ?? []"
             />
             <UButton
-              v-if="editing"
               aria-label="Share drop"
               aria-haspopup="dialog"
               :aria-expanded="shareOpen"

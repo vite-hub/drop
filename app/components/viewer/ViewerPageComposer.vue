@@ -1,5 +1,6 @@
 <script setup lang="ts">
-const emit = defineEmits<{ escape: [] }>()
+const emit = defineEmits<{ draftChange: [id: string, pending: boolean] }>()
+const draftId = useId()
 const { addPageComment } = injectDropComments()!
 const notify = useNotify()
 const images = useImagePicks()
@@ -9,21 +10,33 @@ const field = useTemplateRef<HTMLTextAreaElement>("field")
 useTextareaAutosize({ element: field, input: body })
 const touch = useMediaQuery("(hover: none) and (pointer: coarse)")
 const empty = computed(() => !body.value.trim() && !images.picks.value.length)
+const sending = ref(0)
+watch(
+  () => !empty.value || sending.value > 0,
+  (pending) => emit("draftChange", draftId, pending),
+  { flush: "sync" },
+)
+onBeforeUnmount(() => emit("draftChange", draftId, false))
 
 async function send() {
   if (empty.value) return
   const text = body.value.trim()
   const files = [...images.files.value]
+  sending.value++
   body.value = ""
   images.clear()
-  const sent = await addPageComment(text, files)
-  if ("value" in sent) {
-    if (sent.value.delivery) notify.done("Comment queued")
-    return
+  try {
+    const sent = await addPageComment(text, files)
+    if ("value" in sent) {
+      if (sent.value.delivery) notify.done("Comment queued")
+      return
+    }
+    body.value = [text, body.value].filter(Boolean).join("\n")
+    images.add(files)
+    error.value = sent.error ?? "Couldn't send. Try again."
+  } finally {
+    sending.value--
   }
-  body.value = [text, body.value].filter(Boolean).join("\n")
-  images.add(files)
-  error.value = sent.error ?? "Couldn't send. Try again."
 }
 function enter(event: KeyboardEvent) {
   if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || touch.value) return
@@ -65,7 +78,6 @@ defineExpose({ focus: () => field.value?.focus({ preventScroll: true }) })
         rows="1"
         @input="error = undefined"
         @keydown.enter="enter"
-        @keydown.esc.stop="emit('escape')"
         @paste="images.paste"
       />
       <UButton

@@ -172,12 +172,23 @@ const entry = `
         replies: index ? [] : [{ id: "r", body: "Done in v2" }],
       }))
       window.opened = []
+      const islandVisible = Vue.ref(true)
+      const commenting = Vue.ref(!params.has("idle"))
+      const drafts = new Set()
+      window.setIslandVisible = visible => { islandVisible.value = visible }
+      window.draftCount = () => drafts.size
+      window.addEventListener("keydown", event => {
+        if (event.key === "Escape" && event.target.closest?.("[data-page-island]") && !event.defaultPrevented)
+          commenting.value = false
+      })
       const island = () => params.has("composer")
         ? [Vue.h("div", { style: "position: fixed; inset: 0; pointer-events: none" }, Vue.h(Island, {
             comments: wholePage,
-            commenting: !params.has("idle") && !showList.value,
+            commenting: commenting.value && !showList.value,
             canComment: true,
+            visible: islandVisible.value,
             draftKey: appPage.value,
+            onDraftChange: (id, pending) => { if (pending) drafts.add(id); else drafts.delete(id) },
             onOpen: comment => window.opened.push(comment.id),
           }))]
         : []
@@ -826,6 +837,14 @@ test("switching app pages keeps each comment draft and its attachments on the or
     assert.equal(await field.inputValue(), "")
     assert.equal(await page.getByRole("button", { name: "Send comment", exact: true }).isDisabled(), true)
     await field.fill("Note for About")
+    assert.equal(await page.evaluate(() => window.draftCount()), 2)
+    await page.evaluate(() => window.setIslandVisible(false))
+    await trigger.waitFor({ state: "hidden" })
+    assert.equal(await page.evaluate(() => window.draftCount()), 2)
+    await page.evaluate(() => window.setIslandVisible(true))
+    assert.equal(await trigger.getAttribute("aria-expanded"), "false")
+    await trigger.click()
+    assert.equal(await field.inputValue(), "Note for About")
     await field.press("Enter")
     await page.evaluate(() => window.changeAppPage("home.html"))
     assert.equal(await field.inputValue(), "Draft for Home")
@@ -834,6 +853,11 @@ test("switching app pages keeps each comment draft and its attachments on the or
       { kind: "page", body: "Note for About", files: 0, page: "about.html" },
       { kind: "page", body: "Draft for Home", files: 1, page: "home.html" },
     ])
+    assert.equal(await page.evaluate(() => window.draftCount()), 0)
+    await field.press("Escape")
+    assert.equal(await trigger.getAttribute("aria-expanded"), "false")
+    await trigger.press("Escape")
+    await trigger.waitFor({ state: "hidden" })
   } finally {
     await browser.close()
   }
