@@ -1,8 +1,6 @@
 import * as v from "valibot"
 
 export const MAX_QUIZ_BLOCKS = 200
-export const MAX_QUEUE_TASKS = 5000
-export const MAX_DOC_BLOCKS = MAX_QUIZ_BLOCKS + MAX_QUEUE_TASKS
 export const MAX_QUIZ_ID = 100
 const MAX_QUIZ_KEY = 64
 const MAX_QUIZ_CHOICES = 20
@@ -38,7 +36,6 @@ export const QuizAnswerInput = v.variant("kind", [
     choice: v.strictTuple([v.picklist(["revealed", "knew", "missed"])]),
     correct,
   }),
-  v.object({ id: QuizId, kind: v.literal("task"), choice: v.pipe(keys(0), v.maxLength(1)), correct, note }),
 ])
 export type QuizAnswerInput = v.InferOutput<typeof QuizAnswerInput>
 

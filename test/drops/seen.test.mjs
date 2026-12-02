@@ -6,6 +6,7 @@ import { sql, state, migrate, reset, insertDrop, who } from "../cost/harness.mjs
 const { dropDetail, findDrop } = await import("../../server/utils/drops.ts")
 const { unseenOn } = await import("../../server/utils/seen.ts")
 const { default: seen } = await import("../../server/api/drops/[id]/seen.put.ts")
+const { default: readSeen } = await import("../../server/api/drops/[id]/seen.get.ts")
 
 migrate()
 const mate = { ...who, userId: "mate", name: "Mate", email: "mate@example.com", actorName: "Mate" }
@@ -102,4 +103,21 @@ test("a drop's page and its folder's rows say what's new", async () => {
 test("someone who can't see the drop can't mark it", async () => {
   insertDrop("secret", { owner_id: "owner", visibility: "private" })
   await assert.rejects(markSeen("secret", mate), { status: 404 })
+})
+
+test("the badge read returns the current count without acknowledging the loaded version", async () => {
+  const first = comment("doc", mate, 10)
+  state.who = who
+  const badge = async (id) => {
+    const request = new H3Event(new Request(`https://drop.example/api/drops/${id}/seen?v=1`))
+    request.context.params = { id }
+    return readSeen(request)
+  }
+  assert.deepEqual(await badge("doc"), { count: 1 })
+  assert.deepEqual(await badge("doc"), { count: 1 })
+  await markSeen("doc", who, [first])
+  assert.deepEqual(await badge("doc"), { count: 0 })
+  insertDrop("secret", { owner_id: "owner", visibility: "private" })
+  state.who = mate
+  await assert.rejects(badge("secret"), { status: 404 })
 })

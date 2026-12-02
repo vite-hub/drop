@@ -551,94 +551,57 @@ test("a voter's note is kept with their vote, comes back only to them, and an ed
   assert.equal(sql.prepare("SELECT note FROM drop_answers WHERE link = 'notes-q'").get().note, null)
 })
 
-test("a queue's tasks take a decision, an undo, and keep their own cap; the doc stops showing tasks it dropped", async () => {
+test("a retired ::queue still opens: tasks render read-only, keep their comment anchor, and take no new answers", async () => {
   const { renderMarkdownCached } = await import("../../server/utils/markdown-document.ts")
-  const task = (id, options = "") => `:::task{#${id}}\n### Task ${id}\n${options}:::\n`
-  const queue = (...tasks) => `::queue\n${tasks.join("\n")}::\n`
-  const render = async (name, source) => (await renderMarkdownCached(name, async () => source)).html
-  const both = await render("both.md", queue(task("ENG-1", "\n#options\n- Merge\n- Close\n"), task("ENG-2")))
-  const one = await render("one.md", queue(task("ENG-2")))
-  const blocks = quizBlocks(both)
-  assert.deepEqual(blocks.get("ENG-1"), { kind: "task", keys: new Set(["done", "1", "2"]), correct: new Set() })
-  assert.deepEqual(blocks.get("ENG-2"), { kind: "task", keys: new Set(["done"]), correct: new Set() })
-  const long = await render("long.md", queue(...Array.from({ length: MAX_QUIZ_BLOCKS + 1 }, (_, n) => task(`T-${n}`))))
-  assert.equal(quizBlocks(long).get(`T-${MAX_QUIZ_BLOCKS}`)?.kind, "task")
-  const longId = "x".repeat(101)
-  assert.deepEqual([...quizBlocks(await render("long-id.md", queue(task(longId)))).keys()], [longId.slice(0, 100)])
-
-  await quizDoc("queue", { version: 2, visibility: "public", access: "view" }, one)
-  insertVersion("queue", 1)
-  await cachedMarkdown(
-    "queue-v1.md",
-    async () => "# Queue",
-    async () => ({ title: "Queue", html: both }),
+  const { html } = await renderMarkdownCached(
+    "retired.md",
+    async () =>
+      `::queue\n:::task{#ENG-1 href="https://example.com/a"}\n#default\n### [The proposal](https://example.com/proposal)\nBody\n\n#options\n- Merge\n- Close\n\n#context\nWhy\n:::\n\n:::task\n### Untitled\n:::\n::\n`,
   )
+  assert.match(html, /<p class="drop-queue-retired">This queue is read-only\./)
+  assert.match(
+    html,
+    /<article class="drop-task" data-quiz-id="ENG-1"><p class="drop-task-id"><a href="https:\/\/example.com\/a">ENG-1<\/a><\/p>/,
+  )
+  assert.match(html, /href="https:\/\/example.com\/proposal"/)
+  assert.match(html, /Body/)
+  assert.match(html, /<div class="drop-task-options">[\s\S]*Merge[\s\S]*Close[\s\S]*<\/div>/)
+  assert.match(html, /<aside class="drop-task-context">[\s\S]*Why[\s\S]*<\/aside>/)
+  assert.match(html, /data-quiz-id="task-2"/)
+  assert.doesNotMatch(html, /data-quiz-kind|Unsupported component/)
+  assert.equal(quizBlocks(html).size, 0)
+
+  await quizDoc("retired", { visibility: "public", access: "view" }, html)
   state.who = ada
-  const decide = (id, choice, note = "") => post("queue", { id, kind: "task", choice, correct: null, note }, 1)
-  assert.deepEqual(await decide("ENG-1", ["2"], "after the release"), {
-    answer: { choice: ["2"], correct: null, note: "after the release" },
-    applied: true,
-  })
-  assert.deepEqual((await decide("ENG-2", ["done"])).answer, { choice: ["done"], correct: null, note: "" })
-  for (const choice of [["3"], ["done", "1"]]) await assert.rejects(decide("ENG-1", choice), status(400))
-  await assert.rejects(decide("ENG-2", ["1"]), status(400), "a task without options is only done")
-  assert.deepEqual((await decide("ENG-2", [])).answer, { choice: [], correct: null, note: "" }, "Ctrl+Z")
+  await assert.rejects(post("retired", { id: "ENG-1", kind: "task", choice: ["done"], correct: null }), status(400))
 
-  const earlier = crypto.randomUUID()
-  const later = crypto.randomUUID()
-  const orderedDecision = (session, issuedAt, choice, sequence = 1) =>
-    post("queue", { id: "ENG-2", kind: "task", choice, order: { session, sequence, issuedAt } })
-  const done = { choice: ["done"], correct: null, note: "" }
-  assert.deepEqual(await orderedDecision(later, 2000, ["done"]), { answer: done, applied: true })
-  assert.deepEqual(await orderedDecision(earlier, 1000, []), { answer: done, applied: false })
-  assert.deepEqual(await orderedDecision(earlier, 1500, ["done"], 2), { answer: done, applied: false })
-
-  assert.deepEqual(Object.keys((await detail("queue", 1)).quiz.answers).sort(), ["ENG-1", "ENG-2"])
-  assert.deepEqual(Object.keys((await detail("queue")).quiz.answers), ["ENG-2"], "ENG-1 left the doc")
-  assert.equal((await quizResults("queue")).size, 0, "a decision isn't a vote")
-
-  const poll = (id) => ({ id, kind: "poll", choice: ["a"], correct: null })
-  for (let n = 0; n < MAX_QUIZ_BLOCKS; n++) assert.ok(await recordAnswer("doc", "ada", poll(`q${n}`)))
-  assert.ok(await recordAnswer("doc", "ada", { id: "ENG-9", kind: "task", choice: ["done"], correct: null, note: "" }))
-  assert.equal(await recordAnswer("doc", "ada", poll("one-more")), false, "tasks don't free room for polls")
+  sql
+    .prepare(
+      "INSERT INTO drop_answers (link, question, user_id, kind, first_choice, choice, attempts, created_at, updated_at, picked_label) VALUES ('retired', 'ENG-1', 'ada', 'task', '[\"1\"]', '[\"1\"]', 1, 1, 2, 'Merge')",
+    )
+    .run()
+  const [kept] = await answersOf("retired", "ada")
+  assert.equal(kept.kind, "task")
+  assert.equal(kept.pickedLabel, "Merge")
+  assert.equal((await quizResults("retired")).size, 0, "a decision isn't a vote")
 })
 
-test("publishing a queue needs a short, unique #id on each task, and a task renders all its Markdown", async () => {
-  const { lintMarkdown, renderMarkdownCached } = await import("../../server/utils/markdown-document.ts")
-  const problems = async (source) =>
-    (await lintMarkdown(source)).filter(({ rule }) => rule === "drop/task-id").map(({ line }) => line)
-  const fenced = "```md\n::queue\n:::task\n### Shown as code\n:::\n::\n```\n\n"
-  const source = `${fenced}::queue\n:::task{#a}\n### A\n:::\n\n:::task\n### B\n:::\n\n:::task{#a}\n### C\n:::\n\n:::task{#${"x".repeat(101)}}\n### D\n:::\n::\n`
-  assert.deepEqual(await problems(source), [14, 18, 22])
-  assert.deepEqual(await problems(`::queue\n:::task{#a}\n### A\n:::\n::\n`), [])
-  assert.deepEqual(await problems(`---\ntitle: Queue\n---\n\n${source}`), [18, 22, 26])
-  assert.deepEqual(await problems(`::queue\n:::task{#ENG-221}\n### A\n:::\n::\n\n:task[Second]{#ENG-221}\n`), [7])
-  assert.deepEqual(await problems(`::queue\n:::task\n### A\n:::\n::\n\n$$\nx`), [2])
-  assert.deepEqual(
-    await problems("---\r\ntitle: Queue\r\n---\r\n\r\n::queue\r\n:::task\r\n### A\r\n:::\r\n::\r\n"),
-    [6],
-  )
-  assert.deepEqual(
-    await problems(`::queue\n:::task{#a}\n### A\n\n#options\nExample: :task[Not shown]\n\n- Yes\n- No\n:::\n::\n`),
-    [],
-  )
-  assert.deepEqual(await problems(`::queue\n:::task\n### A\n:::\n::\n\n- one\n-`), [2])
+test("publishing a new ::queue fails once, saying where tasks go now; one shown as code still publishes", async () => {
+  const { lintMarkdown } = await import("../../server/utils/markdown-document.ts")
+  const errors = async (source) => (await lintMarkdown(source)).filter(({ severity }) => severity === "error")
+  const queue = `# Review\n\n::queue\n:::task{#a}\n### A\n:::\n\n:::task{#b}\n### B\n:::\n::\n\nAlso :task[inline]{#c}\n`
+  assert.deepEqual(await errors(queue), [
+    {
+      rule: "drop/queue-retired",
+      severity: "error",
+      line: 3,
+      column: 1,
+      message: "::queue was retired.",
+      fix: "Publish each task as its own drop in one folder; people step through them with J and K. The review-folder skill has the steps.",
+    },
+  ])
+  assert.deepEqual(await errors("```md\n::queue\n:::task\n### Shown as code\n:::\n::\n```\n"), [])
   const formula =
     "$$\n\\begin{gathered}\n::task::State \\to \\mathrm{done} \\\\\n::\n\\mathrm{job}::State \\to \\mathrm{idle}\n\\end{gathered}\n$$\n"
   assert.deepEqual(await lintMarkdown(formula), [])
-  const broken = await lintMarkdown(`---\ntitle: [\n---\n\n::queue\n:::task\n### A\n:::\n::\n`)
-  assert.deepEqual(
-    broken.map(({ rule }) => rule),
-    ["comark/invalid-frontmatter"],
-  )
-
-  const { html } = await renderMarkdownCached(
-    "slots.md",
-    async () =>
-      `::queue\n:::task{#a href="https://example.com/a"}\n#default\n### [The proposal](https://example.com/proposal)\nBody\n\n#context\nWhy\n:::\n::\n`,
-  )
-  assert.doesNotMatch(html, /drop-task-link/)
-  assert.match(html, /href="https:\/\/example.com\/proposal"/)
-  assert.match(html, /Body/)
-  assert.match(html, /<a href="https:\/\/example.com\/a" class="drop-task-source">a<\/a>/)
 })

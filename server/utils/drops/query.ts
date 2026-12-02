@@ -490,6 +490,7 @@ export interface ChildReview {
   approval?: DropApproval
   picks?: DropPick[]
   linked?: { id: string; title: string; kind: DropKind; version: number }
+  unanswered?: number
 }
 
 export async function childReviews(
@@ -506,6 +507,7 @@ export async function childReviews(
   const { days } = expiryPolicy(event)
   const above = [folder.raw ?? folder, ...(folder.ancestors ?? [])]
   const visible = new Set<string>()
+  const asks = new Map<string, string[]>()
   for (const ids of chunkParameters(
     candidates.map((child) => child.id),
     { reserved: 10 },
@@ -516,7 +518,13 @@ export async function childReviews(
       .where(and(eq(drops.parentId, folder.id), isNull(drops.trashedAt), inArray(drops.id, ids)))
     for (const { drop, live } of sources) {
       const source = { ...resolveNode(drop, above, days), ownerBanned: !live }
-      if (permissions(source, who).view) visible.add(drop.id)
+      if (!permissions(source, who).view) continue
+      visible.add(drop.id)
+      if (drop.decisions?.length)
+        asks.set(
+          drop.id,
+          drop.decisions.map(({ id }) => id),
+        )
     }
   }
   const readable = candidates.filter((child) => visible.has(child.id))
@@ -531,7 +539,18 @@ export async function childReviews(
       drop && !drop.expired && reviewedInFolder(drop.kind) && permissions(drop, who).view ? [[drop.id, drop]] : [],
     ),
   )
-  const ids = [...readable.filter((child) => reviewedInFolder(child.kind)).map((child) => child.id), ...targets.keys()]
+  for (const target of targets.values())
+    if (target.decisions?.length)
+      asks.set(
+        target.id,
+        target.decisions.map(({ id }) => id),
+      )
+  const ids = [
+    ...new Set([
+      ...readable.filter((child) => reviewedInFolder(child.kind)).map((child) => child.id),
+      ...targets.keys(),
+    ]),
+  ]
   const approvals = new Map<string, DropApproval>()
   for (const chunk of chunkParameters(ids, { reserved: 10 }))
     for (const row of await db
@@ -548,10 +567,14 @@ export async function childReviews(
     const target = targets.get(links.get(child.id) ?? "")
     const approval = approvals.get(target?.id ?? child.id)
     const picked = picks.get(target?.id ?? child.id)
-    if (!target && !approval && !picked) continue
+    const unanswered = (asks.get(target?.id ?? child.id) ?? []).filter(
+      (id) => !picked?.some((pick) => pick.id === id),
+    ).length
+    if (!target && !approval && !picked && !unanswered) continue
     reviews.set(child.id, {
       ...(approval ? { approval } : {}),
       ...(picked ? { picks: picked } : {}),
+      ...(unanswered ? { unanswered } : {}),
       ...(target ? { linked: { id: target.id, title: target.title, kind: target.kind, version: target.version } } : {}),
     })
   }

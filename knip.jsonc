@@ -63,6 +63,9 @@
         "vue-tsc",
         // `nuxt` is installed as an alias of nuxt-nightly, which knip reports under its real name (`#app` in app/error.vue).
         "nuxt-nightly",
+        // The data-explorer tests serve these files in place of jsDelivr, through require.resolve.
+        "vega",
+        "vega-lite",
       ],
     },
     // @vite-hub/drop, the Nuxt module that sites install.
