@@ -6,7 +6,7 @@ import type { DropLabel } from "#shared/types"
 import { dropLabels } from "../databases/default/index"
 import type { DropRow } from "./drops/types"
 
-export const MISC_KEY = "MISC"
+const MISC_KEY = "MISC"
 const MISC_COLOR = "#6b7280"
 const KEY_PATTERN = /^[A-Z]{4}$/
 const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/
@@ -55,7 +55,7 @@ export type LabelInput = v.InferOutput<typeof LabelInput>
 
 type LabelRow = typeof dropLabels.$inferSelect
 
-export const labelId = (key: string, number: number) => `${key}-${number}`
+const labelId = (key: string, number: number) => `${key}-${number}`
 
 function toLabel(row: LabelRow, number: number): DropLabel {
   return {
@@ -75,7 +75,7 @@ function hue(text: string) {
   return Math.abs(hash) % 360
 }
 
-export function hashColor(text: string) {
+function hashColor(text: string) {
   const h = hue(text)
   const s = 0.55
   const l = 0.5
@@ -89,7 +89,7 @@ export function hashColor(text: string) {
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
-export function keyCandidates(name: string): string[] {
+function keyCandidates(name: string): string[] {
   const letters = name
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
@@ -118,11 +118,7 @@ async function ensureMisc(ownerId: string): Promise<LabelRow> {
 const byProject = (ownerId: string, project: string) =>
   and(eq(dropLabels.ownerId, ownerId), eq(dropLabels.locked, false), eq(dropLabels.projectRef, project))
 
-export async function resolveLabel(
-  ownerId: string,
-  project: string | undefined,
-  input?: LabelInput,
-): Promise<LabelRow> {
+async function resolveLabel(ownerId: string, project: string | undefined, input?: LabelInput): Promise<LabelRow> {
   const ref = project?.trim()
   if (!ref) return ensureMisc(ownerId)
   const [found] = await db.select().from(dropLabels).where(byProject(ownerId, ref))
@@ -168,7 +164,7 @@ async function syncLabel(row: LabelRow, input?: LabelInput): Promise<LabelRow> {
   return { ...row, ...set }
 }
 
-export async function nextNumber(ownerId: string, key: string): Promise<number> {
+async function nextNumber(ownerId: string, key: string): Promise<number> {
   const [row] = await db
     .update(dropLabels)
     .set({ next: sql`${dropLabels.next} + 1` })
@@ -178,7 +174,7 @@ export async function nextNumber(ownerId: string, key: string): Promise<number> 
   return row.next - 1
 }
 
-export type NewLabel = { labelKey: string; labelNumber: number }
+type NewLabel = { labelKey: string; labelNumber: number }
 export type Labeler = (ownerId: string) => Promise<NewLabel>
 
 export function labeler(project: string | undefined, input?: LabelInput): Labeler {

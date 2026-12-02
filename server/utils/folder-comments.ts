@@ -5,9 +5,9 @@ import { openCounts, openThreadsFor } from "./comments"
 import { type DropRow, findDrops, listFolder, permissions } from "./drops"
 import type { Identity } from "./identity"
 
-export const FOLDER_COMMENTS = 50
+const FOLDER_COMMENTS = 50
 
-export interface FolderComment {
+interface FolderComment {
   id: string
   n: number
   drop: { id: string; title: string; linked?: true }

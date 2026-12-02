@@ -10,8 +10,8 @@ import type { Identity } from "./identity"
 import { isAttachment } from "./nodes"
 import { noticeApproval } from "./presence"
 
-export const MAX_OPTION_TITLE = 160
-export const MAX_OPTION_DETAIL = 400
+const MAX_OPTION_TITLE = 160
+const MAX_OPTION_DETAIL = 400
 
 export const DecisionInput = v.pipe(
   v.object({
@@ -53,7 +53,7 @@ type PickRow = {
   by: string | null
 }
 
-export function toPick(row: PickRow | undefined, who: Identity | null): DropPick | null {
+function toPick(row: PickRow | undefined, who: Identity | null): DropPick | null {
   if (row?.at == null || row.version == null || row.option == null || row.question == null || row.title == null)
     return null
   return {
@@ -66,7 +66,7 @@ export function toPick(row: PickRow | undefined, who: Identity | null): DropPick
   }
 }
 
-export async function pickOf(dropId: string, who: Identity | null) {
+async function pickOf(dropId: string, who: Identity | null) {
   const [row] = await db
     .select({
       at: dropPicks.at,

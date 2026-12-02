@@ -18,7 +18,7 @@ export type DocHeaderFact = {
   who?: DocHeaderWho
   folder?: string
 }
-export type DocHeaderLabel = {
+type DocHeaderLabel = {
   id: string
   name: string
   color: string
