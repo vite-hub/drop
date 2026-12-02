@@ -19,6 +19,10 @@ const LOGOS = DATA.logos || {}
 const YEAR = String(BRAND.year)
 BRAND.title ||= `${BRAND.name} Wrapped ${YEAR}`
 const DISPLAY = 'Wrapped Display'
+// The brand's headline weight and case, which the CSS reads from the same fields.
+const WD = BRAND.fonts?.weight || 900
+const UP = t => BRAND.case === 'written' ? t : t.toUpperCase()
+const MOTIFS = BRAND.motifs !== false
 const TEXT = 'Wrapped Text'
 const PARAMS = new URLSearchParams(location.search)
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -149,22 +153,26 @@ function rect (x, y, w, h, cls, a, i) {
 const svgWrap = (w, h, inner) => `<svg class="deco" data-deco aria-hidden="true" focusable="false" viewBox="0 0 ${w.toFixed(1)} ${h.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}">${inner}</svg>`
 
 // ---------- motion ----------
-// Modelled on loadsheet's Wrapped (packages/ui/src/lib/wrapped/story.ts). A slide arrives as a circle of
-// its own colour opening from its hero (900 ms, EZ). While it spreads, blocks open from their centre or an
-// edge (700 ms, EZ, 30 ms apart). Words never travel far: they wipe in behind a short rise in the move's
-// decelerating tail (T_SET), one line 70 ms after another, labels in a quick run after them. The old
-// slide's words wipe out to the right (220 ms, T_OUT) and its blocks fold to their centre.
-// Transform, opacity and clip-path only. Elements opt in with data-in="<kind>", staggered by --i.
+// Modelled on loadsheet's Wrapped (packages/ui/src/lib/wrapped/story.ts). Every slide has a lead, the one
+// block it is built around (leads, below). Going to another slide, the old lead's words clear (LEAD_AT), then
+// the block flies and reshapes into the new slide's lead (700 ms, EZ) while the new slide opens as a
+// rectangle from where the block started. Meanwhile the new slide's other blocks open from their centre or an
+// edge (30 ms apart), and words wipe in behind a short rise in the move's decelerating tail (T_SET), one line
+// 70 ms after another, labels in a quick run after them. The old slide's words wipe out to the right (220 ms,
+// T_OUT) and its blocks fold to their centre.
+// Transform, opacity, colour and clip-path only. Elements opt in with data-in="<kind>", staggered by --i.
 const EZ = 'cubic-bezier(.7,0,.2,1)' // the move
 const EZ_RE = 'cubic-bezier(.2,.62,.25,1)' // a retarget: leaves with velocity, no dead stop
 const EZ_RISE = 'cubic-bezier(.5,0,.12,1)' // a column climbing from the floor
 const T_SET = 'cubic-bezier(.2,.75,.2,1)' // words arriving during a move
 const T_OUT = 'cubic-bezier(.7,0,.84,0)'
 const T_IN = 'cubic-bezier(.16,1,.3,1)'
-const WIPE_AT = 60
-const WIPE_MS = 900
-const BLOCK_AT = 90
-const TEXT_AT = 380 // BLOCK_AT + .42 × the 700 ms move
+const LEAD_AT = 120 // the old lead's words clear before it flies
+const MOVE = 700
+const BLOCK_AT = 210 // LEAD_AT + 90
+const TEXT_AT = 414 // LEAD_AT + .42 × MOVE
+const SWAP_AT = 470 // the chrome turns to the new theme
+const RETARGET = { at: 0, ms: 520, ease: EZ_RE, text: 160, swap: 200 } // a press mid-flight
 const STEP = 70 // words
 const STAG = 30 // blocks
 
@@ -205,21 +213,33 @@ function entranceDelay (el, kind, base) {
   return base + i * STEP
 }
 
-// Runs every entrance in `root`. `textAt` is when the words start (ms from now). Returns
-// { done, end }: done resolves when all have finished or were cancelled, end is when the last one does.
-function playEntrances (root, run, textAt = TEXT_AT) {
+// Runs every entrance in `root`. `textAt` is when the words start (ms from now). `flown` is a lead block
+// the flyer brings: it skips its own entrance and its contents arrive as words. Returns { done, end }:
+// done resolves when all have finished or were cancelled, end is when the last one does.
+function playEntrances (root, run, textAt = TEXT_AT, flown = null) {
   const waits = []
   let end = 0
   const delays = new Map()
+  const play = (el, kind, delay) => {
+    const a = el.animate(kind.k(), { duration: kind.d, easing: kind.e, delay, fill: 'backwards' })
+    end = Math.max(end, delay + kind.d)
+    waits.push(a.finished.catch(() => {}))
+    run.anims.push(a)
+  }
   for (const el of root.querySelectorAll('[data-in]')) {
     const kind = KINDS[el.dataset.in]
     if (!kind) { reportError(`unknown entrance "${el.dataset.in}"`); continue }
     const delay = entranceDelay(el, kind, textAt)
     delays.set(el, delay)
-    const a = el.animate(kind.k(), { duration: kind.d, easing: kind.e, delay, fill: 'backwards' })
-    end = Math.max(end, delay + kind.d)
-    waits.push(a.finished.catch(() => {}))
-    run.anims.push(a)
+    if (el === flown && kind.role === 'block') {
+      for (const c of el.children) {
+        if (c.hasAttribute('data-in')) continue
+        const k = c.hasAttribute('data-deco') ? KINDS.fade : KINDS.rise
+        play(c, k, entranceDelay(el, k, textAt))
+      }
+      continue
+    }
+    play(el, kind, delay)
   }
   for (const el of root.querySelectorAll('[data-count]')) {
     const host = el.closest('[data-in]')
@@ -230,10 +250,17 @@ function playEntrances (root, run, textAt = TEXT_AT) {
   return { done: Promise.all(waits), end }
 }
 
-// The old slide's words wipe out to the right; its blocks fold to their centre; its rings fade.
-function playExit (root, anims) {
+// The old slide's words wipe out to the right; its blocks fold to their centre; its rings fade. Its lead
+// keeps its block for the flyer to take over: only the words on it clear, by LEAD_AT.
+function playExit (root, anims, lead) {
+  const clear = el => anims.push(el.animate([{ color: getComputedStyle(el).color }, { color: 'transparent' }], { duration: LEAD_AT, easing: T_OUT, fill: 'forwards' }))
+  if (lead) {
+    clear(lead)
+    for (const c of lead.children) anims.push(c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: LEAD_AT, easing: T_OUT, fill: 'forwards' }))
+  }
   for (const el of root.querySelectorAll('.content [data-in], .deco-host')) {
-    if (el.parentElement.closest('[data-in]')) continue
+    if (el.parentElement.closest('[data-in]') || el === lead) continue
+    if (lead && el.contains(lead)) { clear(el); continue }
     const kind = KINDS[el.dataset.in]
     const k = !kind ? [{ opacity: 1 }, { opacity: 0 }]
       : kind.role === 'block' ? [{ clipPath: 'inset(0% 0% 0% 0%)', opacity: 1 }, { clipPath: 'inset(50% 50% 50% 50%)', opacity: 0 }]
@@ -263,6 +290,8 @@ const COUNT_EZ = bezier(0.16, 1, 0.3, 1)
 // Count-up from zero to the ledger display over 1.1 s, keeping its prefix, suffix and grouping.
 function countUp (el, run, delay) {
   const final = el.textContent
+  // the markup the fitters measure (.g groups), put back as it was so a second visit fits the same number
+  const markup = el.innerHTML
   const nums = final.match(/\d[\d,]*(?:\.\d+)?/g)
   if (!nums || nums.length !== 1) return Promise.resolve()
   const raw = nums[0]
@@ -275,7 +304,7 @@ function countUp (el, run, delay) {
   const show = n => paint(el, final.slice(0, at) + fmt(n) + final.slice(at + raw.length))
   return new Promise(resolve => {
     let over = false
-    const finish = () => { if (over) return; over = true; paint(el, final); resolve() }
+    const finish = () => { if (over) return; over = true; el.innerHTML = markup; resolve() }
     run.finish.push(finish)
     show(0)
     run.timers.push(setTimeout(() => {
@@ -315,7 +344,7 @@ const kicker = (s, i = 0) => s.kicker ? `<p class="kicker" data-in="wipe-r"${ind
 const bodyLines = (s, i, cls = 'body') => (Array.isArray(s.body) ? s.body : s.body ? [s.body] : [])
   .map((line, k) => `<p class="${cls}" data-in="rise"${ind(i + k)}>${rich(line)}</p>`).join('')
 const MOMENT_ARC = '<svg class="moment-arc" data-deco aria-hidden="true" focusable="false" viewBox="0 0 100 100"><circle cx="100" cy="100" r="66" fill="none" stroke-width="24"/></svg>'
-const moment = (s, i, a = 'wipe-u') => s.moment ? `<div class="moment" data-in="${a}"${ind(i)}>${MOMENT_ARC}<p>${rich(s.moment)}</p></div>` : ''
+const moment = (s, i, a = 'wipe-u') => s.moment ? `<div class="moment" data-in="${a}"${ind(i)}>${MOTIFS ? MOMENT_ARC : ''}<p>${rich(s.moment)}</p></div>` : ''
 
 const groupHTML = head => head.split(',').map((p, k, all) => `<span class="g">${esc(p)}${k < all.length - 1 ? ',' : ''}</span>`).join('<wbr>')
 
@@ -385,24 +414,24 @@ function wordsHTML (text, i0, a = 'rise') {
   }).join(' ')
 }
 
-const linesOf = title => {
+const linesOf = (title, lead) => {
   const t = String(title ?? '')
   if (t.includes('\n')) return t.split('\n')
-  const words = t.split(/\s+/).filter(Boolean)
+  const words = lead === 'title' ? t.match(/(?:\*[^*\n]+\*|[^\s*]|\*)+/g) || [] : t.split(/\s+/).filter(Boolean)
   return words.length <= 4 ? words : [t]
 }
 
 const LAYOUTS = {
   cover: {
     html: s => {
-      let lines = linesOf(s.title || YEAR)
+      let lines = linesOf(s.title || YEAR, s.lead)
       // a bare year gets the whole poster: 20 over 26
       const year = lines.length === 1 && lines[0].trim() === YEAR && YEAR.length === 4
       if (year) lines = [lines[0].trim().slice(0, 2), lines[0].trim().slice(2)]
       return `
         <div class="cv-top">${kicker(s, 0)}</div>
         <h1 class="cv-title${year ? ' cv-year' : ''}"${year ? ` aria-label="${esc(YEAR)}" data-allow-digits` : ''}>${lines.map((l, k) => `<span class="sl${k === lines.length - 1 ? ' sl-hl' : ''}" data-in="${k === lines.length - 1 ? 'num' : 'rise'}"${ind(1 + k * 1.4)}>${rich(l)}</span>`).join('')}</h1>
-        <div class="cv-foot">${bodyLines(s, 6)}<p class="cv-hint" data-in="wipe-r"${ind(3)}><span class="for-tall">Tap to start</span><span class="for-wide">Scroll or press</span> <span aria-hidden="true">→</span></p></div>
+        <div class="cv-foot">${bodyLines(s, 6)}</div>
         ${moment(s, 9)}`
     },
     fit: (el, { w, h, pad, wide }) => {
@@ -481,7 +510,7 @@ const LAYOUTS = {
         <div class="tl-head">${kicker(s, 0)}${s.title ? `<h2 class="title" data-in="rise"${ind(1)}>${rich(s.title)}</h2>` : ''}</div>
         <ol class="tl">${items.map((x, k) => `
           <li class="tl-row">
-            <span class="tl-rank" data-in="block"${ind(2 + k * 1.3)} aria-hidden="true"></span>
+            <span class="tl-rank" data-in="block"${ind(2 + k * 1.3)} aria-hidden="true"><span data-allow-digits>${k + 1}</span></span>
             <span class="tl-main" data-in="wipe-r"${ind(2.4 + k * 1.3)}>
               <span class="tl-label">${labelSpan(s.list, k, x.label)}</span>
               ${typeof x.value === 'number' ? `<span class="tl-meter"><i data-in="grow-x" style="--i:${3 + k * 1.3};width:${(100 * x.value / max).toFixed(1)}%"></i></span><span class="tl-val">${itemSpan(s.list, k, x.value)}</span>` : ''}
@@ -636,15 +665,16 @@ const LAYOUTS = {
           </li>`).join('')}
         </ol></div>`
     },
-    fit: (el, { h, wide }) => {
+    fit: (el, { w, h, wide }) => {
       const box = el.querySelector('.tm-box')
-      fitBox(el.querySelector('.tm'), box.clientWidth, room(box), wide ? Math.max(17, h * 0.045) : 17, 11)
+      // the rows spread down the box (min-height 100%), so a short list takes bigger type, not empty space
+      fitBox(el.querySelector('.tm'), box.clientWidth, room(box), wide ? Math.max(17, h * 0.05) : Math.max(17, w * 0.058), 11)
     },
   },
 
   archetype: {
     html: s => {
-      const lines = linesOf(s.title)
+      const lines = linesOf(s.title, s.lead)
       return `
         <div class="ar-top">${kicker(s, 0)}</div>
         <div class="ar-stage"></div>
@@ -750,7 +780,7 @@ function themeColors () {
 
 async function drawCard () {
   await Promise.all([
-    document.fonts.load(`900 100px "${DISPLAY}"`),
+    document.fonts.load(`${WD} 100px "${DISPLAY}"`),
     document.fonts.load(`700 30px "${TEXT}"`),
   ])
   const { w, h, pad } = CARD
@@ -763,47 +793,49 @@ async function drawCard () {
   g.fillStyle = C.primary
   g.fillRect(0, 0, w, h)
 
-  // the mark, huge and cropped off the top right
-  const S = 980
-  const ox = w - S * 0.42
-  const oy = -S * 0.18
-  g.save()
-  if (ICON_PATHS.length) {
-    const { x, y, size } = MARK_BOX
-    g.translate(ox, oy)
-    g.scale(S / size, S / size)
-    g.translate(-x, -y)
-    g.fillStyle = C.arc
-    for (const d of ICON_PATHS) g.fill(new Path2D(d))
-  } else {
-    g.strokeStyle = C.arc
-    g.lineWidth = S * 0.2
-    g.beginPath()
-    g.arc(ox + S / 2, oy + S / 2, S * 0.36, Math.PI * 0.1, Math.PI * 1.6)
-    g.stroke()
-  }
-  g.restore()
-
-  // a signal node on a dashed track
   const ink = C.onPrimary
-  g.save()
-  g.strokeStyle = ink
-  g.globalAlpha = 0.55
-  g.lineWidth = 4
-  g.setLineDash([4, 18])
-  g.lineCap = 'round'
-  g.beginPath()
-  g.arc(ox + S / 2, oy + S / 2, S * 0.62, Math.PI * 0.55, Math.PI * 1.05)
-  g.stroke()
-  g.restore()
-  const na = Math.PI * 0.8
-  const nx = ox + S / 2 + Math.cos(na) * S * 0.62
-  const ny = oy + S / 2 + Math.sin(na) * S * 0.62
-  g.fillStyle = ink
-  g.globalAlpha = 0.22
-  g.beginPath(); g.arc(nx, ny, 30, 0, Math.PI * 2); g.fill()
-  g.globalAlpha = 1
-  g.beginPath(); g.arc(nx, ny, 14, 0, Math.PI * 2); g.fill()
+  if (MOTIFS) {
+    // the mark, huge and cropped off the top right
+    const S = 980
+    const ox = w - S * 0.42
+    const oy = -S * 0.18
+    g.save()
+    if (ICON_PATHS.length) {
+      const { x, y, size } = MARK_BOX
+      g.translate(ox, oy)
+      g.scale(S / size, S / size)
+      g.translate(-x, -y)
+      g.fillStyle = C.arc
+      for (const d of ICON_PATHS) g.fill(new Path2D(d))
+    } else {
+      g.strokeStyle = C.arc
+      g.lineWidth = S * 0.2
+      g.beginPath()
+      g.arc(ox + S / 2, oy + S / 2, S * 0.36, Math.PI * 0.1, Math.PI * 1.6)
+      g.stroke()
+    }
+    g.restore()
+
+    // a signal node on a dashed track
+    g.save()
+    g.strokeStyle = ink
+    g.globalAlpha = 0.55
+    g.lineWidth = 4
+    g.setLineDash([4, 18])
+    g.lineCap = 'round'
+    g.beginPath()
+    g.arc(ox + S / 2, oy + S / 2, S * 0.62, Math.PI * 0.55, Math.PI * 1.05)
+    g.stroke()
+    g.restore()
+    const na = Math.PI * 0.8
+    const nx = ox + S / 2 + Math.cos(na) * S * 0.62
+    const ny = oy + S / 2 + Math.sin(na) * S * 0.62
+    g.fillStyle = ink
+    g.globalAlpha = 0.22
+    g.beginPath(); g.arc(nx, ny, 30, 0, Math.PI * 2); g.fill()
+    g.globalAlpha = 1
+    g.beginPath(); g.arc(nx, ny, 14, 0, Math.PI * 2); g.fill()
+  }
 
   const logo = await loadLogo(ink)
   g.fillStyle = ink
@@ -812,18 +844,18 @@ async function drawCard () {
     g.drawImage(logo.img, pad, pad + 8, lh * logo.ratio, lh)
   } else {
     g.letterSpacing = '-1px'
-    fitFont(g, BRAND.name.toUpperCase(), 900, DISPLAY, 56, w * 0.5)
-    g.fillText(BRAND.name.toUpperCase(), pad, pad + 56)
+    fitFont(g, UP(BRAND.name), WD, DISPLAY, 56, w * 0.5)
+    g.fillText(UP(BRAND.name), pad, pad + 56)
   }
 
-  // WRAPPED / year, stacked
+  // Wrapped / year, stacked
   g.letterSpacing = '-6px'
-  const px = fitFont(g, 'WRAPPED', 900, DISPLAY, 260, w - pad * 2)
-  g.fillText('WRAPPED', pad - 4, 300 + px * 0.72)
+  const px = fitFont(g, UP('Wrapped'), WD, DISPLAY, 260, w - pad * 2)
+  g.fillText(UP('Wrapped'), pad - 4, 300 + px * 0.72)
   const yearTop = 300 + px * 0.86
   const ypx = Math.round(px * 0.92)
   g.letterSpacing = '-2px'
-  g.font = `900 ${ypx}px "${DISPLAY}"`
+  g.font = `${WD} ${ypx}px "${DISPLAY}"`
   const yw = g.measureText(YEAR).width
   g.fillRect(pad - 4, yearTop, yw + 40, ypx * 0.86)
   g.fillStyle = C.primary
@@ -849,8 +881,8 @@ async function drawCard () {
     g.fillText(label, pad, y + 58)
     g.letterSpacing = '-4px'
     const v = statText(x.id)
-    const vpx = fitFont(g, v.toUpperCase(), 900, DISPLAY, Math.min(170, rowH * 0.62), w - pad * 2)
-    g.fillText(v.toUpperCase(), pad - 4, y + 70 + vpx * 0.86)
+    const vpx = fitFont(g, UP(v), WD, DISPLAY, Math.min(170, rowH * 0.62), w - pad * 2)
+    g.fillText(UP(v), pad - 4, y + 70 + vpx * 0.86)
   })
 
   g.letterSpacing = '3px'
@@ -952,23 +984,91 @@ function layoutSlide (el) {
   const box = { w, h, wide: isWide(), pad: parseFloat(getComputedStyle(el.querySelector('.content')).paddingLeft) || w * 0.056 }
   try {
     L.fit?.(el, box, s)
-    el.querySelector('.deco-host').innerHTML = L.deco ? svgWrap(w, h, L.deco(s, box, el)) : ''
+    el.querySelector('.deco-host').innerHTML = L.deco && MOTIFS ? svgWrap(w, h, L.deco(s, box, el)) : ''
   } catch (e) { reportError(`slide "${s.id}" layout: ${e.message}`) }
 }
 
-// The point a slide's colour opens from: its hero going forward, the left edge going back.
+// ---------- leads ----------
+// A slide's lead is the block it is built around; it carries into the next slide. The deck's `lead` field
+// picks "moment", "title" (the title's *highlight*) or "floor" instead of the layout's own. A slide without
+// a lead has a floor: a 2 px line along the bottom of its hero, which a block lands on thin and a slide
+// leaving from opens as a slit.
 const HERO = '.bn-num .num, .st-bands, .tl, .br-plot, .co-wall, .stm, .aw-list, .tm, .ar-stage, .su-grid, .cv-title'
-function originOf (el, dir) {
+const TITLE_HL = ':is(.title, .stm, .cv-title, .ar-name, .su-title) :is(mark.hl, .w-hl)'
+const area = el => { const r = el.getBoundingClientRect(); return r.width * r.height }
+const biggest = els => [...els].sort((a, b) => area(b) - area(a))[0]
+const LEADS = {
+  cover: el => [el.querySelector('.sl-hl')],
+  bignum: el => [el.querySelector('.moment'), el.querySelector('.title mark.hl')],
+  stack: el => [el.querySelector('.st-b1')],
+  toplist: el => [el.querySelector('.tl-row:first-child .tl-rank')],
+  bars: el => [el.querySelector('.br-col.is-peak i')],
+  collage: el => [biggest(el.querySelectorAll('.cw-v1, .cw-v2')), el.querySelector('.moment')],
+  statement: el => [el.querySelector('.w-hl'), el.querySelector('.moment')],
+  awards: el => [el.querySelector('.aw-b1')],
+  timeline: el => [el.querySelector('.tm-row.is-last .tm-text > span')],
+  archetype: el => [el.querySelector('.ar-name .sl')],
+  summary: el => [el.querySelector('.su-c0')],
+}
+const PICKS = { moment: el => [el.querySelector('.moment')], title: el => el.querySelectorAll(TITLE_HL), floor: () => [] }
+const opaque = c => !!c && c !== 'transparent' && !/^rgba\([^)]*,\s*0\)$/.test(c)
+
+function local (r) {
+  const o = stage.getBoundingClientRect()
+  return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }
+}
+
+// { el, rect, color }: the slide's lead, or its floor with el and color null. Rects are in stage pixels.
+function leadOf (slide) {
+  const s = DECK[+slide.dataset.slide]
+  const pick = PICKS[s.lead] || LEADS[s.layout]
+  for (const el of pick ? pick(slide) : []) {
+    if (!el) continue
+    const rect = local(el.getBoundingClientRect())
+    const color = getComputedStyle(el).backgroundColor
+    if (rect.w >= 1 && rect.h >= 1 && opaque(color)) return { el, rect, color }
+  }
+  const r = local((slide.querySelector(HERO) || slide.querySelector('.content')).getBoundingClientRect())
+  return { el: null, rect: { x: r.x, y: r.y + r.h - 2, w: r.w, h: 2 }, color: null }
+}
+
+const unflown = slide => { for (const e of slide.querySelectorAll('[data-flown]')) e.removeAttribute('data-flown') }
+
+// The lead's flight. `next` opens as a rectangle from `from` while a block flies and reshapes from `from`
+// into `to`, fading from the old lead's colour to the new one's. Both stay shut until `at`, while the old
+// lead's words clear. Returns the window's animation.
+function fly (next, from, to, { at, ms, ease }, run) {
   const { w, h } = stageBox()
-  if (dir < 0) return { x: 0, y: h / 2 }
-  const hero = el.querySelector(HERO)
-  if (!hero) return { x: w / 2, y: h / 2 }
-  const r = hero.getBoundingClientRect(); const o = stage.getBoundingClientRect()
-  return { x: Math.min(w, Math.max(0, r.left - o.left + r.width / 2)), y: Math.min(h, Math.max(0, r.top - o.top + r.height / 2)) }
+  const f = at / (at + ms)
+  const opts = { duration: at + ms, fill: 'backwards' }
+  // a keyframe pair held until `at`, then eased to the end
+  const hold = (a, b) => f ? [{ ...a, offset: 0 }, { ...a, offset: f, easing: ease }, { ...b, offset: 1 }] : [{ ...a, offset: 0, easing: ease }, { ...b, offset: 1 }]
+  const inset = r => `inset(${r.y.toFixed(1)}px ${(w - r.x - r.w).toFixed(1)}px ${(h - r.y - r.h).toFixed(1)}px ${r.x.toFixed(1)}px)`
+  const shut = f ? [{ clipPath: 'inset(50%)', offset: 0 }, { clipPath: 'inset(50%)', offset: f }] : []
+  const win = next.animate([...shut, { clipPath: inset(from.rect), offset: f, easing: ease }, { clipPath: 'inset(0px)', offset: 1 }], opts)
+  run.anims.push(win)
+  if (!from.color && !to.color) return win
+  const fl = document.createElement('i')
+  fl.className = 'lead-fly'
+  fl.setAttribute('aria-hidden', 'true')
+  const t = to.rect
+  Object.assign(fl.style, { left: `${t.x}px`, top: `${t.y}px`, width: `${t.w}px`, height: `${t.h}px`, background: to.color || 'transparent' })
+  if (from.color && from.color !== to.color) {
+    const gone = f + 0.45 * (1 - f)
+    const start = { backgroundColor: from.color }
+    const end = { backgroundColor: to.color || 'transparent' }
+    run.anims.push(fl.animate([{ ...start, offset: 0 }, { ...start, offset: f }, { ...end, offset: gone }, { ...end, offset: 1 }], opts))
+  }
+  next.querySelector('.deco-host').after(fl)
+  const r = from.rect
+  const start = `translate(${(r.x - t.x).toFixed(1)}px, ${(r.y - t.y).toFixed(1)}px) scale(${(r.w / Math.max(1, t.w)).toFixed(4)}, ${(r.h / Math.max(1, t.h)).toFixed(4)})`
+  run.anims.push(fl.animate(hold({ transform: start }, { transform: 'none' }), opts))
+  return win
 }
 
 let index = -1
 let run = null
+let flight = null
 const exits = new Map() // slide → its running exit animations
 
 function setProgress () {
@@ -988,14 +1088,18 @@ const stopExit = el => { for (const a of exits.get(el) || []) a.cancel(); exits.
 function go (i) {
   i = Math.max(0, Math.min(slides.length - 1, Math.round(+i) || 0))
   if (i === index) return
-  const dir = i > index ? 1 : -1
   const prev = slides[index]
   const next = slides[i]
-  // a press during a wipe retargets it: the next one starts at once and leaves with velocity
+  // a press mid-flight retargets it: the next flight starts at once from where the block is, with velocity
   const interrupted = !!run && !run.settled
+  const flying = prev?.querySelector('.lead-fly')
+  const snap = flying ? { el: null, rect: local(flying.getBoundingClientRect()), color: getComputedStyle(flying).backgroundColor } : null
   cancelRun(run)
   for (const s of slides) {
     s.removeAttribute('data-settled')
+    s.querySelector('.lead-fly')?.remove()
+    // the half-arrived slide keeps its lead see-through while it leaves: the new flyer covers it
+    if (s !== prev || !snap) unflown(s)
     if (s !== prev) { s.classList.remove('is-leaving'); stopExit(s) }
   }
   stopExit(next)
@@ -1013,36 +1117,43 @@ function go (i) {
   }
 
   const thisRun = run = { anims: [], timers: [], finish: [], cancelled: false, settled: false }
-  const settle = () => { if (thisRun.cancelled) return; thisRun.settled = true; next.dataset.settled = 'true' }
+  const settle = () => {
+    if (thisRun.cancelled) return
+    thisRun.settled = true
+    next.querySelector('.lead-fly')?.remove()
+    unflown(next)
+    next.dataset.settled = 'true'
+  }
+  flight = null
   if (REDUCED || !prev) stage.dataset.theme = next.dataset.theme
   if (REDUCED) { if (prev) prev.classList.remove('is-leaving'); settle(); return }
 
   const waits = []
+  const t = interrupted ? RETARGET : { at: LEAD_AT, ms: MOVE, ease: EZ, text: TEXT_AT, swap: SWAP_AT }
+  let flown = null
   if (prev) {
-    // the new colour opens as a circle; the chrome turns with it halfway
-    const { x, y } = originOf(next, dir)
-    const { w, h } = stageBox()
-    const R = Math.hypot(Math.max(x, w - x), Math.max(y, h - y)) + 4
-    const wipe = next.animate([{ clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(${R}px at ${x}px ${y}px)` }],
-      { duration: interrupted ? 520 : WIPE_MS, delay: interrupted ? 0 : WIPE_AT, easing: interrupted ? EZ_RE : EZ, fill: 'backwards' })
-    thisRun.anims.push(wipe)
+    const from = snap || leadOf(prev)
+    const to = leadOf(next)
+    const win = fly(next, from, to, t, thisRun)
+    flight = { from: from.rect, to: to.rect, toClass: to.el?.className ?? null, toColor: to.color }
+    if (to.el) { to.el.setAttribute('data-flown', ''); flown = to.el }
     const out = []
-    playExit(prev, out)
+    playExit(prev, out, snap ? null : from.el)
     exits.set(prev, out)
-    const drop = () => { prev.classList.remove('is-leaving'); stopExit(prev) }
+    const drop = () => { prev.classList.remove('is-leaving'); stopExit(prev); unflown(prev) }
     thisRun.finish.push(drop)
-    waits.push(wipe.finished.then(drop, () => {}))
-    thisRun.timers.push(setTimeout(() => { stage.dataset.theme = next.dataset.theme }, interrupted ? 200 : 520))
+    waits.push(win.finished.then(drop, () => {}))
+    thisRun.timers.push(setTimeout(() => { stage.dataset.theme = next.dataset.theme }, t.swap))
     thisRun.finish.push(() => { stage.dataset.theme = next.dataset.theme })
   }
-  const { done, end } = playEntrances(next, thisRun, prev ? (interrupted ? 160 : TEXT_AT) : 120)
+  const { done, end } = playEntrances(next, thisRun, prev ? t.text : 120, flown)
   waits.push(done)
   Promise.all(waits).then(settle)
   // a backstop: whatever a browser drops, the slide settles soon after its last entrance
   thisRun.timers.push(setTimeout(() => {
     for (const f of thisRun.finish) f()
     settle()
-  }, Math.max(end, prev ? WIPE_AT + WIPE_MS : 0) + 600))
+  }, Math.max(end, prev ? t.at + t.ms : 0) + 600))
 }
 
 const next = () => go(index + 1)
@@ -1136,7 +1247,7 @@ function showErrors () {
 
 const ready = (async () => {
   await Promise.all([
-    document.fonts.load(`900 100px "${DISPLAY}"`),
+    document.fonts.load(`${WD} 100px "${DISPLAY}"`),
     document.fonts.load(`500 16px "${TEXT}"`),
     document.fonts.load(`700 16px "${TEXT}"`),
   ])
@@ -1156,5 +1267,12 @@ window.wrapped = {
   ready,
   sharePNG,
   errors: ERRORS,
+  // the last move's lead rects in stage pixels and destination fill and class, or null
+  get flight () { return flight },
+  // slide n's lead as the next move would take it: { floor, rect, color, cls }. The slide must be showing.
+  lead (n) {
+    const l = leadOf(slides[n])
+    return { floor: !l.el, rect: l.rect, color: l.color, cls: l.el ? l.el.className || l.el.tagName.toLowerCase() : null }
+  },
 }
 })()

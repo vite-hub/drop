@@ -8,6 +8,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterAll, test } from "vite-plus/test"
+import { displayDisagrees } from "../../skills/wrapped/scripts/lint.mjs"
 import { migrate } from "../cost/harness.mjs"
 
 migrate()
@@ -192,22 +193,118 @@ test("the build rejects a placeholder the ledger doesn't hold", async () => {
   assert.match(log, /placeholder "code\.comits" isn't in ledger\.json/)
 })
 
-test("the build warns when a rough number isn't hedged", async () => {
+test("the build warns on a hedge, a rough display that reads exact, and music words", async () => {
+  const { ok, log } = await build(
+    (deck) => {
+      slide(deck, "repos").title = "About {{product.sessions}} sessions"
+      slide(deck, "repos").kicker = "Your top songs"
+      return deck
+    },
+    (l) => {
+      l["product.sessions"].value = 182417
+      l["product.sessions"].display = "182,417"
+      return l
+    },
+  )
+  assert.ok(ok, log)
+  assert.match(log, /warning\s+.*\(repos\): `title` hedges a number with "About"/)
+  assert.match(log, /warning\s+ledger "product\.sessions": is rough, but "182,417" reads as an exact count/)
+  assert.match(log, /warning\s+.*\(repos\): `kicker` says "songs"/)
+  // "about" away from a number, or before "the", is just a word.
+  const plain = await build((deck) => {
+    slide(deck, "sessions").body = ["Sampled, so we rounded down. Read about it in the source."]
+    slide(deck, "repos").title = "All about the {{product.sessions}}"
+    return deck
+  })
+  assert.match(plain.log, /0 warning\(s\)/)
+})
+
+test("a + display rounds down: 180K+ passes for 182,000, 190K+ doesn't", async () => {
+  const { ok, log } = await build(undefined, (l) => {
+    l["product.sessions"].display = "190K+"
+    return l
+  })
+  assert.equal(ok, false)
+  assert.match(log, /`display` "190K\+" doesn't read as its value 182000/)
+})
+
+test("percentage lower bounds can round down a fraction or a percentage", () => {
+  for (const value of [0.64, 64]) {
+    assert.equal(displayDisagrees({ value, display: "60%+" }), false)
+    assert.equal(displayDisagrees({ value, display: "70%+" }), true)
+  }
+})
+
+test("the build rejects a layout on two slides in a row and a lead the slide can't carry, and warns on a third use", async () => {
   const { ok, log } = await build((deck) => {
-    const s = slide(deck, "features")
-    s.title = "{{product.sessions}} sessions"
+    const at = deck.slides.findIndex((s) => s.id === "sessions")
+    deck.slides[at - 1] = { ...deck.slides[at - 1], layout: "bignum", stat: "code.commits", title: "Again" }
+    deck.slides[at + 1].layout = "bignum"
+    deck.slides[at + 1].stat = "code.commits"
+    slide(deck, "word").lead = "moment"
+    slide(deck, "repos").lead = "title"
+    return deck
+  })
+  assert.equal(ok, false)
+  assert.match(log, /\(sessions\): `layout` "bignum" repeats the slide before it/)
+  assert.match(log, /\(word\): `lead` is "moment" but the slide has no `moment`/)
+  assert.match(log, /\(repos\): `lead` is "title" but the title has no \*highlight\*/)
+  assert.match(log, /warning\s+.*this is the third bignum/)
+})
+
+test("an explicit moment lead needs a layout with a moment block", async () => {
+  const { ok, log } = await build((deck) => {
+    slide(deck, "speed").lead = "moment"
+    return deck
+  })
+  assert.equal(ok, false)
+  assert.match(log, /\(speed\): `lead` is "moment" but stack does not render a moment block/)
+})
+
+test("custom ink is used only where it keeps text readable", async () => {
+  const { ok, log, html } = await build((deck) => {
+    Object.assign(deck.brand.colors, { primary: "#7D7D7D", ink: "#181818" })
     return deck
   })
   assert.ok(ok, log)
-  assert.match(log, /warning\s+.*"product\.sessions" is rough/)
-  // A hedge in another field, such as a title that opens "About", doesn't cover it.
-  const other = await build((deck) => {
-    const s = slide(deck, "commits")
-    s.title = "About the product"
-    s.body = ["{{product.sessions}} sessions, sampled."]
+  assert.match(html, /--on-primary:#111111/)
+  assert.match(html, /--c-ink:#181818;--c-black:#181818/)
+})
+
+test("brand fields reach the page: ink, headline weight, written case, motifs and embedded fonts", async () => {
+  const { ok, log, html } = await build(
+    (deck) => {
+      deck.brand.colors.ink = "#020420"
+      deck.brand.case = "written"
+      deck.brand.motifs = false
+      deck.brand.fonts = { display: "display.woff2", text: "display.woff2", weight: 600, license: "OFL-1.1" }
+      return deck
+    },
+    (l) => {
+      writeFileSync(join(dirs.at(-1), "display.woff2"), Buffer.from("wOF2-test-font"))
+      return l
+    },
+  )
+  assert.ok(ok, log)
+  assert.match(html, /--c-ink:#020420;--c-black:#020420;--w-display:600;--case:none/)
+  assert.match(html, /<html data-case="written" lang="en">/)
+  assert.equal((html.match(/@font-face\{font-family:'Wrapped Display'/g) || []).length, 1)
+  assert.ok(html.includes(Buffer.from("wOF2-test-font").toString("base64")))
+  const data = JSON.parse(/<script type="application\/json" id="wrapped-data">([\s\S]*?)<\/script>/.exec(html)[1])
+  assert.deepEqual(data.brand.fonts, { weight: 600 })
+  assert.equal(data.brand.motifs, false)
+  assert.doesNotMatch(html, /display\.woff2/)
+  // Fonts need a licence, and a brand with no design file is warned about.
+  const bare = await build((deck) => {
+    delete deck.brand.design
+    deck.brand.fonts = { display: "x.woff2" }
+    deck.brand.case = "lower"
     return deck
   })
-  assert.match(other.log, /warning\s+.*"product\.sessions" is rough/)
+  assert.equal(bare.ok, false)
+  assert.match(bare.log, /brand\.fonts\.license is missing/)
+  assert.match(bare.log, /brand\.case is "lower"/)
+  assert.match(bare.log, /warning\s+brand\.design is missing/)
 })
 
 test("the build rejects two neighbouring slides in one theme and an email in the ledger", async () => {

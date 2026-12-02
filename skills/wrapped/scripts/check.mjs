@@ -2,10 +2,12 @@
 // Opens a built Wrapped in Chromium and goes through every slide at each viewport: the active slide alone is visible,
 // nothing overflows or is clipped, every number on screen equals its ledger entry, no digit appears outside one, text
 // keeps its contrast and a readable size, no two lines of text sit on each other, text stays out of the band Drop's
-// toolbar covers, a landscape slide uses the width, entrances settle and nothing changes after them, reduced motion
-// cuts straight to the end, nothing moves on its own while keys, wheel, taps and the buttons move both ways, no name
-// from brand.private or home folder is in the page, and the share card is a real 1080x1920 PNG. Screenshots go to
-// <dir>/shots, with a contact sheet of the phone run and the share card as share.png.
+// toolbar covers, a landscape slide uses the width, entrances settle and nothing changes after them, each move's lead
+// flies from the slide it leaves (forward, back and when a move interrupts another) and leaves nothing behind, reduced
+// motion cuts straight to the end, nothing moves on its own while keys, wheel, taps and the buttons move both ways, no
+// name from brand.private or home folder is in the page, and the share card is a real 1080x1920 PNG. Screenshots go to
+// <dir>/shots: a contact sheet of the phone run (contact-390.png), one frame of every move mid-flight
+// (contact-cuts.png), and the share card (share.png).
 // Usage: node check.mjs <dir> [--viewports 390x844,1200x676,1440x900] [--url <published url>]
 // Run it from a folder where playwright is installed (npm i playwright && npx playwright install chromium).
 import fs from 'node:fs'
@@ -405,6 +407,10 @@ async function slidePass(browser, vp, shots) {
     }
     const idx = await page.evaluate(() => window.wrapped.index)
     if (idx !== i) fail(where, 'api', `wrapped.go(${i}) left index at ${idx}`)
+    const left = await page.evaluate(() => document.querySelectorAll('.lead-fly, [data-flown]').length)
+    if (left) fail(where, 'flight', `${left} .lead-fly or [data-flown] element(s) left after the slide settled`)
+    const lead = await page.evaluate(n => { try { return window.wrapped.lead(n) } catch (e) { return { error: e.message } } }, i)
+    if (lead.error) fail(where, 'flight', `wrapped.lead(${i}) threw: ${lead.error}`)
 
     const a = await page.evaluate(auditInPage, { index: i, dateSources: DATE_SOURCES, allowed: ALLOWED, minPx: MIN_PX, rowPx: ROW_PX, landscapeSpan: LANDSCAPE_SPAN })
     const where2 = `${where} (${a.id})`
@@ -493,9 +499,93 @@ async function leakPass(browser) {
   await ctx.close()
 }
 
+// A move's lead: right after go(), the flyer covers the lead of the slide being left, to within 2px. A lead that
+// barely moves reads as a cut, so it warns. The phone run keeps one frame of each move at LEAD_AT + 250 ms.
+const CUT_AT = 370
+async function flightPass(browser, vp, cuts) {
+  const label = `flight ${vp.name}`
+  const { ctx, page, count } = await open(browser, { viewport: vp, label })
+  if (count < 2) { await ctx.close(); return }
+  const phone = vp.width === PHONE.width && vp.height === PHONE.height
+  if (phone) fs.mkdirSync(path.join(outDir, 'cuts'), { recursive: true })
+  const settle = n => page.waitForSelector(`section.slide[data-slide="${n}"][data-settled="true"]`, { timeout: 5000 }).then(() => true, () => false)
+  const moves = [...Array.from({ length: count - 1 }, (_, i) => [i, i + 1]), ...Array.from({ length: count - 1 }, (_, i) => [count - 1 - i, count - 2 - i])]
+  await page.evaluate(() => window.wrapped.go(0))
+  await settle(0)
+  for (const [a, b] of moves) {
+    const where = `${label} ${a}->${b}`
+    const r = await page.evaluate(({ a, b }) => {
+      const from = window.wrapped.lead(a)
+      window.wrapped.go(b)
+      const { to, toClass, toColor } = window.wrapped.flight
+      const f = document.querySelector('.lead-fly')
+      const o = document.getElementById('stage').getBoundingClientRect()
+      const fr = f && f.getBoundingClientRect()
+      return { from, to: { rect: to, cls: toClass, color: toColor }, fly: fr && { x: fr.x - o.x, y: fr.y - o.y, w: fr.width, h: fr.height }, sw: o.width, sh: o.height }
+    }, { a, b })
+    if (r.fly) {
+      const off = Math.max(...['x', 'y', 'w', 'h'].map(k => Math.abs(r.fly[k] - r.from.rect[k])))
+      if (off > 2) fail(where, 'flight', `the flyer starts ${Math.round(off)}px off slide ${a}'s lead (${r.from.cls ?? 'floor'})`)
+    }
+    else if (r.from.color || r.to.color) fail(where, 'flight', 'no .lead-fly although a lead has a colour')
+    const moved = Math.max(...['x', 'y', 'w', 'h'].map(k => Math.abs(r.to.rect[k] - r.from.rect[k]) / (k === 'x' || k === 'w' ? r.sw : r.sh)))
+    if (moved < 0.05) warn(where, `the lead barely moves (${r.from.cls ?? 'floor'} to ${r.to.cls ?? 'floor'}, under 5% of the stage), so the move reads as a cut; give one of the slides another lead`)
+    if (phone && a < b) {
+      await page.evaluate(t => document.getAnimations().forEach(x => { x.pause(); x.currentTime = t }), CUT_AT)
+      const file = path.join(outDir, 'cuts', `${String(a).padStart(2, '0')}-${String(b).padStart(2, '0')}.png`)
+      await page.screenshot({ path: file })
+      cuts.push(file)
+      await page.evaluate(() => document.getAnimations().forEach(x => { try { x.finish() } catch {} }))
+    }
+    if (!await settle(b)) fail(where, 'settle', 'the move never settled')
+  }
+  // A move that interrupts another starts from wherever the flyer is, and still cleans up.
+  await page.evaluate(() => window.wrapped.go(0))
+  await settle(0)
+  const interrupt = await page.evaluate(n => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 1
+    const pixel = canvas.getContext('2d')
+    const sample = (elapsed) => {
+      const flyer = document.querySelector('.lead-fly')
+      if (!flyer) return null
+      for (const animation of flyer.getAnimations({ subtree: true })) animation.currentTime = elapsed
+      pixel.clearRect(0, 0, 1, 1)
+      for (const layer of [flyer, ...flyer.children]) {
+        const style = getComputedStyle(layer)
+        pixel.globalAlpha = Number(style.opacity)
+        pixel.fillStyle = style.backgroundColor
+        pixel.fillRect(0, 0, 1, 1)
+      }
+      const [red, green, blue, alpha] = pixel.getImageData(0, 0, 1, 1).data
+      const { x, y, width, height } = flyer.getBoundingClientRect()
+      return { rgba: [red * alpha / 255, green * alpha / 255, blue * alpha / 255, alpha], rect: [x, y, width, height] }
+    }
+    window.wrapped.go(1)
+    const before = sample(300)
+    window.wrapped.go(n)
+    return { before, after: sample(0) }
+  }, 2 % count)
+  if (interrupt.before && (!interrupt.after || interrupt.before.rect.some((value, i) => Math.abs(value - interrupt.after.rect[i]) > 2)))
+    fail(`${label} interrupt`, 'flight', 'the retargeted flyer starts more than 2px from the interrupted flyer')
+  if (interrupt.before && (!interrupt.after || interrupt.before.rgba.some((value, i) => Math.abs(value - interrupt.after.rgba[i]) > 2)))
+    fail(`${label} interrupt`, 'flight', 'the retargeted flyer does not keep the interrupted flyer’s visible fill')
+  if (!await settle(2 % count)) fail(`${label} interrupt`, 'settle', 'the interrupted move never settled')
+  else {
+    const left = await page.evaluate(() => document.querySelectorAll('.lead-fly, [data-flown]').length)
+    if (left) fail(`${label} interrupt`, 'flight', `${left} .lead-fly or [data-flown] element(s) left after an interrupted move`)
+  }
+  await ctx.close()
+}
+
 async function reducedMotionPass(browser) {
   const label = 'reduced-motion 390x844'
   const { ctx, page, count } = await open(browser, { viewport: PHONE, reducedMotion: 'reduce', label })
+  await page.evaluate(() => {
+    window.__flyers = 0
+    new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.classList?.contains('lead-fly')) window.__flyers++ })
+      .observe(document.body, { childList: true, subtree: true })
+  })
   for (let i = 0; i < count; i++) {
     const ms = await page.evaluate(async (n) => {
       const t0 = performance.now()
@@ -511,6 +601,8 @@ async function reducedMotionPass(browser) {
     }, i)
     if (!(ms <= 100)) fail(`${label} slide ${String(i).padStart(2, '0')}`, 'reduced-motion', `settled after ${ms === Infinity ? 'more than 3000' : Math.round(ms)} ms, limit 100 ms`)
   }
+  const flyers = await page.evaluate(() => window.__flyers)
+  if (flyers) fail(label, 'reduced-motion', `${flyers} .lead-fly element(s) appeared; with reduced motion slides cut without a flight`)
   await ctx.close()
 }
 
@@ -616,14 +708,14 @@ async function sharePass(browser) {
   await ctx.close()
 }
 
-async function contactSheet(browser, files) {
+async function contactSheet(browser, files, name) {
   if (!files.length) return
   const cols = Math.min(files.length, 6)
   const tiles = files.map(f => `<img src="data:image/png;base64,${fs.readFileSync(f).toString('base64')}">`).join('')
   const page = await browser.newPage({ viewport: { width: cols * 200, height: 600 } })
   await page.setContent(`<style>body{margin:0;background:#111;display:grid;grid-template-columns:repeat(${cols},200px);gap:4px;padding:4px;width:max-content}img{width:200px;display:block}</style>${tiles}`)
   await page.waitForFunction(() => [...document.images].every(i => i.complete))
-  await page.screenshot({ path: path.join(outDir, 'contact-390.png'), fullPage: true })
+  await page.screenshot({ path: path.join(outDir, name), fullPage: true })
   await page.close()
 }
 
@@ -637,13 +729,16 @@ const browser = await chromium.launch()
 const shots = []
 const t0 = Date.now()
 try {
+  const cuts = []
   for (const vp of VIEWPORTS) await slidePass(browser, vp, shots)
   await leakPass(browser)
+  for (const vp of VIEWPORTS) await flightPass(browser, vp, cuts)
   await reducedMotionPass(browser)
   await keyboardPass(browser)
   await navigationPass(browser)
   await sharePass(browser)
-  await contactSheet(browser, shots.sort())
+  await contactSheet(browser, shots.sort(), 'contact-390.png')
+  await contactSheet(browser, cuts, 'contact-cuts.png')
 }
 finally {
   await browser.close()
