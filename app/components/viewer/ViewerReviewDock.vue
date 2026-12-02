@@ -8,6 +8,7 @@ const props = defineProps<{
   settle?: () => Promise<void>
   folded?: boolean
   handleLabel?: string
+  composer?: boolean
 }>()
 const emit = defineEmits<{ close: [] }>()
 const peek = defineModel<boolean>("peek", { default: false })
@@ -16,6 +17,14 @@ const root = useTemplateRef<HTMLElement>("root")
 const panel = useTemplateRef<HTMLElement>("panel")
 const toolbar = useTemplateRef<HTMLElement>("toolbar")
 const { top, update } = useElementBounding(toolbar)
+const { height: viewportHeight } = useWindowSize()
+watchEffect(() => {
+  if (import.meta.server) return
+  const style = document.documentElement.style
+  if (toolbar.value) style.setProperty("--vitehub-page-bar", `${Math.max(0, viewportHeight.value - top.value)}px`)
+  else style.removeProperty("--vitehub-page-bar")
+})
+onBeforeUnmount(() => document.documentElement.style.removeProperty("--vitehub-page-bar"))
 onMounted(() => {
   const html = document.documentElement
   useMutationObserver(
@@ -38,10 +47,13 @@ onMounted(() => {
 function focusTrigger() {
   root.value?.querySelector<HTMLButtonElement>("[data-review-trigger]")?.focus({ preventScroll: true })
 }
-defineExpose({ focusTrigger, top })
-
-const handle = useTemplateRef<HTMLElement>("handle")
+const handle = useTemplateRef<HTMLButtonElement>("handle")
 const collapsed = computed(() => Boolean(props.folded) && !peek.value)
+function focusTool(button?: HTMLElement | null) {
+  if (collapsed.value) handle.value?.focus({ preventScroll: true })
+  else button?.focus({ preventScroll: true })
+}
+defineExpose({ focusTrigger, focusTool, top, toolbar })
 watch(
   () => props.folded,
   (folded) => !folded && (peek.value = false),
@@ -129,6 +141,20 @@ watch(
           </div>
           <div class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"><slot name="panel" /></div>
         </section>
+      </Transition>
+      <Transition
+        enter-active-class="motion-safe:transition-[opacity,translate] motion-safe:duration-150 motion-safe:ease-(--ease-out)"
+        enter-from-class="translate-y-1.5 opacity-0"
+        :leave-active-class="
+          open
+            ? ''
+            : 'motion-safe:transition-[opacity,translate] motion-safe:duration-100 motion-safe:ease-(--ease-out)'
+        "
+        leave-to-class="translate-y-1.5 opacity-0"
+      >
+        <div v-if="$slots.composer" v-show="composer" class="pointer-events-auto w-full max-w-md shrink-0">
+          <slot name="composer" />
+        </div>
       </Transition>
       <div class="review-place grid max-w-full shrink-0 justify-items-center" :style="foldTo">
         <div
@@ -256,30 +282,6 @@ watch(
   max-width: calc(100% - 6rem);
 }
 
-@container review-dock (width < 40rem) {
-  .review-toolbar :deep([data-slot="comment-send"]:is([data-state="pairing"], [data-state="confirm"])) {
-    width: 100%;
-    justify-content: center;
-  }
-
-  .review-toolbar :deep(:is([data-state="pairing"], [data-state="confirm"]) [data-slot="comment-send-content"]) {
-    min-width: 0;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-
-  .review-toolbar
-    :deep(:is([data-state="pairing"], [data-state="confirm"]) [data-slot="comment-send-status"]:not([data-icon])) {
-    flex: 0 1 100%;
-    min-width: 0;
-    height: auto;
-    padding-block: 4px;
-    line-height: 1.35;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-}
-
 .review-toolbar :deep(button) {
   min-width: 28px;
   height: 28px;
@@ -314,38 +316,27 @@ watch(
   scale: 0.96;
 }
 
-/* Send's Allow and send N is the one action its segment inverts (vite-hub/ui's data-variant="on"). */
 .review-toolbar :deep(button[aria-pressed="true"]),
 .review-toolbar :deep(button[aria-expanded="true"]),
-.review-toolbar :deep(button[data-review-primary]),
-.review-toolbar :deep(button[data-variant="on"]) {
+.review-toolbar :deep(button[data-review-primary]) {
   background: var(--ui-bg-inverted);
   color: var(--ui-text-inverted);
 }
 
 /* Closing the panel with Esc hands focus back to Comments. A solid white ring outside the button boxed it in against the
-   pill's edge, so focus is the hover's fill with a grey hairline inside, still 4.5:1 against the pill. Send's Open
-   thread is a link that looks like a button, so it focuses as one. */
-.review-toolbar :deep(button:focus-visible),
-.review-toolbar :deep(a[data-slot="comment-send-action"]:focus-visible) {
+   pill's edge, so focus is the hover's fill with a grey hairline inside, still 4.5:1 against the pill. */
+.review-toolbar :deep(button:focus-visible) {
   outline: 1px solid rgb(255 255 255 / 45%);
   outline-offset: -1px;
 }
 
-.review-toolbar
-  :deep(
-    button:focus-visible:not([aria-pressed="true"], [aria-expanded="true"], [data-review-primary], [data-variant="on"])
-  ),
-.review-toolbar :deep(a[data-slot="comment-send-action"]:focus-visible) {
+.review-toolbar :deep(button:focus-visible:not([aria-pressed="true"], [aria-expanded="true"], [data-review-primary])) {
   background: rgb(255 255 255 / 8%);
   color: var(--ui-text);
 }
 
 /* A pressed button is already white, so its hairline sits just outside. */
-.review-toolbar
-  :deep(
-    button:focus-visible:is([aria-pressed="true"], [aria-expanded="true"], [data-review-primary], [data-variant="on"])
-  ) {
+.review-toolbar :deep(button:focus-visible:is([aria-pressed="true"], [aria-expanded="true"], [data-review-primary])) {
   outline-offset: 1px;
 }
 
@@ -365,8 +356,7 @@ watch(
 }
 
 @media (pointer: coarse) {
-  .review-toolbar :deep(button),
-  .review-toolbar :deep([data-review-home]) {
+  .review-toolbar :deep(button) {
     min-width: 44px;
     height: 44px;
   }
@@ -399,7 +389,7 @@ watch(
     padding-inline: 2px;
   }
 
-  .review-toolbar:has(:deep([data-review-canvas])) :deep(:is([data-review-label], .review-share-label)),
+  .review-toolbar:has(:deep([data-review-canvas])) :deep([data-review-label]),
   .review-toolbar :deep([data-review-zoom] > .iconify) {
     display: none;
   }

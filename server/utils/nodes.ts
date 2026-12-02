@@ -76,11 +76,14 @@ export function walkUp(
 }
 
 export function resolveNode(row: Row, ancestors: Row[], days: number, now = Date.now()): DropRow {
+  const path = [row, ...ancestors]
+  const notesFolderAt = path.findIndex((node) => node.role === "notes-folder")
+  const privateNotes = path.some((node) => node.role === "notes")
   const mode =
-    sharePolicy().mode === "team" || [row, ...ancestors].some((node) => node.teamFolder && node.teamId)
-      ? "team"
-      : "personal"
-  const own = shareNow(row, now, mode)
+    sharePolicy().mode === "team" || path.some((node) => node.teamFolder && node.teamId) ? "team" : "personal"
+  const shareAt = (node: Row, index: number) =>
+    privateNotes || (notesFolderAt !== -1 && index >= notesFolderAt) ? "private" : shareNow(node, now, mode)
+  const own = shareAt(row, 0)
   if (!ancestors.length)
     return {
       ...row,
@@ -90,8 +93,7 @@ export function resolveNode(row: Row, ancestors: Row[], days: number, now = Date
       grants: own === "private" ? [] : [{ share: own }],
       expired: Boolean(row.trashedAt) || isExpired(row, now, days),
     }
-  const path = [row, ...ancestors]
-  const shares = path.map((node) => shareNow(node, now, mode))
+  const shares = path.map(shareAt)
   const root = ancestors.at(-1)!
   const widestAt = shares.reduce(
     (best, share, index) => (SHARE_RANK[share] > SHARE_RANK[shares[best]!] ? index : best),

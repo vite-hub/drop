@@ -1,9 +1,12 @@
 import * as v from "valibot"
+import { CARD_REASONS } from "./content-unavailable"
 import { LIFETIMES, MAX_KEEP_REASON } from "./expiry"
 import { MAX_SLUG, slugify } from "./links"
 import { MIB } from "./quotas"
 import { MAX_REVIEW_PAGE, SITE_ADDRESS_RULE, siteAddress } from "./review"
 import { SHARES } from "./share"
+import { DROP_KINDS } from "./types"
+import { MAX_USAGE_COUNTS, UI_CONTROLS, UI_MODES, UI_VIAS } from "./ui-usage"
 
 export const MAX_FILE_BYTES = 4 * MIB
 
@@ -174,6 +177,16 @@ export const ReviewTokenSchema = v.object({
   name: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(60))),
 })
 
+export const NotesTargetsSchema = v.object({
+  origin: v.pipe(v.string(), v.maxLength(300)),
+})
+
+export const NotesSessionSchema = v.object({
+  origin: v.pipe(v.string(), v.maxLength(300)),
+  target: v.pipe(v.string(), v.maxLength(64)),
+  create: v.optional(v.boolean()),
+})
+
 export const ReviewOpenSchema = v.union([
   v.object({ token: v.pipe(v.string(), v.maxLength(2048)) }),
   v.object({ doc: v.pipe(v.string(), v.maxLength(2048)) }),
@@ -258,15 +271,36 @@ export const RuntimeErrorSchema = v.object({
   page: v.optional(v.pipe(v.string(), v.maxLength(300))),
 })
 
-export const ClientErrorSchema = v.object({
-  action: v.pipe(v.string(), v.maxLength(60)),
-  path: v.pipe(v.string(), v.maxLength(600)),
-  name: v.optional(v.pipe(v.string(), v.maxLength(120))),
-  message: v.pipe(v.string(), v.maxLength(1000)),
-  stack: v.optional(v.pipe(v.string(), v.maxLength(4000))),
+export const SIGN_IN_MODES = ["proxy", "github"] as const
+const failure = {
+  code: v.optional(v.pipe(v.string(), v.regex(/^[A-Za-z][\w.]{0,59}$/))),
   status: v.optional(v.pipe(v.number(), v.integer(), v.minValue(100), v.maxValue(599))),
-  requestId: v.optional(v.pipe(v.string(), v.maxLength(100))),
-  drop: v.optional(v.pipe(v.string(), v.maxLength(40))),
-  title: v.optional(v.pipe(v.string(), v.maxLength(200))),
-  source: v.optional(v.pipe(v.string(), v.maxLength(300))),
-})
+}
+export const ClientEventSchema = v.variant("event", [
+  v.strictObject({ event: v.literal("card.shown"), reason: v.picklist(CARD_REASONS) }),
+  v.strictObject({
+    event: v.literal("signin.clicked"),
+    mode: v.picklist(SIGN_IN_MODES),
+    via: v.picklist(["button", "card"]),
+  }),
+  v.strictObject({
+    event: v.picklist(["signin.switch_account", "consent.allowed", "consent.denied", "consent.invalid_link"]),
+  }),
+  v.strictObject({ event: v.picklist(["signin.failed", "consent.failed"]), ...failure }),
+  v.strictObject({
+    event: v.literal("ui.usage"),
+    counts: v.pipe(
+      v.array(
+        v.strictObject({
+          kind: v.picklist(DROP_KINDS),
+          mode: v.picklist(UI_MODES),
+          control: v.picklist(UI_CONTROLS),
+          via: v.picklist(UI_VIAS),
+          count: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(10_000)),
+        }),
+      ),
+      v.minLength(1),
+      v.maxLength(MAX_USAGE_COUNTS),
+    ),
+  }),
+])

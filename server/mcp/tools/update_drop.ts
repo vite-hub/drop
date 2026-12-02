@@ -10,6 +10,7 @@ import { findDropOrSite, mayResolveSite } from "../../utils/review"
 import { SHARES } from "#shared/share"
 import { type DropChange, updateDrop } from "../../utils/drop-update"
 import { requireIdentity } from "../../utils/identity"
+import { noticeComments } from "../../utils/presence"
 import { isAttachment } from "../../utils/nodes"
 import { resourceList, ResourcesInput, saveResources } from "../../utils/resources"
 import { MAX_RESOURCE_URL } from "#shared/resources"
@@ -129,7 +130,9 @@ export default defineMcpTool({
     const changed = Object.keys(change).length ? await updateDrop(drop, who, change, event) : null
     const updated = mcpDrop(changed ?? toSummary(drop), event.url.origin, drop)
     if (links) await saveResources(drop, links)
-    const resolved = resolves?.length ? await resolveComments(drop, resolves, who) : []
+    const threads = resolves?.length ? await resolveComments(drop, resolves, who) : []
+    if (threads.length) await noticeComments(event, drop, threads)
+    const resolved = threads.map((thread) => thread.n)
     const warnings = embedWarnings({
       embeds: changed?.privateEmbeds ?? [],
       unchecked: changed?.uncheckedEmbeds ?? null,

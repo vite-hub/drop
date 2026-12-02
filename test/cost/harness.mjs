@@ -106,6 +106,7 @@ export const state = (globalThis.dropTest = {
   failBurst: false,
   ogRenders: [],
   refreshedLinks: [],
+  notices: [],
   ogBrowser: true,
   failDelete: false,
   failServe: false,
@@ -212,7 +213,7 @@ export const threads = () =>
     }))
 export function event(path, method = "GET") {
   const request = new H3Event(new Request(`https://drop.example${path}`, { method, headers: { accept: "text/html" } }))
-  request.context.log = { set() {}, error() {}, warn() {} }
+  request.context.log = { set() {}, error() {}, warn() {}, getContext: () => ({}) }
   return request
 }
 /** A request to the Blob serve route at /f, with the raw catch-all Nitro gives the route as `params._`. */
@@ -223,13 +224,17 @@ export function served(pathname, method = "GET", path = `/f/${pathname}`) {
 }
 export function reset() {
   sql.exec(
-    "DELETE FROM quota_reservations; DELETE FROM abuse_reports; DELETE FROM drop_files; DELETE FROM vitehub_comment_messages; DELETE FROM vitehub_comment_threads; DELETE FROM vitehub_comment_counters; DELETE FROM drop_pins; DELETE FROM drops; DELETE FROM drop_views; DELETE FROM drop_viewers; DELETE FROM blob_cleanup; DELETE FROM comment_cleanup; DELETE FROM code_images; DELETE FROM member; DELETE FROM invitation; DELETE FROM subscription; DELETE FROM organization; DELETE FROM user",
+    "DELETE FROM quota_reservations; DELETE FROM abuse_reports; DELETE FROM drop_files; DELETE FROM vitehub_comment_messages; DELETE FROM vitehub_comment_threads; DELETE FROM vitehub_comment_counters; DELETE FROM drop_pins; DELETE FROM drop_approvals; DELETE FROM drops; DELETE FROM drop_views; DELETE FROM drop_viewers; DELETE FROM blob_cleanup; DELETE FROM comment_cleanup; DELETE FROM code_images; DELETE FROM member; DELETE FROM invitation; DELETE FROM subscription; DELETE FROM organization; DELETE FROM user",
   )
   state.bursts.length = 0
   state.failBurst = false
   delete state.burstRetryAfter
+  delete state.clientIpHeader
+  delete state.viewerIpHeader
   state.ogRenders.length = 0
   state.refreshedLinks.length = 0
+  state.notices.length = 0
+  delete state.authSecret
   state.ogBrowser = true
   state.quotasEnabled = false
   state.shareApproval = false

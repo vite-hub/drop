@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { daysUntil } from "#shared/expiry"
-import { isPublic, type Share, SHARE_ICONS, SHARE_LABELS } from "#shared/share"
+import { isPublic, type Share, SHARE_LABELS } from "#shared/share"
 import type { DropDetail } from "#shared/types"
 
-const props = defineProps<{ drop: DropDetail }>()
+const props = defineProps<{ drop: DropDetail; invoker?: HTMLElement; reference?: HTMLElement }>()
+const emit = defineEmits<{ restoreFocus: [invoker?: HTMLElement] }>()
 const open = defineModel<boolean>("open", { default: false })
 const notify = useNotify()
 const { setShare } = useDropActions()
@@ -35,40 +36,42 @@ async function pick(next: Share) {
   if (done && renew) notify.done("Public link renewed")
 }
 
-const trigger = useTemplateRef<{ $el: HTMLElement }>("trigger")
-const bar = computed(() => trigger.value?.$el?.closest<HTMLElement>('[aria-label="Document tools"]') ?? undefined)
-
+const headingId = useId()
+let returnFocus: HTMLElement | undefined
 function focusPanel(event: Event) {
   event.preventDefault()
-  if (event.target instanceof HTMLElement) event.target.focus({ preventScroll: true })
+  returnFocus =
+    props.invoker ??
+    props.reference?.querySelector<HTMLElement>('[data-usage="share"], [data-usage="more"]') ??
+    undefined
+  if (!(event.target instanceof HTMLElement)) return
+  const panel = event.target.querySelector<HTMLElement>('[role="dialog"]') ?? event.target
+  panel.setAttribute("aria-labelledby", headingId)
+  panel.focus({ preventScroll: true })
 }
+const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocus))
 </script>
 
 <template>
   <UPopover
     v-model:open="open"
-    :content="{ align: 'center', side: 'top', sideOffset: 8, onOpenAutoFocus: focusPanel }"
-    :reference="bar"
+    :content="{
+      align: 'center',
+      side: 'top',
+      sideOffset: 8,
+      onOpenAutoFocus: focusPanel,
+      ...focusReturn,
+    }"
+    :reference="reference"
     :ui="{
       content:
         'w-[min(23rem,calc(100vw-1rem))] max-h-[min(36rem,calc(100dvh-5rem))] overflow-y-auto overscroll-contain rounded-[12px]',
     }"
   >
-    <UButton
-      ref="trigger"
-      aria-label="Share drop"
-      class="shrink-0"
-      color="neutral"
-      :icon="SHARE_ICONS[drop.share]"
-      label="Share"
-      size="xs"
-      :ui="{ label: 'review-share-label' }"
-      variant="ghost"
-    />
     <template #content>
       <div class="flex flex-col gap-3 p-3">
         <div class="flex items-center justify-between gap-2 pl-1">
-          <h2 class="text-sm font-medium text-highlighted">Share drop</h2>
+          <h2 :id="headingId" class="text-sm font-medium text-highlighted">Share drop</h2>
           <UButton
             aria-label="Close sharing"
             class="hover:bg-inverted/8 active:bg-inverted/12"

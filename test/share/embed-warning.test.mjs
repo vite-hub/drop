@@ -6,6 +6,7 @@ import { event, insertDrop, objects, queries, sql, state, migrate, reset, who } 
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: updateTool } = await import("../../server/mcp/tools/update_drop.ts")
 const { default: createFolderTool } = await import("../../server/mcp/tools/create_folder.ts")
+const { default: getHandler } = await import("../../server/api/drops/[id].get.ts")
 const { default: patchHandler } = await import("../../server/api/drops/[id].patch.ts")
 const { openedEmbeds } = await import("../../server/utils/embed-access.ts")
 
@@ -311,6 +312,23 @@ test("a team owner sharing a folder doesn't warn about a member's held drop that
   insertDrop("d1x5m8q2k7wz", { ...held, owner_id: "m1", parent_id: "f4k8m2q6w9zd" })
   objects.set("d1x5m8q2k7wz.md", { body: new Blob([embedding("s2d7k4n8q3wx")]), uploadedAt: new Date() })
   const lead = { ...who, userId: "lead", name: "Lead", email: "lead@example.com", actorName: "Lead" }
+  state.who = lead
+  const readDemo = () => {
+    const request = event("/api/drops/s2d7k4n8q3wx")
+    request.context.params = { id: "s2d7k4n8q3wx" }
+    return getHandler(request)
+  }
+  await assert.rejects(readDemo, { status: 403, statusText: "Waiting for review" })
   const { embeds } = await openedEmbeds("f4k8m2q6w9zd", lead, event("/api/drops/f4k8m2q6w9zd"))
   assert.deepEqual(embeds, [])
+
+  sql.prepare("UPDATE drops SET share_review = 'rejected' WHERE id = ?").run("s2d7k4n8q3wx")
+  await assert.rejects(readDemo, { status: 404 })
+  const rejected = await openedEmbeds("f4k8m2q6w9zd", lead, event("/api/drops/f4k8m2q6w9zd"))
+  assert.equal(rejected.embeds.length, 1)
+  assert.equal(rejected.embeds[0].title, null)
+
+  sql.prepare("DELETE FROM drops WHERE id = ?").run("s2d7k4n8q3wx")
+  const deleted = await openedEmbeds("f4k8m2q6w9zd", lead, event("/api/drops/f4k8m2q6w9zd"))
+  assert.deepEqual(deleted, rejected)
 })

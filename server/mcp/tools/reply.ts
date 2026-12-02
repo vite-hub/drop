@@ -8,6 +8,7 @@ import { isSitePattern } from "#shared/review"
 import { findDropOrSite, mayResolveSite, originOf } from "../../utils/review"
 import { requireIdentity } from "../../utils/identity"
 import { logDrop } from "../../utils/logs"
+import { noticeComments } from "../../utils/presence"
 
 export default defineMcpTool({
   name: "reply",
@@ -44,7 +45,10 @@ export default defineMcpTool({
       throw new HTTPError({ status: 403, message: `Only the drop's owner resolves #${n}. Nothing was sent.` })
     const reply = await addReply(thread, who, text)
     const resolved = Boolean(resolve) && thread.status === "open"
-    if (resolved) await setResolved(thread, true, who)
+    if (resolved) {
+      await setResolved(thread, true, who)
+      await noticeComments(event, drop, [thread])
+    }
     logDrop(event, drop, { change: resolved ? "reply-resolve" : "reply" })
     const within = page && drop.kind === "site" && isSitePattern(drop.siteUrl!) ? originOf(page) : undefined
     const open = await openByPage(drop, within).then(

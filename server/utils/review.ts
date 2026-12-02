@@ -1,6 +1,6 @@
 import type { AgentMetadata } from "#shared/agent"
 import { writtenBy } from "#shared/agents"
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql } from "drizzle-orm"
 import { defineHandler, type H3Event, HTTPError } from "h3"
 import * as v from "valibot"
 import { hex, sha256 } from "#shared/utils/bytes"
@@ -42,6 +42,7 @@ import { siteCoversDrop } from "./content-origin"
 import { isExpired, expiryPolicy, renewDrop } from "./expiry"
 import { createFolder } from "./folders"
 import {
+  currentReview,
   deleteDrop,
   type DropRow,
   findDrop,
@@ -54,10 +55,12 @@ import {
 import { type Identity, roleOf } from "./identity"
 import { background, logDrop } from "./logs"
 import { isMember, membersOnly } from "./members"
+import { teamsOf } from "./teams"
 import { DropQuotaError, requireKeepSlot, withDropQuota } from "./quotas"
 import { modeFor, shareFields } from "./share"
 import { shareReviewFor } from "./trust"
-import { touchFolder, uniqueSlug } from "./nodes"
+import { resolveNode, touchFolder, uniqueSlug, walkUp, withAncestors } from "./nodes"
+import { liveNotesGrant, NOTES_TOKEN_SECONDS } from "./oauth-resources"
 import { findableBy } from "./related"
 
 const ReviewClaims = v.object({
@@ -67,6 +70,9 @@ const ReviewClaims = v.object({
   o: v.string(),
   e: v.number(),
   g: v.optional(v.pipe(v.string(), v.startsWith("guest:"), v.maxLength(80))),
+  x: v.optional(v.literal(1)),
+  a: v.optional(v.literal(1)),
+  grant: v.optional(v.string()),
 })
 export type ReviewClaims = v.InferOutput<typeof ReviewClaims>
 
@@ -75,14 +81,14 @@ type Choice = v.InferOutput<typeof Choice>
 
 const encoder = new TextEncoder()
 
-function authSecret(event: H3Event) {
+function authSecret(event?: H3Event) {
   const secret = useServerEnv(event).auth?.secret?.unseal()
   if (!secret)
     throw new HTTPError({ status: 503, statusText: "Site review needs the auth secret (BETTER_AUTH_SECRET)." })
   return secret
 }
 
-export async function keyedName(event: H3Event, purpose: string, value: string) {
+export async function keyedName(event: H3Event | undefined, purpose: string, value: string) {
   const key = await crypto.subtle.importKey(
     "raw",
     await sha256(encoder.encode(`${purpose}:${authSecret(event)}`)),
@@ -94,7 +100,7 @@ export async function keyedName(event: H3Event, purpose: string, value: string) 
   return hex(mac.subarray(0, 16))
 }
 
-type SealPurpose = "token" | "choice" | "doc" | "upload" | "app-files" | "presence"
+type SealPurpose = "token" | "choice" | "doc" | "folder-doc" | "upload" | "image" | "app-files" | "presence"
 
 const sealRoot = async (event: H3Event) => hex(await sha256(encoder.encode(`review-token:${authSecret(event)}`)))
 
@@ -114,14 +120,22 @@ export async function unseal<T extends v.GenericSchema>(
   return error ? null : value
 }
 
+const EXTENSION_TOKEN_MS = NOTES_TOKEN_SECONDS * 1000
+
 export async function signReviewToken(event: H3Event, claims: Omit<ReviewClaims, "e">, now = Date.now()) {
-  const full: ReviewClaims = { ...claims, e: now + REVIEW_TOKEN_HOURS * 3_600_000 }
+  const full: ReviewClaims = { ...claims, e: now + (claims.x ? EXTENSION_TOKEN_MS : REVIEW_TOKEN_HOURS * 3_600_000) }
   return { token: await seal(event, "token", full), expiresAt: full.e }
 }
 
 export async function readReviewToken(event: H3Event, token: string, now = Date.now()): Promise<ReviewClaims | null> {
   const claims = await unseal(event, "token", ReviewClaims, token)
-  return claims && claims.e > now ? claims : null
+  if (!claims || claims.e <= now) return null
+  if (claims.x && !(await activeReviewGrant(event, claims, now))) return null
+  return claims
+}
+
+export async function activeReviewGrant(event: H3Event, claims: Pick<ReviewClaims, "u" | "grant">, now: number) {
+  return Boolean(claims.u && claims.grant && (await liveNotesGrant(event, claims.u, { grant: claims.grant }, now)))
 }
 
 export const sealChoice = (
@@ -145,6 +159,7 @@ function sitesCovering(origin: string) {
         inArray(drops.siteUrl, addresses),
         isNull(drops.trashedAt),
         isNull(drops.quarantinedAt),
+        isNull(drops.role),
       )
     : null
 }
@@ -152,19 +167,58 @@ function sitesCovering(origin: string) {
 export async function sitesFor(origin: string, who: Identity | null, event?: H3Event) {
   const where = sitesCovering(origin)
   if (!where) return []
-  const rows = await db
-    .select({ id: drops.id, owner: user.name })
-    .from(drops)
-    .leftJoin(user, eq(user.id, drops.ownerId))
-    .where(where)
-    .orderBy(desc(drops.updatedAt))
-    .limit(50)
-  const found = await Promise.all(rows.map((row) => findDrop(row.id, event)))
-  return found.flatMap((site, index) =>
-    site?.kind === "site" && site.siteUrl && siteMatches(site.siteUrl, origin) && permissions(site, who).comment
-      ? [{ site, owner: rows[index]!.owner ?? "" }]
-      : [],
-  )
+  const limit = 50
+  const pageSize = 500
+  const days = expiryPolicy(event).days
+  const found: { site: DropRow; owner: string }[] = []
+  const reach =
+    who?.role === "admin"
+      ? undefined
+      : or(who ? eq(drops.ownerId, who.userId) : undefined, ne(drops.share, "private"), isNotNull(drops.parentId))
+  let after: { id: string; updatedAt: number } | undefined
+  while (found.length < limit) {
+    const cursor: SQL | undefined = after
+      ? or(lt(drops.updatedAt, after.updatedAt), and(eq(drops.updatedAt, after.updatedAt), gt(drops.id, after.id)))
+      : undefined
+    const page = db.$with("review_candidates").as(
+      db
+        .select({ id: drops.id })
+        .from(drops)
+        .where(and(where, reach, cursor))
+        .orderBy(desc(drops.updatedAt), asc(drops.id))
+        .limit(pageSize),
+    )
+    const rows = await db
+      .with(page)
+      .select({ drop: drops, owner: user, candidateId: page.id })
+      .from(drops)
+      .leftJoin(page, eq(page.id, drops.id))
+      .leftJoin(user, eq(user.id, drops.ownerId))
+      .where(inArray(drops.id, withAncestors(sql`select id from ${page}`)))
+      .orderBy(desc(drops.updatedAt), asc(drops.id))
+    const candidates = rows.filter((row) => row.candidateId !== null)
+    const ancestors = walkUp(
+      candidates.map(({ drop }) => drop),
+      new Map(rows.map(({ drop }) => [drop.id, drop])),
+    )
+    for (const { drop, owner } of candidates) {
+      if (!drop.siteUrl || !siteMatches(drop.siteUrl, origin)) continue
+      const site = await currentReview(
+        {
+          ...resolveNode(drop, ancestors.get(drop.id) ?? [], days),
+          ownerBanned: !owner || Boolean(owner.banned),
+          ...(owner ? { ownerProfile: { name: owner.name, image: owner.image } } : {}),
+        },
+        owner,
+        event,
+      )
+      if (permissions(site, who).comment) found.push({ site, owner: owner?.name ?? "" })
+      if (found.length === limit) return found
+    }
+    if (candidates.length < pageSize) break
+    after = candidates.at(-1)?.drop
+  }
+  return found
 }
 
 async function siteForPage(address: string, who: Identity, event?: H3Event) {
@@ -202,21 +256,36 @@ export function openable(site: DropRow, who: Identity | null) {
 }
 
 const DocHandle = v.object({ d: v.string(), e: v.number() })
+const FolderDocHandle = v.object({ ...DocHandle.entries, u: v.string(), f: v.optional(v.string()) })
 
 export const sealDoc = (event: H3Event, doc: Pick<DropRow, "id">, until: number) =>
   seal(event, "doc", { d: doc.id, e: until } satisfies v.InferOutput<typeof DocHandle>)
 
+export const sealFolderDoc = (event: H3Event, id: string, who: Identity, until: number, inFolder?: string) =>
+  seal(event, "folder-doc", {
+    d: id,
+    e: until,
+    u: who.userId,
+    ...(inFolder ? { f: inFolder } : {}),
+  } satisfies v.InferOutput<typeof FolderDocHandle>)
+
 export async function openDoc(event: H3Event, handle: string, who: Identity, now = Date.now()) {
   const claims = await unseal(event, "doc", DocHandle, handle)
-  const doc = claims && claims.e > now ? await findDrop(claims.d, event) : null
-  return doc && (await findableBy(who, [doc], event)).length ? doc : null
+  if (claims) {
+    const doc = claims.e > now ? await findDrop(claims.d, event) : null
+    return doc && (await findableBy(who, [doc], event)).length ? { doc } : null
+  }
+  const folder = await unseal(event, "folder-doc", FolderDocHandle, handle)
+  const doc = folder && folder.e > now && folder.u === who.userId ? await findDrop(folder.d, event) : null
+  return doc && permissions(doc, who).view ? { doc, in: folder?.f } : null
 }
 
 export async function reviewer(claims: Pick<ReviewClaims, "u">): Promise<Identity | null | false> {
   if (!claims.u) return membersOnly() ? false : null
   const [row] = await db.select().from(user).where(eq(user.id, claims.u)).limit(1)
   if (!row || row.banned) return false
-  if (!(await isMember(row.id))) return false
+  const [member, teams] = await Promise.all([isMember(row.id), teamsOf(row.id)])
+  if (!member) return false
   return {
     userId: row.id,
     name: row.name,
@@ -225,6 +294,7 @@ export async function reviewer(claims: Pick<ReviewClaims, "u">): Promise<Identit
     role: roleOf(row),
     actorKind: "browser",
     actorName: row.name,
+    teams,
   }
 }
 
@@ -234,13 +304,14 @@ export async function reviewSession(event: H3Event) {
   event.res.headers.set("Cache-Control", "no-store")
   const token = event.req.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1]
   const claims = token ? await readReviewToken(event, token) : null
-  const site = claims && claims.o === origin ? await findDrop(claims.d, event) : null
-  if (claims && site?.kind === "site" && site.siteUrl && siteMatches(site.siteUrl, origin)) {
-    event.res.headers.set("Access-Control-Allow-Origin", origin)
+  const extension = claims?.x === 1
+  const site = claims && (extension || claims.o === origin) ? await findDrop(claims.d, event) : null
+  if (claims && site?.kind === "site" && site.siteUrl && siteMatches(site.siteUrl, claims.o)) {
+    if (!extension) event.res.headers.set("Access-Control-Allow-Origin", origin)
     const who = await reviewer(claims)
     const guest = who || !token ? null : (claims.g ?? (await guestIdOf(token)))
     if (who !== false && permissions(site, who).comment) return { site, claims, who, guest }
-  } else if (await covered(origin)) event.res.headers.set("Access-Control-Allow-Origin", origin)
+  } else if (!extension && (await covered(origin))) event.res.headers.set("Access-Control-Allow-Origin", origin)
   throw new HTTPError({ status: 401, statusText: "Your review session ended. Connect again to comment." })
 }
 
@@ -349,6 +420,7 @@ export async function createSiteDrop(
     slug?: string
     share?: Share
     folder?: DropRow
+    role?: "notes"
   },
   event?: H3Event,
 ) {
@@ -365,9 +437,11 @@ export async function createSiteDrop(
   const life = folder ? lifetimeFields(who, {}, folder, event) : lifetimeFields(who, input, null, event)
   await requireKeepSlot(ownerId, life, false, !folder)
   const mode = modeFor(folder, event)
-  const { share, publicUntil } = input.share
-    ? shareFields(input.share, { kind: "site", team: mode === "team" }, event)
-    : { share: defaultShare(mode), publicUntil: null }
+  const { share, publicUntil } = input.role
+    ? { share: "private" as const, publicUntil: null }
+    : input.share
+      ? shareFields(input.share, { kind: "site", team: mode === "team" }, event)
+      : { share: defaultShare(mode), publicUntil: null }
   return withDropQuota(ownerId, { drops: 1, bytes: 0, writes: 0 }, event, async (quota) => {
     const now = Date.now()
     const host = siteHost(siteUrl)
@@ -400,11 +474,13 @@ export async function createSiteDrop(
       trashedAt: null,
       trashReason: null,
       parentId: folder?.id ?? null,
+      parentVersion: null,
       siteUrl,
       publishToken: null,
       draftImage: false,
       teamId: null,
       resources: null,
+      role: input.role ?? null,
     }
     await quota.commit([db.insert(drops).values(row), ...(folder ? [touchFolder(folder.id, now)] : [])])
     logDrop(event, row, { change: "create" })
@@ -666,6 +742,7 @@ function reviewThread(item: ReviewItem, others: boolean, signedIn: boolean): Rev
     author: { name: writtenBy(item), image: item.agent ? null : item.authorImage },
     createdAt: item.createdAt,
     resolved: item.resolved,
+    waiting: !item.resolved && !(item.replies.at(-1) ?? item).agent,
     mine: item.mine,
     canResolve: others || (signedIn && item.mine),
     page: item.page,

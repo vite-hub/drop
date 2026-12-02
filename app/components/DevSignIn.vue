@@ -7,13 +7,15 @@ const form = reactive({ name: "", email: "", password: "", error: "", pending: f
 async function submit() {
   form.pending = true
   form.error = ""
-  const { error } = creating.value
-    ? await $auth.signUp.email({
-        name: form.name || form.email.split("@")[0]!,
-        email: form.email,
-        password: form.password,
-      })
-    : await signIn.email({ email: form.email, password: form.password, callbackURL: next.value })
+  const { error } = await duringSessionChange(() =>
+    creating.value
+      ? $auth.signUp.email({
+          name: form.name || form.email.split("@")[0]!,
+          email: form.email,
+          password: form.password,
+        })
+      : signIn.email({ email: form.email, password: form.password, callbackURL: next.value }),
+  )
   form.pending = false
   if (error) form.error = error.message ?? (creating.value ? "Couldn't create the account." : "Couldn't sign in.")
   else {

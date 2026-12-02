@@ -37,6 +37,10 @@ export async function updateDrop(found: DropRow, who: Identity, body: DropChange
     })
   if (body.url !== undefined && found.kind !== "link")
     throw new HTTPError({ status: 400, statusText: "Only links have an address to change." })
+  if (found.role && body.share !== undefined && body.share !== "private")
+    throw new HTTPError({ status: 400, statusText: "Browser notes must stay private." })
+  if (found.role && body.folder !== undefined && (body.folder || null) !== found.parentId)
+    throw new HTTPError({ status: 400, statusText: "Browser notes cannot be moved to another folder." })
   const { days } = expiryPolicy(event)
   const now = Date.now()
   let drop = found

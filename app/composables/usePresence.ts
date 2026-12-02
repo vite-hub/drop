@@ -17,15 +17,20 @@ export interface PresenceCursor {
   selector: string
   x: number
   y: number
+  typing?: string
 }
+
+const TYPING_MAX = 500
 
 const Spot = v.object({ selector: v.pipe(v.string(), v.maxLength(1000)), x: v.number(), y: v.number() })
 type Spot = v.InferOutput<typeof Spot>
+const Typing = v.object({ text: v.pipe(v.string(), v.maxLength(TYPING_MAX)), spot: v.nullable(Spot) })
 const PresenceState = v.object({
   active: v.fallback(v.optional(v.boolean()), undefined),
   at: v.fallback(v.nullish(v.string()), undefined),
   cursor: v.fallback(v.nullish(Spot), undefined),
   comments: v.fallback(v.optional(v.string()), undefined),
+  typing: v.fallback(v.nullish(Typing), undefined),
 })
 const stateOf = (state: unknown) => {
   const parsed = v.safeParse(PresenceState, state)
@@ -45,9 +50,13 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
 
   const room = shallowRef<RealtimeRoom>()
   const tick = ref(0)
+  const notices = ref(0)
+  const approvalNotices = ref(0)
   let generation = 0
+  let typed: string | null = null
   function leave() {
     generation++
+    typed = null
     room.value?.destroy()
     room.value = undefined
   }
@@ -72,6 +81,10 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
       joined.setLocal("active", active.value)
       joined.setLocal("at", options.at())
       joined.onUpdate(() => tick.value++)
+      joined.onNotice((body) => {
+        if (body && typeof body === "object" && "type" in body && body.type === "approval") approvalNotices.value++
+        else notices.value++
+      })
       room.value = joined
     },
     { immediate: true },
@@ -81,6 +94,8 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
   watch(options.at, (value) => {
     room.value?.setLocal("at", value)
     room.value?.setLocal("cursor", null)
+    room.value?.setLocal("typing", null)
+    typed = null
   })
 
   const people = computed<PresencePerson[]>(() => {
@@ -113,9 +128,16 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
     const byClient = new Map(current.people().map((person) => [person.clientId, person]))
     for (const [clientId, raw] of current.states()) {
       const person = byClient.get(clientId)
-      const { at, cursor } = stateOf(raw)
-      if (!person || person.id === me.value?.id || (at ?? null) !== here || !cursor) continue
-      list.push({ key: String(clientId), name: person.name, color: person.color, ...cursor })
+      const { at, cursor, typing } = stateOf(raw)
+      const spot = typing?.spot ?? cursor
+      if (!person || person.id === me.value?.id || (at ?? null) !== here || !spot) continue
+      list.push({
+        key: String(clientId),
+        name: person.name,
+        color: person.color,
+        ...spot,
+        ...(typing?.text.trim() ? { typing: typing.text } : {}),
+      })
     }
     return list
   })
@@ -124,6 +146,14 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
 
   function point(spot: Spot | null) {
     if (room.value && (sharing.value || spot === null)) room.value.setLocal("cursor", spot)
+  }
+
+  function type(text: string, spot: Spot | null) {
+    const draft = text.trim() ? { text: text.slice(0, TYPING_MAX), spot } : null
+    const key = draft && JSON.stringify(draft)
+    if (!room.value || key === typed || (!sharing.value && draft)) return
+    typed = key
+    room.value.setLocal("typing", draft)
   }
 
   function commented() {
@@ -137,7 +167,19 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
     return [...current.states().values()].map((state) => stateOf(state).comments ?? "").join()
   })
 
-  return { people, cursors, sharing, showCursors, point, activity, commented, commentsChange }
+  return {
+    people,
+    cursors,
+    sharing,
+    showCursors,
+    point,
+    type,
+    activity,
+    commented,
+    commentsChange,
+    approvalNotices,
+    notices,
+  }
 }
 
 export type Presence = ReturnType<typeof usePresence>

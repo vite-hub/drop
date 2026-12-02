@@ -89,7 +89,7 @@ async function open(browser, { linked = true, groups = GROUPS, connected = false
     asked,
     posts,
     button: pill.locator(".related button"),
-    menu: page.locator("drop-review .links"),
+    menu: page.locator("drop-review #related-links"),
   }
 }
 

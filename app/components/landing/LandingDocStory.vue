@@ -129,7 +129,7 @@ const click = computed(() => (CLICKS[beat.value] ? BEATS[index.value]![1] - 380 
                   <span
                     class="grid size-7 place-items-center rounded-md text-muted"
                     :class="!history && !editing && 'bg-elevated text-highlighted'"
-                    ><UIcon name="i-mingcute-chat-1-line" class="size-4"
+                    ><UIcon :name="COMMENT_ICON" class="size-4"
                   /></span>
                   <span
                     data-cursor="history"

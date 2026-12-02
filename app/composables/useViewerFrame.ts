@@ -1,11 +1,12 @@
 import { DOC_WIDTHS, type DocWidth, planDocument } from "#shared/documents"
 import type { FrameMessage } from "#shared/frame-messages"
-import { embedDocument, injectRuntime, withVariantBar } from "#shared/plan-runtime"
-import { appLocation, appPageFor, buildProjectDocument } from "#shared/project-bundle"
+import { injectRuntime, withVariantBar } from "#shared/plan-runtime"
+import { appLocation, appPageFor, appStaticPageFor, buildProjectDocument } from "#shared/project-bundle"
 import type { DropComment, DropDetail, DropRuntimeError } from "#shared/types"
+import { QUEUE_MARK } from "#shared/queue"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
-import type { CommentStyle } from "~/composables/usePreferences"
 import type { Presence } from "~/composables/usePresence"
+import { readMediaSpots, saveMediaSpot } from "../lib/media-resume.client"
 
 type RuntimeReport = {
   kind: Extract<FrameMessage, { type: "runtime-error" }>["kind"]
@@ -40,12 +41,13 @@ export function useViewerFrame(options: {
   width: Ref<DocWidth>
   zen?: Ref<boolean>
   annotations: ReturnType<typeof useViewerAnnotations>
-  comments?: Ref<{ style: CommentStyle; me: { name: string; image: string | null } | null; only: string[] }>
+  comments?: Ref<{ style: "card" | "pin"; me: { name: string; image: string | null } | null; only: string[] }>
   clickComments?: Ref<boolean>
   threadOverCard?: Ref<boolean>
   variantBar?: boolean
   variants?: Ref<ViewerVariants | null>
   arrow?: (key: "ArrowLeft" | "ArrowRight") => void
+  shortcut?: (key: string, tool?: ViewerTool) => boolean
   presence?: Presence
   heading?: (id: string, copy: boolean) => void
   docAction?: (action: "markdown" | "download" | "pdf") => void
@@ -55,6 +57,7 @@ export function useViewerFrame(options: {
   palette?: () => void
   toggleZen?: () => void
   escape?: () => boolean
+  queue?: (message: Extract<FrameMessage, { type: "queue" | "queue-key" | "queue-pick" | "queue-at" }>) => void
   errors?: Ref<DropRuntimeError[]>
 }) {
   const {
@@ -67,6 +70,12 @@ export function useViewerFrame(options: {
   const mounted = useMounted()
   const dark = computed(() => colorMode.value === "dark")
   const isApp = computed(() => drop.value.kind === "app")
+  const mediaPath = computed(() => (isApp.value ? location.value.replace(/[?#].*$/s, "") : null))
+  const mediaScope = computed(() => {
+    const path = mediaPath.value
+    const pageKey = path === null ? null : (appStaticPageFor(pages.value, path) ?? path)
+    return JSON.stringify([drop.value.id, drop.value.version, pageKey])
+  })
   const trashed = computed(() => drop.value.trashedAt !== null)
 
   const imageBlob = shallowRef<Blob>()
@@ -194,41 +203,28 @@ export function useViewerFrame(options: {
   }
   const flushRuntimeReports = useDebounceFn(sendRuntimeReports, 2000)
 
-  const embedLinks = computed(() => {
-    if (drop.value.kind !== "markdown") return new Set<string>()
-    const template = globalThis.document?.createElement("template")
-    if (!template) return new Set<string>()
-    template.innerHTML = drop.value.html ?? ""
-    return new Set(
-      Array.from(template.content.querySelectorAll("figure.drop-embed[data-drop-embed]"), (box) =>
-        box.getAttribute("data-drop-embed"),
-      ),
-    )
-  })
-  const embeds = new Map<string, Promise<{ html: string } | { error: string }>>()
-  function embedded(link: string) {
-    let embed = embeds.get(link)
-    if (!embed) {
-      embed = $fetch<DropDetail>(`/api/drops/${encodeURIComponent(link)}`).then(
-        (found) =>
-          found.kind === "html" && found.content
-            ? { html: found.content }
-            : { error: `“${found.title}” isn't an HTML drop, so it can't show inside a doc. Only HTML drops can.` },
-        () => ({ error: "This drop is private, expired, or deleted, so it can't show here." }),
-      )
-      embeds.set(link, embed)
-    }
-    return embed
-  }
+  const embeds = useDocEmbeds(drop, attached, dark)
 
   const reading = new Map<string, string[]>()
 
   const quiz = useViewerQuiz(drop, (message) => send(message))
+  const restoreMedia = () =>
+    send({
+      type: "media-times",
+      path: contentOrigin.value ? mediaPath.value : null,
+      times: readMediaSpots(mediaScope.value),
+    })
   const { ready, send } = useDropFrame(options.frame, contentOrigin, (message, box) => {
     switch (message.type) {
       case "comark-quiz:ready":
       case "comark-quiz:answer":
         if (drop.value.kind === "markdown") quiz.receive(message)
+        return
+      case "queue":
+      case "queue-key":
+      case "queue-pick":
+      case "queue-at":
+        if (drop.value.kind === "markdown" && drop.value.html?.includes(QUEUE_MARK)) options.queue?.(message)
         return
       case "runtime-error":
         if (!isApp.value && drop.value.kind !== "html" && message.kind !== "load" && message.message)
@@ -274,10 +270,13 @@ export function useViewerFrame(options: {
         reading.set(target, [...(reading.get(target) ?? []), message.id])
         return send({ type: "read", page: target })
       }
-      case "location":
+      case "location": {
+        const before = mediaPath.value
         followFrame(message.path)
         frameDocument = srcdoc.value
+        if (ready.value && before !== mediaPath.value) restoreMedia()
         return
+      }
       case "navigate":
         if (isApp.value) page.value = message.path
         return
@@ -305,26 +304,16 @@ export function useViewerFrame(options: {
         return options.presence?.point(message.at)
       case "activity":
         return options.presence?.activity()
+      case "media-time":
+        return saveMediaSpot(mediaScope.value, message.index, message.source, message.at, message.duration)
       case "files":
         for (const path of message.paths)
           void attached.load(path).then((data) => data && send({ type: "file-data", path, data }))
         return
-      case "embeds": {
-        if (drop.value.kind !== "markdown") return
-        const requestedId = drop.value.id
-        for (const link of message.links) {
-          if (!embedLinks.value.has(link)) continue
-          void embedded(link).then((embed) => {
-            if (drop.value.id !== requestedId || !embedLinks.value.has(link)) return
-            return send({
-              type: "embed-data",
-              link,
-              ...("html" in embed ? { html: embedDocument(embed.html, dark.value) } : embed),
-            })
-          })
-        }
-        return
-      }
+      case "embeds":
+        return embeds.answer(message.links, send)
+      case "embed-page":
+        return embeds.page(message.link, message.page, send)
       case "unplaced":
         unplaced.value = new Set(message.ids)
         return
@@ -332,12 +321,14 @@ export function useViewerFrame(options: {
         frameTool.value = message.tool
         return
       case "ready":
+        embeds.reloaded()
         variants.value = null
         frameTool.value = "browse"
+        restoreMedia()
         if (options.variantBar) send({ type: "picker", do: "sync" })
         return
       case "variants":
-        if (options.variantBar) variants.value = { ...message }
+        if (options.variantBar && ready.value) variants.value = { ...message }
         return
       case "key":
         if (message.key === "meta_k") return options.palette?.()
@@ -345,6 +336,7 @@ export function useViewerFrame(options: {
           return isApp.value && (message.tool ?? "browse") === "browse" ? undefined : options.toggleZen?.()
         if (message.key === "Escape" && options.escape?.()) return
         if (message.key === "ArrowLeft" || message.key === "ArrowRight") return options.arrow?.(message.key)
+        if (options.shortcut?.(message.key, message.tool)) return
         return annotations.receive(message, box)
       case "selection":
       case "image":
@@ -493,5 +485,6 @@ export function useViewerFrame(options: {
     variants,
     picker,
     whenHeld,
+    quiz,
   }
 }

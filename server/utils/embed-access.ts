@@ -4,7 +4,7 @@ import { db } from "vite-hub/database"
 import { isPublic } from "#shared/share"
 import type { PrivateEmbed, UncheckedEmbeds } from "#shared/types"
 import { drops } from "../databases/default/index"
-import { type DropRow, findDrop, findDrops, permissions, readText } from "./drops"
+import { type DropRow, findDrop, findDrops, permissions, readText, waitingForReview } from "./drops"
 import { expiryPolicy } from "./expiry"
 import type { Identity } from "./identity"
 import { logError } from "./logs"
@@ -67,8 +67,14 @@ async function scan(docs: DropRow[], who: Identity, event?: H3Event, skippedDocs
     for (const link of links) {
       const target = targets.get(link)
       const named = { id: doc.id, title: doc.title }
-      if (target && approvals.every((approval) => readable(approval(target)))) continue
-      found.push({ doc: named, link, title: target && permissions(target, who).view ? target.title : null })
+      const visible = target && permissions(target, who).view
+      if (
+        target &&
+        (visible || waitingForReview(target, who)) &&
+        approvals.every((approval) => readable(approval(target)))
+      )
+        continue
+      found.push({ doc: named, link, title: visible ? target.title : null })
     }
   const docsLeft = skippedDocs + Math.max(0, docs.length - MAX_DOCS)
   return { embeds: found, unchecked: docsLeft || skippedLinks ? { docs: docsLeft, embeds: skippedLinks } : null }

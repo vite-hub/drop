@@ -1,22 +1,62 @@
 import { dropPath } from "#shared/links"
 import type { CommentReply, DropComment, DropDetail, DropSummary, DropVersion } from "#shared/types"
+import type { FetchContext } from "ofetch"
 import * as v from "valibot"
 import { replyMessageId } from "vite-hub/comments/client"
 import type { CommentPlace, SiteCommentPlace } from "../utils/comment-outbox"
 
 export type Sent<T> = { value: T } | { error?: string }
 
-function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number | undefined>) {
+function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number | undefined>, publicView = false) {
   const notify = useNotify()
   const query = computed(() => (toValue(version) ? { v: toValue(version) } : {}))
+  const route = useRoute()
+  const folder = () => (typeof route.query.in === "string" ? route.query.in : undefined)
+  const prefetchedDrops = new WeakSet<object>()
   const drop = useApi<DropDetail>(() => `/api/drops/${toValue(id)}`, {
     key: () => keys.drop(toValue(id), toValue(version)),
-    query,
+    query: computed(() => ({ ...query.value, in: folder() })),
+    ...(import.meta.client
+      ? {
+          getCachedData: prefetchedData(
+            (data) => {
+              if (typeof data === "object" && data !== null) prefetchedDrops.add(toRaw(data))
+            },
+            (key) => prefetchedDropKey(key, folder()),
+          ),
+        }
+      : {}),
   })
+  let prefetchedComments = false
+  let primaryComments = false
+  const commentRead = (context: FetchContext) => {
+    if (!primaryComments || typeof context.request !== "string") return
+    context.request += "/refresh"
+    context.options.method = "POST"
+  }
+  const preferPrimaryComments = () => {
+    primaryComments = true
+  }
   const comments = useApi<DropComment[]>(() => `/api/drops/${toValue(id)}/comments`, {
     key: () => keys.comments(toValue(id), toValue(version)),
     query,
     default: () => [],
+    onRequest: commentRead,
+    ...(import.meta.client ? { getCachedData: prefetchedData(() => (prefetchedComments = true)) } : {}),
+  })
+  function visit(detail: DropDetail | undefined, initial = false) {
+    if (!detail) return
+    const prefetched = prefetchedDrops.delete(toRaw(detail))
+    if (!prefetched && !(initial && publicView)) return
+    $fetch(`/api/drops/${detail.id}/visit`, {
+      method: "POST",
+      ...(prefetched ? { query: { prefetched: 1 } } : {}),
+    }).catch((error: unknown) => reportClientError("visit", error, { drop: detail.id }))
+  }
+  onMounted(() => {
+    if (prefetchedComments) void comments.refresh()
+    visit(drop.data.value, true)
+    watch(drop.data, (detail) => visit(detail), { flush: "post" })
   })
 
   const wrote = createEventHook<void>()
@@ -74,6 +114,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     body: string,
     files: File[] = [],
     mentions: string[] = [],
+    deferredFiles?: Promise<File[]>,
   ): Promise<Sent<DropComment>> {
     const requestId = randomId()
     try {
@@ -83,13 +124,14 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
       const pinned = at ?? (displayed?.kind === "app" ? undefined : displayed?.version)
       const target = toValue(id)
       const inputSubject = subject()
-      const client = await app.writable()
+      const client = app.ready() ?? (await app.writable())
       const thread = await client.create({
         subject: inputSubject,
         anchor: { kind: "page" },
         body,
         mentions,
         files,
+        deferredFiles,
         requestId,
         metadata: targetMetadata({
           route: "comment",
@@ -111,7 +153,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     try {
       const inputSubject = subject()
       const revision = drop.data.value?.version ?? 0
-      const client = await app.writable()
+      const client = app.ready() ?? (await app.writable())
       await client.create({
         subject: inputSubject,
         anchor: { kind: "page" },
@@ -186,7 +228,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     const requestId = randomId()
     try {
       const inputSubject = subject()
-      const client = await app.writable()
+      const client = app.ready() ?? (await app.writable())
       await client.reply({ threadId: commentId, body, mentions, files, requestId, subject: inputSubject })
       const reply = list.value.flatMap((comment) => comment.replies).find((item) => item.requestId === requestId)
       if (!reply) throw new Error("The reply didn't stay in this browser. Try again.")
@@ -280,6 +322,8 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
   return {
     drop,
     comments,
+    commentRead,
+    preferPrimaryComments,
     list,
     outboxEntries: app.entries,
     onWrote: wrote.on,

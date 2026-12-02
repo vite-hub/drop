@@ -2,7 +2,9 @@ export const FILE_LINK = /(?:https?:\/\/[^\s"'()<>]+)?(\/f\/[0-9a-f-]{36}\.[a-z0
 
 const IMAGE_FILE = /\.(?:png|jpe?g|gif|webp|avif|svg)$/i
 const MEDIA_FILE = /\.(?:mp4|webm|mov|m4v|mp3|wav|ogg|m4a)$/i
+const PDF_FILE = /\.pdf$/i
 const MAX_IMAGES = 60
+export const MAX_PDFS = 10
 
 function embeddedPaths(file: RegExp, sources: string[], host: string, attachments: string[]): string[] {
   const paths = new Set(attachments)
@@ -24,6 +26,28 @@ export const embeddedMediaPaths = (sources: string[], host: string, attachments:
   )
 
 const ONE_FILE_LINK = new RegExp(`^${FILE_LINK.source}$`, "i")
+
+export function localPdf(src: string, origin: string) {
+  const [link, path] = src.match(ONE_FILE_LINK) ?? []
+  if (!link || !path || !PDF_FILE.test(path)) return
+  if (link.startsWith("/")) return path
+  const url = URL.parse(link)
+  if (url?.origin === origin && url.pathname === path && !url.username && !url.password) return path
+}
+
+const PDF_BOX = /<figure class="drop-embed" data-drop-src="([^"]*)" data-kind="pdf"/g
+
+export const embeddedPdfPaths = (html: string, origin: string) =>
+  [...new Set(Array.from(html.matchAll(PDF_BOX), ([, src = ""]) => localPdf(src, origin)))]
+    .filter((path) => path !== undefined)
+    .slice(0, MAX_PDFS)
+
+export const deferPdfs = (html: string, origin: string) =>
+  html.replace(PDF_BOX, (tag, src: string) => {
+    const path = localPdf(src, origin)
+    return path ? `${tag} data-drop-file="${path}"` : tag
+  })
+
 const PENDING_IMAGE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
 
 export function deferImages(html: string, paths: string[]) {
