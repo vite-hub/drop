@@ -9,6 +9,7 @@ const { default: pick } = await import("../../server/api/drops/[id]/decision.put
 const { default: unpick } = await import("../../server/api/drops/[id]/decision.delete.ts")
 const { default: boardGet } = await import("../../server/api/drops/[id]/board/index.get.ts")
 const { default: folderCommentsGet } = await import("../../server/api/drops/[id]/folder-comments.get.ts")
+const { default: folderDecisionsGet } = await import("../../server/api/drops/[id]/folder-decisions.get.ts")
 const { default: listGet } = await import("../../server/api/drops/index.get.ts")
 const { dropDetail, findDrop, findDropAt } = await import("../../server/utils/drops.ts")
 const { parseFrameMessage } = await import("../../shared/frame-messages.ts")
@@ -545,6 +546,38 @@ test("a folder listing shows each item's pick next to the approval text", async 
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
   const text = (await call(readDrop, { id: "folder" })).content[0].text
   assert.match(text, /; answered 1\. Tabs for "Which layout\?" \(v1, by Owner\)/)
+})
+
+test("folder-decisions lists the folder's answered tasks newest first, and counts the ones still waiting", async () => {
+  insertDrop("folder", { kind: "folder", blob_key: null, title: "Review" })
+  const ask = async (title) =>
+    (await call(publish, doc({ markdown: `# ${title}`, decisions: decision, folder: "folder" }))).structuredContent.id
+  const first = await ask("First")
+  const second = await ask("Second")
+  await ask("Waiting")
+  await ask("Also waiting")
+  await put(first, who, { question: "layout", options: [1] })
+  await put(second, who, { question: "layout", options: [], text: "With a rail" })
+  state.who = who
+  const request = event("/api/drops/folder/folder-decisions")
+  request.context.params = { id: "folder" }
+  const { decided, waiting } = await folderDecisionsGet(request)
+  assert.equal(waiting, 2)
+  assert.deepEqual(
+    decided.map(({ drop, picks }) => [
+      drop.title,
+      picks.map((pick) => [pick.question, pick.choices.map((choice) => choice.title), pick.text]),
+    ]),
+    [
+      ["Second", [["Which layout?", [], "With a rail"]]],
+      ["First", [["Which layout?", ["Sidebar"], undefined]]],
+    ],
+  )
+  assert.deepEqual(decided[0].drop.version, 1)
+  sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'folder'").run()
+  state.who = mate
+  request.context.params = { id: "folder" }
+  await assert.rejects(folderDecisionsGet(request), { status: 404 })
 })
 
 test("folder children carry where a linked drop lives, and folder-comments lists them", async () => {

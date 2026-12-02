@@ -456,6 +456,7 @@ async function newBoard() {
               </template>
             </ul>
           </UContextMenu>
+          <ViewerFolderDecisions v-if="me" :folder="drop.id" :public-view="publicView" />
           <ViewerFolderComments v-if="me" :folder="drop.id" :public-view="publicView" />
         </template>
       </div>
