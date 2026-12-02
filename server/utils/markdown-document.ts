@@ -249,6 +249,10 @@ function dropBox(link: string, height: unknown, title: string) {
   )
 }
 
+const EMBED_BOX = /<figure class="drop-embed" data-drop-embed="([0-9a-hjkmnp-tv-z]{12})"/g
+
+export const embeddedLinks = (html: string) => [...new Set(Array.from(html.matchAll(EMBED_BOX), ([, link]) => link!))]
+
 const PDF_FILE = /^(?:https?:\/\/[^/\s]+)?\/f\/[0-9a-f-]{36}\.pdf(?:\?raw)?$/i
 
 function pdfImage(node: MarkdownNode | undefined) {
