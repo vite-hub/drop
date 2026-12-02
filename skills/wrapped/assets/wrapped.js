@@ -149,50 +149,119 @@ function rect (x, y, w, h, cls, a, i) {
 const svgWrap = (w, h, inner) => `<svg class="deco" data-deco aria-hidden="true" focusable="false" viewBox="0 0 ${w.toFixed(1)} ${h.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}">${inner}</svg>`
 
 // ---------- motion ----------
-// Entrances: transform, opacity and clip-path only, each under 600 ms, staggered
-// by --i. Elements opt in with data-in="<kind>".
-const SLAM = 'cubic-bezier(0.16, 1, 0.3, 1)'
-const SNAP = 'cubic-bezier(0.7, 0, 0.2, 1)'
-const STAMP = 'cubic-bezier(0.3, 1.5, 0.5, 1)'
+// Modelled on loadsheet's Wrapped (packages/ui/src/lib/wrapped/story.ts). A slide arrives as a circle of
+// its own colour opening from its hero (900 ms, EZ). While it spreads, blocks open from their centre or an
+// edge (700 ms, EZ, 30 ms apart). Words never travel far: they wipe in behind a short rise in the move's
+// decelerating tail (T_SET), one line 70 ms after another, labels in a quick run after them. The old
+// slide's words wipe out to the right (220 ms, T_OUT) and its blocks fold to their centre.
+// Transform, opacity and clip-path only. Elements opt in with data-in="<kind>", staggered by --i.
+const EZ = 'cubic-bezier(.7,0,.2,1)' // the move
+const EZ_RE = 'cubic-bezier(.2,.62,.25,1)' // a retarget: leaves with velocity, no dead stop
+const EZ_RISE = 'cubic-bezier(.5,0,.12,1)' // a column climbing from the floor
+const T_SET = 'cubic-bezier(.2,.75,.2,1)' // words arriving during a move
+const T_OUT = 'cubic-bezier(.7,0,.84,0)'
+const T_IN = 'cubic-bezier(.16,1,.3,1)'
+const WIPE_AT = 60
+const WIPE_MS = 900
+const BLOCK_AT = 90
+const TEXT_AT = 380 // BLOCK_AT + .42 × the 700 ms move
+const STEP = 70 // words
+const STAG = 30 // blocks
 
+const OPEN = 'inset(-25% -8% -35% -8%)'
+const SHUT_L = 'inset(-25% 108% -35% -8%)'
+const SHUT_R = 'inset(-25% -8% -35% 108%)'
+const SHUT_B = 'inset(135% -8% -35% -8%)'
+
+let RISE = 16 // px, scaled to the stage
+const setRise = (w, h) => { RISE = Math.max(10, 16 * Math.min(w / 1440, h / 900) * (w < h ? 2 : 1)) }
+
+// role: 'text' lands on the word clock, 'label' in the quick run after it, 'block' on the block clock.
 const KINDS = {
-  // type rising out of its own baseline mask
-  rise: { d: 460, e: SLAM, k: [{ transform: 'translateY(100%)', clipPath: 'inset(-20% -8% 100% -8%)' }, { transform: 'translateY(0)', clipPath: 'inset(-20% -8% -20% -8%)' }] },
-  'wipe-r': { d: 280, e: SNAP, k: [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)' }] },
-  'wipe-l': { d: 280, e: SNAP, k: [{ clipPath: 'inset(0 0 0 100%)' }, { clipPath: 'inset(0 0 0 0%)' }] },
-  'wipe-u': { d: 280, e: SNAP, k: [{ clipPath: 'inset(100% 0 0 0)' }, { clipPath: 'inset(0% 0 0 0)' }] },
-  'wipe-d': { d: 280, e: SNAP, k: [{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0 0 0% 0)' }] },
-  slam: { d: 340, e: STAMP, k: [{ transform: 'scale(1.35)', opacity: 0 }, { opacity: 1, offset: 0.35 }, { transform: 'scale(1)', opacity: 1 }] },
-  pop: { d: 300, e: SLAM, k: [{ transform: 'scale(0.9)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }] },
-  'grow-y': { d: 420, e: SLAM, k: [{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }] },
-  'grow-x': { d: 520, e: SLAM, k: [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }] },
-  spin: { d: 560, e: SLAM, k: [{ transform: 'rotate(-75deg) scale(0.92)', opacity: 0 }, { opacity: 1, offset: 0.3 }, { transform: 'rotate(0) scale(1)', opacity: 1 }] },
-  'slide-l': { d: 420, e: SLAM, k: [{ transform: 'translateX(-104%)' }, { transform: 'translateX(0)' }] },
-  'slide-r': { d: 420, e: SLAM, k: [{ transform: 'translateX(104%)' }, { transform: 'translateX(0)' }] },
-  'slide-u': { d: 460, e: SLAM, k: [{ transform: 'translateY(100%)' }, { transform: 'translateY(0)' }] },
-  fade: { d: 300, e: 'ease-out', k: [{ opacity: 0 }, { opacity: 1 }] },
+  rise: { role: 'text', d: 520, e: T_SET, k: () => [{ clipPath: SHUT_L, transform: `translateY(${RISE}px)` }, { clipPath: OPEN, transform: 'translateY(0)' }] },
+  // a number climbs out of its own floor
+  num: { role: 'text', d: 640, e: T_SET, k: () => [{ clipPath: SHUT_B, transform: `translateY(${RISE}px)` }, { clipPath: OPEN, transform: 'translateY(0)' }] },
+  'wipe-r': { role: 'label', d: 420, e: T_SET, k: () => [{ clipPath: SHUT_L }, { clipPath: OPEN }] },
+  'wipe-l': { role: 'label', d: 420, e: T_SET, k: () => [{ clipPath: SHUT_R }, { clipPath: OPEN }] },
+  block: { role: 'block', d: 700, e: EZ, k: () => [{ clipPath: 'inset(50% 50% 50% 50%)' }, { clipPath: 'inset(0% 0% 0% 0%)' }] },
+  'block-r': { role: 'block', d: 700, e: EZ, k: () => [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)' }] },
+  'block-l': { role: 'block', d: 700, e: EZ, k: () => [{ clipPath: 'inset(0 0 0 100%)' }, { clipPath: 'inset(0 0 0 0%)' }] },
+  'wipe-u': { role: 'block', d: 700, e: EZ, k: () => [{ clipPath: 'inset(100% 0 0 0)' }, { clipPath: 'inset(0% 0 0 0)' }] },
+  'wipe-d': { role: 'block', d: 700, e: EZ, k: () => [{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0 0 0% 0)' }] },
+  // a track that runs down a tall slide and across a wide one
+  flow: { role: 'block', d: 700, e: EZ, k: () => isWide() ? [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)' }] : [{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0 0 0% 0)' }] },
+  'grow-y': { role: 'block', d: 700, e: EZ_RISE, k: () => [{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }] },
+  'grow-x': { role: 'block', d: 700, e: EZ, k: () => [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }] },
+  pop: { role: 'label', d: 520, e: T_SET, k: () => [{ clipPath: 'circle(0% at 50% 50%)' }, { clipPath: 'circle(72% at 50% 50%)' }] },
+  // the deco rings: turn into place while they open
+  spin: { role: 'block', d: 900, e: EZ, k: () => [{ transform: 'rotate(-28deg) scale(.86)', opacity: 0 }, { opacity: 1, offset: 0.3 }, { transform: 'rotate(0) scale(1)', opacity: 1 }] },
+  fade: { role: 'label', d: 320, e: 'linear', k: () => [{ opacity: 0 }, { opacity: 1 }] },
 }
 
-const STEP = 70 // ms between staggered elements
-const BASE = 140 // ms after the slide cut
+function entranceDelay (el, kind, base) {
+  const i = parseFloat(el.style.getPropertyValue('--i')) || 0
+  if (kind.role === 'block') return Math.min(BLOCK_AT, base) + i * STAG
+  if (kind.role === 'label') return base + 110 + i * 40
+  return base + i * STEP
+}
 
-// Runs every entrance in `root`; resolves when all have finished or were cancelled.
-function playEntrances (root, run) {
-  const anims = []
+// Runs every entrance in `root`. `textAt` is when the words start (ms from now). Returns
+// { done, end }: done resolves when all have finished or were cancelled, end is when the last one does.
+function playEntrances (root, run, textAt = TEXT_AT) {
+  const waits = []
+  let end = 0
+  const delays = new Map()
   for (const el of root.querySelectorAll('[data-in]')) {
     const kind = KINDS[el.dataset.in]
     if (!kind) { reportError(`unknown entrance "${el.dataset.in}"`); continue }
-    const i = parseFloat(el.style.getPropertyValue('--i')) || 0
-    const a = el.animate(kind.k, { duration: kind.d, easing: kind.e, delay: BASE + i * STEP, fill: 'backwards' })
-    anims.push(a)
+    const delay = entranceDelay(el, kind, textAt)
+    delays.set(el, delay)
+    const a = el.animate(kind.k(), { duration: kind.d, easing: kind.e, delay, fill: 'backwards' })
+    end = Math.max(end, delay + kind.d)
+    waits.push(a.finished.catch(() => {}))
     run.anims.push(a)
   }
-  const counts = [...root.querySelectorAll('[data-count]')].map(el => countUp(el, run))
-  return Promise.all([...anims.map(a => a.finished.catch(() => {})), ...counts])
+  for (const el of root.querySelectorAll('[data-count]')) {
+    const host = el.closest('[data-in]')
+    const delay = host ? delays.get(host) : textAt
+    waits.push(countUp(el, run, delay))
+    end = Math.max(end, delay + COUNT_MS)
+  }
+  return { done: Promise.all(waits), end }
 }
 
-// Stepped count-up from zero to the ledger display, keeping its prefix and suffix.
-function countUp (el, run) {
+// The old slide's words wipe out to the right; its blocks fold to their centre; its rings fade.
+function playExit (root, anims) {
+  for (const el of root.querySelectorAll('.content [data-in], .deco-host')) {
+    if (el.parentElement.closest('[data-in]')) continue
+    const kind = KINDS[el.dataset.in]
+    const k = !kind ? [{ opacity: 1 }, { opacity: 0 }]
+      : kind.role === 'block' ? [{ clipPath: 'inset(0% 0% 0% 0%)', opacity: 1 }, { clipPath: 'inset(50% 50% 50% 50%)', opacity: 0 }]
+        : [{ clipPath: OPEN }, { clipPath: SHUT_R }]
+    anims.push(el.animate(k, { duration: kind?.role === 'block' ? 360 : 220, easing: T_OUT, fill: 'forwards' }))
+  }
+}
+
+const COUNT_MS = 1100
+
+// Cubic bezier as a function of x, for the count-up's own clock (loadsheet's solver, shortened).
+function bezier (x1, y1, x2, y2) {
+  const cx = 3 * x1; const bx = 3 * (x2 - x1) - cx; const ax = 1 - cx - bx
+  const cy = 3 * y1; const by = 3 * (y2 - y1) - cy; const ay = 1 - cy - by
+  const X = t => ((ax * t + bx) * t + cx) * t
+  const Y = t => ((ay * t + by) * t + cy) * t
+  return x => {
+    if (x <= 0) return 0
+    if (x >= 1) return 1
+    let lo = 0; let hi = 1; let t = x
+    for (let k = 0; k < 24; k++) { if (X(t) < x) lo = t; else hi = t; t = (lo + hi) / 2 }
+    return Y(t)
+  }
+}
+const COUNT_EZ = bezier(0.16, 1, 0.3, 1)
+
+// Count-up from zero to the ledger display over 1.1 s, keeping its prefix, suffix and grouping.
+function countUp (el, run, delay) {
   const final = el.textContent
   const nums = final.match(/\d[\d,]*(?:\.\d+)?/g)
   if (!nums || nums.length !== 1) return Promise.resolve()
@@ -201,25 +270,26 @@ function countUp (el, run) {
   if (!(target > 0)) return Promise.resolve()
   const decimals = (raw.split('.')[1] || '').length
   const grouped = raw.includes(',')
-  const at = raw === final ? null : final.indexOf(raw)
+  const at = final.indexOf(raw)
   const fmt = n => n.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: grouped })
-  const steps = 9
-  const delay = BASE + (parseFloat(el.style.getPropertyValue('--i')) || 0) * STEP
-  const per = 52
+  const show = n => paint(el, final.slice(0, at) + fmt(n) + final.slice(at + raw.length))
   return new Promise(resolve => {
-    let k = 0
-    run.finish.push(() => { paint(el, final); resolve() })
-    const tick = () => {
-      if (run.cancelled) { paint(el, final); return resolve() }
-      k++
-      if (k >= steps) { paint(el, final); return resolve() }
-      const t = 1 - Math.pow(1 - k / steps, 3)
-      const n = fmt(target * t)
-      paint(el, at == null ? n : final.slice(0, at) + n + final.slice(at + raw.length))
-      run.timers.push(setTimeout(tick, per))
-    }
-    paint(el, at == null ? fmt(0) : final.slice(0, at) + fmt(0) + final.slice(at + raw.length))
-    run.timers.push(setTimeout(tick, delay))
+    let over = false
+    const finish = () => { if (over) return; over = true; paint(el, final); resolve() }
+    run.finish.push(finish)
+    show(0)
+    run.timers.push(setTimeout(() => {
+      const t0 = performance.now()
+      const tick = now => {
+        if (over) return
+        if (run.cancelled) return finish()
+        const p = Math.min(1, (now - t0) / COUNT_MS)
+        if (p >= 1) return finish()
+        show(target * COUNT_EZ(p))
+        requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    }, delay))
   })
 }
 
@@ -250,7 +320,7 @@ const moment = (s, i, a = 'wipe-u') => s.moment ? `<div class="moment" data-in="
 const groupHTML = head => head.split(',').map((p, k, all) => `<span class="g">${esc(p)}${k < all.length - 1 ? ',' : ''}</span>`).join('<wbr>')
 
 // A ledger number as giant type. Two thousand-groups ("107,085") stack on two lines.
-function numHTML (id, { count = true, cls = '', split = true, a = 'rise', i = 0 } = {}) {
+function numHTML (id, { count = true, cls = '', split = true, a = 'num', i = 0 } = {}) {
   const t = statText(id)
   if (t == null) return missingStat(id)
   const m = t.match(/^(\S*\d\S*)(\s+)(.+)$/)
@@ -331,17 +401,20 @@ const LAYOUTS = {
       if (year) lines = [lines[0].trim().slice(0, 2), lines[0].trim().slice(2)]
       return `
         <div class="cv-top">${kicker(s, 0)}</div>
-        <h1 class="cv-title${year ? ' cv-year' : ''}"${year ? ` aria-label="${esc(YEAR)}" data-allow-digits` : ''}>${lines.map((l, k) => `<span class="sl${k === lines.length - 1 ? ' sl-hl' : ''}" data-in="${k === lines.length - 1 ? 'slam' : 'rise'}"${ind(1 + k * 1.4)}>${rich(l)}</span>`).join('')}</h1>
-        <div class="cv-foot">${bodyLines(s, 6)}<p class="cv-hint" data-in="fade"${ind(8)}>Tap to start <span aria-hidden="true">→</span></p></div>
+        <h1 class="cv-title${year ? ' cv-year' : ''}"${year ? ` aria-label="${esc(YEAR)}" data-allow-digits` : ''}>${lines.map((l, k) => `<span class="sl${k === lines.length - 1 ? ' sl-hl' : ''}" data-in="${k === lines.length - 1 ? 'num' : 'rise'}"${ind(1 + k * 1.4)}>${rich(l)}</span>`).join('')}</h1>
+        <div class="cv-foot">${bodyLines(s, 6)}<p class="cv-hint" data-in="wipe-r"${ind(3)}><span class="for-tall">Tap to start</span><span class="for-wide">Scroll or press</span> <span aria-hidden="true">→</span></p></div>
         ${moment(s, 9)}`
     },
-    fit: (el, { w, h, pad }) => {
+    fit: (el, { w, h, pad, wide }) => {
       const lines = [...el.querySelectorAll('.sl')]
       const title = el.querySelector('.cv-title')
       const avail = room(title)
-      const cap = title.classList.contains('cv-year') ? h * 0.34 : h * 0.2
-      for (const l of lines) fitLine(l, l.classList.contains('sl-hl') ? w - pad : w - pad * 2, avail / lines.length / 0.92, cap)
-      // short stages (desktop 9:16): shrink until the title clears the body
+      const year = title.classList.contains('cv-year')
+      const tw = title.clientWidth
+      // a wide year sits as 20 and 26 side by side; any other title stacks its lines
+      if (wide && year) for (const l of lines) fitLine(l, tw * 0.47, avail / 0.84, h * 0.62)
+      else for (const l of lines) fitLine(l, l.classList.contains('sl-hl') ? tw + pad : tw, avail / lines.length / 0.92, wide ? h * 0.22 : year ? h * 0.34 : h * 0.2)
+      // short stages: shrink until the title clears the body
       const foot = el.querySelector('.cv-foot')
       for (let k = 0; k < 8; k++) {
         const over = lines.at(-1).getBoundingClientRect().bottom - foot.getBoundingClientRect().top + 12
@@ -350,7 +423,9 @@ const LAYOUTS = {
         for (const l of lines) l.style.fontSize = `${(parseFloat(l.style.fontSize) * f).toFixed(2)}px`
       }
     },
-    deco: (s, { w, h }, el) => {
+    deco: (s, { w, h, wide }, el) => {
+      // wide: the mark rises from the bottom-right corner, behind the year
+      if (wide) return symbol(w * 0.9, h * 1.04, h * 1.25, 'f-arc', 'spin', 0, 0) + track(w * 0.9, h * 1.04, h * 0.8, 282, 345, 310, Math.max(7, h * 0.014), 'fade', 5)
       const t = el.querySelector('.cv-title').getBoundingClientRect()
       const top = t.bottom - el.getBoundingClientRect().top
       const S = Math.max(w * 1.25, (h - top) * 1.15)
@@ -366,9 +441,11 @@ const LAYOUTS = {
       <div class="bn-num">${numHTML(s.stat, { i: 2 })}</div>
       <div class="bn-rest">${s.title ? '' : `<p class="bn-label" data-in="rise"${ind(3)}>${esc(shortLabel(s.stat))}</p>`}${bodyLines(s, 4)}</div>
       ${moment(s, 6)}`,
-    fit: (el, { w, h, pad }) => {
+    fit: (el, { w, h, pad, wide }) => {
       // runs to the right edge of the stage: the number bleeds, the text never clips
-      fitNum(el.querySelector('.num'), w - pad - 2, room(el.querySelector('.bn-num')), h * 0.34)
+      const box = el.querySelector('.bn-num')
+      if (wide) fitNum(el.querySelector('.num'), box.clientWidth, room(box) * 0.96, h * 0.8)
+      else fitNum(el.querySelector('.num'), w - pad - 2, room(box), h * 0.34)
     },
   },
 
@@ -378,18 +455,20 @@ const LAYOUTS = {
       return `
         <div class="st-head">${kicker(s, 0)}${s.title ? `<h2 class="title" data-in="rise"${ind(1)}>${rich(s.title)}</h2>` : ''}</div>
         <div class="st-bands">${ids.map((x, k) => `
-          <div class="st-band st-b${k}" data-in="${k % 2 ? 'wipe-l' : 'wipe-r'}"${ind(2 + k * 2)}>
-            ${numHTML(x.id, { split: false, i: 2.5 + k * 2, a: 'rise' })}
+          <div class="st-band st-b${k}" data-in="${k % 2 ? 'block-l' : 'block-r'}"${ind(2 + k * 2)}>
+            ${numHTML(x.id, { split: false, i: 1 + k })}
             <p class="st-label">${x.label ? rich(x.label) : esc(shortLabel(x.id))}</p>
           </div>`).join('')}</div>
         ${s.moment ? `<p class="st-moment" data-in="rise"${ind(9)}>${rich(s.moment)}</p>` : ''}`
     },
-    fit: (el, { w, pad }) => {
+    fit: (el, { h, wide }) => {
       for (const band of el.querySelectorAll('.st-band')) {
         const label = band.querySelector('.st-label')
-        const hh = room(band) - (label ? label.getBoundingClientRect().height : 0) - 28
+        const cs = getComputedStyle(band)
+        const iw = band.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+        const hh = band.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - (label ? label.getBoundingClientRect().height : 0) - 8
         // .num carries a .12em bottom margin for comma descenders: leave room for it
-        fitNum(band.querySelector('.num'), w - pad * 2, hh * 0.86, 220)
+        fitNum(band.querySelector('.num'), iw, hh * 0.86, wide ? h * 0.3 : 220)
       }
     },
   },
@@ -402,7 +481,7 @@ const LAYOUTS = {
         <div class="tl-head">${kicker(s, 0)}${s.title ? `<h2 class="title" data-in="rise"${ind(1)}>${rich(s.title)}</h2>` : ''}</div>
         <ol class="tl">${items.map((x, k) => `
           <li class="tl-row">
-            <span class="tl-rank" data-in="slam"${ind(2 + k * 1.3)} aria-hidden="true"></span>
+            <span class="tl-rank" data-in="block"${ind(2 + k * 1.3)} aria-hidden="true"></span>
             <span class="tl-main" data-in="wipe-r"${ind(2.4 + k * 1.3)}>
               <span class="tl-label">${labelSpan(s.list, k, x.label)}</span>
               ${typeof x.value === 'number' ? `<span class="tl-meter"><i data-in="grow-x" style="--i:${3 + k * 1.3};width:${(100 * x.value / max).toFixed(1)}%"></i></span><span class="tl-val">${itemSpan(s.list, k, x.value)}</span>` : ''}
@@ -428,7 +507,8 @@ const LAYOUTS = {
         }
       }
     },
-    deco: (s, { w }, el) => {
+    deco: (s, { w, wide }, el) => {
+      if (wide) return ''
       const t = el.querySelector('.tl-head').getBoundingClientRect()
       const o = el.getBoundingClientRect()
       // the ring stays beside the title, clear of the first row
@@ -452,7 +532,7 @@ const LAYOUTS = {
         <div class="br-head">${kicker(s, 0)}${s.title ? `<h2 class="title" data-in="rise"${ind(1)}>${rich(s.title)}</h2>` : ''}${bodyLines(s, 2)}</div>
         <div class="br-chart" style="--n:${items.length}">
           <div class="br-plot">
-            <div class="br-callout ${right ? 'is-right' : ''}" style="--x:${((peak + (right ? 1 : 0)) / items.length * 100).toFixed(2)}%" data-in="slam"${ind(4 + items.length * 0.35)}>
+            <div class="br-callout ${right ? 'is-right' : ''}" style="--x:${((peak + (right ? 1 : 0)) / items.length * 100).toFixed(2)}%" data-in="num"${ind(2)}>
               <span class="br-peak">Peak · ${labelSpan(s.list, peak, items[peak]?.label ?? '')}</span>
               <span class="br-num"><span data-list="${esc(s.list)}" data-item="${peak}" data-allow-digits data-count>${esc(fmtNum(vals[peak]))}</span></span>
             </div>
@@ -463,9 +543,14 @@ const LAYOUTS = {
           <div class="br-axis">${items.map((x, k) => `<span>${k % every === 0 ? labelSpan(s.list, k, x.label) : ''}</span>`).join('')}</div>
         </div>`
     },
-    fit: (el, { w }) => {
+    fit: (el, { w, h, wide }) => {
       const num = el.querySelector('.br-num')
-      if (num) fitLine(num, w * 0.6, Infinity, w * 0.2)
+      if (!num) return
+      // the callout lives in the plot's top margin, above the tallest column
+      const plot = el.querySelector('.br-plot')
+      const peak = el.querySelector('.br-peak').getBoundingClientRect().height
+      const room = parseFloat(getComputedStyle(plot).marginTop) - 18 - peak - 8
+      fitLine(num, plot.clientWidth * (wide ? 0.5 : 0.6), Math.max(20, room), wide ? h * 0.2 : w * 0.2)
     },
   },
 
@@ -486,9 +571,9 @@ const LAYOUTS = {
         <div class="co-wall-box"><div class="co-wall">${cells.join(' ')}</div></div>
         ${moment(s, 3 + raw.length * 0.45, 'rise')}`
     },
-    fit: (el, { w, pad }) => {
+    fit: (el, { w, h, wide }) => {
       const box = el.querySelector('.co-wall-box')
-      fitBox(el.querySelector('.co-wall'), w - pad * 2, room(box), w * 0.16, 8, 'fontSize')
+      fitBox(el.querySelector('.co-wall'), box.clientWidth, room(box), wide ? h * 0.12 : w * 0.16, 8, 'fontSize')
     },
   },
 
@@ -498,9 +583,13 @@ const LAYOUTS = {
       <div class="stm-box"><p class="stm">${wordsHTML(s.title, 1)}</p></div>
       <div class="stm-foot">${bodyLines(s, 8)}</div>
       ${moment(s, 10)}`,
-    fit: (el, { w, h, pad }) => fitBox(el.querySelector('.stm'), w - pad * 2, room(el.querySelector('.stm-box')), w * 0.2, 14),
+    fit: (el, { w, h, wide }) => {
+      const box = el.querySelector('.stm-box')
+      const cs = getComputedStyle(box)
+      fitBox(el.querySelector('.stm'), box.clientWidth, box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom), wide ? h * 0.16 : w * 0.2, 14)
+    },
     // a moment block brings its own arc; a free one would run under the body text
-    deco: (s, { w, h }) => s.moment ? '' : arc(-w * 0.05, h * 1.02, w * 0.42, 0, 120, w * 0.15, 's-arc', 'spin', 2),
+    deco: (s, { w, h, wide }) => s.moment ? '' : wide ? arc(w * 1.02, h * 1.04, h * 0.42, 270, 360, h * 0.15, 's-arc', 'spin', 2) : arc(-w * 0.05, h * 1.02, w * 0.42, 0, 120, w * 0.15, 's-arc', 'spin', 2),
   },
 
   awards: {
@@ -509,18 +598,20 @@ const LAYOUTS = {
       return `
         <div class="aw-head">${kicker(s, 0)}${s.title ? `<h2 class="title" data-in="rise"${ind(1)}>${rich(s.title)}</h2>` : ''}</div>
         <div class="aw-list">${items.map((x, k) => `
-          <div class="aw-row aw-b${k % 3}" data-in="${k % 2 ? 'wipe-l' : 'wipe-r'}"${ind(2 + k * 1.2)}>
+          <div class="aw-row aw-b${k % 3}" data-in="${k % 2 ? 'block-l' : 'block-r'}"${ind(2 + k * 1.2)}>
             <p class="aw-award">${rich(x.award)}</p>
-            <p class="aw-name" data-in="rise"${ind(2.6 + k * 1.2)}><span>${rich(x.name)}</span></p>
+            <p class="aw-name" data-in="rise"${ind(1 + k * 0.6)}><span>${rich(x.name)}</span></p>
             ${x.statId ? `<p class="aw-stat">${statSpan(x.statId)}</p>` : ''}
           </div>`).join('')}</div>`
     },
-    fit: (el, { w, pad }) => {
+    fit: (el, { w, h, wide }) => {
       const rows = [...el.querySelectorAll('.aw-row')]
       const fitRows = () => rows.forEach(row => {
         const name = row.querySelector('.aw-name span')
+        const cs = getComputedStyle(row)
+        const iw = row.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
         const other = [...row.children].filter(c => !c.classList.contains('aw-name')).reduce((a, c) => a + c.getBoundingClientRect().height, 0)
-        fitLine(name, w - pad * 2, room(row) - other - 18, w * 0.17, 16)
+        fitLine(name, iw, room(row) - other - 18, wide ? h * 0.09 : w * 0.17, 16)
       })
       el.classList.remove('aw-tight')
       fitRows()
@@ -535,7 +626,7 @@ const LAYOUTS = {
       return `
         <div class="tm-head">${kicker(s, 0)}${s.title ? `<h2 class="title" data-in="rise"${ind(1)}>${rich(s.title)}</h2>` : ''}</div>
         <div class="tm-box"><ol class="tm">
-          <i class="tm-track" data-in="wipe-d"${ind(1.5)} aria-hidden="true"></i>
+          <i class="tm-track" data-in="flow"${ind(1.5)} aria-hidden="true"></i>
           ${items.map((x, k) => `<li class="tm-row${k === items.length - 1 ? ' is-last' : ''}">
             <i class="tm-node" data-in="pop"${ind(2 + k * 0.6)} aria-hidden="true"></i>
             <span class="tm-month" data-in="wipe-r"${ind(2 + k * 0.6)}><span data-stat-label="${esc(s.list)}" data-item="${k}"${x.raw?.month == null ? '' : ' data-field="month"'}>${esc(x.raw?.month ?? x.label)}</span></span>
@@ -543,7 +634,10 @@ const LAYOUTS = {
           </li>`).join('')}
         </ol></div>`
     },
-    fit: (el, { w, pad }) => fitBox(el.querySelector('.tm'), w - pad * 2, room(el.querySelector('.tm-box')), 17, 9),
+    fit: (el, { h, wide }) => {
+      const box = el.querySelector('.tm-box')
+      fitBox(el.querySelector('.tm'), box.clientWidth, room(box), wide ? Math.max(17, h * 0.045) : 17, 9)
+    },
   },
 
   archetype: {
@@ -556,19 +650,21 @@ const LAYOUTS = {
         <div class="ar-rest">${bodyLines(s, 7)}</div>
         ${moment(s, 9)}`
     },
-    fit: (el, { w, h, pad }) => {
-      const lines = [...el.querySelectorAll('.ar-name .sl')]
-      for (const l of lines) fitLine(l, w - pad * 2, (h * 0.26) / lines.length, w * 0.3)
+    fit: (el, { w, h, wide }) => {
+      const name = el.querySelector('.ar-name')
+      const lines = [...name.querySelectorAll('.sl')]
+      for (const l of lines) fitLine(l, name.clientWidth, ((wide ? h * 0.4 : h * 0.26)) / lines.length, wide ? h * 0.18 : w * 0.3)
     },
     deco: (s, { w, h }, el) => {
       const st = el.querySelector('.ar-stage')
       const r = st.getBoundingClientRect(); const o = el.getBoundingClientRect()
+      const cx = r.left - o.left + r.width / 2
       const cy = r.top - o.top + r.height / 2
       // everything stays inside the stage box: rings never reach the chrome or the name
-      const S = Math.min(w * 0.86, r.height * 0.74)
-      return arc(w / 2, cy, S * 0.6, 200, 520, w * 0.045, 's-arc2', 'spin', 1) +
-        symbol(w / 2, cy, S * 0.86, 'f-arc', 'slam', 2) +
-        track(w / 2, cy, S * 0.68, 0, 359.9, 135, Math.max(6, w * 0.02), 'spin', 4)
+      const S = Math.min(r.width * 0.9, r.height * 0.74)
+      return arc(cx, cy, S * 0.6, 200, 520, S * 0.05, 's-arc2', 'spin', 1) +
+        symbol(cx, cy, S * 0.86, 'f-arc', 'spin', 2) +
+        track(cx, cy, S * 0.68, 0, 359.9, 135, Math.max(6, S * 0.024), 'spin', 4)
     },
   },
 
@@ -581,7 +677,7 @@ const LAYOUTS = {
           <h2 class="su-title" data-in="rise"${ind(1)}>${rich(s.title || `Wrapped ${YEAR}`)}</h2>
         </div>
         <div class="su-grid">${ids.map((x, k) => `
-          <div class="su-cell su-c${k}" data-in="${k % 2 ? 'wipe-l' : 'wipe-r'}"${ind(2 + k)}>
+          <div class="su-cell su-c${k}" data-in="${k % 2 ? 'block-l' : 'block-r'}"${ind(2 + k)}>
             <p class="su-label">${x.label ? rich(x.label) : esc(shortLabel(x.id))}</p>
             ${numHTML(x.id, { split: false, count: false, a: null, cls: 'su-num' })}
           </div>`).join('')}</div>
@@ -590,13 +686,14 @@ const LAYOUTS = {
           <button class="btn" type="button" data-action="share" hidden>Share</button>
         </div>`
     },
-    fit: (el) => {
+    fit: (el, { h, wide }) => {
       for (const c of el.querySelectorAll('.su-cell')) {
         const label = c.querySelector('.su-label')
         const cs = getComputedStyle(c)
         const iw = c.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
         const ih = c.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - label.getBoundingClientRect().height - 6
-        fitNum(c.querySelector('.num'), iw, ih, c.classList.contains('su-c0') ? 160 : 72)
+        const lead = c.classList.contains('su-c0')
+        fitNum(c.querySelector('.num'), iw, ih, wide ? h * (lead ? 0.16 : 0.09) : lead ? 160 : 72)
       }
     },
   },
@@ -798,16 +895,25 @@ const canShareFiles = () => {
 }
 
 // ---------- engine ----------
-// Runtime: renders the deck, navigation, progress, autoplay and window.wrapped.
+// Runtime: renders the deck, picks the stage's shape, navigation, progress and window.wrapped.
+// The reader moves the story: nothing advances on its own.
 const THEMES = ['primary', 'deep', 'soft', 'ink', 'white', 'paper']
-const SLIDE_MS = 6000
+const root = document.documentElement
 const stage = document.getElementById('stage')
 const host = stage.querySelector('.slides')
 const progress = stage.querySelector('.progress')
-const pausedChip = stage.querySelector('.chrome-paused')
+const navPrev = stage.querySelector('.nav-prev')
+const navNext = stage.querySelector('.nav-next')
 const DEV = location.protocol === 'file:' || /^(localhost|127\.|\[::1\])/.test(location.hostname) || PARAMS.has('dev')
 
 const errorBox = msg => `<div class="slide-error" role="alert">${esc(msg)}</div>`
+
+// The stage is the whole window. A landscape window gets the wide compositions (data-shape="wide"),
+// anything taller the 9:16 ones. CSS and the layouts' fit() read it.
+const WIDE_AT = 1.15
+const shapeOf = () => innerWidth / Math.max(1, innerHeight) >= WIDE_AT ? 'wide' : 'tall'
+root.dataset.shape = shapeOf()
+function isWide () { return root.dataset.shape === 'wide' }
 
 function buildSlide (s, i) {
   const el = document.createElement('section')
@@ -836,42 +942,46 @@ progress.innerHTML = slides.map(() => '<span class="seg"><i></i></span>').join('
 const fills = [...progress.querySelectorAll('.seg i')]
 
 function layoutSlide (el) {
-  const i = +el.dataset.slide
-  const s = DECK[i]
+  const s = DECK[+el.dataset.slide]
   const L = LAYOUTS[s.layout]
   if (!L) return
   const { w, h } = stageBox()
-  const box = { w, h, pad: parseFloat(getComputedStyle(el.querySelector('.content')).paddingLeft) || w * 0.056 }
+  setRise(w, h)
+  const box = { w, h, wide: isWide(), pad: parseFloat(getComputedStyle(el.querySelector('.content')).paddingLeft) || w * 0.056 }
   try {
     L.fit?.(el, box, s)
     el.querySelector('.deco-host').innerHTML = L.deco ? svgWrap(w, h, L.deco(s, box, el)) : ''
   } catch (e) { reportError(`slide "${s.id}" layout: ${e.message}`) }
 }
 
+// The point a slide's colour opens from: its hero going forward, the left edge going back.
+const HERO = '.bn-num .num, .st-bands, .tl, .br-plot, .co-wall, .stm, .aw-list, .tm, .ar-stage, .su-grid, .cv-title'
+function originOf (el, dir) {
+  const { w, h } = stageBox()
+  if (dir < 0) return { x: 0, y: h / 2 }
+  const hero = el.querySelector(HERO)
+  if (!hero) return { x: w / 2, y: h / 2 }
+  const r = hero.getBoundingClientRect(); const o = stage.getBoundingClientRect()
+  return { x: Math.min(w, Math.max(0, r.left - o.left + r.width / 2)), y: Math.min(h, Math.max(0, r.top - o.top + r.height / 2)) }
+}
+
 let index = -1
 let run = null
-let autoAnim = null
-let manualPause = false
-let holding = false
-const autoplay = PARAMS.get('autoplay') !== '0'
+const exits = new Map() // slide → its running exit animations
 
 function setProgress () {
-  autoAnim?.cancel()
-  autoAnim = null
-  fills.forEach((f, k) => { f.style.transform = `scaleX(${k < index ? 1 : 0})` })
-  const f = fills[index]
-  if (!autoplay) { f.style.transform = 'scaleX(1)'; return }
-  autoAnim = f.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: SLIDE_MS, easing: 'linear', fill: 'forwards' })
-  const at = index
-  autoAnim.onfinish = () => { if (index === at && index < slides.length - 1) go(index + 1) }
-  syncPause()
+  fills.forEach((f, k) => {
+    f.getAnimations().forEach(a => a.cancel())
+    f.style.transform = `scaleX(${k <= index ? 1 : 0})`
+  })
+  if (!REDUCED) fills[index].animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 420, easing: T_IN })
+  progress.setAttribute('aria-valuenow', String(index + 1))
+  progress.setAttribute('aria-valuemax', String(slides.length))
+  navPrev.disabled = index === 0
+  navNext.disabled = index === slides.length - 1
 }
 
-function syncPause () {
-  const paused = manualPause || holding || document.hidden
-  if (autoAnim) paused ? autoAnim.pause() : autoAnim.play()
-  pausedChip.hidden = !(autoplay && (manualPause || holding))
-}
+const stopExit = el => { for (const a of exits.get(el) || []) a.cancel(); exits.delete(el) }
 
 function go (i) {
   i = Math.max(0, Math.min(slides.length - 1, Math.round(+i) || 0))
@@ -879,14 +989,19 @@ function go (i) {
   const dir = i > index ? 1 : -1
   const prev = slides[index]
   const next = slides[i]
+  // a press during a wipe retargets it: the next one starts at once and leaves with velocity
+  const interrupted = !!run && !run.settled
   cancelRun(run)
-  for (const s of slides) { s.classList.remove('is-leaving'); s.removeAttribute('data-settled') }
+  for (const s of slides) {
+    s.removeAttribute('data-settled')
+    if (s !== prev) { s.classList.remove('is-leaving'); stopExit(s) }
+  }
+  stopExit(next)
   if (prev) { prev.classList.remove('is-active'); if (!REDUCED) prev.classList.add('is-leaving') }
   index = i
   next.classList.add('is-active')
   next.removeAttribute('aria-hidden')
   for (const s of slides) if (s !== next) s.setAttribute('aria-hidden', 'true')
-  stage.dataset.theme = next.dataset.theme
   layoutSlide(next)
   setProgress()
   if (location.protocol !== 'about:') {
@@ -895,50 +1010,100 @@ function go (i) {
     history.replaceState(null, '', url)
   }
 
-  const thisRun = run = { anims: [], timers: [], finish: [], cancelled: false }
-  if (REDUCED) { next.dataset.settled = 'true'; return }
+  const thisRun = run = { anims: [], timers: [], finish: [], cancelled: false, settled: false }
+  const settle = () => { if (thisRun.cancelled) return; thisRun.settled = true; next.dataset.settled = 'true' }
+  if (REDUCED || !prev) stage.dataset.theme = next.dataset.theme
+  if (REDUCED) { if (prev) prev.classList.remove('is-leaving'); settle(); return }
+
+  const waits = []
   if (prev) {
-    const cut = next.animate([{ clipPath: dir > 0 ? 'inset(0 0 0 100%)' : 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 260, easing: SNAP })
-    thisRun.anims.push(cut)
-    cut.finished.then(() => prev.classList.remove('is-leaving'), () => {})
+    // the new colour opens as a circle; the chrome turns with it halfway
+    const { x, y } = originOf(next, dir)
+    const { w, h } = stageBox()
+    const R = Math.hypot(Math.max(x, w - x), Math.max(y, h - y)) + 4
+    const wipe = next.animate([{ clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(${R}px at ${x}px ${y}px)` }],
+      { duration: interrupted ? 520 : WIPE_MS, delay: interrupted ? 0 : WIPE_AT, easing: interrupted ? EZ_RE : EZ, fill: 'backwards' })
+    thisRun.anims.push(wipe)
+    const out = []
+    playExit(prev, out)
+    exits.set(prev, out)
+    const drop = () => { prev.classList.remove('is-leaving'); stopExit(prev) }
+    thisRun.finish.push(drop)
+    waits.push(wipe.finished.then(drop, () => {}))
+    thisRun.timers.push(setTimeout(() => { stage.dataset.theme = next.dataset.theme }, interrupted ? 200 : 520))
+    thisRun.finish.push(() => { stage.dataset.theme = next.dataset.theme })
   }
-  playEntrances(next, thisRun).then(() => { if (!thisRun.cancelled) next.dataset.settled = 'true' })
+  const { done, end } = playEntrances(next, thisRun, prev ? (interrupted ? 160 : TEXT_AT) : 120)
+  waits.push(done)
+  Promise.all(waits).then(settle)
+  // a backstop: whatever a browser drops, the slide settles soon after its last entrance
+  thisRun.timers.push(setTimeout(() => {
+    for (const f of thisRun.finish) f()
+    settle()
+  }, Math.max(end, prev ? WIPE_AT + WIPE_MS : 0) + 600))
 }
 
 const next = () => go(index + 1)
 const prev = () => go(index - 1)
 
-// Input: thirds, swipe, hold to pause, keys.
+// Input. Phone: tap the left or right side, or swipe either way. Desktop: arrow keys, Space, Page
+// Up/Down, Home/End, the wheel or trackpad (one slide per gesture), clicks, and the prev/next buttons.
 let down = null
 stage.addEventListener('pointerdown', e => {
   if (e.target.closest('button, a') || (e.button ?? 0) !== 0) return
-  down = { x: e.clientX, y: e.clientY, timer: setTimeout(() => { holding = true; syncPause() }, 220) }
-  // a hold released outside the stage still ends here
-  try { stage.setPointerCapture(e.pointerId) } catch {}
+  down = { x: e.clientX, y: e.clientY }
 })
 stage.addEventListener('pointerup', e => {
   if (!down) return
-  clearTimeout(down.timer)
   const dx = e.clientX - down.x
   const dy = e.clientY - down.y
   down = null
-  if (holding) { holding = false; syncPause(); return }
-  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) return dx < 0 ? next() : prev()
+  if (Math.hypot(dx, dy) > 40) return (Math.abs(dx) >= Math.abs(dy) ? dx : dy) < 0 ? next() : prev()
   const r = stage.getBoundingClientRect()
-  return (e.clientX - r.left) / r.width < 1 / 3 ? prev() : next()
+  return (e.clientX - r.left) / r.width < 0.3 ? prev() : next()
 })
-stage.addEventListener('pointercancel', () => { if (down) clearTimeout(down.timer); down = null; holding = false; syncPause() })
+stage.addEventListener('pointercancel', () => { down = null })
 stage.addEventListener('contextmenu', e => e.preventDefault())
 
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return
-  if (e.key === 'ArrowRight' || (e.key === ' ' && !e.target.closest?.('button'))) { e.preventDefault(); next() }
-  else if (e.key === 'ArrowLeft') { e.preventDefault(); prev() }
-  else if (e.key === 'p' || e.key === 'P') { manualPause = !manualPause; syncPause() }
+  if (e.target.closest?.('button, a') && (e.key === ' ' || e.key === 'Enter')) return
+  if (e.key === ' ' && e.shiftKey) { e.preventDefault(); prev() }
+  else if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); next() }
+  else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); prev() }
+  else if (e.key === 'Home') { e.preventDefault(); go(0) }
+  else if (e.key === 'End') { e.preventDefault(); go(slides.length - 1) }
 })
-document.addEventListener('visibilitychange', syncPause)
-document.querySelector('.desk-prev').addEventListener('click', prev)
-document.querySelector('.desk-next').addEventListener('click', next)
+
+// Wheel and trackpad: deltas add up until they pass WHEEL_STEP, which moves one slide and locks.
+// The lock holds while events keep arriving (a fling's momentum tail) and lifts after WHEEL_QUIET ms
+// of silence.
+const WHEEL_STEP = 40
+const WHEEL_QUIET = 220
+let wheelSum = 0
+let wheelLast = 0
+let wheelLockedAt = 0
+addEventListener('wheel', e => {
+  e.preventDefault()
+  const now = performance.now()
+  const d = (Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? innerHeight : 1)
+  const quiet = now - wheelLast > WHEEL_QUIET
+  wheelLast = now
+  if (wheelLockedAt) {
+    if (!quiet) return
+    wheelLockedAt = 0
+  }
+  if (quiet || Math.sign(d) !== Math.sign(wheelSum)) wheelSum = 0
+  wheelSum += d
+  if (Math.abs(wheelSum) < WHEEL_STEP) return
+  wheelLockedAt = now
+  const forward = wheelSum > 0
+  wheelSum = 0
+  forward ? next() : prev()
+}, { passive: false })
+
+navPrev.addEventListener('click', prev)
+navNext.addEventListener('click', next)
 
 stage.addEventListener('click', e => {
   const b = e.target.closest('button[data-action]')
@@ -949,10 +1114,13 @@ stage.addEventListener('click', e => {
 })
 if (canShareFiles()) for (const b of stage.querySelectorAll('[data-action="share"]')) b.hidden = false
 
-let resizeFrame = 0
+let resizeTimer = 0
 addEventListener('resize', () => {
-  cancelAnimationFrame(resizeFrame)
-  resizeFrame = requestAnimationFrame(() => { if (slides[index]) layoutSlide(slides[index]) })
+  clearTimeout(resizeTimer)
+  resizeTimer = setTimeout(() => {
+    root.dataset.shape = shapeOf()
+    if (slides[index]) layoutSlide(slides[index])
+  }, 80)
 })
 
 function showErrors () {
@@ -974,7 +1142,7 @@ const ready = (async () => {
   const start = parseInt(PARAMS.get('slide') ?? '0', 10)
   go(Number.isFinite(start) ? start : 0)
   showErrors()
-  document.documentElement.dataset.ready = 'true'
+  root.dataset.ready = 'true'
 })()
 
 window.wrapped = {
