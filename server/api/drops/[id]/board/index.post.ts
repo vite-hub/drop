@@ -8,7 +8,17 @@ import { identify } from "../../../../utils/identity"
 import { logDrop } from "../../../../utils/logs"
 import { routeId } from "../../../../utils/params"
 
-const BoardSave = v.object({ elements: v.pipe(v.array(v.record(v.string(), v.unknown())), v.maxLength(5000)) })
+const IndexRepair = v.object({
+  id: v.pipe(v.string(), v.maxLength(100)),
+  version: v.pipe(v.number(), v.integer()),
+  versionNonce: v.pipe(v.number(), v.integer()),
+  previousIndex: v.nullable(v.string()),
+  index: v.pipe(v.string(), v.minLength(1)),
+})
+const BoardSave = v.object({
+  elements: v.pipe(v.array(v.record(v.string(), v.unknown())), v.maxLength(5000)),
+  indexRepairs: v.optional(v.pipe(v.array(IndexRepair), v.maxLength(50_000))),
+})
 
 export default defineValidatedHandler({
   validate: { body: BoardSave },
@@ -18,8 +28,8 @@ export default defineValidatedHandler({
     if (!drop || drop.expired || !permissions(drop, who).edit)
       throw new HTTPError({ status: 404, statusText: "You can't draw on this board." })
     await requireRateLimit(event, "board", { key: who?.userId ?? clientAddress(event), limit: 120, window: "1m" })
-    const { elements } = await event.req.json()
-    const { updatedAt } = await writeBoard(drop, { elements, who })
+    const { elements, indexRepairs } = await event.req.json()
+    const { updatedAt } = await writeBoard(drop, { elements, indexRepairs, who })
     logDrop(event, drop, { change: "board" })
     return { updatedAt }
   },

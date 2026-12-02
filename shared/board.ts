@@ -84,6 +84,11 @@ export interface Board {
   files: Record<string, unknown>
 }
 
+export type BoardIndexRepair = Pick<BoardElement, "id" | "version" | "versionNonce"> & {
+  previousIndex: string | null
+  index: string
+}
+
 const NOTE = 200
 const GAP = 40
 
@@ -128,7 +133,12 @@ export function parseBoard(text: string): Board {
 
 export const serializeBoard = (board: Board) => JSON.stringify(board)
 
-export function mergeElements(board: Board, incoming: BoardElement[], author?: string) {
+export function mergeElements(
+  board: Board,
+  incoming: BoardElement[],
+  author?: string,
+  indexRepairs?: BoardIndexRepair[],
+) {
   const at = new Map(board.elements.map((element, i) => [element.id, i]))
   let changed = 0
   for (const element of incoming) {
@@ -147,6 +157,20 @@ export function mergeElements(board: Board, incoming: BoardElement[], author?: s
       board.elements.push(next)
     } else board.elements[i] = next
     changed++
+  }
+  if (changed && indexRepairs) {
+    for (const repair of indexRepairs) {
+      const position = at.get(repair.id)
+      if (position === undefined) continue
+      const stored = board.elements[position]!
+      if (
+        stored.version === repair.version &&
+        stored.versionNonce === repair.versionNonce &&
+        (stored.index ?? null) === repair.previousIndex
+      ) {
+        board.elements[position] = { ...stored, index: repair.index }
+      }
+    }
   }
   return changed
 }

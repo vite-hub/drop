@@ -71,6 +71,23 @@ test("merging keeps the higher version of each element, and who added it", () =>
   assert.match(boardOutline(board), /drawing sketch .* by Ana/)
 })
 
+test("layer index repairs neither replace a concurrent edit nor apply without a saved edit", () => {
+  const board = made()
+  const note = byId(board, "signup")
+  note.index = null
+  const repairs = [
+    { id: note.id, version: note.version, versionNonce: note.versionNonce, previousIndex: null, index: "a1" },
+  ]
+  assert.equal(mergeElements(board, [note], undefined, repairs), 0)
+  assert.equal(byId(board, "signup").index, null)
+
+  const changedNote = { ...note, version: note.version + 1, index: "a4" }
+  mergeElements(board, [changedNote])
+  const other = byId(board, "idea")
+  assert.equal(mergeElements(board, [{ ...other, version: other.version + 1 }], undefined, repairs), 1)
+  assert.deepEqual(byId(board, "signup"), changedNote)
+})
+
 test("removing a frame deletes what's in it and the arrows between them, as tombstones every board merges", () => {
   const board = made()
   const { put } = boardChanges(board, { remove: ["flow"] }, "Claude")
