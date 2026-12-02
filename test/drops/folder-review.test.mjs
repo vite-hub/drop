@@ -32,12 +32,20 @@ beforeEach(() => {
 
 const detailOf = async (id, person = who) => dropDetail(await findDrop(id), person, "https://drop.example")
 
-function call(handler, id, person) {
+function call(handler, id, person, query = "") {
   state.who = person
-  const request = event(`/api/drops/${id}/approval`, handler === approve ? "PUT" : "DELETE")
+  const request = event(`/api/drops/${id}/approval${query}`, handler === approve ? "PUT" : "DELETE")
   request.context.params = { id }
   return handler(request)
 }
+
+test("an approval submitted for a stale displayed revision is rejected", async () => {
+  const shown = await detailOf("first")
+  sql.exec("UPDATE drops SET version = 2 WHERE id = 'first'")
+  await assert.rejects(call(approve, "first", who, `?v=${shown.version}`), { status: 409 })
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_approvals").get().n, 0)
+  assert.equal((await call(approve, "first", who, "?v=2")).approval.version, 2)
+})
 
 test("a drop in a folder lists the folder's items in the folder page's order, without subfolders, links or the Trash", async () => {
   const detail = await detailOf("second")

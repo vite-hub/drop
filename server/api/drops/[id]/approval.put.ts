@@ -9,5 +9,8 @@ export default defineHandler(async (event) => {
   const drop = await findDrop(await routeId(event), event)
   if (!drop || !permissions(drop, who).view)
     throw new HTTPError({ status: 404, statusText: "This drop is private, or it was deleted." })
+  const version = event.url.searchParams.get("v")
+  if (version !== null && version !== String(drop.version))
+    throw new HTTPError({ status: 409, statusText: "A newer revision is available. Open it before approving." })
   return changeApproval(event, drop, who, true)
 })
