@@ -335,8 +335,9 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     const all = rows();
     const last = all[all.length - 1];
     if (!last || more.hidden) return;
-    more.style.top = last.offsetTop + "px";
-    more.style.right = last === all[0] && !actions.hidden ? actions.offsetWidth + 8 + "px" : "0px";
+    const beside = last === all[0] && !actions.hidden;
+    more.style.top = (beside ? actions.offsetTop : last.offsetTop) + "px";
+    more.style.right = beside ? actions.offsetWidth + 8 + "px" : "0px";
   }
   new ResizeObserver(place).observe(box);
 

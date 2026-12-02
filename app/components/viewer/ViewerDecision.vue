@@ -24,23 +24,40 @@ function choose(index: number) {
 <template>
   <section
     aria-label="Decision"
-    class="decision pointer-events-auto relative w-full max-w-md overflow-hidden bg-default shadow-md ring ring-default"
-    :class="collapsed ? 'decision-tab' : 'rounded-[12px]'"
+    class="decision pointer-events-auto relative w-full max-w-md overflow-hidden"
+    :class="
+      collapsed
+        ? 'decision-tab surface-review border border-b-0 border-default'
+        : 'rounded-[12px] bg-default shadow-md ring ring-default'
+    "
     data-decision
     :data-collapsed="collapsed || undefined"
   >
     <button
       :aria-expanded="!collapsed"
-      class="flex w-full min-w-0 items-center gap-2 px-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
-      :class="collapsed ? 'h-8' : 'h-10'"
+      :aria-label="collapsed ? `Question: ${decision.question} · ${summary}` : undefined"
+      class="flex w-full min-w-0 items-center text-left outline-none focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
+      :class="collapsed ? 'h-7 gap-1.5 px-2.5 text-xs text-muted hover:text-highlighted' : 'h-10 gap-2 px-3'"
+      :title="collapsed ? decision.question : undefined"
       type="button"
       @click="collapsed = !collapsed"
     >
-      <UIcon class="size-3.5 shrink-0 text-muted" name="i-mingcute-checkbox-line" />
-      <span class="min-w-0 flex-1 truncate text-sm">
-        <span class="font-medium text-highlighted">{{ decision.question }}</span>
-        <span class="text-muted"> · {{ summary }}</span>
-      </span>
+      <template v-if="collapsed">
+        <UIcon
+          class="size-3.5 shrink-0"
+          :class="pick ? 'text-highlighted' : ''"
+          :name="pick ? 'i-mingcute-check-circle-line' : 'i-mingcute-checkbox-line'"
+        />
+        <span class="font-medium">Question</span>
+        <span v-if="pick" class="tabular-nums">· {{ pick.option + 1 }}</span>
+      </template>
+      <template v-else>
+        <UIcon class="size-3.5 shrink-0 text-muted" name="i-mingcute-checkbox-line" />
+        <span class="min-w-0 flex-1 truncate text-sm">
+          <span class="font-medium text-highlighted">{{ decision.question }}</span>
+          <span class="text-muted"> · {{ summary }}</span>
+        </span>
+      </template>
       <UIcon
         class="size-4 shrink-0 text-muted transition-transform duration-200 ease-(--ease-out)"
         :class="collapsed ? 'rotate-180' : ''"
@@ -90,14 +107,17 @@ function choose(index: number) {
   grid-template-rows: 0fr;
 }
 
-/* Collapsed, it is a tab on the pill: only its top corners are round, and it sits flush on the pill below. */
 .decision-tab {
   width: fit-content;
   max-width: min(100%, 28rem);
-  margin-bottom: -0.5rem;
+  z-index: 1;
+  margin-bottom: calc(-0.5rem - 1px);
   border-radius: 10px 10px 0 0;
   box-shadow: none;
-  padding-bottom: 0.5rem;
+}
+
+.decision-tab .decision-body {
+  contain: inline-size;
 }
 
 .option:active:not(:disabled) {
