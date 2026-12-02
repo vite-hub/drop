@@ -29,6 +29,40 @@ const MONTH =
 // people joined" would hide a number, so copy takes no dates.
 const DAY = "(?:3[01]|[12]\\d|0?[1-9])(?:st|nd|rd|th)?"
 export const DATE_SOURCES = [`\\b${DAY}\\s+${MONTH}(?![a-z])`, `\\b${MONTH}\\s+${DAY}\\b`]
+// Copy a reader reads on the slide; `source` is the footer and counts for neither words nor echoes.
+const COPY = ["kicker", "title", "body", "moment"]
+// About this many words of copy per slide: a title, a number and one short line.
+export const MAX_WORDS = 15
+// A Wrapped only celebrates: these words rank someone below first.
+const LOW_RANK = /\b(?:runners?[- ]up|second place|close second|honou?rable mentions?|last place|lowest|fewest)\b/i
+// An award number below this is too thin to justify the award.
+const THIN = 10
+// A folder on the machine that built the page: it names the person who built it.
+const HOME_PATH = /(?:\/home\/|\/Users\/|[A-Za-z]:\\Users\\)[^\s/\\"'<>]+/
+
+// Names and handles from brand.private, and home folders, anywhere in the page's own text. `text` is the built page
+// with the template's style and script taken out, so a name such as "Max" doesn't match `max-width`.
+export function leaks(text, terms = []) {
+  const t = text.replace(/data:[^"')\s]+/g, " ")
+  const out = []
+  const around = (i, n) => t.slice(Math.max(0, i - 30), i + n + 30).replace(/\s+/g, " ")
+  for (const term of terms) {
+    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    const m = t.match(new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, "iu"))
+    if (m) out.push(`"${term}" from brand.private is in the page ("…${around(m.index, m[0].length)}…"); credit the work to a team or an area, such as "the frontend team", and take the name out of the deck and the ledger's labels`)
+  }
+  const home = t.match(HOME_PATH)
+  if (home) out.push(`the page holds the home folder "${home[0]}" ("…${around(home.index, home[0].length)}…"); take the path out of the deck, the ledger's labels and the logo files`)
+  return out
+}
+
+// The built page without the template's style and engine: what a deck, a ledger and a brand put there.
+export const ownText = (html) =>
+  html
+    .replace(/(<style id="wrapped-style">)[\s\S]*?(<\/style>)/, "$1$2")
+    .replace(/(<script id="wrapped-app">)[\s\S]*?(<\/script>)/, "$1$2")
+
+const words = (str) => str.replace(/\{\{[^}]*\}\}/g, " x ").replace(/\*/g, " ").split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length
 
 // Digit runs in copy that no placeholder covers. The brand's year is allowed, and so are digits inside the brand's
 // name or one of its `terms` ("Nuxt 4"), written out whole, and dates in a source line.
@@ -178,6 +212,8 @@ export function resolveBrand(raw, err, warn) {
   const year = String(b.year ?? "")
   const terms = Array.isArray(b.terms) ? b.terms.map(String) : []
   if (b.terms != null && !Array.isArray(b.terms)) err('brand.terms must be a list of names with digits in them, such as ["Nuxt 4", "Vue 3"]')
+  if (b.private != null && !(Array.isArray(b.private) && b.private.every((x) => typeof x === "string" && x.trim())))
+    err('brand.private must be a list of names and handles the page may not show, such as ["Ana", "ana-dev"]')
   return {
     name: String(b.name ?? ""),
     year,
@@ -241,6 +277,24 @@ export function lint(dir) {
     if (slides[0]?.layout !== "cover") warn("slides[0] isn't a `cover`: open with the year")
     if (!slides.some((s) => s?.layout === "summary"))
       warn("no `summary` slide: the share card then picks its five numbers itself; end on a summary")
+    // Eyebrows on every slide make every slide look the same: keep each on about a third of them.
+    const third = Math.ceil(slides.length / 3)
+    for (const f of ["kicker", "moment"]) {
+      const n = slides.filter((s) => s?.[f]).length
+      if (n > third)
+        warn(`${n} of ${slides.length} slides have a \`${f}\`; keep it on at most ${third}, about a third: one title, one number and one short line per slide`)
+    }
+    // Two slides on one hero tell the same thing twice. The summary recaps on purpose.
+    const heroAt = new Map()
+    slides.forEach((s, i) => {
+      if (!s || s.layout === "summary") return
+      const stats = Array.isArray(s.stats) ? s.stats.map((x) => (typeof x === "string" ? x : x?.id)) : []
+      for (const id of new Set([s.stat, s.list, ...stats].filter(Boolean))) {
+        if (heroAt.has(id))
+          warn(`slides[${i}]${s.id ? ` (${s.id})` : ""}: "${id}" is already the hero of slides[${heroAt.get(id)}]; no two slides tell the same thing, so cut one or give it another number`)
+        else heroAt.set(id, i)
+      }
+    })
     const seen = new Set()
     slides.forEach((s, i) => {
       const at = `slides[${i}]${s?.id ? ` (${s.id})` : ""}`
@@ -270,7 +324,27 @@ export function lint(dir) {
       if (s.layout === "awards" && Array.isArray(s.items))
         s.items.forEach((x, k) => {
           if (!x?.name || !x?.award) err(`${at}: items[${k}] needs \`name\` and \`award\``)
+          const v = ledger?.[x?.statId]?.value
+          if (Number.isInteger(v) && v < THIN)
+            warn(`${at}: items[${k}] (${x.name}) stands on "${x.statId}", ${v}; a thin number undersells the award, so drop \`statId\` and let the award stand alone`)
         })
+
+      // The hero is the punchline: the copy sets it up and never says it again. Each {{id}} shows once per slide.
+      const shown = new Map()
+      const show = (id, where) => shown.set(id, [...(shown.get(id) ?? []), where])
+      if (s.stat) show(s.stat, "the hero")
+      if (s.layout === "stack") for (const id of ids(s.stats)) if (id) show(id, "a band")
+      let count = 0
+      for (const f of COPY)
+        for (const [, str] of strings(s[f])) {
+          count += words(str)
+          for (const m of str.matchAll(/\{\{\s*([^}]+?)\s*\}\}/g)) show(m[1], `\`${f}\``)
+        }
+      for (const [id, where] of shown)
+        if (where.length > 1)
+          err(`${at}: {{${id}}} shows ${where.length} times (${where.join(", ")}); the copy sets the number up and never repeats it, so take it out of ${where.filter((w) => w !== "the hero" && w !== "a band").at(-1) ?? "one of them"}`)
+      if (count > MAX_WORDS)
+        warn(`${at}: ${count} words of copy; keep a slide to about ${MAX_WORDS}: a short title, the number and one short line`)
 
       const refs = new Set()
       const need = (id, what) => {
@@ -296,6 +370,8 @@ export function lint(dir) {
         text.push(str)
         const phone = phoneLike(str)
         if (phone) err(`${at}: "${phone}" looks like a phone number`)
+        const low = str.match(LOW_RANK)
+        if (low) err(`${at}: \`${k}\` says "${low[0]}"; a Wrapped only celebrates, so name the winner alone or leave the line out`)
         const runs = strayDigits(str.replace(/\{\{[^}]*\}\}/g, " "), allowed, { dates: k === "source" })
         if (runs.length)
           err(`${at}: \`${k}\` has the digits ${runs.join(", ")} in "${str.slice(0, 50)}"; every number comes from the ledger through {{id}}`)
@@ -317,5 +393,6 @@ export function lint(dir) {
       }
     })
   }
-  return { errors, warnings, ledger: ledger ?? {}, wrapped: wrapped ?? { slides: [] }, brand, used }
+  const privateTerms = Array.isArray(wrapped?.brand?.private) ? wrapped.brand.private.filter((x) => typeof x === "string" && x.trim()) : []
+  return { errors, warnings, ledger: ledger ?? {}, wrapped: wrapped ?? { slides: [] }, brand, used, privateTerms }
 }

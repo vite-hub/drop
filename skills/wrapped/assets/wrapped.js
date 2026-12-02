@@ -345,7 +345,7 @@ function fitNum (el, w, h, max = 480) {
 }
 
 // One nowrap line scaled to the width (and optionally height) it may take.
-function fitLine (el, w, h = Infinity, max = 480, min = 10) {
+function fitLine (el, w, h = Infinity, max = 480, min = 11) {
   if (!el) return
   el.style.fontSize = '100px'
   const r = el.getBoundingClientRect()
@@ -355,7 +355,7 @@ function fitLine (el, w, h = Infinity, max = 480, min = 10) {
 }
 
 // Largest font size (px) at which `el` fits its box, by bisection.
-function fitBox (el, w, h, max, min = 10, prop = 'fontSize') {
+function fitBox (el, w, h, max, min = 11, prop = 'fontSize') {
   if (!el) return
   const fits = () => el.scrollWidth <= w + 1 && el.getBoundingClientRect().height <= h + 0.5 &&
     [...el.querySelectorAll('[data-fitword]')].every(x => x.getBoundingClientRect().width <= w + 1)
@@ -493,7 +493,8 @@ const LAYOUTS = {
       for (const l of el.querySelectorAll('.tl-label')) {
         const span = l.firstElementChild
         span.style.fontSize = ''
-        fitLine(span, l.parentElement.getBoundingClientRect().width, Infinity, parseFloat(getComputedStyle(l).fontSize))
+        // a row stays readable: 20px at least
+        fitLine(span, l.parentElement.getBoundingClientRect().width, Infinity, parseFloat(getComputedStyle(l).fontSize), 20)
         // short stages: the label shrinks until label, meter and value fit the row
         const row = l.closest('.tl-row')
         const main = l.parentElement
@@ -501,7 +502,7 @@ const LAYOUTS = {
           const over = main.scrollHeight - row.getBoundingClientRect().height
           if (over <= 1) break
           const fs = parseFloat(span.style.fontSize)
-          const next = Math.max(10, fs - over / 0.9 - 1)
+          const next = Math.max(20, fs - over / 0.9 - 1)
           if (next >= fs) break
           span.style.fontSize = `${next.toFixed(2)}px`
         }
@@ -573,7 +574,8 @@ const LAYOUTS = {
     },
     fit: (el, { w, h, wide }) => {
       const box = el.querySelector('.co-wall-box')
-      fitBox(el.querySelector('.co-wall'), box.clientWidth, room(box), wide ? h * 0.12 : w * 0.16, 8, 'fontSize')
+      // a name's glyphs run past its tight line box: keep a margin so the bottom row clears Drop's toolbar
+      fitBox(el.querySelector('.co-wall'), box.clientWidth, room(box) * (wide ? 0.92 : 1), wide ? h * 0.12 : w * 0.16, 11, 'fontSize')
     },
   },
 
@@ -636,7 +638,7 @@ const LAYOUTS = {
     },
     fit: (el, { h, wide }) => {
       const box = el.querySelector('.tm-box')
-      fitBox(el.querySelector('.tm'), box.clientWidth, room(box), wide ? Math.max(17, h * 0.045) : 17, 9)
+      fitBox(el.querySelector('.tm'), box.clientWidth, room(box), wide ? Math.max(17, h * 0.045) : 17, 11)
     },
   },
 

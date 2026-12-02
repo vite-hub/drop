@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { lint } from "./lint.mjs"
+import { leaks, lint, ownText } from "./lint.mjs"
 
 const skill = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const asset = (name) => readFileSync(join(skill, "assets", name), "utf8")
@@ -91,6 +91,14 @@ const html = asset("page.html")
   .replace('<script id="wrapped-app">\n', () => `<script id="wrapped-app">\n${asset("wrapped.js")}`)
   .replaceAll("<!--@LOGO-->", () => mark)
   .replaceAll("<!--@YEAR-->", () => esc(brand.year))
+
+// Nobody is named who didn't ask to be: brand.private and the builder's home folder stay out of the page.
+const leaked = leaks(ownText(html), result.privateTerms)
+if (leaked.length) {
+  for (const l of leaked) console.log(`error    ${l}`)
+  console.log(`build: ${leaked.length} error(s); nothing written`)
+  process.exit(1)
+}
 
 mkdirSync(dirname(outFile), { recursive: true })
 writeFileSync(outFile, html)

@@ -141,7 +141,7 @@ test("the checker accepts a timeline's ledger date but rejects a tampered label"
     await run(process.execPath, [join(skill, "scripts/build.mjs"), dir])
     const check = () =>
       run(process.execPath, [join(skill, "scripts/check.mjs"), dir, "--viewports", "390x844"], {
-        timeout: 90_000,
+        timeout: 150_000,
       })
     assert.match((await check()).stdout, /GREEN:/)
     const htmlFile = join(dir, "wrapped.html")
@@ -154,4 +154,4 @@ test("the checker accepts a timeline's ledger date but rejects a tampered label"
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
-}, 200_000)
+}, 360_000)

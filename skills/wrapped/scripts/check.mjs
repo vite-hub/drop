@@ -1,29 +1,32 @@
 #!/usr/bin/env node
 // Opens a built Wrapped in Chromium and goes through every slide at each viewport: the active slide alone is visible,
 // nothing overflows or is clipped, every number on screen equals its ledger entry, no digit appears outside one, text
-// keeps its contrast and stays out of the band Drop's toolbar covers, entrances settle, reduced motion cuts straight to
-// the end, nothing moves on its own while keys, wheel, taps and the buttons move both ways, and the share card is a
-// real 1080x1920 PNG. Screenshots go to <dir>/shots, with a contact sheet of the phone run and the share card as share.png.
-// Usage: node check.mjs <dir> [--viewports 390x844,1440x900] [--url <published url>]
+// keeps its contrast and a readable size, no two lines of text sit on each other, text stays out of the band Drop's
+// toolbar covers, a landscape slide uses the width, entrances settle and nothing changes after them, reduced motion
+// cuts straight to the end, nothing moves on its own while keys, wheel, taps and the buttons move both ways, no name
+// from brand.private or home folder is in the page, and the share card is a real 1080x1920 PNG. Screenshots go to
+// <dir>/shots, with a contact sheet of the phone run and the share card as share.png.
+// Usage: node check.mjs <dir> [--viewports 390x844,1200x676,1440x900] [--url <published url>]
 // Run it from a folder where playwright is installed (npm i playwright && npx playwright install chromium).
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
-import { DATE_SOURCES, allowedTexts, lint } from './lint.mjs'
+import { DATE_SOURCES, allowedTexts, leaks, lint, ownText } from './lint.mjs'
 
 const argv = process.argv.slice(2)
 const opt = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d }
 const flags = new Set(['--viewports', '--url'])
 const dir = argv.find((a, i) => !a.startsWith('--') && !flags.has(argv[i - 1]))
 if (!dir) {
-  console.log('usage: node check.mjs <dir> [--viewports 390x844,1440x900] [--url <published url>]')
+  console.log('usage: node check.mjs <dir> [--viewports 390x844,1200x676,1440x900] [--url <published url>]')
   process.exit(1)
 }
 const root = path.resolve(dir)
 const target = opt('--url', path.join(root, 'wrapped.html'))
 const outDir = path.join(root, 'shots')
-const VIEWPORTS = opt('--viewports', '390x844,1440x900').split(',').map((s) => {
+// 1200x676 is Drop's viewer frame on a laptop.
+const VIEWPORTS = opt('--viewports', '390x844,1200x676,1440x900').split(',').map((s) => {
   const [width, height] = s.split('x').map(Number)
   return { name: s, width, height }
 })
@@ -40,6 +43,13 @@ if (linted.errors.length) {
 const ledger = linted.ledger
 const ALLOWED = { year: linted.brand.year, phrases: [linted.brand.name, ...linted.brand.terms].sort((a, b) => b.length - a.length) }
 const PHONE = { width: 390, height: 844 }
+// Text at least this size, and a toplist's rows at least ROW_PX: rendered size, scales and zoom included.
+const MIN_PX = 11
+const ROW_PX = 20
+// On a landscape screen the active slide's text runs across at least this share of the width.
+const LANDSCAPE_SPAN = 0.85
+// After a slide settles, nothing on it changes for this long: the reader sets the pace.
+const STILL_MS = 2000
 
 async function loadPlaywright() {
   const local = createRequire(path.join(process.cwd(), 'noop.js'))
@@ -78,8 +88,8 @@ for (const w of linted.warnings) warn('build', w)
 
 // ---------- in-page code (serialised by Playwright, must be self-contained) ----------
 
-function auditInPage({ index, dateSources, allowed }) {
-  const res = { id: null, problems: [], stats: [], items: [], labels: [], entries: [], digits: [] }
+function auditInPage({ index, dateSources, allowed, minPx, rowPx, landscapeSpan }) {
+  const res = { id: null, problems: [], stats: [], items: [], labels: [], entries: [], digits: [], small: [] }
   const slide = document.querySelector(`section.slide[data-slide="${index}"]`)
   if (!slide) { res.problems.push(['slide', `no section.slide[data-slide="${index}"]`]); return res }
   res.id = slide.dataset.id ?? null
@@ -131,6 +141,35 @@ function auditInPage({ index, dateSources, allowed }) {
     return [d[0], d[1], d[2], d[3] / 255]
   }
 
+  // A glyph's client rect is the font's content area, which runs past the ink: cut each glyph's rect to the ink the
+  // canvas measures for the same font, so tight display leading isn't an overlap.
+  const texts = []
+  const glyphRange = document.createRange()
+  const inkRects = (el, node) => {
+    const cs = getComputedStyle(el)
+    tmp.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+    const up = cs.textTransform === 'uppercase'
+    const out = []
+    const s = node.nodeValue
+    for (let i = 0; i < s.length; i++) {
+      if (/\s/.test(s[i])) continue
+      glyphRange.setStart(node, i)
+      glyphRange.setEnd(node, i + 1)
+      const r = [...glyphRange.getClientRects()].find(x => x.width > 0 && x.height > 0)
+      if (!r) continue
+      const m = tmp.measureText(up ? s[i].toUpperCase() : s[i])
+      const em = m.fontBoundingBoxAscent + m.fontBoundingBoxDescent
+      if (!(em > 0)) continue
+      const k = r.height / em
+      const top = r.top + (m.fontBoundingBoxAscent - m.actualBoundingBoxAscent) * k
+      const bottom = r.top + (m.fontBoundingBoxAscent + m.actualBoundingBoxDescent) * k
+      if (bottom - top > 0.5) out.push({ left: r.left, right: r.right, top, bottom, height: bottom - top })
+    }
+    return out
+  }
+  let spanL = Infinity
+  let spanR = -Infinity
+
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
   const range = document.createRange()
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -150,6 +189,30 @@ function auditInPage({ index, dateSources, allowed }) {
     }
     const label = `${describe(el)} "${text.trim().slice(0, 28)}"`
     const bleed = !!el.closest('[data-bleed="true"]')
+    const own = slide.contains(el) && !el.closest('[aria-hidden="true"]')
+    if (own) {
+      spanL = Math.min(spanL, Math.max(0, box.left))
+      spanR = Math.max(spanR, Math.min(vw, box.right))
+      if (!bleed) texts.push({ label, rects: inkRects(el, node), foot: !!el.closest('footer.source') })
+      // Rendered size: the computed font-size times every ancestor's transform, scale and zoom.
+      let k = 1
+      for (let a = el; a && a !== doc; a = a.parentElement) {
+        const acs = getComputedStyle(a)
+        if (acs.transform && acs.transform !== 'none') {
+          const m = new DOMMatrix(acs.transform)
+          k *= Math.sqrt(Math.abs(m.a * m.d - m.b * m.c))
+        }
+        if (acs.scale && acs.scale !== 'none') {
+          const [sx, sy = sx] = acs.scale.split(/\s+/).map(parseFloat)
+          k *= Math.sqrt(Math.abs(sx * sy))
+        }
+        if (acs.zoom && acs.zoom !== '1' && parseFloat(acs.zoom) > 0) k *= parseFloat(acs.zoom)
+      }
+      const px = parseFloat(getComputedStyle(el).fontSize) * k
+      const row = !!el.closest('.tl-row')
+      const need = row ? rowPx : minPx
+      if (px < need - 0.01) res.small.push({ label, px: Math.round(px * 10) / 10, need, row })
+    }
 
     if (!bleed) {
       const e = 1
@@ -196,6 +259,30 @@ function auditInPage({ index, dateSources, allowed }) {
       res.entries.push({ label, color: c, opacity, fontSize: parseFloat(cs.fontSize), rects: rects.map(r => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom })) })
     }
   }
+  // A wide screen gets a wide composition, not a phone column in the middle.
+  if (vw > vh && spanR > spanL && (spanR - spanL) / vw < landscapeSpan - 1e-3) {
+    res.problems.push(['landscape', `the slide's text spans ${Math.round(spanL)} to ${Math.round(spanR)}px, ${Math.round(100 * (spanR - spanL) / vw)}% of the ${vw}px width; a landscape slide needs ${Math.round(landscapeSpan * 100)}%`])
+  }
+  // No glyph sits on a glyph of the source footer, or on one of another text node by more than a quarter of the
+  // shorter glyph. Glyphs of one text node aren't compared.
+  for (let p = 0; p < texts.length; p++) {
+    for (let q = p + 1; q < texts.length; q++) {
+      const A = texts[p]
+      const B = texts[q]
+      const foot = A.foot !== B.foot
+      let hit = null
+      for (const a of A.rects) {
+        for (const b of B.rects) {
+          const w = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+          const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+          if (w <= 1 || h <= 1) continue
+          if (foot || h > Math.max(2, 0.25 * Math.min(a.height, b.height))) { hit = { w, h }; break }
+        }
+        if (hit) break
+      }
+      if (hit) res.problems.push(['overlap', `${A.label} overlaps ${B.label} (${Math.round(hit.w)}x${Math.round(hit.h)}px)`])
+    }
+  }
   return res
 }
 
@@ -218,11 +305,12 @@ async function contrastInPage({ png, entries }) {
     const NX = 14
     const NY = 6
     // each line box on its own: the union of a wrapped line's boxes covers whatever sits beside the text
+    // only pixels wholly inside the box: a background snaps to whole pixels, so a rounded-out edge samples what's beyond it
     for (const box of en.rects) {
-      const x0 = Math.max(0, Math.floor(box.left))
-      const x1 = Math.min(cv.width - 1, Math.ceil(box.right))
-      const y0 = Math.max(0, Math.floor(box.top))
-      const y1 = Math.min(cv.height - 1, Math.ceil(box.bottom))
+      const x0 = Math.max(0, Math.ceil(box.left))
+      const x1 = Math.min(cv.width - 1, Math.floor(box.right) - 1)
+      const y0 = Math.max(0, Math.ceil(box.top))
+      const y1 = Math.min(cv.height - 1, Math.floor(box.bottom) - 1)
       if (x1 <= x0 || y1 <= y0) continue
       for (let iy = 0; iy < NY; iy++) {
         for (let ix = 0; ix < NX; ix++) {
@@ -313,10 +401,11 @@ async function slidePass(browser, vp, shots) {
     const idx = await page.evaluate(() => window.wrapped.index)
     if (idx !== i) fail(where, 'api', `wrapped.go(${i}) left index at ${idx}`)
 
-    const a = await page.evaluate(auditInPage, { index: i, dateSources: DATE_SOURCES, allowed: ALLOWED })
+    const a = await page.evaluate(auditInPage, { index: i, dateSources: DATE_SOURCES, allowed: ALLOWED, minPx: MIN_PX, rowPx: ROW_PX, landscapeSpan: LANDSCAPE_SPAN })
     const where2 = `${where} (${a.id})`
     for (const [kind, msg] of a.problems) fail(where2, kind, msg)
     for (const d of a.digits) fail(where2, 'digits', d)
+    for (const s of a.small) fail(where2, 'font-size', `${s.label} renders at ${s.px}px, minimum ${s.need}px${s.row ? ' for a list row' : ''}: shorten the label or the line`)
     for (const s of a.stats) {
       const allowed = allowedTexts(ledger[s.id])
       if (!ledger[s.id]) fail(where2, 'stat', `data-stat="${s.id}" is not in the ledger`)
@@ -335,8 +424,13 @@ async function slidePass(browser, vp, shots) {
     }
 
     const file = path.join(outDir, vp.name, `${String(i).padStart(2, '0')}-${slug(a.id)}.png`)
-    await page.screenshot({ path: file })
-    if (vp.width === PHONE.width && vp.height === PHONE.height) shots.push(file)
+    const settledShot = await page.screenshot({ path: file })
+    if (vp.width === PHONE.width && vp.height === PHONE.height) {
+      shots.push(file)
+      // The reader sets the pace: once the entrance settles, no second beat, loop or late reveal changes the slide.
+      await sleep(STILL_MS)
+      if (!settledShot.equals(await page.screenshot())) fail(where2, 'pace', `the slide changed within ${STILL_MS} ms of settling; everything arrives in the entrance and then holds still`)
+    }
 
     // Contrast: sample the background with every glyph made transparent.
     await page.evaluate(() => {
@@ -350,6 +444,25 @@ async function slidePass(browser, vp, shots) {
     await page.evaluate(() => document.getElementById('__chk_hide_text')?.remove())
     const low = await page.evaluate(contrastInPage, { png: bg, entries: a.entries })
     for (const l of low) fail(where2, 'contrast', `${l.label} contrast ${l.ratio}:1 < ${l.need}:1 (${l.fontSize}px)`)
+  }
+  await ctx.close()
+}
+
+// Nobody is named who didn't ask to be: the shipped file and the live page hold no name from brand.private and no
+// home folder. The template's own style and engine are left out, so "Max" doesn't match max-width.
+async function leakPass(browser) {
+  const label = 'leak'
+  if (!/^https?:\/\//.test(target)) {
+    for (const l of leaks(ownText(fs.readFileSync(path.resolve(target.split('?')[0]), 'utf8')), linted.privateTerms)) fail(`${label} file`, 'leak', l)
+  }
+  const { ctx, page, count } = await open(browser, { viewport: PHONE, label })
+  if (count) {
+    const html = await page.evaluate(() => {
+      const doc = document.documentElement.cloneNode(true)
+      for (const el of doc.querySelectorAll('#wrapped-style, #wrapped-app')) el.textContent = ''
+      return doc.outerHTML
+    })
+    for (const l of leaks(html, linted.privateTerms)) fail(`${label} dom`, 'leak', l)
   }
   await ctx.close()
 }
@@ -499,6 +612,7 @@ const shots = []
 const t0 = Date.now()
 try {
   for (const vp of VIEWPORTS) await slidePass(browser, vp, shots)
+  await leakPass(browser)
   await reducedMotionPass(browser)
   await keyboardPass(browser)
   await navigationPass(browser)
