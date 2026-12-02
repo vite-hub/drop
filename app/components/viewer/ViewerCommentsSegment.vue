@@ -8,7 +8,7 @@ defineProps<{
   pins?: boolean
   pinsShown?: boolean
 }>()
-const emit = defineEmits<{ toggle: []; pins: [] }>()
+const emit = defineEmits<{ toggle: []; pins: []; unsent: [] }>()
 </script>
 
 <template>
@@ -45,14 +45,19 @@ const emit = defineEmits<{ toggle: []; pins: [] }>()
         >
       </button>
     </UTooltip>
-    <span
-      v-if="waiting"
-      class="inline-flex h-7 shrink-0 items-center gap-1 px-1.5 text-xs text-toned tabular-nums"
-      data-waiting
-      role="status"
-    >
-      <UIcon name="i-mingcute-time-line" class="size-3.5" />{{ waiting }} waiting
-    </span>
+    <UTooltip v-if="waiting" text="Show what wasn't sent" :content="{ side: 'top', sideOffset: 8 }">
+      <button
+        :aria-label="`${waiting} not sent`"
+        aria-controls="drop-comments"
+        class="-ml-0.5 inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium tabular-nums transition-colors hover:bg-elevated focus-visible:outline-2 focus-visible:outline-inverted active:scale-96 motion-reduce:active:scale-100"
+        data-waiting
+        type="button"
+        @click="emit('unsent')"
+      >
+        <UIcon name="i-mingcute-time-line" class="size-3.5" />{{ waiting }}
+      </button>
+    </UTooltip>
+    <span class="sr-only" role="status">{{ waiting ? `${waiting} not sent` : "" }}</span>
     <UTooltip v-if="pins" text="Hide comments" :content="{ side: 'top', sideOffset: 8 }">
       <button
         aria-label="Hide comments"
@@ -73,5 +78,10 @@ const emit = defineEmits<{ toggle: []; pins: [] }>()
 /* A faint track behind the buttons. A hovered button adds the pill's 8% on top, so it still shows. */
 .comment-track {
   background: rgb(255 255 255 / 7%);
+}
+
+/* Amber over the dock's toned buttons (ViewerReviewDock), on hover too: what wasn't sent. */
+.comment-track button[data-waiting] {
+  color: var(--ui-warning);
 }
 </style>

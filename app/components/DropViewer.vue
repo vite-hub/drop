@@ -76,7 +76,6 @@ const visitor = computed(() => publicView && !me.value)
 const openCount = computed(() => comments.value.filter(needsLook).length)
 const second = useNow({ scheduler: (update) => useIntervalFn(update, 1000) })
 const outbox = useCommentsOutbox()
-const deliveryCount = computed(() => waitingCount(comments.value, outbox.clock(second.value.getTime())))
 const link = useShareUrl(drop)
 const now = useRelativeNow()
 const trashed = computed(() => drop.value.trashedAt !== null)
@@ -117,7 +116,9 @@ watch(
   { flush: "sync" },
 )
 const hasComments = computed(() => drop.value.kind !== "folder")
+const recovery = useCommentsRecovery()
 const commentsOpen = ref(false)
+const commentsStatus = ref<"open" | "resolved">("open")
 const reviewDraft = provideReviewDraft(() => drop.value.id)
 const siteRef = useTemplateRef<{
   canDraw: boolean
@@ -137,6 +138,18 @@ function showComments() {
   tool.value = "browse"
   commentsOpen.value = true
   detailsPop.value = false
+}
+async function showUnsent() {
+  if (!delivery.value.reasonByThread.size || popover.value?.type === "new" || siteRef.value?.pending) {
+    recovery.open.value = true
+    return
+  }
+  commentMode.value = false
+  listBefore = true
+  popover.value = null
+  await nextTick()
+  commentsStatus.value = "open"
+  showComments()
 }
 function closeComments() {
   if (popover.value?.type === "thread") popover.value = null
@@ -1992,8 +2005,15 @@ function showPage(still: PdfPage) {
     from: still.rect,
   }
 }
+const panelComments = computed(() => (lightbox.value ? imageComments.value : comments.value))
+const delivery = computed(() =>
+  panelDelivery(panelComments.value, outbox.entries.value, outbox.clock(second.value.getTime())),
+)
+const deliveryCount = computed(() => delivery.value.count + outbox.heldIds.value.length)
+const recoveryCount = computed(() => delivery.value.unlisted.length + outbox.heldIds.value.length)
+const unlistedHere = computed(() => delivery.value.unlisted.some((entry) => dropOf(entry) === drop.value.id))
 provideDropComments({
-  source: () => (lightbox.value ? imageComments.value : comments.value),
+  source: () => panelComments.value,
   page: () => (isApp.value ? page.value : undefined),
 })
 const threadComment = computed(() => {
@@ -2051,6 +2071,14 @@ const islandShown = computed(
 const hasIslandComments = computed(() => islandShown.value && wholePage.value.length > 0)
 watch(popover, (shown) => shown && pageIsland.value?.close())
 const pillNeeded = computed(() => reviewing.value || Boolean(variants.value && !lightbox.value && !shownVersion.value))
+const pillFolded = computed(() => (zen.value || (queueDoc.value && !folderShown.value)) && !pillNeeded.value)
+const commentTrack = computed(() => hasComments.value && !trashed.value && !editing.value && !marking.value)
+watchEffect(() => {
+  recovery.docked.value = Boolean(
+    commentTrack.value && deliveryCount.value && (!pillFolded.value || peek.value) && !siteRef.value?.capturing,
+  )
+})
+onScopeDispose(() => (recovery.docked.value = false))
 function folderKey(key: string) {
   return !(queueDoc.value && (key === "j" || key === "k")) && inFolder.press(key, marking.value)
 }
@@ -2356,7 +2384,7 @@ watch(
           :settle="whenHeld"
           :heading="popover?.type === 'new' || siteRef?.pending ? 'row' : 'none'"
           v-model:peek="peek"
-          :folded="(zen || (queueDoc && !folderShown)) && !pillNeeded"
+          :folded="pillFolded"
           :handle-label="handleLabel"
           title="New comment"
           @close="closeComments"
@@ -2380,10 +2408,14 @@ watch(
             <ViewerComments
               v-if="!popover && !siteRef?.pending"
               ref="commentsRef"
+              v-model:status="commentsStatus"
               :can-comment="canCommentOnPage"
-              :comments="lightbox ? imageComments : comments"
+              :comments="panelComments"
               :outdated="outdated"
               :screenshots="screenshots"
+              :unsent="delivery.reasonByThread"
+              :recovery-count="recoveryCount"
+              :unlisted-here="unlistedHere"
               @focus="focusComment"
             >
               <template #actions>
@@ -2493,7 +2525,7 @@ watch(
                 @undo="undoMark"
               />
             </template>
-            <template v-else-if="hasComments && !trashed">
+            <template v-else-if="commentTrack">
               <UButton
                 size="xs"
                 v-if="slidev && contentOrigin && !lightbox && !shownVersion"
@@ -2521,6 +2553,7 @@ watch(
                 :pins-shown="overlays.pins"
                 @toggle="toggleCommentMode"
                 @pins="toggleOverlay('pins')"
+                @unsent="showUnsent"
               >
                 <template #tools>
                   <Transition
