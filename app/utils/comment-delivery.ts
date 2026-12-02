@@ -58,8 +58,23 @@ function inTrouble(delivery: Delivery, clock: DeliveryClock) {
 export const troubleCount = (deliveries: readonly Delivery[], clock: DeliveryClock) =>
   deliveries.filter((delivery) => inTrouble(delivery, clock)).length
 
-export const waitingCount = (comments: readonly DropComment[], clock: DeliveryClock) =>
-  troubleCount(
-    comments.flatMap((comment) => [comment, ...comment.replies]).flatMap((item) => item.delivery ?? []),
-    clock,
-  )
+export function panelDelivery(
+  comments: readonly DropComment[],
+  entries: readonly CommentsOutboxEntry[],
+  clock: DeliveryClock,
+) {
+  const reasonByThread = new Map<string, string>()
+  const listed = new Set<string>()
+  for (const comment of comments) {
+    if (comment.resolved) continue
+    let reason: CommentDelivery | undefined
+    for (const { delivery } of [comment, ...comment.replies]) {
+      if (!delivery || !inTrouble(delivery, clock)) continue
+      listed.add(delivery.requestId)
+      if (!reason || (delivery.status === "failed" && reason.status !== "failed")) reason = delivery
+    }
+    if (reason) reasonByThread.set(comment.id, reason.requestId)
+  }
+  const unlisted = entries.filter((entry) => !listed.has(entry.requestId) && inTrouble(entry, clock))
+  return { reasonByThread, unlisted, count: listed.size + unlisted.length }
+}

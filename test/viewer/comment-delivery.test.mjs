@@ -2,9 +2,9 @@ import assert from "node:assert/strict"
 import { test } from "vite-plus/test"
 import {
   deliveryLine,
+  panelDelivery,
   STUCK_SENDING_MS,
   troubleCount,
-  waitingCount,
   waitingLabel,
   WAITING_NOTICE_MS,
 } from "../../app/utils/comment-delivery.ts"
@@ -106,13 +106,24 @@ test("a queue head sending for more than 5 s counts", () => {
   assert.equal(troubleCount([head, entry("pending")], clock(since)), 0)
 })
 
-test("the dock counts comments and replies in trouble, from their deliveries", () => {
-  const item = (delivery) => ({ ...(delivery ? { delivery } : {}), replies: [] })
-  const comments = [
-    item(),
-    { ...item(pending()), replies: [item(pending()), item(failed(404, "")), item()] },
-    item(pending({ status: 401, why: "" })),
-  ]
-  assert.equal(waitingCount(comments, clock()), 2)
-  assert.equal(waitingCount([item(pending())], clock()), 0)
+test("an unsent reply counts once and supplies the reason on its sent parent's row", () => {
+  const refused = failed(400, "Keep it shorter.")
+  const waiting = { ...pending({ status: 503, why: "Busy" }), requestId: "waiting" }
+  const comments = [{ id: "open", n: 9, replies: [{ delivery: waiting }, { delivery: refused }] }]
+  const result = panelDelivery(comments, [waiting, refused], clock())
+  assert.equal(result.count, 2)
+  assert.deepEqual([...result.reasonByThread], [["open", refused.requestId]])
+  assert.deepEqual(result.unlisted, [])
+})
+
+test("resolved, missing-parent and out-of-scope replies count but route to recovery", () => {
+  const resolved = entry("failed")
+  const missing = entry("failed")
+  const otherPage = entry("pending")
+  const comments = [{ id: "resolved", resolved: true, replies: [{ delivery: resolved }] }]
+  const result = panelDelivery(comments, [resolved, missing, otherPage], clock(new Map(), false))
+  assert.equal(result.count, 3)
+  assert.equal(result.reasonByThread.size, 0)
+  assert.deepEqual(result.unlisted, [resolved, missing, otherPage])
+  assert.equal(panelDelivery([], [otherPage], clock()).count, 0)
 })

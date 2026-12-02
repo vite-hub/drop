@@ -235,14 +235,14 @@ async function startCommenting(page) {
 async function stopCommenting(page) {
   if ((await commentMode(page).getAttribute("aria-pressed")) === "true") await commentMode(page).click()
 }
-const list = (page) => page.getByRole("list", { name: "Comments" })
+const list = (page) => page.locator("[data-slot='comment-panel-items']")
 async function showList(page) {
   const thread = page.getByRole("dialog", { name: "Comment thread" })
   if (await thread.isVisible()) {
     await thread.getByRole("button", { name: "Close" }).first().click()
     await page.waitForTimeout(400)
   }
-  if (await list(page).isVisible()) return
+  if (await list(page).first().isVisible()) return
   await page.getByRole("button", { name: "More", exact: true }).click()
   await page.getByRole("menuitemcheckbox", { name: /^All comments/ }).click()
   // An empty panel has no list, only "No open comments."
@@ -489,8 +489,11 @@ await step("1. Offline write: five show at once as waiting, the dock says 5 not 
   check(pasted?.startsWith("blob:"), `the waiting area's thread shows the pasted image from the browser (${pasted})`)
   if (pasted) check(await loads(page, pasted), "the pasted image loads")
   check((await page.getByText("Waiting to send").count()) > 0, 'a "Waiting to send" line shows')
-  // The dock counts one once its quiet start is over, which the reply's may not be yet.
-  check(await appears(page.getByRole("button", { name: "5 not sent" })), 'the dock says "5 not sent"')
+  await startCommenting(page)
+  const clockButton = page.getByRole("button", { name: "5 not sent" })
+  check(await appears(clockButton), 'the dock says "5 not sent"')
+  await clockButton.click()
+  check(await appears(item(page, PIN)), "the clock keeps the list open after leaving comment mode")
   check(landedPosts().length === 0, `no POST landed (${landedPosts().length} did)`)
   const server = await held(owner, drop)
   check(server.comments.length === 0, `the server holds no comment (${server.comments.length})`)
@@ -806,6 +809,20 @@ await step("5c. Refused with 400: Edit, resend, it lands", async (check) => {
   }
   check(!(await held(owner, drop)).bodies.includes(BAD), "the refused words never landed")
   await shot(page, "5b-after-edit")
+})
+
+await step("5d. A refused reply on a numbered thread leads the list", async (check) => {
+  const BAD_REPLY = "Refused reply on a sent comment"
+  network = "refuse"
+  await reply(page, PAGE, BAD_REPLY)
+  await page.getByText("Keep it shorter.", { exact: true }).waitFor()
+  await page.getByRole("button", { name: "1 not sent" }).click()
+  const groups = page.locator("[data-slot='comment-panel-group']")
+  check((await groups.first().getAttribute("aria-label")) === "Not sent", "the unsent reply's group comes first")
+  check(await appears(item(page, PAGE).getByText("Keep it shorter.")), "the row shows the reply's refusal")
+  await openThread(page, PAGE)
+  await page.getByRole("button", { name: "Discard", exact: true }).click()
+  await page.getByText(BAD_REPLY, { exact: true }).waitFor({ state: "hidden" })
 })
 
 await step("6. Closing the tab warns while one waits, not when empty; sign-out asks first", async (check) => {

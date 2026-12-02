@@ -76,23 +76,6 @@ const visitor = computed(() => publicView && !me.value)
 const openCount = computed(() => comments.value.filter(needsLook).length)
 const second = useNow({ scheduler: (update) => useIntervalFn(update, 1000) })
 const outbox = useCommentsOutbox()
-const deliveryClock = computed(() => outbox.clock(second.value.getTime()))
-const deliveryCount = computed(() => waitingCount(comments.value, deliveryClock.value))
-// The ids as a string, so the set changes only when they do, not on every tick of the clock.
-const unsentIds = computed(() =>
-  comments.value
-    .filter((comment) => waitingCount([comment], deliveryClock.value))
-    .map((comment) => comment.id)
-    .join(" "),
-)
-const unsent = computed(() => new Set(unsentIds.value.split(" ").filter(Boolean)))
-const elsewhere = computed(
-  () =>
-    troubleCount(
-      outbox.entries.value.filter((entry) => dropOf(entry) !== drop.value.id),
-      deliveryClock.value,
-    ) + outbox.heldIds.value.length,
-)
 const link = useShareUrl(drop)
 const now = useRelativeNow()
 const trashed = computed(() => drop.value.trashedAt !== null)
@@ -134,9 +117,8 @@ watch(
 )
 const hasComments = computed(() => drop.value.kind !== "folder")
 const recovery = useCommentsRecovery()
-watchEffect(() => (recovery.docked.value = hasComments.value && !trashed.value))
-onScopeDispose(() => (recovery.docked.value = false))
 const commentsOpen = ref(false)
+const commentsStatus = ref<"open" | "resolved">("open")
 const reviewDraft = provideReviewDraft(() => drop.value.id)
 const siteRef = useTemplateRef<{
   canDraw: boolean
@@ -157,10 +139,16 @@ function showComments() {
   commentsOpen.value = true
   detailsPop.value = false
 }
-function showUnsent() {
-  if (!deliveryCount.value) return void (recovery.open.value = true)
+async function showUnsent() {
+  if (!delivery.value.reasonByThread.size || popover.value?.type === "new" || siteRef.value?.pending) {
+    recovery.open.value = true
+    return
+  }
   commentMode.value = false
-  if (popover.value?.type === "thread") popover.value = null
+  listBefore = true
+  popover.value = null
+  await nextTick()
+  commentsStatus.value = "open"
   showComments()
 }
 function closeComments() {
@@ -1994,12 +1982,13 @@ function showPage(still: PdfPage) {
     from: still.rect,
   }
 }
-// The panel groups what wasn't sent first and what was left on earlier versions last (ViewerComments).
-const panelRank = (comment: DropComment) => (unsent.value.has(comment.id) ? 0 : outdated.value.has(comment.id) ? 2 : 1)
-const panelComments = computed(() => {
-  const list = lightbox.value ? imageComments.value : comments.value
-  return unsent.value.size ? [...list].sort((a, b) => panelRank(a) - panelRank(b)) : list
-})
+const panelComments = computed(() => (lightbox.value ? imageComments.value : comments.value))
+const delivery = computed(() =>
+  panelDelivery(panelComments.value, outbox.entries.value, outbox.clock(second.value.getTime())),
+)
+const deliveryCount = computed(() => delivery.value.count + outbox.heldIds.value.length)
+const recoveryCount = computed(() => delivery.value.unlisted.length + outbox.heldIds.value.length)
+const unlistedHere = computed(() => delivery.value.unlisted.some((entry) => dropOf(entry) === drop.value.id))
 provideDropComments({
   source: () => panelComments.value,
   page: () => (isApp.value ? page.value : undefined),
@@ -2061,6 +2050,14 @@ const composerShown = computed(
     !shownVersion.value,
 )
 const pillNeeded = computed(() => reviewing.value || Boolean(variants.value && !lightbox.value && !shownVersion.value))
+const pillFolded = computed(() => (zen.value || (queueDoc.value && !folderShown.value)) && !pillNeeded.value)
+const commentTrack = computed(() => hasComments.value && !trashed.value && !editing.value && !marking.value)
+watchEffect(() => {
+  recovery.docked.value = Boolean(
+    commentTrack.value && deliveryCount.value && (!pillFolded.value || peek.value) && !siteRef.value?.capturing,
+  )
+})
+onScopeDispose(() => (recovery.docked.value = false))
 function folderKey(key: string) {
   return !(queueDoc.value && (key === "j" || key === "k")) && inFolder.press(key, marking.value)
 }
@@ -2355,7 +2352,7 @@ watch(
           :settle="whenHeld"
           :heading="popover?.type === 'new' || siteRef?.pending ? 'row' : 'none'"
           v-model:peek="peek"
-          :folded="(zen || (queueDoc && !folderShown)) && !pillNeeded"
+          :folded="pillFolded"
           :handle-label="handleLabel"
           title="New comment"
           @close="closeComments"
@@ -2379,12 +2376,14 @@ watch(
             <ViewerComments
               v-if="!popover && !siteRef?.pending"
               ref="commentsRef"
+              v-model:status="commentsStatus"
               :can-comment="canCommentOnPage"
-              :comments="lightbox ? imageComments : comments"
+              :comments="panelComments"
               :outdated="outdated"
               :screenshots="screenshots"
-              :unsent="unsent"
-              :elsewhere="elsewhere"
+              :unsent="delivery.reasonByThread"
+              :recovery-count="recoveryCount"
+              :unlisted-here="unlistedHere"
               @focus="focusComment"
             >
               <template #actions>
@@ -2504,7 +2503,7 @@ watch(
                 @undo="undoMark"
               />
             </template>
-            <template v-else-if="hasComments && !trashed">
+            <template v-else-if="commentTrack">
               <UButton
                 size="xs"
                 v-if="slidev && contentOrigin && !lightbox && !shownVersion"
@@ -2519,7 +2518,7 @@ watch(
                 v-model:on="commentMode"
                 :can-use-mode="canUseCommentMode"
                 :count="openCount"
-                :waiting="deliveryCount + elsewhere"
+                :waiting="deliveryCount"
                 :list-open="commentsOpen && !popover"
                 :pins="
                   !lightbox &&

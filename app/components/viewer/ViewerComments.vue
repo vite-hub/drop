@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { CommentPanel } from "vite-hub/ui"
+import type { CommentMessage } from "vite-hub/comments/client"
 import { COMMENT_IMAGE_TYPES } from "#shared/schemas"
 import type { DropComment, SiteReviewItem } from "#shared/types"
 
@@ -8,11 +9,11 @@ const props = defineProps<{
   canComment: boolean
   outdated: Set<string>
   screenshots?: Map<string, SiteReviewItem["screenshot"]>
-  /** Threads with a comment or reply that wasn't sent. They lead the list, under Not sent. */
-  unsent: ReadonlySet<string>
-  /** What wasn't sent from other drops, or from a signed-out account: the Unsent comments dialog shows it. */
-  elsewhere: number
+  unsent: ReadonlyMap<string, string>
+  recoveryCount: number
+  unlistedHere: boolean
 }>()
+const status = defineModel<"open" | "resolved">("status", { required: true })
 const emit = defineEmits<{ focus: [comment: DropComment] }>()
 const { comments: state, people, upload, attachmentUrl, can } = injectDropComments()!
 const root = useTemplateRef<HTMLElement>("root")
@@ -31,15 +32,28 @@ const suggestions = computed(() => {
 
 const recovery = useCommentsRecovery().open
 const NOT_SENT = "Not sent"
-// CommentPanel lists unnamed rows first, so while some aren't sent the rest are named too. The source lists the unsent
-// threads first and the outdated ones last, so the groups come in this order.
-const anyUnsent = computed(() => props.comments.some((comment) => props.unsent.has(comment.id)))
+const EARLIER = "From earlier versions"
 function group(thread: { id: string; status: string }) {
   if (thread.status !== "open") return undefined
   if (props.unsent.has(thread.id)) return NOT_SENT
-  if (props.outdated.has(thread.id)) return "From earlier versions"
-  return anyUnsent.value ? "Open" : undefined
+  if (props.outdated.has(thread.id)) return EARLIER
+  return props.unsent.size ? "Open" : undefined
 }
+const rank = (label: string | undefined) => (label === NOT_SENT ? 0 : label === EARLIER ? 2 : 1)
+const panelState = {
+  ...state,
+  threads: computed(() => state.threads.value.toSorted((left, right) => rank(group(left)) - rank(group(right)))),
+}
+const deliveryMessages = computed(() => {
+  const messages = new Map<string, CommentMessage>()
+  for (const thread of state.threads.value) {
+    const requestId = props.unsent.get(thread.id)
+    if (!requestId) continue
+    const message = thread.messages.find((item) => item.delivery?.requestId === requestId)
+    if (message) messages.set(thread.id, message)
+  }
+  return messages
+})
 
 const screenshotOf = (id: string) => props.screenshots?.get(id) ?? null
 const shotOf = (id: string) =>
@@ -56,21 +70,24 @@ function select(thread: { id: string }) {
 <template>
   <div ref="root" class="flex min-h-0 flex-1 flex-col">
     <button
-      v-if="elsewhere"
+      v-if="recoveryCount"
       class="mx-2 mt-2 flex shrink-0 items-center gap-1.5 rounded-md bg-(--warning-surface) px-2.5 py-1.5 text-left text-xs text-(--warning) transition-colors hover:bg-(--warning-surface)/70 focus-visible:outline-2 focus-visible:outline-inverted"
       data-unsent-elsewhere
       type="button"
       @click="recovery = true"
     >
       <UIcon name="i-mingcute-time-line" class="size-3.5 shrink-0" />
-      <span class="min-w-0 flex-1 tabular-nums">{{ elsewhere }} not sent outside this drop</span>
+      <span class="min-w-0 flex-1 tabular-nums">
+        {{ recoveryCount }} not sent {{ unlistedHere ? "and not shown here" : "outside this drop" }}
+      </span>
       <span class="font-medium">Review</span>
     </button>
     <CommentPanel
+      v-model:status="status"
       :accept="COMMENT_IMAGE_TYPES.join(',')"
       :attachment-url="attachmentUrl"
       :can="can"
-      :comments="state"
+      :comments="panelState"
       :group="group"
       :people="people"
       :read-only="!canComment"
@@ -109,10 +126,10 @@ function select(thread: { id: string }) {
         </template>
         <template v-else>{{ text }}</template>
         <ViewerDeliveryStatus
-          v-if="thread.delivery && thread.messages[0]"
+          v-if="deliveryMessages.has(thread.id)"
           compact
-          :delivery="thread.delivery"
-          :message="thread.messages[0]"
+          :delivery="deliveryMessages.get(thread.id)!.delivery!"
+          :message="deliveryMessages.get(thread.id)!"
         />
       </template>
     </CommentPanel>

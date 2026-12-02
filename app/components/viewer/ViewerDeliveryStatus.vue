@@ -15,7 +15,7 @@ const now = ref(Date.now())
 const quiet = props.message.createdAt + WAITING_NOTICE_MS - now.value
 if (quiet > 0) useTimeoutFn(() => (now.value = Date.now()), quiet)
 const line = computed(() =>
-  deliveryLine(props.delivery, props.message.createdAt, props.recovery ? Infinity : now.value),
+  deliveryLine(props.delivery, props.message.createdAt, props.recovery || props.compact ? Infinity : now.value),
 )
 const actions = computed(() => {
   if (props.compact || !line.value) return []
