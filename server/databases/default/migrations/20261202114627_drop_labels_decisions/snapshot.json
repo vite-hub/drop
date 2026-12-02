@@ -778,6 +778,26 @@
     },
     {
       "table": "drop_picks",
+      "name": "question",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "drop_picks",
+      "name": "title",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "drop_picks",
       "name": "version",
       "type": "integer",
       "notNull": true,

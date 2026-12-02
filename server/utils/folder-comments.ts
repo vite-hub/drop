@@ -21,19 +21,29 @@ export async function folderComments(folder: DropRow, who: Identity | null, even
   const children = await listFolder(folder, event, { who })
   const targetOf = (child: DropSummary) =>
     child.kind === "link" && child.href ? linkedDropId(child.href, event.url.origin) : null
-  const linkedIds = [...new Set(children.flatMap((child) => targetOf(child) ?? []))]
-  const found = await findDrops(linkedIds, event)
+  const found = await findDrops(
+    [
+      ...new Set(
+        children.flatMap((child) => [
+          ...(child.kind === "folder" ? [] : [child.id]),
+          ...(targetOf(child) ? [targetOf(child)!] : []),
+        ]),
+      ),
+    ],
+    event,
+  )
+  const open = (drop: DropRow | undefined) =>
+    drop && !drop.expired && !drop.trashedAt && permissions(drop, who).view ? drop : undefined
   const sources = new Map<string, { id: string; title: string; kind: DropRow["kind"]; linked?: true }>()
   for (const child of children) {
-    if (child.kind === "folder") continue
+    if (child.kind === "folder" || !open(found.get(child.id))) continue
     const target = targetOf(child)
     if (!target) {
       if (child.kind !== "link") sources.set(child.id, { id: child.id, title: child.title, kind: child.kind })
       continue
     }
-    const drop = found.get(target)
-    if (drop && !drop.expired && !drop.trashedAt && permissions(drop, who).view)
-      sources.set(drop.id, { id: drop.id, title: drop.title, kind: drop.kind, linked: true })
+    const drop = open(found.get(target))
+    if (drop) sources.set(drop.id, { id: drop.id, title: drop.title, kind: drop.kind, linked: true })
   }
   const counts = await openCounts([...sources.keys()])
   const lists = await Promise.all(

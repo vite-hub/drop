@@ -282,7 +282,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
     )
     if (resources) await saveResources(row, resources)
     const drop = mcpDrop(
-      (await withLabels([toSummary((await findDrop(row.id, event)) ?? row)], [row], event))[0]!,
+      (await withLabels([toSummary((await findDrop(row.id, event)) ?? row)], [row]))[0]!,
       event.url.origin,
     )
     return { text: `Added a link:\n${dropLine(drop)}${folderLife(drop, input.lifetime)}`, result: drop }
@@ -313,7 +313,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
     )
     if (resources) await saveResources(row, resources)
     const drop = mcpDrop(
-      (await withLabels([toSummary((await findDrop(row.id, event)) ?? row)], [row], event))[0]!,
+      (await withLabels([toSummary((await findDrop(row.id, event)) ?? row)], [row]))[0]!,
       event.url.origin,
     )
     const script = reviewSnippet(event.url.origin)
@@ -482,7 +482,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
 
   const fresh = (await findDrop(row.id, event)) ?? row
   if (resources) await saveResources(fresh, resources)
-  const drop = mcpDrop((await withLabels([toSummary(fresh)], [fresh], event))[0]!, event.url.origin, fresh)
+  const drop = mcpDrop((await withLabels([toSummary(fresh)], [fresh]))[0]!, event.url.origin, fresh)
   const pages = appPaths ? appPageLinks(drop.url, appPaths) : []
   const images = await Promise.all(planned.map((image) => signImageUpload(event, who, row, image)))
   const embeds = embedWarnings(await privateEmbeds([fresh], who, event))

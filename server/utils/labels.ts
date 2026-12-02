@@ -1,11 +1,9 @@
 import { and, eq, inArray, sql } from "drizzle-orm"
-import type { H3Event } from "h3"
 import { HTTPError } from "h3"
 import * as v from "valibot"
 import { chunkParameters, db } from "vite-hub/database"
-import { linkedDropId } from "#shared/links"
 import type { DropLabel } from "#shared/types"
-import { dropLabels, drops } from "../databases/default/index"
+import { dropLabels } from "../databases/default/index"
 import type { DropRow } from "./drops/types"
 
 export const MISC_KEY = "MISC"
@@ -118,11 +116,7 @@ async function ensureMisc(ownerId: string): Promise<LabelRow> {
 }
 
 const byProject = (ownerId: string, project: string) =>
-  and(
-    eq(dropLabels.ownerId, ownerId),
-    eq(dropLabels.locked, false),
-    sql`(${dropLabels.projectRef} = ${project} OR lower(${dropLabels.name}) = lower(${project}))`,
-  )
+  and(eq(dropLabels.ownerId, ownerId), eq(dropLabels.locked, false), eq(dropLabels.projectRef, project))
 
 export async function resolveLabel(
   ownerId: string,
@@ -194,25 +188,11 @@ export function labeler(project: string | undefined, input?: LabelInput): Labele
   }
 }
 
-type Labelled = Pick<DropRow, "id" | "ownerId" | "kind" | "siteUrl" | "labelKey" | "labelNumber">
+type Labelled = Pick<DropRow, "id" | "ownerId" | "kind" | "labelKey" | "labelNumber">
 
-export async function labelsOf(rows: Labelled[], origin?: string): Promise<Map<string, DropLabel>> {
+export async function labelsOf(rows: Labelled[]): Promise<Map<string, DropLabel>> {
   const source = new Map<string, Pick<Labelled, "ownerId" | "labelKey" | "labelNumber">>()
-  const pending = new Map<string, string[]>()
-  for (const row of rows) {
-    if (row.kind === "link") {
-      const target = row.siteUrl && origin ? linkedDropId(row.siteUrl, origin) : null
-      if (target) pending.set(target, [...(pending.get(target) ?? []), row.id])
-    } else if (row.labelKey && row.labelNumber != null) source.set(row.id, row)
-  }
-  const ids = [...pending.keys()].filter((id) => !source.has(id))
-  for (const chunk of chunkParameters(ids, { reserved: 10 }))
-    for (const target of await db
-      .select({ id: drops.id, ownerId: drops.ownerId, labelKey: drops.labelKey, labelNumber: drops.labelNumber })
-      .from(drops)
-      .where(inArray(drops.id, chunk)))
-      if (target.labelKey && target.labelNumber != null)
-        for (const id of pending.get(target.id) ?? []) source.set(id, target)
+  for (const row of rows) if (row.kind !== "link" && row.labelKey && row.labelNumber != null) source.set(row.id, row)
   const keys = new Map<string, Set<string>>()
   for (const item of source.values()) {
     if (!keys.has(item.ownerId)) keys.set(item.ownerId, new Set())
@@ -237,10 +217,9 @@ export async function labelsOf(rows: Labelled[], origin?: string): Promise<Map<s
 export async function withLabels<T extends { id: string; label?: DropLabel | null }>(
   summaries: T[],
   rows: Labelled[],
-  event?: H3Event,
 ): Promise<T[]> {
   if (!summaries.length) return summaries
-  const labels = await labelsOf(rows, event?.url.origin)
+  const labels = await labelsOf(rows)
   return summaries.map((summary) => (labels.has(summary.id) ? { ...summary, label: labels.get(summary.id)! } : summary))
 }
 

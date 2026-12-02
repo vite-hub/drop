@@ -1,4 +1,4 @@
-import { eq, inArray } from "drizzle-orm"
+import { and, eq, inArray, sql } from "drizzle-orm"
 import { type H3Event, HTTPError } from "h3"
 import * as v from "valibot"
 import { chunkParameters, db } from "vite-hub/database"
@@ -24,12 +24,12 @@ export const DecisionInput = v.pipe(
         }),
       ),
       v.minLength(2),
-      v.maxLength(8),
-      v.description("Two to eight choices, each a short title and an optional detail of a sentence or two."),
+      v.maxLength(9),
+      v.description("Two to nine choices, each a short title and an optional detail of a sentence or two."),
     ),
   }),
   v.description(
-    "A decision this version asks people to make, as { question, options: [{ title, detail? }] }: 2 to 8 options. The reviewer picks one on the drop's page; read_drop then shows you the question, the options, and the pick (with the version it was made on, and the comments). Each version declares its own: a version published without decision has none, so pass it again when it still applies. Works on any kind of drop.",
+    "A decision this version asks people to make, as { question, options: [{ title, detail? }] }: 2 to 9 options. The reviewer picks one on the drop's page; read_drop then shows you the question, the options, and the pick (with the version it was made on, and the comments). Each version declares its own: a version published without decision has none, so pass it again when it still applies. Works on any kind of drop.",
   ),
 )
 export type DecisionInput = v.InferOutput<typeof DecisionInput>
@@ -44,16 +44,38 @@ export function toDecision(input: DecisionInput | undefined): DropDecision | und
   }
 }
 
-type PickRow = { at: number | null; version: number | null; option: number | null; by: string | null }
+type PickRow = {
+  at: number | null
+  version: number | null
+  option: number | null
+  question: string | null
+  title: string | null
+  by: string | null
+}
 
 export function toPick(row: PickRow | undefined, who: Identity | null): DropPick | null {
-  if (row?.at == null || row.version == null || row.option == null) return null
-  return { option: row.option, version: row.version, at: row.at, by: who ? row.by : null }
+  if (row?.at == null || row.version == null || row.option == null || row.question == null || row.title == null)
+    return null
+  return {
+    option: row.option,
+    question: row.question,
+    title: row.title,
+    version: row.version,
+    at: row.at,
+    by: who ? row.by : null,
+  }
 }
 
 export async function pickOf(dropId: string, who: Identity | null) {
   const [row] = await db
-    .select({ at: dropPicks.at, version: dropPicks.version, option: dropPicks.option, by: user.name })
+    .select({
+      at: dropPicks.at,
+      version: dropPicks.version,
+      option: dropPicks.option,
+      question: dropPicks.question,
+      title: dropPicks.title,
+      by: user.name,
+    })
     .from(dropPicks)
     .leftJoin(user, eq(user.id, dropPicks.userId))
     .where(eq(dropPicks.dropId, dropId))
@@ -66,7 +88,7 @@ export async function decisionOf(row: Pick<DropRow, "id" | "decision">, who: Ide
 }
 
 export async function picksOf(ids: string[], who: Identity | null) {
-  const found = new Map<string, { decision: DropDecision; pick: DropPick }>()
+  const found = new Map<string, DropPick>()
   for (const chunk of chunkParameters(ids, { reserved: 10 }))
     for (const row of await db
       .select({
@@ -74,15 +96,15 @@ export async function picksOf(ids: string[], who: Identity | null) {
         at: dropPicks.at,
         version: dropPicks.version,
         option: dropPicks.option,
+        question: dropPicks.question,
+        title: dropPicks.title,
         by: user.name,
-        decision: drops.decision,
       })
       .from(dropPicks)
-      .innerJoin(drops, eq(drops.id, dropPicks.dropId))
       .leftJoin(user, eq(user.id, dropPicks.userId))
       .where(inArray(dropPicks.dropId, chunk))) {
       const pick = toPick(row, who)
-      if (pick && row.decision) found.set(row.dropId, { decision: row.decision, pick })
+      if (pick) found.set(row.dropId, pick)
     }
   return found
 }
@@ -96,24 +118,51 @@ function pickable(drop: DropRow, who: Identity) {
     throw new HTTPError({ status: 403, statusText: "Only people who can comment on this drop can pick an option." })
 }
 
-export async function changePick(event: H3Event, drop: DropRow, who: Identity, option: number | null) {
+export async function changePick(event: H3Event, drop: DropRow, who: Identity, option: number | null, bound?: number) {
   pickable(drop, who)
   if (!drop.decision) throw new HTTPError({ status: 400, statusText: "This drop has no decision." })
   if (option === null) {
-    await db.delete(dropPicks).where(eq(dropPicks.dropId, drop.id))
+    await db
+      .delete(dropPicks)
+      .where(and(eq(dropPicks.dropId, drop.id), bound === undefined ? undefined : eq(dropPicks.version, bound)))
     await noticeApproval(event, drop)
     return { ok: true as const }
   }
-  if (!Number.isInteger(option) || option < 0 || option >= drop.decision.options.length)
+  const chosen = drop.decision.options[option]
+  if (!Number.isInteger(option) || !chosen)
     throw new HTTPError({ status: 400, statusText: "That option doesn't exist." })
-  const values = { dropId: drop.id, userId: who.userId, option, version: drop.version, at: Date.now() }
-  await db
+  const version = bound ?? drop.version
+  const at = Date.now()
+  const saved = await db
     .insert(dropPicks)
-    .values(values)
+    .select(
+      db
+        .select({
+          dropId: drops.id,
+          userId: sql<string>`${who.userId}`.as("user_id"),
+          option: sql<number>`${option}`.as("option"),
+          question: sql<string>`${drop.decision.question}`.as("question"),
+          title: sql<string>`${chosen.title}`.as("title"),
+          version: drops.version,
+          at: sql<number>`${at}`.as("at"),
+        })
+        .from(drops)
+        .where(and(eq(drops.id, drop.id), eq(drops.version, version))),
+    )
     .onConflictDoUpdate({
       target: dropPicks.dropId,
-      set: { userId: values.userId, option, version: values.version, at: values.at },
+      set: {
+        userId: who.userId,
+        option,
+        question: drop.decision.question,
+        title: chosen.title,
+        version,
+        at,
+      },
     })
+    .returning({ dropId: dropPicks.dropId })
+  if (!saved.length)
+    throw new HTTPError({ status: 409, statusText: "A newer revision is available. Open it before deciding." })
   await noticeApproval(event, drop)
-  return { option, version: values.version, at: values.at, by: who.name }
+  return { option, question: drop.decision.question, title: chosen.title, version, at, by: who.name }
 }

@@ -62,9 +62,8 @@ function reviewMark(child: ReturnType<typeof reviewFields> & { version: number }
 
 function decisionLines(decision: NonNullable<DropDetail["decision"]>, version: number) {
   const { pick } = decision
-  const chosen = pick ? decision.options[pick.option] : undefined
   const result = pick
-    ? `Picked: ${pick.option + 1}. ${chosen?.title ?? "(an option that is gone)"} (v${pick.version}${pick.by ? `, by ${pick.by}` : ""}, ${new Date(pick.at).toISOString()})${pick.version < version ? `. This pick is older than v${version}, the version you read: it answered an earlier version, so check it still applies.` : ""}`
+    ? `Picked: ${pick.option + 1}. ${pick.title} (v${pick.version}${pick.by ? `, by ${pick.by}` : ""}, ${new Date(pick.at).toISOString()})${pick.version < version ? `. This pick is older than v${version}, the version you read: it answered "${pick.question}" on an earlier version, so check it still applies.` : ""}`
     : "Not picked yet."
   return `## Decision\n${decision.question}\n${decision.options.map((option, index) => `${index + 1}. ${option.title}${option.detail ? ` - ${option.detail}` : ""}`).join("\n")}\n${result}`
 }

@@ -1,17 +1,21 @@
 <script setup lang="ts">
 import type { DropDecision, DropPick } from "#shared/types"
 
-const props = defineProps<{ decision: DropDecision; pick: DropPick | null; busy?: boolean }>()
+const props = defineProps<{ decision: DropDecision; pick: DropPick | null; busy?: boolean; readonly?: boolean }>()
 const emit = defineEmits<{ pick: [option: number]; clear: [] }>()
 const collapsed = defineModel<boolean>("collapsed", { default: false })
 
 const picked = computed(() => (props.pick ? props.decision.options[props.pick.option] : undefined))
 const count = computed(() => props.decision.options.length)
 const summary = computed(() =>
-  picked.value ? `Picked ${picked.value.title}` : `${count.value} options · 1–${count.value} to pick`,
+  picked.value
+    ? `Picked ${picked.value.title}`
+    : props.readonly
+      ? `${count.value} options`
+      : `${count.value} options · 1–${count.value} to pick`,
 )
 function choose(index: number) {
-  if (props.busy) return
+  if (props.busy || props.readonly) return
   if (props.pick?.option === index) emit("clear")
   else emit("pick", index)
 }
@@ -48,10 +52,10 @@ function choose(index: number) {
         <ol class="flex flex-col gap-1 border-t border-default p-1.5">
           <li v-for="(option, index) in decision.options" :key="index">
             <button
-              :aria-keyshortcuts="String(index + 1)"
+              :aria-keyshortcuts="readonly ? undefined : String(index + 1)"
               :aria-pressed="pick?.option === index"
               class="option flex w-full items-start gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-inverted aria-pressed:bg-accented/70"
-              :disabled="busy"
+              :disabled="busy || readonly"
               type="button"
               @click="choose(index)"
             >

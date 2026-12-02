@@ -363,7 +363,7 @@ async function newBoard() {
             type="button"
             @click="labelFilter = labelFilter === entry.label.key ? null : entry.label.key"
           >
-            <DropLabelChip :label="entry.label" />
+            <DropLabelChip :label="{ ...entry.label, id: entry.label.key }" />
             <span class="text-xs text-muted tabular-nums">{{ entry.count }}</span>
           </button>
         </div>

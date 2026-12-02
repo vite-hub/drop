@@ -22,7 +22,7 @@ import { touchFolder, uniqueSlug } from "../nodes"
 import { modeFor, shareFields } from "../share"
 import { textStatements } from "../search"
 import type { DropDecision, DropKind } from "#shared/types"
-import type { Labeler } from "../labels"
+import { labeler, type Labeler } from "../labels"
 import type { DropRow, LifetimeInput } from "./types"
 import { MAX_FILE_BYTES } from "#shared/schemas"
 import { editorImageExtension } from "#shared/editor-images"
@@ -242,7 +242,7 @@ export async function createDocDrop(
     ? lifetimeFields(who, {}, attachment ?? own ?? folder, event)
     : lifetimeFields(who, input, own, event)
   await requireKeepSlot(ownerId, life, own?.lifetime === "keep", !parentId)
-  const labelled = previous || attachment ? undefined : await input.labeler?.(ownerId)
+  const labelled = previous || attachment ? undefined : await (input.labeler ?? labeler(undefined))(ownerId)
   const mode = modeFor(previous ?? folder, event)
   const share = attachment
     ? { share: "private" as const, publicUntil: null }
@@ -548,7 +548,7 @@ export async function publishApp(
   const ownerId = row?.ownerId ?? (folder && !folder.teamFolder ? folder.ownerId : who.userId)
   const life = parentId ? lifetimeFields(who, {}, own ?? folder, event) : lifetimeFields(who, input, row, event)
   await requireKeepSlot(ownerId, life, row?.lifetime === "keep", !parentId)
-  const labelled = row ? undefined : await input.labeler?.(ownerId)
+  const labelled = row ? undefined : await (input.labeler ?? labeler(undefined))(ownerId)
   const note = input.note?.trim() || null
   const mode = modeFor(row ?? folder, event)
   const share =

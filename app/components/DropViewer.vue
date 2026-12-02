@@ -2116,9 +2116,17 @@ async function decide(option: number | null) {
   try {
     if (option === null) {
       set(null)
-      await $fetch(`/api/drops/${current.id}/decision`, { method: "DELETE" })
+      await $fetch(`/api/drops/${current.id}/decision`, { method: "DELETE", query: { v: current.version } })
     } else {
-      set({ option, version: current.version, at: Date.now(), by: me.value?.name ?? null })
+      const title = made.options[option]!.title
+      set({
+        option,
+        question: made.question,
+        title,
+        version: current.version,
+        at: Date.now(),
+        by: me.value?.name ?? null,
+      })
       const saved = await $fetch<NonNullable<typeof before>>(`/api/drops/${current.id}/decision`, {
         method: "PUT",
         query: { v: current.version },
@@ -2133,10 +2141,11 @@ async function decide(option: number | null) {
     deciding.value = false
   }
 }
+const canDecide = computed(() => drop.value.canComment && Boolean(me.value))
 function decisionKey(key: string) {
   const options = decision.value?.options.length ?? 0
   const number = /^[1-9]$/.test(key) ? Number(key) : 0
-  if (!number || number > options) return false
+  if (!number || number > options || !canDecide.value) return false
   const picked = currentPick.value?.option === number - 1
   void decide(picked ? null : number - 1)
   return true
@@ -2471,6 +2480,7 @@ watch(
               :busy="deciding"
               :decision="decision"
               :pick="currentPick"
+              :readonly="!canDecide"
               @clear="decide(null)"
               @pick="decide"
             />

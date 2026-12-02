@@ -61,7 +61,6 @@ export interface DropSummary {
   domain?: string
   label?: DropLabel | null
   where?: { id: string; title: string }
-  openComments?: number
 }
 
 export interface DropPeek {
@@ -153,6 +152,8 @@ export interface DropDecision {
 
 export interface DropPick {
   option: number
+  question: string
+  title: string
   version: number
   at: number
   by: string | null

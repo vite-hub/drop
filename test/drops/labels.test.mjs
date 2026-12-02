@@ -9,7 +9,7 @@ const { default: listDrops } = await import("../../server/mcp/tools/list_drops.t
 const { default: createFolder } = await import("../../server/mcp/tools/create_folder.ts")
 const { default: labelsGet } = await import("../../server/api/labels/index.get.ts")
 const { default: labelPatch } = await import("../../server/api/labels/[key].patch.ts")
-const { dropDetail, findDrop } = await import("../../server/utils/drops.ts")
+const { createDocDrop, dropDetail, findDrop } = await import("../../server/utils/drops.ts")
 
 migrate()
 beforeEach(() => {
@@ -59,7 +59,13 @@ test("a drop from no project takes MISC, created lazily, and numbers count up", 
   assert.match((await call(publish, doc())).content[0].text, /MISC-3 /)
 })
 
-test("a project gets a label once: key from label.key or the name, then it never changes", async () => {
+test("a drop made in the browser, with no project, takes MISC too", async () => {
+  state.who = who
+  const made = await createDocDrop(who, { filename: "note.md", bytes: new TextEncoder().encode("# Note") }, event("/"))
+  assert.equal(sql.prepare("SELECT label_key, label_number FROM drops WHERE id = ?").get(made.id).label_key, "MISC")
+})
+
+test("a project gets a label once: key from label.key or the project, then it never changes", async () => {
   const first = await idOf(publish, from("vitehub-drop", { label: { key: "vhub", color: "#112233", name: "ViteHub" } }))
   assert.equal(first.label.id, "VHUB-1")
   assert.equal(first.label.color, "#112233")
@@ -73,16 +79,13 @@ test("a project gets a label once: key from label.key or the name, then it never
   const clash = await idOf(publish, from("Linear Other"))
   assert.notEqual(clash.label.key, "LINE")
   assert.match(clash.label.key, /^[A-Z]{4}$/)
-  const byName = await idOf(publish, from("ViteHub"))
-  assert.equal(byName.label.key, "VHUB", "the name of a known project finds its label")
+  const renamedLookalike = await idOf(publish, from("ViteHub"))
+  assert.notEqual(renamedLookalike.label.key, "VHUB", "a project only matches its own reference, never a label's name")
 })
 
 test("numbers are never reused, a new version keeps its ID, and concurrent publishes get distinct numbers", async () => {
   const [a, b, c] = await Promise.all([1, 2, 3].map(() => idOf(publish, from("drop-app", { label: { key: "DROP" } }))))
-  assert.deepEqual(
-    [a, b, c].map((item) => item.label.id).sort(),
-    ["DROP-1", "DROP-2", "DROP-3"],
-  )
+  assert.deepEqual([a, b, c].map((item) => item.label.id).sort(), ["DROP-1", "DROP-2", "DROP-3"])
   const next = await idOf(publish, from("drop-app", { previous: a.id, markdown: "# Plan\n\nTwo" }))
   assert.equal(next.version, 2)
   assert.equal(next.label.id, a.label.id)
@@ -102,8 +105,11 @@ test("folders and links to outside get no label; a link to a drop shows its targ
     folder: folder.id,
     note: "link",
   })
-  assert.equal(inside.label.id, "VHUB-1")
-  const outside = await idOf(publish, { link: { url: "https://github.com/acme/app/pull/1" }, folder: folder.id, note: "pr" })
+  const outside = await idOf(publish, {
+    link: { url: "https://github.com/acme/app/pull/1" },
+    folder: folder.id,
+    note: "pr",
+  })
   assert.equal(outside.label, undefined)
   assert.equal(sql.prepare("SELECT next FROM drop_labels WHERE key = 'VHUB'").get().next, 2)
   assert.equal(sql.prepare("SELECT label_key FROM drops WHERE id = ?").get(inside.id).label_key, null)
@@ -139,8 +145,16 @@ test("labels list and edit through the API, never the key", async () => {
     request.context.log = { set() {}, error() {}, warn() {} }
     return labelPatch(request)
   }
-  const edited = await patch("VHUB", { name: "Hub", color: "#abcdef", icon: "https://example.com/i.png", description: "d" })
-  assert.deepEqual([edited.name, edited.color, edited.icon, edited.description], ["Hub", "#abcdef", "https://example.com/i.png", "d"])
+  const edited = await patch("VHUB", {
+    name: "Hub",
+    color: "#abcdef",
+    icon: "https://example.com/i.png",
+    description: "d",
+  })
+  assert.deepEqual(
+    [edited.name, edited.color, edited.icon, edited.description],
+    ["Hub", "#abcdef", "https://example.com/i.png", "d"],
+  )
   await assert.rejects(patch("VHUB", { key: "NEWK" }))
   await assert.rejects(patch("VHUB", { color: "red" }))
   await assert.rejects(patch("NOPE", { name: "x" }), { status: 404 })

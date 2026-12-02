@@ -86,6 +86,8 @@ export const dropPicks = sqliteTable("drop_picks", {
     .references(() => drops.id, { onDelete: "cascade" }),
   userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
   option: integer("option").notNull(),
+  question: text("question").notNull(),
+  title: text("title").notNull(),
   version: integer("version").notNull(),
   at: integer("at").notNull(),
 })

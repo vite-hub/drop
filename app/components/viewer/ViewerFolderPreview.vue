@@ -23,7 +23,8 @@ const link = useShareUrl(() => props.child)
 const colorMode = useColorMode()
 const dark = computed(() => colorMode.value === "dark")
 const url = computed(() => detail.value?.url)
-const video = computed(() => (props.child.kind === "file" ? videoType(props.child.filename) : undefined))
+const shown = computed(() => (target.value && detail.value) || props.child)
+const video = computed(() => (shown.value.kind === "file" ? videoType(shown.value.filename) : undefined))
 const COMPACT_CSS =
   "<style>main{width:auto;padding:1rem 1.25rem 2rem}.typeset{font-size:.875rem;--typeset-leading:1.6}</style>"
 const srcdoc = computed(() => {
@@ -86,10 +87,10 @@ const about = computed(() =>
     </div>
     <div class="relative grid min-h-0 flex-1 place-items-center overflow-hidden bg-muted">
       <img
-        v-if="child.kind === 'image' && (url || child.thumbnail)"
+        v-if="shown.kind === 'image' && (url || shown.thumbnail)"
         :alt="child.title"
         class="max-h-full max-w-full object-contain p-4"
-        :src="url || child.thumbnail"
+        :src="url || shown.thumbnail"
       />
       <video v-else-if="video && url" class="max-h-full max-w-full" controls preload="metadata">
         <source :src="url" :type="video" />

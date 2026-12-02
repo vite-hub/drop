@@ -10,6 +10,7 @@ const { default: unpick } = await import("../../server/api/drops/[id]/decision.d
 const { default: folderCommentsGet } = await import("../../server/api/drops/[id]/folder-comments.get.ts")
 const { default: listGet } = await import("../../server/api/drops/index.get.ts")
 const { dropDetail, findDrop } = await import("../../server/utils/drops.ts")
+const { parseFrameMessage } = await import("../../shared/frame-messages.ts")
 const { addThread } = await import("../../server/utils/comments.ts")
 
 migrate()
@@ -42,7 +43,9 @@ async function call(tool, input) {
   const text = await (await toResponse(await server(request), request)).text()
   const body = JSON.parse(text.startsWith("{") ? text : text.match(/^data: (.+)$/m)[1])
   if (body.error) return { isError: true, message: body.error.message }
-  return body.result.isError ? { isError: true, message: body.result.content.map((b) => b.text).join(" ") } : body.result
+  return body.result.isError
+    ? { isError: true, message: body.result.content.map((b) => b.text).join(" ") }
+    : body.result
 }
 
 const decision = {
@@ -64,9 +67,9 @@ function put(id, person, body, query = "") {
   request.context.log = { set() {}, error() {}, warn() {} }
   return pick(request)
 }
-function del(id, person) {
+function del(id, person, query = "") {
   state.who = person
-  const request = event(`/api/drops/${id}/decision`, "DELETE")
+  const request = event(`/api/drops/${id}/decision${query}`, "DELETE")
   request.context.params = { id }
   return unpick(request)
 }
@@ -74,17 +77,19 @@ function del(id, person) {
 test("a decision publishes on any kind, each version declares its own, and a bad one is refused", async () => {
   const made = (await call(publish, doc({ decision }))).structuredContent
   assert.deepEqual(JSON.parse(sql.prepare("SELECT decision FROM drops WHERE id = ?").get(made.id).decision), decision)
-  const app = (await call(publish, { files: { "index.html": "<h1>x</h1>" }, note: "app", lifetime: "review", decision }))
-    .structuredContent
+  const app = (
+    await call(publish, { files: { "index.html": "<h1>x</h1>" }, note: "app", lifetime: "review", decision })
+  ).structuredContent
   assert.ok(sql.prepare("SELECT decision FROM drops WHERE id = ?").get(app.id).decision)
-  const site = (await call(publish, { site: { url: "https://pr1.example.com" }, note: "s", lifetime: "temporary", decision }))
-    .structuredContent
+  const site = (
+    await call(publish, { site: { url: "https://pr1.example.com" }, note: "s", lifetime: "temporary", decision })
+  ).structuredContent
   assert.ok(sql.prepare("SELECT decision FROM drops WHERE id = ?").get(site.id).decision)
   await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nTwo" }))
   assert.equal(sql.prepare("SELECT decision FROM drops WHERE id = ?").get(made.id).decision, null)
   for (const bad of [
     { question: "q", options: [{ title: "only" }] },
-    { question: "q", options: Array.from({ length: 9 }, (_, i) => ({ title: `o${i}` })) },
+    { question: "q", options: Array.from({ length: 10 }, (_, i) => ({ title: `o${i}` })) },
     { question: "x".repeat(161), options: [{ title: "a" }, { title: "b" }] },
     { question: "q", options: [{ title: "a" }, { title: "b", detail: "x".repeat(401) }] },
   ])
@@ -103,8 +108,19 @@ test("a person picks, changes and clears; the pick follows the drop's versions",
   await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nTwo", decision }))
   await assert.rejects(put(made.id, who, { option: 1 }, "?v=1"), { status: 409 })
   assert.equal((await dropDetail(await findDrop(made.id), who, "https://drop.example")).decision.pick.version, 1)
+  await assert.rejects(del(made.id, who, "?v=1"), { status: 409 })
   assert.deepEqual(await del(made.id, who), { ok: true })
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 0)
+})
+
+test("a pick keeps the question and option it answered when a later version reorders the options", async () => {
+  const made = (await call(publish, doc({ decision }))).structuredContent
+  await put(made.id, who, { option: 1 })
+  const reordered = { question: "Which nav?", options: [{ title: "Sidebar" }, { title: "Tabs" }, { title: "Rail" }] }
+  await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nTwo", decision: reordered }))
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  const { decision: read } = (await call(readDrop, { id: made.id })).structuredContent
+  assert.deepEqual([read.pick.title, read.pick.question], ["Sidebar", "Which layout?"])
 })
 
 test("only people who can comment pick; no decision, a missing option or the Trash is a 400", async () => {
@@ -145,7 +161,7 @@ test("a folder listing shows each item's pick next to the approval text", async 
   assert.match(text, /; picked 1\. Tabs for "Which layout\?" \(v1, by Owner\)/)
 })
 
-test("folder children carry where a linked drop lives, the open comment count, and folder-comments lists them", async () => {
+test("folder children carry where a linked drop lives, and folder-comments lists them", async () => {
   insertDrop("folder", { kind: "folder", blob_key: null, title: "Review" })
   insertDrop("elsewhere", { kind: "folder", blob_key: null, title: "Elsewhere" })
   insertDrop("target", { parent_id: "elsewhere", title: "Target", updated_at: 5 })
@@ -183,22 +199,35 @@ test("folder children carry where a linked drop lives, the open comment count, a
   const children = await listGet(request)
   const link = children.find((child) => child.id === "link")
   assert.deepEqual(link.where, { id: "elsewhere", title: "Elsewhere" })
-  assert.equal(link.openComments, 1)
-  assert.equal(children.find((child) => child.id === "own").openComments, 1)
   assert.equal(children.find((child) => child.id === "own").where, undefined)
   const folderRequest = event("/api/drops/folder/folder-comments")
   folderRequest.context.params = { id: "folder" }
   const { comments } = await folderCommentsGet(folderRequest)
   assert.deepEqual(
-    comments.map((comment) => [comment.drop.id, comment.drop.linked ?? false, comment.body, comment.author.name]).sort(),
+    comments
+      .map((comment) => [comment.drop.id, comment.drop.linked ?? false, comment.body, comment.author.name])
+      .sort(),
     [
       ["own", false, "On my own", "Owner"],
       ["target", true, "On the target", "Mate"],
     ],
   )
   assert.ok(comments.every((comment) => !comment.resolved))
+  sql.prepare("UPDATE drops SET quarantined_at = ? WHERE id = 'own'").run(Date.now())
+  state.who = who
+  folderRequest.context.params = { id: "folder" }
+  assert.deepEqual(
+    (await folderCommentsGet(folderRequest)).comments.map((comment) => comment.drop.id),
+    ["target"],
+    "a child the viewer can't open adds no comments",
+  )
   sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'folder'").run()
   state.who = mate
   folderRequest.context.params = { id: "folder" }
   await assert.rejects(folderCommentsGet(folderRequest), { status: 404 })
+})
+
+test("a number key from a frame reaches the viewer, up to the ninth option", () => {
+  for (const key of ["1", "9"]) assert.equal(parseFrameMessage({ __drop: true, type: "key", key })?.key, key)
+  assert.equal(parseFrameMessage({ __drop: true, type: "key", key: "0" }), null)
 })

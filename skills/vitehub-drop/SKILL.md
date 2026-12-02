@@ -88,7 +88,7 @@ A doc runs no scripts. For something interactive in it, such as a demo or an ani
 
 Each drop that isn't a folder, link, attachment or notes drop gets an ID like `VHUB-58`: a four-letter label for the T3 Code project (from `agent.session.project`; `MISC` with none) and a number that is never reused. `read_drop` and `list_drops` show it next to the title. Pass `label: { key?, name?, color?, icon?, description? }` to set the project's look; the key is chosen once and never changes.
 
-Pass `decision: { question, options: [{ title, detail? }] }` (2 to 8 options) to ask the reviewer to pick one on the drop's page. `read_drop` shows the question, the pick, the version it was made on, and a note when a newer version has been published since. Each version declares its own `decision`.
+Pass `decision: { question, options: [{ title, detail? }] }` (2 to 9 options) to ask the reviewer to pick one on the drop's page. `read_drop` shows the question, the pick, the version it was made on, and a note when a newer version has been published since. Each version declares its own `decision`.
 
 ## Folders
 

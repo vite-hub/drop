@@ -24,6 +24,7 @@ import type {
   DropQuiz,
   DropGalleryItem,
   DropKind,
+  DropPick,
   DropSummary,
   DropTree,
   DropVersion,
@@ -56,7 +57,6 @@ import { modeFor, shareNow, sharePolicy } from "../share"
 import { searchDrops, searchWords } from "../search"
 import { resourcesOf } from "../resources"
 import { labelsOf } from "../labels"
-import { openCounts } from "../comments"
 import { decisionOf, picksOf } from "../decisions"
 import { answerable, quizBlocks, quizOf } from "../answers"
 import { viewsOf } from "../views"
@@ -155,7 +155,7 @@ async function summarize(
         ? options.folderIds
         : rows.flatMap((row) => (row.kind === "folder" ? [row.id] : [])),
     ),
-    labelsOf(rows, options.event?.url.origin),
+    labelsOf(rows),
   ])
   const pathsOf = (id: string) =>
     files
@@ -319,21 +319,15 @@ async function linkedWhere(
     const target = found.get(targets.get(summary.id) ?? "")
     return target && !target.expired && !target.trashedAt && permissions(target, who).view ? target : undefined
   }
-  const counted = (summary: DropSummary) =>
-    targets.has(summary.id)
-      ? readable(summary)?.id
-      : summary.kind === "folder" || summary.kind === "link"
-        ? undefined
-        : summary.id
-  const counts = await openCounts(summaries.flatMap((summary) => counted(summary) ?? []))
+  const labels = await labelsOf([...new Set(summaries.flatMap((summary) => readable(summary) ?? []))])
   return summaries.map((summary) => {
     const target = readable(summary)
     const parent = target ? openableAncestors(target, who, days).at(-1) : undefined
-    const open = counts.get(counted(summary) ?? "")
+    const label = target ? labels.get(target.id) : undefined
     return {
       ...summary,
+      ...(label ? { label } : {}),
       ...(parent && parent.id === target!.parentId ? { where: { id: parent.id, title: parent.title } } : {}),
-      ...(open ? { openComments: open } : {}),
     }
   })
 }
@@ -458,7 +452,7 @@ async function reviewIn(
       .filter((node) => !node.expired && !isAttachment(node)),
   ].filter((node) => permissions(node, who).view)
   const byId = new Map(nodes.map((node) => [node.id, node]))
-  const labels = await labelsOf(nodes, origin)
+  const labels = await labelsOf(nodes)
   const ordered = folderOrder(
     nodes.map((node) => ({ ...toSummary(node, undefined, days), updatedAt: linkedAt.get(node.id) ?? node.updatedAt })),
     folder.role ?? undefined,
@@ -485,18 +479,9 @@ async function reviewIn(
   }
 }
 
-export interface ChildPick {
-  question: string
-  option: number
-  title: string
-  version: number
-  at: number
-  by: string | null
-}
-
 export interface ChildReview {
   approval?: DropApproval
-  pick?: ChildPick
+  pick?: DropPick
   linked?: { id: string; title: string; kind: DropKind; version: number }
 }
 
@@ -559,18 +544,7 @@ export async function childReviews(
     if (!target && !approval && !picked) continue
     reviews.set(child.id, {
       ...(approval ? { approval } : {}),
-      ...(picked
-        ? {
-            pick: {
-              question: picked.decision.question,
-              option: picked.pick.option,
-              title: picked.decision.options[picked.pick.option]?.title ?? `option ${picked.pick.option + 1}`,
-              version: picked.pick.version,
-              at: picked.pick.at,
-              by: picked.pick.by,
-            },
-          }
-        : {}),
+      ...(picked ? { pick: picked } : {}),
       ...(target ? { linked: { id: target.id, title: target.title, kind: target.kind, version: target.version } } : {}),
     })
   }
@@ -896,7 +870,7 @@ export async function dropDetail(
       who ? (row.ownerProfile ?? ownerProfileOf(row.ownerId)) : null,
       who && canPinDrop(row, who) ? isPinned(row.id, who) : false,
       reviewable ? folderReviewOf(row, who, days, { origin, in: inFolder }) : undefined,
-      labelsOf([row], origin),
+      labelsOf([row]),
       row.head ? undefined : decisionOf(row, who),
     ])
   const resources = isAttachment(row) ? [] : resourcesOf(row)

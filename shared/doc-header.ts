@@ -129,7 +129,8 @@ drop-doc-facts { display: grid; grid-template-rows: 0fr; opacity: 0; transition:
 .drop-open > drop-doc-facts { grid-template-rows: 1fr; opacity: 1; }
 drop-doc-facts > div { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 1rem; row-gap: .125rem; min-height: 0; overflow: hidden; }
 drop-doc-facts > div > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: start; }
-.drop-label-row dd { display: flex; align-items: center; }
+drop-doc-label { display: flex; align-items: center; gap: 1rem; margin-bottom: .125rem; }
+drop-doc-label dd { display: flex; align-items: center; margin: 0; }
 .drop-label { position: relative; display: inline-flex; align-items: center; gap: .3125rem; height: 1.375rem; padding: 0 .4375rem 0 .25rem; border-radius: .375rem; background: var(--c-bg); box-shadow: inset 0 0 0 1px var(--c-line); color: var(--c-fg); font: 600 .75rem/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: -.01em; cursor: default; }
 .drop-label img, .drop-label .drop-tile { width: .875rem; height: .875rem; flex: none; border-radius: .1875rem; object-fit: cover; }
 .drop-label .drop-tile { display: grid; place-items: center; background: var(--c-ic); color: #fff; font: 700 .5625rem/1 var(--font-sans); }
@@ -381,10 +382,10 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     return node;
   }
 
-  // The drop's label as the box's first row: the project's mark and the ID in its one color, its description on hover.
+  // The drop's label ahead of the box's rows: the project's mark and the ID in its one color, its description on hover.
   let shownLabel = "";
   function renderLabel(label) {
-    for (const old of box.querySelectorAll(".drop-label-row")) old.remove();
+    for (const old of box.querySelectorAll(":scope > drop-doc-label")) old.remove();
     if (!label || typeof label.id !== "string") return;
     const hex = /^#[0-9a-f]{6}$/i.test(label.color) ? label.color : "#737373";
     const node = el("span", { className: "drop-label" });
@@ -392,9 +393,8 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     node.append(label.icon ? el("img", { src: label.icon, alt: "", referrerPolicy: "no-referrer" }) : el("span", { className: "drop-tile" }, (label.name.trim()[0] || "?").toUpperCase()), label.id);
     node.querySelector("img")?.addEventListener("error", (e) => e.target.replaceWith(el("span", { className: "drop-tile" }, (label.name.trim()[0] || "?").toUpperCase())));
     node.append(el("span", { className: "drop-label-tip", role: "tooltip" }, label.description ? label.name + " \u2014 " + label.description : label.name));
-    const row = el("div", { className: "drop-label-row" }, el("dt", {}, "Label"), el("dd", {}, node));
-    row.dataset.dropAdded = "";
-    box.prepend(row);
+    // Not a div: the front matter's rows are told apart by their place among the divs, which a new one would shift.
+    box.prepend(el("drop-doc-label", {}, el("dt", {}, "Label"), el("dd", {}, node)));
     place();
   }
 
