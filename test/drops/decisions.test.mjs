@@ -126,11 +126,50 @@ test("a decision publishes on any kind, each version declares its own, and a bad
     [`Context first\n\n${decision}`, /::poll blocks only/],
     ["::poll{#q}\nq\n\n- [x] a\n- [ ] b\n::", /Mark no option/],
     [poll("q", "", ["a", "b"]), /no question/],
+    ["::poll{#q}\nq\n\n- [ ] a\n- b\n::", /without a checkbox/],
+    ["::poll{#q}\nq\n\n- [ ] a\n  - nested\n- [ ] b\n::", /list inside it/],
+    [poll("q", "q", ["a", "b"], ' multiple="maybe"'), /multiple="maybe"/],
   ]) {
     const result = await call(publish, doc({ decisions: bad }))
     assert.equal(result.isError, true, String(bad))
     assert.match(result.message, message)
   }
+})
+
+test("a ::poll reads as comark-ui reads it: {recommended} on a loose option, and flags written false", async () => {
+  const markdown = [
+    '::poll{#layout multiple="false"}',
+    "Which layout?",
+    "",
+    "- [ ] Tabs",
+    "",
+    "- [ ] Rows {recommended}",
+    "  > Scans fastest.",
+    '- [ ] Cards {recommended="false"}',
+    '- [ ] Grid {recommended="Ana\'s pick"}',
+    "::",
+    "",
+    '::poll{#ship multiple note="false"}',
+    "Where first?",
+    "",
+    "- [ ] Web",
+    "- [ ] iOS",
+    "::",
+  ].join("\n")
+  const made = (await call(publish, doc({ decisions: markdown }))).structuredContent
+  assert.deepEqual(JSON.parse(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(made.id).decisions), [
+    {
+      id: "layout",
+      question: "Which layout?",
+      options: [
+        { title: "Rows", detail: "Scans fastest.", recommended: "Recommended" },
+        { title: "Grid", recommended: "Ana's pick" },
+        { title: "Tabs" },
+        { title: "Cards" },
+      ],
+    },
+    { id: "ship", question: "Where first?", options: [{ title: "Web" }, { title: "iOS" }], multiple: true },
+  ])
 })
 
 test("a person picks, changes and clears; the pick follows the drop's versions", async () => {

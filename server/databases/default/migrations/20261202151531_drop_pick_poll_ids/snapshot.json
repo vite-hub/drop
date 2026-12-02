@@ -3,7 +3,7 @@
   "dialect": "sqlite",
   "id": "811250f3-2750-469d-8715-d07c1111414a",
   "prevIds": [
-    "b7bbae2d-0e8e-4bee-afcb-bf4e7749dc11"
+    "c8db7b55-9a32-48df-99af-e861d46b6e10"
   ],
   "ddl": [
     {
@@ -6656,7 +6656,5 @@
       "entityType": "pks"
     }
   ],
-  "renames": [
-    "drop_picks.question_index->drop_picks.question_id"
-  ]
+  "renames": []
 }

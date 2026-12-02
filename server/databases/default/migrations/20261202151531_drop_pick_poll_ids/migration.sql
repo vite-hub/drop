@@ -1,4 +1,3 @@
-ALTER TABLE `drop_picks` RENAME COLUMN `question_index` TO `question_id`;--> statement-breakpoint
 PRAGMA foreign_keys=OFF;--> statement-breakpoint
 CREATE TABLE `__new_drop_picks` (
 	`drop_id` text NOT NULL,
@@ -18,3 +17,6 @@ INSERT INTO `__new_drop_picks`(`drop_id`, `question_id`, `user_id`, `choices`, `
 DROP TABLE `drop_picks`;--> statement-breakpoint
 ALTER TABLE `__new_drop_picks` RENAME TO `drop_picks`;--> statement-breakpoint
 PRAGMA foreign_keys=ON;
+--> statement-breakpoint
+-- Questions stored before polls had no id. Each takes its index, the id its migrated picks now carry.
+UPDATE `drops` SET `decisions` = (SELECT json_group_array(CASE WHEN json_type(`value`, '$.id') = 'text' THEN json(`value`) ELSE json_set(`value`, '$.id', CAST(`key` AS TEXT)) END) FROM (SELECT `key`, `value` FROM json_each(`drops`.`decisions`) ORDER BY `key`)) WHERE json_valid(`decisions`) AND json_type(`decisions`) = 'array';

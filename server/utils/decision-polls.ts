@@ -20,7 +20,7 @@ const PROPS = new Set(["id", ":multiple", "multiple", "note"])
 const parse = createMarkdownParser({ plugins: [taskList(), components(), attributes()], registerDefaultPlugins: false })
 
 type Element = [string, Record<string, unknown>, ...ComarkNode[]]
-const isElement = (node: ComarkNode): node is Element => Array.isArray(node) && typeof node[0] === "string"
+const isElement = (node: ComarkNode | undefined): node is Element => Array.isArray(node) && typeof node[0] === "string"
 const childrenOf = ([, , ...children]: Element) => children
 
 function text(nodes: ComarkNode[]): string {
@@ -43,20 +43,26 @@ function within(value: string, max: number, what: string) {
   return value
 }
 
+// comark-ui reads a flag as on when written bare or "true", and off when "false".
+const isOn = (value: unknown) => value === true || value === "true" || value === ""
+const isOff = (value: unknown) => value === false || value === "false"
+const isList = (node: ComarkNode) => isElement(node) && (node[0] === "ul" || node[0] === "ol")
+
 function option(item: Element, id: string): DropDecision["options"][number] {
-  const [, props] = item
   const parts = childrenOf(item)
-  const checkbox = (node: ComarkNode): boolean =>
-    isElement(node) &&
-    (node[0] === "input"
-      ? node[1].checked !== undefined || node[1][":checked"] !== undefined
-      : childrenOf(node).some(checkbox))
-  if (parts.some(checkbox))
+  // A tight item holds its checkbox beside the text, and a loose one, or one with a > detail, inside a p.
+  const [first] = parts
+  const paragraph = isElement(first) && first[0] === "p" ? first : undefined
+  const [box] = paragraph ? childrenOf(paragraph) : parts
+  if (!isElement(box) || box[0] !== "input")
+    refuse(`Poll #${id} has an option without a checkbox. Write each option as - [ ] Option.`)
+  const [, attrs] = box as Element
+  if (isOn(attrs[":checked"]) || isOn(attrs.checked) || attrs.checked === "checked")
     refuse(`Poll #${id} marks an option [x]. Mark no option in a poll: write each as - [ ] Option.`)
+  if (parts.some(isList))
+    refuse(`An option in poll #${id} has a list inside it. Give each option one line and an optional > detail.`)
   const title = within(
-    clean(
-      parts.filter((node) => !(isElement(node) && (node[0] === "blockquote" || node[0] === "ul" || node[0] === "ol"))),
-    ),
+    clean(parts.filter((node) => !(isElement(node) && node[0] === "blockquote"))),
     MAX_OPTION_TITLE,
     `An option in poll #${id}`,
   )
@@ -66,12 +72,15 @@ function option(item: Element, id: string): DropDecision["options"][number] {
     MAX_OPTION_DETAIL,
     `The > line under "${title}" in poll #${id}`,
   )
-  const recommended = props.recommended ?? props[":recommended"]
-  const pick = recommended === undefined ? undefined : textValue(recommended)?.trim()
+  // Comark puts {recommended} on the li, or on the p that holds the checkbox.
+  const recommended =
+    item[1].recommended ?? item[1][":recommended"] ?? paragraph?.[1].recommended ?? paragraph?.[1][":recommended"]
+  const label =
+    recommended === undefined || isOff(recommended) || isOn(recommended) ? "" : textValue(recommended)?.trim()
   return {
     title,
     ...(detail ? { detail } : {}),
-    ...(recommended === undefined ? {} : { recommended: pick && pick !== "true" ? pick : "Recommended" }),
+    ...(recommended === undefined || isOff(recommended) ? {} : { recommended: label || "Recommended" }),
   }
 }
 
@@ -103,14 +112,19 @@ function poll(node: Element, seen: Set<string>): DropDecision {
     .map((item) => option(item, id!))
   if (options.length < MIN_OPTIONS || options.length > MAX_OPTIONS)
     refuse(`Poll #${id} has ${options.length} options; give it ${MIN_OPTIONS} to ${MAX_OPTIONS}.`)
+  const multiple = props.multiple ?? props[":multiple"]
+  if (multiple !== undefined && !isOn(multiple) && !isOff(multiple))
+    refuse(`Poll #${id} has multiple="${textValue(multiple)}". Write multiple, or leave it out for one answer.`)
   const note = textValue(props.note)?.trim()
   return {
     id: id!,
     question,
     // comark-ui shows the recommended option first, so Drop does too.
     options: [...options.filter((item) => item.recommended), ...options.filter((item) => !item.recommended)],
-    ...(props.multiple !== undefined || props[":multiple"] !== undefined ? { multiple: true as const } : {}),
-    ...(note && note !== "true" ? { note: within(note, MAX_NOTE, `The note placeholder of poll #${id}`) } : {}),
+    ...(isOn(multiple) ? { multiple: true as const } : {}),
+    ...(note && !isOn(note) && !isOff(note)
+      ? { note: within(note, MAX_NOTE, `The note placeholder of poll #${id}`) }
+      : {}),
   }
 }
 
