@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
 import { test } from "vite-plus/test"
-import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
+import { previewSandbox } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
 import { renderMarkdownCached } from "../../server/utils/markdown-document.ts"
 import { migrate, reset } from "../cost/harness.mjs"
@@ -30,7 +30,7 @@ test("focusing a saved comment reveals its line in a folded pull file", async ()
     const document = planDocument("markdown", source, false, html).replaceAll("&", "&amp;").replaceAll('"', "&quot;")
     await page.route("**/*", (route) => route.abort())
     await page.setContent(
-      `<iframe sandbox="${PREVIEW_SANDBOX}" srcdoc="${document}" style="width:100%;height:800px"></iframe>`,
+      `<iframe sandbox="${previewSandbox("markdown")}" srcdoc="${document}" style="width:100%;height:800px"></iframe>`,
     )
     const frame = page.frameLocator("iframe")
     const target = 'details.cd-pull-file[data-path="first.txt"] tr.cd-add'
@@ -70,7 +70,7 @@ test("Export as PDF shows folded pull lines and preserves disclosure state", asy
     const page = await browser.newPage()
     const document = planDocument("markdown", source, false, html).replaceAll("&", "&amp;").replaceAll('"', "&quot;")
     await page.route("**/*", (route) => route.abort())
-    await page.setContent(`<iframe sandbox="${PREVIEW_SANDBOX}" srcdoc="${document}"></iframe>`)
+    await page.setContent(`<iframe sandbox="${previewSandbox("markdown")}" srcdoc="${document}"></iframe>`)
     const frame = page.frameLocator("iframe")
     const line = frame.locator('details.cd-pull-file[data-path="first.txt"] tr.cd-add')
     const pulls = frame.locator("details.cd-pull")

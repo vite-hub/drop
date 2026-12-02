@@ -4,6 +4,7 @@ import { defineHandler } from "h3"
 import { db } from "vite-hub/database"
 import { organization } from "../databases/default/index"
 import type { Viewer } from "#shared/types"
+import { mentionEmail } from "../comments"
 import { expiryPolicy } from "../utils/expiry"
 import { identify } from "../utils/identity"
 import { sharePolicy } from "../utils/share"
@@ -44,6 +45,7 @@ export default defineHandler(async (event): Promise<Viewer | null> => {
     mode,
     publicLinkDays,
     skills,
+    mentionEmail: mentionEmail(),
     ...(teamsEnabled(event) ? { teams } : {}),
     ...(billing.enabled
       ? { billing: { freeMembers: billing.freeMembers, annual: Boolean(billing.annualPriceId) }, paid: paid.size > 0 }
