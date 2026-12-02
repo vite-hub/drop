@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Drop · Hero in the brand</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400&display=swap" rel="stylesheet" />
+<style>
+/* CSS starter from content/landing/brand.md */
+:root {
+  --ink: #0a0a0a;
+  --on-ink: #fafafa;
+  --muted: #737373;
+  --on-dark-muted: #a3a3a3;
+  --background: #ffffff;
+  --surface: #fafafa;
+  --line: #e5e5e5;
+  --accent: #feeda9;
+  --mark: #ef9645;
+  --mark-light: #ffdc5d;
+  --tool: #0a72da;
+  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
+  --text-display: clamp(2.5rem, 5.5vw, 3.75rem);
+  --text-h2: 1.875rem;
+  --text-h3: 1.125rem;
+  --text-lede: 1.125rem;
+  --text-body: 1rem;
+  --text-label: 0.875rem;
+  --text-code: 0.8125rem;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --space-section: 96px;
+  --shadow-window: 0 0 0 0.5px oklch(0 0 0 / 18%), 0 1px 1px oklch(0 0 0 / 6%), 0 3px 9px oklch(0 0 0 / 6%), 0 6px 18px oklch(0 0 0 / 3%);
+  --surface-grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+}
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  color: var(--ink);
+  background: var(--background) var(--surface-grain);
+  background-size: 256px 256px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Hero, drawn from the tokens above */
+*{box-sizing:border-box}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1152px;margin:0 auto;padding:0 24px}
+nav{border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;justify-content:space-between;height:56px;gap:24px}
+.logo{display:flex;align-items:center;gap:8px;font-weight:600;font-size:17px;letter-spacing:-0.02em}
+.logo svg{width:26px;height:20px}
+.links{display:flex;align-items:center;gap:24px;font-size:var(--text-label);font-weight:500;color:var(--muted)}
+.btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-radius:var(--radius-md);font-size:var(--text-label);font-weight:500;background:var(--ink);color:var(--on-ink);border:1px solid var(--ink)}
+.btn.sm{height:32px;padding:0 12px}
+.btn.secondary{background:var(--background);color:var(--ink);border-color:var(--line)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:56px;align-items:center;padding:96px 0 80px}
+h1{font-size:var(--text-display);font-weight:600;line-height:1.1;letter-spacing:-0.045em;margin:0;max-width:16ch;text-wrap:balance}
+.hl{position:relative;white-space:nowrap}
+.hl>span:first-child{display:inline-block;background:var(--accent);border-radius:var(--radius-lg);padding:0 6px 4px;line-height:.95}
+.count{position:absolute;top:-4px;right:-10px;display:grid;place-items:center;width:20px;height:20px;border-radius:999px;background:var(--ink);color:var(--on-ink);font-size:11px;font-weight:600;letter-spacing:0;box-shadow:0 1px 2px rgb(0 0 0/.15)}
+.lede{font-size:var(--text-lede);line-height:1.6;margin:24px 0 0;max-width:34em}
+.checks{list-style:none;margin:20px 0 0;padding:0;font-size:15px;color:#404040}
+.checks li{display:flex;gap:10px;align-items:baseline}
+.checks li+li{margin-top:8px}
+.checks li::before{content:"";flex:none;width:14px;height:8px;border-left:2px solid var(--ink);border-bottom:2px solid var(--ink);transform:translateY(-3px) rotate(-45deg)}
+.ctas{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:32px}
+.next{margin:12px 0 0;font-size:var(--text-label);color:var(--muted)}
+.stage{position:relative;min-height:440px}
+.win{position:absolute;background:var(--background);border-radius:var(--radius-xl);box-shadow:var(--shadow-window);overflow:hidden}
+.bar{display:flex;align-items:center;gap:6px;height:34px;padding:0 12px;background:var(--surface);border-bottom:1px solid var(--line)}
+.dot{width:9px;height:9px;border-radius:999px;background:#d4d4d4}
+.url{margin:0 auto;font-family:var(--font-mono);font-size:11px;color:var(--muted);border:1px solid var(--line);background:var(--background);border-radius:6px;padding:2px 10px}
+.plan{left:0;top:0;width:78%;}
+.plan .body{padding:20px 22px 26px;font-size:13px;line-height:1.6;color:#404040}
+.plan h4{margin:0 0 2px;font-size:17px;font-weight:600;letter-spacing:-0.02em;color:var(--ink)}
+.meta{font-size:11px;color:var(--muted);margin-bottom:14px}
+.plan h5{margin:14px 0 4px;font-size:13px;font-weight:600;color:var(--ink)}
+.plan p{margin:0}
+mark{background:var(--accent);color:inherit;border-radius:3px;padding:0 2px}
+.pin{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:999px;background:var(--ink);color:var(--on-ink);font-size:10px;font-weight:600;vertical-align:1px;margin-left:2px}
+.note{position:absolute;width:230px;background:var(--background);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow-window);padding:10px 12px;font-size:12.5px;line-height:1.45}
+.note b{font-weight:600}
+.note .who{display:flex;align-items:center;gap:6px;margin-bottom:4px;font-size:11.5px;color:var(--muted)}
+.av{width:18px;height:18px;border-radius:999px;display:grid;place-items:center;font-size:9px;font-weight:600}
+.note .reply{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);color:#404040}
+.prev{right:0;bottom:0;width:66%}
+.site{padding:18px 20px 22px}
+.site .h{height:12px;width:60%;border-radius:4px;background:#262626}
+.site .t{height:7px;border-radius:4px;background:#e5e5e5;margin-top:8px}
+.site .cta{position:relative;display:inline-block;margin-top:16px;padding:7px 12px;border-radius:6px;background:#262626;color:#fafafa;font-size:11px;font-weight:500}
+.box{position:absolute;inset:-6px;border:2px solid var(--tool);border-radius:8px}
+.box .pin{position:absolute;top:-10px;right:-10px;background:var(--tool)}
+.standin{position:absolute;left:0;bottom:-28px;font-family:var(--font-mono);font-size:11px;color:var(--muted)}
+.trust{border-top:1px solid var(--line);padding:28px 0 40px;text-align:center}
+.trust p{margin:0 0 16px;font-size:var(--text-label);color:var(--muted)}
+.logos{display:flex;flex-wrap:wrap;justify-content:center;gap:12px 36px;font-size:15px;font-weight:600;color:#a3a3a3;letter-spacing:-0.01em}
+@media (max-width:880px){
+  .links span{display:none}
+  .hero{grid-template-columns:minmax(0,1fr);gap:48px;padding:56px 0 64px}
+  .wrap{padding:0 16px}
+  .stage{min-height:400px}
+  .plan{width:88%} .prev{width:80%}
+  .note{width:200px}
+}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="logo" href="#"><svg viewBox="0 6 36 28" aria-hidden="true"><path fill="#ef9645" d="M17.554 24.8a2 2 0 0 1-1.791-1.106c-1.162-2.324-3.655-4.978-5.411-6.294a2 2 0 1 1 2.401-3.2c2.107 1.581 5.068 4.667 6.589 7.706a2 2 0 0 1-1.788 2.894" /><path fill="#ffdc5d" d="M18.002 24a2 2 0 0 1-1.791-1.106c-1.162-2.324-3.655-4.978-5.411-6.294a2 2 0 1 1 2.401-3.2c2.107 1.581 5.068 4.667 6.589 7.706A2 2 0 0 1 18.002 24" /><path fill="#ef9645" d="M23.554 26.8a2 2 0 0 1-1.717-.972c-2.109-3.515-4.404-5.799-9.447-9.401a2.001 2.001 0 0 1 2.324-3.255c5.487 3.919 8.15 6.593 10.553 10.599a2 2 0 0 1-1.713 3.029" /><path fill="#ffdc5d" d="M24.002 26a2 2 0 0 1-1.717-.972c-2.109-3.515-4.404-5.799-9.447-9.401a2.001 2.001 0 0 1 2.324-3.255c5.487 3.919 8.15 6.593 10.553 10.599A2 2 0 0 1 24.002 26" /><path fill="#ef9645" d="M29.552 26.299a2 2 0 0 1-1.414-.586c-2.758-2.757-5.871-5.303-10.748-8.787a2 2 0 0 1 2.324-3.255c5.068 3.621 8.329 6.29 11.252 9.213a2 2 0 0 1-1.414 3.415" /><path fill="#ffdc5d" d="M30 25.5a2 2 0 0 1-1.414-.586c-2.758-2.757-5.871-5.303-10.748-8.787a2 2 0 0 1 2.324-3.255c5.068 3.621 8.329 6.29 11.252 9.213A2 2 0 0 1 30 25.5" /><path fill="#ef9645" d="m13.734 25.75-1.175-2.08a2.25 2.25 0 0 1-.18-1.832L0 10.135v9.518l.278.069a9.56 9.56 0 0 1 5.028 3.156l5.329 6.473 1.071 2.931c.101.337.435.617.858.704 1.354.246 2.819-.394 3.081-1.368.384-1.959-.664-4.057-1.911-5.868" /><path fill="#ffdc5d" d="m0 7.932 5.215 2.235c1.182.506 2.439.812 3.722.903l9.516.68c1.678.12 3.309.605 4.78 1.422l5.027 2.793a11.5 11.5 0 0 0 3.705 1.295l2.226.371a2.166 2.166 0 0 1-.356 4.302c-2.527 0-5.025-.541-7.325-1.587l-2.873-1.306a11.53 11.53 0 0 0-9.316-.101 2.247 2.247 0 0 0-1.067 3.185l1.183 2.07a8.43 8.43 0 0 1 .946 5.832 1.945 1.945 0 0 1-2.371 1.507c-.331-.081-.583-.355-.677-.682l-.835-2.919-5.501-6.602a9.56 9.56 0 0 0-5.028-3.156L0 17.932z" /><path fill="#ef9645" d="M33.834 21.932c-2.527 0-5.025-.541-7.325-1.587l-2.873-1.306a11.53 11.53 0 0 0-9.316-.101 2.25 2.25 0 0 0-1.069.963l.006-.003a11.53 11.53 0 0 1 9.316.101l2.874 1.306a17.7 17.7 0 0 0 7.325 1.587c.816 0 1.519-.457 1.888-1.124a2.2 2.2 0 0 1-.826.164" /></svg>Drop</a>
+  <div class="links"><span>How it works</span><span>Pricing</span><span>FAQ</span><a class="btn sm" href="#connect">Connect your agent</a></div>
+</div></nav>
+<main class="wrap">
+<section class="hero">
+  <div>
+    <h1>Give your agent feedback right on its <span class="hl"><span>work.</span><span class="count" aria-hidden="true">1</span></span></h1>
+    <p class="lede">You and your team pin comments on plans and live previews. Your agent reads them there, so you stop pasting comments into chat.</p>
+    <ul class="checks">
+      <li>Plans, HTML, static apps and live previews</li>
+      <li>No account needed with 'Public, anyone comments'</li>
+      <li>Docs keep one link, versions, open threads</li>
+    </ul>
+    <div class="ctas">
+      <a class="btn" href="#connect">Connect your agent</a>
+      <a class="btn secondary" href="/signin"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 0-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2 0-.4-.5-1.6.2-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.6 18.3 5 18.3 5c.7 1.6.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.5.4.9 1.1.9 2.3v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3"/></svg>Sign in with GitHub</a>
+    </div>
+    <p class="next">One-line MCP setup. Free, no card.</p>
+  </div>
+  <div class="stage" role="img" aria-label="Stand-in: a pinned comment on a plan beside a boxed comment on a live preview">
+    <div class="win plan">
+      <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">drop.vitehub.dev/d/launch-plan</span></div>
+      <div class="body">
+        <h4>Launch plan</h4>
+        <div class="meta">Claude Code · v2</div>
+        <h5>Goal</h5>
+        <p>Usage-based pricing for every team.</p>
+        <h5>Timeline</h5>
+        <p><mark>Beta for 50 teams on Oct 28.</mark><span class="pin">1</span> Public launch on Nov 4, with docs and changelog the same day.</p>
+        <h5>Risks</h5>
+        <p>Invoices may double-send during the switch.</p>
+      </div>
+    </div>
+    <div class="note" style="left:46%;top:118px">
+      <div class="who"><span class="av" style="background:#fef3c7;color:#92400e">PO</span>Product owner</div>
+      Move the beta to Nov 1, sales needs the week.
+      <div class="reply"><b>Claude Code</b> · Done in v2</div>
+    </div>
+    <div class="win prev">
+      <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">preview-412.acme.dev</span></div>
+      <div class="site">
+        <div class="h"></div><div class="t" style="width:90%"></div><div class="t" style="width:70%"></div>
+        <span class="cta">Get started<span class="box"><span class="pin">2</span></span></span>
+      </div>
+    </div>
+    <span class="standin">stand-in · step 11 makes the real visual</span>
+  </div>
+</section>
+</main>
+<div class="trust"><p>Works with</p><div class="logos"><span>Claude Code</span><span>Codex</span><span>Cursor</span><span>VS Code</span><span>Claude</span><span>ChatGPT</span><span>Microsoft 365 Copilot</span></div></div>
+</body>
+</html>
