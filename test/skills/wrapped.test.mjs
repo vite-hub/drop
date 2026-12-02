@@ -1,0 +1,126 @@
+// The wrapped skill's build fills assets/page.html, the same page an agent without Node fills by hand. This runs it on
+// the example in references/example, as an agent would, and reads the page it writes.
+import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { afterAll, test } from "vite-plus/test"
+import { migrate } from "../cost/harness.mjs"
+
+migrate()
+
+const skill = fileURLToPath(new URL("../../skills/wrapped/", import.meta.url))
+const example = join(skill, "references/example")
+const ledger = JSON.parse(readFileSync(join(example, "ledger.json"), "utf8"))
+const wrapped = JSON.parse(readFileSync(join(example, "wrapped.json"), "utf8"))
+const dirs = []
+afterAll(() => dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true })))
+
+function build(edit = (deck) => deck, ledgerEdit = (l) => l) {
+  const dir = mkdtempSync(join(tmpdir(), "wrapped-"))
+  dirs.push(dir)
+  cpSync(example, dir, { recursive: true })
+  writeFileSync(join(dir, "wrapped.json"), JSON.stringify(edit(structuredClone(wrapped))))
+  writeFileSync(join(dir, "ledger.json"), JSON.stringify(ledgerEdit(structuredClone(ledger))))
+  try {
+    const log = execFileSync("node", [join(skill, "scripts/build.mjs"), dir], { cwd: dir, encoding: "utf8" })
+    return { ok: true, log, html: readFileSync(join(dir, "wrapped.html"), "utf8") }
+  } catch (error) {
+    return { ok: false, log: String(error.stdout), html: "" }
+  }
+}
+
+const slide = (deck, id) => deck.slides.find((s) => s.id === id)
+
+test("the build fills every slot of the page with the example, and nothing else", () => {
+  const { ok, log, html } = build()
+  assert.ok(ok, log)
+  assert.match(log, /0 warning\(s\)/)
+  assert.ok(html.includes("<title>Fernwood Wrapped 2026</title>"))
+  const data = JSON.parse(/<script type="application\/json" id="wrapped-data">([\s\S]*?)<\/script>/.exec(html)[1])
+  assert.deepEqual(data.ledger, ledger)
+  assert.deepEqual(data.deck, wrapped.slides)
+  assert.equal(data.brand.name, "Fernwood")
+  assert.match(html, /@font-face\{font-family:'Wrapped Display'/)
+  assert.match(html, /:root\{--c-primary:#FF5A1F;/)
+  assert.match(html, /<script id="wrapped-app">\n\/\/ Wrapped engine/)
+  assert.doesNotMatch(html, /<!--@(LOGO|YEAR)-->|<!-- Paste/)
+  // The page loads nothing: no URL in a src, an href or a CSS url() other than inline data.
+  assert.doesNotMatch(html, /\b(?:src|href)="https?:|url\((?!data:)/)
+})
+
+test("the build rejects a number written into the copy and names the placeholder fix", () => {
+  const { ok, log } = build((deck) => {
+    slide(deck, "commits").body = ["You merged 1,288 of them."]
+    return deck
+  })
+  assert.equal(ok, false)
+  assert.match(log, /error\s+slides\[1\] \(commits\): `body` has the digits 1, 288 .*\{\{id\}\}/)
+})
+
+test("the build allows the year and a date beside a month", () => {
+  const { ok, log } = build((deck) => {
+    slide(deck, "launches").source = "Changelog · 2026, read on 1 Dec"
+    return deck
+  })
+  assert.ok(ok, log)
+})
+
+test("the build rejects a placeholder the ledger doesn't hold", () => {
+  const { ok, log } = build((deck) => {
+    slide(deck, "commits").title = "You pushed {{code.comits}} commits"
+    return deck
+  })
+  assert.equal(ok, false)
+  assert.match(log, /placeholder "code\.comits" isn't in ledger\.json/)
+})
+
+test("the build warns when a rough number isn't hedged", () => {
+  const { ok, log } = build((deck) => {
+    const s = slide(deck, "sessions")
+    s.title = "{{product.sessions}} sessions"
+    s.body = ["Sampled from the product."]
+    return deck
+  })
+  assert.ok(ok, log)
+  assert.match(log, /warning\s+.*"product\.sessions" is rough/)
+})
+
+test("the build rejects two neighbouring slides in one theme and an email in the ledger", () => {
+  const { ok, log } = build(
+    (deck) => {
+      deck.slides[1].theme = deck.slides[0].theme
+      return deck
+    },
+    (l) => {
+      l["award.reviews"].method += "; ask ana@example.com"
+      return l
+    },
+  )
+  assert.equal(ok, false)
+  assert.match(log, /repeats the slide before it/)
+  assert.match(log, /ledger\.json holds an email address/)
+})
+
+test("Drop serves the skill's assets and scripts, and an unfilled page says what's missing", async () => {
+  const { findSkill } = await import("../../server/utils/skills.ts")
+  const paths = new Set(findSkill("wrapped").files.map((file) => file.path))
+  for (const path of [
+    "assets/page.html",
+    "assets/style.css",
+    "assets/fonts.css",
+    "assets/wrapped.js",
+    "scripts/build.mjs",
+    "scripts/lint.mjs",
+    "scripts/check.mjs",
+    "references/deck.md",
+    "references/ledger.md",
+    "references/example/ledger.json",
+    "references/example/wrapped.json",
+  ])
+    assert.ok(paths.has(path), `missing ${path}`)
+  const page = readFileSync(join(skill, "assets/page.html"), "utf8")
+  assert.match(page, /assets\/wrapped\.js isn't in the page/)
+})

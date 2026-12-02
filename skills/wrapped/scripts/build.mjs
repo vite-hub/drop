@@ -1,0 +1,83 @@
+#!/usr/bin/env node
+// Builds a Wrapped page: checks <dir>/ledger.json and <dir>/wrapped.json, then fills assets/page.html with them, the
+// fonts, the styles and the engine, into one HTML file that makes no network requests.
+// Usage: node build.mjs <dir> [--out <file>]   (writes <dir>/wrapped.html by default)
+// Needs only Node. Every error names the field and the fix; the build exits 1 on any error.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { dirname, join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+import { lint } from "./lint.mjs"
+
+const skill = resolve(dirname(fileURLToPath(import.meta.url)), "..")
+const asset = (name) => readFileSync(join(skill, "assets", name), "utf8")
+
+const args = process.argv.slice(2)
+const outAt = args.indexOf("--out")
+const dir = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--out")
+if (!dir) {
+  console.log("usage: node build.mjs <dir> [--out <file>]   (<dir> holds ledger.json and wrapped.json)")
+  process.exit(1)
+}
+const root = resolve(dir)
+const outFile = outAt >= 0 ? resolve(args[outAt + 1]) : join(root, "wrapped.html")
+
+const result = lint(root)
+for (const w of result.warnings) console.log(`warning  ${w}`)
+for (const e of result.errors) console.log(`error    ${e}`)
+if (result.errors.length) {
+  console.log(`build: ${result.errors.length} error(s), ${result.warnings.length} warning(s); nothing written`)
+  process.exit(1)
+}
+const { ledger, wrapped, brand } = result
+
+// SVGs come in as one line with no size, painted with currentColor so the theme colours them.
+function svg(file, what) {
+  if (!file) return ""
+  const path = resolve(root, file)
+  if (!existsSync(path)) {
+    console.log(`error    brand.${what}: ${file} doesn't exist; give a path relative to ${root}, or drop the field`)
+    process.exit(1)
+  }
+  return readFileSync(path, "utf8")
+    .replace(/<\?xml[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[\s\S]*?>/g, "")
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<svg\b[^>]*>/, (tag) => tag.replace(/\s(width|height)="[^"]*"/g, ""))
+    .replace(/(fill|stroke)="(?!none)[^"]*"/g, '$1="currentColor"')
+    .replace(/\s*\n\s*/g, " ")
+    .trim()
+}
+const logos = { logo: svg(brand.logo, "logo"), mark: svg(brand.mark, "mark") }
+
+const vars = `:root{${Object.entries({
+  "--c-primary": brand.colors.primary,
+  "--c-deep": brand.colors.deep,
+  "--c-soft": brand.colors.soft,
+  "--on-primary": brand.colors.onPrimary,
+  "--on-deep": brand.colors.onDeep,
+  "--on-soft": brand.colors.onSoft,
+})
+  .map(([k, v]) => `${k}:${v}`)
+  .join(";")}}${Object.entries(brand.colors.themes)
+  .map(([name, t]) => `[data-theme=${name}]{--arc:${t.arc};--arc2:${t.arc2}}`)
+  .join("")}`
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
+const data = JSON.stringify({ ledger, deck: wrapped.slides, brand, logos }).replace(/</g, "\\u003c")
+const mark = logos.logo || `<b>${esc(brand.name)}</b>`
+
+const html = asset("page.html")
+  .replace(/<!-- Paste[^>]*-->\n/g, "")
+  .replace('<meta name="theme-color" content="#211C55">', () => `<meta name="theme-color" content="${brand.colors.deep}">`)
+  .replace("<title>Wrapped</title>", () => `<title>${esc(brand.title)}</title>`)
+  .replace('aria-label="Wrapped"', () => `aria-label="${esc(brand.title)}"`)
+  .replace('<style id="wrapped-style">\n', () => `<style id="wrapped-style">\n${asset("fonts.css")}${asset("style.css")}${vars}\n`)
+  .replace('<script type="application/json" id="wrapped-data"></script>', () => `<script type="application/json" id="wrapped-data">${data}</script>`)
+  .replace('<script id="wrapped-app">\n', () => `<script id="wrapped-app">\n${asset("wrapped.js")}`)
+  .replaceAll("<!--@LOGO-->", () => mark)
+  .replaceAll("<!--@YEAR-->", () => esc(brand.year))
+
+mkdirSync(dirname(outFile), { recursive: true })
+writeFileSync(outFile, html)
+console.log(
+  `build: ${outFile} (${(html.length / 1024).toFixed(0)} KB, ${wrapped.slides.length} slides, ${Object.keys(ledger).length} stats, ${result.warnings.length} warning(s))`,
+)

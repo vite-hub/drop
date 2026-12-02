@@ -1,0 +1,72 @@
+# The deck
+
+`wrapped.json` holds the `brand` and the `slides`. The full example is [example/wrapped.json](example/wrapped.json), built against [example/ledger.json](example/ledger.json): a fictional team's year in 13 slides that uses every layout.
+
+## Brand
+
+```json
+{
+  "brand": {
+    "name": "Fernwood",
+    "year": 2026,
+    "tagline": "Made by the whole team",
+    "colors": { "primary": "#FF5A1F", "deep": "#1A1446", "soft": "#FFD6C2" },
+    "logo": "brand/logo.svg",
+    "mark": "brand/mark.svg"
+  },
+  "slides": []
+}
+```
+
+| Field | What it does |
+| --- | --- |
+| `name` | Shown in every slide's top bar when there's no `logo`, and in the share card. |
+| `year` | The cover's title unless the cover sets one, and the only number copy may hold as digits. |
+| `title` | Optional: the page title and share-card file name. Defaults to `<name> Wrapped <year>`. |
+| `tagline` | Optional: the share card's footer, beside the name. |
+| `colors` | Six-digit hex. `primary` is the loud brand colour, `deep` a dark shade of it (7:1 against white), `soft` a pale tint (7:1 against black). Take them from the brand's site or design file; the build warns when one is too light or too dark for its role, and picks the ink and the arcs' colours so text keeps 4.5:1. |
+| `logo` | Optional: an SVG file, relative to the folder. It's painted in each theme's ink, so a one-colour logo works best. |
+| `mark` | Optional: the brand's symbol as an SVG of `<path d>` shapes. It decorates covers, collages and the share card; without one, the slides use a thick arc. |
+
+## Slides
+
+Every slide has an `id` (short, unique), a `layout` and a `theme`, and any of these:
+
+- `kicker`: a small uppercase line above the title, such as "Your top repos".
+- `title`: the big line. `*word*` highlights a word in a block of colour, and `\n` breaks the line where you want.
+- `body`: a line or a list of lines under the title, on the layouts that take one.
+- `moment`: the joke or the reveal, in a block at the bottom.
+- `source`: the small footer line, naming where the slide's numbers came from.
+
+All copy may hold `{{id}}` placeholders, which render the ledger's `display` (or its `value`, formatted). The only digits copy may hold are the brand's year, the digits in its name, and a day beside a month name ("2 Dec"); the build rejects any other, so a number that isn't in the ledger can't reach the page.
+
+## Layouts
+
+| Layout | Shows | Needs | Takes |
+| --- | --- | --- | --- |
+| `cover` | The year, huge, split over two lines, on the brand's arcs. Opens the deck. | | `kicker`, `title`, `body`, `moment`, `source` |
+| `bignum` | One giant number, counted up. | `stat` | `kicker`, `title`, `body`, `moment`, `source` |
+| `stack` | Two or three numbers in bands, each with a label. | `stats`: `[{ "id", "label" }]`, 3 at most | `kicker`, `title`, `moment`, `source` |
+| `toplist` | A numbered top five with bars, in the "top songs" style. | `list`: a ledger list of `{ label, value }` | `kicker`, `title`, `moment`, `source` |
+| `bars` | A month or hour series as columns, the peak marked. | `list`: a ledger list of `{ label, value }` | `kicker`, `title`, `body`, `source` |
+| `collage` | A wall of names, sized by value when they have one. | `list` (a ledger list), or `items`: names or `{ name, value }` | `kicker`, `title`, `moment`, `source` |
+| `statement` | One huge sentence. | `title` | `kicker`, `body`, `moment`, `source` |
+| `awards` | Up to six people with an award and a number each. | `items`: `[{ "name", "award", "statId" }]` | `kicker`, `title`, `source` |
+| `timeline` | Up to about six dated events down a track. | `list`: a ledger list of `{ month, headline }` | `kicker`, `title`, `source` |
+| `archetype` | A reveal: "You were The Finishers". | `title` | `kicker`, `body`, `moment`, `source` |
+| `summary` | Up to five numbers in a grid, and the button that downloads the share card. Closes the deck. | `stats`: `[{ "id", "label" }]` | `title`, `source` |
+
+## Themes
+
+Each slide's `theme` is one of these. Neighbouring slides take different ones; the build rejects a repeat.
+
+| Theme | Background | Use it for |
+| --- | --- | --- |
+| `primary` | the brand colour | covers, peaks, the archetype: the loudest moments |
+| `deep` | the dark shade | big numbers and the summary |
+| `soft` | the pale tint | lists and name walls |
+| `ink` | near-black | statements and timelines |
+| `white` | white | stacks and awards |
+| `paper` | off-white | a quiet number before a loud one |
+
+A deck of 12 to 16 slides reads as a story; past 30 people stop tapping. A good order: the cover, the biggest total, where it went (a top list), something personal (a word, an hour, a habit), speed, the busiest month, the people or customers, what shipped, the awards, who they became (the archetype), the summary.

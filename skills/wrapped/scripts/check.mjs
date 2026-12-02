@@ -1,0 +1,460 @@
+#!/usr/bin/env node
+// Opens a built Wrapped in Chromium and goes through every slide at each viewport: the active slide alone is visible,
+// nothing overflows or is clipped, every number on screen equals its ledger entry, no digit appears outside one, text
+// keeps its contrast, entrances settle, reduced motion cuts straight to the end, keys and autoplay move, and the share
+// card is a real 1080x1920 PNG. Screenshots go to <dir>/shots, with a contact sheet of the phone run and the share card as share.png.
+// Usage: node check.mjs <dir> [--viewports 390x844,1440x900] [--url <published url>]
+// Run it from a folder where playwright is installed (npm i playwright && npx playwright install chromium).
+import fs from 'node:fs'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
+import { DATE_SOURCES, allowedTexts, lint } from './lint.mjs'
+
+const argv = process.argv.slice(2)
+const opt = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d }
+const flags = new Set(['--viewports', '--url'])
+const dir = argv.find((a, i) => !a.startsWith('--') && !flags.has(argv[i - 1]))
+if (!dir) {
+  console.log('usage: node check.mjs <dir> [--viewports 390x844,1440x900] [--url <published url>]')
+  process.exit(1)
+}
+const root = path.resolve(dir)
+const target = opt('--url', path.join(root, 'wrapped.html'))
+const outDir = path.join(root, 'shots')
+const VIEWPORTS = opt('--viewports', '390x844,1440x900').split(',').map((s) => {
+  const [width, height] = s.split('x').map(Number)
+  return { name: s, width, height }
+})
+if (!/^https?:/.test(target) && !fs.existsSync(target)) {
+  console.log(`error    ${target} doesn't exist: build it first with build.mjs`)
+  process.exit(1)
+}
+const linted = lint(root)
+if (linted.errors.length) {
+  for (const e of linted.errors) console.log(`error    ${e}`)
+  console.log('check: fix the build errors first')
+  process.exit(1)
+}
+const ledger = linted.ledger
+const ALLOWED_DIGITS = [linted.brand.year, ...(linted.brand.name.match(/\d+/g) || [])]
+const PHONE = { width: 390, height: 844 }
+
+async function loadPlaywright() {
+  const local = createRequire(path.join(process.cwd(), 'noop.js'))
+  let at
+  try { at = local.resolve('playwright') }
+  catch {
+    console.log('error    the check needs playwright: run it from a folder where it is installed (npm i playwright && npx playwright install chromium)')
+    process.exit(1)
+  }
+  const pw = await import(pathToFileURL(at).href)
+  return pw.chromium ? pw : pw.default
+}
+
+function pageUrl(autoplay) {
+  let u
+  if (/^https?:\/\//.test(target)) u = new URL(target)
+  else {
+    const [p, q = ''] = target.split('?')
+    u = pathToFileURL(path.resolve(p))
+    u.search = q
+  }
+  u.searchParams.delete('autoplay')
+  if (autoplay === false) u.searchParams.set('autoplay', '0')
+  return u.href
+}
+
+const failures = []
+const warnings = []
+const seen = new Set()
+function fail(where, kind, msg) {
+  const key = `${where}|${kind}|${msg}`
+  if (seen.has(key)) return
+  seen.add(key)
+  failures.push({ where, kind, msg })
+}
+const warn = (where, msg) => warnings.push({ where, msg })
+
+// ---------- in-page code (serialised by Playwright, must be self-contained) ----------
+
+function auditInPage({ index, dateSources, allowedDigits }) {
+  const res = { id: null, problems: [], stats: [], entries: [], digits: [] }
+  const slide = document.querySelector(`section.slide[data-slide="${index}"]`)
+  if (!slide) { res.problems.push(['slide', `no section.slide[data-slide="${index}"]`]); return res }
+  res.id = slide.dataset.id ?? null
+  const vis = el => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true })
+  if (!vis(slide)) res.problems.push(['slide', 'active slide is not visible'])
+  for (const s of document.querySelectorAll('section.slide')) {
+    if (s !== slide && vis(s)) res.problems.push(['slide', `slide ${s.dataset.slide} is visible too: only the active slide may be`])
+  }
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  const stage = (slide.closest('[data-stage], .stage') || slide).getBoundingClientRect()
+  const hasBleed = !!slide.querySelector('[data-bleed="true"]')
+  const doc = document.documentElement
+  if (doc.scrollWidth > vw + 1) res.problems.push(['overflow', `page scrolls horizontally (${doc.scrollWidth} > ${vw})`])
+  if (doc.scrollHeight > vh + 1) res.problems.push(['overflow', `page scrolls vertically (${doc.scrollHeight} > ${vh})`])
+  if (!hasBleed) {
+    if (slide.scrollWidth > slide.clientWidth + 1) res.problems.push(['overflow', `slide scrollWidth ${slide.scrollWidth} > clientWidth ${slide.clientWidth}`])
+    if (slide.scrollHeight > slide.clientHeight + 1) res.problems.push(['overflow', `slide scrollHeight ${slide.scrollHeight} > clientHeight ${slide.clientHeight}`])
+  }
+
+  for (const el of document.querySelectorAll('[data-stat]')) {
+    if (!vis(el)) continue
+    res.stats.push({ id: el.dataset.stat, text: el.textContent.replace(/\s+/g, ' ').trim() })
+  }
+
+  const dateRes = dateSources.map(s => new RegExp(s, 'g'))
+  const describe = (el) => {
+    let s = el.tagName.toLowerCase()
+    if (el.dataset.stat) s += `[data-stat=${el.dataset.stat}]`
+    else if (el.classList.length) s += `.${[...el.classList].slice(0, 2).join('.')}`
+    return s
+  }
+  const tmp = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+  tmp.canvas.width = tmp.canvas.height = 1
+  const rgba = (css) => {
+    tmp.clearRect(0, 0, 1, 1)
+    tmp.fillStyle = '#000'
+    tmp.fillStyle = css
+    tmp.fillRect(0, 0, 1, 1)
+    const d = tmp.getImageData(0, 0, 1, 1).data
+    return [d[0], d[1], d[2], d[3] / 255]
+  }
+
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  const range = document.createRange()
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node.nodeValue
+    if (!text.trim()) continue
+    const el = node.parentElement
+    if (!el || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TITLE)$/.test(el.tagName)) continue
+    if (!vis(el)) continue
+    range.selectNodeContents(node)
+    const rects = [...range.getClientRects()].filter(r => r.width > 0 && r.height > 0)
+    if (!rects.length) continue
+    const box = {
+      left: Math.min(...rects.map(r => r.left)),
+      top: Math.min(...rects.map(r => r.top)),
+      right: Math.max(...rects.map(r => r.right)),
+      bottom: Math.max(...rects.map(r => r.bottom)),
+    }
+    const label = `${describe(el)} "${text.trim().slice(0, 28)}"`
+    const bleed = !!el.closest('[data-bleed="true"]')
+
+    if (!bleed) {
+      const e = 1
+      if (slide.contains(el) && (box.left < stage.left - e || box.right > stage.right + e || box.top < stage.top - e || box.bottom > stage.bottom + e)) {
+        res.problems.push(['overflow', `${label} sits outside the stage (${Math.round(box.left)},${Math.round(box.top)} to ${Math.round(box.right)},${Math.round(box.bottom)} vs stage ${Math.round(stage.left)},${Math.round(stage.top)} to ${Math.round(stage.right)},${Math.round(stage.bottom)})`])
+      }
+      else if (box.left < -e || box.top < -e || box.right > vw + e || box.bottom > vh + e) {
+        res.problems.push(['overflow', `${label} sits outside the viewport`])
+      }
+      for (let a = el; a && a !== doc; a = a.parentElement) {
+        const cs = getComputedStyle(a)
+        if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue
+        const r = a.getBoundingClientRect()
+        const cutX = cs.overflowX !== 'visible' && (box.left < r.left - e || box.right > r.right + e)
+        const cutY = cs.overflowY !== 'visible' && (box.top < r.top - e || box.bottom > r.bottom + e)
+        if (cutX || cutY) {
+          res.problems.push(['clipped', `${label} is clipped by ${describe(a)} (overflow ${cs.overflowX}/${cs.overflowY})`])
+          break
+        }
+      }
+    }
+
+    if (!el.closest('[data-stat], [data-allow-digits]')) {
+      let t = text
+      for (const re of dateRes) t = t.replace(re, ' ')
+      const runs = (t.match(/\d+/g) || []).filter(d => !allowedDigits.includes(d))
+      if (runs.length) res.digits.push(`${label} has digits ${runs.join(', ')}`)
+    }
+
+    const cs = getComputedStyle(el)
+    let opacity = 1
+    for (let a = el; a; a = a.parentElement) opacity *= parseFloat(getComputedStyle(a).opacity)
+    const fill = cs.getPropertyValue('-webkit-text-fill-color') || cs.color
+    const c = rgba(fill)
+    if (c[3] * opacity > 0.01 && !el.closest('[aria-hidden="true"]')) {
+      res.entries.push({ label, color: c, opacity, fontSize: parseFloat(cs.fontSize), box })
+    }
+  }
+  return res
+}
+
+async function contrastInPage({ png, entries }) {
+  const img = new Image()
+  img.src = `data:image/png;base64,${png}`
+  await img.decode()
+  const cv = document.createElement('canvas')
+  cv.width = img.width
+  cv.height = img.height
+  const ctx = cv.getContext('2d', { willReadFrequently: true })
+  ctx.drawImage(img, 0, 0)
+  const data = ctx.getImageData(0, 0, cv.width, cv.height).data
+  const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }
+  const lum = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+  const out = []
+  for (const en of entries) {
+    const x0 = Math.max(0, Math.floor(en.box.left))
+    const x1 = Math.min(cv.width - 1, Math.ceil(en.box.right))
+    const y0 = Math.max(0, Math.floor(en.box.top))
+    const y1 = Math.min(cv.height - 1, Math.ceil(en.box.bottom))
+    if (x1 <= x0 || y1 <= y0) continue
+    const alpha = en.color[3] * en.opacity
+    const ratios = []
+    const NX = 14
+    const NY = 6
+    for (let iy = 0; iy < NY; iy++) {
+      for (let ix = 0; ix < NX; ix++) {
+        const x = Math.min(x1, x0 + Math.floor(((ix + 0.5) / NX) * (x1 - x0 + 1)))
+        const y = Math.min(y1, y0 + Math.floor(((iy + 0.5) / NY) * (y1 - y0 + 1)))
+        const o = (y * cv.width + x) * 4
+        const bg = [data[o], data[o + 1], data[o + 2]]
+        const fg = [0, 1, 2].map(k => en.color[k] * alpha + bg[k] * (1 - alpha))
+        const l1 = lum(...fg)
+        const l2 = lum(...bg)
+        ratios.push((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05))
+      }
+    }
+    ratios.sort((a, b) => a - b)
+    const ratio = ratios[Math.floor(ratios.length * 0.05)]
+    const need = en.fontSize >= 24 ? 3 : 4.5
+    if (ratio < need) out.push({ label: en.label, ratio: Math.round(ratio * 100) / 100, need, fontSize: en.fontSize })
+  }
+  return out
+}
+
+// ---------- plumbing ----------
+
+function wire(ctx, label, url) {
+  const pageOrigin = new URL(url).origin
+  const isFile = url.startsWith('file:')
+  const mainDoc = url.split('?')[0].split('#')[0]
+  ctx.on('request', (req) => {
+    const u = new URL(req.url())
+    if (['data:', 'blob:', 'about:'].includes(u.protocol)) return
+    if (u.protocol === 'file:') {
+      if (isFile && req.isNavigationRequest() && req.url().split('?')[0].split('#')[0] === mainDoc) return
+      fail(label, 'request', `file request ${req.url()}`)
+      return
+    }
+    if (!isFile && u.origin === pageOrigin) return
+    fail(label, 'request', `external request ${req.method()} ${req.url().slice(0, 120)}`)
+  })
+  const hook = (page) => {
+    page.on('console', (m) => { if (m.type() === 'error') fail(label, 'console', m.text().slice(0, 200)) })
+    page.on('pageerror', e => fail(label, 'console', `pageerror: ${String(e.message ?? e).slice(0, 200)}`))
+  }
+  ctx.on('page', hook)
+}
+
+async function open(browser, { viewport, reducedMotion = 'no-preference', autoplay = false, label }) {
+  const url = pageUrl(autoplay)
+  const ctx = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1, reducedMotion })
+  wire(ctx, label, url)
+  const page = await ctx.newPage()
+  await page.goto(url, { waitUntil: 'load' })
+  try {
+    await page.waitForFunction(() => window.wrapped, null, { timeout: 5000 })
+    await page.evaluate(() => window.wrapped.ready)
+  }
+  catch (e) {
+    fail(label, 'api', `window.wrapped did not become ready: ${e.message.split('\n')[0]}`)
+    return { ctx, page, count: 0 }
+  }
+  const count = await page.evaluate(() => window.wrapped.count)
+  return { ctx, page, count }
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+const slug = s => String(s ?? 'x').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase()
+
+// ---------- passes ----------
+
+async function slidePass(browser, vp, shots) {
+  const label = vp.name
+  const { ctx, page, count } = await open(browser, { viewport: vp, label })
+  if (!count) { await ctx.close(); return }
+  const sections = await page.evaluate(() => document.querySelectorAll('section.slide').length)
+  if (sections !== count) fail(label, 'api', `wrapped.count is ${count} but the page has ${sections} section.slide`)
+  fs.mkdirSync(path.join(outDir, vp.name), { recursive: true })
+
+  for (let i = 0; i < count; i++) {
+    const where = `${label} slide ${String(i).padStart(2, '0')}`
+    await page.evaluate(n => window.wrapped.go(n), i)
+    try {
+      await page.waitForSelector(`section.slide[data-slide="${i}"][data-settled="true"]`, { timeout: 5000 })
+    }
+    catch {
+      fail(where, 'settle', 'data-settled="true" never appeared within 5s')
+    }
+    const idx = await page.evaluate(() => window.wrapped.index)
+    if (idx !== i) fail(where, 'api', `wrapped.go(${i}) left index at ${idx}`)
+
+    const a = await page.evaluate(auditInPage, { index: i, dateSources: DATE_SOURCES, allowedDigits: ALLOWED_DIGITS })
+    const where2 = `${where} (${a.id})`
+    for (const [kind, msg] of a.problems) fail(where2, kind, msg)
+    for (const d of a.digits) fail(where2, 'digits', d)
+    for (const s of a.stats) {
+      const allowed = allowedTexts(ledger[s.id])
+      if (!ledger[s.id]) fail(where2, 'stat', `data-stat="${s.id}" is not in the ledger`)
+      else if (!allowed.length) warn(where2, `data-stat="${s.id}" has no display and no scalar value to compare`)
+      else if (!allowed.includes(s.text)) fail(where2, 'stat', `data-stat="${s.id}" shows "${s.text}", ledger says ${allowed.map(x => `"${x}"`).join(' or ')}`)
+    }
+
+    const file = path.join(outDir, vp.name, `${String(i).padStart(2, '0')}-${slug(a.id)}.png`)
+    await page.screenshot({ path: file })
+    if (vp.width === PHONE.width && vp.height === PHONE.height) shots.push(file)
+
+    // Contrast: sample the background with every glyph made transparent.
+    await page.evaluate(() => {
+      const st = document.createElement('style')
+      st.id = '__chk_hide_text'
+      st.textContent = '*{transition:none!important;color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;caret-color:transparent!important}text,tspan{fill:transparent!important}'
+      document.head.appendChild(st)
+      return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+    })
+    const bg = (await page.screenshot()).toString('base64')
+    await page.evaluate(() => document.getElementById('__chk_hide_text')?.remove())
+    const low = await page.evaluate(contrastInPage, { png: bg, entries: a.entries })
+    for (const l of low) fail(where2, 'contrast', `${l.label} contrast ${l.ratio}:1 < ${l.need}:1 (${l.fontSize}px)`)
+  }
+  await ctx.close()
+}
+
+async function reducedMotionPass(browser) {
+  const label = 'reduced-motion 390x844'
+  const { ctx, page, count } = await open(browser, { viewport: PHONE, reducedMotion: 'reduce', label })
+  for (let i = 0; i < count; i++) {
+    const ms = await page.evaluate(async (n) => {
+      const t0 = performance.now()
+      const sel = `section.slide[data-slide="${n}"]`
+      const done = () => document.querySelector(sel)?.getAttribute('data-settled') === 'true'
+      const go = window.wrapped.go(n)
+      await go
+      if (done()) return performance.now() - t0
+      return new Promise((resolve) => {
+        const tick = () => (done() ? resolve(performance.now() - t0) : performance.now() - t0 > 3000 ? resolve(Infinity) : requestAnimationFrame(tick))
+        tick()
+      })
+    }, i)
+    if (!(ms <= 100)) fail(`${label} slide ${String(i).padStart(2, '0')}`, 'reduced-motion', `settled after ${ms === Infinity ? 'more than 3000' : Math.round(ms)} ms, limit 100 ms`)
+  }
+  await ctx.close()
+}
+
+async function keyboardPass(browser) {
+  const label = 'keyboard 390x844'
+  const { ctx, page, count } = await open(browser, { viewport: PHONE, autoplay: false, label })
+  if (count) {
+    await page.evaluate(() => window.wrapped.go(0))
+    for (let k = 1; k < count; k++) {
+      await page.keyboard.press('ArrowRight')
+      try { await page.waitForFunction(n => window.wrapped.index === n, k, { timeout: 2000 }) }
+      catch {
+        const idx = await page.evaluate(() => window.wrapped.index)
+        fail(label, 'keyboard', `ArrowRight #${k}: index is ${idx}, expected ${k}`)
+        break
+      }
+    }
+  }
+  await ctx.close()
+}
+
+async function autoplayPass(browser) {
+  const label = 'autoplay 390x844'
+  const { ctx, page, count } = await open(browser, { viewport: PHONE, autoplay: true, label })
+  if (count > 1) {
+    const start = await page.evaluate(() => window.wrapped.index)
+    try { await page.waitForFunction(n => window.wrapped.index !== n, start, { timeout: 8000 }) }
+    catch { fail(label, 'autoplay', `index stayed at ${start} for 8 s without ?autoplay=0`) }
+  }
+  await ctx.close()
+}
+
+async function sharePass(browser) {
+  const label = 'sharePNG 390x844'
+  const { ctx, page, count } = await open(browser, { viewport: PHONE, autoplay: false, label })
+  if (count) {
+    const r = await page.evaluate(async () => {
+      const url = await window.wrapped.sharePNG()
+      if (typeof url !== 'string' || !url.startsWith('data:image/png')) return { error: `not a PNG data URL (${typeof url === 'string' ? url.slice(0, 30) : typeof url})` }
+      const img = new Image()
+      img.src = url
+      await img.decode()
+      const cv = document.createElement('canvas')
+      cv.width = img.naturalWidth
+      cv.height = img.naturalHeight
+      const ctx2 = cv.getContext('2d', { willReadFrequently: true })
+      ctx2.drawImage(img, 0, 0)
+      const d = ctx2.getImageData(0, 0, cv.width, cv.height).data
+      let n = 0
+      let sum = 0
+      let sq = 0
+      for (let p = 0; p < d.length; p += 4 * 97) {
+        const l = 0.2126 * d[p] + 0.7152 * d[p + 1] + 0.0722 * d[p + 2]
+        n++; sum += l; sq += l * l
+      }
+      const mean = sum / n
+      return { url, w: cv.width, h: cv.height, sd: Math.sqrt(Math.max(0, sq / n - mean * mean)) }
+    }).catch(e => ({ error: e.message.split('\n')[0] }))
+    if (r.error) fail(label, 'share', r.error)
+    else {
+      fs.mkdirSync(outDir, { recursive: true })
+      fs.writeFileSync(path.join(outDir, 'share.png'), Buffer.from(r.url.split(',')[1], 'base64'))
+      if (r.w !== 1080 || r.h !== 1920) fail(label, 'share', `size is ${r.w}x${r.h}, expected 1080x1920`)
+      if (r.sd < 3) fail(label, 'share', `image looks blank (luminance std dev ${r.sd.toFixed(2)})`)
+    }
+  }
+  await ctx.close()
+}
+
+async function contactSheet(browser, files) {
+  if (!files.length) return
+  const cols = Math.min(files.length, 6)
+  const tiles = files.map(f => `<img src="data:image/png;base64,${fs.readFileSync(f).toString('base64')}">`).join('')
+  const page = await browser.newPage({ viewport: { width: cols * 200, height: 600 } })
+  await page.setContent(`<style>body{margin:0;background:#111;display:grid;grid-template-columns:repeat(${cols},200px);gap:4px;padding:4px;width:max-content}img{width:200px;display:block}</style>${tiles}`)
+  await page.waitForFunction(() => [...document.images].every(i => i.complete))
+  await page.screenshot({ path: path.join(outDir, 'contact-390.png'), fullPage: true })
+  await page.close()
+}
+
+// ---------- main ----------
+
+fs.rmSync(outDir, { recursive: true, force: true })
+fs.mkdirSync(outDir, { recursive: true })
+
+const { chromium } = await loadPlaywright()
+const browser = await chromium.launch()
+const shots = []
+const t0 = Date.now()
+try {
+  for (const vp of VIEWPORTS) await slidePass(browser, vp, shots)
+  await reducedMotionPass(browser)
+  await keyboardPass(browser)
+  await autoplayPass(browser)
+  await sharePass(browser)
+  await contactSheet(browser, shots.sort())
+}
+finally {
+  await browser.close()
+}
+
+console.log(`check: ${target}`)
+console.log(`ledger: ${Object.keys(ledger).length} stats, screenshots: ${outDir}`)
+for (const w of warnings) console.log(`warn  [${w.where}] ${w.msg}`)
+const byWhere = new Map()
+for (const f of failures) {
+  if (!byWhere.has(f.where)) byWhere.set(f.where, [])
+  byWhere.get(f.where).push(f)
+}
+for (const [where, list] of byWhere) {
+  console.log(`\nFAIL ${where}`)
+  for (const f of list) console.log(`  ${f.kind.padEnd(14)} ${f.msg}`)
+}
+const kinds = [...new Set(failures.map(f => f.kind))].sort()
+console.log(`\n${failures.length ? 'RED' : 'GREEN'}: ${failures.length} failure(s), ${warnings.length} warning(s)${kinds.length ? ` [${kinds.join(', ')}]` : ''} in ${((Date.now() - t0) / 1000).toFixed(1)}s`)
+process.exit(failures.length ? 1 : 0)
