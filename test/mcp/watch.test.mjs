@@ -118,6 +118,16 @@ test("the owner's approval wakes the watch", async () => {
   assert.deepEqual(await poll(doc.watch), { status: 200, text: `Owner approved version 1. Call read_drop ${doc.id}.` })
 })
 
+test("a failing read answers 503, so the command keeps polling", async () => {
+  const doc = await published()
+  sql.exec("ALTER TABLE drop_approvals RENAME TO drop_approvals_gone")
+  try {
+    assert.equal((await poll(doc.watch)).status, 503)
+  } finally {
+    sql.exec("ALTER TABLE drop_approvals_gone RENAME TO drop_approvals")
+  }
+})
+
 test("an expired key or a trashed drop answers 410, and a key for another drop 404", async () => {
   const doc = await published()
   const other = await published()

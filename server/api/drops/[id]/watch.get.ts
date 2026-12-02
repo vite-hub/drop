@@ -15,6 +15,7 @@ export default defineHandler(async (event) => {
   if (!key || key.d !== id) return answer(404, "No watch with that key.")
   const drop = key.exp > Date.now() ? await findDrop(id, event) : undefined
   if (!drop || drop.trashedAt || drop.expired) return answer(410, "Review window over. Stop watching.")
-  const line = await ownerActsSince(drop, key.since)
+  const line = await ownerActsSince(drop, key.since).catch(() => undefined)
+  if (line === undefined) return answer(503, null)
   return line ? answer(200, line) : answer(204, null)
 })
