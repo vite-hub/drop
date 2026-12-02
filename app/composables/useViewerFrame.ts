@@ -133,6 +133,7 @@ export function useViewerFrame(options: {
         startInset,
         startWidth,
         startZen,
+        globalThis.location?.origin,
       )
     if (!attached.ready.value) return ""
     return planDocument(
@@ -143,6 +144,7 @@ export function useViewerFrame(options: {
       startInset,
       startWidth,
       startZen,
+      globalThis.location?.origin,
     )
   }
 

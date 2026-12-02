@@ -771,11 +771,11 @@ async function sharePNG () {
 
 async function downloadPNG () {
   const card = await drawCard()
-  // Drop's viewer frames the page without downloads and offers the PNG itself when asked; another host ignores the
-  // message, and the link below downloads it.
   if (window.parent !== window) {
     const image = await new Promise(resolve => card.toBlob(resolve, 'image/png'))
-    if (image) window.parent.postMessage({ __drop: true, type: 'download-png', name: FILE_NAME, image }, '*')
+    if (image && !document.dispatchEvent(new CustomEvent('drop:download-png', {
+      cancelable: true, detail: { name: FILE_NAME, image },
+    }))) return
   }
   const a = document.createElement('a')
   a.href = card.toDataURL('image/png')

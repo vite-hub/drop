@@ -173,7 +173,8 @@ function auditInPage({ index, dateSources, allowed }) {
       }
     }
 
-    if (!el.closest('[data-stat], [data-allow-digits]')) {
+    const ledgerLabel = el.closest('[data-stat-label][data-item]')
+    if (!el.closest('[data-stat], [data-allow-digits]') && !slide.contains(ledgerLabel)) {
       let t = text
       for (const p of allowed.phrases) t = t.split(p).join(' ')
       if (el.closest('footer.source')) for (const re of dateRes) t = t.replace(re, ' ')

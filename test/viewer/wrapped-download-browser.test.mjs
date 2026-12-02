@@ -25,7 +25,7 @@ test("the viewer accepts only bounded PNG download requests", async () => {
   assert.equal(await isFramePng(new Blob(["not a PNG"], { type: "image/png" })), false)
 })
 
-test("Wrapped's Download PNG works in both HTML viewer sandboxes with host confirmation", async () => {
+test("Wrapped's Download PNG uses Drop confirmation or stays local to the standalone page", async () => {
   const skill = fileURLToPath(new URL("../../skills/wrapped/", import.meta.url))
   const dir = mkdtempSync(join(tmpdir(), "wrapped-viewer-"))
   try {
@@ -38,28 +38,36 @@ test("Wrapped's Download PNG works in both HTML viewer sandboxes with host confi
     for (const row of series) row.value = 0
     writeFileSync(ledgerFile, JSON.stringify(ledger))
     await promisify(execFile)(process.execPath, [join(skill, "scripts/build.mjs"), dir])
-    const html = planDocument("html", readFileSync(join(dir, "wrapped.html"), "utf8"), false)
+    const standalone = readFileSync(join(dir, "wrapped.html"), "utf8")
+    const viewerOrigin = "https://drop.test"
+    const viewerHtml = planDocument("html", standalone, false, "", 0, "readable", false, viewerOrigin)
     const helpers = stripTypeScriptTypes(readFileSync(new URL("../../app/utils/frame-png.ts", import.meta.url), "utf8"))
     const browser = await chromium.launch()
     try {
-      for (const isolated of [false, true]) {
+      for (const mode of ["inline", "isolated", "standalone"]) {
         const page = await browser.newPage({
           reducedMotion: "reduce",
           acceptDownloads: true,
           viewport: { width: 480, height: 900 },
         })
-        const sandbox = isolated ? CONTENT_SANDBOX : previewSandbox("html")
-        const origin = isolated ? "https://content.test" : "null"
-        const source = isolated
-          ? 'src="https://content.test/"'
-          : `srcdoc="${html.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}"`
+        const external = mode === "standalone"
+        const host = external ? "https://embed.test" : viewerOrigin
+        const sandbox = mode === "isolated" ? CONTENT_SANDBOX : previewSandbox("html")
+        const origin = mode === "inline" ? "null" : "https://content.test"
+        const source =
+          mode === "inline"
+            ? `srcdoc="${viewerHtml.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}"`
+            : 'src="https://content.test/"'
         await page.route("https://content.test/**", (route) =>
-          route.fulfill({ contentType: "text/html; charset=utf-8", body: html }),
-        )
-        await page.route("https://drop.test/", (route) =>
           route.fulfill({
             contentType: "text/html; charset=utf-8",
-            body: `<iframe sandbox="${sandbox}" ${source} style="width:390px;height:844px"></iframe>
+            body: external ? standalone : viewerHtml,
+          }),
+        )
+        await page.route(`${host}/`, (route) =>
+          route.fulfill({
+            contentType: "text/html; charset=utf-8",
+            body: `<iframe ${external ? "" : `sandbox="${sandbox}"`} ${source} style="width:390px;height:844px"></iframe>
             <button type="button" hidden>Save PNG</button>
             <script type="module">
               ${helpers}
@@ -68,14 +76,17 @@ test("Wrapped's Download PNG works in both HTML viewer sandboxes with host confi
               addEventListener("message", async (event) => {
                 if (event.source !== iframe.contentWindow || event.origin !== ${JSON.stringify(origin)}) return;
                 const request = event.data;
-                if (request?.type !== "download-png" || !await isFramePng(request.image)) return;
+                if (request?.type === "test-download-complete") document.body.dataset.complete = "true";
+                if (request?.type !== "download-png") return;
+                document.body.dataset.pngMessage = "true";
+                if (!await isFramePng(request.image)) return;
                 button.hidden = false;
                 button.onclick = () => saveFramePng(request.image, request.name);
               });
             </script>`,
           }),
         )
-        await page.goto("https://drop.test/")
+        await page.goto(host)
         const frame = page.frames()[1]
         await frame.waitForFunction(() => document.documentElement.dataset.ready === "true")
         await frame.evaluate((slide) => window.wrapped.go(slide), bars)
@@ -84,17 +95,29 @@ test("Wrapped's Download PNG works in both HTML viewer sandboxes with host confi
         await frame.evaluate(() => window.wrapped.go(window.wrapped.count - 1))
         const downloaded = []
         page.on("download", (download) => downloaded.push(download))
-        await frame.getByRole("button", { name: "Download PNG" }).click()
-        await page.getByRole("button", { name: "Save PNG" }).waitFor()
-        assert.equal(downloaded.length, 0)
+        const downloadButton = frame.getByRole("button", { name: "Download PNG" })
+        const saveButton = page.getByRole("button", { name: "Save PNG" })
+        if (!external) {
+          await downloadButton.click()
+          await saveButton.waitFor()
+          assert.equal(downloaded.length, 0)
+        }
         const [download] = await Promise.all([
           page.waitForEvent("download"),
-          page.getByRole("button", { name: "Save PNG" }).click(),
+          (external ? downloadButton : saveButton).click(),
         ])
         assert.equal(download.suggestedFilename(), "fernwood-wrapped-2026.png")
         const png = readFileSync(await download.path())
         assert.equal(png.readUInt32BE(16), 1080)
         assert.equal(png.readUInt32BE(20), 1920)
+        if (external) {
+          await frame.evaluate(
+            (parentOrigin) => parent.postMessage({ type: "test-download-complete" }, parentOrigin),
+            host,
+          )
+          await page.locator("body[data-complete]").waitFor()
+          assert.equal(await page.locator("body").getAttribute("data-png-message"), null)
+        }
         await page.close()
       }
     } finally {
@@ -104,3 +127,31 @@ test("Wrapped's Download PNG works in both HTML viewer sandboxes with host confi
     rmSync(dir, { recursive: true, force: true })
   }
 }, 60_000)
+
+test("the checker accepts a timeline's ledger date but rejects a tampered label", async () => {
+  const skill = fileURLToPath(new URL("../../skills/wrapped/", import.meta.url))
+  const dir = mkdtempSync(join(tmpdir(), "wrapped-timeline-"))
+  const run = promisify(execFile)
+  try {
+    cpSync(join(skill, "references/example"), dir, { recursive: true })
+    const ledgerFile = join(dir, "ledger.json")
+    const ledger = JSON.parse(readFileSync(ledgerFile, "utf8"))
+    ledger["team.timeline"].value[0].month = "Feb 2"
+    writeFileSync(ledgerFile, JSON.stringify(ledger))
+    await run(process.execPath, [join(skill, "scripts/build.mjs"), dir])
+    const check = () =>
+      run(process.execPath, [join(skill, "scripts/check.mjs"), dir, "--viewports", "390x844"], {
+        timeout: 45_000,
+      })
+    assert.match((await check()).stdout, /GREEN:/)
+    const htmlFile = join(dir, "wrapped.html")
+    writeFileSync(htmlFile, readFileSync(htmlFile, "utf8").replace('"month":"Feb 2"', '"month":"Feb 3"'))
+    await assert.rejects(
+      check,
+      ({ code, stdout }) =>
+        code === 1 && /team\.timeline\[0\]\.month label shows "Feb 3", ledger says "Feb 2"/.test(stdout),
+    )
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}, 100_000)

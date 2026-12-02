@@ -2319,12 +2319,22 @@ export function embedDocument(html: string, dark: boolean): string {
   )
 }
 
-export function injectRuntime(html: string, dark: boolean, inset = 0, authored = false): string {
+export function injectRuntime(html: string, dark: boolean, inset = 0, authored = false, viewerOrigin?: string): string {
   const theme =
     authored && !usesDropTheme(html)
       ? ""
       : `<style data-drop-theme>${THEME_CSS}</style><script>document.documentElement.classList.toggle("dark", ${dark});document.documentElement.classList.toggle("light", ${!dark});</script>`
-  const head = `<script>${ERROR_REPORTER}</script><script>${EVENT_HOLD}</script><script>${OPAQUE_ORIGIN_SHIM}</script>${theme}<script>document.documentElement.style.setProperty("--drop-inset", "${inset || 0}px");</script>`
+  const pngBridge =
+    viewerOrigin && viewerOrigin !== "null"
+      ? `<script>document.addEventListener("drop:download-png", (event) => {
+      if (parent === window || !event.cancelable || event.defaultPrevented) return;
+      const { name, image } = event.detail || {};
+      if (typeof name !== "string" || !(image instanceof Blob)) return;
+      parent.postMessage({ __drop: true, type: "download-png", name, image }, ${JSON.stringify(viewerOrigin).replaceAll("<", "\\u003c")});
+      event.preventDefault();
+    });</script>`
+      : ""
+  const head = `<script>${ERROR_REPORTER}</script><script>${EVENT_HOLD}</script><script>${OPAQUE_ORIGIN_SHIM}</script>${pngBridge}${theme}<script>document.documentElement.style.setProperty("--drop-inset", "${inset || 0}px");</script>`
   const tail = `<script>${ANNOTATOR_SCRIPT.replace("__COMMENTS_CSS__", () => JSON.stringify(COMMENTS_CSS))
     .replace("__MARKS_CSS__", () => JSON.stringify(MARKS_CSS))
     .replace("__AUTHORED__", String(authored))
