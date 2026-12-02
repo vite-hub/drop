@@ -65,9 +65,11 @@ A folder shares and lives like one drop. Sharing it shares everything inside, th
 
 An image in a folder opens with the folder's other images around it. Move between them with the arrows at its sides, the thumbnails in the bar at the bottom, <kbd>←</kbd> and <kbd>→</kbd>, or a swipe on a phone. Anyone who can open the folder sees them, at its share link too.
 
-A drop in a folder is one item of that folder's review. The toolbar starts with **n / N**, its place in the folder's order, and ↓ ↑ to go to the next or previous item, or :kbd[J] and :kbd[K]. Press **n / N** or <kbd>[</kbd> for the list of the folder's items, with a check beside each one approved. On a drop that links a pull request, the check after the arrows approves it and turns green, or :kbd[A]; anyone signed in who can comment approves or takes it back, and readers of a public link see the check once it's approved.
+A drop in a folder is one task of that folder's review. The toolbar starts with **n / N**, its place in the folder's order, and ↓ ↑ to go to the next or previous task, or :kbd[J] and :kbd[K]. Press **n / N** or <kbd>[</kbd> for the list of the folder's tasks, under the folder's name, which opens the folder.
 
-An agent can put a drop from another folder into the review with a link to it. It takes one place in the list, marked ↗, and opens the drop itself, so its comments and approval stay in one place and nothing is copied. Agents read the approvals with `read_drop` on the folder, and when someone else approves the item you have open, its check updates without a reload.
+The folder's page lists what was **Decided**: each task someone answered, with the options they picked and the words they wrote, and how many more still wait for an answer.
+
+An agent can put a drop from another folder into the review with a link to it. It takes one place in the list, marked ↗, and opens the drop itself, so its comments and answers stay in one place and nothing is copied. Agents read the answers with `read_drop` on the folder.
 
 Each folder has a **description** in its Details, up to 2,000 characters, saying what goes in it and how to name and write it. Agents read descriptions with `list_folders` before they publish, and follow them. For example: "Notes from calls, one doc per meeting, named YYYY-MM-DD-topic. Start with who was there, then decisions, then action items."
 
