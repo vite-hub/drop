@@ -105,7 +105,7 @@ test("comark-linter comes from the same comark-ui release as the renderer", asyn
   // An exact npm version, or a pkg.pr.new preview commit.
   const release = (name) =>
     dependencies[name].match(/^(\d+\.\d+\.\d+)$/)?.[1] ??
-    dependencies[name].match(/^https:\/\/pkg\.pr\.new\/onmax\/comark-ui\/[\w-]+@([0-9a-f]{40})$/)?.[1]
+    dependencies[name].match(/^https:\/\/pkg\.pr\.new\/onmax\/comark-ui\/[\w-]+@([0-9a-f]{7,40})$/)?.[1]
   assert.ok(release("comark-ui"), dependencies["comark-ui"])
   assert.equal(release("comark-linter"), release("comark-ui"))
 })
@@ -341,4 +341,15 @@ test("documented Graphviz fences render a diagram rather than falling back to so
   assert.match(html, /class="cdg/)
   assert.match(html, /<svg/)
   assert.doesNotMatch(html, /render-error|data-error/)
+})
+
+test("a pull request renders as one closed block whose file tree jumps to each file", async () => {
+  const example = examples.find((text) => text.startsWith("::pull"))
+  const { html } = await renderMarkdownCached("pull.md", async () => example)
+  assert.match(html, /<style data-comark-diff>/)
+  assert.match(html, /<details class="cd-pull">/)
+  const file = html.match(/<details class="cd-pull-file"[^>]* id="([^"]+)" data-path="server\/api\/drops\.get\.ts"/)
+  assert.ok(file, "the file keeps its id and path")
+  assert.match(html, new RegExp(`<a class="cd-tree-row" href="#${file[1]}">`))
+  assert.match(html, /<tr class="cd-add" data-new="13">/)
 })
