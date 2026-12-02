@@ -24,11 +24,14 @@ test(
         ...(title && { title }),
       })
       const statement = select("statement", "You shipped")
+      const toplist = select("toplist")
+      delete toplist.title
       deck.slides = [
         select("cover"),
         statement,
         select("archetype", "Finishers"),
         { ...statement, id: "narrow" },
+        toplist,
         select("summary"),
       ]
       deck.brand.private = ["Ana García", "Mark"]

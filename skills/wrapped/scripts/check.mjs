@@ -191,7 +191,7 @@ function auditInPage({ index, dateSources, allowed, minPx, rowPx, landscapeSpan 
     const bleed = !!el.closest('[data-bleed="true"]')
     const own = slide.contains(el) && !el.closest('[aria-hidden="true"]')
     if (own) {
-      if (vw > vh && !bleed && el.closest('.content')) {
+      if (vw > vh && !bleed && el.closest('.content, footer.source')) {
         let host = el.closest('h1, h2') ?? el
         while (host && !host.matches('.content') && /^(inline|contents)/.test(getComputedStyle(host).display)) host = host.parentElement
         const bounds = host && !host.matches('.content') ? host.getBoundingClientRect() : box
