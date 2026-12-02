@@ -289,3 +289,31 @@ test("an empty queue shows history, resumes scanning, and can load later pages",
   assert.equal(queue.decision({ ...gone[0], options: ["Other", "Close"] }).label, "Retry")
   assert.equal(queue.decision(legacy).label, "Option label unavailable")
 })
+
+test("a stale history page cannot be retried until the queue version changes", async () => {
+  const { queue, fetch, drop } = viewer(undefined, [])
+  fetch.mockResolvedValueOnce({ scanning: false, tasks: gone, nextOffset: 200 })
+  await vi.waitFor(() => assert.equal(queue.nextOffset.value, 200))
+  fetch.mockRejectedValueOnce(Object.assign(new Error("Conflict"), { status: 409 }))
+  await queue.loadHandled()
+  await queue.loadHandled()
+  assert.equal(fetch.mock.calls.length, 2)
+  assert.equal(queue.historyError.value, "stale")
+
+  drop.value = { ...drop.value, version: 2 }
+  await Promise.resolve()
+  queue.receive({ type: "queue", tasks: [] })
+  await vi.waitFor(() => assert.equal(queue.nextOffset.value, null))
+  assert.equal(queue.historyError.value, null)
+  assert.deepEqual(fetch.mock.calls.at(-1)[1].query, { version: 2, offset: 0 })
+})
+
+test("a transient history error can retry the same page", async () => {
+  const { queue, fetch } = viewer(undefined, [])
+  fetch.mockRejectedValueOnce(new Error("Offline"))
+  await vi.waitFor(() => assert.equal(queue.historyError.value, "retry"))
+  await queue.loadHandled()
+  assert.equal(queue.historyError.value, null)
+  assert.deepEqual(queue.handled.value, gone)
+  assert.deepEqual(fetch.mock.calls[0][1].query, fetch.mock.calls[1][1].query)
+})

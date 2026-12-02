@@ -53,7 +53,7 @@ export function useViewerQueue(options: {
   const handled = shallowRef<HandledTask[]>([])
   const nextOffset = ref<number | null>(0)
   const historyLoading = ref(false)
-  const historyError = ref("")
+  const historyError = ref<"stale" | "retry" | null>(null)
   let historyRequest: AbortController | undefined
   const at = ref(0)
   const drafts = new Map<string, ReturnType<typeof emptyDraft>>()
@@ -84,7 +84,7 @@ export function useViewerQueue(options: {
     tasks.value = []
     handled.value = []
     nextOffset.value = 0
-    historyError.value = ""
+    historyError.value = null
     at.value = 0
     if (link === previousLink) return
     history.length = 0
@@ -106,13 +106,20 @@ export function useViewerQueue(options: {
   }
 
   async function loadHandled() {
-    if (!summary.value || !options.latest() || historyRequest || nextOffset.value === null) return
+    if (
+      !summary.value ||
+      !options.latest() ||
+      historyRequest ||
+      nextOffset.value === null ||
+      historyError.value === "stale"
+    )
+      return
     const { id, version } = drop.value
     const offset = nextOffset.value
     const request = new AbortController()
     historyRequest = request
     historyLoading.value = true
-    historyError.value = ""
+    historyError.value = null
     try {
       while (!request.signal.aborted) {
         const found = await $fetch<QueueHistoryPage>(`/api/drops/${id}/queue-history`, {
@@ -127,10 +134,7 @@ export function useViewerQueue(options: {
       }
     } catch (error) {
       if (!request.signal.aborted) {
-        historyError.value =
-          (error as { status?: number }).status === 409
-            ? "The queue changed. Reload to view its history."
-            : "Could not load queue history."
+        historyError.value = error instanceof Error && "status" in error && error.status === 409 ? "stale" : "retry"
       }
     } finally {
       if (historyRequest === request) {

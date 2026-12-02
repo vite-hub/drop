@@ -18,7 +18,7 @@ const RECORD = `<script>window.keys = [];
 const PAGE = `<!doctype html><html><head><style>body { margin: 0; padding: 40px }</style></head><body>
   <p>A page</p><input id="field" aria-label="Field">${RECORD}</body></html>`
 
-async function openDoc(browser, userAgent, source = PAGE) {
+async function openDoc(browser, userAgent, source = PAGE, focus = "p") {
   const escaped = planDocument("html", source).replaceAll("&", "&amp;").replaceAll('"', "&quot;")
   const context = await browser.newContext({ viewport: { width: 900, height: 600 }, userAgent })
   await context.route("**/*", (route) => {
@@ -34,7 +34,7 @@ async function openDoc(browser, userAgent, source = PAGE) {
   await page.goto("https://drop.test/")
   await page.waitForFunction(() => window.posts.some((m) => m.type === "ready"))
   const frame = page.frames()[1]
-  await frame.click("p")
+  await frame.locator(focus).click()
   return { page, frame }
 }
 
@@ -100,6 +100,36 @@ test("a page that uses ⌘K itself keeps it", { timeout: 30_000 }, async () => {
     )
     const { page, frame } = await openDoc(browser, LINUX, own)
     assert.deepEqual(await press(page, frame, "Control+k"), { posted: 0, prevented: true })
+  } finally {
+    await browser.close()
+  }
+})
+
+test("the prototype Move handle relays Ctrl+K unless it uses the key", { timeout: 30_000 }, async () => {
+  const browser = await chromium.launch()
+  try {
+    const prototype = `<!doctype html><html><head></head><body>
+      <section id="v-one" data-variant="One" data-width="240" data-height="180"><div id="widget"></div></section>
+      <section id="v-two" data-variant="Two" data-width="240" data-height="180">Two</section>${RECORD}</body></html>`
+    const { page, frame } = await openDoc(browser, LINUX, prototype, 'button[aria-label="Move One"]')
+    assert.equal(
+      await frame.locator("prototype-picker").evaluate((host) => host.shadowRoot.activeElement?.ariaLabel),
+      "Move One",
+    )
+    assert.deepEqual(await press(page, frame, "Control+k"), { posted: 1, prevented: true })
+    assert.deepEqual(await press(page, frame, "k"), { posted: 0, prevented: false })
+    await frame.getByRole("button", { name: "Move One" }).evaluate((handle) => {
+      handle.addEventListener("keydown", (event) => {
+        if (event.ctrlKey && event.key === "k") event.preventDefault()
+      })
+    })
+    assert.deepEqual(await press(page, frame, "Control+k"), { posted: 0, prevented: true })
+    await frame.locator("#widget").evaluate((host) => {
+      const field = document.createElement("textarea")
+      host.attachShadow({ mode: "open" }).append(field)
+      field.focus()
+    })
+    assert.deepEqual(await press(page, frame, "Control+k"), { posted: 0, prevented: false })
   } finally {
     await browser.close()
   }
