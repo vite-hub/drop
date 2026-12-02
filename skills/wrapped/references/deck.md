@@ -70,4 +70,4 @@ Each slide's `theme` is one of these. Neighbouring slides take different ones; t
 | `white` | white | stacks and awards |
 | `paper` | off-white | a quiet number before a loud one |
 
-A deck of 10 to 14 slides reads as a story; past about 14 people stop tapping, and the build warns past 16. A good order: the cover, the biggest total, where it went (a top list), something personal (a word, an hour, a habit), speed, the busiest month, the people or customers, what shipped, the awards, who they became (the archetype), the summary.
+A deck of 10 to 14 slides reads as a story; past about 14 people stop reading, and the build warns past 16. A good order: the cover, the biggest total, where it went (a top list), something personal (a word, an hour, a habit), speed, the busiest month, the people or customers, what shipped, the awards, who they became (the archetype), the summary.
