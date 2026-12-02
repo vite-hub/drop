@@ -10,10 +10,10 @@ type FolderDecision = {
   at: number
 }
 
-const props = defineProps<{ folder: string; publicView?: boolean }>()
+const props = defineProps<{ folder: string; children: readonly unknown[]; publicView?: boolean }>()
 const { data } = useApi<{ decided: FolderDecision[]; waiting: number }>(
   () => `/api/drops/${props.folder}/folder-decisions`,
-  { key: () => `folder-decisions:${props.folder}`, server: false },
+  { key: () => `folder-decisions:${props.folder}`, server: false, watch: [() => props.children] },
 )
 const decided = computed(() => data.value?.decided ?? [])
 const waiting = computed(() => data.value?.waiting ?? 0)
