@@ -268,7 +268,7 @@ function sync(
     const local = new Map(api.getSceneElementsIncludingDeleted().map((element) => [element.id, element]))
     const remote = restoreSnapshot(ex, data.snapshot.elements)
     if (canEdit) indexRepairs = layerIndexRepairs(data.snapshot.elements, remote)
-    const newer = remote.filter((element) => {
+    const newer: Readonly<typeof remote> = remote.filter((element) => {
       const current = local.get(element.id)
       return (
         !current ||
