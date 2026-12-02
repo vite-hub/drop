@@ -25,6 +25,7 @@ import outline, { scripts as outlineScripts } from "comark-outline/html"
 import { scripts as propertiesScripts } from "comark-properties/html"
 import { describeTime } from "comark-time"
 import type { DropResource } from "#shared/types"
+import { pdfFile } from "#shared/embedded-images"
 
 const DROP_LINK = /^(?:(?:https?:\/\/[^/]+)?\/d\/)?([0-9a-hjkmnp-tv-z]{12})(?:[/?#].*)?$/
 
@@ -253,39 +254,43 @@ const EMBED_BOX = /<figure class="drop-embed" data-drop-embed="([0-9a-hjkmnp-tv-
 
 export const embeddedLinks = (html: string) => [...new Set(Array.from(html.matchAll(EMBED_BOX), ([, link]) => link!))]
 
-const PDF_FILE = /^(?:https?:\/\/[^/\s]+)?\/f\/[0-9a-f-]{36}\.pdf(?:\?raw)?$/i
-
-function pdfImage(node: MarkdownNode | undefined) {
-  if (!Array.isArray(node)) return
-  const [tag, attrs] = node
-  if (tag !== "img" && !(tag === "media" && attrs.kind === "pdf")) return
-  const src = textValue(attrs.src)
-  if (!src || !PDF_FILE.test(src)) return
-  return { src, alt: textValue(tag === "img" ? attrs.alt : attrs.label)?.trim() || "PDF" }
-}
-
-function boxAttachedPdfs(nodes: MarkdownNode[]): void {
+function boxLonePdfs(nodes: MarkdownNode[], inLink = false): void {
   nodes.forEach((node, index) => {
     if (!Array.isArray(node) || node[0] === null) return
-    const [tag, , ...children] = node
-    const content = children.filter((child) => typeof child !== "string" || child.trim())
-    const lone = tag === "p" && content.length === 1 ? pdfImage(content[0]) : undefined
-    const inline = tag === "img" ? pdfImage(node) : undefined
-    if (lone) nodes[index] = ["drop-pdf", lone]
-    else if (inline) nodes[index] = ["a", { href: inline.src }, inline.alt]
-    else {
-      boxAttachedPdfs(children)
-      node.splice(2, children.length, ...children)
+    const [tag, attrs, ...children] = node
+    if (tag === "img") {
+      const src = textValue(attrs.src)
+      if (src && pdfFile(src)) {
+        const label = textValue(attrs.alt)?.trim() || "PDF"
+        nodes[index] = inLink ? label : ["media", { kind: "pdf", src, label }]
+      }
+      return
     }
+    boxLonePdfs(children, inLink || tag === "a")
+    const content = children.filter((child) => typeof child !== "string" || child.trim())
+    const [media] = content
+    const pdf =
+      !inLink &&
+      tag === "p" &&
+      content.length === 1 &&
+      Array.isArray(media) &&
+      media[0] === "media" &&
+      media[1].kind === "pdf"
+    if (pdf && pdfFile(textValue(media[1].src) ?? "")) nodes[index] = ["media", { ...media[1], box: true }]
+    else node.splice(2, children.length, ...children)
   })
 }
 
-const renderPdfBox: NodeHandler = ([, attrs]) => {
-  const src = textValue(attrs.src) ?? ""
-  const title = textValue(attrs.alt) ?? "PDF"
+const renderMedia: NodeHandler = (node, state) => {
+  const [, attrs] = node
+  const source = textValue(attrs.src)
+  if (attrs.kind !== "pdf" || attrs.box !== true || !source || !pdfFile(source))
+    return preset.components.media?.(node, state) ?? ""
+  const src = escapeHtml(source)
+  const title = escapeHtml(textValue(attrs.label)?.trim() || "PDF")
   return (
-    `<figure class="drop-embed" data-drop-src="${escapeHtml(src)}" data-kind="pdf" data-title="${escapeHtml(title)}">` +
-    `<a class="drop-embed-link" href="${escapeHtml(src)}">${escapeHtml(title)}</a></figure>`
+    `<figure class="drop-embed" data-drop-src="${src}" data-kind="pdf" data-title="${title}">` +
+    `<a class="drop-embed-link" href="${src}">${title}</a></figure>`
   )
 }
 
@@ -392,7 +397,7 @@ async function renderMarkdownBody(
 ): Promise<{ title: string; html: string; retry?: true; failed?: true }> {
   try {
     const document = await parseForReaders(renameLegacyProps(markdown))
-    boxAttachedPdfs(document.nodes)
+    boxLonePdfs(document.nodes)
     capProseImageWidths(document.nodes)
     widenImages(document.nodes)
     markScrollableTables(document.nodes)
@@ -409,10 +414,10 @@ async function renderMarkdownBody(
         callout: renderCallout,
         caution: renderCallout,
         drop: renderDropEmbed,
-        "drop-pdf": renderPdfBox,
         embed: renderEmbed,
         important: renderCallout,
         info: renderCallout,
+        media: renderMedia,
         note: renderCallout,
         queue: renderQueue,
         task: renderTask,

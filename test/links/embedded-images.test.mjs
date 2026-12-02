@@ -121,3 +121,13 @@ test("a PDF box on another Drop stays its link, and one on this Drop is handed i
       external,
   )
 })
+
+test("only root PDF file URLs can claim attachment slots", () => {
+  const path = `/f/${a}.pdf`
+  const origin = "https://drop.example.com"
+  for (const src of [`${origin}/preview${path}`, `${origin}/preview/..${path}`, `${origin}${path}?next=${path}`]) {
+    const html = box(src)
+    assert.deepEqual(embeddedPdfPaths(html, origin), [])
+    assert.equal(deferPdfs(html, origin), html)
+  }
+})

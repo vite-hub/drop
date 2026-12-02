@@ -255,12 +255,12 @@ test("local HTTP Drop addresses use ::drop as the documented fallback for HTTPS-
 
 test("an attached PDF written as an image becomes the PDF's box in the doc, or a link inside a line of text", async () => {
   const pdf = "/f/11111111-1111-4111-8111-111111111111.pdf"
-  const markdown = `# CV\n\n![Curriculum & portfolio](${pdf})\n\n![Deck](https://other.example.com${pdf})\n\nRead ![the CV](https://drop.example.com${pdf}) first.\n\n- ![Old CV](${pdf}?raw)\n`
+  const markdown = `# CV\n\n![Curriculum &lt;b&gt; & portfolio](${pdf})\n\n![Deck](https://other.example.com${pdf})\n\nRead ![the CV](https://drop.example.com${pdf}) first.\n\n- ![Old CV](${pdf}?raw)\n`
   const { html } = await renderMarkdownCached("attached-pdf.md", async () => markdown)
   assert.match(
     html,
     new RegExp(
-      `<figure class="drop-embed" data-drop-src="${pdf}" data-kind="pdf" data-title="Curriculum &amp; portfolio"><a class="drop-embed-link" href="${pdf}">Curriculum &amp; portfolio</a></figure>`,
+      `<figure class="drop-embed" data-drop-src="${pdf}" data-kind="pdf" data-title="Curriculum &lt;b&gt; &amp; portfolio"><a class="drop-embed-link" href="${pdf}">Curriculum &lt;b&gt; &amp; portfolio</a></figure>`,
     ),
   )
   // The box keeps the URL as written: the viewer decides whether the PDF is on its Drop (test/links/embedded-images).
@@ -269,11 +269,50 @@ test("an attached PDF written as an image becomes the PDF's box in the doc, or a
     new RegExp(`<figure class="drop-embed" data-drop-src="https://other.example.com${pdf}" data-kind="pdf"`),
   )
   assert.doesNotMatch(html, /data-drop-file/)
-  assert.match(html, new RegExp(`Read <a[^>]* href="https://drop.example.com${pdf}">the CV</a> first.`))
+  assert.match(
+    html,
+    new RegExp(`<p>\\s*Read <a class="cm-pdf" href="https://drop.example.com${pdf}">the CV</a> first.\\s*</p>`),
+  )
   // Alone in a list item it isn't a paragraph of its own, so it stays a link too.
-  assert.match(html, new RegExp(`<li>\\s*<a[^>]* href="${pdf}\\?raw">Old CV</a>\\s*</li>`))
+  assert.match(html, new RegExp(`<li>\\s*<a class="cm-pdf" href="${pdf}\\?raw">Old CV</a>\\s*</li>`))
   assert.doesNotMatch(html, /<img|<p><figure|render-error/)
   assert.deepEqual(await lintMarkdown(markdown), [])
+})
+
+test("a PDF image used as a link label preserves its outer destination", async () => {
+  const pdf = "/f/11111111-1111-4111-8111-111111111111.pdf"
+  const target = "https://example.com/profile"
+  const { html } = await renderMarkdownCached(
+    "linked-pdf.md",
+    async () =>
+      `[![CV](https://example.com/cv.pdf)](${target})\n\n<p><a href="${target}"><img src="${pdf}" alt="HTML CV"></a></p>`,
+  )
+  assert.equal((html.match(/<a\b/g) ?? []).length, 2)
+  const links = html.replace(/<img class="cp-img"[^>]* alt="">/g, "")
+  assert.match(links, /<a\b[^>]* href="https:\/\/example\.com\/profile"[^>]*>\s*CV\s*<\/a>/)
+  assert.match(links, /<a\b[^>]* href="https:\/\/example\.com\/profile"[^>]*>\s*HTML CV\s*<\/a>/)
+  assert.doesNotMatch(links, /cv\.pdf|<img|<figure|render-error/)
+})
+
+test("raw HTML PDF images still become attachment boxes or inline links", async () => {
+  const pdf = "/f/11111111-1111-4111-8111-111111111111.pdf"
+  const { html } = await renderMarkdownCached(
+    "html-pdf.md",
+    async () =>
+      `<p><img src="${pdf}" alt="CV"></p>\n\n<p>Read <img src="${pdf}" alt="CV"> first.</p>\n\n<p><img src="/portrait.png" alt="Portrait"></p>`,
+  )
+  assert.match(html, new RegExp(`<figure class="drop-embed" data-drop-src="${pdf}" data-kind="pdf" data-title="CV"`))
+  assert.match(html, new RegExp(`Read <a class="cm-pdf" href="${pdf}">CV</a> first.`))
+  assert.match(html, /<img\b[^>]* src="\/portrait\.png"/)
+  assert.doesNotMatch(html, /<p>\s*<figure|render-error/)
+  assert.deepEqual(embeddedPdfPaths(html, "https://drop.example.com"), [pdf])
+})
+
+test("a PDF URL outside the root attachment route stays a link", async () => {
+  const src = "https://drop.example.com/preview/f/11111111-1111-4111-8111-111111111111.pdf"
+  const { html } = await renderMarkdownCached("nested-pdf.md", async () => `![CV](${src})`)
+  assert.ok(html.includes(`<a class="cm-pdf" href="${src}">CV</a>`))
+  assert.doesNotMatch(html, /drop-embed|render-error/)
 })
 
 test("an invalid PDF URL leaves the doc and other PDF boxes renderable", async () => {
