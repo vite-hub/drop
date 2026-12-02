@@ -8,6 +8,7 @@ import {
   boardChanges,
   type BoardEdit,
   type BoardElement,
+  type BoardIndexRepair,
   boardFrames,
   isBoardElement,
   mergeElements,
@@ -34,7 +35,9 @@ export async function readBoard(drop: DropRow): Promise<Board> {
 
 export async function writeBoard(
   drop: DropRow,
-  change: { elements: unknown[]; who: Identity | null } | { edit: BoardEdit; who: Identity },
+  change:
+    | { elements: unknown[]; indexRepairs?: BoardIndexRepair[]; who: Identity | null }
+    | { edit: BoardEdit; who: Identity },
 ) {
   const board = await readBoard(drop)
   let put: BoardElement[]
@@ -45,7 +48,12 @@ export async function writeBoard(
       throw new HTTPError({ status: 400, message: error instanceof Error ? error.message : String(error) })
     }
   } else put = change.elements.filter(isBoardElement)
-  const changed = mergeElements(board, put, change.who?.actorName)
+  const changed = mergeElements(
+    board,
+    put,
+    change.who?.actorName,
+    "indexRepairs" in change ? change.indexRepairs : undefined,
+  )
   const text = serializeBoard(board)
   const bytes = new TextEncoder().encode(text)
   if (bytes.byteLength > MAX_FILE_BYTES)

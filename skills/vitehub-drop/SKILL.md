@@ -17,6 +17,10 @@ Drop bundles Comark UI's upstream skills during its build: `comark-ui` for block
 
 For a dataset someone wants to explore, such as an export or numbers you pulled from an analytics tool, follow the `data-explorer` skill: it builds one self-contained HTML page with tabs, charts and filters, which you publish as `html`.
 
+## Year in review
+
+For a Wrapped, a year in review told as a story of slides with one number each, follow the `wrapped` skill: it builds one self-contained HTML page from a ledger of the numbers and a deck of slides, which you publish as `html`.
+
 ## Code to work through
 
 To walk someone through code, to hand them a prototype to try, or to code something with them, follow the `code-along` skill: it builds one HTML page with a guide in steps beside an editor and a live preview, which you publish as `html`.
@@ -36,7 +40,7 @@ Before publishing something new, call `list_folders` and pick its folder (see [F
 - `board`: a whiteboard people draw on together, made of frames, sticky notes, text, shapes and arrows. Use it for flows, maps and retros. Read [the board reference](references/board.md) before you publish, read or edit one.
 - `link`: `{ url }`, a page outside Drop that belongs in a folder, such as the pull request a folder's reports go with. It lists in the folder next to its docs and files, with the site's icon, and opens the page. Give it a `title`; a GitHub pull request without one takes its own title when its repository is public, and `owner/repo#number` otherwise. Its `note` says what the page is. A link has no versions: change its address with `update_drop` `url`, its note with `description`. Use a link item when the page belongs in the folder as a thing of its own; use `resources` when the page belongs with one drop.
 
-On every `publish`, pass `agent` with the values your runtime exposes: `model` (the exact model name or id), `harness` (such as Codex or Claude Code), and `reasoningLevel` (such as high). For example: `agent: { model: "gpt-6-astra", harness: "Codex", reasoningLevel: "high" }`. Use your own runtime values and omit unknown fields. When your runtime names the session you work in, add `session` with its identifiers, each a short string: `harness` (the app running it, such as T3 Code), `thread`, `project`, `worktree`, and `branch`. In T3 Code, `thread` is your thread's link, `t3-thread://v2/<environment>/<thread>`, as `t3_thread_read` gives it for the id in `T3CODE_THREAD_ID`; the bare id names no machine, so nothing can reach it. Identifiers only, never tokens or file contents. When someone sends the drop's comments with Send, the delivery names this session, so the comments come back to the thread that published it. This metadata belongs to that version; supply it again on revisions. History shows it alongside who published the version, and `read_drop` lists it under Versions.
+On every `publish`, pass `agent` with the values your runtime exposes: `model` (the exact model name or id), `harness` (such as Codex or Claude Code), and `reasoningLevel` (such as high). For example: `agent: { model: "gpt-6-astra", harness: "Codex", reasoningLevel: "high" }`. Use your own runtime values and omit unknown fields. When your runtime names the session you work in, add `session` with its identifiers, each a short string: `harness` (the app running it, such as T3 Code), `thread`, `project`, `worktree`, and `branch`. In T3 Code, `thread` is your thread's link, `t3-thread://v2/<environment>/<thread>`, as `t3_thread_read` gives it for the id in `T3CODE_THREAD_ID`; the bare id names no machine, so nothing can reach it. Identifiers only, never tokens or file contents. This metadata belongs to that version; supply it again on revisions. History shows it alongside who published the version, and `read_drop` lists it under Versions.
 
 Every publish needs a `note`: what this is, or for a new version what changed, like a commit message. People read it in the version history.
 

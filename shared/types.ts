@@ -146,13 +146,11 @@ export interface DropLabel {
   description: string | null
 }
 
-/** A question a drop asks, read from a comark-ui ::poll block. */
 export interface DropDecision {
   id: string
   question: string
   options: { title: string; detail?: string; recommended?: string }[]
   multiple?: true
-  /** Placeholder for the box where people write their own answer. */
   note?: string
 }
 
@@ -162,7 +160,6 @@ export interface DropChoice {
 }
 
 export interface DropPick {
-  /** The id of the poll this answers. */
   id: string
   choices: DropChoice[]
   text?: string

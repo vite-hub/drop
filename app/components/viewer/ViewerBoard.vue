@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Board, BoardElement } from "#shared/board"
+import type { Board, BoardElement, BoardIndexRepair } from "#shared/board"
 import type { DropDetail } from "#shared/types"
 
 const props = defineProps<{ drop: DropDetail }>()
@@ -59,7 +59,7 @@ onMounted(async () => {
             },
             excalidrawAPI: (ready: Api) => {
               if (import.meta.dev) Object.assign(window, { boardApi: ready })
-              ;({ stop, onChange } = sync(ex, ready, data.snapshot.elements, data.canEdit))
+              ;({ stop, onChange } = sync(ex, ready, data.snapshot.elements, data.canEdit, elements))
               emit("revision", data.decisionRevision)
               state.value = "ready"
             },
@@ -155,18 +155,39 @@ function restoreSnapshot(ex: Excalidraw, stored: BoardElement[]) {
   let nextIndexed = 0
   const ordered = stored.map((element) => (element.index ? indexed[nextIndexed++]! : element))
   const originals = new Map(ordered.map((element) => [element.id, element]))
+  // SAFETY: restoreElements accepts persisted scene records and fills missing renderer fields and indices.
   return ex.restoreElements(ordered as never, null, { repairBindings: false }).map((element) => {
     const original = originals.get(element.id)
     return original ? { ...element, version: original.version, versionNonce: original.versionNonce } : element
   })
 }
 
-function sync(ex: Excalidraw, api: Api, initial: BoardElement[], canEdit: boolean) {
+function layerIndexRepairs(stored: BoardElement[], restored: ReturnType<typeof restoreSnapshot>) {
+  const originals = new Map(stored.map((element) => [element.id, element]))
+  const repairs: BoardIndexRepair[] = []
+  for (const { id, index } of restored) {
+    const original = originals.get(id)
+    if (original && index && index !== original.index) {
+      const { version, versionNonce } = original
+      repairs.push({ id, index, previousIndex: original.index ?? null, version, versionNonce })
+    }
+  }
+  return repairs
+}
+
+function sync(
+  ex: Excalidraw,
+  api: Api,
+  initial: BoardElement[],
+  canEdit: boolean,
+  restored = restoreSnapshot(ex, initial),
+) {
   const id = props.drop.id
   const version = props.drop.version
   const known = new Map(initial.map((element) => [element.id, element.version]))
   const pending = new Map<string, BoardElement>()
   const queued = new Map<string, number>()
+  let indexRepairs = canEdit ? layerIndexRepairs(initial, restored) : []
 
   let busy: Promise<unknown> = Promise.resolve()
   let failures = 0
@@ -213,7 +234,10 @@ function sync(ex: Excalidraw, api: Api, initial: BoardElement[], canEdit: boolea
     saving.value = true
     try {
       // doctor-disable-next-line nuxt/fetch/no-raw-fetch-in-setup -- a save, from Excalidraw's callbacks in the browser
-      await $fetch(`/api/drops/${id}/board`, { method: "POST", body: { elements } })
+      await $fetch(`/api/drops/${id}/board`, {
+        method: "POST",
+        body: { elements, ...(indexRepairs.length && { indexRepairs }) },
+      })
       for (const element of elements) {
         if (element.version > (known.get(element.id) ?? 0)) known.set(element.id, element.version)
         if (!pending.has(element.id)) queued.delete(element.id)
@@ -243,7 +267,8 @@ function sync(ex: Excalidraw, api: Api, initial: BoardElement[], canEdit: boolea
     if (stopped) return
     const local = new Map(api.getSceneElementsIncludingDeleted().map((element) => [element.id, element]))
     const remote = restoreSnapshot(ex, data.snapshot.elements)
-    const newer = remote.filter((element) => {
+    if (canEdit) indexRepairs = layerIndexRepairs(data.snapshot.elements, remote)
+    const newer: Readonly<typeof remote> = remote.filter((element) => {
       const current = local.get(element.id)
       return (
         !current ||
@@ -256,11 +281,9 @@ function sync(ex: Excalidraw, api: Api, initial: BoardElement[], canEdit: boolea
     for (const element of data.snapshot.elements)
       if (element.version > (known.get(element.id) ?? 0)) known.set(element.id, element.version)
     if (newer.length) {
-      const elements = ex.reconcileElements(
-        api.getSceneElementsIncludingDeleted(),
-        newer as Parameters<Excalidraw["reconcileElements"]>[1],
-        api.getAppState(),
-      )
+      // SAFETY: these are ordered elements restored from the remote snapshot; only the remote brand is missing.
+      const remoteElements = newer as Parameters<Excalidraw["reconcileElements"]>[1]
+      const elements = ex.reconcileElements(api.getSceneElementsIncludingDeleted(), remoteElements, api.getAppState())
       api.updateScene({ elements, captureUpdate: ex.CaptureUpdateAction.NEVER })
       measure()
       imagesSoon()

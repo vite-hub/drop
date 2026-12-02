@@ -24,6 +24,11 @@ export const FrameMessage = v.variant("type", [
   v.object({ type: v.literal("frame-request"), id: v.string(), ...path }),
   v.object({ type: v.literal("page"), page: v.string(), html: v.optional(v.string()) }),
   v.object({ type: v.literal("copy"), text: v.string() }),
+  v.object({
+    type: v.literal("download-png"),
+    name: v.pipe(v.string(), v.regex(/^[a-z0-9][a-z0-9-]{0,119}\.png$/)),
+    image: v.pipe(v.blob(), v.mimeType(["image/png"]), v.minSize(8), v.maxSize(16 * 1024 * 1024)),
+  }),
   v.object({ type: v.literal("heading"), id: v.pipe(v.string(), v.maxLength(300)), copy: v.optional(v.boolean()) }),
   v.object({ type: v.literal("question"), id: v.pipe(v.string(), v.maxLength(300)) }),
   v.object({ type: v.literal("doc-action"), action: v.picklist(["markdown", "download", "pdf"]) }),

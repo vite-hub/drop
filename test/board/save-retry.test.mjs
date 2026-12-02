@@ -1,10 +1,12 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
+import { generateKeyBetween } from "fractional-indexing"
 import ts from "typescript"
 import { useRafFn, useTimeoutFn } from "@vueuse/core"
 import { afterEach, test, vi } from "vite-plus/test"
 import { ref } from "vue"
 import { saveRetryDelay } from "../../app/utils/backoff.ts"
+import { emptyBoard, mergeElements } from "../../shared/board.ts"
 
 test("a board save that keeps failing waits twice as long each time, then keeps trying once a minute", () => {
   const delays = [1, 2, 3, 4, 5, 6, 20].map((failures) => saveRetryDelay(failures))
@@ -60,6 +62,57 @@ function viewerSync(unsaved, fetch, emit = () => {}) {
     useRafFn,
   )
 }
+
+test("an imported board saves its normalized layer indices with the first reorder, not on load", async () => {
+  vi.useFakeTimers()
+  const stored = emptyBoard()
+  stored.elements = ["back", "middle", "front"].map((id) => ({
+    id,
+    version: 1,
+    versionNonce: 10,
+    index: null,
+  }))
+  const original = structuredClone(stored.elements)
+  const emit = vi.fn()
+  const post = vi.fn(({ elements, indexRepairs }) => mergeElements(stored, elements, undefined, indexRepairs))
+  const fetch = async (_url, options) => {
+    if (options.method === "POST") return post(options.body)
+    return { snapshot: structuredClone(stored), decisionRevision: 42 }
+  }
+  const { sync, restoreSnapshot } = viewerSync({}, fetch, emit)
+  const ex = {
+    restoreElements: (elements) => {
+      let previous = null
+      return elements.map((element) => {
+        if (element.index) {
+          previous = element.index
+          return element
+        }
+        previous = generateKeyBetween(previous, null)
+        return { ...element, index: previous, version: element.version + 1, versionNonce: 99 }
+      })
+    },
+  }
+  let scene = restoreSnapshot(ex, original)
+  const api = {
+    getSceneElements: () => [],
+    getSceneElementsIncludingDeleted: () => scene,
+  }
+  const board = sync(ex, api, original, true)
+  board.onChange(scene)
+  await vi.advanceTimersByTimeAsync(3000)
+  assert.equal(post.mock.calls.length, 0)
+  assert.deepEqual(emit.mock.lastCall, ["revision", 42])
+
+  const [back, middle, front] = scene
+  scene = [middle, front, { ...back, index: "a3", version: 2, versionNonce: 11 }]
+  board.onChange(scene)
+  await vi.advanceTimersByTimeAsync(3000)
+  assert.equal(post.mock.calls.length, 1)
+  assert.deepEqual(restoreSnapshot(ex, stored.elements), scene)
+  assert.deepEqual(emit.mock.lastCall, ["revision", 42])
+  board.stop()
+})
 
 for (const status of [429, 503, 403, 413])
   test(`board sync ${status}: retries transient failures and parks permanent refusals`, async () => {

@@ -257,7 +257,6 @@ export async function createDocDrop(
     kind === "markdown" && text !== undefined
       ? await (await import("../markdown-document")).requirePublishableMarkdown(text, event)
       : []
-  // A doc asks its questions with ::poll blocks in its body; Drop answers them in the questions pill.
   const asked = kind === "markdown" && text !== undefined ? await docPolls(text) : undefined
   if (asked && input.decisions)
     throw new HTTPError({

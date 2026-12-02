@@ -39,7 +39,7 @@ function text(nodes: ComarkNode[]): string {
 }
 const clean = (nodes: ComarkNode[]) => text(nodes).replace(/\s+/g, " ").trim()
 
-const refuse = (message: string): never => {
+function refuse(message: string): never {
   throw new HTTPError({ status: 400, message })
 }
 
@@ -48,20 +48,18 @@ function within(value: string, max: number, what: string) {
   return value
 }
 
-// comark-ui reads a flag as on when written bare or "true", and off when "false".
 const isOn = (value: unknown) => value === true || value === "true" || value === ""
 const isOff = (value: unknown) => value === false || value === "false"
 const isList = (node: ComarkNode) => isElement(node) && (node[0] === "ul" || node[0] === "ol")
 
 function option(item: Element, id: string): DropDecision["options"][number] {
   const parts = childrenOf(item)
-  // A tight item holds its checkbox beside the text, and a loose one, or one with a > detail, inside a p.
   const [first] = parts
   const paragraph = isElement(first) && first[0] === "p" ? first : undefined
   const [box] = paragraph ? childrenOf(paragraph) : parts
   if (!isElement(box) || box[0] !== "input")
     refuse(`Poll #${id} has an option without a checkbox. Write each option as - [ ] Option.`)
-  const [, attrs] = box as Element
+  const [, attrs] = box
   if (isOn(attrs[":checked"]) || isOn(attrs.checked) || attrs.checked === "checked")
     refuse(`Poll #${id} marks an option [x]. Mark no option in a poll: write each as - [ ] Option.`)
   if (parts.some(isList))
@@ -77,7 +75,6 @@ function option(item: Element, id: string): DropDecision["options"][number] {
     MAX_OPTION_DETAIL,
     `The > line under "${title}" in poll #${id}`,
   )
-  // Comark puts {recommended} on the li, or on the p that holds the checkbox.
   const recommended =
     item[1].recommended ?? item[1][":recommended"] ?? paragraph?.[1].recommended ?? paragraph?.[1][":recommended"]
   const label =
@@ -124,7 +121,6 @@ function poll(node: Element, seen: Set<string>): DropDecision {
   return {
     id: id!,
     question,
-    // comark-ui shows the recommended option first, so Drop does too.
     options: [...options.filter((item) => item.recommended), ...options.filter((item) => !item.recommended)],
     ...(isOn(multiple) ? { multiple: true as const } : {}),
     ...(note && !isOn(note) && !isOff(note)
@@ -133,7 +129,6 @@ function poll(node: Element, seen: Set<string>): DropDecision {
   }
 }
 
-/** Reads the questions a drop asks from comark-ui ::poll blocks, the only form agents write them in. */
 export async function pollsOf(markdown: string): Promise<DropDecision[]> {
   const { nodes } = await parse(markdown)
   const seen = new Set<string>()
@@ -142,12 +137,12 @@ export async function pollsOf(markdown: string): Promise<DropDecision[]> {
     if (typeof node === "string" && !node.trim()) continue
     if (!isElement(node))
       refuse("Write decisions as ::poll blocks only, with nothing between them. Put context in the drop itself.")
-    const [tag] = node as Element
+    const [tag] = node
     if (tag === "question" || tag === "recall")
       refuse(`decisions take ::poll blocks. A ::${tag} checks a right answer; ask it as a ::poll instead.`)
     if (tag !== "poll")
       refuse("Write decisions as ::poll blocks only, with nothing between them. Put context in the drop itself.")
-    polls.push(poll(node as Element, seen))
+    polls.push(poll(node, seen))
   }
   if (!polls.length)
     refuse("decisions has no ::poll block. Write one like ::poll{#layout} with a question and - [ ] options.")
@@ -155,10 +150,6 @@ export async function pollsOf(markdown: string): Promise<DropDecision[]> {
   return polls
 }
 
-/**
- * Reads the questions a doc asks: its top-level ::poll blocks, in order. Drop shows them in the questions pill instead
- * of in the page, so a doc has no separate decisions. A poll inside another block stays a vote in the page.
- */
 export async function docPolls(markdown: string): Promise<DropDecision[] | undefined> {
   const { nodes } = await parseDoc(markdown)
   const seen = new Set<string>()

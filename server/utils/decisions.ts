@@ -76,7 +76,6 @@ export async function decisionsOf(
   }
 }
 
-/** Where a pick's poll sits among the drop's current questions; answers to removed polls go last. */
 const place = sql`coalesce((select key from json_each(${drops.decisions}) where json_extract(value, '$.id') = ${dropPicks.questionId}), ${Number.MAX_SAFE_INTEGER})`
 
 export async function picksOf(ids: string[], who: Identity | null) {

@@ -67,7 +67,8 @@ export const QUEUE_CSS = `
 .drop-task-body > :last-child { margin-bottom: 0; }
 .drop-task-options { list-style: none; margin: 1.25em 0 0; padding: 0; display: grid; gap: .4em; counter-reset: dq-option; }
 .drop-task-options li { counter-increment: dq-option; position: relative; display: flex; align-items: baseline; gap: .75em; margin: 0; padding: .5em .8em; border: 1px solid var(--border); border-radius: calc(var(--radius) * .9); cursor: pointer; font-size: .95em; transition: border-color .12s ease-out, background-color .12s ease-out; }
-.drop-task-options li > p { margin: 0; }
+.drop-task-option { flex: 1; min-width: 0; }
+.drop-task-option > p { margin: 0; }
 .drop-task-options li::before { content: counter(dq-option); flex: none; display: inline-grid; place-items: center; min-width: 1.375rem; height: 1.375rem; border-radius: .375rem; background: var(--muted); color: var(--muted-foreground); font: 600 .6875rem/1 ui-monospace, SFMono-Regular, Menlo, monospace; transform: translateY(-.1em); }
 @media (hover: hover) and (pointer: fine) { .drop-task-options li:hover { border-color: var(--ring); } }
 .drop-task-options li:active { border-color: var(--ring); }

@@ -390,10 +390,6 @@ export async function requirePublishableMarkdown(markdown: string, event?: H3Eve
   })
 }
 
-// A doc's top-level polls are the questions its readers answer in the questions pill (see doc-questions.ts). Each is
-// wrapped so the page can drop the ones at the end and point at the others. Comark-quiz writes its runtime after the
-// first block it renders, so the runtime stays outside the wrapper. After the last poll there may be only runtimes and
-// the side outline comark-outline adds at the end.
 const DOC_POLL_RUNTIME = "<style data-comark-quiz>"
 const AFTER_POLLS = (node: MarkdownNode) =>
   typeof node === "string"

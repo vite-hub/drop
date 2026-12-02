@@ -890,7 +890,6 @@ export async function dropDetail(
   if (row.kind === "site" && row.siteUrl) detail.siteUrl = row.siteUrl
   if (views) detail.views = views
   if (resources.length) detail.resources = resources
-  // A doc's questions are answered in the questions pill, so its page keeps only a row of buttons that open it.
   if (row.kind === "markdown" && detail.html && decisions?.decisions?.length)
     detail.html = placeQuestions(detail.html, decisions.decisions)
   if (quiz) detail.quiz = detail.html ? onlyShown(quiz, detail.html) : quiz

@@ -1,0 +1,321 @@
+// Checks a Wrapped folder before it is built: ledger.json (every number, with where it came from) and wrapped.json
+// (the brand and the slides). Each message names the field and the fix. The build runs it; so does check.mjs.
+import { existsSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+
+export const THEMES = ["primary", "deep", "soft", "ink", "white", "paper"]
+export const LAYOUTS = {
+  cover: [],
+  bignum: ["stat"],
+  stack: ["stats"],
+  toplist: ["list"],
+  bars: ["list"],
+  collage: ["list"],
+  statement: ["title"],
+  awards: ["items"],
+  timeline: ["list"],
+  archetype: ["title"],
+  summary: ["stats"],
+}
+const DEFAULT_COLORS = { primary: "#FF5A1F", deep: "#1A1446", soft: "#FFD6C2" }
+const LEDGER_FIELDS = ["value", "label", "source", "method", "readAt", "window", "confidence"]
+const REF_KEYS = new Set(["id", "theme", "layout", "stat", "stats", "list", "statId"])
+const HEDGE = /\b(?:about|around|almost|nearly|at least|more than|roughly)\b|~/i
+// The domain ends in letters, so a package version such as nuxt@3.12 isn't one.
+const EMAIL = /[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}\b/
+const MONTH =
+  "(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec)\\.?"
+// In a slide's `source`, a day next to a month name ("read on 2 Dec") is a date, not a statistic. Elsewhere "In May 12
+// people joined" would hide a number, so copy takes no dates.
+const DAY = "(?:3[01]|[12]\\d|0?[1-9])(?:st|nd|rd|th)?"
+export const DATE_SOURCES = [`\\b${DAY}\\s+${MONTH}(?![a-z])`, `\\b${MONTH}\\s+${DAY}\\b`]
+
+// Digit runs in copy that no placeholder covers. The brand's year is allowed, and so are digits inside the brand's
+// name or one of its `terms` ("Nuxt 4"), written out whole, and dates in a source line.
+export function strayDigits(text, { year, phrases }, { dates = false } = {}) {
+  let t = text
+  for (const p of phrases) t = t.split(p).join(" ")
+  if (dates) for (const s of DATE_SOURCES) t = t.replace(new RegExp(s, "g"), " ")
+  return (t.match(/\d+/g) || []).filter((d) => d !== year)
+}
+
+// A display holds one number, its value rounded the way the display shows it: "88 million" for 87,950,552 passes;
+// "99,000", "-4,212", "4,212, up 40%" or "zero" for 4,212 don't.
+const SCALE = { k: 1e3, thousand: 1e3, m: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9 }
+export function displayDisagrees(entry) {
+  if (typeof entry?.value !== "number" || typeof entry.display !== "string") return false
+  const m = entry.display.match(/(?:([+\-−])\s*)?((?:\d[\d,]*(?:\.\d+)?|\.\d+))\s*(%|thousand|million|billion|bn|[kmb](?![a-z]))?/i)
+  if (!m) return entry.display.trim() !== ""
+  const rest = entry.display.slice(0, m.index) + entry.display.slice(m.index + m[0].length)
+  if (/\d/.test(rest)) return true
+  const [, sign, magnitude, suffix] = m
+  const negative = sign === "-" || sign === "−"
+  if ((negative && entry.value > 0) || (sign === "+" && entry.value < 0)) return true
+  const n = (negative ? -1 : 1) * Number(magnitude.replace(/,/g, ""))
+  const unit = (suffix || "").toLowerCase()
+  const scale = SCALE[unit] ?? 1
+  const half = 0.5 * 10 ** -(magnitude.split(".")[1]?.length ?? 0) * scale
+  const near = (v) => Math.abs(n * scale - v) <= half + 1e-9
+  return !(near(entry.value) || (unit === "%" && near(entry.value * 100)))
+}
+
+// What a rendered stat may read: the ledger's display, or its value formatted.
+export function allowedTexts(entry) {
+  if (!entry) return []
+  const out = []
+  if (entry.display != null && entry.display !== "") out.push(String(entry.display))
+  if (typeof entry.value === "number")
+    out.push(entry.value.toLocaleString("en-US", { maximumFractionDigits: Number.isInteger(entry.value) ? 0 : 2 }))
+  if (typeof entry.value === "string") out.push(entry.value)
+  return out
+}
+
+const hex = (c) => /^#[0-9a-f]{6}$/i.test(c)
+const luminance = (c) => {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const v = parseInt(c.slice(i, i + 2), 16) / 255
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+export const contrast = (a, b) => {
+  const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m)
+  return (x + 0.05) / (y + 0.05)
+}
+const inkOn = (bg, prefer) =>
+  prefer && contrast(bg, prefer) >= 4.5
+    ? prefer
+    : contrast(bg, "#FFFFFF") >= contrast(bg, "#111111")
+      ? "#FFFFFF"
+      : "#111111"
+
+const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))
+const toHex = (v) => `#${v.map((x) => Math.round(x).toString(16).padStart(2, "0")).join("").toUpperCase()}`
+const distance = (a, b) => Math.hypot(...rgb(a).map((x, i) => x - rgb(b)[i]))
+const mixToward = (c, target, t) => toHex(rgb(c).map((x, i) => x + (rgb(target)[i] - x) * t))
+
+// Arcs and marks sit behind text, so each theme's two decoration colours keep 4.5:1 against its ink and stay
+// visibly apart from its background: the designed colour when it does, another brand colour when one does, else
+// the designed colour darkened or lightened until it does.
+export function decoColors(colors) {
+  const { primary: P, deep: D, soft: S } = colors
+  const themes = {
+    primary: [P, colors.onPrimary, D, S],
+    deep: [D, colors.onDeep, P, S],
+    soft: [S, colors.onSoft, P, D],
+    ink: ["#15141C", "#FFFFFF", P, S],
+    white: ["#FFFFFF", "#111111", P, S],
+    paper: ["#F6F6F3", "#111111", P, S],
+  }
+  const out = {}
+  for (const [name, [bg, fg, arc, arc2]] of Object.entries(themes)) {
+    const ok = (c, not) => contrast(c, fg) >= 4.5 && distance(c, bg) >= 90 && !not.includes(c)
+    const pick = (designed, not) => {
+      const found = [designed, P, D, S, "#FFFFFF", "#15141C"].find((c) => ok(c, not))
+      if (found) return found
+      const away = contrast(fg, "#FFFFFF") > contrast(fg, "#111111") ? "#FFFFFF" : "#111111"
+      for (let t = 0.05; t < 1; t += 0.05) {
+        const c = mixToward(designed, away, t)
+        if (contrast(c, fg) >= 4.5) return c
+      }
+      return away
+    }
+    const a = pick(arc, [])
+    out[name] = { arc: a, arc2: pick(arc2, [a]) }
+  }
+  return out
+}
+
+function* strings(node, key = "") {
+  if (typeof node === "string") yield [key, node]
+  else if (Array.isArray(node)) for (const n of node) yield* strings(n, key)
+  else if (node && typeof node === "object") for (const [k, v] of Object.entries(node)) yield* strings(v, k)
+}
+
+function phoneLike(s) {
+  const t = s.replace(/\d{4}-\d{2}-\d{2}/g, " ").replace(/\{\{[^}]*\}\}/g, " ")
+  const m = t.match(/\+\d[\d\s().-]{6,}\d|(?<![\d.,])\d(?:[\s.-]?\d){7,}(?![\d.,])/)
+  return m ? m[0] : null
+}
+
+function readJson(path, name, err) {
+  if (!existsSync(path)) {
+    err(`${name} is missing: write ${path}`)
+    return null
+  }
+  const raw = readFileSync(path, "utf8")
+  const email = raw.match(EMAIL)
+  if (email) err(`${name} holds an email address (${email[0]}): leave contact details out of a Wrapped`)
+  try {
+    return JSON.parse(raw)
+  } catch (e) {
+    err(`${name} isn't valid JSON: ${e.message}`)
+    return null
+  }
+}
+
+export function resolveBrand(raw, err, warn) {
+  const b = raw && typeof raw === "object" ? raw : {}
+  if (!raw) err("wrapped.json: `brand` is missing; give at least `name` and `year`")
+  if (!b.name) err("brand.name is missing: the team, product or person this Wrapped is for")
+  if (!/^\d{4}$/.test(String(b.year ?? ""))) err("brand.year must be a four-digit year, such as 2026")
+  const colors = { ...DEFAULT_COLORS, ...(b.colors || {}) }
+  for (const k of ["primary", "deep", "soft"])
+    if (!hex(colors[k])) {
+      err(`brand.colors.${k} "${colors[k]}" must be a six-digit hex colour, such as #FF5A1F`)
+      colors[k] = DEFAULT_COLORS[k]
+    }
+  if (contrast(colors.deep, "#FFFFFF") < 7)
+    warn(`brand.colors.deep ${colors.deep} is light for the dark theme (${contrast(colors.deep, "#FFFFFF").toFixed(1)}:1 against white); pick a darker shade of the brand`)
+  if (contrast(colors.soft, "#111111") < 7)
+    warn(`brand.colors.soft ${colors.soft} is dark for the light theme (${contrast(colors.soft, "#111111").toFixed(1)}:1 against black); pick a paler tint of the brand`)
+  if (contrast(colors.primary, colors.deep) < 1.6)
+    warn(`brand.colors.primary and deep are too close (${contrast(colors.primary, colors.deep).toFixed(1)}:1): blocks of one on the other won't show`)
+  colors.onPrimary = inkOn(colors.primary)
+  colors.onDeep = inkOn(colors.deep)
+  colors.onSoft = inkOn(colors.soft, colors.deep)
+  colors.themes = decoColors(colors)
+  const year = String(b.year ?? "")
+  const terms = Array.isArray(b.terms) ? b.terms.map(String) : []
+  if (b.terms != null && !Array.isArray(b.terms)) err('brand.terms must be a list of names with digits in them, such as ["Nuxt 4", "Vue 3"]')
+  return {
+    name: String(b.name ?? ""),
+    year,
+    title: String(b.title ?? `${b.name ?? ""} Wrapped ${year}`.trim()),
+    tagline: b.tagline ? String(b.tagline) : "",
+    terms,
+    colors,
+    logo: b.logo ?? "",
+    mark: b.mark ?? "",
+  }
+}
+
+export function lint(dir) {
+  const errors = []
+  const warnings = []
+  const err = (m) => errors.push(m)
+  const warn = (m) => warnings.push(m)
+
+  const ledger = readJson(join(dir, "ledger.json"), "ledger.json", err)
+  const wrapped = readJson(join(dir, "wrapped.json"), "wrapped.json", err)
+  const brand = resolveBrand(wrapped?.brand, err, warn)
+  const allowed = { year: brand.year, phrases: [brand.name, ...brand.terms].sort((a, b) => b.length - a.length) }
+  const used = new Set()
+
+  if (ledger && (typeof ledger !== "object" || Array.isArray(ledger)))
+    err('ledger.json must be an object of stats keyed by id: { "code.commits": { value, label, … } }')
+  else if (ledger)
+    for (const [id, s] of Object.entries(ledger)) {
+      const at = `ledger "${id}"`
+      if (!s || typeof s !== "object") {
+        err(`${at}: must be an object with ${LEDGER_FIELDS.join(", ")}`)
+        continue
+      }
+      for (const f of LEDGER_FIELDS)
+        if (s[f] === undefined || s[f] === null || s[f] === "")
+          err(`${at}: \`${f}\` is missing; every number says what it is, where and how it was read, and for which window`)
+      if (s.id !== undefined && s.id !== id) err(`${at}: \`id\` "${s.id}" differs from its key`)
+      if (s.confidence && !["exact", "rough"].includes(s.confidence))
+        err(`${at}: \`confidence\` is "${s.confidence}"; use "exact" (counted) or "rough" (estimated, a lower bound, or sampled)`)
+      if (s.readAt && !/^\d{4}-\d{2}-\d{2}$/.test(s.readAt)) err(`${at}: \`readAt\` "${s.readAt}" must be YYYY-MM-DD`)
+      if (Array.isArray(s.value)) {
+        if (!s.value.length) err(`${at}: the list is empty; leave the stat out instead`)
+        const bad = s.value.findIndex((x) => x && typeof x === "object" && !("label" in x || "month" in x || "name" in x))
+        if (bad >= 0) err(`${at}: item ${bad} needs a \`label\` (or \`month\` and \`headline\` for a timeline)`)
+      } else if (s.value !== undefined && !["number", "string"].includes(typeof s.value))
+        err(`${at}: \`value\` must be a number, a string, or a list of { label, value }`)
+      // Only what the page shows: a long id or timestamp in `method` isn't a phone number.
+      for (const [, str] of strings([s.value, s.display, s.label])) {
+        const phone = phoneLike(str)
+        if (phone) err(`${at}: "${phone}" looks like a phone number; leave contact details out`)
+      }
+      if (displayDisagrees(s))
+        err(`${at}: \`display\` "${s.display}" doesn't read as its value ${s.value}; write the display from the value, rounded`)
+    }
+
+  const slides = wrapped?.slides
+  if (wrapped && !Array.isArray(slides)) err("wrapped.json: `slides` must be an array of slides")
+  if (Array.isArray(slides)) {
+    if (slides.length < 6) warn(`wrapped.json has ${slides.length} slides; a Wrapped reads as a story from about 10`)
+    if (slides.length > 16) warn(`wrapped.json has ${slides.length} slides; past about 14 people stop tapping, so cut the weakest`)
+    if (slides[0]?.layout !== "cover") warn("slides[0] isn't a `cover`: open with the year")
+    if (!slides.some((s) => s?.layout === "summary"))
+      warn("no `summary` slide: the share card then picks its five numbers itself; end on a summary")
+    const seen = new Set()
+    slides.forEach((s, i) => {
+      const at = `slides[${i}]${s?.id ? ` (${s.id})` : ""}`
+      if (!s || typeof s !== "object") return err(`${at}: must be an object`)
+      if (!s.id) err(`${at}: \`id\` is missing; give each slide a short unique name`)
+      else if (seen.has(s.id)) err(`${at}: \`id\` repeats an earlier slide's`)
+      seen.add(s.id)
+      const needs = LAYOUTS[s.layout]
+      if (!needs) err(`${at}: \`layout\` "${s.layout}" isn't one of ${Object.keys(LAYOUTS).join(", ")}`)
+      else
+        for (const f of needs)
+          if (s[f] == null || (Array.isArray(s[f]) && !s[f].length)) err(`${at}: a ${s.layout} slide needs \`${f}\``)
+      for (const f of ["stats", "items"])
+        if (s[f] != null && !Array.isArray(s[f])) err(`${at}: \`${f}\` must be a list, such as [{ "id": "code.commits", "label": "Commits" }]`)
+      if (!THEMES.includes(s.theme)) err(`${at}: \`theme\` "${s.theme}" isn't one of ${THEMES.join(", ")}`)
+      if (i > 0 && slides[i - 1]?.theme === s.theme)
+        err(`${at}: \`theme\` "${s.theme}" repeats the slide before it; neighbours need different colours to read as a cut`)
+
+      const ids = (v) => (Array.isArray(v) ? v : []).map((x) => (typeof x === "string" ? x : x?.id))
+      if (s.layout === "stack" && ids(s.stats).length > 3) warn(`${at}: a stack shows 3 numbers; the rest are dropped`)
+      if (s.layout === "summary" && ids(s.stats).length > 5) warn(`${at}: a summary shows 5 numbers; the rest are dropped`)
+      if (s.layout === "toplist" && ledger?.[s.list]?.value?.length > 5) warn(`${at}: a toplist shows the first 5 items`)
+      const vals = s.layout === "toplist" && Array.isArray(ledger?.[s.list]?.value) ? ledger[s.list].value.map((x) => x?.value) : []
+      if (vals.every((v) => typeof v === "number") && vals.some((v, k) => k && v > vals[k - 1]))
+        err(`${at}: \`list\` "${s.list}" isn't sorted largest first; a toplist ranks its items in order`)
+      if (s.layout === "awards" && s.items?.length > 6) warn(`${at}: awards shows 6 rows; the rest are dropped`)
+      if (s.layout === "awards" && Array.isArray(s.items))
+        s.items.forEach((x, k) => {
+          if (!x?.name || !x?.award) err(`${at}: items[${k}] needs \`name\` and \`award\``)
+        })
+
+      const refs = new Set()
+      const need = (id, what) => {
+        if (!id) return
+        refs.add(id)
+        used.add(id)
+        if (ledger && !(id in ledger)) err(`${at}: ${what} "${id}" isn't in ledger.json; add it there or fix the id`)
+      }
+      need(s.stat, "`stat`")
+      for (const id of ids(s.stats)) need(id, "`stats` entry")
+      if (s.list) {
+        need(s.list, "`list`")
+        if (ledger?.[s.list] && !Array.isArray(ledger[s.list].value))
+          err(`${at}: \`list\` "${s.list}" has no list in the ledger; its value must be [{ label, value }]`)
+      }
+      for (const x of Array.isArray(s.items) ? s.items : []) need(x?.statId, "`items` statId")
+      if (s.stat && ledger?.[s.stat] && Array.isArray(ledger[s.stat].value))
+        err(`${at}: \`stat\` "${s.stat}" is a list; a ${s.layout} slide needs one number`)
+
+      const text = []
+      for (const [k, str] of strings(s)) {
+        if (REF_KEYS.has(k)) continue
+        text.push(str)
+        const phone = phoneLike(str)
+        if (phone) err(`${at}: "${phone}" looks like a phone number`)
+        const runs = strayDigits(str.replace(/\{\{[^}]*\}\}/g, " "), allowed, { dates: k === "source" })
+        if (runs.length)
+          err(`${at}: \`${k}\` has the digits ${runs.join(", ")} in "${str.slice(0, 50)}"; every number comes from the ledger through {{id}}`)
+        for (const m of str.matchAll(/\{\{\s*([^}]+?)\s*\}\}/g)) need(m[1], "placeholder")
+      }
+
+      // An estimate reads as one: "about", "at least" or "~" just before its placeholder, or, for a number the
+      // layout draws itself (a bignum's `stat`), somewhere in the slide's copy.
+      if (ledger) {
+        for (const id of refs) {
+          if (ledger[id]?.confidence !== "rough") continue
+          const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+          const places = text.flatMap((str) =>
+            [...str.matchAll(new RegExp(`\\{\\{\\s*${escaped}\\s*\\}\\}`, "g"))].map((m) => str.slice(Math.max(0, m.index - 24), m.index)),
+          )
+          const ok = places.length ? places.every((before) => HEDGE.test(before)) : text.some((str) => HEDGE.test(str))
+          if (!ok) warn(`${at}: "${id}" is rough; say "about", "at least" or "~" next to it`)
+        }
+      }
+    })
+  }
+  return { errors, warnings, ledger: ledger ?? {}, wrapped: wrapped ?? { slides: [] }, brand, used }
+}

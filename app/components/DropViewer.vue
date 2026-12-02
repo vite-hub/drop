@@ -2136,8 +2136,13 @@ watch(
   { immediate: true },
 )
 const deciding = ref(false)
-let advancing: ReturnType<typeof setTimeout> | undefined
-onBeforeUnmount(() => clearTimeout(advancing))
+const advance = useTimeoutFn(
+  (index: number) => {
+    if (shownQuestion.value === index && currentPicks.value[index]) shownQuestion.value = nextOpen(index)
+  },
+  320,
+  { immediate: false },
+)
 function nextOpen(from: number) {
   const picks = currentPicks.value
   for (let step = 1; step <= picks.length; step++)
@@ -2165,12 +2170,8 @@ async function decide(index: number, value: DecisionAnswer | null) {
         decisions: shown.decisions.map((item, at) => (at === index ? { ...item, pick } : item)),
       }
   }
-  // A single-answer question closes once the check mark has drawn, and the next unanswered one opens.
   if (value && !made.multiple && index === shownQuestion.value) {
-    clearTimeout(advancing)
-    advancing = setTimeout(() => {
-      if (shownQuestion.value === index && currentPicks.value[index]) shownQuestion.value = nextOpen(index)
-    }, 320)
+    advance.start(index)
   }
   try {
     if (value === null) {
@@ -2210,7 +2211,6 @@ function decisionKey(key: string) {
   return true
 }
 const decisionRef = ref<{ $el: HTMLElement; open: (index: number) => void } | null>(null)
-/** A doc's "Question N" button: unfold the pill if it hides, and open that question. */
 function openQuestion(id: string) {
   const index = decisions.value?.findIndex((decision) => decision.id === id) ?? -1
   if (index < 0) return

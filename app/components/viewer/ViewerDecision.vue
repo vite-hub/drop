@@ -9,7 +9,6 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ answer: [index: number, value: DecisionAnswer | null] }>()
 const collapsed = defineModel<boolean>("collapsed", { default: false })
-/** The question whose options are open, or -1 when every row is closed. */
 const shown = defineModel<number>("shown", { default: 0 })
 
 const several = computed(() => props.decisions.length > 1)
@@ -54,7 +53,7 @@ function onKey(event: KeyboardEvent, index: number) {
   if (event.key === "Escape") {
     event.preventDefault()
     setDraft(index, props.picks[index]?.text ?? "")
-    ;(event.target as HTMLElement).blur()
+    if (event.target instanceof HTMLElement) event.target.blur()
   } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
     event.preventDefault()
     write(index)
@@ -64,13 +63,22 @@ function onKey(event: KeyboardEvent, index: number) {
 const root = useTemplateRef<HTMLElement>("root")
 const scroller = useTemplateRef<HTMLElement>("scroller")
 const settled = ref(false)
-/** The question open() is opening, whose row takes focus instead of the pill's first button. */
+let frames = 0
+const settle = useRafFn(
+  () => {
+    if (++frames < 2) return
+    settle.pause()
+    settled.value = true
+  },
+  { immediate: false },
+)
 let opening = -1
 watch(
   collapsed,
   () => {
     settled.value = false
-    requestAnimationFrame(() => requestAnimationFrame(() => (settled.value = true)))
+    frames = 0
+    settle.resume()
     if (opening < 0 && root.value?.contains(document.activeElement))
       void nextTick(() => root.value?.querySelector<HTMLElement>("button")?.focus())
     void nextTick(fades)
@@ -91,11 +99,20 @@ useResizeObserver(scroller, fades)
 const reduced = usePreferredReducedMotion()
 const DURATION = 280
 const PEEK = 26
-let follow = 0
-/**
- * Scrolls a row into view where it will sit once the panels finish opening and
- * closing, easing there on the same clock as the panels so nothing jumps.
- */
+let glideFrom = 0
+let glideTo = 0
+let glideStart = 0
+const gliding = useRafFn(
+  ({ timestamp }) => {
+    const box = scroller.value
+    if (!box) return gliding.pause()
+    const t = Math.min(1, Math.max(0, (timestamp - glideStart) / DURATION))
+    box.scrollTop = glideFrom + (glideTo - glideFrom) * (1 - (1 - t) ** 3)
+    fades()
+    if (t === 1) gliding.pause()
+  },
+  { immediate: false },
+)
 function reveal(index: number, mode: "show" | "next") {
   const box = scroller.value
   const item = box?.querySelector<HTMLElement>(`[data-item="${index}"]`)
@@ -125,23 +142,17 @@ function glide(end: number) {
   const box = scroller.value
   if (!box) return
   const start = box.scrollTop
-  cancelAnimationFrame(follow)
+  gliding.pause()
   if (reduced.value === "reduce" || end === start) {
     box.scrollTop = end
     return fades()
   }
-  const began = performance.now()
-  const step = (now: number) => {
-    const t = Math.min(1, (now - began) / DURATION)
-    box.scrollTop = start + (end - start) * (1 - (1 - t) ** 3)
-    fades()
-    if (t < 1) follow = requestAnimationFrame(step)
-  }
-  follow = requestAnimationFrame(step)
+  glideFrom = start
+  glideTo = end
+  glideStart = performance.now()
+  gliding.resume()
 }
-onBeforeUnmount(() => cancelAnimationFrame(follow))
 
-/** Opens a question from outside the pill, as a doc's "Question 2" button does, and moves focus to its row. */
 function open(index: number) {
   if (!props.decisions[index]) return
   opening = index
@@ -165,7 +176,6 @@ watch(shown, (index) => {
   toggled = false
   if (index >= 0) void nextTick(() => reveal(index, mode))
 })
-// A multiple-choice question's first answer adds Done beside its own-answer box; bring it into view.
 watch(
   () =>
     [
@@ -176,7 +186,6 @@ watch(
     if (done && !wasDone && index === was) void nextTick(() => revealDone(index))
   },
 )
-/** Scrolls just far enough to show Done, but never so far that the answer just picked leaves the top. */
 function revealDone(index: number) {
   const box = scroller.value
   const item = box?.querySelector<HTMLElement>(`[data-item="${index}"]`)
