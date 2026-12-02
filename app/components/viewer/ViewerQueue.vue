@@ -244,7 +244,12 @@ const handled = computed(() =>
     }
   }),
 )
-const hues = computed(() => projectHues([...queue.tasks.value, ...queue.handled.value].map((item) => item.id)))
+const hues = computed(() =>
+  projectHues(
+    queue.tasks.value.map((item) => item.id),
+    queue.handled.value.map((item) => item.id),
+  ),
+)
 const preview = (comment: DropComment) => {
   const replies = comment.replies
   const last = replies.at(-1)?.body ?? comment.body

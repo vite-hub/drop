@@ -198,6 +198,7 @@ export const inlineFiguresNote = (figures: InlineFigure[]) =>
 export interface McpQueueTask {
   id: string
   title: string
+  thread?: string
   decision: { choice: string; option?: string; note?: string }
   comments: number[]
 }
@@ -218,6 +219,7 @@ export function mcpQueue(tasks: QueueTask[], answers: McpAnswer[] | null, commen
       return {
         id: task.id,
         title: task.title,
+        ...(task.thread ? { thread: task.thread } : {}),
         decision: {
           choice: key ?? "open",
           ...(key && key !== "done" ? { option: task.options[Number(key) - 1] ?? "" } : {}),
@@ -234,13 +236,13 @@ const numbers = (list: number[]) => list.join(", ")
 
 export const queueLines = ({ tasks, notes }: ReturnType<typeof mcpQueue>) =>
   `## Queue\nEach task in order, what the user decided, and the numbers of the comments they wrote under it (in the comments above, with their images). The user moves between tasks themselves: a comment without a decision is a question or an instruction, not a skip. Notes are for you and aren't about one task. Reply to a comment or a note once you've acted on it, and resolve it when it's handled.\n${tasks
-    .map(({ id, title, decision, comments }) => {
+    .map(({ id, title, thread, decision, comments }) => {
       const what =
         decision.choice === "open"
           ? "not decided"
           : decision.choice === "done"
             ? "done"
             : `picked option ${decision.choice} ${JSON.stringify(decision.option)}`
-      return `- ${id} ${JSON.stringify(title)}: ${what}${decision.note ? `, and wrote ${JSON.stringify(decision.note)}` : ""}.${comments.length ? ` Comments ${numbers(comments)}.` : ""}`
+      return `- ${id} ${JSON.stringify(title)}: ${what}${decision.note ? `, and wrote ${JSON.stringify(decision.note)}` : ""}.${thread ? ` Thread: <${thread}>.` : ""}${comments.length ? ` Comments ${numbers(comments)}.` : ""}`
     })
     .join("\n")}\nNotes: ${notes.length ? numbers(notes) : "none"}.`

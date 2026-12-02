@@ -86,10 +86,16 @@ test("a task names the T3 thread waiting on it only with a web link", async () =
 ::
 `
   const { html } = await renderMarkdownCached("queue-thread.md", async () => markdown)
+  const tasks = queueTasks(html)
+  const thread = "https://app.t3.codes/threads/a"
   assert.deepEqual(
-    queueTasks(html).map((task) => task.thread),
-    ["https://app.t3.codes/threads/a", undefined],
+    tasks.map((task) => task.thread),
+    [thread, undefined],
   )
+  const queue = mcpQueue(tasks, null, [])
+  assert.equal(queue.tasks[0].thread, thread)
+  assert.equal(Object.hasOwn(queue.tasks[1], "thread"), false)
+  assert.ok(queueLines(queue).includes(`\n- a "Waits": not decided. Thread: <${thread}>.\n`))
 })
 
 test("an id's project is its code before the number, and each project in a queue gets its own colour", () => {
@@ -101,6 +107,14 @@ test("an id's project is its code before the number, and each project in a queue
   assert.deepEqual([...hues.keys()].sort(), [...codes].sort())
   assert.equal(new Set(hues.values()).size, codes.length)
   assert.equal(projectHues(["LOAD-1"]).get("LOAD"), projectHues(["LOAD-9", "VHUB-1"]).get("LOAD"))
+})
+
+test("projects from Handled get colours without changing the current queue palette", () => {
+  const current = ["VHUB-31"]
+  const before = projectHues(current)
+  const after = projectHues(current, ["DROP-1", "VHUB-30"])
+  assert.equal(after.get("VHUB"), before.get("VHUB"))
+  assert.equal(after.get("DROP"), (before.get("VHUB") + 150) % 360)
 })
 
 test("read_drop lists each task with its decision, its comments and the notes", async () => {

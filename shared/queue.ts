@@ -18,17 +18,23 @@ export const projectOf = (id: string) => /^([A-Z][A-Z0-9]{1,9})-\d+$/.exec(id)?.
 
 const HUES = 12
 
-export function projectHues(ids: string[]) {
-  const codes = [...new Set(ids.map(projectOf).filter((code) => code !== undefined))].sort()
+export function projectHues(ids: string[], handledIds: string[] = []) {
   const taken = new Set<number>()
   const hues = new Map<string, number>()
-  for (const code of codes) {
-    let hash = 0
-    for (const char of code) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
-    let slot = hash % HUES
-    for (let tries = 0; taken.has(slot) && tries < HUES; tries++) slot = (slot + 5) % HUES
-    taken.add(slot)
-    hues.set(code, slot * (360 / HUES))
+  for (const group of [ids, handledIds]) {
+    const codes = group
+      .map(projectOf)
+      .filter((code) => code !== undefined)
+      .sort()
+    for (const code of codes) {
+      if (hues.has(code)) continue
+      let hash = 0
+      for (const char of code) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+      let slot = hash % HUES
+      for (let tries = 0; taken.has(slot) && tries < HUES; tries++) slot = (slot + 5) % HUES
+      taken.add(slot)
+      hues.set(code, slot * (360 / HUES))
+    }
   }
   return hues
 }
