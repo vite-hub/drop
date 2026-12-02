@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RelativeTime } from "vite-hub/ui"
 import { planDocument } from "#shared/documents"
+import { linkedDropId } from "#shared/links"
 import { videoType } from "#shared/plans"
 import { linkSource } from "#shared/resources"
 import type { DropDetail, DropSummary } from "#shared/types"
@@ -12,8 +13,10 @@ function renamed(title: string | null) {
   renaming.value = false
   emit("rename", title)
 }
-const { data: detail } = useApi<DropDetail>(() => `/api/drops/${props.child.id}`, {
-  key: () => keys.drop(props.child.id),
+const target = computed(() => (props.child.href ? linkedDropId(props.child.href, useRequestURL().origin) : null))
+const shownId = computed(() => target.value ?? props.child.id)
+const { data: detail } = useApi<DropDetail>(() => `/api/drops/${shownId.value}`, {
+  key: () => keys.drop(shownId.value),
   server: false,
 })
 const link = useShareUrl(() => props.child)
@@ -40,11 +43,13 @@ const about = computed(() =>
     KIND_LABELS[props.child.kind],
     props.child.kind === "folder"
       ? itemCount(props.child.items ?? 0)
-      : props.child.href
-        ? linkSource(props.child.href)
-        : props.child.size
-          ? formatBytes(props.child.size)
-          : null,
+      : props.child.where
+        ? `in ${props.child.where.title}`
+        : props.child.href
+          ? linkSource(props.child.href)
+          : props.child.size
+            ? formatBytes(props.child.size)
+            : null,
     props.child.owner?.name,
   ]
     .filter(Boolean)

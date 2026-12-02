@@ -55,6 +55,9 @@ import {
 import { modeFor, shareNow, sharePolicy } from "../share"
 import { searchDrops, searchWords } from "../search"
 import { resourcesOf } from "../resources"
+import { labelsOf } from "../labels"
+import { openCounts } from "../comments"
+import { decisionOf, picksOf } from "../decisions"
 import { answerable, quizBlocks, quizOf } from "../answers"
 import { viewsOf } from "../views"
 import { dropExcerpt } from "../og"
@@ -136,9 +139,10 @@ async function summarize(
     below?: string
     snippets?: Map<string, string | undefined>
     folderIds?: SQL
+    event?: H3Event
   } = {},
 ) {
-  const [files, counts] = await Promise.all([
+  const [files, counts, labels] = await Promise.all([
     options.ownerId && rows.some((row) => row.kind === "app")
       ? db
           .select({ dropId: dropFiles.dropId, path: dropFiles.path })
@@ -151,6 +155,7 @@ async function summarize(
         ? options.folderIds
         : rows.flatMap((row) => (row.kind === "folder" ? [row.id] : [])),
     ),
+    labelsOf(rows, options.event?.url.origin),
   ])
   const pathsOf = (id: string) =>
     files
@@ -164,6 +169,7 @@ async function summarize(
   }
   return rows.map((row) => ({
     ...toSummary(row, row.kind === "app" ? pathsOf(row.id) : undefined, days),
+    ...(labels.has(row.id) ? { label: labels.get(row.id)! } : {}),
     ...(row.kind === "folder" ? { items: counts.get(row.id) ?? 0 } : {}),
     ...(row.kind === "image" && row.blobKey ? { thumbnail: `/f/${row.blobKey}` } : {}),
     ...(options.path ? { path: pathOf(row) } : {}),
@@ -238,7 +244,7 @@ export async function listDrops(
   const found = await dropsMatching(and(eq(drops.ownerId, who.userId), scope), words, options.limit ?? 500)
   const rows = await resolveRows(found.rows, days)
   const listed = rows.filter((row) => (options.trash ? row.expired && !parentNode(row, days)?.expired : !row.expired))
-  return summarize(listed, days, { ownerId: who.userId, path: deep, snippets: found.snippets })
+  return summarize(listed, days, { ownerId: who.userId, path: deep, snippets: found.snippets, event })
 }
 
 export async function listTree(who: Identity, event?: H3Event, open?: string): Promise<DropTree> {
@@ -249,7 +255,7 @@ export async function listTree(who: Identity, event?: H3Event, open?: string): P
   )
   const rows = (await resolveRows(found, days)).filter((row) => !row.expired)
   const listed = rows.filter((row, index) => index < TREE_ROWS || row.id === open)
-  return { drops: await summarize(listed, days, { ownerId: who.userId }), total: rows.length }
+  return { drops: await summarize(listed, days, { ownerId: who.userId, event }), total: rows.length }
 }
 
 export async function listFolder(
@@ -277,8 +283,10 @@ export async function listFolder(
     path: deep,
     below: folder.id,
     snippets: found.snippets,
+    event,
   })
-  if (!folder.teamFolder) return summaries
+  const located = await linkedWhere(summaries, options.who ?? null, event, days)
+  if (!folder.teamFolder) return located
   const ownerIds = [...new Set(listed.map((row) => row.ownerId).filter((id) => id !== options.who?.userId))]
   const owners = new Map<string, { name: string; image: string | null }>()
   for (const chunk of chunkParameters(ownerIds, { reserved: 10 }))
@@ -288,9 +296,45 @@ export async function listFolder(
       .where(inArray(user.id, chunk)))
       owners.set(row.id, { name: row.name, image: row.image })
   const ownerOf = new Map(listed.map((row) => [row.id, row.ownerId]))
-  return summaries.map((summary) => {
+  return located.map((summary) => {
     const owner = owners.get(ownerOf.get(summary.id)!)
     return owner && !summary.teamFolder ? { ...summary, owner } : summary
+  })
+}
+
+async function linkedWhere(
+  summaries: DropSummary[],
+  who: Identity | null,
+  event: H3Event | undefined,
+  days: number,
+): Promise<DropSummary[]> {
+  const origin = event?.url.origin
+  const targets = new Map<string, string>()
+  for (const summary of summaries) {
+    const target = origin && summary.kind === "link" && summary.href ? linkedDropId(summary.href, origin) : null
+    if (target) targets.set(summary.id, target)
+  }
+  const found = targets.size ? await findDrops([...new Set(targets.values())], event) : new Map<string, DropRow>()
+  const readable = (summary: DropSummary) => {
+    const target = found.get(targets.get(summary.id) ?? "")
+    return target && !target.expired && !target.trashedAt && permissions(target, who).view ? target : undefined
+  }
+  const counted = (summary: DropSummary) =>
+    targets.has(summary.id)
+      ? readable(summary)?.id
+      : summary.kind === "folder" || summary.kind === "link"
+        ? undefined
+        : summary.id
+  const counts = await openCounts(summaries.flatMap((summary) => counted(summary) ?? []))
+  return summaries.map((summary) => {
+    const target = readable(summary)
+    const parent = target ? openableAncestors(target, who, days).at(-1) : undefined
+    const open = counts.get(counted(summary) ?? "")
+    return {
+      ...summary,
+      ...(parent && parent.id === target!.parentId ? { where: { id: parent.id, title: parent.title } } : {}),
+      ...(open ? { openComments: open } : {}),
+    }
   })
 }
 
@@ -414,6 +458,7 @@ async function reviewIn(
       .filter((node) => !node.expired && !isAttachment(node)),
   ].filter((node) => permissions(node, who).view)
   const byId = new Map(nodes.map((node) => [node.id, node]))
+  const labels = await labelsOf(nodes, origin)
   const ordered = folderOrder(
     nodes.map((node) => ({ ...toSummary(node, undefined, days), updatedAt: linkedAt.get(node.id) ?? node.updatedAt })),
     folder.role ?? undefined,
@@ -432,6 +477,7 @@ async function reviewIn(
         title: item.title,
         kind: item.kind,
         approved: Boolean(approvals.get(item.id)),
+        ...(labels.has(item.id) ? { label: labels.get(item.id)! } : {}),
         pr: hasPullRequest(resourcesOf(byId.get(item.id)!)),
         ...(linkedAt.has(item.id) ? { linked: true as const } : {}),
       })),
@@ -439,8 +485,18 @@ async function reviewIn(
   }
 }
 
+export interface ChildPick {
+  question: string
+  option: number
+  title: string
+  version: number
+  at: number
+  by: string | null
+}
+
 export interface ChildReview {
   approval?: DropApproval
+  pick?: ChildPick
   linked?: { id: string; title: string; kind: DropKind; version: number }
 }
 
@@ -494,13 +550,27 @@ export async function childReviews(
       const approval = toApproval(row, who)
       if (approval) approvals.set(row.dropId, approval)
     }
+  const picks = await picksOf(ids, who)
   const reviews = new Map<string, ChildReview>()
   for (const child of readable) {
     const target = targets.get(links.get(child.id) ?? "")
     const approval = approvals.get(target?.id ?? child.id)
-    if (!target && !approval) continue
+    const picked = picks.get(target?.id ?? child.id)
+    if (!target && !approval && !picked) continue
     reviews.set(child.id, {
       ...(approval ? { approval } : {}),
+      ...(picked
+        ? {
+            pick: {
+              question: picked.decision.question,
+              option: picked.pick.option,
+              title: picked.decision.options[picked.pick.option]?.title ?? `option ${picked.pick.option + 1}`,
+              version: picked.pick.version,
+              at: picked.pick.at,
+              by: picked.pick.by,
+            },
+          }
+        : {}),
       ...(target ? { linked: { id: target.id, title: target.title, kind: target.kind, version: target.version } } : {}),
     })
   }
@@ -533,7 +603,7 @@ export async function listFolders(who: Identity, event?: H3Event): Promise<DropS
   return summarize(
     rows.filter((row) => !row.expired && !row.quarantinedAt),
     days,
-    { path: true },
+    { path: true, event },
   )
 }
 
@@ -590,7 +660,7 @@ export async function listSharedWithMe(who: Identity, event?: H3Event): Promise<
         ),
     )
     .sort((a, b) => Number(b.teamFolder) - Number(a.teamFolder))
-  return (await summarize(nodes, days)).map((summary) => ({
+  return (await summarize(nodes, days, { event })).map((summary) => ({
     ...summary,
     ...(summary.teamFolder ? {} : { owner: owners.get(summary.id)! }),
   }))
@@ -625,18 +695,20 @@ export async function listPinned(who: Identity, event?: H3Event): Promise<DropSu
     )
   ).filter((node) => canPinDrop(node, who))
   const byId = new Map(nodes.map((node) => [node.id, node]))
-  return (await summarize(nodes, days, { ownerId: who.userId, folderIds: sql`(${pinnedIds})` })).map((summary) => {
-    const node = byId.get(summary.id)!
-    const path = openableAncestors(node, who, days)
-    return {
-      ...summary,
-      pinned: true,
-      ...(path.length ? { path } : {}),
-      ...(node.ownerId === who.userId || summary.teamFolder
-        ? {}
-        : { owner: { name: owners.get(node.id)!.name, image: owners.get(node.id)!.image } }),
-    }
-  })
+  return (await summarize(nodes, days, { ownerId: who.userId, folderIds: sql`(${pinnedIds})`, event })).map(
+    (summary) => {
+      const node = byId.get(summary.id)!
+      const path = openableAncestors(node, who, days)
+      return {
+        ...summary,
+        pinned: true,
+        ...(path.length ? { path } : {}),
+        ...(node.ownerId === who.userId || summary.teamFolder
+          ? {}
+          : { owner: { name: owners.get(node.id)!.name, image: owners.get(node.id)!.image } }),
+      }
+    },
+  )
 }
 
 export const canPinDrop = (drop: DropRow, who: Identity) =>
@@ -704,6 +776,7 @@ async function searchShared(
   const byId = new Map(nodes.map((node) => [node.id, node]))
   const summaries = await summarize(nodes, days, {
     snippets: new Map(found.map((item) => [item.drop.id, item.snippet])),
+    event,
   })
   return summaries.map((summary) => ({
     ...summary,
@@ -812,17 +885,20 @@ export async function dropDetail(
   if (!can.view) throw new HTTPError({ status: 404, statusText: "Not found" })
   const { days } = expiryPolicy(event)
   const reviewable = reviewedInFolder(row.kind) && !isAttachment(row)
-  const [versions, body, attachments, views, quiz, gallery, owner, pinned, review] = await Promise.all([
-    versionsOf(row, who),
-    bodyOf(row, who, origin, event, appText),
-    TEXT_KINDS.has(row.kind) ? attachmentsOf(row, origin) : undefined,
-    can.manage && !isAttachment(row) ? viewsOf(row) : undefined,
-    who && answerable(row, who) ? quizOf(row, who.userId, event) : undefined,
-    galleryOf(row, who, days),
-    who ? (row.ownerProfile ?? ownerProfileOf(row.ownerId)) : null,
-    who && canPinDrop(row, who) ? isPinned(row.id, who) : false,
-    reviewable ? folderReviewOf(row, who, days, { origin, in: inFolder }) : undefined,
-  ])
+  const [versions, body, attachments, views, quiz, gallery, owner, pinned, review, labels, decision] =
+    await Promise.all([
+      versionsOf(row, who),
+      bodyOf(row, who, origin, event, appText),
+      TEXT_KINDS.has(row.kind) ? attachmentsOf(row, origin) : undefined,
+      can.manage && !isAttachment(row) ? viewsOf(row) : undefined,
+      who && answerable(row, who) ? quizOf(row, who.userId, event) : undefined,
+      galleryOf(row, who, days),
+      who ? (row.ownerProfile ?? ownerProfileOf(row.ownerId)) : null,
+      who && canPinDrop(row, who) ? isPinned(row.id, who) : false,
+      reviewable ? folderReviewOf(row, who, days, { origin, in: inFolder }) : undefined,
+      labelsOf([row], origin),
+      row.head ? undefined : decisionOf(row, who),
+    ])
   const resources = isAttachment(row) ? [] : resourcesOf(row)
   const detail: DropDetail = {
     ...toSummary(row, undefined, days),
@@ -848,6 +924,9 @@ export async function dropDetail(
   if (gallery) detail.gallery = gallery
   if (owner) detail.owner = owner
   if (pinned) detail.pinned = true
+  const label = labels.get(row.id)
+  if (label) detail.label = label
+  if (decision) detail.decision = decision
   if (review) detail.approval = review.approval
   if (review?.review) detail.folderReview = review.review
   return detail

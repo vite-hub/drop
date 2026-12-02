@@ -13,6 +13,7 @@ import {
   commentAttachments,
   commentCleanup,
   dropFiles,
+  dropLabels,
   dropRuntimeErrors,
   drops,
   dropTexts,
@@ -75,6 +76,16 @@ export const dropApprovals = sqliteTable("drop_approvals", {
     .primaryKey()
     .references(() => drops.id, { onDelete: "cascade" }),
   userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+  version: integer("version").notNull(),
+  at: integer("at").notNull(),
+})
+
+export const dropPicks = sqliteTable("drop_picks", {
+  dropId: text("drop_id")
+    .primaryKey()
+    .references(() => drops.id, { onDelete: "cascade" }),
+  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+  option: integer("option").notNull(),
   version: integer("version").notNull(),
   at: integer("at").notNull(),
 })
@@ -193,6 +204,7 @@ export {
   commentAttachments,
   commentCleanup,
   dropFiles,
+  dropLabels,
   dropRuntimeErrors,
   drops,
   dropTexts,
@@ -224,6 +236,8 @@ export default defineDatabase({
     commentCleanup,
     dropApprovals,
     dropFiles,
+    dropLabels,
+    dropPicks,
     dropPins,
     dropQueueScans,
     dropQueueTasks,

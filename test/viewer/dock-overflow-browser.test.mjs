@@ -202,7 +202,7 @@ const entry = `
           ...["Share", "Tools", "More"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
         ] : [
           ...(inFolder ? [
-            Vue.h(FolderNav, { folder: "Reviews", items: folderItems, at: 1, canApprove: true, to: item => "/drops/" + item.id }),
+            Vue.h(FolderNav, { folder: "Reviews", items: folderItems, at: 1, to: item => "/drops/" + item.id }),
             spacer(),
           ] : []),
           ...(hasCanvas ? [] : [Vue.h("button", { onClick: () => { showList.value = true } }, "Comments")]),
@@ -339,7 +339,7 @@ test("the folder nav sits first in the toolbar and never pushes it past the scre
           await dock.evaluate((toolbar) => toolbar.firstElementChild?.getAttribute("aria-label")),
           "Folder review",
         )
-        const labels = ["Reviews, 2 of 3. Show the list", "Next", "Previous", "Approve", "Comments", "More"]
+        const labels = ["Reviews, 2 of 3. Show the list", "Next", "Previous", "Comments", "More"]
         const bounds = []
         for (const label of labels) {
           const control = dock.getByRole("button", { name: label, exact: true })

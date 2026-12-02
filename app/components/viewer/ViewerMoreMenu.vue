@@ -5,6 +5,7 @@ const open = defineModel<boolean>("open", { required: true })
 const pop = defineModel<boolean>("pop", { required: true })
 const props = defineProps<{
   items: DropdownMenuItem[][]
+  active?: boolean
   details: boolean
   history: boolean
   reference?: HTMLElement
@@ -34,17 +35,26 @@ defineExpose({ portal })
     :items="items"
     :modal="false"
     :portal="portal ?? true"
-    :ui="{ content: 'w-60 max-h-[min(36rem,calc(100dvh-5rem))]' }"
+    :ui="{
+      content:
+        'w-60 max-h-[min(36rem,calc(100dvh-5rem))] origin-bottom-right motion-safe:data-[state=open]:animate-[more-in_160ms_var(--ease-out)]',
+    }"
   >
     <UTooltip :disabled="open" text="More" :kbds="['I']" :content="{ side: 'top', sideOffset: 8 }">
       <button
         aria-keyshortcuts="I"
         aria-label="More"
-        class="grid size-7 shrink-0 place-items-center rounded-md text-toned transition-colors hover:bg-elevated hover:text-highlighted focus-visible:outline-2 focus-visible:outline-inverted active:scale-96 motion-reduce:active:scale-100"
+        class="relative grid size-7 shrink-0 place-items-center rounded-md text-toned transition-colors hover:bg-elevated hover:text-highlighted focus-visible:outline-2 focus-visible:outline-inverted active:scale-96 motion-reduce:active:scale-100"
         data-usage="more"
         type="button"
       >
         <UIcon name="i-mingcute-more-1-fill" class="size-4" />
+        <span
+          v-if="active"
+          aria-hidden="true"
+          class="absolute top-1 right-1 size-1.5 rounded-full bg-tool"
+          data-more-on
+        />
       </button>
     </UTooltip>
     <template v-for="slot in labelSlots" #[slot]="{ item }">

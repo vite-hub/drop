@@ -4,6 +4,7 @@ import * as v from "valibot"
 import { db } from "vite-hub/database"
 import { newLink, slugify } from "#shared/links"
 import { linkSource, MAX_RESOURCE_URL, pullRequestOf, resourceUrl } from "#shared/resources"
+import type { DropDecision } from "#shared/types"
 import { defaultShare, isPublic, type Share } from "#shared/share"
 import { drops } from "../databases/default/index"
 import { type DropRow, lifetimeFields, type LifetimeInput } from "./drops"
@@ -49,6 +50,7 @@ export async function createLinkDrop(
     slug?: string
     share?: Share
     folder?: DropRow
+    decision?: DropDecision
   },
   event?: H3Event,
 ) {
@@ -99,6 +101,9 @@ export async function createLinkDrop(
       teamId: null,
       resources: null,
       role: null,
+      labelKey: null,
+      labelNumber: null,
+      decision: input.decision ?? null,
     }
     await quota.commit([db.insert(drops).values(row), ...(folder ? [touchFolder(folder.id, now)] : [])])
     logDrop(event, row, { change: "create" })

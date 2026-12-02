@@ -5,6 +5,7 @@ import {
   ACTOR_KINDS,
   DROP_KINDS,
   DROP_ROLES,
+  type DropDecision,
   type DropResource,
   type DropRuntimeError,
   VIEWER_KINDS,
@@ -54,6 +55,9 @@ export const drops = sqliteTable(
     teamId: text("team_id"),
     resources: text("resources", { mode: "json" }).$type<DropResource[]>(),
     role: text("role", { enum: DROP_ROLES }),
+    labelKey: text("label_key"),
+    labelNumber: integer("label_number"),
+    decision: text("decision", { mode: "json" }).$type<DropDecision>(),
   },
   (table) => [
     index("drops_owner_idx").on(table.ownerId, table.updatedAt),
@@ -65,9 +69,31 @@ export const drops = sqliteTable(
     uniqueIndex("drops_notes_folder_idx")
       .on(table.ownerId)
       .where(sql`${table.role} = 'notes-folder' and ${table.trashedAt} is null`),
+    uniqueIndex("drops_label_idx")
+      .on(table.ownerId, table.labelKey, table.labelNumber)
+      .where(sql`${table.labelKey} is not null`),
     uniqueIndex("drops_notes_idx")
       .on(table.parentId, table.siteUrl)
       .where(sql`${table.role} = 'notes' and ${table.trashedAt} is null`),
+  ],
+)
+
+export const dropLabels = sqliteTable(
+  "drop_labels",
+  {
+    ownerId: text("owner_id").notNull(),
+    key: text("key").notNull(),
+    projectRef: text("project_ref"),
+    name: text("name").notNull(),
+    color: text("color").notNull(),
+    icon: text("icon"),
+    description: text("description"),
+    next: integer("next").notNull().default(1),
+    locked: integer("locked", { mode: "boolean" }).notNull().default(false),
+  },
+  (table) => [
+    primaryKey({ columns: [table.ownerId, table.key] }),
+    uniqueIndex("drop_labels_project_idx").on(table.ownerId, table.projectRef),
   ],
 )
 

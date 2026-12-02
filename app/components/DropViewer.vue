@@ -626,17 +626,8 @@ async function openLatestRevision() {
 const inFolder = useFolderReview(drop, {
   publicView,
   available: () => !editing.value && !trashed.value && !older.value && !shownVersion.value,
-  canApprove: () => Boolean(me.value) && drop.value.canComment,
-  approvalNotices: presence.approvalNotices,
-  openLatest: () => void openLatestRevision(),
 })
-const {
-  items: folderItems,
-  at: folderAt,
-  listOpen: folderListOpen,
-  shown: folderShown,
-  canApprove: folderCanApprove,
-} = inFolder
+const { items: folderItems, at: folderAt, listOpen: folderListOpen, shown: folderShown } = inFolder
 
 const pageErrors = ref<DropRuntimeError[]>([])
 watch(
@@ -838,6 +829,7 @@ const viewerShortcuts: Record<string, () => unknown> = {
     usage.key("m", () => !editing.value && copiesMarkdown.value && runShortcut(() => copyMarkdown("Markdown copied"))),
   w: () => usage.key("w", () => widens.value && runShortcut(nextWidth)),
   z: zenShortcut,
+  ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [String(i + 1), () => decisionKey(String(i + 1))])),
 }
 const { macOS } = useKbd()
 const fromWidget = (event: KeyboardEvent) => {
@@ -1013,6 +1005,10 @@ async function sendFolder() {
   })
 }
 
+const linkedIn = computed(() => {
+  const review = drop.value.folderReview
+  return review && review.folder.id !== drop.value.parentId ? review.folder.title : null
+})
 const docHeader = computed<DocHeader | null>(() => {
   const d = drop.value
   if (d.kind !== "markdown" || editing.value) return null
@@ -1022,7 +1018,16 @@ const docHeader = computed<DocHeader | null>(() => {
     ...(views ? [viewsFact(views)] : []),
     { icon: "file", label: "File", value: d.filename, detail: `Markdown · ${formatBytes(d.size)}` },
     { icon: "person", label: "Dropped by", value: droppedBy.value.name, who: droppedBy.value },
-    ...(folder ? [{ icon: "folder" as const, label: "Folder", value: folder, folder: docFolder.value?.id }] : []),
+    ...(folder
+      ? [
+          {
+            icon: "folder" as const,
+            label: "Folder",
+            value: linkedIn.value ? `${folder} · linked in ${linkedIn.value}` : folder,
+            folder: docFolder.value?.id,
+          },
+        ]
+      : []),
   ]
   const origin = import.meta.client ? location.origin : ""
   return {
@@ -1031,6 +1036,15 @@ const docHeader = computed<DocHeader | null>(() => {
       ...(d.url ? [{ id: "download" as const, label: "Download original", kbd: "D" }] : []),
       ...(printsPdf.value ? [{ id: "pdf" as const, label: "Export as PDF" }] : []),
     ],
+    label: d.label
+      ? {
+          id: d.label.id,
+          name: d.label.name,
+          color: d.label.color,
+          icon: d.label.icon,
+          description: d.label.description,
+        }
+      : null,
     facts,
     related: related.value.map((item) => ({
       id: item.id,
@@ -1182,7 +1196,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
     ...(toolsShown.value && canMark.value
       ? [
           {
-            label: "Highlight",
+            label: "Marker",
             icon: "i-mingcute-mark-pen-line",
             kbds: ["B"],
             ...pick("mark", () => setTool("mark")),
@@ -1376,7 +1390,7 @@ const previewViews = computed(() => [
   ...(measurable.value ? (["rulers"] as const) : []),
   ...(inspectsPage.value ? (["xray"] as const) : []),
 ])
-const pinnedTools = computed(() => (tool.value === "measure" ? (["measure"] as const) : []))
+const toolOn = computed(() => tool.value === "measure" || tool.value === "mark")
 const pinnedViews = computed(() => previewViews.value.filter((view) => overlays[view]))
 function finishMark() {
   if (!marking.value || !annotations.marks.value || annotations.finishing.value) return
@@ -2079,12 +2093,60 @@ watchEffect(() => {
   )
 })
 onScopeDispose(() => (recovery.docked.value = false))
+const decision = computed(() =>
+  drop.value.decision && !editing.value && !trashed.value && !older.value ? drop.value.decision : null,
+)
+const currentPick = computed(() => {
+  const pick = drop.value.decision?.pick
+  return pick && pick.version === drop.value.version ? pick : null
+})
+const decisionCollapsed = ref(false)
+watch(
+  () => drop.value.id,
+  () => (decisionCollapsed.value = false),
+)
+const deciding = ref(false)
+async function decide(option: number | null) {
+  const current = drop.value
+  const made = current.decision
+  if (!made || deciding.value) return
+  deciding.value = true
+  const before = currentPick.value
+  const set = (pick: typeof before) => (state.drop.data.value = { ...current, decision: { ...made, pick } })
+  try {
+    if (option === null) {
+      set(null)
+      await $fetch(`/api/drops/${current.id}/decision`, { method: "DELETE" })
+    } else {
+      set({ option, version: current.version, at: Date.now(), by: me.value?.name ?? null })
+      const saved = await $fetch<NonNullable<typeof before>>(`/api/drops/${current.id}/decision`, {
+        method: "PUT",
+        query: { v: current.version },
+        body: { option },
+      })
+      if (drop.value.id === current.id && drop.value.decision) set(saved)
+    }
+  } catch (error) {
+    if (drop.value.id === current.id) set(before)
+    notify.fail(option === null ? "Couldn't clear your pick" : "Couldn't save your pick", error)
+  } finally {
+    deciding.value = false
+  }
+}
+function decisionKey(key: string) {
+  const options = decision.value?.options.length ?? 0
+  const number = /^[1-9]$/.test(key) ? Number(key) : 0
+  if (!number || number > options) return false
+  const picked = currentPick.value?.option === number - 1
+  void decide(picked ? null : number - 1)
+  return true
+}
 function folderKey(key: string) {
   return !(queueDoc.value && (key === "j" || key === "k")) && inFolder.press(key, marking.value)
 }
 function frameShortcut(key: string, under?: ViewerTool) {
   if (isApp.value && (under ?? "browse") === "browse") return false
-  if (key === "a") return false
+  if (/^[1-9]$/.test(key)) return decisionKey(key)
   if (key !== "l") return folderKey(key)
   if (!editing.value) copyLink("Link copied")
   return true
@@ -2403,6 +2465,16 @@ watch(
               />
             </span>
           </template>
+          <template v-if="decision" #decision>
+            <ViewerDecision
+              v-model:collapsed="decisionCollapsed"
+              :busy="deciding"
+              :decision="decision"
+              :pick="currentPick"
+              @clear="decide(null)"
+              @pick="decide"
+            />
+          </template>
           <template #panel>
             <ReuseComposer v-if="!floating" />
             <ViewerComments
@@ -2438,12 +2510,10 @@ watch(
               <ViewerFolderNav
                 v-model:open="folderListOpen"
                 :at="folderAt"
-                :can-approve="folderCanApprove"
                 :folder="drop.folderReview.folder.title"
                 :items="folderItems"
                 :keys="!queueDoc"
                 :to="inFolder.to"
-                @approve="inFolder.toggleApproval"
                 @show="inFolder.show"
                 @step="inFolder.step"
               />
@@ -2613,11 +2683,11 @@ watch(
             />
             <template v-if="!editing">
               <ViewerToolbar
-                v-if="pinnedTools.length || pinnedViews.length"
+                v-if="pinnedViews.length"
                 :overlays="overlays"
                 :sizable="false"
                 :tool="tool"
-                :tools="pinnedTools"
+                :tools="[]"
                 :views="pinnedViews"
                 @toggle="toggleOverlay"
                 @tool="setTool"
@@ -2626,6 +2696,7 @@ watch(
                 ref="moreMenu"
                 v-model:open="moreOpen"
                 v-model:pop="detailsPop"
+                :active="toolOn"
                 :details="drop.kind !== 'markdown'"
                 :handoff="shareOpen || detailsPop || editNoteOpen"
                 :history="hasHistory"

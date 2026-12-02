@@ -1,0 +1,204 @@
+import assert from "node:assert/strict"
+import { beforeEach, test } from "vite-plus/test"
+import { H3Event, toResponse } from "h3"
+import { createMcpHandler } from "nitro-mcp-toolkit"
+import { event, sql, state, migrate, reset, insertDrop, who } from "../cost/harness.mjs"
+const { default: publish } = await import("../../server/mcp/tools/publish.ts")
+const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
+const { default: pick } = await import("../../server/api/drops/[id]/decision.put.ts")
+const { default: unpick } = await import("../../server/api/drops/[id]/decision.delete.ts")
+const { default: folderCommentsGet } = await import("../../server/api/drops/[id]/folder-comments.get.ts")
+const { default: listGet } = await import("../../server/api/drops/index.get.ts")
+const { dropDetail, findDrop } = await import("../../server/utils/drops.ts")
+const { addThread } = await import("../../server/utils/comments.ts")
+
+migrate()
+const mate = { ...who, userId: "mate", name: "Mate", email: "mate@example.com", actorName: "Mate" }
+beforeEach(() => {
+  reset()
+  sql.prepare("INSERT INTO user (id, name, email) VALUES ('mate', 'Mate', 'mate@example.com')").run()
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+})
+
+const server = createMcpHandler({ name: "drop-test", version: "1", origin: false, tools: [publish, readDrop] })
+async function call(tool, input) {
+  const request = new H3Event(
+    new Request("https://drop.example/mcp", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": "2025-06-18",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: tool.name, arguments: input },
+      }),
+    }),
+  )
+  request.context.log = { set() {}, error() {}, warn() {} }
+  const text = await (await toResponse(await server(request), request)).text()
+  const body = JSON.parse(text.startsWith("{") ? text : text.match(/^data: (.+)$/m)[1])
+  if (body.error) return { isError: true, message: body.error.message }
+  return body.result.isError ? { isError: true, message: body.result.content.map((b) => b.text).join(" ") } : body.result
+}
+
+const decision = {
+  question: "Which layout?",
+  options: [{ title: "Tabs", detail: "One page" }, { title: "Sidebar" }],
+}
+const doc = (extra = {}) => ({ markdown: "# Plan\n\nOne", note: "First", lifetime: "review", ...extra })
+
+function put(id, person, body, query = "") {
+  state.who = person
+  const request = new H3Event(
+    new Request(`https://drop.example/api/drops/${id}/decision${query}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  )
+  request.context.params = { id }
+  request.context.log = { set() {}, error() {}, warn() {} }
+  return pick(request)
+}
+function del(id, person) {
+  state.who = person
+  const request = event(`/api/drops/${id}/decision`, "DELETE")
+  request.context.params = { id }
+  return unpick(request)
+}
+
+test("a decision publishes on any kind, each version declares its own, and a bad one is refused", async () => {
+  const made = (await call(publish, doc({ decision }))).structuredContent
+  assert.deepEqual(JSON.parse(sql.prepare("SELECT decision FROM drops WHERE id = ?").get(made.id).decision), decision)
+  const app = (await call(publish, { files: { "index.html": "<h1>x</h1>" }, note: "app", lifetime: "review", decision }))
+    .structuredContent
+  assert.ok(sql.prepare("SELECT decision FROM drops WHERE id = ?").get(app.id).decision)
+  const site = (await call(publish, { site: { url: "https://pr1.example.com" }, note: "s", lifetime: "temporary", decision }))
+    .structuredContent
+  assert.ok(sql.prepare("SELECT decision FROM drops WHERE id = ?").get(site.id).decision)
+  await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nTwo" }))
+  assert.equal(sql.prepare("SELECT decision FROM drops WHERE id = ?").get(made.id).decision, null)
+  for (const bad of [
+    { question: "q", options: [{ title: "only" }] },
+    { question: "q", options: Array.from({ length: 9 }, (_, i) => ({ title: `o${i}` })) },
+    { question: "x".repeat(161), options: [{ title: "a" }, { title: "b" }] },
+    { question: "q", options: [{ title: "a" }, { title: "b", detail: "x".repeat(401) }] },
+  ])
+    assert.equal((await call(publish, doc({ decision: bad }))).isError, true)
+})
+
+test("a person picks, changes and clears; the pick follows the drop's versions", async () => {
+  const made = (await call(publish, doc({ decision }))).structuredContent
+  const first = await put(made.id, who, { option: 1 }, "?v=1")
+  assert.deepEqual([first.option, first.version, first.by], [1, 1, "Owner"])
+  assert.equal((await put(made.id, who, { option: 0 })).option, 0)
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 1)
+  const detail = await dropDetail(await findDrop(made.id), who, "https://drop.example")
+  assert.deepEqual(detail.decision.pick && [detail.decision.pick.option, detail.decision.pick.by], [0, "Owner"])
+  assert.equal(detail.decision.question, "Which layout?")
+  await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nTwo", decision }))
+  await assert.rejects(put(made.id, who, { option: 1 }, "?v=1"), { status: 409 })
+  assert.equal((await dropDetail(await findDrop(made.id), who, "https://drop.example")).decision.pick.version, 1)
+  assert.deepEqual(await del(made.id, who), { ok: true })
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 0)
+})
+
+test("only people who can comment pick; no decision, a missing option or the Trash is a 400", async () => {
+  const made = (await call(publish, doc({ decision }))).structuredContent
+  await assert.rejects(put(made.id, { ...who, actorKind: "agent" }, { option: 0 }), { status: 403 })
+  await assert.rejects(put(made.id, mate, { option: 0 }), { status: 404 })
+  sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run(made.id)
+  assert.equal((await put(made.id, mate, { option: 1 })).by, "Mate")
+  await assert.rejects(put(made.id, who, { option: 2 }), { status: 400 })
+  await assert.rejects(put(made.id, who, { option: -1 }), { status: 400 })
+  await assert.rejects(put(made.id, who, { option: "1" }), { status: 400 })
+  insertDrop("plain")
+  await assert.rejects(put("plain", who, { option: 0 }), { status: 400 })
+  sql.prepare("UPDATE drops SET trashed_at = ?, trash_reason = 'deleted' WHERE id = ?").run(Date.now(), made.id)
+  await assert.rejects(put(made.id, who, { option: 0 }), { status: 400 })
+})
+
+test("read_drop tells the agent the decision, the pick, and when the pick is older than the version", async () => {
+  const made = (await call(publish, doc({ decision }))).structuredContent
+  let text = (await call(readDrop, { id: made.id })).content[0].text
+  assert.match(text, /## Decision\nWhich layout\?\n1\. Tabs - One page\n2\. Sidebar\nNot picked yet\./)
+  await put(made.id, who, { option: 1 })
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  const read = await call(readDrop, { id: made.id })
+  assert.match(read.content[0].text, /Picked: 2\. Sidebar \(v1, by Owner, /)
+  assert.equal(read.structuredContent.decision.pick.option, 1)
+  await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nTwo", decision }))
+  text = (await call(readDrop, { id: made.id })).content[0].text
+  assert.match(text, /Picked: 2\. Sidebar \(v1.*older than v2/)
+})
+
+test("a folder listing shows each item's pick next to the approval text", async () => {
+  insertDrop("folder", { kind: "folder", blob_key: null, title: "Review" })
+  const made = (await call(publish, doc({ decision, folder: "folder" }))).structuredContent
+  await put(made.id, who, { option: 0 })
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  const text = (await call(readDrop, { id: "folder" })).content[0].text
+  assert.match(text, /; picked 1\. Tabs for "Which layout\?" \(v1, by Owner\)/)
+})
+
+test("folder children carry where a linked drop lives, the open comment count, and folder-comments lists them", async () => {
+  insertDrop("folder", { kind: "folder", blob_key: null, title: "Review" })
+  insertDrop("elsewhere", { kind: "folder", blob_key: null, title: "Elsewhere" })
+  insertDrop("target", { parent_id: "elsewhere", title: "Target", updated_at: 5 })
+  insertDrop("own", { parent_id: "folder", title: "Own", updated_at: 4 })
+  insertDrop("link", {
+    kind: "link",
+    blob_key: null,
+    parent_id: "folder",
+    title: "Link",
+    site_url: "https://drop.example/d/target",
+    updated_at: 3,
+  })
+  const thread = (id, body, author) =>
+    addThread(id, {
+      fields: {
+        kind: "page",
+        selector: "body",
+        ox: 0,
+        oy: 0,
+        ow: 0,
+        oh: 0,
+        quote: null,
+        label: null,
+        page: null,
+        elementX: null,
+        elementY: null,
+      },
+      body,
+      author,
+    })
+  await thread(await findDrop("target"), "On the target", { id: "mate", name: "Mate" })
+  await thread(await findDrop("own"), "On my own", { id: "owner", name: "Owner" })
+  state.who = who
+  const request = event("/api/drops?folder=folder")
+  const children = await listGet(request)
+  const link = children.find((child) => child.id === "link")
+  assert.deepEqual(link.where, { id: "elsewhere", title: "Elsewhere" })
+  assert.equal(link.openComments, 1)
+  assert.equal(children.find((child) => child.id === "own").openComments, 1)
+  assert.equal(children.find((child) => child.id === "own").where, undefined)
+  const folderRequest = event("/api/drops/folder/folder-comments")
+  folderRequest.context.params = { id: "folder" }
+  const { comments } = await folderCommentsGet(folderRequest)
+  assert.deepEqual(
+    comments.map((comment) => [comment.drop.id, comment.drop.linked ?? false, comment.body, comment.author.name]).sort(),
+    [
+      ["own", false, "On my own", "Owner"],
+      ["target", true, "On the target", "Mate"],
+    ],
+  )
+  assert.ok(comments.every((comment) => !comment.resolved))
+  sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'folder'").run()
+  state.who = mate
+  folderRequest.context.params = { id: "folder" }
+  await assert.rejects(folderCommentsGet(folderRequest), { status: 404 })
+})

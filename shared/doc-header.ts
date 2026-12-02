@@ -1,4 +1,5 @@
 import COPY_ICON_CSS from "./copy-icon.css?raw"
+import { labelTones } from "./label-tones"
 import { siteTile } from "./site-tile"
 
 type DocHeaderAction = { id: "markdown" | "download" | "pdf"; label: string; kbd?: string }
@@ -17,8 +18,16 @@ export type DocHeaderFact = {
   who?: DocHeaderWho
   folder?: string
 }
+export type DocHeaderLabel = {
+  id: string
+  name: string
+  color: string
+  icon: string | null
+  description: string | null
+}
 export type DocHeader = {
   actions: DocHeaderAction[]
+  label?: DocHeaderLabel | null
   facts: DocHeaderFact[]
   related: { id: string; title: string; href: string; icon: string }[]
 }
@@ -118,15 +127,23 @@ drop-doc-more { position: absolute; right: 0; display: flex; align-items: center
 .drop-open .drop-more svg { transform: rotate(180deg); }
 drop-doc-facts { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .24s cubic-bezier(.23,1,.32,1), opacity .18s cubic-bezier(.23,1,.32,1); }
 .drop-open > drop-doc-facts { grid-template-rows: 1fr; opacity: 1; }
-drop-doc-facts > div { display: grid; gap: .125rem; min-height: 0; overflow: hidden; }
-drop-doc-facts > div > div { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: .5rem; align-items: start; }
+drop-doc-facts > div { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 1rem; row-gap: .125rem; min-height: 0; overflow: hidden; }
+drop-doc-facts > div > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: start; }
+.drop-label-row dd { display: flex; align-items: center; }
+.drop-label { position: relative; display: inline-flex; align-items: center; gap: .3125rem; height: 1.375rem; padding: 0 .4375rem 0 .25rem; border-radius: .375rem; background: var(--c-bg); box-shadow: inset 0 0 0 1px var(--c-line); color: var(--c-fg); font: 600 .75rem/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: -.01em; cursor: default; }
+.drop-label img, .drop-label .drop-tile { width: .875rem; height: .875rem; flex: none; border-radius: .1875rem; object-fit: cover; }
+.drop-label .drop-tile { display: grid; place-items: center; background: var(--c-ic); color: #fff; font: 700 .5625rem/1 var(--font-sans); }
+.drop-label-tip { position: absolute; z-index: 5; left: 0; top: calc(100% + .375rem); width: max-content; max-width: 18rem; padding: .375rem .5rem; border-radius: .375rem; background: var(--foreground); color: var(--background); font: 400 .75rem/1.35 var(--font-sans); letter-spacing: 0; opacity: 0; pointer-events: none; transform: translateY(-2px); transition: opacity .12s, transform .12s; }
+.drop-label:hover .drop-label-tip { opacity: 1; transform: none; }
+:root.dark .drop-label { background: var(--c-dbg); box-shadow: inset 0 0 0 1px var(--c-dline); color: var(--c-dfg); }
 .drop-fact-detail { color: var(--muted-foreground); }
 .drop-fact-part { display: inline-flex; align-items: center; gap: .25rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; cursor: default; }
 .drop-fact-part:first-of-type { margin-left: .375rem; }
 .drop-fact-part + .drop-fact-part { margin-left: .5rem; }
 .drop-fact-part svg { width: .875rem; height: .875rem; }
 @container cfm (max-width: 22rem) {
-  drop-doc-facts > div > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  drop-doc-facts > div { grid-template-columns: minmax(0, 1fr); }
+  drop-doc-facts > div > div { grid-template-columns: minmax(0, 1fr); }
   .drop-head.drop-acts > div:first-of-type > dd { padding-right: 0; }
 }
 .drop-head .cp.drop-folded { display: none; }
@@ -172,6 +189,7 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
   // An agent's logo that fails goes, leaving its name. Images that
   // failed before this script ran are caught up at once.
   const siteTile = ${siteTile.toString()};
+  const labelTones = ${labelTones.toString()};
   function siteName(href) {
     const labels = new URL(href, location.href).hostname.replace(/^www\./, "").split(".");
     if (labels.length < 2) return labels[0] || "?";
@@ -363,6 +381,23 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     return node;
   }
 
+  // The drop's label as the box's first row: the project's mark and the ID in its one color, its description on hover.
+  let shownLabel = "";
+  function renderLabel(label) {
+    for (const old of box.querySelectorAll(".drop-label-row")) old.remove();
+    if (!label || typeof label.id !== "string") return;
+    const hex = /^#[0-9a-f]{6}$/i.test(label.color) ? label.color : "#737373";
+    const node = el("span", { className: "drop-label" });
+    for (const [key, value] of Object.entries(labelTones(hex))) node.style.setProperty(key, value);
+    node.append(label.icon ? el("img", { src: label.icon, alt: "", referrerPolicy: "no-referrer" }) : el("span", { className: "drop-tile" }, (label.name.trim()[0] || "?").toUpperCase()), label.id);
+    node.querySelector("img")?.addEventListener("error", (e) => e.target.replaceWith(el("span", { className: "drop-tile" }, (label.name.trim()[0] || "?").toUpperCase())));
+    node.append(el("span", { className: "drop-label-tip", role: "tooltip" }, label.description ? label.name + " \u2014 " + label.description : label.name));
+    const row = el("div", { className: "drop-label-row" }, el("dt", {}, "Label"), el("dd", {}, node));
+    row.dataset.dropAdded = "";
+    box.prepend(row);
+    place();
+  }
+
   let open = false;
   function renderFacts(list) {
     const wasOpen = open;
@@ -505,6 +540,11 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     if (related !== shownRelated) {
       shownRelated = related;
       renderRelated(Array.isArray(m.related) ? m.related : []);
+    }
+    const labelKey = JSON.stringify(m.label || null);
+    if (labelKey !== shownLabel) {
+      shownLabel = labelKey;
+      renderLabel(m.label || null);
     }
     const factsKey = JSON.stringify(m.facts);
     if (factsKey !== shownFacts) {
