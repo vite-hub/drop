@@ -60,3 +60,44 @@ test("focusing a saved comment reveals its line in a folded pull file", async ()
     await browser.close()
   }
 })
+
+test("Export as PDF shows folded pull lines and preserves disclosure state", async () => {
+  const quote = "the change to print"
+  const source = `${pull("first.txt", quote)}\n\n${pull("second.txt", "another change")}`
+  const { html } = await renderMarkdownCached("pull-print.md", async () => source)
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    const document = planDocument("markdown", source, false, html).replaceAll("&", "&amp;").replaceAll('"', "&quot;")
+    await page.route("**/*", (route) => route.abort())
+    await page.setContent(`<iframe sandbox="${PREVIEW_SANDBOX}" srcdoc="${document}"></iframe>`)
+    const frame = page.frameLocator("iframe")
+    const line = frame.locator('details.cd-pull-file[data-path="first.txt"] tr.cd-add')
+    const pulls = frame.locator("details.cd-pull")
+    const file = line.locator("xpath=ancestor::details[contains(@class, 'cd-pull-file')]")
+    await file.evaluate((details) => {
+      details.open = false
+    })
+    await pulls.last().evaluate((details) => {
+      details.open = true
+    })
+    assert.equal(await pulls.first().getAttribute("open"), null)
+    assert.equal(await line.evaluate((row) => row.checkVisibility()), false)
+    await line.evaluate((row) => {
+      addEventListener("beforeprint", () => {
+        row.dataset.printed = row.checkVisibility() ? row.textContent : "hidden"
+      })
+      addEventListener("afterprint", () => {
+        row.dataset.printDone = ""
+      })
+    })
+    await page.evaluate(() => frames[0].postMessage({ __drop: true, type: "print", title: "Pull" }, "*"))
+    await frame.locator("[data-print-done]").waitFor({ state: "attached" })
+    assert.ok((await line.getAttribute("data-printed")).includes(quote), "the diff line should be visible in print")
+    assert.equal(await pulls.first().getAttribute("open"), null)
+    assert.equal(await file.getAttribute("open"), null)
+    assert.equal(await pulls.last().getAttribute("open"), "")
+  } finally {
+    await browser.close()
+  }
+})
