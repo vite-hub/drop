@@ -538,7 +538,7 @@ const LAYOUTS = {
           <i class="tm-track" data-in="wipe-d"${ind(1.5)} aria-hidden="true"></i>
           ${items.map((x, k) => `<li class="tm-row${k === items.length - 1 ? ' is-last' : ''}">
             <i class="tm-node" data-in="pop"${ind(2 + k * 0.6)} aria-hidden="true"></i>
-            <span class="tm-month" data-in="wipe-r"${ind(2 + k * 0.6)}>${esc(x.raw?.month ?? x.label)}</span>
+            <span class="tm-month" data-in="wipe-r"${ind(2 + k * 0.6)}><span data-stat-label="${esc(s.list)}" data-item="${k}"${x.raw?.month == null ? '' : ' data-field="month"'}>${esc(x.raw?.month ?? x.label)}</span></span>
             <span class="tm-text" data-in="wipe-r"${ind(2.3 + k * 0.6)}><span data-stat-label="${esc(s.list)}" data-item="${k}" data-field="headline" data-allow-digits>${esc(x.raw?.headline ?? x.value ?? '')}</span></span>
           </li>`).join('')}
         </ol></div>`

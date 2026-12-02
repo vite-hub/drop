@@ -105,8 +105,8 @@ test("the page carries only the stats the deck uses, and a name in brand.terms, 
   assert.equal(bare, false)
 })
 
-test("the build rejects a display with a second number or the wrong sign, a made-up day, and an awards object", async () => {
-  for (const display of ["4,212, up 40%", "-4,212"]) {
+test("the build rejects a display with a second number, the wrong sign or no number, a date outside the source, and an awards object", async () => {
+  for (const display of ["4,212, up 40%", "-4,212", "zero"]) {
     const { ok, log } = await build(undefined, (l) => {
       l["code.commits"].display = display
       return l
@@ -115,12 +115,13 @@ test("the build rejects a display with a second number or the wrong sign, a made
     assert.match(log, /doesn't read as its value 4212/)
   }
   const { ok, log } = await build((deck) => {
-    slide(deck, "intro").body = ["In May 40 people joined."]
+    slide(deck, "intro").body = ["In May 12 people joined.", "Maybe 20 shipped."]
     deck.slides.find((s) => s.layout === "awards").items = { name: "Ana" }
     return deck
   })
   assert.equal(ok, false)
-  assert.match(log, /has the digits 40/)
+  assert.match(log, /has the digits 12/)
+  assert.match(log, /has the digits 20/)
   assert.match(log, /`items` must be a list/)
 })
 

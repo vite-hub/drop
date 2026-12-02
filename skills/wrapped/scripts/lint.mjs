@@ -23,27 +23,29 @@ const REF_KEYS = new Set(["id", "theme", "layout", "stat", "stats", "list", "sta
 const HEDGE = /\b(?:about|around|almost|nearly|at least|more than|roughly)\b|~/i
 // The domain ends in letters, so a package version such as nuxt@3.12 isn't one.
 const EMAIL = /[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}\b/
-const MONTH = "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\\.?"
-// A day next to a month name ("2 Dec", "Dec 2") is a date, not a statistic.
+const MONTH =
+  "(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec)\\.?"
+// In a slide's `source`, a day next to a month name ("read on 2 Dec") is a date, not a statistic. Elsewhere "In May 12
+// people joined" would hide a number, so copy takes no dates.
 const DAY = "(?:3[01]|[12]\\d|0?[1-9])(?:st|nd|rd|th)?"
 export const DATE_SOURCES = [`\\b${DAY}\\s+${MONTH}(?![a-z])`, `\\b${MONTH}\\s+${DAY}\\b`]
 
 // Digit runs in copy that no placeholder covers. The brand's year is allowed, and so are digits inside the brand's
-// name or one of its `terms` ("Nuxt 4"), written out whole.
-export function strayDigits(text, { year, phrases }) {
+// name or one of its `terms` ("Nuxt 4"), written out whole, and dates in a source line.
+export function strayDigits(text, { year, phrases }, { dates = false } = {}) {
   let t = text
   for (const p of phrases) t = t.split(p).join(" ")
-  for (const s of DATE_SOURCES) t = t.replace(new RegExp(s, "g"), " ")
+  if (dates) for (const s of DATE_SOURCES) t = t.replace(new RegExp(s, "g"), " ")
   return (t.match(/\d+/g) || []).filter((d) => d !== year)
 }
 
 // A display holds one number, its value rounded the way the display shows it: "88 million" for 87,950,552 passes;
-// "99,000", "-4,212" or "4,212, up 40%" for 4,212 don't.
+// "99,000", "-4,212", "4,212, up 40%" or "zero" for 4,212 don't.
 const SCALE = { k: 1e3, thousand: 1e3, m: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9 }
 export function displayDisagrees(entry) {
   if (typeof entry?.value !== "number" || typeof entry.display !== "string") return false
   const m = entry.display.match(/(?:([+\-−])\s*)?((?:\d[\d,]*(?:\.\d+)?|\.\d+))\s*(%|thousand|million|billion|bn|[kmb](?![a-z]))?/i)
-  if (!m) return false
+  if (!m) return entry.value !== 0
   const rest = entry.display.slice(0, m.index) + entry.display.slice(m.index + m[0].length)
   if (/\d/.test(rest)) return true
   const [, sign, magnitude, suffix] = m
@@ -294,7 +296,7 @@ export function lint(dir) {
         text.push(str)
         const phone = phoneLike(str)
         if (phone) err(`${at}: "${phone}" looks like a phone number`)
-        const runs = strayDigits(str.replace(/\{\{[^}]*\}\}/g, " "), allowed)
+        const runs = strayDigits(str.replace(/\{\{[^}]*\}\}/g, " "), allowed, { dates: k === "source" })
         if (runs.length)
           err(`${at}: \`${k}\` has the digits ${runs.join(", ")} in "${str.slice(0, 50)}"; every number comes from the ledger through {{id}}`)
         for (const m of str.matchAll(/\{\{\s*([^}]+?)\s*\}\}/g)) need(m[1], "placeholder")

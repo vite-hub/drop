@@ -39,7 +39,7 @@ Every slide has an `id` (short, unique), a `layout` and a `theme`, and any of th
 - `moment`: the joke or the reveal, in a block at the bottom.
 - `source`: the small footer line, naming where the slide's numbers came from.
 
-All copy may hold `{{id}}` placeholders, which render the ledger's `display` (or its `value`, formatted). The only digits copy may hold are the brand's year, its name and `terms` written whole, and a day beside a month name ("2 Dec"); the build rejects any other, so a number that isn't in the ledger can't reach the page.
+All copy may hold `{{id}}` placeholders, which render the ledger's `display` (or its `value`, formatted). The only digits copy may hold are the brand's year, its name and `terms` written whole, and, in a `source`, a day beside a month name ("read on 2 Dec"); the build rejects any other, so a number that isn't in the ledger can't reach the page.
 
 ## Layouts
 

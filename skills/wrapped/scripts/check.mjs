@@ -176,7 +176,7 @@ function auditInPage({ index, dateSources, allowed }) {
     if (!el.closest('[data-stat], [data-allow-digits]')) {
       let t = text
       for (const p of allowed.phrases) t = t.split(p).join(' ')
-      for (const re of dateRes) t = t.replace(re, ' ')
+      if (el.closest('footer.source')) for (const re of dateRes) t = t.replace(re, ' ')
       const runs = (t.match(/\d+/g) || []).filter(d => d !== allowed.year)
       if (runs.length) res.digits.push(`${label} has digits ${runs.join(', ')}`)
     }
