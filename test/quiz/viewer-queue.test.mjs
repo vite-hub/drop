@@ -223,11 +223,16 @@ test("undo keeps decision order across concurrent saves and retries a failed rev
   )
 })
 
-test("handled page notes still show their replies", () => {
+test("a note leaves the notes once the agent resolves it", () => {
   const { queue, comments } = viewer()
-  comments.value = [{ kind: "page", page: null, resolved: true, replies: [{ body: "Handled" }] }]
-  assert.equal(queue.notes.value[0].resolved, true)
-  assert.equal(queue.notes.value[0].replies[0].body, "Handled")
+  comments.value = [
+    { id: "old", kind: "page", page: null, resolved: true, createdAt: 1, replies: [{ body: "Handled" }] },
+    { id: "new", kind: "page", page: null, resolved: false, createdAt: 2, replies: [] },
+  ]
+  assert.deepEqual(
+    queue.notes.value.map((note) => note.id),
+    ["new"],
+  )
 })
 
 test("a swipe that settles on a task or past the last one moves the queue there", () => {

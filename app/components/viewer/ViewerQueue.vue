@@ -334,7 +334,7 @@ const shortcuts = computed(() => [
       <div
         class="mx-auto w-full max-w-[calc(690px+3rem)] px-6 pb-14 max-md:pr-[max(1rem,env(safe-area-inset-right))] max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))] max-md:pl-[max(1rem,env(safe-area-inset-left))]"
       >
-        <div class="border-t border-default pt-3">
+        <div class="pt-3">
           <h2 v-if="hasActivity" class="mb-2 text-[13px] font-medium text-muted">Activity</h2>
           <ol v-if="hasActivity" ref="log" class="mb-3 max-h-[22dvh] space-y-3 overflow-y-auto overscroll-contain">
             <li v-if="decided && decided.kind !== 'open'" class="flex items-center gap-2 text-[13px] text-muted">
