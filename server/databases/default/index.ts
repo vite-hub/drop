@@ -4,6 +4,7 @@ import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlit
 import { quotaReservations } from "./quotas"
 import { abuseReports } from "./trust"
 import { skillSettings } from "./skills"
+import { uiUsage } from "./usage"
 import { reviewSubmissions } from "./review-submissions"
 import { invitation, member, organization, subscription } from "./teams"
 import {
@@ -68,6 +69,15 @@ export const dropPins = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.userId, table.dropId] }), index("drop_pins_drop_idx").on(table.dropId)],
 )
+
+export const dropApprovals = sqliteTable("drop_approvals", {
+  dropId: text("drop_id")
+    .primaryKey()
+    .references(() => drops.id, { onDelete: "cascade" }),
+  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+  version: integer("version").notNull(),
+  at: integer("at").notNull(),
+})
 
 export const session = sqliteTable(
   "session",
@@ -151,6 +161,7 @@ export {
   quotaReservations,
   abuseReports,
   skillSettings,
+  uiUsage,
   reviewSubmissions,
   blobCleanup,
   codeImages,
@@ -186,6 +197,7 @@ export default defineDatabase({
     codeImages,
     commentAttachments,
     commentCleanup,
+    dropApprovals,
     dropFiles,
     dropPins,
     dropRuntimeErrors,
@@ -210,6 +222,7 @@ export default defineDatabase({
     rateLimit,
     session,
     subscription,
+    uiUsage,
     user,
     verification,
   },

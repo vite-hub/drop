@@ -22,6 +22,7 @@ test("ships the built-in skills and Slidev's own", () => {
     "learning",
     "pr-evidence",
     "prototype",
+    "review-folder",
     "show-me",
     "skill-hub",
     "slidev",

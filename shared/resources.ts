@@ -46,6 +46,9 @@ export function pullRequestOf(url: string): { repo: string; number: number } | n
   return match ? { repo: match[1]!, number: Number(match[2]) } : null
 }
 
+export const hasPullRequest = (resources: DropResource[]) =>
+  resources.some((resource) => pullRequestOf(resource.url) !== null)
+
 export function linkSource(url: string) {
   const pull = pullRequestOf(url)
   return pull ? `${pull.repo}#${pull.number}` : new URL(url).hostname.replace(/^www\./, "")

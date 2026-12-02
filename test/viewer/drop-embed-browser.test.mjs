@@ -97,7 +97,7 @@ test("a PDF, image or video drop and an attached PDF show in the doc's flow, the
       `# Doc\n\n![CV](${CV})\n\n${embed(PDF)}${embed(IMAGE)}${embed(VIDEO)}${embed(LONG)}${embed(HUGE)}![Letter](${CV_PAST_CAP})\n`,
   )
   // The doc's PDF boxes on this Drop get their file, as DropViewer sends the doc (useAttachmentData).
-  const srcdoc = planDocument("markdown", "", false, deferPdfs(html, "drop.test"))
+  const srcdoc = planDocument("markdown", "", false, deferPdfs(html, "https://drop.test"))
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;")
   // The viewer's answers (useDocEmbeds): the PDFs' page counts, the image as a data: URL, the video's bytes, and each

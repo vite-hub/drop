@@ -48,31 +48,32 @@ function useDropComments(options: { source: () => DropComment[]; page: () => str
     return toThread(comment, subject.value)
   }
 
+  const addPageComment = (body: string, attached: File[] = [], mentions: string[] = []) =>
+    state.addComment(
+      {
+        kind: "page",
+        selector: "",
+        ox: 0,
+        oy: 0,
+        ow: 0,
+        oh: 0,
+        ...(options.page() ? { page: options.page() } : {}),
+      },
+      body,
+      attached,
+      mentions,
+    )
+
   const transport: CommentsTransport = {
     list: async () => options.source().map((comment) => toThread(comment, subject.value)),
     get: async (input) => {
       const found = options
         .source()
-        .find((comment) => ("id" in input ? comment.id === input.id : comment.n === input.n))
+        .find((comment) => ("threadId" in input ? comment.id === input.threadId : comment.n === input.n))
       return found ? toThread(found, subject.value) : null
     },
     async create(input) {
-      const comment = await settled(
-        state.addComment(
-          {
-            kind: "page",
-            selector: "",
-            ox: 0,
-            oy: 0,
-            ow: 0,
-            oh: 0,
-            ...(options.page() ? { page: options.page() } : {}),
-          },
-          input.body,
-          take(input.attachments),
-          input.mentions,
-        ),
-      )
+      const comment = await settled(addPageComment(input.body, take(input.attachments), input.mentions))
       return toThread(comment, subject.value)
     },
     async reply(input) {
@@ -113,7 +114,7 @@ function useDropComments(options: { source: () => DropComment[]; page: () => str
     return shown.isOwner || mine(message.author)
   }
 
-  const client = createCommentsClient({ transport, user: user.value, refreshOnFocus: false })
+  const client = createCommentsClient({ transport, user: user.value })
   watch(
     [options.source, subject],
     () => void client.refresh().catch((error: unknown) => reportClientError("comments-refresh", error)),
@@ -141,6 +142,7 @@ function useDropComments(options: { source: () => DropComment[]; page: () => str
       return { url, ...(file ? { name: file.filename, type: file.contentType } : {}) }
     },
     thread: (comment: DropComment): CommentThread => toThread(comment, subject.value),
+    addPageComment,
     reply: async (id: string, body: string, mentions: string[], attached: File[]) => {
       await transport.reply({ threadId: id, body, mentions, attachments: stash(attached) })
     },

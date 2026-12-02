@@ -18,12 +18,20 @@ type Lightbox = {
   pdfPage?: number
   file?: File
 }
-type Popover = { x: number; y: number } & (
-  | { type: "new"; pending: PendingComment; body?: string; error?: string }
+export type ViewerPopover = { x: number; y: number } & (
+  | { type: "new"; pending: PendingComment; body?: string; error?: string; shot?: number }
   | { type: "thread"; id: string }
 )
 export type ViewerTool = "browse" | "comment" | "measure" | "mark"
 export type ViewerOverlays = { rulers: boolean; xray: boolean; pins: boolean }
+export const SHOT_WAIT = 10_000
+const SHOTS_KEPT = 8
+
+interface Capture {
+  file: Promise<File | null>
+  settle: (file: File | null) => void
+  settled: boolean
+}
 
 type PointerMessage = Extract<
   FrameMessage,
@@ -50,11 +58,12 @@ export function useViewerAnnotations(options: {
   reviewOpen?: Ref<boolean>
   shot?: (file: File | null) => void
   onPageClick?: () => void
+  onShortcut?: (key: string, action: () => boolean | undefined) => void
 }) {
   const { drop, editing } = options
   const selection = ref<Selection | null>(null)
   const lightbox = ref<Lightbox | null>(null)
-  const popover = ref<Popover | null>(null)
+  const popover = ref<ViewerPopover | null>(null)
   const draftPlace = ref<{ rail: boolean; pin?: boolean; rect: Rect } | null>(null)
   const threadPlace = ref<{ id: string; rail: boolean; rect: Rect } | null>(null)
   watch(
@@ -72,21 +81,40 @@ export function useViewerAnnotations(options: {
     return ++focusGeneration
   }
   const isFocusCurrent = (generation: number) => generation === focusGeneration
-  let awaitedShot: number | undefined
-  let shotTaken = false
-  let shotWaiters: (() => void)[] = []
-  function settleShot() {
-    awaitedShot = undefined
-    for (const resolve of shotWaiters.splice(0)) resolve()
+  let lastShot = 0
+  const captures = new Map<number, Capture>()
+  const framed = new Map<number, number>()
+  function capture(taken?: File) {
+    const id = ++lastShot
+    const { promise, resolve } = Promise.withResolvers<File | null>()
+    const entry: Capture = {
+      file: promise,
+      settled: false,
+      settle: (file) => {
+        entry.settled = true
+        resolve(file)
+      },
+    }
+    captures.set(id, entry)
+    for (const old of [...captures.keys()].slice(0, -SHOTS_KEPT)) forget(old)
+    if (taken) entry.settle(taken)
+    return id
   }
+  function forget(id: number) {
+    captures.get(id)?.settle(null)
+    captures.delete(id)
+    for (const [n, shot] of framed) if (shot === id) framed.delete(n)
+  }
+  function shotFor(id: number | undefined, cap = SHOT_WAIT): Promise<File | null> {
+    const entry = id === undefined ? undefined : captures.get(id)
+    if (!entry) return Promise.resolve(null)
+    if (entry.settled) return entry.file
+    return Promise.race([entry.file, promiseTimeout(cap).then(() => null)])
+  }
+  let shotTaken = false
   function dropShot() {
-    settleShot()
     if (shotTaken) options.shot?.(null)
     shotTaken = false
-  }
-  function waitForShot() {
-    if (awaitedShot === undefined) return Promise.resolve()
-    return Promise.race([promiseTimeout(10_000), new Promise<void>((resolve) => shotWaiters.push(resolve))])
   }
   const awaitThread = (id: string | null, generation?: number) => {
     if (generation !== undefined && generation !== focusGeneration) return false
@@ -115,12 +143,14 @@ export function useViewerAnnotations(options: {
     focusGeneration++
     popover.value = selection.value = null
     tool.value = tool.value === next ? "browse" : next
+    return true
   }
   const toggleArea = () => setTool("comment")
   function toggleOverlay(name: keyof ViewerOverlays) {
     if (!(options.enabled?.value ?? true)) return
     if (name === "xray" && !inspectsPage.value) return
     overlays[name] = !overlays[name]
+    return true
   }
   const inspectsPage = computed(() => !options.canvas?.value && ["html", "app"].includes(drop.value.kind))
   watch(
@@ -149,7 +179,7 @@ export function useViewerAnnotations(options: {
   watch(tool, (value) => value !== "mark" && (finishing.value = false))
   function mark(tip: MarkTip = pen.tip) {
     pen.tip = tip
-    if (tool.value !== "mark") setTool("mark")
+    return tool.value === "mark" || setTool("mark")
   }
   function resize(step: number) {
     const sizes = MARK_TIPS[pen.tip].sizes
@@ -219,7 +249,13 @@ export function useViewerAnnotations(options: {
     }
     if (message.type === "area") {
       dropShot()
-      awaitedShot = commenting.value ? message.shot : undefined
+      let shot: number | undefined
+      if (commenting.value && message.shot !== undefined) {
+        const before = framed.get(message.shot)
+        if (before !== undefined) forget(before)
+        shot = capture()
+        framed.set(message.shot, shot)
+      }
       const marked = tool.value === "mark"
       if (marked) tool.value = "browse"
       if (commenting.value) {
@@ -240,17 +276,21 @@ export function useViewerAnnotations(options: {
           },
           x: x(message.rect.left),
           y: y(message.rect.bottom),
+          ...(shot === undefined ? {} : { shot }),
         }
       }
     }
-    if (message.type === "area-shot" && message.shot === awaitedShot && popover.value?.type === "new") {
+    const shot = message.type === "area-shot" ? framed.get(message.shot) : undefined
+    if (message.type === "area-shot" && shot !== undefined) {
+      framed.delete(message.shot)
       const { image } = message
-      if (image) {
-        const type = image.type || "image/png"
-        options.shot?.(new File([image], `screenshot.${type.split("/")[1]}`, { type }))
+      const type = image?.type || "image/png"
+      const file = image ? new File([image], `screenshot.${type.split("/")[1]}`, { type }) : null
+      captures.get(shot)?.settle(file)
+      if (file && popover.value?.type === "new" && popover.value.shot === shot) {
+        options.shot?.(file)
         shotTaken = true
       }
-      settleShot()
     }
     if (message.type === "marker")
       popover.value = {
@@ -274,14 +314,18 @@ export function useViewerAnnotations(options: {
     if (key === "c" || key === "e") return commentOnSelection(key === "e")
     if (drop.value.kind === "app" && (under ?? "browse") === "browse") return
     if (key === "v") setTool("browse")
-    if (key === "r") setTool("comment")
-    if (key === "s") setTool("measure")
-    if (key === "u") toggleOverlay("rulers")
-    if (key === "x") toggleOverlay("xray")
-    if (key === "b") mark("marker")
-    if (key === "p") mark("pen")
-    if (key === "a") mark("arrow")
-    if (key === "t") mark("text")
+    const run = (action: () => boolean | undefined) => {
+      if (options.onShortcut) options.onShortcut(key, action)
+      else action()
+    }
+    if (key === "r") run(() => setTool("comment"))
+    if (key === "s") run(() => setTool("measure"))
+    if (key === "u") run(() => toggleOverlay("rulers"))
+    if (key === "x") run(() => toggleOverlay("xray"))
+    if (key === "b") run(() => mark("marker"))
+    if (key === "p") run(() => mark("pen"))
+    if (key === "a") run(() => mark("arrow"))
+    if (key === "t") run(() => mark("text"))
     if (key === "[" && tool.value === "mark") resize(-1)
     if (key === "]" && tool.value === "mark") resize(1)
   }
@@ -311,6 +355,7 @@ export function useViewerAnnotations(options: {
   function pickImage(area: Area, x: number, y: number) {
     if (!lightbox.value || !commenting.value) return
     const { selector, alt, label, at, pdfPage, file } = lightbox.value
+    const shot = file ? capture(file) : undefined
     popover.value = {
       type: "new",
       pending:
@@ -321,6 +366,7 @@ export function useViewerAnnotations(options: {
             : { kind: "image", selector, ...area, label: alt || "image" },
       x,
       y,
+      ...(shot === undefined ? {} : { shot }),
     }
     if (!file) return
     dropShot()
@@ -365,6 +411,6 @@ export function useViewerAnnotations(options: {
     receive,
     commentOnSelection,
     pickImage,
-    waitForShot,
+    shotFor,
   }
 }

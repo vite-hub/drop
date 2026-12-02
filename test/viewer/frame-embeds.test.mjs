@@ -63,7 +63,12 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
     useViewerQuiz: () => ({ receive: () => {} }),
     useDropFrame: (_frame, _origin, handler) => {
       receive = handler
-      return { ready: ref(false), send: (message) => sent.push(message) }
+      return {
+        ready: ref(false),
+        send: (message) => {
+          if (message.type === "embed-data" || message.type === "embed-page-data") sent.push(message)
+        },
+      }
     },
     reportClientError: () => {},
     // pdf.js and FileReader live in the browser (test/viewer/pdf-pages-browser.test.mjs covers pdf-pages).

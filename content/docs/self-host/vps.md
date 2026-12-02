@@ -92,7 +92,7 @@ Set `DROP_AUTH_PROXY=true` and `VITEHUB_MEMBERS=github-org:your-org`. Native Git
 --cookie-name=__Host-drop-auth --cookie-secure=true
 ```
 
-Set `DROP_AUTH_PROXY_COOKIE=__Host-drop-auth` so signing out of Drop clears it too. With nginx and oauth2-proxy on port 4180, add this `map` in nginx's `http` block. It keeps the full original sign-in URL for the internal fallback, but leaves the header unset for direct requests to `/oauth2/`, so their normal return targets still work.
+Set `DROP_AUTH_PROXY_COOKIE=__Host-drop-auth` so signing out of Drop clears it too. **Use another account** leaves the cookie to oauth2-proxy's `/oauth2/sign_out`, which needs it to end the proxy session. With nginx and oauth2-proxy on port 4180, add this `map` in nginx's `http` block. It keeps the full original sign-in URL for the internal fallback, but leaves the header unset for direct requests to `/oauth2/`, so their normal return targets still work.
 
 ```nginx
 map $request_uri $drop_auth_return {
@@ -148,7 +148,7 @@ Drop checks membership again with the stored token every five minutes, and a fai
 
 If sign-in fails, check the response from `/signin/start`. A 401 means GitHub rejected the token. A 403 asking for organization access means the OAuth grant needs `read:org` or organization SSO authorization. A membership-required 403 means GitHub returned no active membership. A 503 means GitHub was unavailable, returned an invalid response, or rate-limited the request; retry later. The error's `data.code` tells these apart without including credentials.
 
-The [ViteHub Console](/docs/self-host#github) calls `POST /_vitehub/rpc` from its own server with a signature, and Drop refuses any call that its `VITEHUB_CONSOLE_KEY_<NAME>` doesn't verify. Forward the public `Host`, since the signature covers the URL. Drop then lets in only a Console person whose email is in `DROP_ADMINS`; organization membership alone does not grant Console access.
+The [ViteHub Console](/docs/self-host#github) calls `POST /_vitehub/rpc` from its own server with a signature, and Drop refuses any call that its `VITEHUB_CONSOLE_KEY_<NAME>` doesn't verify. Forward the public `Host`, since the signature covers the URL. Drop then lets in only a Console person whose email is in `DROP_ADMINS`; organization membership alone does not grant Console access. Pass `/_vitehub/site` through too: the Console's Site access signs an admin in to the page tools there.
 
 ## Keep an existing D1 database {#d1}
 
@@ -197,5 +197,25 @@ Run one instance. Rate limits count in its memory. Code images are SVG, and an h
 | Volume | `/app/.data`, persistent. The image runs as user 1000; on Kubernetes set `fsGroup: 1000`. |
 | Instances | One. SQLite has one writer, so replace the old instance before starting the new one (Kubernetes `strategy: Recreate`). |
 | Health | `GET /api/health` answers `{ ok, version, commit }` without a sign-in. It checks only the database, not KV or Blob. |
+| Restarts | For the published SQLite image, point a liveness probe at `/api/health`, not just a readiness probe. Readiness takes a stuck instance out of traffic but does not restart it. Liveness restarts the container. |
+
+For the published SQLite image on Kubernetes, give startup time for migrations, then restart after about a minute of failed liveness checks:
+
+```yaml
+startupProbe:
+  httpGet: { path: /api/health, port: 3000 }
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 12 # 2 min: Drop migrates before it listens
+livenessProbe:
+  httpGet: { path: /api/health, port: 3000 }
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 6
+```
+
+Raise the startup limit if your database is large: a release that migrates copies the database first.
+
+If you build the image with [D1](#d1), use `/api/health` for readiness and a database-independent HTTP check for startup and liveness. Restarting Drop won't fix a remote D1 outage.
 
 To update, restart it on a moving tag such as `latest`, with the image pulled again (Kubernetes `imagePullPolicy: Always`), or change a pinned tag.

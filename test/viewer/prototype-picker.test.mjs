@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
-import { chromium } from "playwright"
-import { test } from "vite-plus/test"
+import { chromium, firefox } from "playwright"
+import { expect, test } from "vite-plus/test"
 const { parseFrameMessage } = await import("../../shared/frame-messages.ts")
 const { embedDocument, injectRuntime, withVariantBar } = await import("../../shared/plan-runtime.ts")
 
@@ -202,6 +202,186 @@ test("canvas labels align with their items and hide notes below 160 screen pixel
   }
 })
 
+test("zoomed out, a canvas label shows only what fits above its item and never covers another", async () => {
+  const browser = await chromium.launch()
+  try {
+    const context = await browser.newContext({ viewport: { width: 1000, height: 700 } })
+    const sections = [0, 1, 2]
+      .flatMap((row) => [0, 1].map((col) => [row, col]))
+      .map(
+        ([row, col]) =>
+          `<section id="v-r${row}c${col}" data-variant="Item ${row}${col}" data-note="${"A note long enough to wrap. ".repeat(6)}" data-width="1200" data-height="1200" data-x="${col * 1360}" data-y="${row * 1400}"></section>`,
+      )
+      .join("")
+    const html = injectRuntime(`<!doctype html><html><body>${sections}</body></html>`, false, 0, true)
+    // [zoom, rows below the first that show their name, and their note]
+    for (const [zoom, names, notes] of [
+      [0.5, true, true],
+      [0.2, true, false],
+      [0.08, false, false],
+    ]) {
+      const tab = await context.newPage()
+      await tab.route("https://picker.test/stack", (route) => route.fulfill({ contentType: "text/html", body: html }))
+      await tab.addInitScript((z) => {
+        localStorage.setItem("drop-prototype-canvas:/stack", JSON.stringify({ v: 1, camera: { x: 48, y: 120, z } }))
+      }, zoom)
+      await tab.goto("https://picker.test/stack")
+      await tab.waitForFunction(() =>
+        [...document.querySelector("prototype-picker").shadowRoot.querySelectorAll(".tag")].every(
+          (tag) => tag.style.width,
+        ),
+      )
+      const labels = await tab.evaluate(() => {
+        const items = [...document.querySelectorAll("body > [data-variant]")].map((el) => el.getBoundingClientRect())
+        const tags = [...document.querySelector("prototype-picker").shadowRoot.querySelectorAll(".tag")]
+        return tags.map((tag, i) => {
+          const shown = (el) => getComputedStyle(el).display !== "none" && getComputedStyle(el).visibility !== "hidden"
+          const parts = [".handle", ".name", ".tnote"].map((s) => tag.querySelector(s)).filter(shown)
+          const covered = parts.some((el) => {
+            const r = el.getBoundingClientRect()
+            return items.some(
+              (o, j) => j !== i && o.left < r.right && o.right > r.left && o.top < r.bottom && o.bottom > r.top,
+            )
+          })
+          return { name: shown(tag.querySelector(".name")), note: shown(tag.querySelector(".tnote")), covered }
+        })
+      })
+      for (const [i, label] of labels.entries()) {
+        const top = i < 2
+        assert.equal(label.covered, false, `label ${i} at ${zoom} covers no other item`)
+        assert.equal(label.name, top || names, `label ${i} at ${zoom} shows its name only when it fits`)
+        assert.equal(
+          label.note,
+          label.name && (top ? zoom * 1200 >= 160 : notes),
+          `label ${i} at ${zoom} shows its note only when it fits`,
+        )
+      }
+      await tab.close()
+    }
+  } finally {
+    await browser.close()
+  }
+})
+
+async function withLabelCanvas(sections, zoom, check) {
+  const browser = await chromium.launch()
+  try {
+    const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } })
+    const html = injectRuntime(`<!doctype html><html><body>${sections}</body></html>`, false, 0, true)
+    await tab.route("https://picker.test/labels", (route) => route.fulfill({ contentType: "text/html", body: html }))
+    await tab.addInitScript((z) => {
+      localStorage.setItem("drop-prototype-canvas:/labels", JSON.stringify({ v: 1, camera: { x: 48, y: 120, z } }))
+    }, zoom)
+    await tab.goto("https://picker.test/labels")
+    await tab.waitForFunction(
+      () => document.querySelector("prototype-picker").shadowRoot.querySelector(".tag")?.style.width,
+    )
+    await check(tab, tab.locator("prototype-picker .tag").nth(1))
+  } finally {
+    await browser.close()
+  }
+}
+
+test("a short canvas note stays visible when its single line fits", async () => {
+  await withLabelCanvas(
+    `<section id="v-upper" data-variant="Upper" data-width="1200" data-height="1200" data-x="0" data-y="0"></section>
+    <section id="v-lower" data-variant="Lower" data-note="Short note" data-width="1200" data-height="1200" data-x="0" data-y="1400"></section>`,
+    0.28,
+    async (_tab, tag) => assert.equal(await tag.locator(".tnote").isVisible(), true),
+  )
+})
+
+test("a short canvas note puts its handle collision check on the rendered row", async () => {
+  await withLabelCanvas(
+    `<section id="v-left" data-variant="Left" data-width="196" data-height="80" data-x="0" data-y="162"></section>
+    <section id="v-right" data-variant="Right" data-note="Short note" data-width="240" data-height="100" data-x="200" data-y="200"></section>`,
+    1,
+    async (_tab, tag) => {
+      assert.equal(await tag.locator(".tnote").isVisible(), true)
+      assert.equal(await tag.locator(".handle").isVisible(), false)
+    },
+  )
+})
+
+test("a hidden canvas handle lets clicks reach a live item underneath", async () => {
+  await withLabelCanvas(
+    `<section id="v-left" data-variant="Left" data-width="196" data-height="80" data-x="0" data-y="170">
+      <button style="width:100%;height:100%" onclick="this.textContent='Clicked'">Live button</button>
+    </section>
+    <section id="v-right" data-variant="Right" data-width="240" data-height="100" data-x="200" data-y="200"></section>`,
+    1,
+    async (tab, tag) => {
+      assert.equal(await tag.locator(".handle").isVisible(), false)
+      const bounds = await tag.boundingBox()
+      await tab.mouse.click(bounds.x + 10, bounds.y + 10)
+      assert.equal(await tab.locator("#v-left button").textContent(), "Clicked")
+      await tag.locator(".open").click()
+      assert.deepEqual((await look(tab)).shown, ["v-right"])
+    },
+  )
+})
+
+const focusSections = `<section id="v-upper" data-variant="Upper" data-width="240" data-height="80" data-x="0" data-y="0"></section>
+    <section id="v-lower" data-variant="Lower" data-width="240" data-height="100" data-x="0" data-y="116"></section>`
+
+test("an overlapping canvas label hides as soon as keyboard focus leaves it", async () => {
+  await withLabelCanvas(focusSections, 1, async (tab, tag) => {
+    const handle = tag.locator(".handle")
+    const name = tag.locator(".name")
+    await handle.focus()
+    await tab.keyboard.press("ArrowUp")
+    await tab.keyboard.press("ArrowUp")
+    await tab.waitForFunction(
+      () => JSON.parse(localStorage.getItem("drop-prototype-canvas:/labels")).positions?.["v-lower"]?.[1] === 100,
+    )
+    assert.equal(await name.isVisible(), true)
+    await tab.keyboard.press("Tab")
+    await tab.keyboard.press("Tab")
+    assert.equal(await name.isVisible(), true)
+    await tab.keyboard.press("Tab")
+    await tab.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    assert.equal(await name.isVisible(), false)
+  })
+})
+
+test("an overlapping canvas label hides when focus moves from the Firefox iframe to the viewer", async () => {
+  const browser = await firefox.launch()
+  try {
+    const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } })
+    tab.setDefaultTimeout(5000)
+    const html = injectRuntime(`<!doctype html><html><body>${focusSections}</body></html>`, false, 0, true)
+    await tab.route("https://viewer.test/", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: '<button>Viewer control</button><br><iframe src="https://picker.test/labels" width="900" height="600"></iframe>',
+      }),
+    )
+    await tab.route("https://picker.test/labels", (route) => route.fulfill({ contentType: "text/html", body: html }))
+    await tab.addInitScript(() => {
+      if (location.origin !== "https://picker.test") return
+      localStorage.setItem("drop-prototype-canvas:/labels", JSON.stringify({ v: 1, camera: { x: 48, y: 120, z: 1 } }))
+    })
+    await tab.goto("https://viewer.test/")
+    const frame = tab.frame({ url: "https://picker.test/labels" })
+    const prototype = tab.frameLocator("iframe")
+    const handle = prototype.getByRole("button", { name: "Move Lower" })
+    const name = prototype.locator("prototype-picker .tag .name").nth(1)
+    await handle.click()
+    await tab.keyboard.press("ArrowUp")
+    await tab.keyboard.press("ArrowUp")
+    await frame.waitForFunction(
+      () => JSON.parse(localStorage.getItem("drop-prototype-canvas:/labels")).positions?.["v-lower"]?.[1] === 100,
+    )
+    assert.equal(await frame.evaluate(() => document.hasFocus()), true)
+    assert.equal(await name.isVisible(), true)
+    await tab.getByRole("button", { name: "Viewer control" }).click()
+    await frame.waitForFunction(() => !document.hasFocus())
+    await name.waitFor({ state: "hidden", timeout: 3000 })
+  } finally {
+    await browser.close()
+  }
+}, 20000)
+
 test("a prototype opens on the canvas; an item opens in focus and comes back as it was", async () => {
   const browser = await chromium.launch()
   try {
@@ -229,7 +409,7 @@ test("a prototype opens on the canvas; an item opens in focus and comes back as 
     await standalone.fill("#v-one-input", "kept")
     await standalone.locator("#v-one").click({ position: { x: 600, y: 4 } })
     await standalone.keyboard.press("Escape")
-    assert.deepEqual(await look(standalone), { shown: ALL, canvas: true, bar: true, hash: "" })
+    expect(await look(standalone)).toMatchObject({ shown: ALL, canvas: true, bar: true })
     assert.equal(await standalone.inputValue("#v-one-input"), "kept")
     // Double-clicking a name opens its item; a hash opens one in focus; `data-layout="single"` opts out of the canvas.
     await standalone.evaluate(() =>
@@ -240,7 +420,7 @@ test("a prototype opens on the canvas; an item opens in focus and comes back as 
     )
     assert.deepEqual((await look(standalone)).shown, ["v-three"])
     await standalone.goto("https://picker.test/alone#v-two")
-    assert.deepEqual((await look(standalone)).shown, ["v-two"])
+    await expect.poll(() => look(standalone)).toEqual({ shown: ["v-two"], canvas: false, bar: true, hash: "#v-two" })
     await standalone.goto("https://picker.test/single")
     assert.equal((await look(standalone)).canvas, false)
   } finally {
@@ -283,6 +463,87 @@ test("the canvas keeps its camera for the version it was moved on, and a new ver
     await browser.close()
   }
 })
+
+test("the address keeps where the canvas looks, so a link opens there on another screen, and Fit clears it", async () => {
+  const browser = await chromium.launch()
+  try {
+    const html = injectRuntime(
+      page("").replaceAll("<section ", '<section data-width="800" data-height="500" '),
+      false,
+      0,
+      true,
+    )
+    const open = async (viewport, hash = "") => {
+      // A fresh context each time: no camera remembered, so only the address can place it.
+      const context = await browser.newContext({ viewport })
+      await context.route("https://picker.test/view", (route) =>
+        route.fulfill({ contentType: "text/html", body: html }),
+      )
+      const tab = await context.newPage()
+      await tab.goto(`https://picker.test/view${hash}`)
+      await tab.waitForFunction(() => /scale\(/.test(document.getElementById("v-one").style.transform))
+      return tab
+    }
+    const scale = (tab) =>
+      tab.evaluate(() => Number(document.getElementById("v-two").style.transform.match(/scale\(([\d.]+)\)/)[1]))
+    const middleOf = (tab, id) =>
+      tab.evaluate((id) => {
+        const r = document.getElementById(id).getBoundingClientRect()
+        return { x: innerWidth / 2 - r.left, y: (56 + innerHeight - 72) / 2 - r.top }
+      }, id)
+
+    const tab = await open({ width: 1000, height: 700 })
+    await tab.waitForTimeout(400)
+    assert.equal(new URL(tab.url()).hash, "", "fitted to everything, the address names no view")
+    await tab.keyboard.press("2")
+    await tab.keyboard.press("Escape")
+    await tab.waitForFunction(() => location.hash.startsWith("#@v-two,"))
+    await tab.keyboard.press("0")
+    for (let n = 0; n < 3; n++) await tab.keyboard.press("+")
+    await tab.mouse.move(500, 350)
+    await tab.mouse.wheel(120, 60)
+    await tab.waitForFunction(() => /^#@v-\w+,-?\d+,-?\d+,195.3z$/.test(location.hash))
+    const hash = await tab.evaluate(() => location.hash)
+    const [, id, x, y] = hash.match(/^#@([\w-]+),(-?\d+),(-?\d+),/)
+    // Opened again without it, the camera this reader left comes back and puts its view in the address.
+    await tab.waitForTimeout(300)
+    await tab.goto("https://picker.test/view")
+    await tab.waitForFunction((hash) => location.hash === hash, hash)
+
+    // A link opens on the same spot at the same zoom, on a bigger screen too, and keeps the same address.
+    for (const viewport of [
+      { width: 1000, height: 700 },
+      { width: 1400, height: 900 },
+    ]) {
+      const other = await open(viewport, hash)
+      await other.waitForFunction(
+        (zoom) => document.getElementById("v-two").style.transform.endsWith(`scale(${zoom})`),
+        1.953,
+      )
+      const middle = await middleOf(other, id)
+      assert.ok(Math.abs(middle.x / (await scale(other)) - Number(x)) < 1.5, `x on ${viewport.width}px`)
+      assert.ok(Math.abs(middle.y / (await scale(other)) - Number(y)) < 1.5, `y on ${viewport.width}px`)
+      await other.waitForTimeout(400)
+      assert.equal(await other.evaluate(() => location.hash), hash)
+      // Fit all clears it: a link then fits the reader's own screen.
+      await other.keyboard.press("Shift+Digit1")
+      await other.waitForFunction(() => location.hash === "")
+      await other.context().close()
+    }
+    // A view naming no item here opens fitted, and an item's id still opens it in focus.
+    const gone = await open({ width: 1000, height: 700 }, "#@v-gone,10,10,300z")
+    await gone.waitForTimeout(400)
+    assert.notEqual(await scale(gone), 3)
+    assert.equal((await look(gone)).canvas, true)
+    await gone.evaluate(() => (location.hash = "#@v-three,400,250,50z"))
+    await gone.waitForFunction(() => document.getElementById("v-three").style.transform.endsWith("scale(0.5)"))
+    await gone.evaluate(() => (location.hash = "#v-three"))
+    await gone.waitForFunction(() => document.documentElement.dataset.prototypeLayout !== "canvas")
+    assert.deepEqual((await look(gone)).shown, ["v-three"])
+  } finally {
+    await browser.close()
+  }
+}, 20000)
 
 test("the canvas camera stops before the last item leaves the screen, and the minimap moves it", async () => {
   const browser = await chromium.launch()
@@ -533,6 +794,175 @@ test("items open where data-x and data-y place them, a reader's move wins for th
   }
 })
 
+test("Ctrl+Z takes back a move or Reset layout, Ctrl+Shift+Z and Ctrl+Y redo it, saved as a drag is; a field keeps its undo", async () => {
+  const browser = await chromium.launch()
+  try {
+    const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } })
+    const html = injectRuntime(
+      page("").replaceAll("<section ", '<section data-width="800" data-height="500" '),
+      false,
+      0,
+      true,
+    )
+    await tab.route("https://picker.test/undo", (route) => route.fulfill({ contentType: "text/html", body: html }))
+    const stored = () => tab.evaluate(() => JSON.parse(localStorage.getItem("drop-prototype-canvas:/undo")))
+    // Waits until the saved layout has Three at y and Two at x, and returns which items count as moved.
+    const saved = async (three, two = 960) => {
+      await tab.waitForFunction(
+        ([three, two]) => {
+          const doc = JSON.parse(localStorage.getItem("drop-prototype-canvas:/undo"))
+          return doc.positions["v-three"][1] === three && doc.positions["v-two"][0] === two
+        },
+        [three, two],
+      )
+      return (await stored()).moved.sort()
+    }
+    await tab.goto("https://picker.test/undo")
+    assert.deepEqual(await saved(0), [])
+
+    await tab.locator('prototype-picker .handle[aria-label="Move Three"]').focus()
+    await tab.keyboard.press("Shift+ArrowDown")
+    assert.deepEqual(await saved(64), ["v-three"])
+    await tab.keyboard.press("Control+z")
+    assert.deepEqual(await saved(0), [])
+    await tab.keyboard.press("Control+Shift+z")
+    assert.deepEqual(await saved(64), ["v-three"])
+
+    // A drag by the handle is one step.
+    const handle = await tab.locator('prototype-picker .handle[aria-label="Move Two"]').boundingBox()
+    const zoom = await tab.evaluate(() =>
+      Number(document.getElementById("v-one").style.transform.match(/scale\(([\d.]+)\)/)[1]),
+    )
+    await tab.mouse.move(handle.x + 10, handle.y + 10)
+    await tab.mouse.down()
+    await tab.mouse.move(handle.x + 10 + 50 * zoom, handle.y + 10, { steps: 4 })
+    await tab.keyboard.press("Control+z")
+    await tab.mouse.up()
+    assert.deepEqual(await saved(64, 1010), ["v-three", "v-two"])
+    await tab.keyboard.press("Control+z")
+    assert.deepEqual(await saved(64), ["v-three"])
+
+    // Reset layout is a step too, and Ctrl+Y does it again.
+    await tab.locator("prototype-picker .layout").click()
+    assert.deepEqual(await saved(0), [])
+    await tab.keyboard.press("Control+z")
+    assert.deepEqual(await saved(64), ["v-three"])
+    await tab.keyboard.press("Control+y")
+    assert.deepEqual(await saved(0), [])
+    await tab.keyboard.press("Control+z")
+    assert.deepEqual(await saved(64), ["v-three"])
+
+    // In a field, Ctrl+Z is the field's: the move stays.
+    await tab.locator("#v-one-input").fill("typed")
+    await tab.locator("#v-one-input").press("Control+z")
+    await tab.waitForTimeout(300)
+    assert.deepEqual((await stored()).positions["v-three"], [1920, 64])
+  } finally {
+    await browser.close()
+  }
+})
+
+test("items the page doesn't place wrap into rows with room between them, beside the authored ones", async () => {
+  const browser = await chromium.launch()
+  try {
+    const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } })
+    // Twelve items whose height comes from their content, and one placed by the author.
+    const sections = Array.from(
+      { length: 12 },
+      (_, n) =>
+        `<section id="v-${n}" data-variant="Page ${n}"><div style="height:${n === 5 ? 700 : 600}px"></div></section>`,
+    ).join("")
+    const html = injectRuntime(
+      `<!doctype html><html><body><section id="v-placed" data-variant="Placed" data-x="0" data-y="0" data-height="400"></section>${sections}</body></html>`,
+      false,
+      0,
+      true,
+    )
+    await tab.route("https://picker.test/rows", (route) => route.fulfill({ contentType: "text/html", body: html }))
+    await tab.goto("https://picker.test/rows")
+    await tab.waitForFunction(() => {
+      const doc = JSON.parse(localStorage.getItem("drop-prototype-canvas:/rows") || "null")
+      return doc && doc.positions["v-11"][1] > 0
+    })
+    await tab.waitForTimeout(500)
+    const { positions } = await tab.evaluate(() => JSON.parse(localStorage.getItem("drop-prototype-canvas:/rows")))
+    assert.deepEqual(positions["v-placed"], [0, 0], "the authored item keeps its data-x and data-y")
+    // Four 1280px items per row, 160px apart, right of the placed item; each row 240px below the tallest above it.
+    const rows = [0, 840, 1780]
+    for (let n = 0; n < 12; n++) assert.deepEqual(positions[`v-${n}`], [1440 * (1 + (n % 4)), rows[Math.floor(n / 4)]])
+    // The first fit leaves 64px of room on each side.
+    const edges = await tab.evaluate(() => {
+      const rects = [...document.querySelectorAll("body > [data-variant]")].map((el) => el.getBoundingClientRect())
+      return { left: Math.min(...rects.map((r) => r.left)), right: Math.max(...rects.map((r) => r.right)) }
+    })
+    assert.ok(Math.abs(edges.left - 64) < 1 && Math.abs(1000 - edges.right - 64) < 1, JSON.stringify(edges))
+
+    await tab.locator("#v-0 > div").evaluate((el) => (el.style.height = "900px"))
+    await tab.waitForFunction(() => {
+      const doc = JSON.parse(localStorage.getItem("drop-prototype-canvas:/rows"))
+      return doc.positions["v-4"][1] === 1140 && doc.positions["v-8"][1] === 2080
+    })
+  } finally {
+    await browser.close()
+  }
+})
+
+test("automatic rows reflow across versions and undo, but a saved one-row layout stays until reset", async () => {
+  const browser = await chromium.launch()
+  try {
+    const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } })
+    let height = 300
+    const url = "https://picker.test/reflow"
+    await tab.route(url, (route) => {
+      const sections = Array.from(
+        { length: 6 },
+        (_, index) =>
+          `<section id="v-${index}" data-variant="Page ${index}"><div style="height:${index === 0 ? height : 300}px"></div></section>`,
+      ).join("")
+      const html = `<!doctype html><html><body><script>self.__dropVersion = "${height}"</script>${sections}</body></html>`
+      return route.fulfill({ contentType: "text/html", body: injectRuntime(html, false, 0, true) })
+    })
+    await tab.addInitScript(() => {
+      if (sessionStorage.getItem("seeded")) return
+      sessionStorage.setItem("seeded", "1")
+      const positions = Object.fromEntries(Array.from({ length: 6 }, (_, index) => [`v-${index}`, [index * 1440, 0]]))
+      localStorage.setItem("drop-prototype-canvas:/reflow", JSON.stringify({ v: 1, positions, moved: [] }))
+    })
+    const saved = (fifth, sixth) =>
+      tab.waitForFunction(
+        ([fifth, sixth]) => {
+          const { positions } = JSON.parse(localStorage.getItem("drop-prototype-canvas:/reflow"))
+          return String(positions["v-4"]) === String(fifth) && String(positions["v-5"]) === String(sixth)
+        },
+        [fifth, sixth],
+        { timeout: 3000 },
+      )
+    await tab.goto(url)
+    await saved([5760, 0], [7200, 0])
+    await tab.locator("prototype-picker .layout").click()
+    await saved([0, 540], [1440, 540])
+    await tab.keyboard.press("Control+z")
+    await saved([5760, 0], [7200, 0])
+    await tab.keyboard.press("Control+y")
+    await saved([0, 540], [1440, 540])
+
+    height = 900
+    await tab.reload()
+    await saved([0, 1140], [1440, 1140])
+
+    await tab.getByRole("button", { name: "Move Page 5" }).press("Shift+ArrowDown")
+    await saved([0, 1140], [1440, 1204])
+    await tab.locator("#v-0 > div").evaluate((el) => (el.style.height = "600px"))
+    await saved([0, 840], [1440, 1204])
+    await tab.keyboard.press("Control+z")
+    await saved([0, 840], [1440, 840])
+    await tab.keyboard.press("Control+y")
+    await saved([0, 840], [1440, 1204])
+  } finally {
+    await browser.close()
+  }
+})
+
 test("the Hand tool pans from over an item, which gets no clicks, and Space does the same while held", async () => {
   const browser = await chromium.launch()
   try {
@@ -720,9 +1150,18 @@ test("inside Drop's viewer the page reports to Drop's bar and takes its commands
         canvas: true,
         zoom: undefined,
         tool: "move",
+        view: "",
       },
     )
     assert.ok(parseFrameMessage(report), "Drop's viewer accepts what the picker posts")
+    // Drop hands over the view in its address; the picker reports it back once it's there, and drops one it can't place.
+    await hosted.evaluate(() => send({ type: "picker", do: "view", hash: "#@v-two,100,50,150z" }))
+    await hosted.waitForFunction(() => reports.at(-1).view === "@v-two,100,50,150z" && reports.at(-1).zoom === 150)
+    assert.ok(parseFrameMessage(await last()))
+    const count = await hosted.evaluate(() => reports.length)
+    await hosted.evaluate(() => send({ type: "picker", do: "view", hash: "#@v-gone,1,1,100z" }))
+    await hosted.waitForFunction((count) => reports.length > count, count)
+    assert.equal((await last()).view, "@v-two,100,50,150z", "a view it can't place leaves the camera where it was")
 
     const events = () => frame.evaluate(() => window.changes)
     await frame.evaluate(() => {
@@ -921,7 +1360,7 @@ test("live pages load as their items come near the screen, two at a time, and sl
     const sections = Array.from(
       { length: 12 },
       (_, n) =>
-        `<section id="v-${n}" data-variant="Page ${n}" data-src="/live/${n}" data-width="400" data-height="300"></section>`,
+        `<section id="v-${n}" data-variant="Page ${n}" data-src="/live/${n}" data-x="${n * 560}" data-y="0" data-width="400" data-height="300"></section>`,
     ).join("")
     const html = injectRuntime(`<!doctype html><html><body>${sections}</body></html>`, false, 0, true)
     // The first two attempts never answer; later navigations can load normally.

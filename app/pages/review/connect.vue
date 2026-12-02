@@ -22,7 +22,7 @@ function handOver(answer: ReviewToken) {
   issued.value = answer
   if (!window.opener) return (state.value = "lost")
   window.opener.postMessage(
-    { __dropReview: true, token: answer.token, expiresAt: answer.expiresAt, name: answer.name },
+    { __dropReview: true, token: answer.token, expiresAt: answer.expiresAt, name: answer.name, title: answer.title },
     answer.origin,
   )
   state.value = "done"
@@ -83,6 +83,7 @@ onMounted(async () => {
   else state.value = "choose"
 })
 
+const extension = useExtension()
 const signInTo = computed(() => ({ path: "/signin", query: { redirect: route.fullPath } }))
 </script>
 
@@ -109,8 +110,7 @@ const signInTo = computed(() => ({ path: "/signin", query: { redirect: route.ful
           </h1>
           <p class="mt-2 text-sm leading-relaxed text-muted">
             Your comments go to Drop with a screenshot of what you see on
-            <span class="font-mono text-highlighted">{{ host }}</span
-            >.
+            <span class="font-mono text-highlighted">{{ host }}</span>.
           </p>
           <UFormField class="mt-6" label="Your name" hint="Optional">
             <UInput
@@ -149,8 +149,8 @@ const signInTo = computed(() => ({ path: "/signin", query: { redirect: route.ful
         <template v-else-if="state === 'choose'">
           <h1 class="text-lg font-semibold tracking-tight text-highlighted">Pick the review</h1>
           <p class="mt-2 text-sm leading-relaxed text-muted">
-            More than one review covers <span class="font-mono text-highlighted">{{ host }}</span
-            >. Your comments go to the one you pick.
+            More than one review covers <span class="font-mono text-highlighted">{{ host }}</span>. Your comments go to
+            the one you pick.
           </p>
           <ReviewSiteList class="mt-6" :pending="pending" :sites="sites" @pick="connect" />
         </template>
@@ -212,6 +212,12 @@ const signInTo = computed(() => ({ path: "/signin", query: { redirect: route.ful
           <p class="mt-2 text-sm leading-relaxed text-muted" role="alert">{{ error }}</p>
         </template>
       </div>
+      <p v-if="extension.prompt.value" class="mt-4 text-center text-sm text-pretty text-muted" data-extension-prompt>
+        Skip this window next time:
+        <ULink class="text-highlighted underline underline-offset-2" :to="extension.link.value" target="_blank"
+          >install the Drop extension</ULink
+        >.
+      </p>
     </div>
   </main>
 </template>

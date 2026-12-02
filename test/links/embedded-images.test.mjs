@@ -98,22 +98,26 @@ test("a doc shows the pages of its first 10 PDF boxes on this Drop; links to PDF
   const ids = Array.from({ length: 12 }, (_, i) => `${String(i).padStart(8, "0")}-0000-4000-8000-000000000000`)
   // Ten references to PDFs as plain links, then the one PDF the doc shows: a CV under a cover letter.
   const references = ids.slice(0, 10).map((id) => `<p><a href="/f/${id}.pdf">Reference</a></p>`)
-  const html = `${references.join("")}${box(`/f/${a}.pdf?raw`, "CV")}<p><img src="/f/${c}.png"></p>`
-  assert.deepEqual(embeddedPdfPaths(html, "drop.example.com"), [`/f/${a}.pdf`])
+  const unrelated = `<figure data-drop-src="/f/${b}.pdf"><figcaption>Not an embed</figcaption></figure>`
+  const html = `${references.join("")}${unrelated}${box(`/f/${a}.pdf?raw`, "CV")}<p><img src="/f/${c}.png"></p>`
+  assert.deepEqual(embeddedPdfPaths(html, "https://drop.example.com"), [`/f/${a}.pdf`])
+  assert.ok(deferPdfs(html, "https://drop.example.com").includes(unrelated))
 
   const boxes = ids.map((id, i) => box(i % 2 ? `https://drop.example.com/f/${id}.pdf` : `/f/${id}.pdf`)).join("")
   assert.deepEqual(
-    embeddedPdfPaths(boxes + box(`/f/${ids[0]}.pdf`), "drop.example.com"),
+    embeddedPdfPaths(boxes + box(`/f/${ids[0]}.pdf`), "https://drop.example.com"),
     ids.slice(0, 10).map((id) => `/f/${id}.pdf`),
   )
 })
 
 test("a PDF box on another Drop stays its link, and one on this Drop is handed its file", () => {
-  const html = box(`https://drop.example.com/f/${a}.pdf`, "CV") + box(`https://other.example.com/f/${b}.pdf`, "Deck")
-  assert.deepEqual(embeddedPdfPaths(html, "drop.example.com"), [`/f/${a}.pdf`])
+  const external =
+    box(`https://other.example.com/f/${b}.pdf`, "Deck") + box(`http://drop.example.com/f/${b}.pdf`, "HTTP deck")
+  const html = box(`https://drop.example.com/f/${a}.pdf`, "CV") + external
+  assert.deepEqual(embeddedPdfPaths(html, "https://drop.example.com"), [`/f/${a}.pdf`])
   assert.equal(
-    deferPdfs(html, "drop.example.com"),
-    `<figure class="drop-embed" data-drop-src="https://drop.example.com/f/${a}.pdf" data-drop-file="/f/${a}.pdf" data-kind="pdf" data-title="CV"><a class="drop-embed-link" href="https://drop.example.com/f/${a}.pdf">CV</a></figure>` +
-      box(`https://other.example.com/f/${b}.pdf`, "Deck"),
+    deferPdfs(html, "https://drop.example.com"),
+    `<figure class="drop-embed" data-drop-src="https://drop.example.com/f/${a}.pdf" data-kind="pdf" data-drop-file="/f/${a}.pdf" data-title="CV"><a class="drop-embed-link" href="https://drop.example.com/f/${a}.pdf">CV</a></figure>` +
+      external,
   )
 })

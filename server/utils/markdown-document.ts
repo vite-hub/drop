@@ -8,6 +8,7 @@ import frontmatter from "@comark/html/plugins/frontmatter"
 import linkify from "@comark/html/plugins/linkify"
 import security from "@comark/html/plugins/security"
 import taskList from "@comark/html/plugins/task-list"
+import { scripts as annotateScripts } from "comark-annotate/html"
 import { lint } from "comark-linter"
 import comarkUi, { mermaidScript } from "comark-ui/html"
 import { escapeUTF8 as escapeHtml } from "entities"
@@ -17,6 +18,7 @@ import { textValue } from "#shared/utils/text"
 import { loadHighlighter } from "#shared/highlighter"
 import { logError } from "./logs"
 import { cachedMarkdown } from "./markdown-cache"
+import { QUEUE_TAGS, TASK_OPEN, renderQueue, renderTask, taskBlocks, taskIdProblems } from "./markdown-queue"
 import { FAVICON_PATH, faviconUrl, linkText } from "#shared/resources"
 import { chipNode } from "comark-chips"
 import outline, { scripts as outlineScripts } from "comark-outline/html"
@@ -51,10 +53,13 @@ const preset = comarkUi({
 })
 
 export const RENDERER_SCRIPTS = [
-  mermaidScript,
-  ...scriptsOf(await renderHtmlFromDocument({ nodes: [["zoom-runtime", {}]] }, { components: preset.components })),
-  ...propertiesScripts,
-  ...outlineScripts,
+  ...new Set([
+    mermaidScript,
+    ...scriptsOf(await renderHtmlFromDocument({ nodes: [["zoom-runtime", {}]] }, { components: preset.components })),
+    ...annotateScripts,
+    ...propertiesScripts,
+    ...outlineScripts,
+  ]),
 ]
 
 function scriptsOf(html: string): string[] {
@@ -64,7 +69,13 @@ function scriptsOf(html: string): string[] {
 export const COMPONENT_TAGS =
   "alert annotation callout caution compare important info note screenshot tip warning".split(" ")
 const LEGACY_TAGS = ["drop"]
-const ALLOWED_TAGS = [...preset.tags, ...Object.keys(preset.components), ...COMPONENT_TAGS, ...LEGACY_TAGS]
+const ALLOWED_TAGS = [
+  ...preset.tags,
+  ...Object.keys(preset.components),
+  ...COMPONENT_TAGS,
+  ...LEGACY_TAGS,
+  ...QUEUE_TAGS,
+]
 
 export const renderPlugins = [
   linkify(),
@@ -86,6 +97,7 @@ export const renderPlugins = [
 ]
 
 const parse = createMarkdownParser({ plugins: renderPlugins, registerDefaultPlugins: false })
+const parseTasks = createMarkdownParser({ plugins: [...renderPlugins, taskBlocks], registerDefaultPlugins: false })
 
 const LEGACY_BLOCK = /^(\s*:{2,}(screenshot|compare)\{)(.*)$/gm
 const renameLegacyProps = (markdown: string) =>
@@ -130,6 +142,38 @@ function capProseImageWidths(nodes: MarkdownNode[]): void {
       }
     }
     capProseImageWidths(children)
+  }
+}
+
+const isWideImage = (node: unknown): boolean =>
+  Array.isArray(node) &&
+  node[0] === "img" &&
+  typeof node[1]?.class === "string" &&
+  node[1].class.split(/\s+/).includes("wide")
+
+const hasContent = (node: MarkdownNode): boolean => typeof node !== "string" || node.trim().length > 0
+
+function widenImages(nodes: MarkdownNode[]): void {
+  for (const node of nodes) {
+    if (!Array.isArray(node) || node[0] === null) continue
+    const [tag, attrs, ...children] = node
+    if (tag === "comments" || tag === "comments-render") widenImages(children)
+    if (tag !== "p") continue
+    const content = children.filter(hasContent)
+    if (content.length !== 1) continue
+    const [only] = content
+    let image = only
+    if (Array.isArray(only) && only[0] === "a") {
+      const [, , ...linkChildren] = only
+      const linked = linkChildren.filter(hasContent)
+      if (linked.length !== 1) continue
+      image = linked[0]
+    }
+    if (!Array.isArray(image) || !isWideImage(image)) continue
+    attrs["data-wide"] = ""
+    const width = Number(image[1].width)
+    if (Number.isSafeInteger(width) && width > 0)
+      attrs.style = `${typeof attrs.style === "string" ? `${attrs.style};` : ""}--comark-wide-width:${width}px`
   }
 }
 
@@ -208,9 +252,12 @@ function dropBox(link: string, height: unknown, title: string) {
 const PDF_FILE = /^(?:https?:\/\/[^/\s]+)?\/f\/[0-9a-f-]{36}\.pdf(?:\?raw)?$/i
 
 function pdfImage(node: MarkdownNode | undefined) {
-  if (!Array.isArray(node) || node[0] !== "img") return
-  const src = textValue(node[1].src)
-  return src && PDF_FILE.test(src) ? { src, alt: textValue(node[1].alt)?.trim() || "PDF" } : undefined
+  if (!Array.isArray(node)) return
+  const [tag, attrs] = node
+  if (tag !== "img" && !(tag === "media" && attrs.kind === "pdf")) return
+  const src = textValue(attrs.src)
+  if (!src || !PDF_FILE.test(src)) return
+  return { src, alt: textValue(tag === "img" ? attrs.alt : attrs.label)?.trim() || "PDF" }
 }
 
 function boxAttachedPdfs(nodes: MarkdownNode[]): void {
@@ -219,7 +266,7 @@ function boxAttachedPdfs(nodes: MarkdownNode[]): void {
     const [tag, , ...children] = node
     const content = children.filter((child) => typeof child !== "string" || child.trim())
     const lone = tag === "p" && content.length === 1 ? pdfImage(content[0]) : undefined
-    const inline = pdfImage(node)
+    const inline = tag === "img" ? pdfImage(node) : undefined
     if (lone) nodes[index] = ["drop-pdf", lone]
     else if (inline) nodes[index] = ["a", { href: inline.src }, inline.alt]
     else {
@@ -299,8 +346,9 @@ const DROP_ERROR_RULE = /^comark\/(?:unclosed-block|malformed-attributes|unknown
 const LINT_COMPONENTS = [...ALLOWED_TAGS, ...preset.blocks]
 
 export async function lintMarkdown(markdown: string, event?: H3Event): Promise<MarkdownProblem[]> {
-  const found = await lint(renameLegacyProps(markdown), { plugins: renderPlugins, components: LINT_COMPONENTS })
-  return found.flatMap(({ rule, severity, line, column, message, fix, cause }) => {
+  const source = renameLegacyProps(markdown)
+  const found = await lint(source, { plugins: renderPlugins, components: LINT_COMPONENTS })
+  const comark = found.flatMap(({ rule, severity, line, column, message, fix, cause }): MarkdownProblem[] => {
     if (cause !== undefined && !(rule === "comark/invalid-frontmatter" || message.startsWith("Comark could not"))) {
       logError(event, cause, { action: "markdown_lint", rule, message })
       return []
@@ -308,6 +356,10 @@ export async function lintMarkdown(markdown: string, event?: H3Event): Promise<M
     const error = cause !== undefined || severity === "error" || DROP_ERROR_RULE.test(rule)
     return [{ rule, severity: error ? "error" : "warning", line, ...(column && { column }), message, fix }]
   })
+  if (!TASK_OPEN.test(source) || comark.some((problem) => problem.severity === "error")) return comark
+  const { meta } = await parseTasks(source.replace(/\r\n?/g, "\n"))
+  const tasks = taskIdProblems(meta.taskBlocks)
+  return [...comark, ...tasks.map((problem) => ({ rule: "drop/task-id", severity: "error" as const, ...problem }))]
 }
 
 export const problemLine = ({ line, column, rule, message, fix }: MarkdownProblem) =>
@@ -338,6 +390,7 @@ async function renderMarkdownBody(
     const document = await parseForReaders(renameLegacyProps(markdown))
     boxAttachedPdfs(document.nodes)
     capProseImageWidths(document.nodes)
+    widenImages(document.nodes)
     markScrollableTables(document.nodes)
     const supersedes = supersedesHref(document.frontmatter.supersedes)
     const revision = supersedes
@@ -357,6 +410,8 @@ async function renderMarkdownBody(
         important: renderCallout,
         info: renderCallout,
         note: renderCallout,
+        queue: renderQueue,
+        task: renderTask,
         tip: renderCallout,
         warning: renderCallout,
       },
