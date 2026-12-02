@@ -115,7 +115,7 @@ function reveal(index: number, mode: "show" | "next") {
   const want =
     mode === "next" || height > view - PEEK
       ? top - PEEK
-      : Math.min(Math.max(start, top + height - view + 8), top - PEEK)
+      : Math.min(Math.max(start, top + height - view + PEEK), top - PEEK)
   const end = Math.max(0, Math.min(max, want))
   cancelAnimationFrame(follow)
   if (reduced.value === "reduce" || end === start) {
@@ -143,6 +143,17 @@ watch(shown, (index) => {
   toggled = false
   if (index >= 0) void nextTick(() => reveal(index, mode))
 })
+// A multiple-choice question's first answer adds Done beside its own-answer box; bring it into view.
+watch(
+  () =>
+    [
+      shown.value,
+      shown.value >= 0 && Boolean(props.decisions[shown.value]?.multiple && props.picks[shown.value]),
+    ] as const,
+  ([index, done], [was, wasDone]) => {
+    if (done && !wasDone && index === was) void nextTick(() => reveal(index, "show"))
+  },
+)
 
 function nextOpen(from: number) {
   for (let step = 1; step <= props.decisions.length; step++) {
@@ -251,7 +262,7 @@ function nextOpen(from: number) {
                       </span>
                     </button>
                   </li>
-                  <li>
+                  <li class="own">
                     <form class="composer" :class="ownOn(index) && 'on'" @submit.prevent="write(index)">
                       <span class="key" :class="!decision.multiple && 'round'">
                         <svg v-if="ownOn(index)" aria-hidden="true" viewBox="0 0 24 24">
@@ -278,9 +289,14 @@ function nextOpen(from: number) {
                         <UIcon class="size-3.5" name="i-mingcute-arrow-up-line" />
                       </button>
                     </form>
-                  </li>
-                  <li v-if="decision.multiple && picks[index]" class="multi-done">
-                    <UButton color="neutral" label="Done" size="xs" @click="shown = nextOpen(index)" />
+                    <UButton
+                      v-if="decision.multiple && picks[index]"
+                      class="done"
+                      color="neutral"
+                      label="Done"
+                      size="xs"
+                      @click="shown = nextOpen(index)"
+                    />
                   </li>
                 </ol>
               </div>
@@ -537,7 +553,14 @@ svg path {
   animation: draw 220ms ease-out 40ms backwards;
 }
 
+.own {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
 .composer {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: flex-start;
   gap: 4px;
@@ -590,10 +613,9 @@ textarea::placeholder {
   background: var(--ui-bg-elevated);
   color: var(--ui-text-dimmed);
 }
-.multi-done {
-  display: flex;
-  justify-content: flex-end;
-  padding: 2px 0 4px;
+.done {
+  flex: none;
+  margin-top: 7px;
 }
 
 @keyframes pop {
