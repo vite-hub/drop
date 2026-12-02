@@ -124,7 +124,7 @@ export async function changePick(event: H3Event, drop: DropRow, who: Identity, o
   if (option === null) {
     await db
       .delete(dropPicks)
-      .where(and(eq(dropPicks.dropId, drop.id), bound === undefined ? undefined : eq(dropPicks.version, bound)))
+      .where(and(eq(dropPicks.dropId, drop.id), eq(dropPicks.version, bound ?? drop.version)))
     await noticeApproval(event, drop)
     return { ok: true as const }
   }

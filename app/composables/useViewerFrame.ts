@@ -336,7 +336,6 @@ export function useViewerFrame(options: {
           return isApp.value && (message.tool ?? "browse") === "browse" ? undefined : options.toggleZen?.()
         if (message.key === "Escape" && options.escape?.()) return
         if (message.key === "ArrowLeft" || message.key === "ArrowRight") return options.arrow?.(message.key)
-        if (/^[1-9]$/.test(message.key) && !(import.meta.client && navigator.userActivation?.isActive)) return
         if (options.shortcut?.(message.key, message.tool)) return
         return annotations.receive(message, box)
       case "selection":

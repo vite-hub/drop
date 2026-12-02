@@ -139,7 +139,6 @@ async function summarize(
     below?: string
     snippets?: Map<string, string | undefined>
     folderIds?: SQL
-    event?: H3Event
   } = {},
 ) {
   const [files, counts, labels] = await Promise.all([
@@ -244,7 +243,7 @@ export async function listDrops(
   const found = await dropsMatching(and(eq(drops.ownerId, who.userId), scope), words, options.limit ?? 500)
   const rows = await resolveRows(found.rows, days)
   const listed = rows.filter((row) => (options.trash ? row.expired && !parentNode(row, days)?.expired : !row.expired))
-  return summarize(listed, days, { ownerId: who.userId, path: deep, snippets: found.snippets, event })
+  return summarize(listed, days, { ownerId: who.userId, path: deep, snippets: found.snippets })
 }
 
 export async function listTree(who: Identity, event?: H3Event, open?: string): Promise<DropTree> {
@@ -255,7 +254,7 @@ export async function listTree(who: Identity, event?: H3Event, open?: string): P
   )
   const rows = (await resolveRows(found, days)).filter((row) => !row.expired)
   const listed = rows.filter((row, index) => index < TREE_ROWS || row.id === open)
-  return { drops: await summarize(listed, days, { ownerId: who.userId, event }), total: rows.length }
+  return { drops: await summarize(listed, days, { ownerId: who.userId }), total: rows.length }
 }
 
 export async function listFolder(
@@ -283,7 +282,6 @@ export async function listFolder(
     path: deep,
     below: folder.id,
     snippets: found.snippets,
-    event,
   })
   const located = await linkedWhere(summaries, options.who ?? null, event, days)
   if (!folder.teamFolder) return located
@@ -577,7 +575,7 @@ export async function listFolders(who: Identity, event?: H3Event): Promise<DropS
   return summarize(
     rows.filter((row) => !row.expired && !row.quarantinedAt),
     days,
-    { path: true, event },
+    { path: true },
   )
 }
 
@@ -634,7 +632,7 @@ export async function listSharedWithMe(who: Identity, event?: H3Event): Promise<
         ),
     )
     .sort((a, b) => Number(b.teamFolder) - Number(a.teamFolder))
-  return (await summarize(nodes, days, { event })).map((summary) => ({
+  return (await summarize(nodes, days, {})).map((summary) => ({
     ...summary,
     ...(summary.teamFolder ? {} : { owner: owners.get(summary.id)! }),
   }))
@@ -669,7 +667,7 @@ export async function listPinned(who: Identity, event?: H3Event): Promise<DropSu
     )
   ).filter((node) => canPinDrop(node, who))
   const byId = new Map(nodes.map((node) => [node.id, node]))
-  return (await summarize(nodes, days, { ownerId: who.userId, folderIds: sql`(${pinnedIds})`, event })).map(
+  return (await summarize(nodes, days, { ownerId: who.userId, folderIds: sql`(${pinnedIds})` })).map(
     (summary) => {
       const node = byId.get(summary.id)!
       const path = openableAncestors(node, who, days)
@@ -750,7 +748,6 @@ async function searchShared(
   const byId = new Map(nodes.map((node) => [node.id, node]))
   const summaries = await summarize(nodes, days, {
     snippets: new Map(found.map((item) => [item.drop.id, item.snippet])),
-    event,
   })
   return summaries.map((summary) => ({
     ...summary,

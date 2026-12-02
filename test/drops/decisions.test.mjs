@@ -109,7 +109,12 @@ test("a person picks, changes and clears; the pick follows the drop's versions",
   await assert.rejects(put(made.id, who, { option: 1 }, "?v=1"), { status: 409 })
   assert.equal((await dropDetail(await findDrop(made.id), who, "https://drop.example")).decision.pick.version, 1)
   await assert.rejects(del(made.id, who, "?v=1"), { status: 409 })
-  assert.deepEqual(await del(made.id, who), { ok: true })
+  await assert.rejects(del(made.id, who), { status: 400 })
+  // Clearing at the new revision leaves the older revision's pick alone, and the version is required.
+  assert.deepEqual(await del(made.id, who, "?v=2"), { ok: true })
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 1)
+  await put(made.id, who, { option: 0 }, "?v=2")
+  assert.deepEqual(await del(made.id, who, "?v=2"), { ok: true })
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 0)
 })
 

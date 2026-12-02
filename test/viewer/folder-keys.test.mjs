@@ -50,6 +50,7 @@ function viewer({
     const notify = { say: (message) => pressed.push(message) }
     const inFolder = { press: (key) => (pressed.push(key), true) }
     const copyLink = () => pressed.push("copy")
+    const focusOption = (key) => (pressed.push("focus " + key), true)
     ${handlers}
     ${recovery}
     return { folderKey, frameShortcut, openLatestRevision, options: ${options}, pageDrafts, editing, live, siteRef, queueDrafts }
@@ -151,6 +152,12 @@ test("J, K, [ and L work from the framed page", () => {
   const { frameShortcut, pressed } = viewer()
   for (const key of ["j", "k", "[", "l"]) assert.equal(frameShortcut(key, "browse"), true)
   assert.deepEqual(pressed, ["j", "k", "[", "copy"])
+})
+
+test("a digit from the framed page only focuses its option, never picks", () => {
+  const { frameShortcut, pressed } = viewer()
+  assert.equal(frameShortcut("2", "browse"), true)
+  assert.deepEqual(pressed, ["focus 2"])
 })
 
 test("a queue doc in a folder keeps the folder nav, and leaves J and K to the queue", () => {

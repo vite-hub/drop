@@ -2150,12 +2150,20 @@ function decisionKey(key: string) {
   void decide(picked ? null : number - 1)
   return true
 }
+const decisionRef = ref<{ $el: HTMLElement } | null>(null)
+function focusOption(key: string) {
+  const number = Number(key)
+  if (!decision.value || number > decision.value.options.length || !canDecide.value) return false
+  decisionCollapsed.value = false
+  void nextTick(() => decisionRef.value?.$el.querySelectorAll<HTMLButtonElement>(".option")[number - 1]?.focus())
+  return true
+}
 function folderKey(key: string) {
   return !(queueDoc.value && (key === "j" || key === "k")) && inFolder.press(key, marking.value)
 }
 function frameShortcut(key: string, under?: ViewerTool) {
   if (isApp.value && (under ?? "browse") === "browse") return false
-  if (/^[1-9]$/.test(key)) return decisionKey(key)
+  if (/^[1-9]$/.test(key)) return focusOption(key)
   if (key !== "l") return folderKey(key)
   if (!editing.value) copyLink("Link copied")
   return true
@@ -2476,6 +2484,7 @@ watch(
           </template>
           <template v-if="decision" #decision>
             <ViewerDecision
+              ref="decisionRef"
               v-model:collapsed="decisionCollapsed"
               :busy="deciding"
               :decision="decision"
