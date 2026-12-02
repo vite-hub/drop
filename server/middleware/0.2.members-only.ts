@@ -5,7 +5,8 @@ import { membersOnly } from "../utils/members"
 const PUBLIC_LINK =
   /^\/(?:d\/[^/]+(?:\/[^/]*)?|f\/[^/]+|api\/me|api\/links\/[^/]+|api\/drops\/(?!peeks$|tree$)[^/]+(?:\/(?:comments|visit))?|api\/comments\/[^/]+\/replies|_vitehub\/realtime\/latest\/[^/]+|(?:api\/)?_vitehub\/comments\/attachments\/[^/]+)$/
 
-const REVIEW_SCRIPT = /^\/api\/review\/(?:comments(?:\/[^/]+(?:\/replies)?)?|images\/[^/]+|related|presence)$/
+const REVIEW_SCRIPT =
+  /^\/api\/review\/(?:comments(?:\/[^/]+(?:\/replies)?)?|images\/[^/]+|related|presence|folder(?:\/refresh)?|approval|notes\/(?:hello|index|targets|session))$/
 
 const PRESENCE_ROOM = /^\/(?:api\/)?_vitehub\/realtime\/presence\/[^/]+$/
 
@@ -21,7 +22,7 @@ export default defineHandler(async (event) => {
   if (path.startsWith("/api/favicons/")) return
   if (path === "/_vitehub/browser-errors") return
   if (REVIEW_SCRIPT.test(path) || PRESENCE_ROOM.test(path) || SEND_PAIR.test(path)) return
-  if (/^\/api\/uploads\/[^/]+$/.test(path)) return
+  if (/^\/api\/uploads\/(?:images\/)?[^/]+$/.test(path)) return
   if (/^\/(?:api|[dfi])(?:\/|$)/.test(path) || VITEHUB_DATA.test(path)) {
     event.res.headers.set("Cache-Control", "private, no-store")
     if (PUBLIC_LINK.test(path) || HUB_SKILLS_PATH.test(path)) return

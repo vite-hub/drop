@@ -7,13 +7,27 @@ import type { CommentPlace, SiteCommentPlace } from "../utils/comment-outbox"
 
 export type Sent<T> = { value: T } | { error?: string }
 
-function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number | undefined>) {
+function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number | undefined>, publicView = false) {
   const notify = useNotify()
   const query = computed(() => (toValue(version) ? { v: toValue(version) } : {}))
+  const route = useRoute()
+  const folder = () => (typeof route.query.in === "string" ? route.query.in : undefined)
+  const prefetchedDrops = new WeakSet<object>()
   const drop = useApi<DropDetail>(() => `/api/drops/${toValue(id)}`, {
     key: () => keys.drop(toValue(id), toValue(version)),
-    query,
+    query: computed(() => ({ ...query.value, in: folder() })),
+    ...(import.meta.client
+      ? {
+          getCachedData: prefetchedData(
+            (data) => {
+              if (typeof data === "object" && data !== null) prefetchedDrops.add(toRaw(data))
+            },
+            (key) => prefetchedDropKey(key, folder()),
+          ),
+        }
+      : {}),
   })
+  let prefetchedComments = false
   let primaryComments = false
   const commentRead = (context: FetchContext) => {
     if (!primaryComments || typeof context.request !== "string") return
@@ -28,6 +42,21 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     query,
     default: () => [],
     onRequest: commentRead,
+    ...(import.meta.client ? { getCachedData: prefetchedData(() => (prefetchedComments = true)) } : {}),
+  })
+  function visit(detail: DropDetail | undefined, initial = false) {
+    if (!detail) return
+    const prefetched = prefetchedDrops.delete(toRaw(detail))
+    if (!prefetched && !(initial && publicView)) return
+    $fetch(`/api/drops/${detail.id}/visit`, {
+      method: "POST",
+      ...(prefetched ? { query: { prefetched: 1 } } : {}),
+    }).catch((error: unknown) => reportClientError("visit", error, { drop: detail.id }))
+  }
+  onMounted(() => {
+    if (prefetchedComments) void comments.refresh()
+    visit(drop.data.value, true)
+    watch(drop.data, (detail) => visit(detail), { flush: "post" })
   })
 
   const wrote = createEventHook<void>()

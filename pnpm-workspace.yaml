@@ -5,55 +5,57 @@ packages:
 blockExoticSubdeps: false
 
 overrides:
-  "@vite-hub/agent": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/agent@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/auth": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/auth@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/blob": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/blob@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/browser": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/browser@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/bundle": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/bundle@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/channels": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/channels@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/cli": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/cli@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/cms": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/cms@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/codemods": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/codemods@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/comments": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/comments@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/connections": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/connections@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/content": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/content@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/database": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/database@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/docs": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/docs@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/email": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/email@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/env": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/env@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/forge": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/forge@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/forms": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/forms@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/gateways": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/gateways@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/i18n": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/i18n@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/kit": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/kit@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/kv": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/kv@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/markdown-template": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/markdown-template@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/mcp": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/mcp@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/presets": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/presets@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/queue": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/queue@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/rate-limit": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/rate-limit@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/realtime": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/realtime@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/runtime": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/runtime@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/sandbox": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/sandbox@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/schedule": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/schedule@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/shell": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/shell@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/source": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/source@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/ui": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/web-container": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/web-container@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/workflow": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workflow@bb58bb98620e86aa315dc43404d188b652ca17b5
-  "@vite-hub/workspace": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workspace@bb58bb98620e86aa315dc43404d188b652ca17b5
+  "@vite-hub/agent": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/agent@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/auth": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/auth@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/blob": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/blob@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/browser": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/browser@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/bundle": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/bundle@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/channels": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/channels@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/cli": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/cli@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/cms": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/cms@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/codemods": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/codemods@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/comments": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/comments@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/connections": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/connections@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/content": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/content@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/database": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/database@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/docs": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/docs@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/email": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/email@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/env": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/env@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/forge": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/forge@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/forms": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/forms@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/gateways": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/gateways@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/i18n": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/i18n@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/kit": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/kit@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/kv": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/kv@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/markdown-template": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/markdown-template@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/mcp": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/mcp@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/presets": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/presets@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/queue": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/queue@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/rate-limit": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/rate-limit@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/realtime": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/realtime@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/runtime": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/runtime@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/sandbox": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/sandbox@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/schedule": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/schedule@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/shell": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/shell@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/source": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/source@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/ui": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/web-container": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/web-container@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/workflow": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workflow@1154d45ed07e8db5fae694374217f778135d34ff
+  "@vite-hub/workspace": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workspace@1154d45ed07e8db5fae694374217f778135d34ff
   # ViteHub Content renders the docs with Drop's comark-ui, so the app holds one copy.
-  "@vite-hub/content>comark-ui": 0.14.3
+  "@vite-hub/content>comark-ui": 0.14.4
   # Keep ViteHub auth and the app on one Better Auth type surface.
   better-auth: 1.7.28
   "@better-auth/oauth-provider": 1.7.28
   vite@*: "catalog:"
 
 patchedDependencies:
-  # A standalone screenshot's note off to one side of its point (side=top|bottom with `to`) ran up to 14rem past the
-  # image and widened the page; 0.14.3 limits and fits such notes only inside ::compare. This gives a standalone
-  # screenshot the same fit check (onmax/comark-ui#491). Delete with the next comark-ui bump that includes it.
-  comark-annotate@0.14.3: patches/comark-annotate@0.14.3.patch
+  # Keep a screenshot narrower than the column at its viewport width instead of stretching it (onmax/comark-ui#510).
+  # Delete with the comark-ui bump that includes it.
+  comark-annotate@0.14.4: patches/comark-annotate@0.14.4.patch
+  # Keep a vote-only event from writing the note cached in its tab (onmax/comark-ui#506). Delete with the comark-ui
+  # bump that includes it.
+  comark-quiz@0.14.4: patches/comark-quiz@0.14.4.patch
   # Logs the error behind a JSON-RPC "Internal error"; upstream returns it without a trace.
   # Preserves the full server identity in both protocol eras.
   # Names a refused token `invalid_token` on the 401 challenge (RFC 6750 §3.1), as h3js/mcp@998d52a does; unreleased.
@@ -134,56 +136,59 @@ minimumReleaseAgeExclude:
   - "@better-auth/stripe@1.7.28"
   - "@better-auth/telemetry@1.7.28"
   - better-auth@1.7.28
-  - comark-annotate@0.14.3
-  - comark-badge@0.14.3
-  - comark-bundle@0.14.3
-  - comark-cards@0.14.3
-  - comark-carousel@0.14.3
-  - comark-cast@0.14.3
-  - comark-charts@0.14.3
-  - comark-chips@0.14.3
-  - comark-cjk@0.14.3
-  - comark-code-notes@0.14.3
-  - comark-code@0.14.3
-  - comark-colors@0.14.3
-  - comark-comments@0.14.3
-  - comark-critic@0.14.3
-  - comark-deflist@0.14.3
-  - comark-details@0.14.3
-  - comark-diagrams@0.14.3
-  - comark-diff@0.14.3
-  - comark-embed@0.14.3
-  - comark-fields@0.14.3
-  - comark-figure@0.14.3
-  - comark-file-tree@0.14.3
-  - comark-footnotes@0.14.3
-  - comark-git-graph@0.14.3
-  - comark-github@0.14.3
-  - comark-icon@0.14.3
-  - comark-include@0.14.3
-  - comark-keys@0.14.3
-  - comark-links@0.14.3
-  - comark-linter@0.14.3
-  - comark-magic-move@0.14.3
-  - comark-mark@0.14.3
-  - comark-mathml@0.14.3
-  - comark-media@0.14.3
-  - comark-metrics@0.14.3
-  - comark-motion@0.14.3
-  - comark-outline@0.14.3
-  - comark-properties@0.14.3
-  - comark-qr@0.14.3
-  - comark-quiz@0.14.3
-  - comark-reading-time@0.14.3
-  - comark-sources@0.14.3
-  - comark-steps@0.14.3
-  - comark-table@0.14.3
-  - comark-tabs@0.14.3
-  - comark-tests@0.14.3
-  - comark-time@0.14.3
-  - comark-ui@0.14.3
-  - comark-xref@0.14.3
-  - comark-zoom@0.14.3
+  - comark-annotate@0.14.4
+  - comark-badge@0.14.4
+  - comark-bundle@0.14.4
+  - comark-cards@0.14.4
+  - comark-carousel@0.14.4
+  - comark-cast@0.14.4
+  - comark-charts@0.14.4
+  - comark-chips@0.14.4
+  - comark-cjk@0.14.4
+  - comark-code-notes@0.14.4
+  - comark-code@0.14.4
+  - comark-colors@0.14.4
+  - comark-comments@0.14.4
+  - comark-critic@0.14.4
+  - comark-deflist@0.14.4
+  - comark-details@0.14.4
+  - comark-diagrams@0.14.4
+  - comark-diff@0.14.4
+  - comark-embed@0.14.4
+  - comark-fields@0.14.4
+  - comark-figure@0.14.4
+  - comark-file-tree@0.14.4
+  - comark-footnotes@0.14.4
+  - comark-git-graph@0.14.4
+  - comark-github@0.14.4
+  - comark-icon@0.14.4
+  - comark-include@0.14.4
+  - comark-keys@0.14.4
+  - comark-links@0.14.4
+  - comark-linter@0.14.4
+  - comark-magic-move@0.14.4
+  - comark-mark@0.14.4
+  - comark-mathml@0.14.4
+  - comark-media@0.14.4
+  - comark-metrics@0.14.4
+  - comark-motion@0.14.4
+  - comark-outline@0.14.4
+  - comark-properties@0.14.4
+  - comark-qr@0.14.4
+  - comark-quiz@0.14.4
+  - comark-reading-time@0.14.4
+  - comark-social@0.14.4
+  - comark-sources@0.14.4
+  - comark-steps@0.14.4
+  - comark-table@0.14.4
+  - comark-tabs@0.14.4
+  - comark-tests@0.14.4
+  - comark-time@0.14.4
+  - comark-ui@0.14.4
+  - comark-xref@0.14.4
+  - comark-zoom@0.14.4
+  - "@ui-sdk/core@0.1.0-beta.19"
+  - "@ui-sdk/vue@0.1.0-beta.19"
 catalog:
   vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
   vite-plus: 1.8.0

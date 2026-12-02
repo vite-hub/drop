@@ -13,6 +13,10 @@ const { default: tokenPost } = await import("../../server/api/review/token.post.
 const { default: openPost } = await import("../../server/api/review/open.post.ts")
 const { default: relatedGet } = await import("../../server/api/review/related.get.ts")
 const { default: relatedPreflight } = await import("../../server/api/review/related.options.ts")
+const { default: folderGet } = await import("../../server/api/review/folder.get.ts")
+const { default: folderPreflight } = await import("../../server/api/review/folder.options.ts")
+const { default: approvalPost } = await import("../../server/api/review/approval.post.ts")
+const { default: approvalPreflight } = await import("../../server/api/review/approval.options.ts")
 const { default: dropRelated } = await import("../../server/api/drops/[id]/related.get.ts")
 const { default: dropGet } = await import("../../server/api/drops/[id].get.ts")
 const { default: membersOnly } = await import("../../server/middleware/0.2.members-only.ts")
@@ -891,7 +895,7 @@ test("the embedded review needs comment access to the site", async () => {
   assert.equal(threads().length, 0)
 })
 
-test("MCP replies and batch resolutions notify both the site and capture rooms", async () => {
+test("comments, MCP replies and batch resolutions notify both the site and capture rooms", async () => {
   site("previews", { site_url: PATTERN })
   state.who = who
   assert.equal((await embedded("previews", {}, { screenshot: PNG })).status, 200)
@@ -902,6 +906,8 @@ test("MCP replies and batch resolutions notify both the site and capture rooms",
     assert.ok(state.notices.every(({ body }) => body.type === "comments"))
     state.notices.length = 0
   }
+  // The reviewer's own comment tells both rooms too, so pages whose reader can't join a room still hear of it.
+  expectNotices()
   state.who = { ...who, actorKind: "agent" }
   for (const id of ["previews", image.id]) {
     assert.equal((await call(replyTool, { id, comment: 1, body: "Investigating" })).structuredContent.comment, 1)
@@ -1386,6 +1392,7 @@ test("an agent on a pull request finds the review by its preview's address, says
   const ole = (await token(SITE)).body.token
   await comment(ole, { body: "Button covers the table" })
   await comment(ole, { body: "Typo in the footer", page: "/about" })
+  assert.equal((await json(await count(ole, "/about"))).threads[0].waiting, true)
   const pr13 = "https://pr13-acme.preview.example.com"
   await comment((await token(pr13)).body.token, { body: "Other PR", page: "/pricing" }, { origin: pr13 })
 
@@ -1431,6 +1438,8 @@ test("an agent on a pull request finds the review by its preview's address, says
     /Every open comment has your answer\. Waiting on the reviewer after your reply: #2 on /,
   )
   assert.deepEqual(asked.structuredContent.stillOpen, [{ n: 2, answered: true, page: `${SITE}/about` }])
+  const [answered] = (await json(await count(ole, "/about"))).threads
+  assert.deepEqual([answered.resolved, answered.waiting], [false, false], "Copy prompt skips what an agent answered")
   const after = (await call(readDrop, { id: `${SITE}/pricing` })).content[0].text
   assert.match(after, /1 open on 1 page, from Owner; 1 answered by an agent and waiting on the reviewer/)
   assert.deepEqual((await call(updateDrop, { id: `${SITE}/about`, resolves: [2] })).structuredContent.resolved, [2])
@@ -1540,7 +1549,7 @@ test("review.js is one cacheable script with no key, inert until someone presses
   assert.equal(source, REVIEW_SCRIPT)
   assert.match(source, /esm\.sh\/modern-screenshot@\d+\.\d+\.\d+/)
   assert.match(source, /credentials: "omit"/)
-  assert.match(source, /window\.__dropReview\) return/)
+  assert.match(source, /window\.__dropReview \|\| document\.querySelector\("drop-review"\)\) return/)
   assert.match(source, /onCloneEachNode/, "sticky and fixed elements are pinned in the screenshot")
   assert.match(source, /"\/review\/connect\?origin=" \+ encodeURIComponent\(location\.origin\)/)
 
@@ -1814,4 +1823,167 @@ test("a resolved comment in Drop still takes replies from people who may comment
     ["Still here"],
   )
   assert.equal(threads()[0].resolved_by, JSON.stringify({ id: "owner", name: "Owner" }), "as its resolver left it")
+})
+
+const folderOf = (bearer) =>
+  answer(folderGet, request("/api/review/folder", { headers: { origin: SITE, authorization: `Bearer ${bearer}` } }))
+const approveAs = (bearer, body) =>
+  answer(
+    approvalPost,
+    request("/api/review/approval", {
+      method: "POST",
+      headers: { origin: SITE, authorization: `Bearer ${bearer}`, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  )
+
+function reviewFolder() {
+  state.mode = "team"
+  insertDrop("folder", { kind: "folder", blob_key: null, title: "Reviews" })
+  insertDrop("doc", { parent_id: "folder", updated_at: 30 })
+  site("site", { parent_id: "folder", updated_at: 20, resources: '[{"url":"https://github.com/acme/app/pull/12"}]' })
+  insertDrop("older", { parent_id: "folder", updated_at: 10 })
+  insertDrop("sub", { kind: "folder", blob_key: null, parent_id: "folder", updated_at: 40 })
+}
+
+test("a review in a folder gets the folder's items in its page's order, each behind a sealed handle", async () => {
+  reviewFolder()
+  state.who = ada
+  const bearer = (await token()).body.token
+  const response = await folderOf(bearer)
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get("access-control-allow-origin"), SITE)
+  const body = await json(response)
+  assert.equal(body.folder.title, "Reviews")
+  assert.equal(body.at, 1)
+  assert.deepEqual(
+    body.items.map(({ title, pr, approved }) => ({ title, pr, approved })),
+    [
+      { title: "doc", pr: false, approved: false },
+      { title: "site", pr: true, approved: false },
+      { title: "older", pr: false, approved: false },
+    ],
+  )
+  assert.equal(body.canApprove, true)
+  assert.equal(body.approval, null)
+  assert.ok(
+    body.items.every((item) => typeof item.open === "string" && !("id" in item) && !("link" in item)),
+    "the page never learns the items' links",
+  )
+  assert.equal((await openPost(post("/api/review/open", { doc: body.items[0].open }))).to, "/drops/doc")
+  insertDrop("far", { updated_at: 5 })
+  insertDrop("to-far", {
+    kind: "link",
+    blob_key: null,
+    parent_id: "folder",
+    site_url: "https://drop.example/d/far",
+    updated_at: 5,
+  })
+  const far = (await json(await folderOf(bearer))).items.at(-1)
+  assert.equal(far.title, "far")
+  assert.equal(
+    (await openPost(post("/api/review/open", { doc: far.open }))).to,
+    "/drops/far?in=folder",
+    "a linked drop opens in the folder that links it",
+  )
+  for (const preflight of [folderPreflight, approvalPreflight]) {
+    const answered = await answer(
+      preflight,
+      request("/api/review/folder", { method: "OPTIONS", headers: { origin: SITE } }),
+    )
+    assert.equal(answered.status, 204)
+    assert.match(answered.headers.get("access-control-allow-methods"), /POST/)
+  }
+  assert.equal((await folderOf("nonsense")).status, 401)
+})
+
+test("a first-time personal-mode reviewer can open public folder items, but a different account cannot use the handle", async () => {
+  reviewFolder()
+  state.mode = "personal"
+  sql.exec(
+    "UPDATE drops SET share = 'public_comment' WHERE id = 'folder'; UPDATE drops SET share = 'private' WHERE parent_id = 'folder'",
+  )
+  state.who = ada
+  const bearer = (await token()).body.token
+  const body = await json(await folderOf(bearer))
+  const open = (doc) => post("/api/review/open", { doc })
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_visits").get().n, 0)
+  assert.deepEqual(await openPost(open(body.folder.open)), { to: "/drops/folder" })
+  const handle = body.items.find((item) => item.title === "doc").open
+  assert.deepEqual(await openPost(open(handle)), { to: "/drops/doc" })
+  state.who = who
+  assert.equal((await answer(openPost, open(handle))).status, 404)
+  state.who = ada
+  sql.exec("UPDATE drops SET share = 'private' WHERE id = 'folder'")
+  assert.equal((await answer(openPost, open(handle))).status, 404)
+})
+
+test("read_drop reports site approval in text and structured results by ID and preview URL", async () => {
+  reviewFolder()
+  state.who = ada
+  const bearer = (await token()).body.token
+  assert.equal((await approveAs(bearer, { approved: true })).status, 200)
+  for (const id of ["site", SITE]) {
+    const read = await call(readDrop, { id })
+    assert.match(read.content[0].text, /Approved at v1 by Ada/)
+    assert.equal(read.structuredContent.approval.by, "Ada")
+  }
+})
+
+test("a review outside a folder, and someone's own notes, have no folder in the toolbar", async () => {
+  state.mode = "team"
+  site()
+  state.who = ada
+  assert.deepEqual(await json(await folderOf((await token()).body.token)), { folder: null })
+  insertDrop("notes-folder", { kind: "folder", blob_key: null, role: "notes-folder", owner_id: "ada" })
+  site("notes", { parent_id: "notes-folder", role: "notes", owner_id: "ada" })
+  insertDrop("other", { parent_id: "notes-folder", owner_id: "ada" })
+  const claims = { d: "notes", u: "ada", n: "Ada", o: SITE }
+  const { token: notesToken } = await signReviewToken(request("/api/review/token"), claims)
+  assert.deepEqual(await json(await folderOf(notesToken)), { folder: null })
+})
+
+test("people who may comment approve from the review's toolbar; guests and agents can't", async () => {
+  reviewFolder()
+  state.who = ada
+  const bearer = (await token()).body.token
+  const approved = await approveAs(bearer, { approved: true })
+  assert.equal(approved.status, 200)
+  assert.equal(approved.headers.get("access-control-allow-origin"), SITE)
+  assert.equal((await json(approved)).approval.by, "Ada")
+  const after = await json(await folderOf(bearer))
+  assert.equal(after.items[1].approved, true)
+  assert.equal(after.approval.by, "Ada")
+  assert.equal((await approveAs(bearer, { approved: "yes" })).status, 400)
+  assert.deepEqual(await json(await approveAs(bearer, { approved: false })), { approval: null })
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_approvals").get().n, 0)
+
+  state.who = null
+  const guest = (await token(SITE, { name: "Ole" })).body.token
+  assert.deepEqual(await json(await folderOf(guest)), { folder: null }, "guests can't open the items, so no folder")
+  assert.equal((await approveAs(guest, { approved: true })).status, 403)
+
+  state.who = { ...ada, actorKind: "agent", actorName: "Agent" }
+  const agent = (await token()).body.token
+  assert.equal((await json(await folderOf(agent))).canApprove, false)
+  const refused = await approveAs(agent, { approved: true })
+  assert.equal(refused.status, 403)
+  assert.match((await json(refused)).message, /not agents/)
+  assert.equal((await approveAs("nonsense", { approved: true })).status, 401)
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_approvals").get().n, 0)
+})
+
+test("on a personal Drop the toolbar's folder lists every item its reviewer can view, visited or not", async () => {
+  insertDrop("folder", { kind: "folder", blob_key: null, title: "Reviews" })
+  insertDrop("doc", { parent_id: "folder", updated_at: 30 })
+  site("site", { parent_id: "folder", updated_at: 20 })
+  state.who = ada
+  const bearer = (await token()).body.token
+  const body = await json(await folderOf(bearer))
+  assert.deepEqual(
+    body.items.map((item) => item.title),
+    ["doc", "site"],
+  )
+  assert.equal(body.at, 1)
+  assert.equal((await openPost(post("/api/review/open", { doc: body.items[0].open }))).to, "/drops/doc")
 })

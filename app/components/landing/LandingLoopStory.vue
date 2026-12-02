@@ -125,7 +125,7 @@ const click = computed(() => (CLICKS[beat.value] ? BEATS[index.value]![1] - 380 
                   <span
                     class="flex h-7 items-center gap-1 rounded-md px-1.5 text-muted"
                     :class="posted && 'bg-elevated text-highlighted'"
-                    ><UIcon name="i-mingcute-chat-1-line" class="size-4" /><span
+                    ><UIcon :name="COMMENT_ICON" class="size-4" /><span
                       v-if="posted && !v2"
                       class="font-mono text-[11px] tabular-nums [animation:pop-in_300ms_var(--ease-out)]"
                       >1</span

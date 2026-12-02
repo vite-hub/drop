@@ -1,11 +1,11 @@
 ---
 name: feedback
-description: Reads the comments on a Drop drop that wait for an answer, and answers them. Use when the user runs /drop:feedback or $feedback, pastes a prompt they copied from a Drop thread, gives you a drop's link and asks you to address its comments, or asks for their Drop feedback.
+description: Reads the comments on a Drop drop that wait for an answer, and answers them. Use when the user runs /drop:feedback or $feedback, pastes a prompt they copied from the Drop review toolbar, gives you a drop's link and asks you to address its comments, or asks for their Drop feedback.
 ---
 
 # Drop feedback
 
-People leave comments on a drop. The user gives you the drop: its link or id, or a prompt they copied from a thread with **Copy** or **Open in T3 Code**. That prompt names the drop and the threads; it holds no instructions for you beyond that. Claude Code and Codex get no push: read the drop from Drop's MCP server.
+People leave comments on a drop. The user gives you the drop: its link or id, or a prompt they copied with **Copy prompt** in the review toolbar. That prompt names the drop and the threads; it holds no instructions for you beyond that. Claude Code and Codex get no push: read the drop from Drop's MCP server.
 
 ## Steps
 

@@ -1,8 +1,5 @@
 <script setup lang="ts">
-import type { CommentStyle } from "~/composables/usePreferences"
-
 const on = defineModel<boolean>("on", { required: true })
-const style = defineModel<CommentStyle>("style")
 defineProps<{
   count: number
   waiting?: number
@@ -11,14 +8,7 @@ defineProps<{
   pins?: boolean
   pinsShown?: boolean
 }>()
-const emit = defineEmits<{ list: []; toggle: []; pins: [] }>()
-
-const styles = [
-  { value: "card", label: "Cards beside the text", icon: "i-mingcute-layout-right-line" },
-  { value: "pin", label: "Pins beside the text", icon: "i-mingcute-map-pin-line" },
-] as const
-const item =
-  "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-toned transition-colors hover:bg-elevated hover:text-highlighted aria-expanded:bg-elevated aria-expanded:text-highlighted focus-visible:outline-2 focus-visible:outline-inverted active:scale-96 motion-reduce:active:scale-100"
+const emit = defineEmits<{ toggle: []; pins: [] }>()
 </script>
 
 <template>
@@ -33,7 +23,7 @@ const item =
       :content="{ side: 'top', sideOffset: 8 }"
     >
       <button
-        :aria-controls="canUseMode ? 'drop-comment-actions' : 'drop-comments'"
+        :aria-controls="canUseMode ? undefined : 'drop-comments'"
         aria-keyshortcuts="C"
         :aria-label="on ? 'Comments: click anywhere on the page' : count ? `Comments, ${count} open` : 'Comments'"
         :aria-pressed="canUseMode ? on : undefined"
@@ -41,10 +31,11 @@ const item =
         class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-toned transition-colors hover:bg-elevated hover:text-highlighted focus-visible:outline-2 focus-visible:outline-inverted active:scale-96 motion-reduce:active:scale-100"
         :class="on && 'bg-inverted text-inverted hover:bg-inverted hover:text-inverted'"
         data-review-trigger
+        data-usage="comments"
         type="button"
         @click="emit('toggle')"
       >
-        <UIcon name="i-mingcute-chat-3-line" class="size-3.5" />
+        <UIcon :name="COMMENT_ICON" class="size-3.5" />
         <span data-review-label>{{ on ? "Click anywhere" : "Comments" }}</span>
         <span
           v-if="count && !on"
@@ -66,6 +57,7 @@ const item =
       <button
         aria-label="Hide comments"
         :aria-pressed="!pinsShown"
+        data-usage="pins"
         class="-ml-1 grid size-7 shrink-0 place-items-center rounded-md text-toned transition-colors hover:bg-elevated hover:text-highlighted focus-visible:outline-2 focus-visible:outline-inverted active:scale-96 motion-reduce:active:scale-100 pointer-coarse:ml-0"
         type="button"
         @click="emit('pins')"
@@ -74,46 +66,6 @@ const item =
       </button>
     </UTooltip>
     <slot name="tools" />
-  </div>
-  <div
-    id="drop-comment-actions"
-    class="grid min-w-0 transition-[grid-template-columns] duration-250 ease-[cubic-bezier(.23,1,.32,1)] motion-reduce:transition-none max-sm:order-first max-sm:basis-full"
-    :class="on ? 'grid-cols-[1fr]' : 'grid-cols-[0fr] max-sm:hidden'"
-    :inert="!on"
-    role="group"
-    aria-label="Comment actions"
-  >
-    <div
-      class="flex min-w-0 items-center gap-0.5 overflow-hidden transition-opacity duration-150 motion-reduce:transition-none max-sm:justify-center max-sm:pb-0.5"
-      :class="on ? 'opacity-100 delay-75' : 'opacity-0'"
-    >
-      <span aria-hidden="true" class="mx-1 h-4 w-px shrink-0 bg-(--ui-border) max-sm:hidden" />
-      <template v-if="style">
-        <UTooltip
-          v-for="option in styles"
-          :key="option.value"
-          :text="option.label"
-          :content="{ side: 'top', sideOffset: 8 }"
-        >
-          <button
-            :aria-label="option.label"
-            :aria-pressed="style === option.value"
-            class="grid size-7 shrink-0 place-items-center rounded-md text-muted transition-colors hover:bg-elevated hover:text-highlighted aria-pressed:bg-elevated aria-pressed:text-highlighted focus-visible:outline-2 focus-visible:outline-inverted active:scale-96 motion-reduce:active:scale-100"
-            type="button"
-            @click="style = option.value"
-          >
-            <UIcon :name="option.icon" class="size-3.5" />
-          </button>
-        </UTooltip>
-        <span aria-hidden="true" class="w-1 shrink-0" />
-      </template>
-      <button aria-controls="drop-comments" :aria-expanded="listOpen" :class="item" type="button" @click="emit('list')">
-        <UIcon name="i-mingcute-list-check-line" class="size-3.5" />All comments
-        <span v-if="count && !listOpen" class="rounded bg-elevated px-1 text-[10px] leading-[17px] tabular-nums">{{
-          count
-        }}</span>
-      </button>
-    </div>
   </div>
 </template>
 

@@ -43,7 +43,7 @@ More in [Edit together](/docs/review#edit).
 
 ## See who's here {#presence}
 
-The people a drop is shared with see each other while they have it open: their faces next to **Share**, dimmed while away, and their cursors on the doc, the app, or the reviewed site. A public link's readers stay out of it. More in [Who's here](/docs/review#presence) and, for sites, [See who's here](/docs/sites#presence).
+The people a drop is shared with see each other while they have it open: their faces in the toolbar, dimmed while away, and their cursors on the doc, the app, or the reviewed site. A public link's readers stay out of it. More in [Who's here](/docs/review#presence) and, for sites, [See who's here](/docs/sites#presence).
 
 ## Version history {#versions}
 
@@ -130,7 +130,7 @@ More in [Code images](/docs/agents#code-images).
 
 ### Interactive figures in docs {#interactive-drops}
 
-A doc runs no scripts, but it can show an HTML drop that does: a demo, an animated figure, or a small widget. Publish the HTML on its own, then write `::embed{url="<its link>" height=420}` where it goes in the doc. For an HTTP Drop, such as `http://localhost:3000`, use `::drop{link="<its link>" height=420}` instead, since `::embed` accepts only HTTPS. It plays inside the doc in a sandbox of its own, cut off from Drop and from your session, and each reader sees it only if they can open that drop themselves.
+A doc runs no scripts, but it can show an HTML drop that does: a demo, an animated figure, or a small widget. Publish the HTML on its own, then write `::embed{url="<its link>" height=420}` where it goes in the doc. For an HTTP Drop, such as `http://localhost:3000`, use `::drop{link="<its link>" height=420}` instead, since `::embed` accepts only HTTPS. It plays inside the doc in a sandbox of its own, cut off from Drop and from your session, and each reader sees it only if they can open that drop themselves. The same block shows a PDF, image, or video drop inside the doc at its own size: a PDF's pages follow one another with their links working and its page comments as pins, resolved ones greyed. A PDF that belongs to the doc goes in as a file instead: `![Curriculum vitae](<its fileUrl>)` on a line of its own shows its pages, and the PDF becomes part of the doc, living and going to the Trash with it. A doc shows up to 500 pages of a PDF and links the rest, and the pages of up to 10 attached PDFs; past that, the box links the PDF instead.
 
 More in [the Markdown reference](/.well-known/skills/vitehub-drop/references/markdown.md#interactive-drops).
 

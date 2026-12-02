@@ -22,6 +22,7 @@ const STEPS = {
 
 export default defineSchedule({
   cron: "0 * * * *",
+  manual: false,
   async handler({ scheduledAt, id, runId = id }) {
     const run = background.logger({
       action: "cleanup",

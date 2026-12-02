@@ -6,7 +6,8 @@ const serializable = (pattern: RegExp) =>
   Object.assign(pattern, { toJSON: () => ({ source: pattern.source, flags: pattern.flags }) })
 
 const PATTERNS = [
-  serializable(/(?<=\/api\/(?:uploads|auth\/reset-password)\/)[^/?#\s"]+/g),
+  serializable(/(?<=\/api\/uploads\/)(?!images\/)[^/?#\s"]+/g),
+  serializable(/(?<=\/api\/(?:uploads\/images|auth\/reset-password)\/)[^/?#\s"]+/g),
   serializable(
     new RegExp(
       String.raw`(?<![\w:.])(?:(?:[\da-f]{1,4}:){7}[\da-f]{1,4}|(?:[\da-f]{1,4}:){1,7}:|(?:[\da-f]{1,4}:){1,6}:[\da-f]{1,4}|(?:[\da-f]{1,4}:){1,5}(?::[\da-f]{1,4}){1,2}|(?:[\da-f]{1,4}:){1,4}(?::[\da-f]{1,4}){1,3}|(?:[\da-f]{1,4}:){1,3}(?::[\da-f]{1,4}){1,4}|(?:[\da-f]{1,4}:){1,2}(?::[\da-f]{1,4}){1,5}|[\da-f]{1,4}:(?::[\da-f]{1,4}){1,6}|:(?::[\da-f]{1,4}){1,7})(?![\w:])`,

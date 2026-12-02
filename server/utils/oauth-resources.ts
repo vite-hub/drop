@@ -1,0 +1,58 @@
+import { and, eq, gt, isNotNull, isNull, like, or } from "drizzle-orm"
+import type { H3Event } from "h3"
+import type { McpOAuthOptions } from "vite-hub/auth/mcp"
+import { db } from "vite-hub/database"
+import { oauthClient, oauthConsent, oauthRefreshToken } from "../databases/default/index"
+
+export const NOTES_TOKEN_SECONDS = 300
+
+export const notesResource = (origin: string) => `${origin}/api/review/notes`
+
+export async function liveNotesGrant(
+  event: H3Event,
+  userId: string,
+  match: { clientId: string } | { grant: string },
+  now = Date.now(),
+) {
+  const [row] = await db
+    .select({ grant: oauthRefreshToken.authorizationCodeId })
+    .from(oauthRefreshToken)
+    .innerJoin(oauthClient, eq(oauthClient.clientId, oauthRefreshToken.clientId))
+    .innerJoin(
+      oauthConsent,
+      and(eq(oauthConsent.clientId, oauthRefreshToken.clientId), eq(oauthConsent.userId, oauthRefreshToken.userId)),
+    )
+    .where(
+      and(
+        "clientId" in match
+          ? eq(oauthRefreshToken.clientId, match.clientId)
+          : eq(oauthRefreshToken.authorizationCodeId, match.grant),
+        eq(oauthRefreshToken.userId, userId),
+        isNotNull(oauthRefreshToken.authorizationCodeId),
+        or(eq(oauthClient.disabled, false), isNull(oauthClient.disabled)),
+        isNull(oauthRefreshToken.revoked),
+        like(oauthRefreshToken.resources, `%${JSON.stringify(notesResource(event.url.origin))}%`),
+        or(isNull(oauthRefreshToken.expiresAt), gt(oauthRefreshToken.expiresAt, new Date(now))),
+      ),
+    )
+    .limit(1)
+  return row?.grant ?? null
+}
+
+export function dropOAuth(origin: string): McpOAuthOptions {
+  const mcp = `${origin}/mcp`
+  const notes = notesResource(origin)
+  return {
+    resource: [mcp, notes],
+    loginPage: "/oauth",
+    provider: {
+      codeExpiresIn: 30 * 60,
+      enforcePerClientResources: false,
+      resources: [mcp, { identifier: notes, accessTokenTtl: NOTES_TOKEN_SECONDS }],
+      customIdTokenClaims: ({ user, scopes }) => ({
+        ...(scopes.includes("profile") ? { name: user.name } : {}),
+        ...(scopes.includes("email") ? { email: user.email } : {}),
+      }),
+    },
+  }
+}

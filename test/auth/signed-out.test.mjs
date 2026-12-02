@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { $fetch as ofetch } from "ofetch"
 import { afterEach, test } from "vite-plus/test"
+import { clearPrefetched, prefetch, prefetchedData } from "../../app/utils/prefetched.ts"
 
 // Load the real Nuxt plugin with only Nuxt's registration helper supplied.
 globalThis.defineNuxtPlugin = (plugin) => plugin
@@ -22,6 +23,7 @@ const stub = (name, value) => {
   globalThis[name] = value
 }
 afterEach(() => {
+  clearPrefetched()
   for (const [name, value] of Object.entries(saved)) globalThis[name] = value
   for (const name of Object.keys(saved)) delete saved[name]
 })
@@ -43,6 +45,7 @@ function page(routes, { signedIn = true } = {}) {
   let meCalls = 0
   stub("location", new URL("/drops", origin))
   stub("keys", { me: "me" })
+  stub("clearPrefetched", clearPrefetched)
   stub("useNuxtData", () => ({ data: me }))
   stub("clearNuxtData", () => {
     state.async = null
@@ -75,6 +78,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
 
 test("a 401 after the session ends offers sign-in once, back to the same page", async () => {
   const view = page({ "/api/drops/abc/pin": () => 401, "/api/me": () => null })
+  await prefetch("drop:private", async () => ({ id: "private" }))
   await Promise.all([
     $fetch("/api/drops/abc/pin", { method: "PUT" }).catch(() => {}),
     $fetch("/api/drops/abc/pin", { method: "PUT" }).catch(() => {}),
@@ -82,6 +86,7 @@ test("a 401 after the session ends offers sign-in once, back to the same page", 
   await settle()
   assert.equal(view.meCalls(), 1)
   assert.equal(view.me.value, null)
+  assert.equal(prefetchedData()("drop:private", { isHydrating: false }, { cause: "initial" }), undefined)
   assert.equal(view.toasts.length, 1)
   assert.equal(view.toasts[0].title, "You're signed out")
   view.toasts[0].actions[0].onClick()

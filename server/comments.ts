@@ -103,6 +103,16 @@ export default defineComments({
 
   onMention() {},
 
+  async onComment({ thread }) {
+    const [{ dropThread }, { noticeComments }] = await Promise.all([
+      import("./utils/comments"),
+      import("./utils/presence"),
+    ])
+    const written = dropThread(thread)
+    if (!written) return
+    await noticeComments(undefined, { id: written.subject.id }, [written])
+  },
+
   async storeAttachment(file, { user, subject }) {
     const who = identityIn(user)
     if (subject?.kind === "page" && (await allowed(subject, who)).comment) return storePageImage(file)

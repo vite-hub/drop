@@ -3,7 +3,8 @@ import DROP_MARK from "./drop-mark.svg?raw"
 import { ELEMENT_NAMING, INK, KEY_SCROLL, PALETTE_KEY } from "./plan-runtime"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
 import { MARK_COLORS, MARK_TIPS } from "./utils/marker"
-import { CAPTURE } from "./viewport-capture"
+import { REVIEW_HOST_VERSION } from "./review-host"
+import { CAPTURE, DESCRIBE_PINNED } from "./viewport-capture"
 import { PRESENCE_CURSOR_STYLE, PRESENCE_CURSORS } from "./presence-cursors"
 
 const STYLE =
@@ -65,6 +66,10 @@ textarea { display: block; width: 100%; min-height: 64px; max-height: 200px; res
 .file svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 28; stroke-linecap: round; }
 .row { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
 .row .icon { margin-left: -2px; }
+.target { display: block; width: fit-content; max-width: 100%; margin: 0 0 8px; padding: 2px 8px; overflow: hidden; border-radius: 10px; background: var(--soft); color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.capture-note { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
+.head select { min-width: 0; max-width: 160px; margin-right: auto; text-overflow: ellipsis; height: 26px; padding: 0 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-size: 12px; }
+.head:has(select:not([hidden])) .title { display: none; }
 .who { flex: 1; min-width: 0; padding-left: 2px; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .msg { margin: 6px 0 0; color: var(--error); font-size: 13px; }
 .empty { padding: 16px 12px; color: var(--muted); }
@@ -128,11 +133,30 @@ drop-review-pill:is([edge=left], [edge=right]) .seg .sep { width: 16px; height: 
 .seg .people:hover { background: var(--vitehub-pill-hover); }
 .people[aria-pressed=false] .face { box-shadow: 0 0 0 1.5px var(--vitehub-pill-line); }
 @media (prefers-reduced-motion: reduce) { .people .face { transition: none; } }
+.folder:has(~ .bar[hidden]) { display: none !important; }
+.folder .spot { padding: 0 6px; min-width: 5ch; color: var(--vitehub-pill-strong); font-variant-numeric: tabular-nums; }
+.folder .spot .of { margin-left: 3px; color: var(--vitehub-pill-muted); }
+.folder .spot[aria-expanded=true] { background: var(--vitehub-pill-hover); color: var(--vitehub-pill-strong); box-shadow: inset 0 0 0 1px var(--vitehub-pill-line); }
+.folder .step { min-width: 24px; padding: 0; }
+.folder .step:disabled { opacity: .35; cursor: default; }
+.folder .approve { padding: 0; background: var(--vitehub-pill-on); color: var(--vitehub-pill-on-text); }
+.folder .approve[aria-pressed=true] { background: #16a34a; color: #fff; }
+.folder .approve:disabled { cursor: default; }
+@media (hover: hover) {
+  .folder .approve:not(:disabled):hover { background: #e5e5e5; color: #0a0a0a; }
+  .folder .approve[aria-pressed=true]:not(:disabled):hover { background: #15803d; color: #fff; }
+}
+.folder .approve svg { stroke-width: 26; }
+.links .num { min-width: 2ch; color: #a3a3a3; font: 500 11px/18px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; font-variant-numeric: tabular-nums; }
+.links a[aria-current=page] { background: rgb(255 255 255 / .08); color: #fafafa; }
+.links svg.ok { color: #22c55e; stroke-width: 26; }
 ` + PRESENCE_CURSOR_STYLE
 
 const svg = (path: string) => `<svg viewBox="0 0 256 256" aria-hidden="true">${path}</svg>`
 const ICONS = {
-  comment: svg(`<path d="M128 32a96 96 0 0 0-84 142l-12 42 42-12a96 96 0 1 0 54-172z"/>`),
+  comment: svg(
+    `<path d="M132 36a92 92 0 0 1 0 184H56a16 16 0 0 1-16-16v-76a92 92 0 0 1 92-92z"/><path d="M104 108h60M104 150h28"/>`,
+  ),
   list: svg(`<path d="M40 72h176M40 128h176M40 184h112"/>`),
   eye: svg(
     `<path d="M24 128s40-72 104-72 104 72 104 72-40 72-104 72S24 128 24 128z"/><circle cx="128" cy="128" r="28"/>`,
@@ -150,6 +174,11 @@ const ICONS = {
   measure: svg(
     `<rect x="24" y="84" width="208" height="88" rx="8"/><path d="M64 84v32M104 84v20M144 84v32M184 84v20"/>`,
   ),
+  prompt: svg(
+    `<path d="M96 40h64v40H96z"/><path d="M160 60h24a16 16 0 0 1 16 16v132a16 16 0 0 1-16 16H72a16 16 0 0 1-16-16V76a16 16 0 0 1 16-16h24"/><path d="M96 136h64M96 176h40"/>`,
+  ),
+  down: svg(`<path d="M128 40v176M56 144l72 72 72-72"/>`),
+  up: svg(`<path d="M128 216V40M56 112l72-72 72 72"/>`),
   link: svg(
     `<path d="M107 139a53 53 0 0 0 80 6l32-32a53 53 0 0 0-75-75l-18 18"/><path d="M149 117a53 53 0 0 0-80-6l-32 32a53 53 0 0 0 75 75l18-18"/>`,
   ),
@@ -185,21 +214,32 @@ const TOOLS =
   `<button class="icon" type="button" data-act="undo" aria-keyshortcuts="Meta+Z Control+Z" aria-label="Undo" title="Undo" disabled>${ICONS.reopen}</button>` +
   `<button type="button" data-act="cancel">Cancel</button><button class="go" type="button" data-act="done" aria-keyshortcuts="Enter" disabled>Done</button></div>`
 
+const FOLDER =
+  `<div class="seg folder" slot="folder" role="group" aria-label="Folder" hidden>` +
+  `<button type="button" class="spot" data-act="items" aria-haspopup="true" aria-expanded="false" aria-controls="folder-items" aria-keyshortcuts="["></button>` +
+  `<button type="button" class="step" data-act="next" aria-keyshortcuts="J" aria-label="Next" title="Next (J)">${ICONS.down}</button>` +
+  `<button type="button" class="step" data-act="prev" aria-keyshortcuts="K" aria-label="Previous" title="Previous (K)">${ICONS.up}</button>` +
+  SEPARATOR +
+  `<button type="button" class="approve" data-act="approve" aria-keyshortcuts="A" aria-pressed="false" hidden>${ICONS.check}</button>` +
+  `<span class="sep approve-sep" aria-hidden="true" hidden></span></div>`
+
 const MARKUP = `<div class="ui">
 <div class="pins"></div>
 <div class="gauge" hidden></div>
 <div class="mark" hidden></div>
 <div class="inked" hidden><svg class="ink"></svg></div>
-<div class="seg bar" slot="review"><button type="button" data-act="comment">${ICONS.comment}Comment</button><button type="button" data-act="mark" title="Draw on the page with a marker, a pen, or arrows, or label it">${ICONS.marker}Highlight</button><button type="button" data-act="measure" aria-pressed="false" aria-keyshortcuts="S" title="Measure an element, and the space from it to another (S)">${ICONS.measure}Measure</button><button type="button" data-act="list" hidden>${ICONS.list}<span class="count"></span></button><button type="button" data-act="copy" hidden title="Copy the review's link" aria-label="Copy the review's link">${ICONS.link}</button><button type="button" data-act="pins" hidden aria-pressed="false" title="Hide comments" aria-label="Hide comments">${ICONS.eye}</button><button type="button" class="people" data-act="people" hidden aria-pressed="true"></button></div>
+${FOLDER}
+<div class="seg bar" slot="review"><button type="button" data-act="comment">${ICONS.comment}Comment</button><button type="button" data-act="mark" title="Draw on the page with a marker, a pen, or arrows, or label it">${ICONS.marker}Highlight</button><button type="button" data-act="measure" aria-pressed="false" aria-keyshortcuts="S" title="Measure an element, and the space from it to another (S)">${ICONS.measure}Measure</button><button type="button" data-act="list" hidden>${ICONS.list}<span class="count"></span></button><button type="button" data-act="copy" hidden title="Copy the review's link" aria-label="Copy the review's link">${ICONS.link}</button><button type="button" data-act="prompt" hidden title="Copy a prompt for your agent to answer the open comments" aria-label="Copy a prompt for your agent">${ICONS.prompt}</button><button type="button" data-act="pins" hidden aria-pressed="false" title="Hide comments" aria-label="Hide comments">${ICONS.eye}</button><button type="button" class="people" data-act="people" hidden aria-pressed="true"></button></div>
 <div class="seg related" slot="related" hidden><button type="button" data-act="related" aria-haspopup="true" aria-expanded="false" aria-controls="related-links">${ICONS.link}Related links</button></div>
 <div class="draw" hidden><div class="hint">Click a spot or drag over an area. Esc cancels.</div></div>
 <div class="box" hidden></div>
 <div class="paint" hidden><div class="hint">Draw on what should change. Shift draws straight, Enter when done, Esc cancels.</div></div>
 ${TOOLS}
-<form class="card pop" hidden>${COMPOSE("Comment", "What should change here?", "Send", true)}</form>
+<form class="card pop" hidden><p class="target" hidden></p>${COMPOSE("Comment", "What should change here?", "Send", true)}</form>
 <div class="card thread" role="dialog" hidden><div class="head"><span class="title"></span><button class="icon" type="button" data-act="resolve"></button><button class="icon" type="button" data-act="close" aria-label="Close">${ICONS.close}</button></div><div class="items"></div><form class="reply">${COMPOSE("Reply", "Reply", "Reply", false)}</form></div>
-<div class="card list" role="dialog" aria-label="Comments on this page" hidden><div class="head"><span class="title">Comments</span><label class="away-toggle" hidden><input type="checkbox" data-act="outdated"><span></span></label><label><input type="checkbox" data-act="resolved">Resolved</label><a target="_blank" rel="noopener">Open in Drop</a><button class="icon" type="button" data-act="close" aria-label="Close">${ICONS.close}</button></div><div class="items"></div></div>
+<div class="card list" role="dialog" aria-label="Comments on this page" hidden><div class="head"><span class="title">Comments</span><select data-act="target" aria-label="Where comments go" hidden></select><label class="away-toggle" hidden><input type="checkbox" data-act="outdated"><span></span></label><label><input type="checkbox" data-act="resolved">Resolved</label><a target="_blank" rel="noopener">Open in Drop</a><button class="icon" type="button" data-act="close" aria-label="Close">${ICONS.close}</button></div><div class="items"></div></div>
 <nav class="links" id="related-links" aria-label="Related links" hidden></nav>
+<nav class="links" id="folder-items" aria-label="Items in this folder" hidden></nav>
 <div class="toast" role="status" hidden></div>
 </div>`
 
@@ -208,20 +248,250 @@ const GAUGE_STYLE =
 @media (prefers-color-scheme: dark) { :host { ${measureColors(true)} } }
 ` + MEASURE_CSS
 
-export const REVIEW_SCRIPT = String.raw`(() => {
-  // A bookmarklet adds this script with a plain script element, where currentScript works too.
+const PAGE_HEADER = String.raw`// A bookmarklet adds this script with a plain script element, where currentScript works too.
   const script = document.currentScript || Array.from(document.scripts).find((s) => /\/review\.js(?:[?#]|$)/.test(s.src));
-  if (!script || window.__dropReview) return;
+  if (!script || window.__dropReview || document.querySelector("drop-review")) return;
   window.__dropReview = true;
   const drop = new URL(script.src).origin;
-  const api = drop + "/api/review/comments";
   const stored = "drop-review:" + drop;
-  const MAX_IMAGES = 4, MAX_IMAGE_BYTES = 4 * 1024 * 1024;
-  let token = null;
+  let session = null, targetId = "";
   try {
     const saved = JSON.parse(sessionStorage.getItem(stored) || "null");
-    if (saved && saved.expiresAt > Date.now()) token = saved.token;
+    if (saved && saved.token && saved.expiresAt > Date.now()) session = saved;
   } catch (e) {}
+  const startDock = { edge: script.dataset.edge || "bottom", at: Number(script.dataset.at || 50) }, startCollapsed = script.hasAttribute("data-collapsed");
+  const trustedOnly = false;`
+
+const PAGE_TRANSPORT = String.raw`// Every request to Drop: the token, never cookies.
+  const fromDrop = (path, init) => fetch(drop + path, Object.assign({ credentials: "omit", signal }, init, { headers: Object.assign({ authorization: "Bearer " + (session && session.token) }, (init && init.headers) || {}) }));
+  const hostList = (page, fresh) => fromDrop(api + (fresh ? "/refresh" : "") + "?page=" + encodeURIComponent(page), fresh ? { method: "POST" } : undefined);
+  const hostCall = (path, method, json) => fromDrop(path, json === undefined ? { method } : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(json) });
+  function hostUpload(path, data, files) {
+    const form = new FormData();
+    form.append("data", JSON.stringify(data));
+    files.forEach((file) => form.append(file.field, file.blob, file.name));
+    return fromDrop(path, { method: "POST", body: form });
+  }
+  // Without the token, Drop only says whether any drop links here.
+  const hostRelated = (probe) => (probe ? fetch(drop + relatedApi, { credentials: "omit", signal }) : fromDrop(relatedApi));
+  const hostPresence = () => fromDrop("/api/review/presence", { method: "POST" });
+  const presenceClient = () => import(drop + "/review-presence.js?v=3");
+  function store(value) {
+    try { value ? sessionStorage.setItem(stored, JSON.stringify(value)) : sessionStorage.removeItem(stored); } catch (e) {}
+  }
+  const resume = async () => session;
+  const targets = () => [];
+  const targetName = () => (session && session.title) || "";
+
+  // Drop's popup runs on Drop's origin, with Drop's session, and posts the token to this origin only.
+  function connect() {
+    return new Promise((resolve, reject) => {
+      const url = drop + "/review/connect?origin=" + encodeURIComponent(location.origin);
+      const popup = window.open(url, "drop-review", "popup,width=480,height=640");
+      if (!popup) return reject(new Error("Allow pop-ups from this page to sign in to Drop."));
+      let settled = false;
+      const done = (error, value) => {
+        if (settled) return;
+        settled = true;
+        removeEventListener("message", onMessage);
+        clearInterval(timer);
+        error ? reject(error) : resolve(value);
+      };
+      const onMessage = (e) => {
+        if (e.origin !== drop || e.source !== popup || !e.data || e.data.__dropReview !== true) return;
+        if (typeof e.data.token !== "string") return done(new Error(String(e.data.error || "Drop didn't connect.")));
+        save({ token: e.data.token, expiresAt: Number(e.data.expiresAt) || 0, name: String(e.data.name || ""), title: String(e.data.title || "") });
+        done(null, e.data.token);
+      };
+      addEventListener("message", onMessage);
+      // Closing the popup without connecting cancels quietly. The wait lets a token posted just before closing arrive.
+      const timer = setInterval(() => { if (popup.closed) setTimeout(() => done(new Error("")), 300); }, 500);
+    });
+  }
+
+  // Drop opens the review from the token, for people it's shared with. The page never learns the review's link.
+  const reviewUrl = () => drop + "/review/open#" + encodeURIComponent((session && session.token) || "");
+  const linkReview = (a) => { a.href = reviewUrl(); };
+  // Copy link and Copy prompt go through Drop the same way: a small Drop window copies there and closes. Each request
+  // gets a fresh document: an earlier window may still be waiting for a manual copy of another review.
+  function dropWindow(query, blocked) {
+    const url = drop + "/review/open?" + query + "#" + encodeURIComponent((session && session.token) || "");
+    if (!window.open(url, "_blank", "popup,width=420,height=360")) say(blocked);
+  }
+  const copyReviewLink = () => dropWindow("copy", "Allow pop-ups from this page to copy the review's link.");
+  const copyPrompt = () => dropWindow("prompt", "Allow pop-ups from this page to copy the prompt.");`
+
+const PAGE_CAPTURE = String.raw`${CAPTURE}
+  // Loaded when someone presses Comment, so the box's screenshot can start the moment it's drawn.
+  const warmCapture = () => { loadScreenshot().catch(() => { screenshotModule = null; }); };`
+
+const EXTENSION_HEADER = String.raw`// The extension's content script sets the host before it runs this (review-host.ts). A pill already on the page,
+  // the page's own or this one, keeps it: the content script asks it to yield first.
+  const bridge = globalThis.__dropReviewHost;
+  if (!bridge || bridge.version !== ${REVIEW_HOST_VERSION} || window.__dropReview || document.querySelector("drop-review")) return;
+  window.__dropReview = true;
+  let drop = new URL(bridge.drop).origin;
+  const targets = () => (Array.isArray(bridge.targets) ? bridge.targets : []);
+  let session = null, targetId = bridge.target || (targets()[0] && targets()[0].id) || "";
+  // Shown by itself the hand starts folded; a press on the toolbar button opens the tools.
+  const startDock = { edge: "bottom", at: 50 }, startCollapsed = bridge.collapsed === true;
+  const trustedOnly = true;`
+
+const EXTENSION_TRANSPORT = String.raw`// One message to the extension's background for the current target. Nothing goes once the toolbar is gone.
+  async function hostSend(type, fields) {
+    if (signal.aborted) throw new Error("");
+    const answer = await bridge.send(Object.assign({ v: ${REVIEW_HOST_VERSION}, type, target: targetId }, fields));
+    if (signal.aborted) throw new Error("");
+    return answer;
+  }
+  const bytesOf = (base64) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  // Firefox hands a content script page-made Blobs whose bytes it may not slice ("Permission denied to access property
+  // constructor"), so the bytes go as the data URL's text.
+  const base64Of = (blob) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => { const url = String(reader.result); resolve(url.slice(url.indexOf(",") + 1)); };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+  // The background's answer, as the Response a fetch would give.
+  async function answered(pending) {
+    const answer = await pending;
+    if (!answer || !(answer.status >= 200 && answer.status <= 599)) throw new Error("Couldn't reach Drop.");
+    const empty = answer.status === 204 || answer.status === 205 || answer.status === 304;
+    const body = empty ? null : typeof answer.base64 === "string" ? bytesOf(answer.base64) : answer.text || "";
+    return new Response(body, { status: answer.status, headers: answer.type ? { "content-type": answer.type } : {} });
+  }
+  const hostList = (page, fresh) => answered(hostSend("list", fresh ? { page, refresh: true } : { page }));
+  const hostCall = (path, method, json) => answered(hostSend("call", json === undefined ? { path, method } : { path, method, json }));
+  async function hostUpload(path, data, files) {
+    const sent = await Promise.all(files.map(async (file) => ({ field: file.field, name: file.name, type: file.blob.type, base64: await base64Of(file.blob) })));
+    return answered(hostSend("upload", { path, data, files: sent }));
+  }
+  const hostRelated = (probe) => answered(hostSend("related", probe ? { probe: true } : {}));
+  const hostPresence = () => answered(hostSend("presence", {}));
+  // The extension bundles the Realtime client; without it there are no faces or cursors.
+  async function presenceClient() {
+    if (!bridge.realtime) throw new Error("No Realtime client");
+    return bridge.realtime;
+  }
+  // The background keeps the token. A session that ended is forgotten there too.
+  function store(value) {
+    if (!value) hostSend("session", { clear: true }).catch(() => {});
+  }
+  // chosen: the person picked this target, so the extension remembers it for the site.
+  let resumes = 0;
+  async function resume(chosen) {
+    const read = ++resumes;
+    try {
+      const found = await hostSend("session", chosen ? { chosen: true } : {});
+      if (read === resumes && found && found.expiresAt > Date.now()) session = found;
+    } catch (e) {}
+    return session;
+  }
+  async function connect(changeDestination) {
+    const found = await hostSend("connect", { origin: location.origin, ...(changeDestination ? { changeDestination: true } : {}) });
+    if (!found) throw new Error("Drop didn't connect.");
+    if (found.destination) {
+      const next = found.destination;
+      drop = bridge.drop = next.drop;
+      bridge.targets = next.targets;
+      targetId = next.target || next.targets[0].id;
+      resumes++; reads++;
+      if (!found.session) {
+        save(null);
+        paintTarget();
+        $(".who", pop).textContent = "";
+        throw new Error("Your Drop connection changed. Press Send again to send to " + next.drop + " · " + targetName() + ".");
+      }
+      paintTarget();
+      save(found.session);
+      return;
+    }
+    save(found);
+  }
+  const targetName = () => {
+    const found = targets().find((target) => target.id === targetId);
+    return found ? found.name + " · " + found.access : "";
+  };
+  // Drop's windows open from the background, which holds the review's link.
+  const openInDrop = (what) => hostSend("open", { what }).then((answer) => {
+    if (!answer.opened) { save(null); say("Your review session ended. Connect again to comment."); }
+  }).catch((error) => { if (error.message) say(error.message); });
+  const linkReview = (a) => {
+    a.href = drop + "/";
+    a.onclick = (e) => { e.preventDefault(); void openInDrop("review"); };
+  };
+  const copyReviewLink = () => openInDrop("copy-link");
+  const copyPrompt = () => openInDrop("copy-prompt");`
+
+const EXTENSION_CAPTURE = String.raw`${DESCRIBE_PINNED}
+  const MAX_BYTES = 4 * 1024 * 1024;
+  const painted = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  const warmCapture = () => {};
+  // The background takes the visible tab while the toolbar hides, and the shot is cut to the viewport and scaled here
+  // as a page's is: at most two pixels per CSS pixel as WebP, or one as JPEG when that's too big.
+  let hiding = 0, shownOpacity = "";
+  async function captureViewport(skip, stale) {
+    const width = innerWidth, height = innerHeight;
+    if (!hiding++) shownOpacity = skip.style.opacity;
+    skip.style.setProperty("opacity", "0", "important");
+    let taken;
+    try {
+      await painted();
+      await painted();
+      taken = (await hostSend("capture", {})).dataUrl;
+    } finally {
+      if (!--hiding) skip.style.setProperty("opacity", shownOpacity);
+    }
+    if (stale && stale()) return null;
+    const type = (/^data:([^;,]+)/.exec(taken) || [])[1] || "image/png";
+    const image = await createImageBitmap(new Blob([bytesOf(taken.slice(taken.indexOf(",") + 1))], { type }));
+    const encode = (canvas, type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+    const draw = (scale) => {
+      const canvas = document.createElement("canvas"), k = image.width / width;
+      canvas.width = Math.round(width * scale); canvas.height = Math.round(height * scale);
+      canvas.getContext("2d").drawImage(image, 0, 0, image.width, Math.min(image.height, height * k), 0, 0, canvas.width, canvas.height);
+      return canvas;
+    };
+    let canvas = draw(Math.min(window.devicePixelRatio || 1, 2));
+    try {
+      let shot = await encode(canvas, "image/webp", 0.85);
+      if (!shot || shot.size > MAX_BYTES) {
+        canvas.width = canvas.height = 0;
+        canvas = draw(1);
+        shot = await encode(canvas, "image/jpeg", 0.75);
+      }
+      return shot && shot.size <= MAX_BYTES ? shot : null;
+    } finally {
+      canvas.width = canvas.height = 0;
+      image.close();
+    }
+  }`
+
+const EXTENSION_UNFOLD = String.raw`// The toolbar button on a folded hand opens it, as a press on the hand does.
+  bridge.unfold = () => {
+    if (!pill.hasAttribute("collapsed")) return false;
+    pill.shadowRoot.querySelector("button.mark").click();
+    return true;
+  };`
+
+const SIGN_IN_FIRST = String.raw`try { await ensureToken(); }
+    catch (error) { if (error.message) say(error.message); return; }`
+
+export function reviewScript({ host }: { host: "page" | "extension" }) {
+  const page = host === "page"
+  const signInFirst = page ? SIGN_IN_FIRST : ""
+  return String.raw`(() => {
+  ${page ? PAGE_HEADER : EXTENSION_HEADER}
+  // The toolbar's listeners, timers and requests stop with this signal, when the toolbar comes off the page (below).
+  const life = new AbortController(), signal = life.signal;
+  const addEventListener = (type, listener, options) =>
+    window.addEventListener(type, listener, Object.assign(typeof options === "object" ? {} : { capture: Boolean(options) }, options, { signal }));
+  const every = (run, ms) => { const id = setInterval(run, ms); signal.addEventListener("abort", () => clearInterval(id)); };
+  const api = "/api/review/comments", relatedApi = "/api/review/related";
+  const MAX_IMAGES = 4, MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+
+  ${page ? PAGE_TRANSPORT : EXTENSION_TRANSPORT}
 
   ${ELEMENT_NAMING}
 
@@ -244,12 +514,15 @@ export const REVIEW_SCRIPT = String.raw`(() => {
   const gauge = $(".gauge"), measureButton = $("[data-act=measure]", bar);
 
   const related = $(".related"), relatedButton = $("button", related), links = $(".links");
+  const folderSeg = $(".folder"), folderList = $("#folder-items"), spot = $("[data-act=items]", folderSeg);
+  const nextButton = $("[data-act=next]", folderSeg), prevButton = $("[data-act=prev]", folderSeg);
+  const approveButton = $("[data-act=approve]", folderSeg), approveSep = $(".approve-sep", folderSeg);
 
   // The comment list, Related links, and the notes open beside the pill, on its edge, at the end of the edge it is nearer to.
   function dockCards(place) {
     const side = place.edge === "left" || place.edge === "right";
     const off = (place.collapsed ? 2 : 16) + place.thickness + 8 + "px";
-    for (const card of [list, links, toast]) {
+    for (const card of [list, links, folderList, toast]) {
       const style = card.style;
       style.left = style.right = style.top = style.bottom = style.translate = "";
       style[place.edge] = off;
@@ -266,17 +539,18 @@ export const REVIEW_SCRIPT = String.raw`(() => {
     name: "drop-review-pill",
     label: "Drop review tools",
     mark: document.importNode(dropMark, true),
-    slots: ["review", "related", "highlight"],
-    storage: { collapsed: "drop-review-collapsed", dock: "drop-review-dock" },
+    slots: ["folder", "review", "related", "highlight"],
+    storage: { collapsed: ${JSON.stringify(page ? "drop-review-collapsed" : "drop-review-extension-collapsed")}, dock: "drop-review-dock" },
     initial: {
-      dock: ViteHubPagePill.readViteHubPageDock({ edge: script.dataset.edge || "bottom", at: Number(script.dataset.at || 50) }),
-      collapsed: script.hasAttribute("data-collapsed"),
+      dock: ViteHubPagePill.readViteHubPageDock(startDock),
+      collapsed: startCollapsed,
     },
     onPlace: dockCards,
     parent: $(".ui"),
-    signal: new AbortController().signal,
+    signal,
   });
-  pill.append(bar, related, tools);
+  pill.append(folderSeg, bar, related, tools);
+  ${page ? "" : EXTENSION_UNFOLD}
   let area = null, start = null, busy = false, toastTimer = 0;
   // The comment on its way to Drop. Its pin shows at once while the composer waits hidden, so a failed send can open
   // it again with the note.
@@ -286,16 +560,17 @@ export const REVIEW_SCRIPT = String.raw`(() => {
   const pinFor = new Map(), elementFor = new Map(), imageUrls = new Map(), shownImages = new Set();
 
   function save(value) {
-    token = value ? value.token : null;
-    try { value ? sessionStorage.setItem(stored, JSON.stringify(value)) : sessionStorage.removeItem(stored); } catch (e) {}
-    if (!token) { threads = []; forgetRelated(); leavePresence(); render(); }
+    session = value || null;
+    store(session);
+    if (!session) { threads = []; forgetRelated(); forgetFolder(); leavePresence(); render(); }
   }
 
   function say(text, link) {
     toast.textContent = text;
     if (link) {
       const a = document.createElement("a");
-      a.href = link; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Open in Drop";
+      a.target = "_blank"; a.rel = "noopener"; a.textContent = "Open in Drop";
+      linkReview(a);
       toast.appendChild(a);
     }
     toast.hidden = false;
@@ -303,61 +578,54 @@ export const REVIEW_SCRIPT = String.raw`(() => {
     toastTimer = setTimeout(() => { toast.hidden = true; }, 5000);
   }
 
-  // Drop's popup runs on Drop's origin, with Drop's session, and posts the token to this origin only.
-  function connect() {
-    return new Promise((resolve, reject) => {
-      const url = drop + "/review/connect?origin=" + encodeURIComponent(location.origin);
-      const popup = window.open(url, "drop-review", "popup,width=480,height=640");
-      if (!popup) return reject(new Error("Allow pop-ups from this page to sign in to Drop."));
-      let settled = false;
-      const done = (error, value) => {
-        if (settled) return;
-        settled = true;
-        removeEventListener("message", onMessage);
-        clearInterval(timer);
-        error ? reject(error) : resolve(value);
-      };
-      const onMessage = (e) => {
-        if (e.origin !== drop || e.source !== popup || !e.data || e.data.__dropReview !== true) return;
-        if (typeof e.data.token !== "string") return done(new Error(String(e.data.error || "Drop didn't connect.")));
-        save({ token: e.data.token, expiresAt: Number(e.data.expiresAt) || 0, name: String(e.data.name || "") });
-        done(null, e.data.token);
-      };
-      addEventListener("message", onMessage);
-      // Closing the popup without connecting cancels quietly. The wait lets a token posted just before closing arrive.
-      const timer = setInterval(() => { if (popup.closed) setTimeout(() => done(new Error("")), 300); }, 500);
-    });
-  }
+  const authorName = () => (session && session.name) || "";
 
-  // Drop opens the review from the token, for people it's shared with. The page never learns the review's link.
-  const reviewUrl = () => drop + "/review/open#" + encodeURIComponent(token || "");
-  // Copy link goes through Drop the same way: a small Drop window copies the link there and closes.
-  // Each request gets a fresh document: an earlier window may still be waiting for a manual copy of another review.
-  function copyReviewLink() {
-    const url = drop + "/review/open?copy#" + encodeURIComponent(token || "");
-    if (!window.open(url, "_blank", "popup,width=420,height=360")) say("Allow pop-ups from this page to copy the review's link.");
-  }
-
-  function authorName() {
-    try { return (JSON.parse(sessionStorage.getItem(stored) || "null") || {}).name || ""; } catch (e) { return ""; }
-  }
-
-  // Every request to Drop: the token, never cookies. A 401 means the session ended.
-  async function call(path, init) {
-    const response = await fetch(path, Object.assign({ credentials: "omit" }, init, { headers: Object.assign({ authorization: "Bearer " + token }, (init && init.headers) || {}) }));
-    if (response.status === 401) { save(null); throw new Error("Your review session ended. Connect again to comment."); }
+  // Every answer from Drop: a 401 means the session ended.
+  async function checked(pending) {
+    const current = session, target = targetId;
+    const response = await pending;
+    if (response.status === 401) {
+      if (session === current && targetId === target) save(null);
+      throw new Error("Your review session ended. Connect again to comment.");
+    }
     if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message || "Drop didn't take that.");
     return response;
   }
+  const imageFile = (file) => ({ field: "image", blob: file, name: file.name || "image" });
 
-  // The words and images a box sends: JSON alone, or multipart when there are images.
-  function bodyOf(data, files) {
-    if (!files.length) return { body: JSON.stringify(data), headers: { "content-type": "application/json" } };
-    const form = new FormData();
-    form.append("data", JSON.stringify(data));
-    files.forEach((file) => form.append("image", file, file.name || "image"));
-    return { body: form };
+  // Where comments go: the review this session is for, or in the extension, the target picked in the list.
+  const targetChip = $(".target", pop), targetSwitch = $("[data-act=target]", list), promptButton = $("[data-act=prompt]", bar);
+  function paintTarget() {
+    const name = targetName();
+    targetChip.textContent = name;
+    targetChip.title = name ? "Your comment goes to " + name : "";
+    targetChip.hidden = !name;
+    const all = targets();
+    targetSwitch.hidden = all.length < 2;
+    if (targetSwitch.hidden) return;
+    targetSwitch.replaceChildren(...all.map((target) => {
+      const option = document.createElement("option");
+      option.value = target.id;
+      option.textContent = target.name + " · " + target.access;
+      return option;
+    }));
+    targetSwitch.value = targetId;
   }
+  // Another target has its own session, threads and people. A comment on its way finishes first.
+  async function switchTarget(id) {
+    if (id === targetId) return;
+    if (busy || sending) { targetSwitch.value = targetId; return say("Sending your comment…"); }
+    targetId = id;
+    session = null; reads++;
+    closeThread(); forgetRelated(); forgetFolder(); leavePresence();
+    elementFor.clear(); hoverN = listOnly = null;
+    threads = []; render();
+    await resume(true);
+    if (targetId !== id) return;
+    if (session) await refresh();
+    paintTarget();
+  }
+  targetSwitch.addEventListener("change", () => void switchTarget(targetSwitch.value));
 
   // ---- Threads on the page ----
 
@@ -368,12 +636,11 @@ export const REVIEW_SCRIPT = String.raw`(() => {
   let reads = 0;
   let primaryComments = false;
   async function refresh() {
-    if (!token) return;
+    if (!session) return;
     here = pageKey();
     const read = ++reads;
     try {
-      const path = api + (primaryComments ? "/refresh" : "") + "?page=" + encodeURIComponent(here);
-      const response = await call(path, primaryComments ? { method: "POST" } : undefined);
+      const response = await checked(hostList(here, primaryComments));
       const answer = await response.json();
       if (read !== reads || here !== pageKey()) return;
       threads = Array.isArray(answer.threads) ? answer.threads : [];
@@ -381,6 +648,7 @@ export const REVIEW_SCRIPT = String.raw`(() => {
       if (sending && sending.page === here && !threads.some((item) => item.requestId === sending.requestId)) threads.unshift(sending);
       render();
       void joinPresence();
+      void loadFolder();
     } catch (e) {}
   }
 
@@ -487,9 +755,13 @@ export const REVIEW_SCRIPT = String.raw`(() => {
   }
 
   function render() {
-    const shown = token ? visible() : [];
+    const shown = session ? visible() : [];
     // The list shows once the page has threads: before someone connects there is nothing to count.
-    copyButton.hidden = pinsButton.hidden = listButton.hidden = !threads.length;
+    copyButton.hidden = pinsButton.hidden = !threads.length;
+    // With more than one place to send to, the list stays reachable for its switch.
+    listButton.hidden = !threads.length && targets().length < 2;
+    // Copy prompt shows while a thread waits for an answer, as Drop's prompt counts them: an agent's reply ends the wait.
+    promptButton.hidden = !threads.some((item) => item.waiting);
     if (listButton.hidden) list.hidden = true;
     for (const [n, pin] of pinFor) if (!shown.some((item) => item.n === n && item.element)) { pin.remove(); pinFor.delete(n); }
     for (const item of shown) {
@@ -601,7 +873,7 @@ export const REVIEW_SCRIPT = String.raw`(() => {
     const show = (url) => { img.src = url; a.href = url; };
     if (known) known.then(show, () => {});
     else {
-      const loading = call(drop + "/api/review/images/" + encodeURIComponent(id)).then((r) => r.blob()).then((b) => URL.createObjectURL(b));
+      const loading = checked(hostCall("/api/review/images/" + encodeURIComponent(id), "GET")).then((r) => r.blob()).then((b) => URL.createObjectURL(b));
       loading.catch(() => imageUrls.delete(id));
       imageUrls.set(id, loading);
       loading.then(show, () => { a.textContent = name || "Image"; });
@@ -703,7 +975,8 @@ export const REVIEW_SCRIPT = String.raw`(() => {
     renderList();
   }
   function renderList() {
-    $("a", list).href = reviewUrl();
+    linkReview($("a", list));
+    paintTarget();
     $(".title", list).textContent = listOnly ? listOnly.length + " comments here" : "Comments";
     listItems.textContent = "";
     const shown = visible()
@@ -738,19 +1011,18 @@ export const REVIEW_SCRIPT = String.raw`(() => {
   // Before someone connects, Drop only says whether any drop links here, which shows the button. The first press
   // connects, as Comment does, then lists the drops this person would find in Drop anyway (server/utils/related.ts),
   // each with a handle that /review/open takes in place of its link, and their links, like the pull request.
-  const relatedApi = drop + "/api/review/related";
   let relatedLinks = null, relatedAsk = null, relatedOpening = false, relatedIntent = 0;
   async function probeRelated() {
     try {
-      const response = await fetch(relatedApi, { credentials: "omit" });
+      const response = await hostRelated(true);
       related.hidden = !(response.ok && (await response.json()).linked === true);
     } catch (e) {}
   }
   async function findRelated() {
     await ensureToken();
     let answer;
-    try { answer = await (await call(relatedApi)).json(); }
-    catch (error) { throw new Error(token ? "Couldn't reach Drop." : error.message); }
+    try { answer = await (await checked(hostRelated(false))).json(); }
+    catch (error) { throw new Error(session ? "Couldn't reach Drop." : error.message); }
     // One list: each drop, then the links of its not listed yet.
     return (answer.groups || []).flatMap((group) => [
       { url: drop + "/review/open#doc=" + encodeURIComponent(group.open), label: group.title, detail: "Drop", icons: [drop + "/favicon.svg", drop + "/favicon.ico"] },
@@ -859,7 +1131,161 @@ export const REVIEW_SCRIPT = String.raw`(() => {
   root.addEventListener("pointerdown", (e) => {
     const path = e.composedPath();
     if (!path.includes(links) && !path.includes(related)) closeRelated();
+    if (!path.includes(folderList) && !path.includes(folderSeg)) closeFolderList();
   }, true);
+
+  // ---- Folder: a review that sits in a folder is one of its items, in the folder page's order ----
+
+  let folder = null, folderFor = null, folderReads = 0, approving = null;
+  const itemUrl = (item) => drop + "/review/open#doc=" + encodeURIComponent(item.open);
+  // fresh reads the primary: after a notice, a replica may still hold the old approval.
+  async function loadFolder(fresh) {
+    if (!session || folderFor === session || targetId === "notes") return;
+    const read = ++folderReads, before = folder;
+    folderFor = session;
+    try {
+      const answer = await (await checked(fresh ? hostCall("/api/review/folder/refresh", "POST") : hostCall("/api/review/folder", "GET"))).json();
+      if (read !== folderReads) return;
+      folder = answer && answer.folder && Array.isArray(answer.items) && answer.items[answer.at] ? answer : null;
+    } catch (e) {
+      if (read === folderReads) folderFor = null;
+    }
+    paintFolder();
+    if (!folder || folderList.hidden) return;
+    // Focus stays on the same item, matched by title, since a new version can reorder the list; otherwise on n / N.
+    const focused = [...folderList.querySelectorAll("a")].indexOf(folderList.getRootNode().activeElement);
+    const title = focused >= 0 && before && before.items[focused] ? before.items[focused].title : null;
+    renderFolderList();
+    if (title === null) return;
+    const same = folder.items.flatMap((item, index) => (item.title === title ? [index] : []));
+    const row = same.length === 1 && folderList.querySelectorAll("a")[same[0]];
+    (row || spot).focus({ preventScroll: true });
+  }
+  function forgetFolder() {
+    folder = folderFor = null;
+    folderReads++;
+    paintFolder();
+  }
+  function paintFolder() {
+    const item = folder && folder.items[folder.at];
+    folderSeg.hidden = !item || !session || inDrop;
+    if (folderSeg.hidden) return closeFolderList();
+    const at = folder.at, total = folder.items.length, shown = !folderList.hidden;
+    spot.replaceChildren(String(at + 1), el("span", "of", "/ " + total));
+    spot.title = folder.folder.title + " · " + (at + 1) + " of " + total + " · " + (shown ? "Hide" : "Show") + " the list ([)";
+    spot.setAttribute("aria-label", folder.folder.title + ", " + (at + 1) + " of " + total + ". " + (shown ? "Hide" : "Show") + " the list");
+    nextButton.disabled = at >= total - 1;
+    prevButton.disabled = at <= 0;
+    const done = Boolean(item.approved), can = folder.canApprove === true;
+    const by = done && folder.approval && folder.approval.by ? " by " + folder.approval.by : "";
+    approveButton.hidden = approveSep.hidden = !item.pr || (!can && !done);
+    approveButton.disabled = !can;
+    approveButton.setAttribute("aria-pressed", String(done));
+    approveButton.title = can ? (done ? "Approved" + by + " · undo (A)" : "Approve (A)") : "Approved" + by;
+    approveButton.setAttribute("aria-label", can ? (done ? "Approved" + by + ". Undo" : "Approve") : "Approved" + by);
+  }
+  function folderRow(item, index) {
+    const row = document.createElement("li"), anchor = document.createElement("a");
+    if (index !== folder.at) {
+      anchor.href = itemUrl(item);
+      anchor.addEventListener("click", (e) => { if (approving && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) { e.preventDefault(); void leaveFor(anchor.href); } });
+    } else anchor.tabIndex = 0;
+    anchor.append(el("span", "num", String(index + 1)), el("span", "name", item.title));
+    if (item.approved) {
+      const ok = iconFrom(${JSON.stringify(ICONS.check)});
+      ok.setAttribute("class", "ok");
+      anchor.appendChild(ok);
+    }
+    anchor.setAttribute("aria-label", item.title + (item.approved ? ", approved" : ""));
+    if (index === folder.at) {
+      anchor.setAttribute("aria-current", "page");
+      anchor.setAttribute("role", "button");
+      const close = (e) => { e.preventDefault(); closeFolderList(); spot.focus(); };
+      anchor.addEventListener("click", close);
+      anchor.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") close(e); });
+    }
+    row.appendChild(anchor);
+    return row;
+  }
+  function renderFolderList() {
+    const body = document.createElement("ul");
+    body.append(...folder.items.map(folderRow));
+    folderList.replaceChildren(el("p", "", folder.folder.title), body);
+  }
+  function closeFolderList() {
+    folderList.hidden = true;
+    spot.setAttribute("aria-expanded", "false");
+  }
+  function toggleFolderList() {
+    if (!folderList.hidden) { closeFolderList(); return paintFolder(); }
+    if (!folder || folderSeg.hidden) return;
+    cancel();
+    closeThread();
+    list.hidden = true;
+    closeRelated();
+    renderFolderList();
+    folderList.hidden = false;
+    spot.setAttribute("aria-expanded", "true");
+    paintFolder();
+    const current = $("[aria-current]", folderList);
+    if (current) { current.scrollIntoView({ block: "nearest" }); current.focus({ preventScroll: true }); }
+  }
+  function stepFolder(by) {
+    const item = folder && !folderSeg.hidden && folder.items[folder.at + by];
+    if (item) void leaveFor(itemUrl(item));
+  }
+  // A step waits for the approval in flight: leaving the page could cancel its request.
+  async function leaveFor(url) {
+    if (approving) await approving;
+    location.assign(url);
+  }
+  async function approveItem() {
+    const current = folder, item = current && current.items[current.at];
+    if (!item || !item.pr || current.canApprove !== true || approving || folderSeg.hidden) return;
+    const next = !item.approved;
+    let done;
+    approving = new Promise((resolve) => (done = resolve));
+    item.approved = next;
+    paintFolder();
+    try {
+      const answer = await (await checked(hostCall("/api/review/approval", "POST", { approved: next }))).json();
+      current.approval = answer.approval || null;
+      item.approved = Boolean(answer.approval);
+    } catch (error) {
+      item.approved = !next;
+      if (error.message) say(error.message);
+    } finally {
+      approving = null;
+      done();
+      if (folder === current) {
+        paintFolder();
+        if (!folderList.hidden) renderFolderList();
+      }
+    }
+  }
+  spot.addEventListener("click", toggleFolderList);
+  nextButton.addEventListener("click", () => stepFolder(1));
+  prevButton.addEventListener("click", () => stepFolder(-1));
+  approveButton.addEventListener("click", (e) => { if (!trustedOnly || e.isTrusted) void approveItem(); });
+  // J and K step, [ opens the list, A approves, L copies the review's link: on the bare page or in the toolbar, never
+  // while typing or drawing, and after the page had its chance at the key.
+  const FOLDER_KEYS = { j: () => stepFolder(1), k: () => stepFolder(-1), "[": toggleFolderList, a: () => void approveItem(), l: () => copyReviewLink() };
+  function folderKey(event) {
+    if (folderSeg.hidden || event.defaultPrevented || event.isComposing || event.repeat || event.metaKey || event.ctrlKey) return;
+    if (!paint.hidden || !draw.hidden || !pop.hidden) return;
+    const key = event.key === "[" ? "[" : event.altKey || event.shiftKey ? "" : event.key.toLowerCase();
+    const run = Object.hasOwn(FOLDER_KEYS, key) ? FOLDER_KEYS[key] : null;
+    if (!run || (key === "a" && trustedOnly && !event.isTrusted)) return;
+    if (event.currentTarget === host) {
+      if (!root.activeElement || typing(root.activeElement)) return;
+      event.preventDefault();
+      return run();
+    }
+    if (event.target !== document.documentElement && (event.target !== document.body || document.body.matches(":focus-within"))) return;
+    setTimeout(() => { if (!event.defaultPrevented && !folderSeg.hidden) run(); }, 0);
+  }
+  addEventListener("keydown", folderKey);
+  host.addEventListener("keydown", folderKey);
 
   // ---- Writing: a box with images from a button, a paste, or a drop ----
 
@@ -868,6 +1294,9 @@ export const REVIEW_SCRIPT = String.raw`(() => {
     const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
     const submit = $("[type=submit]", form);
     submit.title = submit.textContent + " (" + (isMac ? "⌘" : "Ctrl+") + "Enter)";
+    // In the extension only the reviewer's own press or ⌘Enter sends: a click a script makes does nothing.
+    let armed = false;
+    if (trustedOnly) submit.addEventListener("click", (e) => { if (e.isTrusted) armed = true; else e.preventDefault(); });
     const picked = [];
     const show = (text) => { msg.textContent = text; msg.hidden = !text; };
     function add(incoming) {
@@ -901,22 +1330,84 @@ export const REVIEW_SCRIPT = String.raw`(() => {
     form.addEventListener("dragover", (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types).includes("Files")) e.preventDefault(); });
     form.addEventListener("drop", (e) => { if (e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); add(Array.from(e.dataTransfer.files)); } });
     form.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.isComposing) { e.preventDefault(); e.stopPropagation(); form.requestSubmit(); }
+      if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.isComposing) return;
+      e.preventDefault(); e.stopPropagation();
+      if (trustedOnly && !e.isTrusted) return;
+      armed = true;
+      form.requestSubmit();
     });
     return {
       note, show,
       files: () => picked.map((item) => item.file),
       reset() { picked.splice(0).forEach((item) => URL.revokeObjectURL(item.url)); paint(); note.value = ""; show(""); },
+      // Whether this submit may send; each press counts once.
+      sendable() { const ok = armed || !trustedOnly; armed = false; return ok; },
     };
   }
   const newBox = composer(pop), replyBox = composer($(".reply", thread));
   const send = $("[type=submit]", pop), replySend = $("[type=submit]", thread);
+  ${
+    page
+      ? ""
+      : String.raw`
+  const captureNote = document.createElement("div"), captureStatus = document.createElement("span"), retryCapture = document.createElement("button");
+  captureNote.className = "capture-note";
+  captureStatus.setAttribute("role", "status");
+  retryCapture.type = "button";
+  retryCapture.textContent = "Retry screenshot";
+  captureNote.append(captureStatus, " ", retryCapture);
+  captureNote.hidden = true;
+  targetChip.after(captureNote);
+  retryCapture.addEventListener("click", () => {
+    if (area && !busy && !retryCapture.disabled) trackScreenshot(area, captureInView(area.sameView, area.retake));
+  });
+  let viewRevision = 0, inkView;
+  const viewChanged = () => { viewRevision++; };
+  addEventListener("scroll", viewChanged, { capture: true, passive: true });
+  addEventListener("resize", viewChanged, { passive: true });
+  function viewStamp(target) {
+    const visual = window.visualViewport, rect = target?.getBoundingClientRect();
+    return [location.href, viewRevision, scrollX, scrollY, innerWidth, innerHeight, devicePixelRatio,
+      visual?.offsetLeft, visual?.offsetTop, visual?.width, visual?.height, visual?.scale,
+      target?.isConnected, rect?.left, rect?.top, rect?.width, rect?.height].join("|");
+  }
+  function sameView(target) {
+    const stamp = viewStamp(target);
+    return () => stamp === viewStamp(target);
+  }
+  async function captureInView(matches, take) {
+    if (!matches()) return null;
+    const taken = await take();
+    return matches() ? taken : null;
+  }
+  function trackScreenshot(draft, shot) {
+    retryCapture.disabled = true;
+    draft.noScreenshot = false;
+    draft.shot = shot.catch(() => null).then((taken) => {
+      if (draft === area) {
+        draft.noScreenshot = !taken;
+        captureNote.hidden = !!taken;
+        const canRetry = draft.sameView();
+        retryCapture.hidden = !canRetry;
+        captureStatus.textContent = canRetry
+          ? "No screenshot. Press Drop in the browser toolbar, then retry here."
+          : "The page moved. Send without a screenshot, or start a new selection to capture this view.";
+        retryCapture.disabled = false;
+        if (!busy) send.textContent = taken ? "Send" : "Send without screenshot";
+        if (!pop.hidden) positionComposer(draft.anchor);
+      }
+      return taken;
+    });
+  }`
+  }
 
   function place(node, r) {
     node.style.left = r.left + "px"; node.style.top = r.top + "px"; node.style.width = r.width + "px"; node.style.height = r.height + "px";
   }
   const rectOf = (a, b) => ({ left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) });
   const clamp = (value) => Math.min(1000, Math.max(0, Math.round(value)));
+  // crypto.randomUUID exists only in secure contexts. An http page, or *.localhost in Firefox, builds the UUID itself.
+  const uuid = () => crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
 
   function startDrawing() {
     if (sending) return say("Sending your comment…");
@@ -924,7 +1415,7 @@ export const REVIEW_SCRIPT = String.raw`(() => {
     closeThread();
     list.hidden = true;
     closeRelated();
-    loadScreenshot().catch(() => { screenshotModule = null; });
+    warmCapture();
     pill.hidden = true;
     draw.hidden = false;
     layout();
@@ -974,26 +1465,46 @@ export const REVIEW_SCRIPT = String.raw`(() => {
     box.hidden = Boolean(point);
     place(box, r);
     // The screenshot is of this moment, so it still matches the box if the reviewer scrolls while writing.
-    compose(r, target, point, capture().catch(() => null));
+    ${
+      page
+        ? "compose(r, target, point, capture().catch(() => null));"
+        : String.raw`
+    const matches = sameView(target);
+    compose(r, target, point, captureInView(matches, capture), capture, matches);`
+    }
   });
   draw.addEventListener("pointercancel", () => { start = null; box.hidden = true; });
 
   // The note for an area: point is a click's spot, or null for a box or strokes, whose pin goes on its corner.
-  function compose(r, target, point, shot) {
+  function compose(r, target, point, shot, retake, matches) {
     const er = target.getBoundingClientRect();
     const pinAt = point || { x: r.left, y: r.top };
     const spot = { x: er.width ? clamp(((pinAt.x - er.left) / er.width) * 1000) : 0, y: er.height ? clamp(((pinAt.y - er.top) / er.height) * 1000) : 0 };
-    area = { rect: r, viewport: { width: innerWidth, height: innerHeight }, selector: pathOf(target), label: describe(target), spot, shot };
+    const anchor = point ? { left: point.x, top: point.y, bottom: point.y } : r;
+    area = { rect: r, anchor, viewport: { width: innerWidth, height: innerHeight }, selector: pathOf(target), label: describe(target), spot, shot };
+    ${
+      page
+        ? ""
+        : String.raw`
+    captureNote.hidden = true;
+    send.textContent = "Send";
+    area.retake = retake;
+    area.sameView = matches;
+    trackScreenshot(area, shot);`
+    }
+    paintTarget();
+    pop.hidden = false;
+    positionComposer(anchor);
+    $(".who", pop).textContent = authorName() ? "As " + authorName() : "";
+    newBox.note.focus({ preventScroll: true });
+    layout();
+  }
+  function positionComposer(anchor) {
     const width = Math.min(320, innerWidth - 16);
     pop.style.width = width + "px";
-    pop.hidden = false;
-    const anchor = point ? { left: point.x, top: point.y, bottom: point.y } : r;
     const below = anchor.bottom + 8 + pop.offsetHeight <= innerHeight;
     pop.style.left = Math.max(8, Math.min(anchor.left, innerWidth - width - 8)) + "px";
     pop.style.top = Math.max(8, below ? anchor.bottom + 8 : anchor.top - pop.offsetHeight - 8) + "px";
-    $(".who", pop).textContent = authorName() ? "As " + authorName() : "";
-    newBox.note.focus();
-    layout();
   }
 
   // ---- Highlighting: a marker, a pen, and arrows on a screenshot of the page ----
@@ -1031,7 +1542,13 @@ export const REVIEW_SCRIPT = String.raw`(() => {
     list.hidden = true;
     closeRelated();
     // The screenshot starts now, with the page as the reviewer marks it; it holds still until Done.
-    still = capture().catch(() => null);
+    ${
+      page
+        ? "still = capture().catch(() => null);"
+        : String.raw`
+    inkView = sameView();
+    still = captureInView(inkView, capture).catch(() => null);`
+    }
     inkAt = { x: scrollX, y: scrollY };
     bar.hidden = true;
     tools.hidden = paint.hidden = inked.hidden = false;
@@ -1082,6 +1599,7 @@ export const REVIEW_SCRIPT = String.raw`(() => {
   function finishMark() {
     commitLabel();
     if (!strokes.length) return;
+    ${page ? "" : `if (bridge.commentError) return say(bridge.commentError);`}
     const list = strokes.slice(), picture = still;
     let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
     for (const s of list) {
@@ -1092,12 +1610,19 @@ export const REVIEW_SCRIPT = String.raw`(() => {
     const r = rectOf({ x: Math.max(0, left), y: Math.max(0, top) }, { x: Math.min(innerWidth, right), y: Math.min(innerHeight, bottom) });
     paint.hidden = tools.hidden = pill.hidden = true;
     const target = anchorFor(r.left, r.top, r.right, r.bottom, host);
-    compose(r, target, null, picture.then((taken) => taken && withInk(taken, list).catch(() => taken)));
+    const inkShot = (pending) => pending.then((taken) => taken && withInk(taken, list).catch(() => taken));
+    ${
+      page
+        ? "compose(r, target, null, inkShot(picture));"
+        : String.raw`
+    const originalView = inkView, targetView = sameView(target);
+    const matches = () => originalView() && targetView();
+    compose(r, target, null, inkShot(matches() ? picture : Promise.resolve(null)), () => inkShot(capture()), matches);`
+    }
   }
 
   $("[data-act=mark]", bar).addEventListener("click", async () => {
-    try { await ensureToken(); }
-    catch (error) { if (error.message) say(error.message); return; }
+    ${signInFirst}
     startMarking();
   });
   // A press on a size or colour keeps the label being typed open, so the pick goes to it.
@@ -1143,6 +1668,11 @@ export const REVIEW_SCRIPT = String.raw`(() => {
     else if (!draw.hidden || !pop.hidden) { e.preventDefault(); e.stopPropagation(); cancel(); }
     else if (!thread.hidden) { e.stopPropagation(); closeThread(); }
     else if (!list.hidden) { e.stopPropagation(); list.hidden = true; }
+    else if (!folderList.hidden) {
+      e.stopPropagation();
+      if (root.activeElement && folderList.contains(root.activeElement)) spot.focus({ preventScroll: true });
+      closeFolderList();
+    }
     else if (!links.hidden || relatedOpening) {
       e.stopPropagation();
       // The focus goes back to the button when it was in the menu.
@@ -1209,7 +1739,7 @@ export const REVIEW_SCRIPT = String.raw`(() => {
     topLayerNotice();
   }
   for (const type of ["toggle", "fullscreenchange"])
-    document.addEventListener(type, () => { if (!gauge.hidden && siteInTopLayer()) stopForTopLayer(); }, true);
+    document.addEventListener(type, () => { if (!gauge.hidden && siteInTopLayer()) stopForTopLayer(); }, { capture: true, signal });
   const releaseSitePointer = (event) => { if (event.isTrusted) sitePointers.delete(event.pointerId); };
   addEventListener("pointercancel", releaseSitePointer, true);
   for (const type of ["pointermove", "lostpointercapture"]) {
@@ -1260,20 +1790,20 @@ export const REVIEW_SCRIPT = String.raw`(() => {
   }
   addEventListener("keydown", measureKey);
 
-  ${CAPTURE}
+  ${page ? PAGE_CAPTURE : EXTENSION_CAPTURE}
   // Each comment's screenshot; cancel() stops the one still being drawn for a comment that's gone.
   let captureRun = 0;
   const capture = () => { const run = ++captureRun; return captureViewport(host, () => run !== captureRun); };
 
-  async function ensureToken() {
-    if (token) return;
-    await connect();
+  async function ensureToken(changeDestination) {
+    if (session) return;
+    await connect(changeDestination);
     void refresh();
   }
 
   $("[data-act=comment]", bar).addEventListener("click", async () => {
-    try { await ensureToken(); }
-    catch (error) { if (error.message) say(error.message); return; }
+    ${page ? "" : `if (bridge.commentError) return say(bridge.commentError);`}
+    ${signInFirst}
     startDrawing();
   });
   listButton.addEventListener("click", () => { if (list.hidden || listOnly) openList(); else list.hidden = true; });
@@ -1283,6 +1813,7 @@ export const REVIEW_SCRIPT = String.raw`(() => {
     if (!thread.hidden) closeThread();
     list.hidden = true;
     closeRelated();
+    closeFolderList();
   }, true);
   pinsButton.addEventListener("click", () => {
     pinsShown = !pinsShown;
@@ -1296,6 +1827,7 @@ export const REVIEW_SCRIPT = String.raw`(() => {
   showOutdated.addEventListener("change", renderList);
   $("[data-act=close]", list).addEventListener("click", () => { list.hidden = true; });
   copyButton.addEventListener("click", copyReviewLink);
+  promptButton.addEventListener("click", copyPrompt);
   $("[data-act=close]", thread).addEventListener("click", closeThread);
   $("[data-act=cancel]", pop).addEventListener("click", cancel);
 
@@ -1304,7 +1836,7 @@ export const REVIEW_SCRIPT = String.raw`(() => {
     if (!item || busy) return;
     busy = true;
     try {
-      await call(api + "/" + item.n, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ resolved: !item.resolved }) });
+      await checked(hostCall(api + "/" + item.n, "PATCH", { resolved: !item.resolved }));
       item.resolved = !item.resolved;
       commented();
       if (item.resolved && !showResolved.checked) { closeThread(); say("Resolved #" + item.n + "."); }
@@ -1316,13 +1848,16 @@ export const REVIEW_SCRIPT = String.raw`(() => {
 
   $(".reply", thread).addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (!replyBox.sendable()) return;
     const item = threads.find((t) => t.n === openN);
     const body = replyBox.note.value.trim();
     if (!item || !body || busy) return;
     busy = true; replySend.disabled = true; replyBox.show("");
     try {
+      ${page ? "" : `if (!session) throw new Error("Your review session ended. Reopen the thread before replying.");`}
       await ensureToken();
-      await call(api + "/" + item.n + "/replies", Object.assign({ method: "POST" }, bodyOf({ body: body.slice(0, 4000) }, replyBox.files())));
+      const path = api + "/" + item.n + "/replies", data = { body: body.slice(0, 4000) }, files = replyBox.files().map(imageFile);
+      await checked(files.length ? hostUpload(path, data, files) : hostCall(path, "POST", data));
       replyBox.reset();
       commented();
       await refresh();
@@ -1344,11 +1879,12 @@ export const REVIEW_SCRIPT = String.raw`(() => {
   const unreachable = (response) => !response || response.status === 502 || response.status === 503 || response.status === 504;
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  async function postComment(form, data) {
+  async function postComment(data, files) {
     const until = Date.now() + RETRY_FOR;
-    const attempt = () => fetch(api, { method: "POST", body: form, headers: { authorization: "Bearer " + token }, credentials: "omit" }).catch(() => null);
+    const attempt = () => hostUpload(api, data, files).catch(() => null);
     let response = await attempt();
     for (let wait = 2000; unreachable(response); wait = Math.min(wait * 2, 15000)) {
+      if (signal.aborted) throw new Error("");
       if (Date.now() + wait > until) throw new Error("Couldn't reach Drop. Your comment is still here: press Send to try again.");
       unsend();
       newBox.show("Can't reach Drop. Trying again…");
@@ -1366,7 +1902,7 @@ export const REVIEW_SCRIPT = String.raw`(() => {
 
   async function landed(page, requestId) {
     try {
-      const response = await fetch(api + "?page=" + encodeURIComponent(page), { headers: { authorization: "Bearer " + token }, credentials: "omit" });
+      const response = await hostList(page, false);
       // A session that ended goes to the resend, whose 401 says so.
       if (response.status === 401) return null;
       if (!response.ok) return undefined;
@@ -1410,45 +1946,55 @@ export const REVIEW_SCRIPT = String.raw`(() => {
 
   pop.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (!newBox.sendable()) return;
     const body = newBox.note.value.trim();
     if (!body || busy || !area) return;
     busy = true; send.disabled = true; send.textContent = "Sending…"; newBox.show("");
     try {
+      ${
+        page
+          ? ""
+          : String.raw`
+      if (bridge.commentError) throw new Error(bridge.commentError);
+      const draft = area, withoutScreenshot = draft.noScreenshot;
+      const shot = await draft.shot;
+      if (area !== draft || (!shot && !withoutScreenshot)) return;`
+      }
       // After a session ended, this click opens the popup again and the note is kept.
-      await ensureToken();
+      await ensureToken(true);
       const r = area.rect, w = area.viewport.width, h = area.viewport.height;
       const at = (value, size) => clamp((value / size) * 1000);
       const ox = at(r.left, w), oy = at(r.top, h);
       const data = {
         body: body.slice(0, 4000), page: (location.pathname + location.search + location.hash).slice(0, 1000),
-        requestId: crypto.randomUUID(),
+        requestId: uuid(),
         selector: area.selector.slice(0, 2000), label: area.label.slice(0, 200), spot: area.spot,
         ox, oy, ow: Math.max(1, Math.min(1000 - ox, at(r.right, w) - ox)), oh: Math.max(1, Math.min(1000 - oy, at(r.bottom, h) - oy)),
         viewport: { width: w, height: h },
       };
       // The screenshot may still be drawing; the pin doesn't wait for it, or for Drop.
       const from = pageKey();
+      const submittedSession = session, submittedTarget = targetId;
       showSending(data);
-      const form = new FormData();
-      form.append("data", JSON.stringify(data));
-      const shot = await area.shot;
-      if (shot) form.append("screenshot", shot, "screenshot");
-      newBox.files().forEach((file) => form.append("image", file, file.name || "image"));
-      const answer = await postComment(form, data);
-      const saved = answer.thread && answer.thread.n === answer.n ? answer.thread : null;
+      ${page ? "const shot = await area.shot;" : ""}
+      const files = (shot ? [{ field: "screenshot", blob: shot, name: "screenshot" }] : []).concat(newBox.files().map(imageFile));
+      const answer = await postComment(data, files);
+      const sameSession = session && session === submittedSession && targetId === submittedTarget;
+      const saved = sameSession && from === pageKey() && answer.thread?.n === answer.n ? answer.thread : null;
       forgetSending();
-      if (saved && from === pageKey()) { reads++; threads = [saved].concat(threads.filter((item) => item.n !== saved.n)); }
+      if (saved) { reads++; threads = [saved].concat(threads.filter((item) => item.n !== saved.n)); }
       commented();
       newBox.reset();
       cancel();
-      say("Sent as #" + answer.n + ". ", reviewUrl());
+      say("Sent as #" + answer.n + (shot || ${page} ? ". " : " without a screenshot. To include one next time, open Drop from the toolbar button. "), true);
       // A resend that found the earlier submission answers its number only.
-      if (saved) render(); else void refresh();
+      render();
+      if (!saved) void refresh();
     } catch (error) {
       unsend();
       newBox.show((error && error.message) || "Couldn't reach Drop.");
     } finally {
-      busy = false; send.disabled = false; send.textContent = "Send";
+      busy = false; send.disabled = false; send.textContent = ${page ? '"Send"' : 'area?.noScreenshot ? "Send without screenshot" : "Send"'};
     }
   });
 
@@ -1465,18 +2011,19 @@ export const REVIEW_SCRIPT = String.raw`(() => {
   const herePage = () => location.origin + pageKey();
 
   async function joinPresence() {
-    if (!token || presence || joining) return;
+    if (!session || presence || joining) return;
     joining = true;
     try {
-      const answer = await (await call(drop + "/api/review/presence", { method: "POST" })).json();
-      const client = await import(drop + "/review-presence.js?v=3");
-      if (!token || presence) return;
+      const answer = await (await checked(hostPresence())).json();
+      const client = await presenceClient();
+      if (!session || presence || signal.aborted) return;
       const room = client.connectRealtimeRoom("presence", answer.room, { origin: drop, params: { ticket: answer.ticket }, identity: answer.you });
       room.setLocal("active", active);
       room.setLocal("at", herePage());
       presence = { room, you: answer.you && answer.you.id, expiresAt: Number(answer.expiresAt) || 0, comments: "" };
       room.onUpdate(onPresence);
-      room.onNotice(() => {
+      room.onNotice((body) => {
+        if (body && body.type === "approval") { folderFor = null; void loadFolder(true); return; }
         primaryComments = true;
         void refresh();
       });
@@ -1517,9 +2064,11 @@ export const REVIEW_SCRIPT = String.raw`(() => {
     const here = herePage(), shown = [];
     if (cursorsShown) {
       for (const [clientId, state] of states) {
-        const person = people.find((p) => p.clientId === clientId), spot = state.cursor;
+        // Someone writing a comment points at what they comment on, and their words show before they send them.
+        const typing = state.typing && typeof state.typing.text === "string" ? state.typing : null;
+        const person = people.find((p) => p.clientId === clientId), spot = (typing && typing.spot) || state.cursor;
         if (!person || person.id === me || state.at !== here || !spot || typeof spot.selector !== "string" || !Number.isFinite(spot.x) || !Number.isFinite(spot.y)) continue;
-        shown.push({ key: String(clientId), name: person.name, color: person.color, selector: spot.selector.slice(0, 1000), x: spot.x, y: spot.y });
+        shown.push({ key: String(clientId), name: person.name, color: person.color, selector: spot.selector.slice(0, 1000), x: spot.x, y: spot.y, ...(typing ? { typing: typing.text.slice(0, 500) } : {}) });
       }
     }
     cursors.set(shown);
@@ -1552,7 +2101,7 @@ export const REVIEW_SCRIPT = String.raw`(() => {
   });
   // Tells the others the comments changed (Drop's viewers too), so they load them now.
   function commented() {
-    if (presence) presence.room.setLocal("comments", crypto.randomUUID());
+    if (presence) presence.room.setLocal("comments", uuid());
   }
 
   // The reviewer's pointer, at most every 50 ms, only while someone else is here to see it.
@@ -1578,7 +2127,7 @@ export const REVIEW_SCRIPT = String.raw`(() => {
     if (presence) presence.room.setLocal("cursor", null);
   }
   addEventListener("pointermove", pointerMoved, { capture: true, passive: true });
-  document.documentElement.addEventListener("pointerleave", pointerLeft);
+  document.documentElement.addEventListener("pointerleave", pointerLeft, { signal });
   addEventListener("blur", pointerLeft);
   for (const type of ["keydown", "scroll", "pointerdown"]) addEventListener(type, () => { lastInput = Date.now(); }, { capture: true, passive: true });
   // Gone from the others' faces after a minute without input, or while the tab is hidden.
@@ -1588,13 +2137,13 @@ export const REVIEW_SCRIPT = String.raw`(() => {
     active = now;
     if (presence) presence.room.setLocal("active", active);
   }
-  setInterval(checkActive, 5000);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") lastInput = Date.now(); checkActive(); });
+  every(checkActive, 5000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") lastInput = Date.now(); checkActive(); }, { signal });
 
   // Pins follow their elements: on scroll anywhere, on resize, and when the page changes under them.
   addEventListener("scroll", schedule, { capture: true, passive: true });
   addEventListener("resize", schedule, { passive: true });
-  new MutationObserver((records) => {
+  const observer = new MutationObserver((records) => {
     const changes = records.filter((record) => host !== record.target && !host.contains(record.target));
     if (!changes.length) return;
     const labels = changes.filter((record) => record.type !== "attributes" || record.attributeName === "alt");
@@ -1602,18 +2151,19 @@ export const REVIEW_SCRIPT = String.raw`(() => {
       if (known.el && labels.some((record) => known.el.contains(record.target))) elementFor.delete(n);
     changedAt = performance.now();
     schedule();
-  }).observe(document.documentElement, { childList: true, characterData: true, attributes: true, subtree: true });
+  });
+  observer.observe(document.documentElement, { childList: true, characterData: true, attributes: true, subtree: true });
   // A single-page app changes the address without a load: each new page has its own threads.
-  setInterval(() => {
-    if (token && pageKey() !== here) {
+  every(() => {
+    if (session && pageKey() !== here) {
       closeThread(); elementFor.clear(); void refresh();
       if (presence) { presence.room.setLocal("at", herePage()); presence.room.setLocal("cursor", null); onPresence(); }
     }
     else schedule();
   }, 1000);
   // Other reviewers' new threads and replies show up while someone looks.
-  setInterval(() => { if (token && document.visibilityState === "visible" && !busy) void refresh(); }, 30000);
-  addEventListener("focus", () => { if (token) void refresh(); });
+  every(() => { if (session && document.visibilityState === "visible" && !busy) void refresh(); }, 30000);
+  addEventListener("focus", () => { if (session) void refresh(); });
 
   // In Drop's site review frame, Drop's window keeps focus under Comments and passes the scroll keys on, as it does for
   // a drop's own frame. Highlight holds the page still.
@@ -1638,7 +2188,7 @@ export const REVIEW_SCRIPT = String.raw`(() => {
     const m = e.data;
     if (e.source !== parent || e.origin !== drop || !m || m.__drop !== true) return;
     if (m.type === "scroll-key") keyScroll(m.key, m.shift === true);
-    if (m.type === "hello") inDrop = true;
+    if (m.type === "hello") { inDrop = true; paintFolder(); }
   });
   if (parent !== window) parent.postMessage({ __drop: true, type: "review-ready" }, drop);
 
@@ -1652,7 +2202,27 @@ export const REVIEW_SCRIPT = String.raw`(() => {
   // element, not here, so it's stopped on its way down when focus is moving into the toolbar. Otherwise the note's box
   // loses focus as it opens and the words go into the slideover (drop#164).
   addEventListener("focusout", (e) => { if (e.relatedTarget === host) e.stopPropagation(); }, true);
+  // drop-review:yield takes the page's toolbar off, as the browser extension asks before it puts its own on. The
+  // extension's own toolbar ignores that event, so a page can't remove it: only its host's signal does. The listeners
+  // above go with the signal; the rest goes here, and a new copy of the script can start after.
+  signal.addEventListener("abort", () => {
+    observer.disconnect();
+    leavePresence();
+    cursors.set([]);
+    captureRun++;
+    clearTimeout(toastTimer); clearTimeout(pointerTimer);
+    cancelAnimationFrame(frame); cancelAnimationFrame(gaugeFrame);
+    imageUrls.forEach((loading) => loading.then((url) => URL.revokeObjectURL(url), () => {}));
+    imageUrls.clear();
+    host.remove();
+    window.__dropReview = false;
+  });
+  ${page ? `addEventListener("drop-review:yield", () => life.abort());` : `bridge.signal.addEventListener("abort", () => life.abort(), { once: true });`}
   document.documentElement.appendChild(host);
-  void refresh();
+  paintTarget();
+  ${page ? "void refresh();" : "render(); void resume().then(refresh);"}
   void probeRelated();
 })();`
+}
+
+export const REVIEW_SCRIPT = reviewScript({ host: "page" })

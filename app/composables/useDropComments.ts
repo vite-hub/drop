@@ -48,6 +48,22 @@ function useDropComments(options: { source: () => DropComment[]; page: () => str
     return toThread(comment, subject.value)
   }
 
+  const addPageComment = (body: string, attached: File[] = [], mentions: string[] = []) =>
+    state.addComment(
+      {
+        kind: "page",
+        selector: "",
+        ox: 0,
+        oy: 0,
+        ow: 0,
+        oh: 0,
+        ...(options.page() ? { page: options.page() } : {}),
+      },
+      body,
+      attached,
+      mentions,
+    )
+
   const transport: CommentsTransport = {
     list: async () => options.source().map((comment) => toThread(comment, subject.value)),
     get: async (input) => {
@@ -57,22 +73,7 @@ function useDropComments(options: { source: () => DropComment[]; page: () => str
       return found ? toThread(found, subject.value) : null
     },
     async create(input) {
-      const comment = await settled(
-        state.addComment(
-          {
-            kind: "page",
-            selector: "",
-            ox: 0,
-            oy: 0,
-            ow: 0,
-            oh: 0,
-            ...(options.page() ? { page: options.page() } : {}),
-          },
-          input.body,
-          take(input.attachments),
-          input.mentions,
-        ),
-      )
+      const comment = await settled(addPageComment(input.body, take(input.attachments), input.mentions))
       return toThread(comment, subject.value)
     },
     async reply(input) {
@@ -141,6 +142,7 @@ function useDropComments(options: { source: () => DropComment[]; page: () => str
       return { url, ...(file ? { name: file.filename, type: file.contentType } : {}) }
     },
     thread: (comment: DropComment): CommentThread => toThread(comment, subject.value),
+    addPageComment,
     reply: async (id: string, body: string, mentions: string[], attached: File[]) => {
       await transport.reply({ threadId: id, body, mentions, attachments: stash(attached) })
     },

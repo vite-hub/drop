@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { afterAll, beforeAll, beforeEach, test } from "vite-plus/test"
+import { deferPdfs, embeddedPdfPaths } from "../../shared/embedded-images.ts"
 import { migrate, reset } from "../cost/harness.mjs"
 const { COMPONENT_TAGS, lintMarkdown, parseMarkdown, renderMarkdownCached } =
   await import("../../server/utils/markdown-document.ts")
@@ -250,6 +251,47 @@ test("local HTTP Drop addresses use ::drop as the documented fallback for HTTPS-
   assert.match(html, /data-drop-embed="k7f2q9m4x8wd" data-title="Demo" style="--drop-embed-height: 420px"/)
   assert.match(html, /<a class="drop-embed-link" href="\/d\/k7f2q9m4x8wd">Demo<\/a>/)
   assert.doesNotMatch(html, /<iframe|unsupported-component|render-error/)
+})
+
+test("an attached PDF written as an image becomes the PDF's box in the doc, or a link inside a line of text", async () => {
+  const pdf = "/f/11111111-1111-4111-8111-111111111111.pdf"
+  const markdown = `# CV\n\n![Curriculum & portfolio](${pdf})\n\n![Deck](https://other.example.com${pdf})\n\nRead ![the CV](https://drop.example.com${pdf}) first.\n\n- ![Old CV](${pdf}?raw)\n`
+  const { html } = await renderMarkdownCached("attached-pdf.md", async () => markdown)
+  assert.match(
+    html,
+    new RegExp(
+      `<figure class="drop-embed" data-drop-src="${pdf}" data-kind="pdf" data-title="Curriculum &amp; portfolio"><a class="drop-embed-link" href="${pdf}">Curriculum &amp; portfolio</a></figure>`,
+    ),
+  )
+  // The box keeps the URL as written: the viewer decides whether the PDF is on its Drop (test/links/embedded-images).
+  assert.match(
+    html,
+    new RegExp(`<figure class="drop-embed" data-drop-src="https://other.example.com${pdf}" data-kind="pdf"`),
+  )
+  assert.doesNotMatch(html, /data-drop-file/)
+  assert.match(html, new RegExp(`Read <a[^>]* href="https://drop.example.com${pdf}">the CV</a> first.`))
+  // Alone in a list item it isn't a paragraph of its own, so it stays a link too.
+  assert.match(html, new RegExp(`<li>\\s*<a[^>]* href="${pdf}\\?raw">Old CV</a>\\s*</li>`))
+  assert.doesNotMatch(html, /<img|<p><figure|render-error/)
+  assert.deepEqual(await lintMarkdown(markdown), [])
+})
+
+test("an invalid PDF URL leaves the doc and other PDF boxes renderable", async () => {
+  const pdf = "/f/11111111-1111-4111-8111-111111111111.pdf"
+  const malformed = `https://drop.example.com:65536${pdf}`
+  const valid = `HTTPS://drop.example.com${pdf}`
+  const external = `HTTPS://other.example.com${pdf}`
+  const { html } = await renderMarkdownCached(
+    "malformed-pdf.md",
+    async () => `![Broken](${malformed})\n\nThe rest of the doc.\n\n![CV](${valid})\n\n![External](${external})`,
+  )
+
+  const deferred = deferPdfs(html, "https://drop.example.com")
+  assert.equal((deferred.match(/data-drop-file=/g) ?? []).length, 1)
+  assert.ok(deferred.includes(`<p>The rest of the doc.</p>`))
+  assert.ok(deferred.includes(`data-drop-src="${valid}" data-kind="pdf" data-drop-file="${pdf}"`))
+  assert.ok(deferred.includes(`data-drop-src="${external}" data-kind="pdf"`))
+  assert.deepEqual(embeddedPdfPaths(html, "https://drop.example.com"), [pdf])
 })
 
 test("documented Graphviz fences render a diagram rather than falling back to source", async () => {

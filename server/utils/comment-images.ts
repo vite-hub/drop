@@ -142,11 +142,13 @@ export function imageDrop(
     trashedAt: null,
     trashReason: null,
     parentId: parent.id,
+    parentVersion: null,
     siteUrl: null,
     publishToken: null,
     draftImage: false,
     teamId: parent.teamId,
     resources: null,
+    role: null,
   }
 }
 

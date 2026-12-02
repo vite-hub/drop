@@ -92,11 +92,13 @@ export async function createLinkDrop(
       trashedAt: null,
       trashReason: null,
       parentId: folder?.id ?? null,
+      parentVersion: null,
       siteUrl: href,
       publishToken: null,
       draftImage: false,
       teamId: null,
       resources: null,
+      role: null,
     }
     await quota.commit([db.insert(drops).values(row), ...(folder ? [touchFolder(folder.id, now)] : [])])
     logDrop(event, row, { change: "create" })

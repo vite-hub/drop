@@ -8,6 +8,7 @@ const props = defineProps<{
   settle?: () => Promise<void>
   folded?: boolean
   handleLabel?: string
+  composer?: boolean
 }>()
 const emit = defineEmits<{ close: [] }>()
 const peek = defineModel<boolean>("peek", { default: false })
@@ -16,6 +17,14 @@ const root = useTemplateRef<HTMLElement>("root")
 const panel = useTemplateRef<HTMLElement>("panel")
 const toolbar = useTemplateRef<HTMLElement>("toolbar")
 const { top, update } = useElementBounding(toolbar)
+const { height: viewportHeight } = useWindowSize()
+watchEffect(() => {
+  if (import.meta.server) return
+  const style = document.documentElement.style
+  if (toolbar.value) style.setProperty("--vitehub-page-bar", `${Math.max(0, viewportHeight.value - top.value)}px`)
+  else style.removeProperty("--vitehub-page-bar")
+})
+onBeforeUnmount(() => document.documentElement.style.removeProperty("--vitehub-page-bar"))
 onMounted(() => {
   const html = document.documentElement
   useMutationObserver(
@@ -38,10 +47,13 @@ onMounted(() => {
 function focusTrigger() {
   root.value?.querySelector<HTMLButtonElement>("[data-review-trigger]")?.focus({ preventScroll: true })
 }
-defineExpose({ focusTrigger, top })
-
-const handle = useTemplateRef<HTMLElement>("handle")
+const handle = useTemplateRef<HTMLButtonElement>("handle")
 const collapsed = computed(() => Boolean(props.folded) && !peek.value)
+function focusTool(button?: HTMLElement | null) {
+  if (collapsed.value) handle.value?.focus({ preventScroll: true })
+  else button?.focus({ preventScroll: true })
+}
+defineExpose({ focusTrigger, focusTool, top, toolbar })
 watch(
   () => props.folded,
   (folded) => !folded && (peek.value = false),
@@ -129,6 +141,20 @@ watch(
           </div>
           <div class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"><slot name="panel" /></div>
         </section>
+      </Transition>
+      <Transition
+        enter-active-class="motion-safe:transition-[opacity,translate] motion-safe:duration-150 motion-safe:ease-(--ease-out)"
+        enter-from-class="translate-y-1.5 opacity-0"
+        :leave-active-class="
+          open
+            ? ''
+            : 'motion-safe:transition-[opacity,translate] motion-safe:duration-100 motion-safe:ease-(--ease-out)'
+        "
+        leave-to-class="translate-y-1.5 opacity-0"
+      >
+        <div v-if="$slots.composer" v-show="composer" class="pointer-events-auto w-full max-w-md shrink-0">
+          <slot name="composer" />
+        </div>
       </Transition>
       <div class="review-place grid max-w-full shrink-0 justify-items-center" :style="foldTo">
         <div
@@ -330,8 +356,7 @@ watch(
 }
 
 @media (pointer: coarse) {
-  .review-toolbar :deep(button),
-  .review-toolbar :deep([data-review-home]) {
+  .review-toolbar :deep(button) {
     min-width: 44px;
     height: 44px;
   }
@@ -364,7 +389,7 @@ watch(
     padding-inline: 2px;
   }
 
-  .review-toolbar:has(:deep([data-review-canvas])) :deep(:is([data-review-label], .review-share-label)),
+  .review-toolbar:has(:deep([data-review-canvas])) :deep([data-review-label]),
   .review-toolbar :deep([data-review-zoom] > .iconify) {
     display: none;
   }

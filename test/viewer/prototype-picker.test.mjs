@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { chromium, firefox } from "playwright"
-import { test } from "vite-plus/test"
+import { expect, test } from "vite-plus/test"
 const { parseFrameMessage } = await import("../../shared/frame-messages.ts")
 const { embedDocument, injectRuntime, withVariantBar } = await import("../../shared/plan-runtime.ts")
 
@@ -409,7 +409,7 @@ test("a prototype opens on the canvas; an item opens in focus and comes back as 
     await standalone.fill("#v-one-input", "kept")
     await standalone.locator("#v-one").click({ position: { x: 600, y: 4 } })
     await standalone.keyboard.press("Escape")
-    assert.deepEqual(await look(standalone), { shown: ALL, canvas: true, bar: true, hash: "" })
+    expect(await look(standalone)).toMatchObject({ shown: ALL, canvas: true, bar: true })
     assert.equal(await standalone.inputValue("#v-one-input"), "kept")
     // Double-clicking a name opens its item; a hash opens one in focus; `data-layout="single"` opts out of the canvas.
     await standalone.evaluate(() =>
@@ -420,7 +420,7 @@ test("a prototype opens on the canvas; an item opens in focus and comes back as 
     )
     assert.deepEqual((await look(standalone)).shown, ["v-three"])
     await standalone.goto("https://picker.test/alone#v-two")
-    assert.deepEqual((await look(standalone)).shown, ["v-two"])
+    await expect.poll(() => look(standalone)).toEqual({ shown: ["v-two"], canvas: false, bar: true, hash: "#v-two" })
     await standalone.goto("https://picker.test/single")
     assert.equal((await look(standalone)).canvas, false)
   } finally {

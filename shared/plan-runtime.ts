@@ -1937,6 +1937,39 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (printedDark) { document.documentElement.classList.add("dark"); document.documentElement.classList.remove("light"); }
   });
 
+  // Export as PDF waits for what a doc loads late, so the PDF has it. A doc script that fills the page only near the
+  // screen (DEFERRED_FILES_SCRIPT and EMBEDS_SCRIPT in shared/documents.ts) listens for "drop:print" on document,
+  // passes event.detail.waitUntil a promise that settles once its part is on the page, and calls event.detail.progress
+  // each time a piece of it arrives. Then the images decode and the dialog opens. It opens anyway once nothing has
+  // moved for 10 s, or after 2 minutes, with whatever is still missing. The reader's own Ctrl+P can't wait.
+  let printing = false;
+  const exportPdf = async (title) => {
+    if (printing) return;
+    printing = true;
+    const started = Date.now();
+    let moved = started;
+    const progress = () => { moved = Date.now(); };
+    const waits = [];
+    const waitUntil = (promise) => { waits.push(Promise.resolve(promise).finally(progress)); };
+    // Lazy images load as soon as their file comes, so the PDF has them even when another wait runs out the clock.
+    for (const image of document.images) image.loading = "eager";
+    document.dispatchEvent(new CustomEvent("drop:print", { detail: { waitUntil, progress } }));
+    const decoded = Promise.allSettled(waits).then(() => Promise.allSettled([...document.images].map((image) => {
+      image.loading = "eager";
+      return image.decode().finally(progress);
+    })));
+    await new Promise((resolve) => {
+      const done = () => { clearInterval(stalled); resolve(); };
+      const stalled = setInterval(() => {
+        if (Date.now() - moved >= 10000 || Date.now() - started >= 120000) done();
+      }, 250);
+      void decoded.then(done);
+    });
+    printing = false;
+    if (typeof title === "string" && title) document.title = title;
+    print();
+  };
+
   // The Marker holds the page still.
   ${KEY_SCROLL}
   const keyScroll = keyScroller(() => tool === "mark");
@@ -1992,7 +2025,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     }
     // Export as PDF: the browser's print dialog for this document alone, under the drop's title (the PDF's file name).
     // Only Markdown frames may open it (previewSandbox in app/utils/feedback.ts); elsewhere the browser ignores it.
-    if (m.type === "print") { if (typeof m.title === "string" && m.title) document.title = m.title; print(); }
+    if (m.type === "print") void exportPdf(m.title);
     // How wide a Markdown doc's text runs (DOC_WIDTHS in shared/documents.ts).
     if (m.type === "width" && typeof m.column === "string") { document.documentElement.style.setProperty("--drop-column", m.column); render(); }
     // A root class hides the outline in Zen and tells comark-outline to recalculate its placement.
@@ -2055,7 +2088,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (e.metaKey || e.ctrlKey || e.altKey || typing || e.defaultPrevented) return;
     // With text selected, C comments on it and E suggests an edit to it: the bar over it is outside the page's focus.
     if (lastQuote && (key === "c" || key === "e")) { e.preventDefault(); return post({ type: "key", key }); }
-    if (/^[vrsuxbpatz]$/.test(key) || (tool === "mark" && (key === "[" || key === "]"))) post({ type: "key", key, tool });
+    if (/^[vrsuxbpatzjkl[]$/.test(key) || (tool === "mark" && key === "]")) post({ type: "key", key, tool });
     // An image's page (the one Drop takes point comments on) has no use for ← and →: Drop moves to the folder's next image.
     if (pointComments && (e.key === "ArrowLeft" || e.key === "ArrowRight")) post({ type: "key", key: e.key });
   });
@@ -2104,6 +2137,50 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   document.addEventListener("transitionend", reshow, true);
   document.documentElement.appendChild(host);
   document.head.appendChild(pageStyle);
+
+  // Each video and audio starts where this reader stopped it last time. Drop keeps the spots (the frame's own storage
+  // is gone on reload) and sends them as media-times; the frame reports a player's spot as it plays, pauses or seeks.
+  let mediaSpots = {};
+  let mediaPath = null;
+  const mediaReported = new WeakMap();
+  let mediaResumed = new WeakMap();
+  const mediaIndex = (el) => Array.prototype.indexOf.call(document.querySelectorAll("video, audio"), el);
+  const mediaSource = (el) => {
+    const url = el.currentSrc;
+    if (!url || el.srcObject) return;
+    if (url === el.dataset.dropMediaObject) return el.dataset.dropMediaSource;
+    if (/^https?:/.test(url) && url.length <= 2048) return url;
+  };
+  const resumeMedia = (el) => {
+    if (mediaPath !== null && mediaPath !== location.pathname) return;
+    const spot = mediaSpots[mediaIndex(el)];
+    const source = mediaSource(el);
+    if (!source || mediaResumed.get(el) === source || spot?.source !== source || el.readyState < 1 || !(el.duration > 0)) return;
+    mediaResumed.set(el, source);
+    if (Math.abs(spot.duration - el.duration) <= 1 && el.currentTime < 1) el.currentTime = spot.at;
+  };
+  const reportMedia = (e) => {
+    const el = e.target;
+    if (!(el instanceof HTMLMediaElement) || !(el.duration > 0) || !Number.isFinite(el.duration)) return;
+    if (e.type === "loadedmetadata") return resumeMedia(el);
+    // While it plays, every few seconds is close enough.
+    const now = performance.now();
+    if (e.type === "timeupdate" && now - (mediaReported.get(el) || 0) < 2000) return;
+    mediaReported.set(el, now);
+    const index = mediaIndex(el);
+    const source = mediaSource(el);
+    if (source && index >= 0 && index < 100) post({ type: "media-time", index, source, at: e.type === "ended" ? 0 : el.currentTime, duration: el.duration });
+  };
+  for (const type of ["loadedmetadata", "timeupdate", "pause", "seeked", "ended"]) document.addEventListener(type, reportMedia, true);
+  window.addEventListener("message", (e) => {
+    if (e.source !== parent || !e.data || !e.data.__drop || e.data.type !== "media-times") return;
+    const path = typeof e.data.path === "string" ? e.data.path : null;
+    if (path !== null && path !== location.pathname) return;
+    if (path !== mediaPath) mediaResumed = new WeakMap();
+    mediaPath = path;
+    mediaSpots = e.data.times && typeof e.data.times === "object" ? e.data.times : {};
+    document.querySelectorAll("video, audio").forEach(resumeMedia);
+  });
   post({ type: "ready" });
 })();`
 

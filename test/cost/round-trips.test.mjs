@@ -82,6 +82,19 @@ test("an image in a folder brings the folder's images without another round trip
   assert.equal(inFolder, await roundTrips(() => get(detailHandler, "alone")))
 })
 
+test("a doc in a folder brings the folder's review items and approvals in one query, without another round trip", async () => {
+  insertDrop("folder", { kind: "folder", blob_key: null, share: "public" })
+  for (const id of ["doc1", "doc2", "doc3"]) insertDrop(id, { parent_id: "folder" })
+  insertDrop("alone", { share: "public" })
+  sql.exec("INSERT INTO drop_approvals (drop_id, user_id, version, at) VALUES ('doc2', 'owner', 1, 1)")
+  let detail
+  const inFolder = await roundTrips(async () => (detail = await get(detailHandler, "doc1")))
+  assert.equal(detail.folderReview.items.length, 3)
+  assert.equal(detail.folderReview.items.filter((item) => item.approved).length, 1)
+  assert.equal(queries.filter(({ query }) => /drop_approvals/.test(query)).length, 1)
+  assert.equal(inFolder, await roundTrips(() => get(detailHandler, "alone")))
+})
+
 test("a link's key finds the drop and the folders above it in one indexed query", async () => {
   publicDoc()
   for (let i = 0; i < 2000; i++) insertDrop(`other${i}`)

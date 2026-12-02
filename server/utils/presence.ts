@@ -3,17 +3,27 @@ import * as v from "valibot"
 import { isRealtimeAvailable, notifyRealtimeRoom } from "vite-hub/realtime/server"
 import { siteMatches } from "#shared/review"
 import type { DropThread } from "./comments"
-import { type DropRow, findDrop } from "./drops"
+import { type DropRow, findDrop, permissions } from "./drops"
 import { type Identity, identify } from "./identity"
 import { logError } from "./logs"
 import { isMember, membersOnly } from "./members"
-import { keyedName, openable, type ReviewClaims, reviewer, seal, unseal } from "./review"
+import { activeReviewGrant, keyedName, openable, type ReviewClaims, reviewer, seal, unseal } from "./review"
 
 export const PRESENCE = isRealtimeAvailable()
 
-export const presenceRoom = (event: H3Event, drop: Pick<DropRow, "id">) => keyedName(event, "presence", drop.id)
+export const presenceRoom = (event: H3Event | undefined, drop: Pick<DropRow, "id">) =>
+  keyedName(event, "presence", drop.id)
 
-export async function noticeComments(event: H3Event, drop: Pick<DropRow, "id">, threads: DropThread[]) {
+export async function noticeApproval(event: H3Event, drop: Pick<DropRow, "id">) {
+  if (!PRESENCE) return
+  try {
+    await notifyRealtimeRoom("presence", await presenceRoom(event, drop), { type: "approval" })
+  } catch (error) {
+    logError(event, error, { approval: { notice: "failed" } })
+  }
+}
+
+export async function noticeComments(event: H3Event | undefined, drop: Pick<DropRow, "id">, threads: DropThread[]) {
   if (!PRESENCE) return
   const ids = new Set([drop.id])
   for (const thread of threads) {
@@ -31,14 +41,30 @@ export async function noticeComments(event: H3Event, drop: Pick<DropRow, "id">, 
   )
 }
 
-const Ticket = v.object({ d: v.string(), u: v.string(), o: v.string(), e: v.number() })
+export const presenceOpen = (drop: DropRow, who: Identity | null) =>
+  openable(drop, who) || Boolean(who && permissions(drop, who).comment)
+
+const Ticket = v.object({
+  d: v.string(),
+  u: v.string(),
+  o: v.string(),
+  e: v.number(),
+  x: v.optional(v.literal(1)),
+  grant: v.optional(v.string()),
+})
 
 const TICKET_MS = 3_600_000
 
 export async function presenceTicket(event: H3Event, claims: ReviewClaims, now = Date.now()) {
   if (!claims.u) return null
   const expiresAt = Math.min(now + TICKET_MS, claims.e)
-  const ticket = await seal(event, "presence", { d: claims.d, u: claims.u, o: claims.o, e: expiresAt })
+  const ticket = await seal(event, "presence", {
+    d: claims.d,
+    u: claims.u,
+    o: claims.o,
+    e: expiresAt,
+    ...(claims.x ? { x: claims.x, grant: claims.grant } : {}),
+  })
   return { ticket, expiresAt }
 }
 
@@ -46,6 +72,7 @@ interface Member {
   who: Identity
   drop: DropRow
   origin: string | null
+  extension?: true
 }
 
 const members = new WeakMap<object, Member | null>()
@@ -62,10 +89,11 @@ async function resolve(event: H3Event, request: Request, now: number): Promise<M
   const text = params.get("ticket")
   if (text !== null) {
     const ticket = await unseal(event, "presence", Ticket, text)
-    if (!ticket || ticket.e <= now || request.headers.get("origin") !== ticket.o) return null
+    if (!ticket || ticket.e <= now || (!ticket.x && request.headers.get("origin") !== ticket.o)) return null
+    if (ticket.x && !(await activeReviewGrant(event, ticket, now))) return null
     const [who, drop] = await Promise.all([reviewer({ u: ticket.u }), findDrop(ticket.d, event)])
     if (!who || drop?.kind !== "site" || !drop.siteUrl || !siteMatches(drop.siteUrl, ticket.o)) return null
-    return { who, drop, origin: ticket.o }
+    return { who, drop, origin: ticket.o, ...(ticket.x ? { extension: true as const } : {}) }
   }
   const id = params.get("drop")
   if (!id) return null
@@ -77,12 +105,12 @@ async function resolve(event: H3Event, request: Request, now: number): Promise<M
 
 export async function presenceOrigin(event: H3Event, request: Request, origin: string) {
   const member = await memberOf(event, request)
-  return member?.origin === origin
+  return Boolean(member?.extension) || member?.origin === origin
 }
 
 export async function presenceIdentity(event: H3Event, request: Request) {
   const member = await memberOf(event, request)
-  if (!member || !openable(member.drop, member.who)) return null
+  if (!member || !presenceOpen(member.drop, member.who)) return null
   const { userId, name, image } = member.who
   return { id: userId, name, ...(image ? { image } : {}) }
 }
@@ -90,5 +118,7 @@ export async function presenceIdentity(event: H3Event, request: Request) {
 export async function presenceAllows(event: H3Event, request: Request, documentId: string | null, mode: string) {
   if (mode !== "read" || documentId === null) return false
   const member = await memberOf(event, request)
-  return Boolean(member && openable(member.drop, member.who) && documentId === (await presenceRoom(event, member.drop)))
+  return Boolean(
+    member && presenceOpen(member.drop, member.who) && documentId === (await presenceRoom(event, member.drop)),
+  )
 }
