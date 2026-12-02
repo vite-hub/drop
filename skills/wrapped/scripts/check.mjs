@@ -80,7 +80,7 @@ for (const w of linted.warnings) warn('build', w)
 // ---------- in-page code (serialised by Playwright, must be self-contained) ----------
 
 function auditInPage({ index, dateSources, allowed }) {
-  const res = { id: null, problems: [], stats: [], items: [], entries: [], digits: [] }
+  const res = { id: null, problems: [], stats: [], items: [], labels: [], entries: [], digits: [] }
   const slide = document.querySelector(`section.slide[data-slide="${index}"]`)
   if (!slide) { res.problems.push(['slide', `no section.slide[data-slide="${index}"]`]); return res }
   res.id = slide.dataset.id ?? null
@@ -108,6 +108,10 @@ function auditInPage({ index, dateSources, allowed }) {
   for (const el of slide.querySelectorAll('[data-list][data-item]')) {
     if (!vis(el)) continue
     res.items.push({ id: el.dataset.list, item: Number(el.dataset.item), text: el.textContent.replace(/\s+/g, ' ').trim() })
+  }
+  for (const el of slide.querySelectorAll('[data-stat-label][data-item]')) {
+    if (!vis(el)) continue
+    res.labels.push({ id: el.dataset.statLabel, item: Number(el.dataset.item), field: el.dataset.field ?? null, text: el.textContent.replace(/\s+/g, ' ').trim() })
   }
 
   const dateRes = dateSources.map(s => new RegExp(s, 'g'))
@@ -316,6 +320,12 @@ async function slidePass(browser, vp, shots) {
     for (const it of a.items) {
       const want = allowedTexts({ value: ledger[it.id]?.value?.[it.item]?.value })
       if (!want.includes(it.text)) fail(where2, 'stat', `${it.id}[${it.item}] shows "${it.text}", ledger says ${want.map(x => `"${x}"`).join(' or ') || 'nothing'}`)
+    }
+    // A row's label may carry digits ("Nuxt 4"), so it must read exactly as the ledger writes it.
+    for (const l of a.labels) {
+      const row = ledger[l.id]?.value?.[l.item]
+      const want = String((row && typeof row === 'object' ? (l.field ? row[l.field] : row.label ?? row.month ?? row.name) : row) ?? '').replace(/\s+/g, ' ').trim()
+      if (l.text !== want) fail(where2, 'stat', `${l.id}[${l.item}]${l.field ? `.${l.field}` : ''} label shows "${l.text}", ledger says "${want}"`)
     }
 
     const file = path.join(outDir, vp.name, `${String(i).padStart(2, '0')}-${slug(a.id)}.png`)

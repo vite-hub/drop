@@ -23,7 +23,7 @@
 | `name` | Shown in every slide's top bar when there's no `logo`, and in the share card. |
 | `year` | The cover's title unless the cover sets one, and the only number copy may hold as digits. |
 | `title` | Optional: the page title and share-card file name. Defaults to `<name> Wrapped <year>`. |
-| `tagline` | Optional: the share card's footer, beside the name. Also included in the standalone HTML description; Drop derives its own link preview. |
+| `tagline` | Optional: the share card's footer, beside the name, and with the title the link preview's description. |
 | `terms` | Optional: names with digits that copy may hold, written whole, such as `["Nuxt 4", "Vue 3"]`. Any other digit in copy is an error. |
 | `colors` | Six-digit hex. `primary` is the loud brand colour, `deep` a dark shade of it (7:1 against white), `soft` a pale tint (7:1 against black). Take them from the brand's site or design file; the build warns when one is too light or too dark for its role, and picks the ink and the arcs' colours so text keeps 4.5:1. |
 | `logo` | Optional: an SVG file, relative to the folder. It's painted in each theme's ink, so a one-colour logo works best. |

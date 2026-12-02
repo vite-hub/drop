@@ -30,7 +30,7 @@ The full example is [example/ledger.json](example/ledger.json), with its deck in
 | `readAt` | The day the script read it, `YYYY-MM-DD`. |
 | `window` | The period it covers, `2026-01-01..2026-11-30`, or one day for a snapshot such as a customer count. |
 | `confidence` | `exact` for a count, `rough` for an estimate, a sample, or a lower bound. |
-| `display` | Optional: the text the page shows, such as `1,288`, `19 hours` or `182K`. Without it the page formats `value`. Its number is the value rounded, and the build rejects one that isn't: `88 million` for 87,950,552 passes, `99,000` for 4,212 doesn't. A unit after the number (`42 minutes`) renders smaller beside it. |
+| `display` | Optional: the text the page shows, such as `1,288`, `19 hours` or `182K`. Without it the page formats `value`. It holds one number, the value rounded, and the build rejects any other: `88 million` for 87,950,552 passes; `99,000`, `-4,212` or `4,212, up 40%` for 4,212 don't. A lone `m` or `k` after the number reads as million or thousand, so write `5 min`, not `5m`. A unit after the number (`42 minutes`) renders smaller beside it. |
 
 Ids are dotted by source and subject (`code.commits`, `code.commits.by_repo`, `support.median_reply`) so the deck reads as a map of the ledger.
 
@@ -40,7 +40,7 @@ Ids are dotted by source and subject (`code.commits`, `code.commits.by_repo`, `s
 - **A partial period says so.** A year that ends today is `January to November 2026` in the cover's `source`, and no slide compares it with a full year as if it were one: a cut-short year reads as a decline.
 - **Read headline numbers twice.** Any number a slide shows big gets a second read by another route: the API against the UI's count, a total against the sum of its parts, a sample checked by hand. When the two disagree, find out why before you pick one.
 - **Rough is rough.** A sampled, scaled or partly missing number is `rough`, and its slide says "about", "at least" or "~" beside it; the build warns when one doesn't. Round its `display` to what you can defend: `182,000` or `182K`, not `182,417`.
-- **Leave contact details out.** Keep emails and phone numbers out of the ledger. The build checks for emails and for phone numbers in displayed text; it leaves provenance out of the published HTML. People appear by first name in a Wrapped for the team they belong to; a public Wrapped of an open-source project may name contributors by their public GitHub login. A customer's name appears only where the audience may see it.
+- **Leave contact details out.** Keep emails and phone numbers out of the ledger. The build checks for emails and for phone numbers in displayed text; it leaves provenance out of the published HTML. People appear by first name in a Wrapped for the team they belong to; a public Wrapped of an open-source project may name contributors by their public GitHub login, in lists, not in a ranking of people. A customer's name appears only where the audience may see it.
 
 ## Where moments come from
 

@@ -29,6 +29,8 @@ if (result.errors.length) {
   process.exit(1)
 }
 const { wrapped, brand, used } = result
+// The page carries only what it draws: each used stat's value, display and label. The rest of the working ledger,
+// and every source and method note, stay in the folder.
 const ledger = Object.fromEntries(
   Object.entries(result.ledger)
     .filter(([id]) => used.has(id))
@@ -71,14 +73,17 @@ const vars = `:root{${Object.entries({
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
 const data = JSON.stringify({ ledger, deck: wrapped.slides, brand, logos }).replace(/</g, "\\u003c")
+// The page's only text before the script runs, so a link preview built from the body reads it too.
+const about = [brand.title, brand.tagline].filter(Boolean).join(" · ")
 const mark = logos.logo || `<b>${esc(brand.name)}</b>`
 
 const html = asset("page.html")
   .replace(/<!-- Paste[^>]*-->\n/g, "")
-  .replace(/<p id="wrapped-missing"[^\n]*<\/p>\n/, "")
+  .replace(/<p id="wrapped-missing"[^\n]*<\/p>\n/, () => `<noscript><p style="font:16px/1.5 system-ui,sans-serif;padding:24px">${esc(about)}</p></noscript>\n`)
+  .replace(/<!-- The shell mounts[^>]*-->\n/, "")
   .replace('<meta name="theme-color" content="#211C55">', () => `<meta name="theme-color" content="${brand.colors.deep}">`)
   .replace("<title>Wrapped</title>", () =>
-    `<title>${esc(brand.title)}</title>\n<meta name="description" content="${esc([brand.title, brand.tagline].filter(Boolean).join(" · "))}">`,
+    `<title>${esc(brand.title)}</title>\n<meta name="description" content="${esc(about)}">`,
   )
   .replace('aria-label="Wrapped"', () => `aria-label="${esc(brand.title)}"`)
   .replace('<style id="wrapped-style">\n', () => `<style id="wrapped-style">\n${asset("fonts.css")}${asset("style.css")}${vars}\n`)

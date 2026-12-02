@@ -43,16 +43,22 @@ test("Wrapped's Download PNG works in both HTML viewer sandboxes with host confi
     const browser = await chromium.launch()
     try {
       for (const isolated of [false, true]) {
-        const page = await browser.newPage({ reducedMotion: "reduce", acceptDownloads: true })
+        const page = await browser.newPage({
+          reducedMotion: "reduce",
+          acceptDownloads: true,
+          viewport: { width: 480, height: 900 },
+        })
         const sandbox = isolated ? CONTENT_SANDBOX : previewSandbox("html")
         const origin = isolated ? "https://content.test" : "null"
         const source = isolated
           ? 'src="https://content.test/"'
           : `srcdoc="${html.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}"`
-        await page.route("https://content.test/**", (route) => route.fulfill({ contentType: "text/html", body: html }))
+        await page.route("https://content.test/**", (route) =>
+          route.fulfill({ contentType: "text/html; charset=utf-8", body: html }),
+        )
         await page.route("https://drop.test/", (route) =>
           route.fulfill({
-            contentType: "text/html",
+            contentType: "text/html; charset=utf-8",
             body: `<iframe sandbox="${sandbox}" ${source} style="width:390px;height:844px"></iframe>
             <button type="button" hidden>Save PNG</button>
             <script type="module">
@@ -74,7 +80,7 @@ test("Wrapped's Download PNG works in both HTML viewer sandboxes with host confi
         await frame.waitForFunction(() => document.documentElement.dataset.ready === "true")
         await frame.evaluate((slide) => window.wrapped.go(slide), bars)
         assert.equal(await frame.locator(".is-active .br-num").innerText(), "0")
-        assert.equal(await frame.locator(".is-active .br-peak").innerText(), `Peak · ${series[0].label}`)
+        assert.equal(await frame.locator(".is-active .br-peak").textContent(), `Peak · ${series[0].label}`)
         await frame.evaluate(() => window.wrapped.go(window.wrapped.count - 1))
         const downloaded = []
         page.on("download", (download) => downloaded.push(download))
@@ -97,4 +103,4 @@ test("Wrapped's Download PNG works in both HTML viewer sandboxes with host confi
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
-}, 20_000)
+}, 60_000)

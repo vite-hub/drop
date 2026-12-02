@@ -91,11 +91,37 @@ test("the page carries only the stats the deck uses, and a name in brand.terms, 
   assert.doesNotMatch(html, /unpublished roadmap/)
   assert.doesNotMatch(html, /<p id="wrapped-missing"/)
   assert.match(html, /<meta name="description" content="Fernwood Wrapped 2026 · Made by the whole team">/)
+  assert.doesNotMatch(html, /1234567890/)
+  // Drop builds a link preview from the page's text: before the script runs, that is the title and tagline alone.
+  const { searchableText } = await import("../../server/utils/search.ts")
+  assert.equal(
+    searchableText("html", html).replace(/\s+/g, " ").trim(),
+    "Fernwood Wrapped 2026 · Made by the whole team",
+  )
   const { ok: bare } = await build((deck) => {
     slide(deck, "intro").body = ["We shipped 4 majors."]
     return deck
   })
   assert.equal(bare, false)
+})
+
+test("the build rejects a display with a second number or the wrong sign, a made-up day, and an awards object", async () => {
+  for (const display of ["4,212, up 40%", "-4,212"]) {
+    const { ok, log } = await build(undefined, (l) => {
+      l["code.commits"].display = display
+      return l
+    })
+    assert.equal(ok, false, display)
+    assert.match(log, /doesn't read as its value 4212/)
+  }
+  const { ok, log } = await build((deck) => {
+    slide(deck, "intro").body = ["In May 40 people joined."]
+    deck.slides.find((s) => s.layout === "awards").items = { name: "Ana" }
+    return deck
+  })
+  assert.equal(ok, false)
+  assert.match(log, /has the digits 40/)
+  assert.match(log, /`items` must be a list/)
 })
 
 test("the build rejects a display that isn't its value and a toplist out of order", async () => {
@@ -162,6 +188,14 @@ test("the build warns when a rough number isn't hedged", async () => {
   })
   assert.ok(ok, log)
   assert.match(log, /warning\s+.*"product\.sessions" is rough/)
+  // A hedge in another field, such as a title that opens "About", doesn't cover it.
+  const other = await build((deck) => {
+    const s = slide(deck, "sessions")
+    s.title = "About the product"
+    s.body = ["{{product.sessions}} sessions, sampled."]
+    return deck
+  })
+  assert.match(other.log, /warning\s+.*"product\.sessions" is rough/)
 })
 
 test("the build rejects two neighbouring slides in one theme and an email in the ledger", async () => {

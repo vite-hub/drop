@@ -10,7 +10,7 @@ export const LAYOUTS = {
   stack: ["stats"],
   toplist: ["list"],
   bars: ["list"],
-  collage: [],
+  collage: ["list"],
   statement: ["title"],
   awards: ["items"],
   timeline: ["list"],
@@ -25,7 +25,8 @@ const HEDGE = /\b(?:about|around|almost|nearly|at least|more than|roughly)\b|~/i
 const EMAIL = /[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}\b/
 const MONTH = "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\\.?"
 // A day next to a month name ("2 Dec", "Dec 2") is a date, not a statistic.
-export const DATE_SOURCES = [`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH}(?![a-z])`, `\\b${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?\\b`]
+const DAY = "(?:3[01]|[12]\\d|0?[1-9])(?:st|nd|rd|th)?"
+export const DATE_SOURCES = [`\\b${DAY}\\s+${MONTH}(?![a-z])`, `\\b${MONTH}\\s+${DAY}\\b`]
 
 // Digit runs in copy that no placeholder covers. The brand's year is allowed, and so are digits inside the brand's
 // name or one of its `terms` ("Nuxt 4"), written out whole.
@@ -36,13 +37,15 @@ export function strayDigits(text, { year, phrases }) {
   return (t.match(/\d+/g) || []).filter((d) => d !== year)
 }
 
-// The number a display leads with must be its value, rounded the way the display shows it: "88 million" for
-// 87,950,552 passes, "99,000" for 4,212 doesn't.
+// A display holds one number, its value rounded the way the display shows it: "88 million" for 87,950,552 passes;
+// "99,000", "-4,212" or "4,212, up 40%" for 4,212 don't.
 const SCALE = { k: 1e3, thousand: 1e3, m: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9 }
 export function displayDisagrees(entry) {
   if (typeof entry?.value !== "number" || typeof entry.display !== "string") return false
   const m = entry.display.match(/(?:([+\-−])\s*)?((?:\d[\d,]*(?:\.\d+)?|\.\d+))\s*(%|thousand|million|billion|bn|[kmb](?![a-z]))?/i)
   if (!m) return false
+  const rest = entry.display.slice(0, m.index) + entry.display.slice(m.index + m[0].length)
+  if (/\d/.test(rest)) return true
   const [, sign, magnitude, suffix] = m
   const negative = sign === "-" || sign === "−"
   if ((negative && entry.value > 0) || (sign === "+" && entry.value < 0)) return true
@@ -248,7 +251,6 @@ export function lint(dir) {
       else
         for (const f of needs)
           if (s[f] == null || (Array.isArray(s[f]) && !s[f].length)) err(`${at}: a ${s.layout} slide needs \`${f}\``)
-      if (s.layout === "collage" && !s.list) err(`${at}: a collage slide needs \`list\`, a ledger list of names`)
       for (const f of ["stats", "items"])
         if (s[f] != null && !Array.isArray(s[f])) err(`${at}: \`${f}\` must be a list, such as [{ "id": "code.commits", "label": "Commits" }]`)
       if (!THEMES.includes(s.theme)) err(`${at}: \`theme\` "${s.theme}" isn't one of ${THEMES.join(", ")}`)
@@ -263,8 +265,8 @@ export function lint(dir) {
       if (vals.every((v) => typeof v === "number") && vals.some((v, k) => k && v > vals[k - 1]))
         err(`${at}: \`list\` "${s.list}" isn't sorted largest first; a toplist ranks its items in order`)
       if (s.layout === "awards" && s.items?.length > 6) warn(`${at}: awards shows 6 rows; the rest are dropped`)
-      if (s.layout === "awards")
-        s.items?.forEach((x, k) => {
+      if (s.layout === "awards" && Array.isArray(s.items))
+        s.items.forEach((x, k) => {
           if (!x?.name || !x?.award) err(`${at}: items[${k}] needs \`name\` and \`award\``)
         })
 
@@ -282,7 +284,7 @@ export function lint(dir) {
         if (ledger?.[s.list] && !Array.isArray(ledger[s.list].value))
           err(`${at}: \`list\` "${s.list}" has no list in the ledger; its value must be [{ label, value }]`)
       }
-      for (const x of s.items ?? []) need(x?.statId, "`items` statId")
+      for (const x of Array.isArray(s.items) ? s.items : []) need(x?.statId, "`items` statId")
       if (s.stat && ledger?.[s.stat] && Array.isArray(ledger[s.stat].value))
         err(`${at}: \`stat\` "${s.stat}" is a list; a ${s.layout} slide needs one number`)
 
@@ -301,14 +303,13 @@ export function lint(dir) {
       // An estimate reads as one: "about", "at least" or "~" just before its placeholder, or, for a number the
       // layout draws itself (a bignum's `stat`), somewhere in the slide's copy.
       if (ledger) {
-        const all = text.join("\n")
         for (const id of refs) {
           if (ledger[id]?.confidence !== "rough") continue
           const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-          const places = [...all.matchAll(new RegExp(`\\{\\{\\s*${escaped}\\s*\\}\\}`, "g"))]
-          const ok = places.length
-            ? places.every((m) => HEDGE.test(all.slice(Math.max(0, m.index - 24), m.index)))
-            : HEDGE.test(all)
+          const places = text.flatMap((str) =>
+            [...str.matchAll(new RegExp(`\\{\\{\\s*${escaped}\\s*\\}\\}`, "g"))].map((m) => str.slice(Math.max(0, m.index - 24), m.index)),
+          )
+          const ok = places.length ? places.every((before) => HEDGE.test(before)) : text.some((str) => HEDGE.test(str))
           if (!ok) warn(`${at}: "${id}" is rough; say "about", "at least" or "~" next to it`)
         }
       }

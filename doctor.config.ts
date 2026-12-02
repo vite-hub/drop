@@ -43,6 +43,12 @@ export default defineDoctorConfig({
   ],
   suppressions: [
     {
+      ruleId: "vueuse/prefer-use-timers",
+      file: "app/utils/frame-png.ts",
+      reason:
+        "A plain helper with no component lifecycle, also inlined into the Wrapped download browser test; its one timer revokes a blob URL after the download starts.",
+    },
+    {
       ruleId: "nuxt/imports/no-explicit-auto-import",
       file: "app/components/viewer/ViewerCommentField.vue",
       reason:

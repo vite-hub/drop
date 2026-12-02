@@ -11,6 +11,8 @@
 </head>
 <body>
 <p id="wrapped-missing" style="font:16px/1.5 system-ui,sans-serif;padding:24px">assets/wrapped.js isn't in the page: paste it into &lt;script id="wrapped-app"&gt;, or build the page with scripts/build.mjs.</p>
+<!-- The shell mounts from a template, so a crawler reading the page finds the title and tagline, not its controls. -->
+<template id="wrapped-shell">
 <div id="app">
   <aside class="desk desk-left" aria-hidden="true">
     <span class="desk-logo"><!--@LOGO--></span>
@@ -33,6 +35,7 @@
     <p class="desk-keys"><kbd>←</kbd><kbd>→</kbd> move<br><kbd>Space</kbd> next<br><kbd>P</kbd> pause</p>
   </aside>
 </div>
+</template>
 <!-- Paste {"ledger", "deck", "brand", "logos"} as JSON between these tags, with every < written as \u003c. -->
 <script type="application/json" id="wrapped-data"></script>
 <!-- Paste assets/wrapped.js between these tags. -->

@@ -10,6 +10,8 @@ if (!DATA) {
   return
 }
 document.getElementById('wrapped-missing')?.remove()
+const shell = document.getElementById('wrapped-shell')
+shell?.replaceWith(shell.content)
 const LEDGER = DATA.ledger
 const DECK = DATA.deck
 const BRAND = DATA.brand
@@ -768,15 +770,15 @@ async function sharePNG () {
 }
 
 async function downloadPNG () {
-  if (window.parent !== window && window.__dropPicker) {
-    const card = await drawCard()
+  const card = await drawCard()
+  // Drop's viewer frames the page without downloads and offers the PNG itself when asked; another host ignores the
+  // message, and the link below downloads it.
+  if (window.parent !== window) {
     const image = await new Promise(resolve => card.toBlob(resolve, 'image/png'))
-    if (!image) throw new Error('Could not generate PNG')
-    window.parent.postMessage({ __drop: true, type: 'download-png', name: FILE_NAME, image }, '*')
-    return
+    if (image) window.parent.postMessage({ __drop: true, type: 'download-png', name: FILE_NAME, image }, '*')
   }
   const a = document.createElement('a')
-  a.href = await sharePNG()
+  a.href = card.toDataURL('image/png')
   a.download = FILE_NAME
   document.body.append(a)
   a.click()
