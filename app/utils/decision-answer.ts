@@ -25,10 +25,10 @@ export function standingPick(decision: DropDecision & { pick?: DropPick | null }
   if (pick.version === version) return pick
   return {
     ...pick,
-    choices: pick.choices.map((choice) => ({
-      ...choice,
-      option: decision.options.findIndex((option) => option.title === choice.title),
-    })),
+    choices: pick.choices.map((choice) => {
+      const same = decision.options.filter((option) => option.title === choice.title)
+      return { ...choice, option: same.length === 1 ? decision.options.indexOf(same[0]!) : -1 }
+    }),
   }
 }
 

@@ -338,6 +338,12 @@ test("the checklist shows an answer from an earlier version by the option's titl
   const gone = standingPick(later.decisions[0], later.version)
   assert.deepEqual(gone.choices, [{ option: -1, title: "Sidebar" }])
   assert.deepEqual(toggleOption(later.decisions[0], gone, 0), { options: [0] })
+  const twin = poll("layout", "Which layout?", ["Tabs\n  > Top", "Sidebar\n  > Left", "Sidebar\n  > Right"])
+  await call(publish, doc({ previous: made.id, decisions: twin }))
+  await put(made.id, who, { question: "layout", options: [2] })
+  await call(publish, doc({ previous: made.id, decisions: twin }))
+  const twins = await dropDetail(await findDrop(made.id), who, "https://drop.example")
+  assert.deepEqual(standingPick(twins.decisions[0], twins.version).choices, [{ option: -1, title: "Sidebar" }])
 })
 
 test("a poll option holds only what the checklist shows, and a nested poll can't take a question's id", async () => {
