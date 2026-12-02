@@ -354,6 +354,7 @@ export async function createDocDrop(
                     actorKind: drops.actorKind,
                     actorName: drops.actorName,
                     agent: drops.agent,
+                    decisions: drops.decisions,
                     createdAt: drops.createdAt,
                   })
                   .from(drops)

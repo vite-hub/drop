@@ -10,7 +10,7 @@ const { default: unpick } = await import("../../server/api/drops/[id]/decision.d
 const { default: boardGet } = await import("../../server/api/drops/[id]/board/index.get.ts")
 const { default: folderCommentsGet } = await import("../../server/api/drops/[id]/folder-comments.get.ts")
 const { default: listGet } = await import("../../server/api/drops/index.get.ts")
-const { dropDetail, findDrop } = await import("../../server/utils/drops.ts")
+const { dropDetail, findDrop, findDropAt } = await import("../../server/utils/drops.ts")
 const { parseFrameMessage } = await import("../../shared/frame-messages.ts")
 const { addThread } = await import("../../server/utils/comments.ts")
 const { writeBoard } = await import("../../server/utils/boards.ts")
@@ -203,6 +203,24 @@ test("publish and the page agree on which polls are questions, past a comment ca
   const { html } = await dropDetail(await findDrop(made.id), who, "https://drop.example")
   assert.match(html, /<button type="button" data-question="layout" title="Which layout\?">Question 1<\/button>/)
   assert.doesNotMatch(html, /data-quiz-id="layout"/)
+})
+
+test("an older version keeps the questions it was published with, and none of them turns back into a vote", async () => {
+  const markdown = ["# Plan\n\nIntro", poll("layout", "Which layout?", ["Tabs", "Sidebar"]), "## Later\n\nMore"].join(
+    "\n\n",
+  )
+  const made = (await call(publish, doc({ markdown }))).structuredContent
+  await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nNo questions now" }))
+  await call(publish, doc({ previous: made.id, markdown }))
+  const first = await findDropAt(made.id, 1)
+  assert.deepEqual(
+    first.decisions.map(({ id }) => id),
+    ["layout"],
+  )
+  const { html } = await dropDetail(first, who, "https://drop.example")
+  assert.doesNotMatch(html, /data-quiz-id="layout"/)
+  assert.doesNotMatch(html, /drop-questions/)
+  assert.equal((await findDropAt(made.id, 2)).decisions, null)
 })
 
 test("a ::poll reads as comark-ui reads it: {recommended} on a loose option, and flags written false", async () => {

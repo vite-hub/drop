@@ -10,7 +10,7 @@ const unescape = (value: string) =>
     name === "amp" ? "&" : name === "lt" ? "<" : name === "gt" ? ">" : name === "quot" ? '"' : "'",
   )
 
-export function placeQuestions(html: string, decisions: readonly DropDecision[]): string {
+export function placeQuestions(html: string, decisions: readonly DropDecision[], buttons = true): string {
   const index = new Map(decisions.map((decision, at) => [decision.id, at]))
   type Run = { ids: string[]; after: string }
   const parts: (string | Run)[] = []
@@ -22,7 +22,7 @@ export function placeQuestions(html: string, decisions: readonly DropDecision[])
     let run = parts.at(-1)
     if (typeof run === "object" && GAP.test(between)) run.after += between
     else parts.push(between, (run = { ids: [], after: "" }))
-    if (!match[2]) run.ids.push(id)
+    if (buttons && !match[2]) run.ids.push(id)
     last = match.index + match[0].length
   }
   if (!last) return html
