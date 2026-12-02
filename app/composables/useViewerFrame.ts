@@ -7,7 +7,6 @@ import { QUEUE_MARK } from "#shared/queue"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
 import type { Presence } from "~/composables/usePresence"
 import { readMediaSpots, saveMediaSpot } from "../lib/media-resume.client"
-import { isFramePng, saveFramePng } from "../utils/frame-png"
 
 type RuntimeReport = {
   kind: Extract<FrameMessage, { type: "runtime-error" }>["kind"]
