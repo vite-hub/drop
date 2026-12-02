@@ -866,7 +866,7 @@ export async function dropDetail(
       who && canPinDrop(row, who) ? isPinned(row.id, who) : false,
       reviewable ? folderReviewOf(row, who, days, { origin, in: inFolder }) : undefined,
       labelsOf([row]),
-      row.head ? undefined : decisionsOf(row, who),
+      row.head ? undefined : decisionsOf(row, who, appText === "agent" && row.version > 1),
     ])
   const resources = isAttachment(row) ? [] : resourcesOf(row)
   const detail: DropDetail = {
@@ -895,8 +895,9 @@ export async function dropDetail(
   if (pinned) detail.pinned = true
   const label = labels.get(row.id)
   if (label) detail.label = label
-  if (decisions) detail.decisions = decisions
-  if (decisions && row.decisionsRevisedAt) detail.decisionsRevisedAt = row.decisionsRevisedAt
+  if (decisions?.decisions) detail.decisions = decisions.decisions
+  if (decisions?.decisions && row.decisionsRevisedAt) detail.decisionsRevisedAt = row.decisionsRevisedAt
+  if (decisions?.previousDecisionAnswers.length) detail.previousDecisionAnswers = decisions.previousDecisionAnswers
   if (review) detail.approval = review.approval
   if (review?.review) detail.folderReview = review.review
   return detail

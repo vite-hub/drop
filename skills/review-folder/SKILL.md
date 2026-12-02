@@ -51,7 +51,7 @@ An answer names the version it was made at. A new version keeps it, and `read_dr
 
 ## Read what they did
 
-`read_drop` on the folder lists every item with its id. An item with questions ends with `answered <n>. <option> ... for "<question>" (v<n>, by <name>)` for each one answered, the options picked, the person's own words, or both; a question with no mark has no answer yet. Drops with a label show their ID, like `VHUB-58`. A link to a drop names the drop it stands for.
+`read_drop` on the folder lists every item with its id. Each `answered … for "<question>"` mark gives the selected options, the person's own words, or both, and the version they answered. On an individual item, look under `Answers to earlier questions` for saved answers to questions no longer listed. Drops with a label show their ID, like `VHUB-58`. A link to a drop names the drop it stands for.
 
 `read_drop` on an item gives its comments. A comment with no place in the doc is about the item as a whole. Answer each with `reply`, in the thread, and keep the answer to what they asked.
 

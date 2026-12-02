@@ -195,6 +195,28 @@ test("read_drop tells the agent the decision, the pick, and when the pick is old
   assert.match(text, /Answered: 2\. Sidebar \(v1.*older than v2/)
 })
 
+test("read_drop preserves answers to removed questions separately from current questions", async () => {
+  const removed = { ...decision, question: "What should go in the footer?", multiple: true }
+  const made = (await call(publish, doc({ decisions: [decision, removed] }))).structuredContent
+  await put(made.id, who, { question: 1, options: [1], text: "and contact details" })
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  for (const decisions of [[decision], undefined]) {
+    await call(publish, doc({ previous: made.id, decisions }))
+    const read = await call(readDrop, { id: made.id })
+    assert.equal(read.structuredContent.decisions?.length, decisions?.length)
+    if (decisions) assert.equal(read.structuredContent.decisions[0].pick, null)
+    const [answer] = read.structuredContent.previousDecisionAnswers
+    assert.deepEqual(
+      [answer.index, answer.question, answer.version, answer.text],
+      [1, removed.question, 1, "and contact details"],
+    )
+    assert.match(
+      read.content[0].text,
+      /## Answers to earlier questions\n.*footer.*2\. Sidebar.*and contact details.*v1/,
+    )
+  }
+})
+
 test("an in-place board edit or link retarget makes the previous answer stale", async () => {
   for (const { source, edit } of [
     {

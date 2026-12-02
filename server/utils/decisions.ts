@@ -83,13 +83,25 @@ function toPick(row: PickRow | undefined, who: Identity | null): DropPick | null
   }
 }
 
-export async function decisionsOf(row: Pick<DropRow, "id" | "decisions">, who: Identity | null) {
-  if (!row.decisions?.length) return undefined
+export async function decisionsOf(
+  row: Pick<DropRow, "id" | "decisions" | "version">,
+  who: Identity | null,
+  includeRemoved: boolean,
+) {
+  const count = row.decisions?.length ?? 0
+  if (!count && !includeRemoved) return undefined
   const picks = (await picksOf([row.id], who)).get(row.id) ?? []
-  return row.decisions.map((decision, index) => ({
-    ...decision,
-    pick: picks.find((pick) => pick.index === index) ?? null,
-  }))
+  return {
+    decisions: count
+      ? row.decisions?.map((decision, index) => ({
+          ...decision,
+          pick: picks.find((pick) => pick.index === index) ?? null,
+        }))
+      : undefined,
+    previousDecisionAnswers: includeRemoved
+      ? picks.filter((pick) => pick.index >= count && pick.version < row.version)
+      : [],
+  }
 }
 
 export async function picksOf(ids: string[], who: Identity | null) {

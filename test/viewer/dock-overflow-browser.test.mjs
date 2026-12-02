@@ -148,9 +148,10 @@ const entry = `
             detail: "This explanation wraps across lines on a phone. ".repeat(4),
           })),
         }
+        const questions = params.has("multipleQuestions") ? [decision, { ...decision, question: "What comes next?" }] : [decision]
         return () => Vue.h(Dock, { open: params.has("comments"), heading: "none", overlay: true }, {
           panel: () => Vue.h("p", "An open comment"),
-          decision: () => Vue.h(Decision, { decisions: [decision], picks: [null], onAnswer: (index, answer) => { window.answer = answer } }),
+          decision: () => Vue.h(Decision, { decisions: questions, picks: questions.map(() => null), onAnswer: (index, answer) => { window.answer = answer } }),
           toolbar: () => button("Tools"),
         })
       }
@@ -307,6 +308,25 @@ const bundle = await build({
 const script = (Array.isArray(bundle) ? bundle[0] : bundle).output.find(
   (item) => item.type === "chunk" && item.isEntry,
 ).code
+
+test("switching questions preserves each written draft", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    await openDock(page, "?decision&multipleQuestions")
+    const input = page.getByRole("textbox", { name: "Your own answer" })
+    await input.fill("First draft")
+    await page.getByRole("button", { name: "Next question" }).click()
+    assert.equal(await input.inputValue(), "")
+    await input.fill("Second draft")
+    await page.getByRole("button", { name: "Previous question" }).click()
+    assert.equal(await input.inputValue(), "First draft")
+    await page.getByRole("button", { name: "Next question" }).click()
+    assert.equal(await input.inputValue(), "Second draft")
+  } finally {
+    await browser.close()
+  }
+})
 
 test("a phone can scroll to and submit a written decision with nine choices", async () => {
   const browser = await chromium.launch()

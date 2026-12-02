@@ -2537,6 +2537,7 @@ watch(
           </template>
           <template v-if="decisions" #decision>
             <ViewerDecision
+              :key="`${drop.id}:${drop.version}:${decisionsRevision ?? 0}`"
               ref="decisionRef"
               v-model:collapsed="decisionCollapsed"
               v-model:shown="shownQuestion"

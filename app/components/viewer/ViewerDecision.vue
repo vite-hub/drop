@@ -35,11 +35,20 @@ const tabLabel = computed(() =>
     : `Question: ${decision.value.question}${answered.value ? ` · answered ${answered.value}` : ""}`,
 )
 
-const draft = ref("")
+const drafts = reactive(new Map<number, string>())
+const draft = computed({
+  get: () => drafts.get(index.value) ?? pick.value?.text ?? "",
+  set: (text: string) => {
+    if (text === (pick.value?.text ?? "")) drafts.delete(index.value)
+    else drafts.set(index.value, text)
+  },
+})
 watch(
-  () => [index.value, pick.value?.text ?? ""] as const,
-  ([, text]) => (draft.value = text),
-  { immediate: true },
+  () => [props.picks, props.busy] as const,
+  ([picks, busy]) => {
+    if (busy) return
+    for (const [at, text] of drafts) if (text.trim() === (picks[at]?.text ?? "")) drafts.delete(at)
+  },
 )
 const changed = computed(() => draft.value.trim() !== (pick.value?.text ?? ""))
 function choose(option: number) {

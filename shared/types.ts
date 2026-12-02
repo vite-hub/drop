@@ -216,6 +216,7 @@ export interface DropDetail extends DropSummary {
   folderReview?: FolderReview
   approval?: DropApproval | null
   decisions?: (DropDecision & { pick: DropPick | null })[]
+  previousDecisionAnswers?: DropPick[]
   decisionsRevisedAt?: number
   siteUrl?: string
   views?: Record<ViewerKind, number>
