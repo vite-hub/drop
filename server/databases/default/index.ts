@@ -1,4 +1,5 @@
 import { defineDatabase } from "vite-hub/database"
+import { commentsSchema } from "vite-hub/comments/database"
 import type { DropChoice } from "../../../shared/types.ts"
 import { sql } from "drizzle-orm"
 import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core"
@@ -70,6 +71,22 @@ export const dropPins = sqliteTable(
     at: integer("at").notNull(),
   },
   (table) => [primaryKey({ columns: [table.userId, table.dropId] }), index("drop_pins_drop_idx").on(table.dropId)],
+)
+
+export const dropSeen = sqliteTable(
+  "drop_seen",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    messageId: text("message_id")
+      .notNull()
+      .references(() => commentsSchema.vitehubCommentMessages.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.messageId] }),
+    index("drop_seen_message_idx").on(table.messageId),
+  ],
 )
 
 export const dropApprovals = sqliteTable("drop_approvals", {
@@ -251,6 +268,7 @@ export default defineDatabase({
     dropQueueTasks,
     dropRuntimeErrors,
     drops,
+    dropSeen,
     dropTexts,
     dropViewers,
     dropViews,

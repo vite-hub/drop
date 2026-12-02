@@ -16,9 +16,8 @@ const skill = fileURLToPath(new URL("../../skills/data-explorer/", import.meta.u
 const dir = mkdtempSync(join(tmpdir(), "data-explorer-clicks-"))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
-// Vega comes with comark-ui's charts; the page asks jsDelivr for it, and the test answers from these files.
-const charts = createRequire(createRequire(import.meta.url).resolve("comark-ui/package.json"))
-const from = createRequire(charts.resolve("comark-charts/package.json"))
+// The page asks jsDelivr for Vega, and the test answers from Drop's own dev copies.
+const from = createRequire(import.meta.url)
 const vega = {
   "vega@6": join(dirname(from.resolve("vega")), "vega.min.js"),
   "vega-lite@6": join(dirname(from.resolve("vega-lite")), "vega-lite.min.js"),

@@ -430,6 +430,28 @@ const OUTLINE_HEADING_SCRIPT = String.raw`document.addEventListener("click", (ev
   if (question) parent.postMessage({ __drop: true, type: "question", id: question.dataset.question }, "*");
 })`
 
+const PULL_SCRIPT = String.raw`(() => {
+  const disclosures = "details.cd-pull, details.cd-pull-file";
+  document.addEventListener("drop:reveal-anchor", (event) => {
+    if (!(event.target instanceof Element)) return;
+    for (let details = event.target.closest(disclosures); details; details = details.parentElement?.closest(disclosures)) {
+      details.open = true;
+    }
+  });
+  const openedForPrint = [];
+  addEventListener("beforeprint", () => {
+    for (const details of document.querySelectorAll(disclosures)) {
+      if (details.open) continue;
+      openedForPrint.push(details);
+      details.open = true;
+    }
+  });
+  addEventListener("afterprint", () => {
+    for (const details of openedForPrint) details.open = false;
+    openedForPrint.length = 0;
+  });
+})()`
+
 export function planDocument(
   kind: PlanKind,
   source: string,
@@ -465,7 +487,7 @@ export function planDocument(
   }
   const relay = globalThis.location ? ` data-quiz-relay="${escapeHtml(globalThis.location.origin)}"` : ""
   return injectRuntime(
-    `<!doctype html><html lang="en"${relay}${zen ? ' class="drop-zen"' : ""} style="--drop-column: ${DOC_WIDTHS[width]}"><head><meta charset="utf-8"><style>${TYPESET_CSS}${THEME_CSS}${DOCUMENT_EXTRA_CSS}</style></head><body><main><article class="typeset">${html}</article></main><script>${OUTLINE_HEADING_SCRIPT};${DEFERRED_FILES_SCRIPT};${EMBEDS_SCRIPT};${DOC_HEADER_SCRIPT}</script></body></html>`,
+    `<!doctype html><html lang="en"${relay}${zen ? ' class="drop-zen"' : ""} style="--drop-column: ${DOC_WIDTHS[width]}"><head><meta charset="utf-8"><style>${TYPESET_CSS}${THEME_CSS}${DOCUMENT_EXTRA_CSS}</style></head><body><main><article class="typeset">${html}</article></main><script>${OUTLINE_HEADING_SCRIPT};${PULL_SCRIPT};${DEFERRED_FILES_SCRIPT};${EMBEDS_SCRIPT};${DOC_HEADER_SCRIPT}</script></body></html>`,
     dark,
     inset,
   )

@@ -43,7 +43,7 @@ overrides:
   "@vite-hub/workflow": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workflow@1154d45ed07e8db5fae694374217f778135d34ff
   "@vite-hub/workspace": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workspace@1154d45ed07e8db5fae694374217f778135d34ff
   # ViteHub Content renders the docs with Drop's comark-ui, so the app holds one copy.
-  "@vite-hub/content>comark-ui": 0.14.4
+  "@vite-hub/content>comark-ui": https://pkg.pr.new/onmax/comark-ui/comark-ui@7ef09fd
   # Keep ViteHub auth and the app on one Better Auth type surface.
   better-auth: 1.7.28
   "@better-auth/oauth-provider": 1.7.28
@@ -53,12 +53,6 @@ patchedDependencies:
   # Give people.search the thread and subject, so the @ picker lists the drop's people (vite-hub/vitehub#6074).
   # Delete with the ViteHub bump that includes it.
   "@vite-hub/comments@0.0.0-preview-1154d45": patches/@vite-hub__comments@0.0.0-preview-1154d45.patch
-  # Keep a screenshot narrower than the column at its viewport width instead of stretching it (onmax/comark-ui#510).
-  # Delete with the comark-ui bump that includes it.
-  comark-annotate@0.14.4: patches/comark-annotate@0.14.4.patch
-  # Keep a vote-only event from writing the note cached in its tab (onmax/comark-ui#506). Delete with the comark-ui
-  # bump that includes it.
-  comark-quiz@0.14.4: patches/comark-quiz@0.14.4.patch
   # Logs the error behind a JSON-RPC "Internal error"; upstream returns it without a trace.
   # Preserves the full server identity in both protocol eras.
   # Names a refused token `invalid_token` on the 401 challenge (RFC 6750 §3.1), as h3js/mcp@998d52a does; unreleased.

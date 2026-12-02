@@ -115,6 +115,16 @@ watch(
 const hasComments = computed(() => drop.value.kind !== "folder")
 const recovery = useCommentsRecovery()
 const commentsOpen = ref(false)
+const unseen = ref(drop.value.unseen?.count ?? 0)
+let unseenRequest = 0
+watch(
+  () => state.drop.data.value,
+  (detail) => {
+    unseenRequest++
+    unseen.value = detail?.unseen?.count ?? 0
+  },
+  { flush: "sync" },
+)
 const commentsStatus = ref<"open" | "resolved">("open")
 const reviewDraft = provideReviewDraft(() => drop.value.id)
 const siteRef = useTemplateRef<{
@@ -315,9 +325,18 @@ const presence = usePresence(drop, {
   enabled: () => !visitor.value && !trashed.value,
 })
 state.onWrote(() => presence.commented())
+async function refreshUnseen() {
+  const detail = state.drop.data.value
+  if (!detail || !me.value || !hasComments.value) return
+  const { id, version } = detail
+  const request = ++unseenRequest
+  const unread = await $fetch<{ count: number }>(`/api/drops/${id}/seen`, { query: { v: version } }).catch(() => null)
+  if (unread && unseenRequest === request) unseen.value = unread.count
+}
 function refreshComments() {
   void state.comments.refresh()
   void siteReview?.refresh()
+  void refreshUnseen()
 }
 watch([presence.commentsChange, presence.notices], () => {
   state.preferPrimaryComments()
@@ -1931,6 +1950,36 @@ function showPage(still: PdfPage) {
   }
 }
 const panelComments = computed(() => (lightbox.value ? imageComments.value : comments.value))
+const seenList = computed(() =>
+  commentsOpen.value && me.value && !lightbox.value
+    ? `${drop.value.id}:${drop.value.version}:${commentsStatus.value}`
+    : null,
+)
+let acknowledgedList: string | null = null
+watch([seenList, publishedComments], ([list, loaded]) => {
+  if (!list) {
+    acknowledgedList = null
+    return
+  }
+  if (list === acknowledgedList || !loaded.length) return
+  acknowledgedList = list
+  const messages = loaded.flatMap((comment) => {
+    if (comment.resolved !== (commentsStatus.value === "resolved")) return []
+    if (drop.value.kind !== "site" && comment.version > drop.value.version) return []
+    return [
+      ...(comment.mine ? [] : [comment.messageId]),
+      ...comment.replies.flatMap((reply) => (reply.mine ? [] : [reply.id])),
+    ]
+  })
+  if (!messages.length) return
+  const { id, version } = drop.value
+  void $fetch(`/api/drops/${id}/seen`, { method: "PUT", body: { messages } })
+    .then(() => {
+      const current = state.drop.data.value
+      return current?.id === id && current.version === version ? refreshUnseen() : undefined
+    })
+    .catch(() => {})
+})
 const delivery = computed(() =>
   panelDelivery(panelComments.value, outbox.entries.value, outbox.clock(second.value.getTime())),
 )
@@ -2587,6 +2636,7 @@ watch(
                 v-model:on="commentMode"
                 :can-use-mode="canUseCommentMode"
                 :count="openCount"
+                :unseen="unseen"
                 :waiting="deliveryCount"
                 :list-open="commentsOpen && !popover"
                 :pins="

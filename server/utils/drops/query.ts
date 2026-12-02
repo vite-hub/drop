@@ -61,6 +61,7 @@ import { decisionsOf, picksOf } from "../decisions"
 import { answerable, quizBlocks, quizOf } from "../answers"
 import { placeQuestions } from "../doc-questions"
 import { viewsOf } from "../views"
+import { unseenOn } from "../seen"
 import { dropExcerpt } from "../og"
 import {
   dropApprovals,
@@ -451,7 +452,13 @@ async function reviewIn(
       .filter((node) => !node.expired && !isAttachment(node)),
   ].filter((node) => permissions(node, who).view)
   const byId = new Map(nodes.map((node) => [node.id, node]))
-  const labels = await labelsOf(nodes)
+  const [labels, unseen] = await Promise.all([
+    labelsOf(nodes),
+    unseenOn(
+      nodes.map((node) => node.id),
+      who,
+    ),
+  ])
   const ordered = folderOrder(
     nodes.map((node) => ({ ...toSummary(node, undefined, days), updatedAt: linkedAt.get(node.id) ?? node.updatedAt })),
     folder.role ?? undefined,
@@ -470,6 +477,7 @@ async function reviewIn(
         title: item.title,
         kind: item.kind,
         approved: Boolean(approvals.get(item.id)),
+        ...(unseen.has(item.id) ? { unseen: unseen.get(item.id)!.count } : {}),
         ...(labels.has(item.id) ? { label: labels.get(item.id)! } : {}),
         pr: hasPullRequest(resourcesOf(byId.get(item.id)!)),
         ...(linkedAt.has(item.id) ? { linked: true as const } : {}),
@@ -878,7 +886,7 @@ export async function dropDetail(
   if (!can.view) throw new HTTPError({ status: 404, statusText: "Not found" })
   const { days } = expiryPolicy(event)
   const reviewable = reviewedInFolder(row.kind) && !isAttachment(row)
-  const [versions, body, attachments, views, quiz, gallery, owner, pinned, review, labels, decisions] =
+  const [versions, body, attachments, views, quiz, gallery, owner, pinned, review, labels, decisions, unseen] =
     await Promise.all([
       versionsOf(row, who),
       bodyOf(row, who, origin, event, appText),
@@ -891,6 +899,7 @@ export async function dropDetail(
       reviewable ? folderReviewOf(row, who, days, { origin, in: inFolder }) : undefined,
       labelsOf([row]),
       row.head ? undefined : decisionsOf(row, who, appText === "agent" && row.version > 1),
+      row.kind === "folder" || isAttachment(row) ? undefined : unseenOn([row.id], who),
     ])
   const resources = isAttachment(row) ? [] : resourcesOf(row)
   const detail: DropDetail = {
@@ -927,6 +936,18 @@ export async function dropDetail(
   if (decisions?.previousDecisionAnswers.length) detail.previousDecisionAnswers = decisions.previousDecisionAnswers
   if (review) detail.approval = review.approval
   if (review?.review) detail.folderReview = review.review
+  const own = unseen?.get(row.id)
+  if (own) detail.unseen = own
+  if (detail.children?.length) {
+    const inside = await unseenOn(
+      detail.children.filter((child) => child.kind !== "folder" && child.kind !== "link").map((child) => child.id),
+      who,
+    )
+    detail.children = detail.children.map((child) => {
+      const found = inside.get(child.id)
+      return found ? { ...child, unseen: found } : child
+    })
+  }
   return detail
 }
 

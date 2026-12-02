@@ -42,6 +42,8 @@ const OPEN = {
   "OPTIONS /api/review/folder/refresh": "review.js: CORS preflight",
   "POST /api/review/approval": "review.js: checks its review token and the reviewer's sign-in",
   "OPTIONS /api/review/approval": "review.js: CORS preflight",
+  "POST /api/review/seen": "review.js: checks its review token and the reviewer's sign-in",
+  "OPTIONS /api/review/seen": "review.js: CORS preflight",
   "POST /api/review/presence": "review.js: checks its review token",
   "GET /api/review/notes/hello": "browser extension: names this Drop before it links, and says nothing about anyone",
   "GET /api/review/notes/index": "browser extension: checks its notes OAuth token and consent",

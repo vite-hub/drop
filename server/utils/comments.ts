@@ -19,7 +19,7 @@ import { commentCleanup, drops } from "../databases/default/index"
 import { attachmentsUnder, deleteImages, toAttachment } from "./comment-images"
 import type { DropRow } from "./drops"
 import type { Identity } from "./identity"
-import { authRequest, background } from "./logs"
+import { background } from "./logs"
 
 type Commented = Pick<DropRow, "id" | "kind" | "parentId" | "version"> & {
   ancestors?: Pick<DropRow, "id" | "kind">[]
@@ -321,8 +321,6 @@ export async function toolbarThreadsOn(dropId: string): Promise<{ page: string; 
     .orderBy(desc(open), threads.subjectId)
 }
 
-const keepMentions = () => authRequest.getStore()?.waitUntil(comments.flush())
-
 export async function addThread(
   row: Commented,
   input: {
@@ -350,7 +348,6 @@ export async function addThread(
     ...(input.requestId ? { requestId: input.requestId } : {}),
   })
   if (error) throw commentsFailure(error)
-  keepMentions()
   return { ...thread, meta, version: row.version }
 }
 
@@ -445,7 +442,6 @@ export async function replyTo(
     { allowResolved: true },
   )
   if (error) throw commentsFailure(error)
-  keepMentions()
   return message
 }
 
@@ -455,7 +451,6 @@ export const addReply = async (thread: CommentThread, who: Identity, body: strin
 export async function editMessage(message: CommentMessage, body: string, mentions: string[] = []) {
   const [error, edited] = await editing.run(message.id, () => comments.edit(message.id, { body, mentions }))
   if (error) throw commentsFailure(error)
-  keepMentions()
   return edited
 }
 
