@@ -667,20 +667,18 @@ export async function listPinned(who: Identity, event?: H3Event): Promise<DropSu
     )
   ).filter((node) => canPinDrop(node, who))
   const byId = new Map(nodes.map((node) => [node.id, node]))
-  return (await summarize(nodes, days, { ownerId: who.userId, folderIds: sql`(${pinnedIds})` })).map(
-    (summary) => {
-      const node = byId.get(summary.id)!
-      const path = openableAncestors(node, who, days)
-      return {
-        ...summary,
-        pinned: true,
-        ...(path.length ? { path } : {}),
-        ...(node.ownerId === who.userId || summary.teamFolder
-          ? {}
-          : { owner: { name: owners.get(node.id)!.name, image: owners.get(node.id)!.image } }),
-      }
-    },
-  )
+  return (await summarize(nodes, days, { ownerId: who.userId, folderIds: sql`(${pinnedIds})` })).map((summary) => {
+    const node = byId.get(summary.id)!
+    const path = openableAncestors(node, who, days)
+    return {
+      ...summary,
+      pinned: true,
+      ...(path.length ? { path } : {}),
+      ...(node.ownerId === who.userId || summary.teamFolder
+        ? {}
+        : { owner: { name: owners.get(node.id)!.name, image: owners.get(node.id)!.image } }),
+    }
+  })
 }
 
 export const canPinDrop = (drop: DropRow, who: Identity) =>

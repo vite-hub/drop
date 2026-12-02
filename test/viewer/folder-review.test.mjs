@@ -120,4 +120,3 @@ test("new prefetches evict expired entries and bound retained data", async () =>
   assert.equal(read("new", app, initial), undefined)
   assert.equal(read("drop:23", app, initial), 23)
 })
-

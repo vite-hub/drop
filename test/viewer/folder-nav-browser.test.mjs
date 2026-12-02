@@ -332,4 +332,3 @@ test("an item linked from another folder is marked in the list and opens through
     await browser.close()
   }
 })
-

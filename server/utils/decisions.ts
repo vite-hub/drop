@@ -122,9 +122,7 @@ export async function changePick(event: H3Event, drop: DropRow, who: Identity, o
   pickable(drop, who)
   if (!drop.decision) throw new HTTPError({ status: 400, statusText: "This drop has no decision." })
   if (option === null) {
-    await db
-      .delete(dropPicks)
-      .where(and(eq(dropPicks.dropId, drop.id), eq(dropPicks.version, bound ?? drop.version)))
+    await db.delete(dropPicks).where(and(eq(dropPicks.dropId, drop.id), eq(dropPicks.version, bound ?? drop.version)))
     await noticeApproval(event, drop)
     return { ok: true as const }
   }
