@@ -50,6 +50,9 @@ overrides:
   vite@*: "catalog:"
 
 patchedDependencies:
+  # Give people.search the thread and subject, so the @ picker lists the drop's people (vite-hub/vitehub#6074).
+  # Delete with the ViteHub bump that includes it.
+  "@vite-hub/comments@0.0.0-preview-1154d45": patches/@vite-hub__comments@0.0.0-preview-1154d45.patch
   # Keep a screenshot narrower than the column at its viewport width instead of stretching it (onmax/comark-ui#510).
   # Delete with the comark-ui bump that includes it.
   comark-annotate@0.14.4: patches/comark-annotate@0.14.4.patch

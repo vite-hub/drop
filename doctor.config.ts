@@ -26,7 +26,8 @@ export default defineDoctorConfig({
     }),
   ],
   rules: {
-    "typescript/strict/no-comments": ["error", { apiDocs: "none" }],
+    // AGENTS.md asks for this line on every ViteHub workaround, so the next ViteHub bump finds it.
+    "typescript/strict/no-comments": ["error", { apiDocs: "none", allow: ["^ Workaround: vite-hub/vitehub#\\d+$"] }],
     "vueuse/prefer-use-timers": "error",
     "nuxt/imports/prefer-alias-over-relative-parent": "off",
     "nitro/h3/prefer-nitro-h3": "off",
