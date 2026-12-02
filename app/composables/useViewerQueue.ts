@@ -168,7 +168,7 @@ export function useViewerQueue(options: {
   const threadsOf = (item: QueueTask) => threads.value.get(item.id) ?? []
   const notes = computed(() =>
     options.comments.value
-      .filter((entry) => entry.kind === "page" && !entry.page)
+      .filter((entry) => entry.kind === "page" && !entry.page && !entry.resolved)
       .sort((a, b) => a.createdAt - b.createdAt),
   )
 
