@@ -34,6 +34,7 @@ export default defineValidatedHandler({
     const block = quizBlocks(html).get(answer.id)
     if (
       block?.kind !== answer.kind ||
+      drop.decisions?.some((decision) => decision.id === answer.id) ||
       (answer.kind !== "recall" && answer.choice.some((option) => !block.keys.has(option)))
     )
       throw new HTTPError({ status: 400, statusText: "That isn't a block of this doc, or one of its options." })

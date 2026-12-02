@@ -1,36 +1,58 @@
-import { and, eq, gt, inArray, ne, or, sql } from "drizzle-orm"
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm"
+import { assertBodySize, readValidatedBody, type H3Event } from "h3"
+import * as v from "valibot"
 import { commentsSchema } from "vite-hub/comments/database"
 import { chunkParameters, db } from "vite-hub/database"
 import type { DropUnseen } from "#shared/types"
 import { dropSeen } from "../databases/default/index"
-import type { DropRow } from "./drops"
 import type { Identity } from "./identity"
 
-export async function markSeen(drop: Pick<DropRow, "id" | "version">, who: Identity) {
-  const values = { userId: who.userId, dropId: drop.id, at: Date.now(), version: drop.version }
-  await db
-    .insert(dropSeen)
-    .values(values)
-    .onConflictDoUpdate({ target: [dropSeen.userId, dropSeen.dropId], set: { at: values.at, version: values.version } })
+const threads = commentsSchema.vitehubCommentThreads
+const messages = commentsSchema.vitehubCommentMessages
+const SeenBody = v.object({ messages: v.array(v.pipe(v.string(), v.minLength(1), v.maxLength(128))) })
+
+export function readSeenBody(event: H3Event) {
+  assertBodySize(event, 1024 * 1024)
+  return readValidatedBody(event, SeenBody)
+}
+
+export async function markSeen(dropId: string, who: Identity, ids: string[]) {
+  for (const chunk of chunkParameters([...new Set(ids)], { reserved: 6 })) {
+    await db
+      .insert(dropSeen)
+      .select(
+        db
+          .select({ userId: sql<string>`${who.userId}`, messageId: messages.id })
+          .from(messages)
+          .innerJoin(threads, eq(threads.id, messages.threadId))
+          .where(
+            and(
+              inArray(threads.subjectKind, ["drop", "site"]),
+              eq(threads.subjectId, dropId),
+              ne(messages.authorId, who.userId),
+              inArray(messages.id, chunk),
+            ),
+          ),
+      )
+      .onConflictDoNothing()
+  }
 }
 
 export async function unseenOn(ids: string[], who: Identity | null): Promise<Map<string, DropUnseen>> {
   const found = new Map<string, DropUnseen>()
   if (!who || !ids.length) return found
-  const threads = commentsSchema.vitehubCommentThreads
-  const messages = commentsSchema.vitehubCommentMessages
   for (const chunk of chunkParameters([...new Set(ids)], { reserved: 10 })) {
     const rows = await db
       .select({ id: threads.subjectId, at: messages.createdAt, by: messages.authorName })
       .from(messages)
       .innerJoin(threads, eq(threads.id, messages.threadId))
-      .leftJoin(dropSeen, and(eq(dropSeen.dropId, threads.subjectId), eq(dropSeen.userId, who.userId)))
+      .leftJoin(dropSeen, and(eq(dropSeen.messageId, messages.id), eq(dropSeen.userId, who.userId)))
       .where(
         and(
           inArray(threads.subjectKind, ["drop", "site"]),
           inArray(threads.subjectId, chunk),
           ne(messages.authorId, who.userId),
-          or(sql`${dropSeen.at} IS NULL`, gt(messages.createdAt, dropSeen.at)),
+          isNull(dropSeen.messageId),
         ),
       )
     for (const row of rows) {

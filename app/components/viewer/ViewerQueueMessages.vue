@@ -43,6 +43,9 @@ const remove = (entry: Entry) => async () => {
       :on-delete="remove(entry)"
       :on-edit="edit(entry)"
     >
+      <template #footer="{ message }">
+        <ViewerMentionNote :message="message" />
+      </template>
       <template #status="{ message, delivery }">
         <ViewerDeliveryStatus :delivery="delivery" :message="message" />
       </template>

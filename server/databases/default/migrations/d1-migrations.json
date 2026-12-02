@@ -29,5 +29,8 @@
   "20261201101354_0025_drop_approvals": "0024_drop_approvals.sql",
   "20261201194900_0026_drop_queue_history": "0025_drop_queue_history.sql",
   "20261202114627_drop_labels_decisions": "0026_drop_labels_decisions.sql",
-  "20261202163604_drop_seen": "0027_drop_seen.sql"
+  "20261202151530_drop_pick_question_id": "0027_drop_pick_question_id.sql",
+  "20261202151531_drop_pick_poll_ids": "0028_drop_pick_poll_ids.sql",
+  "20261202174053_drop_version_decisions": "0029_drop_version_decisions.sql",
+  "20261202184228_drop_seen": "0030_drop_seen.sql"
 }

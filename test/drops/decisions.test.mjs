@@ -10,8 +10,9 @@ const { default: unpick } = await import("../../server/api/drops/[id]/decision.d
 const { default: boardGet } = await import("../../server/api/drops/[id]/board/index.get.ts")
 const { default: folderCommentsGet } = await import("../../server/api/drops/[id]/folder-comments.get.ts")
 const { default: listGet } = await import("../../server/api/drops/index.get.ts")
-const { dropDetail, findDrop } = await import("../../server/utils/drops.ts")
+const { dropDetail, findDrop, findDropAt } = await import("../../server/utils/drops.ts")
 const { parseFrameMessage } = await import("../../shared/frame-messages.ts")
+const { standingPick, toggleOption } = await import("../../app/utils/decision-answer.ts")
 const { addThread } = await import("../../server/utils/comments.ts")
 const { writeBoard } = await import("../../server/utils/boards.ts")
 const { updateDrop } = await import("../../server/utils/drop-update.ts")
@@ -51,7 +52,11 @@ async function call(tool, input) {
     : body.result
 }
 
-const decision = {
+const poll = (id, question, options, props = "") =>
+  `::poll{#${id}${props}}\n${question}\n\n${options.map((option) => `- [ ] ${option}`).join("\n")}\n::`
+const decision = poll("layout", "Which layout?", ["Tabs\n  > One page", "Sidebar"])
+const stored = {
+  id: "layout",
   question: "Which layout?",
   options: [{ title: "Tabs", detail: "One page" }, { title: "Sidebar" }],
 }
@@ -78,16 +83,14 @@ function del(id, person, query = "") {
 }
 
 test("a decision publishes on any kind, each version declares its own, and a bad one is refused", async () => {
-  const made = (await call(publish, doc({ decisions: [decision] }))).structuredContent
-  assert.deepEqual(JSON.parse(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(made.id).decisions), [
-    decision,
-  ])
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  assert.deepEqual(JSON.parse(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(made.id).decisions), [stored])
   const app = (
     await call(publish, {
       files: { "index.html": "<h1>x</h1>" },
       note: "app",
       lifetime: "review",
-      decisions: [decision],
+      decisions: decision,
     })
   ).structuredContent
   assert.ok(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(app.id).decisions)
@@ -96,28 +99,174 @@ test("a decision publishes on any kind, each version declares its own, and a bad
       site: { url: "https://pr1.example.com" },
       note: "s",
       lifetime: "temporary",
-      decisions: [decision],
+      decisions: decision,
     })
   ).structuredContent
   assert.ok(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(site.id).decisions)
   await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nTwo" }))
   assert.equal(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(made.id).decisions, null)
-  for (const bad of [
-    [],
-    Array.from({ length: 6 }, () => decision),
-    [{ question: "q", options: [{ title: "only" }] }],
-    [{ question: "q", options: Array.from({ length: 10 }, (_, i) => ({ title: `o${i}` })) }],
-    [{ question: "x".repeat(161), options: [{ title: "a" }, { title: "b" }] }],
-    [{ question: "q", options: [{ title: "a" }, { title: "b", detail: "x".repeat(401) }] }],
+  for (const [bad, message] of [
+    ["", /decisions/],
+    [[stored], /decisions/],
+    [Array.from({ length: 11 }, (_, i) => poll(`q${i}`, "q", ["a", "b"])).join("\n\n"), /10 at most/],
+    [poll("q", "q", ["only"]), /2 to 9/],
+    [
+      poll(
+        "q",
+        "q",
+        Array.from({ length: 10 }, (_, i) => `o${i}`),
+      ),
+      /2 to 9/,
+    ],
+    [poll("q", "x".repeat(161), ["a", "b"]), /keep it to 160/],
+    [poll("q", "q", ["a", `b\n  > ${"x".repeat(401)}`]), /keep it to 400/],
+    ["::poll\nq\n\n- [ ] a\n- [ ] b\n::", /#id/],
+    [`${poll("q", "q", ["a", "b"])}\n\n${poll("q", "r", ["a", "b"])}`, /Two polls use #q/],
+    [poll("q", "q", ["a", "b"], ' closes="2027-01-01"'), /takes #id, multiple/],
+    ["::question{#q}\nq\n\n- [x] a\n- [ ] b\n::", /ask it as a ::poll/],
+    [`Context first\n\n${decision}`, /::poll blocks only/],
+    ["::poll{#q}\nq\n\n- [x] a\n- [ ] b\n::", /Mark no option/],
+    [poll("q", "", ["a", "b"]), /no question/],
+    ["::poll{#q}\nq\n\n- [ ] a\n- b\n::", /without a checkbox/],
+    ["::poll{#q}\nq\n\n- [ ] a\n  - nested\n- [ ] b\n::", /list inside it/],
+    [poll("q", "q", ["a", "b"], ' multiple="maybe"'), /multiple="maybe"/],
+  ]) {
+    const result = await call(publish, doc({ decisions: bad }))
+    assert.equal(result.isError, true, String(bad))
+    assert.match(result.message, message)
+  }
+})
+
+test("a doc's top-level ::poll blocks are its questions: polls at the end leave the page, one mid-doc leaves a button", async () => {
+  const markdown = [
+    "# Plan\n\nIntro",
+    poll("layout", "Which layout?", ["Tabs", "Sidebar"]),
+    poll("accent", "Which accent?", ["Blue", "Amber"]),
+    "## Later\n\nMore",
+    "## Notes\n\nNotes",
+    "## Platforms\n\nWeb first",
+    ":::tip\n::::poll{#inner}\nA vote?\n\n- [ ] Yes\n- [ ] No\n::::\n:::",
+    poll("ship", "Where first?", ["Web", "iOS"], " multiple"),
+  ].join("\n\n")
+  const made = (await call(publish, doc({ markdown }))).structuredContent
+  const saved = JSON.parse(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(made.id).decisions)
+  assert.deepEqual(
+    saved.map(({ id, multiple }) => [id, multiple]),
+    [
+      ["layout", undefined],
+      ["accent", undefined],
+      ["ship", true],
+    ],
+  )
+  const { html, decisions } = await dropDetail(await findDrop(made.id), who, "https://drop.example")
+  assert.equal(decisions.length, 3)
+  assert.ok(
+    html.includes(
+      '<nav class="drop-questions" aria-label="Questions"><button type="button" data-question="layout" title="Which layout?">Question 1</button><button type="button" data-question="accent" title="Which accent?">Question 2</button></nav>',
+    ),
+    html,
+  )
+  for (const id of ["layout", "accent", "ship"]) assert.doesNotMatch(html, new RegExp(`data-quiz-id="${id}"`))
+  assert.doesNotMatch(html, /data-question="ship"/)
+  assert.match(html, /data-quiz-id="inner"/)
+  assert.match(html, /cto-rail/, "the side outline follows the last poll, which still leaves the page")
+  assert.ok(html.indexOf("drop-questions") < html.indexOf("More"))
+
+  // A doc published before its polls were questions keeps them as votes in the page.
+  sql.prepare("UPDATE drops SET decisions = NULL WHERE id = ?").run(made.id)
+  const old = await dropDetail(await findDrop(made.id), who, "https://drop.example")
+  assert.match(old.html, /data-quiz-id="layout"/)
+  assert.doesNotMatch(old.html, /drop-questions/)
+
+  const both = await call(publish, doc({ markdown, decisions: decision }))
+  assert.equal(both.isError, true)
+  assert.match(both.message, /Leave out decisions/)
+  const bad = await call(publish, doc({ markdown: `# Plan\n\n${poll("q", "q", ["only"])}` }))
+  assert.equal(bad.isError, true)
+  assert.match(bad.message, /2 to 9/)
+  await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nNo questions now" }))
+  assert.equal(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(made.id).decisions, null)
+})
+
+test("publish and the page agree on which polls are questions, past a comment card and inside a <pre>", async () => {
+  const markdown = [
+    '# Plan\n\n:comment[Intro]{note="Keep it short."}',
+    poll("layout", "Which layout?", ["Tabs", "Sidebar"]),
+    "## Later\n\nMore",
+    `<pre>\n${poll("example", "An example?", ["Yes", "No"])}\n</pre>`,
+  ].join("\n\n")
+  const made = (await call(publish, doc({ markdown }))).structuredContent
+  const saved = JSON.parse(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(made.id).decisions)
+  assert.deepEqual(
+    saved.map(({ id }) => id),
+    ["layout"],
+  )
+  const { html } = await dropDetail(await findDrop(made.id), who, "https://drop.example")
+  assert.match(html, /<button type="button" data-question="layout" title="Which layout\?">Question 1<\/button>/)
+  assert.doesNotMatch(html, /data-quiz-id="layout"/)
+})
+
+test("an older version keeps the questions it was published with, and none of them turns back into a vote", async () => {
+  const markdown = ["# Plan\n\nIntro", poll("layout", "Which layout?", ["Tabs", "Sidebar"]), "## Later\n\nMore"].join(
+    "\n\n",
+  )
+  const made = (await call(publish, doc({ markdown }))).structuredContent
+  await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nNo questions now" }))
+  await call(publish, doc({ previous: made.id, markdown }))
+  const first = await findDropAt(made.id, 1)
+  assert.deepEqual(
+    first.decisions.map(({ id }) => id),
+    ["layout"],
+  )
+  const { html } = await dropDetail(first, who, "https://drop.example")
+  assert.doesNotMatch(html, /data-quiz-id="layout"/)
+  assert.doesNotMatch(html, /drop-questions/)
+  assert.equal((await findDropAt(made.id, 2)).decisions, null)
+})
+
+test("a ::poll reads as comark-ui reads it: {recommended} on a loose option, and flags written false", async () => {
+  const markdown = [
+    '::poll{#layout multiple="false"}',
+    "Which layout?",
+    "",
+    "- [ ] Tabs",
+    "",
+    "- [ ] Rows {recommended}",
+    "  > Scans fastest.",
+    '- [ ] Cards {recommended="false"}',
+    '- [ ] Grid {recommended="Ana\'s pick"}',
+    "::",
+    "",
+    '::poll{#ship multiple note="false"}',
+    "Where first?",
+    "",
+    "- [ ] Web",
+    "- [ ] iOS",
+    "::",
+  ].join("\n")
+  const made = (await call(publish, doc({ decisions: markdown }))).structuredContent
+  assert.deepEqual(JSON.parse(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(made.id).decisions), [
+    {
+      id: "layout",
+      question: "Which layout?",
+      options: [
+        { title: "Rows", detail: "Scans fastest.", recommended: "Recommended" },
+        { title: "Grid", recommended: "Ana's pick" },
+        { title: "Tabs" },
+        { title: "Cards" },
+      ],
+    },
+    { id: "ship", question: "Where first?", options: [{ title: "Web" }, { title: "iOS" }], multiple: true },
   ])
-    assert.equal((await call(publish, doc({ decisions: bad }))).isError, true)
 })
 
 test("a person picks, changes and clears; the pick follows the drop's versions", async () => {
-  const made = (await call(publish, doc({ decisions: [decision] }))).structuredContent
-  const first = await put(made.id, who, { question: 0, options: [1] }, "?v=1&question=0")
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  const first = await put(made.id, who, { question: "layout", options: [1] }, "?v=1&question=layout")
   assert.deepEqual([first.choices, first.version, first.by], [[{ option: 1, title: "Sidebar" }], 1, "Owner"])
-  assert.deepEqual((await put(made.id, who, { question: 0, options: [0] })).choices, [{ option: 0, title: "Tabs" }])
+  assert.deepEqual((await put(made.id, who, { question: "layout", options: [0] })).choices, [
+    { option: 0, title: "Tabs" },
+  ])
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 1)
   const detail = await dropDetail(await findDrop(made.id), who, "https://drop.example")
   assert.deepEqual(
@@ -125,24 +274,24 @@ test("a person picks, changes and clears; the pick follows the drop's versions",
     [0, "Owner"],
   )
   assert.equal(detail.decisions[0].question, "Which layout?")
-  await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nTwo", decisions: [decision] }))
-  await assert.rejects(put(made.id, who, { question: 0, options: [1] }, "?v=1&question=0"), { status: 409 })
+  await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nTwo", decisions: decision }))
+  await assert.rejects(put(made.id, who, { question: "layout", options: [1] }, "?v=1&question=layout"), { status: 409 })
   assert.equal((await dropDetail(await findDrop(made.id), who, "https://drop.example")).decisions[0].pick.version, 1)
-  await assert.rejects(del(made.id, who, "?v=1&question=0"), { status: 409 })
+  await assert.rejects(del(made.id, who, "?v=1&question=layout"), { status: 409 })
   await assert.rejects(del(made.id, who), { status: 400 })
   // Clearing at the new revision leaves the older revision's pick alone, and the version is required.
-  assert.deepEqual(await del(made.id, who, "?v=2&question=0"), { ok: true })
+  assert.deepEqual(await del(made.id, who, "?v=2&question=layout"), { ok: true })
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 1)
-  await put(made.id, who, { question: 0, options: [0] }, "?v=2&question=0")
-  assert.deepEqual(await del(made.id, who, "?v=2&question=0"), { ok: true })
+  await put(made.id, who, { question: "layout", options: [0] }, "?v=2&question=layout")
+  assert.deepEqual(await del(made.id, who, "?v=2&question=layout"), { ok: true })
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 0)
 })
 
 test("a pick keeps the question and option it answered when a later version reorders the options", async () => {
-  const made = (await call(publish, doc({ decisions: [decision] }))).structuredContent
-  await put(made.id, who, { question: 0, options: [1] })
-  const reordered = { question: "Which nav?", options: [{ title: "Sidebar" }, { title: "Tabs" }, { title: "Rail" }] }
-  await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nTwo", decisions: [reordered] }))
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  await put(made.id, who, { question: "layout", options: [1] })
+  const reordered = poll("layout", "Which nav?", ["Sidebar", "Tabs", "Rail"])
+  await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nTwo", decisions: reordered }))
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
   const {
     decisions: [read],
@@ -150,69 +299,133 @@ test("a pick keeps the question and option it answered when a later version reor
   assert.deepEqual([read.pick.choices[0].title, read.pick.question], ["Sidebar", "Which layout?"])
 })
 
+test("a ::poll keeps its answer by id when a later version reorders or rewords the questions", async () => {
+  const color = poll("color", "Which colour?", ["Blue\n  > Calmer", "Red {recommended}"], ' note="Another colour?"')
+  const made = (await call(publish, doc({ decisions: `${decision}\n\n${color}` }))).structuredContent
+  assert.deepEqual(JSON.parse(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(made.id).decisions)[1], {
+    id: "color",
+    question: "Which colour?",
+    options: [
+      { title: "Red", recommended: "Recommended" },
+      { title: "Blue", detail: "Calmer" },
+    ],
+    note: "Another colour?",
+  })
+  await put(made.id, who, { question: "color", options: [0] })
+  await call(
+    publish,
+    doc({ previous: made.id, decisions: `${poll("color", "Which accent?", ["Red", "Blue"])}\n\n${decision}` }),
+  )
+  const detail = await dropDetail(await findDrop(made.id), who, "https://drop.example")
+  assert.deepEqual(
+    detail.decisions.map(({ id, pick }) => [id, pick?.choices[0]?.title ?? null, pick?.question ?? null]),
+    [
+      ["color", "Red", "Which colour?"],
+      ["layout", null, null],
+    ],
+  )
+})
+
+test("the checklist shows an answer from an earlier version by the option's title, wherever that option moved", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  await put(made.id, who, { question: "layout", options: [1] })
+  const moved = poll("layout", "Which layout now?", ["Grid", "Sidebar", "Tabs"])
+  await call(publish, doc({ previous: made.id, decisions: moved }))
+  const detail = await dropDetail(await findDrop(made.id), who, "https://drop.example")
+  assert.deepEqual(standingPick(detail.decisions[0], detail.version).choices, [{ option: 1, title: "Sidebar" }])
+  await call(publish, doc({ previous: made.id, decisions: poll("layout", "Which layout?", ["Tabs", "Grid"]) }))
+  const later = await dropDetail(await findDrop(made.id), who, "https://drop.example")
+  const gone = standingPick(later.decisions[0], later.version)
+  assert.deepEqual(gone.choices, [{ option: -1, title: "Sidebar" }])
+  assert.deepEqual(toggleOption(later.decisions[0], gone, 0), { options: [0] })
+  const twin = poll("layout", "Which layout?", ["Tabs\n  > Top", "Sidebar\n  > Left", "Sidebar\n  > Right"])
+  await call(publish, doc({ previous: made.id, decisions: twin }))
+  await put(made.id, who, { question: "layout", options: [2] })
+  await call(publish, doc({ previous: made.id, decisions: twin }))
+  const twins = await dropDetail(await findDrop(made.id), who, "https://drop.example")
+  assert.deepEqual(standingPick(twins.decisions[0], twins.version).choices, [{ option: -1, title: "Sidebar" }])
+})
+
+test("a poll option holds only what the checklist shows, and a nested poll can't take a question's id", async () => {
+  const image = await call(
+    publish,
+    doc({ decisions: poll("layout", "Which layout?", ["Tabs ![comparison](https://example.com/a.png)", "Sidebar"]) }),
+  )
+  assert.equal(image.isError, true)
+  assert.match(image.message, /image .* Put it in the doc outside the poll/)
+  const nested = `${poll("layout", "Which layout?", ["Tabs", "Sidebar"])}\n\n:::tip\n::::poll{#layout}\nA vote?\n\n- [ ] Yes\n- [ ] No\n::::\n:::`
+  const clash = await call(publish, doc({ markdown: `# Plan\n\n${nested}` }))
+  assert.equal(clash.isError, true)
+  assert.match(clash.message, /has the same id as .* Give each block its own id/)
+})
+
 test("only people who can comment pick; no decision, a missing option or the Trash is a 400", async () => {
-  const made = (await call(publish, doc({ decisions: [decision] }))).structuredContent
-  await assert.rejects(put(made.id, { ...who, actorKind: "agent" }, { question: 0, options: [0] }), { status: 403 })
-  await assert.rejects(put(made.id, mate, { question: 0, options: [0] }), { status: 404 })
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  await assert.rejects(put(made.id, { ...who, actorKind: "agent" }, { question: "layout", options: [0] }), {
+    status: 403,
+  })
+  await assert.rejects(put(made.id, mate, { question: "layout", options: [0] }), { status: 404 })
   sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run(made.id)
-  assert.equal((await put(made.id, mate, { question: 0, options: [1] })).by, "Mate")
-  await assert.rejects(put(made.id, who, { question: 0, options: [2] }), { status: 400 })
-  await assert.rejects(put(made.id, who, { question: 0, options: [-1] }), { status: 400 })
-  await assert.rejects(put(made.id, who, { question: 0, options: ["1"] }), { status: 400 })
+  assert.equal((await put(made.id, mate, { question: "layout", options: [1] })).by, "Mate")
+  await assert.rejects(put(made.id, who, { question: "layout", options: [2] }), { status: 400 })
+  await assert.rejects(put(made.id, who, { question: "layout", options: [-1] }), { status: 400 })
+  await assert.rejects(put(made.id, who, { question: "layout", options: ["1"] }), { status: 400 })
   insertDrop("plain")
-  await assert.rejects(put("plain", who, { question: 0, options: [0] }), { status: 400 })
+  await assert.rejects(put("plain", who, { question: "layout", options: [0] }), { status: 400 })
   sql.prepare("UPDATE drops SET trashed_at = ?, trash_reason = 'deleted' WHERE id = ?").run(Date.now(), made.id)
-  await assert.rejects(put(made.id, who, { question: 0, options: [0] }), { status: 400 })
+  await assert.rejects(put(made.id, who, { question: "layout", options: [0] }), { status: 400 })
 })
 
 test("a single decision takes one answer, its own words included; a multiple one takes several and words too", async () => {
-  const made = (await call(publish, doc({ decisions: [decision] }))).structuredContent
-  await assert.rejects(put(made.id, who, { question: 0, options: [0, 1] }), { status: 400 })
-  await assert.rejects(put(made.id, who, { question: 0, options: [0], text: "Both" }), { status: 400 })
-  await assert.rejects(put(made.id, who, { question: 0, options: [], text: "  " }), { status: 400 })
-  const own = await put(made.id, who, { question: 0, options: [], text: " Neither, a rail " })
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  await assert.rejects(put(made.id, who, { question: "layout", options: [0, 1] }), { status: 400 })
+  await assert.rejects(put(made.id, who, { question: "layout", options: [0], text: "Both" }), { status: 400 })
+  await assert.rejects(put(made.id, who, { question: "layout", options: [], text: "  " }), { status: 400 })
+  const own = await put(made.id, who, { question: "layout", options: [], text: " Neither, a rail " })
   assert.deepEqual([own.choices, own.text], [[], "Neither, a rail"])
-  const many = (await call(publish, doc({ decisions: [{ ...decision, multiple: true }] }))).structuredContent
-  const both = await put(many.id, who, { question: 0, options: [1, 0, 1], text: "and a footer" })
+  const many = (
+    await call(publish, doc({ decisions: poll("layout", "Which layout?", ["Tabs", "Sidebar"], " multiple") }))
+  ).structuredContent
+  const both = await put(many.id, who, { question: "layout", options: [1, 0, 1], text: "and a footer" })
   assert.deepEqual([both.choices.map((choice) => choice.option), both.text], [[0, 1], "and a footer"])
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
   const text = (await call(readDrop, { id: many.id })).content[0].text
-  assert.match(text, /Which layout\? \(more than one option allowed\)/)
+  assert.match(text, /#layout: Which layout\? \(more than one option allowed\)/)
   assert.match(text, /Answered: 1\. Tabs, 2\. Sidebar, in their own words: "and a footer" \(v1/)
 })
 
 test("read_drop tells the agent the decision, the pick, and when the pick is older than the version", async () => {
-  const made = (await call(publish, doc({ decisions: [decision] }))).structuredContent
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
   let text = (await call(readDrop, { id: made.id })).content[0].text
-  assert.match(text, /## Decision\nWhich layout\?\n1\. Tabs - One page\n2\. Sidebar\nNot answered yet\./)
-  await put(made.id, who, { question: 0, options: [1] })
+  assert.match(text, /## Decision\n#layout: Which layout\?\n1\. Tabs - One page\n2\. Sidebar\nNot answered yet\./)
+  await put(made.id, who, { question: "layout", options: [1] })
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
   const read = await call(readDrop, { id: made.id })
   assert.match(read.content[0].text, /Answered: 2\. Sidebar \(v1, by Owner, /)
   assert.equal(read.structuredContent.decisions[0].pick.choices[0].option, 1)
-  await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nTwo", decisions: [decision] }))
+  await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nTwo", decisions: decision }))
   text = (await call(readDrop, { id: made.id })).content[0].text
   assert.match(text, /Answered: 2\. Sidebar \(v1.*older than v2/)
 })
 
 test("read_drop preserves answers to removed questions separately from current questions", async () => {
-  const removed = { ...decision, question: "What should go in the footer?", multiple: true }
-  const made = (await call(publish, doc({ decisions: [decision, removed] }))).structuredContent
-  await put(made.id, who, { question: 1, options: [1], text: "and contact details" })
+  const removed = poll("footer", "What should go in the footer?", ["Tabs", "Sidebar"], " multiple")
+  const made = (await call(publish, doc({ decisions: `${decision}\n\n${removed}` }))).structuredContent
+  await put(made.id, who, { question: "footer", options: [1], text: "and contact details" })
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
-  for (const decisions of [[decision], undefined]) {
+  for (const decisions of [decision, undefined]) {
     await call(publish, doc({ previous: made.id, decisions }))
     const read = await call(readDrop, { id: made.id })
-    assert.equal(read.structuredContent.decisions?.length, decisions?.length)
+    assert.equal(read.structuredContent.decisions?.length, decisions && 1)
     if (decisions) assert.equal(read.structuredContent.decisions[0].pick, null)
     const [answer] = read.structuredContent.previousDecisionAnswers
     assert.deepEqual(
-      [answer.index, answer.question, answer.version, answer.text],
-      [1, removed.question, 1, "and contact details"],
+      [answer.id, answer.question, answer.version, answer.text],
+      ["footer", "What should go in the footer?", 1, "and contact details"],
     )
     assert.match(
       read.content[0].text,
-      /## Answers to earlier questions\n.*footer.*2\. Sidebar.*and contact details.*v1/,
+      /## Answers to earlier questions\n- #footer .*footer.*2\. Sidebar.*and contact details.*v1/,
     )
   }
 })
@@ -230,22 +443,22 @@ test("an in-place board edit or link retarget makes the previous answer stale", 
   ]) {
     state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
     const made = (
-      await call(publish, { ...source, title: "Plan", note: "First", lifetime: "review", decisions: [decision] })
+      await call(publish, { ...source, title: "Plan", note: "First", lifetime: "review", decisions: decision })
     ).structuredContent
-    await put(made.id, who, { question: 0, options: [0] }, "?v=1")
+    await put(made.id, who, { question: "layout", options: [0] }, "?v=1")
     await edit(await findDrop(made.id))
     const row = await findDrop(made.id)
     assert.equal(row.version, 1)
     assert.ok(row.decisionsRevisedAt)
-    await assert.rejects(put(made.id, who, { question: 0, options: [1] }, "?v=1"), { status: 409 })
-    await assert.rejects(del(made.id, who, "?v=1&question=0"), { status: 409 })
+    await assert.rejects(put(made.id, who, { question: "layout", options: [1] }, "?v=1"), { status: 409 })
+    await assert.rejects(del(made.id, who, "?v=1&question=layout"), { status: 409 })
     const read = await call(readDrop, { id: made.id })
     assert.equal(read.structuredContent.decisions[0].pick.beforeEdit, true)
     assert.match(read.content[0].text, /answer was made before the content was edited/)
     const current = `?v=1&revision=${row.decisionsRevisedAt}`
-    await put(made.id, who, { question: 0, options: [1] }, current)
+    await put(made.id, who, { question: "layout", options: [1] }, current)
     assert.equal((await dropDetail(row, who, "https://drop.example")).decisions[0].pick.beforeEdit, undefined)
-    await del(made.id, who, `${current}&question=0`)
+    await del(made.id, who, `${current}&question=layout`)
     assert.equal((await dropDetail(row, who, "https://drop.example")).decisions[0].pick, null)
   }
 })
@@ -257,7 +470,7 @@ test("the live board snapshot carries the token needed to answer the scene it di
       title: "Board",
       note: "First",
       lifetime: "review",
-      decisions: [decision],
+      decisions: decision,
     })
   ).structuredContent
   const load = () => {
@@ -269,63 +482,66 @@ test("the live board snapshot carries the token needed to answer the scene it di
   const before = await load()
   assert.deepEqual(before.snapshot.elements, [])
   assert.equal(before.decisionRevision, 0)
-  await put(made.id, who, { question: 0, options: [0] }, `?v=1&revision=${before.decisionRevision}`)
+  await put(made.id, who, { question: "layout", options: [0] }, `?v=1&revision=${before.decisionRevision}`)
   await writeBoard(await findDrop(made.id), { who, edit: { add: [{ type: "note", id: "new", text: "Two" }] } })
   const after = await load()
   assert.equal(after.snapshot.elements[0].id, "new")
   assert.ok(after.decisionRevision > before.decisionRevision)
-  await assert.rejects(put(made.id, who, { question: 0, options: [1] }, `?v=1&revision=${before.decisionRevision}`), {
-    status: 409,
-  })
-  const saved = await put(made.id, who, { question: 0, options: [1] }, `?v=1&revision=${after.decisionRevision}`)
+  await assert.rejects(
+    put(made.id, who, { question: "layout", options: [1] }, `?v=1&revision=${before.decisionRevision}`),
+    {
+      status: 409,
+    },
+  )
+  const saved = await put(made.id, who, { question: "layout", options: [1] }, `?v=1&revision=${after.decisionRevision}`)
   assert.deepEqual(saved.choices, [{ option: 1, title: "Sidebar" }])
 })
 
 test("a drop asks several questions, each answered and cleared on its own", async () => {
   insertDrop("folder", { kind: "folder", blob_key: null, title: "Review" })
-  const second = { question: "Which color?", options: [{ title: "Red" }, { title: "Blue" }], multiple: true }
-  const made = (await call(publish, doc({ decisions: [decision, second], folder: "folder" }))).structuredContent
-  await assert.rejects(put(made.id, who, { question: 2, options: [0] }), { status: 400 })
+  const second = poll("color", "Which color?", ["Red", "Blue"], " multiple")
+  const made = (await call(publish, doc({ decisions: `${decision}\n\n${second}`, folder: "folder" }))).structuredContent
+  await assert.rejects(put(made.id, who, { question: "nope", options: [0] }), { status: 400 })
   await assert.rejects(put(made.id, who, { options: [0] }), { status: 400 })
-  assert.deepEqual((await put(made.id, who, { question: 1, options: [0, 1] })).index, 1)
-  await put(made.id, who, { question: 0, options: [], text: "A rail" })
+  assert.deepEqual((await put(made.id, who, { question: "color", options: [0, 1] })).id, "color")
+  await put(made.id, who, { question: "layout", options: [], text: "A rail" })
   const detail = await dropDetail(await findDrop(made.id), who, "https://drop.example")
   assert.deepEqual(
-    detail.decisions.map(({ question, pick }) => [question, pick.index, pick.choices.length, pick.text ?? null]),
+    detail.decisions.map(({ question, pick }) => [question, pick.id, pick.choices.length, pick.text ?? null]),
     [
-      ["Which layout?", 0, 0, "A rail"],
-      ["Which color?", 1, 2, null],
+      ["Which layout?", "layout", 0, "A rail"],
+      ["Which color?", "color", 2, null],
     ],
   )
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
   let text = (await call(readDrop, { id: made.id })).content[0].text
   assert.match(
     text,
-    /## Decisions\n### 1\. Which layout\?\n1\. Tabs - One page\n2\. Sidebar\nAnswered: in their own words: "A rail"/,
+    /## Decisions\n### 1\. #layout: Which layout\?\n1\. Tabs - One page\n2\. Sidebar\nAnswered: in their own words: "A rail"/,
   )
   assert.match(
     text,
-    /### 2\. Which color\? \(more than one option allowed\)\n1\. Red\n2\. Blue\nAnswered: 1\. Red, 2\. Blue/,
+    /### 2\. #color: Which color\? \(more than one option allowed\)\n1\. Red\n2\. Blue\nAnswered: 1\. Red, 2\. Blue/,
   )
   text = (await call(readDrop, { id: "folder" })).content[0].text
   assert.match(
     text,
     /; answered in their own words: "A rail" for "Which layout\?" \(v1, by Owner\); answered 1\. Red, 2\. Blue for "Which color\?"/,
   )
-  assert.deepEqual(await del(made.id, who, "?v=1&question=1"), { ok: true })
+  assert.deepEqual(await del(made.id, who, "?v=1&question=color"), { ok: true })
   assert.deepEqual(
     sql
-      .prepare("SELECT question_index AS i FROM drop_picks WHERE drop_id = ?")
+      .prepare("SELECT question_id AS id FROM drop_picks WHERE drop_id = ?")
       .all(made.id)
-      .map((row) => row.i),
-    [0],
+      .map((row) => row.id),
+    ["layout"],
   )
 })
 
 test("a folder listing shows each item's pick next to the approval text", async () => {
   insertDrop("folder", { kind: "folder", blob_key: null, title: "Review" })
-  const made = (await call(publish, doc({ decisions: [decision], folder: "folder" }))).structuredContent
-  await put(made.id, who, { question: 0, options: [0] })
+  const made = (await call(publish, doc({ decisions: decision, folder: "folder" }))).structuredContent
+  await put(made.id, who, { question: "layout", options: [0] })
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
   const text = (await call(readDrop, { id: "folder" })).content[0].text
   assert.match(text, /; answered 1\. Tabs for "Which layout\?" \(v1, by Owner\)/)
@@ -399,6 +615,14 @@ test("folder children carry where a linked drop lives, and folder-comments lists
   state.who = mate
   folderRequest.context.params = { id: "folder" }
   await assert.rejects(folderCommentsGet(folderRequest), { status: 404 })
+})
+
+test("a doc's Question button reaches the viewer with its poll id", () => {
+  assert.deepEqual(parseFrameMessage({ __drop: true, type: "question", id: "layout" }), {
+    type: "question",
+    id: "layout",
+  })
+  assert.equal(parseFrameMessage({ __drop: true, type: "question", id: 1 }), null)
 })
 
 test("a number key from a frame reaches the viewer, up to the ninth option", () => {

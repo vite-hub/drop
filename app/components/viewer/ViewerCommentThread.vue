@@ -271,6 +271,9 @@ const edit = (messageId: string, text: string, ids: string[]) =>
           </p>
         </div>
       </template>
+      <template #footer="{ message }">
+        <ViewerMentionNote :message="message" />
+      </template>
       <template #status="{ message, delivery }">
         <ViewerDeliveryStatus :delivery="delivery" :message="message" />
       </template>

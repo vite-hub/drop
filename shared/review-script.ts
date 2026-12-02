@@ -636,15 +636,19 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // Each read takes a number, and only the latest one may draw: a read that started before a sent comment was saved
   // would erase its pin.
   let reads = 0;
+  let listedPage = "", listedSession = null;
   let primaryComments = false;
   async function refresh() {
     if (!session) return;
+    const active = session;
     here = pageKey();
     const read = ++reads;
     try {
       const response = await checked(hostList(here, primaryComments));
       const answer = await response.json();
-      if (read !== reads || here !== pageKey()) return;
+      if (read !== reads || session !== active || here !== pageKey()) return;
+      listedPage = here;
+      listedSession = session;
       threads = Array.isArray(answer.threads) ? answer.threads : [];
       unseen = answer.unseen && answer.unseen.count > 0 ? answer.unseen : null;
       // The pending pin belongs to the page it was sent from.
@@ -971,12 +975,34 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     thread.style.top = Math.max(8, Math.min(top, innerHeight - height - 8)) + "px";
   }
 
-  // Opening the list makes what others wrote seen, so the count stops standing out. A reviewer's agent never does.
+  function shownList() {
+    return visible()
+      .filter((item) => item !== sending)
+      .filter((item) => (listOnly ? listOnly.includes(item.n) : showOutdated.checked || !away(item)))
+      .sort((a, b) => a.n - b.n);
+  }
+
+  let seenWrites = Promise.resolve();
   function markSeen() {
-    if (!unseen) return;
-    unseen = null;
-    paintCount();
-    hostCall("/api/review/seen", "POST").catch(() => {});
+    const active = session;
+    if (!active || active !== listedSession || listedPage !== pageKey() || targetId === "notes" || list.hidden) return;
+    const messages = shownList().flatMap((item) => [item.messageId, ...item.replies.map((reply) => reply.id)]).filter(Boolean);
+    if (!messages.length) return;
+    seenWrites = seenWrites.then(async () => {
+      if (session !== active) return;
+      const answer = await (await checked(hostCall("/api/review/seen", "POST", { messages }))).json();
+      if (session !== active || !answer) return;
+      unseen = answer.unseen;
+      paintCount();
+      if (folder && folderFor === active) {
+        folder.items[folder.at].unseen = unseen ? unseen.count : 0;
+        if (!folderList.hidden) renderFolderList();
+      }
+      folderFor = null;
+      void loadFolder(true);
+      primaryComments = true;
+      void refresh();
+    }).catch(() => {});
   }
 
   // The list of the page's threads: the open ones that are still on the page, with the outdated and resolved ones
@@ -986,18 +1012,15 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     closeRelated();
     listOnly = only || null;
     list.hidden = false;
-    markSeen();
     renderList();
+    markSeen();
   }
   function renderList() {
     linkReview($("a", list));
     paintTarget();
     $(".title", list).textContent = listOnly ? listOnly.length + " comments here" : "Comments";
     listItems.textContent = "";
-    const shown = visible()
-      .filter((item) => item !== sending)
-      .filter((item) => (listOnly ? listOnly.includes(item.n) : showOutdated.checked || !away(item)))
-      .sort((a, b) => a.n - b.n);
+    const shown = shownList();
     if (!shown.length) listItems.appendChild(el("p", "empty", threads.length ? "Nothing open here." : "No comments on this page yet."));
     for (const item of shown) {
       const row = el("button", "row-item" + (item.resolved || away(item) ? " done" : ""));
@@ -1839,8 +1862,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     pinsButton.setAttribute("aria-label", pinsButton.title);
     layout();
   });
-  showResolved.addEventListener("change", render);
-  showOutdated.addEventListener("change", renderList);
+  showResolved.addEventListener("change", () => { render(); markSeen(); });
+  showOutdated.addEventListener("change", () => { renderList(); markSeen(); });
   $("[data-act=close]", list).addEventListener("click", () => { list.hidden = true; });
   copyButton.addEventListener("click", copyReviewLink);
   promptButton.addEventListener("click", copyPrompt);

@@ -47,6 +47,20 @@ const d1 = (fallback: string) => ({
   cloudflare: { http: true },
 })
 
+const resend = {
+  driver: "resend" as const,
+  options: { apiKey: env({ secret: true, optional: true, source: env.source("RESEND_API_KEY") }) },
+}
+const smtp = {
+  driver: "smtp" as const,
+  options: {
+    host: env({ optional: true, source: env.source("SMTP_HOST") }),
+    port: env({ optional: true, source: env.source("SMTP_PORT") }),
+    user: env({ optional: true, source: env.source("SMTP_USER") }),
+    pass: env({ secret: true, optional: true, source: env.source("SMTP_PASS") }),
+  },
+}
+
 const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
   cloudflare: {
     host: "cloudflare",
@@ -70,6 +84,7 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
     rateLimit: true,
     schedule: true,
     realtime: { driver: "cloudflare" },
+    email: resend,
   },
   vercel: {
     host: "vercel",
@@ -77,6 +92,7 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
     database: d1("vitehub-drop-vercel"),
     schedule: { cron: { cleanup: "0 0 * * *" } },
     realtime: false,
+    email: resend,
   },
   netlify: {
     host: "netlify",
@@ -84,6 +100,7 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
     database: d1("vitehub-drop-netlify"),
     schedule: true,
     realtime: false,
+    email: resend,
   },
   deno: {
     host: "deno",
@@ -97,6 +114,7 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
     database: d1("vitehub-drop-deno"),
     schedule: false,
     realtime: false,
+    email: resend,
   },
   vps: {
     host: "node",
@@ -114,6 +132,7 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
     rateLimit: { driver: "memory" },
     schedule: { runtime: { driver: "process" } },
     realtime: { driver: "memory" },
+    email: smtp,
   },
 }
 
@@ -174,6 +193,7 @@ export default defineNuxtConfig({
           expiryDays: env.number({ source: env.source("DROP_EXPIRY_DAYS"), default: DEFAULT_EXPIRY_DAYS }),
           customExpiry: env.boolean({ source: env.source("DROP_CUSTOM_EXPIRY"), default: true }),
           contentOrigin: env({ source: env.source("DROP_CONTENT_ORIGIN"), default: "" }),
+          emailFrom: env({ source: env.source("DROP_EMAIL_FROM"), default: "" }),
           quotas: {
             enabled: env.boolean({ source: env.source("DROP_QUOTAS"), default: false }),
             plan: env.enum(PLANS, { source: env.source("DROP_DEFAULT_PLAN"), default: "free" }),

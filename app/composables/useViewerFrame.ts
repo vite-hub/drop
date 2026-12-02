@@ -50,6 +50,7 @@ export function useViewerFrame(options: {
   shortcut?: (key: string, tool?: ViewerTool) => boolean
   presence?: Presence
   heading?: (id: string, copy: boolean) => void
+  question?: (id: string) => void
   docAction?: (action: "markdown" | "download" | "pdf") => void
   docIntent?: (what: "markdown" | "folder") => void
   docCopied?: (ok: boolean, error?: string) => void
@@ -320,6 +321,9 @@ export function useViewerFrame(options: {
         return void copy(message.text)
       case "heading":
         if (drop.value.kind === "markdown") options.heading?.(message.id, message.copy === true)
+        return
+      case "question":
+        if (drop.value.kind === "markdown") options.question?.(message.id)
         return
       case "doc-action":
         if (drop.value.kind === "markdown") options.docAction?.(message.action)

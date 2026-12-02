@@ -84,8 +84,9 @@ const entry = `
   import Variants from "ViewerVariants"
   import FolderNav from "ViewerFolderNav"
   import { useViewerPopoverReturn } from "${root}app/composables/useViewerPopoverReturn.ts"
-  import { writeAnswer } from "${root}app/utils/decision-answer.ts"
+  import { toggleOption, writeAnswer } from "${root}app/utils/decision-answer.ts"
   Object.assign(window, Vue, VueUse)
+  window.toggleOption = toggleOption
   window.writeAnswer = writeAnswer
   window.useViewerPopoverReturn = useViewerPopoverReturn
   window.useHead = () => {}
@@ -142,16 +143,24 @@ const entry = `
       const button = label => Vue.h("button", null, label)
       if (params.has("decision")) {
         const decision = {
+          id: "approach",
           question: "Which approach should we take?",
           options: Array.from({ length: 9 }, (_, index) => ({
             title: "Option " + (index + 1),
             detail: "This explanation wraps across lines on a phone. ".repeat(4),
           })),
         }
-        const questions = params.has("multipleQuestions") ? [decision, { ...decision, question: "What comes next?" }] : [decision]
+        if (params.has("multiple")) decision.multiple = true
+        const questions = params.has("multipleQuestions") ? [decision, { ...decision, id: "next", question: "What comes next?" }] : [decision]
+        // With ?saves, an answer comes back as the question's pick, as the server would return it.
+        const picks = Vue.ref(questions.map(() => null))
+        const save = (index, answer) => {
+          const choices = answer.options.map((option) => ({ option, title: questions[index].options[option].title }))
+          picks.value = picks.value.map((pick, at) => at === index ? { id: questions[index].id, choices, text: answer.text, question: questions[index].question, version: 1, at: 1, by: null } : pick)
+        }
         return () => Vue.h(Dock, { open: params.has("comments"), heading: "none", overlay: true }, {
           panel: () => Vue.h("p", "An open comment"),
-          decision: () => Vue.h(Decision, { decisions: questions, picks: questions.map(() => null), onAnswer: (index, answer) => { window.answer = answer } }),
+          decision: () => Vue.h(Decision, { ref: (it) => (window.pill = it), decisions: questions, picks: picks.value, onAnswer: (index, answer) => { window.answer = answer; if (params.has("saves")) save(index, answer) } }),
           toolbar: () => button("Tools"),
         })
       }
@@ -309,24 +318,50 @@ const script = (Array.isArray(bundle) ? bundle[0] : bundle).output.find(
   (item) => item.type === "chunk" && item.isEntry,
 ).code
 
-test("switching questions preserves each written draft", async () => {
+test("opening another question's row preserves each written draft", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage()
     await openDock(page, "?decision&multipleQuestions")
-    const input = page.getByRole("textbox", { name: "Your own answer" })
+    const input = page.locator(".panel[data-open] textarea")
+    const row = (name) => page.getByRole("button", { name, exact: true })
+    assert.equal(await page.locator(".panel[data-open]").count(), 1, "one question is open at a time")
     await input.fill("First draft")
-    await page.getByRole("button", { name: "Next question" }).click()
+    await row("What comes next?").click()
     assert.equal(await input.inputValue(), "")
     await input.fill("Second draft")
-    await page.getByRole("button", { name: "Previous question" }).click()
+    await row("Which approach should we take?").click()
     assert.equal(await input.inputValue(), "First draft")
-    await page.getByRole("button", { name: "Next question" }).click()
+    await row("What comes next?").click()
     assert.equal(await input.inputValue(), "Second draft")
+    await row("What comes next?").click()
+    assert.equal(await page.locator(".panel[data-open]").count(), 0, "a second click closes the row")
   } finally {
     await browser.close()
   }
 })
+
+test("a doc's Question button unfolds the pill on that question and focuses its row", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    await openDock(page, "?decision&multipleQuestions")
+    await page.locator('[data-decision] [aria-label="Fold"]').click({ timeout: 5000 })
+    await page.locator("[data-decision][data-collapsed]").waitFor({ timeout: 5000 })
+    await page.evaluate(() => window.pill.open(1))
+    const row = page.getByRole("button", { name: "What comes next?", exact: true })
+    await page.waitForFunction(() => document.activeElement?.textContent?.includes("What comes next?"), null, {
+      timeout: 5000,
+    })
+    assert.equal(await row.getAttribute("aria-expanded"), "true")
+    assert.equal(await page.locator("[data-decision][data-collapsed]").count(), 0)
+    assert.equal(await page.locator(".panel[data-open]").count(), 1)
+    await page.evaluate(() => window.pill.open(1))
+    assert.equal(await row.getAttribute("aria-expanded"), "true", "opening the open question keeps it open")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
 
 test("a phone can scroll to and submit a written decision with nine choices", async () => {
   const browser = await chromium.launch()
@@ -338,22 +373,57 @@ test("a phone can scroll to and submit a written decision with nine choices", as
     })
     for (const comments of [false, true]) {
       await openDock(page, `?decision${comments ? "&comments" : ""}`)
-      const scroller = page.locator(".decision-body > div")
+      const scroller = page.locator(".scroller")
       const scrollable = await scroller.evaluate((element) => {
         const overflow = getComputedStyle(element).overflowY
         return element.clientHeight > 0 && element.scrollHeight > element.clientHeight && overflow === "auto"
       })
       assert.equal(scrollable, true)
-      const input = page.getByRole("textbox", { name: "Your own answer" })
+      const input = page.locator(".panel[data-open] textarea")
       await input.tap()
       await input.fill("A different option")
-      await page.getByRole("button", { name: "Save answer" }).tap()
+      await page.locator(".panel[data-open]").getByRole("button", { name: "Save answer" }).tap()
       assert.deepEqual(await page.evaluate(() => window.answer), { options: [], text: "A different option" })
     }
   } finally {
     await browser.close()
   }
 })
+
+test("a first pick near the end of a long multiple-choice question keeps it in view and shows Done", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 375, height: 667 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    })
+    // A second question below gives the list room to scroll past the first.
+    await openDock(page, "?decision&multiple&multipleQuestions&saves")
+    const scroller = page.locator(".scroller")
+    const last = page.locator(".panel[data-open] .option").nth(8)
+    await last.scrollIntoViewIfNeeded()
+    const before = await scroller.evaluate((element) => element.scrollTop)
+    assert.ok(before > 0, "the ninth option sits below the fold")
+    await last.tap()
+    // The fixture's UButton renders no label, so Done is found by its class.
+    const done = page.locator(".panel[data-open] .done")
+    await done.waitFor()
+    await page.waitForTimeout(400)
+    const inView = (locator) =>
+      locator.evaluate((element) => {
+        const box = element.closest(".scroller").getBoundingClientRect()
+        const rect = element.getBoundingClientRect()
+        return rect.top >= box.top && rect.bottom <= box.bottom
+      })
+    assert.ok((await scroller.evaluate((element) => element.scrollTop)) >= before, "the pick doesn't scroll back up")
+    assert.equal(await last.getAttribute("aria-pressed"), "true")
+    assert.equal(await inView(last), true, "the ninth option stays in view")
+    assert.equal(await inView(done), true, "Done is in view")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
 
 test("collapsed prototype tools stay on one row with full phone touch targets", async () => {
   const browser = await chromium.launch()

@@ -1,9 +1,9 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "1adde67b-56e7-4a68-a9ed-5636ddf5daba",
+  "id": "602c09b2-9173-422b-afb1-63fb2e74deaa",
   "prevIds": [
-    "b7bbae2d-0e8e-4bee-afcb-bf4e7749dc11"
+    "6f5a8fb0-0561-4743-ae79-c6590ebbb158"
   ],
   "ddl": [
     {
@@ -758,8 +758,8 @@
     },
     {
       "table": "drop_picks",
-      "name": "question_index",
-      "type": "integer",
+      "name": "question_id",
+      "type": "text",
       "notNull": true,
       "autoincrement": false,
       "default": null,
@@ -1109,6 +1109,16 @@
     {
       "table": "drop_versions",
       "name": "agent",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "drop_versions",
+      "name": "decisions",
       "type": "text",
       "notNull": false,
       "autoincrement": false,
@@ -5537,7 +5547,7 @@
       "name": "drop_picks_pk",
       "columns": [
         "drop_id",
-        "question_index"
+        "question_id"
       ],
       "nameExplicit": false,
       "entityType": "pks"
@@ -6671,7 +6681,7 @@
     },
     {
       "table": "drop_seen",
-      "name": "drop_id",
+      "name": "message_id",
       "type": "text",
       "notNull": true,
       "autoincrement": false,
@@ -6681,30 +6691,10 @@
     },
     {
       "table": "drop_seen",
-      "name": "at",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "drop_seen",
-      "name": "version",
-      "type": "integer",
-      "notNull": true,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "drop_seen",
-      "name": "drop_seen_drop_idx",
+      "name": "drop_seen_message_idx",
       "columns": [
         {
-          "value": "drop_id",
+          "value": "message_id",
           "isExpression": false
         }
       ],
@@ -6730,11 +6720,11 @@
     },
     {
       "table": "drop_seen",
-      "name": "fk_drop_seen_drop_id_drops_id_fk",
+      "name": "fk_drop_seen_message_id_vitehub_comment_messages_id_fk",
       "columns": [
-        "drop_id"
+        "message_id"
       ],
-      "tableTo": "drops",
+      "tableTo": "vitehub_comment_messages",
       "columnsTo": [
         "id"
       ],
@@ -6748,7 +6738,7 @@
       "name": "drop_seen_pk",
       "columns": [
         "user_id",
-        "drop_id"
+        "message_id"
       ],
       "nameExplicit": false,
       "entityType": "pks"

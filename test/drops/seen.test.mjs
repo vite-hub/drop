@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
+import { H3Event } from "h3"
 import { beforeEach, test } from "vite-plus/test"
-import { sql, state, event, migrate, reset, insertDrop, who } from "../cost/harness.mjs"
+import { sql, state, migrate, reset, insertDrop, who } from "../cost/harness.mjs"
 
 const { dropDetail, findDrop } = await import("../../server/utils/drops.ts")
 const { unseenOn } = await import("../../server/utils/seen.ts")
@@ -24,11 +25,18 @@ function comment(dropId, by, at, replies = []) {
         "INSERT INTO vitehub_comment_messages (id, thread_id, body, author_id, author_name, mentions, attachments, created_at) VALUES (?, ?, 'Hi', ?, ?, '[]', '[]', ?)",
       )
       .run(`${id}-${index}`, id, author.userId, author.name, when)
+  return `${id}-0`
 }
 
-function markSeen(id, person) {
+function markSeen(id, person, messages = []) {
   state.who = person
-  const request = event(`/api/drops/${id}/seen`, "PUT")
+  const request = new H3Event(
+    new Request(`https://drop.example/api/drops/${id}/seen`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ messages }),
+    }),
+  )
   request.context.params = { id }
   return seen(request)
 }
@@ -53,13 +61,23 @@ test("before someone opens the comments, everything others wrote is new, and wha
   assert.equal((await unseenOn(["doc"], null)).size, 0)
 })
 
-test("opening the comments makes them seen, and only what comes after is new", async () => {
-  comment("doc", mate, 10)
-  await markSeen("doc", who)
+test("only loaded messages are marked, even if an unloaded reply shares their timestamp", async () => {
+  const first = comment("doc", mate, 10, [[mate, 10]])
+  const other = comment("other", mate, 20)
+  const newer = comment("doc", mate, 30)
+  sql.prepare("UPDATE vitehub_comment_threads SET revision = 2 WHERE id = 't3'").run()
+  await markSeen("doc", who, [first, other, first])
+  assert.equal((await unseenOn(["doc"], who)).get("doc").count, 2)
+  assert.equal((await unseenOn(["other"], who)).get("other").count, 1)
+  await markSeen("doc", who, ["t1-1", newer])
   assert.equal((await unseenOn(["doc"], who)).size, 0)
-  comment("doc", mate, Date.now() + 1000)
-  assert.equal((await unseenOn(["doc"], who)).get("doc").count, 1)
   assert.equal((await unseenOn(["doc"], mate)).size, 0, "the marker is per person")
+})
+
+test("an agent cannot acknowledge messages for its user", async () => {
+  const message = comment("doc", mate, 10)
+  await assert.rejects(markSeen("doc", { ...who, actorKind: "agent" }, [message]), { status: 403 })
+  assert.equal((await unseenOn(["doc"], who)).get("doc").count, 1)
 })
 
 test("a drop's page and its folder's rows say what's new", async () => {

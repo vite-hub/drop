@@ -148,9 +148,11 @@ export interface DropLabel {
 }
 
 export interface DropDecision {
+  id: string
   question: string
-  options: { title: string; detail?: string }[]
+  options: { title: string; detail?: string; recommended?: string }[]
   multiple?: true
+  note?: string
 }
 
 export interface DropChoice {
@@ -159,7 +161,7 @@ export interface DropChoice {
 }
 
 export interface DropPick {
-  index: number
+  id: string
   choices: DropChoice[]
   text?: string
   question: string
@@ -336,6 +338,7 @@ export interface SiteReviewItem extends DropComment {
 
 export interface ReviewThread {
   n: number
+  messageId: string
   requestId?: string
   body: string
   author: { name: string; image: string | null }
@@ -351,6 +354,7 @@ export interface ReviewThread {
   screenshot: string | null
   images: { id: string; filename: string }[]
   replies: {
+    id: string
     author: { name: string; image: string | null }
     body: string
     createdAt: number
@@ -381,6 +385,7 @@ export interface Viewer {
   mode: DropMode
   publicLinkDays: number | null
   skills: number
+  mentionEmail: boolean
   teams?: ViewerTeam[]
   billing?: { freeMembers: number; annual: boolean }
   paid?: boolean

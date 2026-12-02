@@ -39,7 +39,7 @@ export async function ownerActsSince(drop: DropRow, since: number) {
       .where(and(eq(dropApprovals.dropId, drop.id), eq(dropApprovals.userId, owner), gte(dropApprovals.at, since)))
       .limit(1),
     db
-      .select({ index: dropPicks.index })
+      .select({ id: dropPicks.questionId })
       .from(dropPicks)
       .where(and(eq(dropPicks.dropId, drop.id), eq(dropPicks.userId, owner), gte(dropPicks.at, since)))
       .limit(1),

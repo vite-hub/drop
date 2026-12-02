@@ -1,4 +1,5 @@
 import { defineDatabase } from "vite-hub/database"
+import { commentsSchema } from "vite-hub/comments/database"
 import type { DropChoice } from "../../../shared/types.ts"
 import { sql } from "drizzle-orm"
 import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core"
@@ -78,13 +79,14 @@ export const dropSeen = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    dropId: text("drop_id")
+    messageId: text("message_id")
       .notNull()
-      .references(() => drops.id, { onDelete: "cascade" }),
-    at: integer("at").notNull(),
-    version: integer("version").notNull(),
+      .references(() => commentsSchema.vitehubCommentMessages.id, { onDelete: "cascade" }),
   },
-  (table) => [primaryKey({ columns: [table.userId, table.dropId] }), index("drop_seen_drop_idx").on(table.dropId)],
+  (table) => [
+    primaryKey({ columns: [table.userId, table.messageId] }),
+    index("drop_seen_message_idx").on(table.messageId),
+  ],
 )
 
 export const dropApprovals = sqliteTable("drop_approvals", {
@@ -102,7 +104,7 @@ export const dropPicks = sqliteTable(
     dropId: text("drop_id")
       .notNull()
       .references(() => drops.id, { onDelete: "cascade" }),
-    index: integer("question_index").notNull(),
+    questionId: text("question_id").notNull(),
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
     choices: text("choices", { mode: "json" }).$type<DropChoice[]>().notNull(),
     text: text("text"),
@@ -110,7 +112,7 @@ export const dropPicks = sqliteTable(
     version: integer("version").notNull(),
     at: integer("at").notNull(),
   },
-  (table) => [primaryKey({ columns: [table.dropId, table.index] })],
+  (table) => [primaryKey({ columns: [table.dropId, table.questionId] })],
 )
 
 export const dropQueueTasks = sqliteTable(
