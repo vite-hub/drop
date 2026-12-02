@@ -855,6 +855,7 @@ onKeyStroke(true, (event) => {
   }
   if (typing(event) || !Object.hasOwn(viewerShortcuts, key)) return
   event.preventDefault()
+  if (event.repeat && /^[1-9]$/.test(key)) return
   viewerShortcuts[key]?.()
 })
 onKeyStroke(["[", "]", "Enter"], (event) => {
