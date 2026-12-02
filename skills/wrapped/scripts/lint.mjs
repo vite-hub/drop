@@ -17,10 +17,14 @@ export const LAYOUTS = {
   archetype: ["title"],
   summary: ["stats"],
 }
-const DEFAULT_COLORS = { primary: "#FF5A1F", deep: "#1A1446", soft: "#FFD6C2" }
+const DEFAULT_COLORS = { primary: "#FF5A1F", deep: "#1A1446", soft: "#FFD6C2", ink: "#15141C" }
 const LEDGER_FIELDS = ["value", "label", "source", "method", "readAt", "window", "confidence"]
-const REF_KEYS = new Set(["id", "theme", "layout", "stat", "stats", "list", "statId"])
-const HEDGE = /\b(?:about|around|almost|nearly|at least|more than|roughly)\b|~/i
+const REF_KEYS = new Set(["id", "theme", "layout", "stat", "stats", "list", "statId", "lead"])
+const LEADS = ["moment", "title", "floor"]
+// A hedge in the copy: "at least", "roughly" and "~" anywhere, "about" and its kin just before a number or at the
+// end of a line the layout's number follows.
+const HEDGE = /\b(?:at least|roughly|approximately)\b|~|\b(?:about|around|almost|nearly|more than)\b(?=(?:\s+(?!(?:the|a|an|my|our|your|their|its|this|that)\b)[^\s{]+){0,2}\s*\{\{|\s*[.,:]?\s*$)/i
+const MUSIC = /\b(?:songs?|listeners?|most[- ]played|on repeat|playlists?)\b/i
 // The domain ends in letters, so a package version such as nuxt@3.12 isn't one.
 const EMAIL = /[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}\b/
 const MONTH =
@@ -118,6 +122,12 @@ export function displayDisagrees(entry) {
   const unit = (suffix || "").toLowerCase()
   const scale = SCALE[unit] ?? 1
   const half = 0.5 * 10 ** -(magnitude.split(".")[1]?.length ?? 0) * scale
+  // "100+" rounds down to its last significant place: 137 reads as "100+", 3,612 as "3.6K+"
+  if (/^\s*\+/.test(entry.display.slice(m.index + m[0].length)) && !sign) {
+    const digits = magnitude.replace(/,/g, "")
+    const step = (digits.includes(".") ? 10 ** -digits.split(".")[1].length : 10 ** (digits.match(/0*$/)[0].length)) * scale
+    return !(n * scale <= entry.value + 1e-9 && entry.value < n * scale + step)
+  }
   const near = (v) => Math.abs(n * scale - v) <= half + 1e-9
   return !(near(entry.value) || (unit === "%" && near(entry.value * 100)))
 }
@@ -145,12 +155,12 @@ export const contrast = (a, b) => {
   const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m)
   return (x + 0.05) / (y + 0.05)
 }
-const inkOn = (bg, prefer) =>
+const inkOn = (bg, prefer, dark = "#111111") =>
   prefer && contrast(bg, prefer) >= 4.5
     ? prefer
-    : contrast(bg, "#FFFFFF") >= contrast(bg, "#111111")
+    : contrast(bg, "#FFFFFF") >= contrast(bg, dark)
       ? "#FFFFFF"
-      : "#111111"
+      : dark
 
 const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))
 const toHex = (v) => `#${v.map((x) => Math.round(x).toString(16).padStart(2, "0")).join("").toUpperCase()}`
@@ -166,15 +176,15 @@ export function decoColors(colors) {
     primary: [P, colors.onPrimary, D, S],
     deep: [D, colors.onDeep, P, S],
     soft: [S, colors.onSoft, P, D],
-    ink: ["#15141C", "#FFFFFF", P, S],
-    white: ["#FFFFFF", "#111111", P, S],
-    paper: ["#F6F6F3", "#111111", P, S],
+    ink: [colors.ink, "#FFFFFF", P, S],
+    white: ["#FFFFFF", colors.text, P, S],
+    paper: ["#F6F6F3", colors.text, P, S],
   }
   const out = {}
   for (const [name, [bg, fg, arc, arc2]] of Object.entries(themes)) {
     const ok = (c, not) => contrast(c, fg) >= 4.5 && distance(c, bg) >= 90 && !not.includes(c)
     const pick = (designed, not) => {
-      const found = [designed, P, D, S, "#FFFFFF", "#15141C"].find((c) => ok(c, not))
+      const found = [designed, P, D, S, "#FFFFFF", colors.ink].find((c) => ok(c, not))
       if (found) return found
       const away = contrast(fg, "#FFFFFF") > contrast(fg, "#111111") ? "#FFFFFF" : "#111111"
       for (let t = 0.05; t < 1; t += 0.05) {
@@ -223,7 +233,7 @@ export function resolveBrand(raw, err, warn) {
   if (!b.name) err("brand.name is missing: the team, product or person this Wrapped is for")
   if (!/^\d{4}$/.test(String(b.year ?? ""))) err("brand.year must be a four-digit year, such as 2026")
   const colors = { ...DEFAULT_COLORS, ...(b.colors || {}) }
-  for (const k of ["primary", "deep", "soft"])
+  for (const k of ["primary", "deep", "soft", "ink"])
     if (!hex(colors[k])) {
       err(`brand.colors.${k} "${colors[k]}" must be a six-digit hex colour, such as #FF5A1F`)
       colors[k] = DEFAULT_COLORS[k]
@@ -234,18 +244,39 @@ export function resolveBrand(raw, err, warn) {
     warn(`brand.colors.soft ${colors.soft} is dark for the light theme (${contrast(colors.soft, "#111111").toFixed(1)}:1 against black); pick a paler tint of the brand`)
   if (contrast(colors.primary, colors.deep) < 1.6)
     warn(`brand.colors.primary and deep are too close (${contrast(colors.primary, colors.deep).toFixed(1)}:1): blocks of one on the other won't show`)
-  colors.onPrimary = inkOn(colors.primary)
-  colors.onDeep = inkOn(colors.deep)
-  colors.onSoft = inkOn(colors.soft, colors.deep)
+  // A brand ink is also the dark text on light slides; without one, text is near-black.
+  colors.text = b.colors?.ink && hex(b.colors.ink) ? colors.ink : "#111111"
+  colors.onPrimary = inkOn(colors.primary, null, colors.text)
+  colors.onDeep = inkOn(colors.deep, null, colors.text)
+  colors.onSoft = inkOn(colors.soft, colors.deep, colors.text)
   colors.themes = decoColors(colors)
   const year = String(b.year ?? "")
   const terms = Array.isArray(b.terms) ? b.terms.map(String) : []
   if (b.terms != null && !Array.isArray(b.terms)) err('brand.terms must be a list of names with digits in them, such as ["Nuxt 4", "Vue 3"]')
   if (b.private != null && !(Array.isArray(b.private) && b.private.every((x) => typeof x === "string" && x.trim())))
     err('brand.private must be a list of names and handles the page may not show, such as ["Ana", "ana-dev"]')
+  if (!b.design)
+    warn("brand.design is missing: point it at the brand's design file (a design.md, a brand guide, the design kit) and take colours, type, case and logos from it")
+  if (b.case != null && !["upper", "written"].includes(b.case))
+    err(`brand.case is "${b.case}"; use "upper" (headlines in capitals) or "written" (as the brand writes them)`)
+  if (b.motifs != null && typeof b.motifs !== "boolean") err("brand.motifs must be true or false")
+  const fonts = b.fonts && typeof b.fonts === "object" ? b.fonts : null
+  if (b.fonts != null && !fonts) err('brand.fonts must be an object: { "display": "fonts/x.woff2", "text": "fonts/y.woff2", "weight": 600, "license": "OFL-1.1" }')
+  if (fonts) {
+    if (!fonts.display && !fonts.text) err("brand.fonts names no file; give `display`, `text` or both, as paths to .woff2 files")
+    for (const k of ["display", "text"])
+      if (fonts[k] != null && !/\.woff2$/i.test(String(fonts[k]))) err(`brand.fonts.${k} "${fonts[k]}" must be a .woff2 file`)
+    if (!fonts.license) err("brand.fonts.license is missing: the page embeds the font, so name the licence that allows it, such as OFL-1.1")
+    if (fonts.weight != null && !(Number.isInteger(fonts.weight) && fonts.weight >= 100 && fonts.weight <= 900))
+      err(`brand.fonts.weight ${fonts.weight} must be a font weight from 100 to 900, the brand's headline weight`)
+  }
   return {
     name: String(b.name ?? ""),
     year,
+    design: b.design ? String(b.design) : "",
+    case: b.case === "written" ? "written" : "upper",
+    motifs: b.motifs !== false,
+    fonts: fonts ? { display: fonts.display ?? "", text: fonts.text ?? "", weight: fonts.weight ?? 900, license: String(fonts.license ?? "") } : null,
     title: String(b.title ?? `${b.name ?? ""} Wrapped ${year}`.trim()),
     tagline: b.tagline ? String(b.tagline) : "",
     terms,
@@ -253,6 +284,14 @@ export function resolveBrand(raw, err, warn) {
     logo: b.logo ?? "",
     mark: b.mark ?? "",
   }
+}
+
+// Significant digits in a display's number: "182,000" has 3, "4,212" has 4, "3.5K" has 2.
+function significant(display) {
+  const m = String(display).match(/\d[\d,]*(?:\.\d+)?/)
+  if (!m) return 0
+  const d = m[0].replace(/,/g, "")
+  return (d.includes(".") ? d.replace(".", "").replace(/^0+/, "") : d.replace(/^0+/, "").replace(/0+$/, "")).length
 }
 
 export function lint(dir) {
@@ -296,6 +335,8 @@ export function lint(dir) {
       }
       if (displayDisagrees(s))
         err(`${at}: \`display\` "${s.display}" doesn't read as its value ${s.value}; write the display from the value, rounded`)
+      if (s.confidence === "rough" && typeof s.value === "number" && significant(s.display ?? String(s.value)) > 3)
+        warn(`${at}: is rough, but "${s.display ?? s.value}" reads as an exact count; round the display, such as "3.5K" or "100+", and say how it was counted in \`source\``)
     }
 
   const slides = wrapped?.slides
@@ -325,6 +366,11 @@ export function lint(dir) {
       }
     })
     const seen = new Set()
+    const layouts = {}
+    const moments = slides.filter((s) => s?.moment).length
+    if (moments > slides.length / 2)
+      warn(`${moments} of ${slides.length} slides carry a \`moment\`; keep it for the few slides that have a story behind the number`)
+    const leadsWith = (s) => s?.lead ?? (s?.layout === "bignum" && s.moment ? "moment" : null)
     slides.forEach((s, i) => {
       const at = `slides[${i}]${s?.id ? ` (${s.id})` : ""}`
       if (!s || typeof s !== "object") return err(`${at}: must be an object`)
@@ -341,6 +387,29 @@ export function lint(dir) {
       if (!THEMES.includes(s.theme)) err(`${at}: \`theme\` "${s.theme}" isn't one of ${THEMES.join(", ")}`)
       if (i > 0 && slides[i - 1]?.theme === s.theme)
         err(`${at}: \`theme\` "${s.theme}" repeats the slide before it; neighbours need different colours to read as a cut`)
+      if (i > 0 && slides[i - 1]?.layout === s.layout && needs)
+        err(`${at}: \`layout\` "${s.layout}" repeats the slide before it; merge the two or put another layout between them`)
+      layouts[s.layout] = (layouts[s.layout] ?? 0) + 1
+      if (needs && layouts[s.layout] === 3)
+        warn(`${at}: this is the third ${s.layout}; a deck uses a layout at most twice, so the reader doesn't see it again and again`)
+      if (s.layout === "cover") {
+        const extra = ["kicker", "moment", "source"].filter((f) => s[f])
+        if (Array.isArray(s.body) && s.body.length > 1) extra.push("a second body line")
+        if (extra.length) warn(`${at}: the cover carries ${extra.join(", ")}; a cover is the name, the year and one line at most`)
+      }
+      if (s.lead != null) {
+        if (!LEADS.includes(s.lead)) err(`${at}: \`lead\` "${s.lead}" isn't one of ${LEADS.join(", ")}`)
+        else if (s.lead === "moment" && !s.moment) err(`${at}: \`lead\` is "moment" but the slide has no \`moment\``)
+        else if (s.lead === "title" && !/\*[^*]+\*/.test(String(s.title ?? "")))
+          err(`${at}: \`lead\` is "title" but the title has no *highlight*; mark the words the block carries`)
+      }
+      if (i > 0 && leadsWith(s) === "moment" && leadsWith(slides[i - 1]) === "moment")
+        warn(`${at}: this slide and the one before both lead with their moment, so the block lands where it left; give one a \`lead\` of "title" or drop a moment`)
+      if (s.layout === "timeline" && Array.isArray(ledger?.[s.list]?.value)) {
+        const rows = ledger[s.list].value.map((x) => String(x?.headline ?? x?.value ?? x?.label ?? x).replace(/[\d.,]+/g, "").replace(/\s+/g, " ").trim().toLowerCase())
+        const twin = rows.findIndex((r, k) => r && rows.indexOf(r) !== k)
+        if (twin >= 0) warn(`${at}: timeline rows read alike once the numbers go ("${rows[twin]}"); give each row its own headline`)
+      }
 
       const ids = (v) => (Array.isArray(v) ? v : []).map((x) => (typeof x === "string" ? x : x?.id))
       if (s.layout === "stack" && ids(s.stats).length > 3) warn(`${at}: a stack shows 3 numbers; the rest are dropped`)
@@ -381,10 +450,8 @@ export function lint(dir) {
       if (count > MAX_WORDS)
         warn(`${at}: ${count} words of copy; keep a slide to about ${MAX_WORDS}: a short title, the number and one short line`)
 
-      const refs = new Set()
       const need = (id, what) => {
         if (!id) return
-        refs.add(id)
         used.add(id)
         if (ledger && !(id in ledger)) err(`${at}: ${what} "${id}" isn't in ledger.json; add it there or fix the id`)
       }
@@ -399,10 +466,8 @@ export function lint(dir) {
       if (s.stat && ledger?.[s.stat] && Array.isArray(ledger[s.stat].value))
         err(`${at}: \`stat\` "${s.stat}" is a list; a ${s.layout} slide needs one number`)
 
-      const text = []
       for (const [k, str] of strings(s)) {
         if (REF_KEYS.has(k)) continue
-        text.push(str)
         const phone = phoneLike(str)
         if (phone) err(`${at}: "${phone}" looks like a phone number`)
         const low = str.match(LOW_RANK)
@@ -411,21 +476,14 @@ export function lint(dir) {
         if (runs.length)
           err(`${at}: \`${k}\` has the digits ${runs.join(", ")} in "${str.slice(0, 50)}"; every number comes from the ledger through {{id}}`)
         for (const m of str.matchAll(/\{\{\s*([^}]+?)\s*\}\}/g)) need(m[1], "placeholder")
+        const hedge = k !== "source" && str.match(HEDGE)
+        if (hedge)
+          warn(`${at}: \`${k}\` hedges a number with "${hedge[0]}" in "${str.slice(0, 50)}"; round the display instead (\`100+\`, \`3.5K\`) and say how it was counted in \`source\``)
+        const music = str.match(MUSIC)
+        if (music)
+          warn(`${at}: \`${k}\` says "${music[0]}"; a Wrapped borrows the music recap's form, not its words: name what the subject does`)
       }
 
-      // An estimate reads as one: "about", "at least" or "~" just before its placeholder, or, for a number the
-      // layout draws itself (a bignum's `stat`), somewhere in the slide's copy.
-      if (ledger) {
-        for (const id of refs) {
-          if (ledger[id]?.confidence !== "rough") continue
-          const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-          const places = text.flatMap((str) =>
-            [...str.matchAll(new RegExp(`\\{\\{\\s*${escaped}\\s*\\}\\}`, "g"))].map((m) => str.slice(Math.max(0, m.index - 24), m.index)),
-          )
-          const ok = places.length ? places.every((before) => HEDGE.test(before)) : text.some((str) => HEDGE.test(str))
-          if (!ok) warn(`${at}: "${id}" is rough; say "about", "at least" or "~" next to it`)
-        }
-      }
     })
   }
   const privateTerms = Array.isArray(wrapped?.brand?.private) ? wrapped.brand.private.filter((x) => typeof x === "string" && x.trim()) : []

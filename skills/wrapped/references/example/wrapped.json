@@ -2,6 +2,7 @@
   "brand": {
     "name": "Fernwood",
     "year": 2026,
+    "design": "none: Fernwood is invented for this example",
     "tagline": "Made by the whole team",
     "colors": {
       "primary": "#FF5A1F",
@@ -14,10 +15,8 @@
       "id": "intro",
       "theme": "primary",
       "layout": "cover",
-      "kicker": "Fernwood Wrapped",
       "title": "2026",
-      "body": ["You had quite a year."],
-      "source": "Fernwood · January to November 2026"
+      "body": ["You had quite a year."]
     },
     {
       "id": "commits",
@@ -77,7 +76,7 @@
       "layout": "bignum",
       "title": "People showed up",
       "stat": "product.sessions",
-      "body": ["About that many sessions, sampled."],
+      "body": ["Sampled, so we rounded down."],
       "source": "Product analytics · sampled sessions"
     },
     {
