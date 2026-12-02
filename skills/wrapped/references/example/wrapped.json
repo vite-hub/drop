@@ -23,18 +23,15 @@
       "id": "commits",
       "theme": "deep",
       "layout": "bignum",
-      "kicker": "Let's start easy",
       "title": "You kept the lights on",
       "stat": "code.commits",
-      "body": ["Through {{code.prs.merged}} merged pull requests."],
-      "moment": "Most of them landed in *web*",
+      "body": ["Across {{code.prs.merged}} merged pull requests."],
       "source": "GitHub · default branches"
     },
     {
       "id": "repos",
       "theme": "soft",
       "layout": "toplist",
-      "kicker": "Your top repos",
       "title": "Where the code went",
       "list": "code.commits.by_repo",
       "source": "GitHub · commits per repository"
@@ -43,16 +40,15 @@
       "id": "word",
       "theme": "ink",
       "layout": "statement",
-      "kicker": "Your word of the year",
-      "title": "You said *{{code.pr.top_word}}* more than anything else",
-      "body": ["In pull request titles, at least."],
+      "kicker": "Word of the year",
+      "title": "You said *{{code.pr.top_word}}* more than anything",
+      "body": ["In pull request titles."],
       "source": "GitHub · PR titles"
     },
     {
       "id": "speed",
       "theme": "white",
       "layout": "stack",
-      "kicker": "Fast hands",
       "title": "Shipping speed",
       "stats": [
         {
@@ -71,7 +67,6 @@
       "id": "months",
       "theme": "primary",
       "layout": "bars",
-      "kicker": "Your busiest month",
       "title": "{{product.peak_month}} was the peak",
       "list": "product.events.by_month",
       "source": "Product analytics · active accounts per month"
@@ -80,17 +75,15 @@
       "id": "sessions",
       "theme": "paper",
       "layout": "bignum",
-      "kicker": "People showed up",
-      "title": "About {{product.sessions}} sessions",
+      "title": "People showed up",
       "stat": "product.sessions",
-      "body": ["Sampled, so treat it as an estimate."],
+      "body": ["About that many sessions, sampled."],
       "source": "Product analytics · sampled sessions"
     },
     {
       "id": "features",
       "theme": "deep",
       "layout": "toplist",
-      "kicker": "Top features",
       "title": "What people opened most",
       "list": "product.top_features",
       "source": "Product analytics · feature events"
@@ -99,7 +92,6 @@
       "id": "logos",
       "theme": "soft",
       "layout": "collage",
-      "kicker": "New faces",
       "title": "{{sales.customers}} customers now",
       "list": "sales.new_logos",
       "moment": "Every name on this wall signed in 2026.",
@@ -109,7 +101,6 @@
       "id": "launches",
       "theme": "ink",
       "layout": "timeline",
-      "kicker": "The year in launches",
       "title": "What shipped",
       "list": "team.timeline",
       "source": "Changelog"
@@ -119,7 +110,7 @@
       "theme": "white",
       "layout": "awards",
       "kicker": "The awards",
-      "title": "Team awards",
+      "title": "And the awards go to",
       "items": [
         {
           "name": "Ana",
@@ -133,8 +124,7 @@
         },
         {
           "name": "Priya",
-          "award": "Night owl",
-          "statId": "award.night"
+          "award": "Night owl"
         }
       ],
       "source": "GitHub · per person"
@@ -145,7 +135,7 @@
       "layout": "archetype",
       "kicker": "Your team type",
       "title": "The\nFinishers",
-      "body": ["You merged more than you opened, and answered support in under an hour."],
+      "body": ["You finished what you started."],
       "source": "Derived from the numbers above"
     },
     {

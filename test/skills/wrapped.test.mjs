@@ -19,10 +19,11 @@ const wrapped = JSON.parse(readFileSync(join(example, "wrapped.json"), "utf8"))
 const dirs = []
 afterAll(() => dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true })))
 
-async function build(edit = (deck) => deck, ledgerEdit = (l) => l) {
+async function build(edit = (deck) => deck, ledgerEdit = (l) => l, files = {}) {
   const dir = mkdtempSync(join(tmpdir(), "wrapped-"))
   dirs.push(dir)
   cpSync(example, dir, { recursive: true })
+  for (const [file, contents] of Object.entries(files)) writeFileSync(join(dir, file), contents)
   writeFileSync(join(dir, "wrapped.json"), JSON.stringify(edit(structuredClone(wrapped))))
   writeFileSync(join(dir, "ledger.json"), JSON.stringify(ledgerEdit(structuredClone(ledger))))
   const logFile = join(dir, "build.log")
@@ -193,16 +194,15 @@ test("the build rejects a placeholder the ledger doesn't hold", async () => {
 
 test("the build warns when a rough number isn't hedged", async () => {
   const { ok, log } = await build((deck) => {
-    const s = slide(deck, "sessions")
+    const s = slide(deck, "features")
     s.title = "{{product.sessions}} sessions"
-    s.body = ["Sampled from the product."]
     return deck
   })
   assert.ok(ok, log)
   assert.match(log, /warning\s+.*"product\.sessions" is rough/)
   // A hedge in another field, such as a title that opens "About", doesn't cover it.
   const other = await build((deck) => {
-    const s = slide(deck, "sessions")
+    const s = slide(deck, "commits")
     s.title = "About the product"
     s.body = ["{{product.sessions}} sessions, sampled."]
     return deck
@@ -224,6 +224,158 @@ test("the build rejects two neighbouring slides in one theme and an email in the
   assert.equal(ok, false)
   assert.match(log, /repeats the slide before it/)
   assert.match(log, /ledger\.json holds an email address/)
+})
+
+test("the build rejects copy that echoes a number the slide already shows", async () => {
+  const { ok, log } = await build((deck) => {
+    slide(deck, "commits").title = "{{code.commits}} commits"
+    return deck
+  })
+  assert.equal(ok, false)
+  assert.match(
+    log,
+    /error\s+slides\[1\] \(commits\): \{\{code\.commits\}\} shows 2 times \(the hero, `title`\).*take it out of `title`/,
+  )
+})
+
+test("the build warns when kickers or moments sit on more than about a third of the slides", async () => {
+  const { ok, log } = await build((deck) => {
+    for (const s of deck.slides) if (s.layout !== "summary") Object.assign(s, { kicker: "Look", moment: "Nice." })
+    return deck
+  })
+  assert.ok(ok, log)
+  assert.match(log, /warning\s+12 of 13 slides have a `kicker`; keep it on at most 5/)
+  assert.match(log, /warning\s+12 of 13 slides have a `moment`; keep it on at most 5/)
+})
+
+test("the build warns when a slide carries more than about 15 words", async () => {
+  const { ok, log } = await build((deck) => {
+    slide(deck, "commits").body = [
+      "Across {{code.prs.merged}} merged pull requests, from every corner of the code base, all year long.",
+    ]
+    return deck
+  })
+  assert.ok(ok, log)
+  assert.match(log, /warning\s+slides\[1\] \(commits\): 20 words of copy; keep a slide to about 15/)
+})
+
+test("the build warns when two slides lead with the same stat", async () => {
+  const { ok, log } = await build((deck) => {
+    slide(deck, "sessions").stat = "code.commits"
+    return deck
+  })
+  assert.ok(ok, log)
+  assert.match(log, /warning\s+slides\[6\] \(sessions\): "code\.commits" is already the hero of slides\[1\]/)
+})
+
+test("awards celebrate: a runner-up is an error, a thin number a warning, and an award without a number builds clean", async () => {
+  const lower = await build((deck) => {
+    slide(deck, "awards").items[1].award = "Runner-up reviewer"
+    return deck
+  })
+  assert.equal(lower.ok, false)
+  assert.match(lower.log, /error\s+slides\[10\] \(awards\): `award` says "Runner-up"; a Wrapped only celebrates/)
+
+  const thin = await build(
+    (deck) => {
+      slide(deck, "awards").items[0].statId = "award.thin"
+      return deck
+    },
+    (l) => ({ ...l, "award.thin": { ...l["award.reviews"], value: 3, display: "3 reviews" } }),
+  )
+  assert.ok(thin.ok, thin.log)
+  assert.match(
+    thin.log,
+    /warning\s+slides\[10\] \(awards\): items\[0\] \(Ana\) stands on "award\.thin", 3; .*drop `statId`/,
+  )
+
+  const bare = await build((deck) => {
+    for (const item of slide(deck, "awards").items) delete item.statId
+    return deck
+  })
+  assert.ok(bare.ok, bare.log)
+  assert.match(bare.log, /0 warning\(s\)/)
+  assert.match(bare.html, /"name":"Ana","award":"Most reviews given"\}/)
+})
+
+test("the build fails when a name from brand.private or a home folder reaches the page, and keeps the list out of it", async () => {
+  const named = await build((deck) => {
+    deck.brand.private = ["ana"]
+    return deck
+  })
+  assert.equal(named.ok, false)
+  assert.match(named.log, /error\s+"ana" from brand\.private is in the page .*credit the work to a team or an area/)
+
+  const home = await build((deck) => {
+    slide(deck, "commits").body = ["Read from /home/ana/fernwood."]
+    return deck
+  })
+  assert.equal(home.ok, false)
+  assert.match(home.log, /error\s+the page holds the home folder "\/home\/ana"/)
+
+  // "Max" is a name, not the template's max-width; the list itself never reaches the page.
+  const clean = await build((deck) => {
+    deck.brand.private = ["Max", "Mark", "zoe-secret"]
+    return deck
+  })
+  assert.ok(clean.ok, clean.log)
+  assert.doesNotMatch(clean.html, /zoe-secret/)
+
+  const wrong = await build((deck) => {
+    deck.brand.private = "Ana"
+    return deck
+  })
+  assert.equal(wrong.ok, false)
+  assert.match(wrong.log, /error\s+brand\.private must be a list of names and handles/)
+})
+
+test("the build checks private names across inline highlights and in shipped assets and metadata", async () => {
+  const highlighted = await build((deck) => {
+    deck.brand.private = ["Ana García"]
+    slide(deck, "commits").body = ["*Ana* García kept shipping."]
+    return deck
+  })
+  assert.equal(highlighted.ok, false)
+  assert.match(highlighted.log, /"Ana García" from brand\.private/)
+
+  const asset = await build(
+    (deck) => {
+      deck.brand.private = ["Ana García"]
+      deck.brand.mark = "symbol.svg"
+      return deck
+    },
+    (l) => l,
+    { "symbol.svg": '<svg><text><tspan>Ana</tspan> Garc&#237;a</text><image href="/Users/editor/art.svg"/></svg>' },
+  )
+  assert.equal(asset.ok, false)
+  assert.match(asset.log, /"Ana García" from brand\.private/)
+  assert.match(asset.log, /home folder "\/Users\/editor"/)
+
+  const metadata = await build(
+    (deck) => {
+      deck.brand.private = ["Ana García"]
+      return deck
+    },
+    (l) => {
+      l["code.commits"].label = "Ana García's commits"
+      return l
+    },
+  )
+  assert.equal(metadata.ok, false)
+  assert.match(metadata.log, /"Ana García" from brand\.private/)
+})
+
+test("awards and summary copy cannot echo numbers rendered in their own rows or cells", async () => {
+  const { ok, log } = await build((deck) => {
+    deck.slides.find((s) => s.layout === "awards").title = "{{award.reviews}} reviews"
+    const summary = deck.slides.find((s) => s.layout === "summary")
+    const first = summary.stats[0]
+    summary.title = `Look back at {{${typeof first === "string" ? first : first.id}}}`
+    return deck
+  })
+  assert.equal(ok, false)
+  assert.match(log, /\{\{award\.reviews\}\} shows 2 times \(an award row, `title`\)/)
+  assert.match(log, /shows 2 times \(a summary cell, `title`\)/)
 })
 
 test("Drop serves the skill's assets and scripts, and an unfilled page says what's missing", async () => {

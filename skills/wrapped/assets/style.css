@@ -231,7 +231,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .tl-row:first-child .tl-label { font-size: 8cqw; }
 .tl-meter { align-self: center; height: 8px; position: relative; }
 .tl-meter i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--fg); transform-origin: left; }
-.tl-val { font: 700 14px/1 var(--f-ui); font-variant-numeric: tabular-nums; letter-spacing: .02em; align-self: center; }
+.tl-val { font: 700 20px/1 var(--f-ui); font-variant-numeric: tabular-nums; letter-spacing: .02em; align-self: center; }
 [data-layout=toplist] .moment { margin-top: 1cqh; }
 
 /* ---------- bars ---------- */
@@ -253,7 +253,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .br-peak { font: 600 13px/1 var(--f-ui); letter-spacing: .12em; text-transform: uppercase; }
 .br-num { font: 900 20px/.82 var(--f-display); letter-spacing: -.05em; white-space: nowrap; display: inline-block; }
 .br-axis { flex: none; display: flex; gap: 3px; padding: 8px 0 0; }
-.br-axis span { flex: 1; min-width: 0; text-align: center; font: 600 10px/1 var(--f-ui); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
+.br-axis span { flex: 1; min-width: 0; text-align: center; font: 600 11px/1 var(--f-ui); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
 .br-axis span:first-child { text-align: left; padding-left: 6px; }
 .br-axis span:last-child { text-align: right; padding-right: 6px; }
 [data-layout=bars] .content { padding-bottom: calc(var(--safe) - 4px); }
@@ -286,7 +286,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .aw-name span { display: inline-block; font: 900 40px/.86 var(--f-display); text-transform: uppercase; letter-spacing: -.04em; white-space: nowrap; }
 .aw-stat { font: 600 14px/1.2 var(--f-ui); }
 .aw-tight .aw-row { gap: 2px; padding-block: 4px; }
-.aw-tight .aw-award { font-size: 10.5px; letter-spacing: .06em; }
+.aw-tight .aw-award { font-size: 11px; letter-spacing: .06em; }
 .aw-tight .aw-stat { font-size: 12px; }
 
 /* ---------- timeline ---------- */
@@ -335,7 +335,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 /* ---------- Wide: landscape compositions ----------
    The slide is a grid: words in a 5fr column on the left, the hero in a 7fr column that runs to the
-   right edge. --u is loadsheet's unit, min(W/1440, H/900) × 14.4px. Text stays --safe clear of the
+   right edge. Every composition carries text across at least 85% of the width, so a wide screen never
+   reads as a phone column; the check measures it. --u is loadsheet's unit, min(W/1440, H/900) × 14.4px. Text stays --safe clear of the
    bottom; the source sits bottom-left and the prev/next buttons bottom-right, beside Drop's toolbar. */
 [data-shape=wide] #stage { --safe: max(76px, calc(var(--drop-bottom, 0px) + 20px)); --u: min(1cqw, 1.6cqh); }
 [data-shape=wide] .slide { --pad: 4.4cqw; }
@@ -403,7 +404,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 [data-shape=wide] .tl-rank { font-size: calc(3.4 * var(--u)); }
 [data-shape=wide] .tl-label { font-size: calc(3.2 * var(--u)); }
 [data-shape=wide] .tl-row:first-child .tl-label { font-size: calc(4.2 * var(--u)); }
-[data-shape=wide] .tl-val { font-size: clamp(16px, 1.4 * var(--u), 24px); }
+[data-shape=wide] .tl-val { font-size: clamp(20px, 1.4 * var(--u), 26px); }
 [data-shape=wide] [data-layout=toplist] .moment { margin-top: 18px; }
 
 /* bars: words left, the chart right and off the right edge */
@@ -421,6 +422,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 [data-shape=wide] [data-layout=statement] .content { display: flex; }
 [data-shape=wide] .stm-box { padding: 3cqh 0; }
 [data-shape=wide] .stm-foot { padding-bottom: 0; }
+[data-shape=wide] .stm { text-align: justify; }
 [data-shape=wide] [data-layout=statement] .moment { align-self: flex-start; max-width: 50%; margin-top: 18px; }
 
 /* awards: heading row, then the rows as columns of tiles */
@@ -436,6 +438,10 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 [data-shape=wide] .aw-list:has(.aw-row:nth-child(4)) .aw-row:nth-child(n+4) { padding-bottom: var(--safe); }
 [data-shape=wide] .aw-row:nth-child(3n+1) { padding-left: var(--pad); }
 [data-shape=wide] .aw-row:nth-child(3n) { padding-right: var(--pad); }
+/* one or two awards share the width; the last column's words sit flush right */
+[data-shape=wide] .aw-list:not(:has(> :nth-child(3))) { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+[data-shape=wide] .aw-list:not(:has(> :nth-child(3))) > :last-child { padding-right: var(--pad); }
+[data-shape=wide] :is(.aw-row:nth-child(3n), .aw-list:not(:has(> :nth-child(3))) > :last-child) { text-align: right; }
 [data-shape=wide] .aw-award { font-size: clamp(12px, 1 * var(--u), 16px); }
 [data-shape=wide] .aw-stat { font-size: clamp(13px, 1.05 * var(--u), 17px); }
 
@@ -443,12 +449,13 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 [data-shape=wide] .tm-head { grid-row: 1 / -1; }
 [data-shape=wide] .tm-box { grid-column: 2; grid-row: 1 / -1; }
 
-/* archetype: the rings on the right, the name and its lines on the left */
-[data-shape=wide] [data-layout=archetype] .content { grid-template-rows: auto minmax(0, 1fr) auto auto; }
-[data-shape=wide] .ar-stage { grid-column: 2; grid-row: 1 / -1; }
-[data-shape=wide] .ar-name { grid-row: 2; align-self: end; }
-[data-shape=wide] .ar-rest { grid-row: 3; padding-bottom: 0; }
-[data-shape=wide] [data-layout=archetype] .moment { grid-row: 4; }
+/* archetype: the rings on the right, then the name across the width, its last line flush right */
+[data-shape=wide] [data-layout=archetype] .content { grid-template-rows: auto minmax(0, 1fr) auto auto auto; }
+[data-shape=wide] .ar-stage { grid-column: 2; grid-row: 1 / 3; }
+[data-shape=wide] .ar-name { grid-column: 1 / -1; grid-row: 3; align-self: end; }
+[data-shape=wide] .ar-name .sl:last-child:not(:first-child) { align-self: flex-end; }
+[data-shape=wide] .ar-rest { grid-row: 4; padding-bottom: 0; }
+[data-shape=wide] [data-layout=archetype] .moment { grid-row: 5; }
 
 /* summary: title and buttons left, the grid right */
 [data-shape=wide] .su-head { gap: 20px; }
@@ -458,6 +465,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 [data-shape=wide] .su-c0 { padding-right: var(--pad); }
 [data-shape=wide] .su-c2, [data-shape=wide] .su-c4 { padding-right: var(--pad); }
 [data-shape=wide] .su-c3, [data-shape=wide] .su-c4 { padding-bottom: var(--safe); }
+/* the lead and the right column read flush right, out to the edge */
+[data-shape=wide] :is(.su-c0, .su-c2, .su-c4) { text-align: right; }
 [data-shape=wide] .su-label { font-size: 13px; }
 [data-shape=wide] .su-actions { grid-row: 3; max-width: 420px; }
 [data-shape=wide] [data-layout=summary] .content { padding-bottom: var(--safe); }
