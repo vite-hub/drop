@@ -231,7 +231,7 @@ const entry = `
           ...["Share", "Tools", "More"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
         ] : [
           ...(inFolder ? [
-            Vue.h(FolderNav, { folder: "Reviews", items: folderItems, at: 1, to: item => "/drops/" + item.id }),
+            Vue.h(FolderNav, { folder: "Reviews", folderTo: "/drops/folder", items: folderItems, at: 1, to: item => "/drops/" + item.id }),
             spacer(),
           ] : []),
           ...(hasCanvas ? [] : [Vue.h("button", { onClick: () => { showList.value = true } }, "Comments")]),

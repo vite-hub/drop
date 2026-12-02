@@ -114,6 +114,7 @@ const entry = `
                   items: folder.items.value,
                   at: folder.at.value,
                   to: folder.to,
+                  folderTo: "/drops/folder",
                   open: folder.listOpen.value,
                   "onUpdate:open": (value) => (folder.listOpen.value = value),
                   onShow: folder.show,
@@ -214,18 +215,22 @@ test("J and K step through the folder's items, [ opens the list, and the arrows 
     await page.locator("#at", { hasText: "d1" }).waitFor()
 
     await page.keyboard.press("[")
-    const list = page.getByRole("navigation", { name: "Items in Reviews" })
+    const list = page.getByRole("navigation", { name: "Tasks in Reviews" })
     await list.waitFor()
+    assert.equal(await list.getByRole("link", { name: "Reviews", exact: true }).getAttribute("href"), "/drops/folder")
     assert.deepEqual(
-      await list.getByRole("link").evaluateAll((links) =>
-        links.map((link) => [
-          [...link.children]
-            .map((part) => part.textContent.trim())
-            .join(" ")
-            .trim(),
-          link.getAttribute("aria-current"),
-        ]),
-      ),
+      await list
+        .getByRole("listitem")
+        .getByRole("link")
+        .evaluateAll((links) =>
+          links.map((link) => [
+            [...link.children]
+              .map((part) => part.textContent.trim())
+              .join(" ")
+              .trim(),
+            link.getAttribute("aria-current"),
+          ]),
+        ),
       [
         ["1 Plan", null],
         ["2 Pull request", "page"],
@@ -306,10 +311,11 @@ test("an item linked from another folder is marked in the list and opens through
     await open(page, "?linked&at=1")
     await page.getByRole("group", { name: "Folder review" }).waitFor()
     await page.keyboard.press("[")
-    const list = page.getByRole("navigation", { name: "Items in Reviews" })
+    const list = page.getByRole("navigation", { name: "Tasks in Reviews" })
     await list.waitFor()
     assert.deepEqual(
       await list
+        .getByRole("listitem")
         .getByRole("link")
         .evaluateAll((links) =>
           links.map((link) => [
