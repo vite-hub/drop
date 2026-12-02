@@ -28,6 +28,8 @@ import type { Identity } from "./identity"
 import { problemLine } from "./markdown-document"
 import { createSiteDrop } from "./review"
 import { createLinkDrop } from "./link-items"
+import { DecisionsInput, toDecisions } from "./decisions"
+import { LabelInput, labeler, syncExistingLabel, withLabels } from "./labels"
 import { unpackApp } from "./app-archive"
 import { perDropOrigins } from "./content-origin"
 import { addedResources, frontmatterResources, resourceList, ResourcesInput, saveResources } from "./resources"
@@ -206,6 +208,8 @@ export const PublishInput = v.object({
       ),
     ),
   ),
+  label: v.optional(LabelInput),
+  decisions: v.optional(DecisionsInput),
   folder: v.optional(
     v.pipe(
       v.string(),
@@ -242,6 +246,8 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
       message: "Say how long this drop should live: lifetime temporary, review, or keep.",
     })
   const folder = input.folder && !input.previous ? await requireFolder(input.folder, who, event) : undefined
+  const decisions = toDecisions(input.decisions)
+  const newLabel = input.previous ? undefined : labeler(agent?.session?.project, input.label)
   if (input.slug !== undefined && !slugify(input.slug))
     throw new HTTPError({ status: 400, message: "Use letters or numbers in the slug." })
   const links = input.resources ? resourceList(input.resources) : undefined
@@ -270,11 +276,15 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
         keepReason: input.keepReason,
         note: input.note,
         agent,
+        decisions,
       },
       event,
     )
     if (resources) await saveResources(row, resources)
-    const drop = mcpDrop(toSummary((await findDrop(row.id, event)) ?? row), event.url.origin)
+    const drop = mcpDrop(
+      (await withLabels([toSummary((await findDrop(row.id, event)) ?? row)], [row]))[0]!,
+      event.url.origin,
+    )
     return { text: `Added a link:\n${dropLine(drop)}${folderLife(drop, input.lifetime)}`, result: drop }
   }
   if (input.site) {
@@ -296,11 +306,16 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
         keepReason: input.keepReason,
         note: input.note,
         agent,
+        decisions,
+        labeler: newLabel,
       },
       event,
     )
     if (resources) await saveResources(row, resources)
-    const drop = mcpDrop(toSummary((await findDrop(row.id, event)) ?? row), event.url.origin)
+    const drop = mcpDrop(
+      (await withLabels([toSummary((await findDrop(row.id, event)) ?? row)], [row]))[0]!,
+      event.url.origin,
+    )
     const script = reviewSnippet(event.url.origin)
     return {
       text: `Created a site review:\n${dropLine(drop)}${folderLife(drop, input.lifetime)}\n\nPeople review ${row.siteUrl} with the "Review with Drop" bookmarklet on the drop's page; the site needs no change. To show the Comment button without it, add this tag to the site's preview builds only, never production. It carries no key:\n${script}\n\nComments sent from ${row.siteUrl} land on the drop; read them with read_drop.`,
@@ -361,6 +376,8 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
         removes: input.removes,
         replace: !!input.archive,
         folder,
+        decisions,
+        labeler: newLabel,
         ...share,
         ...life,
       },
@@ -437,6 +454,8 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
         nameFromSlug: !input.file,
         supersedes: previous?.id,
         folder,
+        decisions,
+        labeler: newLabel,
         ...share,
         ...life,
       },
@@ -462,8 +481,9 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
   const resolved = threads.map((thread) => thread.n)
 
   const fresh = (await findDrop(row.id, event)) ?? row
+  if (previous && input.label) await syncExistingLabel(fresh, input.label)
   if (resources) await saveResources(fresh, resources)
-  const drop = mcpDrop(toSummary(fresh), event.url.origin, fresh)
+  const drop = mcpDrop((await withLabels([toSummary(fresh)], [fresh]))[0]!, event.url.origin, fresh)
   const pages = appPaths ? appPageLinks(drop.url, appPaths) : []
   const images = await Promise.all(planned.map((image) => signImageUpload(event, who, row, image)))
   const embeds = embedWarnings(await privateEmbeds([fresh], who, event))

@@ -27,5 +27,6 @@
   "20261128121926_0023_doc_image_parent_version": "0022_doc_image_parent_version.sql",
   "20261128160000_0024_drop_roles": "0023_drop_roles.sql",
   "20261201101354_0025_drop_approvals": "0024_drop_approvals.sql",
-  "20261201194900_0026_drop_queue_history": "0025_drop_queue_history.sql"
+  "20261201194900_0026_drop_queue_history": "0025_drop_queue_history.sql",
+  "20261202114627_drop_labels_decisions": "0026_drop_labels_decisions.sql"
 }

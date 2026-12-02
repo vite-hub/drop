@@ -37,7 +37,6 @@ function viewer({
     const trashed = ref(false), older = ref(false), shownVersion = ref(false), me = ref({}), drop = ref({ id: "first", canComment: true })
     const $fetch = (url, options) => (pressed.push(\`fetch \${url} in=\${options.query.in}\`), latest())
     const publicView = false
-    const presence = { approvalNotices: ref(0) }
     const state = {
       drop: { data: { set value(detail) { pressed.push(\`show v\${detail.version}\`) } } },
       comments: { refresh: () => pressed.push("refresh comments") },
@@ -51,9 +50,10 @@ function viewer({
     const notify = { say: (message) => pressed.push(message) }
     const inFolder = { press: (key) => (pressed.push(key), true) }
     const copyLink = () => pressed.push("copy")
+    const focusOption = (key) => (pressed.push("focus " + key), true)
     ${handlers}
     ${recovery}
-    return { folderKey, frameShortcut, options: ${options}, pageDrafts, editing, live, siteRef, queueDrafts }
+    return { folderKey, frameShortcut, openLatestRevision, options: ${options}, pageDrafts, editing, live, siteRef, queueDrafts }
   `,
   )(pressed, route, confirm, latest)
   return { ...state, pressed }
@@ -61,34 +61,34 @@ function viewer({
 
 test("opening the latest revision keeps the linked folder context", async () => {
   const current = viewer()
-  current.options.openLatest()
+  current.openLatestRevision()
   await vi.waitFor(() => assert.equal(current.pressed.length, 3))
   assert.deepEqual(current.pressed, ["fetch /api/drops/first in=folder", "show v2", "refresh comments"])
 
   const pinned = viewer({ route: { path: "/d/link/title", query: { in: "folder", v: "1" }, hash: "#section" } })
-  pinned.options.openLatest()
+  pinned.openLatestRevision()
   assert.deepEqual(pinned.pressed, [{ path: "/d/link/title", query: { in: "folder" }, hash: "#section" }])
 })
 
 test("Open latest asks before replacing draft comments and never closes a live editor", async () => {
   const confirm = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
-  const { options, pageDrafts, editing, live, pressed } = viewer({ confirm })
+  const { openLatestRevision, pageDrafts, editing, live, pressed } = viewer({ confirm })
   pageDrafts.add("cached-page")
-  options.openLatest()
+  openLatestRevision()
   await vi.waitFor(() => assert.equal(confirm.mock.calls.length, 1))
   assert.deepEqual(pressed.splice(0), ["fetch /api/drops/first in=folder"])
   assert.equal(pageDrafts.size, 1)
 
   editing.value = true
-  options.openLatest()
+  openLatestRevision()
   editing.value = false
   live.opening.value = true
-  options.openLatest()
+  openLatestRevision()
   assert.deepEqual(pressed.splice(0), Array(2).fill("Close the editor before opening the latest revision"))
   assert.equal(confirm.mock.calls.length, 1)
 
   live.opening.value = false
-  options.openLatest()
+  openLatestRevision()
   await vi.waitFor(() => assert.equal(pressed.length, 3))
   assert.equal(confirm.mock.calls.length, 2)
   assert.deepEqual(pressed, ["fetch /api/drops/first in=folder", "show v2", "refresh comments"])
@@ -97,11 +97,11 @@ test("Open latest asks before replacing draft comments and never closes a live e
 test("Open latest asks about a draft started during the fetch", async () => {
   let arrive
   const confirm = vi.fn().mockResolvedValue(false)
-  const { options, queueDrafts, pressed } = viewer({
+  const { openLatestRevision, queueDrafts, pressed } = viewer({
     confirm,
     latest: () => new Promise((resolve) => (arrive = resolve)),
   })
-  options.openLatest()
+  openLatestRevision()
   await vi.waitFor(() => assert.ok(arrive))
   queueDrafts.value = true
   arrive({ id: "first", version: 2 })
@@ -113,16 +113,16 @@ test("Open latest asks about a draft started during the fetch", async () => {
 test("Open latest asks about drafts only after the latest revision arrives", async () => {
   let arrive
   const confirm = vi.fn().mockResolvedValue(false)
-  const { options, pageDrafts, queueDrafts, pressed } = viewer({
+  const { openLatestRevision, pageDrafts, queueDrafts, pressed } = viewer({
     confirm,
     latest: () => new Promise((resolve) => (arrive = resolve)),
   })
   pageDrafts.add("cached-page")
-  options.openLatest()
+  openLatestRevision()
   assert.equal(confirm.mock.calls.length, 0)
   assert.ok(arrive)
   queueDrafts.value = true
-  options.openLatest()
+  openLatestRevision()
   arrive({ id: "first", version: 2 })
   await vi.waitFor(() => assert.equal(confirm.mock.calls.length, 1))
   assert.deepEqual(pressed, ["fetch /api/drops/first in=folder"])
@@ -132,27 +132,32 @@ test("Open latest asks about drafts only after the latest revision arrives", asy
 
 test("Open latest asks before dropping a site screenshot that waits to be sent", async () => {
   const confirm = vi.fn().mockResolvedValue(false)
-  const { options, siteRef, pressed } = viewer({ confirm })
+  const { openLatestRevision, siteRef, pressed } = viewer({ confirm })
   siteRef.value = { pending: true }
-  options.openLatest()
+  openLatestRevision()
   await vi.waitFor(() => assert.equal(confirm.mock.calls.length, 1))
   assert.deepEqual(pressed, ["fetch /api/drops/first in=folder"])
 })
 
 test("Open latest asks before dropping a queue task's unsent draft", async () => {
   const confirm = vi.fn().mockResolvedValue(false)
-  const { options, queueDrafts, pressed } = viewer({ confirm })
+  const { openLatestRevision, queueDrafts, pressed } = viewer({ confirm })
   queueDrafts.value = true
-  options.openLatest()
+  openLatestRevision()
   await vi.waitFor(() => assert.equal(confirm.mock.calls.length, 1))
   assert.deepEqual(pressed, ["fetch /api/drops/first in=folder"])
 })
 
-test("a key the framed page sends never approves, while J, K, [ and L still work from it", () => {
+test("J, K, [ and L work from the framed page", () => {
   const { frameShortcut, pressed } = viewer()
-  assert.equal(frameShortcut("a", "browse"), false, "A goes on to the arrow tool")
   for (const key of ["j", "k", "[", "l"]) assert.equal(frameShortcut(key, "browse"), true)
   assert.deepEqual(pressed, ["j", "k", "[", "copy"])
+})
+
+test("a digit from the framed page only focuses its option, never picks", () => {
+  const { frameShortcut, pressed } = viewer()
+  assert.equal(frameShortcut("2", "browse"), true)
+  assert.deepEqual(pressed, ["focus 2"])
 })
 
 test("a queue doc in a folder keeps the folder nav, and leaves J and K to the queue", () => {
@@ -204,7 +209,7 @@ test("each ⋯ action counts under its own usage id and shows its shortcut", asy
     "Download original": "D",
     "Copy as Markdown": "M",
     Width: "W",
-    Highlight: "B",
+    Marker: "B",
     "Rulers and guides": "U",
     Measure: "S",
     "X-ray": "X",

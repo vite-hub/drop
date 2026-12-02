@@ -71,8 +71,6 @@ const entry = `
   window.useNotify = () => ({ fail: (title) => window.failures.push(title) })
   window.$fetch = async (url, options) => {
     window.requests.push(options.method + " " + url)
-    if (window.holdApproval) await new Promise((release) => (window.releaseApproval = release))
-    if (window.failApproval) throw new Error("Offline")
     return { approval: null }
   }
   const params = new URL(location.href).searchParams
@@ -103,7 +101,7 @@ const entry = `
   }
   const app = Vue.createApp({
     setup() {
-      const folder = useFolderReview(drop, { publicView: false, available: () => true, canApprove: () => !params.has("visitor"), approvalNotices: Vue.ref(0) })
+      const folder = useFolderReview(drop, { publicView: false, available: () => true })
       const moreOpen = Vue.ref(false)
       const shareOpen = Vue.ref(false)
       window.addEventListener("keydown", (event) => folder.press(event.key.toLowerCase(), false) && event.preventDefault())
@@ -115,13 +113,11 @@ const entry = `
                   folder: drop.value.folderReview.folder.title,
                   items: folder.items.value,
                   at: folder.at.value,
-                  canApprove: folder.canApprove.value,
                   to: folder.to,
                   open: folder.listOpen.value,
                   "onUpdate:open": (value) => (folder.listOpen.value = value),
                   onShow: folder.show,
                   onStep: folder.step,
-                  onApprove: folder.toggleApproval,
                 })
               : null,
             Vue.h("button", null, "Comments"),
@@ -237,93 +233,12 @@ test("J and K step through the folder's items, [ opens the list, and the arrows 
         ["4 Second pull request", null],
       ],
     )
-    assert.equal(
-      await list
-        .getByRole("link", { name: /Second pull request/ })
-        .getByLabel("Approved")
-        .count(),
-      1,
-    )
     await list.getByRole("link", { name: /Second pull request/ }).click()
     await page.locator("#at", { hasText: "d3" }).waitFor()
     await list.waitFor({ state: "detached" })
     assert.equal(await nav.getByRole("button", { name: "Next", exact: true }).isDisabled(), true)
     await page.keyboard.press("j")
     assert.equal(await page.locator("#at").textContent(), "d3")
-  } finally {
-    await browser.close()
-  }
-}, 30_000)
-
-test("A approves a pull request's drop and turns its check green, and a failed save rolls it back", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage({ reducedMotion: "reduce" })
-    await open(page, "?at=1")
-    const nav = page.getByRole("group", { name: "Folder review" })
-    const approve = nav.getByRole("button", { name: "Approve", exact: true })
-    await approve.waitFor()
-    const fill = (button) => button.evaluate((element) => getComputedStyle(element).backgroundColor)
-    const unapproved = await fill(approve)
-
-    await page.keyboard.press("a")
-    const approved = nav.getByRole("button", { name: "Approved, undo", exact: true })
-    await approved.waitFor()
-    assert.equal(await approved.getAttribute("aria-pressed"), "true")
-    const done = await fill(approved)
-    assert.notEqual(done, unapproved)
-    const [red, greenness, blue] = done.match(/[\d.]+/g).map(Number)
-    assert.ok(greenness > red && greenness > blue, `the approved check is green: ${done}`)
-    assert.deepEqual(await page.evaluate(() => window.requests), ["PUT /api/drops/d1/approval"])
-
-    await page.evaluate(() => (window.failApproval = true))
-    await approved.click()
-    await approved.waitFor()
-    assert.deepEqual(await page.evaluate(() => window.failures), ["Couldn't undo the approval"])
-
-    await page.keyboard.press("j")
-    await page.locator("#at", { hasText: "d2" }).waitFor()
-    assert.equal(await nav.getByRole("button", { name: /^Approve/ }).count(), 0, "no Approve on an item with no PR")
-  } finally {
-    await browser.close()
-  }
-}, 30_000)
-
-test("A while the next item is still loading approves nothing, and then approves the item that's shown", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage({ reducedMotion: "reduce" })
-    await open(page)
-    const nav = page.getByRole("group", { name: "Folder review" })
-    await nav.getByRole("button", { name: /^Reviews, / }).waitFor()
-    await page.evaluate(() => (window.holdNavigation = true))
-    await page.keyboard.press("j")
-    await page.keyboard.press("a")
-    assert.equal(await nav.getByRole("button", { name: "Approve", exact: true }).count(), 0)
-    assert.deepEqual(await page.evaluate(() => window.requests), [])
-    await page.evaluate(() => window.arrive())
-    await page.locator("#at", { hasText: "d1" }).waitFor()
-    await page.keyboard.press("a")
-    assert.deepEqual(await page.evaluate(() => window.requests), ["PUT /api/drops/d1/approval"])
-  } finally {
-    await browser.close()
-  }
-}, 30_000)
-
-test("visitors see an approved check they can't press, and nothing on an unapproved pull request", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage({ reducedMotion: "reduce" })
-    await open(page, "?visitor&at=3")
-    const nav = page.getByRole("group", { name: "Folder review" })
-    await nav.getByRole("img", { name: "Approved" }).waitFor()
-    assert.equal(await nav.getByRole("button", { name: /Approve/ }).count(), 0)
-    await page.keyboard.press("a")
-    assert.deepEqual(await page.evaluate(() => window.requests), [])
-    await page.keyboard.press("k")
-    await page.keyboard.press("k")
-    await page.locator("#at", { hasText: "d1" }).waitFor()
-    assert.equal(await nav.getByRole("img", { name: "Approved" }).count(), 0)
   } finally {
     await browser.close()
   }
@@ -417,20 +332,3 @@ test("an item linked from another folder is marked in the list and opens through
     await browser.close()
   }
 })
-
-test("J while an approval is saving leaves the item only once the save lands", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage({ reducedMotion: "reduce" })
-    await open(page, "?at=1")
-    await page.getByRole("group", { name: "Folder review" }).waitFor()
-    await page.evaluate(() => (window.holdApproval = true))
-    await page.keyboard.press("a")
-    await page.keyboard.press("j")
-    assert.equal(await page.evaluate(() => window.wentTo), undefined)
-    await page.evaluate(() => window.releaseApproval())
-    await page.locator("#at", { hasText: "d2" }).waitFor()
-  } finally {
-    await browser.close()
-  }
-}, 30_000)

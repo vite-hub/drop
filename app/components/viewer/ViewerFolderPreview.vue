@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RelativeTime } from "vite-hub/ui"
 import { planDocument } from "#shared/documents"
+import { linkedDropTarget } from "#shared/links"
 import { videoType } from "#shared/plans"
 import { linkSource } from "#shared/resources"
 import type { DropDetail, DropSummary } from "#shared/types"
@@ -12,15 +13,21 @@ function renamed(title: string | null) {
   renaming.value = false
   emit("rename", title)
 }
-const { data: detail } = useApi<DropDetail>(() => `/api/drops/${props.child.id}`, {
-  key: () => keys.drop(props.child.id),
+const origin = useRequestURL().origin
+const target = computed(() => (props.child.href ? linkedDropTarget(props.child.href, origin) : null))
+const shownId = computed(() => target.value?.id ?? props.child.id)
+const version = computed(() => target.value?.version)
+const { data: detail } = useApi<DropDetail>(() => `/api/drops/${shownId.value}`, {
+  key: () => keys.drop(shownId.value, version.value),
+  query: computed(() => (version.value === undefined ? {} : { v: version.value })),
   server: false,
 })
 const link = useShareUrl(() => props.child)
 const colorMode = useColorMode()
 const dark = computed(() => colorMode.value === "dark")
 const url = computed(() => detail.value?.url)
-const video = computed(() => (props.child.kind === "file" ? videoType(props.child.filename) : undefined))
+const shown = computed(() => (target.value && detail.value) || props.child)
+const video = computed(() => (shown.value.kind === "file" ? videoType(shown.value.filename) : undefined))
 const COMPACT_CSS =
   "<style>main{width:auto;padding:1rem 1.25rem 2rem}.typeset{font-size:.875rem;--typeset-leading:1.6}</style>"
 const srcdoc = computed(() => {
@@ -40,11 +47,13 @@ const about = computed(() =>
     KIND_LABELS[props.child.kind],
     props.child.kind === "folder"
       ? itemCount(props.child.items ?? 0)
-      : props.child.href
-        ? linkSource(props.child.href)
-        : props.child.size
-          ? formatBytes(props.child.size)
-          : null,
+      : props.child.where
+        ? `in ${props.child.where.title}`
+        : props.child.href
+          ? linkSource(props.child.href)
+          : props.child.size
+            ? formatBytes(props.child.size)
+            : null,
     props.child.owner?.name,
   ]
     .filter(Boolean)
@@ -81,10 +90,10 @@ const about = computed(() =>
     </div>
     <div class="relative grid min-h-0 flex-1 place-items-center overflow-hidden bg-muted">
       <img
-        v-if="child.kind === 'image' && (url || child.thumbnail)"
+        v-if="shown.kind === 'image' && (url || shown.thumbnail)"
         :alt="child.title"
         class="max-h-full max-w-full object-contain p-4"
-        :src="url || child.thumbnail"
+        :src="url || shown.thumbnail"
       />
       <video v-else-if="video && url" class="max-h-full max-w-full" controls preload="metadata">
         <source :src="url" :type="video" />

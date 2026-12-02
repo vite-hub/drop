@@ -15,6 +15,7 @@ export function mcpDrop(drop: DropSummary, origin: string, row?: Pick<DropRow, "
   const file = row?.blobKey ? `/f/${row.blobKey}` : drop.thumbnail
   return {
     id: drop.id,
+    ...(drop.label ? { label: drop.label } : {}),
     title: drop.title,
     kind: drop.kind,
     version: drop.version,
@@ -57,8 +58,11 @@ export const resourcesLines = (resources: DropResource[]) =>
 export const viewsLine = (views: ReturnType<typeof mcpViews>) =>
   `Views: ${views.total} (${views.signedIn} signed in, ${views.anonymous} anonymous, ${views.agents} by agents), each viewer counted once a day`
 
+export const withLabelId = (drop: Pick<McpDrop, "title" | "label">) =>
+  drop.label ? `${drop.label.id} ${drop.title}` : drop.title
+
 export const dropLine = (drop: McpDrop) =>
-  `- ${drop.title} (${drop.kind === "folder" ? `folder, ${drop.items ?? 0} ${drop.items === 1 ? "item" : "items"}` : drop.href ? `link to ${drop.href}` : `${drop.kind} v${drop.version}`}${drop.teamFolder ? ", the team's" : ""}${drop.folder ? ` in ${drop.folder}` : ""}, ${drop.share}${drop.publicUntil ? ` until ${drop.publicUntil.slice(0, 10)}` : ""}${drop.sharedThrough ? ` through ${drop.sharedThrough}` : ""}${drop.owner ? `, by ${drop.owner}` : ""}${drop.waitingForReview ? " waiting for review" : ""}, ${drop.lifetime}, ${drop.status.toLowerCase()}) id=${drop.id} ${drop.url}${drop.fileUrl ? ` file=${drop.fileUrl}` : ""}`
+  `- ${withLabelId(drop)} (${drop.kind === "folder" ? `folder, ${drop.items ?? 0} ${drop.items === 1 ? "item" : "items"}` : drop.href ? `link to ${drop.href}` : `${drop.kind} v${drop.version}`}${drop.teamFolder ? ", the team's" : ""}${drop.folder ? ` in ${drop.folder}` : ""}, ${drop.share}${drop.publicUntil ? ` until ${drop.publicUntil.slice(0, 10)}` : ""}${drop.sharedThrough ? ` through ${drop.sharedThrough}` : ""}${drop.owner ? `, by ${drop.owner}` : ""}${drop.waitingForReview ? " waiting for review" : ""}, ${drop.lifetime}, ${drop.status.toLowerCase()}) id=${drop.id} ${drop.url}${drop.fileUrl ? ` file=${drop.fileUrl}` : ""}`
 
 export const commentLine = (comment: DropComment, version: number, origin: string) =>
   `${comment.n}. ${formatElementReference(comment).replace(/\n/g, "\n   ")}${suggestionLine(comment.suggestion)}\n   ${comment.body || (comment.suggestion == null ? "(no words, only the image)" : "(no note)")} (${writtenBy(comment)}${comment.version < version ? `, on v${comment.version}` : ""})${imageLine(comment, origin)}${replyLines(comment, origin)}`

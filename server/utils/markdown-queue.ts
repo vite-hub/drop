@@ -71,7 +71,8 @@ async function taskHtml([, attrs, ...children]: Element, fallbackId: string, sta
   const label = escapeHtml(id)
   const optionItems = await mapInOrder(
     options,
-    async (option, index) => `<li data-key="${index + 1}">${await renderEach(option, ["li", {}], state)}</li>`,
+    async (option, index) =>
+      `<li data-key="${index + 1}"><div class="drop-task-option">${await renderEach(option, ["li", {}], state)}</div></li>`,
   )
   return (
     `<article class="drop-task" data-quiz-id="${label}" data-quiz-kind="task"><span data-key="done" hidden></span>` +
