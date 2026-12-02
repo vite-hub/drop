@@ -12,6 +12,7 @@ const { default: folderCommentsGet } = await import("../../server/api/drops/[id]
 const { default: listGet } = await import("../../server/api/drops/index.get.ts")
 const { dropDetail, findDrop, findDropAt } = await import("../../server/utils/drops.ts")
 const { parseFrameMessage } = await import("../../shared/frame-messages.ts")
+const { standingPick, toggleOption } = await import("../../app/utils/decision-answer.ts")
 const { addThread } = await import("../../server/utils/comments.ts")
 const { writeBoard } = await import("../../server/utils/boards.ts")
 const { updateDrop } = await import("../../server/utils/drop-update.ts")
@@ -323,6 +324,33 @@ test("a ::poll keeps its answer by id when a later version reorders or rewords t
       ["layout", null, null],
     ],
   )
+})
+
+test("the checklist shows an answer from an earlier version by the option's title, wherever that option moved", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  await put(made.id, who, { question: "layout", options: [1] })
+  const moved = poll("layout", "Which layout now?", ["Grid", "Sidebar", "Tabs"])
+  await call(publish, doc({ previous: made.id, decisions: moved }))
+  const detail = await dropDetail(await findDrop(made.id), who, "https://drop.example")
+  assert.deepEqual(standingPick(detail.decisions[0], detail.version).choices, [{ option: 1, title: "Sidebar" }])
+  await call(publish, doc({ previous: made.id, decisions: poll("layout", "Which layout?", ["Tabs", "Grid"]) }))
+  const later = await dropDetail(await findDrop(made.id), who, "https://drop.example")
+  const gone = standingPick(later.decisions[0], later.version)
+  assert.deepEqual(gone.choices, [{ option: -1, title: "Sidebar" }])
+  assert.deepEqual(toggleOption(later.decisions[0], gone, 0), { options: [0] })
+})
+
+test("a poll option holds only what the checklist shows, and a nested poll can't take a question's id", async () => {
+  const image = await call(
+    publish,
+    doc({ decisions: poll("layout", "Which layout?", ["Tabs ![comparison](https://example.com/a.png)", "Sidebar"]) }),
+  )
+  assert.equal(image.isError, true)
+  assert.match(image.message, /image .* Put it in the doc outside the poll/)
+  const nested = `${poll("layout", "Which layout?", ["Tabs", "Sidebar"])}\n\n:::tip\n::::poll{#layout}\nA vote?\n\n- [ ] Yes\n- [ ] No\n::::\n:::`
+  const clash = await call(publish, doc({ markdown: `# Plan\n\n${nested}` }))
+  assert.equal(clash.isError, true)
+  assert.match(clash.message, /has the same id as .* Give each block its own id/)
 })
 
 test("only people who can comment pick; no decision, a missing option or the Trash is a 400", async () => {

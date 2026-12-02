@@ -2119,9 +2119,11 @@ const decisionsRevision = computed(() =>
     : drop.value.decisionsRevisedAt,
 )
 const currentPicks = computed(() =>
-  (drop.value.decisions ?? []).map(({ pick }) => {
-    if (!pick || pick.beforeEdit || pick.version !== drop.value.version) return null
-    if (drop.value.kind === "board" && (!boardReadyToDecide.value || pick.at < (boardRevision.value ?? 0))) return null
+  (drop.value.decisions ?? []).map((decision) => {
+    const pick = standingPick(decision, drop.value.version)
+    if (drop.value.kind !== "board" || !pick) return pick
+    if (pick.version !== drop.value.version || !boardReadyToDecide.value || pick.at < (boardRevision.value ?? 0))
+      return null
     return pick
   }),
 )

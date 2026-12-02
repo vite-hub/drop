@@ -38,6 +38,11 @@ function text(nodes: ComarkNode[]): string {
     .join("")
 }
 const clean = (nodes: ComarkNode[]) => text(nodes).replace(/\s+/g, " ").trim()
+const unshown = (node: ComarkNode): boolean =>
+  isElement(node) &&
+  node[0] !== "input" &&
+  node[0] !== "br" &&
+  (!clean(childrenOf(node)) || childrenOf(node).some(unshown))
 
 function refuse(message: string): never {
   throw new HTTPError({ status: 400, message })
@@ -64,6 +69,10 @@ function option(item: Element, id: string): DropDecision["options"][number] {
     refuse(`Poll #${id} marks an option [x]. Mark no option in a poll: write each as - [ ] Option.`)
   if (parts.some(isList))
     refuse(`An option in poll #${id} has a list inside it. Give each option one line and an optional > detail.`)
+  if (parts.some(unshown))
+    refuse(
+      `An option in poll #${id} has an image or other content the questions pill can't show. Put it in the doc outside the poll.`,
+    )
   const title = within(
     clean(parts.filter((node) => !(isElement(node) && node[0] === "blockquote"))),
     MAX_OPTION_TITLE,
