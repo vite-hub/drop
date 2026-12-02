@@ -14,26 +14,20 @@
 <!-- The shell mounts from a template, so a crawler reading the page finds the title and tagline, not its controls. -->
 <template id="wrapped-shell">
 <div id="app">
-  <aside class="desk desk-left" aria-hidden="true">
-    <span class="desk-logo"><!--@LOGO--></span>
-    <p class="desk-title">Wrapped<br><!--@YEAR--></p>
-  </aside>
-  <button class="desk-nav desk-prev" type="button" aria-label="Previous slide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8"/></svg></button>
   <main id="stage" aria-roledescription="carousel" aria-label="Wrapped">
+    <div class="slides"></div>
     <div class="chrome">
-      <div class="progress" role="progressbar" aria-label="Story progress"></div>
+      <div class="progress" role="progressbar" aria-label="Story progress" aria-valuemin="1"></div>
       <div class="chrome-row">
         <span class="chrome-logo" aria-hidden="true"><!--@LOGO--></span>
         <span class="chrome-tag">Wrapped <!--@YEAR--></span>
-        <span class="chrome-paused" hidden>Paused</span>
       </div>
     </div>
-    <div class="slides"></div>
+    <nav class="nav" aria-label="Slides">
+      <button class="nav-btn nav-prev" type="button" aria-label="Previous slide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8"/></svg></button>
+      <button class="nav-btn nav-next" type="button" aria-label="Next slide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8"/></svg></button>
+    </nav>
   </main>
-  <button class="desk-nav desk-next" type="button" aria-label="Next slide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8"/></svg></button>
-  <aside class="desk desk-right" aria-hidden="true">
-    <p class="desk-keys"><kbd>←</kbd><kbd>→</kbd> move<br><kbd>Space</kbd> next<br><kbd>P</kbd> pause</p>
-  </aside>
 </div>
 </template>
 <!-- Paste {"ledger", "deck", "brand", "logos"} as JSON between these tags, with every < written as \u003c. -->

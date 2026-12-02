@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Opens a built Wrapped in Chromium and goes through every slide at each viewport: the active slide alone is visible,
 // nothing overflows or is clipped, every number on screen equals its ledger entry, no digit appears outside one, text
-// keeps its contrast, entrances settle, reduced motion cuts straight to the end, keys and autoplay move, and the share
-// card is a real 1080x1920 PNG. Screenshots go to <dir>/shots, with a contact sheet of the phone run and the share card as share.png.
+// keeps its contrast and stays out of the band Drop's toolbar covers, entrances settle, reduced motion cuts straight to
+// the end, nothing moves on its own while keys, wheel, taps and the buttons move both ways, and the share card is a
+// real 1080x1920 PNG. Screenshots go to <dir>/shots, with a contact sheet of the phone run and the share card as share.png.
 // Usage: node check.mjs <dir> [--viewports 390x844,1440x900] [--url <published url>]
 // Run it from a folder where playwright is installed (npm i playwright && npx playwright install chromium).
 import fs from 'node:fs'
@@ -52,7 +53,7 @@ async function loadPlaywright() {
   return pw.chromium ? pw : pw.default
 }
 
-function pageUrl(autoplay) {
+function pageUrl() {
   let u
   if (/^https?:\/\//.test(target)) u = new URL(target)
   else {
@@ -60,8 +61,6 @@ function pageUrl(autoplay) {
     u = pathToFileURL(path.resolve(p))
     u.search = q
   }
-  u.searchParams.delete('autoplay')
-  if (autoplay === false) u.searchParams.set('autoplay', '0')
   return u.href
 }
 
@@ -173,6 +172,12 @@ function auditInPage({ index, dateSources, allowed }) {
       }
     }
 
+    // Drop's viewer floats its review toolbar over the bottom centre of a wide frame
+    if (vw > vh) {
+      const band = { left: vw / 2 - 190, right: vw / 2 + 190, top: vh - 64 }
+      if (rects.some(r => r.right > band.left && r.left < band.right && r.bottom > band.top)) res.problems.push(['toolbar', `${label} sits where Drop's toolbar floats (the bottom ${vh - band.top}px of the middle ${band.right - band.left}px)`])
+    }
+
     const ledgerLabel = el.closest('[data-stat-label][data-item]')
     if (!el.closest('[data-stat], [data-allow-digits]') && !slide.contains(ledgerLabel)) {
       let t = text
@@ -265,8 +270,8 @@ function wire(ctx, label, url) {
   ctx.on('page', hook)
 }
 
-async function open(browser, { viewport, reducedMotion = 'no-preference', autoplay = false, label }) {
-  const url = pageUrl(autoplay)
+async function open(browser, { viewport, reducedMotion = 'no-preference', label }) {
+  const url = pageUrl()
   const ctx = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1, reducedMotion })
   wire(ctx, label, url)
   const page = await ctx.newPage()
@@ -372,7 +377,7 @@ async function reducedMotionPass(browser) {
 
 async function keyboardPass(browser) {
   const label = 'keyboard 390x844'
-  const { ctx, page, count } = await open(browser, { viewport: PHONE, autoplay: false, label })
+  const { ctx, page, count } = await open(browser, { viewport: PHONE, label })
   if (count) {
     await page.evaluate(() => window.wrapped.go(0))
     for (let k = 1; k < count; k++) {
@@ -388,20 +393,56 @@ async function keyboardPass(browser) {
   await ctx.close()
 }
 
-async function autoplayPass(browser) {
-  const label = 'autoplay 390x844'
-  const { ctx, page, count } = await open(browser, { viewport: PHONE, autoplay: true, label })
-  if (count > 1) {
-    const start = await page.evaluate(() => window.wrapped.index)
-    try { await page.waitForFunction(n => window.wrapped.index !== n, start, { timeout: 8000 }) }
-    catch { fail(label, 'autoplay', `index stayed at ${start} for 8 s without ?autoplay=0`) }
+// The reader moves the story. Nothing advances on its own; each input moves one slide, forward and back.
+async function navigationPass(browser) {
+  for (const [k, vp] of VIEWPORTS.entries()) {
+    const label = `navigation ${vp.name}`
+    const { ctx, page, count } = await open(browser, { viewport: vp, label })
+    if (count < 3) { await ctx.close(); continue }
+    const at = () => page.evaluate(() => window.wrapped.index)
+    const expect = async (n, how) => {
+      try { await page.waitForFunction(k => window.wrapped.index === k, n, { timeout: 2000 }) }
+      catch { fail(label, 'navigation', `${how}: index is ${await at()}, expected ${n}`) }
+      await sleep(250)
+    }
+    await page.evaluate(() => window.wrapped.go(1))
+    if (k === 0) {
+      await sleep(4000)
+      if (await at() !== 1) fail(label, 'navigation', `index moved to ${await at()} on its own: slides advance only when the reader asks`)
+    }
+    else await sleep(300)
+    await page.keyboard.press('ArrowLeft'); await expect(0, 'ArrowLeft')
+    await page.keyboard.press('ArrowRight'); await expect(1, 'ArrowRight')
+    await page.keyboard.press('End'); await expect(count - 1, 'End')
+    await page.keyboard.press('Home'); await expect(0, 'Home')
+    const { width: w, height: h } = vp
+    await page.mouse.move(w / 2, h / 2)
+    // a trackpad fling: one gesture, many events, one slide
+    for (let k = 0; k < 12; k++) { await page.mouse.wheel(0, 30); await sleep(16) }
+    await expect(1, 'one wheel gesture down')
+    await sleep(400)
+    for (let k = 0; k < 12; k++) { await page.mouse.wheel(0, -30); await sleep(16) }
+    await expect(0, 'one wheel gesture up')
+    await page.mouse.click(w * 0.85, h * 0.45); await expect(1, 'a tap on the right side')
+    await page.mouse.click(w * 0.1, h * 0.45); await expect(0, 'a tap on the left side')
+    if (vp.width > vp.height) {
+      const nav = await page.evaluate(() => {
+        const b = document.querySelector('.nav-next')
+        return b && b.checkVisibility() ? b.getBoundingClientRect().toJSON() : null
+      })
+      if (!nav) fail(label, 'navigation', 'the next button is not visible on a wide screen')
+      else {
+        await page.locator('.nav-next').click(); await expect(1, 'the next button')
+        await page.locator('.nav-prev').click(); await expect(0, 'the previous button')
+      }
+    }
+    await ctx.close()
   }
-  await ctx.close()
 }
 
 async function sharePass(browser) {
   const label = 'sharePNG 390x844'
-  const { ctx, page, count } = await open(browser, { viewport: PHONE, autoplay: false, label })
+  const { ctx, page, count } = await open(browser, { viewport: PHONE, label })
   if (count) {
     const r = await page.evaluate(async () => {
       const url = await window.wrapped.sharePNG()
@@ -460,7 +501,7 @@ try {
   for (const vp of VIEWPORTS) await slidePass(browser, vp, shots)
   await reducedMotionPass(browser)
   await keyboardPass(browser)
-  await autoplayPass(browser)
+  await navigationPass(browser)
   await sharePass(browser)
   await contactSheet(browser, shots.sort())
 }
