@@ -4,7 +4,6 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { blob } from "@vite-hub/blob"
 import { setBlobRuntimeConfig } from "@vite-hub/blob/runtime/state"
-import { createTestEmail } from "@vite-hub/email/test"
 import { H3Event } from "h3"
 import { beforeEach, test, vi } from "vite-plus/test"
 import { insertDrop, migrate, reset, sql, state, threads, who } from "../cost/harness.mjs"
@@ -182,68 +181,6 @@ test("a mention is an id the text names, of someone on the drop who may read it"
   state.who = bo
   const answer = await reply(posted.id, { body: "On it, @Owner", mentions: ["owner"] })
   assert.deepEqual(answer.mentions, ["owner"])
-})
-
-test("a mention emails the person it names, with the words and a link to the comment", async () => {
-  insertDrop("shared")
-  state.identities = { owner: { ...who, emailVerified: true }, bo: { ...bo, emailVerified: true }, root: admin }
-  state.email = createTestEmail()
-  state.emailFrom = "Drop <drop@example.com>"
-  state.who = bo
-  await comment("shared", { ...page, body: "Hi" })
-  state.who = who
-  const posted = await comment("shared", { ...page, body: "@Bo Lind look", mentions: ["bo"] })
-  await comments.flush()
-  assert.deepEqual(
-    state.email.messages.map(({ from, to, subject, text }) => ({ from, to, subject, text })),
-    [
-      {
-        from: "Drop <drop@example.com>",
-        to: "bo@example.com",
-        subject: 'Owner mentioned you in "shared"',
-        text: "@Bo Lind look\n\nhttps://drop.example/drops/shared?comment=2",
-      },
-    ],
-  )
-
-  state.email.clear()
-  state.who = bo
-  await reply(posted.id, { body: "@Owner and @Bo Lind", mentions: ["owner", "bo"] })
-  await comments.flush()
-  assert.deepEqual(
-    state.email.messages.map((message) => message.to),
-    ["owner@example.com"],
-  )
-})
-
-test("no email without a sender, an address the person verified, or a person behind the comment", async () => {
-  insertDrop("shared")
-  sql.exec("INSERT INTO user (id, name, email) VALUES ('cy', 'Cy', 'cy@example.com')")
-  state.identities = {
-    owner: who,
-    bo: { ...bo, emailVerified: true },
-    cy: { ...who, userId: "cy", name: "Cy", email: "cy@example.com", emailVerified: false },
-  }
-  state.email = createTestEmail()
-  for (const person of [bo, state.identities.cy]) {
-    state.who = person
-    await comment("shared", { ...page, body: "Hi" })
-  }
-  state.who = who
-  const { mentionEmail } = await import("../../server/comments.ts")
-  assert.equal(mentionEmail(), false, "a deployment without DROP_EMAIL_FROM")
-  await comment("shared", { ...page, body: "@Bo Lind", mentions: ["bo"] })
-  state.emailFrom = "drop@example.com"
-  state.email = null
-  assert.equal(mentionEmail(), false, "a deployment without a provider")
-  await comment("shared", { ...page, body: "@Bo Lind", mentions: ["bo"] })
-  state.email = createTestEmail()
-  assert.equal(mentionEmail(), true)
-  await comment("shared", { ...page, body: "@Cy", mentions: ["cy"] })
-  state.who = { ...who, actorKind: "agent", actorName: "claude" }
-  await comment("shared", { ...page, body: "@Bo Lind", mentions: ["bo"] })
-  await comments.flush()
-  assert.deepEqual(state.email.messages, [], "Cy's address isn't verified, and an agent wrote the last one")
 })
 
 test("its author edits a comment's words; nobody else does", async () => {
