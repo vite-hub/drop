@@ -25,6 +25,7 @@ export const FrameMessage = v.variant("type", [
   v.object({ type: v.literal("page"), page: v.string(), html: v.optional(v.string()) }),
   v.object({ type: v.literal("copy"), text: v.string() }),
   v.object({ type: v.literal("heading"), id: v.pipe(v.string(), v.maxLength(300)), copy: v.optional(v.boolean()) }),
+  v.object({ type: v.literal("question"), id: v.pipe(v.string(), v.maxLength(300)) }),
   v.object({ type: v.literal("doc-action"), action: v.picklist(["markdown", "download", "pdf"]) }),
   v.object({ type: v.literal("doc-open"), id: v.pipe(v.string(), v.regex(/^[\w-]{1,64}$/)) }),
   v.object({ type: v.literal("doc-intent") }),

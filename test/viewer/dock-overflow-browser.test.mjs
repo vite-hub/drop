@@ -160,7 +160,7 @@ const entry = `
         }
         return () => Vue.h(Dock, { open: params.has("comments"), heading: "none", overlay: true }, {
           panel: () => Vue.h("p", "An open comment"),
-          decision: () => Vue.h(Decision, { decisions: questions, picks: picks.value, onAnswer: (index, answer) => { window.answer = answer; if (params.has("saves")) save(index, answer) } }),
+          decision: () => Vue.h(Decision, { ref: (it) => (window.pill = it), decisions: questions, picks: picks.value, onAnswer: (index, answer) => { window.answer = answer; if (params.has("saves")) save(index, answer) } }),
           toolbar: () => button("Tools"),
         })
       }
@@ -340,6 +340,28 @@ test("opening another question's row preserves each written draft", async () => 
     await browser.close()
   }
 })
+
+test("a doc's Question button unfolds the pill on that question and focuses its row", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    await openDock(page, "?decision&multipleQuestions")
+    await page.locator('[data-decision] [aria-label="Fold"]').click({ timeout: 5000 })
+    await page.locator("[data-decision][data-collapsed]").waitFor({ timeout: 5000 })
+    await page.evaluate(() => window.pill.open(1))
+    const row = page.getByRole("button", { name: "What comes next?", exact: true })
+    await page.waitForFunction(() => document.activeElement?.textContent?.includes("What comes next?"), null, {
+      timeout: 5000,
+    })
+    assert.equal(await row.getAttribute("aria-expanded"), "true")
+    assert.equal(await page.locator("[data-decision][data-collapsed]").count(), 0)
+    assert.equal(await page.locator(".panel[data-open]").count(), 1)
+    await page.evaluate(() => window.pill.open(1))
+    assert.equal(await row.getAttribute("aria-expanded"), "true", "opening the open question keeps it open")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
 
 test("a phone can scroll to and submit a written decision with nine choices", async () => {
   const browser = await chromium.launch()

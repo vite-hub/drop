@@ -1,14 +1,15 @@
 import { createMarkdownParser, type Node as ComarkNode } from "@comark/html/parse"
 import attributes from "@comark/html/plugins/attributes"
 import components from "@comark/html/plugins/components"
+import frontmatter from "@comark/html/plugins/frontmatter"
 import taskList from "@comark/html/plugins/task-list"
 import { HTTPError } from "h3"
 import { MAX_QUIZ_ID } from "#shared/quiz"
 import type { DropDecision } from "#shared/types"
 import { textValue } from "#shared/utils/text"
 
-export const MAX_QUESTIONS = 5
-export const MAX_POLLS_MARKDOWN = 4000
+export const MAX_QUESTIONS = 10
+export const MAX_POLLS_MARKDOWN = 8000
 const MAX_QUESTION = 160
 const MAX_OPTION_TITLE = 160
 const MAX_OPTION_DETAIL = 400
@@ -16,8 +17,12 @@ const MAX_NOTE = 80
 const MIN_OPTIONS = 2
 const MAX_OPTIONS = 9
 
-const PROPS = new Set(["id", ":multiple", "multiple", "note"])
+const PROPS = new Set(["id", ":multiple", "multiple", "note", "class"])
 const parse = createMarkdownParser({ plugins: [taskList(), components(), attributes()], registerDefaultPlugins: false })
+const parseDoc = createMarkdownParser({
+  plugins: [frontmatter(), taskList(), components(), attributes()],
+  registerDefaultPlugins: false,
+})
 
 type Element = [string, Record<string, unknown>, ...ComarkNode[]]
 const isElement = (node: ComarkNode | undefined): node is Element => Array.isArray(node) && typeof node[0] === "string"
@@ -148,4 +153,19 @@ export async function pollsOf(markdown: string): Promise<DropDecision[]> {
     refuse("decisions has no ::poll block. Write one like ::poll{#layout} with a question and - [ ] options.")
   if (polls.length > MAX_QUESTIONS) refuse(`decisions asks ${polls.length} questions; ask ${MAX_QUESTIONS} at most.`)
   return polls
+}
+
+/**
+ * Reads the questions a doc asks: its top-level ::poll blocks, in order. Drop shows them in the questions pill instead
+ * of in the page, so a doc has no separate decisions. A poll inside another block stays a vote in the page.
+ */
+export async function docPolls(markdown: string): Promise<DropDecision[] | undefined> {
+  const { nodes } = await parseDoc(markdown)
+  const seen = new Set<string>()
+  const polls = nodes
+    .filter((node): node is Element => isElement(node) && node[0] === "poll")
+    .map((node) => poll(node, seen))
+  if (polls.length > MAX_QUESTIONS)
+    refuse(`This doc asks ${polls.length} questions with ::poll; ask ${MAX_QUESTIONS} at most.`)
+  return polls.length ? polls : undefined
 }

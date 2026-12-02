@@ -64,12 +64,14 @@ function onKey(event: KeyboardEvent, index: number) {
 const root = useTemplateRef<HTMLElement>("root")
 const scroller = useTemplateRef<HTMLElement>("scroller")
 const settled = ref(false)
+/** The question open() is opening, whose row takes focus instead of the pill's first button. */
+let opening = -1
 watch(
   collapsed,
   () => {
     settled.value = false
     requestAnimationFrame(() => requestAnimationFrame(() => (settled.value = true)))
-    if (root.value?.contains(document.activeElement))
+    if (opening < 0 && root.value?.contains(document.activeElement))
       void nextTick(() => root.value?.querySelector<HTMLElement>("button")?.focus())
     void nextTick(fades)
   },
@@ -138,6 +140,20 @@ function glide(end: number) {
   follow = requestAnimationFrame(step)
 }
 onBeforeUnmount(() => cancelAnimationFrame(follow))
+
+/** Opens a question from outside the pill, as a doc's "Question 2" button does, and moves focus to its row. */
+function open(index: number) {
+  if (!props.decisions[index]) return
+  opening = index
+  collapsed.value = false
+  shown.value = index
+  void nextTick(() => {
+    opening = -1
+    reveal(index, "next")
+    scroller.value?.querySelector<HTMLElement>(`[data-item="${index}"] .row`)?.focus({ preventScroll: true })
+  })
+}
+defineExpose({ open })
 
 let toggled = false
 function toggleRow(index: number) {

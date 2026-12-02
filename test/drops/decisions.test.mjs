@@ -107,7 +107,7 @@ test("a decision publishes on any kind, each version declares its own, and a bad
   for (const [bad, message] of [
     ["", /decisions/],
     [[stored], /decisions/],
-    [Array.from({ length: 6 }, (_, i) => poll(`q${i}`, "q", ["a", "b"])).join("\n\n"), /5 at most/],
+    [Array.from({ length: 11 }, (_, i) => poll(`q${i}`, "q", ["a", "b"])).join("\n\n"), /10 at most/],
     [poll("q", "q", ["only"]), /2 to 9/],
     [
       poll(
@@ -134,6 +134,57 @@ test("a decision publishes on any kind, each version declares its own, and a bad
     assert.equal(result.isError, true, String(bad))
     assert.match(result.message, message)
   }
+})
+
+test("a doc's top-level ::poll blocks are its questions: polls at the end leave the page, one mid-doc leaves a button", async () => {
+  const markdown = [
+    "# Plan\n\nIntro",
+    poll("layout", "Which layout?", ["Tabs", "Sidebar"]),
+    poll("accent", "Which accent?", ["Blue", "Amber"]),
+    "## Later\n\nMore",
+    "## Notes\n\nNotes",
+    "## Platforms\n\nWeb first",
+    ":::tip\n::::poll{#inner}\nA vote?\n\n- [ ] Yes\n- [ ] No\n::::\n:::",
+    poll("ship", "Where first?", ["Web", "iOS"], " multiple"),
+  ].join("\n\n")
+  const made = (await call(publish, doc({ markdown }))).structuredContent
+  const saved = JSON.parse(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(made.id).decisions)
+  assert.deepEqual(
+    saved.map(({ id, multiple }) => [id, multiple]),
+    [
+      ["layout", undefined],
+      ["accent", undefined],
+      ["ship", true],
+    ],
+  )
+  const { html, decisions } = await dropDetail(await findDrop(made.id), who, "https://drop.example")
+  assert.equal(decisions.length, 3)
+  assert.ok(
+    html.includes(
+      '<nav class="drop-questions" aria-label="Questions"><button type="button" data-question="layout" title="Which layout?">Question 1</button><button type="button" data-question="accent" title="Which accent?">Question 2</button></nav>',
+    ),
+    html,
+  )
+  for (const id of ["layout", "accent", "ship"]) assert.doesNotMatch(html, new RegExp(`data-quiz-id="${id}"`))
+  assert.doesNotMatch(html, /data-question="ship"/)
+  assert.match(html, /data-quiz-id="inner"/)
+  assert.match(html, /cto-rail/, "the side outline follows the last poll, which still leaves the page")
+  assert.ok(html.indexOf("drop-questions") < html.indexOf("More"))
+
+  // A doc published before its polls were questions keeps them as votes in the page.
+  sql.prepare("UPDATE drops SET decisions = NULL WHERE id = ?").run(made.id)
+  const old = await dropDetail(await findDrop(made.id), who, "https://drop.example")
+  assert.match(old.html, /data-quiz-id="layout"/)
+  assert.doesNotMatch(old.html, /drop-questions/)
+
+  const both = await call(publish, doc({ markdown, decisions: decision }))
+  assert.equal(both.isError, true)
+  assert.match(both.message, /Leave out decisions/)
+  const bad = await call(publish, doc({ markdown: `# Plan\n\n${poll("q", "q", ["only"])}` }))
+  assert.equal(bad.isError, true)
+  assert.match(bad.message, /2 to 9/)
+  await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nNo questions now" }))
+  assert.equal(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(made.id).decisions, null)
 })
 
 test("a ::poll reads as comark-ui reads it: {recommended} on a loose option, and flags written false", async () => {
@@ -494,6 +545,14 @@ test("folder children carry where a linked drop lives, and folder-comments lists
   state.who = mate
   folderRequest.context.params = { id: "folder" }
   await assert.rejects(folderCommentsGet(folderRequest), { status: 404 })
+})
+
+test("a doc's Question button reaches the viewer with its poll id", () => {
+  assert.deepEqual(parseFrameMessage({ __drop: true, type: "question", id: "layout" }), {
+    type: "question",
+    id: "layout",
+  })
+  assert.equal(parseFrameMessage({ __drop: true, type: "question", id: 1 }), null)
 })
 
 test("a number key from a frame reaches the viewer, up to the ninth option", () => {

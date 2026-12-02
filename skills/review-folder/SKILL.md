@@ -11,7 +11,7 @@ A review is one folder with one drop per item. The person opens any item and ste
 
 1. Call `list_folders`. Reuse the review folder the person already has; create one with `create_folder` only when none fits, and give it a description that says what goes in it.
 2. Publish each item with `publish` and `folder`. Items share and expire with the folder, so they take no `lifetime`.
-3. One item is one thing the person answers on its own: one pull request, one decision, one reply to write. Two questions about different things are two items; questions about the same drop go in its `decisions`, up to five `::poll` blocks.
+3. One item is one thing the person answers on its own: one pull request, one decision, one reply to write. Two questions about different things are two items; questions about the same drop are up to ten `::poll` blocks, in a doc's body or in `decisions` for other kinds.
 4. The folder lists newest first, so publish the item they should see first last.
 
 ## Write an item

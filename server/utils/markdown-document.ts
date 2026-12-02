@@ -390,6 +390,28 @@ export async function requirePublishableMarkdown(markdown: string, event?: H3Eve
   })
 }
 
+// A doc's top-level polls are the questions its readers answer in the questions pill (see doc-questions.ts). Each is
+// wrapped so the page can drop the ones at the end and point at the others. Comark-quiz writes its runtime after the
+// first block it renders, so the runtime stays outside the wrapper. After the last poll there may be only runtimes and
+// the side outline comark-outline adds at the end.
+const DOC_POLL_RUNTIME = "<style data-comark-quiz>"
+const AFTER_POLLS = (node: MarkdownNode) =>
+  typeof node === "string"
+    ? !node.trim()
+    : Array.isArray(node) &&
+      typeof node[0] === "string" &&
+      (node[0] === "poll" || node[0] === "toc-rail" || node[0].endsWith("-runtime") || node[0].endsWith("-styles"))
+
+function docPollsOf(nodes: MarkdownNode[]) {
+  const polls = new Map<MarkdownNode, { id: string; trailing: boolean }>()
+  nodes.forEach((node, index) => {
+    if (!Array.isArray(node) || node[0] !== "poll") return
+    const id = textValue(node[1]["quiz-id"])
+    if (id) polls.set(node, { id, trailing: nodes.slice(index + 1).every(AFTER_POLLS) })
+  })
+  return polls
+}
+
 async function renderMarkdownBody(
   markdown: string,
   blobKey: string,
@@ -407,9 +429,21 @@ async function renderMarkdownBody(
       : ""
     const { all: issues, retry } = issuesOf(document.meta)
     const problems = issues.length ? problemsHtml(issues) : ""
+    const docPolls = docPollsOf(document.nodes)
+    const renderPoll: NodeHandler = async (node, state) => {
+      const html = await preset.components.poll!(node, state)
+      const poll = docPolls.get(node)
+      if (!poll) return html
+      const at = html.indexOf(DOC_POLL_RUNTIME)
+      return (
+        `<div class="drop-doc-poll" data-drop-poll="${escapeHtml(poll.id)}"${poll.trailing ? " data-trailing" : ""}>` +
+        `${at < 0 ? html : html.slice(0, at)}</div><!--/drop-doc-poll-->${at < 0 ? "" : html.slice(at)}`
+      )
+    }
     const content = await renderHtmlFromDocument(document, {
       components: {
         ...preset.components,
+        poll: renderPoll,
         alert: renderCallout,
         callout: renderCallout,
         caution: renderCallout,

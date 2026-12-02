@@ -677,6 +677,7 @@ const {
   arrow: (key) => galleryShown.value && gallery.step(key === "ArrowLeft" ? -1 : 1),
   shortcut: frameShortcut,
   presence,
+  question: (id) => openQuestion(id),
   heading: (id, copySection) => {
     const here = new URL(route.fullPath, link.value)
     here.hash = id
@@ -2208,7 +2209,14 @@ function decisionKey(key: string) {
   void decide(index, toggleOption(shown, currentPicks.value[index] ?? null, number - 1))
   return true
 }
-const decisionRef = ref<{ $el: HTMLElement } | null>(null)
+const decisionRef = ref<{ $el: HTMLElement; open: (index: number) => void } | null>(null)
+/** A doc's "Question N" button: unfold the pill if it hides, and open that question. */
+function openQuestion(id: string) {
+  const index = decisions.value?.findIndex((decision) => decision.id === id) ?? -1
+  if (index < 0) return
+  if (pillFolded.value) peek.value = true
+  void nextTick(() => decisionRef.value?.open(index))
+}
 function focusOption(key: string) {
   const number = Number(key)
   if (!shownDecision.value || number > shownDecision.value.options.length || !canDecide.value) return false
