@@ -57,7 +57,7 @@ test("an empty D1 database takes every Drop migration when the server starts", a
   // ViteHub's data-loss check flags these files alone. Before vite-hub/vitehub#5487 that refused the start.
   assert.deepEqual(
     files.filter((file) => file.dataLoss.length).map((file) => file.name),
-    ["0004_drop_comments_on_vitehub.sql", "0009_drop_comments_release_upgrade.sql"],
+    ["0004_drop_comments_on_vitehub.sql", "0009_drop_comments_release_upgrade.sql", "0030_drop_queue_retired.sql"],
   )
 
   const database = new DatabaseSync(":memory:")
