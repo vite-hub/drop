@@ -180,7 +180,7 @@ watch(
 function revealDone(index: number) {
   const box = scroller.value
   const item = box?.querySelector<HTMLElement>(`[data-item="${index}"]`)
-  const done = item?.querySelector<HTMLElement>(".done")
+  const done = item?.querySelector<HTMLElement>(".own .done")
   if (!box || !item || !done) return
   const view = box.getBoundingClientRect()
   const below = done.getBoundingClientRect().bottom - (view.bottom - PEEK)

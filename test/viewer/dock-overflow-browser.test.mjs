@@ -398,7 +398,8 @@ test("a first pick near the end of a long multiple-choice question keeps it in v
       hasTouch: true,
       reducedMotion: "reduce",
     })
-    await openDock(page, "?decision&multiple&saves")
+    // A second question below gives the list room to scroll past the first.
+    await openDock(page, "?decision&multiple&multipleQuestions&saves")
     const scroller = page.locator(".scroller")
     const last = page.locator(".panel[data-open] .option").nth(8)
     await last.scrollIntoViewIfNeeded()
