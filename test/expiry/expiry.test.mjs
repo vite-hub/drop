@@ -97,6 +97,24 @@ test("anonymous unfurlers don't keep a drop alive; a reader's beacon does", asyn
   assert.equal(lastAccess("shared"), now)
 })
 
+test("a signed-in prefetch neither renews nor counts a drop until it is opened", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now })
+  insertDrop("shared", { last_accessed_at: visitedDaysAgo(20) })
+  sql.exec("INSERT INTO user (id, name, email) VALUES ('reader', 'Reader', 'reader@example.com')")
+  state.who = { ...who, userId: "reader" }
+  const rows = () => [
+    sql.prepare("SELECT count(*) AS n FROM drop_viewers WHERE drop_id = 'shared'").get().n,
+    sql.prepare("SELECT count(*) AS n FROM drop_visits WHERE drop_id = 'shared'").get().n,
+  ]
+  const detail = await detailHandler(request("/api/drops/shared?prefetch=1", { id: "shared" }))
+  assert.equal(detail.id, "shared")
+  assert.equal(lastAccess("shared"), visitedDaysAgo(20))
+  assert.deepEqual(rows(), [0, 0])
+  await visitHandler(request("/api/drops/shared/visit?prefetched=1", { method: "POST", id: "shared" }))
+  assert.equal(lastAccess("shared"), now)
+  assert.deepEqual(rows(), [1, 1])
+})
+
 test("a raw file counts when opened directly, not when embedded", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now })
   insertDrop("file", { blob_key: "file.png", kind: "image", last_accessed_at: visitedDaysAgo(20) })
@@ -389,4 +407,10 @@ test("DROP_EXPIRY_DAYS=0 keeps every drop and hides expiry", async () => {
   const [summary] = await listDrops(who)
   assert.equal(summary.expiresAt, null)
   assert.equal(permissions(await findDrop("ancient"), null).view, true)
+})
+
+test("cleanup runs only on its cron, so nobody can start it with a later date and purge the trash early", () => {
+  assert.equal(cleanup.cron, "0 * * * *")
+  // test/stubs.ts makes defineSchedule return its input, so this reads the declared option.
+  assert.equal(cleanup.manual, false)
 })

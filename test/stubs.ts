@@ -34,8 +34,12 @@ export const defineCachedFunction = (fn, options) => define(fn, { storage, group
   "vite-hub/rate-limit": `import { HTTPError } from "h3"
 export const checkRateLimit = async (_event, bucket, options) => {
   globalThis.dropTest.bursts.push({ bucket, ...options })
+  const counts = globalThis.dropTest.burstCounts
+  const key = JSON.stringify([bucket, options.key])
+  const count = counts ? (counts.get(key) ?? 0) + 1 : 0
+  counts?.set(key, count)
   const retryAfter = "burstRetryAfter" in globalThis.dropTest ? globalThis.dropTest.burstRetryAfter : 42
-  return [undefined, globalThis.dropTest.failBurst ? { allowed: false, reason: "limited", retryAfter, limit: options.limit, windowMs: 60000 } : { allowed: true, limit: options.limit, windowMs: 60000 }]
+  return [undefined, globalThis.dropTest.failBurst || count > options.limit ? { allowed: false, reason: "limited", retryAfter, limit: options.limit, windowMs: 60000 } : { allowed: true, limit: options.limit, windowMs: 60000 }]
 }
 export const requireRateLimit = async (...args) => {
   const [, decision] = await checkRateLimit(...args)
@@ -44,8 +48,9 @@ export const requireRateLimit = async (...args) => {
 }`,
   "vite-hub/schedule": "export const defineSchedule = value => value",
   // The hourly cleanup's MCP client sweep needs the app's Auth, which tests don't build; it only counts the calls.
+  // verifyMcpRequest is the real one: the notes routes pass the Auth that a test builds.
   "vite-hub/auth/mcp":
-    "export const deleteUnusedMcpClients = async () => { globalThis.dropTest.mcpCleanups = (globalThis.dropTest.mcpCleanups ?? 0) + 1; return [undefined, { deleted: 0 }] }",
+    'export { verifyMcpRequest } from "@vite-hub/auth/mcp"; export const deleteUnusedMcpClients = async () => { globalThis.dropTest.mcpCleanups = (globalThis.dropTest.mcpCleanups ?? 0) + 1; return [undefined, { deleted: 0 }] }',
   // ViteHub Auth's VITEHUB_MEMBERS check, on the test's emails: `state.members` lists them, empty lets everyone in.
   "vite-hub/auth/server": `import { sql } from "drizzle-orm"
 export const checkAuthMember = async (userId) => {
@@ -55,12 +60,12 @@ export const checkAuthMember = async (userId) => {
   const [row] = await globalThis.dropTest.db.all(sql\`SELECT email FROM user WHERE id = \${userId}\`)
   return row && listed.includes(row.email.toLowerCase()) ? [undefined, undefined] : [{ code: "AUTH_NOT_MEMBER" }, undefined]
 }
-// requireCaller: a bearer token is \`dropTest.mcpCaller\`'s, else the session of \`dropTest.authApi\`.
+// requireCaller: JWT-shaped bearers use \`dropTest.mcpCaller\` or \`dropTest.mcpRefusal\`; otherwise use the browser session.
 export const requireCaller = async (event) => {
   const headers = event.req.headers
-  if (/^Bearer\\s+\\S+$/i.test(headers.get("authorization") ?? "")) {
+  if (/^Bearer\\s+[\\w-]+\\.[\\w-]+\\.[\\w-]+$/i.test(headers.get("authorization") ?? "")) {
     const caller = globalThis.dropTest.mcpCaller
-    if (!caller) return [{ code: "AUTH_MCP_TOKEN_INVALID", message: "invalid token" }, undefined]
+    if (!caller) return [globalThis.dropTest.mcpRefusal ?? { code: "AUTH_MCP_TOKEN_INVALID", message: "invalid token", data: { reason: "malformed" } }, undefined]
     return [undefined, { kind: "agent", user: caller.user, client: { id: caller.clientId ?? "client", name: caller.clientName }, scopes: caller.scopes ?? [] }]
   }
   const { headers: responseHeaders, response: session } = await useAuth(event).api.getSession({ headers, returnHeaders: true })
@@ -74,15 +79,19 @@ export const useAuth = () => {
 }
 export default () => new Response(null, { status: 404 })`,
   "vite-hub/realtime/server":
-    "export const isRealtimeAvailable = () => true; export const refreshRealtimeDocument = async () => true; export const blobDocument = () => ({ kind: 'blob' })",
+    "export const isRealtimeAvailable = () => true; export const refreshRealtimeDocument = async () => true; export const blobDocument = () => ({ kind: 'blob' }); export const notifyRealtimeRoom = async (definition, room, body) => { globalThis.dropTest.notices.push({ definition, room, body }) }",
   "vite-hub/env": `const optionalSecret = (value) => value ? { unseal: () => value } : undefined;
     export const deriveSecret = async (purpose) => \`test-secret:\${purpose}\`;
     export const useServerEnv = () => {
       const t = globalThis.dropTest;
       const billing = t.billing === true ? { stripeSecretKey: 'sk_test', stripeWebhookSecret: 'whsec_test', priceId: 'price_team' } : t.billing || {};
-      return { drop: { shareApproval: t.shareApproval, contentOrigin: t.contentOrigin ?? '', expiryDays: t.expiryDays, customExpiry: t.customExpiry, mode: t.mode ?? 'personal', publicLinkDays: t.publicLinkDays ?? '', authProxy: t.authProxy ?? false, authProxyCookie: t.authProxyCookie ?? '', testSignin: false, admins: { unseal: () => t.admins ?? '' }, members: optionalSecret(t.members), quotas: { enabled: t.quotasEnabled, plan: 'free', proDrops: undefined, proBytes: 1073741824, proWrites: 10000, freeKept: t.freeKept ?? 10 }, teams: t.teams ?? false, billing: { stripeSecretKey: optionalSecret(billing.stripeSecretKey), stripeWebhookSecret: optionalSecret(billing.stripeWebhookSecret), priceId: billing.priceId ?? '', annualPriceId: '', freeMembers: 3, managedPayments: true } }, ...(t.authSecret ? { auth: { secret: { unseal: () => t.authSecret } } } : {}) };
+      return { drop: { shareApproval: t.shareApproval, contentOrigin: t.contentOrigin ?? '', expiryDays: t.expiryDays, customExpiry: t.customExpiry, mode: t.mode ?? 'personal', publicLinkDays: t.publicLinkDays ?? '', authProxy: t.authProxy ?? false, authProxyCookie: t.authProxyCookie ?? '', testSignin: false, admins: { unseal: () => t.admins ?? '' }, members: optionalSecret(t.members), quotas: { enabled: t.quotasEnabled, plan: 'free', proDrops: undefined, proBytes: 1073741824, proWrites: 10000, freeKept: t.freeKept ?? 10 }, teams: t.teams ?? false, usageCounts: t.usageCounts ?? true, billing: { stripeSecretKey: optionalSecret(billing.stripeSecretKey), stripeWebhookSecret: optionalSecret(billing.stripeWebhookSecret), priceId: billing.priceId ?? '', annualPriceId: '', freeMembers: 3, managedPayments: true } }, ...(t.authSecret ? { auth: { secret: { unseal: () => t.authSecret } } } : {}) };
     };`,
 }
+// The client and viewer IP headers nuxt.config sets for the host, VPS unless a test sets `dropTest.clientIpHeader` or
+// `dropTest.viewerIpHeader`. Only for client-address.ts, so tests that vi.mock nitro/runtime-config still get their mock.
+const clientAddressConfig =
+  'export const useRuntimeConfig = () => { const t = globalThis.dropTest; const clientIpHeader = t?.clientIpHeader ?? "x-forwarded-for"; return { clientIpHeader, viewerIpHeader: t?.viewerIpHeader ?? clientIpHeader } }'
 // With DROP_TEST_BASELINE=<ref>, these files load as they were at that commit, to compare a change against it.
 const baseline = new Set([
   "server/utils/drops.ts",
@@ -111,6 +120,8 @@ export function dropTestStubs(): Plugin {
       // Vitest empties CSS `?raw` imports; the frame's browser tests need the real stylesheets.
       const css = Object.entries(rawCss).find(([, [specifier]]) => specifier === id)
       if (css) return PREFIX + css[0]
+      if (id === "nitro/runtime-config" && importer === `${root}server/utils/client-address.ts`)
+        return `${PREFIX}client-address-config`
       if (id in stubs && importer !== `${root}nuxt.config.ts`) return PREFIX + id
       const module = Object.keys(modules).find(
         (name) => id.endsWith(`/utils/${name}`) || id === `./${name}` || id === `../${name}`,
@@ -123,6 +134,7 @@ export function dropTestStubs(): Plugin {
         const name = id.slice(PREFIX.length)
         const css = rawCss[name]
         if (css) return `export default ${JSON.stringify(readFileSync(`${root}${css[1]}`, "utf8"))}`
+        if (name === "client-address-config") return clientAddressConfig
         return modules[name] ?? stubs[name]
       }
       const ref = process.env.DROP_TEST_BASELINE

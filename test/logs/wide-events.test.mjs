@@ -5,6 +5,7 @@ import { insertDrop, migrate, reset, sql, state, who } from "../cost/harness.mjs
 
 // Drop's own identity module, with Better Auth's session lookup answering for the test (test/stubs.ts `authApi`).
 const session = { current: null }
+const mcpJwt = "test.header.signature"
 state.authApi = {
   getSession: async () => {
     if (session.current instanceof Error) throw session.current
@@ -18,13 +19,15 @@ const { evlogOptions } = await import("../../scripts/logging.ts")
 process.env.__EVLOG_CONFIG = JSON.stringify(evlogOptions({ version: "1.2.3", commit: "abc1234" }))
 const { default: evlogPlugin } = await import("../../node_modules/evlog/dist/nitro/v3/plugin.mjs")
 const { default: wideEvents } = await import("../../server/plugins/wide-events.ts")
-const { identify } = await import("../../server/utils/identity.ts")
+const { identify, requireIdentity } = await import("../../server/utils/identity.ts")
 const { default: patchDrop } = await import("../../server/api/drops/[id].patch.ts")
 const { default: deleteDropRoute } = await import("../../server/api/drops/[id].delete.ts")
 const { default: upload } = await import("../../server/api/uploads/[ticket].put.ts")
+const { default: imageUpload } = await import("../../server/api/uploads/images/[ticket].put.ts")
 const { default: cleanup } = await import("../../server/schedules/cleanup.ts")
 const { default: report } = await import("../../server/api/reports.post.ts")
 const { mcpFor } = await import("../../server/mcp/index.ts")
+const { default: mcpRoute } = await import("../../server/routes/mcp.ts")
 
 /** A Nitro app's hooks, enough for evlog's plugin and Drop's. */
 const listeners = new Map()
@@ -94,6 +97,7 @@ beforeEach(() => {
   reset()
   session.current = null
   state.mcpCaller = null
+  state.mcpRefusal = undefined
   state.authSecret = undefined
   background.length = 0
   warnings.length = 0
@@ -137,26 +141,32 @@ test("a write names its drop and what it changed; a lookup of another drop doesn
   assert.equal(gone.event.drop.change, "trash")
 })
 
-test("an upload URL's ticket never reaches the log", async () => {
+test.each([
+  ["/api/uploads", upload],
+  ["/api/uploads/images", imageUpload],
+])("an upload ticket on %s never reaches the log", async (path, handler) => {
   state.authSecret = "test-auth-secret"
   const ticket = "Fe26.2**sealed-ticket-that-stands-in-for-a-sign-in**0123456789abcdef"
-  const { event, failure } = await request(`/api/uploads/${ticket}`, upload, {
+  const { event, failure } = await request(`${path}/${ticket}`, handler, {
     method: "PUT",
     body: "bytes",
     params: { ticket },
   })
   assert.equal(failure.status, 403)
-  assert.equal(event.path, "/api/uploads/[REDACTED]")
+  assert.equal(event.path, `${path}/[REDACTED]`)
   assert.ok(!JSON.stringify(event).includes("sealed-ticket"), JSON.stringify(event))
 })
 
-test("an upload URL quoted in an error's text loses its ticket, and the event stays whole", async () => {
-  const { event } = await request("/api/me", () => {
-    throw new Error('Upload failed: "https://drop.example/api/uploads/Fe26.2**sealed-ticket**abc" answered 500')
-  })
-  assert.equal(event.error.message, 'Upload failed: "https://drop.example/api/uploads/[REDACTED]" answered 500')
-  assert.deepEqual(event.deployment, { host: "vps" })
-})
+test.each(["/api/uploads", "/api/uploads/images"])(
+  "a %s URL quoted in an error's text loses its ticket, and the event stays whole",
+  async (path) => {
+    const { event } = await request("/api/me", () => {
+      throw new Error(`Upload failed: "https://drop.example${path}/Fe26.2**sealed-ticket**abc" answered 500`)
+    })
+    assert.equal(event.error.message, `Upload failed: "https://drop.example${path}/[REDACTED]" answered 500`)
+    assert.deepEqual(event.deployment, { host: "vps" })
+  },
+)
 
 test("an event outside a request is redacted too and names the host", async () => {
   const { logError } = await import("../../server/utils/logs.ts")
@@ -190,15 +200,145 @@ test("a person in the browser is their id on the event, never their name; an age
     user: { id: "owner", name: "Ada Realname", email: "owner@example.com", emailVerified: true },
     clientName: "Claude Code",
   }
-  const agent = await request("/mcp", identify, { headers: { authorization: "Bearer token" } })
+  const agent = await request("/mcp", identify, { headers: { authorization: `Bearer ${mcpJwt}` } })
   assert.deepEqual(agent.event.actor, { kind: "agent", name: "Claude Code" })
   assert.ok(!JSON.stringify(agent.event).includes("Realname"))
 
   // A refused token is signed out, and does not fall back to the browser session; the event says which check failed.
   state.mcpCaller = null
-  const refused = await request("/mcp", identify, { headers: { authorization: "Bearer token" } })
-  assert.deepEqual(refused.event.token, { rejected: "invalid token" })
+  const refused = await request("/mcp", identify, { headers: { authorization: `Bearer ${mcpJwt}` } })
+  assert.deepEqual(refused.event.mcp.auth, { presented: true, result: "rejected", reason: "malformed" })
   assert.equal(refused.event.user, undefined)
+})
+
+test("a plain bearer without a session is signed out without a structured refusal", async () => {
+  const { event, failure } = await request("/mcp", requireIdentity, { headers: { authorization: "Bearer token" } })
+  assert.equal(failure.status, 401)
+  assert.equal(event.mcp?.auth?.reason, undefined)
+  assert.equal(event.identity.cookie, "absent")
+})
+
+/** A JSON-RPC call to the /mcp route, with the response h3-mcp answered and the request's wide event. */
+async function mcpCall(headers = {}, rpc = { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }) {
+  let response
+  const { event } = await request(
+    "/mcp",
+    async (event) => {
+      response = await mcpRoute(event)
+      return response.status
+    },
+    {
+      method: "POST",
+      headers: { accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-03-26", ...headers },
+      body: rpc,
+    },
+  )
+  return { event, response }
+}
+
+test("/mcp logs a challenge apart from a rejected token, with the JSON-RPC method", async () => {
+  const challenge = await mcpCall()
+  assert.equal(challenge.response.status, 401)
+  assert.equal(challenge.event.mcp.method, "tools/list")
+  assert.deepEqual(challenge.event.mcp.auth, { presented: false, result: "challenge" })
+  assert.doesNotMatch(challenge.response.headers.get("www-authenticate"), /error=/)
+
+  // The route reaches identify() through its test double (test/stubs.ts), which refuses while `state.who` is null.
+  const rejected = await mcpCall({ authorization: "Bearer stale-access" })
+  assert.equal(rejected.response.status, 401)
+  assert.equal(rejected.event.mcp.method, "tools/list")
+  assert.deepEqual(rejected.event.mcp.auth, { presented: true, result: "rejected" })
+  assert.match(rejected.response.headers.get("www-authenticate"), /, error="invalid_token"$/)
+  assert.ok(!JSON.stringify(rejected.event).includes("stale-access"))
+
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  const accepted = await mcpCall({ authorization: "Bearer good-access" })
+  assert.equal(accepted.response.status, 200)
+  assert.deepEqual(accepted.event.mcp.auth, { presented: true, result: "ok" })
+  assert.equal(accepted.event.mcp.method, "tools/list")
+})
+
+test("a rejected token logs ViteHub's reason and client, under no key evlog would redact", async () => {
+  state.mcpRefusal = {
+    code: "AUTH_MCP_TOKEN_INVALID",
+    message: "The access token is not valid: the session does not exist or has expired.",
+    data: { reason: "session_ended", clientId: "client-1" },
+  }
+  const { event } = await request("/mcp", identify, { headers: { authorization: `Bearer ${mcpJwt}` } })
+  assert.deepEqual(event.mcp.auth, {
+    presented: true,
+    result: "rejected",
+    reason: "session_ended",
+    clientId: "client-1",
+  })
+  assert.equal(event.token, undefined)
+  assert.ok(!JSON.stringify(event).includes(mcpJwt))
+  assert.deepEqual(
+    JSON.stringify(event).match(/"[^"]*token"\s*:/gi),
+    null,
+    "evlog 2.31 redacts any key ending in token",
+  )
+})
+
+test("/mcp names a batch's methods, and an unreadable body leaves the method out", async () => {
+  const batch = await mcpCall({}, [
+    { jsonrpc: "2.0", id: 1, method: "tools/list" },
+    { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "list_drops", arguments: {} } },
+  ])
+  assert.equal(batch.event.mcp.method, "tools/list,tools/call")
+
+  const named = await mcpCall({ "mcp-method": "resources/read", "mcp-name": "skill://drop" })
+  assert.equal(named.event.mcp.method, "resources/read")
+  assert.equal(named.event.mcp.name, "skill://drop")
+
+  const garbled = await request("/mcp", (event) => mcpRoute(event).then((response) => response.status), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{not json",
+  })
+  assert.equal(garbled.event.mcp.method, undefined)
+  assert.deepEqual(garbled.event.mcp.auth, { presented: false, result: "challenge" })
+})
+
+test("/mcp keeps the methods and tool log for an authenticated mixed batch", async () => {
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  const { event, response } = await mcpCall({ authorization: "Bearer good-access" }, [
+    { jsonrpc: "2.0", id: 1, method: "tools/list" },
+    { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "list_drops", arguments: {} } },
+  ])
+  assert.equal(response.status, 200)
+  assert.equal(event.mcp.method, "tools/list,tools/call")
+  assert.deepEqual(
+    event.mcp.calls.map(({ tool, isError }) => ({ tool, isError })),
+    [{ tool: "list_drops", isError: false }],
+  )
+})
+
+test("/mcp handles a body above the logging cap without Content-Length", async () => {
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  const { event, response } = await mcpCall(
+    { authorization: "Bearer good-access", "content-type": "application/json" },
+    JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) + " ".repeat(16_384),
+  )
+  assert.equal(response.status, 200)
+  assert.deepEqual(event.mcp.auth, { presented: true, result: "ok" })
+  assert.equal(event.mcp.method, undefined)
+})
+
+test("a signed-out request says whether it sent a session cookie that matched no session", async () => {
+  const absent = await request("/api/me", identify)
+  assert.equal(absent.event.identity.cookie, "absent")
+
+  const stale = await request("/api/me", identify, {
+    headers: { cookie: "theme=dark; __Host-drop.session_token=gone.signature" },
+  })
+  assert.equal(stale.event.identity.cookie, "stale")
+  assert.equal(stale.event.user, undefined)
+  assert.ok(!JSON.stringify(stale.event).includes("gone.signature"))
+
+  session.current = { user: { id: "owner", name: "Ada", email: "owner@example.com", banned: false } }
+  const signedIn = await request("/api/me", identify, { headers: { cookie: "better-auth.session_token=live" } })
+  assert.equal(signedIn.event.identity?.cookie, undefined)
 })
 
 test("a refused or failed session says why on the event, and the request is still signed out", async () => {
@@ -219,12 +359,19 @@ test("a refused or failed session says why on the event, and the request is stil
   assert.equal(outage.failure.status, 503)
 })
 
+test("a refused sign-in names its code on the event", async () => {
+  const { event, failure } = await request("/api/drops", requireIdentity)
+  assert.equal(failure.status, 401)
+  assert.equal(event.status, 401)
+  assert.equal(event.error.data.code, "SIGN_IN_REQUIRED")
+})
+
 test("an agent accepted by ViteHub after its ban expires is not denied by Drop", async () => {
   state.mcpCaller = {
     user: { id: "owner", name: "Ada", email: "owner@example.com", banned: true, banExpires: new Date(0) },
     clientName: "Claude Code",
   }
-  const agent = await request("/mcp", identify, { headers: { authorization: "Bearer token" } })
+  const agent = await request("/mcp", identify, { headers: { authorization: `Bearer ${mcpJwt}` } })
   assert.equal(agent.event.user?.id, "owner")
   assert.deepEqual(agent.event.actor, { kind: "agent", name: "Claude Code" })
 })

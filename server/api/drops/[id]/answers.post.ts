@@ -1,6 +1,6 @@
 import { defineValidatedHandler, HTTPError } from "h3"
 import { requireRateLimit } from "vite-hub/rate-limit"
-import { MAX_QUIZ_BLOCKS, QuizAnswerRequest } from "#shared/quiz"
+import { MAX_QUEUE_TASKS, MAX_QUIZ_BLOCKS, QuizAnswerRequest } from "#shared/quiz"
 import type { QuizSaved } from "#shared/types"
 import { answerable, quizBlocks, quizResults, recordAnswer } from "../../../utils/answers"
 import { expiredLink, findDropAt, permissions, readText, waitingForReview } from "../../../utils/drops"
@@ -23,8 +23,11 @@ export default defineValidatedHandler({
       throw new HTTPError({ status: 404, statusText: "This drop is private, or it was deleted." })
     if (!answerable(drop, who) || !drop.blobKey)
       throw new HTTPError({ status: 403, statusText: "Only people answer, on a Markdown doc that isn't in the Trash." })
-    await requireRateLimit(event, "quiz-answer", { key: `${drop.id}:${who.userId}`, limit: 30, window: "1m" })
     const answer = await event.req.json()
+    const limitKey = `${drop.id}:${who.userId}`
+    if (answer.kind === "task")
+      await requireRateLimit(event, "queue-decision", { key: limitKey, limit: 120, window: "1m" })
+    else await requireRateLimit(event, "quiz-answer", { key: limitKey, limit: 30, window: "1m" })
     const key = drop.blobKey
     const block = quizBlocks((await renderMarkdownCached(key, () => readText(key), event)).html).get(answer.id)
     if (
@@ -39,13 +42,20 @@ export default defineValidatedHandler({
     const link = drop.id
     const kept = await recordAnswer(link, who.userId, answer)
     if (!kept)
-      throw new HTTPError({ status: 409, statusText: `A doc keeps answers to ${MAX_QUIZ_BLOCKS} blocks at most.` })
+      throw new HTTPError({
+        status: 409,
+        statusText:
+          answer.kind === "task"
+            ? `A doc keeps decisions on ${MAX_QUEUE_TASKS} tasks at most.`
+            : `A doc keeps answers to ${MAX_QUIZ_BLOCKS} blocks at most.`,
+      })
     logDrop(event, drop, { change: "answer" })
-    if (answer.kind === "recall") return { answer: kept }
+    if (answer.kind === "task") return kept
+    if (answer.kind === "recall") return { answer: kept.answer }
     const { counts, total } = (await quizResults(link, { question: answer.id })).get(answer.id) ?? {
       counts: {},
       total: 0,
     }
-    return { answer: kept, results: { counts, total } }
+    return { answer: kept.answer, results: { counts, total } }
   },
 })

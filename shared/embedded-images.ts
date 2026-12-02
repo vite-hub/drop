@@ -27,26 +27,35 @@ export const embeddedMediaPaths = (sources: string[], host: string, attachments:
 
 const ONE_FILE_LINK = new RegExp(`^${FILE_LINK.source}$`, "i")
 
+function pdfAttachment(src: string) {
+  const suffix = src.replace(/^https?:\/\/[^/\\?#\s"'()<>]+/i, "")
+  if (!suffix.startsWith("/")) return
+  const path = suffix.match(ONE_FILE_LINK)?.[1]
+  if (!path || !PDF_FILE.test(path)) return
+  if (suffix === src) return { path }
+  const url = URL.parse(src)
+  if (url?.pathname === path && !url.username && !url.password) return { path, origin: url.origin }
+}
+
 export function pdfFile(src: string) {
-  const path = src.match(ONE_FILE_LINK)?.[1]
-  return path && PDF_FILE.test(path) ? path : undefined
+  return pdfAttachment(src)?.path
 }
 
-export function localPdf(src: string, host: string) {
-  const path = pdfFile(src)
-  return path && src.startsWith("http") && new URL(src).host !== host ? undefined : path
+export function localPdf(src: string, origin: string) {
+  const file = pdfAttachment(src)
+  if (file && (!file.origin || file.origin === origin)) return file.path
 }
 
-const PDF_BOX = /<figure\b[^>]*?\sdata-drop-src="([^"]*)"/gi
+const PDF_BOX = /<figure class="drop-embed" data-drop-src="([^"]*)" data-kind="pdf"/g
 
-export const embeddedPdfPaths = (html: string, host: string) =>
-  [...new Set(Array.from(html.matchAll(PDF_BOX), ([, src = ""]) => localPdf(src, host)))]
+export const embeddedPdfPaths = (html: string, origin: string) =>
+  [...new Set(Array.from(html.matchAll(PDF_BOX), ([, src = ""]) => localPdf(src, origin)))]
     .filter((path) => path !== undefined)
     .slice(0, MAX_PDFS)
 
-export const deferPdfs = (html: string, host: string) =>
+export const deferPdfs = (html: string, origin: string) =>
   html.replace(PDF_BOX, (tag, src: string) => {
-    const path = localPdf(src, host)
+    const path = localPdf(src, origin)
     return path ? `${tag} data-drop-file="${path}"` : tag
   })
 

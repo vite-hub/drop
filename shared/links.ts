@@ -19,7 +19,7 @@ export function slugify(text: string) {
   return (cut.includes("-") ? cut.slice(0, cut.lastIndexOf("-")) : cut.slice(0, MAX_SLUG)).replace(/-+$/, "")
 }
 
-export const DROP_PAGE_PARAMS = ["v", "comment", "changes", "present", "from", "edit", "path", "file"]
+export const DROP_PAGE_PARAMS = ["v", "comment", "changes", "present", "from", "edit", "path", "file", "in"]
 
 export const dropPath = (drop: { link: string; slug: string }, version?: number) =>
   `/d/${drop.link}${drop.slug ? `/${drop.slug}` : ""}${version ? `?v=${version}` : ""}`
@@ -36,4 +36,17 @@ export interface DropLink {
   version: number
   latest: number
   from?: number
+}
+
+export function linkedDropId(href: string, origin: string) {
+  const url = URL.canParse(href) ? new URL(href) : null
+  if (url?.origin !== origin) return null
+  return url.pathname.match(/^\/(?:d|drops)\/([\w-]+)(?:\/[^/]*)?\/?$/)?.[1] ?? null
+}
+
+export function linkedDropPath(href: string, origin: string, folderId: string) {
+  if (!linkedDropId(href, origin)) return undefined
+  const url = new URL(href)
+  url.searchParams.set("in", folderId)
+  return `${url.pathname}${url.search}${url.hash}`
 }

@@ -15,3 +15,6 @@ node_modules/
 !.env.example
 .vercel
 .vite-hooks
+
+# Landing course: raw customer data stays local (public repo)
+content/landing/research/data/

@@ -5,7 +5,7 @@ import evlog from "evlog/nitro/v3"
 import type { NuxtConfig } from "nuxt/schema"
 import type { NuxtSecurityRouteRules } from "nuxt-security"
 import { env } from "vite-hub/env"
-import { CLIENT_IP_HEADERS } from "./shared/client-ip.ts"
+import { CLIENT_IP_HEADERS, VIEWER_IP_HEADERS } from "./shared/client-ip.ts"
 import { DROP_PAGE_ROUTES } from "./shared/csp.ts"
 import { DEFAULT_EXPIRY_DAYS } from "./shared/expiry.ts"
 import { ROBOTS_DISALLOW } from "./shared/robots.ts"
@@ -107,9 +107,9 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
             connection: {
               url: env({ source: env.source("DROP_DATABASE_URL"), default: "file:.data/database/drop.db" }),
             },
-            migrateOnStart: true,
+            migrateOnStart: { backup: true },
           }
-        : d1("vitehub-drop-vps"),
+        : { ...d1("vitehub-drop-vps"), migrateOnStart: true },
     kv: { driver: "fs-lite", base: ".data/kv" },
     rateLimit: { driver: "memory" },
     schedule: { runtime: { driver: "process" } },
@@ -183,6 +183,7 @@ export default defineNuxtConfig({
             freeKept: env.number({ source: env.source("DROP_FREE_KEPT"), default: DEFAULT_FREE_KEPT }),
           },
           teams: env.boolean({ source: env.source("DROP_TEAMS"), default: false }),
+          usageCounts: env.boolean({ source: env.source("DROP_USAGE_COUNTS"), default: true }),
           billing: {
             stripeSecretKey: env({ secret: true, optional: true, source: env.source("STRIPE_SECRET_KEY") }),
             stripeWebhookSecret: env({ secret: true, optional: true, source: env.source("STRIPE_WEBHOOK_SECRET") }),
@@ -217,6 +218,7 @@ export default defineNuxtConfig({
     deployment: { host },
     seoIndex: false,
     clientIpHeader: CLIENT_IP_HEADERS[host] ?? "",
+    viewerIpHeader: VIEWER_IP_HEADERS[host] ?? "",
     public: { realtime: liveEditing },
   },
 
@@ -236,7 +238,7 @@ export default defineNuxtConfig({
       strictTransportSecurity: { maxAge: 31536000, includeSubdomains: false },
       permissionsPolicy: {
         camera: [],
-        microphone: [],
+        microphone: ["self"],
         geolocation: [],
         payment: [],
         usb: [],
@@ -276,6 +278,7 @@ export default defineNuxtConfig({
   },
 
   experimental: {
+    parallelBuild: false,
     typescriptPlugin: true,
     checkOutdatedBuildInterval: 2 * 60_000,
   },

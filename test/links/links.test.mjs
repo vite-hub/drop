@@ -8,7 +8,7 @@ const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts"
 const { default: updateDrop } = await import("../../server/mcp/tools/update_drop.ts")
 const { default: linkHandler } = await import("../../server/api/links/[id].get.ts")
 const { default: detailHandler } = await import("../../server/api/drops/[id].get.ts")
-const { dropPath, newLink, slugify } = await import("../../shared/links.ts")
+const { dropPath, linkedDropPath, newLink, slugify } = await import("../../shared/links.ts")
 const { reportTarget } = await import("../../shared/trust.ts")
 
 migrate()
@@ -59,6 +59,49 @@ async function get(handler, id, query = "") {
     return { status: error.status }
   }
 }
+
+test("opening a saved Drop link adds the review folder without discarding its destination", () => {
+  const origin = "https://drop.example"
+  assert.equal(linkedDropPath(`${origin}/d/doc/saved-slug?v=1`, origin, "review"), "/d/doc/saved-slug?v=1&in=review")
+  const saved = new URL(linkedDropPath(`${origin}/drops/app?path=/guide&in=old#install`, origin, "review"), origin)
+  assert.equal(saved.pathname, "/drops/app")
+  assert.equal(saved.searchParams.get("path"), "/guide")
+  assert.deepEqual(saved.searchParams.getAll("in"), ["review"])
+  assert.equal(saved.hash, "#install")
+  assert.equal(linkedDropPath("https://other.example/d/doc?v=1", origin, "review"), undefined)
+})
+
+test("read_drop does not annotate quarantined or banned publishers' folder items", async () => {
+  insertDrop("folder", { kind: "folder", blob_key: null, visibility: "public", team_folder: 1 })
+  insertDrop("target", { visibility: "public" })
+  sql.exec("INSERT INTO user (id, name, email, banned) VALUES ('banned', 'Banned', 'banned@example.com', 1)")
+  insertDrop("hidden-doc", { parent_id: "folder", quarantined_at: Date.now() })
+  insertDrop("banned-doc", { parent_id: "folder", owner_id: "banned" })
+  for (const [id, moderation] of [
+    ["hidden-link", { quarantined_at: Date.now() }],
+    ["banned-link", { owner_id: "banned" }],
+    ["visible-link", {}],
+  ])
+    insertDrop(id, {
+      parent_id: "folder",
+      kind: "link",
+      blob_key: null,
+      site_url: "https://drop.example/d/target",
+      ...moderation,
+    })
+  for (const id of ["hidden-doc", "banned-doc", "target"])
+    sql
+      .prepare("INSERT INTO drop_approvals (drop_id, user_id, version, at) VALUES (?, ?, 1, ?)")
+      .run(id, who.userId, 42)
+  const read = await call(readDrop, { id: "folder" })
+  const child = (id) => read.children.find((item) => item.id === id)
+  for (const id of ["hidden-doc", "banned-doc", "hidden-link", "banned-link"]) {
+    assert.equal(child(id).approval, undefined)
+    assert.equal(child(id).linkedDrop, undefined)
+  }
+  assert.equal(child("visible-link").linkedDrop.id, "target")
+  assert.equal(child("visible-link").approval.version, 1)
+})
 
 test("slugs read well, stay short, and keep only letters and numbers", () => {
   assert.equal(slugify("Hipoteca de 75.000 € a 10 años (octubre 2026)"), "hipoteca-de-75-000-a-10-anos-octubre-2026")

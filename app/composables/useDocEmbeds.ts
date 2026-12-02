@@ -27,7 +27,7 @@ export function useDocEmbeds(
     if (!template) return titles
     template.innerHTML = drop.value.html ?? ""
     for (const box of template.content.querySelectorAll("figure.drop-embed")) {
-      const src = box.getAttribute("data-drop-src")
+      const src = box.getAttribute("data-kind") === "pdf" ? box.getAttribute("data-drop-src") : null
       const link = box.getAttribute("data-drop-embed") ?? (src && attached.pdfOf(src))
       if (link) titles.set(link, box.getAttribute("data-title") || "PDF")
     }

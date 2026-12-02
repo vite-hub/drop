@@ -3,6 +3,8 @@ import type { ActorKind, DropKind } from "#shared/types"
 
 export const formatBytes = (bytes: number) => prettyBytes(bytes)
 
+export const COMMENT_ICON = "i-mingcute-chat-1-line"
+
 export const KIND_ICONS: Record<DropKind, string> = {
   markdown: "i-mingcute-document-2-line",
   html: "i-mingcute-code-line",

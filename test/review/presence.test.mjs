@@ -67,7 +67,7 @@ test("a presence room's name is the drop's, keyed, so it never names the drop", 
   assert.notEqual(one, await presenceRoom(event("/"), { id: "doc" }), "another Drop names its rooms otherwise")
 })
 
-test("Drop's viewer joins a drop's room only for people who could open it without its link", async () => {
+test("Drop's viewer joins a drop's room for people who could open it without its link, or comment on it", async () => {
   insertDrop("mine", { visibility: "private" })
   insertDrop("team", { visibility: "team" })
   insertDrop("public", { access: "view" })
@@ -84,7 +84,11 @@ test("Drop's viewer joins a drop's room only for people who could open it withou
   state.who = ada
   assert.equal((await room("mine")).status, 404, "a private drop stays its owner's")
   assert.equal((await room("team")).status, 200, "a team share reaches Ada")
-  assert.equal((await room("public")).status, 404, "a public link doesn't count: Ada would only have its link")
+  assert.equal(
+    (await room("public")).status,
+    200,
+    "Ada comments through the public link, so she shows up while she does",
+  )
   state.who = null
   assert.equal((await room("team")).status, 404, "nobody signed in joins")
   assert.equal((await room("public")).status, 404, "a stranger on a public link never learns who's reading")
@@ -115,7 +119,7 @@ test("a viewer's connection shows as the signed-in person and reads only its dro
   state.members = undefined
 })
 
-test("review.js trades its token for a short ticket, only for people the review is shared with", async () => {
+test("review.js trades its token for a short ticket, only for signed-in people who can open or comment on the review", async () => {
   site("site", { visibility: "team" })
   const now = Date.now()
   const { token: adaToken } = await signReviewToken(event("/"), { d: "site", u: "ada", n: "Ada", o: SITE })
@@ -139,12 +143,12 @@ test("review.js trades its token for a short ticket, only for people the review 
   assert.ok(issued.body.expiresAt > now && issued.body.expiresAt <= now + 3_600_000 + 1000, "an hour at most")
   assert.doesNotMatch(JSON.stringify(issued.body), /"site"/, "nothing names the drop")
 
-  // On a review anyone may comment on, guests and Ada comment, but only through its public link: no ticket.
+  // On a review anyone may comment on, Ada gets a ticket because she comments; a guest has no name to show.
   site("open", { access: "comment" })
   const { token: guestToken } = await signReviewToken(event("/"), { d: "open", u: null, n: "Bo (guest)", o: SITE })
   assert.equal((await ticket(guestToken)).status, 404)
   const { token: openToken } = await signReviewToken(event("/"), { d: "open", u: "ada", n: "Ada", o: SITE })
-  assert.equal((await ticket(openToken)).status, 404)
+  assert.equal((await ticket(openToken)).status, 200)
   // A token for another origin is no session at all.
   assert.equal((await ticket(adaToken, "https://evil.example")).status, 401)
 

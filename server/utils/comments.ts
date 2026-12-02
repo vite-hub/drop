@@ -18,7 +18,6 @@ import comments, { peopleByIds } from "../comments"
 import { commentCleanup, drops } from "../databases/default/index"
 import { attachmentsUnder, deleteImages, toAttachment } from "./comment-images"
 import type { DropRow } from "./drops"
-import { restoreReopenedHandoffs } from "./handoffs"
 import type { Identity } from "./identity"
 import { background } from "./logs"
 
@@ -81,7 +80,7 @@ const CommentMeta = v.object({
 type CommentMeta = v.InferOutput<typeof CommentMeta>
 export type DropThread = CommentThread & { meta: CommentMeta; version: number }
 
-function dropThread(thread: CommentThread): DropThread | null {
+export function dropThread(thread: CommentThread): DropThread | null {
   if (thread.subject.kind !== "drop" && thread.subject.kind !== "site") return null
   const parsed = v.safeParse(CommentMeta, thread.metadata)
   return parsed.success ? { ...thread, meta: parsed.output, version: thread.revision ?? 1 } : null
@@ -394,13 +393,12 @@ export async function resolveComments(row: Commented, numbers: number[], who: Id
   const open = threads.flatMap((thread) => (thread?.status === "open" ? [thread] : []))
   const by = authorOf(who, who.name)
   for (const thread of open) await done(comments.resolve(thread.id, { by }))
-  return open.map((thread) => thread.n).sort((a, b) => a - b)
+  return open.sort((a, b) => a.n - b.n)
 }
 
 export async function setResolved(thread: CommentThread, resolved: boolean, who: Identity | null) {
   if (resolved) return done(comments.resolve(thread.id, { by: authorOf(who, who?.name ?? "Guest") }))
   await done(comments.reopen(thread.id))
-  await restoreReopenedHandoffs(thread)
 }
 
 export async function replyTo(

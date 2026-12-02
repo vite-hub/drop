@@ -1,8 +1,10 @@
 import assert from "node:assert/strict"
+import { Script } from "node:vm"
 import { afterEach, test, vi } from "vite-plus/test"
 import { computed, effectScope, nextTick, onScopeDispose, ref, shallowRef, watch } from "vue"
 import { useDocEmbeds } from "../../app/composables/useDocEmbeds.ts"
 import { useViewerFrame } from "../../app/composables/useViewerFrame.ts"
+import { planDocument } from "../../shared/documents.ts"
 
 const LINK = "k7f2q9m4x8wd"
 const OTHER_LINK = "a1b2c3d4e5f6"
@@ -17,6 +19,13 @@ const PAGE = { src: "data:image/png;base64,iVBORw0KGgo=", width: 1600, height: 2
 const PAGE_LINKS = [{ x: 118, y: 91, w: 327, h: 25, href: "https://example.com/" }]
 let scope
 let debounce = (fn) => fn
+
+test("the Markdown frame's inline scripts parse with embed boxes", () => {
+  const html = planDocument("markdown", "", false, RENDERED)
+  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)]
+  assert.ok(scripts.some(([, source]) => source.includes("embed-page-data")))
+  for (const [, source] of scripts) assert.doesNotThrow(() => new Script(source))
+})
 
 afterEach(() => {
   scope?.stop()
@@ -63,7 +72,12 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
     useViewerQuiz: () => ({ receive: () => {} }),
     useDropFrame: (_frame, _origin, handler) => {
       receive = handler
-      return { ready: ref(false), send: (message) => sent.push(message) }
+      return {
+        ready: ref(false),
+        send: (message) => {
+          if (message.type === "embed-data" || message.type === "embed-page-data") sent.push(message)
+        },
+      }
     },
     reportClientError: () => {},
     // pdf.js and FileReader live in the browser (test/viewer/pdf-pages-browser.test.mjs covers pdf-pages).
