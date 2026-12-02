@@ -51,7 +51,7 @@ export default defineMcpTool({
         words.length || !folder.description ? folder : { ...folder, description: cut(folder.description) },
       )
     const line = (folder: (typeof drops)[number]) =>
-      `- ${folder.path}${folder.teamFolder ? " (the team's)" : ""} id=${folder.id}\n  ${folder.description?.replace(/\s*\n\s*/g, " ") || "No description."}`
+      `- ${folder.path}${folder.teamFolder ? " (the team's)" : ""} id=${folder.id} share=${folder.share}\n  ${folder.description?.replace(/\s*\n\s*/g, " ") || "No description."}`
     const more =
       matched.length > drops.length ? `\n…and ${matched.length - drops.length} more. Pass query to narrow.` : ""
     const text = drops.length

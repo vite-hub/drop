@@ -71,6 +71,12 @@ Finish signing in through the browser before using Drop tools. The plugin connec
 npx skills add vite-hub/drop --skill data-explorer
 ```
 
+**wrapped** turns a year of numbers from GitHub, product analytics, a CRM or any other source into a Wrapped: a story of bold slides, one number each, where every number comes from a ledger. It needs no Drop account either, and it's MIT.
+
+```sh
+npx skills add vite-hub/drop --skill wrapped
+```
+
 To pick from all of Drop's skills, leave out `--skill`; the [skills CLI](https://github.com/vercel-labs/skills) asks which skills and which agents:
 
 ```sh
