@@ -55,7 +55,9 @@ An answer names the version it was made at. A new version keeps it, and `read_dr
 
 `read_drop` on an item gives its comments. A comment with no place in the doc is about the item as a whole. Answer each with `reply`, in the thread, and keep the answer to what they asked.
 
-Read the folder when the person says they went through it, and before you report on the work it tracks. Drop doesn't call you when something is answered.
+Read the folder when the person says they went through it, and before you report on the work it tracks.
+
+For a pull request, open it, publish its item into the folder, run the item's watch command in the background as the vitehub-drop skill says, and end your turn with the item's link. Don't poll the drop yourself.
 
 ## When a question is answered
 
