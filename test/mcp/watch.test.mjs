@@ -80,7 +80,10 @@ async function poll(command) {
 
 test("publish and reply give the owner's agent a watch command, and nobody else", async () => {
   const doc = await published()
-  assert.match(doc.watch, /^URL='https:\/\/drop\.example\/api\/drops\/[^']+\/watch\?key=[^']+'; for i in \$\(seq 345\)/)
+  assert.match(
+    doc.watch,
+    /^URL='https:\/\/drop\.example\/api\/drops\/[^']+\/watch\?key=[^']+'; F=\$\(mktemp\); for i in \$\(seq 345\)/,
+  )
   assert.match(doc.watch, /Stop watching\."$/)
   const thread = await comment(doc.id)
   const answered = await call(reply, { id: doc.id, comment: thread.n, body: "Done" })

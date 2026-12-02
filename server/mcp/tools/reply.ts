@@ -33,6 +33,7 @@ export default defineMcpTool({
   ),
   handler: async ({ id, comment: n, body, resolve }, event) => {
     const who = await requireIdentity(event)
+    const since = Date.now()
     const text = body.trim()
     if (!text) throw new HTTPError({ status: 400, message: "Write the reply." })
     const { drop, page } = await findDropOrSite(id, who, event)
@@ -57,7 +58,7 @@ export default defineMcpTool({
       () => null,
     )
     const replied = `Replied to #${n}${resolved ? " and resolved it" : ""}.`
-    const watch = await watchCommand(event, drop, who)
+    const watch = await watchCommand(event, drop, who, since)
     return {
       content: [
         {

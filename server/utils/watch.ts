@@ -11,17 +11,21 @@ import { seal, unseal } from "./review"
 export const WATCH_MS = 2 * 3_600_000
 const Key = v.object({ d: v.string(), since: v.number(), exp: v.number() })
 
-export async function watchCommand(event: H3Event, drop: Pick<DropRow, "id" | "ownerId">, who: Identity) {
+export async function watchCommand(
+  event: H3Event,
+  drop: Pick<DropRow, "id" | "ownerId">,
+  who: Identity,
+  since: number,
+) {
   if (who.actorKind !== "agent" || who.userId !== drop.ownerId) return undefined
-  const since = Date.now()
   const key = await seal(event, "watch", { d: drop.id, since, exp: since + WATCH_MS })
   const url = new URL(`/api/drops/${drop.id}/watch`, event.url.origin)
   url.searchParams.set("key", key)
-  return `URL='${url.href}'; for i in $(seq 345); do r=$(curl -s -w '\\n%{http_code}' "$URL"); case "\${r##*$'\\n'}" in 204|000|5*) sleep 20;; *) echo "\${r%$'\\n'*}"; exit;; esac; done; echo "No comment in 2 h. Stop watching."`
+  return `URL='${url.href}'; F=$(mktemp); for i in $(seq 345); do c=$(curl -s -m 20 -o "$F" -w '%{http_code}' "$URL") || c=000; case $c in 204|000|5*) sleep 20;; *) cat "$F"; echo; rm -f "$F"; exit;; esac; done; rm -f "$F"; echo "No comment in 2 h. Stop watching."`
 }
 
 export const WATCH_HINT =
-  'Run this in the background with your longest timeout, then end your turn. When it prints a line, call read_drop, then reply or publish: that returns a fresh command. On "Stop watching", don\'t start it again.'
+  "Run this in the background with your longest timeout, then end your turn. When it prints a line, call read_drop, then reply or publish: that returns a fresh command. A comment read_drop doesn't list is on a resolved thread: pass resolved: true. On \"Stop watching\", don't start it again."
 
 export const watchKey = (event: H3Event, key: string) => unseal(event, "watch", Key, key)
 

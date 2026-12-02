@@ -15,9 +15,10 @@ export default defineMcpTool({
   handler: async (input, event) =>
     quotaToolResult(async () => {
       const who = await requireIdentity(event)
+      const since = Date.now()
       const { text, result } = await publishInput(who, input, event)
       const drop = "id" in result ? await findDrop(result.id, event) : undefined
-      const watch = drop && (await watchCommand(event, drop, who))
+      const watch = drop && (await watchCommand(event, drop, who, since))
       return {
         content: [{ type: "text" as const, text: watch ? `${text}\n\n${WATCH_HINT}\n${watch}` : text }],
         structuredContent: watch ? { ...result, watch } : result,
