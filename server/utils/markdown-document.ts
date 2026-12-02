@@ -249,6 +249,46 @@ function dropBox(link: string, height: unknown, title: string) {
   )
 }
 
+const EMBED_BOX = /<figure class="drop-embed" data-drop-embed="([0-9a-hjkmnp-tv-z]{12})"/g
+
+export const embeddedLinks = (html: string) => [...new Set(Array.from(html.matchAll(EMBED_BOX), ([, link]) => link!))]
+
+const PDF_FILE = /^(?:https?:\/\/[^/\s]+)?\/f\/[0-9a-f-]{36}\.pdf(?:\?raw)?$/i
+
+function pdfImage(node: MarkdownNode | undefined) {
+  if (!Array.isArray(node)) return
+  const [tag, attrs] = node
+  if (tag !== "img" && !(tag === "media" && attrs.kind === "pdf")) return
+  const src = textValue(attrs.src)
+  if (!src || !PDF_FILE.test(src)) return
+  return { src, alt: textValue(tag === "img" ? attrs.alt : attrs.label)?.trim() || "PDF" }
+}
+
+function boxAttachedPdfs(nodes: MarkdownNode[]): void {
+  nodes.forEach((node, index) => {
+    if (!Array.isArray(node) || node[0] === null) return
+    const [tag, , ...children] = node
+    const content = children.filter((child) => typeof child !== "string" || child.trim())
+    const lone = tag === "p" && content.length === 1 ? pdfImage(content[0]) : undefined
+    const inline = tag === "img" ? pdfImage(node) : undefined
+    if (lone) nodes[index] = ["drop-pdf", lone]
+    else if (inline) nodes[index] = ["a", { href: inline.src }, inline.alt]
+    else {
+      boxAttachedPdfs(children)
+      node.splice(2, children.length, ...children)
+    }
+  })
+}
+
+const renderPdfBox: NodeHandler = ([, attrs]) => {
+  const src = textValue(attrs.src) ?? ""
+  const title = textValue(attrs.alt) ?? "PDF"
+  return (
+    `<figure class="drop-embed" data-drop-src="${escapeHtml(src)}" data-kind="pdf" data-title="${escapeHtml(title)}">` +
+    `<a class="drop-embed-link" href="${escapeHtml(src)}">${escapeHtml(title)}</a></figure>`
+  )
+}
+
 const renderEmbed: NodeHandler = (node, state) => {
   const [, attrs] = node
   const link = attrs.provider === "drop" ? textValue(attrs.src)?.match(DROP_LINK)?.[1] : undefined
@@ -352,6 +392,7 @@ async function renderMarkdownBody(
 ): Promise<{ title: string; html: string; retry?: true; failed?: true }> {
   try {
     const document = await parseForReaders(renameLegacyProps(markdown))
+    boxAttachedPdfs(document.nodes)
     capProseImageWidths(document.nodes)
     widenImages(document.nodes)
     markScrollableTables(document.nodes)
@@ -368,6 +409,7 @@ async function renderMarkdownBody(
         callout: renderCallout,
         caution: renderCallout,
         drop: renderDropEmbed,
+        "drop-pdf": renderPdfBox,
         embed: renderEmbed,
         important: renderCallout,
         info: renderCallout,

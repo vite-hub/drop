@@ -173,7 +173,7 @@ const entry = `
       }))
       window.opened = []
       const islandVisible = Vue.ref(true)
-      const commenting = Vue.ref(!params.has("idle"))
+      const commenting = Vue.ref(!withPrompt && !params.has("idle"))
       const drafts = new Set()
       window.setIslandVisible = visible => { islandVisible.value = visible }
       window.draftCount = () => drafts.size
@@ -196,7 +196,7 @@ const entry = `
         panel: () => "Comment list",
         toolbar: () => withPrompt ? [
           ...["Drop", "View", "Mark"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
-          Vue.h(Comments, { on: false, count: 1, listOpen: false, canUseMode: true, pins: true, pinsShown: true }, {
+          Vue.h(Comments, { on: commenting.value, count: 1, listOpen: false, canUseMode: true, pins: true, pinsShown: true, onToggle: () => { commenting.value = !commenting.value } }, {
             tools: () => Vue.h("button", { "aria-label": "Copy prompt" }),
           }),
           ...["Share", "Tools", "More"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
@@ -772,6 +772,25 @@ test("in comment mode the island at the top opens a box: Enter sends a page comm
       assert.equal(await page.evaluate(() => window.sent.length), 1)
       await page.close()
     }
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("the comment mode toggle replaces separate Whole page and Stop commenting buttons", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 600 }, reducedMotion: "reduce" })
+    await openDock(page, "?prompt")
+    const dock = page.getByRole("group", { name: "Document tools" })
+    await dock.getByRole("button", { name: "Comments, 1 open", pressed: false }).click()
+    const active = dock.getByRole("button", { name: "Comments: click anywhere on the page", pressed: true })
+    await active.waitFor()
+    assert.equal(await dock.getByRole("button", { name: "Whole page" }).count(), 0)
+    assert.equal(await dock.getByRole("button", { name: "Stop commenting" }).count(), 0)
+    assert.equal(await dock.getByRole("button", { name: "Hide comments" }).count(), 1)
+    await active.click()
+    await dock.getByRole("button", { name: "Comments, 1 open", pressed: false }).waitFor()
   } finally {
     await browser.close()
   }

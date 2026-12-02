@@ -6,8 +6,9 @@ import type { DropComment } from "#shared/types"
 import type { QueueKey, TaskDecision, ViewerQueue } from "~/composables/useViewerQueue"
 
 const props = defineProps<{ queue: ViewerQueue; canDecide: boolean; canComment: boolean }>()
-const emit = defineEmits<{ insets: [insets: { top: number; right: number; bottom: number }] }>()
+const emit = defineEmits<{ insets: [insets: { top: number; right: number; bottom: number }]; openLatest: [] }>()
 const queue = props.queue
+const staleHistory = computed(() => queue.historyError.value === "stale")
 const dropComments = injectDropComments()!
 const { user, people } = dropComments
 const accept = COMMENT_IMAGE_TYPES.join(",")
@@ -139,6 +140,10 @@ function press(key: QueueKey, extra: { n?: number; text?: string } = {}) {
   if (key === "prev") return queue.prev()
   if (key === "undo") return void queue.undo()
   if (key === "help") return void (helpOpen.value = !helpOpen.value)
+  if (key === "pick" && extra.n && extra.n === writeKey.value && !queue.summary.value && props.canComment) {
+    if (draft.value && !draft.value.sending) draft.value.commentOnly = true
+    return focusComposer()
+  }
   if (key === "pick" && extra.n && props.canDecide) return queue.pick(String(extra.n))
   if (key === "focus" && !queue.summary.value) return focusComposer()
   if (key === "type" && extra.text && !queue.summary.value && props.canComment) return focusComposer(extra.text)
@@ -151,7 +156,9 @@ useEventListener(
   "keydown",
   (event: KeyboardEvent) => {
     if (event.isComposing || event.defaultPrevented) return
-    const target = event.target instanceof Element ? event.target : null
+    const origin = event.composedPath()[0]
+    const target = origin instanceof Element ? origin : null
+    if (target && target.getRootNode() !== document) return
     const mod = event.metaKey || event.ctrlKey
     const use = (key: QueueKey, extra?: { n?: number; text?: string }) => {
       event.preventDefault()
@@ -206,30 +213,53 @@ function composerKeys(event: KeyboardEvent) {
 
 const decisionLabel = (decision: TaskDecision) =>
   decision.kind === "open" ? "Not decided" : decision.kind === "done" ? "Done" : decision.label
+const writeKey = computed(() =>
+  task.value && task.value.options.length < 9 ? task.value.options.length + 1 : undefined,
+)
 const placeholder = computed(() => {
-  const count = task.value?.options.length ?? 0
+  if (draft.value?.commentOnly) return "Leave a comment…"
   if (narrow.value) return "Write or dictate your answer…"
   if (!props.canDecide) return "Leave a comment…"
-  return count
-    ? `Leave a comment, or type 1–${count} to pick. ↵ on an empty box marks it done.`
+  return task.value?.options.length
+    ? "Something else… ↵ on an empty box marks it done."
     : "Leave a comment. ↵ on an empty box marks it done."
 })
+const hasActivity = computed(() => comments.value.length > 0 || (decided.value && decided.value.kind !== "open"))
 const firstOpen = computed(() => queue.counts.value.all.find((entry) => entry.decision.kind === "open"))
+const route = useRoute()
+const handledDay = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" })
+const handled = computed(() =>
+  queue.handled.value.map((item) => {
+    const thread = queue.threadsOf(item)
+    const count = messageCount(thread)
+    return {
+      item,
+      decision: queue.decision(item),
+      to: { query: { ...route.query, v: String(item.version), task: item.id } },
+      detail: [
+        `Last in v${item.version}`,
+        ...(item.handledAt ? [`gone ${handledDay.format(item.handledAt)}`] : []),
+        ...(count ? [`${count} ${count === 1 ? "comment" : "comments"}`] : []),
+      ].join(" · "),
+    }
+  }),
+)
 const preview = (comment: DropComment) => {
   const replies = comment.replies
   const last = replies.at(-1)?.body ?? comment.body
   return last.length > 160 ? `${last.slice(0, 157)}…` : last
 }
-const shortcuts = [
+const shortcuts = computed(() => [
   { keys: ["J"], label: "Next task" },
   { keys: ["K"], label: "Previous task" },
   { keys: ["1–9"], label: "Pick an option, again to unpick" },
-  { keys: ["↵"], label: "Write a comment; on an empty box, mark done" },
+  ...(props.canComment && writeKey.value ? [{ keys: [String(writeKey.value)], label: "Write only a comment" }] : []),
+  { keys: ["↵"], label: "Focus the box; on an empty box, mark done unless writing only a comment" },
   { keys: ["N"], label: "Write a note for the agent" },
   { keys: ["Esc"], label: "Leave the box" },
   { keys: ["⌘", "Z"], label: "Undo the last decision" },
   { keys: ["⌘", "?"], label: "These shortcuts" },
-]
+])
 </script>
 
 <template>
@@ -291,16 +321,6 @@ const shortcuts = [
           variant="ghost"
           @click="notesOpen = true"
         />
-        <UTooltip v-if="!narrow" :kbds="['meta', '?']" text="Shortcuts">
-          <UButton
-            aria-label="Shortcuts"
-            color="neutral"
-            icon="i-mingcute-keyboard-line"
-            size="sm"
-            variant="ghost"
-            @click="helpOpen = true"
-          />
-        </UTooltip>
       </div>
     </header>
 
@@ -312,15 +332,11 @@ const shortcuts = [
       :style="{ right: wide ? `${SIDE}px` : '0' }"
     >
       <div
-        class="mx-auto w-full max-w-[49rem] px-6 pb-14 max-md:pr-[max(1rem,env(safe-area-inset-right))] max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))] max-md:pl-[max(1rem,env(safe-area-inset-left))]"
+        class="mx-auto w-full max-w-[calc(690px+3rem)] px-6 pb-14 max-md:pr-[max(1rem,env(safe-area-inset-right))] max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))] max-md:pl-[max(1rem,env(safe-area-inset-left))]"
       >
         <div class="border-t border-default pt-3">
-          <h2 class="mb-2 text-[13px] font-medium text-muted">Activity</h2>
-          <ol
-            v-if="comments.length || decided?.kind !== 'open'"
-            ref="log"
-            class="mb-3 max-h-[22dvh] space-y-3 overflow-y-auto overscroll-contain"
-          >
+          <h2 v-if="hasActivity" class="mb-2 text-[13px] font-medium text-muted">Activity</h2>
+          <ol v-if="hasActivity" ref="log" class="mb-3 max-h-[22dvh] space-y-3 overflow-y-auto overscroll-contain">
             <li v-if="decided && decided.kind !== 'open'" class="flex items-center gap-2 text-[13px] text-muted">
               <UIcon name="i-mingcute-check-circle-line" class="size-4 shrink-0" />
               <span>
@@ -338,6 +354,7 @@ const shortcuts = [
               data-queue-composer
               @keydown.capture="composerKeys"
             >
+              <span v-if="writeKey" aria-hidden="true" data-queue-composer-key>{{ writeKey }}</span>
               <CommentComposer
                 :key="task.id"
                 :model-value="draft.body"
@@ -348,8 +365,9 @@ const shortcuts = [
                 :autofocus="false"
                 :busy="draft.sending"
                 :error="draft.error"
+                frame="none"
                 :guard="false"
-                layout="box"
+                layout="row"
                 :placeholder="placeholder"
                 :people="draftPeople"
                 size="md"
@@ -468,6 +486,67 @@ const shortcuts = [
             >Pick a task to change it. <UKbd value="meta" /> <UKbd value="Z" /> brings back the last decision.</span
           >
         </div>
+        <template v-if="handled.length">
+          <h2 class="mt-10 flex items-baseline gap-2 text-sm font-medium">
+            Handled <span class="font-mono text-xs font-normal text-muted tabular-nums">{{ handled.length }}</span>
+          </h2>
+          <p class="mt-1 text-[13px] text-muted">
+            Tasks that earlier versions had. Each opens the last version it was in.
+          </p>
+          <ol class="mt-3 divide-y divide-default border-y border-default" data-queue-handled>
+            <li v-for="entry in handled" :key="entry.item.id">
+              <NuxtLink
+                class="flex w-full items-start gap-3 px-1 py-3 hover:bg-elevated/60 focus-visible:outline-2 focus-visible:outline-primary"
+                :to="entry.to"
+              >
+                <span class="min-w-0 flex-1">
+                  <span class="flex items-baseline gap-2">
+                    <span class="shrink-0 font-mono text-xs text-muted">{{ entry.item.id }}</span>
+                    <span class="truncate text-sm font-medium">{{ entry.item.title }}</span>
+                  </span>
+                  <span
+                    v-if="entry.decision.kind !== 'open' && entry.decision.note"
+                    class="mt-1 block text-[13px] text-muted"
+                    >“{{ entry.decision.note }}”</span
+                  >
+                  <span class="mt-1 block text-[13px] text-muted">{{ entry.detail }}</span>
+                </span>
+                <UBadge
+                  class="shrink-0"
+                  color="neutral"
+                  :variant="entry.decision.kind === 'open' ? 'outline' : 'soft'"
+                  :label="decisionLabel(entry.decision)"
+                  size="sm"
+                />
+              </NuxtLink>
+            </li>
+          </ol>
+        </template>
+        <p v-if="queue.historyLoading.value" class="mt-4 text-sm text-muted" role="status">Loading queue history…</p>
+        <p v-if="queue.historyError.value" class="mt-4 text-sm text-muted" role="status">
+          {{
+            staleHistory
+              ? "The queue changed. Open the latest version to view its history."
+              : "Could not load queue history."
+          }}
+        </p>
+        <UButton
+          v-if="
+            !queue.historyLoading.value &&
+            (queue.historyError.value || (handled.length && queue.nextOffset.value !== null))
+          "
+          class="mt-4"
+          color="neutral"
+          variant="outline"
+          :label="
+            staleHistory
+              ? 'Open latest version'
+              : queue.historyError.value
+                ? 'Retry queue history'
+                : 'Load more handled tasks'
+          "
+          @click="staleHistory ? emit('openLatest') : queue.loadHandled()"
+        />
       </div>
     </section>
 
