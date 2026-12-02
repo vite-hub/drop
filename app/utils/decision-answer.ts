@@ -17,15 +17,9 @@ export function writeAnswer(decision: DropDecision, pick: DropPick | null, text:
   return answer(options, text.trim() || undefined)
 }
 
-export function pickFrom(
-  decision: DropDecision,
-  index: number,
-  value: DecisionAnswer,
-  version: number,
-  by: string | null,
-): DropPick {
+export function pickFrom(decision: DropDecision, value: DecisionAnswer, version: number, by: string | null): DropPick {
   return {
-    index,
+    id: decision.id,
     choices: value.options.map((option) => ({ option, title: decision.options[option]!.title })),
     ...(value.text ? { text: value.text } : {}),
     question: decision.question,

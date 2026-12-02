@@ -9,40 +9,28 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ answer: [index: number, value: DecisionAnswer | null] }>()
 const collapsed = defineModel<boolean>("collapsed", { default: false })
+/** The question whose options are open, or -1 when every row is closed. */
 const shown = defineModel<number>("shown", { default: 0 })
 
-const index = computed(() => Math.min(Math.max(shown.value, 0), props.decisions.length - 1))
-const decision = computed(() => props.decisions[index.value]!)
-const pick = computed(() => props.picks[index.value] ?? null)
 const several = computed(() => props.decisions.length > 1)
-const answeredCount = computed(() => props.decisions.filter((_, at) => props.picks[at]).length)
-
-const chosen = (option: number) => pick.value?.choices.some((choice) => choice.option === option) ?? false
-const answered = computed(() =>
-  [
-    ...(pick.value?.choices ?? []).map((choice) => String(choice.option + 1)),
-    ...(pick.value?.text ? ["Other"] : []),
-  ].join(", "),
-)
-const tab = computed(() =>
-  several.value
-    ? { text: "Questions", detail: `${answeredCount.value}/${props.decisions.length}` }
-    : { text: "Question", detail: answered.value },
-)
-const tabLabel = computed(() =>
-  several.value
-    ? `Questions: ${answeredCount.value} of ${props.decisions.length} answered`
-    : `Question: ${decision.value.question}${answered.value ? ` · answered ${answered.value}` : ""}`,
+const answeredCount = computed(() => props.picks.filter(Boolean).length)
+const chosen = (index: number, option: number) =>
+  props.picks[index]?.choices.some((choice) => choice.option === option) ?? false
+const answerLabel = (index: number) => {
+  const pick = props.picks[index]
+  if (!pick) return ""
+  return [...pick.choices.map((choice) => choice.title), ...(pick.text ? [`“${pick.text}”`] : [])].join(", ")
+}
+const tabLabel = computed(
+  () => `${several.value ? "Questions" : "Question"}: ${answeredCount.value} of ${props.decisions.length} answered`,
 )
 
 const drafts = reactive(new Map<number, string>())
-const draft = computed({
-  get: () => drafts.get(index.value) ?? pick.value?.text ?? "",
-  set: (text: string) => {
-    if (text === (pick.value?.text ?? "")) drafts.delete(index.value)
-    else drafts.set(index.value, text)
-  },
-})
+const draftOf = (index: number) => drafts.get(index) ?? props.picks[index]?.text ?? ""
+function setDraft(index: number, text: string) {
+  if (text === (props.picks[index]?.text ?? "")) drafts.delete(index)
+  else drafts.set(index, text)
+}
 watch(
   () => [props.picks, props.busy] as const,
   ([picks, busy]) => {
@@ -50,179 +38,275 @@ watch(
     for (const [at, text] of drafts) if (text.trim() === (picks[at]?.text ?? "")) drafts.delete(at)
   },
 )
-const changed = computed(() => draft.value.trim() !== (pick.value?.text ?? ""))
-function choose(option: number) {
+const changed = (index: number) => draftOf(index).trim() !== (props.picks[index]?.text ?? "")
+const ownOn = (index: number) => Boolean(props.picks[index]?.text) && !changed(index)
+
+function choose(index: number, option: number) {
   if (props.busy || props.readonly) return
-  emit("answer", index.value, toggleOption(decision.value, pick.value, option))
+  emit("answer", index, toggleOption(props.decisions[index]!, props.picks[index] ?? null, option))
 }
-function write() {
-  if (props.busy || props.readonly || !changed.value) return
-  emit("answer", index.value, writeAnswer(decision.value, pick.value, draft.value))
+function write(index: number) {
+  if (props.busy || props.readonly || !changed(index)) return
+  emit("answer", index, writeAnswer(props.decisions[index]!, props.picks[index] ?? null, draftOf(index)))
 }
+function onKey(event: KeyboardEvent, index: number) {
+  event.stopPropagation()
+  if (event.key === "Escape") {
+    event.preventDefault()
+    setDraft(index, props.picks[index]?.text ?? "")
+    ;(event.target as HTMLElement).blur()
+  } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault()
+    write(index)
+  }
+}
+
 const root = useTemplateRef<HTMLElement>("root")
-watch(collapsed, () => {
-  if (!root.value?.contains(document.activeElement)) return
-  void nextTick(() => root.value?.querySelector<HTMLElement>("button")?.focus())
+const scroller = useTemplateRef<HTMLElement>("scroller")
+const settled = ref(false)
+watch(
+  collapsed,
+  () => {
+    settled.value = false
+    requestAnimationFrame(() => requestAnimationFrame(() => (settled.value = true)))
+    if (root.value?.contains(document.activeElement))
+      void nextTick(() => root.value?.querySelector<HTMLElement>("button")?.focus())
+    void nextTick(fades)
+  },
+  { immediate: import.meta.client },
+)
+
+const fadeTop = ref(false)
+const fadeBottom = ref(false)
+function fades() {
+  const box = scroller.value
+  if (!box) return
+  fadeTop.value = box.scrollTop > 1
+  fadeBottom.value = box.scrollTop + box.clientHeight < box.scrollHeight - 1
+}
+useResizeObserver(scroller, fades)
+
+const reduced = usePreferredReducedMotion()
+const DURATION = 280
+const PEEK = 26
+let follow = 0
+/**
+ * Scrolls a row into view where it will sit once the panels finish opening and
+ * closing, easing there on the same clock as the panels so nothing jumps.
+ */
+function reveal(index: number, mode: "show" | "next") {
+  const box = scroller.value
+  const item = box?.querySelector<HTMLElement>(`[data-item="${index}"]`)
+  if (!box || !item) return
+  let top = item.offsetTop
+  let grow = 0
+  for (const panel of box.querySelectorAll<HTMLElement>(".panel")) {
+    const delta = (panel.hasAttribute("data-open") ? panel.firstElementChild!.scrollHeight : 0) - panel.offsetHeight
+    grow += delta
+    if (panel.closest("[data-item]")!.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING) top += delta
+  }
+  const panel = item.querySelector<HTMLElement>(".panel")!
+  const height =
+    item.querySelector<HTMLElement>(".row")!.offsetHeight +
+    (panel.hasAttribute("data-open") ? panel.firstElementChild!.scrollHeight : 0)
+  const view = Math.min(box.scrollHeight + grow, Number.parseFloat(getComputedStyle(box).maxHeight))
+  const max = box.scrollHeight + grow - view
+  const start = box.scrollTop
+  const want =
+    mode === "next" || height > view - PEEK
+      ? top - PEEK
+      : Math.min(Math.max(start, top + height - view + 8), top - PEEK)
+  const end = Math.max(0, Math.min(max, want))
+  cancelAnimationFrame(follow)
+  if (reduced.value === "reduce" || end === start) {
+    box.scrollTop = end
+    return fades()
+  }
+  const began = performance.now()
+  const step = (now: number) => {
+    const t = Math.min(1, (now - began) / DURATION)
+    box.scrollTop = start + (end - start) * (1 - (1 - t) ** 3)
+    fades()
+    if (t < 1) follow = requestAnimationFrame(step)
+  }
+  follow = requestAnimationFrame(step)
+}
+onBeforeUnmount(() => cancelAnimationFrame(follow))
+
+let toggled = false
+function toggleRow(index: number) {
+  toggled = true
+  shown.value = shown.value === index ? -1 : index
+}
+watch(shown, (index) => {
+  const mode = toggled ? "show" : "next"
+  toggled = false
+  if (index >= 0) void nextTick(() => reveal(index, mode))
 })
-function step(by: number) {
-  shown.value = Math.min(Math.max(index.value + by, 0), props.decisions.length - 1)
+
+function nextOpen(from: number) {
+  for (let step = 1; step <= props.decisions.length; step++) {
+    const at = (from + step) % props.decisions.length
+    if (!props.picks[at]) return at
+  }
+  return -1
 }
 </script>
 
 <template>
   <section
     ref="root"
-    :aria-label="several ? 'Decisions' : 'Decision'"
+    :aria-label="several ? 'Questions' : 'Question'"
     class="decision pointer-events-auto relative flex w-full max-w-md flex-col overflow-hidden"
     :class="
       collapsed
         ? 'decision-tab shrink-0 border border-b-0 border-default bg-default'
-        : 'min-h-24 rounded-[12px] bg-default shadow-md ring ring-default'
+        : 'rounded-[12px] bg-default shadow-md ring ring-default'
     "
     data-decision
     :data-collapsed="collapsed || undefined"
+    :data-settled="settled || undefined"
   >
     <button
       v-if="collapsed"
       aria-expanded="false"
       :aria-label="tabLabel"
       class="flex h-6 w-full min-w-0 shrink-0 items-center gap-1 px-2.5 text-left text-[11px] text-muted outline-none hover:text-toned focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
-      :title="several ? undefined : decision.question"
       type="button"
       @click="collapsed = false"
     >
-      <span class="font-medium">{{ tab.text }}</span>
-      <span v-if="tab.detail" class="tabular-nums">· {{ tab.detail }}</span>
+      <span class="font-medium">{{ several ? "Questions" : "Question" }}</span>
+      <span class="tabular-nums">· {{ answeredCount }}/{{ decisions.length }}</span>
       <UIcon class="size-3.5 shrink-0 rotate-180" name="i-mingcute-down-line" />
     </button>
-    <div v-else class="flex h-10 shrink-0 items-center pr-1.5">
-      <button
-        aria-expanded="true"
-        class="flex h-full min-w-0 flex-1 items-center pl-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
-        type="button"
-        @click="collapsed = true"
-      >
-        <span class="min-w-0 flex-1 truncate text-sm">
-          <span class="font-medium text-highlighted">{{ decision.question }}</span>
-          <span v-if="decision.multiple" class="text-muted"> · Multiple</span>
+    <template v-else>
+      <div class="flex min-h-[34px] shrink-0 items-center gap-2 pr-1.5 pl-3">
+        <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-highlighted">
+          {{ several ? "Questions" : "Question" }}
+          <span class="font-normal text-muted tabular-nums"
+            >· {{ answeredCount }} of {{ decisions.length }} answered</span
+          >
         </span>
-      </button>
-      <div v-if="several" class="flex shrink-0 items-center text-xs text-muted tabular-nums">
         <UButton
-          aria-label="Previous question"
-          class="disabled:opacity-30"
+          aria-expanded="true"
+          aria-label="Fold"
           color="neutral"
-          :disabled="index === 0"
-          icon="i-mingcute-left-line"
+          icon="i-mingcute-down-line"
           size="xs"
           variant="ghost"
-          @click="step(-1)"
-        />
-        <span :aria-label="`Question ${index + 1} of ${decisions.length}`" class="min-w-7 text-center"
-          >{{ index + 1 }}/{{ decisions.length }}</span
-        >
-        <UButton
-          aria-label="Next question"
-          class="disabled:opacity-30"
-          color="neutral"
-          :disabled="index === decisions.length - 1"
-          icon="i-mingcute-right-line"
-          size="xs"
-          variant="ghost"
-          @click="step(1)"
+          @click="collapsed = true"
         />
       </div>
-      <UButton
-        aria-label="Fold"
-        color="neutral"
-        icon="i-mingcute-down-line"
-        size="xs"
-        tabindex="-1"
-        variant="ghost"
-        @click="collapsed = true"
-      />
-    </div>
-    <div class="decision-body min-h-0" :inert="collapsed">
-      <div class="min-h-0 overflow-y-auto overscroll-contain" :class="collapsed && 'overflow-hidden'">
-        <ol class="flex flex-col gap-1 border-t border-default p-1.5">
-          <li v-for="(option, at) in decision.options" :key="`${index}-${at}`">
+      <div
+        ref="scroller"
+        class="scroller"
+        :class="{ 'fade-top': fadeTop, 'fade-bottom': fadeBottom }"
+        @scroll.passive="fades"
+      >
+        <ul class="rows">
+          <li v-for="(decision, index) in decisions" :key="decision.id" :data-item="index">
             <button
-              :aria-keyshortcuts="readonly ? undefined : String(at + 1)"
-              :aria-pressed="chosen(at)"
-              class="option flex w-full items-start gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-inverted aria-pressed:bg-accented/70"
-              :disabled="busy || readonly"
+              :aria-controls="`decision-${decision.id}`"
+              :aria-expanded="shown === index"
+              class="row"
               type="button"
-              @click="choose(at)"
-              @keydown.enter.space="$event.repeat && $event.preventDefault()"
+              @click="toggleRow(index)"
             >
-              <span
-                class="mt-px grid size-5 shrink-0 place-items-center text-xs font-semibold tabular-nums ring-1 ring-default ring-inset"
-                :class="[
-                  chosen(at) ? 'bg-inverted text-inverted ring-0' : 'text-muted',
-                  decision.multiple ? 'rounded-md' : 'rounded-full',
-                ]"
-              >
-                <UIcon v-if="chosen(at)" class="size-3.5" name="i-mingcute-check-line" />
-                <template v-else>{{ at + 1 }}</template>
+              <span class="state" :class="picks[index] && 'done'">
+                <svg v-if="picks[index]" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></svg>
               </span>
-              <span class="min-w-0 flex-1">
-                <span class="block text-sm font-medium text-highlighted">{{ option.title }}</span>
-                <span v-if="option.detail" class="block text-xs text-muted">{{ option.detail }}</span>
+              <span class="rq">
+                {{ decision.question }}<span v-if="decision.multiple" class="font-normal text-muted"> · Multiple</span>
               </span>
+              <span v-if="picks[index]" class="ra">{{ answerLabel(index) }}</span>
             </button>
-          </li>
-          <li>
-            <form
-              class="flex items-center gap-2.5 rounded-lg px-2 py-1 focus-within:ring-2 focus-within:ring-inverted"
-              :class="pick?.text ? 'bg-accented/70' : ''"
-              @submit.prevent="write"
+            <div
+              :id="`decision-${decision.id}`"
+              class="panel"
+              :data-open="shown === index || undefined"
+              :inert="shown !== index"
             >
-              <span
-                class="grid size-5 shrink-0 place-items-center ring-1 ring-default ring-inset"
-                :class="[
-                  pick?.text ? 'bg-inverted text-inverted ring-0' : 'text-muted',
-                  decision.multiple ? 'rounded-md' : 'rounded-full',
-                ]"
-              >
-                <UIcon class="size-3" :name="pick?.text ? 'i-mingcute-check-line' : 'i-mingcute-edit-2-line'" />
-              </span>
-              <input
-                v-model="draft"
-                aria-label="Your own answer"
-                class="h-7 min-w-0 flex-1 bg-transparent text-sm text-highlighted outline-none placeholder:text-dimmed"
-                :disabled="busy || readonly"
-                maxlength="500"
-                placeholder="Write your own answer"
-                type="text"
-                @keydown.esc.stop="draft = pick?.text ?? ''"
-              />
-              <UButton
-                v-if="changed"
-                :aria-label="draft.trim() ? 'Save answer' : 'Remove answer'"
-                color="neutral"
-                :disabled="busy || readonly"
-                icon="i-mingcute-arrow-right-up-line"
-                size="xs"
-                type="submit"
-                variant="ghost"
-              />
-            </form>
+              <div class="panel-in">
+                <ol class="opts">
+                  <li v-for="(option, at) in decision.options" :key="at">
+                    <button
+                      :aria-keyshortcuts="readonly || shown !== index ? undefined : String(at + 1)"
+                      :aria-pressed="chosen(index, at)"
+                      class="opt option"
+                      :disabled="busy || readonly"
+                      type="button"
+                      @click="choose(index, at)"
+                      @keydown.enter.space="$event.repeat && $event.preventDefault()"
+                    >
+                      <span class="mark" :class="!decision.multiple && 'round'">
+                        <svg v-if="chosen(index, at)" aria-hidden="true" viewBox="0 0 24 24">
+                          <path d="M20 6 9 17l-5-5" />
+                        </svg>
+                        <template v-else>{{ at + 1 }}</template>
+                      </span>
+                      <span class="body">
+                        <span class="t">{{ option.title }}</span>
+                        <span v-if="option.recommended" class="rec">{{ option.recommended }}</span>
+                        <span v-if="option.detail" class="d">{{ option.detail }}</span>
+                      </span>
+                    </button>
+                  </li>
+                  <li>
+                    <form class="composer" :class="ownOn(index) && 'on'" @submit.prevent="write(index)">
+                      <span class="key" :class="!decision.multiple && 'round'">
+                        <svg v-if="ownOn(index)" aria-hidden="true" viewBox="0 0 24 24">
+                          <path d="M20 6 9 17l-5-5" />
+                        </svg>
+                        <template v-else>{{ decision.options.length + 1 }}</template>
+                      </span>
+                      <textarea
+                        aria-label="Your own answer"
+                        :disabled="busy || readonly"
+                        maxlength="500"
+                        :placeholder="decision.note ?? 'Write your own answer'"
+                        rows="1"
+                        :value="draftOf(index)"
+                        @input="setDraft(index, ($event.target as HTMLTextAreaElement).value)"
+                        @keydown="onKey($event, index)"
+                      />
+                      <button
+                        :aria-label="draftOf(index).trim() ? 'Save answer' : 'Remove answer'"
+                        class="send"
+                        :disabled="busy || readonly || !changed(index)"
+                        type="submit"
+                      >
+                        <UIcon class="size-3.5" name="i-mingcute-arrow-up-line" />
+                      </button>
+                    </form>
+                  </li>
+                  <li v-if="decision.multiple && picks[index]" class="multi-done">
+                    <UButton color="neutral" label="Done" size="xs" @click="shown = nextOpen(index)" />
+                  </li>
+                </ol>
+              </div>
+            </div>
           </li>
-        </ol>
+        </ul>
       </div>
-    </div>
+    </template>
   </section>
 </template>
 
 <style scoped>
-.decision-body {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition: grid-template-rows 220ms var(--ease-out);
+@property --fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
 }
 
-[data-collapsed] .decision-body {
-  grid-template-rows: 0fr;
+.decision {
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --pressed: color-mix(in oklab, var(--ui-text-highlighted) 6%, transparent);
 }
 
 .decision-tab {
@@ -233,17 +317,305 @@ function step(by: number) {
   border-radius: 8px 8px 0 0;
 }
 
-.decision-tab .decision-body {
-  contain: inline-size;
+.scroller {
+  position: relative;
+  max-height: 224px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--fade-top),
+    #000 calc(100% - var(--fade-bottom)),
+    transparent 100%
+  );
+  transition:
+    --fade-top 160ms ease-out,
+    --fade-bottom 160ms ease-out;
+}
+.scroller::-webkit-scrollbar {
+  display: none;
+}
+.scroller.fade-top {
+  --fade-top: 28px;
+}
+.scroller.fade-bottom {
+  --fade-bottom: 28px;
 }
 
-.option:active:not(:disabled) {
+.rows {
+  padding: 0 4px 4px;
+}
+.row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  text-align: left;
+  font-size: 12.5px;
+  outline: none;
+}
+.row:hover {
+  background: var(--ui-bg-elevated);
+}
+.row:focus-visible,
+.opt:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ui-border-inverted);
+}
+.state {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--ui-border-accented);
+  color: var(--ui-bg);
+  transition:
+    background-color 180ms ease-out,
+    box-shadow 180ms ease-out;
+}
+.state.done {
+  background: var(--ui-bg-inverted);
+  box-shadow: none;
+}
+.rq {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  color: var(--ui-text-highlighted);
+}
+.ra {
+  max-width: 45%;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--ui-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition:
+    opacity 200ms ease-out 120ms,
+    translate 200ms var(--ease) 120ms;
+}
+.row[aria-expanded="true"] .ra {
+  opacity: 0;
+  translate: 4px 0;
+  transition-duration: 100ms;
+  transition-delay: 0ms;
+}
+
+.panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 240ms var(--ease),
+    opacity 120ms ease-in;
+}
+.panel[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 280ms var(--ease),
+    opacity 200ms ease-out 60ms;
+}
+.panel-in {
+  min-height: 0;
+  overflow: hidden;
+  translate: 0 -6px;
+  transition: translate 240ms var(--ease);
+}
+.panel[data-open] .panel-in {
+  translate: 0 0;
+  transition-duration: 280ms;
+}
+
+.opts {
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 4px 22px;
+}
+.opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 7px 8px 7px 9px;
+  border-radius: 9px;
+  text-align: left;
+  outline: none;
+  transition:
+    background-color 150ms ease-out,
+    scale 150ms ease-out;
+}
+.opt:hover:not(:disabled) {
+  background: var(--ui-bg-elevated);
+}
+.opt[aria-pressed="true"] {
+  background: var(--pressed);
+}
+.opt:active:not(:disabled) {
   scale: 0.99;
 }
+.opt:disabled {
+  cursor: default;
+}
+.body {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+.t {
+  font-weight: 500;
+  color: var(--ui-text-highlighted);
+}
+/* A long detail wraps under the title instead of being cut off. */
+.d {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--ui-text-muted);
+}
+.rec {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--ui-bg-elevated);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--ui-text-toned);
+  vertical-align: 1px;
+}
+.mark,
+.key {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--ui-bg-elevated);
+  color: var(--ui-text-muted);
+  font: 600 10.5px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  transition:
+    background-color 150ms ease-out,
+    color 150ms ease-out;
+}
+.mark.round,
+.key.round {
+  border-radius: 50%;
+}
+.opt[aria-pressed="true"] .mark,
+.composer.on .key {
+  background: var(--ui-bg-inverted);
+  color: var(--ui-text-inverted);
+}
+svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.state svg {
+  width: 10px;
+  height: 10px;
+}
+svg {
+  animation: pop 200ms var(--ease);
+}
+svg path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 0;
+  animation: draw 220ms ease-out 40ms backwards;
+}
 
+.composer {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 2px 0;
+  padding-left: 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: 9px;
+  background: var(--ui-bg);
+  transition: border-color 120ms ease-out;
+}
+.composer:hover,
+.composer:focus-within {
+  border-color: var(--ui-border-accented);
+}
+.composer.on {
+  border-color: var(--ui-border-inverted);
+}
+.key {
+  margin-top: 6px;
+}
+textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 84px;
+  padding: 6px 4px;
+  border: 0;
+  outline: 0;
+  background: none;
+  resize: none;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ui-text-highlighted);
+  field-sizing: content;
+}
+textarea::placeholder {
+  color: var(--ui-text-dimmed);
+}
+.send {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: 4px 4px 0 0;
+  border-radius: 6px;
+  background: var(--ui-bg-inverted);
+  color: var(--ui-text-inverted);
+}
+.send:disabled {
+  background: var(--ui-bg-elevated);
+  color: var(--ui-text-dimmed);
+}
+.multi-done {
+  display: flex;
+  justify-content: flex-end;
+  padding: 2px 0 4px;
+}
+
+@keyframes pop {
+  from {
+    scale: 0.6;
+    opacity: 0;
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+}
+
+.decision:not([data-settled]) * {
+  animation: none !important;
+  transition: none !important;
+}
 @media (prefers-reduced-motion: reduce) {
-  .decision-body {
-    transition: none;
+  .decision * {
+    animation: none !important;
+    transition: none !important;
   }
 }
 </style>

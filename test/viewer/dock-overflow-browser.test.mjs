@@ -84,8 +84,9 @@ const entry = `
   import Variants from "ViewerVariants"
   import FolderNav from "ViewerFolderNav"
   import { useViewerPopoverReturn } from "${root}app/composables/useViewerPopoverReturn.ts"
-  import { writeAnswer } from "${root}app/utils/decision-answer.ts"
+  import { toggleOption, writeAnswer } from "${root}app/utils/decision-answer.ts"
   Object.assign(window, Vue, VueUse)
+  window.toggleOption = toggleOption
   window.writeAnswer = writeAnswer
   window.useViewerPopoverReturn = useViewerPopoverReturn
   window.useHead = () => {}
@@ -142,13 +143,14 @@ const entry = `
       const button = label => Vue.h("button", null, label)
       if (params.has("decision")) {
         const decision = {
+          id: "approach",
           question: "Which approach should we take?",
           options: Array.from({ length: 9 }, (_, index) => ({
             title: "Option " + (index + 1),
             detail: "This explanation wraps across lines on a phone. ".repeat(4),
           })),
         }
-        const questions = params.has("multipleQuestions") ? [decision, { ...decision, question: "What comes next?" }] : [decision]
+        const questions = params.has("multipleQuestions") ? [decision, { ...decision, id: "next", question: "What comes next?" }] : [decision]
         return () => Vue.h(Dock, { open: params.has("comments"), heading: "none", overlay: true }, {
           panel: () => Vue.h("p", "An open comment"),
           decision: () => Vue.h(Decision, { decisions: questions, picks: questions.map(() => null), onAnswer: (index, answer) => { window.answer = answer } }),
@@ -309,20 +311,24 @@ const script = (Array.isArray(bundle) ? bundle[0] : bundle).output.find(
   (item) => item.type === "chunk" && item.isEntry,
 ).code
 
-test("switching questions preserves each written draft", async () => {
+test("opening another question's row preserves each written draft", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage()
     await openDock(page, "?decision&multipleQuestions")
-    const input = page.getByRole("textbox", { name: "Your own answer" })
+    const input = page.locator(".panel[data-open] textarea")
+    const row = (name) => page.getByRole("button", { name, exact: true })
+    assert.equal(await page.locator(".panel[data-open]").count(), 1, "one question is open at a time")
     await input.fill("First draft")
-    await page.getByRole("button", { name: "Next question" }).click()
+    await row("What comes next?").click()
     assert.equal(await input.inputValue(), "")
     await input.fill("Second draft")
-    await page.getByRole("button", { name: "Previous question" }).click()
+    await row("Which approach should we take?").click()
     assert.equal(await input.inputValue(), "First draft")
-    await page.getByRole("button", { name: "Next question" }).click()
+    await row("What comes next?").click()
     assert.equal(await input.inputValue(), "Second draft")
+    await row("What comes next?").click()
+    assert.equal(await page.locator(".panel[data-open]").count(), 0, "a second click closes the row")
   } finally {
     await browser.close()
   }
@@ -338,16 +344,16 @@ test("a phone can scroll to and submit a written decision with nine choices", as
     })
     for (const comments of [false, true]) {
       await openDock(page, `?decision${comments ? "&comments" : ""}`)
-      const scroller = page.locator(".decision-body > div")
+      const scroller = page.locator(".scroller")
       const scrollable = await scroller.evaluate((element) => {
         const overflow = getComputedStyle(element).overflowY
         return element.clientHeight > 0 && element.scrollHeight > element.clientHeight && overflow === "auto"
       })
       assert.equal(scrollable, true)
-      const input = page.getByRole("textbox", { name: "Your own answer" })
+      const input = page.locator(".panel[data-open] textarea")
       await input.tap()
       await input.fill("A different option")
-      await page.getByRole("button", { name: "Save answer" }).tap()
+      await page.locator(".panel[data-open]").getByRole("button", { name: "Save answer" }).tap()
       assert.deepEqual(await page.evaluate(() => window.answer), { options: [], text: "A different option" })
     }
   } finally {
