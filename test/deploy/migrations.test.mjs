@@ -344,3 +344,70 @@ test("sends that an older release made twice yield to one live send before the l
     database.close()
   }
 })
+
+test("questions saved before poll ids take their index as id, so their answers stay on them", async () => {
+  const database = new DatabaseSync(":memory:")
+  const all = dropMigrations()
+  // What a database that ran #339 has yet to run: the column rename, then the rebuild that keys picks by poll id.
+  const pending = ["0027_drop_pick_question_id.sql", "0028_drop_pick_poll_ids.sql"]
+  for (const name of pending)
+    assert.ok(
+      all.some((migration) => migration.name === name),
+      `${name} is a migration`,
+    )
+  try {
+    database.exec(
+      "CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)",
+    )
+    for (const migration of all.filter((item) => !pending.includes(item.name))) {
+      database.exec(migration.sql.replaceAll("--> statement-breakpoint", ""))
+      database.prepare("INSERT INTO d1_migrations (name) VALUES (?)").run(migration.name)
+    }
+    // A drop as #339 stored it: two questions with no id, the first answered under question_index 0.
+    const option = (title) => ({ title })
+    const questions = [
+      { question: "Which layout?", options: [option("Tabs"), option("Rows")] },
+      { question: "Which colour?", options: [option("Blue"), option("Amber")], multiple: true },
+    ]
+    database.exec(`
+      INSERT INTO user (id, name, email) VALUES ('owner', 'Owner', 'owner@example.com');
+      INSERT INTO drops (id, owner_id, kind, title, filename, actor_kind, actor_name, created_at, updated_at)
+        VALUES ('doc', 'owner', 'markdown', 'Doc', 'doc.md', 'agent', 'Agent', 1, 1);
+      INSERT INTO drops (id, owner_id, kind, title, filename, actor_kind, actor_name, created_at, updated_at)
+        VALUES ('plain', 'owner', 'markdown', 'Plain', 'plain.md', 'agent', 'Agent', 1, 1);
+    `)
+    database.prepare("UPDATE drops SET decisions = ? WHERE id = 'doc'").run(JSON.stringify(questions))
+    database
+      .prepare(
+        "INSERT INTO drop_picks (drop_id, question_index, user_id, choices, question, version, at) VALUES ('doc', 0, 'owner', ?, 'Which layout?', 1, 5)",
+      )
+      .run(JSON.stringify([{ option: 1, title: "Rows" }]))
+    const before = ledger(database)
+    await migrateD1(database)
+    assert.deepEqual(ledger(database), [...before, ...pending])
+
+    const { decisions } = database.prepare("SELECT decisions FROM drops WHERE id = 'doc'").get()
+    assert.deepEqual(
+      JSON.parse(decisions),
+      questions.map((question, index) => ({ ...question, id: String(index) })),
+    )
+    assert.equal(database.prepare("SELECT decisions FROM drops WHERE id = 'plain'").get().decisions, null)
+    // The answer is found under its question's id, as decisionsOf joins them, and the other question takes a new one.
+    const answered = () =>
+      database
+        .prepare(
+          "SELECT json_extract(q.value, '$.question') AS question FROM drops, json_each(drops.decisions) AS q JOIN drop_picks p ON p.drop_id = drops.id AND p.question_id = json_extract(q.value, '$.id') WHERE drops.id = 'doc' ORDER BY q.key",
+        )
+        .all()
+        .map((row) => row.question)
+    assert.deepEqual(answered(), ["Which layout?"])
+    database
+      .prepare(
+        "INSERT INTO drop_picks (drop_id, question_id, user_id, choices, question, version, at) VALUES ('doc', '1', 'owner', '[]', 'Which colour?', 1, 6)",
+      )
+      .run()
+    assert.deepEqual(answered(), ["Which layout?", "Which colour?"])
+  } finally {
+    database.close()
+  }
+})

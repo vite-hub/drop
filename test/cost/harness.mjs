@@ -234,7 +234,7 @@ export function reset() {
   state.ogRenders.length = 0
   state.refreshedLinks.length = 0
   state.notices.length = 0
-  delete state.authSecret
+  state.authSecret = "test-only-secret-at-least-thirty-two-characters"
   state.ogBrowser = true
   state.quotasEnabled = false
   state.shareApproval = false

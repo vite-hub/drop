@@ -27,6 +27,13 @@ html, body { background-image: var(--surface-grain); background-size: var(--surf
 main { width: min(100% - 2rem, var(--drop-column, 52rem) + var(--drop-rail, 0px)); margin: 0 auto; padding: 3.5rem 1.5rem 6rem; }
 @media (max-width: 36rem) { main { width: min(100% - 1.25rem, var(--drop-column, 52rem)); } }
 .typeset :is(h2, h3) { scroll-margin-top: 1.5rem; }
+/* A question asked in the middle of a doc (server/utils/doc-questions.ts): a button that opens the questions pill on it. */
+.typeset .drop-questions { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.25rem 0; }
+.drop-questions button { font: inherit; font-size: .8125rem; font-weight: 500; line-height: 1.25rem; color: var(--foreground); cursor: pointer;
+  padding: .25rem .75rem; border: 1px solid var(--border); border-radius: 999px; background: var(--background);
+  transition: background-color .15s ease-out; }
+@media (hover: hover) { .drop-questions button:hover { background: var(--accent); } }
+.drop-questions button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 /* \`::drop\` (EMBEDS_SCRIPT): another drop's box, a link until the viewer fills it with the drop in a frame. */
 .drop-embed { display: grid; place-items: center; height: var(--drop-embed-height, 480px); margin: 1.5rem 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--muted); overflow: hidden; }
 .drop-embed iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--background); }
@@ -413,6 +420,8 @@ const OUTLINE_HEADING_SCRIPT = String.raw`document.addEventListener("click", (ev
   const link = event.target instanceof Element && event.target.closest(".cto-rail a[href^='#']");
   const id = link && decodeURIComponent(link.getAttribute("href").slice(1));
   if (id && document.getElementById(id)) parent.postMessage({ __drop: true, type: "heading", id }, "*");
+  const question = event.target instanceof Element && event.target.closest(".drop-questions [data-question]");
+  if (question) parent.postMessage({ __drop: true, type: "question", id: question.dataset.question }, "*");
 })`
 
 const PULL_SCRIPT = String.raw`(() => {
@@ -445,8 +454,9 @@ export function planDocument(
   inset = 0,
   width: DocWidth = "readable",
   zen = false,
+  viewerOrigin?: string,
 ): string {
-  if (kind === "html") return injectRuntime(source, dark, inset, true)
+  if (kind === "html") return injectRuntime(source, dark, inset, true, viewerOrigin)
   if (kind === "image") {
     const src = source.trim().startsWith("<svg")
       ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(source)}`

@@ -147,9 +147,11 @@ export interface DropLabel {
 }
 
 export interface DropDecision {
+  id: string
   question: string
-  options: { title: string; detail?: string }[]
+  options: { title: string; detail?: string; recommended?: string }[]
   multiple?: true
+  note?: string
 }
 
 export interface DropChoice {
@@ -158,7 +160,7 @@ export interface DropChoice {
 }
 
 export interface DropPick {
-  index: number
+  id: string
   choices: DropChoice[]
   text?: string
   question: string

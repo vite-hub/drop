@@ -50,6 +50,7 @@ export function useViewerFrame(options: {
   shortcut?: (key: string, tool?: ViewerTool) => boolean
   presence?: Presence
   heading?: (id: string, copy: boolean) => void
+  question?: (id: string) => void
   docAction?: (action: "markdown" | "download" | "pdf") => void
   docIntent?: (what: "markdown" | "folder") => void
   docCopied?: (ok: boolean, error?: string) => void
@@ -133,6 +134,7 @@ export function useViewerFrame(options: {
         startInset,
         startWidth,
         startZen,
+        globalThis.location?.origin,
       )
     if (!attached.ready.value) return ""
     return planDocument(
@@ -143,6 +145,7 @@ export function useViewerFrame(options: {
       startInset,
       startWidth,
       startZen,
+      globalThis.location?.origin,
     )
   }
 
@@ -208,6 +211,38 @@ export function useViewerFrame(options: {
   const reading = new Map<string, string[]>()
 
   const quiz = useViewerQuiz(drop, (message) => send(message))
+  const toast = useToast()
+  let checkingPng = false
+  async function offerPng({ name, image }: Extract<FrameMessage, { type: "download-png" }>) {
+    if (drop.value.kind !== "html" || checkingPng) return
+    const frame = options.frame.value
+    const key = frameKey.value
+    const { id, version } = drop.value
+    const current = () =>
+      frame?.isConnected &&
+      options.frame.value === frame &&
+      frameKey.value === key &&
+      drop.value.id === id &&
+      drop.value.version === version
+    checkingPng = true
+    try {
+      if (!(await isFramePng(image)) || !current()) return
+      toast.add({
+        id: `page-png:${id}:${version}`,
+        title: "Save the PNG from this page?",
+        actions: [
+          {
+            label: "Save PNG",
+            onClick: () => {
+              if (current()) saveFramePng(image, name)
+            },
+          },
+        ],
+      })
+    } finally {
+      checkingPng = false
+    }
+  }
   const restoreMedia = () =>
     send({
       type: "media-times",
@@ -216,6 +251,8 @@ export function useViewerFrame(options: {
     })
   const { ready, send } = useDropFrame(options.frame, contentOrigin, (message, box) => {
     switch (message.type) {
+      case "download-png":
+        return void offerPng(message)
       case "comark-quiz:ready":
       case "comark-quiz:answer":
         if (drop.value.kind === "markdown") quiz.receive(message)
@@ -284,6 +321,9 @@ export function useViewerFrame(options: {
         return void copy(message.text)
       case "heading":
         if (drop.value.kind === "markdown") options.heading?.(message.id, message.copy === true)
+        return
+      case "question":
+        if (drop.value.kind === "markdown") options.question?.(message.id)
         return
       case "doc-action":
         if (drop.value.kind === "markdown") options.docAction?.(message.action)

@@ -1,0 +1,181 @@
+{
+  "brand": {
+    "name": "Fernwood",
+    "year": 2026,
+    "tagline": "Made by the whole team",
+    "colors": {
+      "primary": "#FF5A1F",
+      "deep": "#1A1446",
+      "soft": "#FFD6C2"
+    }
+  },
+  "slides": [
+    {
+      "id": "intro",
+      "theme": "primary",
+      "layout": "cover",
+      "kicker": "Fernwood Wrapped",
+      "title": "2026",
+      "body": ["You had quite a year."],
+      "source": "Fernwood · January to November 2026"
+    },
+    {
+      "id": "commits",
+      "theme": "deep",
+      "layout": "bignum",
+      "kicker": "Let's start easy",
+      "title": "You kept the lights on",
+      "stat": "code.commits",
+      "body": ["Through {{code.prs.merged}} merged pull requests."],
+      "moment": "Most of them landed in *web*",
+      "source": "GitHub · default branches"
+    },
+    {
+      "id": "repos",
+      "theme": "soft",
+      "layout": "toplist",
+      "kicker": "Your top repos",
+      "title": "Where the code went",
+      "list": "code.commits.by_repo",
+      "source": "GitHub · commits per repository"
+    },
+    {
+      "id": "word",
+      "theme": "ink",
+      "layout": "statement",
+      "kicker": "Your word of the year",
+      "title": "You said *{{code.pr.top_word}}* more than anything else",
+      "body": ["In pull request titles, at least."],
+      "source": "GitHub · PR titles"
+    },
+    {
+      "id": "speed",
+      "theme": "white",
+      "layout": "stack",
+      "kicker": "Fast hands",
+      "title": "Shipping speed",
+      "stats": [
+        {
+          "id": "code.pr.median_hours",
+          "label": "Median time to merge"
+        },
+        {
+          "id": "support.median_reply",
+          "label": "Median first support reply"
+        }
+      ],
+      "moment": "Faster than most pizza deliveries.",
+      "source": "GitHub and the support inbox"
+    },
+    {
+      "id": "months",
+      "theme": "primary",
+      "layout": "bars",
+      "kicker": "Your busiest month",
+      "title": "{{product.peak_month}} was the peak",
+      "list": "product.events.by_month",
+      "source": "Product analytics · active accounts per month"
+    },
+    {
+      "id": "sessions",
+      "theme": "paper",
+      "layout": "bignum",
+      "kicker": "People showed up",
+      "title": "About {{product.sessions}} sessions",
+      "stat": "product.sessions",
+      "body": ["Sampled, so treat it as an estimate."],
+      "source": "Product analytics · sampled sessions"
+    },
+    {
+      "id": "features",
+      "theme": "deep",
+      "layout": "toplist",
+      "kicker": "Top features",
+      "title": "What people opened most",
+      "list": "product.top_features",
+      "source": "Product analytics · feature events"
+    },
+    {
+      "id": "logos",
+      "theme": "soft",
+      "layout": "collage",
+      "kicker": "New faces",
+      "title": "{{sales.customers}} customers now",
+      "list": "sales.new_logos",
+      "moment": "Every name on this wall signed in 2026.",
+      "source": "CRM · first paid invoice"
+    },
+    {
+      "id": "launches",
+      "theme": "ink",
+      "layout": "timeline",
+      "kicker": "The year in launches",
+      "title": "What shipped",
+      "list": "team.timeline",
+      "source": "Changelog"
+    },
+    {
+      "id": "awards",
+      "theme": "white",
+      "layout": "awards",
+      "kicker": "The awards",
+      "title": "Team awards",
+      "items": [
+        {
+          "name": "Ana",
+          "award": "Most reviews given",
+          "statId": "award.reviews"
+        },
+        {
+          "name": "Jonas",
+          "award": "Biggest cleanup",
+          "statId": "award.cleanup"
+        },
+        {
+          "name": "Priya",
+          "award": "Night owl",
+          "statId": "award.night"
+        }
+      ],
+      "source": "GitHub · per person"
+    },
+    {
+      "id": "archetype",
+      "theme": "primary",
+      "layout": "archetype",
+      "kicker": "Your team type",
+      "title": "The\nFinishers",
+      "body": ["You merged more than you opened, and answered support in under an hour."],
+      "source": "Derived from the numbers above"
+    },
+    {
+      "id": "summary",
+      "theme": "deep",
+      "layout": "summary",
+      "title": "Wrapped 2026",
+      "stats": [
+        {
+          "id": "code.commits",
+          "label": "Commits"
+        },
+        {
+          "id": "code.prs.merged",
+          "label": "PRs merged"
+        },
+        {
+          "id": "sales.customers",
+          "label": "Customers"
+        },
+        {
+          "id": "support.threads",
+          "label": "Support threads"
+        },
+        {
+          "id": "code.pr.median_hours",
+          "label": "To merge"
+        }
+      ],
+      "source": "Fernwood · 2026"
+    }
+  ]
+}

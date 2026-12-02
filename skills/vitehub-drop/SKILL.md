@@ -17,6 +17,10 @@ Drop bundles Comark UI's upstream skills during its build: `comark-ui` for block
 
 For a dataset someone wants to explore, such as an export or numbers you pulled from an analytics tool, follow the `data-explorer` skill: it builds one self-contained HTML page with tabs, charts and filters, which you publish as `html`.
 
+## Year in review
+
+For a Wrapped, a year in review told as a story of slides with one number each, follow the `wrapped` skill: it builds one self-contained HTML page from a ledger of the numbers and a deck of slides, which you publish as `html`.
+
 ## Code to work through
 
 To walk someone through code, to hand them a prototype to try, or to code something with them, follow the `code-along` skill: it builds one HTML page with a guide in steps beside an editor and a live preview, which you publish as `html`.
@@ -37,6 +41,8 @@ Before publishing something new, call `list_folders` and pick its folder (see [F
 - `link`: `{ url }`, a page outside Drop that belongs in a folder, such as the pull request a folder's reports go with. It lists in the folder next to its docs and files, with the site's icon, and opens the page. Give it a `title`; a GitHub pull request without one takes its own title when its repository is public, and `owner/repo#number` otherwise. Its `note` says what the page is. A link has no versions: change its address with `update_drop` `url`, its note with `description`. Use a link item when the page belongs in the folder as a thing of its own; use `resources` when the page belongs with one drop.
 
 On every `publish`, pass `agent` with the values your runtime exposes: `model` (the exact model name or id), `harness` (such as Codex or Claude Code), and `reasoningLevel` (such as high). For example: `agent: { model: "gpt-6-astra", harness: "Codex", reasoningLevel: "high" }`. Use your own runtime values and omit unknown fields. When your runtime names the session you work in, add `session` with its identifiers, each a short string: `harness` (the app running it, such as T3 Code), `thread`, `project`, `worktree`, and `branch`. In T3 Code, `thread` is your thread's link, `t3-thread://v2/<environment>/<thread>`, as `t3_thread_read` gives it for the id in `T3CODE_THREAD_ID`; the bare id names no machine, so nothing can reach it. Identifiers only, never tokens or file contents. This metadata belongs to that version; supply it again on revisions. History shows it alongside who published the version, and `read_drop` lists it under Versions.
+
+After publishing something you asked the person to review, run the watch command in the background and end your turn. `publish` and `reply` return one, as `watch`, when the drop is yours: it polls Drop every 20 seconds and prints one line, such as "Owner commented (#4, #5). Call read_drop <id>.", once the owner comments, replies, approves or decides. Give it your harness's longest timeout; it stops itself before two hours. The line never carries the comment's text, so call `read_drop`, with `resolved: true` when it doesn't list the comment the line names, then `reply` or `publish`; that returns a fresh command. A file or archive you upload with curl -T gets it in the upload's answer. A harness that stops background commands sooner may start the same command again, until it prints "Stop watching". On "Stop watching", or a 410 after your harness stopped the command, don't start it again: say so in one line and stop. The person can still paste the prompt from Copy prompt.
 
 Every publish needs a `note`: what this is, or for a new version what changed, like a commit message. People read it in the version history.
 
@@ -88,9 +94,26 @@ A doc runs no scripts. For something interactive in it, such as a demo or an ani
 
 Each drop that isn't a folder, link, attachment or notes drop gets an ID like `VHUB-58`: a four-letter label for the T3 Code project (from `agent.session.project`; `MISC` with none) and a number that is never reused. `read_drop` and `list_drops` show it next to the title. Pass `label: { key?, name?, color?, icon?, description? }` to set the project's look; the key is chosen once and never changes.
 
-Pass `decisions: [{ question, options: [{ title, detail? }], multiple? }]` (1 to 5 questions, 2 to 9 options each) to ask the reviewer about the drop on its page. They pick an option, several when `multiple` is true, or write their own answer. `read_drop` shows each question, its answer, the version it was made on, and whether a newer version was published or the content was edited since. Each version declares its own `decisions`.
+To ask the reviewer about a drop, write comark-ui `::poll` blocks, 1 to 10 of them. In a Markdown doc, write them in its body, usually at the end; leave out `decisions`. A poll in the middle of the doc shows there as a "Question 2" button that opens it. For any other kind of drop, pass them as `decisions`, with nothing else between them. Each poll needs an `#id`, its question on the next line, and 2 to 9 options as `- [ ] Option`. Put a `> detail` line under an option that needs one, `{recommended}` after the option you would pick, `multiple` on a poll whose options can go together, and `note="Why?"` to set the placeholder of the box where people write their own answer. Drop shows the polls as a checklist above the comments, one open at a time. People pick an option, or several in a `multiple` poll, or write their own answer.
 
-For example, `decisions: [{ question: "What should we ship?", options: [{ title: "Search" }, { title: "Filters" }], multiple: true }]` lets the reviewer choose both and add a written answer. Answers to removed questions appear separately under `Answers to earlier questions` in `read_drop`.
+```md
+::poll{#layout}
+Which layout should the settings page use?
+
+- [ ] Rows {recommended}
+  > One column, scans fastest.
+- [ ] Cards
+::
+
+::poll{#ship multiple note="Anything else?"}
+What should we ship first?
+
+- [ ] Search
+- [ ] Filters
+::
+```
+
+`read_drop` shows each question with its id and its answer: the options picked, any words written, the version the answer was made on, and whether a newer version was published or the content was edited since. Answers follow the id, so keep the id when you reword a question. Each version declares its own `decisions`; answers to polls a version dropped appear under `Answers to earlier questions`.
 
 ## Folders
 

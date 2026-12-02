@@ -8,6 +8,7 @@ import { isSitePattern } from "#shared/review"
 import { findDropOrSite, mayResolveSite, originOf } from "../../utils/review"
 import { requireIdentity } from "../../utils/identity"
 import { logDrop } from "../../utils/logs"
+import { watchCommand, WATCH_HINT } from "../../utils/watch"
 import { noticeComments } from "../../utils/presence"
 
 export default defineMcpTool({
@@ -32,6 +33,7 @@ export default defineMcpTool({
   ),
   handler: async ({ id, comment: n, body, resolve }, event) => {
     const who = await requireIdentity(event)
+    const since = Date.now()
     const text = body.trim()
     if (!text) throw new HTTPError({ status: 400, message: "Write the reply." })
     const { drop, page } = await findDropOrSite(id, who, event)
@@ -56,11 +58,21 @@ export default defineMcpTool({
       () => null,
     )
     const replied = `Replied to #${n}${resolved ? " and resolved it" : ""}.`
+    const watch = await watchCommand(event, drop, who, since)
     return {
       content: [
-        { type: "text" as const, text: `${replied} ${open ? stillOpen(open, drop.kind === "site") : UNCOUNTED}` },
+        {
+          type: "text" as const,
+          text: `${replied} ${open ? stillOpen(open, drop.kind === "site") : UNCOUNTED}${watch ? `\n\n${WATCH_HINT}\n${watch}` : ""}`,
+        },
       ],
-      structuredContent: { comment: n, reply, ...(resolve ? { resolved } : {}), stillOpen: open },
+      structuredContent: {
+        comment: n,
+        reply,
+        ...(resolve ? { resolved } : {}),
+        stillOpen: open,
+        ...(watch ? { watch } : {}),
+      },
     }
   },
 })

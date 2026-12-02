@@ -11,7 +11,7 @@ A review is one folder with one drop per item. The person opens any item and ste
 
 1. Call `list_folders`. Reuse the review folder the person already has; create one with `create_folder` only when none fits, and give it a description that says what goes in it.
 2. Publish each item with `publish` and `folder`. Items share and expire with the folder, so they take no `lifetime`.
-3. One item is one thing the person answers on its own: one pull request, one decision, one reply to write. Two questions about different things are two items; questions about the same drop go in its `decisions`, up to five.
+3. One item is one thing the person answers on its own: one pull request, one decision, one reply to write. Two questions about different things are two items; questions about the same drop are up to ten `::poll` blocks, in a doc's body or in `decisions` for other kinds.
 4. The folder lists newest first, so publish the item they should see first last.
 
 ## Write an item
@@ -47,7 +47,7 @@ When you've answered the comments or pushed new commits, publish the item again 
 
 Pass `resolves` with the numbers of the comments the new version addresses, and say in `note` what changed.
 
-An answer names the version it was made at. A new version keeps it, and `read_drop` says when the answer is older than the latest version. Each version declares its own `decisions`, so pass them again, in the same order, when the questions still stand.
+An answer names the version it was made at. A new version keeps it, and `read_drop` says when the answer is older than the latest version. Each version declares its own `decisions`, so pass them again when the questions still stand. An answer belongs to its poll's `#id`, so keep the id.
 
 ## Read what they did
 
@@ -55,7 +55,9 @@ An answer names the version it was made at. A new version keeps it, and `read_dr
 
 `read_drop` on an item gives its comments. A comment with no place in the doc is about the item as a whole. Answer each with `reply`, in the thread, and keep the answer to what they asked.
 
-Read the folder when the person says they went through it, and before you report on the work it tracks. Drop doesn't call you when something is answered.
+Read the folder when the person says they went through it, and before you report on the work it tracks.
+
+For a pull request, open it, publish its item into the folder, run the item's watch command in the background as the vitehub-drop skill says, and end your turn with the item's link. Don't poll the drop yourself.
 
 ## When a question is answered
 

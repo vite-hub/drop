@@ -73,6 +73,7 @@ function openApp(query, { hash = "", files: given, router, served = false } = {}
     useDocEmbeds: () => ({ reloaded: () => {} }),
     useDebounceFn: (fn) => fn,
     useEventListener: () => {},
+    useToast: () => ({ add: () => {} }),
     useViewerQuiz: () => ({ receive: () => {} }),
     useDropFrame: (_frame, _origin, handler) => {
       const ready = ref(false)

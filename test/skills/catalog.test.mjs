@@ -27,6 +27,7 @@ test("ships the built-in skills and Slidev's own", () => {
     "skill-hub",
     "slidev",
     "vitehub-drop",
+    "wrapped",
   ])
 })
 

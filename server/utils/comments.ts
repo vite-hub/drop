@@ -256,6 +256,28 @@ export async function threadsFor(row: Commented, { open = false } = {}) {
   return { threads: list.shot ? threads.filter((thread) => thread.meta.dropId === row.id) : threads, attachments }
 }
 
+export async function writtenSince(row: Commented, userId: string, since: number) {
+  const list = await commentList(row)
+  const numbers = new Set<number>()
+  let before: { updatedAt: number; id: string } | undefined
+  for (let page = 0; page < 20; page++) {
+    const [error, threads] = await comments.list({ subject: list.subject, limit: 100, ...(before ? { before } : {}) })
+    if (error) throw commentsFailure(error)
+    for (const thread of threads) {
+      if (thread.updatedAt < since) return [...numbers].sort((a, b) => a - b)
+      if (list.shot && dropThread(thread)?.meta.dropId !== row.id) continue
+      if (
+        thread.messages.some((message) => message.createdAt >= since && message.author.id === userId && !message.actor)
+      )
+        numbers.add(thread.n)
+    }
+    const last = threads.at(-1)
+    if (threads.length < 100 || !last) break
+    before = { updatedAt: last.updatedAt, id: last.id }
+  }
+  return [...numbers].sort((a, b) => a - b)
+}
+
 export async function openByPage(row: Commented, within?: string) {
   const list = await commentList(row)
   const threads = await openThreadsOf(list, list.subject.kind === "drop" ? row.version : undefined)

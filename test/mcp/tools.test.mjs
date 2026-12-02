@@ -1436,7 +1436,7 @@ test("publish into a folder says the folder's lifetime wins; update_drop on a fo
   assert.equal(kept.structuredContent.lifetime, "review")
   assert.match(
     kept.content[0].text,
-    /\nIt lives as long as its folder, which is review, not keep\. To change that, pass lifetime to update_drop on the top-most folder\.$/,
+    /\nIt lives as long as its folder, which is review, not keep\. To change that, pass lifetime to update_drop on the top-most folder\.\n/,
   )
   const same = await call(publish, { markdown: "# 4", note: "Report", folder: folder.id, lifetime: "review" })
   assert.doesNotMatch(same.content[0].text, /lives as long as its folder/)
