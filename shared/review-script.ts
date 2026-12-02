@@ -150,6 +150,8 @@ drop-review-pill:is([edge=left], [edge=right]) .seg .sep { width: 16px; height: 
 .links .num { min-width: 2ch; color: #a3a3a3; font: 500 11px/18px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; font-variant-numeric: tabular-nums; }
 .links a[aria-current=page] { background: rgb(255 255 255 / .08); color: #fafafa; }
 .links svg.ok { color: #22c55e; stroke-width: 26; }
+.seg .count.new, .links .new { background: var(--primary); color: var(--primary-fg); }
+.links .new { min-width: 16px; height: 16px; margin-left: auto; padding: 0 4px; border-radius: 8px; font: 500 11px/16px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; }
 ` + PRESENCE_CURSOR_STYLE
 
 const svg = (path: string) => `<svg viewBox="0 0 256 256" aria-hidden="true">${path}</svg>`
@@ -555,7 +557,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // The comment on its way to Drop. Its pin shows at once while the composer waits hidden, so a failed send can open
   // it again with the note.
   let sending = null, sendingBox = false;
-  let threads = [], openN = null, hoverN = null, listOnly = null, pinsShown = true, here = "", counted = "";
+  let threads = [], unseen = null, openN = null, hoverN = null, listOnly = null, pinsShown = true, here = "", counted = "";
   let strokes = [], forgetStroke = () => {}, still = null, inkAt = { x: 0, y: 0 };
   const pinFor = new Map(), elementFor = new Map(), imageUrls = new Map(), shownImages = new Set();
 
@@ -644,6 +646,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       const answer = await response.json();
       if (read !== reads || here !== pageKey()) return;
       threads = Array.isArray(answer.threads) ? answer.threads : [];
+      unseen = answer.unseen && answer.unseen.count > 0 ? answer.unseen : null;
       // The pending pin belongs to the page it was sent from.
       if (sending && sending.page === here && !threads.some((item) => item.requestId === sending.requestId)) threads.unshift(sending);
       render();
@@ -800,11 +803,14 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function paintCount() {
     const outdated = threads.filter((item) => !item.resolved && away(item)).length;
     const open = threads.filter((item) => !item.resolved).length - outdated;
-    const key = open + "/" + outdated;
+    const fresh = unseen ? unseen.count : 0;
+    const key = open + "/" + outdated + "/" + fresh;
     if (key === counted) return;
     counted = key;
     count.textContent = String(open);
-    listButton.title = open + " open comment" + (open === 1 ? "" : "s") + " on this page" + (outdated ? ", " + outdated + " outdated" : "");
+    count.classList.toggle("new", fresh > 0);
+    listButton.title = open + " open comment" + (open === 1 ? "" : "s") + " on this page" + (outdated ? ", " + outdated + " outdated" : "") +
+      (fresh ? ", " + fresh + " new on this review since you last looked, latest from " + unseen.by : "");
     listButton.setAttribute("aria-label", listButton.title);
     awayToggle.hidden = !outdated;
     $("span", awayToggle).textContent = outdated + " outdated";
@@ -965,6 +971,14 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     thread.style.top = Math.max(8, Math.min(top, innerHeight - height - 8)) + "px";
   }
 
+  // Opening the list makes what others wrote seen, so the count stops standing out. A reviewer's agent never does.
+  function markSeen() {
+    if (!unseen) return;
+    unseen = null;
+    paintCount();
+    hostCall("/api/review/seen", "POST").catch(() => {});
+  }
+
   // The list of the page's threads: the open ones that are still on the page, with the outdated and resolved ones
   // behind their toggles. A press on a pin that stands for several lists only those.
   function openList(only) {
@@ -972,6 +986,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     closeRelated();
     listOnly = only || null;
     list.hidden = false;
+    markSeen();
     renderList();
   }
   function renderList() {
@@ -1191,12 +1206,13 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       anchor.addEventListener("click", (e) => { if (approving && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) { e.preventDefault(); void leaveFor(anchor.href); } });
     } else anchor.tabIndex = 0;
     anchor.append(el("span", "num", String(index + 1)), el("span", "name", item.title));
+    if (item.unseen) anchor.appendChild(el("span", "new", String(item.unseen)));
     if (item.approved) {
       const ok = iconFrom(${JSON.stringify(ICONS.check)});
       ok.setAttribute("class", "ok");
       anchor.appendChild(ok);
     }
-    anchor.setAttribute("aria-label", item.title + (item.approved ? ", approved" : ""));
+    anchor.setAttribute("aria-label", item.title + (item.unseen ? ", " + item.unseen + " new" : "") + (item.approved ? ", approved" : ""));
     if (index === folder.at) {
       anchor.setAttribute("aria-current", "page");
       anchor.setAttribute("role", "button");

@@ -119,6 +119,19 @@ watch(
 const hasComments = computed(() => drop.value.kind !== "folder")
 const recovery = useCommentsRecovery()
 const commentsOpen = ref(false)
+const seenNow = ref<string>()
+const unseen = computed(() => (seenNow.value === drop.value.id ? 0 : (drop.value.unseen?.count ?? 0)))
+watch(
+  () => commentsOpen.value && unseen.value > 0 && Boolean(me.value),
+  (open) => {
+    if (!open) return
+    const id = drop.value.id
+    seenNow.value = id
+    $fetch(`/api/drops/${id}/seen`, { method: "PUT" }).catch(() => {
+      if (seenNow.value === id) seenNow.value = undefined
+    })
+  },
+)
 const commentsStatus = ref<"open" | "resolved">("open")
 const reviewDraft = provideReviewDraft(() => drop.value.id)
 const siteRef = useTemplateRef<{
@@ -2683,6 +2696,7 @@ watch(
                 v-model:on="commentMode"
                 :can-use-mode="canUseCommentMode"
                 :count="openCount"
+                :unseen="unseen"
                 :waiting="deliveryCount"
                 :list-open="commentsOpen && !popover"
                 :pins="

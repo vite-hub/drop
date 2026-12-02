@@ -61,6 +61,7 @@ export interface DropSummary {
   domain?: string
   label?: DropLabel | null
   where?: { id: string; title: string }
+  unseen?: DropUnseen
 }
 
 export interface DropPeek {
@@ -174,6 +175,12 @@ export interface DropApproval {
   by?: string
 }
 
+export interface DropUnseen {
+  count: number
+  at: number
+  by: string
+}
+
 export interface FolderReviewItem {
   id: string
   link: string
@@ -181,6 +188,7 @@ export interface FolderReviewItem {
   title: string
   kind: DropKind
   approved: boolean
+  unseen?: number
   label?: DropLabel | null
   pr: boolean
   linked?: true

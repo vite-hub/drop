@@ -4,7 +4,7 @@ import { HTTPError } from "h3"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
 import { isSitePattern, reviewSnippet } from "#shared/review"
-import type { DropDetail, DropPick, SiteReviewItem } from "#shared/types"
+import type { DropDetail, DropPick, DropUnseen, SiteReviewItem } from "#shared/types"
 import { boardOutline } from "#shared/board"
 import { appPageLinks, MAX_LISTED_PAGES } from "#shared/project-bundle"
 import { answersOf, pollNotes, quizBlocks, quizResults } from "../../utils/answers"
@@ -67,6 +67,10 @@ function reviewMark(child: ReturnType<typeof reviewFields> & { version: number }
   if (!child.approval) return `${linked}${picked}`
   const stale = child.approval.version < version ? `, before v${version} was published` : ""
   return `${linked}; approved at v${child.approval.version}${child.approval.by ? ` by ${child.approval.by}` : ""}${stale}${picked}`
+}
+
+function unseenLine(unseen: DropUnseen) {
+  return `${unseen.count} new ${unseen.count === 1 ? "comment or reply" : "comments and replies"} from others since your user last opened the comments, latest from ${unseen.by} at ${new Date(unseen.at).toISOString()}`
 }
 
 function decisionLines(decisions: NonNullable<DropDetail["decisions"]>, version: number) {
@@ -219,6 +223,7 @@ export default defineMcpTool({
     const children = detail.children?.map((child) => ({
       ...mcpDrop(child, event.url.origin),
       ...reviewFields(reviews?.get(child.id)),
+      ...(child.unseen ? { unseen: child.unseen } : {}),
     }))
     const folder = detail.ancestors.map((crumb) => crumb.title).join(" / ")
     const pages = drop.kind === "app" ? appPageLinks(meta.url, detail.paths ?? []) : []
@@ -232,13 +237,13 @@ export default defineMcpTool({
       `${withLabelId(meta)} (${meta.kind} v${meta.version}, ${meta.share}${meta.sharedThrough ? ` through ${meta.sharedThrough}` : ""}, ${meta.lifetime}, ${meta.status.toLowerCase()}) ${meta.url}${folder ? `\nIn ${folder}` : ""}${views ? `\n${viewsLine(views)}` : ""}${links}${approved}`,
       ...(children
         ? [
-            `## In this folder\n${children.map((child) => `${dropLine(child)}${reviewMark(child)}`).join("\n") || "Nothing yet."}${children.length ? "\nAn item with no approval mark isn't approved." : ""}`,
+            `## In this folder\n${children.map((child) => `${dropLine(child)}${reviewMark(child)}${child.unseen ? `; ${unseenLine(child.unseen)}` : ""}`).join("\n") || "Nothing yet."}${children.length ? "\nAn item with no approval mark isn't approved." : ""}`,
           ]
         : []),
       ...(meta.href ? [`## Link\nOpens ${meta.href}${drop.note ? `\n${drop.note}` : ""}`] : []),
       `## Versions\n${versionsLead}${versions.map((item) => `v${item.version}${item.note ? `: ${item.note}` : ""} (${[item.by, agentLabel(item.agent), sessionLabel(item.agent)].filter(Boolean).join(" · ")})`).join("\n")}`,
       ...decisionSections,
-      `## ${resolved ? "Comments" : "Open comments"}\n${unavailable ?? (shown.map((comment) => `${commentLine(comment, drop.version, event.url.origin)}${comment.resolved ? " [resolved]" : ""}`).join("\n") || "None.")}`,
+      `## ${resolved ? "Comments" : "Open comments"}\n${detail.unseen && !unavailable ? `${unseenLine(detail.unseen)}. Your user's own comments and their agents' never count.\n` : ""}${unavailable ?? (shown.map((comment) => `${commentLine(comment, drop.version, event.url.origin)}${comment.resolved ? " [resolved]" : ""}`).join("\n") || "None.")}`,
       ...(toolbar ? [toolbar.text] : []),
       ...(errors.length ? [errorsSection(drop.version, errors)] : []),
       ...(queue ? [queueLines(queue)] : []),
@@ -267,6 +272,7 @@ export default defineMcpTool({
         ...(views ? { views } : {}),
         ...resources,
         approval: detail.approval ?? null,
+        ...(detail.unseen ? { unseen: detail.unseen } : {}),
         ...decisionFields,
         versions,
         ...(folder ? { folder } : {}),

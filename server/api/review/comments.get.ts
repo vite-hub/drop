@@ -3,6 +3,7 @@ import { ReviewCommentsQuerySchema } from "#shared/schemas"
 import { defineValidatedHandler } from "h3"
 import { readerOf } from "../../utils/comments"
 import { reviewApi, reviewPage, reviewSession, reviewThreads, siteItems } from "../../utils/review"
+import { unseenOn } from "../../utils/seen"
 
 export default reviewApi(
   defineValidatedHandler({
@@ -10,13 +11,15 @@ export default reviewApi(
     async handler(event) {
       const { site, claims, who, guest } = await reviewSession(event)
       const page = event.url.searchParams.get("page")?.slice(0, MAX_REVIEW_PAGE)
-      const items = await siteItems(
-        site,
-        readerOf(who, guest),
-        event.url.origin,
-        page ? reviewPage(site, claims.o, page) : undefined,
-      )
-      return { open: items.filter((item) => !item.resolved).length, threads: reviewThreads(site, who, items) }
+      const [items, unseen] = await Promise.all([
+        siteItems(site, readerOf(who, guest), event.url.origin, page ? reviewPage(site, claims.o, page) : undefined),
+        claims.a ? undefined : unseenOn([site.id], who),
+      ])
+      return {
+        open: items.filter((item) => !item.resolved).length,
+        threads: reviewThreads(site, who, items),
+        ...(unseen?.has(site.id) ? { unseen: unseen.get(site.id) } : {}),
+      }
     },
   }),
 )

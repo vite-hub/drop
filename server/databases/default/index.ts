@@ -72,6 +72,21 @@ export const dropPins = sqliteTable(
   (table) => [primaryKey({ columns: [table.userId, table.dropId] }), index("drop_pins_drop_idx").on(table.dropId)],
 )
 
+export const dropSeen = sqliteTable(
+  "drop_seen",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    dropId: text("drop_id")
+      .notNull()
+      .references(() => drops.id, { onDelete: "cascade" }),
+    at: integer("at").notNull(),
+    version: integer("version").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.dropId] }), index("drop_seen_drop_idx").on(table.dropId)],
+)
+
 export const dropApprovals = sqliteTable("drop_approvals", {
   dropId: text("drop_id")
     .primaryKey()
@@ -251,6 +266,7 @@ export default defineDatabase({
     dropQueueTasks,
     dropRuntimeErrors,
     drops,
+    dropSeen,
     dropTexts,
     dropViewers,
     dropViews,

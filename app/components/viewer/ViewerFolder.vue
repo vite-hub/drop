@@ -4,7 +4,7 @@ import { breakpointsTailwind } from "@vueuse/core"
 import { dropPath, linkedDropPath } from "#shared/links"
 import { folderGroups } from "#shared/folder-order"
 import { linkSource } from "#shared/resources"
-import type { DropDetail, DropLabel, DropSummary } from "#shared/types"
+import type { DropDetail, DropLabel, DropSummary, DropUnseen } from "#shared/types"
 
 const props = defineProps<{ drop: DropDetail; publicView?: boolean; showDescription?: boolean }>()
 const { createBoard, createDoc, createFolder, newSite, rename, remove } = useDropActions()
@@ -57,6 +57,8 @@ const meta = (child: DropSummary) =>
       ]
         .filter(Boolean)
         .join(" · ")
+const unseenLabel = (unseen: DropUnseen) =>
+  `${unseen.count} new ${unseen.count === 1 ? "comment" : "comments"} since you last looked, latest from ${unseen.by}`
 const isLinked = (child: DropSummary) => Boolean(child.where || linked(child))
 const { data: me } = useMe()
 const palette = Boolean(injectPaletteContext())
@@ -282,6 +284,14 @@ async function newBoard() {
       >
         <UIcon name="i-mingcute-arrow-right-up-line" class="size-2.5" />
       </span>
+      <span
+        v-if="child.unseen"
+        :aria-label="unseenLabel(child.unseen)"
+        class="absolute -top-1 -right-1 min-w-3.5 rounded-full bg-primary px-1 text-center text-[9px] leading-3.5 font-semibold text-inverted tabular-nums ring-2 ring-(--ui-bg)"
+        data-unseen
+        :title="unseenLabel(child.unseen)"
+        >{{ child.unseen.count }}</span
+      >
     </span>
     <template v-else>
       <span class="hidden w-48 truncate text-xs text-muted sm:block" :title="meta(child)">{{ meta(child) }}</span>

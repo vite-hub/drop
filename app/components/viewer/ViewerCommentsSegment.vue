@@ -2,6 +2,7 @@
 const on = defineModel<boolean>("on", { required: true })
 defineProps<{
   count: number
+  unseen?: number
   waiting?: number
   listOpen: boolean
   canUseMode: boolean
@@ -25,7 +26,13 @@ const emit = defineEmits<{ toggle: []; pins: []; unsent: [] }>()
       <button
         :aria-controls="canUseMode ? undefined : 'drop-comments'"
         aria-keyshortcuts="C"
-        :aria-label="on ? 'Comments: click anywhere on the page' : count ? `Comments, ${count} open` : 'Comments'"
+        :aria-label="
+          on
+            ? 'Comments: click anywhere on the page'
+            : ['Comments', count ? `${count} open` : '', unseen ? `${unseen} new since you last looked` : '']
+                .filter(Boolean)
+                .join(', ')
+        "
         :aria-pressed="canUseMode ? on : undefined"
         :aria-expanded="canUseMode ? undefined : listOpen"
         class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-toned transition-colors hover:bg-elevated hover:text-highlighted focus-visible:outline-2 focus-visible:outline-inverted active:scale-96 motion-reduce:active:scale-100"
@@ -42,6 +49,13 @@ const emit = defineEmits<{ toggle: []; pins: []; unsent: [] }>()
           data-review-label
           class="rounded bg-elevated px-1 text-[10px] leading-[17px] tabular-nums"
           >{{ count }}</span
+        >
+        <span
+          v-if="unseen && !on"
+          data-review-label
+          data-unseen
+          class="rounded bg-primary px-1 text-[10px] leading-[17px] text-inverted tabular-nums"
+          >{{ unseen }} new</span
         >
       </button>
     </UTooltip>

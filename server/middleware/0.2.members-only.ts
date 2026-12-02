@@ -6,7 +6,7 @@ const PUBLIC_LINK =
   /^\/(?:d\/[^/]+(?:\/[^/]*)?|f\/[^/]+|api\/me|api\/links\/[^/]+|api\/drops\/(?!peeks$|tree$)[^/]+(?:\/(?:comments|visit|queue-history))?|api\/comments\/[^/]+\/replies|_vitehub\/realtime\/latest\/[^/]+|(?:api\/)?_vitehub\/comments\/attachments\/[^/]+)$/
 
 const REVIEW_SCRIPT =
-  /^\/api\/review\/(?:comments(?:\/[^/]+(?:\/replies)?)?|images\/[^/]+|related|presence|folder(?:\/refresh)?|approval|notes\/(?:hello|index|targets|session))$/
+  /^\/api\/review\/(?:comments(?:\/[^/]+(?:\/replies)?)?|images\/[^/]+|related|presence|folder(?:\/refresh)?|approval|seen|notes\/(?:hello|index|targets|session))$/
 
 const PRESENCE_ROOM = /^\/(?:api\/)?_vitehub\/realtime\/presence\/[^/]+$/
 
