@@ -11,6 +11,7 @@ export default defineNuxtPlugin(() => {
       () => undefined,
     )
     if (who !== null) return
+    clearPrefetched()
     clearNuxtData(keys.me)
     toast.add({
       id: "signed-out",

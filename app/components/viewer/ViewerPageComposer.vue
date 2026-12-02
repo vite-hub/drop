@@ -4,6 +4,7 @@ import type { DropComment } from "#shared/types"
 const props = defineProps<{
   earlier: DropComment[]
 }>()
+const emit = defineEmits<{ draftChange: [id: string, pending: boolean] }>()
 const { addPageComment } = injectDropComments()!
 const notify = useNotify()
 const images = useImagePicks()
@@ -15,6 +16,13 @@ const field = useTemplateRef<HTMLTextAreaElement>("field")
 useTextareaAutosize({ element: field, input: body })
 const touch = useMediaQuery("(hover: none) and (pointer: coarse)")
 const empty = computed(() => !body.value.trim() && !images.picks.value.length)
+const sending = ref(0)
+watch(
+  () => !empty.value || sending.value > 0,
+  (pending) => emit("draftChange", threadId, pending),
+  { flush: "sync" },
+)
+onBeforeUnmount(() => emit("draftChange", threadId, false))
 watch(
   () => props.earlier.length,
   (count) => !count && (unfolded.value = false),
@@ -25,16 +33,21 @@ async function send() {
   const text = body.value.trim()
   const files = [...images.files.value]
   const folded = !unfolded.value
+  sending.value++
   body.value = ""
   images.clear()
-  const sent = await addPageComment(text, files)
-  if ("value" in sent) {
-    if (folded) notify.done(sent.value.delivery ? "Comment queued" : "Comment sent")
-    return
+  try {
+    const sent = await addPageComment(text, files)
+    if ("value" in sent) {
+      if (folded) notify.done(sent.value.delivery ? "Comment queued" : "Comment sent")
+      return
+    }
+    body.value = [text, body.value].filter(Boolean).join("\n")
+    images.add(files)
+    error.value = sent.error ?? "Couldn't send. Try again."
+  } finally {
+    sending.value--
   }
-  body.value = [text, body.value].filter(Boolean).join("\n")
-  images.add(files)
-  error.value = sent.error ?? "Couldn't send. Try again."
 }
 function enter(event: KeyboardEvent) {
   if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || touch.value) return

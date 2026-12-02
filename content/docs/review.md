@@ -111,9 +111,7 @@ Comments stay anchored to what they point at, per page for apps. Click a pin to 
 
 Agents read open comments and their threads with `read_drop` or the `address_feedback` prompt, answer with `reply`, accept a suggestion as written with `accept_suggestion`, and resolve what they fixed when they publish the next version. **Copy feedback for your agent** copies them as Markdown.
 
-Each open thread that waits for an answer has **Open in T3 Code** and **Copy** next to **Copy link**. **Open in T3 Code** starts a T3 Code thread with a prompt for that thread, and **Copy** copies the same prompt for any agent. The prompt names the drop and the thread, and your agent reads it through Drop's MCP as you, with `read_drop`.
-
-**Copy prompt** in the review toolbar copies every open thread that waits for an answer, and the page's errors, as one prompt for any agent. It includes your threads as requests and quotes other people's threads for context.
+**Copy prompt** in the review toolbar copies every open thread that waits for an answer, and the page's errors, as one prompt for any agent. It includes your threads as requests and quotes other people's threads for context. Your agent reads the drop through Drop's MCP as you, with `read_drop`.
 
 When an agent replies, resolves a thread, or publishes a version that resolves it, an open page with a live presence connection shows the change without a reload. Live presence needs a Realtime-enabled host and a signed-in reader the review is shared with. Everyone else can refresh the threads by returning focus to the page or reloading it.
 
@@ -136,6 +134,8 @@ Docs and apps show a toolbar under the page. **Comments** and the Marker sit in 
 :kbd[Esc] unpicks the measured element, closes an open comment box, then returns to Browse.
 
 **Zen** under the **+**, or :kbd[Z], is for reading: a Markdown doc loses its outline, and the toolbar folds to a small handle with Drop's mark, a count of open comments, and a dot for each person here. Press the handle to show the toolbar while you need it. Comments, editing, the Marker, and Share bring it back on their own. Press **Zen** or :kbd[Z] again, or :kbd[Esc] once nothing else is open, to leave. Drop remembers it in this browser, for every drop.
+
+**Export as PDF**, in a Markdown doc's header or the :kbd[⌘K] palette, opens your browser's print dialog for the doc alone, in light colors and without comment pins. It first loads the images, videos, and embedded drops further down the page, so the PDF has them. Your browser's own Print (:kbd[⌘P]) can't wait for them and prints only what has loaded.
 
 ### Marker {#marker}
 

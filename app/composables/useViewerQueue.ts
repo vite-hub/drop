@@ -4,7 +4,7 @@ import { type QueueTask, readTyped, taskSelector } from "#shared/queue"
 import type { DropComment, DropDetail, QuizAnswer } from "#shared/types"
 import type { useViewerQuiz } from "~/composables/useViewerQuiz"
 
-type QueueMessage = Extract<FrameMessage, { type: "queue" | "queue-key" | "queue-pick" }>
+type QueueMessage = Extract<FrameMessage, { type: "queue" | "queue-key" | "queue-pick" | "queue-at" }>
 export type QueueKey = Extract<QueueMessage, { type: "queue-key" }>["key"]
 
 export type TaskDecision =
@@ -17,6 +17,7 @@ export const isTaskComment = (comment: DropComment) =>
 
 type TaskDraft = {
   body: string
+  commentOnly: boolean
   files: File[]
   mentions: string[]
   people: Map<string, CommentUser>
@@ -27,6 +28,7 @@ type TaskDraft = {
 function emptyDraft() {
   return reactive<TaskDraft>({
     body: "",
+    commentOnly: false,
     files: [],
     mentions: [],
     people: new Map(),
@@ -58,6 +60,9 @@ export function useViewerQueue(options: {
     if (!value) drafts.set(id, (value = emptyDraft()))
     return value
   })
+  const notesUnsent = ref(false)
+  const unsent = () =>
+    notesUnsent.value || [...drafts.values()].some((value) => value.sending || value.body.trim() || value.files.length)
 
   async function searchPeople(query: string, search: (query: string) => Promise<CommentUser[]>) {
     const current = draft.value
@@ -104,7 +109,9 @@ export function useViewerQueue(options: {
   )
 
   const match = computed(() =>
-    options.canDecide() && task.value ? readTyped(draft.value?.body ?? "", task.value.options).option : null,
+    options.canDecide() && task.value && !draft.value?.commentOnly
+      ? readTyped(draft.value?.body ?? "", task.value.options).option
+      : null,
   )
   function show() {
     const current = task.value
@@ -215,7 +222,7 @@ export function useViewerQueue(options: {
     sentDraft.sending = true
     sentDraft.error = undefined
     try {
-      const allowed = options.canDecide()
+      const allowed = options.canDecide() && !sentDraft.commentOnly
       const read = allowed ? readTyped(body, item.options) : { option: null, comment: body.trim() }
       const hasComment = Boolean(read.comment || files.length)
       const choice = read.option
@@ -231,7 +238,12 @@ export function useViewerQueue(options: {
       if (posted.value && "error" in posted.value) throw new Error(posted.value.error)
       const decisionFailed = saved.status === "rejected" || !saved.value
       if (hasComment || !decisionFailed) {
-        Object.assign(sentDraft, { body: decisionFailed ? (read.option ?? "") : "", files: [], mentions: [] })
+        Object.assign(sentDraft, {
+          body: decisionFailed ? (read.option ?? "") : "",
+          commentOnly: false,
+          files: [],
+          mentions: [],
+        })
         sentDraft.people.clear()
       }
       if (decisionFailed) throw new Error("Couldn't save your decision. Try again.")
@@ -254,6 +266,11 @@ export function useViewerQueue(options: {
         at.value = start === -1 ? 0 : start
       } else go(at.value)
       return show()
+    }
+    if (message.type === "queue-at") {
+      if (message.id === null) return go(tasks.value.length)
+      if (tasks.value.some((item) => item.id === message.id)) open(message.id)
+      return
     }
     if (message.type === "queue-pick") {
       const item = tasks.value.find((other) => other.id === message.id)
@@ -296,6 +313,8 @@ export function useViewerQueue(options: {
     searchPeople,
     note,
     receive,
+    unsent,
+    notesUnsent,
   }
 }
 

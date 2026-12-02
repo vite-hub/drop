@@ -3,9 +3,16 @@ import type { DropDetail, FolderReview, FolderReviewItem } from "#shared/types"
 
 export function useFolderReview(
   drop: Ref<DropDetail>,
-  options: { publicView: boolean; available: () => boolean; canApprove: () => boolean; approvalNotices: Ref<number> },
+  options: {
+    publicView: boolean
+    available: () => boolean
+    canApprove: () => boolean
+    approvalNotices: Ref<number>
+    openLatest?: () => void
+  },
 ) {
   const notify = useNotify()
+  const scope = getCurrentScope()
   const review = computed(() => drop.value.folderReview)
   const overrides = useState<Record<string, boolean>>("folder-approvals", () => ({}))
   const committed = shallowRef<{ id: string; snapshot: FolderReview; approved: boolean }>()
@@ -58,7 +65,20 @@ export function useFolderReview(
     }
   })
   const to = (item: Pick<FolderReviewItem, "id" | "link" | "slug" | "linked">) =>
-    `${options.publicView ? dropPath(item) : `/drops/${item.id}`}${item.linked && review.value ? `?in=${review.value.folder.id}` : ""}`
+    `${options.publicView ? dropPath(item) : `/drops/${item.id}`}${item.linked && review.value ? `?in=${encodeURIComponent(review.value.folder.id)}` : ""}`
+
+  onMounted(() => {
+    if (!shown.value) return
+    for (const item of [items.value[at.value + 1], items.value[at.value - 1]]) {
+      if (!item) continue
+      const folder = item.linked ? review.value?.folder.id : undefined
+      if (options.publicView) void prefetch(keys.dropLink(item.link), () => $fetch(`/api/links/${item.link}`))
+      void prefetch(prefetchedDropKey(keys.drop(item.id), folder), () =>
+        $fetch<DropDetail>(`/api/drops/${item.id}`, { query: { prefetch: 1, in: folder } }),
+      )
+      void prefetch(keys.comments(item.id), () => $fetch(`/api/drops/${item.id}/comments`))
+    }
+  })
 
   function show(index: number) {
     const item = items.value[index]
@@ -84,12 +104,28 @@ export function useFolderReview(
 
   async function saveApproval(item: FolderReviewItem) {
     const next = !item.approved
+    const version = drop.value.version
+    const previous = overrides.value[item.id]
     overrides.value = { ...overrides.value, [item.id]: next }
     saving.value = true
     try {
-      await $fetch(`/api/drops/${item.id}/approval`, { method: next ? "PUT" : "DELETE" })
+      await $fetch(
+        `/api/drops/${item.id}/approval`,
+        next ? { method: "PUT", query: { v: version } } : { method: "DELETE" },
+      )
     } catch (error) {
-      overrides.value = { ...overrides.value, [item.id]: !next }
+      const { [item.id]: _mine, ...others } = overrides.value
+      overrides.value = previous === undefined ? others : { ...others, [item.id]: previous }
+      const openLatest = options.openLatest
+      if (next && openLatest && error instanceof Error && "status" in error && error.status === 409) {
+        const stillHere = () => scope?.active !== false && drop.value.id === item.id && drop.value.version === version
+        if (stillHere())
+          notify.say("A newer revision is available. Review it before approving.", {
+            icon: "i-mingcute-history-line",
+            action: { label: "Open latest", onClick: () => stillHere() && openLatest() },
+          })
+        return
+      }
       notify.fail(next ? "Couldn't approve it" : "Couldn't undo the approval", error)
     } finally {
       saving.value = false
