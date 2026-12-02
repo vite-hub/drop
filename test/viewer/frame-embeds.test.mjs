@@ -69,6 +69,7 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
     useDocEmbeds,
     useDebounceFn: (fn) => debounce(fn),
     useEventListener: () => {},
+    useToast: () => ({ add: () => {} }),
     useViewerQuiz: () => ({ receive: () => {} }),
     useDropFrame: (_frame, _origin, handler) => {
       receive = handler

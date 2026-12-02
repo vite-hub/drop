@@ -237,6 +237,7 @@ test("list_folders cuts descriptions short, and a query finds folders by title, 
   assert.equal(all.total, 6)
   assert.equal(all.folders.length, 6)
   for (const folder of all.folders) assert.ok(folder.description.length <= 160 && folder.description.endsWith("…"))
+  for (const folder of all.folders) assert.ok(all.text.includes(`id=${folder.id} share=${folder.share}`))
   assert.ok(all.text.length < 6 * 280, `a short reply, got ${all.text.length} characters`)
 
   const byPath = await call(listFoldersTool, { query: "meetings" })

@@ -103,6 +103,7 @@ test("a frame Marker retry releases Done and app browse keys do not dispatch sho
     useDocEmbeds: () => ({}),
     useDebounceFn: (fn) => fn,
     useEventListener: () => {},
+    useToast: () => ({ add: () => {} }),
     useViewerQuiz: () => ({ receive: () => {} }),
     useDropFrame: (_frame, _origin, handler) => {
       receive = handler
