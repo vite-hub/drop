@@ -64,6 +64,28 @@ const limit = Number(getQuery(event).limit ?? 20)
 
 `::diff` shows one file's lines before and after, with the file, line numbers, and the changed words marked. Copy real lines from the change. The full syntax is in [the annotation reference](https://drop.vitehub.dev/.well-known/skills/pr-evidence/references/annotations.md#diff).
 
+## A whole pull request
+
+`````md
+::pull{title="Page the drops list" href="https://github.com/acme/drop/pull/42"}
+:::scope{title="Page the list"}
+The list reads its page size from the query, so a long list loads in pages.
+````diff
+diff --git a/server/api/drops.get.ts b/server/api/drops.get.ts
+--- a/server/api/drops.get.ts
++++ b/server/api/drops.get.ts
+@@ -12,3 +12,3 @@ export default defineEventHandler(async (event) => {
+   const user = await requireUser(event)
+-  const limit = 20
++  const limit = Number(getQuery(event).limit ?? 20)
+   return listDrops(user, { limit })
+````
+:::
+::
+`````
+
+`::pull` shows a pull request's whole `git diff`, closed to one line with its counts until a reader opens it. Paste the output of `git diff` or `gh pr diff` into a `diff` fence. With more than one intent, split the diff by file into `:::scope`s, each with a title of four words or fewer, a line on why its files change, and a fence containing only those files' diffs.
+
 ## Mermaid
 
 ````md

@@ -31,11 +31,11 @@ export function placeQuestions(html: string, decisions: readonly DropDecision[],
     .map((part) => {
       if (typeof part === "string") return part
       if (!part.ids.length) return part.after
-      const buttons = part.ids.map((id) => {
+      const questionButtons = part.ids.map((id) => {
         const at = index.get(id)!
         return `<button type="button" data-question="${escapeHtml(id)}" title="${escapeHtml(decisions[at]!.question)}">Question ${at + 1}</button>`
       })
-      return `<nav class="drop-questions" aria-label="Questions">${buttons.join("")}</nav>${part.after}`
+      return `<nav class="drop-questions" aria-label="Questions">${questionButtons.join("")}</nav>${part.after}`
     })
     .join("")
 }

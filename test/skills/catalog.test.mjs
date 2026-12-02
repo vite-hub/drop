@@ -57,7 +57,7 @@ test("pr-evidence serves the renderer's comark-ui skill and all its references",
       await readFile(new URL(`references/${name}`, upstream), "utf8"),
     )
   }
-  for (const [, target] of reference.matchAll(/\]\((comark-ui\/[^)]+)\)/g)) {
+  for (const [, target] of reference.matchAll(/\]\((comark-ui\/[^)#]+)(?:#[^)]*)?\)/g)) {
     assert.ok(
       files.some((item) => item.path === `references/${target}`),
       `missing ${target}`,
