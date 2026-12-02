@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { blob } from "@vite-hub/blob"
 import { setBlobRuntimeConfig } from "@vite-hub/blob/runtime/state"
+import { createTestEmail } from "@vite-hub/email/test"
 import { H3Event } from "h3"
 import { beforeEach, test, vi } from "vite-plus/test"
 import { insertDrop, migrate, reset, sql, state, threads, who } from "../cost/harness.mjs"
@@ -13,6 +14,7 @@ const { default: commentsPost } = await import("../../server/api/drops/[id]/comm
 const { default: replyPost } = await import("../../server/api/comments/[id]/replies.post.ts")
 const { default: messagePatch } = await import("../../server/api/comments/[id]/messages/[messageId].patch.ts")
 const { storeCommentFile } = await import("../../server/utils/comment-images.ts")
+const { authRequest } = await import("../../server/utils/logs.ts")
 
 migrate()
 
@@ -50,31 +52,86 @@ async function listPeople(id, q = "") {
   if (error) throw error
   return people
 }
+const within = (handler, event) => authRequest.run(event, () => handler(event))
 const comment = (id, body) =>
-  commentsPost(request(`/api/drops/${id}/comments`, { method: "POST", body, params: { id } }))
+  within(commentsPost, request(`/api/drops/${id}/comments`, { method: "POST", body, params: { id } }))
+const reply = (thread, body) =>
+  within(replyPost, request(`/api/comments/${thread}/replies`, { method: "POST", body, params: { id: thread } }))
 const page = { kind: "page", selector: "", ox: 0, oy: 0 }
 
-test("@ suggests people who may read the drop, and only to people signed in", async () => {
+test("@ suggests the drop's people, and only to people signed in", async () => {
   insertDrop("private", { visibility: "private" })
   insertDrop("shared")
   assert.deepEqual(await listPeople("shared"), [], "a signed-out reader lists nobody")
 
   state.who = who
+  assert.deepEqual(
+    (await listPeople("shared")).map((person) => person.id),
+    ["owner"],
+  )
+  state.who = bo
+  await comment("shared", { ...page, body: "Hi" })
+  state.who = who
+  const shared = await listPeople("shared")
+  assert.deepEqual(
+    shared.map((person) => person.id),
+    ["bo", "owner"],
+  )
+  assert.deepEqual(Object.keys(shared[0]).sort(), ["id", "name"])
+  assert.deepEqual(
+    (await listPeople("private")).map((person) => person.id),
+    ["owner"],
+    "Bo wrote on another drop",
+  )
+  assert.deepEqual(
+    (await listPeople("shared", "lind")).map((person) => person.id),
+    ["bo"],
+  )
+})
+
+test("@ adds the writer's teams, and on a team deployment everyone who may read the drop", async () => {
+  insertDrop("private", { visibility: "private" })
+  insertDrop("shared")
+  sql.exec(`INSERT INTO user (id, name, email) VALUES ('ada', 'Ada', 'ada@example.com'), ('cy', 'Cy', 'cy@example.com');
+    INSERT INTO organization (id, name, slug, created_at) VALUES ('crew', 'Crew', 'crew', 1), ('other', 'Other', 'other', 1);
+    INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES
+      ('m1', 'crew', 'owner', 'owner', 1), ('m2', 'crew', 'ada', 'member', 1), ('m3', 'other', 'cy', 'member', 1)`)
+  for (const [id, name] of [
+    ["ada", "Ada"],
+    ["cy", "Cy"],
+  ])
+    state.identities[id] = { ...who, userId: id, name, email: `${id}@example.com` }
+  state.teams = true
+  state.who = state.identities.owner = { ...who, teams: { crew: "owner" } }
+  assert.deepEqual(
+    (await listPeople("shared")).map((person) => person.id),
+    ["ada", "owner"],
+  )
+  const posted = await comment("shared", { ...page, body: "@Ada look", mentions: ["ada"] })
+  sql.exec("DELETE FROM member WHERE id = 'm2'")
+  state.identities.owner = state.who = who
+  const edited = await within(
+    messagePatch,
+    request(`/api/comments/${posted.id}/messages/${posted.messageId}`, {
+      method: "PATCH",
+      body: { body: "@Ada look again", mentions: ["ada"] },
+      params: { id: posted.id, messageId: posted.messageId },
+    }),
+  )
+  assert.deepEqual(edited.mentions, ["ada"])
+  await assert.rejects(comment("shared", { ...page, body: "@Ada", mentions: ["ada"] }), { status: 400 })
+  await assert.rejects(reply(posted.id, { body: "@Ada again", mentions: ["ada"] }), { status: 400 })
+  state.teams = false
+  state.mode = "team"
+  assert.deepEqual(
+    (await listPeople("shared")).map((person) => person.id),
+    ["ada", "bo", "cy", "owner", "root"],
+    "a banned account is never offered",
+  )
   // Admins read everything; Bo can't open a private drop, so "@" never offers him there.
   assert.deepEqual(
     (await listPeople("private")).map((person) => person.id),
     ["owner", "root"],
-  )
-  const shared = await listPeople("shared")
-  assert.deepEqual(
-    shared.map((person) => person.id),
-    ["bo", "owner", "root"],
-    "a banned account is never offered",
-  )
-  assert.deepEqual(Object.keys(shared[0]).sort(), ["id", "name"])
-  assert.deepEqual(
-    (await listPeople("shared", "lind")).map((person) => person.id),
-    ["bo"],
   )
 })
 
@@ -90,7 +147,9 @@ test("@ finds people by name without accents or case, and a % or _ in the query 
     sql.prepare("INSERT INTO user (id, name, email) VALUES (?, ?, ?)").run(id, name, `${id}@example.com`)
   sql.exec("INSERT INTO user (id, name, email, banned) VALUES ('jo', 'Josefina Gone', 'jo@example.com', 1)")
   const search = async (query, limit = 10) =>
-    (await comments.options.people.search(query, limit)).map((person) => person.id)
+    (await comments.options.people.search(query, limit, { user: null, subject: { kind: "page", id: "/drops" } })).map(
+      (person) => person.id,
+    )
 
   // A name that starts with it, then one with a word that does, then one that only contains it; never a banned one.
   assert.deepEqual(await search("jose"), ["jose", "mara", "deco"])
@@ -103,25 +162,88 @@ test("@ finds people by name without accents or case, and a % or _ in the query 
   assert.deepEqual(await search("", 3), ["percent", "deco", "bo"], "no query lists people by name")
 })
 
-test("a mention is an id the text names, of someone who may read the drop", async () => {
+test("a mention is an id the text names, of someone on the drop who may read it", async () => {
   insertDrop("private", { visibility: "private" })
   insertDrop("shared")
+  state.who = bo
+  await comment("shared", { ...page, body: "Hi" })
   state.who = who
   await assert.rejects(comment("private", { ...page, body: "@Bo Lind look", mentions: ["bo"] }), { status: 400 })
   await assert.rejects(comment("shared", { ...page, body: "Look", mentions: ["bo"] }), { status: 400 })
+  await assert.rejects(
+    comment("shared", { ...page, body: "@Root look", mentions: ["root"] }),
+    { status: 400 },
+    "the admin may read the drop but isn't on it",
+  )
   const posted = await comment("shared", { ...page, body: "@Bo Lind look", mentions: ["bo"] })
   assert.deepEqual(posted.mentions, ["bo"])
-  assert.deepEqual(threads()[0].messages[0].mentions, ["bo"])
+  assert.deepEqual(threads()[1].messages[0].mentions, ["bo"])
 
   state.who = bo
-  const reply = await replyPost(
-    request(`/api/comments/${posted.id}/replies`, {
-      method: "POST",
-      body: { body: "On it, @Owner", mentions: ["owner"] },
-      params: { id: posted.id },
-    }),
+  const answer = await reply(posted.id, { body: "On it, @Owner", mentions: ["owner"] })
+  assert.deepEqual(answer.mentions, ["owner"])
+})
+
+test("a mention emails the person it names, with the words and a link to the comment", async () => {
+  insertDrop("shared")
+  state.identities = { owner: { ...who, emailVerified: true }, bo: { ...bo, emailVerified: true }, root: admin }
+  state.email = createTestEmail()
+  state.emailFrom = "Drop <drop@example.com>"
+  state.who = bo
+  await comment("shared", { ...page, body: "Hi" })
+  state.who = who
+  const posted = await comment("shared", { ...page, body: "@Bo Lind look", mentions: ["bo"] })
+  await comments.flush()
+  assert.deepEqual(
+    state.email.messages.map(({ from, to, subject, text }) => ({ from, to, subject, text })),
+    [
+      {
+        from: "Drop <drop@example.com>",
+        to: "bo@example.com",
+        subject: 'Owner mentioned you in "shared"',
+        text: "@Bo Lind look\n\nhttps://drop.example/drops/shared?comment=2",
+      },
+    ],
   )
-  assert.deepEqual(reply.mentions, ["owner"])
+
+  state.email.clear()
+  state.who = bo
+  await reply(posted.id, { body: "@Owner and @Bo Lind", mentions: ["owner", "bo"] })
+  await comments.flush()
+  assert.deepEqual(
+    state.email.messages.map((message) => message.to),
+    ["owner@example.com"],
+  )
+})
+
+test("no email without a sender, an address the person verified, or a person behind the comment", async () => {
+  insertDrop("shared")
+  sql.exec("INSERT INTO user (id, name, email) VALUES ('cy', 'Cy', 'cy@example.com')")
+  state.identities = {
+    owner: who,
+    bo: { ...bo, emailVerified: true },
+    cy: { ...who, userId: "cy", name: "Cy", email: "cy@example.com", emailVerified: false },
+  }
+  state.email = createTestEmail()
+  for (const person of [bo, state.identities.cy]) {
+    state.who = person
+    await comment("shared", { ...page, body: "Hi" })
+  }
+  state.who = who
+  const { mentionEmail } = await import("../../server/comments.ts")
+  assert.equal(mentionEmail(), false, "a deployment without DROP_EMAIL_FROM")
+  await comment("shared", { ...page, body: "@Bo Lind", mentions: ["bo"] })
+  state.emailFrom = "drop@example.com"
+  state.email = null
+  assert.equal(mentionEmail(), false, "a deployment without a provider")
+  await comment("shared", { ...page, body: "@Bo Lind", mentions: ["bo"] })
+  state.email = createTestEmail()
+  assert.equal(mentionEmail(), true)
+  await comment("shared", { ...page, body: "@Cy", mentions: ["cy"] })
+  state.who = { ...who, actorKind: "agent", actorName: "claude" }
+  await comment("shared", { ...page, body: "@Bo Lind", mentions: ["bo"] })
+  await comments.flush()
+  assert.deepEqual(state.email.messages, [], "Cy's address isn't verified, and an agent wrote the last one")
 })
 
 test("its author edits a comment's words; nobody else does", async () => {

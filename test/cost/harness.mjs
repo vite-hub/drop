@@ -245,6 +245,8 @@ export function reset() {
   state.billing = false
   state.freeKept = 10
   state.publicLinkDays = ""
+  state.email = null
+  state.emailFrom = ""
   state.admins = ""
   state.failDelete = false
   state.failServe = false
