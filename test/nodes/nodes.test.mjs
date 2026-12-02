@@ -355,7 +355,7 @@ test("an agent files its work in a folder, reads it, and moves a drop out", asyn
     read.children.map((child) => [child.id, child.kind]),
     [[shot.id, "image"]],
   )
-  assert.match(read.text, /## In this folder\n- before/)
+  assert.match(read.text, /## In this folder\n- MISC-1 before/)
   assert.doesNotMatch(read.text, /## Content/)
   assert.equal((await call(readDrop, { id: shot.id })).folder, "PR 12 evidence")
 

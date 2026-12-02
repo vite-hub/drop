@@ -61,7 +61,7 @@ function reviewMark(child: ReturnType<typeof reviewFields> & { version: number }
   const picked = (child.picks ?? [])
     .map(
       (pick) =>
-        `; answered ${answered(pick)} for "${pick.question}" (v${pick.version}${pick.by ? `, by ${pick.by}` : ""}${pick.version < version ? `, before v${version} was published` : ""})`,
+        `; answered ${answered(pick)} for "${pick.question}" (v${pick.version}${pick.by ? `, by ${pick.by}` : ""}${pick.version < version ? `, before v${version} was published` : pick.beforeEdit ? ", before the content was edited" : ""})`,
     )
     .join("")
   if (!child.approval) return `${linked}${picked}`
@@ -73,7 +73,7 @@ function decisionLines(decisions: NonNullable<DropDetail["decisions"]>, version:
   const several = decisions.length > 1
   const questions = decisions.map(({ question, options, multiple, pick }, index) => {
     const result = pick
-      ? `Answered: ${answered(pick)} (v${pick.version}${pick.by ? `, by ${pick.by}` : ""}, ${new Date(pick.at).toISOString()})${pick.version < version ? `. This answer is older than v${version}, the version you read: it answered "${pick.question}" on an earlier version, so check it still applies.` : ""}`
+      ? `Answered: ${answered(pick)} (v${pick.version}${pick.by ? `, by ${pick.by}` : ""}, ${new Date(pick.at).toISOString()})${pick.version < version ? `. This answer is older than v${version}, the version you read: it answered "${pick.question}" on an earlier version, so check it still applies.` : pick.beforeEdit ? ". This answer was made before the content was edited, so check it still applies." : ""}`
       : "Not answered yet."
     return `${several ? `### ${index + 1}. ` : ""}${question}${multiple ? " (more than one option allowed)" : ""}\n${options.map((option, n) => `${n + 1}. ${option.title}${option.detail ? ` - ${option.detail}` : ""}`).join("\n")}\n${result}`
   })

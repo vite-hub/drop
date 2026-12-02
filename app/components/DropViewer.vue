@@ -72,6 +72,7 @@ const pdf = computed(() => drop.value.kind === "file" && isPdf(drop.value.filena
 const queueDoc = computed(() => drop.value.kind === "markdown" && Boolean(drop.value.html?.includes(QUEUE_MARK)))
 const owner = computed(() => drop.value.isOwner)
 const { data: me } = useMe()
+const showDescription = computed(() => owner.value || (Boolean(me.value) && !publicView))
 const visitor = computed(() => publicView && !me.value)
 const openCount = computed(() => comments.value.filter(needsLook).length)
 const second = useNow({ scheduler: (update) => useIntervalFn(update, 1000) })
@@ -2098,7 +2099,9 @@ const decisions = computed(() =>
   drop.value.decisions?.length && !editing.value && !trashed.value && !older.value ? drop.value.decisions : null,
 )
 const currentPicks = computed(() =>
-  (drop.value.decisions ?? []).map(({ pick }) => (pick && pick.version === drop.value.version ? pick : null)),
+  (drop.value.decisions ?? []).map(({ pick }) =>
+    pick && !pick.beforeEdit && pick.version === drop.value.version ? pick : null,
+  ),
 )
 const decisionCollapsed = ref(false)
 const activeQuestion = ref(0)
@@ -2118,10 +2121,16 @@ watch(
   (total) => (activeQuestion.value = Math.min(activeQuestion.value, Math.max(0, total - 1))),
 )
 const deciding = ref(false)
-let advance = { id: "", from: 0, to: 0 }
+let advance = { id: "", version: 0, revision: undefined as number | undefined, from: 0, to: 0 }
 const { start: startAdvance, stop: stopAdvance } = useTimeoutFn(
   () => {
-    if (drop.value.id === advance.id && activeQuestion.value === advance.from) activeQuestion.value = advance.to
+    if (
+      drop.value.id === advance.id &&
+      drop.value.version === advance.version &&
+      drop.value.decisions?.[advance.from]?.revisedAt === advance.revision &&
+      activeQuestion.value === advance.from
+    )
+      activeQuestion.value = advance.to
   },
   350,
   { immediate: false },
@@ -2131,12 +2140,22 @@ async function decide(question: number, value: DecisionAnswer | null) {
   const made = current.decisions?.[question]
   if (!made || deciding.value) return
   deciding.value = true
-  const before = currentPicks.value[question] ?? null
+  const before = made.pick
+  const query = { v: current.version, revision: made.revisedAt }
   const set = (pick: typeof before) => {
-    if (drop.value.id !== current.id || !drop.value.decisions) return
+    const shown = drop.value
+    const shownQuestion = shown.decisions?.[question]
+    if (
+      shown.id !== current.id ||
+      shown.version !== current.version ||
+      !shown.decisions ||
+      !shownQuestion ||
+      shownQuestion.revisedAt !== made.revisedAt
+    )
+      return
     state.drop.data.value = {
-      ...drop.value,
-      decisions: drop.value.decisions.map((one, index) => (index === question ? { ...one, pick } : one)),
+      ...shown,
+      decisions: shown.decisions.map((one, index) => (index === question ? { ...one, pick } : one)),
     }
   }
   try {
@@ -2144,7 +2163,7 @@ async function decide(question: number, value: DecisionAnswer | null) {
       set(null)
       await $fetch(`/api/drops/${current.id}/decision`, {
         method: "DELETE",
-        query: { v: current.version, question },
+        query: { ...query, question },
       })
     } else {
       set(pickFrom(made, question, value, current.version, me.value?.name ?? null))
@@ -2152,13 +2171,13 @@ async function decide(question: number, value: DecisionAnswer | null) {
       const to = next === -1 ? currentPicks.value.findIndex((pick) => !pick) : next
       stopAdvance()
       if (!made.multiple && to !== -1) {
-        advance = { id: current.id, from: question, to }
+        advance = { id: current.id, version: current.version, revision: made.revisedAt, from: question, to }
         startAdvance()
       }
       set(
         await $fetch<NonNullable<typeof before>>(`/api/drops/${current.id}/decision`, {
           method: "PUT",
-          query: { v: current.version },
+          query,
           body: { question, ...value },
         }),
       )
@@ -2223,11 +2242,7 @@ watch(
 
 <template>
   <DefineDetails>
-    <ViewerOverview
-      :drop="drop"
-      :facts-in-doc="drop.kind === 'markdown'"
-      :show-description="owner || (Boolean(me) && !publicView)"
-    />
+    <ViewerOverview :drop="drop" :facts-in-doc="drop.kind === 'markdown'" :show-description="showDescription" />
   </DefineDetails>
   <DefineHistory>
     <LazyViewerHistory :comments="comments" :drop="drop" :selected="shownVersion?.version" @open="showVersion" />
@@ -2350,7 +2365,12 @@ watch(
             :synced="live.synced.value || live.refused.value !== undefined"
             :width="docWidth"
           />
-          <LazyViewerFolder v-else-if="drop.kind === 'folder'" :drop="drop" :public-view="publicView" />
+          <LazyViewerFolder
+            v-else-if="drop.kind === 'folder'"
+            :drop="drop"
+            :public-view="publicView"
+            :show-description="showDescription"
+          />
           <LazyViewerSite
             v-else-if="drop.kind === 'site'"
             ref="siteRef"
@@ -2515,6 +2535,7 @@ watch(
           <template v-if="decisions" #decision>
             <ViewerDecision
               ref="decisionRef"
+              :key="`${drop.id}:${drop.version}`"
               v-model:active="activeQuestion"
               v-model:collapsed="decisionCollapsed"
               :busy="deciding"

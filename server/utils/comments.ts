@@ -501,11 +501,12 @@ export async function openCounts(ids: string[]): Promise<Map<string, number>> {
   return counts
 }
 
-export async function openThreadsFor(row: Pick<DropRow, "id" | "kind">) {
+export async function openThreadsFor(row: Pick<DropRow, "id" | "kind">, version?: number) {
   const [error, threads] = await comments.list({
     subject: { kind: row.kind === "site" ? "site" : "drop", id: row.id },
     status: "open",
     limit: 50,
+    ...(version === undefined ? {} : { revision: { lte: version } }),
   })
   if (error) throw commentsFailure(error)
   return threads.flatMap((thread) => dropThread(thread) ?? [])

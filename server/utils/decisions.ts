@@ -65,6 +65,22 @@ type PickRow = {
   text: string | null
   question: string | null
   by: string | null
+  revisedAt: number | null
+}
+
+const revisionAt = (index: number | typeof dropPicks.questionIndex) => sql<number>`coalesce(
+  case when json_type(${drops.decision}) = 'array'
+    then json_extract(${drops.decision}, '$[' || cast(${index} as integer) || '].revisedAt')
+    else json_extract(${drops.decision}, '$.revisedAt') end, 0)`
+
+export const reviseDecision = (now: number) => {
+  const revision = sql`max(${now}, ${revisionAt(0)} + 1,
+    coalesce((select max(${dropPicks.at}) from ${dropPicks} where ${dropPicks.dropId} = ${drops.id}), 0) + 1)`
+  return sql`case
+    when json_type(${drops.decision}) = 'array' then (
+      select json_group_array(json_set(value, '$.revisedAt', ${revision}) order by key) from json_each(${drops.decision})
+    )
+    when ${drops.decision} is not null then json_set(${drops.decision}, '$.revisedAt', ${revision}) end`
 }
 
 function toPick(row: PickRow | undefined, who: Identity | null): DropPick | null {
@@ -78,6 +94,7 @@ function toPick(row: PickRow | undefined, who: Identity | null): DropPick | null
     version: row.version,
     at: row.at,
     by: who ? row.by : null,
+    ...(row.at < (row.revisedAt ?? 0) ? { beforeEdit: true as const } : {}),
   }
 }
 
@@ -89,6 +106,7 @@ const pickColumns = {
   text: dropPicks.text,
   question: dropPicks.question,
   by: user.name,
+  revisedAt: revisionAt(dropPicks.questionIndex),
 }
 
 export async function decisionsOf(row: Pick<DropRow, "id" | "decision">, who: Identity | null) {
@@ -97,6 +115,7 @@ export async function decisionsOf(row: Pick<DropRow, "id" | "decision">, who: Id
   const rows = await db
     .select(pickColumns)
     .from(dropPicks)
+    .innerJoin(drops, eq(drops.id, dropPicks.dropId))
     .leftJoin(user, eq(user.id, dropPicks.userId))
     .where(eq(dropPicks.dropId, row.id))
   const picks = new Map(rows.map((one) => [one.index, toPick(one, who)]))
@@ -109,6 +128,7 @@ export async function picksOf(ids: string[], who: Identity | null) {
     for (const row of await db
       .select({ dropId: dropPicks.dropId, ...pickColumns })
       .from(dropPicks)
+      .innerJoin(drops, eq(drops.id, dropPicks.dropId))
       .leftJoin(user, eq(user.id, dropPicks.userId))
       .where(inArray(dropPicks.dropId, chunk))) {
       const pick = toPick(row, who)
@@ -129,29 +149,39 @@ function pickable(drop: DropRow, who: Identity) {
 
 export type Answer = { options: number[]; text?: string }
 
-export async function changePick(
-  event: H3Event,
-  drop: DropRow,
-  who: Identity,
-  index: number,
-  answer: Answer | null,
-  bound?: number,
-) {
+const stale = () =>
+  new HTTPError({ status: 409, statusText: "A newer revision is available. Open it before deciding." })
+
+export async function changePick(event: H3Event, drop: DropRow, who: Identity, index: number, answer: Answer | null) {
   pickable(drop, who)
   const questions = questionsOf(drop.decision)
-  if (!questions.length) throw new HTTPError({ status: 400, statusText: "This drop has no decision." })
   const decision = Number.isInteger(index) ? questions[index] : undefined
+  const version = drop.version
+  const revision = decision?.revisedAt ?? 0
+  const binding = event.url.searchParams.get("v")
+  if (
+    (binding !== null && binding !== String(version)) ||
+    (event.url.searchParams.get("revision") ?? "0") !== String(revision)
+  )
+    throw stale()
+  if (!questions.length) throw new HTTPError({ status: 400, statusText: "This drop has no decision." })
   if (!decision) throw new HTTPError({ status: 400, statusText: "That question doesn't exist." })
+  const current = and(eq(drops.id, drop.id), eq(drops.version, version), eq(revisionAt(index), revision))!
   if (answer === null) {
-    await db
-      .delete(dropPicks)
-      .where(
-        and(
-          eq(dropPicks.dropId, drop.id),
-          eq(dropPicks.questionIndex, index),
-          eq(dropPicks.version, bound ?? drop.version),
+    const [matched] = await db.batch([
+      db.select({ id: drops.id }).from(drops).where(current),
+      db
+        .delete(dropPicks)
+        .where(
+          and(
+            eq(dropPicks.dropId, drop.id),
+            eq(dropPicks.version, version),
+            eq(dropPicks.questionIndex, index),
+            sql`exists (select 1 from ${drops} where ${current})`,
+          ),
         ),
-      )
+    ])
+    if (!matched.length) throw stale()
     await noticeApproval(event, drop)
     return { ok: true as const }
   }
@@ -163,8 +193,7 @@ export async function changePick(
   if (!decision.multiple && options.length + (text ? 1 : 0) > 1)
     throw new HTTPError({ status: 400, statusText: "This decision takes one answer." })
   const choices = options.map((option) => ({ option, title: decision.options[option]!.title }))
-  const version = bound ?? drop.version
-  const at = Date.now()
+  const at = Math.max(Date.now(), revision)
   const saved = await db
     .insert(dropPicks)
     .select(
@@ -180,15 +209,14 @@ export async function changePick(
           at: sql<number>`${at}`.as("at"),
         })
         .from(drops)
-        .where(and(eq(drops.id, drop.id), eq(drops.version, version))),
+        .where(current),
     )
     .onConflictDoUpdate({
       target: [dropPicks.dropId, dropPicks.questionIndex],
       set: { userId: who.userId, choices, text: text ?? null, question: decision.question, version, at },
     })
     .returning({ dropId: dropPicks.dropId })
-  if (!saved.length)
-    throw new HTTPError({ status: 409, statusText: "A newer revision is available. Open it before deciding." })
+  if (!saved.length) throw stale()
   await noticeApproval(event, drop)
   return { index, choices, ...(text ? { text } : {}), question: decision.question, version, at, by: who.name }
 }

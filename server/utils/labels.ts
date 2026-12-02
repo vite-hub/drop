@@ -3,6 +3,7 @@ import { HTTPError } from "h3"
 import * as v from "valibot"
 import { chunkParameters, db } from "vite-hub/database"
 import type { DropLabel } from "#shared/types"
+import { hex, sha256 } from "#shared/utils/bytes"
 import { dropLabels } from "../databases/default/index"
 import type { DropRow } from "./drops/types"
 
@@ -57,9 +58,10 @@ type LabelRow = typeof dropLabels.$inferSelect
 
 const labelId = (key: string, number: number) => `${key}-${number}`
 
-function toLabel(row: LabelRow, number: number): DropLabel {
+function toLabel(row: LabelRow, number: number, definitionId: string): DropLabel {
   return {
     id: labelId(row.key, number),
+    definitionId,
     key: row.key,
     number,
     name: row.name,
@@ -185,6 +187,16 @@ export function labeler(project: string | undefined, input?: LabelInput): Labele
 }
 
 type Labelled = Pick<DropRow, "id" | "ownerId" | "kind" | "labelKey" | "labelNumber">
+const definitionKey = (ownerId: string, key: string) => JSON.stringify([ownerId, key])
+
+export async function syncExistingLabel(row: Labelled, input: LabelInput) {
+  if (!row.labelKey) return
+  const [label] = await db
+    .select()
+    .from(dropLabels)
+    .where(and(eq(dropLabels.ownerId, row.ownerId), eq(dropLabels.key, row.labelKey)))
+  if (label) await syncLabel(label, input)
+}
 
 export async function labelsOf(rows: Labelled[]): Promise<Map<string, DropLabel>> {
   const source = new Map<string, Pick<Labelled, "ownerId" | "labelKey" | "labelNumber">>()
@@ -201,11 +213,17 @@ export async function labelsOf(rows: Labelled[]): Promise<Map<string, DropLabel>
         .select()
         .from(dropLabels)
         .where(and(eq(dropLabels.ownerId, ownerId), inArray(dropLabels.key, chunk))))
-        defs.set(`${ownerId}\0${label.key}`, label)
+        defs.set(definitionKey(ownerId, label.key), label)
+  const identities = new Map(
+    await Promise.all(
+      [...defs.keys()].map(async (key) => [key, hex(await sha256(new TextEncoder().encode(key)))] as const),
+    ),
+  )
   const out = new Map<string, DropLabel>()
   for (const [id, item] of source) {
-    const def = defs.get(`${item.ownerId}\0${item.labelKey}`)
-    if (def) out.set(id, toLabel(def, item.labelNumber!))
+    const key = definitionKey(item.ownerId, item.labelKey!)
+    const def = defs.get(key)
+    if (def) out.set(id, toLabel(def, item.labelNumber!, identities.get(key)!))
   }
   return out
 }

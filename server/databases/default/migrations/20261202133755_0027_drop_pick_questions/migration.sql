@@ -15,3 +15,11 @@ CREATE TABLE `__new_drop_picks` (
 INSERT INTO `__new_drop_picks`(`drop_id`, `user_id`, `choices`, `text`, `question`, `version`, `at`) SELECT `drop_id`, `user_id`, `choices`, `text`, `question`, `version`, `at` FROM `drop_picks`;--> statement-breakpoint
 DROP TABLE `drop_picks`;--> statement-breakpoint
 ALTER TABLE `__new_drop_picks` RENAME TO `drop_picks`;
+--> statement-breakpoint
+CREATE TABLE `upload_decisions` (
+	`id` text PRIMARY KEY NOT NULL,
+	`decision` text NOT NULL,
+	`expires_at` integer NOT NULL
+);
+--> statement-breakpoint
+CREATE INDEX `upload_decisions_expiry` ON `upload_decisions` (`expires_at`);

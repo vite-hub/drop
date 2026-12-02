@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { RelativeTime } from "vite-hub/ui"
 import { planDocument } from "#shared/documents"
-import { linkedDropId } from "#shared/links"
+import { linkedDropTarget } from "#shared/links"
 import { videoType } from "#shared/plans"
 import { linkSource } from "#shared/resources"
 import type { DropDetail, DropSummary } from "#shared/types"
@@ -13,10 +13,13 @@ function renamed(title: string | null) {
   renaming.value = false
   emit("rename", title)
 }
-const target = computed(() => (props.child.href ? linkedDropId(props.child.href, useRequestURL().origin) : null))
-const shownId = computed(() => target.value ?? props.child.id)
+const origin = useRequestURL().origin
+const target = computed(() => (props.child.href ? linkedDropTarget(props.child.href, origin) : null))
+const shownId = computed(() => target.value?.id ?? props.child.id)
+const version = computed(() => target.value?.version)
 const { data: detail } = useApi<DropDetail>(() => `/api/drops/${shownId.value}`, {
-  key: () => keys.drop(shownId.value),
+  key: () => keys.drop(shownId.value, version.value),
+  query: computed(() => (version.value === undefined ? {} : { v: version.value })),
   server: false,
 })
 const link = useShareUrl(() => props.child)

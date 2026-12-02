@@ -33,6 +33,7 @@ const candidates = [
   "grid-cols-[0fr]",
   "max-sm:hidden",
   "invisible",
+  "min-h-24",
   "flex-wrap",
   "flex-nowrap",
   "[&_[role=group]]:flex-nowrap",
@@ -41,6 +42,7 @@ let styles = readFileSync(require.resolve("tailwindcss/preflight.css"), "utf8")
 styles += readFileSync(root + "node_modules/@vite-hub/ui/dist/styles.css", "utf8")
 for (const name of [
   "ViewerReviewDock",
+  "ViewerDecision",
   "ViewerMoreMenu",
   "ViewerPageComposer",
   "ViewerPageIsland",
@@ -73,6 +75,7 @@ const entry = `
   import * as Vue from "vue"
   import * as VueUse from "@vueuse/core"
   import Dock from "ViewerReviewDock"
+  import Decision from "ViewerDecision"
   import Comments from "ViewerCommentsSegment"
   import More from "ViewerMoreMenu"
   import Composer from "ViewerPageComposer"
@@ -81,7 +84,9 @@ const entry = `
   import Variants from "ViewerVariants"
   import FolderNav from "ViewerFolderNav"
   import { useViewerPopoverReturn } from "${root}app/composables/useViewerPopoverReturn.ts"
+  import { writeAnswer } from "${root}app/utils/decision-answer.ts"
   Object.assign(window, Vue, VueUse)
+  window.writeAnswer = writeAnswer
   window.useViewerPopoverReturn = useViewerPopoverReturn
   window.useHead = () => {}
   window.COMMENT_ICON = ""
@@ -135,6 +140,26 @@ const entry = `
       const withPrompt = params.has("prompt")
       const zen = params.has("zen")
       const button = label => Vue.h("button", null, label)
+      if (params.has("decision")) {
+        const active = Vue.ref(0)
+        const decision = {
+          question: "Which approach should we take?",
+          options: Array.from({ length: 9 }, (_, index) => ({
+            title: "Option " + (index + 1),
+            detail: "This explanation wraps across lines on a phone. ".repeat(4),
+          })),
+        }
+        const decisions = params.has("multiple") ? [decision, { ...decision, question: "What comes next?" }] : [decision]
+        return () => Vue.h(Dock, { open: params.has("comments"), heading: "none", overlay: true }, {
+          panel: () => Vue.h("p", "An open comment"),
+          decision: () => Vue.h(Decision, {
+            decisions, picks: [], active: active.value,
+            "onUpdate:active": index => { active.value = index },
+            onAnswer: (question, answer) => { window.answer = { question, ...answer } },
+          }),
+          toolbar: () => button("Tools"),
+        })
+      }
       if (zen) return () => Vue.h(Dock, { open: false, heading: "none", overlay: true, folded: true }, {
         handle: () => "Tools",
         toolbar: () => Vue.h("button", { onClick: () => frames[0].postMessage({ __drop: true, type: "tool", tool: "comment" }, "*") }, "Comment"),
@@ -286,6 +311,58 @@ const bundle = await build({
 const script = (Array.isArray(bundle) ? bundle[0] : bundle).output.find(
   (item) => item.type === "chunk" && item.isEntry,
 ).code
+
+test("a phone can scroll to and submit a written decision with nine choices", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 375, height: 667 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    })
+    for (const comments of [false, true]) {
+      await openDock(page, `?decision${comments ? "&comments" : ""}`)
+      const scroller = page.locator(".decision-body > div")
+      const scrollable = await scroller.evaluate((element) => {
+        const overflow = getComputedStyle(element).overflowY
+        return element.clientHeight > 0 && element.scrollHeight > element.clientHeight && overflow === "auto"
+      })
+      assert.equal(scrollable, true)
+      const input = page.getByRole("textbox", { name: "Your own answer" })
+      await input.tap()
+      await input.fill("A different option")
+      await page.getByRole("button", { name: "Save answer" }).tap()
+      assert.deepEqual(await page.evaluate(() => window.answer), {
+        question: 0,
+        options: [],
+        text: "A different option",
+      })
+    }
+  } finally {
+    await browser.close()
+  }
+})
+
+test("an unsaved custom decision answer does not move to the next question", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ reducedMotion: "reduce" })
+    await openDock(page, "?decision&multiple")
+    const input = page.getByRole("textbox", { name: "Your own answer" })
+    await input.fill("A draft for question one")
+    await page.getByRole("button", { name: "Next question" }).click()
+    assert.equal(await input.inputValue(), "")
+    await input.fill("An answer for question two")
+    await page.getByRole("button", { name: "Save answer" }).click()
+    assert.deepEqual(await page.evaluate(() => window.answer), {
+      question: 1,
+      options: [],
+      text: "An answer for question two",
+    })
+  } finally {
+    await browser.close()
+  }
+})
 
 test("collapsed prototype tools stay on one row with full phone touch targets", async () => {
   const browser = await chromium.launch()

@@ -38,11 +38,14 @@ export interface DropLink {
   from?: number
 }
 
-export function linkedDropId(href: string, origin: string) {
+export function linkedDropTarget(href: string, origin: string) {
   const url = URL.canParse(href) ? new URL(href) : null
   if (url?.origin !== origin) return null
-  return url.pathname.match(/^\/(?:d|drops)\/([\w-]+)(?:\/[^/]*)?\/?$/)?.[1] ?? null
+  const id = url.pathname.match(/^\/(?:d|drops)\/([\w-]+)(?:\/[^/]*)?\/?$/)?.[1]
+  return id ? { id, version: Number(url.searchParams.get("v")) || undefined } : null
 }
+
+export const linkedDropId = (href: string, origin: string) => linkedDropTarget(href, origin)?.id ?? null
 
 export function linkedDropPath(href: string, origin: string, folderId: string) {
   if (!linkedDropId(href, origin)) return undefined

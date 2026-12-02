@@ -22,7 +22,7 @@ import {
 } from "#shared/review"
 import { MAX_FILE_BYTES, type ReviewCommentInput, ReviewCommentSchema } from "#shared/schemas"
 import type { CommentAttachment, DropDecision, ReviewThread, SiteReviewItem } from "#shared/types"
-import type { Labeler } from "./labels"
+import { labeler, type Labeler } from "./labels"
 import { defaultShare, isPublic, type Share } from "#shared/share"
 import { drops, reviewSubmissions, user } from "../databases/default/index"
 import { type CommentImage, imageDrop, imagesOf, readForm, withImages } from "./comment-images"
@@ -439,7 +439,7 @@ export async function createSiteDrop(
   const ownerId = folder && !folder.teamFolder ? folder.ownerId : who.userId
   const life = folder ? lifetimeFields(who, {}, folder, event) : lifetimeFields(who, input, null, event)
   await requireKeepSlot(ownerId, life, false, !folder)
-  const labelled = input.role ? undefined : await input.labeler?.(ownerId)
+  const labelled = input.role ? undefined : await (input.labeler ?? labeler(undefined))(ownerId)
   const mode = modeFor(folder, event)
   const { share, publicUntil } = input.role
     ? { share: "private" as const, publicUntil: null }

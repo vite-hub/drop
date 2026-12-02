@@ -12,6 +12,8 @@ const { default: listGet } = await import("../../server/api/drops/index.get.ts")
 const { dropDetail, findDrop } = await import("../../server/utils/drops.ts")
 const { parseFrameMessage } = await import("../../shared/frame-messages.ts")
 const { addThread } = await import("../../server/utils/comments.ts")
+const { writeBoard } = await import("../../server/utils/boards.ts")
+const { updateDrop } = await import("../../server/utils/drop-update.ts")
 
 migrate()
 const mate = { ...who, userId: "mate", name: "Mate", email: "mate@example.com", actorName: "Mate" }
@@ -241,6 +243,39 @@ test("a decision saved as one question reads as a list of one", async () => {
   )
 })
 
+test("an in-place board edit or link retarget makes the previous answer stale", async () => {
+  for (const { source, edit } of [
+    {
+      source: { board: { items: [] } },
+      edit: (row) => writeBoard(row, { who, edit: { add: [{ type: "note", id: "new", text: "Two" }] } }),
+    },
+    {
+      source: { link: { url: "https://first.example/" } },
+      edit: (row) => updateDrop(row, who, { url: "https://second.example/" }),
+    },
+  ]) {
+    state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+    const made = (
+      await call(publish, { ...source, title: "Plan", note: "First", lifetime: "review", decision: [decision, second] })
+    ).structuredContent
+    await put(made.id, who, { question: 1, options: [0] }, "?v=1")
+    await edit(await findDrop(made.id))
+    const row = await findDrop(made.id)
+    assert.equal(row.version, 1)
+    assert.ok(row.decision[1].revisedAt)
+    await assert.rejects(put(made.id, who, { question: 1, options: [1] }, "?v=1"), { status: 409 })
+    await assert.rejects(del(made.id, who, "?v=1&question=1"), { status: 409 })
+    const read = await call(readDrop, { id: made.id })
+    assert.equal(read.structuredContent.decisions[1].pick.beforeEdit, true)
+    assert.match(read.content[0].text, /answer was made before the content was edited/)
+    const current = `?v=1&revision=${row.decision[1].revisedAt}`
+    await put(made.id, who, { question: 1, options: [1] }, current)
+    assert.equal((await dropDetail(row, who, "https://drop.example")).decisions[1].pick.beforeEdit, undefined)
+    await del(made.id, who, `${current}&question=1`)
+    assert.equal((await dropDetail(row, who, "https://drop.example")).decisions[1].pick, null)
+  }
+})
+
 test("a folder listing shows each item's answers next to the approval text", async () => {
   insertDrop("folder", { kind: "folder", blob_key: null, title: "Review" })
   const made = (await call(publish, doc({ decision: [decision, second], folder: "folder" }))).structuredContent
@@ -264,7 +299,7 @@ test("folder children carry where a linked drop lives, and folder-comments lists
     blob_key: null,
     parent_id: "folder",
     title: "Link",
-    site_url: "https://drop.example/d/target",
+    site_url: "https://drop.example/d/target?v=1",
     updated_at: 3,
   })
   const thread = (id, body, author) =>
@@ -286,6 +321,9 @@ test("folder children carry where a linked drop lives, and folder-comments lists
       author,
     })
   await thread(await findDrop("target"), "On the target", { id: "mate", name: "Mate" })
+  await call(publish, doc({ previous: "target", markdown: "# New target content" }))
+  assert.equal((await findDrop("target")).version, 2)
+  await thread(await findDrop("target"), "On v2 only", { id: "mate", name: "Mate" })
   await thread(await findDrop("own"), "On my own", { id: "owner", name: "Owner" })
   state.who = who
   const request = event("/api/drops?folder=folder")
@@ -306,6 +344,7 @@ test("folder children carry where a linked drop lives, and folder-comments lists
     ],
   )
   assert.ok(comments.every((comment) => !comment.resolved))
+  assert.equal(comments.find((comment) => comment.drop.id === "target").drop.version, 1)
   sql.prepare("UPDATE drops SET quarantined_at = ? WHERE id = 'own'").run(Date.now())
   state.who = who
   folderRequest.context.params = { id: "folder" }

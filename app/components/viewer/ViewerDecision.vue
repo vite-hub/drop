@@ -28,11 +28,9 @@ const tab = computed(() =>
     : `Question: ${decision.value.question}${answered.value ? ` · answered ${answered.value}` : ""}`,
 )
 const draft = ref("")
-watch(
-  () => pick.value?.text ?? "",
-  (text) => (draft.value = text),
-  { immediate: true },
-)
+watch([active, () => decision.value.revisedAt, () => pick.value?.text ?? ""], ([, , text]) => (draft.value = text), {
+  immediate: true,
+})
 const changed = computed(() => draft.value.trim() !== (pick.value?.text ?? ""))
 function choose(index: number) {
   if (props.busy || props.readonly) return
@@ -47,16 +45,16 @@ function write() {
 <template>
   <section
     aria-label="Decision"
-    class="decision pointer-events-auto relative w-full max-w-md overflow-hidden"
+    class="decision pointer-events-auto relative flex w-full max-w-md flex-col overflow-hidden"
     :class="
       collapsed
-        ? 'decision-tab border border-b-0 border-default bg-default'
-        : 'rounded-[12px] bg-default shadow-md ring ring-default'
+        ? 'decision-tab shrink-0 border border-b-0 border-default bg-default'
+        : 'min-h-24 rounded-[12px] bg-default shadow-md ring ring-default'
     "
     data-decision
     :data-collapsed="collapsed || undefined"
   >
-    <div class="flex min-w-0 items-center">
+    <div class="flex min-w-0 shrink-0 items-center">
       <button
         :aria-expanded="!collapsed"
         :aria-label="collapsed ? tab : undefined"
@@ -105,8 +103,8 @@ function write() {
         />
       </nav>
     </div>
-    <div class="decision-body" :inert="collapsed">
-      <div class="min-h-0 overflow-hidden">
+    <div class="decision-body min-h-0" :inert="collapsed">
+      <div class="min-h-0 overflow-y-auto overscroll-contain" :class="collapsed && 'overflow-hidden'">
         <ol class="flex flex-col gap-1 border-t border-default p-1.5">
           <li v-for="(option, index) in decision.options" :key="`${active}-${index}`">
             <button

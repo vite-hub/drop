@@ -29,7 +29,7 @@ import { problemLine } from "./markdown-document"
 import { createSiteDrop } from "./review"
 import { createLinkDrop } from "./link-items"
 import { DecisionInput, toDecisions } from "./decisions"
-import { LabelInput, labeler, withLabels } from "./labels"
+import { LabelInput, labeler, syncExistingLabel, withLabels } from "./labels"
 import { unpackApp } from "./app-archive"
 import { perDropOrigins } from "./content-origin"
 import { addedResources, frontmatterResources, resourceList, ResourcesInput, saveResources } from "./resources"
@@ -481,6 +481,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
   const resolved = threads.map((thread) => thread.n)
 
   const fresh = (await findDrop(row.id, event)) ?? row
+  if (previous && input.label) await syncExistingLabel(fresh, input.label)
   if (resources) await saveResources(fresh, resources)
   const drop = mcpDrop((await withLabels([toSummary(fresh)], [fresh]))[0]!, event.url.origin, fresh)
   const pages = appPaths ? appPageLinks(drop.url, appPaths) : []

@@ -163,6 +163,10 @@
       "entityType": "tables"
     },
     {
+      "name": "upload_decisions",
+      "entityType": "tables"
+    },
+    {
       "name": "user",
       "entityType": "tables"
     },
@@ -3487,6 +3491,36 @@
       "entityType": "columns"
     },
     {
+      "table": "upload_decisions",
+      "name": "id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "upload_decisions",
+      "name": "decision",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "upload_decisions",
+      "name": "expires_at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
       "table": "user",
       "name": "id",
       "type": "text",
@@ -5722,6 +5756,15 @@
       "entityType": "pks"
     },
     {
+      "table": "upload_decisions",
+      "name": "upload_decisions_pk",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
       "table": "user",
       "name": "user_pk",
       "columns": [
@@ -5852,6 +5895,20 @@
       "name": "code_images_size",
       "value": "\"size\" >= 0",
       "entityType": "checks"
+    },
+    {
+      "table": "upload_decisions",
+      "name": "upload_decisions_expiry",
+      "columns": [
+        {
+          "value": "expires_at",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
     }
   ],
   "renames": []
