@@ -17,7 +17,7 @@ test("PDF pins respect resolved threads and hidden-comment exceptions", () => {
     "reactive",
     `
     const pageComments = ref(${JSON.stringify([open, resolved])})
-    const pdf = ref(true), queueDoc = ref(false), popover = ref(null), overlays = reactive({ pins: true })
+    const pdf = ref(true), popover = ref(null), overlays = reactive({ pins: true })
     const shownWhileHidden = ref([]), replaced = () => false
     ${transpileModule(eligibility, {}).outputText}
     ${pdfPins}

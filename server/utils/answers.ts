@@ -2,14 +2,7 @@ import { sql } from "drizzle-orm"
 import { decodeHTMLAttribute } from "entities"
 import * as v from "valibot"
 import { db } from "vite-hub/database"
-import {
-  MAX_DOC_BLOCKS,
-  MAX_QUEUE_TASKS,
-  MAX_QUIZ_BLOCKS,
-  QUIZ_KINDS,
-  type QuizAnswerRequest,
-  type QuizKind,
-} from "#shared/quiz"
+import { MAX_QUIZ_BLOCKS, QUIZ_KINDS, type QuizAnswerRequest, type QuizKind } from "#shared/quiz"
 import type { DropQuiz, QuizAnswer, QuizResult } from "#shared/types"
 import type { H3Event } from "h3"
 import type { DropRow } from "./drops"
@@ -82,27 +75,19 @@ function newerOrder(session: string, sequence: string, issuedAt: string, savedAt
     ELSE ${page} IS NULL END`
 }
 
-export async function recordAnswer(
-  link: string,
-  userId: string,
-  answer: QuizAnswerRequest,
-  now = Date.now(),
-  pickedLabel: string | null = null,
-) {
+export async function recordAnswer(link: string, userId: string, answer: QuizAnswerRequest, now = Date.now()) {
   await ensureTable()
   const choice = JSON.stringify(answer.choice)
   const correct = answer.correct === null ? null : Number(answer.correct)
   const session = answer.order?.session ?? null
   const sequence = answer.order?.sequence ?? null
   const issuedAt = answer.order?.issuedAt === undefined ? null : Math.min(answer.order.issuedAt, (now + 1) * 1000 - 1)
-  const note = answer.kind === "poll" || answer.kind === "task" ? answer.note : undefined
+  const note = answer.kind === "poll" ? answer.note : undefined
   const previousFirstIssuedAt = sql`min(first_issued_at, (created_at + 1) * 1000 - 1)`
   const first = sql`(excluded.first_session = first_session AND excluded.first_sequence < first_sequence)
     OR (excluded.first_session <> first_session AND (excluded.first_issued_at < ${previousFirstIssuedAt}
       OR (excluded.first_issued_at = ${previousFirstIssuedAt} AND excluded.first_session < first_session)))`
   const latest = newerOrder("session", "sequence", "issued_at", "updated_at")
-  const task = answer.kind === "task"
-  const sameCap = task ? sql`kind = 'task'` : sql`kind <> 'task'`
   const latestNote = sql`excluded.note_at IS NOT NULL AND ${newerOrder("note_session", "note_sequence", "note_issued_at", "note_at")}`
   const kept = await db.all<{
     choice: string
@@ -113,13 +98,13 @@ export async function recordAnswer(
   }>(sql`INSERT INTO drop_answers
       (link, question, user_id, kind, first_choice, first_correct, choice, correct, attempts, created_at, updated_at,
        first_session, first_sequence, session, sequence, first_issued_at, issued_at, note, note_at,
-       note_session, note_sequence, note_issued_at, picked_label)
+       note_session, note_sequence, note_issued_at)
     SELECT ${link}, ${answer.id}, ${userId}, ${answer.kind}, ${choice}, ${correct}, ${choice}, ${correct}, 1, ${now}, ${now},
       ${session}, ${sequence}, ${session}, ${sequence}, ${issuedAt}, ${issuedAt}, ${note || null},
       ${note === undefined ? null : now}, ${note === undefined ? null : session},
-      ${note === undefined ? null : sequence}, ${note === undefined ? null : issuedAt}, ${pickedLabel}
+      ${note === undefined ? null : sequence}, ${note === undefined ? null : issuedAt}
     WHERE EXISTS (SELECT 1 FROM drop_answers WHERE link = ${link} AND question = ${answer.id})
-      OR (SELECT count(DISTINCT question) FROM drop_answers WHERE link = ${link} AND ${sameCap}) < ${task ? MAX_QUEUE_TASKS : MAX_QUIZ_BLOCKS}
+      OR (SELECT count(DISTINCT question) FROM drop_answers WHERE link = ${link} AND kind <> 'task') < ${MAX_QUIZ_BLOCKS}
     ON CONFLICT (link, question, user_id) DO UPDATE SET
       first_choice = CASE WHEN ${first} THEN excluded.first_choice ELSE first_choice END,
       first_correct = CASE WHEN ${first} THEN excluded.first_correct ELSE first_correct END,
@@ -128,7 +113,6 @@ export async function recordAnswer(
       first_issued_at = CASE WHEN ${first} THEN COALESCE(excluded.first_issued_at, first_issued_at) ELSE first_issued_at END,
       kind = CASE WHEN ${latest} THEN excluded.kind ELSE kind END,
       choice = CASE WHEN ${latest} THEN excluded.choice ELSE choice END,
-      picked_label = CASE WHEN ${latest} THEN excluded.picked_label ELSE picked_label END,
       correct = CASE WHEN ${latest} THEN excluded.correct ELSE correct END,
       updated_at = CASE WHEN ${latest} THEN excluded.updated_at ELSE updated_at END,
       session = CASE WHEN ${latest} THEN excluded.session ELSE session END,
@@ -164,21 +148,6 @@ const Note = v.pipe(
   v.transform((value) => value ?? ""),
 )
 
-export async function taskAnswersOf(link: string, userId: string) {
-  const rows = await reading(() =>
-    db.all<{
-      question: string
-      choice: string
-      correct: number | null
-      note: string | null
-      picked_label: string | null
-    }>(
-      sql`SELECT question, choice, correct, note, picked_label FROM drop_answers
-        WHERE link = ${link} AND user_id = ${userId} AND kind = 'task'`,
-    ),
-  )
-  return new Map(rows.map((row) => [row.question, { ...latestAnswer("task", row), pickedLabel: row.picked_label }]))
-}
 const AnswerRow = v.object({
   question: v.string(),
   kind: v.picklist(QUIZ_KINDS),
@@ -187,6 +156,7 @@ const AnswerRow = v.object({
   choice: v.string(),
   correct: v.nullable(v.number()),
   note: v.nullable(v.string()),
+  picked_label: v.nullish(v.string()),
   attempts: v.number(),
   updated_at: v.number(),
 })
@@ -198,11 +168,12 @@ export interface StoredAnswer {
   latest: QuizAnswer
   attempts: number
   answeredAt: number
+  pickedLabel?: string
 }
 
 export async function answersOf(link: string, userId: string): Promise<StoredAnswer[]> {
   const rows = await reading(() =>
-    db.all(sql`SELECT question, kind, first_choice, first_correct, choice, correct, note, attempts, updated_at
+    db.all(sql`SELECT question, kind, first_choice, first_correct, choice, correct, note, picked_label, attempts, updated_at
       FROM drop_answers WHERE link = ${link} AND user_id = ${userId} ORDER BY created_at, question`),
   )
   return rows.map((row) => {
@@ -214,6 +185,7 @@ export async function answersOf(link: string, userId: string): Promise<StoredAns
       latest: latestAnswer(answer.kind, answer),
       attempts: answer.attempts,
       answeredAt: answer.updated_at,
+      ...(answer.picked_label ? { pickedLabel: answer.picked_label } : {}),
     }
   })
 }
@@ -296,10 +268,12 @@ export async function quizOf(row: Pick<DropRow, "id">, userId: string, event?: H
 
 export function quizBlocks(html: string) {
   const blocks = new Map<string, { kind: string; keys: Set<string>; correct: Set<string> }>()
-  const found = [...html.matchAll(/<[a-z][^>]*\sdata-quiz-id="([^"]*)"[^>]*>/gi)].slice(0, MAX_DOC_BLOCKS)
+  const found = [...html.matchAll(/<[a-z][^>]*\sdata-quiz-id="([^"]*)"[^>]*>/gi)]
   for (const [index, match] of found.entries()) {
+    if (blocks.size >= MAX_QUIZ_BLOCKS) break
     const id = decodeHTMLAttribute(match[1]!)
-    if (blocks.has(id)) continue
+    const kind = decodeHTMLAttribute(/\sdata-quiz-kind="([^"]*)"/.exec(match[0])?.[1] ?? "")
+    if (!kind || blocks.has(id)) continue
     const options = html.slice(match.index + match[0].length, found[index + 1]?.index ?? html.length)
     const keys = new Set<string>()
     const correct = new Set<string>()
@@ -309,7 +283,7 @@ export function quizBlocks(html: string) {
       if (/\sdata-correct(?=[\s=>])/.test(option[0])) correct.add(key)
     }
     blocks.set(id, {
-      kind: decodeHTMLAttribute(/\sdata-quiz-kind="([^"]*)"/.exec(match[0])?.[1] ?? ""),
+      kind,
       keys,
       correct,
     })

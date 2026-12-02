@@ -3,7 +3,6 @@ import type { FrameMessage } from "#shared/frame-messages"
 import { injectRuntime, withVariantBar } from "#shared/plan-runtime"
 import { appLocation, appPageFor, appStaticPageFor, buildProjectDocument } from "#shared/project-bundle"
 import type { DropComment, DropDetail, DropRuntimeError } from "#shared/types"
-import { QUEUE_MARK } from "#shared/queue"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
 import type { Presence } from "~/composables/usePresence"
 import { readMediaSpots, saveMediaSpot } from "../lib/media-resume.client"
@@ -58,7 +57,6 @@ export function useViewerFrame(options: {
   palette?: () => void
   toggleZen?: () => void
   escape?: () => boolean
-  queue?: (message: Extract<FrameMessage, { type: "queue" | "queue-key" | "queue-pick" | "queue-at" }>) => void
   errors?: Ref<DropRuntimeError[]>
 }) {
   const {
@@ -256,12 +254,6 @@ export function useViewerFrame(options: {
       case "comark-quiz:ready":
       case "comark-quiz:answer":
         if (drop.value.kind === "markdown") quiz.receive(message)
-        return
-      case "queue":
-      case "queue-key":
-      case "queue-pick":
-      case "queue-at":
-        if (drop.value.kind === "markdown" && drop.value.html?.includes(QUEUE_MARK)) options.queue?.(message)
         return
       case "runtime-error":
         if (!isApp.value && drop.value.kind !== "html" && message.kind !== "load" && message.message)
