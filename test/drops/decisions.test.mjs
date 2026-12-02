@@ -52,6 +52,11 @@ const decision = {
   question: "Which layout?",
   options: [{ title: "Tabs", detail: "One page" }, { title: "Sidebar" }],
 }
+const second = {
+  question: "Which colour?",
+  options: [{ title: "Blue" }, { title: "Amber" }, { title: "Green" }],
+  multiple: true,
+}
 const doc = (extra = {}) => ({ markdown: "# Plan\n\nOne", note: "First", lifetime: "review", ...extra })
 
 function put(id, person, body, query = "") {
@@ -76,7 +81,7 @@ function del(id, person, query = "") {
 
 test("a decision publishes on any kind, each version declares its own, and a bad one is refused", async () => {
   const made = (await call(publish, doc({ decision }))).structuredContent
-  assert.deepEqual(JSON.parse(sql.prepare("SELECT decision FROM drops WHERE id = ?").get(made.id).decision), decision)
+  assert.deepEqual(JSON.parse(sql.prepare("SELECT decision FROM drops WHERE id = ?").get(made.id).decision), [decision])
   const app = (
     await call(publish, { files: { "index.html": "<h1>x</h1>" }, note: "app", lifetime: "review", decision })
   ).structuredContent
@@ -103,14 +108,14 @@ test("a person picks, changes and clears; the pick follows the drop's versions",
   assert.deepEqual((await put(made.id, who, { options: [0] })).choices, [{ option: 0, title: "Tabs" }])
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 1)
   const detail = await dropDetail(await findDrop(made.id), who, "https://drop.example")
-  assert.deepEqual(detail.decision.pick && [detail.decision.pick.choices[0].option, detail.decision.pick.by], [
-    0,
-    "Owner",
-  ])
-  assert.equal(detail.decision.question, "Which layout?")
+  assert.deepEqual(
+    detail.decisions[0].pick && [detail.decisions[0].pick.choices[0].option, detail.decisions[0].pick.by],
+    [0, "Owner"],
+  )
+  assert.equal(detail.decisions[0].question, "Which layout?")
   await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nTwo", decision }))
   await assert.rejects(put(made.id, who, { options: [1] }, "?v=1"), { status: 409 })
-  assert.equal((await dropDetail(await findDrop(made.id), who, "https://drop.example")).decision.pick.version, 1)
+  assert.equal((await dropDetail(await findDrop(made.id), who, "https://drop.example")).decisions[0].pick.version, 1)
   await assert.rejects(del(made.id, who, "?v=1"), { status: 409 })
   await assert.rejects(del(made.id, who), { status: 400 })
   // Clearing at the new revision leaves the older revision's pick alone, and the version is required.
@@ -127,7 +132,9 @@ test("a pick keeps the question and option it answered when a later version reor
   const reordered = { question: "Which nav?", options: [{ title: "Sidebar" }, { title: "Tabs" }, { title: "Rail" }] }
   await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nTwo", decision: reordered }))
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
-  const { decision: read } = (await call(readDrop, { id: made.id })).structuredContent
+  const {
+    decisions: [read],
+  } = (await call(readDrop, { id: made.id })).structuredContent
   assert.deepEqual([read.pick.choices[0].title, read.pick.question], ["Sidebar", "Which layout?"])
 })
 
@@ -170,19 +177,81 @@ test("read_drop tells the agent the decision, the pick, and when the pick is old
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
   const read = await call(readDrop, { id: made.id })
   assert.match(read.content[0].text, /Answered: 2\. Sidebar \(v1, by Owner, /)
-  assert.equal(read.structuredContent.decision.pick.choices[0].option, 1)
+  assert.equal(read.structuredContent.decisions[0].pick.choices[0].option, 1)
   await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nTwo", decision }))
   text = (await call(readDrop, { id: made.id })).content[0].text
   assert.match(text, /Answered: 2\. Sidebar \(v1.*older than v2/)
 })
 
-test("a folder listing shows each item's pick next to the approval text", async () => {
+test("a drop asks several questions, and each keeps its own answer", async () => {
+  const made = (await call(publish, doc({ decision: [decision, second] }))).structuredContent
+  assert.deepEqual(JSON.parse(sql.prepare("SELECT decision FROM drops WHERE id = ?").get(made.id).decision), [
+    decision,
+    second,
+  ])
+  const answers = [
+    await put(made.id, who, { options: [1] }, "?v=1"),
+    await put(made.id, who, { question: 1, options: [2, 0], text: "or teal" }, "?v=1"),
+  ]
+  assert.deepEqual(
+    answers.map((answer) => [answer.index, answer.choices.map((choice) => choice.title), answer.text ?? null]),
+    [
+      [0, ["Sidebar"], null],
+      [1, ["Blue", "Green"], "or teal"],
+    ],
+  )
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 2)
+  await assert.rejects(put(made.id, who, { question: 2, options: [0] }), { status: 400 })
+  await assert.rejects(put(made.id, who, { question: 1, options: [3] }), { status: 400 })
+  await assert.rejects(put(made.id, who, { question: 0.5, options: [0] }), { status: 400 })
+  await assert.rejects(put(made.id, who, { question: 0, options: [0, 1] }), { status: 400 })
+  await assert.rejects(del(made.id, who, "?v=1&question=x"), { status: 400 })
+  assert.deepEqual(await del(made.id, who, "?v=1&question=1"), { ok: true })
+  const detail = await dropDetail(await findDrop(made.id), who, "https://drop.example")
+  assert.deepEqual(
+    detail.decisions.map(({ question, pick }) => [question, pick?.choices[0].title ?? null]),
+    [
+      ["Which layout?", "Sidebar"],
+      ["Which colour?", null],
+    ],
+  )
+  await put(made.id, who, { question: 1, options: [0] })
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  const read = await call(readDrop, { id: made.id })
+  assert.match(
+    read.content[0].text,
+    /## Decisions \(2 of 2 answered\)\n### 1\. Which layout\?\n1\. Tabs - One page\n2\. Sidebar\nAnswered: 2\. Sidebar .*\n\n### 2\. Which colour\? \(more than one option allowed\)\n1\. Blue\n2\. Amber\n3\. Green\nAnswered: 1\. Blue /,
+  )
+  assert.deepEqual(
+    read.structuredContent.decisions.map(({ pick }) => pick.index),
+    [0, 1],
+  )
+  assert.equal((await call(publish, doc({ decision: Array.from({ length: 11 }, () => decision) }))).isError, true)
+  assert.equal((await call(publish, doc({ decision: [] }))).isError, true)
+})
+
+test("a decision saved as one question reads as a list of one", async () => {
+  const made = (await call(publish, doc({ decision }))).structuredContent
+  sql.prepare("UPDATE drops SET decision = ? WHERE id = ?").run(JSON.stringify(decision), made.id)
+  await put(made.id, who, { options: [1] })
+  const detail = await dropDetail(await findDrop(made.id), who, "https://drop.example")
+  assert.deepEqual(
+    detail.decisions.map(({ question, pick }) => [question, pick.choices[0].title]),
+    [["Which layout?", "Sidebar"]],
+  )
+})
+
+test("a folder listing shows each item's answers next to the approval text", async () => {
   insertDrop("folder", { kind: "folder", blob_key: null, title: "Review" })
-  const made = (await call(publish, doc({ decision, folder: "folder" }))).structuredContent
+  const made = (await call(publish, doc({ decision: [decision, second], folder: "folder" }))).structuredContent
+  await put(made.id, who, { question: 1, options: [1] })
   await put(made.id, who, { options: [0] })
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
   const text = (await call(readDrop, { id: "folder" })).content[0].text
-  assert.match(text, /; answered 1\. Tabs for "Which layout\?" \(v1, by Owner\)/)
+  assert.match(
+    text,
+    /; answered 1\. Tabs for "Which layout\?" \(v1, by Owner\); answered 2\. Amber for "Which colour\?"/,
+  )
 })
 
 test("folder children carry where a linked drop lives, and folder-comments lists them", async () => {

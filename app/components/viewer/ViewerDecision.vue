@@ -1,31 +1,46 @@
 <script setup lang="ts">
 import type { DropDecision, DropPick } from "#shared/types"
 
-const props = defineProps<{ decision: DropDecision; pick: DropPick | null; busy?: boolean; readonly?: boolean }>()
-const emit = defineEmits<{ answer: [value: DecisionAnswer | null] }>()
+const props = defineProps<{
+  decisions: DropDecision[]
+  picks: (DropPick | null)[]
+  busy?: boolean
+  readonly?: boolean
+}>()
+const emit = defineEmits<{ answer: [question: number, value: DecisionAnswer | null] }>()
 const collapsed = defineModel<boolean>("collapsed", { default: false })
+const active = defineModel<number>("active", { default: 0 })
 
-const chosen = (index: number) => props.pick?.choices.some((choice) => choice.option === index) ?? false
+const total = computed(() => props.decisions.length)
+const decision = computed(() => props.decisions[active.value] ?? props.decisions[0]!)
+const pick = computed(() => props.picks[active.value] ?? null)
+const done = computed(() => props.picks.filter(Boolean).length)
+const chosen = (index: number) => pick.value?.choices.some((choice) => choice.option === index) ?? false
 const answered = computed(() =>
   [
-    ...(props.pick?.choices ?? []).map((choice) => String(choice.option + 1)),
-    ...(props.pick?.text ? ["Other"] : []),
+    ...(pick.value?.choices ?? []).map((choice) => String(choice.option + 1)),
+    ...(pick.value?.text ? ["Other"] : []),
   ].join(", "),
+)
+const tab = computed(() =>
+  total.value > 1
+    ? `Questions: ${done.value} of ${total.value} answered`
+    : `Question: ${decision.value.question}${answered.value ? ` · answered ${answered.value}` : ""}`,
 )
 const draft = ref("")
 watch(
-  () => props.pick?.text ?? "",
+  () => pick.value?.text ?? "",
   (text) => (draft.value = text),
   { immediate: true },
 )
-const changed = computed(() => draft.value.trim() !== (props.pick?.text ?? ""))
+const changed = computed(() => draft.value.trim() !== (pick.value?.text ?? ""))
 function choose(index: number) {
   if (props.busy || props.readonly) return
-  emit("answer", toggleOption(props.decision, props.pick, index))
+  emit("answer", active.value, toggleOption(decision.value, pick.value, index))
 }
 function write() {
   if (props.busy || props.readonly || !changed.value) return
-  emit("answer", writeAnswer(props.decision, props.pick, draft.value))
+  emit("answer", active.value, writeAnswer(decision.value, pick.value, draft.value))
 }
 </script>
 
@@ -41,33 +56,59 @@ function write() {
     data-decision
     :data-collapsed="collapsed || undefined"
   >
-    <button
-      :aria-expanded="!collapsed"
-      :aria-label="collapsed ? `Question: ${decision.question}${answered ? ` · answered ${answered}` : ''}` : undefined"
-      class="flex w-full min-w-0 items-center text-left outline-none focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
-      :class="collapsed ? 'h-6 gap-1 px-2.5 text-[11px] text-muted hover:text-toned' : 'h-10 gap-2 px-3'"
-      :title="collapsed ? decision.question : undefined"
-      type="button"
-      @click="collapsed = !collapsed"
-    >
-      <template v-if="collapsed">
-        <span class="font-medium">Question</span>
-        <span v-if="answered" class="tabular-nums">· {{ answered }}</span>
-      </template>
-      <span v-else class="min-w-0 flex-1 truncate text-sm">
-        <span class="font-medium text-highlighted">{{ decision.question }}</span>
-        <span v-if="decision.multiple" class="text-muted"> · Multiple</span>
-      </span>
-      <UIcon
-        class="shrink-0 text-muted transition-transform duration-200 ease-(--ease-out)"
-        :class="collapsed ? 'size-3.5 rotate-180' : 'size-4'"
-        name="i-mingcute-down-line"
-      />
-    </button>
+    <div class="flex min-w-0 items-center">
+      <button
+        :aria-expanded="!collapsed"
+        :aria-label="collapsed ? tab : undefined"
+        class="flex min-w-0 flex-1 items-center text-left outline-none focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
+        :class="collapsed ? 'h-6 gap-1 px-2.5 text-[11px] text-muted hover:text-toned' : 'h-10 gap-2 px-3'"
+        :title="collapsed ? decision.question : undefined"
+        type="button"
+        @click="collapsed = !collapsed"
+      >
+        <template v-if="collapsed">
+          <span class="font-medium">{{ total > 1 ? "Questions" : "Question" }}</span>
+          <span v-if="total > 1" class="tabular-nums">· {{ done }}/{{ total }}</span>
+          <span v-else-if="answered" class="tabular-nums">· {{ answered }}</span>
+        </template>
+        <span v-else class="min-w-0 flex-1 truncate text-sm">
+          <span class="font-medium text-highlighted">{{ decision.question }}</span>
+          <span v-if="decision.multiple" class="text-muted"> · Multiple</span>
+        </span>
+        <UIcon
+          class="shrink-0 text-muted transition-transform duration-200 ease-(--ease-out)"
+          :class="collapsed ? 'size-3.5 rotate-180' : 'size-4'"
+          name="i-mingcute-down-line"
+        />
+      </button>
+      <nav v-if="total > 1 && !collapsed" aria-label="Questions" class="flex shrink-0 items-center pr-1.5">
+        <UButton
+          aria-label="Previous question"
+          color="neutral"
+          :disabled="active === 0"
+          icon="i-mingcute-left-line"
+          size="xs"
+          variant="ghost"
+          @click="active--"
+        />
+        <span aria-live="polite" class="min-w-8 text-center text-xs text-muted tabular-nums">
+          {{ active + 1 }}/{{ total }}
+        </span>
+        <UButton
+          aria-label="Next question"
+          color="neutral"
+          :disabled="active === total - 1"
+          icon="i-mingcute-right-line"
+          size="xs"
+          variant="ghost"
+          @click="active++"
+        />
+      </nav>
+    </div>
     <div class="decision-body" :inert="collapsed">
       <div class="min-h-0 overflow-hidden">
         <ol class="flex flex-col gap-1 border-t border-default p-1.5">
-          <li v-for="(option, index) in decision.options" :key="index">
+          <li v-for="(option, index) in decision.options" :key="`${active}-${index}`">
             <button
               :aria-keyshortcuts="readonly ? undefined : String(index + 1)"
               :aria-pressed="chosen(index)"

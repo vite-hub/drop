@@ -11,7 +11,7 @@ A review is one folder with one drop per item. The person opens any item and ste
 
 1. Call `list_folders`. Reuse the review folder the person already has; create one with `create_folder` only when none fits, and give it a description that says what goes in it.
 2. Publish each item with `publish` and `folder`. Items share and expire with the folder, so they take no `lifetime`.
-3. One item is one thing the person answers on its own: one pull request, one decision, one reply to write. Two questions that don't depend on each other are two items.
+3. One item is one thing the person answers on its own: one pull request, one decision, one reply to write. Two questions that don't depend on each other are two items. Questions about the same thing, such as the layout and the colour of one screen, go in that item's `decision` as a list.
 4. The folder lists newest first, so publish the item they should see first last.
 
 ## Write an item
@@ -51,7 +51,7 @@ A pick names the version it was made at. A new version keeps it, and `read_drop`
 
 ## Read what they did
 
-`read_drop` on the folder lists every item with its id. An item with a decision ends with `picked <n>. <option> ... (v<n>, by <name>)`; an item with no mark has no pick yet. Every item shows its ID, like `VHUB-58`. A link to a drop names the drop it stands for.
+`read_drop` on the folder lists every item with its id. An item with a decision ends with `answered <n>. <option> ... (v<n>, by <name>)`, once for each question answered; an item with no mark has no answer yet. Every item shows its ID, like `VHUB-58`. A link to a drop names the drop it stands for.
 
 `read_drop` on an item gives its comments. A comment with no place in the doc is about the item as a whole. Answer each with `reply`, in the thread, and keep the answer to what they asked.
 

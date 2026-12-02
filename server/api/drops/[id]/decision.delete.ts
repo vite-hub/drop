@@ -13,5 +13,7 @@ export default defineHandler(async (event) => {
   if (version === null) throw new HTTPError({ status: 400, statusText: "Send ?v=<the version you are looking at>." })
   if (version !== String(drop.version))
     throw new HTTPError({ status: 409, statusText: "A newer revision is available. Open it before deciding." })
-  return changePick(event, drop, who, null, drop.version)
+  const question = event.url.searchParams.get("question") ?? "0"
+  if (!/^\d+$/.test(question)) throw new HTTPError({ status: 400, statusText: "Send ?question=<its place, from 0>." })
+  return changePick(event, drop, who, Number(question), null, drop.version)
 })

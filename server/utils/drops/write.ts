@@ -163,7 +163,7 @@ export async function createDocDrop(
     share?: Share
     folder?: DropRow
     attachment?: DropRow
-    decision?: DropDecision
+    decision?: DropDecision[]
     labeler?: Labeler
   },
   event?: H3Event,
@@ -503,7 +503,7 @@ export async function publishApp(
     replace?: boolean
     share?: Share
     folder?: DropRow
-    decision?: DropDecision
+    decision?: DropDecision[]
     labeler?: Labeler
   },
   event?: H3Event,

@@ -28,7 +28,7 @@ import type { Identity } from "./identity"
 import { problemLine } from "./markdown-document"
 import { createSiteDrop } from "./review"
 import { createLinkDrop } from "./link-items"
-import { DecisionInput, toDecision } from "./decisions"
+import { DecisionInput, toDecisions } from "./decisions"
 import { LabelInput, labeler, withLabels } from "./labels"
 import { unpackApp } from "./app-archive"
 import { perDropOrigins } from "./content-origin"
@@ -246,7 +246,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
       message: "Say how long this drop should live: lifetime temporary, review, or keep.",
     })
   const folder = input.folder && !input.previous ? await requireFolder(input.folder, who, event) : undefined
-  const decision = toDecision(input.decision)
+  const decision = toDecisions(input.decision)
   const newLabel = input.previous ? undefined : labeler(agent?.session?.project, input.label)
   if (input.slug !== undefined && !slugify(input.slug))
     throw new HTTPError({ status: 400, message: "Use letters or numbers in the slug." })

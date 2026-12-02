@@ -50,7 +50,7 @@ export async function createLinkDrop(
     slug?: string
     share?: Share
     folder?: DropRow
-    decision?: DropDecision
+    decision?: DropDecision[]
   },
   event?: H3Event,
 ) {

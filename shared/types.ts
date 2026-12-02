@@ -157,6 +157,7 @@ export interface DropChoice {
 }
 
 export interface DropPick {
+  index: number
   choices: DropChoice[]
   text?: string
   question: string
@@ -212,7 +213,7 @@ export interface DropDetail extends DropSummary {
   gallery?: DropGalleryItem[]
   folderReview?: FolderReview
   approval?: DropApproval | null
-  decision?: DropDecision & { pick: DropPick | null }
+  decisions?: (DropDecision & { pick: DropPick | null })[]
   siteUrl?: string
   views?: Record<ViewerKind, number>
   resources?: DropResource[]

@@ -2094,41 +2094,78 @@ watchEffect(() => {
   )
 })
 onScopeDispose(() => (recovery.docked.value = false))
-const decision = computed(() =>
-  drop.value.decision && !editing.value && !trashed.value && !older.value ? drop.value.decision : null,
+const decisions = computed(() =>
+  drop.value.decisions?.length && !editing.value && !trashed.value && !older.value ? drop.value.decisions : null,
 )
-const currentPick = computed(() => {
-  const pick = drop.value.decision?.pick
-  return pick && pick.version === drop.value.version ? pick : null
-})
+const currentPicks = computed(() =>
+  (drop.value.decisions ?? []).map(({ pick }) => (pick && pick.version === drop.value.version ? pick : null)),
+)
 const decisionCollapsed = ref(false)
+const activeQuestion = ref(0)
 watch(
   () => drop.value.id,
-  () => (decisionCollapsed.value = false),
+  () => {
+    decisionCollapsed.value = false
+    activeQuestion.value = Math.max(
+      0,
+      currentPicks.value.findIndex((pick) => !pick),
+    )
+  },
+  { immediate: true },
+)
+watch(
+  () => decisions.value?.length ?? 0,
+  (total) => (activeQuestion.value = Math.min(activeQuestion.value, Math.max(0, total - 1))),
 )
 const deciding = ref(false)
-async function decide(value: DecisionAnswer | null) {
+let advance = { id: "", from: 0, to: 0 }
+const { start: startAdvance, stop: stopAdvance } = useTimeoutFn(
+  () => {
+    if (drop.value.id === advance.id && activeQuestion.value === advance.from) activeQuestion.value = advance.to
+  },
+  350,
+  { immediate: false },
+)
+async function decide(question: number, value: DecisionAnswer | null) {
   const current = drop.value
-  const made = current.decision
+  const made = current.decisions?.[question]
   if (!made || deciding.value) return
   deciding.value = true
-  const before = currentPick.value
-  const set = (pick: typeof before) => (state.drop.data.value = { ...current, decision: { ...made, pick } })
+  const before = currentPicks.value[question] ?? null
+  const set = (pick: typeof before) => {
+    if (drop.value.id !== current.id || !drop.value.decisions) return
+    state.drop.data.value = {
+      ...drop.value,
+      decisions: drop.value.decisions.map((one, index) => (index === question ? { ...one, pick } : one)),
+    }
+  }
   try {
     if (value === null) {
       set(null)
-      await $fetch(`/api/drops/${current.id}/decision`, { method: "DELETE", query: { v: current.version } })
-    } else {
-      set(pickFrom(made, value, current.version, me.value?.name ?? null))
-      const saved = await $fetch<NonNullable<typeof before>>(`/api/drops/${current.id}/decision`, {
-        method: "PUT",
-        query: { v: current.version },
-        body: value,
+      await $fetch(`/api/drops/${current.id}/decision`, {
+        method: "DELETE",
+        query: { v: current.version, question },
       })
-      if (drop.value.id === current.id && drop.value.decision) set(saved)
+    } else {
+      set(pickFrom(made, question, value, current.version, me.value?.name ?? null))
+      const next = currentPicks.value.findIndex((pick, index) => index > question && !pick)
+      const to = next === -1 ? currentPicks.value.findIndex((pick) => !pick) : next
+      stopAdvance()
+      if (!made.multiple && to !== -1) {
+        advance = { id: current.id, from: question, to }
+        startAdvance()
+      }
+      set(
+        await $fetch<NonNullable<typeof before>>(`/api/drops/${current.id}/decision`, {
+          method: "PUT",
+          query: { v: current.version },
+          body: { question, ...value },
+        }),
+      )
     }
   } catch (error) {
-    if (drop.value.id === current.id) set(before)
+    stopAdvance()
+    set(before)
     notify.fail(value === null ? "Couldn't clear your answer" : "Couldn't save your answer", error)
   } finally {
     deciding.value = false
@@ -2136,16 +2173,17 @@ async function decide(value: DecisionAnswer | null) {
 }
 const canDecide = computed(() => drop.value.canComment && Boolean(me.value))
 function decisionKey(key: string) {
-  const options = decision.value?.options.length ?? 0
+  const made = decisions.value?.[activeQuestion.value]
   const number = /^[1-9]$/.test(key) ? Number(key) : 0
-  if (!number || number > options || !canDecide.value) return false
-  void decide(toggleOption(decision.value!, currentPick.value, number - 1))
+  if (!made || !number || number > made.options.length || !canDecide.value) return false
+  void decide(activeQuestion.value, toggleOption(made, currentPicks.value[activeQuestion.value] ?? null, number - 1))
   return true
 }
 const decisionRef = ref<{ $el: HTMLElement } | null>(null)
 function focusOption(key: string) {
   const number = Number(key)
-  if (!decision.value || number > decision.value.options.length || !canDecide.value) return false
+  const options = decisions.value?.[activeQuestion.value]?.options.length ?? 0
+  if (number > options || !canDecide.value) return false
   decisionCollapsed.value = false
   void nextTick(() => decisionRef.value?.$el.querySelectorAll<HTMLButtonElement>(".option")[number - 1]?.focus())
   return true
@@ -2474,13 +2512,14 @@ watch(
               />
             </span>
           </template>
-          <template v-if="decision" #decision>
+          <template v-if="decisions" #decision>
             <ViewerDecision
               ref="decisionRef"
+              v-model:active="activeQuestion"
               v-model:collapsed="decisionCollapsed"
               :busy="deciding"
-              :decision="decision"
-              :pick="currentPick"
+              :decisions="decisions"
+              :picks="currentPicks"
               :readonly="!canDecide"
               @answer="decide"
             />

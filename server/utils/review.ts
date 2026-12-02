@@ -422,7 +422,7 @@ export async function createSiteDrop(
     share?: Share
     folder?: DropRow
     role?: "notes"
-    decision?: DropDecision
+    decision?: DropDecision[]
     labeler?: Labeler
   },
   event?: H3Event,

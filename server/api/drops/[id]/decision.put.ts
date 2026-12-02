@@ -6,6 +6,7 @@ import { routeId } from "../../../utils/params"
 import { changePick, MAX_ANSWER_TEXT } from "../../../utils/decisions"
 
 const Body = v.object({
+  question: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0)), 0),
   options: v.pipe(v.array(v.number()), v.maxLength(9)),
   text: v.optional(v.pipe(v.string(), v.maxLength(MAX_ANSWER_TEXT))),
 })
@@ -19,6 +20,8 @@ export default defineHandler(async (event) => {
   if (version !== null && version !== String(drop.version))
     throw new HTTPError({ status: 409, statusText: "A newer revision is available. Open it before deciding." })
   const body = v.safeParse(Body, await event.req.json().catch(() => null))
-  if (!body.success) throw new HTTPError({ status: 400, statusText: "Send { options: number[], text?: string }." })
-  return changePick(event, drop, who, body.output)
+  if (!body.success)
+    throw new HTTPError({ status: 400, statusText: "Send { question?: number, options: number[], text?: string }." })
+  const { question, ...answer } = body.output
+  return changePick(event, drop, who, question, answer)
 })
