@@ -1,18 +1,15 @@
 import { AsyncLocalStorage } from "node:async_hooks"
 import { and, asc, eq, inArray, isNull, or, type SQL, sql } from "drizzle-orm"
 import { H3Event } from "h3"
-import type { CommentMessage, CommentSubject, CommentsUser, CommentThread, CommentUser } from "vite-hub/comments"
+import type { CommentSubject, CommentsUser, CommentUser } from "vite-hub/comments"
 import { defineComments, defineCommentSubject } from "vite-hub/comments"
 import { commentsSchema } from "vite-hub/comments/database"
 import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"
-import { email } from "vite-hub/email"
-import { useServerEnv } from "vite-hub/env"
 import { member, user as users } from "./databases/default/index"
 import { pageImageType, storeCommentFile, storePageImage } from "./utils/comment-images"
 import { findDrop, permissions } from "./utils/drops"
 import { type Identity, identify, identityOf } from "./utils/identity"
-import { authRequest, background } from "./utils/logs"
 import { sharePolicy } from "./utils/share"
 import { teamsEnabled } from "./utils/teams"
 
@@ -160,9 +157,7 @@ export default defineComments({
     return inCircle(await circleOf(on, identityIn(user) ?? (await identityOf(user.id))), mentioned.id)
   },
 
-  async onMention({ message, thread, users: mentioned, link }) {
-    await mentionEmails(message, thread, mentioned, link)
-  },
+  onMention() {},
 
   async onComment({ thread }) {
     const [{ dropThread }, { noticeComments }] = await Promise.all([
@@ -193,30 +188,3 @@ export default defineComments({
     return new Blob([file], { type: row.contentType ?? "application/octet-stream" })
   },
 })
-
-export const mentionEmail = () => email.canSend && Boolean(useServerEnv().drop.emailFrom)
-
-async function mentionEmails(message: CommentMessage, thread: CommentThread, mentioned: CommentUser[], link?: string) {
-  const origin = authRequest.getStore()?.url.origin
-  if (message.actor || !link || !origin || !mentionEmail()) return
-  const drop = await findDrop(thread.subject.id)
-  if (!drop) return
-  const from = useServerEnv().drop.emailFrom
-  const url = new URL(link, origin).href
-  for (const { id } of mentioned) {
-    if (id === message.author.id) continue
-    try {
-      const who = await identityOf(id)
-      if (!who?.emailVerified || !permissions(drop, who).view) continue
-      const [error] = await email.send({
-        from,
-        to: who.email,
-        subject: `${message.author.name} mentioned you in "${drop.title}"`,
-        text: `${message.body}\n\n${url}`,
-      })
-      if (error) throw error
-    } catch (error) {
-      background.warn({ action: "mention-email", thread: thread.id, error: String(error) })
-    }
-  }
-}
