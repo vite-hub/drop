@@ -221,6 +221,42 @@ test("clicking an option asks Drop to pick it, and its own controls don't", { ti
   await page.close()
 })
 
+test("an option with code and a link wraps as one paragraph, not as columns", { timeout: 30000 }, async () => {
+  const tail = "and ask whether the agent should add the missing levels there or leave it to them. ".repeat(4)
+  const markdown = `::queue
+:::task{#inline}
+### Ask about the table
+#options
+- Send it: \`@ada\` edited \`health_table\`, see [the docs](https://example.com/docs) ${tail}
+- Leave it
+:::
+::
+`
+  const { page, frame } = await open(undefined, markdown, "inline-option.md")
+  try {
+    const lefts = await frame.evaluate(() => {
+      const option = document.querySelector(".drop-task[data-on] .drop-task-options li")
+      const texts = []
+      const walk = document.createTreeWalker(option, NodeFilter.SHOW_TEXT)
+      while (walk.nextNode()) if (walk.currentNode.textContent.trim()) texts.push(walk.currentNode)
+      const rects = (node) => {
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        return [...range.getClientRects()].map((rect) => Math.round(rect.left))
+      }
+      return { first: rects(texts[0])[0], last: rects(texts.at(-1)) }
+    })
+    // The text after the link wraps back under "Send it:"; as a flex column of its own it would start right of the link.
+    assert.ok(lefts.last.length > 1, "the long option wraps")
+    assert.ok(
+      lefts.last.slice(1).every((left) => Math.abs(left - lefts.first) <= 1),
+      JSON.stringify(lefts),
+    )
+  } finally {
+    await page.close()
+  }
+})
+
 test("a frame Drop never answers still shows its first task", { timeout: 30000 }, async () => {
   const { page, frame } = await open(undefined, source, "queue.md", { silent: true })
   assert.deepEqual((await shown(frame)).ids, [])
