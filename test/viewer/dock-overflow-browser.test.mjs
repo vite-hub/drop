@@ -280,7 +280,9 @@ const entry = `
     },
   })
   app.component("UKbd", { props: { value: String }, setup: props => () => Vue.h("kbd", null, props.value) })
-  app.component("UButton", { setup: (_, { attrs }) => () => Vue.h("button", { type: "button", ...attrs }) })
+  app.component("UButton", {
+    setup: (_, { attrs }) => () => Vue.h("button", { type: "button", ...attrs }, [Vue.h("span", { style: "display:inline-block;width:16px;height:16px", "aria-hidden": "true" })]),
+  })
   app.component("ViewerImagePicks", { render: () => null })
   app.component("ViewerPageComposer", Composer)
   app.component("UAvatar", { render: () => Vue.h("span", { class: "avatar" }) })

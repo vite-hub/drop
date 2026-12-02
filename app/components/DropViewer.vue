@@ -2095,12 +2095,32 @@ watchEffect(() => {
   )
 })
 onScopeDispose(() => (recovery.docked.value = false))
-const decision = computed(() =>
-  drop.value.decision && !editing.value && !trashed.value && !older.value ? drop.value.decision : null,
+const boardRevision = ref<number>()
+const boardReadyToDecide = ref(false)
+function applyBoardRevision(revision: number | null) {
+  boardReadyToDecide.value = revision !== null
+  if (revision !== null) boardRevision.value = revision
+}
+watch(
+  [() => drop.value.id, () => drop.value.version],
+  () => {
+    boardRevision.value = undefined
+    boardReadyToDecide.value = false
+  },
+  { flush: "sync" },
 )
+const decision = computed(() => {
+  const { decision: published, kind } = drop.value
+  if (!published || editing.value || trashed.value || older.value) return null
+  return kind === "board" && boardRevision.value !== undefined
+    ? { ...published, revisedAt: boardRevision.value }
+    : published
+})
 const currentPick = computed(() => {
-  const pick = drop.value.decision?.pick
-  return pick && !pick.beforeEdit && pick.version === drop.value.version ? pick : null
+  const pick = decision.value?.pick
+  if (!pick || pick.beforeEdit || pick.version !== drop.value.version) return null
+  if (drop.value.kind === "board" && (!boardReadyToDecide.value || pick.at < (boardRevision.value ?? 0))) return null
+  return pick
 })
 const decisionCollapsed = ref(false)
 watch(
@@ -2110,8 +2130,8 @@ watch(
 const deciding = ref(false)
 async function decide(value: DecisionAnswer | null) {
   const current = drop.value
-  const made = current.decision
-  if (!made || deciding.value) return
+  const made = decision.value
+  if (!made || !canDecide.value || deciding.value) return
   deciding.value = true
   const before = currentPick.value
   const query = { v: current.version, revision: made.revisedAt }
@@ -2121,7 +2141,7 @@ async function decide(value: DecisionAnswer | null) {
       shown.id === current.id &&
       shown.version === current.version &&
       shown.decision &&
-      shown.decision.revisedAt === made.revisedAt
+      decision.value?.revisedAt === made.revisedAt
     )
       state.drop.data.value = { ...shown, decision: { ...shown.decision, pick } }
   }
@@ -2130,7 +2150,9 @@ async function decide(value: DecisionAnswer | null) {
       set(null)
       await $fetch(`/api/drops/${current.id}/decision`, { method: "DELETE", query })
     } else {
-      set(pickFrom(made, value, current.version, me.value?.name ?? null))
+      const optimistic = pickFrom(made, value, current.version, me.value?.name ?? null)
+      if (current.kind === "board") optimistic.at = made.revisedAt ?? 0
+      set(optimistic)
       const saved = await $fetch<NonNullable<typeof before>>(`/api/drops/${current.id}/decision`, {
         method: "PUT",
         query,
@@ -2145,7 +2167,9 @@ async function decide(value: DecisionAnswer | null) {
     deciding.value = false
   }
 }
-const canDecide = computed(() => drop.value.canComment && Boolean(me.value))
+const canDecide = computed(
+  () => drop.value.canComment && Boolean(me.value) && (drop.value.kind !== "board" || boardReadyToDecide.value),
+)
 function decisionKey(key: string) {
   const options = decision.value?.options.length ?? 0
   const number = /^[1-9]$/.test(key) ? Number(key) : 0
@@ -2336,7 +2360,12 @@ watch(
             @focus="focusComment"
             @resolve="resolve"
           />
-          <LazyViewerBoard v-else-if="drop.kind === 'board'" :key="drop.id" :drop="drop" />
+          <LazyViewerBoard
+            v-else-if="drop.kind === 'board'"
+            :key="`${drop.id}:${drop.version}`"
+            :drop="drop"
+            @revision="applyBoardRevision"
+          />
           <LazyViewerLink v-else-if="drop.kind === 'link'" :drop="drop" />
           <LazyViewerVideo
             v-else-if="video && drop.url"

@@ -7,6 +7,7 @@ const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
 const { default: pick } = await import("../../server/api/drops/[id]/decision.put.ts")
 const { default: unpick } = await import("../../server/api/drops/[id]/decision.delete.ts")
+const { default: boardGet } = await import("../../server/api/drops/[id]/board/index.get.ts")
 const { default: folderCommentsGet } = await import("../../server/api/drops/[id]/folder-comments.get.ts")
 const { default: listGet } = await import("../../server/api/drops/index.get.ts")
 const { dropDetail, findDrop } = await import("../../server/utils/drops.ts")
@@ -208,6 +209,29 @@ test("an in-place board edit or link retarget makes the previous answer stale", 
     await del(made.id, who, current)
     assert.equal((await dropDetail(row, who, "https://drop.example")).decision.pick, null)
   }
+})
+
+test("the live board snapshot carries the token needed to answer the scene it displays", async () => {
+  const made = (
+    await call(publish, { board: { items: [] }, title: "Board", note: "First", lifetime: "review", decision })
+  ).structuredContent
+  const load = () => {
+    const request = event(`/api/drops/${made.id}/board?v=1`)
+    request.context.params = { id: made.id }
+    return boardGet(request)
+  }
+  state.who = who
+  const before = await load()
+  assert.deepEqual(before.snapshot.elements, [])
+  assert.equal(before.decisionRevision, 0)
+  await put(made.id, who, { options: [0] }, `?v=1&revision=${before.decisionRevision}`)
+  await writeBoard(await findDrop(made.id), { who, edit: { add: [{ type: "note", id: "new", text: "Two" }] } })
+  const after = await load()
+  assert.equal(after.snapshot.elements[0].id, "new")
+  assert.ok(after.decisionRevision > before.decisionRevision)
+  await assert.rejects(put(made.id, who, { options: [1] }, `?v=1&revision=${before.decisionRevision}`), { status: 409 })
+  const saved = await put(made.id, who, { options: [1] }, `?v=1&revision=${after.decisionRevision}`)
+  assert.deepEqual(saved.choices, [{ option: 1, title: "Sidebar" }])
 })
 
 test("a folder listing shows each item's pick next to the approval text", async () => {
