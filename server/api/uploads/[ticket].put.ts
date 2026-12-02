@@ -6,8 +6,11 @@ import { MAX_FILE_BYTES } from "../../utils/drops"
 import { logActor } from "../../utils/logs"
 import { publishInput } from "../../utils/publish"
 import { invalidUpload, publishUploadOnce, readUpload } from "../../utils/uploads"
+import { findDrop } from "../../utils/drops"
+import { watchCommand } from "../../utils/watch"
 
 export default defineHandler(async (event) => {
+  const since = Date.now()
   const upload = await readUpload(event, getRouterParam(event, "ticket")!)
   if (!upload) {
     await event.req.body?.cancel().catch(() => {})
@@ -40,5 +43,7 @@ export default defineHandler(async (event) => {
   logActor(event, upload.who)
   useLogger(event).set({ drop: { id: "id" in result ? result.id : undefined, size: bytes.byteLength } })
   event.res.headers.set("Cache-Control", "no-store")
-  return result
+  const drop = "id" in result ? await findDrop(result.id, event) : undefined
+  const watch = drop && (await watchCommand(event, drop, upload.who, since))
+  return watch ? { ...result, watch } : result
 })
