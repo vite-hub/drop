@@ -745,6 +745,7 @@ export function reviewThreadOf(
 function reviewThread(item: ReviewItem, others: boolean, signedIn: boolean): ReviewThread {
   return {
     n: item.n,
+    messageId: item.messageId,
     requestId: item.requestId,
     body: item.body,
     author: { name: writtenBy(item), image: item.agent ? null : item.authorImage },
@@ -760,6 +761,7 @@ function reviewThread(item: ReviewItem, others: boolean, signedIn: boolean): Rev
     screenshot: item.screenshot?.id ?? null,
     images: reviewImages(item.attachments),
     replies: item.replies.map((reply) => ({
+      id: reply.id,
       author: { name: writtenBy(reply), image: reply.agent ? null : reply.authorImage },
       body: reply.body,
       createdAt: reply.createdAt,

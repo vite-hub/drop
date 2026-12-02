@@ -8,7 +8,7 @@ import { MAX_QUIZ_ID } from "#shared/quiz"
 import type { DropDecision } from "#shared/types"
 import { textValue } from "#shared/utils/text"
 
-export const MAX_QUESTIONS = 10
+const MAX_QUESTIONS = 10
 export const MAX_POLLS_MARKDOWN = 8000
 const MAX_QUESTION = 160
 const MAX_OPTION_TITLE = 160

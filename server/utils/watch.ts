@@ -8,7 +8,7 @@ import type { DropRow } from "./drops"
 import type { Identity } from "./identity"
 import { seal, unseal } from "./review"
 
-export const WATCH_MS = 2 * 3_600_000
+const WATCH_MS = 2 * 3_600_000
 const Key = v.object({ d: v.string(), since: v.number(), exp: v.number() })
 
 export async function watchCommand(

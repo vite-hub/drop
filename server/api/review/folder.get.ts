@@ -18,6 +18,7 @@ export default reviewApi(async (event) => {
         kind: item.kind,
         pr: item.pr,
         approved: item.approved,
+        ...(item.unseen ? { unseen: item.unseen } : {}),
         open: await open(item.id, item.linked ? review.folder.id : undefined),
       })),
     ),
