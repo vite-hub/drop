@@ -186,12 +186,14 @@ export const QUEUE_SCRIPT = String.raw`(() => {
   // Caught first, before Drop's own keys (plan-runtime), which skip a key once it's used.
   addEventListener("keydown", (e) => {
     if (e.isComposing || e.defaultPrevented) return;
+    // The element typed in, even inside a shadow root such as Drop's comments: their fields keep their keys.
+    const target = e.composedPath()[0];
+    if (target instanceof Element && target.getRootNode() !== document) return;
     const mod = e.metaKey || e.ctrlKey;
     const send = (key, extra) => { e.preventDefault(); e.stopPropagation(); if (relayed) post(Object.assign({ type: "queue-key", key }, extra)); };
     if (mod && !e.altKey && (e.key === "?" || e.key === "/")) return send("help");
     if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "z") return send("undo");
     if (mod || e.altKey) return;
-    const target = e.target;
     if (target instanceof Element && target.closest("a[href], button, summary, input, select, textarea, [contenteditable], [role=tab]")) return;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (key === "j" || key === "ArrowDown" || key === "ArrowRight") { if (!relayed) step(1); return send("next"); }

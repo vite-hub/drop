@@ -139,6 +139,10 @@ function press(key: QueueKey, extra: { n?: number; text?: string } = {}) {
   if (key === "prev") return queue.prev()
   if (key === "undo") return void queue.undo()
   if (key === "help") return void (helpOpen.value = !helpOpen.value)
+  if (key === "pick" && extra.n && extra.n === writeKey.value && !queue.summary.value && props.canComment) {
+    if (draft.value && !draft.value.sending) draft.value.commentOnly = true
+    return focusComposer()
+  }
   if (key === "pick" && extra.n && props.canDecide) return queue.pick(String(extra.n))
   if (key === "focus" && !queue.summary.value) return focusComposer()
   if (key === "type" && extra.text && !queue.summary.value && props.canComment) return focusComposer(extra.text)
@@ -151,7 +155,9 @@ useEventListener(
   "keydown",
   (event: KeyboardEvent) => {
     if (event.isComposing || event.defaultPrevented) return
-    const target = event.target instanceof Element ? event.target : null
+    const origin = event.composedPath()[0]
+    const target = origin instanceof Element ? origin : null
+    if (target && target.getRootNode() !== document) return
     const mod = event.metaKey || event.ctrlKey
     const use = (key: QueueKey, extra?: { n?: number; text?: string }) => {
       event.preventDefault()
@@ -206,30 +212,35 @@ function composerKeys(event: KeyboardEvent) {
 
 const decisionLabel = (decision: TaskDecision) =>
   decision.kind === "open" ? "Not decided" : decision.kind === "done" ? "Done" : decision.label
+const writeKey = computed(() =>
+  task.value && task.value.options.length < 9 ? task.value.options.length + 1 : undefined,
+)
 const placeholder = computed(() => {
-  const count = task.value?.options.length ?? 0
+  if (draft.value?.commentOnly) return "Leave a comment…"
   if (narrow.value) return "Write or dictate your answer…"
   if (!props.canDecide) return "Leave a comment…"
-  return count
-    ? `Leave a comment, or type 1–${count} to pick. ↵ on an empty box marks it done.`
+  return task.value?.options.length
+    ? "Something else… ↵ on an empty box marks it done."
     : "Leave a comment. ↵ on an empty box marks it done."
 })
+const hasActivity = computed(() => comments.value.length > 0 || (decided.value && decided.value.kind !== "open"))
 const firstOpen = computed(() => queue.counts.value.all.find((entry) => entry.decision.kind === "open"))
 const preview = (comment: DropComment) => {
   const replies = comment.replies
   const last = replies.at(-1)?.body ?? comment.body
   return last.length > 160 ? `${last.slice(0, 157)}…` : last
 }
-const shortcuts = [
+const shortcuts = computed(() => [
   { keys: ["J"], label: "Next task" },
   { keys: ["K"], label: "Previous task" },
   { keys: ["1–9"], label: "Pick an option, again to unpick" },
-  { keys: ["↵"], label: "Write a comment; on an empty box, mark done" },
+  ...(props.canComment && writeKey.value ? [{ keys: [String(writeKey.value)], label: "Write only a comment" }] : []),
+  { keys: ["↵"], label: "Focus the box; on an empty box, mark done unless writing only a comment" },
   { keys: ["N"], label: "Write a note for the agent" },
   { keys: ["Esc"], label: "Leave the box" },
   { keys: ["⌘", "Z"], label: "Undo the last decision" },
   { keys: ["⌘", "?"], label: "These shortcuts" },
-]
+])
 </script>
 
 <template>
@@ -291,16 +302,6 @@ const shortcuts = [
           variant="ghost"
           @click="notesOpen = true"
         />
-        <UTooltip v-if="!narrow" :kbds="['meta', '?']" text="Shortcuts">
-          <UButton
-            aria-label="Shortcuts"
-            color="neutral"
-            icon="i-mingcute-keyboard-line"
-            size="sm"
-            variant="ghost"
-            @click="helpOpen = true"
-          />
-        </UTooltip>
       </div>
     </header>
 
@@ -312,15 +313,11 @@ const shortcuts = [
       :style="{ right: wide ? `${SIDE}px` : '0' }"
     >
       <div
-        class="mx-auto w-full max-w-[49rem] px-6 pb-14 max-md:pr-[max(1rem,env(safe-area-inset-right))] max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))] max-md:pl-[max(1rem,env(safe-area-inset-left))]"
+        class="mx-auto w-full max-w-[calc(690px+3rem)] px-6 pb-14 max-md:pr-[max(1rem,env(safe-area-inset-right))] max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))] max-md:pl-[max(1rem,env(safe-area-inset-left))]"
       >
         <div class="border-t border-default pt-3">
-          <h2 class="mb-2 text-[13px] font-medium text-muted">Activity</h2>
-          <ol
-            v-if="comments.length || decided?.kind !== 'open'"
-            ref="log"
-            class="mb-3 max-h-[22dvh] space-y-3 overflow-y-auto overscroll-contain"
-          >
+          <h2 v-if="hasActivity" class="mb-2 text-[13px] font-medium text-muted">Activity</h2>
+          <ol v-if="hasActivity" ref="log" class="mb-3 max-h-[22dvh] space-y-3 overflow-y-auto overscroll-contain">
             <li v-if="decided && decided.kind !== 'open'" class="flex items-center gap-2 text-[13px] text-muted">
               <UIcon name="i-mingcute-check-circle-line" class="size-4 shrink-0" />
               <span>
@@ -338,6 +335,7 @@ const shortcuts = [
               data-queue-composer
               @keydown.capture="composerKeys"
             >
+              <span v-if="writeKey" aria-hidden="true" data-queue-composer-key>{{ writeKey }}</span>
               <CommentComposer
                 :key="task.id"
                 :model-value="draft.body"
@@ -348,8 +346,9 @@ const shortcuts = [
                 :autofocus="false"
                 :busy="draft.sending"
                 :error="draft.error"
+                frame="none"
                 :guard="false"
-                layout="box"
+                layout="row"
                 :placeholder="placeholder"
                 :people="draftPeople"
                 size="md"
