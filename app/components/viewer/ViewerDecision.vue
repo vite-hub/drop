@@ -1,13 +1,17 @@
 <script setup lang="ts">
-import type { DropDecision, DropPick } from "#shared/types"
+import type { DropDecision, DropPick, DropPickMessage } from "#shared/types"
 
 const props = defineProps<{
   decisions: DropDecision[]
   picks: (DropPick | null)[]
+  threads?: DropPickMessage[][]
   busy?: boolean
   readonly?: boolean
 }>()
-const emit = defineEmits<{ answer: [index: number, value: DecisionAnswer | null, onSaved?: () => void] }>()
+const emit = defineEmits<{
+  answer: [index: number, value: DecisionAnswer | null, onSaved?: () => void]
+  edit: [index: number, id: string, body: string]
+}>()
 const collapsed = defineModel<boolean>("collapsed", { default: false })
 const shown = defineModel<number>("shown", { default: 0 })
 
@@ -23,18 +27,41 @@ const tabLabel = computed(() =>
 )
 
 const drafts = reactive(new Map<number, string>())
-const draftOf = (index: number) => drafts.get(index) ?? props.picks[index]?.text ?? ""
+const draftOf = (index: number) => drafts.get(index) ?? ""
 function setDraft(index: number, text: string) {
-  if (text === (props.picks[index]?.text ?? "")) drafts.delete(index)
-  else drafts.set(index, text)
+  if (text) drafts.set(index, text)
+  else drafts.delete(index)
 }
-watch(
-  () => [props.picks, props.busy] as const,
-  ([picks, busy]) => {
-    if (busy) return
-    for (const [at, text] of drafts) if (text.trim() === (picks[at]?.text ?? "")) drafts.delete(at)
-  },
-)
+
+const RECENT = 3
+const threadOf = (index: number) => props.threads?.[index] ?? []
+const unfolded = reactive(new Set<number>())
+const shownThread = (index: number) => (unfolded.has(index) ? threadOf(index) : threadOf(index).slice(-RECENT))
+const earlier = (index: number) => (unfolded.has(index) ? 0 : Math.max(0, threadOf(index).length - RECENT))
+const editing = ref<{ index: number; id: string; body: string } | null>(null)
+function startEdit(index: number, message: DropPickMessage) {
+  editing.value = { index, id: message.id, body: message.body }
+  void nextTick(() =>
+    root.value?.querySelector<HTMLTextAreaElement>(`[data-message="${message.id}"] textarea`)?.focus(),
+  )
+}
+function saveEdit() {
+  const edit = editing.value
+  editing.value = null
+  const before = edit && threadOf(edit.index).find((message) => message.id === edit.id)
+  if (!edit || !before || props.readonly || edit.body.trim() === before.body) return
+  emit("edit", edit.index, edit.id, edit.body)
+}
+function onEditKey(event: KeyboardEvent) {
+  event.stopPropagation()
+  if (event.key === "Escape") {
+    event.preventDefault()
+    editing.value = null
+  } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault()
+    saveEdit()
+  }
+}
 
 const added = props.decisions.map(() => useImagePicks())
 const dropped = reactive(new Map<number, string[]>())
@@ -47,16 +74,16 @@ function dropImage(index: number, id: string) {
 }
 
 const changed = (index: number) =>
-  draftOf(index).trim() !== (props.picks[index]?.text ?? "") ||
-  added[index]!.picks.value.length > 0 ||
-  Boolean(dropped.get(index)?.length)
+  Boolean(draftOf(index).trim()) || added[index]!.picks.value.length > 0 || Boolean(dropped.get(index)?.length)
 const hasOption = (index: number) => Boolean(props.picks[index]?.choices.length)
 const ownOn = (index: number) =>
   !hasOption(index) && Boolean(props.picks[index]?.text || props.picks[index]?.images?.length) && !changed(index)
 const keeps = (index: number) =>
-  hasOption(index) || Boolean(draftOf(index).trim()) || savedImages(index).length + added[index]!.picks.value.length > 0
+  hasOption(index) ||
+  Boolean(draftOf(index).trim() || props.picks[index]?.text) ||
+  savedImages(index).length + added[index]!.picks.value.length > 0
 const placeholder = (decision: DropDecision, index: number) =>
-  decision.note ?? (hasOption(index) ? "Add a comment" : "Write your own answer")
+  threadOf(index).length ? "Reply" : (decision.note ?? (hasOption(index) ? "Add a comment" : "Write your own answer"))
 
 function choose(index: number, option: number) {
   if (props.busy || props.readonly) return
@@ -66,27 +93,25 @@ function write(index: number) {
   if (props.busy || props.readonly || !changed(index)) return
   const images = added[index]!
   const submitted = images.picks.value
-  emit(
-    "answer",
-    index,
-    writeAnswer(
-      props.picks[index] ?? null,
-      draftOf(index),
-      savedImages(index).map((image) => image.id),
-      submitted.map((pick) => pick.file),
-    ),
-    () => {
-      for (const pick of submitted) images.remove(pick)
-      if (!images.picks.value.length) images.clear()
-      dropped.delete(index)
-    },
+  const said = draftOf(index).trim()
+  const value = writeAnswer(
+    props.picks[index] ?? null,
+    said || props.picks[index]?.text || "",
+    savedImages(index).map((image) => image.id),
+    submitted.map((pick) => pick.file),
   )
+  emit("answer", index, value && said ? { ...value, message: true } : value, () => {
+    if (draftOf(index).trim() === said) drafts.delete(index)
+    for (const pick of submitted) images.remove(pick)
+    if (!images.picks.value.length) images.clear()
+    dropped.delete(index)
+  })
 }
 function onKey(event: KeyboardEvent, index: number) {
   event.stopPropagation()
   if (event.key === "Escape") {
     event.preventDefault()
-    setDraft(index, props.picks[index]?.text ?? "")
+    setDraft(index, "")
     if (event.target instanceof HTMLElement) event.target.blur()
   } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
     event.preventDefault()
@@ -247,11 +272,19 @@ watch(
 
 const fadeTop = ref(false)
 const fadeBottom = ref(false)
+const overflows = ref(false)
+const SIZES = ["Taller", "Tallest", "Shorter"] as const
+const tall = ref(0)
 function fades() {
   const box = scroller.value
   if (!box) return
   fadeTop.value = box.scrollTop > 1
   fadeBottom.value = box.scrollTop + box.clientHeight < box.scrollHeight - 1
+  overflows.value = box.scrollHeight > box.clientHeight + 1
+}
+function resize() {
+  tall.value = (tall.value + 1) % SIZES.length
+  void nextTick(fades)
 }
 useResizeObserver(scroller, fades)
 
@@ -390,7 +423,7 @@ function nextOpen(from: number) {
     ref="root"
     :aria-label="several ? 'Questions' : 'Question'"
     tabindex="-1"
-    class="decision relative isolate flex w-full max-w-md flex-col outline-none"
+    class="decision relative isolate flex w-full max-w-2xl flex-col outline-none"
     :class="
       tab
         ? 'decision-tab pointer-events-auto shrink-0 overflow-hidden border border-b-0 border-default bg-default'
@@ -444,6 +477,17 @@ function nextOpen(from: number) {
             }}<span v-if="decisions[0]!.multiple" class="font-normal text-muted"> · Multiple</span>
           </h2>
           <UButton
+            v-if="overflows || tall"
+            :aria-label="SIZES[tall]"
+            class="shrink-0 self-start"
+            color="neutral"
+            :icon="tall === SIZES.length - 1 ? 'i-mingcute-fullscreen-exit-line' : 'i-mingcute-fullscreen-line'"
+            size="xs"
+            :title="SIZES[tall]"
+            variant="ghost"
+            @click="resize"
+          />
+          <UButton
             aria-expanded="true"
             aria-label="Fold"
             class="shrink-0 self-start"
@@ -458,6 +502,7 @@ function nextOpen(from: number) {
           ref="scroller"
           class="scroller"
           :class="{ 'fade-top': fadeTop, 'fade-bottom': fadeBottom }"
+          :data-size="tall || undefined"
           @scroll.passive="fades"
         >
           <ul class="rows">
@@ -521,6 +566,55 @@ function nextOpen(from: number) {
                       </button>
                     </li>
                     <li class="own">
+                      <ol v-if="threadOf(index).length" class="thread" :aria-label="`Messages on ${decision.question}`">
+                        <li v-if="earlier(index)">
+                          <button class="earlier" type="button" @click="unfolded.add(index)">
+                            {{ earlier(index) }} earlier {{ earlier(index) === 1 ? "message" : "messages" }}
+                          </button>
+                        </li>
+                        <li
+                          v-for="message in shownThread(index)"
+                          :key="message.id"
+                          class="msg"
+                          :class="message.mine ? 'mine' : message.agent && 'agent'"
+                          :data-message="message.id"
+                        >
+                          <span class="who">
+                            <img
+                              v-if="message.agent?.image"
+                              alt=""
+                              class="size-3 rounded-sm"
+                              :src="message.agent.image"
+                            />
+                            {{ message.mine ? "You" : (message.agent?.name ?? message.by ?? "Someone")
+                            }}<template v-if="message.editedAt"> · edited</template>
+                          </span>
+                          <textarea
+                            v-if="editing?.id === message.id"
+                            :value="editing!.body"
+                            aria-label="Edit your message"
+                            class="bubble edit"
+                            maxlength="500"
+                            rows="1"
+                            @blur="saveEdit"
+                            @input="editing!.body = ($event.target as HTMLTextAreaElement).value"
+                            @keydown="onEditKey"
+                          />
+                          <span v-else class="bubble">
+                            {{ message.body }}
+                            <button
+                              v-if="message.mine && !readonly && !message.id.startsWith('pending-')"
+                              aria-label="Edit your message"
+                              class="pen"
+                              title="Edit"
+                              type="button"
+                              @click="startEdit(index, message)"
+                            >
+                              <UIcon class="size-3" name="i-mingcute-edit-2-line" />
+                            </button>
+                          </span>
+                        </li>
+                      </ol>
                       <form
                         class="composer"
                         :class="ownOn(index) && 'on'"
@@ -645,7 +739,7 @@ function nextOpen(from: number) {
 
 .decision-tab {
   width: fit-content;
-  max-width: min(100%, 28rem);
+  max-width: min(100%, 42rem);
   z-index: 1;
   margin-bottom: -0.5rem;
   border-radius: 8px 8px 0 0;
@@ -667,6 +761,12 @@ function nextOpen(from: number) {
   transition:
     --fade-top 160ms ease-out,
     --fade-bottom 160ms ease-out;
+}
+.scroller[data-size="1"] {
+  max-height: max(224px, 45dvh);
+}
+.scroller[data-size="2"] {
+  max-height: max(224px, 75dvh);
 }
 .scroller::-webkit-scrollbar {
   display: none;
@@ -913,6 +1013,7 @@ svg path {
 
 .own {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: 6px;
 }
@@ -1030,6 +1131,96 @@ textarea::placeholder {
 .done {
   flex: none;
   margin-top: 7px;
+}
+.thread {
+  display: flex;
+  flex-basis: 100%;
+  flex-direction: column;
+  gap: 6px;
+  margin: 2px 0 6px;
+}
+.earlier {
+  padding: 2px 4px;
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--ui-text-muted);
+  outline: none;
+}
+.earlier:hover {
+  color: var(--ui-text-toned);
+}
+.earlier:focus-visible,
+.pen:focus-visible {
+  box-shadow: 0 0 0 2px var(--ui-border-inverted);
+}
+.msg {
+  display: flex;
+  max-width: 85%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.msg.mine {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+.who {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  font-size: 11px;
+  color: var(--ui-text-dimmed);
+}
+.bubble {
+  position: relative;
+  padding: 5px 10px;
+  border-radius: 12px;
+  background: var(--ui-bg-elevated);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ui-text-highlighted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.msg.mine .bubble {
+  border-bottom-right-radius: 4px;
+  background: var(--ui-bg-inverted);
+  color: var(--ui-text-inverted);
+}
+.msg:not(.mine) .bubble {
+  border-bottom-left-radius: 4px;
+}
+.msg .bubble.edit {
+  min-width: 12rem;
+  max-height: 120px;
+  background: var(--ui-bg-elevated);
+  color: var(--ui-text-highlighted);
+  outline: 2px solid var(--ui-border-inverted);
+}
+.pen {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 4px);
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  translate: 0 -50%;
+  border-radius: 6px;
+  color: var(--ui-text-dimmed);
+  opacity: 0;
+  outline: none;
+  transition: opacity 120ms ease-out;
+}
+.msg:hover .pen,
+.pen:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .pen {
+    opacity: 1;
+  }
 }
 
 @keyframes pop {
