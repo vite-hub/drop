@@ -2067,6 +2067,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     // Answered once the page is held, so Drop can take focus without the page seeing it go (EVENT_HOLD).
     if (m.type === "tool" && /^(browse|comment|measure|mark)$/.test(m.tool)) { pointComments = m.pointComments === true; clickComments = m.clickComments === true; if (m.pen) setPen(m.pen); setTool(m.tool); post({ type: "tool", tool }); }
     if (m.type === "pen") setPen(m);
+    if (m.type === "swipe") { swipeOn = m.on === true; if (!swipeOn) stopSwipe(); }
     // Other people's cursors on this page, from Drop's presence room, and whether this reader shares theirs.
     if (m.type === "cursors" && Array.isArray(m.cursors)) {
       const was = sharePointer;
@@ -2156,22 +2157,39 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     // An image's page (the one Drop takes point comments on) has no use for ← and →: Drop moves to the folder's next image.
     if (pointComments && (e.key === "ArrowLeft" || e.key === "ArrowRight")) post({ type: "key", key: e.key });
   });
-  // A quick sideways swipe across an image's page moves the same way. Not while pinch-zoomed in, where a swipe pans,
-  // and not under a tool, where a drag draws or measures.
-  let swipe = null;
+  // While Drop shows a folder, a sideways swipe moves to its next card: the page reports the finger, and Drop decides.
+  // Never from something that takes a sideways drag itself, such as a field, a canvas, a slider or a block that scrolls
+  // sideways, nor under a tool, in the zoomed image, while pinch-zoomed in or with text selected.
+  let swipeOn = false, swiping = false;
+  const SIDEWAYS = "input, textarea, select, [contenteditable]:not([contenteditable='false']), canvas, video, audio, iframe, embed, object, [draggable='true'], [role='slider'], :popover-open, dialog[open]";
+  function takesSideways(start) {
+    for (let el = start; el; el = el.parentElement || (el.parentNode instanceof ShadowRoot ? el.parentNode.host : null)) {
+      if (!(el instanceof Element)) continue;
+      try { if (el.matches(SIDEWAYS)) return true; } catch {}
+      const style = getComputedStyle(el);
+      if (!/auto|manipulation|pan-x/.test(style.touchAction)) return true;
+      if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(style.overflowX)) return true;
+    }
+    const root = document.scrollingElement;
+    return Boolean(root && root.scrollWidth > root.clientWidth + 1);
+  }
+  const touchAt = (e, phase) => {
+    const t = e.touches[0] || e.changedTouches[0];
+    if (t) post({ type: "touch", phase, x: t.clientX, y: t.clientY });
+  };
+  const stopSwipe = () => { if (swiping) post({ type: "touch", phase: "cancel", x: 0, y: 0 }); swiping = false; };
   window.addEventListener("touchstart", (e) => {
-    const t = e.touches[0];
-    swipe = pointComments && tool === "browse" && e.touches.length === 1 && (visualViewport?.scale ?? 1) <= 1
-      ? { x: t.clientX, y: t.clientY, at: e.timeStamp } : null;
+    if (e.touches.length !== 1) return stopSwipe();
+    swiping = swipeOn && tool === "browse" && !zoom && (visualViewport?.scale ?? 1) <= 1 && getSelection().isCollapsed && !takesSideways(e.composedPath()[0]);
+    if (swiping) touchAt(e, "start");
+  }, { passive: true, capture: true });
+  window.addEventListener("touchmove", (e) => {
+    if (!swiping) return;
+    if (e.defaultPrevented || e.touches.length !== 1 || !getSelection().isCollapsed) return stopSwipe();
+    touchAt(e, "move");
   }, { passive: true });
-  window.addEventListener("touchcancel", () => { swipe = null; });
-  window.addEventListener("touchend", (e) => {
-    const t = e.changedTouches[0];
-    const dx = swipe && t ? t.clientX - swipe.x : 0, dy = swipe && t ? t.clientY - swipe.y : 0;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy) && e.timeStamp - swipe.at < 600)
-      post({ type: "key", key: dx < 0 ? "ArrowRight" : "ArrowLeft" });
-    swipe = null;
-  });
+  window.addEventListener("touchend", (e) => { if (swiping) touchAt(e, "end"); swiping = false; }, { passive: true, capture: true });
+  window.addEventListener("touchcancel", stopSwipe, { passive: true, capture: true });
   window.addEventListener("resize", () => { render(); redraw(); });
   // A prototype's canvas moves its items with transforms, which no observer reports: its picker says when, each frame.
   document.addEventListener("canvasmove", () => { if (markers.length || drawn) render(); });
