@@ -104,7 +104,7 @@ const toMessage = (row: MessageRow, who: Identity | null): DropPickMessage => {
   }
 }
 
-export async function threadsOf(dropId: string, who: Identity | null) {
+async function threadsOf(dropId: string, who: Identity | null) {
   const rows = await db
     .select({ ...messageColumns, by: user.name })
     .from(dropPickMessages)
