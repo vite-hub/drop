@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { chromium } from "playwright"
+import { chromium, firefox } from "playwright"
 import { expect, test } from "vite-plus/test"
 import { reviewScript } from "../../shared/review-script.ts"
 
@@ -428,3 +428,42 @@ test("shown by itself the hand starts folded, and an unlinked extension asks to 
     await browser.close()
   }
 }, 30_000)
+
+for (const [name, type] of [
+  ["Chromium", chromium],
+  ["Firefox", firefox],
+])
+  test(`${name}: in the extension only the reviewer's own paste sends`, async () => {
+    const browser = await type.launch({
+      firefoxUserPrefs: { "dom.events.testing.asyncClipboard": true, "dom.events.asyncClipboard.readText": true },
+    })
+    try {
+      const { page, ui } = await open(browser)
+      await inject(page)
+      await compose(page, ui, "")
+      await page.evaluate(() => {
+        const data = new DataTransfer()
+        data.setData("text/plain", "Should be 10 €")
+        const note = document.querySelector("drop-review").shadowRoot.querySelector(".pop textarea")
+        // Firefox leaves a constructed ClipboardEvent's clipboardData empty, so the data goes on the event itself.
+        const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true })
+        Object.defineProperty(paste, "clipboardData", { value: data })
+        note.dispatchEvent(paste)
+      })
+      await page.waitForTimeout(300)
+      assert.equal((await sent(page, "upload")).length, 0)
+      assert.equal(await ui.locator(".pop").isVisible(), true)
+
+      if (type === chromium) await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+      await page.evaluate(() => navigator.clipboard.writeText("Should be 10 €"))
+      await ui.getByRole("textbox", { name: "Comment" }).focus()
+      await page.keyboard.press("ControlOrMeta+V")
+      await ui.getByText("Sent as #1.").waitFor()
+      assert.deepEqual(
+        (await sent(page, "upload")).map((upload) => upload.data.body),
+        ["Should be 10 €"],
+      )
+    } finally {
+      await browser.close()
+    }
+  }, 30_000)

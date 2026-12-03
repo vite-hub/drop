@@ -1401,7 +1401,19 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     input.addEventListener("change", () => { add(Array.from(input.files || [])); input.value = ""; });
     note.addEventListener("paste", (e) => {
       const pasted = Array.from((e.clipboardData && e.clipboardData.files) || []).filter((file) => file.type.startsWith("image/"));
-      if (pasted.length) { e.preventDefault(); add(pasted); }
+      if (pasted.length) { e.preventDefault(); add(pasted); return; }
+      // Pasted text sends in the paste, with what was typed around the caret, so the box never shows it (drop#365).
+      const text = ((e.clipboardData && e.clipboardData.getData("text/plain")) || "").replace(/\r\n?/g, "\n");
+      if (!text.trim() || (trustedOnly && !e.isTrusted)) return;
+      const before = note.value, prefix = before.slice(0, note.selectionStart), suffix = before.slice(note.selectionEnd);
+      let room = Math.max(0, note.maxLength - prefix.length - suffix.length);
+      if (room > 0 && (text.codePointAt(room - 1) || 0) > 0xffff) room--;
+      const sendNow = () => { armed = true; form.requestSubmit(); };
+      // Nothing fits: the browser's own paste only deletes the selection, and that is what sends.
+      if (!room) return void setTimeout(() => { if (note.value !== before) sendNow(); }, 0);
+      e.preventDefault();
+      note.value = prefix + text.slice(0, room) + suffix;
+      sendNow();
     });
     form.addEventListener("dragover", (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types).includes("Files")) e.preventDefault(); });
     form.addEventListener("drop", (e) => { if (e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); add(Array.from(e.dataTransfer.files)); } });

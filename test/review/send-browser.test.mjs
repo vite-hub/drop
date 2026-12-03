@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { chromium } from "playwright"
+import { chromium, firefox } from "playwright"
 import { test } from "vite-plus/test"
 import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
 
@@ -289,3 +289,110 @@ test("a comment on its way shows its pin only on the page it was sent from", asy
     await browser.close()
   }
 }, 20_000)
+
+// A paste into the composer sends it (drop#365), as the viewer's boxes do: the box never shows the pasted text.
+const LAUNCH = {
+  firefoxUserPrefs: { "dom.events.testing.asyncClipboard": true, "dom.events.asyncClipboard.readText": true },
+}
+const DICTATED =
+  "The second option reads better on a phone, but the button under it wraps onto two lines and the price " +
+  "moves below the fold. Could the button keep one line and the price stay next to it?"
+
+async function pasteInto(page, ui, typed, caret) {
+  await ui.getByRole("button", { name: "Comment", exact: true }).click()
+  await page.mouse.click(120, 60)
+  const note = ui.getByRole("textbox", { name: "Comment" })
+  await note.fill(typed)
+  await note.evaluate((el, at) => el.setSelectionRange(at, at), caret)
+  if (page.context().browser().browserType() === chromium)
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+  await page.evaluate((text) => navigator.clipboard.writeText(text), DICTATED)
+  // Every frame from the paste on: the box's height, whether it shows, and the text in it.
+  await page.evaluate(() => {
+    const root = document.querySelector("drop-review").shadowRoot
+    const note = root.querySelector(".pop textarea")
+    window.frames = []
+    const sample = () => {
+      window.frames.push({
+        height: note.getBoundingClientRect().height,
+        shown: !root.querySelector(".pop").hidden,
+        text: note.value,
+      })
+      if (window.frames.length < 30) requestAnimationFrame(sample)
+    }
+    sample()
+  })
+  await page.keyboard.press("ControlOrMeta+V")
+  await page.waitForFunction(() => window.frames.length >= 30)
+  return page.evaluate(() => window.frames)
+}
+
+for (const [name, type] of [
+  ["Chromium", chromium],
+  ["Firefox", firefox],
+]) {
+  test(`${name}: a paste sends at once around the typed text, and the box never grows to show it`, async () => {
+    const browser = await type.launch(LAUNCH)
+    try {
+      const { drop, page, ui } = await open(browser)
+      const frames = await pasteInto(page, ui, "Price: \n\nThanks", 7)
+      const [first] = frames
+      for (const [at, frame] of frames.entries()) {
+        // The send hides the composer; until then it keeps its height and never holds the pasted text.
+        if (!frame.shown) continue
+        assert.equal(frame.height, first.height, `the box's height on frame ${at}`)
+        assert.ok(!frame.text.includes(DICTATED), `the pasted text shows in the box on frame ${at}`)
+      }
+      await ui.getByRole("button", { name: "Sending your comment" }).waitFor({ state: "attached" })
+      await page.evaluate(() => window.finishShot())
+      while (!drop.posts.length) await page.waitForTimeout(10)
+      drop.posts[0].reply({ status: 200, body: { n: 5, thread: thread(5, drop.posts[0].data) } })
+      await ui.getByText("Sent as #5.").waitFor()
+      assert.equal(drop.posts.length, 1)
+      assert.equal(drop.posts[0].data.body, "Price: " + DICTATED + "\n\nThanks")
+    } finally {
+      await browser.close()
+    }
+  }, 30_000)
+
+  test(`${name}: a pasted comment Drop refuses comes back in the box with the reason`, async () => {
+    const browser = await type.launch(LAUNCH)
+    try {
+      const { drop, page, ui } = await open(browser)
+      await pasteInto(page, ui, "", 0)
+      await page.evaluate(() => window.finishShot())
+      while (!drop.posts.length) await page.waitForTimeout(10)
+      drop.posts[0].reply({ status: 429, body: { message: "Too many comments. Try again in a minute." } })
+      await ui.getByText("Too many comments. Try again in a minute.").waitFor()
+      assert.equal(await ui.getByRole("textbox", { name: "Comment" }).inputValue(), DICTATED)
+    } finally {
+      await browser.close()
+    }
+  }, 30_000)
+
+  test(`${name}: a pasted image joins the note and sends nothing`, async () => {
+    const browser = await type.launch(LAUNCH)
+    try {
+      const { page, ui } = await open(browser)
+      await ui.getByRole("button", { name: "Comment", exact: true }).click()
+      await page.mouse.click(120, 60)
+      await ui.getByRole("textbox", { name: "Comment" }).fill("See the screenshot")
+      await page.evaluate(() => {
+        const data = new DataTransfer()
+        data.items.add(new File([new Uint8Array(8)], "shot.png", { type: "image/png" }))
+        const note = document.querySelector("drop-review").shadowRoot.querySelector(".pop textarea")
+        // Firefox leaves a constructed ClipboardEvent's clipboardData empty, so the data goes on the event itself.
+        const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true })
+        Object.defineProperty(paste, "clipboardData", { value: data })
+        note.dispatchEvent(paste)
+      })
+      await ui.getByRole("button", { name: "Remove image" }).waitFor()
+      await page.waitForTimeout(300)
+      assert.equal(await ui.locator(".pop").isVisible(), true)
+      assert.equal(await ui.getByRole("button", { name: "Sending your comment" }).count(), 0)
+      assert.equal(await ui.getByRole("textbox", { name: "Comment" }).inputValue(), "See the screenshot")
+    } finally {
+      await browser.close()
+    }
+  }, 30_000)
+}
