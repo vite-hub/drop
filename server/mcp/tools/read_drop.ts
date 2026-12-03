@@ -44,13 +44,17 @@ const reviewFields = (review: ChildReview | undefined) => ({
   ...(review?.picks ? { picks: review.picks } : {}),
 })
 
-function answered(pick: DropPick) {
+function answered(pick: DropPick, origin: string) {
   const parts = pick.choices.map((choice) => `${choice.option + 1}. ${choice.title}`)
-  if (pick.text) parts.push(`in their own words: ${JSON.stringify(pick.text)}`)
+  if (pick.text) parts.push(`${parts.length ? "with the comment" : "in their own words"}: ${JSON.stringify(pick.text)}`)
+  if (pick.images?.length)
+    parts.push(
+      `with images, to read with read_file by id: ${pick.images.map((file) => `${file.id} (${new URL(file.url, origin).href})`).join(", ")}`,
+    )
   return parts.join(", ")
 }
 
-function reviewMark(child: ReturnType<typeof reviewFields> & { version: number }) {
+function reviewMark(child: ReturnType<typeof reviewFields> & { version: number }, origin: string) {
   const version = child.linkedDrop?.version ?? child.version
   const linked = child.linkedDrop
     ? `; links the drop ${child.linkedDrop.title} (${child.linkedDrop.kind} v${version}) id=${child.linkedDrop.id}`
@@ -58,7 +62,7 @@ function reviewMark(child: ReturnType<typeof reviewFields> & { version: number }
   const picked = (child.picks ?? [])
     .map(
       (pick) =>
-        `; answered ${answered(pick)} for "${pick.question}" (v${pick.version}${pick.by ? `, by ${pick.by}` : ""}${pick.version < version ? `, before v${version} was published` : pick.beforeEdit ? ", before the content was edited" : ""})`,
+        `; answered ${answered(pick, origin)} for "${pick.question}" (v${pick.version}${pick.by ? `, by ${pick.by}` : ""}${pick.version < version ? `, before v${version} was published` : pick.beforeEdit ? ", before the content was edited" : ""})`,
     )
     .join("")
   if (!child.approval) return `${linked}${picked}`
@@ -70,11 +74,11 @@ function unseenLine(unseen: DropUnseen) {
   return `${unseen.count} new ${unseen.count === 1 ? "comment or reply" : "comments and replies"} from others since your user last opened the comments, latest from ${unseen.by} at ${new Date(unseen.at).toISOString()}`
 }
 
-function decisionLines(decisions: NonNullable<DropDetail["decisions"]>, version: number) {
+function decisionLines(decisions: NonNullable<DropDetail["decisions"]>, version: number, origin: string) {
   const questions = decisions.map((decision, index) => {
     const { pick } = decision
     const result = pick
-      ? `Answered: ${answered(pick)} (v${pick.version}${pick.by ? `, by ${pick.by}` : ""}, ${new Date(pick.at).toISOString()})${pick.version < version ? `. This answer is older than v${version}, the version you read: it answered "${pick.question}" on an earlier version, so check it still applies.` : pick.beforeEdit ? ". This answer was made before the content was edited, so check it still applies." : ""}`
+      ? `Answered: ${answered(pick, origin)} (v${pick.version}${pick.by ? `, by ${pick.by}` : ""}, ${new Date(pick.at).toISOString()})${pick.version < version ? `. This answer is older than v${version}, the version you read: it answered "${pick.question}" on an earlier version, so check it still applies.` : pick.beforeEdit ? ". This answer was made before the content was edited, so check it still applies." : ""}`
       : "Not answered yet."
     const heading = `${decisions.length > 1 ? `### ${index + 1}. ` : ""}#${decision.id}: ${decision.question}`
     return `${heading}${decision.multiple ? " (more than one option allowed)" : ""}\n${decision.options.map((option, at) => `${at + 1}. ${option.title}${option.recommended ? ` (${option.recommended})` : ""}${option.detail ? ` - ${option.detail}` : ""}`).join("\n")}\n${result}`
@@ -82,10 +86,10 @@ function decisionLines(decisions: NonNullable<DropDetail["decisions"]>, version:
   return `## ${decisions.length > 1 ? "Decisions" : "Decision"}\n${questions.join("\n\n")}`
 }
 
-function previousDecisionLines(picks: DropPick[]) {
+function previousDecisionLines(picks: DropPick[], origin: string) {
   const answers = picks.map(
     (pick) =>
-      `- #${pick.id} ${JSON.stringify(pick.question)}: ${answered(pick)} (v${pick.version}${pick.by ? `, by ${pick.by}` : ""})`,
+      `- #${pick.id} ${JSON.stringify(pick.question)}: ${answered(pick, origin)} (v${pick.version}${pick.by ? `, by ${pick.by}` : ""})`,
   )
   return `## Answers to earlier questions\n${answers.join("\n")}`
 }
@@ -131,8 +135,10 @@ export default defineMcpTool({
         : ""
     const resources = detail.resources ? { resources: detail.resources } : {}
     const decisionSections = [
-      ...(detail.decisions ? [decisionLines(detail.decisions, drop.version)] : []),
-      ...(detail.previousDecisionAnswers ? [previousDecisionLines(detail.previousDecisionAnswers)] : []),
+      ...(detail.decisions ? [decisionLines(detail.decisions, drop.version, event.url.origin)] : []),
+      ...(detail.previousDecisionAnswers
+        ? [previousDecisionLines(detail.previousDecisionAnswers, event.url.origin)]
+        : []),
     ]
     const decisionFields = {
       ...(detail.decisions ? { decisions: detail.decisions } : {}),
@@ -235,7 +241,7 @@ export default defineMcpTool({
       `${withLabelId(meta)} (${meta.kind} v${meta.version}, ${meta.share}${meta.sharedThrough ? ` through ${meta.sharedThrough}` : ""}, ${meta.lifetime}, ${meta.status.toLowerCase()}) ${meta.url}${folder ? `\nIn ${folder}` : ""}${views ? `\n${viewsLine(views)}` : ""}${links}${approved}`,
       ...(children
         ? [
-            `## In this folder\n${children.map((child) => `${dropLine(child)}${reviewMark(child)}${child.unseen ? `; ${unseenLine(child.unseen)}` : ""}`).join("\n") || "Nothing yet."}${children.length ? "\nA task with no approval mark isn't approved." : ""}`,
+            `## In this folder\n${children.map((child) => `${dropLine(child)}${reviewMark(child, event.url.origin)}${child.unseen ? `; ${unseenLine(child.unseen)}` : ""}`).join("\n") || "Nothing yet."}${children.length ? "\nA task with no approval mark isn't approved." : ""}`,
           ]
         : []),
       ...(meta.href ? [`## Link\nOpens ${meta.href}${drop.note ? `\n${drop.note}` : ""}`] : []),

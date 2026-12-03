@@ -126,6 +126,10 @@ drop-doc-more { position: absolute; right: 0; display: flex; align-items: center
 @media (hover: hover) { .drop-more:hover { background: var(--accent); color: var(--foreground); } }
 .drop-more svg { width: .875rem; height: .875rem; transition: transform .24s cubic-bezier(.23,1,.32,1); }
 .drop-open .drop-more svg { transform: rotate(180deg); }
+.drop-more-word { display: inline-grid; justify-items: start; }
+.drop-more-word > span { grid-area: 1 / 1; transition: opacity .2s cubic-bezier(.23,1,.32,1), filter .2s cubic-bezier(.23,1,.32,1), transform .2s cubic-bezier(.23,1,.32,1); }
+.drop-more-word > span[aria-hidden="true"] { opacity: 0; filter: blur(2px); transform: translateY(4px); }
+.drop-more-word > span:first-child[aria-hidden="true"] { transform: translateY(-4px); }
 drop-doc-facts { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .24s cubic-bezier(.23,1,.32,1), opacity .18s cubic-bezier(.23,1,.32,1); }
 .drop-open > drop-doc-facts { grid-template-rows: 1fr; opacity: 1; }
 drop-doc-facts > div { display: grid; row-gap: .125rem; min-height: 0; overflow: hidden; }
@@ -154,7 +158,7 @@ drop-doc-label dd { display: flex; align-items: center; margin: 0; }
 .drop-links-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .drop-links-toggle svg { width: .875rem; height: .875rem; transition: transform .24s cubic-bezier(.23,1,.32,1); }
 .drop-links-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
-@media (prefers-reduced-motion: reduce) { drop-doc-facts, .drop-more svg, .drop-pop, .drop-links-toggle svg { transition: none; } }
+@media (prefers-reduced-motion: reduce) { drop-doc-facts, .drop-more svg, .drop-pop, .drop-links-toggle svg { transition: none; } .drop-more-word > span { transition: opacity .15s ease; filter: none !important; transform: none !important; } }
 @media print { drop-doc-actions, drop-doc-more, drop-doc-facts, .drop-pop, .drop-links-toggle { display: none !important; } .drop-head .cp.drop-folded { display: inline-flex; } .drop-head.drop-acts > div:first-of-type > dd { padding-right: 0; } }
 ${COPY_ICON_CSS}
 `
@@ -437,13 +441,16 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     }
     facts.append(inner);
     if (!folderTrigger && folderMenu.matches(":popover-open")) folderMenu.hidePopover();
-    const button = el("button", { type: "button", className: "drop-more" }, el("span", {}, "See more"), icon("chevron"));
+    const moreWord = el("span", {}, "more");
+    const lessWord = el("span", {}, "less");
+    const button = el("button", { type: "button", className: "drop-more" }, el("span", {}, "See ", el("span", { className: "drop-more-word" }, moreWord, lessWord)), icon("chevron"));
     button.setAttribute("aria-controls", "drop-doc-facts");
     const set = (value) => {
       open = value;
       box.classList.toggle("drop-open", open);
       button.setAttribute("aria-expanded", String(open));
-      button.firstChild.textContent = open ? "See less" : "See more";
+      moreWord.ariaHidden = String(open);
+      lessWord.ariaHidden = String(!open);
       facts.inert = !open;
     };
     button.addEventListener("click", () => set(!open));
