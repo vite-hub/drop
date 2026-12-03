@@ -76,6 +76,7 @@ test("review threads distinguish same-name participants without exposing their a
       { ...person("account-2"), id: "first-reply" },
       { ...person("account-2"), id: "another-reply" },
       { ...person("account-3"), id: "third-person" },
+      { ...person("account-1"), id: "agent-reply", agent: { name: "Claude", image: "/agents/claude.svg" } },
     ],
   }
   const [thread] = reviewThreads(await findDrop("site"), null, [item])
@@ -87,8 +88,16 @@ test("review threads distinguish same-name participants without exposing their a
       ["Max", "first-reply"],
       ["Max", "first-reply"],
       ["Max", "third-person"],
+      ["Claude (Max)", "agent-reply"],
     ],
   )
+  // An agent writing through the author's account is someone else, with its own name and logo for the pin.
+  assert.deepEqual(thread.replies.at(-1).author, {
+    participant: "agent-reply",
+    name: "Claude (Max)",
+    image: "/agents/claude.svg",
+    agent: "Claude",
+  })
 })
 
 function request(path, { method = "GET", headers = {}, body, id = "site", params = {} } = {}) {

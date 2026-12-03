@@ -668,26 +668,32 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // it would be a guess on top of the page, and the list shows it only when asked, with the screenshot it came with.
   const away = (item) => Boolean(item.element) && !elementOf(item);
 
+  // An agent's logo comes as a path on Drop.
+  function imageOf(person) {
+    const url = person.image ? URL.parse(person.image, person.agent ? drop : undefined) : null;
+    return url?.protocol === "https:" ? url.href : null;
+  }
   function avatar(person, into) {
     into.textContent = initials(person.name);
-    if (!person.image || !/^https:\/\//.test(person.image)) return into;
+    const src = imageOf(person);
+    if (!src) return into;
     const img = document.createElement("img");
     img.alt = ""; img.referrerPolicy = "no-referrer";
     img.onload = () => { into.textContent = ""; into.appendChild(img); };
-    img.src = person.image;
+    img.src = src;
     return into;
   }
   // A pin shows its author's picture, like the thread does, on their initials in a colour of their own: those show
   // while it loads, and stay when there's no picture or it fails.
   ${REPLY_FACES}
   // Once someone besides the author has answered, the pin shows who, as a stack of their faces: three, or two and the
-  // count of the rest, like the people button.
+  // count of the rest, like the people button. An agent answering through the author's account counts, as itself.
   const participantKey = (person) => person.participant || person.name;
   function repliers(item) {
     const seen = new Set([participantKey(item.author)]), people = [];
     for (const { author } of item.replies) {
       const key = participantKey(author);
-      if (!seen.has(key)) { seen.add(key); people.push(author); }
+      if (!seen.has(key)) { seen.add(key); people.push(author.agent ? { ...author, name: author.agent } : author); }
     }
     return people;
   }
@@ -709,11 +715,12 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     pin.replaceChildren(fallback);
     pin.style.background = faceTint(person.name);
     pin.style.color = "#fff";
-    if (!person.image || !/^https:\/\//.test(person.image)) return;
+    const src = imageOf(person);
+    if (!src) return;
     const img = document.createElement("img");
     img.alt = ""; img.referrerPolicy = "no-referrer";
     img.onload = () => { if (fallback.parentNode === pin) fallback.replaceWith(img); };
-    img.src = person.image;
+    img.src = src;
   }
   // "now", "5m ago", "3h ago", "yesterday", "2d ago" for a week, then the date, in English like the rest of Drop.
   const relative = new Intl.RelativeTimeFormat("en", { style: "narrow", numeric: "auto" });
