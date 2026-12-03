@@ -1,4 +1,5 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm"
+import { alias } from "drizzle-orm/sqlite-core"
 import { type H3Event, HTTPError } from "h3"
 import * as v from "valibot"
 import { chunkParameters, db } from "vite-hub/database"
@@ -102,15 +103,39 @@ const toMessage = (row: MessageRow, who: Identity | null): DropPickMessage => {
   }
 }
 
+const answerer = alias(user, "answerer")
+const noteOfAnswer = (userId: string) =>
+  and(
+    isNull(dropPickMessages.userId),
+    isNull(dropPickMessages.agent),
+    sql`exists (select 1 from ${dropPicks} where ${dropPicks.dropId} = ${dropPickMessages.dropId}
+      and ${dropPicks.questionId} = ${dropPickMessages.questionId} and ${dropPicks.at} = ${dropPickMessages.at}
+      and ${dropPicks.userId} = ${userId})`,
+  )
+
 async function threadsOf(dropId: string, who: Identity | null) {
   const rows = await db
-    .select({ ...messageColumns, by: user.name })
+    .select({ ...messageColumns, by: user.name, answeredBy: answerer.name, answeredById: dropPicks.userId })
     .from(dropPickMessages)
     .leftJoin(user, eq(user.id, dropPickMessages.userId))
+    .leftJoin(
+      dropPicks,
+      and(
+        isNull(dropPickMessages.userId),
+        isNull(dropPickMessages.agent),
+        eq(dropPicks.dropId, dropPickMessages.dropId),
+        eq(dropPicks.questionId, dropPickMessages.questionId),
+        eq(dropPicks.at, dropPickMessages.at),
+      ),
+    )
+    .leftJoin(answerer, eq(answerer.id, dropPicks.userId))
     .where(eq(dropPickMessages.dropId, dropId))
     .orderBy(dropPickMessages.at)
   const found = new Map<string, DropPickMessage[]>()
-  for (const row of rows) found.set(row.questionId, [...(found.get(row.questionId) ?? []), toMessage(row, who)])
+  for (const { answeredBy, answeredById, ...row } of rows) {
+    const message = row.userId || row.agent ? row : { ...row, userId: answeredById, by: answeredBy }
+    found.set(row.questionId, [...(found.get(row.questionId) ?? []), toMessage(message, who)])
+  }
   return found
 }
 
@@ -155,8 +180,7 @@ export async function editAnswerMessage(event: H3Event, drop: DropRow, who: Iden
   const mine = and(
     eq(dropPickMessages.id, id),
     eq(dropPickMessages.dropId, drop.id),
-    eq(dropPickMessages.userId, who.userId),
-    isNull(dropPickMessages.agent),
+    or(and(eq(dropPickMessages.userId, who.userId), isNull(dropPickMessages.agent)), noteOfAnswer(who.userId)),
   )
   const [row] = await db.select(messageColumns).from(dropPickMessages).where(mine)
   if (!row) throw new HTTPError({ status: 404, statusText: "You can only edit what you wrote." })

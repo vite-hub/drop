@@ -850,6 +850,57 @@ test("a person edits or removes their own message, and the answer keeps the late
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 0, "nothing left of the answer")
 })
 
+// The migration that made threads copied each old answer's words as a message with no author, saved at the answer's `at`.
+const forget = (id) =>
+  sql
+    .prepare(
+      "UPDATE drop_pick_messages SET user_id = NULL, agent = NULL WHERE drop_id = ? AND at = (SELECT at FROM drop_picks WHERE drop_id = ?)",
+    )
+    .run(id, id)
+
+test("a message saved with today's write names its author", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  await put(made.id, who, { question: "layout", options: [1], text: "Sidebar", message: true })
+  const row = sql.prepare("SELECT user_id AS userId FROM drop_pick_messages WHERE drop_id = ?").get(made.id)
+  assert.equal(row.userId, "owner")
+})
+
+test("an old note with no author takes the name of whoever saved the answer, and says You to them", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run(made.id)
+  await put(made.id, who, { question: "layout", options: [1], text: "Sidebar", message: true })
+  forget(made.id)
+  const [mine] = await threadOf(made.id, who)
+  assert.deepEqual([mine.body, mine.by, mine.mine, mine.agent], ["Sidebar", "Owner", true, null])
+  const [theirs] = await threadOf(made.id, mate)
+  assert.deepEqual([theirs.by, theirs.mine], ["Owner", false])
+  state.who = agent
+  assert.match((await call(readDrop, { id: made.id })).content[0].text, /\n- Owner, v1, [^\n]+"Sidebar"/)
+})
+
+test("an old note with no author can be edited by whoever saved the answer, and by no one else", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run(made.id)
+  await put(made.id, who, { question: "layout", options: [1], text: "Sidbar", message: true })
+  forget(made.id)
+  const [old] = await threadOf(made.id)
+  await assert.rejects(patch(made.id, old.id, mate, "Mine now"), { status: 404 })
+  assert.equal((await patch(made.id, old.id, who, "Sidebar")).text, "Sidebar")
+  assert.equal((await threadOf(made.id))[0].body, "Sidebar")
+})
+
+test("a note whose author is unknown still says Someone, even next to an answer by another person", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  await put(made.id, who, { question: "layout", options: [1], text: "Sidebar", message: true })
+  sql
+    .prepare("UPDATE drop_pick_messages SET user_id = NULL, agent = NULL, at = at - 1000 WHERE drop_id = ?")
+    .run(made.id)
+  const [stray] = await threadOf(made.id)
+  assert.deepEqual([stray.by, stray.mine], [null, false])
+  state.who = agent
+  assert.match((await call(readDrop, { id: made.id })).content[0].text, /\n- Someone, v1, [^\n]+"Sidebar"/)
+})
+
 test("an answer as long as ten minutes of dictation saves whole, and so does its edit", async () => {
   const made = (await call(publish, doc({ decisions: decision }))).structuredContent
   const said = "Quiero decirle que está genial, y luego sigo hablando un buen rato. ".repeat(300).trim()
