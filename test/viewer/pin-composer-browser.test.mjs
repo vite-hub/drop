@@ -43,11 +43,11 @@ writeFileSync(
   `import * as Vue from "vue"
   import Composer from "./composer.js"
   import Dock from "./dock.js"
-  import { createInjectionState, useEventListener, useTimeoutFn } from "@vueuse/core"
+  import { createInjectionState, useTimeoutFn } from "@vueuse/core"
   import { usePasteSend } from "${fileURLToPath(new URL("../../app/composables/usePasteSend.ts", import.meta.url))}"
   import "vite-hub/ui/styles.css"
   import "./composer.css"
-  Object.assign(window, Vue, { usePasteSend, useEventListener, useTimeoutFn })
+  Object.assign(window, Vue, { usePasteSend, useTimeoutFn })
   const picks = Vue.shallowRef([])
   const add = files => { picks.value = [...picks.value, ...files.map(file => ({ file, url: URL.createObjectURL(file) }))] }
   const remove = pick => { picks.value = picks.value.filter(item => item !== pick) }
