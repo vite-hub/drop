@@ -105,7 +105,7 @@ let morphRun = 0
 watch(
   collapsed,
   (fold) => {
-    if (fold) opening = -1
+    if (fold) pendingFocus = undefined
     if (morphs.length) {
       morphing.value = fold ? "fold" : "unfold"
       for (const animation of morphs) animation.reverse()
@@ -233,7 +233,7 @@ const settle = useRafFn(
   },
   { immediate: false },
 )
-let opening = -1
+let pendingFocus: { index: number; option?: number } | undefined
 watch(
   tab,
   () => {
@@ -312,25 +312,29 @@ function glide(end: number) {
   gliding.resume()
 }
 
-function open(index: number) {
+function open(index: number, option?: number) {
   if (!props.decisions[index]) return
-  opening = index
+  pendingFocus = { index, option }
   shown.value = index
   collapsed.value = false
   focusAfterMorph()
 }
 function focusAfterMorph() {
   if (morphing.value) return
-  if (opening >= 0 && !tab.value) {
-    const index = opening
-    opening = -1
-    shown.value = index
+  const target = pendingFocus
+  if (target) {
+    if (tab.value) return
     void nextTick(() => {
-      if (collapsed.value || morphing.value) return
-      reveal(index, "next")
-      scroller.value
-        ?.querySelector<HTMLElement>(`[data-item="${index}"] :is(.row, .option)`)
-        ?.focus({ preventScroll: true })
+      if (pendingFocus !== target || collapsed.value || morphing.value) return
+      pendingFocus = undefined
+      const { index, option } = target
+      const item = scroller.value?.querySelector(`[data-item="${index}"]`)
+      if (option !== undefined) {
+        item?.querySelectorAll<HTMLButtonElement>(".panel[data-open] .option")[option]?.focus()
+      } else {
+        reveal(index, "next")
+        item?.querySelector<HTMLElement>(":is(.row, .option)")?.focus({ preventScroll: true })
+      }
     })
   } else {
     const box = root.value
@@ -386,13 +390,13 @@ function nextOpen(from: number) {
     ref="root"
     :aria-label="several ? 'Questions' : 'Question'"
     tabindex="-1"
-    class="decision pointer-events-auto relative isolate flex w-full max-w-md flex-col outline-none"
+    class="decision relative isolate flex w-full max-w-md flex-col outline-none"
     :class="
       tab
-        ? 'decision-tab shrink-0 overflow-hidden border border-b-0 border-default bg-default'
+        ? 'decision-tab pointer-events-auto shrink-0 overflow-hidden border border-b-0 border-default bg-default'
         : morphing
-          ? 'min-h-0'
-          : 'overflow-hidden rounded-[12px] bg-default shadow-md ring ring-default'
+          ? 'pointer-events-none min-h-0'
+          : 'pointer-events-auto overflow-hidden rounded-[12px] bg-default shadow-md ring ring-default'
     "
     data-decision
     :data-collapsed="tab || undefined"
