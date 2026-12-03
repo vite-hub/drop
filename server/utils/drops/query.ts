@@ -438,6 +438,12 @@ async function reviewIn(
   const targetAncestors = targets.length
     ? await ancestorsOf(targets.map((item) => item.drop))
     : new Map<string, Raw[]>()
+  const homeOf = new Map(
+    targets.flatMap((item) => {
+      const home = targetAncestors.get(item.drop.id)?.[0]
+      return home ? [[item.drop.id, { id: home.id, title: home.title }] as const] : []
+    }),
+  )
   const approvals = new Map([...rows, ...targets].map((item) => [item.drop.id, toApproval(item.approval, who)]))
   const nodes = [
     ...rows
@@ -470,18 +476,23 @@ async function reviewIn(
     review: {
       folder: { id: folder.id, link: folder.id, slug: toCrumb(folder).slug, title: folder.title },
       at,
-      items: ordered.map((item) => ({
-        id: item.id,
-        link: item.link,
-        slug: item.slug,
-        title: item.title,
-        kind: item.kind,
-        approved: Boolean(approvals.get(item.id)),
-        ...(unseen.has(item.id) ? { unseen: unseen.get(item.id)!.count } : {}),
-        ...(labels.has(item.id) ? { label: labels.get(item.id)! } : {}),
-        pr: hasPullRequest(resourcesOf(byId.get(item.id)!)),
-        ...(linkedAt.has(item.id) ? { linked: true as const } : {}),
-      })),
+      items: ordered.map((item) => {
+        const node = byId.get(item.id)!
+        return {
+          id: item.id,
+          link: item.link,
+          slug: item.slug,
+          title: item.title,
+          kind: item.kind,
+          updatedAt: item.updatedAt,
+          approved: Boolean(approvals.get(item.id)),
+          ...(unseen.has(item.id) ? { unseen: unseen.get(item.id)! } : {}),
+          ...(labels.has(item.id) ? { label: labels.get(item.id)! } : {}),
+          ...(node.kind === "image" && node.blobKey ? { thumbnail: `/f/${node.blobKey}` } : {}),
+          pr: hasPullRequest(resourcesOf(node)),
+          ...(linkedAt.has(item.id) ? { linked: true as const, where: homeOf.get(item.id) } : {}),
+        }
+      }),
     },
   }
 }

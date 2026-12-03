@@ -3,7 +3,6 @@ import type { FolderReviewItem } from "#shared/types"
 
 const props = defineProps<{
   folder: string
-  folderTo: string
   items: FolderReviewItem[]
   at: number
   to: (item: FolderReviewItem) => string
@@ -24,16 +23,15 @@ function focusCurrent(event: Event) {
   event.preventDefault()
   list.value?.querySelector<HTMLElement>("[aria-current=page]")?.focus()
 }
-const row =
-  "flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-sm text-toned outline-none hover:bg-elevated hover:text-highlighted focus-visible:bg-elevated aria-[current=page]:font-medium aria-[current=page]:text-highlighted"
+const meta = (item: FolderReviewItem) => item.where?.title ?? KIND_LABELS[item.kind]
 </script>
 
 <template>
   <div aria-label="Folder review" class="flex shrink-0 items-center gap-0.5" data-folder-nav role="group">
     <UPopover
       v-model:open="open"
-      :content="{ align: 'start', side: 'top', sideOffset: 8, onOpenAutoFocus: focusCurrent }"
-      :ui="{ content: 'w-[min(20rem,calc(100vw-1rem))] max-h-[min(24rem,60dvh)] overflow-y-auto overscroll-contain' }"
+      :content="{ align: 'center', side: 'top', sideOffset: 8, collisionPadding: 8, onOpenAutoFocus: focusCurrent }"
+      :ui="{ content: 'w-[min(48rem,calc(100vw-1rem))] max-h-[min(36rem,70dvh)] overflow-y-auto overscroll-contain' }"
     >
       <button
         aria-keyshortcuts="["
@@ -45,31 +43,18 @@ const row =
         {{ at + 1 }}<span class="text-muted">&nbsp;/ {{ items.length }}</span>
       </button>
       <template #content>
-        <nav ref="list" :aria-label="`Tasks in ${folder}`" class="p-1">
-          <NuxtLink
-            class="block truncate rounded-md px-2 pt-1 pb-1.5 text-xs text-muted outline-none hover:text-highlighted focus-visible:text-highlighted"
-            :to="folderTo"
-          >
-            {{ folder }}
-          </NuxtLink>
+        <nav ref="list" :aria-label="`In ${folder}`" class="p-1">
           <ol class="flex flex-col gap-px">
             <li v-for="(item, index) in items" :key="item.id">
               <NuxtLink
                 :aria-current="index === at ? 'page' : undefined"
-                :class="row"
+                class="flex items-center gap-3 rounded-md px-2 py-1.5 outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) focus-visible:ring-inset aria-[current=page]:bg-accented/70"
                 :to="to(item)"
                 @click="pick($event, index)"
               >
-                <span class="w-5 shrink-0 text-right text-xs text-muted tabular-nums">{{ index + 1 }}</span>
-                <DropLabelChip v-if="item.label" :label="item.label" />
-                <span class="min-w-0 flex-1 truncate">{{ item.title }}</span>
-                <UIcon
-                  v-if="item.linked"
-                  aria-label="Linked from another folder"
-                  class="size-3.5 shrink-0 text-muted"
-                  data-linked
-                  name="i-mingcute-arrow-right-up-line"
-                />
+                <ViewerFolderCells :item :linked="Boolean(item.linked)" :meta="meta(item)">
+                  <span class="block truncate text-sm font-medium text-highlighted">{{ item.title }}</span>
+                </ViewerFolderCells>
               </NuxtLink>
             </li>
           </ol>

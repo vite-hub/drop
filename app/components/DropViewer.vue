@@ -2537,7 +2537,6 @@ watch(
                 v-model:open="folderListOpen"
                 :at="folderAt"
                 :folder="drop.folderReview.folder.title"
-                :folder-to="publicView ? dropPath(drop.folderReview.folder) : `/drops/${drop.folderReview.folder.id}`"
                 :items="folderItems"
                 :to="inFolder.to"
                 @show="inFolder.show"

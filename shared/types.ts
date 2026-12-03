@@ -189,11 +189,14 @@ export interface FolderReviewItem {
   slug: string
   title: string
   kind: DropKind
+  updatedAt: number
   approved: boolean
-  unseen?: number
+  unseen?: DropUnseen
   label?: DropLabel | null
+  thumbnail?: string
   pr: boolean
   linked?: true
+  where?: { id: string; title: string }
 }
 
 export interface FolderReview {
