@@ -497,6 +497,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   // on its quote's line, and the count is generated. The quote takes the package's anchor look (.cr-cm), as a highlight.
   const BUBBLES = document.createElement("style");
   BUBBLES.textContent = COMMENTS_CSS +
+    'html[data-drop-reading-quote] drop-bubble[data-drop-bubble]{display:none!important}' +
     'drop-bubble.cr-bub:empty::before,drop-bubble.cr-bub b::before{content:"\\2060"}drop-bubble.cr-bub b{font:inherit;color:inherit}' +
     'drop-bubble.cr-bub b::before{content:"\\2060" attr(data-n)}drop-bubble.cr-bub b.rf{display:inline-flex;align-items:center;vertical-align:middle}drop-bubble.cr-bub b.rf::before{content:"\\2060"}' +
     ${JSON.stringify(replyFacesCss("drop-bubble.cr-bub .rf", 14, "var(--foreground)", 7) + "drop-bubble.cr-bub .rf{pointer-events:none}drop-bubble.cr-bub .rf .chip[data-initials]::before{content:attr(data-initials)}drop-bubble.cr-bub .rf .more::before{content:attr(data-count)}")} +
@@ -1247,12 +1248,21 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   let lastQuote = "", lastRange = null;
   function reportSelection() {
     const sel = getSelection();
-    const text = sel && sel.rangeCount ? sel.toString().trim().replace(/\s+/g, " ") : "";
-    if (!text || host.contains(sel.anchorNode)) { if (lastQuote) post({ type: "selection", clear: true }); lastQuote = ""; return; }
-    const range = sel.getRangeAt(0), r = range.getBoundingClientRect(), block = blockOf(range.commonAncestorContainer);
+    const range = sel && sel.rangeCount && !sel.isCollapsed && !host.contains(sel.anchorNode) ? sel.getRangeAt(0) : null;
+    const rect = range && range.getBoundingClientRect();
+    const root = document.documentElement;
+    const crossesBubble = range && [...bubbles.values()].some((bubble) => range.intersectsNode(bubble));
+    let text = "";
+    if (range) {
+      if (crossesBubble) root.setAttribute("data-drop-reading-quote", "");
+      try { text = sel.toString().trim().replace(/\s+/g, " "); }
+      finally { if (crossesBubble) root.removeAttribute("data-drop-reading-quote"); }
+    }
+    if (!text) { if (lastQuote) post({ type: "selection", clear: true }); lastQuote = ""; return; }
+    const block = blockOf(range.commonAncestorContainer);
     lastQuote = text.slice(0, 500);
     lastRange = range.cloneRange();
-    post({ type: "selection", quote: lastQuote, selector: pathOf(block), label: labelOf(block), rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } });
+    post({ type: "selection", quote: lastQuote, selector: pathOf(block), label: labelOf(block), rect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom } });
   }
   let selectionTimer = 0;
   // A click on the page away from its pins puts away the open thread, and in the Pin style the composer beside a pin

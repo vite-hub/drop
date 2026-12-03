@@ -817,8 +817,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
         pinFor.set(item.n, pin);
       }
       pin.classList.toggle("done", item.resolved);
-      pin.classList.toggle("sending", item === sending);
-      pin.disabled = item === sending;
       pin.dataset.title = (item === sending ? "Sending: " : "#" + item.n + " " + item.author.name + ": ") + item.body.slice(0, 80);
       pin.dataset.label = item === sending ? "Sending your comment" : "Comment #" + item.n + " by " + item.author.name;
     }
@@ -881,6 +879,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       const [first, ...rest] = items;
       const pin = pinFor.get(first.n), many = rest.length ? items.map((shown) => shown.n).join(",") : "";
       pin.hidden = false;
+      const pending = items.includes(sending);
+      pin.classList.toggle("sending", pending);
+      pin.disabled = pending;
       // The translate property, not transform: it applies after the open pin's scale, so the pin grows in place.
       pin.style.translate = Math.round(at.x) + "px " + Math.round(at.y) + "px";
       pin.classList.toggle("open", items.some((shown) => shown.n === openN));
