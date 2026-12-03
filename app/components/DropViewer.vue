@@ -2556,7 +2556,7 @@ watch(
                   zIndex: doc.key === docFrames.top.value ? 1 : undefined,
                 }"
                 data-allow-mismatch="attribute"
-                :inert="doc.key !== docFrames.shown.value"
+                :inert="doc.key !== docFrames.shown.value || doc.key !== docFrames.top.value"
                 :allow="frameAllow(drop.kind)"
                 :sandbox="previewSandbox(drop.kind)"
                 :srcdoc="doc.srcdoc"

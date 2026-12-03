@@ -1,4 +1,4 @@
-export type DocFrame = { key: number; id: string; srcdoc: string }
+type DocFrame = { key: number; id: string; srcdoc: string }
 type Doc = Omit<DocFrame, "key">
 export type DocFrames = { list: DocFrame[]; shown?: number; leaving?: number }
 
