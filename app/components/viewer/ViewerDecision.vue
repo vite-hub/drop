@@ -61,6 +61,7 @@ function onKey(event: KeyboardEvent, index: number) {
 }
 
 const root = useTemplateRef<HTMLElement>("root")
+const [DefineLabel, ReuseLabel] = createReusableTemplate<{ strong?: boolean; rider?: boolean }>()
 const [DefineTab, ReuseTab] = createReusableTemplate()
 const tab = ref(collapsed.value)
 const morphing = ref<"fold" | "unfold" | null>(null)
@@ -91,7 +92,21 @@ function startMorph(fold: boolean) {
   const box = root.value
   const card = box?.querySelector<HTMLElement>(".card")
   const ghost = box?.querySelector<HTMLElement>(".ghost")
-  if (!box || !card || !ghost) return void settleMorph()
+  const rider = box?.querySelector<HTMLElement>(".rider")
+  const inCard = card?.querySelector<HTMLElement>(".label")
+  const inTab = ghost?.querySelector<HTMLElement>(".label")
+  const riderTitle = rider?.querySelector<HTMLElement>(".title")
+  const tabTitle = inTab?.querySelector<HTMLElement>(".title")
+  if (!box || !card || !ghost || !rider || !inCard || !inTab || !riderTitle || !tabTitle) return void settleMorph()
+  const origin = box.getBoundingClientRect()
+  const cardRect = inCard.getBoundingClientRect()
+  const tabRect = inTab.getBoundingClientRect()
+  const at = (rect: DOMRect, scale: number) => ({
+    transform: `translate(${rect.left - origin.left}px, ${rect.top - origin.top}px) scale(${scale})`,
+  })
+  const riderInCard = at(cardRect, 1)
+  const riderInTab = at(tabRect, tabRect.width / cardRect.width)
+  const titleColor = { color: [getComputedStyle(riderTitle).color, getComputedStyle(tabTitle).color] }
   const side = (box.offsetWidth - ghost.offsetWidth) / 2
   const shut = {
     clipPath: `inset(${box.offsetHeight - ghost.offsetHeight}px ${side}px 0px round 8px 8px 0 0)`,
@@ -103,12 +118,16 @@ function startMorph(fold: boolean) {
   morphs = fold
     ? [
         box.animate([openKeepingRingAndShadow, shut], { duration: 220, easing: ease, fill: "both" }),
+        rider.animate([riderInCard, riderInTab], { duration: 220, easing: ease, fill: "both" }),
+        riderTitle.animate(titleColor, { duration: 220, easing: ease, fill: "both" }),
         box.animate(ringAndShadowFade, { duration: 90, easing: "ease-out", fill: "both", direction: "reverse" }),
         card.animate({ opacity: [1, 0] }, { duration: 120, easing: "ease-out", fill: "both" }),
         ghost.animate({ opacity: [0, 1] }, { duration: 120, delay: 100, easing: "ease-out", fill: "both" }),
       ]
     : [
         box.animate([shut, openKeepingRingAndShadow], { duration: 280, easing: ease, fill: "both" }),
+        rider.animate([riderInTab, riderInCard], { duration: 280, easing: ease, fill: "both" }),
+        riderTitle.animate(titleColor, { duration: 280, easing: ease, fill: "both", direction: "reverse" }),
         box.animate(ringAndShadowFade, { duration: 140, delay: 140, easing: "ease-out", fill: "both" }),
         card.animate({ opacity: [0, 1] }, { duration: 200, delay: 80, easing: "ease-out", fill: "both" }),
         ghost.animate({ opacity: [1, 0] }, { duration: 120, easing: "ease-out", fill: "both" }),
@@ -292,9 +311,19 @@ function nextOpen(from: number) {
     :data-collapsed="tab || undefined"
     :data-settled="settled || undefined"
   >
+    <DefineLabel v-slot="{ strong, rider }">
+      <span
+        class="label inline-flex items-baseline gap-[0.36em] whitespace-nowrap"
+        :class="morphing && !rider && 'invisible'"
+      >
+        <span class="title font-medium" :class="strong && 'text-highlighted'">{{
+          several ? "Questions" : "Question"
+        }}</span>
+        <span class="tabular-nums">· {{ answeredCount }}/{{ decisions.length }}</span>
+      </span>
+    </DefineLabel>
     <DefineTab>
-      <span class="font-medium">{{ several ? "Questions" : "Question" }}</span>
-      <span class="tabular-nums">· {{ answeredCount }}/{{ decisions.length }}</span>
+      <ReuseLabel />
       <UIcon class="size-3.5 shrink-0 rotate-180" name="i-mingcute-down-line" />
     </DefineTab>
     <button
@@ -310,11 +339,8 @@ function nextOpen(from: number) {
     <template v-else>
       <div class="card flex min-h-0 flex-col">
         <div class="flex min-h-[34px] shrink-0 items-center gap-2 pr-1.5 pl-3">
-          <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-highlighted">
-            {{ several ? "Questions" : "Question" }}
-            <span class="font-normal text-muted tabular-nums"
-              >· {{ answeredCount }} of {{ decisions.length }} answered</span
-            >
+          <span class="min-w-0 flex-1 truncate text-[13px] text-muted">
+            <ReuseLabel :strong="true" />
           </span>
           <UButton
             aria-expanded="true"
@@ -430,6 +456,13 @@ function nextOpen(from: number) {
         class="ghost pointer-events-none absolute bottom-0 left-1/2 box-content flex h-6 -translate-x-1/2 items-center gap-1 rounded-t-[8px] border border-b-0 border-default bg-default px-2.5 text-[11px] whitespace-nowrap text-muted"
       >
         <ReuseTab />
+      </div>
+      <div
+        v-if="morphing"
+        aria-hidden="true"
+        class="rider pointer-events-none absolute top-0 left-0 origin-top-left text-[13px] text-muted"
+      >
+        <ReuseLabel :rider="true" :strong="true" />
       </div>
     </template>
   </section>
