@@ -433,12 +433,19 @@ for (const [name, type] of [
   ["Chromium", chromium],
   ["Firefox", firefox],
 ])
-  test(`${name}: in the extension only the reviewer's own paste sends`, async () => {
+  test(`${name}: in the extension only the reviewer's own paste sends, and only while editable`, async () => {
     const browser = await type.launch({
       firefoxUserPrefs: { "dom.events.testing.asyncClipboard": true, "dom.events.asyncClipboard.readText": true },
     })
     try {
       const { page, ui } = await open(browser)
+      await page.evaluate(() => {
+        const answer = window.fakeHost.send
+        window.fakeHost.send = async (message) => {
+          if (message.type === "capture") await new Promise((release) => (window.releaseCapture = release))
+          return answer(message)
+        }
+      })
       await inject(page)
       await compose(page, ui, "")
       await page.evaluate(() => {
@@ -456,8 +463,16 @@ for (const [name, type] of [
 
       if (type === chromium) await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
       await page.evaluate(() => navigator.clipboard.writeText("Should be 10 €"))
-      await ui.getByRole("textbox", { name: "Comment" }).focus()
+      const note = ui.getByRole("textbox", { name: "Comment" })
+      await note.focus()
       await page.keyboard.press("ControlOrMeta+V")
+      await ui.locator(".pop textarea[readonly]").waitFor()
+      await page.evaluate(() => navigator.clipboard.writeText("Should be 20 €"))
+      await note.evaluate((field) => field.select())
+      await page.keyboard.press("ControlOrMeta+V")
+      assert.equal(await note.inputValue(), "Should be 10 €")
+      await page.waitForFunction(() => window.releaseCapture)
+      await page.evaluate(() => window.releaseCapture())
       await ui.getByText("Sent as #1.").waitFor()
       assert.deepEqual(
         (await sent(page, "upload")).map((upload) => upload.data.body),

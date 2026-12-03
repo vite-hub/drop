@@ -2039,7 +2039,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!newBox.sendable()) return;
     const body = newBox.note.value.trim();
     if (!body || busy || !area) return;
-    busy = true; send.disabled = true; send.textContent = "Sending…"; newBox.show("");
+    busy = true; send.disabled = true; newBox.note.readOnly = true; send.textContent = "Sending…"; newBox.show("");
     try {
       ${
         page
@@ -2084,7 +2084,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       unsend();
       newBox.show((error && error.message) || "Couldn't reach Drop.");
     } finally {
-      busy = false; send.disabled = false; send.textContent = ${page ? '"Send"' : 'area?.noScreenshot ? "Send without screenshot" : "Send"'};
+      busy = false; send.disabled = false; newBox.note.readOnly = false; send.textContent = ${page ? '"Send"' : 'area?.noScreenshot ? "Send without screenshot" : "Send"'};
     }
   });
 
