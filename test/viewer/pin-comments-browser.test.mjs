@@ -18,6 +18,8 @@ const html = `<h1>Plan</h1>
 <p>The comments move behind the new API. Drop keeps the numbering, so comment #12 stays #12, and the endpoint returns the same shape.</p>
 <h2>Rollout</h2>
 <p>We copy every comment behind a flag, then compare both stores for a week.</p>`
+const photo =
+  "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>')
 const text = (id, quote, extra = {}) => ({
   id,
   n: Number(id.slice(1)),
@@ -40,8 +42,11 @@ const text = (id, quote, extra = {}) => ({
 const markers = [text("c1", "one set of numbers"), text("c2", "behind the new API", { replies: 2 })]
 const view = { type: "view", pins: true, style: "pin", me: { name: "Maxi Garcia", image: null } }
 
-async function open(browser, width, list = markers, shown = view) {
-  const document = planDocument("markdown", "", false, html).replace(FONTS, `${typeset}${shell}</style><style>${theme}`)
+async function open(browser, width, list = markers, shown = view, content = html) {
+  const document = planDocument("markdown", "", false, content).replace(
+    FONTS,
+    `${typeset}${shell}</style><style>${theme}`,
+  )
   const escaped = document.replaceAll("&", "&amp;").replaceAll('"', "&quot;")
   const context = await browser.newContext({ viewport: { width, height: 900 } })
   await context.route("**/*", (route) =>
@@ -315,7 +320,7 @@ const faces = (frame, selector) =>
       .map((mark) => ({
         label: mark.getAttribute("aria-label"),
         chips: mark.querySelectorAll(".chip").length,
-        more: mark.querySelector(".more")?.textContent ?? null,
+        more: mark.querySelector(".more")?.dataset.count ?? null,
         count: mark.querySelector("b:not(.rf)")?.textContent ?? mark.querySelector("b")?.dataset.n ?? null,
         width: mark.getBoundingClientRect().width,
       }))
@@ -350,3 +355,63 @@ for (const [name, selector, shown] of [
     }
   }, 30_000)
 }
+
+test("margin reply faces open the thread without entering document quotes", async () => {
+  const browser = await chromium.launch()
+  try {
+    const markers = [
+      text("c2", "behind the new API", {
+        replies: 4,
+        repliers: [{ name: "Ben Ortiz", image: photo }, person("Cleo Park")],
+        answered: 4,
+      }),
+    ]
+    const { frame, page } = await open(
+      browser,
+      1440,
+      markers,
+      { ...view, style: "card" },
+      `${html}<img id="document-photo" src='${photo}' alt="Document photo">`,
+    )
+    const avatar = frame.locator("drop-bubble img")
+    await avatar.waitFor()
+    const box = await avatar.boundingBox()
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    await page.waitForFunction(() =>
+      window.posts.some((message) => message.type === "marker" || message.type === "image"),
+    )
+    const click = await page.evaluate(() =>
+      window.posts.find((message) => message.type === "marker" || message.type === "image"),
+    )
+    assert.equal(click.type, "marker")
+    assert.equal(click.id, "c2")
+
+    await frame.locator("#document-photo").click()
+    await page.waitForFunction(() =>
+      window.posts.some((message) => message.type === "image" && message.alt === "Document photo"),
+    )
+
+    await frame
+      .locator("article p")
+      .nth(1)
+      .evaluate((paragraph) => {
+        const range = document.createRange()
+        range.selectNodeContents(paragraph)
+        const selection = getSelection()
+        selection.removeAllRanges()
+        selection.addRange(range)
+      })
+    const selection = await page.waitForFunction(() =>
+      window.posts.find((message) => message.type === "selection" && message.quote),
+    )
+    const quote = (await selection.jsonValue()).quote
+    assert.equal(
+      quote,
+      "The comments move behind the new API. Drop keeps the numbering, so comment #12 stays #12, and the endpoint returns the same shape.",
+    )
+    await page.evaluate((markers) => window.toFrame({ type: "markers", markers }), [...markers, text("c5", quote)])
+    await frame.locator('drop-bubble[data-id="c5"]').waitFor()
+  } finally {
+    await browser.close()
+  }
+}, 30_000)

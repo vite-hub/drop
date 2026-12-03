@@ -14,13 +14,12 @@ type RuntimeReport = {
   page?: string
 }
 
-/** The people besides a comment's author who answered it, in reply order: the ones its pin draws, and how many there are. */
-export function answeredBy(author: string, replies: DropComment["replies"]) {
-  const seen = new Set([author])
+function answeredBy(authorId: string, replies: DropComment["replies"]) {
+  const seen = new Set([authorId])
   const people: { name: string; image: string | null }[] = []
   for (const reply of replies) {
-    if (seen.has(reply.authorName)) continue
-    seen.add(reply.authorName)
+    if (seen.has(reply.authorId)) continue
+    seen.add(reply.authorId)
     people.push({ name: reply.authorName, image: reply.authorImage })
   }
   return { repliers: people.slice(0, people.length > 3 ? 2 : 3), answered: people.length }
@@ -426,6 +425,7 @@ export function useViewerFrame(options: {
             label,
             resolved,
             version,
+            authorId,
             authorName,
             authorImage,
             body,
@@ -450,7 +450,7 @@ export function useViewerFrame(options: {
             image: authorImage,
             body,
             replies: replies.length,
-            ...answeredBy(authorName, replies),
+            ...answeredBy(authorId, replies),
             ...(delivery ? { waiting: delivery.status } : {}),
           }),
         ),

@@ -6,8 +6,8 @@ import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
 const SITE = "https://site.test"
 const DROP = "https://drop.test"
 const CORS = { "access-control-allow-origin": SITE, "access-control-allow-headers": "authorization, content-type" }
-const PEOPLE = ["Ben Ortiz", "Cleo Park", "Dan Wu", "Eva Roy"].map((name) => ({ name }))
-const MAX = { name: "Max", image: "https://avatars.example/max.png" }
+const PEOPLE = ["Ben Ortiz", "Cleo Park", "Dan Wu", "Eva Roy"].map((name) => ({ name, participant: name }))
+const MAX = { name: "Max", image: "https://avatars.example/max.png", participant: "author" }
 
 const reply = (author, id) => ({ id: "m" + id, author, body: "Answer", images: [], createdAt: 0 })
 const thread = (n, selector, replies) => ({
@@ -38,7 +38,7 @@ const THREADS = [
   ),
 ]
 
-async function open(browser) {
+async function open(browser, { threads = () => THREADS, near = false, avatars } = {}) {
   const context = await browser.newContext({ viewport: { width: 900, height: 600 } })
   await context.addInitScript(
     ({ drop }) => {
@@ -60,20 +60,23 @@ async function open(browser) {
         contentType: "text/html; charset=utf-8",
         body: `<!doctype html><body style="margin:0;font:14px sans-serif">
           <button id="a" style="position:absolute;left:100px;top:100px">A</button>
-          <button id="b" style="position:absolute;left:400px;top:250px">B</button>
+          <button id="b" style="position:absolute;left:${near ? 133 : 400}px;top:${near ? 100 : 250}px">B</button>
           <button id="c" style="position:absolute;left:700px;top:400px">C</button>
           <button id="d" style="position:absolute;left:250px;top:480px">D</button>
           <script src="${DROP}/review.js" defer></script></body>`,
       })
-    if (url.origin !== DROP) return route.abort()
+    if (url.origin !== DROP) return avatars && url.hostname === "avatars.example" ? avatars(route) : route.abort()
     if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS })
-    return route.fulfill({ contentType: "application/json", headers: CORS, body: JSON.stringify({ threads: THREADS }) })
+    return route.fulfill({
+      contentType: "application/json",
+      headers: CORS,
+      body: JSON.stringify({ threads: threads() }),
+    })
   })
   const page = await context.newPage()
   await page.goto(SITE + "/")
   const ui = page.locator("drop-review")
-  await ui.locator(".pin:not([hidden])").nth(3).waitFor()
   return { page, ui }
 }
 
@@ -82,6 +85,7 @@ test("a comment's pin shows who replied: nothing for none, one, three, and more 
   try {
     const { ui } = await open(browser)
     const pin = (n) => ui.locator(".pin:not([hidden])").nth(n - 1)
+    await pin(4).waitFor()
     assert.equal(await pin(1).locator(".chip").count(), 0, "an unanswered pin stays the author's face")
     assert.equal(await pin(1).getAttribute("aria-label"), "Comment #1 by Max")
     // The author's own reply does not count as an answer.
@@ -93,6 +97,74 @@ test("a comment's pin shows who replied: nothing for none, one, three, and more 
     assert.equal(await pin(4).locator(".more").textContent(), "+2")
     const box = await pin(4).boundingBox()
     assert.ok(box.height <= 28 && box.width < 80, "the stack stays pin-sized")
+  } finally {
+    await browser.close()
+  }
+})
+
+test("same-name repliers stay distinct and a late author photo cannot replace their faces", async () => {
+  const browser = await chromium.launch()
+  let releasePhoto
+  const photo = new Promise((resolve) => {
+    releasePhoto = resolve
+  })
+  try {
+    let replies = []
+    const { page, ui } = await open(browser, {
+      threads: () => [thread(1, "#a", replies)],
+      avatars: async (route) => {
+        await photo
+        await route.fulfill({
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
+        })
+      },
+    })
+    const pin = ui.locator(".pin:not([hidden])")
+    await pin.waitFor()
+    const first = { name: "Max", participant: "first" },
+      second = { name: "Max", participant: "second" }
+    replies = [reply(first, 1), reply(first, 2), reply(second, 3), reply(MAX, 4)]
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")))
+    await pin.locator(".chip").nth(1).waitFor()
+    assert.equal(await pin.locator(".chip").count(), 2)
+    assert.match(await pin.getAttribute("aria-label"), /answered by Max, Max$/)
+    const loaded = page.waitForEvent("requestfinished", (request) => request.url() === MAX.image)
+    releasePhoto()
+    await loaded
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    assert.equal(await pin.locator(".chip").count(), 2)
+  } finally {
+    releasePhoto()
+    await browser.close()
+  }
+})
+
+test("a wide stack groups with a nearby pin and both threads open by pointer", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { ui } = await open(browser, {
+      near: true,
+      threads: () => [
+        thread(
+          1,
+          "#a",
+          PEOPLE.map((person, index) => reply(person, index)),
+        ),
+        thread(2, "#b", []),
+      ],
+    })
+    const group = ui.getByRole("button", { name: "2 comments here", exact: true })
+    await group.click()
+    for (const number of [1, 2]) {
+      if (number === 2) await group.click()
+      await ui
+        .locator(".list .row-item")
+        .filter({ hasText: `Note ${number}` })
+        .click()
+      await ui.locator(".thread:not([hidden])").getByText(`Note ${number}`, { exact: true }).waitFor()
+      await ui.locator(".thread").getByRole("button", { name: "Close", exact: true }).click()
+    }
   } finally {
     await browser.close()
   }

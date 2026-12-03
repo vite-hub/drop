@@ -360,10 +360,10 @@ export const INK = String.raw`const SVG = "http://www.w3.org/2000/svg";
     into.className = "rf"; into.setAttribute("aria-hidden", "true");
     faceStack(into, people, total, (person) => {
       const chip = document.createElement("span");
-      chip.className = "chip"; chip.textContent = initials(person.name); chip.style.background = faceTint(person.name);
-      if (person.image) { const img = document.createElement("img"); img.alt = ""; img.referrerPolicy = "no-referrer"; img.onload = () => { chip.textContent = ""; chip.appendChild(img); }; img.src = person.image; }
+      chip.className = "chip"; chip.dataset.initials = initials(person.name); chip.style.background = faceTint(person.name);
+      if (person.image) { const img = document.createElement("img"); img.alt = ""; img.referrerPolicy = "no-referrer"; img.onload = () => { delete chip.dataset.initials; chip.appendChild(img); }; img.src = person.image; }
       return chip;
-    }, (n) => { const more = document.createElement("span"); more.className = "more"; more.textContent = "+" + n; return more; });
+    }, (n) => { const more = document.createElement("span"); more.className = "more"; more.dataset.count = "+" + n; return more; });
     return into;
   }
   const answeredBy = (m) => (Array.isArray(m.repliers) && m.repliers.length ? ", answered by " + m.repliers.map((person) => person.name).join(", ") + (m.answered > m.repliers.length ? " and " + (m.answered - m.repliers.length) + " more" : "") : "");`
@@ -389,7 +389,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     '.gp:active{scale:.96}.gp:focus-visible{outline:2px solid var(--foreground);outline-offset:2px}' +
     '.gp b{position:absolute;top:-6px;right:-6px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:8px;background:var(--background);color:var(--foreground);font:600 10px/16px var(--font-sans);font-variant-numeric:tabular-nums;box-shadow:0 0 0 1px var(--border)}' +
     // Who answered takes the count's place: their faces, ringed in the pin's own background.
-    ${JSON.stringify(replyFacesCss(".rf", 16, "var(--background)", 7))} +
+    ${JSON.stringify(replyFacesCss(".rf", 16, "var(--background)", 7) + ".rf .chip[data-initials]::before{content:attr(data-initials)}.rf .more::before{content:attr(data-count)}")} +
     '.gp b.rf{display:flex;align-items:center;min-width:0;height:auto;padding:0;top:-8px;right:-8px;background:none;box-shadow:none}.rf .more{margin-left:2px;padding:0 4px;border-radius:8px;background:var(--background);color:var(--foreground);font:600 10px/16px var(--font-sans);box-shadow:0 0 0 1px var(--border)}' +
     '.gp.me{cursor:default}.gp.in{animation:gp-in 200ms cubic-bezier(.23,1,.32,1) both}@keyframes gp-in{from{opacity:0;scale:.7}}' +
     // A comment still in Drop's outbox: a clock in the corner where a pin's count goes, red once the server refused it.
@@ -499,7 +499,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   BUBBLES.textContent = COMMENTS_CSS +
     'drop-bubble.cr-bub:empty::before,drop-bubble.cr-bub b::before{content:"\\2060"}drop-bubble.cr-bub b{font:inherit;color:inherit}' +
     'drop-bubble.cr-bub b::before{content:"\\2060" attr(data-n)}drop-bubble.cr-bub b.rf{display:inline-flex;align-items:center;vertical-align:middle}drop-bubble.cr-bub b.rf::before{content:"\\2060"}' +
-    ${JSON.stringify(replyFacesCss("drop-bubble.cr-bub .rf", 14, "var(--foreground)", 7))} +
+    ${JSON.stringify(replyFacesCss("drop-bubble.cr-bub .rf", 14, "var(--foreground)", 7) + "drop-bubble.cr-bub .rf{pointer-events:none}drop-bubble.cr-bub .rf .chip[data-initials]::before{content:attr(data-initials)}drop-bubble.cr-bub .rf .more::before{content:attr(data-count)}")} +
     // Drop's bubble stands out from the page, as its selection bar does: dark on a light theme, white on a dark one.
     // The package's icon is a grey image, so each theme gets one in the page's own background color.
     "drop-bubble.cr-bub{--cr-icon:" + bubbleIcon("#fafafa") + ";border-color:var(--foreground);background-color:var(--foreground);color:var(--background);transition:box-shadow .12s}" +
@@ -863,7 +863,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.waiting) waitingBadge(dot, m);
     else if (faces) dot.appendChild(faces);
     else if (replies) { const count = document.createElement("b"); count.textContent = String(replies + 1); count.setAttribute("aria-hidden", "true"); dot.appendChild(count); }
-    dot.setAttribute("aria-label", "Comment by " + (m.author || "someone") + (m.waiting ? ", " + waitingText(m).toLowerCase() : replies ? ", " + (replies + 1) + " comments" + answeredBy(m) : ""));
+    dot.setAttribute("aria-label", "Comment by " + (m.author || "someone") + (m.waiting ? ", " + waitingText(m).toLowerCase() : replies ? ", " + (replies + 1) + " comments" : "") + answeredBy(m));
     dot.setAttribute("aria-expanded", String(m.id === opened));
     if (m.id === opened) dot.dataset.active = "true";
     dot.dataset.id = m.id;
@@ -1308,7 +1308,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       return;
     }
     // An image still on its way (data-drop-image) has nothing to zoom yet.
-    if (!img || img.dataset.dropImage || host.contains(img) || (getSelection() && !getSelection().isCollapsed)) return;
+    if (!img || img.dataset.dropImage || img.closest("[data-drop-bubble]") || host.contains(img) || (getSelection() && !getSelection().isCollapsed)) return;
     e.preventDefault(); e.stopPropagation();
     // The viewport rect lets Drop zoom the image out of the page instead of popping it open.
     const r = img.getBoundingClientRect();

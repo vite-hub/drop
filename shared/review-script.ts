@@ -85,7 +85,7 @@ textarea { display: block; width: 100%; min-height: 64px; max-height: 200px; res
 .pin img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 .pin:hover, .pin.open { scale: 1.12; }
 .pin.done { opacity: .6; filter: grayscale(1); }
-.pin.replied { display: inline-flex; align-items: center; width: auto; padding: 0 5px 0 4px; overflow: visible; }
+.pin.replied { display: inline-flex; align-items: center; width: var(--pin-width); padding: 0 5px 0 4px; overflow: visible; }
 .pin.many { background: var(--primary); color: var(--primary-fg); font-size: 12px; }
 .head .away-toggle[hidden] { display: none; }
 .pin.sending { opacity: .7; cursor: progress; }
@@ -681,11 +681,19 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // while it loads, and stay when there's no picture or it fails.
   ${REPLY_FACES}
   // Once someone besides the author has answered, the pin shows who, as a stack of their faces: three, or two and the
-  // count of the rest, like the people button. The names are in the key, so a new answer redraws it.
+  // count of the rest, like the people button.
+  const participantKey = (person) => person.participant || person.name;
   function repliers(item) {
-    const names = new Set([item.author.name]), people = [];
-    for (const reply of item.replies) if (!names.has(reply.author.name)) { names.add(reply.author.name); people.push(reply.author); }
+    const seen = new Set([participantKey(item.author)]), people = [];
+    for (const { author } of item.replies) {
+      const key = participantKey(author);
+      if (!seen.has(key)) { seen.add(key); people.push(author); }
+    }
     return people;
+  }
+  function stackWidth(count) {
+    const chips = count > 3 ? 2 : count;
+    return 9 + 20 + (chips - 1) * 17 + (count > 3 ? 4 + 8 * (1 + String(count - 2).length) : 0);
   }
   function stack(pin, people) {
     pin.textContent = "";
@@ -697,13 +705,14 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     }, (n) => el("span", "more", "+" + n));
   }
   function face(pin, person) {
-    pin.textContent = initials(person.name);
+    const fallback = document.createTextNode(initials(person.name));
+    pin.replaceChildren(fallback);
     pin.style.background = faceTint(person.name);
     pin.style.color = "#fff";
     if (!person.image || !/^https:\/\//.test(person.image)) return;
     const img = document.createElement("img");
     img.alt = ""; img.referrerPolicy = "no-referrer";
-    img.onload = () => { if (pin.dataset.face === pin.dataset.who) { pin.textContent = ""; pin.appendChild(img); } };
+    img.onload = () => { if (fallback.parentNode === pin) fallback.replaceWith(img); };
     img.src = person.image;
   }
   // "now", "5m ago", "3h ago", "yesterday", "2d ago" for a week, then the date, in English like the rest of Drop.
@@ -812,7 +821,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       pin.disabled = item === sending;
       pin.dataset.title = (item === sending ? "Sending: " : "#" + item.n + " " + item.author.name + ": ") + item.body.slice(0, 80);
       pin.dataset.label = item === sending ? "Sending your comment" : "Comment #" + item.n + " by " + item.author.name;
-      pin.dataset.who = item.author.name;
     }
     if (!list.hidden) renderList();
     if (openN !== null) {
@@ -848,7 +856,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     // Every element is measured before any pin moves: a move between two measurements made the browser recompute
     // styles once per pin, on every frame the page changed.
     const placed = [];
-    for (const item of threads) if (pinFor.has(item.n)) placed.push([item, pointOf(item)]);
+    for (const item of threads) if (item !== sending && pinFor.has(item.n)) placed.push([item, pointOf(item)]);
+    if (sending && pinFor.has(sending.n)) placed.push([sending, pointOf(sending)]);
     const focusN = openN !== null ? openN : hoverN;
     const item = focusN !== null && threads.find((t) => t.n === focusN);
     const focused = item && placed.find(([shown]) => shown === item);
@@ -859,10 +868,16 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     for (const [shown, at] of placed) {
       const inView = at && at.x >= -4 && at.y >= 0 && at.x <= innerWidth + 4 && at.y <= innerHeight + 28;
       if (!inView) { pinFor.get(shown.n).hidden = true; continue; }
-      const near = groups.find((group) => Math.abs(group.at.x - at.x) < NEAR && Math.abs(group.at.y - at.y) < NEAR);
-      if (near) near.items.push(shown); else groups.push({ at, items: [shown] });
+      const answered = repliers(shown), width = answered.length ? stackWidth(answered.length) : 28;
+      const near = groups.find((group) => {
+        const dx = at.x - group.at.x, dy = Math.abs(group.at.y - at.y);
+        return (Math.abs(dx) < NEAR && dy < NEAR) ||
+          ((group.width > 28 || width > 28) && dy < 33 && Math.abs(dx) < (dx < 0 ? width : group.width) * 1.12 + 1);
+      });
+      if (near) { near.items.push(shown); near.width = 28; }
+      else groups.push({ at, items: [shown], answered, width });
     }
-    for (const { at, items } of groups) {
+    for (const { at, items, answered: single, width } of groups) {
       const [first, ...rest] = items;
       const pin = pinFor.get(first.n), many = rest.length ? items.map((shown) => shown.n).join(",") : "";
       pin.hidden = false;
@@ -870,21 +885,20 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       pin.style.translate = Math.round(at.x) + "px " + Math.round(at.y) + "px";
       pin.classList.toggle("open", items.some((shown) => shown.n === openN));
       for (const shown of rest) pinFor.get(shown.n).hidden = true;
-      const answered = many ? [] : repliers(first), answers = answered.map((person) => person.name).join("|");
-      if (pin.dataset.many === many && pin.dataset.face === pin.dataset.who && (pin.dataset.answers || "") === answers) continue;
+      const answered = many ? [] : single;
+      const content = JSON.stringify([many, first.author.name, first.author.image, answered.map((person) => [participantKey(person), person.name, person.image])]);
+      pin.title = many ? items.length + " comments here" : pin.dataset.title;
+      if (pin.dataset.content === content) continue;
+      pin.dataset.content = content;
       pin.dataset.many = many;
-      pin.dataset.answers = answers;
       pin.classList.toggle("many", Boolean(many));
       pin.classList.toggle("replied", answered.length > 0);
       if (many) {
-        pin.dataset.face = "";
         pin.textContent = String(items.length);
         pin.style.background = pin.style.color = "";
-        pin.title = items.length + " comments here";
       } else {
-        pin.dataset.face = pin.dataset.who;
+        if (answered.length) pin.style.setProperty("--pin-width", width + "px");
         if (answered.length) stack(pin, answered); else face(pin, first.author);
-        pin.title = pin.dataset.title;
       }
       pin.setAttribute("aria-label", many ? pin.title : pin.dataset.label + (answered.length ? ", answered by " + answered.map((person) => person.name).join(", ") : ""));
     }
