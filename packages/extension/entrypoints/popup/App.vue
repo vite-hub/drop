@@ -22,6 +22,7 @@ const site = computed(() => state.value?.site)
 const siteHost = computed(() => (site.value ? hostOf(site.value.origin) : undefined))
 const siteNote = computed(() => {
   if (site.value?.blocked === "drop") return "This is your Drop. Comment here with Drop's own tools."
+  if (site.value?.blocked === "own") return "This page has its own comments. Comment here with those."
   if (site.value?.blocked === "unsupported" || (!site.value && injected.value)) return "Drop can't run on this page."
   if (injected.value && !injected.value.ok && injected.value.reason === "failed") return injected.value.error
   return undefined

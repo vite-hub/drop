@@ -94,38 +94,37 @@ function tryIt() {
 
 <template>
   <UApp>
-    <main class="mx-auto flex min-h-screen max-w-xl flex-col px-6 py-12 text-base">
-      <header class="flex items-center gap-2 text-highlighted">
-        <DropMark class="h-4 w-7" />
-        <span class="font-semibold">Drop</span>
-      </header>
-
-      <div class="mt-10 flex gap-1.5" aria-hidden="true">
+    <header class="fixed top-6 left-6 flex items-center gap-2 text-highlighted">
+      <DropMark class="h-4 w-7" />
+      <span class="font-semibold">Drop</span>
+    </header>
+    <main class="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-6 py-20 text-base">
+      <div class="flex gap-1.5" aria-hidden="true">
         <span
           v-for="n in STEPS"
           :key="n"
-          class="h-1 flex-1 rounded-full"
+          class="h-1 flex-1 rounded-full transition-colors duration-200"
           :class="n <= step ? 'bg-inverted' : 'bg-accented'"
         />
       </div>
-      <p class="mt-3 font-mono text-xs text-muted" data-testid="step">Step {{ step }} of {{ STEPS }}</p>
+      <p class="mt-4 font-mono text-xs text-dimmed" data-testid="step">Step {{ step }} of {{ STEPS }}</p>
 
       <section v-if="step === 1" class="mt-2 flex flex-col gap-6" data-step="what">
-        <h1 ref="heading" tabindex="-1" class="text-2xl font-semibold text-highlighted outline-none">
+        <h1 ref="heading" tabindex="-1" class="text-2xl font-semibold text-balance text-highlighted outline-none">
           Comment on any website
         </h1>
-        <ul class="flex flex-col gap-3 text-default">
+        <ul class="flex flex-col gap-2.5 text-pretty text-default">
           <li class="flex gap-3">
-            <UIcon name="i-mingcute-chat-1-line" class="mt-0.5 size-5 shrink-0 text-muted" />
-            <span>Click anything on a page and write a note about it.</span>
+            <UIcon name="i-mingcute-chat-1-line" class="mt-0.5 size-5 shrink-0 text-dimmed" />
+            <span>Click anything on a page and leave a comment.</span>
           </li>
           <li class="flex gap-3">
-            <UIcon name="i-mingcute-ruler-line" class="mt-0.5 size-5 shrink-0 text-muted" />
-            <span>Measure sizes and gaps, or draw on the page with a marker.</span>
+            <UIcon name="i-mingcute-group-2-line" class="mt-0.5 size-5 shrink-0 text-dimmed" />
+            <span>On shared reviews, your team can see and reply to your comments.</span>
           </li>
           <li class="flex gap-3">
-            <UIcon name="i-mingcute-folder-line" class="mt-0.5 size-5 shrink-0 text-muted" />
-            <span>Your notes are saved in your Drop, so you can find and share them later.</span>
+            <UIcon name="i-mingcute-folder-line" class="mt-0.5 size-5 shrink-0 text-dimmed" />
+            <span>Your Drop saves comments, with screenshots when available.</span>
           </li>
         </ul>
         <PillSketch />
@@ -172,36 +171,23 @@ function tryIt() {
             Connect to your Drop
           </h1>
           <p class="text-muted">
-            So your notes land in your account. {{ allowed ? "One window comes next." : "Two windows come next." }}
+            So your comments are saved as you.
+            {{ allowed ? "Choose Allow in the window that opens." : "Choose Allow in both windows." }}
           </p>
         </div>
-        <ol class="flex flex-col gap-4">
-          <li v-if="!allowed" class="flex gap-3">
+        <ol class="flex flex-col gap-3">
+          <li v-if="!allowed" class="flex items-baseline gap-3">
             <span class="grid size-6 shrink-0 place-items-center rounded-full bg-elevated font-mono text-xs">1</span>
-            <div>
-              <p class="font-medium text-highlighted">Your browser asks first</p>
-              <p class="text-sm text-muted">
-                It asks to let Drop talk to <span class="font-mono">{{ host }}</span>. Choose Allow.
-              </p>
-            </div>
+            <span>Your browser asks to let Drop talk to <span class="font-mono">{{ host }}</span>.</span>
           </li>
-          <li class="flex gap-3">
+          <li class="flex items-baseline gap-3">
             <span class="grid size-6 shrink-0 place-items-center rounded-full bg-elevated font-mono text-xs">{{
               allowed ? 1 : 2
             }}</span>
-            <div>
-              <p class="font-medium text-highlighted">{{ allowed ? "Your Drop asks" : "Then your Drop asks" }}</p>
-              <p class="text-sm text-muted">
-                A small Drop window asks if this browser may save notes to your account.
-                {{ allowed ? "Choose Allow." : "Choose Allow again." }}
-              </p>
-            </div>
+            <span>Drop asks if this browser may save comments to your account.</span>
           </li>
         </ol>
-        <p class="rounded-lg bg-elevated p-4 text-sm text-muted">
-          You can disconnect this browser from your Drop at any time. If you skip this, you can still measure, draw and
-          write, and Drop asks you to connect when you send a comment.
-        </p>
+        <p class="text-sm text-dimmed">Not now? Drop asks when you send your first comment.</p>
         <ConnectProblem :problem="problem" :detail="detail" :host="host" />
       </section>
 
@@ -272,7 +258,7 @@ function tryIt() {
         </div>
       </section>
 
-      <footer class="mt-10 flex items-center justify-between gap-3 border-t border-default pt-6">
+      <footer class="mt-10 flex items-center justify-between gap-3">
         <UButton
           v-if="step > 1"
           color="neutral"
