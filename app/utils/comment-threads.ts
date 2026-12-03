@@ -66,6 +66,11 @@ export function needsLook({ resolved, resolvedAt, replies }: DropComment) {
   return !resolved || (resolvedAt !== null && replies.some((reply) => reply.createdAt > resolvedAt))
 }
 
+export function waitsOnReader(comment: DropComment) {
+  const last = comment.replies.at(-1) ?? comment
+  return needsLook(comment) && !(last.mine && !last.agent)
+}
+
 export function attachmentsOf(comments: DropComment[]) {
   const files = new Map<string, CommentAttachment>()
   for (const comment of comments)

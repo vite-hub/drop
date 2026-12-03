@@ -409,10 +409,13 @@ export async function findCommentByNumber(row: Commented, n: number, list?: Comm
   return own && (!where.shot || own.meta.dropId === row.id) ? own : null
 }
 
+const settled = (thread: CommentThread) =>
+  thread.status === "resolved" && thread.messages.every((message) => message.createdAt <= (thread.resolvedAt ?? 0))
+
 export async function resolveComments(row: Commented, numbers: number[], who: Identity) {
   const list = await commentList(row)
   const threads = await Promise.all([...new Set(numbers)].map((n) => findCommentByNumber(row, n, list)))
-  const open = threads.flatMap((thread) => (thread?.status === "open" ? [thread] : []))
+  const open = threads.flatMap((thread) => (thread && !settled(thread) ? [thread] : []))
   const by = authorOf(who, who.name)
   for (const thread of open) await done(comments.resolve(thread.id, { by }))
   return open.sort((a, b) => a.n - b.n)

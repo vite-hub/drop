@@ -19,6 +19,7 @@ const { siteCommentTools } = await import("../../server/mcp/site-comments.ts")
 const { default: commentsGet } = await import("../../server/api/drops/[id]/comments.get.ts")
 const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
 const { default: commentDelete } = await import("../../server/api/comments/[id]/index.delete.ts")
+const { default: replyPost } = await import("../../server/api/comments/[id]/replies.post.ts")
 const { addThread } = await import("../../server/utils/comments.ts")
 const { default: comments } = await import("../../server/comments.ts")
 const { deleteDrop, findDrop } = await import("../../server/utils/drops.ts")
@@ -2329,4 +2330,63 @@ test("an uploaded .md file and a person's edited draft get the same check before
   assert.equal(objects.size, 1)
   state.draft = ON_IMAGE.replace("The Comment button.", "The Comment button, moved.")
   assert.equal((await save()).version, 2)
+})
+
+test("reply with resolve: true after the agent already resolved the comment leaves it resolved, past the reply", async () => {
+  state.authSecret = "test-secret"
+  const route = (id, init) => {
+    const request = new H3Event(
+      new Request(
+        `https://drop.example/api/drops/${id}/comments`,
+        init && { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(init) },
+      ),
+    )
+    request.context.log = { set() {}, error() {} }
+    request.context.params = { id }
+    return request
+  }
+  const v1 = (await call(publish, { markdown: "# Plan\n\nShip it on Friday.", note: "Draft", lifetime: "review" }))
+    .structuredContent
+  state.who = { ...who, actorKind: "browser", actorName: who.name }
+  await commentsPost(route(v1.id, { kind: "text", selector: "p", ox: 0, oy: 0, quote: "Friday", body: "Why Friday?" }))
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  const v2 = (
+    await call(publish, { previous: v1.id, markdown: "# Plan\n\nShip it on Monday.", note: "Monday", resolves: [1] })
+  ).structuredContent
+  state.notices.length = 0
+  const answered = await call(reply, { id: v2.id, comment: 1, body: "Moved it to Monday in v2.", resolve: true })
+  assert.equal(answered.structuredContent.resolved, true)
+  const last = state.notices.at(-1)
+  assert.deepEqual(
+    [last?.definition, last?.body],
+    ["presence", { type: "comments" }],
+    "the resolution reaches open pages",
+  )
+  const [after] = await commentsGet(route(v2.id))
+  assert.equal(after.resolved, true)
+  assert.ok(
+    after.replies.every((item) => item.createdAt <= after.resolvedAt),
+    "no reply comes after the resolution, so the viewer doesn't count it open again",
+  )
+
+  state.who = { ...who, actorKind: "browser", actorName: who.name }
+  const replyRoute = new H3Event(
+    new Request(`https://drop.example/api/comments/${after.id}/replies`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ body: "It still says Friday on mobile." }),
+    }),
+  )
+  replyRoute.context.log = { set() {}, error() {} }
+  replyRoute.context.params = { id: after.id }
+  await replyPost(replyRoute)
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  const updated = await call(updateDrop, { id: v2.id, resolves: [1] })
+  assert.notEqual(updated.isError, true, updated.message)
+  const [again] = await commentsGet(route(v2.id))
+  assert.equal(again.replies.length, 2)
+  assert.ok(
+    again.replies.every((item) => item.createdAt <= again.resolvedAt),
+    "resolves takes back a thread someone replied to after it was resolved",
+  )
 })

@@ -404,7 +404,7 @@ const pageComments = computed(() =>
 
 const replaced = (comment: DropComment) => drop.value.kind === "image" && comment.version < drop.value.version
 const onPage = (comment: DropComment) =>
-  !comment.resolved || (popover.value?.type === "thread" && popover.value.id === comment.id)
+  needsLook(comment) || (popover.value?.type === "thread" && popover.value.id === comment.id)
 const pinned = computed(() =>
   pageComments.value.filter((comment) => onPage(comment) && !replaced(comment) && comment.kind !== "page"),
 )
@@ -2033,7 +2033,7 @@ const reviewing = computed(
 const dockOpen = computed(
   () => commentsOpen.value && !editing.value && !trashed.value && !floating.value && !awaitingSpot.value,
 )
-const wholePage = computed(() => pageComments.value.filter((comment) => comment.kind === "page" && !comment.resolved))
+const wholePage = computed(() => pageComments.value.filter((comment) => comment.kind === "page" && needsLook(comment)))
 const islandShown = computed(
   () =>
     drop.value.kind !== "board" && annotationsEnabled.value && !editing.value && !lightbox.value && !shownVersion.value,

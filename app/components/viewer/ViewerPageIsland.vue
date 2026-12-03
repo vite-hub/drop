@@ -16,6 +16,7 @@ const root = useTemplateRef<HTMLElement>("root")
 const trigger = useTemplateRef<HTMLButtonElement>("trigger")
 const composer = useTemplateRef<{ focus: () => void }>("composer")
 const count = computed(() => props.comments.length)
+const waiting = computed(() => props.comments.filter(waitsOnReader).length)
 const state = computed(() => {
   if (!props.visible) return "none"
   if (expanded.value && (count.value || props.canComment)) return "open"
@@ -24,7 +25,8 @@ const state = computed(() => {
 })
 const labelled = computed(() => state.value === "hint" || (state.value === "open" && props.canComment))
 const name = computed(() => {
-  if (!labelled.value) return `${count.value} ${count.value === 1 ? "comment" : "comments"} on the whole page`
+  if (!labelled.value)
+    return `${count.value} ${count.value === 1 ? "comment" : "comments"} on the whole page, ${waiting.value || "none"} waiting on you`
   return count.value ? `${hint}, ${count.value} open` : hint
 })
 const faces = computed(() => {
@@ -94,9 +96,10 @@ defineExpose({ show, close })
           ref="trigger"
           :aria-expanded="state === 'open'"
           :aria-label="name"
-          class="flex h-8 shrink-0 items-center gap-1.5 rounded-2xl pr-3 pl-[7px] text-sm font-medium whitespace-nowrap text-highlighted tabular-nums transition-[background-color,scale] duration-150 ease-(--ease-out) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-inverted active:scale-[0.97] motion-reduce:active:scale-100"
-          :class="state !== 'open' && 'hover:bg-elevated'"
+          class="flex h-8 shrink-0 items-center gap-1.5 rounded-2xl pl-[7px] text-sm font-medium whitespace-nowrap text-highlighted tabular-nums transition-[background-color,scale] duration-150 ease-(--ease-out) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-inverted active:scale-[0.97] motion-reduce:active:scale-100"
+          :class="[state !== 'open' && 'hover:bg-elevated', labelled || waiting ? 'pr-3' : 'pr-[7px]']"
           data-page-island-trigger
+          :data-waiting="waiting || undefined"
           type="button"
           @click="press"
         >
@@ -110,7 +113,7 @@ defineExpose({ show, close })
             />
           </span>
           <UIcon v-else aria-hidden="true" class="ml-px size-4" name="i-mingcute-edit-2-line" />
-          <span class="min-w-0 truncate">{{ labelled ? hint : count }}</span>
+          <span v-if="labelled || waiting" class="min-w-0 truncate">{{ labelled ? hint : waiting }}</span>
         </button>
         <div v-show="state === 'open'" class="flex min-h-0 flex-col">
           <ul

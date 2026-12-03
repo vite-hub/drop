@@ -46,7 +46,7 @@ export default defineMcpTool({
     if (resolve && !mayResolve)
       throw new HTTPError({ status: 403, message: `Only the drop's owner resolves #${n}. Nothing was sent.` })
     const reply = await addReply(thread, who, text)
-    const resolved = Boolean(resolve) && thread.status === "open"
+    const resolved = Boolean(resolve)
     if (resolved) {
       await setResolved(thread, true, who)
       await noticeComments(event, drop, [thread])
