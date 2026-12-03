@@ -70,12 +70,17 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
 
   const wrote = createEventHook<void>()
 
+  function updateSavedComments(change: (before: DropComment[]) => DropComment[]) {
+    const before = comments.data.value
+    comments.data.value = carryPrefetched(before, change(before))
+  }
+
   const subject = () => ({ kind: "drop", id: toValue(id) })
   const app = useCommentsOutbox()
   app.attach({
     drop: () => toValue(id),
     async created(_requestId, comment) {
-      if (comment) comments.data.value = [...comments.data.value.filter((item) => item.id !== comment.id), comment]
+      if (comment) updateSavedComments((before) => [...before.filter((item) => item.id !== comment.id), comment])
       else await Promise.all([comments.refresh(), refreshNuxtData(keys.review(toValue(id)))])
       void wrote.trigger()
     },
@@ -203,8 +208,10 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     comments.data.value = before.map((comment) =>
       comment.id === commentId ? { ...comment, resolved, resolvedAt: resolvedAt(comment) } : comment,
     )
+    const optimistic = comments.data.value
     try {
       await $fetch(`/api/comments/${commentId}`, { method: "PATCH", body: { resolved } })
+      if (comments.data.value === optimistic) carryPrefetched(before, optimistic)
       void wrote.trigger()
     } catch (error) {
       comments.data.value = before
@@ -217,7 +224,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     if (requestId) return discard(requestId, "Couldn't delete the comment")
     try {
       await $fetch(`/api/comments/${commentId}`, { method: "DELETE" })
-      comments.data.value = comments.data.value.filter((comment) => comment.id !== commentId)
+      updateSavedComments((before) => before.filter((comment) => comment.id !== commentId))
       void wrote.trigger()
     } catch (error) {
       notify.fail("Couldn't delete the comment", error)
@@ -225,9 +232,9 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
   }
 
   const setReplies = (commentId: string, change: (replies: CommentReply[]) => CommentReply[]) =>
-    (comments.data.value = comments.data.value.map((comment) =>
-      comment.id === commentId ? { ...comment, replies: change(comment.replies) } : comment,
-    ))
+    updateSavedComments((before) =>
+      before.map((comment) => (comment.id === commentId ? { ...comment, replies: change(comment.replies) } : comment)),
+    )
 
   async function addReply(
     commentId: string,
@@ -272,17 +279,19 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
         method: "PATCH",
         body: { body, mentions },
       })
-      comments.data.value = comments.data.value.map((comment) => {
-        if (comment.id !== commentId) return comment
-        if (comment.messageId === messageId)
-          return { ...comment, body: edited.body, mentions: edited.mentions, editedAt: edited.editedAt }
-        return {
-          ...comment,
-          replies: comment.replies.map((reply) =>
-            reply.id === messageId ? { ...edited, attachments: reply.attachments } : reply,
-          ),
-        }
-      })
+      updateSavedComments((before) =>
+        before.map((comment) => {
+          if (comment.id !== commentId) return comment
+          if (comment.messageId === messageId)
+            return { ...comment, body: edited.body, mentions: edited.mentions, editedAt: edited.editedAt }
+          return {
+            ...comment,
+            replies: comment.replies.map((reply) =>
+              reply.id === messageId ? { ...edited, attachments: reply.attachments } : reply,
+            ),
+          }
+        }),
+      )
       void wrote.trigger()
       return { value: edited }
     } catch (error) {

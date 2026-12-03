@@ -1,12 +1,13 @@
 import assert from "node:assert/strict"
-import { afterEach, test, vi } from "vite-plus/test"
-import { computed, effectScope, getCurrentScope, onScopeDispose, ref, shallowRef, watch } from "vue"
+import { afterEach, beforeEach, test, vi } from "vite-plus/test"
+import { computed, effectScope, getCurrentScope, onScopeDispose, ref, shallowRef, toRaw, watch } from "vue"
 import { createMemoryHistory, createRouter } from "vue-router"
 import { currentFolderMove, useFolderReview } from "../../app/composables/useFolderReview.ts"
 import { useViewerKey } from "../../app/composables/useViewerKey.ts"
 import { keys } from "../../app/utils/keys.ts"
 import {
   clearPrefetched,
+  carryPrefetched,
   duringSessionChange,
   holdPrefetched,
   prefetch,
@@ -15,6 +16,8 @@ import {
   prefetchedOptions,
   takePrefetched,
 } from "../../app/utils/prefetched.ts"
+
+beforeEach(() => vi.stubGlobal("toRaw", toRaw))
 
 afterEach(() => {
   clearPrefetched()
@@ -205,7 +208,7 @@ test("an open folder item fetches its neighbours ahead, and each one is served o
   }
 })
 
-test.each(["hydrated", "fetched"])("turning back reuses a %s item only until its original deadline", async (source) => {
+test.each(["hydrated", "fetched", "saved"])("reuses %s data until its deadline", async (source) => {
   vi.useFakeTimers({ toFake: ["Date"] })
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/:path(.*)*", component: {} }] })
   await router.push("/d/l-b/b")
@@ -236,6 +239,12 @@ test.each(["hydrated", "fetched"])("turning back reuses a %s item only until its
     [commentsKey]: { data: shallowRef(await load(commentsKey, shown.comments)) },
     [linkKey]: { data: shallowRef(await load(linkKey, shown.link)) },
   }
+  if (source === "saved") {
+    vi.advanceTimersByTime(30_000)
+    shown.drop = carryPrefetched(shown.drop, { ...shown.drop, decisions: [{ id: "choice", pick: "saved" }] })
+    app._asyncData[detailKey].data.value = shown.drop
+    drop.value = shown.drop
+  }
   const scope = effectScope()
   try {
     const viewer = scope.run(() => useFolderReview(drop, { publicView: true, available: () => true }))
@@ -243,7 +252,7 @@ test.each(["hydrated", "fetched"])("turning back reuses a %s item only until its
     await vi.waitFor(() => assert.equal(router.currentRoute.value.path, "/d/l-c/c"))
     drop.value = detail(2)
     await new Promise(setImmediate)
-    vi.advanceTimersByTime(60_000)
+    vi.advanceTimersByTime(source === "saved" ? 30_000 : 60_000)
     fetch.mockClear()
     assert.equal(viewer.press("k", false), true)
     await vi.waitFor(() => assert.equal(router.currentRoute.value.path, "/d/l-b/b"))

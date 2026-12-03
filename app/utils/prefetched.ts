@@ -1,5 +1,4 @@
 import type { NuxtApp } from "#app"
-import { toRaw } from "vue"
 
 const FRESH = 120_000
 const LIMIT = 24
@@ -36,6 +35,13 @@ function keep(key: string, entry: Entry) {
 
 function snapshot(data: unknown) {
   return data !== null && typeof data === "object" ? toRaw(data) : undefined
+}
+
+export function carryPrefetched<T extends object>(before: unknown, saved: T): T {
+  const raw = snapshot(before)
+  const origin = raw && freshness.get(raw)
+  if (!sessionChanges && origin) freshness.set(toRaw(saved), origin)
+  return saved
 }
 
 export function holdPrefetched(key: string, data: unknown) {
