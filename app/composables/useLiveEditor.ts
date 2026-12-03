@@ -119,6 +119,15 @@ export function useLiveEditor(drop: Ref<DropDetail>, options: { publicView: bool
         $fetch<{ documentId: string }>(`/api/drops/${dropId}/edit`, { method: "POST" }),
       ])
       if (!scope.active || drop.value.id !== dropId || drop.value.version !== version) return
+      const draft = draftOf(id)
+      if (!draft || draft.id !== dropId) throw new Error("The server returned a draft for a different drop.")
+      if (draft.version !== version) {
+        notify.alert(
+          `The editor opened v${draft.version}, but you're viewing v${version}`,
+          "Reload this page, then try Edit again.",
+        )
+        return
+      }
       room.value ??= scope.run(() => useLiveRoom(documentId, () => me.value))
       if (room.value) {
         room.value.edited.value = false

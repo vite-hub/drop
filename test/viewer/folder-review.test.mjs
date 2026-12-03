@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { afterEach, test, vi } from "vite-plus/test"
 import { computed, effectScope, getCurrentScope, onScopeDispose, ref, shallowRef, watch } from "vue"
 import { createMemoryHistory, createRouter } from "vue-router"
-import { useFolderReview } from "../../app/composables/useFolderReview.ts"
+import { currentFolderMove, useFolderReview } from "../../app/composables/useFolderReview.ts"
 import { useViewerKey } from "../../app/composables/useViewerKey.ts"
 import { keys } from "../../app/utils/keys.ts"
 import {
@@ -46,7 +46,13 @@ test("only folder steps reuse the viewer, and same-version detail writes keep it
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/drops/:id", component: {} }] })
   await router.push("/drops/a")
   mockViewer(async () => ({}))
-  for (const [name, value] of Object.entries({ keys, prefetch, prefetchedDropKey, useRouter: () => router }))
+  for (const [name, value] of Object.entries({
+    currentFolderMove,
+    keys,
+    prefetch,
+    prefetchedDropKey,
+    useRouter: () => router,
+  }))
     vi.stubGlobal(name, value)
 
   const items = ["a", "b"].map((id) => ({ id, link: id, slug: id, linked: id === "b" }))

@@ -1,5 +1,4 @@
 import type { DropDetail } from "#shared/types"
-import { currentFolderMove } from "./useFolderReview"
 
 export function useViewerKey(drop: () => DropDetail | null | undefined) {
   const router = useRouter()
