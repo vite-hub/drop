@@ -281,6 +281,9 @@ watch(
   { immediate: import.meta.client },
 )
 
+const rows = useTemplateRef<HTMLElement>("rows")
+const panelClips = useTemplateRef<HTMLElement[]>("panelClips")
+const FADE = 28
 const fadeTop = ref(false)
 const fadeBottom = ref(false)
 const overflows = ref(false)
@@ -289,15 +292,27 @@ const tall = ref(0)
 function fades() {
   const box = scroller.value
   if (!box) return
-  fadeTop.value = box.scrollTop > 1
-  fadeBottom.value = box.scrollTop + box.clientHeight < box.scrollHeight - 1
+  const bounds = box.getBoundingClientRect()
+  const visibleComposers = [...box.querySelectorAll(".composer")].flatMap((field) => {
+    const clip = field.closest(".panel-in")
+    if (!clip?.parentElement) return []
+    const fieldBounds = field.getBoundingClientRect()
+    const clipBounds = clip.getBoundingClientRect()
+    const top = Math.max(fieldBounds.top, clipBounds.top, bounds.top)
+    const bottom = Math.min(fieldBounds.bottom, clipBounds.bottom, bounds.bottom)
+    return bottom > top && getComputedStyle(clip.parentElement).opacity !== "0" ? [{ top, bottom }] : []
+  })
+  const over = (from: number, to: number) => visibleComposers.some(({ top, bottom }) => bottom > from && top < to)
+  fadeTop.value = box.scrollTop > 1 && !over(bounds.top, bounds.top + FADE)
+  fadeBottom.value =
+    box.scrollTop + box.clientHeight < box.scrollHeight - 1 && !over(bounds.bottom - FADE, bounds.bottom)
   overflows.value = box.scrollHeight > box.clientHeight + 1
 }
 function resize() {
   tall.value = (tall.value + 1) % SIZES.length
   void nextTick(fades)
 }
-useResizeObserver(scroller, fades)
+useResizeObserver(() => [scroller.value, rows.value, ...(panelClips.value ?? [])], fades)
 
 const reduced = usePreferredReducedMotion()
 const DURATION = 280
@@ -516,7 +531,7 @@ function nextOpen(from: number) {
           :data-size="tall || undefined"
           @scroll.passive="fades"
         >
-          <ul class="rows">
+          <ul ref="rows" class="rows">
             <li v-for="(decision, index) in decisions" :key="decision.id" :data-item="index">
               <button
                 v-if="several"
@@ -550,8 +565,9 @@ function nextOpen(from: number) {
                 class="panel"
                 :data-open="!several || shown === index || undefined"
                 :inert="several && shown !== index"
+                @transitionend="fades"
               >
-                <div class="panel-in">
+                <div ref="panelClips" class="panel-in">
                   <ol
                     class="opts"
                     :class="decision.columns ? 'cards' : undefined"
@@ -753,17 +769,6 @@ function nextOpen(from: number) {
 </template>
 
 <style scoped>
-@property --fade-top {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@property --fade-bottom {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-
 .decision {
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
   --pressed: color-mix(in oklab, var(--ui-text-highlighted) 6%, transparent);
@@ -778,6 +783,8 @@ function nextOpen(from: number) {
 }
 
 .scroller {
+  --fade-top: 0px;
+  --fade-bottom: 0px;
   position: relative;
   max-height: 224px;
   overflow-y: auto;
@@ -790,9 +797,6 @@ function nextOpen(from: number) {
     #000 calc(100% - var(--fade-bottom)),
     transparent 100%
   );
-  transition:
-    --fade-top 160ms ease-out,
-    --fade-bottom 160ms ease-out;
 }
 .scroller[data-size="1"] {
   max-height: max(224px, 45dvh);
@@ -828,7 +832,7 @@ function nextOpen(from: number) {
   width: 100%;
   align-items: flex-start;
   gap: 8px;
-  padding: 4px 8px;
+  padding: 4px 8px 4px 7px;
   border-radius: 6px;
   text-align: left;
   font-size: 12.5px;
@@ -846,9 +850,9 @@ function nextOpen(from: number) {
   flex: none;
   display: grid;
   place-items: center;
-  width: 14px;
-  height: 14px;
-  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
   border-radius: 50%;
   box-shadow: inset 0 0 0 1px var(--ui-border-accented);
   color: var(--ui-bg);
@@ -1126,7 +1130,7 @@ svg path {
   place-items: center;
   width: 24px;
   height: 24px;
-  margin: 4px 0 0 4px;
+  margin: 4px 0 0 2px;
   border-radius: 6px;
   color: var(--ui-text-dimmed);
   outline: none;
@@ -1176,7 +1180,7 @@ textarea {
   flex: 1;
   min-width: 0;
   max-height: 84px;
-  padding: 6px 4px;
+  padding: 6px 4px 6px 2px;
   border: 0;
   outline: 0;
   background: none;
@@ -1217,6 +1221,13 @@ textarea::placeholder {
   }
   .attach {
     margin-left: 3px;
+  }
+  .attach {
+    margin-right: -4px;
+    margin-left: -2px;
+  }
+  .line > textarea {
+    position: relative;
   }
   .send {
     margin-right: 3px;
