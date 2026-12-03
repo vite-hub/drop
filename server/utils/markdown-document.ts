@@ -358,7 +358,7 @@ const QUEUE_RETIRED = {
   fix: "Publish each task as its own drop in one folder; people step through them with J and K. The review-folder skill has the steps.",
 }
 
-const LINT_COMPONENTS = [...ALLOWED_TAGS.filter((tag) => !RETIRED_TAGS.includes(tag)), ...preset.blocks, "gallery"]
+const LINT_COMPONENTS = [...ALLOWED_TAGS.filter((tag) => !RETIRED_TAGS.includes(tag)), ...preset.blocks]
 
 export async function lintMarkdown(markdown: string, event?: H3Event): Promise<MarkdownProblem[]> {
   const source = renameLegacyProps(markdown)
