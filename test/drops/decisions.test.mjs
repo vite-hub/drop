@@ -362,6 +362,67 @@ test("a poll option holds only what the checklist shows, and a nested poll can't
   assert.match(clash.message, /has the same id as .* Give each block its own id/)
 })
 
+test("a doc's ::poll with columns is a question of picture cards, single or multiple, and read_drop names each picture", async () => {
+  const markdown = [
+    "# Photos\n\nIntro",
+    poll("cover", "Which photo is the cover?", ["![A lake at dawn](https://example.com/lake.jpg) The lake", "A text card"], " columns=2"),
+    poll(
+      "album",
+      "Which photos go in the album?",
+      [
+        "![A street market](/f/0b5e1c3a-1d2e-4f3a-8b4c-5d6e7f8a9b0c.jpg) The market\n  > The busiest day.",
+        "![A temple roof](https://example.com/roof.jpg) The temple {recommended}",
+        "![A boat](https://example.com/boat.jpg) The boat",
+      ],
+      " multiple columns",
+    ),
+  ].join("\n\n")
+  const made = (await call(publish, doc({ markdown }))).structuredContent
+  const saved = JSON.parse(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(made.id).decisions)
+  assert.deepEqual(saved, [
+    {
+      id: "cover",
+      question: "Which photo is the cover?",
+      options: [{ title: "The lake", image: { src: "https://example.com/lake.jpg", alt: "A lake at dawn" } }, { title: "A text card" }],
+      columns: 2,
+    },
+    {
+      id: "album",
+      question: "Which photos go in the album?",
+      options: [
+        { title: "The temple", image: { src: "https://example.com/roof.jpg", alt: "A temple roof" }, recommended: "Recommended" },
+        {
+          title: "The market",
+          image: { src: "/f/0b5e1c3a-1d2e-4f3a-8b4c-5d6e7f8a9b0c.jpg", alt: "A street market" },
+          detail: "The busiest day.",
+        },
+        { title: "The boat", image: { src: "https://example.com/boat.jpg", alt: "A boat" } },
+      ],
+      multiple: true,
+      columns: 3,
+    },
+  ])
+  const read = await call(readDrop, { id: made.id })
+  assert.match(read.content[0].text, /1\. The temple \[picture: A temple roof\] \(Recommended\)/)
+
+  // An answer keeps working by option, as for any poll.
+  const answered = await put(made.id, who, { question: "album", options: [0, 2] })
+  assert.deepEqual(
+    answered.choices.map(({ title }) => title),
+    ["The temple", "The boat"],
+  )
+
+  for (const [props, options, message] of [
+    [" columns=9", ["A", "B"], /columns="9"\. Write a number from 2 to 6/],
+    [" columns", ["![x](data:image/png;base64,AAAA) A", "B"], /needs an https or \/f\/ address/],
+    [" columns", ["![x](https://example.com/a.jpg) ![y](https://example.com/b.jpg) A", "B"], /Start an option with one image/],
+  ]) {
+    const refused = await call(publish, doc({ markdown: `# Photos\n\n${poll("bad", "Which?", options, props)}` }))
+    assert.equal(refused.isError, true, props)
+    assert.match(refused.message, message)
+  }
+})
+
 test("only people who can comment pick; no decision, a missing option or the Trash is a 400", async () => {
   const made = (await call(publish, doc({ decisions: decision }))).structuredContent
   await assert.rejects(put(made.id, { ...who, actorKind: "agent" }, { question: "layout", options: [0] }), {

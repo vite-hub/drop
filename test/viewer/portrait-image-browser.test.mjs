@@ -22,7 +22,7 @@ test("Markdown image width caps are rendered without typed CSS attributes", asyn
   assert.doesNotMatch(document, /<img(?=[^>]+alt="Plain")(?=[^>]+--drop-image-width)/)
 })
 
-test("an image with its text on the next line of the paragraph is marked, so the text sits under it", async () => {
+test("an image with its text on the next line of the paragraph is a figure, with that line as its caption", async () => {
   const image = "https://portrait.test/photo.svg"
   const markdown = `![Line](${image})
 **18 Jul 2022.** Wat Arun.
@@ -37,12 +37,17 @@ and after.
 
 ![Alone](${image})`
   const document = await renderMarkdownDocument(async () => markdown, "/f/captioned.md", "captioned.md")
-  const captioned = [...document.matchAll(/<p\b[^>]*\bdata-captioned[^>]*>\s*(?:<a\b[^>]*>)?<img[^>]+alt="([^"]+)"/g)]
+  const figures = [
+    ...document.matchAll(/<figure>\s*(?:<a\b[^>]*>)?<img[^>]+alt="([^"]+)"[\s\S]*?<figcaption>\s*([\s\S]*?)\s*<\/figcaption>/g),
+  ]
   assert.deepEqual(
-    captioned.map(([, alt]) => alt),
-    ["Line", "Linked"],
+    figures.map(([, alt, caption]) => [alt, caption]),
+    [
+      ["Line", "<strong>18 Jul 2022.</strong> Wat Arun."],
+      ["Linked", "Under a linked image."],
+    ],
   )
-  assert.equal(document.match(/data-captioned/g).length, 2)
+  assert.equal(document.match(/<figure>/g).length, 2)
 })
 
 test("a direct Markdown page fits a portrait photo in the window and shows long captures at their own size, without stretching the zoom or resizing screenshots", async () => {
@@ -88,7 +93,7 @@ A next-line caption.
   const document = await renderMarkdownDocument(async () => markdown, path, "portrait.md")
   assert.match(document, /<strong><img[^>]+alt="Bold portrait"/)
   assert.match(document, /<figure[^>]*>\s*<img(?=[^>]+alt="Title caption wide")(?=[^>]+class="wide")/)
-  assert.match(document, /<p data-captioned=""><img(?=[^>]+alt="Next-line caption wide")(?=[^>]+class="wide")/)
+  assert.match(document, /<figure>\s*<img(?=[^>]+alt="Next-line caption wide")(?=[^>]+class="wide")/)
   assert.match(document, /<td><img(?=[^>]+alt="Table portrait")(?=[^>]+data-zoom-thumb)(?=[^>]+loading="lazy")/)
   assert.match(document, /<img(?=[^>]+alt="Sized portrait")(?=[^>]+width="400")(?=[^>]+height="1000")/)
   assert.match(document, /<img(?=[^>]+class="cp-img")(?=[^>]+src="\/api\/favicons\/vite\.dev")/)
@@ -167,11 +172,11 @@ A next-line caption.
       assert.deepEqual([width, height], expected, alt)
     }
 
-    // The line under a photo starts below it, at the column's left edge, not beside its bottom corner.
+    // The line under a photo is its caption: centered below it, not beside its bottom corner.
     const captioned = await page.locator('img[alt="Captioned photo"]').boundingBox()
-    const line = await page.locator("p[data-captioned] > strong").boundingBox()
+    const line = await page.locator("figure:has(img[alt='Captioned photo']) figcaption > strong").boundingBox()
     assert.deepEqual([captioned.width, captioned.height], [420, 560])
-    assert.equal(line.x, captioned.x)
+    assert.ok(line.x > captioned.x && line.x + line.width < captioned.x + captioned.width)
     assert.ok(line.y >= captioned.y + captioned.height)
 
     const favicon = page.locator('.cp-img[src="/api/favicons/vite.dev"]')

@@ -72,18 +72,6 @@
   }
 }
 
-/* An image with its text on the next line of the same paragraph (data-captioned, set in markdown-document.ts) sits
-   above that text instead of beside its first words. */
-.typeset p[data-captioned] > :is(img, a):first-child {
-  display: block;
-  margin-block-end: 0.5rem;
-}
-
-.typeset p[data-captioned] > a:first-child {
-  width: fit-content;
-  max-width: 100%;
-}
-
 /* An image marked {.wide} takes a wide block's room beside the column (data-wide, set in markdown-document.ts), up to
    its own width, centered. */
 :is(.typeset, .typeset > .cr) > p[data-wide] > :is(img, a:has(> img)) {

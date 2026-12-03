@@ -3,7 +3,7 @@ import type { DropDecision } from "#shared/types"
 
 const BLOCK =
   /<div class="drop-doc-poll" data-drop-poll="([^"]*)"( data-trailing)?>[\s\S]*?<\/div><!--\/drop-doc-poll-->/g
-const GAP = /^(?:\s|<style[^>]*>[^<]*<\/style>|<script[^>]*>[\s\S]*?<\/script>)*$/
+const GAP = /^(?:\s|<style[^>]*>[\s\S]*?<\/style>|<script[^>]*>[\s\S]*?<\/script>)*$/
 
 const unescape = (value: string) =>
   value.replace(/&(amp|lt|gt|quot|apos|#39);/g, (_, name: string) =>

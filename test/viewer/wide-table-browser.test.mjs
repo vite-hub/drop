@@ -113,7 +113,7 @@ test(
       const laptop = await open(browser, 1480)
       assert.ok(laptop.table.left < laptop.text.left - 100 && laptop.table.right > laptop.text.right + 100)
       assert.ok(laptop.outlineLinks >= 2, "the section links are visible when the rail cannot fit")
-      assert.ok(laptop.outline.left >= laptop.table.right || laptop.outline.top >= laptop.table.bottom)
+      assert.ok(laptop.outline.left >= laptop.text.right, "the outline stays beside the text, not after the doc")
       assert.equal(laptop.stacked, false)
       assert.equal(laptop.overflow, 0)
 
@@ -130,6 +130,36 @@ test(
     }
   },
 )
+
+test("beside the text from top to end, the outline hides only while a wide table runs under it", { timeout: 30000 }, async () => {
+  const filler = (heading) =>
+    `## ${heading}\n\n${`${"A plain paragraph of filler that takes a line or two of the column. ".repeat(6)}\n\n`.repeat(8)}`
+  const long = `# Open PRs\n\n${filler("Start")}${source.slice(source.indexOf("## 1."))}\n\n${filler("End")}`
+  const browser = await chromium.launch()
+  try {
+    const frame = await openFrame(browser, 1480, "wide-table-long.md", long)
+    await frame.waitForFunction(() => window.__comarkOutline, null, { polling: 100 })
+    const at = (where) =>
+      frame.evaluate(async (where) => {
+        const table = document.querySelector(".typeset > [data-wide]:has(> table)")
+        if (where === "top") scrollTo(0, 0)
+        else if (where === "end") scrollTo(0, document.documentElement.scrollHeight)
+        else scrollTo(0, scrollY + table.getBoundingClientRect().top - 100)
+        await new Promise((resolve) => setTimeout(resolve, 200))
+        const outline = document.querySelector(".cto-rail")
+        const text = document.querySelector(".typeset > p").getBoundingClientRect()
+        return {
+          beside: outline.hasAttribute("data-fits") && outline.getBoundingClientRect().left >= text.right,
+          shown: getComputedStyle(outline).visibility === "visible",
+        }
+      }, where)
+    assert.deepEqual(await at("top"), { beside: true, shown: true }, "top")
+    assert.deepEqual(await at("table"), { beside: true, shown: false }, "at the table")
+    assert.deepEqual(await at("end"), { beside: true, shown: true }, "end")
+  } finally {
+    await browser.close()
+  }
+})
 
 test.each([
   { name: "Chromium", browserType: chromium },

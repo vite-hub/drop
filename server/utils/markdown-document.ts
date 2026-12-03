@@ -40,6 +40,7 @@ const preset = comarkUi({
   chips: { download: false, favicon: (host) => `${FAVICON_PATH}${host}` },
   diagrams: true,
   embed: { player: dropPlayer },
+  figure: { lineCaptions: true },
   mermaid: { maxDiagrams: 4, maxSource: 8_000 },
   shiki: {
     highlighter: async (language) => {
@@ -54,17 +55,6 @@ const preset = comarkUi({
   typeset: false,
   zoom: { images: false },
 })
-
-export const RENDERER_SCRIPTS = [
-  ...new Set([
-    mermaidScript,
-    ...scriptsOf(await renderHtmlFromDocument({ nodes: [["zoom-runtime", {}]] }, { components: preset.components })),
-    ...annotateScripts,
-    ...propertiesScripts,
-    ...outlineScripts,
-    TALL_IMAGES_SCRIPT,
-  ]),
-]
 
 function scriptsOf(html: string): string[] {
   return [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([, script]) => script!)
@@ -95,6 +85,21 @@ export const renderPlugins = [
 ]
 
 const parse = createMarkdownParser({ plugins: renderPlugins, registerDefaultPlugins: false })
+
+// A poll or question's script is the same on every page, so one rendered here is the one the CSP allows by hash.
+const QUIZ_POLL = "::poll\nA question\n\n- [ ] One\n- [ ] Two\n::\n"
+
+export const RENDERER_SCRIPTS = [
+  ...new Set([
+    mermaidScript,
+    ...scriptsOf(await renderHtmlFromDocument({ nodes: [["zoom-runtime", {}]] }, { components: preset.components })),
+    ...scriptsOf(await renderHtmlFromDocument(await parse(QUIZ_POLL), { components: preset.components })),
+    ...annotateScripts,
+    ...propertiesScripts,
+    ...outlineScripts,
+    TALL_IMAGES_SCRIPT,
+  ]),
+]
 
 const LEGACY_BLOCK = /^(\s*:{2,}(screenshot|compare)\{)(.*)$/gm
 const renameLegacyProps = (markdown: string) =>
@@ -171,25 +176,6 @@ function widenImages(nodes: MarkdownNode[]): void {
     const width = Number(image[1].width)
     if (Number.isSafeInteger(width) && width > 0)
       attrs.style = `${typeof attrs.style === "string" ? `${attrs.style};` : ""}--comark-wide-width:${width}px`
-  }
-}
-
-const isImage = (node: MarkdownNode | undefined): boolean => {
-  if (!Array.isArray(node)) return false
-  if (node[0] === "img") return true
-  const [tag, , ...children] = node
-  const content = children.filter(hasContent)
-  return tag === "a" && content.length === 1 && Array.isArray(content[0]) && content[0][0] === "img"
-}
-
-function markCaptionedImages(nodes: MarkdownNode[]): void {
-  for (const node of nodes) {
-    if (!Array.isArray(node) || node[0] === null) continue
-    const [tag, attrs, ...children] = node
-    const [first, second] = children
-    if (tag === "p" && isImage(first) && typeof second === "string" && /^[ \t]*\n/.test(second))
-      attrs["data-captioned"] = ""
-    else markCaptionedImages(children)
   }
 }
 
@@ -373,7 +359,8 @@ const QUEUE_RETIRED = {
   fix: "Publish each task as its own drop in one folder; people step through them with J and K. The review-folder skill has the steps.",
 }
 
-const LINT_COMPONENTS = [...ALLOWED_TAGS.filter((tag) => !RETIRED_TAGS.includes(tag)), ...preset.blocks]
+// comark-carousel turns ::gallery into HTML while parsing, so it is no component, and the preset's blocks leave it out.
+const LINT_COMPONENTS = [...ALLOWED_TAGS.filter((tag) => !RETIRED_TAGS.includes(tag)), ...preset.blocks, "gallery"]
 
 export async function lintMarkdown(markdown: string, event?: H3Event): Promise<MarkdownProblem[]> {
   const source = renameLegacyProps(markdown)
@@ -454,7 +441,6 @@ async function renderMarkdownBody(
     boxLonePdfs(document.nodes)
     capProseImageWidths(document.nodes)
     widenImages(document.nodes)
-    markCaptionedImages(document.nodes)
     markScrollableTables(document.nodes)
     linkIssueNumbers(document.nodes)
     const supersedes = supersedesHref(document.frontmatter.supersedes)

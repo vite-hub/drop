@@ -154,6 +154,14 @@ const entry = `
           })),
         }
         if (params.has("multiple")) decision.multiple = true
+        // With ?cards, the question is a poll with columns: each option a picture card.
+        if (params.has("cards")) {
+          decision.columns = 3
+          decision.options = decision.options.map((option, index) => ({
+            title: option.title,
+            image: { src: "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="hsl(' + index * 40 + ' 40% 60%)"/></svg>'), alt: "Photo " + (index + 1) },
+          }))
+        }
         const next = params.has("longQuestion") ? "What comes next, once the first version is live and people have read it? ".repeat(2).trim() : "What comes next?"
         const questions = params.has("multipleQuestions") ? [decision, { ...decision, id: "next", question: next }] : [decision]
         // With ?saves, an answer comes back as the question's pick, as the server would return it.
@@ -686,6 +694,37 @@ test("a first pick near the end of a long multiple-choice question keeps it in v
     assert.equal(await last.getAttribute("aria-pressed"), "true")
     assert.equal(await inView(last), true, "the ninth option stays in view")
     assert.equal(await inView(done), true, "Done is in view")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("a poll with columns shows its options as picture cards, three across on a desktop and two on a phone, picked by click or keyboard", async () => {
+  const browser = await chromium.launch()
+  try {
+    for (const [viewport, across] of [
+      [{ width: 1000, height: 800 }, 3],
+      [{ width: 375, height: 667 }, 2],
+    ]) {
+      const page = await browser.newPage({ viewport, reducedMotion: "reduce" })
+      await openDock(page, "?decision&cards&multiple&saves")
+      const cards = page.locator(".panel[data-open] .option")
+      assert.equal(await cards.count(), 9)
+      const boxes = await cards.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top))
+      assert.equal(boxes.filter((top) => top === boxes[0]).length, across, `${across} cards share the first row`)
+      const picture = cards.first().locator("img.pic")
+      assert.equal(await picture.getAttribute("alt"), "Photo 1")
+      const { width, height } = await picture.boundingBox()
+      assert.ok(width > 80 && Math.abs(width / height - 4 / 3) < 0.02, "the picture fills its card at 4:3")
+      await cards.first().click()
+      await cards.nth(2).focus()
+      await page.keyboard.press("Space")
+      assert.deepEqual(
+        await cards.evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-pressed"))),
+        ["true", "false", "true", "false", "false", "false", "false", "false", "false"],
+      )
+      await page.close()
+    }
   } finally {
     await browser.close()
   }
