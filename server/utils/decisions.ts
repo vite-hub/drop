@@ -2,11 +2,13 @@ import { and, eq, inArray, sql } from "drizzle-orm"
 import { type H3Event, HTTPError } from "h3"
 import * as v from "valibot"
 import { chunkParameters, db } from "vite-hub/database"
-import type { DropChoice, DropPick } from "#shared/types"
+import { MAX_COMMENT_IMAGES } from "#shared/schemas"
+import type { CommentAttachment, DropChoice, DropPick } from "#shared/types"
 import { dropPicks, drops, user } from "../databases/default/index"
 import { permissions } from "./drops/access"
 import type { DropRow } from "./drops/types"
 import type { Identity } from "./identity"
+import { answerImagesById, type CommentImage, deleteImages, imageParent, storeImages } from "./comment-images"
 import { MAX_POLLS_MARKDOWN, pollsOf } from "./decision-polls"
 import { isAttachment } from "./nodes"
 import { noticeApproval } from "./presence"
@@ -16,7 +18,7 @@ export const DecisionsInput = v.pipe(
   v.minLength(1),
   v.maxLength(MAX_POLLS_MARKDOWN),
   v.description(
-    'Questions this version asks people to answer, written as comark-ui ::poll blocks and nothing else, 1 to 10 of them. Each poll needs an #id, its question on the next line, and 2 to 9 options as "- [ ] Option", with an optional "> detail" line under an option, {recommended} after the one you would pick, multiple when people may pick several, and note="placeholder" for the box where they write their own answer. Example: "::poll{#layout}\\nWhich layout?\\n\\n- [ ] Rows {recommended}\\n  > Scans fastest.\\n- [ ] Cards\\n::". Drop shows them as a checklist on the drop\'s page, one open at a time, and people can always write their own answer; read_drop then shows each question by its id with its answer (the options picked and any words written, with the version it was made on). Answers follow the id, so keep an id when you reword its question. Each version declares its own: a version published without decisions has none, so pass them again when they still apply. A Markdown doc asks its questions with ::poll blocks in its body instead, so leave this out for one.',
+    'Questions this version asks people to answer, written as comark-ui ::poll blocks and nothing else, 1 to 10 of them. Each poll needs an #id, its question on the next line, and 2 to 9 options as "- [ ] Option", with an optional "> detail" line under an option, {recommended} after the one you would pick, multiple when people may pick several, and note="placeholder" for the box where they write their own answer or a comment. Example: "::poll{#layout}\\nWhich layout?\\n\\n- [ ] Rows {recommended}\\n  > Scans fastest.\\n- [ ] Cards\\n::". Drop shows them as a checklist on the drop\'s page, one open at a time, and people can always write their own answer, or add a comment and images next to the option they pick; read_drop then shows each question by its id with its answer (the options picked, any words written, the ids of any images to read with read_file, and the version it was made on). Answers follow the id, so keep an id when you reword its question. Each version declares its own: a version published without decisions has none, so pass them again when they still apply. A Markdown doc asks its questions with ::poll blocks in its body instead, so leave this out for one.',
   ),
 )
 
@@ -30,6 +32,7 @@ type PickRow = {
   version: number | null
   choices: DropChoice[] | null
   text: string | null
+  images: string[] | null
   question: string | null
   by: string | null
   revisedAt: number | null
@@ -41,12 +44,16 @@ export const reviseDecisions = (now: number) => sql`
   case when ${drops.decisions} is not null then max(${now}, ${revisedAt} + 1,
     coalesce((select max(${dropPicks.at}) from ${dropPicks} where ${dropPicks.dropId} = ${drops.id}), 0) + 1) end`
 
-function toPick(row: PickRow | undefined, who: Identity | null): DropPick | null {
+type Files = Map<string, CommentAttachment>
+
+function toPick(row: PickRow | undefined, who: Identity | null, files: Files): DropPick | null {
   if (row?.at == null || row.version == null || row.choices == null || row.question == null) return null
+  const images = (row.images ?? []).flatMap((id) => files.get(id) ?? [])
   return {
     id: row.id,
     choices: row.choices,
     ...(row.text ? { text: row.text } : {}),
+    ...(images.length ? { images } : {}),
     question: row.question,
     version: row.version,
     at: row.at,
@@ -79,28 +86,34 @@ export async function decisionsOf(
 const place = sql`coalesce((select key from json_each(${drops.decisions}) where json_extract(value, '$.id') = ${dropPicks.questionId}), ${Number.MAX_SAFE_INTEGER})`
 
 export async function picksOf(ids: string[], who: Identity | null) {
-  const found = new Map<string, DropPick[]>()
+  const rows = []
   for (const chunk of chunkParameters(ids, { reserved: 10 }))
-    for (const row of await db
-      .select({
-        dropId: dropPicks.dropId,
-        id: dropPicks.questionId,
-        at: dropPicks.at,
-        version: dropPicks.version,
-        choices: dropPicks.choices,
-        text: dropPicks.text,
-        question: dropPicks.question,
-        by: user.name,
-        revisedAt,
-      })
-      .from(dropPicks)
-      .innerJoin(drops, eq(drops.id, dropPicks.dropId))
-      .leftJoin(user, eq(user.id, dropPicks.userId))
-      .where(inArray(dropPicks.dropId, chunk))
-      .orderBy(dropPicks.dropId, place, dropPicks.at)) {
-      const pick = toPick(row, who)
-      if (pick) found.set(row.dropId, [...(found.get(row.dropId) ?? []), pick])
-    }
+    rows.push(
+      ...(await db
+        .select({
+          dropId: dropPicks.dropId,
+          id: dropPicks.questionId,
+          at: dropPicks.at,
+          version: dropPicks.version,
+          choices: dropPicks.choices,
+          text: dropPicks.text,
+          images: dropPicks.images,
+          question: dropPicks.question,
+          by: user.name,
+          revisedAt,
+        })
+        .from(dropPicks)
+        .innerJoin(drops, eq(drops.id, dropPicks.dropId))
+        .leftJoin(user, eq(user.id, dropPicks.userId))
+        .where(inArray(dropPicks.dropId, chunk))
+        .orderBy(dropPicks.dropId, place, dropPicks.at)),
+    )
+  const files = await answerImagesById(rows.flatMap((row) => row.images ?? []))
+  const found = new Map<string, DropPick[]>()
+  for (const row of rows) {
+    const pick = toPick(row, who, files)
+    if (pick) found.set(row.dropId, [...(found.get(row.dropId) ?? []), pick])
+  }
   return found
 }
 
@@ -113,12 +126,27 @@ function pickable(drop: DropRow, who: Identity) {
     throw new HTTPError({ status: 403, statusText: "Only people who can comment on this drop can pick an option." })
 }
 
-export type Answer = { options: number[]; text?: string }
+export type Answer = { options: number[]; text?: string; images?: string[] }
 
 const stale = () =>
   new HTTPError({ status: 409, statusText: "A newer revision is available. Open it before deciding." })
 
-export async function changePick(event: H3Event, drop: DropRow, who: Identity, id: string, answer: Answer | null) {
+async function imagesOfPick(dropId: string, id: string) {
+  const [row] = await db
+    .select({ images: dropPicks.images })
+    .from(dropPicks)
+    .where(and(eq(dropPicks.dropId, dropId), eq(dropPicks.questionId, id)))
+  return row?.images ?? []
+}
+
+export async function changePick(
+  event: H3Event,
+  drop: DropRow,
+  who: Identity,
+  id: string,
+  answer: Answer | null,
+  files: CommentImage[] = [],
+) {
   pickable(drop, who)
   const version = drop.version
   const revision = drop.decisionsRevisedAt ?? 0
@@ -132,7 +160,7 @@ export async function changePick(event: H3Event, drop: DropRow, who: Identity, i
   if (!decision) throw new HTTPError({ status: 400, statusText: "This drop has no such question." })
   const current = and(eq(drops.id, drop.id), eq(drops.version, version), eq(revisedAt, revision))!
   if (answer === null) {
-    const [matched] = await db.batch([
+    const [matched, removed] = await db.batch([
       db.select({ id: drops.id }).from(drops).where(current),
       db
         .delete(dropPicks)
@@ -143,9 +171,11 @@ export async function changePick(event: H3Event, drop: DropRow, who: Identity, i
             eq(dropPicks.version, version),
             sql`exists (select 1 from ${drops} where ${current})`,
           ),
-        ),
+        )
+        .returning({ images: dropPicks.images }),
     ])
     if (!matched.length) throw stale()
+    await deleteImages(removed.flatMap((row) => row.images ?? []))
     await noticeApproval(event, drop)
     return { ok: true as const }
   }
@@ -153,10 +183,21 @@ export async function changePick(event: H3Event, drop: DropRow, who: Identity, i
   if (options.some((option) => !Number.isInteger(option) || !decision.options[option]))
     throw new HTTPError({ status: 400, statusText: "That option doesn't exist." })
   const text = answer.text?.trim() || undefined
-  if (!options.length && !text) throw new HTTPError({ status: 400, statusText: "Pick an option or write an answer." })
-  if (!decision.multiple && options.length + (text ? 1 : 0) > 1)
-    throw new HTTPError({ status: 400, statusText: "This decision takes one answer." })
+  const before = await imagesOfPick(drop.id, id)
+  const kept = [...new Set(answer.images ?? [])]
+  if (kept.some((image) => !before.includes(image)))
+    throw new HTTPError({ status: 400, statusText: "That image isn't part of this answer." })
+  if (kept.length + files.length > MAX_COMMENT_IMAGES)
+    throw new HTTPError({ status: 400, statusText: `An answer takes at most ${MAX_COMMENT_IMAGES} images.` })
+  if (!options.length && !text && !kept.length && !files.length)
+    throw new HTTPError({ status: 400, statusText: "Pick an option, write an answer, or add an image." })
+  if (!decision.multiple && options.length > 1)
+    throw new HTTPError({ status: 400, statusText: "This decision takes one option." })
+  if (files.length && drop.kind === "folder")
+    throw new HTTPError({ status: 400, statusText: "Answers on folders take no images." })
   const choices = options.map((option) => ({ option, title: decision.options[option]!.title }))
+  const added = files.length ? (await storeImages(await imageParent(drop), files, who.name)).map((row) => row.id) : []
+  const images = [...kept, ...added]
   const at = Math.max(Date.now(), revision)
   const saved = await db
     .insert(dropPicks)
@@ -168,6 +209,7 @@ export async function changePick(event: H3Event, drop: DropRow, who: Identity, i
           userId: sql<string>`${who.userId}`.as("user_id"),
           choices: sql<string>`${JSON.stringify(choices)}`.as("choices"),
           text: sql<string | null>`${text ?? null}`.as("text"),
+          images: sql<string | null>`${images.length ? JSON.stringify(images) : null}`.as("images"),
           question: sql<string>`${decision.question}`.as("question"),
           version: drops.version,
           at: sql<number>`${at}`.as("at"),
@@ -177,10 +219,33 @@ export async function changePick(event: H3Event, drop: DropRow, who: Identity, i
     )
     .onConflictDoUpdate({
       target: [dropPicks.dropId, dropPicks.questionId],
-      set: { userId: who.userId, choices, text: text ?? null, question: decision.question, version, at },
+      set: {
+        userId: who.userId,
+        choices,
+        text: text ?? null,
+        images: images.length ? images : null,
+        question: decision.question,
+        version,
+        at,
+      },
     })
     .returning({ dropId: dropPicks.dropId })
-  if (!saved.length) throw stale()
+  if (!saved.length) {
+    await deleteImages(added)
+    throw stale()
+  }
+  await deleteImages(before.filter((image) => !kept.includes(image)))
   await noticeApproval(event, drop)
-  return { id, choices, ...(text ? { text } : {}), question: decision.question, version, at, by: who.name }
+  const attached = await answerImagesById(images)
+  const shown = images.flatMap((image) => attached.get(image) ?? [])
+  return {
+    id,
+    choices,
+    ...(text ? { text } : {}),
+    ...(shown.length ? { images: shown } : {}),
+    question: decision.question,
+    version,
+    at,
+    by: who.name,
+  }
 }

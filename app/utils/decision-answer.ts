@@ -1,22 +1,32 @@
-import type { DropDecision, DropPick } from "#shared/types"
+import type { CommentAttachment, DropDecision, DropPick } from "#shared/types"
 
-export type DecisionAnswer = { options: number[]; text?: string }
+export type DecisionAnswer = { options: number[]; text?: string; images?: string[]; files?: File[] }
 
-const answer = (options: number[], text: string | undefined): DecisionAnswer | null =>
-  options.length || text ? { options, ...(text ? { text } : {}) } : null
+type Extras = { text?: string; images: string[]; files: File[] }
+
+const answer = (options: number[], { text, images, files }: Extras): DecisionAnswer | null =>
+  options.length || text || images.length || files.length
+    ? {
+        options,
+        ...(text ? { text } : {}),
+        ...(images.length ? { images } : {}),
+        ...(files.length ? { files } : {}),
+      }
+    : null
 
 const optionsOf = (pick: DropPick | null) =>
   (pick?.choices ?? []).map((choice) => choice.option).filter((option) => option >= 0)
 
+const imagesOf = (pick: DropPick | null) => (pick?.images ?? []).map((image) => image.id)
+
 export function toggleOption(decision: DropDecision, pick: DropPick | null, option: number) {
   const chosen = pick?.choices.some((choice) => choice.option === option) ?? false
-  if (!decision.multiple) return chosen ? null : { options: [option] }
-  const options = optionsOf(pick).filter((other) => other !== option)
-  return answer(chosen ? options : [...options, option], pick?.text)
+  const others = decision.multiple ? optionsOf(pick).filter((other) => other !== option) : []
+  return answer(chosen ? others : [...others, option], { text: pick?.text, images: imagesOf(pick), files: [] })
 }
 
-export function writeAnswer(decision: DropDecision, pick: DropPick | null, text: string) {
-  return answer(decision.multiple ? optionsOf(pick) : [], text.trim() || undefined)
+export function writeAnswer(pick: DropPick | null, text: string, images: string[], files: File[]) {
+  return answer(optionsOf(pick), { text: text.trim() || undefined, images, files })
 }
 
 export function standingPick(decision: DropDecision & { pick?: DropPick | null }, version: number) {
@@ -32,11 +42,28 @@ export function standingPick(decision: DropDecision & { pick?: DropPick | null }
   }
 }
 
-export function pickFrom(decision: DropDecision, value: DecisionAnswer, version: number, by: string | null): DropPick {
+export function pickFrom(
+  decision: DropDecision,
+  value: DecisionAnswer,
+  version: number,
+  by: string | null,
+  before: DropPick | null,
+): DropPick {
+  const images: CommentAttachment[] = [
+    ...(before?.images ?? []).filter((image) => value.images?.includes(image.id)),
+    ...(value.files ?? []).map((file, index) => ({
+      id: `pending-${index}`,
+      filename: file.name,
+      contentType: file.type,
+      size: file.size,
+      url: URL.createObjectURL(file),
+    })),
+  ]
   return {
     id: decision.id,
     choices: value.options.map((option) => ({ option, title: decision.options[option]!.title })),
     ...(value.text ? { text: value.text } : {}),
+    ...(images.length ? { images } : {}),
     question: decision.question,
     version,
     at: Date.now(),
