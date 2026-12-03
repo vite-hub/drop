@@ -53,6 +53,7 @@ const repo = (name) => `github.com/acme/${name}`
 const from = (name, extra = {}) =>
   doc({ agent: { model: "m", session: { project: name, repository: repo(name) } }, ...extra })
 const idOf = async (tool, input) => (await call(tool, input)).structuredContent
+const labelOf = async (id) => (await dropDetail(await findDrop(id), who, "https://drop.example")).label
 
 test("a drop from no project takes PERS, created lazily, and numbers count up", async () => {
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_labels").get().n, 0)
@@ -155,18 +156,18 @@ test("a fork cannot adopt a label already bound to another repository", async ()
 
 test("a project's logo is an SVG kept inline, or an https URL; anything else is refused", async () => {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>'
-  const inline = await idOf(publish, from("drop", { label: { icon: svg } }))
-  assert.equal(inline.label.icon, `data:image/svg+xml;base64,${btoa(svg)}`)
+  const inline = await labelOf((await idOf(publish, from("drop", { label: { icon: svg } }))).id)
+  assert.equal(inline.icon, `data:image/svg+xml;base64,${btoa(svg)}`)
   for (const icon of [
     `data:image/svg+xml,${encodeURIComponent(svg)}`,
     ` data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)} `,
     `data:image/svg+xml;charset=UTF-8;base64,${btoa(svg)}`,
   ]) {
-    const encoded = await idOf(publish, from("drop", { label: { icon } }))
-    assert.equal(encoded.label.icon, inline.label.icon)
+    const encoded = await labelOf((await idOf(publish, from("drop", { label: { icon } }))).id)
+    assert.equal(encoded.icon, inline.icon)
   }
-  const url = await idOf(publish, from("drop", { label: { icon: "https://example.com/logo.svg" } }))
-  assert.equal(url.label.icon, "https://example.com/logo.svg")
+  const url = await labelOf((await idOf(publish, from("drop", { label: { icon: "https://example.com/logo.svg" } }))).id)
+  assert.equal(url.icon, "https://example.com/logo.svg")
   for (const icon of [
     '<svg onload="alert(1)"></svg>',
     "<svg><script>alert(1)</script></svg>",
@@ -176,6 +177,48 @@ test("a project's logo is an SVG kept inline, or an https URL; anything else is 
     `<svg>${"x".repeat(9000)}</svg>`,
   ])
     assert.match((await call(publish, from("drop", { label: { icon } }))).message ?? "", /icon must be/)
+})
+
+test("a label with a GitHub repository and no logo shows the owner's avatar; a stored logo wins", async () => {
+  const avatar = "https://github.com/vite-hub.png?size=64"
+  const session = (repository) => doc({ agent: { model: "m", session: { project: "drop", repository } } })
+  const hosted = await idOf(publish, session("https://github.com/vite-hub/drop"))
+  assert.equal((await labelOf(hosted.id)).icon, avatar)
+  sql.prepare("UPDATE drop_labels SET project_ref = 'repo:vite-hub/drop' WHERE key = 'DROP'").run()
+  assert.equal((await labelOf(hosted.id)).icon, avatar, "a hostless owner/repo is a GitHub repository too")
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>'
+  const stored = await idOf(publish, from("app", { label: { icon: svg } }))
+  assert.equal((await labelOf(stored.id)).icon, `data:image/svg+xml;base64,${btoa(svg)}`)
+  const gitlab = await idOf(publish, session("https://gitlab.com/acme/tool"))
+  assert.equal((await labelOf(gitlab.id)).icon, null)
+  const personal = await idOf(publish, doc())
+  assert.equal((await labelOf(personal.id)).icon, null)
+  sql
+    .prepare(
+      "INSERT INTO drop_labels (owner_id, key, project_ref, name, color, next) VALUES (?, 'LINE', 'Linear', 'Linear', '#6ac639', 2)",
+    )
+    .run(who.userId)
+  insertDrop("titled", { owner_id: who.userId, label_key: "LINE", label_number: 1 })
+  assert.equal((await labelOf("titled")).icon, null)
+  state.who = who
+  const listed = Object.fromEntries((await labelsGet(event("/api/labels"))).map((label) => [label.key, label.icon]))
+  assert.deepEqual(listed, {
+    DROP: avatar,
+    APPX: `data:image/svg+xml;base64,${btoa(svg)}`,
+    DROA: null,
+    PERS: null,
+    LINE: null,
+  })
+})
+
+test("the label in MCP output leaves out its logo", async () => {
+  const made = await idOf(publish, from("drop", { label: { icon: "https://example.com/logo.svg" } }))
+  const read = (await call(readDrop, { id: made.id })).structuredContent
+  const listed = (await call(listDrops, {})).structuredContent.drops[0]
+  for (const label of [made.label, read.label, listed.label]) {
+    assert.equal(label.id, "DROP-1")
+    assert.ok(!("icon" in label))
+  }
 })
 
 test("requesting file and archive upload URLs allows up to 3 KB of SVG", async ({ onTestFinished }) => {
@@ -193,8 +236,8 @@ test("requesting file and archive upload URLs allows up to 3 KB of SVG", async (
     const refused = await call(publish, from("drop", { ...options, label: { icon: large } }))
     assert.match(refused.message, /SVG logo .* at most 3 KB/)
   }
-  const inline = await idOf(publish, from("drop", { label: { icon: large } }))
-  assert.equal(inline.label.icon, `data:image/svg+xml;base64,${btoa(large)}`)
+  const inline = await labelOf((await idOf(publish, from("drop", { label: { icon: large } }))).id)
+  assert.equal(inline.icon, `data:image/svg+xml;base64,${btoa(large)}`)
 })
 
 test("numbers are never reused, a new version keeps its ID, and concurrent publishes get distinct numbers", async () => {

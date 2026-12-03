@@ -2,7 +2,7 @@ import { formatElementReference } from "#shared/element-reference"
 import { expiryLabel, type Lifetime } from "#shared/expiry"
 import { MAX_LISTED_PAGES } from "#shared/project-bundle"
 import { suggestionLine } from "#shared/suggestion"
-import type { DropComment, DropResource, DropSummary, QuizAnswer, ViewerKind } from "#shared/types"
+import type { DropComment, DropLabel, DropResource, DropSummary, QuizAnswer, ViewerKind } from "#shared/types"
 import type { PollNote, QuizTally, StoredAnswer } from "../utils/answers"
 import { dropPageUrl, type DropRow } from "../utils/drops"
 import { writtenBy } from "#shared/agents"
@@ -10,11 +10,21 @@ import { writtenBy } from "#shared/agents"
 export const SHARE_INPUT =
   "Who can open it: private (only the user), team (everyone on the team opens and comments: everyone signed in to a team Drop, or a team's members in its folders), team_edit (the team also edits a Markdown doc, or the Markdown in a folder, together in the browser), public (anyone with the link opens it, signed-in people comment), or public_comment (anyone with the link comments too, guests included). On a team Drop a public link closes after a few days and it's back to team. Leave it out to keep the current share; a new drop starts as this Drop's default: team on a team Drop or in a team's folders, private otherwise, and inside a folder it shares at least as wide as the folder. Make it public only when the user asks or it's clearly meant for people outside, such as a pull request asset."
 
+const mcpLabel = ({ id, definitionId, key, number, name, color, description }: DropLabel) => ({
+  id,
+  definitionId,
+  key,
+  number,
+  name,
+  color,
+  description,
+})
+
 export function mcpDrop(drop: DropSummary, origin: string, row?: Pick<DropRow, "blobKey">) {
   const file = row?.blobKey ? `/f/${row.blobKey}` : drop.thumbnail
   return {
     id: drop.id,
-    ...(drop.label ? { label: drop.label } : {}),
+    ...(drop.label ? { label: mcpLabel(drop.label) } : {}),
     title: drop.title,
     kind: drop.kind,
     version: drop.version,
