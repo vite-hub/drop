@@ -609,7 +609,11 @@ test("a phone can scroll to and submit a written decision with nine choices", as
       await input.tap()
       await input.fill("A different option")
       await page.locator(".panel[data-open]").getByRole("button", { name: "Save answer" }).tap()
-      assert.deepEqual(await page.evaluate(() => window.answer), { options: [], text: "A different option" })
+      assert.deepEqual(await page.evaluate(() => window.answer), {
+        options: [],
+        text: "A different option",
+        message: true,
+      })
     }
   } finally {
     await browser.close()
