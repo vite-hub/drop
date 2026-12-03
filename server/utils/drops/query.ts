@@ -894,7 +894,7 @@ export async function dropDetail(
   if (!can.view) throw new HTTPError({ status: 404, statusText: "Not found" })
   const { days } = expiryPolicy(event)
   const reviewable = reviewedInFolder(row.kind) && !isAttachment(row)
-  const [versions, body, attachments, views, quiz, gallery, owner, pinned, review, labels, decisions, unseen] =
+  const [versions, body, attachments, views, quiz, gallery, owner, pinned, review, labels, decisions, unseen, github] =
     await Promise.all([
       versionsOf(row, who),
       bodyOf(row, who, origin, event, appText),
@@ -908,6 +908,9 @@ export async function dropDetail(
       labelsOf([row]),
       row.head ? undefined : decisionsOf(row, who, appText === "agent" && row.version > 1),
       row.kind === "folder" || isAttachment(row) ? undefined : unseenOn([row.id], who),
+      isAttachment(row)
+        ? undefined
+        : import("../github-review").then((module) => module.githubReviewOf(row, who, event)),
     ])
   const resources = isAttachment(row) ? [] : resourcesOf(row)
   const detail: DropDetail = {
@@ -944,6 +947,7 @@ export async function dropDetail(
   if (decisions?.previousDecisionAnswers.length) detail.previousDecisionAnswers = decisions.previousDecisionAnswers
   if (review) detail.approval = review.approval
   if (review?.review) detail.folderReview = review.review
+  if (github) detail.githubReview = github
   const own = unseen?.get(row.id)
   if (own) detail.unseen = own
   if (detail.children?.length) {

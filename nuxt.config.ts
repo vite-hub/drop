@@ -188,6 +188,18 @@ export default defineNuxtConfig({
           expiryDays: env.number({ source: env.source("DROP_EXPIRY_DAYS"), default: DEFAULT_EXPIRY_DAYS }),
           customExpiry: env.boolean({ source: env.source("DROP_CUSTOM_EXPIRY"), default: true }),
           contentOrigin: env({ source: env.source("DROP_CONTENT_ORIGIN"), default: "" }),
+          githubReview: {
+            clientId: env({
+              secret: true,
+              optional: true,
+              source: env.source("VITEHUB_GITHUB_CLIENT_ID", { canonical: false }),
+            }),
+            clientSecret: env({
+              secret: true,
+              optional: true,
+              source: env.source("VITEHUB_GITHUB_CLIENT_SECRET", { canonical: false }),
+            }),
+          },
           quotas: {
             enabled: env.boolean({ source: env.source("DROP_QUOTAS"), default: false }),
             plan: env.enum(PLANS, { source: env.source("DROP_DEFAULT_PLAN"), default: "free" }),
