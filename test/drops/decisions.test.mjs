@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { beforeEach, test } from "vite-plus/test"
 import { H3Event, toResponse } from "h3"
 import { createMcpHandler } from "nitro-mcp-toolkit"
@@ -1070,6 +1071,86 @@ test("a person edits or removes their own message, and the answer keeps the late
   const cleared = await patch(made.id, only.id, who, " ")
   assert.deepEqual([cleared.message, cleared.text, cleared.pick], [null, null, null])
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 0, "nothing left of the answer")
+})
+
+const backfillAuthors = readFileSync(
+  new URL(
+    "../../server/databases/default/migrations/20261203162000_drop_pick_message_authors/migration.sql",
+    import.meta.url,
+  ),
+  "utf8",
+)
+const makeLegacy = (id) =>
+  sql.prepare("UPDATE drop_pick_messages SET id = lower(hex(randomblob(16))), user_id = NULL WHERE id = ?").run(id)
+
+test("a message saved with today's write names its author", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  await put(made.id, who, { question: "layout", options: [1], text: "Sidebar", message: true })
+  const row = sql.prepare("SELECT user_id AS userId FROM drop_pick_messages WHERE drop_id = ?").get(made.id)
+  assert.equal(row.userId, "owner")
+})
+
+test("an old note with no author takes the name of whoever saved the answer, and says You to them", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run(made.id)
+  const { message } = await put(made.id, who, { question: "layout", options: [1], text: "Sidebar", message: true })
+  makeLegacy(message.id)
+  sql.exec(backfillAuthors)
+  const [mine] = await threadOf(made.id, who)
+  assert.deepEqual([mine.body, mine.by, mine.mine, mine.agent], ["Sidebar", "Owner", true, null])
+  await put(made.id, mate, { question: "layout", options: [0] })
+  const [theirs] = await threadOf(made.id, mate)
+  assert.deepEqual([theirs.by, theirs.mine], ["Owner", false])
+  state.who = agent
+  assert.match((await call(readDrop, { id: made.id })).content[0].text, /\n- Owner, v1, [^\n]+"Sidebar"/)
+})
+
+test("a recovered note keeps its author and edit controls when the standing answer changes or is cleared", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run(made.id)
+  const { message } = await put(made.id, who, { question: "layout", options: [1], text: "Sidbar", message: true })
+  makeLegacy(message.id)
+  sql.exec(backfillAuthors)
+  const [old] = await threadOf(made.id)
+  assert.deepEqual([old.by, old.mine], ["Owner", true])
+  await put(made.id, who, { question: "layout", options: [0] })
+  assert.deepEqual((await threadOf(made.id))[0], old)
+  await assert.rejects(patch(made.id, old.id, mate, "Mine now"), { status: 404 })
+  const edited = await patch(made.id, old.id, who, "Sidebar")
+  assert.equal(edited.text, "Sidebar")
+  assert.deepEqual([edited.message.by, edited.message.mine], ["Owner", true])
+  await del(made.id, who, "?v=1&question=layout")
+  const cleared = await dropDetail(await findDrop(made.id), who, "https://drop.example")
+  assert.equal(cleared.decisions[0].pick, null)
+  assert.deepEqual(cleared.decisions[0].thread, [edited.message])
+  const afterClear = await patch(made.id, old.id, who, "Still mine")
+  assert.deepEqual([afterClear.message.by, afterClear.message.mine], ["Owner", true])
+})
+
+test("authorless modern messages and unmatched or ambiguous legacy notes still say Someone", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  const { message } = await put(made.id, who, { question: "layout", options: [1], text: "Sidebar", message: true })
+  sql.prepare("UPDATE drop_pick_messages SET user_id = NULL WHERE id = ?").run(message.id)
+  sql.exec(backfillAuthors)
+  const [modern] = await threadOf(made.id)
+  assert.deepEqual([modern.by, modern.mine], [null, false])
+  await assert.rejects(patch(made.id, message.id, who, "Not mine"), { status: 404 })
+
+  makeLegacy(message.id)
+  sql.prepare("UPDATE drop_pick_messages SET version = version + 1 WHERE drop_id = ?").run(made.id)
+  sql.exec(backfillAuthors)
+  assert.equal((await threadOf(made.id))[0].by, null)
+  sql.prepare("UPDATE drop_pick_messages SET version = version - 1 WHERE drop_id = ?").run(made.id)
+  sql
+    .prepare(
+      "INSERT INTO drop_picks (drop_id, question_id, voter, user_id, choices, text, question, version, at) SELECT drop_id, question_id, 'mate', 'mate', choices, text, question, version, at FROM drop_picks WHERE drop_id = ?",
+    )
+    .run(made.id)
+  sql.exec(backfillAuthors)
+  const [stray] = await threadOf(made.id)
+  assert.deepEqual([stray.by, stray.mine], [null, false])
+  state.who = agent
+  assert.match((await call(readDrop, { id: made.id })).content[0].text, /\n- Someone, v1, [^\n]+"Sidebar"/)
 })
 
 test("removing the only written answer reconciles the viewer's poll visibility", async () => {
