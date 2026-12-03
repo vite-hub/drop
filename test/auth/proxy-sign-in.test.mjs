@@ -501,6 +501,15 @@ test.each([false, true])("overlapping proxy refusals reach both logs (throws: %s
   }
   state.auth = auth(throws ? { session: { create: { before } } } : { user: { create: { before } } })
   const token = `test-overlap-refusal-${throws}`
+  const digest = crypto.subtle.digest.bind(crypto.subtle)
+  const key = await digest("SHA-256", new TextEncoder().encode(token))
+  const bothTokenDigests = Promise.withResolvers()
+  let tokenDigests = 0
+  vi.spyOn(crypto.subtle, "digest").mockImplementation((algorithm, data) => {
+    if (algorithm !== "SHA-256" || new TextDecoder().decode(data) !== token) return digest(algorithm, data)
+    if (++tokenDigests === 2) bothTokenDigests.resolve(key)
+    return bothTokenDigests.promise
+  })
   const requests = await Promise.all([handoff(token), handoff(token)])
   assert.equal(attempts, 1)
   const refusal = throws ? { refused: "denied", denied: "AUTH_NOT_MEMBER" } : { refused: "unable_to_create_user" }
