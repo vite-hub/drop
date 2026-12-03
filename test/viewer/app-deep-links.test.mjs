@@ -69,13 +69,15 @@ function openApp(query, { hash = "", files: given, router, served = false } = {}
     useColorMode: () => ref("light"),
     useMounted: () => ref(true),
     useBase64: () => ({ base64: ref("") }),
+    useRequestURL: () => new URL("http://localhost"),
+    useDocFrames: () => ({ element: ref(null), spareElements: () => [] }),
     useAttachmentData: () => ({}),
     useDocEmbeds: () => ({ reloaded: () => {} }),
     useDebounceFn: (fn) => fn,
     useEventListener: () => {},
     useToast: () => ({ add: () => {} }),
     useViewerQuiz: () => ({ receive: () => {} }),
-    useDropFrame: (_frame, _origin, handler) => {
+    useDropFrame: (_frame, _origin, _spares, handler) => {
       const ready = ref(false)
       receive = (message) => {
         if (message.type === "ready") ready.value = true
