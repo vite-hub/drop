@@ -1140,10 +1140,14 @@ textarea::placeholder {
     position: relative;
     width: 32px;
     height: 32px;
-    margin-top: 0;
+    margin-top: 3px;
+  }
+  .attach {
+    margin-left: 3px;
   }
   .send {
-    border-radius: 50%;
+    margin-right: 3px;
+    border-radius: 7px;
   }
   .attach::after,
   .send::after {
@@ -1157,7 +1161,7 @@ textarea::placeholder {
     height: 18px;
   }
   textarea {
-    padding-block: 5px;
+    padding-block: 8px;
     line-height: 22px;
   }
 }
