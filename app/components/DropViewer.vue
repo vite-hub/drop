@@ -2255,7 +2255,6 @@ watch(
   () => (commentsOpen.value ? threadComment.value?.n : undefined),
   (n) => textValue(route.query.comment) !== (n ? String(n) : undefined) && void setQuery({ comment: n }),
 )
-// J and K keep this viewer mounted across a folder's items (useViewerKey): what belongs to one item starts over.
 watch(
   () => drop.value.id,
   () => {

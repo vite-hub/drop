@@ -3,7 +3,6 @@ import { type DropLink, dropPath } from "#shared/links"
 import { isPublic } from "#shared/share"
 
 definePageMeta({
-  // One page for every drop: DropViewer's key decides what remounts, so J and K keep the viewer's bar.
   key: "drop",
   middleware: async (to) => {
     const { data: me } = await useMe()

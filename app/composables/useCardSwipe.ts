@@ -57,7 +57,6 @@ export function useCardSwipe(options: {
     if (ease) tidy.start(card)
   }
   const settle = (card: HTMLElement) => place(card, 0, SETTLE)
-  /** Brings the next item's card in from the side it comes from; false when no swipe led here. */
   function enter(card: HTMLElement) {
     const from = arriving
     arriving = undefined
@@ -101,7 +100,6 @@ export function useCardSwipe(options: {
       back = undefined
       stranded.stop()
       unwatch?.()
-      // A viewer kept mounted across a folder's items has the same card: it enters as the next one.
       if (card.isConnected && !enter(card)) settle(card)
     }
     unwatch = watch(options.moving, (now) => !now && back?.())

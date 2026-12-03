@@ -45,7 +45,6 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     onRequest: commentRead,
     ...(import.meta.client ? { getCachedData: prefetchedData(() => (prefetchedComments = true)) } : {}),
   })
-  // A viewer kept mounted across a folder's items takes each item's prefetched comments on a key change; read them again.
   watch(comments.data, () => {
     if (!mounted || !prefetchedComments) return
     prefetchedComments = false

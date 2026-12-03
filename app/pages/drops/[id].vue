@@ -1,5 +1,4 @@
 <script setup lang="ts">
-// One page for every drop: DropViewer's key decides what remounts, so J and K keep the viewer's bar.
 definePageMeta({ key: "drop" })
 const route = useRoute("drops-id")
 const { drop, comments } = provideDrop(
