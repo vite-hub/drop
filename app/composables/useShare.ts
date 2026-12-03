@@ -4,8 +4,11 @@ import type { DropSummary, Viewer } from "#shared/types"
 
 export function shareItems(viewer: Viewer | null | undefined, drop: Pick<DropSummary, "kind" | "teamFolder" | "team">) {
   const mode = drop.team ? "team" : (viewer?.mode ?? "personal")
-  return SHARES.map((value) => {
-    const blocked = shareBlock(value, mode, viewer?.publicLinkDays ?? null, drop, Boolean(viewer?.teams))
+  const teams = Boolean(viewer?.teams)
+  const shares =
+    mode === "personal" && !teams ? SHARES.filter((value) => value !== "team" && value !== "team_edit") : SHARES
+  return shares.map((value) => {
+    const blocked = shareBlock(value, mode, viewer?.publicLinkDays ?? null, drop, teams)
     return {
       value,
       label: SHARE_LABELS[value],
