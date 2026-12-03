@@ -58,12 +58,14 @@ const shownThread = (index: number) => (unfolded.has(index) ? threadOf(index) : 
 const earlier = (index: number) => (unfolded.has(index) ? 0 : Math.max(0, threadOf(index).length - RECENT))
 const editing = ref<{ index: number; id: string; body: string } | null>(null)
 function startEdit(index: number, message: DropPickMessage) {
+  if (props.busy) return
   editing.value = { index, id: message.id, body: message.body }
   void nextTick(() =>
     root.value?.querySelector<HTMLTextAreaElement>(`[data-message="${message.id}"] textarea`)?.focus(),
   )
 }
 function saveEdit() {
+  if (props.busy) return
   const edit = editing.value
   editing.value = null
   const before = edit && threadOf(edit.index).find((message) => message.id === edit.id)
@@ -654,6 +656,7 @@ function nextOpen(from: number) {
                               v-if="message.mine && !readonly && !message.id.startsWith('pending-')"
                               aria-label="Edit your message"
                               class="pen"
+                              :disabled="busy"
                               title="Edit"
                               type="button"
                               @click="startEdit(index, message)"
