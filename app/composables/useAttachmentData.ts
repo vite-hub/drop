@@ -26,24 +26,29 @@ const cached = <T>(read: (path: string) => Promise<T>) => {
   }
 }
 const readBlob = (path: string) => $fetch<Blob>(path, { responseType: "blob" })
+type Sources = Pick<DropDetail, "content" | "html" | "attachments">
+const imagePaths = (drop: Sources, host: string) =>
+  embeddedImagePaths(
+    [drop.content ?? "", drop.html ?? ""],
+    host,
+    (drop.attachments ?? []).filter((file) => file.kind === "image").map((file) => new URL(file.url).pathname),
+  )
+const mediaPaths = (drop: Sources, host: string) =>
+  embeddedMediaPaths(
+    [drop.content ?? "", drop.html ?? ""],
+    host,
+    (drop.attachments ?? []).map((file) => new URL(file.url).pathname),
+  )
+
+export function deferAttachments(drop: Sources, { host, origin }: { host: string; origin: string }) {
+  return deferPdfs(deferMedia(deferImages(drop.html ?? "", imagePaths(drop, host)), mediaPaths(drop, host)), origin)
+}
 
 export function useAttachmentData(drop: Ref<DropDetail>) {
   const data = shallowRef<Record<string, string> | null>(null)
   const { host, origin } = useRequestURL()
-  const images = computed(() =>
-    embeddedImagePaths(
-      [drop.value.content ?? "", drop.value.html ?? ""],
-      host,
-      (drop.value.attachments ?? []).filter((file) => file.kind === "image").map((file) => new URL(file.url).pathname),
-    ),
-  )
-  const media = computed(() =>
-    embeddedMediaPaths(
-      [drop.value.content ?? "", drop.value.html ?? ""],
-      host,
-      (drop.value.attachments ?? []).map((file) => new URL(file.url).pathname),
-    ),
-  )
+  const images = computed(() => imagePaths(drop.value, host))
+  const media = computed(() => mediaPaths(drop.value, host))
   const pdfs = computed(() => embeddedPdfPaths(drop.value.html ?? "", origin))
   const fetchImage = cached((path) => readBlob(path).then(blobDataUrl))
   const fetchMedia = cached(readBlob)
@@ -70,7 +75,6 @@ export function useAttachmentData(drop: Ref<DropDetail>) {
   )
   const inline = (source: string) =>
     data.value ? source.replace(FILE_LINK, (match, path: string) => data.value![path] ?? match) : source
-  const defer = (html: string) => deferPdfs(deferMedia(deferImages(html, images.value), media.value), origin)
   const load = (path: string): Promise<string | Blob | null> =>
     images.value.includes(path)
       ? fetchImage(path)
@@ -78,5 +82,5 @@ export function useAttachmentData(drop: Ref<DropDetail>) {
         ? fetchMedia(path)
         : Promise.resolve(null)
   const pdfOf = (src: string) => localPdf(src, origin)
-  return { ready: computed(() => data.value !== null), deferred, inline, defer, load, pdfs, pdfOf }
+  return { ready: computed(() => data.value !== null), deferred, inline, load, pdfs, pdfOf }
 }

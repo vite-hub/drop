@@ -58,6 +58,8 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
     useColorMode: () => ref("dark"),
     useMounted: () => ref(true),
     useBase64: () => ({ base64: ref("") }),
+    useRequestURL: () => new URL("http://localhost"),
+    useDocFrames: () => ({ element: ref(null), spareElements: () => [] }),
     useAttachmentData: () => ({
       ready: ref(true),
       deferred: ref(false),
@@ -71,7 +73,7 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
     useEventListener: () => {},
     useToast: () => ({ add: () => {} }),
     useViewerQuiz: () => ({ receive: () => {} }),
-    useDropFrame: (_frame, _origin, handler) => {
+    useDropFrame: (_frame, _origin, _spares, handler) => {
       receive = handler
       return {
         ready: ref(false),
