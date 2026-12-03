@@ -366,6 +366,7 @@ interface ReviewParticipant {
   participant: string
   name: string
   image: string | null
+  agent?: string
 }
 
 export interface ReviewThread {
