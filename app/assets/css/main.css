@@ -366,7 +366,7 @@ body {
 }
 
 /* Device mode's bar comes from vite-hub/ui (DeviceFrame). Drop marks the breakpoint the page is at in its tool blue. */
-.vh-device-frame__band[aria-pressed="true"] {
+[data-slot="device-frame-breakpoint"][aria-pressed="true"] {
   background: var(--color-tool);
   border-color: var(--color-tool);
   color: white;
