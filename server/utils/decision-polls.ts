@@ -21,7 +21,7 @@ const MIN_COLUMNS = 2
 const MAX_COLUMNS = 6
 const DEFAULT_COLUMNS = 3
 
-const PROPS = new Set(["id", ":multiple", "multiple", "note", "class", "columns", ":columns"])
+const PROPS = new Set(["id", ":multiple", "multiple", ":decide", "decide", "note", "class", "columns", ":columns"])
 const parse = createMarkdownParser({ plugins: [taskList(), components(), attributes()], registerDefaultPlugins: false })
 const parseDoc = createMarkdownParser({
   plugins: [frontmatter(), taskList(), components(), attributes()],
@@ -138,7 +138,7 @@ function poll(node: Element, seen: Set<string>): DropDecision {
   const unknown = Object.keys(props).filter((key) => !PROPS.has(key))
   if (unknown.length)
     refuse(
-      `Poll #${id} has ${unknown.map((key) => key.replace(/^:/, "")).join(", ")}. A poll on Drop takes #id, multiple, columns, and note="placeholder".`,
+      `Poll #${id} has ${unknown.map((key) => key.replace(/^:/, "")).join(", ")}. A poll on Drop takes #id, multiple, decide, columns, and note="placeholder".`,
     )
   const columns = columnsOf(props.columns ?? props[":columns"], id!)
   const children = childrenOf(node)
@@ -160,12 +160,16 @@ function poll(node: Element, seen: Set<string>): DropDecision {
   const multiple = props.multiple ?? props[":multiple"]
   if (multiple !== undefined && !isOn(multiple) && !isOff(multiple))
     refuse(`Poll #${id} has multiple="${textValue(multiple)}". Write multiple, or leave it out for one answer.`)
+  const decide = props.decide ?? props[":decide"]
+  if (decide !== undefined && !isOn(decide) && !isOff(decide))
+    refuse(`Poll #${id} has decide="${textValue(decide)}". Write decide for one shared answer, or leave it out.`)
   const note = textValue(props.note)?.trim()
   return {
     id: id!,
     question,
     options: [...options.filter((item) => item.recommended), ...options.filter((item) => !item.recommended)],
     ...(isOn(multiple) ? { multiple: true as const } : {}),
+    ...(isOn(decide) ? { decide: true as const } : {}),
     ...(columns ? { columns } : {}),
     ...(note && !isOn(note) && !isOff(note)
       ? { note: within(note, MAX_NOTE, `The note placeholder of poll #${id}`) }
