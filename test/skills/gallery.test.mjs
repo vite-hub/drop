@@ -34,7 +34,8 @@ test("a line under an image is its caption: one figure, with the line in its fig
 })
 
 test("a doc with ::gallery and a poll of picture cards publishes: the lint knows both", async () => {
-  const poll = "::poll{#album multiple columns}\nWhich?\n\n- [ ] ![A lake](https://example.com/lake.jpg) The lake\n- [ ] ![A boat](https://example.com/boat.jpg) The boat\n::\n"
+  const poll =
+    "::poll{#album multiple columns}\nWhich?\n\n- [ ] ![A lake](https://example.com/lake.jpg) The lake\n- [ ] ![A boat](https://example.com/boat.jpg) The boat\n::\n"
   assert.deepEqual(await lintMarkdown(`${PHOTOS}\n${poll}`), [])
 })
 
@@ -48,7 +49,8 @@ test("::gallery renders its photos as captioned cells that open in the zoom, fro
   assert.match(html, /data-zoom-gallery/)
   const inline = scripts(html)
   assert.ok(inline.length > 0, "the gallery's zoom needs its runtime")
-  for (const script of inline) assert.ok(RENDERER_SCRIPTS.includes(script), "every renderer script is allowed by the CSP")
+  for (const script of inline)
+    assert.ok(RENDERER_SCRIPTS.includes(script), "every renderer script is allowed by the CSP")
 })
 
 test("a poll with columns renders picture cards inside Drop's question box", async () => {
@@ -68,5 +70,6 @@ Which photos go in the album?
   assert.doesNotMatch(html, /unsupported-component|render-error/)
   assert.match(html, /data-drop-poll="album"/)
   assert.equal([...html.matchAll(/<img[^>]*src="https:\/\/example\.com\/(lake|market|roof)\.jpg"/g)].length, 3)
-  for (const script of scripts(html)) assert.ok(RENDERER_SCRIPTS.includes(script), "every renderer script is allowed by the CSP")
+  for (const script of scripts(html))
+    assert.ok(RENDERER_SCRIPTS.includes(script), "every renderer script is allowed by the CSP")
 })

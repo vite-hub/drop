@@ -86,7 +86,6 @@ export const renderPlugins = [
 
 const parse = createMarkdownParser({ plugins: renderPlugins, registerDefaultPlugins: false })
 
-// A poll or question's script is the same on every page, so one rendered here is the one the CSP allows by hash.
 const QUIZ_POLL = "::poll\nA question\n\n- [ ] One\n- [ ] Two\n::\n"
 
 export const RENDERER_SCRIPTS = [
@@ -359,7 +358,6 @@ const QUEUE_RETIRED = {
   fix: "Publish each task as its own drop in one folder; people step through them with J and K. The review-folder skill has the steps.",
 }
 
-// comark-carousel turns ::gallery into HTML while parsing, so it is no component, and the preset's blocks leave it out.
 const LINT_COMPONENTS = [...ALLOWED_TAGS.filter((tag) => !RETIRED_TAGS.includes(tag)), ...preset.blocks, "gallery"]
 
 export async function lintMarkdown(markdown: string, event?: H3Event): Promise<MarkdownProblem[]> {

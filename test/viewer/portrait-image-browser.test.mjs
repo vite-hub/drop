@@ -38,7 +38,9 @@ and after.
 ![Alone](${image})`
   const document = await renderMarkdownDocument(async () => markdown, "/f/captioned.md", "captioned.md")
   const figures = [
-    ...document.matchAll(/<figure>\s*(?:<a\b[^>]*>)?<img[^>]+alt="([^"]+)"[\s\S]*?<figcaption>\s*([\s\S]*?)\s*<\/figcaption>/g),
+    ...document.matchAll(
+      /<figure>\s*(?:<a\b[^>]*>)?<img[^>]+alt="([^"]+)"[\s\S]*?<figcaption>\s*([\s\S]*?)\s*<\/figcaption>/g,
+    ),
   ]
   assert.deepEqual(
     figures.map(([, alt, caption]) => [alt, caption]),

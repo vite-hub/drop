@@ -61,7 +61,6 @@ const isOn = (value: unknown) => value === true || value === "true" || value ===
 const isOff = (value: unknown) => value === false || value === "false"
 const isList = (node: ComarkNode) => isElement(node) && (node[0] === "ul" || node[0] === "ol")
 
-// A card's picture is the image an option starts with, right after its checkbox, as comark-quiz reads it.
 function pictureOf(nodes: ComarkNode[], id: string) {
   const image = nodes.slice(1).find((node) => typeof node !== "string" || node.trim())
   if (!isElement(image) || image[0] !== "img") return
@@ -123,7 +122,9 @@ function columnsOf(value: unknown, id: string): number | undefined {
   if (isOn(value)) return DEFAULT_COLUMNS
   const columns = Number(textValue(value))
   if (!Number.isInteger(columns) || columns < MIN_COLUMNS || columns > MAX_COLUMNS)
-    refuse(`Poll #${id} has columns="${textValue(value)}". Write a number from ${MIN_COLUMNS} to ${MAX_COLUMNS}, or columns alone for ${DEFAULT_COLUMNS}.`)
+    refuse(
+      `Poll #${id} has columns="${textValue(value)}". Write a number from ${MIN_COLUMNS} to ${MAX_COLUMNS}, or columns alone for ${DEFAULT_COLUMNS}.`,
+    )
   return columns
 }
 

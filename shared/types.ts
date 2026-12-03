@@ -152,7 +152,6 @@ export interface DropDecision {
   question: string
   options: { title: string; image?: { src: string; alt: string }; detail?: string; recommended?: string }[]
   multiple?: true
-  /** Show the options as a grid of cards this many wide, at most; an option that starts with an image is a picture card. */
   columns?: number
   note?: string
 }

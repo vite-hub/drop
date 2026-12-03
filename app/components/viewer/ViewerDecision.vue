@@ -552,7 +552,7 @@ function nextOpen(from: number) {
                 <div class="panel-in">
                   <ol
                     class="opts"
-                    :class="decision.columns && 'cards'"
+                    :class="decision.columns ? 'cards' : undefined"
                     :style="decision.columns ? { '--columns': decision.columns } : undefined"
                   >
                     <li v-for="(option, at) in decision.options" :key="at">
