@@ -101,7 +101,17 @@ export async function keyedName(event: H3Event | undefined, purpose: string, val
   return hex(mac.subarray(0, 16))
 }
 
-type SealPurpose = "token" | "choice" | "doc" | "folder-doc" | "upload" | "image" | "app-files" | "presence" | "watch"
+type SealPurpose =
+  | "token"
+  | "choice"
+  | "doc"
+  | "folder-doc"
+  | "upload"
+  | "image"
+  | "app-files"
+  | "presence"
+  | "watch"
+  | "github"
 
 const sealRoot = async (event: H3Event) => hex(await sha256(encoder.encode(`review-token:${authSecret(event)}`)))
 
@@ -748,7 +758,9 @@ function reviewThread(item: ReviewItem, others: boolean, signedIn: boolean): Rev
     const key = JSON.stringify([message.authorId, message.agent?.name])
     const participant = participants.get(key) ?? messageId
     participants.set(key, participant)
-    return { participant, name: writtenBy(message), image: message.agent ? null : message.authorImage }
+    return message.agent
+      ? { participant, name: writtenBy(message), image: message.agent.image, agent: message.agent.name }
+      : { participant, name: message.authorName, image: message.authorImage }
   }
   return {
     n: item.n,

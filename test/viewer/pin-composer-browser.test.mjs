@@ -221,6 +221,59 @@ test(
 )
 
 // Two Vite servers and a browser start inside it, which takes more than the default 5 s on a busy CI runner.
+// A dictation tool pastes what was said, often several lines. The comment goes in the paste itself: if the field took
+// the text first, the card would grow to hold it and be painted that tall for a few frames before the send closed it.
+test("pasted text sends in the paste, so the box never grows to hold it", { timeout: 60_000 }, async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await open(browser)
+    const field = page.locator("textarea")
+    const said = "The order makes me read it twice.\r\nSay what changes first, then why.\nAnd drop the last sentence."
+    const paste = (text) =>
+      field.evaluate((field, text) => {
+        const clipboard = new DataTransfer()
+        clipboard.setData("text/plain", text)
+        const height = field.offsetHeight
+        const event = new ClipboardEvent("paste", { clipboardData: clipboard, cancelable: true, bubbles: true })
+        field.dispatchEvent(event)
+        return {
+          handled: event.defaultPrevented,
+          sent: submissions.length,
+          held: field.value,
+          grew: field.offsetHeight - height,
+        }
+      }, text)
+    await field.focus()
+    const count = await page.evaluate(() => submissions.length)
+    assert.deepEqual(await paste(said), { handled: true, sent: count + 1, held: "", grew: 0 })
+    assert.deepEqual(await page.evaluate(() => submissions.at(-1)), {
+      body: "The order makes me read it twice.\nSay what changes first, then why.\nAnd drop the last sentence.",
+      files: [],
+    })
+    assert.equal(await field.inputValue(), "")
+
+    // The paste lands where the caret is, over what was selected, as the browser would have put it.
+    await field.fill("Keep this, not that")
+    await field.evaluate((field) => field.setSelectionRange(11, 19))
+    assert.equal((await paste("the other one")).handled, true)
+    assert.equal(await page.evaluate(() => submissions.at(-1).body), "Keep this, the other one")
+
+    await field.fill("Keep old END")
+    await field.evaluate((field) => {
+      field.maxLength = field.value.length
+      field.setSelectionRange(5, 8)
+    })
+    assert.equal((await paste("XYZ++++")).handled, true)
+    assert.equal(await page.evaluate(() => submissions.at(-1).body), "Keep XYZ END")
+
+    // Blank text is not a comment: the browser pastes it and nothing sends.
+    const before = await page.evaluate(() => submissions.length)
+    assert.deepEqual(await paste("  \n"), { handled: false, sent: before, held: "", grew: 0 })
+  } finally {
+    await browser.close()
+  }
+})
+
 test(
   "immediate guest lookups preserve native keyboard input in compact and dock composers",
   { timeout: 30_000 },

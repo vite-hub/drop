@@ -62,7 +62,7 @@ const entry = `
   import { prefetchedDropKey } from "${root}app/utils/prefetched.ts"
   import { useViewerPopoverReturn } from "${root}app/composables/useViewerPopoverReturn.ts"
   Object.assign(window, Vue, VueUse)
-  Object.assign(window, { keys, prefetchedDropKey, prefetch: () => {}, KIND_ICONS, KIND_LABELS })
+  Object.assign(window, { keys, prefetchedDropKey, prefetch: async () => {}, KIND_ICONS, KIND_LABELS })
   window.useViewerPopoverReturn = useViewerPopoverReturn
   window.useHead = () => {}
   const states = new Map()

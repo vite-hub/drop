@@ -2,6 +2,7 @@
 import { tally } from "#shared/poll-results"
 import { MAX_ANSWER_TEXT } from "#shared/schemas"
 import type { DropDecision, DropPick, DropPickMessage } from "#shared/types"
+import type { ImagePick } from "~/composables/useImagePicks"
 
 const props = defineProps<{
   decisions: DropDecision[]
@@ -13,7 +14,7 @@ const props = defineProps<{
   readonly?: boolean
 }>()
 const emit = defineEmits<{
-  answer: [index: number, value: DecisionAnswer | null, onSaved?: () => void]
+  answer: [index: number, value: DecisionAnswer | null, onSaved?: (saved: boolean) => void]
   edit: [index: number, id: string, body: string]
 }>()
 const collapsed = defineModel<boolean>("collapsed", { default: false })
@@ -84,6 +85,8 @@ function onEditKey(event: KeyboardEvent) {
 }
 
 const added = props.decisions.map(() => useImagePicks())
+const sending = reactive(new Map<number, ImagePick[]>())
+const staged = (index: number) => added[index]!.picks.value.filter((pick) => !sending.get(index)?.includes(pick))
 const sendAfterPaste = usePasteSend()
 const dropped = reactive(new Map<number, string[]>())
 const savedImages = (index: number) =>
@@ -114,15 +117,32 @@ function write(index: number) {
   if (props.busy || props.readonly || !changed(index)) return
   const images = added[index]!
   const submitted = images.picks.value
-  const said = draftOf(index).trim()
+  const typed = draftOf(index)
+  const said = typed.trim()
   const value = writeAnswer(
     props.picks[index] ?? null,
     said || props.picks[index]?.text || "",
     savedImages(index).map((image) => image.id),
     submitted.map((pick) => pick.file),
   )
-  emit("answer", index, value && said ? { ...value, message: true } : value, () => {
-    if (draftOf(index).trim() === said) drafts.delete(index)
+  if (said) drafts.delete(index)
+  sending.set(index, submitted)
+  const form = scroller.value?.querySelector<HTMLElement>(`[data-item="${index}"] form.composer`)
+  const top = form?.getBoundingClientRect().top
+  if (form && top !== undefined)
+    void nextTick(() => {
+      const box = scroller.value
+      const by = form.getBoundingClientRect().top - top
+      if (!box || by <= 0) return
+      box.scrollTop += by
+      fades()
+    })
+  emit("answer", index, value && said ? { ...value, message: true } : value, (saved) => {
+    sending.delete(index)
+    if (!saved) {
+      if (said && !draftOf(index)) setDraft(index, typed)
+      return
+    }
     for (const pick of submitted) images.remove(pick)
     if (!images.picks.value.length) images.clear()
     dropped.delete(index)
@@ -130,8 +150,13 @@ function write(index: number) {
 }
 function pasted(event: ClipboardEvent, index: number) {
   if (props.busy || props.readonly) return
-  sendAfterPaste(event, { text: () => draftOf(index), files: () => added[index]!.picks.value.length }, () =>
-    write(index),
+  sendAfterPaste(
+    event,
+    {
+      files: () => added[index]!.picks.value.length,
+      write: (text) => setDraft(index, text),
+    },
+    () => write(index),
   )
   added[index]!.paste(event)
 }
@@ -702,7 +727,7 @@ function nextOpen(from: number) {
                         @submit.prevent="write(index)"
                       >
                         <div
-                          v-if="savedImages(index).length || added[index]!.picks.value.length"
+                          v-if="savedImages(index).length || staged(index).length"
                           class="flex flex-wrap gap-1.5 px-1 pt-1.5"
                         >
                           <span v-for="image in savedImages(index)" :key="image.id" class="thumb">
@@ -717,7 +742,7 @@ function nextOpen(from: number) {
                               <UIcon class="size-2.5" name="i-mingcute-close-line" />
                             </button>
                           </span>
-                          <span v-for="pick in added[index]!.picks.value" :key="pick.url" class="thumb">
+                          <span v-for="pick in staged(index)" :key="pick.url" class="thumb">
                             <img :alt="pick.file.name" :src="pick.url" />
                             <button
                               :aria-label="`Remove ${pick.file.name || 'image'}`"
@@ -1364,6 +1389,11 @@ textarea::placeholder {
   align-self: flex-end;
   align-items: flex-end;
 }
+/* Your message comes in as you send it, from the box below it. The saved copy that replaces it doesn't play it again. */
+.msg[data-message^="pending-"] {
+  transform-origin: bottom right;
+  animation: sent 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
 .who {
   display: inline-flex;
   align-items: center;
@@ -1427,6 +1457,12 @@ textarea::placeholder {
   from {
     scale: 0.6;
     opacity: 0;
+  }
+}
+@keyframes sent {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
   }
 }
 @keyframes draw {

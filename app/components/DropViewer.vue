@@ -602,7 +602,7 @@ watch(
 )
 const frame = useTemplateRef<HTMLIFrameElement>("frame")
 const { bottom: frameBottom } = useElementBounding(() => (prototypeCanvas.value ? frame.value : null))
-const { srcdoc, contentOrigin, frameSrc, frameKey, frameScheme, ready, send, unplaced, openPath, picker, whenHeld } =
+const { docFrames, contentOrigin, frameSrc, frameKey, frameScheme, ready, send, unplaced, openPath, picker, whenHeld } =
   useViewerFrame({
     drop,
     frame,
@@ -631,6 +631,7 @@ const { srcdoc, contentOrigin, frameSrc, frameKey, frameScheme, ready, send, unp
     touch: (message, box) => cardSwipe.touch(message, box),
     shortcut: frameShortcut,
     presence,
+    neighbours: () => inFolder.neighbours.value,
     question: (id) => openQuestion(id),
     heading: (id, copySection) => {
       const here = new URL(route.fullPath, link.value)
@@ -2154,10 +2155,10 @@ function setAnswer(current: typeof drop.value, revision: number | undefined, id:
   }
 }
 
-async function decide(index: number, value: DecisionAnswer | null, onSaved?: () => void) {
+async function decide(index: number, value: DecisionAnswer | null, onSaved?: (saved: boolean) => void) {
   const current = drop.value
   const made = decisions.value?.[index]
-  if (!made || !canDecide.value || deciding.value) return
+  if (!made || !canDecide.value || deciding.value) return onSaved?.(false)
   deciding.value = true
   const before = currentPicks.value[index] ?? null
   const revision = decisionsRevision.value
@@ -2217,11 +2218,11 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: () 
   } catch (error) {
     set({ pick: made.pick, votes: made.votes, thread: threadBefore })
     notify.fail(value === null ? "Couldn't clear your answer" : "Couldn't save your answer", error)
-    return
+    return onSaved?.(false)
   } finally {
     deciding.value = false
   }
-  onSaved?.()
+  onSaved?.(true)
 }
 async function editAnswerMessage(index: number, id: string, body: string) {
   const current = drop.value
@@ -2527,7 +2528,11 @@ watch(
               />
             </div>
           </div>
-          <ViewerDevice v-else-if="contentOrigin || srcdoc" :on="sizable" :bottom="dockClearance ? 16 : undefined">
+          <ViewerDevice
+            v-else-if="contentOrigin || docFrames.shown.value !== undefined"
+            :on="sizable"
+            :bottom="dockClearance ? 16 : undefined"
+          >
             <iframe
               v-if="contentOrigin"
               :key="frameKey"
@@ -2539,18 +2544,26 @@ watch(
               :src="frameSrc"
               :title="drop.title"
             />
-            <iframe
-              v-else
-              :key="drop.id"
-              ref="frame"
-              class="block min-h-0 w-full flex-1 bg-default"
-              :style="{ colorScheme: frameScheme }"
-              data-allow-mismatch="attribute"
-              :allow="frameAllow(drop.kind)"
-              :sandbox="previewSandbox(drop.kind)"
-              :srcdoc="srcdoc"
-              :title="drop.title"
-            />
+            <div v-else class="relative flex min-h-0 w-full flex-1 flex-col">
+              <iframe
+                v-for="doc in docFrames.frames.value"
+                :key="doc.key"
+                :ref="(element) => docFrames.bind(doc.key, element)"
+                class="block min-h-0 w-full flex-1 bg-default"
+                :class="doc.key === docFrames.shown.value ? 'relative' : 'absolute inset-0 h-full'"
+                :style="{
+                  colorScheme: doc.key === docFrames.shown.value ? frameScheme : undefined,
+                  zIndex: doc.key === docFrames.top.value ? 1 : undefined,
+                }"
+                data-allow-mismatch="attribute"
+                :inert="doc.key !== docFrames.shown.value || doc.key !== docFrames.top.value"
+                :allow="frameAllow(drop.kind)"
+                :sandbox="previewSandbox(drop.kind)"
+                :srcdoc="doc.srcdoc"
+                :title="drop.title"
+                @load="docFrames.load(doc.key)"
+              />
+            </div>
           </ViewerDevice>
 
           <template v-if="galleryShown">
@@ -2828,6 +2841,13 @@ watch(
               v-if="drop.kind !== 'markdown'"
               :related-to="relatesTo"
               :resources="drop.resources ?? []"
+            />
+            <LazyViewerGitHubReview
+              v-if="drop.githubReview && !editing && !trashed"
+              :key="drop.id"
+              :drop-id="drop.id"
+              :review="drop.githubReview"
+              :refresh-target="() => state.drop.refresh()"
             />
             <UButton
               aria-label="Share drop"

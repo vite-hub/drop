@@ -58,6 +58,7 @@ const STYLE =
 .compose { flex: none; padding: 8px; border-top: 1px solid var(--border); }
 .pop .compose { padding: 0; border: 0; }
 textarea { display: block; width: 100%; min-height: 64px; max-height: 200px; resize: vertical; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
+textarea[readonly] { background: var(--soft); cursor: progress; }
 .thread textarea { min-height: 40px; }
 .files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .files:empty { display: none; }
@@ -668,26 +669,32 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // it would be a guess on top of the page, and the list shows it only when asked, with the screenshot it came with.
   const away = (item) => Boolean(item.element) && !elementOf(item);
 
+  // An agent's logo comes as a path on Drop.
+  function imageOf(person) {
+    const url = person.image ? URL.parse(person.image, person.agent ? drop : undefined) : null;
+    return url?.protocol === "https:" ? url.href : null;
+  }
   function avatar(person, into) {
     into.textContent = initials(person.name);
-    if (!person.image || !/^https:\/\//.test(person.image)) return into;
+    const src = imageOf(person);
+    if (!src) return into;
     const img = document.createElement("img");
     img.alt = ""; img.referrerPolicy = "no-referrer";
     img.onload = () => { into.textContent = ""; into.appendChild(img); };
-    img.src = person.image;
+    img.src = src;
     return into;
   }
   // A pin shows its author's picture, like the thread does, on their initials in a colour of their own: those show
   // while it loads, and stay when there's no picture or it fails.
   ${REPLY_FACES}
   // Once someone besides the author has answered, the pin shows who, as a stack of their faces: three, or two and the
-  // count of the rest, like the people button.
+  // count of the rest, like the people button. An agent answering through the author's account counts, as itself.
   const participantKey = (person) => person.participant || person.name;
   function repliers(item) {
     const seen = new Set([participantKey(item.author)]), people = [];
     for (const { author } of item.replies) {
       const key = participantKey(author);
-      if (!seen.has(key)) { seen.add(key); people.push(author); }
+      if (!seen.has(key)) { seen.add(key); people.push(author.agent ? { ...author, name: author.agent } : author); }
     }
     return people;
   }
@@ -709,11 +716,12 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     pin.replaceChildren(fallback);
     pin.style.background = faceTint(person.name);
     pin.style.color = "#fff";
-    if (!person.image || !/^https:\/\//.test(person.image)) return;
+    const src = imageOf(person);
+    if (!src) return;
     const img = document.createElement("img");
     img.alt = ""; img.referrerPolicy = "no-referrer";
     img.onload = () => { if (fallback.parentNode === pin) fallback.replaceWith(img); };
-    img.src = person.image;
+    img.src = src;
   }
   // "now", "5m ago", "3h ago", "yesterday", "2d ago" for a week, then the date, in English like the rest of Drop.
   const relative = new Intl.RelativeTimeFormat("en", { style: "narrow", numeric: "auto" });
@@ -1400,8 +1408,21 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     $("[data-act=attach]", form).addEventListener("click", () => input.click());
     input.addEventListener("change", () => { add(Array.from(input.files || [])); input.value = ""; });
     note.addEventListener("paste", (e) => {
+      if (note.readOnly) { e.preventDefault(); return; }
       const pasted = Array.from((e.clipboardData && e.clipboardData.files) || []).filter((file) => file.type.startsWith("image/"));
-      if (pasted.length) { e.preventDefault(); add(pasted); }
+      if (pasted.length) { e.preventDefault(); add(pasted); return; }
+      // Pasted text sends in the paste, with what was typed around the caret, so the box never shows it (drop#365).
+      const text = ((e.clipboardData && e.clipboardData.getData("text/plain")) || "").replace(/\r\n?/g, "\n");
+      if (!text.trim() || (trustedOnly && !e.isTrusted)) return;
+      const before = note.value, prefix = before.slice(0, note.selectionStart), suffix = before.slice(note.selectionEnd);
+      let room = Math.max(0, note.maxLength - prefix.length - suffix.length);
+      if (room > 0 && (text.codePointAt(room - 1) || 0) > 0xffff) room--;
+      const sendNow = () => { if (!note.readOnly) { armed = true; form.requestSubmit(); } };
+      // Nothing fits: the browser's own paste only deletes the selection, and that is what sends.
+      if (!room) return void setTimeout(() => { if (note.value !== before) sendNow(); }, 0);
+      e.preventDefault();
+      note.value = prefix + text.slice(0, room) + suffix;
+      sendNow();
     });
     form.addEventListener("dragover", (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types).includes("Files")) e.preventDefault(); });
     form.addEventListener("drop", (e) => { if (e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); add(Array.from(e.dataTransfer.files)); } });
@@ -1928,7 +1949,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const item = threads.find((t) => t.n === openN);
     const body = replyBox.note.value.trim();
     if (!item || !body || busy) return;
-    busy = true; replySend.disabled = true; replyBox.show("");
+    busy = true; replySend.disabled = true; replyBox.note.readOnly = true; replyBox.show("");
     try {
       ${page ? "" : `if (!session) throw new Error("Your review session ended. Reopen the thread before replying.");`}
       await ensureToken();
@@ -1942,7 +1963,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     } catch (error) {
       replyBox.show((error && error.message) || "Couldn't reach Drop.");
     } finally {
-      busy = false; replySend.disabled = false;
+      busy = false; replySend.disabled = false; replyBox.note.readOnly = false;
     }
   });
 
@@ -2025,7 +2046,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!newBox.sendable()) return;
     const body = newBox.note.value.trim();
     if (!body || busy || !area) return;
-    busy = true; send.disabled = true; send.textContent = "Sending…"; newBox.show("");
+    busy = true; send.disabled = true; newBox.note.readOnly = true; send.textContent = "Sending…"; newBox.show("");
     try {
       ${
         page
@@ -2070,7 +2091,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       unsend();
       newBox.show((error && error.message) || "Couldn't reach Drop.");
     } finally {
-      busy = false; send.disabled = false; send.textContent = ${page ? '"Send"' : 'area?.noScreenshot ? "Send without screenshot" : "Send"'};
+      busy = false; send.disabled = false; newBox.note.readOnly = false; send.textContent = ${page ? '"Send"' : 'area?.noScreenshot ? "Send without screenshot" : "Send"'};
     }
   });
 

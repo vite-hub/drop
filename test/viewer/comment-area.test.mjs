@@ -100,12 +100,14 @@ test("a frame Marker retry releases Done and app browse keys do not dispatch sho
     useMounted: () => ref(false),
     useBase64: () => ({ base64: ref("") }),
     useAttachmentData: () => ({}),
+    useRequestURL: () => new URL("http://localhost"),
+    useDocFrames: () => ({ element: ref(null), spareElements: () => [] }),
     useDocEmbeds: () => ({}),
     useDebounceFn: (fn) => fn,
     useEventListener: () => {},
     useToast: () => ({ add: () => {} }),
     useViewerQuiz: () => ({ receive: () => {} }),
-    useDropFrame: (_frame, _origin, handler) => {
+    useDropFrame: (_frame, _origin, _spares, handler) => {
       receive = handler
       return { ready: ref(false), send: () => {} }
     },

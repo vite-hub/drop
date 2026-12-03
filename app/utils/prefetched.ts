@@ -24,7 +24,7 @@ export function prefetchedDropKey(key: string, folder?: string) {
   return JSON.stringify([key, folder ?? null])
 }
 
-export async function prefetch(key: string, load: () => Promise<unknown>, renew = false) {
+export async function prefetch(key: string, load: () => Promise<unknown>, renew = false): Promise<unknown> {
   if (sessionChanges) return
   const now = Date.now()
   for (const [cachedKey, entry] of held) if (now >= entry.expires) held.delete(cachedKey)
@@ -36,9 +36,12 @@ export async function prefetch(key: string, load: () => Promise<unknown>, renew 
       () => {},
     )
     holding.renewing = false
-    return
+    return holding.data
   }
-  if (holding) return holding.loading
+  if (holding) {
+    await holding.loading
+    return holding.data
+  }
   const oldest = held.keys().next().value
   if (held.size >= LIMIT && oldest !== undefined) held.delete(oldest)
   const entry: Entry = { expires: now + FRESH }
@@ -50,7 +53,8 @@ export async function prefetch(key: string, load: () => Promise<unknown>, renew 
       if (held.get(key) === entry) held.delete(key)
     }
   })()
-  return entry.loading
+  await entry.loading
+  return entry.data
 }
 
 function take(key: string) {

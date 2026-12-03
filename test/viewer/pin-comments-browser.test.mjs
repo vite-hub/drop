@@ -4,6 +4,7 @@ import { chromium, webkit } from "playwright"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
+import { answeredBy } from "../../shared/reply-faces.ts"
 
 // The Pin comment style (view.style "pin"): text comments on a Markdown doc get an avatar pin in the gutter right of the
 // column, level with the quote's last line, instead of the margin's cards.
@@ -50,10 +51,15 @@ async function open(browser, width, list = markers, shown = view, content = html
   const escaped = document.replaceAll("&", "&amp;").replaceAll('"', "&quot;")
   const context = await browser.newContext({ viewport: { width, height: 900 } })
   await context.route("**/*", (route) =>
-    new URL(route.request().url()).hostname === "drop.test"
+    route.request().url() === "https://logo.test/agents/claude.svg"
       ? route.fulfill({
-          contentType: "text/html",
-          body: `<style>body{margin:0}iframe{border:0;width:100vw;height:100vh}</style>
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>',
+        })
+      : new URL(route.request().url()).hostname === "drop.test"
+        ? route.fulfill({
+            contentType: "text/html",
+            body: `<style>body{margin:0}iframe{border:0;width:100vw;height:100vh}</style>
             <iframe sandbox="${PREVIEW_SANDBOX}" srcdoc="${escaped}"></iframe>
             <script>window.posts = []; addEventListener("message", (e) => {
               if (!e.data?.__drop) return;
@@ -63,16 +69,16 @@ async function open(browser, width, list = markers, shown = view, content = html
               e.source.postMessage({ __drop: true, type: "markers", markers: ${JSON.stringify(list)} }, "*");
             });
             window.toFrame = (message) => document.querySelector("iframe").contentWindow.postMessage({ __drop: true, ...message }, "*");</script>`,
-        })
-      : route.abort(),
+          })
+        : route.abort(),
   )
   const page = await context.newPage()
   await page.goto("https://drop.test/")
   const frame = page.frames()[1]
   await frame.waitForFunction(
     (n) =>
-      document.querySelector("drop-comments")?.shadowRoot.querySelectorAll(".gp").length === n ||
-      document.querySelectorAll("drop-bubble").length === n,
+      document.querySelector("drop-comments")?.shadowRoot.querySelectorAll('[data-slot="comment-mark-pin"]').length ===
+        n || document.querySelectorAll("drop-bubble").length === n,
     list.length,
   )
   await frame.evaluate(() => document.fonts.ready)
@@ -355,6 +361,146 @@ for (const [name, selector, shown] of [
     }
   }, 30_000)
 }
+
+// An agent answering through the thread author's account counts once, as itself; the author's own reply does not.
+test("a pin shows an agent that replied through the author's account, once, and not the author's own reply", async () => {
+  const claude = { name: "Claude", image: "/agents/claude.svg" }
+  const thread = (id, quote, agents) => {
+    const replies = agents.map((agent) => ({
+      authorId: "sara",
+      authorName: "Sara Lindqvist",
+      authorImage: null,
+      agent,
+    }))
+    return text(id, quote, {
+      replies: replies.length,
+      ...answeredBy({ authorId: "sara", agent: null, replies }, "https://drop.test"),
+    })
+  }
+  const list = [
+    thread("c1", "one set of numbers", [claude]),
+    thread("c2", "behind the new API", [claude, claude]),
+    thread("c3", "We copy every comment", [null]),
+  ]
+  assert.deepEqual(list[0].repliers, [{ name: "Claude", image: "https://drop.test/agents/claude.svg" }])
+  const browser = await chromium.launch()
+  try {
+    const { frame } = await open(browser, 1440, list)
+    const marks = await frame.evaluate(() =>
+      [...document.querySelector("drop-comments").shadowRoot.querySelectorAll(".gp")].map((pin) => [
+        pin.getAttribute("aria-label"),
+        [...pin.querySelectorAll(".chip")].map((chip) => chip.dataset.initials ?? "img"),
+      ]),
+    )
+    assert.deepEqual(marks.sort(), [
+      ["Comment by Sara Lindqvist, 2 comments", []],
+      ["Comment by Sara Lindqvist, 2 comments, answered by Claude", ["C"]],
+      ["Comment by Sara Lindqvist, 3 comments, answered by Claude", ["C"]],
+    ])
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+// A comment that doesn't get the margin's bubble keeps ViteHub's plain pin: from an earlier version, resolved, on an
+// area, or on a page too narrow for the margin. Its pin shows who answered all the same.
+test("a plain pin shows who answered, from an earlier version, resolved, on an area, and without a margin", async () => {
+  const claude = { name: "Claude", image: "/agents/claude.svg" }
+  const agentAnswered = answeredBy(
+    {
+      authorId: "sara",
+      agent: null,
+      replies: [{ authorId: "sara", authorName: "Sara Lindqvist", authorImage: null, agent: claude }],
+    },
+    "https://logo.test",
+  )
+  const four = { repliers: [person("Ben Ortiz"), person("Cleo Park")], answered: 4 }
+  const list = [
+    text("c1", "one set of numbers", { earlier: true, replies: 1, ...agentAnswered }),
+    text("c2", "behind the new API", {
+      resolved: true,
+      image: "https://logo.test/missing.svg",
+      replies: 1,
+      repliers: [person("Ben Ortiz")],
+      answered: 1,
+    }),
+    {
+      ...text("c3", ""),
+      kind: "area",
+      selector: "article > h1",
+      ox: 100,
+      oy: 100,
+      ow: 400,
+      oh: 600,
+      replies: 5,
+      ...four,
+    },
+    text("c4", "We copy every comment", { earlier: true }),
+    text("c5", "Drop keeps the numbering", { replies: 1, repliers: [person("Ben Ortiz")], answered: 1 }),
+  ]
+  const browser = await chromium.launch()
+  try {
+    const { frame } = await open(browser, 700, list, { ...view, style: "card" })
+    await frame.waitForFunction(() => {
+      const pin = document.querySelector("drop-comments").shadowRoot.querySelector('[data-id="c1"]')
+      return pin && (!pin.querySelector(".chip") || pin.querySelector(".chip img"))
+    })
+    await frame.waitForFunction(() => {
+      const pin = document.querySelector("drop-comments").shadowRoot.querySelector('[data-id="c2"]')
+      return pin?.firstChild?.nodeValue === "SL"
+    })
+    const pins = await frame.evaluate(() =>
+      Object.fromEntries(
+        [...document.querySelector("drop-comments").shadowRoot.querySelectorAll('[data-slot="comment-mark-pin"]')].map(
+          (pin) => {
+            const stack = pin.querySelector(".rf")?.getBoundingClientRect()
+            const box = pin.getBoundingClientRect()
+            return [
+              pin.dataset.id,
+              {
+                plain: !pin.classList.contains("gp"),
+                title: pin.title,
+                chips: [...pin.querySelectorAll(".chip")].map((chip) =>
+                  chip.querySelector("img") ? "img" : chip.dataset.initials,
+                ),
+                more: pin.querySelector(".more")?.dataset.count ?? null,
+                beside: stack ? stack.right > box.right && stack.top < box.top : null,
+              },
+            ]
+          },
+        ),
+      ),
+    )
+    assert.equal(await frame.evaluate(() => document.querySelectorAll("drop-bubble").length), 0)
+    for (const pin of Object.values(pins)) assert.ok(pin.plain)
+    assert.deepEqual(pins.c1.chips, ["img"], "the agent's logo")
+    assert.match(pins.c1.title, /answered by Claude$/)
+    assert.deepEqual(pins.c2.chips, ["BO"])
+    assert.match(pins.c2.title, /answered by Ben Ortiz$/)
+    assert.deepEqual([pins.c3.chips, pins.c3.more], [["BO", "CP"], "+2"])
+    assert.match(pins.c3.title, /answered by Ben Ortiz, Cleo Park and 2 more$/)
+    assert.deepEqual([pins.c4.chips, pins.c4.beside], [[], null], "no answer, no stack")
+    assert.doesNotMatch(pins.c4.title, /answered/)
+    assert.deepEqual(pins.c5.chips, ["BO"], "a page too narrow for the margin")
+    for (const id of ["c1", "c2", "c3", "c5"]) assert.ok(pins[id].beside, "the stack sits on the pin's top right")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("a malformed profile image does not interrupt document reply faces", () => {
+  const replies = [
+    { authorId: "ben", authorName: "Ben Ortiz", authorImage: "https://", agent: null },
+    { authorId: "sara", agent: { name: "Claude", image: "/agents/claude.svg" } },
+  ]
+  assert.deepEqual(answeredBy({ authorId: "sara", agent: null, replies }, "https://drop.test"), {
+    answered: 2,
+    repliers: [
+      { name: "Ben Ortiz", image: null },
+      { name: "Claude", image: "https://drop.test/agents/claude.svg" },
+    ],
+  })
+})
 
 test("margin reply faces open the thread without entering document quotes", async () => {
   const browser = await chromium.launch()

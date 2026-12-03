@@ -1,6 +1,7 @@
 import { DOC_WIDTHS, type DocWidth, planDocument } from "#shared/documents"
 import type { FrameMessage } from "#shared/frame-messages"
 import { injectRuntime, withVariantBar } from "#shared/plan-runtime"
+import { answeredBy } from "#shared/reply-faces"
 import { appLocation, appPageFor, appStaticPageFor, buildProjectDocument } from "#shared/project-bundle"
 import type { DropComment, DropDetail, DropRuntimeError } from "#shared/types"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
@@ -13,17 +14,6 @@ type RuntimeReport = {
   message: string
   source?: string
   page?: string
-}
-
-function answeredBy(authorId: string, replies: DropComment["replies"]) {
-  const seen = new Set([authorId])
-  const people: { name: string; image: string | null }[] = []
-  for (const reply of replies) {
-    if (seen.has(reply.authorId)) continue
-    seen.add(reply.authorId)
-    people.push({ name: reply.authorName, image: reply.authorImage })
-  }
-  return { repliers: people.slice(0, people.length > 3 ? 2 : 3), answered: people.length }
 }
 
 export type ViewerVariants = Omit<Extract<FrameMessage, { type: "variants" }>, "type">
@@ -62,6 +52,7 @@ export function useViewerFrame(options: {
   touch?: (message: Extract<FrameMessage, { type: "touch" }>, box: FrameBox) => void
   shortcut?: (key: string, tool?: ViewerTool) => boolean
   presence?: Presence
+  neighbours?: () => readonly DropDetail[]
   heading?: (id: string, copy: boolean) => void
   question?: (id: string) => void
   docAction?: (action: "markdown" | "download" | "pdf") => void
@@ -123,8 +114,8 @@ export function useViewerFrame(options: {
     (value) => (startZen = value),
     { immediate: true, flush: "sync" },
   )
-  const variantBar = (html: string) =>
-    options.variantBar && html ? withVariantBar(html, `${drop.value.id}@${drop.value.version}`) : html
+  const variantBar = (html: string, { id, version } = drop.value) =>
+    options.variantBar && html ? withVariantBar(html, `${id}@${version}`) : html
   const readPages = shallowRef(new Map<string, string | null>())
   watch([() => drop.value.id, () => drop.value.version], () => {
     readPages.value = new Map()
@@ -141,23 +132,26 @@ export function useViewerFrame(options: {
     return injectRuntime(buildProjectDocument(source, path), dark.value, startInset, true)
   }
   const srcdoc = computed(() => variantBar(frameContent()))
+  const url = useRequestURL()
+  function markdownDocument(markdown: DropDetail) {
+    return planDocument(
+      "markdown",
+      markdown.content ?? "",
+      dark.value,
+      deferAttachments(markdown, url),
+      startInset,
+      startWidth,
+      startZen,
+      globalThis.location?.origin,
+    )
+  }
   function frameContent() {
     const { kind } = drop.value
     if (!mounted.value || kind === "folder" || kind === "site" || kind === "board" || kind === "link") return ""
     if (kind === "app") return appDocument(page.value)
     if (kind === "image")
       return imageData.value ? planDocument("image", imageData.value, dark.value, "", startInset) : ""
-    if (attached.deferred.value)
-      return planDocument(
-        kind,
-        drop.value.content ?? "",
-        dark.value,
-        attached.defer(drop.value.html ?? ""),
-        startInset,
-        startWidth,
-        startZen,
-        globalThis.location?.origin,
-      )
+    if (attached.deferred.value) return markdownDocument(drop.value)
     if (!attached.ready.value) return ""
     return planDocument(
       kind,
@@ -172,6 +166,18 @@ export function useViewerFrame(options: {
   }
 
   const contentOrigin = computed(() => drop.value.contentOrigin)
+  const docFrames = useDocFrames(
+    () => (contentOrigin.value || !srcdoc.value ? null : { id: drop.value.id, srcdoc: srcdoc.value }),
+    () =>
+      mounted.value && drop.value.kind === "markdown"
+        ? (options.neighbours?.() ?? []).flatMap((next) =>
+            next.kind === "markdown" && !next.contentOrigin
+              ? [{ id: next.id, srcdoc: variantBar(markdownDocument(next), next) }]
+              : [],
+          )
+        : [],
+  )
+  const frame = computed(() => options.frame.value ?? docFrames.element.value)
   const hostUrl = () => (contentOrigin.value ? contentOrigin.value + (isApp.value ? location.value : "/") : undefined)
   const frameSrc = ref(hostUrl())
   const frameKey = ref(0)
@@ -237,12 +243,12 @@ export function useViewerFrame(options: {
   let checkingPng = false
   async function offerPng({ name, image }: Extract<FrameMessage, { type: "download-png" }>) {
     if (drop.value.kind !== "html" || checkingPng) return
-    const frame = options.frame.value
+    const shown = frame.value
     const key = frameKey.value
     const { id, version } = drop.value
     const current = () =>
-      frame?.isConnected &&
-      options.frame.value === frame &&
+      shown?.isConnected &&
+      frame.value === shown &&
       frameKey.value === key &&
       drop.value.id === id &&
       drop.value.version === version
@@ -271,7 +277,7 @@ export function useViewerFrame(options: {
       path: contentOrigin.value ? mediaPath.value : null,
       times: readMediaSpots(mediaScope.value),
     })
-  const { ready, send } = useDropFrame(options.frame, contentOrigin, (message, box) => {
+  const { ready, send } = useDropFrame(frame, contentOrigin, docFrames.spareElements, (message, box) => {
     switch (message.type) {
       case "download-png":
         return void offerPng(message)
@@ -448,6 +454,7 @@ export function useViewerFrame(options: {
             authorId,
             authorName,
             authorImage,
+            agent,
             body,
             replies,
             delivery,
@@ -470,7 +477,7 @@ export function useViewerFrame(options: {
             image: authorImage,
             body,
             replies: replies.length,
-            ...answeredBy(authorId, replies),
+            ...answeredBy({ authorId, agent, replies }, window.location.origin),
             ...(delivery ? { waiting: delivery.status } : {}),
           }),
         ),
@@ -543,6 +550,7 @@ export function useViewerFrame(options: {
 
   return {
     srcdoc,
+    docFrames,
     contentOrigin,
     frameSrc,
     frameKey,
