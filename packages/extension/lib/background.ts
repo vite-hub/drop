@@ -1,6 +1,16 @@
 import { browser } from "wxt/browser"
 import { checkDrop, currentDrop, originPattern, type DropCheck } from "./deployment"
-import { blocked, folded, inject, markClosed, markOpen, onTabLoaded, probe, type Policy } from "./injection"
+import {
+  blocked,
+  folded,
+  hasOwnComments,
+  inject,
+  markClosed,
+  markOpen,
+  onTabLoaded,
+  probe,
+  type Policy,
+} from "./injection"
 import type { Hand, LinkProblem, LinkResult, SiteState, State } from "./messages"
 import { host, start } from "./host"
 import { siteIndex } from "./notes"
@@ -43,7 +53,7 @@ async function siteState(tabId: number, kept: string[]): Promise<SiteState | und
   } catch {
     return undefined
   }
-  const reason = blocked(url, await policy())
+  const reason = blocked(url, await policy()) ?? ((await hasOwnComments(tabId)) ? "own" : undefined)
   return { origin, kept: kept.includes(origin), ...(reason ? { blocked: reason } : {}) }
 }
 
@@ -190,7 +200,7 @@ async function press(tabId: number) {
   void refreshIndex()
   const url = await probe(tabId)
   const rules = await policy()
-  if (!url || blocked(url, rules)) return
+  if (!url || blocked(url, rules) || (await hasOwnComments(tabId))) return
   const shown = await browser.tabs.sendMessage(tabId, { type: "pill.toggle" }, { frameId: 0 }).catch(() => undefined)
   if (shown !== undefined) {
     if (shown) await markOpen(tabId, new URL(url).origin)

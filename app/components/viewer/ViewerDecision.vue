@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tally } from "#shared/poll-results"
 import { MAX_ANSWER_TEXT } from "#shared/schemas"
 import type { DropDecision, DropPick, DropPickMessage } from "#shared/types"
 
@@ -6,6 +7,8 @@ const props = defineProps<{
   decisions: DropDecision[]
   picks: (DropPick | null)[]
   threads?: DropPickMessage[][]
+  votes?: (DropPick[] | undefined)[]
+  version?: number
   busy?: boolean
   readonly?: boolean
 }>()
@@ -27,6 +30,18 @@ const tabLabel = computed(() =>
     : `Question${answeredCount.value ? ", answered" : ""}`,
 )
 
+const results = computed(() =>
+  props.decisions.map((decision, index) => {
+    const votes = props.votes?.[index]
+    return votes && !decision.decide ? tally(decision, votes, props.version ?? 0) : undefined
+  }),
+)
+const share = (index: number, option: number) => {
+  const result = results.value[index]
+  return result?.total ? `${Math.round((result.names[option]!.length / result.total) * 100)}%` : "0%"
+}
+const answeredBy = (total: number) => (total === 1 ? "1 answer" : `${total} answers`)
+
 const drafts = reactive(new Map<number, string>())
 const draftOf = (index: number) => drafts.get(index) ?? ""
 function setDraft(index: number, text: string) {
@@ -43,12 +58,14 @@ const shownThread = (index: number) => (unfolded.has(index) ? threadOf(index) : 
 const earlier = (index: number) => (unfolded.has(index) ? 0 : Math.max(0, threadOf(index).length - RECENT))
 const editing = ref<{ index: number; id: string; body: string } | null>(null)
 function startEdit(index: number, message: DropPickMessage) {
+  if (props.busy) return
   editing.value = { index, id: message.id, body: message.body }
   void nextTick(() =>
     root.value?.querySelector<HTMLTextAreaElement>(`[data-message="${message.id}"] textarea`)?.focus(),
   )
 }
 function saveEdit() {
+  if (props.busy) return
   const edit = editing.value
   editing.value = null
   const before = edit && threadOf(edit.index).find((message) => message.id === edit.id)
@@ -281,6 +298,9 @@ watch(
   { immediate: import.meta.client },
 )
 
+const rows = useTemplateRef<HTMLElement>("rows")
+const panelClips = useTemplateRef<HTMLElement[]>("panelClips")
+const FADE = 28
 const fadeTop = ref(false)
 const fadeBottom = ref(false)
 const overflows = ref(false)
@@ -289,15 +309,27 @@ const tall = ref(0)
 function fades() {
   const box = scroller.value
   if (!box) return
-  fadeTop.value = box.scrollTop > 1
-  fadeBottom.value = box.scrollTop + box.clientHeight < box.scrollHeight - 1
+  const bounds = box.getBoundingClientRect()
+  const visibleComposers = [...box.querySelectorAll(".composer")].flatMap((field) => {
+    const clip = field.closest(".panel-in")
+    if (!clip?.parentElement) return []
+    const fieldBounds = field.getBoundingClientRect()
+    const clipBounds = clip.getBoundingClientRect()
+    const top = Math.max(fieldBounds.top, clipBounds.top, bounds.top)
+    const bottom = Math.min(fieldBounds.bottom, clipBounds.bottom, bounds.bottom)
+    return bottom > top && getComputedStyle(clip.parentElement).opacity !== "0" ? [{ top, bottom }] : []
+  })
+  const over = (from: number, to: number) => visibleComposers.some(({ top, bottom }) => bottom > from && top < to)
+  fadeTop.value = box.scrollTop > 1 && !over(bounds.top, bounds.top + FADE)
+  fadeBottom.value =
+    box.scrollTop + box.clientHeight < box.scrollHeight - 1 && !over(bounds.bottom - FADE, bounds.bottom)
   overflows.value = box.scrollHeight > box.clientHeight + 1
 }
 function resize() {
   tall.value = (tall.value + 1) % SIZES.length
   void nextTick(fades)
 }
-useResizeObserver(scroller, fades)
+useResizeObserver(() => [scroller.value, rows.value, ...(panelClips.value ?? [])], fades)
 
 const reduced = usePreferredReducedMotion()
 const DURATION = 280
@@ -516,7 +548,7 @@ function nextOpen(from: number) {
           :data-size="tall || undefined"
           @scroll.passive="fades"
         >
-          <ul class="rows">
+          <ul ref="rows" class="rows">
             <li v-for="(decision, index) in decisions" :key="decision.id" :data-item="index">
               <button
                 v-if="several"
@@ -541,6 +573,7 @@ function nextOpen(from: number) {
                       <span v-if="picks[index]!.images?.length" class="ra-images items-center">
                         <UIcon class="size-3" name="i-mingcute-pic-line" />{{ picks[index]!.images!.length }}
                       </span>
+                      <span v-if="results[index]" class="ra-count">{{ answeredBy(results[index]!.total) }}</span>
                     </span>
                   </span>
                 </span>
@@ -550,8 +583,9 @@ function nextOpen(from: number) {
                 class="panel"
                 :data-open="!several || shown === index || undefined"
                 :inert="several && shown !== index"
+                @transitionend="fades"
               >
-                <div class="panel-in">
+                <div ref="panelClips" class="panel-in">
                   <ol
                     class="opts"
                     :class="decision.columns ? 'cards' : undefined"
@@ -562,7 +596,9 @@ function nextOpen(from: number) {
                         :aria-keyshortcuts="readonly || (several && shown !== index) ? undefined : String(at + 1)"
                         :aria-pressed="chosen(index, at)"
                         class="opt option"
+                        :data-results="results[index] ? '' : undefined"
                         :disabled="busy || readonly"
+                        :style="results[index] ? { '--share': share(index, at) } : undefined"
                         type="button"
                         @click="choose(index, at)"
                         @keydown.enter.space="$event.repeat && $event.preventDefault()"
@@ -585,8 +621,18 @@ function nextOpen(from: number) {
                           <span class="t">{{ option.title }}</span>
                           <span v-if="option.recommended" class="rec">{{ option.recommended }}</span>
                           <span v-if="option.detail" class="d">{{ option.detail }}</span>
+                          <span v-if="results[index]?.names[at]!.length" class="voters">
+                            {{ results[index]!.names[at]!.join(", ") }}
+                          </span>
                         </span>
+                        <span v-if="results[index]" class="count">{{ results[index]!.names[at]!.length }}</span>
                       </button>
+                    </li>
+                    <li v-if="results[index]" class="tally">
+                      {{ answeredBy(results[index]!.total)
+                      }}<template v-if="results[index]!.ownWords">
+                        · {{ results[index]!.ownWords }} in their own words</template
+                      >
                     </li>
                     <li class="own">
                       <ol v-if="threadOf(index).length" class="thread" :aria-label="`Messages on ${decision.question}`">
@@ -638,6 +684,7 @@ function nextOpen(from: number) {
                               v-if="message.mine && !readonly && !message.id.startsWith('pending-')"
                               aria-label="Edit your message"
                               class="pen"
+                              :disabled="busy"
                               title="Edit"
                               type="button"
                               @click="startEdit(index, message)"
@@ -753,17 +800,6 @@ function nextOpen(from: number) {
 </template>
 
 <style scoped>
-@property --fade-top {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@property --fade-bottom {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-
 .decision {
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
   --pressed: color-mix(in oklab, var(--ui-text-highlighted) 6%, transparent);
@@ -778,6 +814,8 @@ function nextOpen(from: number) {
 }
 
 .scroller {
+  --fade-top: 0px;
+  --fade-bottom: 0px;
   position: relative;
   max-height: 224px;
   overflow-y: auto;
@@ -790,9 +828,6 @@ function nextOpen(from: number) {
     #000 calc(100% - var(--fade-bottom)),
     transparent 100%
   );
-  transition:
-    --fade-top 160ms ease-out,
-    --fade-bottom 160ms ease-out;
 }
 .scroller[data-size="1"] {
   max-height: max(224px, 45dvh);
@@ -828,7 +863,7 @@ function nextOpen(from: number) {
   width: 100%;
   align-items: flex-start;
   gap: 8px;
-  padding: 4px 8px;
+  padding: 4px 8px 4px 7px;
   border-radius: 6px;
   text-align: left;
   font-size: 12.5px;
@@ -846,9 +881,9 @@ function nextOpen(from: number) {
   flex: none;
   display: grid;
   place-items: center;
-  width: 14px;
-  height: 14px;
-  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
   border-radius: 50%;
   box-shadow: inset 0 0 0 1px var(--ui-border-accented);
   color: var(--ui-bg);
@@ -964,6 +999,49 @@ function nextOpen(from: number) {
 }
 .opt[aria-pressed="true"] {
   background: var(--pressed);
+}
+/* Once you have answered, each option fills by its share of the answers, like a poll's bar. */
+.opt[data-results] {
+  position: relative;
+  isolation: isolate;
+}
+.opt[data-results]::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: -1;
+  width: var(--share);
+  border-radius: inherit;
+  background: color-mix(in oklab, var(--ui-text-highlighted) 5%, transparent);
+  transition: width 240ms var(--ease);
+}
+.count {
+  flex: none;
+  min-width: 16px;
+  margin-top: 1px;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: right;
+  color: var(--ui-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.voters {
+  display: block;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--ui-text-muted);
+}
+.tally {
+  padding: 2px 8px 4px;
+  font-size: 11.5px;
+  color: var(--ui-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ra-count {
+  color: var(--ui-text-dimmed);
+}
+.ra-in > * + .ra-count::before {
+  content: " · ";
 }
 .opt:active:not(:disabled) {
   scale: 0.99;
@@ -1126,7 +1204,7 @@ svg path {
   place-items: center;
   width: 24px;
   height: 24px;
-  margin: 4px 0 0 4px;
+  margin: 4px 0 0 2px;
   border-radius: 6px;
   color: var(--ui-text-dimmed);
   outline: none;
@@ -1176,7 +1254,7 @@ textarea {
   flex: 1;
   min-width: 0;
   max-height: 84px;
-  padding: 6px 4px;
+  padding: 6px 4px 6px 2px;
   border: 0;
   outline: 0;
   background: none;
@@ -1218,6 +1296,13 @@ textarea::placeholder {
   .attach {
     margin-left: 3px;
   }
+  .attach {
+    margin-right: -4px;
+    margin-left: -2px;
+  }
+  .line > textarea {
+    position: relative;
+  }
   .send {
     margin-right: 3px;
     border-radius: 7px;
@@ -1242,7 +1327,8 @@ textarea::placeholder {
   background: var(--ui-bg-elevated);
   color: var(--ui-text-dimmed);
 }
-.done {
+/* Scoped to the answer box: a bare .done also matched an answered row's circle. */
+.own .done {
   flex: none;
   margin-top: 7px;
 }

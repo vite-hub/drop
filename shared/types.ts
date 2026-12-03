@@ -154,6 +154,7 @@ export interface DropDecision {
   multiple?: true
   columns?: number
   note?: string
+  decide?: true
 }
 
 export interface DropChoice {
@@ -171,6 +172,7 @@ export interface DropPick {
   at: number
   by: string | null
   beforeEdit?: true
+  mine?: true
 }
 
 export interface DropPickMessage {
@@ -241,7 +243,7 @@ export interface DropDetail extends DropSummary {
   gallery?: DropGalleryItem[]
   folderReview?: FolderReview
   approval?: DropApproval | null
-  decisions?: (DropDecision & { pick: DropPick | null; thread: DropPickMessage[] })[]
+  decisions?: (DropDecision & { pick: DropPick | null; thread: DropPickMessage[]; votes?: DropPick[] })[]
   previousDecisionAnswers?: DropPick[]
   decisionsRevisedAt?: number
   siteUrl?: string
@@ -352,12 +354,18 @@ export interface SiteReviewItem extends DropComment {
   spot: { x: number; y: number } | null
 }
 
+interface ReviewParticipant {
+  participant: string
+  name: string
+  image: string | null
+}
+
 export interface ReviewThread {
   n: number
   messageId: string
   requestId?: string
   body: string
-  author: { name: string; image: string | null }
+  author: ReviewParticipant
   createdAt: number
   resolved: boolean
   waiting: boolean
@@ -371,7 +379,7 @@ export interface ReviewThread {
   images: { id: string; filename: string }[]
   replies: {
     id: string
-    author: { name: string; image: string | null }
+    author: ReviewParticipant
     body: string
     createdAt: number
     images: { id: string; filename: string }[]

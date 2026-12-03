@@ -360,15 +360,25 @@ const QUEUE_RETIRED = {
 
 const LINT_COMPONENTS = [...ALLOWED_TAGS.filter((tag) => !RETIRED_TAGS.includes(tag)), ...preset.blocks]
 
+const DECIDE_WARNING = /^`::poll`.*`decide` isn't a prop/
+const TOP_LEVEL_POLL = /^::poll\{/
+
 export async function lintMarkdown(markdown: string, event?: H3Event): Promise<MarkdownProblem[]> {
   const source = renameLegacyProps(markdown)
   const found = await lint(source, { plugins: renderPlugins, components: LINT_COMPONENTS })
+  const lines = source.split("\n")
   let retired = false
   return found.flatMap(({ rule, severity, line, column, message, fix, cause }): MarkdownProblem[] => {
     if (cause !== undefined && !(rule === "comark/invalid-frontmatter" || message.startsWith("Comark could not"))) {
       logError(event, cause, { action: "markdown_lint", rule, message })
       return []
     }
+    if (
+      rule === "comark/quiz/unknown-prop" &&
+      DECIDE_WARNING.test(message) &&
+      TOP_LEVEL_POLL.test(lines[line - 1] ?? "")
+    )
+      return []
     if (rule === "comark/unknown-component" && RETIRED_TAGS.includes(RETIRED_NAME.exec(message)?.[1] ?? "")) {
       if (retired) return []
       retired = true

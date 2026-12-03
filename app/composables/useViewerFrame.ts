@@ -15,6 +15,17 @@ type RuntimeReport = {
   page?: string
 }
 
+function answeredBy(authorId: string, replies: DropComment["replies"]) {
+  const seen = new Set([authorId])
+  const people: { name: string; image: string | null }[] = []
+  for (const reply of replies) {
+    if (seen.has(reply.authorId)) continue
+    seen.add(reply.authorId)
+    people.push({ name: reply.authorName, image: reply.authorImage })
+  }
+  return { repliers: people.slice(0, people.length > 3 ? 2 : 3), answered: people.length }
+}
+
 export type ViewerVariants = Omit<Extract<FrameMessage, { type: "variants" }>, "type">
 export type PickerCommand =
   | "show"
@@ -434,6 +445,7 @@ export function useViewerFrame(options: {
             label,
             resolved,
             version,
+            authorId,
             authorName,
             authorImage,
             body,
@@ -458,6 +470,7 @@ export function useViewerFrame(options: {
             image: authorImage,
             body,
             replies: replies.length,
+            ...answeredBy(authorId, replies),
             ...(delivery ? { waiting: delivery.status } : {}),
           }),
         ),

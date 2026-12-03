@@ -6,19 +6,28 @@ let pages: Record<number, string>
 let injected: number[]
 let granted: Set<number>
 let allSites: boolean
+let ownComments: Set<number>
 
 beforeEach(() => {
-  pages = { 1: "https://example.com/a", 2: "https://drop.example.com/d/abc", 3: "https://abc123-drop.example.com/" }
+  pages = {
+    1: "https://example.com/a",
+    2: "https://drop.example.com/d/abc",
+    3: "https://abc123-drop.example.com/",
+    9: "https://drop.other.example/d/abc",
+  }
   injected = []
-  granted = new Set([1, 2, 3])
+  granted = new Set([1, 2, 3, 9])
+  ownComments = new Set([9])
   // A tab without a grant refuses scripts, as Chromium and Firefox do.
   vi.spyOn(fakeBrowser.scripting, "executeScript").mockImplementation((async (injection: {
     target: { tabId: number }
     files?: string[]
+    args?: unknown[]
   }) => {
     const { tabId } = injection.target
     if (!granted.has(tabId)) throw new Error("Cannot access contents of the page.")
     if (injection.files) injected.push(tabId)
+    if (injection.args) return [{ frameId: 0, result: ownComments.has(tabId) }]
     return [{ frameId: 0, result: pages[tabId] }]
   }) as never)
   allSites = false
@@ -52,6 +61,12 @@ describe("inject", () => {
     const { inject } = await import("../lib/injection")
     expect(await inject(2, policy)).toMatchObject({ ok: false, reason: "blocked" })
     expect(await inject(3, policy)).toMatchObject({ ok: false, reason: "blocked" })
+    expect(injected).toEqual([])
+  })
+
+  test("never on a page with its own comments, such as another Drop or a ViteHub app", async () => {
+    const { inject } = await import("../lib/injection")
+    expect(await inject(9, policy)).toMatchObject({ ok: false, reason: "blocked" })
     expect(injected).toEqual([])
   })
 
