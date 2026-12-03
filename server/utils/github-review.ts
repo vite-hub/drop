@@ -218,7 +218,10 @@ export async function pullRequestFor(row: DropRow, who: Identity, event?: H3Even
         ),
       ),
     )
-  const found = await findDrops(candidates.map(({ id }) => id), event)
+  const found = await findDrops(
+    candidates.map(({ id }) => id),
+    event,
+  )
   const links = [...found.values()]
     .filter((link) => link.kind === "link" && !link.expired && !link.trashedAt && permissions(link, who).view)
     .sort((a, b) => a.createdAt - b.createdAt)
