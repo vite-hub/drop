@@ -885,7 +885,9 @@ test("an old note with no author can be edited by whoever saved the answer, and 
   forget(made.id)
   const [old] = await threadOf(made.id)
   await assert.rejects(patch(made.id, old.id, mate, "Mine now"), { status: 404 })
-  assert.equal((await patch(made.id, old.id, who, "Sidebar")).text, "Sidebar")
+  const edited = await patch(made.id, old.id, who, "Sidebar")
+  assert.equal(edited.text, "Sidebar")
+  assert.deepEqual([edited.message.by, edited.message.mine], ["Owner", true])
   assert.equal((await threadOf(made.id))[0].body, "Sidebar")
 })
 

@@ -212,7 +212,7 @@ export async function editAnswerMessage(event: H3Event, drop: DropRow, who: Iden
     )
   await noticeApproval(event, drop)
   return {
-    message: text ? toMessage({ ...row, body: text, editedAt, by: who.name }, who) : null,
+    message: text ? toMessage({ ...row, userId: who.userId, body: text, editedAt, by: who.name }, who) : null,
     text: latest?.body ?? null,
   }
 }
