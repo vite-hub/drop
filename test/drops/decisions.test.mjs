@@ -283,11 +283,98 @@ test("a person picks, changes and clears; the pick follows the drop's versions",
   await assert.rejects(del(made.id, who, "?v=1&question=layout"), { status: 409 })
   await assert.rejects(del(made.id, who), { status: 400 })
   // Clearing at the new revision leaves the older revision's pick alone, and the version is required.
-  assert.deepEqual(await del(made.id, who, "?v=2&question=layout"), { ok: true })
+  assert.equal((await del(made.id, who, "?v=2&question=layout")).ok, true)
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 1)
   await put(made.id, who, { question: "layout", options: [0] }, "?v=2&question=layout")
-  assert.deepEqual(await del(made.id, who, "?v=2&question=layout"), { ok: true })
+  assert.equal((await del(made.id, who, "?v=2&question=layout")).ok, true)
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 0)
+})
+
+test("each person answers for themselves and sees the others' answers once they have; the owner sees them all", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run(made.id)
+  const own = await put(made.id, who, { question: "layout", options: [0], text: "Tabs, with a footer", message: true })
+  assert.equal(own.mine, true)
+  const seen = async (person) =>
+    (await dropDetail(await findDrop(made.id), person, "https://drop.example")).decisions[0]
+  const before = await seen(mate)
+  assert.deepEqual([before.pick, before.votes, before.thread], [null, undefined, []])
+  // Words alone are an answer, and answering shows the others' answers and the thread.
+  const words = await put(made.id, mate, { question: "layout", options: [], text: "A rail" })
+  assert.deepEqual([words.mine, words.by, words.votes.length], [true, "Mate", 2])
+  assert.ok(words.thread.some((message) => message.body === "Tabs, with a footer"))
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 2)
+  const after = await seen(mate)
+  assert.deepEqual(
+    [after.pick.text, after.votes.map((vote) => [vote.by, Boolean(vote.mine)]).sort()],
+    [
+      "A rail",
+      [
+        ["Mate", true],
+        ["Owner", false],
+      ],
+    ],
+  )
+  const owner = await seen(who)
+  assert.deepEqual([owner.pick.choices[0].option, owner.votes.length], [0, 2])
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  const text = (await call(readDrop, { id: made.id })).content[0].text
+  assert.match(text, /Each person answers for themselves\. 2 answered: 1\. Tabs: 1; own words only: 1\./)
+  assert.match(text, /- Your user: 1\. Tabs, with the comment: "Tabs, with a footer" \(v1, /)
+  assert.match(text, /- Mate: in their own words: "A rail" \(v1, /)
+  // Clearing takes away only that person's answer, and hides the others' again.
+  const cleared = await del(made.id, mate, "?v=1&question=layout")
+  assert.deepEqual([cleared.ok, cleared.votes], [true, undefined])
+  assert.deepEqual(
+    sql
+      .prepare("SELECT voter FROM drop_picks")
+      .all()
+      .map((row) => row.voter),
+    [who.userId],
+  )
+  assert.equal((await seen(mate)).votes, undefined)
+  state.who = { ...mate, actorKind: "agent", actorName: "Claude Code" }
+  assert.match(
+    (await call(readDrop, { id: made.id })).content[0].text,
+    /Others' answers show once your user answers it\./,
+  )
+})
+
+test("a decide poll keeps one shared answer that anyone may change", async () => {
+  const shared = poll("layout", "Which layout?", ["Tabs", "Sidebar"], " decide")
+  const made = (await call(publish, doc({ decisions: shared }))).structuredContent
+  assert.equal(
+    JSON.parse(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(made.id).decisions)[0].decide,
+    true,
+  )
+  sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run(made.id)
+  assert.equal((await put(made.id, who, { question: "layout", options: [0] })).mine, undefined)
+  const before = (await dropDetail(await findDrop(made.id), mate, "https://drop.example")).decisions[0]
+  assert.deepEqual([before.pick.choices[0].title, before.votes], ["Tabs", undefined])
+  await put(made.id, mate, { question: "layout", options: [1] })
+  assert.deepEqual(
+    sql
+      .prepare("SELECT voter, user_id AS user FROM drop_picks")
+      .all()
+      .map((row) => ({ ...row })),
+    [{ voter: "", user: "mate" }],
+  )
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  assert.match(
+    (await call(readDrop, { id: made.id })).content[0].text,
+    /One shared answer \(decide\)\. Answered: 2\. Sidebar \(v1, by Mate, /,
+  )
+  // A doc's own top-level poll takes decide without a lint warning; a nested poll isn't a question, so it still warns.
+  const nested = ":::tip\n::::poll{#tip decide}\nA vote?\n\n- [ ] Yes\n- [ ] No\n::::\n:::"
+  const body = (await call(publish, doc({ markdown: `# Plan\n\n${shared}\n\n${nested}` }))).structuredContent
+  assert.equal(body.warnings.length, 1)
+  assert.match(body.warnings[0], /^11:1 comark\/quiz\/unknown-prop .*`decide` isn't a prop/)
+  const bad = await call(
+    publish,
+    doc({ decisions: poll("layout", "Which layout?", ["Tabs", "Sidebar"], ' decide="yes"') }),
+  )
+  assert.equal(bad.isError, true)
+  assert.match(bad.message, /Write decide for one shared answer, or leave it out/)
 })
 
 test("a pick keeps the question and option it answered when a later version reorders the options", async () => {
@@ -388,7 +475,7 @@ test("a single decision takes one option, own words, or an option with a comment
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
   assert.match(
     (await call(readDrop, { id: made.id })).content[0].text,
-    /Answered: 1\. Tabs, with the comment: "Tabs, with a footer" \(v1/,
+    /- Your user: 1\. Tabs, with the comment: "Tabs, with a footer" \(v1/,
   )
   const own = await put(made.id, who, { question: "layout", options: [], text: " Neither, a rail " })
   assert.deepEqual([own.choices, own.text], [[], "Neither, a rail"])
@@ -400,7 +487,7 @@ test("a single decision takes one option, own words, or an option with a comment
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
   const text = (await call(readDrop, { id: many.id })).content[0].text
   assert.match(text, /#layout: Which layout\? \(more than one option allowed\)/)
-  assert.match(text, /Answered: 1\. Tabs, 2\. Sidebar, with the comment: "and a footer" \(v1/)
+  assert.match(text, /- Your user: 1\. Tabs, 2\. Sidebar, with the comment: "and a footer" \(v1/)
 })
 
 test("a comment and its images stay through option changes, and stand alone once the option is unpicked", () => {
@@ -450,7 +537,7 @@ test("an answer takes images next to its option, keeps or drops them, and read_d
   const text = (await call(readDrop, { id: made.id })).content[0].text
   assert.match(
     text,
-    /Answered: 2\. Sidebar, with the comment: "Like this", with images, to read with read_file by id: \w+ \(https:\/\/drop\.example\/f\//,
+    /- Your user: 2\. Sidebar, with the comment: "Like this", with images, to read with read_file by id: \w+ \(https:\/\/drop\.example\/f\//,
   )
 
   // Another answer's image can't be claimed, and a fifth image is one too many.
@@ -478,15 +565,18 @@ test("an answer takes images next to its option, keeps or drops them, and read_d
 test("read_drop tells the agent the decision, the pick, and when the pick is older than the version", async () => {
   const made = (await call(publish, doc({ decisions: decision }))).structuredContent
   let text = (await call(readDrop, { id: made.id })).content[0].text
-  assert.match(text, /## Decision\n#layout: Which layout\?\n1\. Tabs - One page\n2\. Sidebar\nNot answered yet\./)
+  assert.match(
+    text,
+    /## Decision\n#layout: Which layout\?\n1\. Tabs - One page\n2\. Sidebar\nEach person answers for themselves\. Nobody has answered yet\./,
+  )
   await put(made.id, who, { question: "layout", options: [1] })
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
   const read = await call(readDrop, { id: made.id })
-  assert.match(read.content[0].text, /Answered: 2\. Sidebar \(v1, by Owner, /)
+  assert.match(read.content[0].text, /1 answered: 2\. Sidebar: 1\.\n- Your user: 2\. Sidebar \(v1, /)
   assert.equal(read.structuredContent.decisions[0].pick.choices[0].option, 1)
   await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nTwo", decisions: decision }))
   text = (await call(readDrop, { id: made.id })).content[0].text
-  assert.match(text, /Answered: 2\. Sidebar \(v1.*older than v2/)
+  assert.match(text, /- Your user: 2\. Sidebar \(v1.*older than v2/)
 })
 
 test("read_drop preserves answers to removed questions separately from current questions", async () => {
@@ -598,18 +688,18 @@ test("a drop asks several questions, each answered and cleared on its own", asyn
   let text = (await call(readDrop, { id: made.id })).content[0].text
   assert.match(
     text,
-    /## Decisions\n### 1\. #layout: Which layout\?\n1\. Tabs - One page\n2\. Sidebar\nAnswered: in their own words: "A rail"/,
+    /## Decisions\n### 1\. #layout: Which layout\?\n1\. Tabs - One page\n2\. Sidebar\nEach person answers for themselves\. 1 answered: own words only: 1\.\n- Your user: in their own words: "A rail"/,
   )
   assert.match(
     text,
-    /### 2\. #color: Which color\? \(more than one option allowed\)\n1\. Red\n2\. Blue\nAnswered: 1\. Red, 2\. Blue/,
+    /### 2\. #color: Which color\? \(more than one option allowed\)\n1\. Red\n2\. Blue\nEach person answers for themselves\. 1 answered: 1\. Red: 1; 2\. Blue: 1\.\n- Your user: 1\. Red, 2\. Blue/,
   )
   text = (await call(readDrop, { id: "folder" })).content[0].text
   assert.match(
     text,
     /; answered in their own words: "A rail" for "Which layout\?" \(v1, by Owner\); answered 1\. Red, 2\. Blue for "Which color\?"/,
   )
-  assert.deepEqual(await del(made.id, who, "?v=1&question=color"), { ok: true })
+  assert.equal((await del(made.id, who, "?v=1&question=color")).ok, true)
   assert.deepEqual(
     sql
       .prepare("SELECT question_id AS id FROM drop_picks WHERE drop_id = ?")

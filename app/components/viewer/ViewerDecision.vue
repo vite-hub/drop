@@ -6,6 +6,8 @@ const props = defineProps<{
   decisions: DropDecision[]
   picks: (DropPick | null)[]
   threads?: DropPickMessage[][]
+  votes?: (DropPick[] | undefined)[]
+  version?: number
   busy?: boolean
   readonly?: boolean
 }>()
@@ -26,6 +28,18 @@ const tabLabel = computed(() =>
     ? `Questions: ${answeredCount.value} of ${props.decisions.length} answered`
     : `Question${answeredCount.value ? ", answered" : ""}`,
 )
+
+const results = computed(() =>
+  props.decisions.map((decision, index) => {
+    const votes = props.votes?.[index]
+    return votes && !decision.decide ? tally(decision, votes, props.version ?? 0) : undefined
+  }),
+)
+const share = (index: number, option: number) => {
+  const result = results.value[index]
+  return result?.total ? `${Math.round((result.names[option]!.length / result.total) * 100)}%` : "0%"
+}
+const answeredBy = (total: number) => (total === 1 ? "1 answer" : `${total} answers`)
 
 const drafts = reactive(new Map<number, string>())
 const draftOf = (index: number) => drafts.get(index) ?? ""
@@ -539,6 +553,7 @@ function nextOpen(from: number) {
                       <span v-if="picks[index]!.images?.length" class="ra-images items-center">
                         <UIcon class="size-3" name="i-mingcute-pic-line" />{{ picks[index]!.images!.length }}
                       </span>
+                      <span v-if="results[index]" class="ra-count">{{ answeredBy(results[index]!.total) }}</span>
                     </span>
                   </span>
                 </span>
@@ -556,7 +571,9 @@ function nextOpen(from: number) {
                         :aria-keyshortcuts="readonly || (several && shown !== index) ? undefined : String(at + 1)"
                         :aria-pressed="chosen(index, at)"
                         class="opt option"
+                        :data-results="results[index] ? '' : undefined"
                         :disabled="busy || readonly"
+                        :style="results[index] ? { '--share': share(index, at) } : undefined"
                         type="button"
                         @click="choose(index, at)"
                         @keydown.enter.space="$event.repeat && $event.preventDefault()"
@@ -571,8 +588,18 @@ function nextOpen(from: number) {
                           <span class="t">{{ option.title }}</span>
                           <span v-if="option.recommended" class="rec">{{ option.recommended }}</span>
                           <span v-if="option.detail" class="d">{{ option.detail }}</span>
+                          <span v-if="results[index]?.names[at]!.length" class="voters">
+                            {{ results[index]!.names[at]!.join(", ") }}
+                          </span>
                         </span>
+                        <span v-if="results[index]" class="count">{{ results[index]!.names[at]!.length }}</span>
                       </button>
+                    </li>
+                    <li v-if="results[index]" class="tally">
+                      {{ answeredBy(results[index]!.total)
+                      }}<template v-if="results[index]!.ownWords">
+                        · {{ results[index]!.ownWords }} in their own words</template
+                      >
                     </li>
                     <li class="own">
                       <ol v-if="threadOf(index).length" class="thread" :aria-label="`Messages on ${decision.question}`">
@@ -941,6 +968,49 @@ function nextOpen(from: number) {
 }
 .opt[aria-pressed="true"] {
   background: var(--pressed);
+}
+/* Once you have answered, each option fills by its share of the answers, like a poll's bar. */
+.opt[data-results] {
+  position: relative;
+  isolation: isolate;
+}
+.opt[data-results]::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: -1;
+  width: var(--share);
+  border-radius: inherit;
+  background: color-mix(in oklab, var(--ui-text-highlighted) 5%, transparent);
+  transition: width 240ms var(--ease);
+}
+.count {
+  flex: none;
+  min-width: 16px;
+  margin-top: 1px;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: right;
+  color: var(--ui-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.voters {
+  display: block;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--ui-text-muted);
+}
+.tally {
+  padding: 2px 8px 4px;
+  font-size: 11.5px;
+  color: var(--ui-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ra-count {
+  color: var(--ui-text-dimmed);
+}
+.ra-in > * + .ra-count::before {
+  content: " · ";
 }
 .opt:active:not(:disabled) {
   scale: 0.99;

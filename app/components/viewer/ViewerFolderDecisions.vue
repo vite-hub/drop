@@ -22,6 +22,7 @@ const to = ({ drop }: FolderDecision) =>
   `${props.publicView ? dropPath(drop) : `/drops/${drop.id}`}?${new URLSearchParams({ in: props.folder })}`
 const answer = (pick: DropPick) =>
   [pick.choices.map((choice) => choice.title).join(", "), pick.text && `“${pick.text}”`].filter(Boolean).join(" ")
+const who = (pick: DropPick) => (pick.mine ? " · you" : pick.by ? ` · ${pick.by}` : "")
 const when = (pick: DropPick, version: number) =>
   pick.version < version ? ` · answered on v${pick.version}` : pick.beforeEdit ? " · before an edit" : ""
 </script>
@@ -46,9 +47,14 @@ const when = (pick: DropPick, version: number) =>
           </span>
           <span class="min-w-0 flex-1">
             <span class="block truncate text-sm text-highlighted">{{ row.drop.title }}</span>
-            <span v-for="pick in row.picks" :key="pick.id" class="block truncate text-xs" data-pick>
+            <span
+              v-for="pick in row.picks"
+              :key="`${pick.id} ${pick.mine ? '' : pick.by} ${pick.at}`"
+              class="block truncate text-xs"
+              data-pick
+            >
               <span class="text-muted">{{ pick.question }}</span>
-              {{ answer(pick) }}<span class="text-muted">{{ when(pick, row.drop.version) }}</span>
+              {{ answer(pick) }}<span class="text-muted">{{ who(pick) }}{{ when(pick, row.drop.version) }}</span>
             </span>
             <span v-if="row.approval" class="flex items-center gap-1 text-xs text-muted" data-approval>
               <UIcon class="size-3.5" name="i-mingcute-check-line" />

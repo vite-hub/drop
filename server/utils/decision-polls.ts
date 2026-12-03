@@ -17,7 +17,7 @@ const MAX_NOTE = 80
 const MIN_OPTIONS = 2
 const MAX_OPTIONS = 9
 
-const PROPS = new Set(["id", ":multiple", "multiple", "note", "class"])
+const PROPS = new Set(["id", ":multiple", "multiple", ":decide", "decide", "note", "class"])
 const parse = createMarkdownParser({ plugins: [taskList(), components(), attributes()], registerDefaultPlugins: false })
 const parseDoc = createMarkdownParser({
   plugins: [frontmatter(), taskList(), components(), attributes()],
@@ -105,7 +105,7 @@ function poll(node: Element, seen: Set<string>): DropDecision {
   const unknown = Object.keys(props).filter((key) => !PROPS.has(key))
   if (unknown.length)
     refuse(
-      `Poll #${id} has ${unknown.map((key) => key.replace(/^:/, "")).join(", ")}. A poll on Drop takes #id, multiple, and note="placeholder".`,
+      `Poll #${id} has ${unknown.map((key) => key.replace(/^:/, "")).join(", ")}. A poll on Drop takes #id, multiple, decide, and note="placeholder".`,
     )
   const children = childrenOf(node)
   const lists = children.filter(
@@ -126,12 +126,16 @@ function poll(node: Element, seen: Set<string>): DropDecision {
   const multiple = props.multiple ?? props[":multiple"]
   if (multiple !== undefined && !isOn(multiple) && !isOff(multiple))
     refuse(`Poll #${id} has multiple="${textValue(multiple)}". Write multiple, or leave it out for one answer.`)
+  const decide = props.decide ?? props[":decide"]
+  if (decide !== undefined && !isOn(decide) && !isOff(decide))
+    refuse(`Poll #${id} has decide="${textValue(decide)}". Write decide for one shared answer, or leave it out.`)
   const note = textValue(props.note)?.trim()
   return {
     id: id!,
     question,
     options: [...options.filter((item) => item.recommended), ...options.filter((item) => !item.recommended)],
     ...(isOn(multiple) ? { multiple: true as const } : {}),
+    ...(isOn(decide) ? { decide: true as const } : {}),
     ...(note && !isOn(note) && !isOff(note)
       ? { note: within(note, MAX_NOTE, `The note placeholder of poll #${id}`) }
       : {}),

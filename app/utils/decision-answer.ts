@@ -68,5 +68,18 @@ export function pickFrom(
     version,
     at: Date.now(),
     by,
+    ...(decision.decide ? {} : { mine: true as const }),
   }
+}
+
+export function tally(decision: DropDecision, votes: DropPick[], version: number) {
+  const names = decision.options.map((): string[] => [])
+  let ownWords = 0
+  for (const vote of votes) {
+    const { choices } = standingPick({ ...decision, pick: { ...vote, beforeEdit: undefined } }, version)!
+    const picked = choices.filter((choice) => names[choice.option])
+    if (!picked.length) ownWords++
+    for (const choice of picked) names[choice.option]!.push(vote.mine ? "You" : (vote.by ?? "Someone"))
+  }
+  return { names, total: votes.length, ownWords }
 }

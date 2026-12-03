@@ -96,6 +96,8 @@ Each drop that isn't a folder, link, attachment or notes drop gets an ID like `D
 
 To ask the reviewer about a drop, write comark-ui `::poll` blocks, 1 to 10 of them. In a Markdown doc, write them in its body, usually at the end; leave out `decisions`. A poll in the middle of the doc shows there as a "Question 2" button that opens it. For any other kind of drop, pass them as `decisions`, with nothing else between them. Each poll needs an `#id`, its question on the next line, and 2 to 9 options as `- [ ] Option`. Put a `> detail` line under an option that needs one, `{recommended}` after the option you would pick, `multiple` on a poll whose options can go together, and `note="Why?"` to set the placeholder of the box where people write their own answer or a comment. Drop shows the polls as a checklist above the comments, one open at a time. People pick an option, or several in a `multiple` poll, or write their own answer, and can add a comment and images to the option they pick. `read_drop` shows the comment and each image's id; read each with `read_file` and look at it.
 
+Each person answers a poll for themselves, and sees the others' answers only after giving their own, so earlier answers don't sway theirs; written words alone count as an answer. The drop's owner sees every answer. Add `decide` to a poll, as in `::poll{#layout decide}`, when the team settles it with one answer that anyone can change, such as a call where one person records what was agreed.
+
 ```md
 ::poll{#layout}
 Which layout should the settings page use?
@@ -113,7 +115,7 @@ What should we ship first?
 ::
 ```
 
-`read_drop` shows each question with its id and its answer: the options picked, any words written, the version the answer was made on, and whether a newer version was published or the content was edited since. Answers follow the id, so keep the id when you reword a question. Each version declares its own `decisions`; answers to polls a version dropped appear under `Answers to earlier questions`.
+`read_drop` shows each question with its id and its answers: how many people picked each option, then each person's answer with their name, the options picked, any words written, the version the answer was made on, and whether a newer version was published or the content was edited since. A `decide` poll shows its one answer and who gave it. Answers follow the id, so keep the id when you reword a question. Each version declares its own `decisions`; answers to polls a version dropped appear under `Answers to earlier questions`.
 
 ## Folders
 

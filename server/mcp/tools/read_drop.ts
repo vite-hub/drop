@@ -74,12 +74,43 @@ function unseenLine(unseen: DropUnseen) {
   return `${unseen.count} new ${unseen.count === 1 ? "comment or reply" : "comments and replies"} from others since your user last opened the comments, latest from ${unseen.by} at ${new Date(unseen.at).toISOString()}`
 }
 
+function staleness(pick: DropPick, version: number) {
+  return pick.version < version
+    ? `. This answer is older than v${version}, the version you read: it answered "${pick.question}" on an earlier version, so check it still applies.`
+    : pick.beforeEdit
+      ? ". This answer was made before the content was edited, so check it still applies."
+      : ""
+}
+
+function votesLines(decision: NonNullable<DropDetail["decisions"]>[number], version: number, origin: string) {
+  const { votes } = decision
+  if (!votes) return "Each person answers for themselves. Others' answers show once your user answers it."
+  if (!votes.length) return "Each person answers for themselves. Nobody has answered yet."
+  const counts = decision.options
+    .map((option, at) => ({
+      option,
+      at,
+      count: votes.filter((vote) => vote.choices.some((choice) => choice.option === at)).length,
+    }))
+    .filter(({ count }) => count)
+    .map(({ option, at, count }) => `${at + 1}. ${option.title}: ${count}`)
+  const own = votes.filter((vote) => !vote.choices.length).length
+  const tally = [...counts, ...(own ? [`own words only: ${own}`] : [])].join("; ")
+  const each = votes.map(
+    (vote) =>
+      `- ${vote.mine ? "Your user" : (vote.by ?? "Someone")}: ${answered(vote, origin)} (v${vote.version}, ${new Date(vote.at).toISOString()})${staleness(vote, version)}`,
+  )
+  return `Each person answers for themselves. ${votes.length} answered: ${tally}.\n${each.join("\n")}`
+}
+
 function decisionLines(decisions: NonNullable<DropDetail["decisions"]>, version: number, origin: string) {
   const questions = decisions.map((decision, index) => {
     const { pick } = decision
-    const result = pick
-      ? `Answered: ${answered(pick, origin)} (v${pick.version}${pick.by ? `, by ${pick.by}` : ""}, ${new Date(pick.at).toISOString()})${pick.version < version ? `. This answer is older than v${version}, the version you read: it answered "${pick.question}" on an earlier version, so check it still applies.` : pick.beforeEdit ? ". This answer was made before the content was edited, so check it still applies." : ""}`
-      : "Not answered yet."
+    const result = !decision.decide
+      ? votesLines(decision, version, origin)
+      : pick
+        ? `One shared answer (decide). Answered: ${answered(pick, origin)} (v${pick.version}${pick.by ? `, by ${pick.by}` : ""}, ${new Date(pick.at).toISOString()})${staleness(pick, version)}`
+        : "One shared answer (decide). Not answered yet."
     const heading = `${decisions.length > 1 ? `### ${index + 1}. ` : ""}#${decision.id}: ${decision.question}`
     const thread = decision.thread?.length
       ? `\nThread under it, oldest first (answer with reply and question: "${decision.id}"):\n${decision.thread.map((message) => `- ${message.agent ? `${message.agent.name} (agent)` : (message.by ?? "Someone")}, v${message.version}, ${new Date(message.at).toISOString()}${message.editedAt ? ", edited" : ""}: ${JSON.stringify(message.body)}`).join("\n")}`

@@ -153,6 +153,7 @@ export interface DropDecision {
   options: { title: string; detail?: string; recommended?: string }[]
   multiple?: true
   note?: string
+  decide?: true
 }
 
 export interface DropChoice {
@@ -170,6 +171,7 @@ export interface DropPick {
   at: number
   by: string | null
   beforeEdit?: true
+  mine?: true
 }
 
 export interface DropPickMessage {
@@ -240,7 +242,7 @@ export interface DropDetail extends DropSummary {
   gallery?: DropGalleryItem[]
   folderReview?: FolderReview
   approval?: DropApproval | null
-  decisions?: (DropDecision & { pick: DropPick | null; thread: DropPickMessage[] })[]
+  decisions?: (DropDecision & { pick: DropPick | null; thread: DropPickMessage[]; votes?: DropPick[] })[]
   previousDecisionAnswers?: DropPick[]
   decisionsRevisedAt?: number
   siteUrl?: string

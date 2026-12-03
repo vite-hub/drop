@@ -2088,6 +2088,7 @@ const currentPicks = computed(() =>
   }),
 )
 const currentThreads = computed(() => (drop.value.decisions ?? []).map((decision) => decision.thread ?? []))
+const currentVotes = computed(() => (drop.value.decisions ?? []).map((decision) => decision.votes))
 const decisionCollapsed = ref(false)
 const shownQuestion = ref(0)
 watch(
@@ -2125,7 +2126,12 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: () 
   const before = currentPicks.value[index] ?? null
   const revision = decisionsRevision.value
   const query = { v: current.version, revision }
-  const set = (pick: typeof before, thread?: (messages: DropPickMessage[]) => DropPickMessage[]) => {
+  type Seen = { votes?: DropPick[]; thread?: DropPickMessage[] }
+  const votesWith = (votes: DropPick[] | undefined, pick: typeof before) =>
+    made.decide || !votes
+      ? votes
+      : [...votes.filter((vote) => !vote.mine), ...(pick ? [{ ...pick, mine: true as const }] : [])]
+  const set = (pick: typeof before, thread?: (messages: DropPickMessage[]) => DropPickMessage[], seen?: Seen) => {
     const shown = drop.value
     if (
       shown.id === current.id &&
@@ -2136,7 +2142,16 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: () 
       state.drop.data.value = {
         ...shown,
         decisions: shown.decisions.map((item, at) =>
-          at === index ? { ...item, pick, ...(thread ? { thread: thread(item.thread ?? []) } : {}) } : item,
+          at === index
+            ? {
+                ...item,
+                pick,
+                ...(thread ? { thread: thread(item.thread ?? []) } : {}),
+                ...(seen
+                  ? { votes: seen.votes, ...(seen.thread ? { thread: seen.thread } : {}) }
+                  : { votes: votesWith(item.votes, pick) }),
+              }
+            : item,
         ),
       }
   }
@@ -2161,10 +2176,11 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: () 
   try {
     if (value === null) {
       set(null)
-      await $fetch(`/api/drops/${current.id}/decision`, {
+      const seen = await $fetch<Seen>(`/api/drops/${current.id}/decision`, {
         method: "DELETE",
         query: { ...query, question: made.id },
       })
+      if (!made.decide) set(null, undefined, seen)
     } else {
       const optimistic = pickFrom(made, value, current.version, me.value?.name ?? null, before)
       if (current.kind === "board") optimistic.at = revision ?? 0
@@ -2178,12 +2194,15 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: () 
         for (const file of files) body.append("image", file)
       }
       try {
-        const { message, ...saved } = await $fetch<NonNullable<typeof before> & { message?: DropPickMessage }>(
-          `/api/drops/${current.id}/decision`,
-          { method: "PUT", query, body },
-        )
+        const { message, votes, thread, ...saved } = await $fetch<
+          NonNullable<typeof before> & { message?: DropPickMessage } & Seen
+        >(`/api/drops/${current.id}/decision`, { method: "PUT", query, body })
         if (drop.value.id === current.id && drop.value.decisions)
-          set(saved, pending ? (messages) => [...unsent(messages), ...(message ? [message] : [])] : undefined)
+          set(
+            saved,
+            pending ? (messages) => [...unsent(messages), ...(message ? [message] : [])] : undefined,
+            made.decide ? undefined : { votes, thread },
+          )
       } finally {
         for (const image of optimistic.images ?? []) if (image.id.startsWith("pending-")) URL.revokeObjectURL(image.url)
       }
@@ -2594,6 +2613,8 @@ watch(
               :picks="currentPicks"
               :readonly="!canDecide"
               :threads="currentThreads"
+              :version="drop.version"
+              :votes="currentVotes"
               @answer="decide"
               @edit="editAnswerMessage"
             />
