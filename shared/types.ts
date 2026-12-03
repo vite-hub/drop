@@ -150,8 +150,9 @@ export interface DropLabel {
 export interface DropDecision {
   id: string
   question: string
-  options: { title: string; detail?: string; recommended?: string }[]
+  options: { title: string; image?: { src: string; alt: string }; detail?: string; recommended?: string }[]
   multiple?: true
+  columns?: number
   note?: string
 }
 
@@ -170,6 +171,17 @@ export interface DropPick {
   at: number
   by: string | null
   beforeEdit?: true
+}
+
+export interface DropPickMessage {
+  id: string
+  body: string
+  by: string | null
+  agent: CommentAgent | null
+  version: number
+  at: number
+  editedAt: number | null
+  mine: boolean
 }
 
 export interface DropApproval {
@@ -229,7 +241,7 @@ export interface DropDetail extends DropSummary {
   gallery?: DropGalleryItem[]
   folderReview?: FolderReview
   approval?: DropApproval | null
-  decisions?: (DropDecision & { pick: DropPick | null })[]
+  decisions?: (DropDecision & { pick: DropPick | null; thread: DropPickMessage[] })[]
   previousDecisionAnswers?: DropPick[]
   decisionsRevisedAt?: number
   siteUrl?: string

@@ -16,8 +16,12 @@ const MAX_OPTION_DETAIL = 400
 const MAX_NOTE = 80
 const MIN_OPTIONS = 2
 const MAX_OPTIONS = 9
+const MAX_PICTURE_SRC = 2000
+const MIN_COLUMNS = 2
+const MAX_COLUMNS = 6
+const DEFAULT_COLUMNS = 3
 
-const PROPS = new Set(["id", ":multiple", "multiple", "note", "class"])
+const PROPS = new Set(["id", ":multiple", "multiple", "note", "class", "columns", ":columns"])
 const parse = createMarkdownParser({ plugins: [taskList(), components(), attributes()], registerDefaultPlugins: false })
 const parseDoc = createMarkdownParser({
   plugins: [frontmatter(), taskList(), components(), attributes()],
@@ -57,8 +61,17 @@ const isOn = (value: unknown) => value === true || value === "true" || value ===
 const isOff = (value: unknown) => value === false || value === "false"
 const isList = (node: ComarkNode) => isElement(node) && (node[0] === "ul" || node[0] === "ol")
 
-function option(item: Element, id: string): DropDecision["options"][number] {
-  const parts = childrenOf(item)
+function pictureOf(nodes: ComarkNode[], id: string) {
+  const image = nodes.slice(1).find((node) => typeof node !== "string" || node.trim())
+  if (!isElement(image) || image[0] !== "img") return
+  const src = textValue(image[1].src)?.trim() ?? ""
+  if (!/^(?:https?:\/\/|\/(?!\/))/i.test(src) || src.length > MAX_PICTURE_SRC)
+    refuse(`A picture in poll #${id} needs an https or /f/ address of up to ${MAX_PICTURE_SRC} characters.`)
+  return { node: image, src, alt: textValue(image[1].alt)?.trim() ?? "" }
+}
+
+function option(item: Element, id: string, cards: boolean): DropDecision["options"][number] {
+  let parts = childrenOf(item)
   const [first] = parts
   const paragraph = isElement(first) && first[0] === "p" ? first : undefined
   const [box] = paragraph ? childrenOf(paragraph) : parts
@@ -69,9 +82,17 @@ function option(item: Element, id: string): DropDecision["options"][number] {
     refuse(`Poll #${id} marks an option [x]. Mark no option in a poll: write each as - [ ] Option.`)
   if (parts.some(isList))
     refuse(`An option in poll #${id} has a list inside it. Give each option one line and an optional > detail.`)
+  const picture = cards ? pictureOf(paragraph ? childrenOf(paragraph) : parts, id) : undefined
+  const image = picture && { src: picture.src, alt: picture.alt }
+  if (picture) {
+    const without = (nodes: ComarkNode[]) => nodes.filter((node) => node !== picture.node)
+    parts = paragraph ? [["p", paragraph[1], ...without(childrenOf(paragraph))], ...parts.slice(1)] : without(parts)
+  }
   if (parts.some(unshown))
     refuse(
-      `An option in poll #${id} has an image or other content the questions pill can't show. Put it in the doc outside the poll.`,
+      cards
+        ? `An option in poll #${id} has content a card can't show. Start an option with one image, then its label.`
+        : `An option in poll #${id} has an image or other content the questions pill can't show. Put it in the doc outside the poll, or give the poll columns to show pictures as cards.`,
     )
   const title = within(
     clean(parts.filter((node) => !(isElement(node) && node[0] === "blockquote"))),
@@ -90,9 +111,21 @@ function option(item: Element, id: string): DropDecision["options"][number] {
     recommended === undefined || isOff(recommended) || isOn(recommended) ? "" : textValue(recommended)?.trim()
   return {
     title,
+    ...(image ? { image } : {}),
     ...(detail ? { detail } : {}),
     ...(recommended === undefined || isOff(recommended) ? {} : { recommended: label || "Recommended" }),
   }
+}
+
+function columnsOf(value: unknown, id: string): number | undefined {
+  if (value === undefined || isOff(value)) return
+  if (isOn(value)) return DEFAULT_COLUMNS
+  const columns = Number(textValue(value))
+  if (!Number.isInteger(columns) || columns < MIN_COLUMNS || columns > MAX_COLUMNS)
+    refuse(
+      `Poll #${id} has columns="${textValue(value)}". Write a number from ${MIN_COLUMNS} to ${MAX_COLUMNS}, or columns alone for ${DEFAULT_COLUMNS}.`,
+    )
+  return columns
 }
 
 function poll(node: Element, seen: Set<string>): DropDecision {
@@ -105,8 +138,9 @@ function poll(node: Element, seen: Set<string>): DropDecision {
   const unknown = Object.keys(props).filter((key) => !PROPS.has(key))
   if (unknown.length)
     refuse(
-      `Poll #${id} has ${unknown.map((key) => key.replace(/^:/, "")).join(", ")}. A poll on Drop takes #id, multiple, and note="placeholder".`,
+      `Poll #${id} has ${unknown.map((key) => key.replace(/^:/, "")).join(", ")}. A poll on Drop takes #id, multiple, columns, and note="placeholder".`,
     )
+  const columns = columnsOf(props.columns ?? props[":columns"], id!)
   const children = childrenOf(node)
   const lists = children.filter(
     (child): child is Element => isElement(child) && (child[0] === "ul" || child[0] === "ol"),
@@ -120,7 +154,7 @@ function poll(node: Element, seen: Set<string>): DropDecision {
   if (!question) refuse(`Poll #${id} has no question. Write it on the line under ::poll{#${id}}.`)
   const options = childrenOf(lists[0]!)
     .filter((item): item is Element => isElement(item) && item[0] === "li")
-    .map((item) => option(item, id!))
+    .map((item) => option(item, id!, columns !== undefined))
   if (options.length < MIN_OPTIONS || options.length > MAX_OPTIONS)
     refuse(`Poll #${id} has ${options.length} options; give it ${MIN_OPTIONS} to ${MAX_OPTIONS}.`)
   const multiple = props.multiple ?? props[":multiple"]
@@ -132,6 +166,7 @@ function poll(node: Element, seen: Set<string>): DropDecision {
     question,
     options: [...options.filter((item) => item.recommended), ...options.filter((item) => !item.recommended)],
     ...(isOn(multiple) ? { multiple: true as const } : {}),
+    ...(columns ? { columns } : {}),
     ...(note && !isOn(note) && !isOff(note)
       ? { note: within(note, MAX_NOTE, `The note placeholder of poll #${id}`) }
       : {}),

@@ -540,9 +540,10 @@ test("a voter's note is kept with their vote, comes back only to them, and an ed
   assert.equal((await post("notes", vote(["workers"], "   "))).answer.note, "", "an empty note takes it back")
   assert.equal(sql.prepare("SELECT note FROM drop_answers WHERE user_id = 'ada'").get().note, null)
 
-  await post("notes", vote(["workers"], "x".repeat(2000)))
-  await assert.rejects(post("notes", vote(["workers"], "x".repeat(2001))), status(400), "longer than the cap")
-  assert.equal((await answersOf("notes", "ada"))[0].latest.note.length, 2000)
+  const longNote = "x".repeat(100_000)
+  await post("notes", vote(["workers"], longNote))
+  await assert.rejects(post("notes", vote(["workers"], longNote + "x")), status(400), "longer than the cap")
+  assert.equal((await answersOf("notes", "ada"))[0].latest.note, longNote)
   await quizDoc("notes-q", { visibility: "public", access: "view" })
   assert.deepEqual((await post("notes-q", { id: "capital", kind: "question", choice: ["paris"], note: "Hi" })).answer, {
     choice: ["paris"],

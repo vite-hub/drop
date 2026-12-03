@@ -2,11 +2,12 @@ import { and, eq, gt, isNotNull, isNull, like, or } from "drizzle-orm"
 import type { H3Event } from "h3"
 import type { McpOAuthOptions } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
+import { NOTES_PATH } from "#shared/oauth-consent"
 import { oauthClient, oauthConsent, oauthRefreshToken } from "../databases/default/index"
 
 export const NOTES_TOKEN_SECONDS = 300
 
-export const notesResource = (origin: string) => `${origin}/api/review/notes`
+export const notesResource = (origin: string) => `${origin}${NOTES_PATH}`
 
 export async function liveNotesGrant(
   event: H3Event,

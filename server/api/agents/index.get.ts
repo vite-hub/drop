@@ -1,10 +1,9 @@
 import { desc, eq } from "drizzle-orm"
 import { defineHandler } from "h3"
 import { db } from "vite-hub/database"
+import { EXTENSION_REDIRECT } from "#shared/oauth-consent"
 import { oauthClient, oauthConsent } from "../../databases/default/index"
 import { requireIdentity } from "../../utils/identity"
-
-const EXTENSION_REDIRECT = /^https:\/\/[a-z0-9-]+\.(?:chromiumapp\.org|extensions\.allizom\.org)\/$/
 
 const isExtension = (redirects: string | null) => {
   const uris: unknown = redirects ? JSON.parse(redirects) : []

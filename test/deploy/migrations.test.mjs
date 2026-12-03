@@ -348,18 +348,15 @@ test("sends that an older release made twice yield to one live send before the l
 test("questions saved before poll ids take their index as id, so their answers stay on them", async () => {
   const database = new DatabaseSync(":memory:")
   const all = dropMigrations()
-  // What a database that ran #339 has yet to run: the column rename, then the rebuild that keys picks by poll id.
-  const pending = ["0027_drop_pick_question_id.sql", "0028_drop_pick_poll_ids.sql"]
-  for (const name of pending)
-    assert.ok(
-      all.some((migration) => migration.name === name),
-      `${name} is a migration`,
-    )
+  const firstPending = all.findIndex((migration) => migration.name === "0027_drop_pick_question_id.sql")
+  assert.ok(firstPending > 0)
+  const pending = all.slice(firstPending).map((migration) => migration.name)
+  assert.equal(pending[1], "0028_drop_pick_poll_ids.sql")
   try {
     database.exec(
       "CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)",
     )
-    for (const migration of all.filter((item) => !pending.includes(item.name))) {
+    for (const migration of all.slice(0, firstPending)) {
       database.exec(migration.sql.replaceAll("--> statement-breakpoint", ""))
       database.prepare("INSERT INTO d1_migrations (name) VALUES (?)").run(migration.name)
     }
@@ -379,7 +376,7 @@ test("questions saved before poll ids take their index as id, so their answers s
     database.prepare("UPDATE drops SET decisions = ? WHERE id = 'doc'").run(JSON.stringify(questions))
     database
       .prepare(
-        "INSERT INTO drop_picks (drop_id, question_index, user_id, choices, question, version, at) VALUES ('doc', 0, 'owner', ?, 'Which layout?', 1, 5)",
+        "INSERT INTO drop_picks (drop_id, question_index, user_id, choices, text, question, version, at) VALUES ('doc', 0, 'owner', ?, 'Keep the rows', 'Which layout?', 1, 5)",
       )
       .run(JSON.stringify([{ option: 1, title: "Rows" }]))
     const before = ledger(database)
@@ -401,6 +398,10 @@ test("questions saved before poll ids take their index as id, so their answers s
         .all()
         .map((row) => row.question)
     assert.deepEqual(answered(), ["Which layout?"])
+    const message = database
+      .prepare("SELECT question_id, body, user_id, agent FROM drop_pick_messages WHERE drop_id = 'doc'")
+      .get()
+    assert.deepEqual({ ...message }, { question_id: "0", body: "Keep the rows", user_id: null, agent: null })
     database
       .prepare(
         "INSERT INTO drop_picks (drop_id, question_id, user_id, choices, question, version, at) VALUES ('doc', '1', 'owner', '[]', 'Which colour?', 1, 6)",

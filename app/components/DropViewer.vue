@@ -7,6 +7,7 @@ import type { VideoFrame } from "~/components/viewer/ViewerVideo.vue"
 import { breakpointsTailwind } from "@vueuse/core"
 import type { ViewerVariants } from "~/composables/useViewerFrame"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
+import { absoluteFileLinks } from "#shared/embedded-images"
 import { expiryLabel } from "#shared/expiry"
 import { dropPath } from "#shared/links"
 import { isPdf, videoType } from "#shared/plans"
@@ -21,6 +22,8 @@ import type { CommandPaletteItem, DropdownMenuItem } from "@nuxt/ui"
 import type {
   DropComment,
   DropKind,
+  DropPick,
+  DropPickMessage,
   DropRuntimeError,
   DropSummary,
   DropVersion,
@@ -56,7 +59,7 @@ const screenshots = computed(() => new Map((siteReview?.data.value ?? []).map((i
 
 const route = useRoute()
 const notify = useNotify()
-const { copy, copyLoading, copied } = useCopy()
+const { copy, copied } = useCopy()
 const { remove, restore, setPinned } = useDropActions()
 const [DefineDetails, ReuseDetails] = createReusableTemplate()
 const [DefineHistory, ReuseHistory] = createReusableTemplate()
@@ -74,6 +77,7 @@ const openCount = computed(() => comments.value.filter(needsLook).length)
 const second = useNow({ scheduler: (update) => useIntervalFn(update, 1000) })
 const outbox = useCommentsOutbox()
 const link = useShareUrl(drop)
+const markdownOrigin = useRequestURL().origin
 const now = useRelativeNow()
 const trashed = computed(() => drop.value.trashedAt !== null)
 const latest = computed(() => drop.value.versions[0] ?? drop.value)
@@ -343,6 +347,11 @@ watch([presence.commentsChange, presence.notices], () => {
   refreshComments()
 })
 useEventListener("focus", refreshComments)
+let approvalRefreshPending = false
+watch(presence.approvalNotices, () => {
+  approvalRefreshPending = deciding.value && Boolean(drop.value.decisions?.length)
+  if (drop.value.decisions?.length && !deciding.value) void state.drop.refresh()
+})
 
 const typingSpot = computed(() => {
   const open = popover.value
@@ -688,9 +697,10 @@ const previousVersion = computed(() =>
     : null,
 )
 const galleryShown = computed(() => galleryItems.value.length > 0 && !lightbox.value && !shownVersion.value)
+const folderSwipe = computed(() => folderShown.value && folderItems.value.length > 1)
 const swipeable = computed(
   () =>
-    ((folderShown.value && folderItems.value.length > 1) || (galleryShown.value && galleryItems.value.length > 1)) &&
+    (folderSwipe.value || (galleryShown.value && galleryItems.value.length > 1)) &&
     tool.value === "browse" &&
     !editing.value &&
     !lightbox.value &&
@@ -702,12 +712,12 @@ const cardSwipe = useCardSwipe({
   card: useTemplateRef<HTMLElement>("card"),
   enabled: () => swipeable.value,
   can: (by) =>
-    folderShown.value
+    folderSwipe.value
       ? Boolean(folderItems.value[folderAt.value + by])
       : Boolean(galleryItems.value[galleryAt.value + by]),
-  step: (by) => (folderShown.value ? inFolder.step(by) : galleryShown.value && gallery.step(by)),
+  step: (by) => (folderSwipe.value ? inFolder.step(by) : galleryShown.value && gallery.step(by)),
   moving: () =>
-    folderShown.value
+    folderSwipe.value
       ? folderAt.value !== drop.value.folderReview?.at
       : galleryAt.value !== galleryItems.value.findIndex((item) => item.id === drop.value.id),
 })
@@ -1261,25 +1271,16 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
   ]
   return [about, view, review, danger].filter((group) => group.length)
 })
-let markdownLoad: { key: string; text: Promise<string> } | null = null
-function markdownText() {
-  const d = drop.value
-  const key = `${d.id}@${d.version}`
-  if (markdownLoad?.key !== key) {
-    const text = $fetch<string>(`${dropPath(d)}.md`, { query: { v: d.version }, responseType: "text" })
-    markdownLoad = { key, text }
-    text.catch(() => {
-      if (markdownLoad?.text === text) markdownLoad = null
-    })
-  }
-  return markdownLoad.text
+const clipboardMarkdown = computed(() => {
+  const { kind, content } = drop.value
+  return kind === "markdown" && content !== undefined ? absoluteFileLinks(content, markdownOrigin) : null
+})
+const sendMarkdown = () => send({ type: "doc-markdown", text: clipboardMarkdown.value })
+const copyMarkdown = (announce?: string) => {
+  const text = clipboardMarkdown.value
+  if (text === null) return notify.alert("Couldn't copy")
+  return copy(text, { key: "markdown", announce })
 }
-const sendMarkdown = () =>
-  void markdownText().then(
-    (text) => send({ type: "doc-markdown", text }),
-    () => send({ type: "doc-markdown", text: null }),
-  )
-const copyMarkdown = (announce?: string) => copyLoading(markdownText(), { key: "markdown", announce })
 watch(
   () => copied("markdown"),
   (on) => on && docHeader.value && send({ type: "doc-copied" }),
@@ -2105,6 +2106,7 @@ const currentPicks = computed(() =>
     return pick
   }),
 )
+const currentThreads = computed(() => (drop.value.decisions ?? []).map((decision) => decision.thread ?? []))
 const decisionCollapsed = ref(false)
 const shownQuestion = ref(0)
 watch(
@@ -2116,6 +2118,11 @@ watch(
   { immediate: true },
 )
 const deciding = ref(false)
+watch(deciding, (saving) => {
+  if (saving || !approvalRefreshPending) return
+  approvalRefreshPending = false
+  if (drop.value.decisions?.length) void state.drop.refresh()
+})
 const advance = useTimeoutFn(
   (index: number) => {
     if (shownQuestion.value === index && currentPicks.value[index]) shownQuestion.value = nextOpen(index)
@@ -2137,7 +2144,7 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: () 
   const before = currentPicks.value[index] ?? null
   const revision = decisionsRevision.value
   const query = { v: current.version, revision }
-  const set = (pick: typeof before) => {
+  const set = (pick: typeof before, thread?: (messages: DropPickMessage[]) => DropPickMessage[]) => {
     const shown = drop.value
     if (
       shown.id === current.id &&
@@ -2147,9 +2154,25 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: () 
     )
       state.drop.data.value = {
         ...shown,
-        decisions: shown.decisions.map((item, at) => (at === index ? { ...item, pick } : item)),
+        decisions: shown.decisions.map((item, at) =>
+          at === index ? { ...item, pick, ...(thread ? { thread: thread(item.thread ?? []) } : {}) } : item,
+        ),
       }
   }
+  const pending: DropPickMessage | null =
+    value?.message && value.text
+      ? {
+          id: `pending-${Date.now()}`,
+          body: value.text,
+          by: me.value?.name ?? null,
+          agent: null,
+          version: current.version,
+          at: Date.now(),
+          editedAt: null,
+          mine: true,
+        }
+      : null
+  const unsent = (messages: DropPickMessage[]) => messages.filter((message) => message !== pending)
   const picked = value?.options.some((option) => !before?.choices.some((choice) => choice.option === option))
   if (picked && !made.multiple && index === shownQuestion.value) {
     advance.start(index)
@@ -2164,7 +2187,7 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: () 
     } else {
       const optimistic = pickFrom(made, value, current.version, me.value?.name ?? null, before)
       if (current.kind === "board") optimistic.at = revision ?? 0
-      set(optimistic)
+      set(optimistic, pending ? (messages) => [...messages, pending] : undefined)
       const { files = [], ...fields } = value
       const data = { question: made.id, ...fields }
       let body: FormData | typeof data = data
@@ -2174,24 +2197,72 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: () 
         for (const file of files) body.append("image", file)
       }
       try {
-        const saved = await $fetch<NonNullable<typeof before>>(`/api/drops/${current.id}/decision`, {
-          method: "PUT",
-          query,
-          body,
-        })
-        if (drop.value.id === current.id && drop.value.decisions) set(saved)
+        const { message, ...saved } = await $fetch<NonNullable<typeof before> & { message?: DropPickMessage }>(
+          `/api/drops/${current.id}/decision`,
+          { method: "PUT", query, body },
+        )
+        if (drop.value.id === current.id && drop.value.decisions)
+          set(saved, pending ? (messages) => [...unsent(messages), ...(message ? [message] : [])] : undefined)
       } finally {
         for (const image of optimistic.images ?? []) if (image.id.startsWith("pending-")) URL.revokeObjectURL(image.url)
       }
     }
   } catch (error) {
-    if (drop.value.id === current.id) set(before)
+    if (drop.value.id === current.id) set(before, pending ? unsent : undefined)
     notify.fail(value === null ? "Couldn't clear your answer" : "Couldn't save your answer", error)
     return
   } finally {
     deciding.value = false
   }
   onSaved?.()
+}
+const withText = ({ text: _, ...pick }: DropPick, text: string | null): DropPick => (text ? { ...pick, text } : pick)
+async function editAnswerMessage(index: number, id: string, body: string) {
+  const current = drop.value
+  const made = current.decisions?.[index]
+  const before = made?.thread?.find((message) => message.id === id)
+  if (!made || !before || !canDecide.value) return
+  const put = (change: (messages: DropPickMessage[]) => DropPickMessage[], text?: string | null) => {
+    const shown = drop.value
+    if (shown.id !== current.id || !shown.decisions) return
+    state.drop.data.value = {
+      ...shown,
+      decisions: shown.decisions.map((item, at) => {
+        if (at !== index) return item
+        const pick =
+          item.pick && text !== undefined
+            ? text || item.pick.choices.length || item.pick.images?.length
+              ? withText(item.pick, text)
+              : null
+            : item.pick
+        return { ...item, pick, thread: change(item.thread ?? []) }
+      }),
+    }
+  }
+  const words = body.trim()
+  put((messages) =>
+    words
+      ? messages.map((message) => (message.id === id ? { ...message, body: words, editedAt: Date.now() } : message))
+      : messages.filter((message) => message.id !== id),
+  )
+  try {
+    const saved = await $fetch<{ message: DropPickMessage | null; text: string | null }>(
+      `/api/drops/${current.id}/decision/${id}`,
+      { method: "PATCH", body: { body: words } },
+    )
+    put(
+      (messages) =>
+        saved.message ? messages.map((message) => (message.id === id ? saved.message! : message)) : messages,
+      saved.text,
+    )
+  } catch (error) {
+    put((messages) =>
+      messages.some((message) => message.id === id)
+        ? messages.map((message) => (message.id === id ? before : message))
+        : [...messages, before].sort((a, b) => a.at - b.at),
+    )
+    notify.fail(words ? "Couldn't edit your message" : "Couldn't remove your message", error)
+  }
 }
 const canDecide = computed(
   () => drop.value.canComment && Boolean(me.value) && (drop.value.kind !== "board" || boardReadyToDecide.value),
@@ -2574,7 +2645,9 @@ watch(
               :decisions="decisions"
               :picks="currentPicks"
               :readonly="!canDecide"
+              :threads="currentThreads"
               @answer="decide"
+              @edit="editAnswerMessage"
             />
           </template>
           <template #panel>

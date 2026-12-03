@@ -84,10 +84,14 @@ const entry = `
   import Variants from "ViewerVariants"
   import FolderNav from "ViewerFolderNav"
   import { useViewerPopoverReturn } from "${root}app/composables/useViewerPopoverReturn.ts"
+  import { usePasteSend } from "${root}app/composables/usePasteSend.ts"
   import { toggleOption, writeAnswer } from "${root}app/utils/decision-answer.ts"
   import { waitsOnReader } from "${root}app/utils/comment-threads.ts"
-  Object.assign(window, Vue, VueUse)
+  import { messageTime, messageTimeTitle } from "${root}app/utils/format.ts"
+  Object.assign(window, Vue, VueUse, { usePasteSend })
   window.waitsOnReader = waitsOnReader
+  // The thread's clock: 3 Dec 2026, 14:30 in the reader's time zone.
+  window.useRelativeNow = () => Vue.ref(new Date(2026, 11, 3, 14, 30).getTime())
   window.toggleOption = toggleOption
   window.writeAnswer = writeAnswer
   window.useViewerPopoverReturn = useViewerPopoverReturn
@@ -153,6 +157,14 @@ const entry = `
           })),
         }
         if (params.has("multiple")) decision.multiple = true
+        // With ?cards, the question is a poll with columns: each option a picture card.
+        if (params.has("cards")) {
+          decision.columns = 3
+          decision.options = decision.options.map((option, index) => ({
+            title: option.title,
+            image: { src: "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="hsl(' + index * 40 + ' 40% 60%)"/></svg>'), alt: "Photo " + (index + 1) },
+          }))
+        }
         const next = params.has("longQuestion") ? "What comes next, once the first version is live and people have read it? ".repeat(2).trim() : "What comes next?"
         const questions = params.has("multipleQuestions") ? [decision, { ...decision, id: "next", question: next }] : [decision]
         // With ?saves, an answer comes back as the question's pick, as the server would return it.
@@ -168,6 +180,13 @@ const entry = `
             images: [{ id: "old", filename: "old.png", url: "data:image/png;base64," }],
           }
         }
+        const at = (hour, minute) => new Date(2026, 11, 3, hour, minute).getTime()
+        const threads = params.has("thread")
+          ? [[
+              { id: "a", body: "Which one is faster?", by: "Sam", agent: null, version: 1, at: at(12, 6), editedAt: null, mine: false },
+              { id: "b", body: "The second", by: "Max", agent: null, version: 1, at: at(14, 25), editedAt: at(14, 26), mine: true },
+            ]]
+          : undefined
         const answerQuestion = (index, answer, onSaved) => {
           window.answer = answer
           if (params.has("saves")) save(index, answer)
@@ -185,7 +204,7 @@ const entry = `
         }
         return () => Vue.h(Dock, { open: params.has("comments"), heading: "none", overlay: true }, {
           panel: () => Vue.h("p", "An open comment"),
-          decision: () => Vue.h(Decision, { ref: (it) => (window.pill = it), decisions: questions, picks: picks.value, busy: busy.value, onAnswer: answerQuestion }),
+          decision: () => Vue.h(Decision, { ref: (it) => (window.pill = it), decisions: questions, picks: picks.value, threads, busy: busy.value, onAnswer: answerQuestion }),
           toolbar: () => button("Tools"),
         })
       }
@@ -253,7 +272,7 @@ const entry = `
         panel: () => "Comment list",
         toolbar: () => withPrompt ? [
           ...["Drop", "View", "Mark"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
-          Vue.h(Comments, { on: commenting.value, count: 1, listOpen: false, canUseMode: true, pins: true, pinsShown: true, onToggle: () => { commenting.value = !commenting.value } }, {
+          Vue.h(Comments, { on: commenting.value, count: 1, unseen: Number(params.get("unseen")), listOpen: false, canUseMode: true, pins: true, pinsShown: true, onToggle: () => { commenting.value = !commenting.value } }, {
             tools: () => Vue.h("button", { "aria-label": "Copy prompt" }),
           }),
           ...["Share", "Tools", "More"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
@@ -279,6 +298,8 @@ const entry = `
       }), Vue.h("output", { id: "dock-top", hidden: true }, dock.value?.top)]
     },
   })
+  // Nuxt auto-imports these into the template too; here they reach it as globals.
+  Object.assign(app.config.globalProperties, { messageTime, messageTimeTitle })
   const passthrough = { setup: (_, { slots }) => () => slots.default?.() }
   app.component("UTooltip", passthrough)
   app.component("UPopover", passthrough)
@@ -333,6 +354,7 @@ const bundle = await build({
   configFile: false,
   logLevel: "silent",
   define: { "process.env.NODE_ENV": JSON.stringify("production") },
+  resolve: { alias: { "#shared": root + "shared" } },
   plugins: [
     {
       name: "dock-fixture",
@@ -382,6 +404,22 @@ test("a lone question heads the pill itself, with no count and no row, and its o
     assert.equal(await page.locator("[data-decision]").getByText("answered").count(), 0)
     await page.locator('[data-decision] [aria-label="Fold"]').click()
     assert.equal(await page.locator("[data-decision][data-collapsed] button").getAttribute("aria-label"), "Question")
+  } finally {
+    await browser.close()
+  }
+})
+
+test("a question thread says who wrote each message and when: minutes ago within 50 minutes, then the clock time", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    await openDock(page, "?decision&thread")
+    const who = page.locator("[data-decision] .msg .who")
+    assert.deepEqual(
+      (await who.allTextContents()).map((text) => text.replace(/\s+/g, " ").trim()),
+      ["Sam · 12:06", "You · 5 min. ago · edited"],
+    )
+    assert.equal(await who.first().locator("time").getAttribute("datetime"), new Date(2026, 11, 3, 12, 6).toISOString())
   } finally {
     await browser.close()
   }
@@ -607,7 +645,11 @@ test("a phone can scroll to and submit a written decision with nine choices", as
       await input.tap()
       await input.fill("A different option")
       await page.locator(".panel[data-open]").getByRole("button", { name: "Save answer" }).tap()
-      assert.deepEqual(await page.evaluate(() => window.answer), { options: [], text: "A different option" })
+      assert.deepEqual(await page.evaluate(() => window.answer), {
+        options: [],
+        text: "A different option",
+        message: true,
+      })
     }
   } finally {
     await browser.close()
@@ -680,6 +722,37 @@ test("a first pick near the end of a long multiple-choice question keeps it in v
     assert.equal(await last.getAttribute("aria-pressed"), "true")
     assert.equal(await inView(last), true, "the ninth option stays in view")
     assert.equal(await inView(done), true, "Done is in view")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("a poll with columns shows its options as picture cards, three across on a desktop and two on a phone, picked by click or keyboard", async () => {
+  const browser = await chromium.launch()
+  try {
+    for (const [viewport, across] of [
+      [{ width: 1000, height: 800 }, 3],
+      [{ width: 375, height: 667 }, 2],
+    ]) {
+      const page = await browser.newPage({ viewport, reducedMotion: "reduce" })
+      await openDock(page, "?decision&cards&multiple&saves")
+      const cards = page.locator(".panel[data-open] .option")
+      assert.equal(await cards.count(), 9)
+      const boxes = await cards.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top))
+      assert.equal(boxes.filter((top) => top === boxes[0]).length, across, `${across} cards share the first row`)
+      const picture = cards.first().locator("img.pic")
+      assert.equal(await picture.getAttribute("alt"), "Photo 1")
+      const { width, height } = await picture.boundingBox()
+      assert.ok(width > 80 && Math.abs(width / height - 4 / 3) < 0.02, "the picture fills its card at 4:3")
+      await cards.first().click()
+      await cards.nth(2).focus()
+      await page.keyboard.press("Space")
+      assert.deepEqual(
+        await cards.evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-pressed"))),
+        ["true", "false", "true", "false", "false", "false", "false", "false", "false"],
+      )
+      await page.close()
+    }
   } finally {
     await browser.close()
   }
@@ -1179,16 +1252,28 @@ test("the comment mode toggle replaces separate Whole page and Stop commenting b
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 600 }, reducedMotion: "reduce" })
-    await openDock(page, "?prompt")
+    page.setDefaultTimeout(5000)
+    await openDock(page, "?prompt&unseen=2")
     const dock = page.getByRole("group", { name: "Document tools" })
-    await dock.getByRole("button", { name: "Comments, 1 open", pressed: false }).click()
-    const active = dock.getByRole("button", { name: "Comments: click anywhere on the page", pressed: true })
+    const inactive = dock.getByRole("button", {
+      name: "Comments, 1 open, 2 new since you last looked",
+      exact: true,
+      pressed: false,
+    })
+    await inactive.getByText("2 new", { exact: true }).waitFor()
+    await inactive.click()
+    const active = dock.getByRole("button", { name: "Comments, 1 open", exact: true, pressed: true })
     await active.waitFor()
+    assert.equal(
+      (await active.innerText()).replace(/\s+/g, " ").trim(),
+      "Comments 1",
+      "pressed, it keeps its name and count",
+    )
     assert.equal(await dock.getByRole("button", { name: "Whole page" }).count(), 0)
     assert.equal(await dock.getByRole("button", { name: "Stop commenting" }).count(), 0)
     assert.equal(await dock.getByRole("button", { name: "Hide comments" }).count(), 1)
     await active.click()
-    await dock.getByRole("button", { name: "Comments, 1 open", pressed: false }).waitFor()
+    await inactive.getByText("2 new", { exact: true }).waitFor()
   } finally {
     await browser.close()
   }

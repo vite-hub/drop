@@ -7,6 +7,8 @@ const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
 const { default: pick } = await import("../../server/api/drops/[id]/decision.put.ts")
 const { default: unpick } = await import("../../server/api/drops/[id]/decision.delete.ts")
+const { default: editAnswer } = await import("../../server/api/drops/[id]/decision/[messageId].patch.ts")
+const { default: reply } = await import("../../server/mcp/tools/reply.ts")
 const { default: boardGet } = await import("../../server/api/drops/[id]/board/index.get.ts")
 const { default: folderCommentsGet } = await import("../../server/api/drops/[id]/folder-comments.get.ts")
 const { default: folderDecisionsGet } = await import("../../server/api/drops/[id]/folder-decisions.get.ts")
@@ -26,7 +28,7 @@ beforeEach(() => {
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
 })
 
-const server = createMcpHandler({ name: "drop-test", version: "1", origin: false, tools: [publish, readDrop] })
+const server = createMcpHandler({ name: "drop-test", version: "1", origin: false, tools: [publish, readDrop, reply] })
 async function call(tool, input) {
   const request = new H3Event(
     new Request("https://drop.example/mcp", {
@@ -358,6 +360,83 @@ test("a poll option holds only what the checklist shows, and a nested poll can't
   const clash = await call(publish, doc({ markdown: `# Plan\n\n${nested}` }))
   assert.equal(clash.isError, true)
   assert.match(clash.message, /has the same id as .* Give each block its own id/)
+})
+
+test("a doc's ::poll with columns is a question of picture cards, single or multiple, and read_drop names each picture", async () => {
+  const markdown = [
+    "# Photos\n\nIntro",
+    poll(
+      "cover",
+      "Which photo is the cover?",
+      ["![A lake at dawn](https://example.com/lake.jpg) The lake", "A text card"],
+      " columns=2",
+    ),
+    poll(
+      "album",
+      "Which photos go in the album?",
+      [
+        "![A street market](/f/0b5e1c3a-1d2e-4f3a-8b4c-5d6e7f8a9b0c.jpg) The market\n  > The busiest day.",
+        "![A temple roof](https://example.com/roof.jpg) The temple {recommended}",
+        "![A boat](https://example.com/boat.jpg) The boat",
+      ],
+      " multiple columns",
+    ),
+  ].join("\n\n")
+  const made = (await call(publish, doc({ markdown }))).structuredContent
+  const saved = JSON.parse(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(made.id).decisions)
+  assert.deepEqual(saved, [
+    {
+      id: "cover",
+      question: "Which photo is the cover?",
+      options: [
+        { title: "The lake", image: { src: "https://example.com/lake.jpg", alt: "A lake at dawn" } },
+        { title: "A text card" },
+      ],
+      columns: 2,
+    },
+    {
+      id: "album",
+      question: "Which photos go in the album?",
+      options: [
+        {
+          title: "The temple",
+          image: { src: "https://example.com/roof.jpg", alt: "A temple roof" },
+          recommended: "Recommended",
+        },
+        {
+          title: "The market",
+          image: { src: "/f/0b5e1c3a-1d2e-4f3a-8b4c-5d6e7f8a9b0c.jpg", alt: "A street market" },
+          detail: "The busiest day.",
+        },
+        { title: "The boat", image: { src: "https://example.com/boat.jpg", alt: "A boat" } },
+      ],
+      multiple: true,
+      columns: 3,
+    },
+  ])
+  const read = await call(readDrop, { id: made.id })
+  assert.match(read.content[0].text, /1\. The temple \[picture: A temple roof\] \(Recommended\)/)
+
+  // An answer keeps working by option, as for any poll.
+  const answered = await put(made.id, who, { question: "album", options: [0, 2] })
+  assert.deepEqual(
+    answered.choices.map(({ title }) => title),
+    ["The temple", "The boat"],
+  )
+
+  for (const [props, options, message] of [
+    [" columns=9", ["A", "B"], /columns="9"\. Write a number from 2 to 6/],
+    [" columns", ["![x](data:image/png;base64,AAAA) A", "B"], /needs an https or \/f\/ address/],
+    [
+      " columns",
+      ["![x](https://example.com/a.jpg) ![y](https://example.com/b.jpg) A", "B"],
+      /Start an option with one image/,
+    ],
+  ]) {
+    const refused = await call(publish, doc({ markdown: `# Photos\n\n${poll("bad", "Which?", options, props)}` }))
+    assert.equal(refused.isError, true, props)
+    assert.match(refused.message, message)
+  }
 })
 
 test("only people who can comment pick; no decision, a missing option or the Trash is a 400", async () => {
@@ -778,4 +857,84 @@ test("a doc's Question button reaches the viewer with its poll id", () => {
 test("a number key from a frame reaches the viewer, up to the ninth option", () => {
   for (const key of ["1", "9"]) assert.equal(parseFrameMessage({ __drop: true, type: "key", key })?.key, key)
   assert.equal(parseFrameMessage({ __drop: true, type: "key", key: "0" }), null)
+})
+
+function patch(id, messageId, person, body) {
+  state.who = person
+  const request = new H3Event(
+    new Request(`https://drop.example/api/drops/${id}/decision/${messageId}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ body }),
+    }),
+  )
+  request.context.params = { id, messageId }
+  request.context.log = { set() {}, error() {}, warn() {} }
+  return editAnswer(request)
+}
+const agent = { ...who, actorKind: "agent", actorName: "Claude Code" }
+const threadOf = async (id, person = who) =>
+  (await dropDetail(await findDrop(id), person, "https://drop.example")).decisions[0].thread
+
+test("each send under a question adds to its thread, the agent replies there, and read_drop lists it in order", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  const first = await put(made.id, who, { question: "layout", options: [1], text: "Tabs hide the map", message: true })
+  assert.equal(first.message.body, "Tabs hide the map")
+  await put(made.id, who, { question: "layout", options: [1], text: "Sidebar, then", message: true })
+  // Picking another option carries the standing words along without sending them again.
+  await put(made.id, who, { question: "layout", options: [0], text: "Sidebar, then" })
+  state.who = agent
+  const replied = await call(reply, { id: made.id, question: "layout", body: "Noted: tabs, with the map pinned." })
+  assert.match(replied.content[0].text, /^Replied under #layout\./)
+  const thread = await threadOf(made.id)
+  assert.deepEqual(
+    thread.map((message) => [message.body, message.mine, message.agent?.name ?? message.by]),
+    [
+      ["Tabs hide the map", true, "Owner"],
+      ["Sidebar, then", true, "Owner"],
+      ["Noted: tabs, with the map pinned.", false, "Claude"],
+    ],
+  )
+  state.who = agent
+  const text = (await call(readDrop, { id: made.id })).content[0].text
+  assert.match(
+    text,
+    /Thread under it, oldest first \(answer with reply and question: "layout"\):\n- Owner, v1, [^\n]+"Tabs hide the map"\n- Owner, v1, [^\n]+"Sidebar, then"\n- Claude \(agent\), v1, [^\n]+"Noted: tabs, with the map pinned\."/,
+  )
+  state.who = agent
+  assert.match((await call(reply, { id: made.id, body: "Which?" })).message, /either comment or question/)
+  assert.match((await call(reply, { id: made.id, question: "missing", body: "Hm" })).message, /no question #missing/)
+})
+
+test("a person edits or removes their own message, and the answer keeps the latest words left", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  await put(made.id, who, { question: "layout", options: [], text: "Sidebar", message: true })
+  const second = await put(made.id, who, { question: "layout", options: [], text: "Sidbar, wide", message: true })
+  const edited = await patch(made.id, second.message.id, who, "Sidebar, wide")
+  assert.deepEqual([edited.message.body, edited.text], ["Sidebar, wide", "Sidebar, wide"])
+  assert.ok((await threadOf(made.id))[1].editedAt)
+  const detail = await dropDetail(await findDrop(made.id), who, "https://drop.example")
+  assert.equal(detail.decisions[0].pick.text, "Sidebar, wide")
+  await assert.rejects(patch(made.id, second.message.id, mate, "Mine now"), { status: 404 })
+  await assert.rejects(patch(made.id, second.message.id, agent, "Mine now"), { status: 403 })
+  assert.deepEqual(await patch(made.id, second.message.id, who, ""), { message: null, text: "Sidebar" })
+  assert.deepEqual(
+    (await threadOf(made.id)).map((message) => message.body),
+    ["Sidebar"],
+  )
+  const [only] = await threadOf(made.id)
+  assert.deepEqual(await patch(made.id, only.id, who, " "), { message: null, text: null })
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 0, "nothing left of the answer")
+})
+
+test("an answer as long as ten minutes of dictation saves whole, and so does its edit", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  const said = "Quiero decirle que está genial, y luego sigo hablando un buen rato. ".repeat(300).trim()
+  assert.ok(said.length > 20_000)
+  const sent = await put(made.id, who, { question: "layout", options: [1], text: said, message: true })
+  assert.equal(sent.message.body, said)
+  const detail = await dropDetail(await findDrop(made.id), who, "https://drop.example")
+  assert.equal(detail.decisions[0].pick.text, said)
+  const edited = await patch(made.id, sent.message.id, who, `${said} Y una cosa más.`)
+  assert.equal(edited.text, `${said} Y una cosa más.`)
 })

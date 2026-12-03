@@ -5,6 +5,7 @@ import type { DropDetail } from "#shared/types"
 
 const props = defineProps<{ drop: DropDetail; address: string; reviewing: boolean; dockTop?: number }>()
 const emit = defineEmits<{ close: [] }>()
+const sendAfterPaste = usePasteSend()
 
 const devicePane = useTemplateRef<HTMLElement>("devicePane")
 const { bottom: paneBottom } = useElementBounding(devicePane)
@@ -156,6 +157,10 @@ function discard() {
 const thousandths = (value: number, whole: number) => Math.min(1000, Math.max(0, Math.round((value / whole) * 1000)))
 const percent = (value: number, whole: number) => `${(value / whole) * 100}%`
 
+function pasted(event: ClipboardEvent) {
+  sendAfterPaste(event, { text: () => note.value, files: () => files.value.length }, send)
+  paste(event)
+}
 async function send() {
   const shot = pending.value
   if (!shot || !note.value.trim() || !state) return
@@ -310,7 +315,7 @@ defineExpose({ capturing, pending: computed(() => Boolean(pending.value)) })
             :ui="{ base: 'field-sizing-content min-h-[calc(3lh+--spacing(3))] max-h-[calc(8lh+--spacing(3))]' }"
             @keydown.meta.enter="send"
             @keydown.ctrl.enter="send"
-            @paste="paste"
+            @paste="pasted"
           />
           <ViewerImagePicks :picks="picks" @remove="remove" />
           <p v-if="problem" class="text-xs text-error" role="alert">{{ problem }}</p>

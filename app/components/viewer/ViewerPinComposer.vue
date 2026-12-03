@@ -3,6 +3,7 @@ import { CommentComposer, type CommentComposerSubmit } from "vite-hub/ui"
 import { COMMENT_IMAGE_TYPES } from "#shared/schemas"
 
 const emit = defineEmits<{ submit: [body: string, files: File[], mentions: string[]]; cancel: [] }>()
+const sendAfterPaste = usePasteSend()
 const draft = injectReviewDraft()!
 const { user, users } = injectDropComments()!
 const { body, mentions } = draft
@@ -13,6 +14,11 @@ watch(draft.body, () => (error.value = undefined))
 function send(sent: CommentComposerSubmit) {
   emit("submit", sent.body, sent.files, sent.mentions)
 }
+function pasted(event: ClipboardEvent) {
+  sendAfterPaste(event, { text: () => body.value, files: () => files.value.length }, () =>
+    emit("submit", body.value, files.value, mentions.value),
+  )
+}
 defineExpose({
   fail: async (reason?: string, text?: string) => {
     if (text && !draft.body.value) draft.body.value = text
@@ -22,7 +28,7 @@ defineExpose({
 </script>
 
 <template>
-  <div data-comment-editor data-pin-composer>
+  <div data-comment-editor data-pin-composer @paste.capture="pasted">
     <CommentComposer
       v-model="body"
       v-model:files="files"

@@ -363,8 +363,8 @@ async function newTeamFolder() {
               <UIcon name="i-mingcute-pin-line" class="size-6 text-dimmed" />
               <p class="mt-3 font-medium text-highlighted">Nothing pinned yet</p>
               <p class="mx-auto mt-1 max-w-sm text-sm text-pretty text-muted">
-                Pin the drops you keep coming back to, yours or a teammate's, and they wait here. Pin one from the + on
-                its page, from ⌘K, or from a card's menu.
+                Pin the drops you keep coming back to, yours or {{ team ? "a teammate's" : "one shared with you" }}, and
+                they wait here. Pin one from the + on its page, from ⌘K, or from a card's menu.
               </p>
               <UButton
                 class="mt-5"
