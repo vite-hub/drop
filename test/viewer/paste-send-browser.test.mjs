@@ -30,7 +30,8 @@ for (const name of [
   let code = transpileModule(compileScript(descriptor, { id, inlineTemplate: true }).content, {
     compilerOptions: { module: ModuleKind.ESNext },
   }).outputText
-  for (const style of descriptor.styles) styles += compileStyle({ source: style.content, id, scoped: style.scoped }).code
+  for (const style of descriptor.styles)
+    styles += compileStyle({ source: style.content, id, scoped: style.scoped }).code
   if (scoped)
     code =
       code.replace("export default", "const component =") + `\ncomponent.__scopeId = "${id}"; export default component`
@@ -174,10 +175,18 @@ const chunks = new Map(
 
 // Each box, the part that holds the field and its buttons, and what the box sits in.
 const boxes = {
-  decision: { field: ".panel[data-open] textarea", composer: ".panel[data-open] form.composer", around: "[data-decision]" },
+  decision: {
+    field: ".panel[data-open] textarea",
+    composer: ".panel[data-open] form.composer",
+    around: "[data-decision]",
+  },
   page: { field: "[data-page-composer] textarea", composer: "[data-page-composer]", around: "[data-card]" },
   pin: { field: "[data-pin-composer] textarea", composer: '[data-slot="comment-composer"]', around: "[data-card]" },
-  thread: { field: "[data-comment-editor] textarea", composer: '[data-slot="comment-composer"]', around: "[data-card]" },
+  thread: {
+    field: "[data-comment-editor] textarea",
+    composer: '[data-slot="comment-composer"]',
+    around: "[data-card]",
+  },
 }
 const DICTATED =
   "The second option reads better on a phone, but the button under it wraps onto two lines and the price " +
@@ -215,7 +224,11 @@ async function pasteAndWatch(page, box) {
       }
       window.frames = []
       const sample = () => {
-        window.frames.push({ composer: rect(composer), around: rect(around), text: document.querySelector(field)?.value })
+        window.frames.push({
+          composer: rect(composer),
+          around: rect(around),
+          text: document.querySelector(field)?.value,
+        })
         if (window.frames.length < 45) requestAnimationFrame(sample)
       }
       sample()
@@ -245,35 +258,46 @@ for (const [name, type] of [
   ["Firefox", firefox],
 ])
   for (const box of Object.keys(boxes))
-    test(`${name}: a paste into the ${box} box sends it and nothing around the box moves`, { timeout: 30_000 }, async () => {
-      const browser = await type.launch({
-        firefoxUserPrefs: { "dom.events.testing.asyncClipboard": true, "dom.events.asyncClipboard.readText": true },
-      })
-      try {
-        const page = await open(browser, box)
-        const { frames, sent } = await pasteAndWatch(page, box)
-        assert.deepEqual(sent, [{ body: DICTATED, files: 0 }])
-        assert.ok(
-          frames.every((frame) => !frame.text),
-          "the pasted text never shows in the box",
-        )
-        assertStill(frames, "composer", box)
-        // Under a question the new message takes its place in the thread above the box, so the card grows upward.
-        assertStill(frames, "around", box, box === "decision" ? ["x", "width", "bottom"] : undefined)
-      } finally {
-        await browser.close()
-      }
-    })
+    test(
+      `${name}: a paste into the ${box} box sends it and nothing around the box moves`,
+      { timeout: 30_000 },
+      async () => {
+        const browser = await type.launch({
+          firefoxUserPrefs: { "dom.events.testing.asyncClipboard": true, "dom.events.asyncClipboard.readText": true },
+        })
+        try {
+          const page = await open(browser, box)
+          const { frames, sent } = await pasteAndWatch(page, box)
+          assert.deepEqual(sent, [{ body: DICTATED, files: 0 }])
+          assert.ok(
+            frames.every((frame) => !frame.text),
+            "the pasted text never shows in the box",
+          )
+          assertStill(frames, "composer", box)
+          // Under a question the new message takes its place in the thread above the box, so the card grows upward.
+          assertStill(frames, "around", box, box === "decision" ? ["x", "width", "bottom"] : undefined)
+        } finally {
+          await browser.close()
+        }
+      },
+    )
 
-test("Chromium: a question's new message animates in once and its saved copy doesn't replay it", { timeout: 30_000 }, async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await open(browser, "decision")
-    await pasteAndWatch(page, "decision")
-    await page.waitForSelector('[data-message="saved-1"]')
-    assert.equal(await page.locator('[data-message="saved-1"]').evaluate((el) => getComputedStyle(el).animationName), "none")
-    assert.equal(await page.locator(boxes.decision.field).inputValue(), "")
-  } finally {
-    await browser.close()
-  }
-})
+test(
+  "Chromium: a question's new message animates in once and its saved copy doesn't replay it",
+  { timeout: 30_000 },
+  async () => {
+    const browser = await chromium.launch()
+    try {
+      const page = await open(browser, "decision")
+      await pasteAndWatch(page, "decision")
+      await page.waitForSelector('[data-message="saved-1"]')
+      assert.equal(
+        await page.locator('[data-message="saved-1"]').evaluate((el) => getComputedStyle(el).animationName),
+        "none",
+      )
+      assert.equal(await page.locator(boxes.decision.field).inputValue(), "")
+    } finally {
+      await browser.close()
+    }
+  },
+)
