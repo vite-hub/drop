@@ -108,6 +108,7 @@ export const dropPicks = sqliteTable(
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
     choices: text("choices", { mode: "json" }).$type<DropChoice[]>().notNull(),
     text: text("text"),
+    images: text("images", { mode: "json" }).$type<string[]>(),
     question: text("question").notNull(),
     version: integer("version").notNull(),
     at: integer("at").notNull(),

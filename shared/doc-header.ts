@@ -1,5 +1,5 @@
 import COPY_ICON_CSS from "./copy-icon.css?raw"
-import { labelTones } from "./label-tones"
+import { labelLetter, labelTones } from "./label-tones"
 import { siteTile } from "./site-tile"
 
 type DocHeaderAction = { id: "markdown" | "download" | "pdf"; label: string; kbd?: string }
@@ -126,13 +126,17 @@ drop-doc-more { position: absolute; right: 0; display: flex; align-items: center
 @media (hover: hover) { .drop-more:hover { background: var(--accent); color: var(--foreground); } }
 .drop-more svg { width: .875rem; height: .875rem; transition: transform .24s cubic-bezier(.23,1,.32,1); }
 .drop-open .drop-more svg { transform: rotate(180deg); }
+.drop-more-word { display: inline-grid; justify-items: start; }
+.drop-more-word > span { grid-area: 1 / 1; transition: opacity .2s cubic-bezier(.23,1,.32,1), filter .2s cubic-bezier(.23,1,.32,1), transform .2s cubic-bezier(.23,1,.32,1); }
+.drop-more-word > span[aria-hidden="true"] { opacity: 0; filter: blur(2px); transform: translateY(4px); }
+.drop-more-word > span:first-child[aria-hidden="true"] { transform: translateY(-4px); }
 drop-doc-facts { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .24s cubic-bezier(.23,1,.32,1), opacity .18s cubic-bezier(.23,1,.32,1); }
 .drop-open > drop-doc-facts { grid-template-rows: 1fr; opacity: 1; }
 drop-doc-facts > div { display: grid; row-gap: .125rem; min-height: 0; overflow: hidden; }
 drop-doc-facts > div > div, drop-doc-label { display: grid; align-items: start; }
 drop-doc-label dd { display: flex; align-items: center; margin: 0; }
 .drop-label { position: relative; display: inline-flex; align-items: center; gap: .3125rem; height: 1.375rem; padding: 0 .4375rem 0 .25rem; border-radius: .375rem; background: var(--c-bg); box-shadow: inset 0 0 0 1px var(--c-line); color: var(--c-fg); font: 600 .75rem/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: -.01em; cursor: default; }
-.drop-label img, .drop-label .drop-tile { width: .875rem; height: .875rem; flex: none; border-radius: .1875rem; object-fit: cover; }
+.drop-label img, .drop-label .drop-tile { display: block; width: .875rem; height: .875rem; margin: 0; flex: none; border-radius: .1875rem; object-fit: cover; }
 .drop-label .drop-tile { display: grid; place-items: center; background: var(--c-ic); color: #fff; font: 700 .5625rem/1 var(--font-sans); }
 .drop-label-tip { position: absolute; z-index: 5; left: 0; top: calc(100% + .375rem); width: max-content; max-width: 18rem; padding: .375rem .5rem; border-radius: .375rem; background: var(--foreground); color: var(--background); font: 400 .75rem/1.35 var(--font-sans); letter-spacing: 0; opacity: 0; pointer-events: none; transform: translateY(-2px); transition: opacity .12s, transform .12s; }
 .drop-label:hover .drop-label-tip { opacity: 1; transform: none; }
@@ -154,7 +158,7 @@ drop-doc-label dd { display: flex; align-items: center; margin: 0; }
 .drop-links-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .drop-links-toggle svg { width: .875rem; height: .875rem; transition: transform .24s cubic-bezier(.23,1,.32,1); }
 .drop-links-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
-@media (prefers-reduced-motion: reduce) { drop-doc-facts, .drop-more svg, .drop-pop, .drop-links-toggle svg { transition: none; } }
+@media (prefers-reduced-motion: reduce) { drop-doc-facts, .drop-more svg, .drop-pop, .drop-links-toggle svg { transition: none; } .drop-more-word > span { transition: opacity .15s ease; filter: none !important; transform: none !important; } }
 @media print { drop-doc-actions, drop-doc-more, drop-doc-facts, .drop-pop, .drop-links-toggle { display: none !important; } .drop-head .cp.drop-folded { display: inline-flex; } .drop-head.drop-acts > div:first-of-type > dd { padding-right: 0; } }
 ${COPY_ICON_CSS}
 `
@@ -190,6 +194,7 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
   // failed before this script ran are caught up at once.
   const siteTile = ${siteTile.toString()};
   const labelTones = ${labelTones.toString()};
+  const labelLetter = ${labelLetter.toString()};
   function siteName(href) {
     const labels = new URL(href, location.href).hostname.replace(/^www\./, "").split(".");
     if (labels.length < 2) return labels[0] || "?";
@@ -390,8 +395,9 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     const hex = /^#[0-9a-f]{6}$/i.test(label.color) ? label.color : "#737373";
     const node = el("span", { className: "drop-label" });
     for (const [key, value] of Object.entries(labelTones(hex))) node.style.setProperty(key, value);
-    node.append(label.icon ? el("img", { src: label.icon, alt: "", referrerPolicy: "no-referrer" }) : el("span", { className: "drop-tile" }, (label.name.trim()[0] || "?").toUpperCase()), label.id);
-    node.querySelector("img")?.addEventListener("error", (e) => e.target.replaceWith(el("span", { className: "drop-tile" }, (label.name.trim()[0] || "?").toUpperCase())));
+    const tile = () => el("span", { className: "drop-tile" }, labelLetter(label.name));
+    node.append(label.icon ? el("img", { src: label.icon, alt: "", referrerPolicy: "no-referrer" }) : tile(), label.id);
+    node.querySelector("img")?.addEventListener("error", (e) => e.target.replaceWith(tile()));
     node.append(el("span", { className: "drop-label-tip", role: "tooltip" }, label.description ? label.name + " \u2014 " + label.description : label.name));
     // Not a div: the front matter's rows are told apart by their place among the divs, which a new one would shift.
     box.prepend(el("drop-doc-label", {}, el("dt", {}, "Label"), el("dd", {}, node)));
@@ -437,13 +443,16 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     }
     facts.append(inner);
     if (!folderTrigger && folderMenu.matches(":popover-open")) folderMenu.hidePopover();
-    const button = el("button", { type: "button", className: "drop-more" }, el("span", {}, "See more"), icon("chevron"));
+    const moreWord = el("span", {}, "more");
+    const lessWord = el("span", {}, "less");
+    const button = el("button", { type: "button", className: "drop-more" }, el("span", {}, "See ", el("span", { className: "drop-more-word" }, moreWord, lessWord)), icon("chevron"));
     button.setAttribute("aria-controls", "drop-doc-facts");
     const set = (value) => {
       open = value;
       box.classList.toggle("drop-open", open);
       button.setAttribute("aria-expanded", String(open));
-      button.firstChild.textContent = open ? "See less" : "See more";
+      moreWord.ariaHidden = String(open);
+      lessWord.ariaHidden = String(!open);
       facts.inert = !open;
     };
     button.addEventListener("click", () => set(!open));
