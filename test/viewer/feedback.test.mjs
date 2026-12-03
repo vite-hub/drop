@@ -120,6 +120,22 @@ test("a resolved thread with a reply since asks for a look", () => {
   assert.equal(needsLook(thread(1, { resolved: true, resolvedAt: 1 })), false)
 })
 
+test("an agent's reply after the resolve leaves the thread resolved", () => {
+  const agent = { name: "Codex", image: null }
+  const answered = thread(2, {
+    resolved: true,
+    resolvedAt: 1,
+    replies: [reply({ agent, mine: true, body: "Fixed in github.com/acme/app/pull/12" })],
+  })
+  assert.equal(needsLook(answered), false)
+  const followedUp = thread(3, {
+    resolved: true,
+    resolvedAt: 1,
+    replies: [reply({ agent, mine: true }), reply({ body: "Still broken", createdAt: 3 })],
+  })
+  assert.equal(needsLook(followedUp), true)
+})
+
 test("a thread waits on the reader only while it needs a look and the last word isn't theirs", () => {
   assert.equal(waitsOnReader(thread(1)), false, "the reader's own comment, with no answer yet")
   assert.equal(waitsOnReader(thread(2, { replies: [reply({ mine: true })] })), false, "the reader answered last")

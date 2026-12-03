@@ -1,6 +1,6 @@
 import type { CommentAttachment, DropDecision, DropPick } from "#shared/types"
 
-export type DecisionAnswer = { options: number[]; text?: string; images?: string[]; files?: File[] }
+export type DecisionAnswer = { options: number[]; text?: string; images?: string[]; files?: File[]; message?: boolean }
 
 type Extras = { text?: string; images: string[]; files: File[] }
 

@@ -124,7 +124,7 @@ export function actorOf(who: Identity | null): CommentActor | undefined {
   return { id: agent?.key ?? name.toLowerCase(), name }
 }
 
-function agentOf(actor: CommentActor | undefined): CommentAgent | null {
+export function agentOf(actor: CommentActor | undefined): CommentAgent | null {
   if (!actor) return null
   const name = actor.name ?? actor.id
   return { name, image: knownAgent(actor.id)?.logo ?? knownAgent(name)?.logo ?? null }

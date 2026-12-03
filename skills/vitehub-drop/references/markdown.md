@@ -15,7 +15,7 @@ Drop renders only the syntax on this page and the [blocks](blocks.md) it links. 
 | A review of copy or a doc, each change or question with its reason | `:suggestion` and `:comment` from [comark-comments](https://comark-ui.onmax.me/comments/). Read [their syntax](https://drop.vitehub.dev/.well-known/skills/pr-evidence/references/comark-ui/references/comments.md) first |
 | Steps, tabs, cards, a diff, metrics, a data table, a chart, test results, and more | [a block](blocks.md) |
 
-Headings, lists, tables, links, `~~strikethrough~~`, and `![alt](https://…)` images work as in GitHub. A bare `https://` URL becomes a link, and every web link shows as a chip with its site's icon ([links](blocks.md#links)).
+Headings, lists, tables, links, `~~strikethrough~~`, and `![alt](https://…)` images work as in GitHub. A bare `https://` URL becomes a link, and every web link shows as a chip with its site's icon ([links](blocks.md#links)). `#1719` in the text links to that pull request or issue when the doc links to it, or to the doc's only GitHub repository, so link the repository once.
 
 ## Live editing
 
@@ -190,7 +190,7 @@ Set `title` when the first heading isn't the doc's title. Add `supersedes`, the 
 | `:time[2026-11-02]` | the date as written, never "2 days ago" | the date itself, such as `Nov 2, 2026` |
 | `::bundle` | a problem: it measures build folders, and Drop reads no files ([comark-bundle](https://comark-ui.onmax.me/bundle/)) | a [table](blocks.md#data-tables) or [metrics](blocks.md#metrics) with the sizes |
 | `:rocket:` | an "Unsupported component" box | the emoji itself, when it carries meaning |
-| `#123` | plain text | `owner/repo#123`, or a full link: `[#123](https://github.com/owner/repo/pull/123)` |
+| `#123` in a doc that links to no GitHub repository, to several and not to that number, or to that number in two repositories | plain text | `owner/repo#123`, or a full link: `[#123](https://github.com/owner/repo/pull/123)` |
 | `<script>`, `<style>`, `<iframe>`, or a tag GitHub doesn't allow | nothing | Markdown, a [block](blocks.md), an [interactive drop](#interactive-drops), or publish `html` |
 
 A word that starts with a colon, such as `:name`, also renders as an "Unsupported component" box. In prose, attach the colon to the word before it: `Note: text`, `key:value`, and `10:30` stay plain.
