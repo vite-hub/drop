@@ -13,7 +13,7 @@ import type { Identity } from "./identity"
 import { resourcesOf } from "./resources"
 import { seal, unseal } from "./review"
 
-export const PROVIDER = "github-app"
+const PROVIDER = "github-app"
 export const CALLBACK_PATH = "/api/github-review/callback"
 export const REVIEW_EVENTS = ["APPROVE", "REQUEST_CHANGES", "COMMENT"] as const
 export type ReviewEvent = (typeof REVIEW_EVENTS)[number]
@@ -50,6 +50,7 @@ const GitHubUser = v.object({ login: v.string(), id: v.number() })
 const Review = v.object({
   user: v.nullable(v.object({ id: v.number() })),
   submitted_at: v.optional(v.nullable(v.string())),
+  body: v.optional(v.nullable(v.string())),
 })
 export type GitHubReview = v.InferOutput<typeof Review>
 
@@ -157,7 +158,7 @@ async function githubFailure(response: Response) {
   return reviewFailure(response.status, details.filter(Boolean).join(": "))
 }
 
-export const githubReviewEnabled = (event?: H3Event) => githubUser(event) !== undefined
+const githubReviewEnabled = (event?: H3Event) => githubUser(event) !== undefined
 
 export function requireGitHubReview(event: H3Event) {
   const user = githubUser(event)
@@ -181,7 +182,11 @@ export function reviewFailure(status: number, message: string) {
   return new HTTPError({ status: 502, statusText: `GitHub refused the review${message ? `: ${message}` : "."}` })
 }
 
-type Pull = { repo: string; number: number; url: string; folderId?: string }
+type Target = Pick<GitHubReviewLink, "repo" | "number">
+type Pull = Target & { url: string; folderId?: string }
+
+const samePull = (left: Target, right: Target) =>
+  left.number === right.number && left.repo.toLowerCase() === right.repo.toLowerCase()
 
 const firstPull = (urls: (string | null | undefined)[]) => {
   for (const url of urls) {
@@ -191,8 +196,10 @@ const firstPull = (urls: (string | null | undefined)[]) => {
   return null
 }
 
+const explicitPull = (row: DropRow) => firstPull(resourcesOf(row).map((resource) => resource.url))
+
 export async function pullRequestFor(row: DropRow): Promise<Pull | null> {
-  const own = firstPull(resourcesOf(row).map((resource) => resource.url))
+  const own = explicitPull(row)
   if (own) return own
   const folders = [...(row.kind === "folder" ? [row] : []), ...(row.ancestors ?? [])].filter(
     (node) => node.kind === "folder",
@@ -301,34 +308,70 @@ export interface ReviewItem {
   comments: { n: number; url: string; text: string[]; screenshots: string[] }[]
 }
 
-export async function commentsSince(
+const coverageMarker = /(?:^|\n)<!-- drop-review:v1:((?: [\w-]+)*) -->\s*$/
+
+function reviewCoverage(reviews: GitHubReview[], githubId: number) {
+  const sent = new Set<string>()
+  const external = reviews.filter((review) => {
+    if (review.user?.id !== githubId || !review.submitted_at) return false
+    const marker = review.body?.match(coverageMarker)
+    if (!marker) return true
+    for (const id of marker[1]!.split(" ").filter(Boolean)) sent.add(id)
+    return false
+  })
+  return { sent, since: lastReviewAt(external, githubId) }
+}
+
+async function commentsSince(
   rows: DropRow[],
-  userId: string,
-  since: number,
-  origin: string,
-): Promise<ReviewItem[]> {
+  who: Identity,
+  { sent, since }: ReturnType<typeof reviewCoverage>,
+  event: H3Event,
+) {
+  const origin = event.url.origin
   const items = await Promise.all(
-    rows.map(async (row): Promise<ReviewItem> => {
+    rows.map(async (row) => {
       const { threads, attachments } = await threadsFor(row)
-      const page = `${origin}${dropPath(toSummary(row))}`
-      const comments = threads
+      const written = threads
         .sort((a, b) => a.n - b.n)
         .flatMap((thread) => {
-          const written = thread.messages.filter(
-            (message) => message.author.id === userId && !message.actor && message.createdAt > since,
+          const messages = thread.messages.filter(
+            (message) =>
+              message.author.id === who.userId && !message.actor && message.createdAt > since && !sent.has(message.id),
           )
-          if (!written.length) return []
-          const shots = written.flatMap((message) =>
-            message.attachments.flatMap((id) => {
-              const file = attachments.get(id)
-              return file ? [new URL(file.url, origin).href] : []
-            }),
-          )
-          const url = new URL(page)
-          url.searchParams.set("comment", String(thread.n))
-          return [{ n: thread.n, url: url.href, text: written.map((message) => message.body), screenshots: shots }]
+          return messages.length && !thread.meta.requestPending ? [{ thread, messages }] : []
         })
-      return { title: row.title, url: page, comments }
+      const shotIds = new Set(written.map(({ thread }) => thread.meta.dropId))
+      shotIds.delete(row.id)
+      const captures = row.kind === "site" && shotIds.size ? await findDrops([...shotIds], event) : undefined
+      const page = `${origin}${dropPath(toSummary(row))}`
+      const comments = written.map(({ thread, messages }) => {
+        const shots = messages.flatMap((message) =>
+          message.attachments.flatMap((id) => {
+            const file = attachments.get(id)
+            return file ? [new URL(file.url, origin).href] : []
+          }),
+        )
+        const capture = captures?.get(thread.meta.dropId)
+        if (
+          capture?.kind === "image" &&
+          capture.parentId === row.id &&
+          capture.blobKey &&
+          !capture.trashedAt &&
+          !capture.expired &&
+          permissions(capture, who).view
+        )
+          shots.unshift(`${origin}${dropPath(toSummary(capture))}`)
+        const url = new URL(page)
+        url.searchParams.set("comment", String(thread.n))
+        return { n: thread.n, url: url.href, text: messages.map((message) => message.body), screenshots: shots }
+      })
+      return {
+        title: row.title,
+        url: page,
+        comments,
+        messageIds: written.flatMap(({ messages }) => messages.map(({ id }) => id)),
+      }
     }),
   )
   return items.filter((item) => item.comments.length)
@@ -369,28 +412,43 @@ async function reviewedDrops(event: H3Event, row: DropRow, pull: Pull, who: Iden
   const children = await listFolder(folder, event, { who })
   const ids = children.filter((child) => child.kind !== "folder" && child.kind !== "link").map((child) => child.id)
   const found = await findDrops(ids, event)
-  const rows = [...found.values()].filter((child) => !child.expired && !child.trashedAt && permissions(child, who).view)
-  return rows.some((child) => child.id === row.id) || row.kind === "folder" ? rows : [row, ...rows]
+  found.delete(row.id)
+  const rows = [...found.values()].filter((child) => {
+    if (child.expired || child.trashedAt || !permissions(child, who).view) return false
+    const own = explicitPull(child)
+    return !own || samePull(own, pull)
+  })
+  return row.kind === "folder" ? rows : [row, ...rows]
 }
 
 export async function sendReview(
   event: H3Event,
   row: DropRow,
   who: Identity,
-  input: { event: ReviewEvent; message: string },
+  input: { target: Target; event: ReviewEvent; message: string },
 ) {
   const pull = await pullRequestFor(row)
-  if (!pull) throw new HTTPError({ status: 404, statusText: "This drop links no pull request." })
+  if (!pull || !samePull(pull, input.target))
+    throw new HTTPError({
+      status: 409,
+      statusText: "The linked pull request changed. Check the target before sending again.",
+      data: { targetChanged: true },
+    })
   const { token, id } = await tokenFor(event, who.userId)
   const github = requireGitHubReview(event).provider({ token })
   const [reviews, rows] = await Promise.all([
     github.reviews(pull.repo, pull.number),
     reviewedDrops(event, row, pull, who),
   ])
-  const items = await commentsSince(rows, who.userId, lastReviewAt(reviews, id), event.url.origin)
+  const items = await commentsSince(rows, who, reviewCoverage(reviews, id), event)
   const body = reviewBody(input.message, items)
   if (!body && input.event !== "APPROVE")
     throw new HTTPError({ status: 400, statusText: "Write a message: you have no new comments in Drop to send." })
-  const url = await github.review(pull.repo, pull.number, { event: input.event, body })
+  const ids = [...new Set(items.flatMap((item) => item.messageIds))]
+  const marker = `<!-- drop-review:v1:${ids.length ? ` ${ids.join(" ")}` : ""} -->`
+  const url = await github.review(pull.repo, pull.number, {
+    event: input.event,
+    body: body ? `${body}\n\n${marker}` : marker,
+  })
   return { url, comments: items.reduce((sum, item) => sum + item.comments.length, 0) }
 }

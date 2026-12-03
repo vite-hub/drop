@@ -2,7 +2,7 @@
 import * as v from "valibot"
 import type { GitHubReviewLink } from "#shared/types"
 
-const props = defineProps<{ dropId: string; review: GitHubReviewLink }>()
+const props = defineProps<{ dropId: string; review: GitHubReviewLink; refreshTarget: () => Promise<unknown> }>()
 const notify = useNotify()
 const open = ref(false)
 const connected = ref(props.review.connected)
@@ -18,22 +18,25 @@ const verdicts: { value: Verdict; label: string; icon: string }[] = [
   { value: "REQUEST_CHANGES", label: "Request changes", icon: "i-mingcute-edit-line" },
 ]
 const verdict = ref<Verdict>("COMMENT")
+watch([() => props.review.repo, () => props.review.number], () => (verdict.value = "COMMENT"))
 const message = ref("")
 const sending = ref(false)
 const problem = ref("")
 const connectUrl = computed(() => `/api/github-review/connect?drop=${encodeURIComponent(props.dropId)}`)
 
 const ConnectFailure = v.object({ data: v.object({ data: v.object({ connect: v.literal(true) }) }) })
+const TargetFailure = v.object({ data: v.object({ data: v.object({ targetChanged: v.literal(true) }) }) })
 const needsConnect = (error: unknown) => v.is(ConnectFailure, error)
 
 async function send() {
   if (sending.value) return
   sending.value = true
   problem.value = ""
+  const { repo, number } = props.review
   try {
     const sent = await $fetch<{ url: string; comments: number }>(`/api/drops/${props.dropId}/github-review`, {
       method: "POST",
-      body: { event: verdict.value, message: message.value },
+      body: { target: { repo, number }, event: verdict.value, message: message.value },
     })
     open.value = false
     message.value = ""
@@ -45,6 +48,10 @@ async function send() {
   } catch (error) {
     if (needsConnect(error)) connected.value = false
     problem.value = errorText(error, "Couldn't send the review.")
+    if (v.is(TargetFailure, error)) {
+      verdict.value = "COMMENT"
+      await props.refreshTarget().catch(() => undefined)
+    }
   } finally {
     sending.value = false
   }
@@ -110,7 +117,7 @@ async function send() {
             size="sm"
           />
           <p class="px-1 text-xs text-muted">
-            Your Drop comments since your last review on this pull request go in it.
+            Your unsent Drop comments since your last review outside Drop on this pull request go in it.
           </p>
           <p v-if="problem" aria-live="polite" class="px-1 text-xs text-error">{{ problem }}</p>
           <UButton block color="neutral" label="Send review" :loading="sending" size="sm" type="submit" />

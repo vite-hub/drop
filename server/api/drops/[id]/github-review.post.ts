@@ -6,6 +6,7 @@ import { requireIdentity } from "../../../utils/identity"
 import { routeId } from "../../../utils/params"
 
 const Body = v.object({
+  target: v.object({ repo: v.string(), number: v.pipe(v.number(), v.safeInteger(), v.minValue(1)) }),
   event: v.picklist(REVIEW_EVENTS),
   message: v.optional(v.pipe(v.string(), v.maxLength(10_000)), ""),
 })
@@ -18,6 +19,6 @@ export default defineHandler(async (event) => {
   if (!drop || !permissions(drop, who).comment)
     throw new HTTPError({ status: 404, statusText: "This drop is private, or it was deleted." })
   const body = v.safeParse(Body, await event.req.json().catch(() => null))
-  if (!body.success) throw new HTTPError({ status: 400, statusText: "Pick Approve, Request changes or Comment." })
+  if (!body.success) throw new HTTPError({ status: 400, statusText: "Choose a pull request and review verdict." })
   return sendReview(event, drop, who, body.output)
 })

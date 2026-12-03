@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { H3Event } from "h3"
-import { beforeEach, test, vi } from "vite-plus/test"
+import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { insertDrop, migrate, reset, sql, state, who } from "../cost/harness.mjs"
 
 const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
@@ -15,6 +15,7 @@ const { lastReviewAt, pullRequestFor, reviewBody, reviewFailure, saveGrant } =
 migrate()
 
 const PR = "https://github.com/acme/app/pull/12"
+const OTHER_PR = "https://github.com/acme/app/pull/13"
 
 beforeEach(() => {
   reset()
@@ -22,6 +23,11 @@ beforeEach(() => {
   state.githubClientId = "Iv1.client"
   state.githubClientSecret = "client-secret"
   state.who = who
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 function request(path, { method = "GET", body, params = {} } = {}) {
@@ -47,7 +53,34 @@ const comment = (id, body) =>
     }),
   )
 const review = (id, body) =>
-  within(reviewPost, request(`/api/drops/${id}/github-review`, { method: "POST", body, params: { id } }))
+  within(
+    reviewPost,
+    request(`/api/drops/${id}/github-review`, {
+      method: "POST",
+      body: { target: { repo: "acme/app", number: 12 }, ...body },
+      params: { id },
+    }),
+  )
+
+const connect = () =>
+  saveGrant(request("/"), "owner", {
+    token: "gho_person",
+    expiresAt: undefined,
+    refreshToken: undefined,
+    refreshTokenExpiresAt: undefined,
+    login: "owner",
+    id: 42,
+  })
+
+function reviewHistory() {
+  const history = []
+  vi.stubGlobal("fetch", async (_url, init = {}) => {
+    if (init.method !== "POST") return Response.json(history)
+    history.push({ user: { id: 42 }, submitted_at: new Date().toISOString(), body: JSON.parse(init.body).body })
+    return Response.json({ html_url: `${PR}#pullrequestreview-${history.length}` })
+  })
+  return history
+}
 
 test("a drop's pull request is the first one in its resources, before its folder's link", async () => {
   insertDrop("folder", { kind: "folder", blob_key: null })
@@ -213,24 +246,65 @@ test("through a folder's link, the review holds the comments on every drop in th
   insertDrop("pr-link", { kind: "link", parent_id: "folder", blob_key: null, site_url: PR })
   insertDrop("first", { title: "First", slug: "first", parent_id: "folder" })
   insertDrop("second", { title: "Second", slug: "second", parent_id: "folder" })
-  await saveGrant(request("/"), "owner", {
-    token: "gho_person",
-    expiresAt: undefined,
-    refreshToken: undefined,
-    refreshTokenExpiresAt: undefined,
-    login: "owner",
-    id: 42,
-  })
+  insertDrop("same", { parent_id: "folder", resources: JSON.stringify([{ url: PR.replace("acme", "Acme") }]) })
+  insertDrop("other", { parent_id: "folder", resources: JSON.stringify([{ url: OTHER_PR }]) })
+  await connect()
   await comment("first", "On the first")
   await comment("second", "On the second")
-  let body = ""
-  vi.stubGlobal("fetch", async (_url, init = {}) => {
-    if (!init.method || init.method === "GET") return Response.json([])
-    body = JSON.parse(init.body).body
-    return Response.json({ html_url: `${PR}#pullrequestreview-2` })
-  })
+  await comment("same", "Explicitly on the same PR")
+  await comment("other", "Only for the other PR")
+  const history = reviewHistory()
   const sent = await review("first", { event: "COMMENT" })
-  assert.equal(sent.comments, 2)
+  assert.equal(sent.comments, 3)
+  const [{ body }] = history
   assert.match(body, /#### \[First\][^]*> On the first/)
   assert.match(body, /#### \[Second\][^]*> On the second/)
+  assert.match(body, /> Explicitly on the same PR/)
+  assert.doesNotMatch(body, /Only for the other PR/)
+})
+
+test("a changed folder PR rejects a stale verdict without calling GitHub", async () => {
+  insertDrop("folder", { kind: "folder", blob_key: null })
+  insertDrop("pr-link", { kind: "link", parent_id: "folder", blob_key: null, site_url: OTHER_PR })
+  insertDrop("doc", { parent_id: "folder" })
+  await connect()
+  const fetch = vi.fn(async () => Response.json([]))
+  vi.stubGlobal("fetch", fetch)
+  await assert.rejects(
+    () => review("doc", { event: "APPROVE" }),
+    (error) => error.status === 409 && error.data.targetChanged === true,
+  )
+  assert.equal(fetch.mock.calls.length, 0)
+})
+
+test("Drop reviews skip sent feedback without skipping older unsent feedback on another drop", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] })
+  insertDrop("first", { resources: JSON.stringify([{ url: PR }]) })
+  insertDrop("second", { resources: JSON.stringify([{ url: PR }]) })
+  await connect()
+  await comment("first", "First drop only")
+  await comment("second", "Second drop only")
+  vi.setSystemTime(Date.now() + 1000)
+  const history = reviewHistory()
+  assert.equal((await review("first", { event: "COMMENT" })).comments, 1)
+  assert.equal((await review("second", { event: "COMMENT" })).comments, 1)
+  assert.equal((await review("first", { event: "APPROVE" })).comments, 0)
+  assert.match(history[0].body, /> First drop only/)
+  assert.doesNotMatch(history[0].body, /Second drop only/)
+  assert.match(history[1].body, /> Second drop only/)
+})
+
+test("a captured site comment links to its screenshot drop without an uploaded attachment", async () => {
+  insertDrop("site", {
+    kind: "site",
+    blob_key: null,
+    site_url: "https://example.com",
+    resources: JSON.stringify([{ url: PR }]),
+  })
+  insertDrop("shot", { kind: "image", parent_id: "site", slug: "capture", blob_key: "capture.png" })
+  await connect()
+  await comment("shot", "About the capture")
+  const history = reviewHistory()
+  assert.equal((await review("site", { event: "COMMENT" })).comments, 1)
+  assert.match(history[0].body, /\[screenshot in Drop\]\(https:\/\/drop\.example\/d\/shot\/capture\)/)
 })

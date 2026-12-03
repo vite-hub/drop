@@ -2780,8 +2780,10 @@ watch(
             />
             <LazyViewerGitHubReview
               v-if="drop.githubReview && !editing && !trashed"
+              :key="drop.id"
               :drop-id="drop.id"
               :review="drop.githubReview"
+              :refresh-target="() => state.drop.refresh()"
             />
             <UButton
               aria-label="Share drop"
