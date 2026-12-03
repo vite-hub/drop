@@ -89,7 +89,7 @@ test("a drop's pull request is the first one in its resources, before its folder
     parent_id: "folder",
     resources: JSON.stringify([{ url: "https://example.com" }, { url: "https://github.com/acme/app/pull/7" }]),
   })
-  const pull = await pullRequestFor(await findDrop("doc"))
+  const pull = await pullRequestFor(await findDrop("doc"), who)
   assert.deepEqual(
     { repo: pull.repo, number: pull.number, url: pull.url },
     { repo: "acme/app", number: 7, url: "https://github.com/acme/app/pull/7" },
@@ -109,11 +109,28 @@ test("with no pull request in its resources, a drop takes the one its nearest fo
   insertDrop("site-link", { kind: "link", parent_id: "inner", blob_key: null, site_url: "https://example.com" })
   insertDrop("inner-link", { kind: "link", parent_id: "inner", blob_key: null, site_url: PR })
   insertDrop("doc", { parent_id: "inner" })
-  const pull = await pullRequestFor(await findDrop("doc"))
+  const pull = await pullRequestFor(await findDrop("doc"), who)
   assert.equal(pull.url, PR)
   assert.equal(pull.folderId, "inner")
   insertDrop("loose", {})
-  assert.equal(await pullRequestFor(await findDrop("loose")), null)
+  assert.equal(await pullRequestFor(await findDrop("loose"), who), null)
+})
+
+test("the folder fallback selects only links readable by the reviewer", async () => {
+  const reviewer = { ...who, userId: "reviewer" }
+  insertDrop("folder", { kind: "folder", blob_key: null, visibility: "private" })
+  insertDrop("private-link", {
+    kind: "link",
+    parent_id: "folder",
+    blob_key: null,
+    site_url: OTHER_PR,
+    visibility: "private",
+  })
+  insertDrop("shared-link", { kind: "link", parent_id: "folder", blob_key: null, site_url: PR, created_at: 2 })
+  insertDrop("doc", { parent_id: "folder" })
+  const drop = await findDrop("doc")
+  assert.equal((await pullRequestFor(drop, reviewer))?.url, PR)
+  assert.equal((await pullRequestFor(drop, who))?.url, OTHER_PR)
 })
 
 test("the last review is the latest one by that GitHub user", () => {

@@ -198,15 +198,15 @@ const firstPull = (urls: (string | null | undefined)[]) => {
 
 const explicitPull = (row: DropRow) => firstPull(resourcesOf(row).map((resource) => resource.url))
 
-export async function pullRequestFor(row: DropRow): Promise<Pull | null> {
+export async function pullRequestFor(row: DropRow, who: Identity, event?: H3Event): Promise<Pull | null> {
   const own = explicitPull(row)
   if (own) return own
   const folders = [...(row.kind === "folder" ? [row] : []), ...(row.ancestors ?? [])].filter(
     (node) => node.kind === "folder",
   )
   if (!folders.length) return null
-  const links = await db
-    .select({ parentId: drops.parentId, siteUrl: drops.siteUrl, createdAt: drops.createdAt })
+  const candidates = await db
+    .select({ id: drops.id })
     .from(drops)
     .where(
       and(
@@ -218,13 +218,12 @@ export async function pullRequestFor(row: DropRow): Promise<Pull | null> {
         ),
       ),
     )
+  const found = await findDrops(candidates.map(({ id }) => id), event)
+  const links = [...found.values()]
+    .filter((link) => link.kind === "link" && !link.expired && !link.trashedAt && permissions(link, who).view)
+    .sort((a, b) => a.createdAt - b.createdAt)
   for (const folder of folders) {
-    const pull = firstPull(
-      links
-        .filter((link) => link.parentId === folder.id)
-        .sort((a, b) => a.createdAt - b.createdAt)
-        .map((link) => link.siteUrl),
-    )
+    const pull = firstPull(links.filter((link) => link.parentId === folder.id).map((link) => link.siteUrl))
     if (pull) return { ...pull, folderId: folder.id }
   }
   return null
@@ -241,7 +240,7 @@ async function accountOf(userId: string) {
 
 export async function githubReviewOf(row: DropRow, who: Identity | null, event?: H3Event) {
   if (!who || who.actorKind !== "browser" || !githubReviewEnabled(event) || !permissions(row, who).comment) return
-  const pull = await pullRequestFor(row)
+  const pull = await pullRequestFor(row, who, event)
   if (!pull) return
   const link: GitHubReviewLink = { url: pull.url, repo: pull.repo, number: pull.number, connected: false }
   link.connected = Boolean(await accountOf(who.userId))
@@ -427,7 +426,7 @@ export async function sendReview(
   who: Identity,
   input: { target: Target; event: ReviewEvent; message: string },
 ) {
-  const pull = await pullRequestFor(row)
+  const pull = await pullRequestFor(row, who, event)
   if (!pull || !samePull(pull, input.target))
     throw new HTTPError({
       status: 409,
