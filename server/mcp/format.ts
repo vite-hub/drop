@@ -10,7 +10,6 @@ import { writtenBy } from "#shared/agents"
 export const SHARE_INPUT =
   "Who can open it: private (only the user), team (everyone on the team opens and comments: everyone signed in to a team Drop, or a team's members in its folders), team_edit (the team also edits a Markdown doc, or the Markdown in a folder, together in the browser), public (anyone with the link opens it, signed-in people comment), or public_comment (anyone with the link comments too, guests included). On a team Drop a public link closes after a few days and it's back to team. Leave it out to keep the current share; a new drop starts as this Drop's default: team on a team Drop or in a team's folders, private otherwise, and inside a folder it shares at least as wide as the folder. Make it public only when the user asks or it's clearly meant for people outside, such as a pull request asset."
 
-// A stored logo is an SVG of up to 8 KB, too much to repeat in every row an agent reads.
 const mcpLabel = ({ id, definitionId, key, number, name, color, description }: DropLabel) => ({
   id,
   definitionId,

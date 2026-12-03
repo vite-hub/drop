@@ -107,7 +107,6 @@ type LabelRow = typeof dropLabels.$inferSelect
 
 const labelId = (key: string, number: number) => `${key}-${number}`
 
-// A label with no logo of its own and a GitHub repository (`github.com/owner/repo`, or `owner/repo` with no host) shows its owner's avatar.
 function iconOf(row: LabelRow) {
   if (row.icon) return row.icon
   const owner = /^repo:(?:github\.com\/)?([a-z\d][a-z\d-]*)\/[\w.-]+$/.exec(row.projectRef ?? "")?.[1]
