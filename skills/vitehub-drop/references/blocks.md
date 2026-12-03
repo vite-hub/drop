@@ -21,6 +21,7 @@ Drop reads no files, so a block that points at one (`src` on `::table`, `::tests
 | A test run | [test results](#test-results) |
 | A terminal session | [a terminal recording](#terminal-recordings) |
 | Where claims come from | [numbered sources](#sources) |
+| A photo or a screenshot with a line of text under it | [a caption](#captions) |
 | Numbered figures and tables | [figures and references](#figures-and-references) |
 | A doc's status, PR, and author | [properties](#properties) |
 | Contents at the top | [a table of contents](#table-of-contents) |
@@ -35,7 +36,7 @@ Drop reads no files, so a block that points at one (`src` on `::table`, `::tests
 | A recording | [a video or audio file](#video-and-audio) |
 | A YouTube, Vimeo, Loom, Spotify, CodePen, or Figma link | [an embed](#embeds) |
 | A post from X, Bluesky, Mastodon, Threads, or LinkedIn | [a social post](#social-posts) |
-| Several screenshots in one place | [a carousel](#carousels) |
+| Several screenshots or photos in one place | [a carousel](#carousels) |
 | A table or block to see larger | [a zoom](#zoom) |
 | A PlantUML, Graphviz, D2, DBML, or ASCII diagram | [a diagram](#diagrams) |
 | A question to check, a poll, or a card to recall | [a quiz](#quizzes) |
@@ -296,6 +297,14 @@ Cold starts dropped by half :cite[1], and the new cache keeps them there :cite[2
 
 [comark-sources](https://comark-ui.onmax.me/sources/)
 
+## Captions
+
+```md
+![Two people in front of a temple by a river](https://example.com/wat-arun.jpg "18 Jul 2022. Wat Arun, Bangkok.")
+```
+
+The image's title, the quoted text after its URL, shows under the image as its caption. Write the image as a paragraph of its own. Text written on the line under the image also shows under it, but as plain paragraph text, not as its caption, so use the title. [comark-figure](https://comark-ui.onmax.me/figure/)
+
 ## Figures and references
 
 ```md
@@ -450,7 +459,7 @@ Copy the post's text and counts into the card: Drop draws it without loading any
 ::
 ```
 
-[comark-carousel](https://comark-ui.onmax.me/carousel/)
+Each image is a slide, and a click opens it whole. For many photos, `columns=2` or `columns=3` shows that many at a time, cropped to one shape, so a reader pages through them instead of scrolling past each one at full width. [comark-carousel](https://comark-ui.onmax.me/carousel/)
 
 ## Zoom
 

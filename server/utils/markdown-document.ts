@@ -20,6 +20,7 @@ import { logError } from "./logs"
 import { cachedMarkdown } from "./markdown-cache"
 import { RETIRED_TAGS, renderQueue, renderTask } from "./markdown-retired"
 import { FAVICON_PATH, faviconUrl, linkText } from "#shared/resources"
+import { TALL_IMAGES_SCRIPT } from "#shared/tall-images"
 import { chipNode } from "comark-chips"
 import outline, { scripts as outlineScripts } from "comark-outline/html"
 import { scripts as propertiesScripts } from "comark-properties/html"
@@ -61,6 +62,7 @@ export const RENDERER_SCRIPTS = [
     ...annotateScripts,
     ...propertiesScripts,
     ...outlineScripts,
+    TALL_IMAGES_SCRIPT,
   ]),
 ]
 
@@ -169,6 +171,25 @@ function widenImages(nodes: MarkdownNode[]): void {
     const width = Number(image[1].width)
     if (Number.isSafeInteger(width) && width > 0)
       attrs.style = `${typeof attrs.style === "string" ? `${attrs.style};` : ""}--comark-wide-width:${width}px`
+  }
+}
+
+const isImage = (node: MarkdownNode | undefined): boolean => {
+  if (!Array.isArray(node)) return false
+  if (node[0] === "img") return true
+  const [tag, , ...children] = node
+  const content = children.filter(hasContent)
+  return tag === "a" && content.length === 1 && Array.isArray(content[0]) && content[0][0] === "img"
+}
+
+function markCaptionedImages(nodes: MarkdownNode[]): void {
+  for (const node of nodes) {
+    if (!Array.isArray(node) || node[0] === null) continue
+    const [tag, attrs, ...children] = node
+    const [first, second] = children
+    if (tag === "p" && isImage(first) && typeof second === "string" && /^[ \t]*\n/.test(second))
+      attrs["data-captioned"] = ""
+    else markCaptionedImages(children)
   }
 }
 
@@ -433,6 +454,7 @@ async function renderMarkdownBody(
     boxLonePdfs(document.nodes)
     capProseImageWidths(document.nodes)
     widenImages(document.nodes)
+    markCaptionedImages(document.nodes)
     markScrollableTables(document.nodes)
     linkIssueNumbers(document.nodes)
     const supersedes = supersedesHref(document.frontmatter.supersedes)
@@ -517,6 +539,7 @@ export async function renderMarkdownDocument(
     <span aria-hidden="true">·</span>
     <a href="/report?target=${encodeURIComponent(pathname)}">Report</a>
   </footer>
+  <script>${TALL_IMAGES_SCRIPT}</script>
   <script src="/vendor/medium-zoom/medium-zoom.min.js" defer></script>
   <script src="/document-zoom.js" defer></script>
 </body>
