@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
+import { fileURLToPath } from "node:url"
 import { test } from "vite-plus/test"
 import { H3, H3Event, HTTPError } from "h3"
+import { loadNuxt } from "nuxt/kit"
 import { migrate, state } from "../cost/harness.mjs"
 const { default: uploadError, UNFINISHED_UPLOAD } = await import("../../server/handlers/upload-error.ts")
 const { default: uploadPut } = await import("../../server/api/uploads/[ticket].put.ts")
@@ -17,6 +19,22 @@ const app = new H3({ onError: uploadError })
   .get("/api/drops", () => {
     throw new HTTPError({ status: 400, message: "Not an upload" })
   })
+
+test("the configured Nitro chain handles uploads before evlog serializes API errors", { timeout: 30_000 }, async () => {
+  const nuxt = await loadNuxt({ ready: false, overrides: { _prepare: true } })
+  const uploadHandler = fileURLToPath(new URL("../../server/handlers/upload-error.ts", import.meta.url))
+  let handlers = []
+  try {
+    nuxt.hook("nitro:init", (nitro) => {
+      handlers = [nitro.options.errorHandler].flat()
+    })
+    await nuxt.ready()
+    assert.equal(handlers[0], uploadHandler)
+    assert.ok(handlers.some((handler) => handler.endsWith("/evlog/dist/nitro/v3/errorHandler")))
+  } finally {
+    await nuxt.close()
+  }
+})
 
 test("a failed upload prints its reason as {error}, with its status and nothing else", async () => {
   const response = await app.request("https://drop.example/api/uploads/not-a-ticket", { method: "PUT", body: "x" })

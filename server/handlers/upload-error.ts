@@ -1,6 +1,7 @@
 import type { H3Event, HTTPError } from "h3"
 
-export const UNFINISHED_UPLOAD = "Drop couldn't finish this upload. Run the same command again."
+export const UNFINISHED_UPLOAD =
+  "Drop couldn't finish this upload. Try again; if the upload URL no longer works, call publish for a new one."
 
 export default function uploadError(error: HTTPError, event: H3Event) {
   if (!event.url.pathname.startsWith("/api/uploads/")) return

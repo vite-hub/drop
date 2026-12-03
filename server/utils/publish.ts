@@ -362,7 +362,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
     if (input.archive && !upload) {
       const { url, expiresAt } = await signUpload(event, who, input)
       return {
-        text: `Upload the built folder within 15 minutes, once:\ntar -czf - -C <folder> . | curl -T - '${url}'\nIt publishes the app and prints it as JSON, with any warnings. On a problem it prints {"error": "…"} and publishes nothing: fix the folder and run the same command again.`,
+        text: `Upload the built folder within 15 minutes, once:\ntar -czf - -C <folder> . | curl -T - '${url}'\nIt publishes the app and prints it as JSON, with any warnings. On a problem it prints {"error": "…"} and publishes nothing. Follow the reason: if the folder needs fixing and the upload URL is still valid, fix it and rerun the same command.`,
         result: { uploadUrl: url, method: "PUT" as const, expiresAt: new Date(expiresAt).toISOString() },
       }
     }
@@ -400,7 +400,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
             input.images?.length
               ? "It publishes the doc and prints it as JSON. Its images field has an uploadUrl for each image: send each with curl -T too; until then the doc shows it as missing."
               : "It creates the drop and prints it as JSON, with fileUrl to embed in a doc."
-          } On a problem it prints {"error": "…"} and publishes nothing: fix the file and run the same command again.`,
+          } On a problem it prints {"error": "…"} and publishes nothing. Follow the reason: if the file needs fixing and the upload URL is still valid, fix it and rerun the same command.`,
           result: { uploadUrl: url, method: "PUT" as const, expiresAt: new Date(expiresAt).toISOString() },
         }
       } else {

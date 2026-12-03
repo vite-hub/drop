@@ -338,7 +338,13 @@ export default defineNuxtConfig({
       ],
     }),
     devStorage: { cache: { driver: "memory" } },
-    modules: [evlog(evlogOptions(release)), legacyViteHubRoutes],
+    modules: [
+      evlog(evlogOptions(release)),
+      function registerUploadError({ options }) {
+        options.errorHandler = [uploadErrorHandler, ...[options.errorHandler ?? []].flat()]
+      },
+      legacyViteHubRoutes,
+    ],
     cloudflare: {
       wrangler: {
         name: cloudflareTemplate.name,
@@ -355,7 +361,7 @@ export default defineNuxtConfig({
 
   hooks: {
     "nitro:config": function (config) {
-      config.errorHandler = [contentErrorHandler, uploadErrorHandler, ...[config.errorHandler ?? []].flat()]
+      config.errorHandler = [contentErrorHandler, ...[config.errorHandler ?? []].flat()]
     },
   },
 })
