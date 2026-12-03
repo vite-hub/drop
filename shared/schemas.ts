@@ -11,6 +11,7 @@ import { MAX_USAGE_COUNTS, UI_CONTROLS, UI_MODES, UI_VIAS } from "./ui-usage"
 export const MAX_FILE_BYTES = 4 * MIB
 
 export const MAX_COMMENT_IMAGES = 4
+export const MAX_ANSWER_TEXT = 100_000
 export const COMMENT_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const
 
 export const NewDocSchema = v.object({

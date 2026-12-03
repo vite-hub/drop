@@ -849,3 +849,15 @@ test("a person edits or removes their own message, and the answer keeps the late
   assert.deepEqual(await patch(made.id, only.id, who, " "), { message: null, text: null })
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 0, "nothing left of the answer")
 })
+
+test("an answer as long as ten minutes of dictation saves whole, and so does its edit", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  const said = "Quiero decirle que está genial, y luego sigo hablando un buen rato. ".repeat(300).trim()
+  assert.ok(said.length > 20_000)
+  const sent = await put(made.id, who, { question: "layout", options: [1], text: said, message: true })
+  assert.equal(sent.message.body, said)
+  const detail = await dropDetail(await findDrop(made.id), who, "https://drop.example")
+  assert.equal(detail.decisions[0].pick.text, said)
+  const edited = await patch(made.id, sent.message.id, who, `${said} Y una cosa más.`)
+  assert.equal(edited.text, `${said} Y una cosa más.`)
+})

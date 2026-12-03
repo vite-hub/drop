@@ -25,8 +25,6 @@ export const DecisionsInput = v.pipe(
 
 export const toDecisions = (input: string | undefined) => (input === undefined ? undefined : pollsOf(input))
 
-export const MAX_ANSWER_TEXT = 500
-
 type PickRow = {
   id: string
   at: number | null

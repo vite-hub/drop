@@ -186,7 +186,7 @@ const ICONS = {
   ),
 }
 const COMPOSE = (label: string, placeholder: string, send: string, cancel: boolean) =>
-  `<div class="compose"><textarea aria-label="${label}" maxlength="4000" placeholder="${placeholder}"></textarea><div class="files"></div><p class="msg" role="alert" hidden></p>` +
+  `<div class="compose"><textarea aria-label="${label}" maxlength="10000" placeholder="${placeholder}"></textarea><div class="files"></div><p class="msg" role="alert" hidden></p>` +
   `<div class="row"><button class="icon" type="button" data-act="attach" title="Add images (or paste them)" aria-label="Add images">${ICONS.image}</button><span class="who"></span>` +
   (cancel ? `<button class="btn ghost" type="button" data-act="cancel">Cancel</button>` : "") +
   `<button class="btn primary" type="submit" aria-keyshortcuts="Meta+Enter Control+Enter">${send}</button>` +

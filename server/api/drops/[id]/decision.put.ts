@@ -4,9 +4,9 @@ import { findDrop, permissions } from "../../../utils/drops"
 import { requireIdentity } from "../../../utils/identity"
 import { routeId } from "../../../utils/params"
 import { QuizId } from "#shared/quiz"
-import { MAX_COMMENT_IMAGES } from "#shared/schemas"
+import { MAX_ANSWER_TEXT, MAX_COMMENT_IMAGES } from "#shared/schemas"
 import { readCommentBody } from "../../../utils/comment-images"
-import { changePick, MAX_ANSWER_TEXT } from "../../../utils/decisions"
+import { changePick } from "../../../utils/decisions"
 
 const Body = v.object(
   {

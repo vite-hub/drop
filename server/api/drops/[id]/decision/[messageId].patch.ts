@@ -3,7 +3,8 @@ import * as v from "valibot"
 import { findDrop, permissions } from "../../../../utils/drops"
 import { requireIdentity } from "../../../../utils/identity"
 import { routeMessage } from "../../../../utils/params"
-import { editAnswerMessage, MAX_ANSWER_TEXT } from "../../../../utils/decisions"
+import { MAX_ANSWER_TEXT } from "#shared/schemas"
+import { editAnswerMessage } from "../../../../utils/decisions"
 
 const Body = v.strictObject(
   { body: v.pipe(v.string(), v.maxLength(MAX_ANSWER_TEXT)) },
