@@ -1216,8 +1216,13 @@ test("the comment mode toggle replaces separate Whole page and Stop commenting b
     await openDock(page, "?prompt")
     const dock = page.getByRole("group", { name: "Document tools" })
     await dock.getByRole("button", { name: "Comments, 1 open", pressed: false }).click()
-    const active = dock.getByRole("button", { name: "Comments: click anywhere on the page", pressed: true })
+    const active = dock.getByRole("button", { name: "Comments, 1 open", pressed: true })
     await active.waitFor()
+    assert.equal(
+      (await active.innerText()).replace(/\s+/g, " ").trim(),
+      "Comments 1",
+      "pressed, it keeps its name and count",
+    )
     assert.equal(await dock.getByRole("button", { name: "Whole page" }).count(), 0)
     assert.equal(await dock.getByRole("button", { name: "Stop commenting" }).count(), 0)
     assert.equal(await dock.getByRole("button", { name: "Hide comments" }).count(), 1)
