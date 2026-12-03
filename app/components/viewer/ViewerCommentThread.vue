@@ -126,8 +126,34 @@ function remove(messageId: string) {
   if (messageId === comment.messageId) emit("delete", comment.id)
   else return state.removeReply(comment.id, messageId)
 }
-const reply = (text: string, ids: string[], attached: File[]) =>
-  props.comment && dropComments.reply(props.comment.id, text, ids, attached)
+// Workaround: vite-hub/vitehub#6172
+let pastedReply = false
+function writeReply(field: HTMLTextAreaElement, text: string) {
+  field.value = text
+  field.dispatchEvent(new Event("input", { bubbles: true }))
+}
+function replyPasted(event: ClipboardEvent) {
+  const field = event.target
+  if (event.clipboardData?.files.length || !(field instanceof HTMLTextAreaElement)) return
+  if (!field.closest('[data-variant="reply"]')) return
+  sendAfterPaste(event, { files: () => 0, write: (text) => writeReply(field, text) }, async () => {
+    await nextTick()
+    pastedReply = true
+    field.form?.requestSubmit()
+    pastedReply = false
+  })
+}
+function reply(text: string, ids: string[], attached: File[]) {
+  if (!props.comment) return
+  error.value = undefined
+  const sent = dropComments.reply(props.comment.id, text, ids, attached)
+  if (!pastedReply) return sent
+  sent.catch((cause: Error) => {
+    const field = card.value?.querySelector<HTMLTextAreaElement>('[data-variant="reply"] textarea')
+    if (field && !field.value) writeReply(field, text)
+    error.value = cause.message
+  })
+}
 const edit = (messageId: string, text: string, ids: string[]) =>
   props.comment && dropComments.edit(props.comment.id, messageId, text, ids)
 </script>
@@ -224,6 +250,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
       :attachment-url="attachmentUrl"
       :can="can"
       :dismissible="false"
+      :error="error"
       :navigation="floating ? 'close' : 'back'"
       :people="people"
       :on-delete="remove"
@@ -236,6 +263,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
       :user="user"
       :users="dropComments.users"
       @close="emit('cancel')"
+      @paste.capture="replyPasted"
     >
       <template #actions>
         <UTooltip
