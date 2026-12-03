@@ -1,10 +1,11 @@
-import { and, eq, inArray, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { type H3Event, HTTPError } from "h3"
 import * as v from "valibot"
 import { chunkParameters, db } from "vite-hub/database"
 import { MAX_COMMENT_IMAGES } from "#shared/schemas"
-import type { CommentAttachment, DropChoice, DropPick } from "#shared/types"
-import { dropPicks, drops, user } from "../databases/default/index"
+import type { CommentAttachment, DropChoice, DropPick, DropPickMessage } from "#shared/types"
+import { dropPickMessages, dropPicks, drops, user } from "../databases/default/index"
+import { actorOf, agentOf } from "./comments"
 import { permissions } from "./drops/access"
 import type { DropRow } from "./drops/types"
 import type { Identity } from "./identity"
@@ -69,17 +70,128 @@ export async function decisionsOf(
 ) {
   const count = row.decisions?.length ?? 0
   if (!count && !includeRemoved) return undefined
-  const picks = (await picksOf([row.id], who)).get(row.id) ?? []
+  const [picks, threads] = await Promise.all([
+    picksOf([row.id], who).then((found) => found.get(row.id) ?? []),
+    count ? threadsOf(row.id, who) : new Map<string, DropPickMessage[]>(),
+  ])
   return {
     decisions: count
       ? row.decisions?.map((decision) => ({
           ...decision,
           pick: picks.find((pick) => pick.id === decision.id) ?? null,
+          thread: threads.get(decision.id) ?? [],
         }))
       : undefined,
     previousDecisionAnswers: includeRemoved
       ? picks.filter((pick) => !row.decisions?.some(({ id }) => id === pick.id) && pick.version < row.version)
       : [],
+  }
+}
+
+type MessageRow = typeof dropPickMessages.$inferSelect & { by: string | null }
+
+const toMessage = (row: MessageRow, who: Identity | null): DropPickMessage => {
+  const agent = agentOf(row.agent ?? undefined)
+  return {
+    id: row.id,
+    body: row.body,
+    by: who ? (agent?.name ?? row.by) : null,
+    agent,
+    version: row.version,
+    at: row.at,
+    editedAt: row.editedAt,
+    mine: Boolean(who && !row.agent && row.userId === who.userId),
+  }
+}
+
+export async function threadsOf(dropId: string, who: Identity | null) {
+  const rows = await db
+    .select({ ...messageColumns, by: user.name })
+    .from(dropPickMessages)
+    .leftJoin(user, eq(user.id, dropPickMessages.userId))
+    .where(eq(dropPickMessages.dropId, dropId))
+    .orderBy(dropPickMessages.at)
+  const found = new Map<string, DropPickMessage[]>()
+  for (const row of rows) found.set(row.questionId, [...(found.get(row.questionId) ?? []), toMessage(row, who)])
+  return found
+}
+
+const messageColumns = {
+  id: dropPickMessages.id,
+  dropId: dropPickMessages.dropId,
+  questionId: dropPickMessages.questionId,
+  userId: dropPickMessages.userId,
+  agent: dropPickMessages.agent,
+  body: dropPickMessages.body,
+  version: dropPickMessages.version,
+  at: dropPickMessages.at,
+  editedAt: dropPickMessages.editedAt,
+}
+
+async function addMessage(drop: DropRow, who: Identity, questionId: string, body: string, at = Date.now()) {
+  const row = {
+    id: crypto.randomUUID(),
+    dropId: drop.id,
+    questionId,
+    userId: who.userId,
+    agent: actorOf(who) ?? null,
+    body,
+    version: drop.version,
+    at,
+    editedAt: null,
+  }
+  await db.insert(dropPickMessages).values(row)
+  return toMessage({ ...row, by: who.name }, who)
+}
+
+export async function replyToQuestion(event: H3Event, drop: DropRow, who: Identity, questionId: string, body: string) {
+  if (!drop.decisions?.some((decision) => decision.id === questionId))
+    throw new HTTPError({ status: 404, statusText: `This version asks no question #${questionId}.` })
+  const message = await addMessage(drop, who, questionId, body)
+  await noticeApproval(event, drop)
+  return message
+}
+
+export async function editAnswerMessage(event: H3Event, drop: DropRow, who: Identity, id: string, body: string) {
+  pickable(drop, who)
+  const mine = and(
+    eq(dropPickMessages.id, id),
+    eq(dropPickMessages.dropId, drop.id),
+    eq(dropPickMessages.userId, who.userId),
+    isNull(dropPickMessages.agent),
+  )
+  const [row] = await db.select(messageColumns).from(dropPickMessages).where(mine)
+  if (!row) throw new HTTPError({ status: 404, statusText: "You can only edit what you wrote." })
+  const text = body.trim()
+  const editedAt = Date.now()
+  if (text) await db.update(dropPickMessages).set({ body: text, editedAt }).where(mine)
+  else await db.delete(dropPickMessages).where(mine)
+  const [latest] = await db
+    .select({ body: dropPickMessages.body })
+    .from(dropPickMessages)
+    .where(
+      and(
+        eq(dropPickMessages.dropId, drop.id),
+        eq(dropPickMessages.questionId, row.questionId),
+        isNull(dropPickMessages.agent),
+      ),
+    )
+    .orderBy(desc(dropPickMessages.at))
+    .limit(1)
+  const answer = and(eq(dropPicks.dropId, drop.id), eq(dropPicks.questionId, row.questionId))
+  await db
+    .update(dropPicks)
+    .set({ text: latest?.body ?? null })
+    .where(answer)
+  await db
+    .delete(dropPicks)
+    .where(
+      and(answer, isNull(dropPicks.text), isNull(dropPicks.images), sql`json_array_length(${dropPicks.choices}) = 0`),
+    )
+  await noticeApproval(event, drop)
+  return {
+    message: text ? toMessage({ ...row, body: text, editedAt, by: who.name }, who) : null,
+    text: latest?.body ?? null,
   }
 }
 
@@ -126,7 +238,7 @@ function pickable(drop: DropRow, who: Identity) {
     throw new HTTPError({ status: 403, statusText: "Only people who can comment on this drop can pick an option." })
 }
 
-export type Answer = { options: number[]; text?: string; images?: string[] }
+export type Answer = { options: number[]; text?: string; images?: string[]; message?: boolean }
 
 const stale = () =>
   new HTTPError({ status: 409, statusText: "A newer revision is available. Open it before deciding." })
@@ -235,6 +347,7 @@ export async function changePick(
     throw stale()
   }
   await deleteImages(before.filter((image) => !kept.includes(image)))
+  const message = answer.message && text ? await addMessage(drop, who, id, text, at) : undefined
   await noticeApproval(event, drop)
   const attached = await answerImagesById(images)
   const shown = images.flatMap((image) => attached.get(image) ?? [])
@@ -247,5 +360,6 @@ export async function changePick(
     version,
     at,
     by: who.name,
+    ...(message ? { message } : {}),
   }
 }
