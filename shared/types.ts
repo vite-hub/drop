@@ -352,12 +352,18 @@ export interface SiteReviewItem extends DropComment {
   spot: { x: number; y: number } | null
 }
 
+interface ReviewParticipant {
+  participant: string
+  name: string
+  image: string | null
+}
+
 export interface ReviewThread {
   n: number
   messageId: string
   requestId?: string
   body: string
-  author: { name: string; image: string | null }
+  author: ReviewParticipant
   createdAt: number
   resolved: boolean
   waiting: boolean
@@ -371,7 +377,7 @@ export interface ReviewThread {
   images: { id: string; filename: string }[]
   replies: {
     id: string
-    author: { name: string; image: string | null }
+    author: ReviewParticipant
     body: string
     createdAt: number
     images: { id: string; filename: string }[]
