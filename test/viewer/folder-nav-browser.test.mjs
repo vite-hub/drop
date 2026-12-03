@@ -105,7 +105,7 @@ const entry = `
   }
   const app = Vue.createApp({
     setup() {
-      const folder = useFolderReview(drop, { publicView: false, available: () => true })
+      const folder = useFolderReview(drop, { publicView: params.has("public"), available: () => true })
       const moreOpen = Vue.ref(false)
       const shareOpen = Vue.ref(false)
       window.addEventListener("keydown", (event) => folder.press(event.key.toLowerCase(), false) && event.preventDefault())
@@ -115,6 +115,7 @@ const entry = `
             folder.shown.value
               ? Vue.h(FolderNav, {
                   folder: drop.value.folderReview.folder.title,
+                  folderTo: folder.to(drop.value.folderReview.folder),
                   items: folder.items.value,
                   at: folder.at.value,
                   to: folder.to,
@@ -304,6 +305,22 @@ test("a framed doc hands J, K, L and [ to the viewer", async () => {
       ["j", "k", "l", "["],
     )
     for (const message of keys) assert.ok(parseFrameMessage(message), `${message.key} is a valid frame message`)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("a linked item in the public viewer can open its review folder", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ reducedMotion: "reduce" })
+    await open(page, "?linked&at=2&public&in=f")
+    await page.getByRole("button", { name: /Show the list/ }).click()
+    const list = page.getByRole("navigation", { name: "In Reviews" })
+    assert.equal(
+      await list.getByRole("link", { name: "Open folder", exact: true }).getAttribute("href"),
+      "/d/f/reviews",
+    )
   } finally {
     await browser.close()
   }

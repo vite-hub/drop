@@ -322,12 +322,12 @@ async function linkedWhere(
   const labels = await labelsOf([...new Set(summaries.flatMap((summary) => readable(summary) ?? []))])
   return summaries.map((summary) => {
     const target = readable(summary)
-    const parent = target ? openableAncestors(target, who, days).at(-1) : undefined
+    const where = target ? linkedSourceFolder(target, who, days) : undefined
     const label = target ? labels.get(target.id) : undefined
     return {
       ...summary,
       ...(label ? { label } : {}),
-      ...(parent && parent.id === target!.parentId ? { where: { id: parent.id, title: parent.title } } : {}),
+      ...(where ? { where } : {}),
     }
   })
 }
@@ -438,12 +438,6 @@ async function reviewIn(
   const targetAncestors = targets.length
     ? await ancestorsOf(targets.map((item) => item.drop))
     : new Map<string, Raw[]>()
-  const homeOf = new Map(
-    targets.flatMap((item) => {
-      const home = targetAncestors.get(item.drop.id)?.[0]
-      return home ? [[item.drop.id, { id: home.id, title: home.title }] as const] : []
-    }),
-  )
   const approvals = new Map([...rows, ...targets].map((item) => [item.drop.id, toApproval(item.approval, who)]))
   const nodes = [
     ...rows
@@ -478,6 +472,8 @@ async function reviewIn(
       at,
       items: ordered.map((item) => {
         const node = byId.get(item.id)!
+        const linked = linkedAt.has(item.id)
+        const where = linked ? linkedSourceFolder(node, who, days) : undefined
         return {
           id: item.id,
           link: item.link,
@@ -490,7 +486,8 @@ async function reviewIn(
           ...(labels.has(item.id) ? { label: labels.get(item.id)! } : {}),
           ...(node.kind === "image" && node.blobKey ? { thumbnail: `/f/${node.blobKey}` } : {}),
           pr: hasPullRequest(resourcesOf(node)),
-          ...(linkedAt.has(item.id) ? { linked: true as const, where: homeOf.get(item.id) } : {}),
+          ...(linked ? { linked: true as const } : {}),
+          ...(where ? { where } : {}),
         }
       }),
     },
@@ -1019,6 +1016,11 @@ async function bodyOf(
   }
   detail.excerpt = await dropExcerpt(row, detail.content)
   return detail
+}
+
+function linkedSourceFolder(row: DropRow, who: Identity | null, days: number) {
+  const parent = openableAncestors(row, who, days).at(-1)
+  if (parent && parent.id === row.parentId) return { id: parent.id, title: parent.title }
 }
 
 function openableAncestors(row: DropRow, who: Identity | null, days: number): DropCrumb[] {

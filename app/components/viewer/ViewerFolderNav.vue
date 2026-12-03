@@ -3,6 +3,7 @@ import type { FolderReviewItem } from "#shared/types"
 
 const props = defineProps<{
   folder: string
+  folderTo: string
   items: FolderReviewItem[]
   at: number
   to: (item: FolderReviewItem) => string
@@ -58,6 +59,14 @@ const meta = (item: FolderReviewItem) => item.where?.title ?? KIND_LABELS[item.k
               </NuxtLink>
             </li>
           </ol>
+          <div class="mt-1 flex justify-end border-t border-default pt-1">
+            <NuxtLink
+              :to="folderTo"
+              class="rounded-md px-2 py-1.5 text-sm text-muted hover:bg-elevated hover:text-highlighted focus-visible:text-highlighted"
+            >
+              Open folder
+            </NuxtLink>
+          </div>
         </nav>
       </template>
     </UPopover>

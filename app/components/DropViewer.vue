@@ -2537,6 +2537,7 @@ watch(
                 v-model:open="folderListOpen"
                 :at="folderAt"
                 :folder="drop.folderReview.folder.title"
+                :folder-to="inFolder.to(drop.folderReview.folder)"
                 :items="folderItems"
                 :to="inFolder.to"
                 @show="inFolder.show"
