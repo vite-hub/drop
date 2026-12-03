@@ -218,7 +218,6 @@ test(
       })
       assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "# Plan\n")
       assert.equal(await copy.getAttribute("data-copied"), "")
-      assert.equal(await copy.innerText(), "Copy", "the label stays")
       assert.equal(await frame.locator(".drop-note").textContent(), "Markdown copied")
       await waitForIcon("check")
       await copy.locator(":scope:not([data-copied])").waitFor({ timeout: 3000 })
@@ -267,6 +266,147 @@ test(
     }
   },
 )
+
+// Drop comment thread #12: the header's Copy copied, and its icon turned to a check, but the label said Copy throughout.
+// Frames are sampled in the page, so the label, the boxes of the row and the letters' blur are read as they were drawn.
+const SAMPLER = () => {
+  const button = document.querySelector('[data-slot="copy-button"]')
+  const boxes = () =>
+    [
+      "drop-doc-actions",
+      ".drop-split > button:first-child",
+      ".drop-split > .drop-arrow",
+      "drop-doc-more",
+      "dl.cfm > div",
+    ]
+      .flatMap((selector) => [...document.querySelectorAll(selector)])
+      .map((node) => {
+        const { x, y, width, height } = node.getBoundingClientRect()
+        return [x, y, width, height].map((n) => Math.round(n * 100) / 100).join(",")
+      })
+      .join("|")
+  const samples = []
+  const state = { samples, busy: false, clickAt: 0, copiedAt: 0, running: true }
+  button.addEventListener("click", () => (state.clickAt = performance.now()), true)
+  new MutationObserver(() => {
+    if (button.hasAttribute("aria-busy") || button.hasAttribute("data-pending")) state.busy = true
+    if (button.hasAttribute("data-copied") && !state.copiedAt) state.copiedAt = performance.now()
+  }).observe(button, { attributes: true })
+  const frame = () => {
+    samples.push({
+      text: button.innerText.replace(/\s+/g, ""),
+      copied: button.hasAttribute("data-copied"),
+      boxes: boxes(),
+      inside: [...button.querySelectorAll(".drop-live > span")].every((l) => {
+        const b = button.getBoundingClientRect(),
+          r = l.getBoundingClientRect()
+        return r.left >= b.left && r.right <= b.right && r.top >= b.top && r.bottom <= b.bottom
+      }),
+      blur: [...button.querySelectorAll(".drop-live > span")].some((l) => getComputedStyle(l).filter !== "none"),
+    })
+    if (state.running) requestAnimationFrame(frame)
+  }
+  requestAnimationFrame(frame)
+  window.copySampler = state
+}
+
+for (const [name, type] of [
+  ["Chromium", chromium],
+  ["Firefox", firefox],
+]) {
+  for (const reduced of [false, true]) {
+    test(
+      `${name}: the header's Copy reads Copied while it's copied, ${reduced ? "crossfading" : "morphing"}, and the row doesn't move`,
+      { timeout: 40000 },
+      async () => {
+        const browser = await type.launch()
+        try {
+          const { page, frame } = await open(browser)
+          await page.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" })
+          await page.evaluate((header) => window.tell(header), HEADER)
+          const copy = frame.getByRole("button", { name: "Copy as Markdown" })
+          await copy.hover()
+          await page.waitForFunction(() => window.posts.some((m) => m.type === "doc-intent"), null, { timeout: 5000 })
+          await page.evaluate(() => window.tell({ type: "doc-markdown", text: "# Plan\n" }))
+          await frame.evaluate(SAMPLER)
+          await copy.click()
+          await copy.locator(":scope:not([data-copied])").waitFor({ timeout: 5000 })
+          await frame.waitForFunction(
+            () =>
+              document.querySelector('[data-slot="copy-button"]').innerText.trim() === "Copy" &&
+              document.getAnimations().length === 0,
+          )
+          const state = await frame.evaluate(() => {
+            window.copySampler.running = false
+            return { ...window.copySampler, samples: window.copySampler.samples }
+          })
+          const texts = state.samples.map((s) => s.text)
+          assert.ok(texts.includes("Copied"), `the label never read Copied: ${[...new Set(texts)].join(" > ")}`)
+          assert.equal(texts.at(-1), "Copy")
+          assert.equal(state.busy, false, "a copy of text the frame already has doesn't wait")
+          assert.ok(
+            state.copiedAt - state.clickAt < 250,
+            `Copied came ${state.copiedAt - state.clickAt} ms after the click`,
+          )
+          assert.ok(
+            state.samples.every((s) => s.inside),
+            "the label sits inside the button",
+          )
+          const still = new Set(state.samples.map((s) => s.boxes))
+          assert.equal(
+            still.size,
+            1,
+            `the boxes of the header's row moved while the label changed: ${[...still].join("\n")}`,
+          )
+          assert.equal(
+            state.samples.some((s) => s.blur),
+            !reduced,
+            reduced ? "reduced motion crossfades with no blur" : "the letters blur",
+          )
+        } finally {
+          await browser.close()
+        }
+      },
+    )
+  }
+
+  test(`${name}: the Markdown is asked for before the pointer comes`, { timeout: 40000 }, async () => {
+    const browser = await type.launch()
+    try {
+      const { page, frame } = await open(browser)
+      await page.evaluate((header) => window.tell(header), HEADER)
+      await page.waitForFunction(() => window.posts.some((m) => m.type === "doc-intent"), null, { timeout: 5000 })
+      await page.evaluate(() => window.tell({ type: "doc-markdown", text: "# Plan\n" }))
+      // A click that comes with the pointer finds the text, so it never waits.
+      await frame.evaluate(SAMPLER)
+      await frame.getByRole("button", { name: "Copy as Markdown" }).click()
+      await frame.waitForFunction(() => document.querySelector('[data-slot="copy-button"]').hasAttribute("data-copied"))
+      assert.equal(await frame.evaluate(() => window.copySampler.busy), false)
+    } finally {
+      await browser.close()
+    }
+  })
+
+  test(`${name}: a copy from the menu shows Copied on the button`, { timeout: 40000 }, async () => {
+    const browser = await type.launch()
+    try {
+      const { page, frame } = await open(browser)
+      await page.evaluate((header) => window.tell(header), HEADER)
+      await frame.getByRole("button", { name: "More ways to save this doc" }).click()
+      await page.waitForFunction(() => window.posts.some((m) => m.type === "doc-intent"), null, { timeout: 5000 })
+      await page.evaluate(() => window.tell({ type: "doc-markdown", text: "# Plan\n" }))
+      await frame.getByRole("menuitem", { name: /Copy as Markdown/ }).click()
+      await frame.waitForFunction(
+        () => document.querySelector('[data-slot="copy-button"]').innerText.trim() === "Copied",
+        null,
+        { timeout: 5000 },
+      )
+      assert.equal(await frame.getByRole("button", { name: "Copy as Markdown" }).getAttribute("data-copied"), "")
+    } finally {
+      await browser.close()
+    }
+  })
+}
 
 // portal#1254's doc listed six links and thirteen related drops, and its Links row filled half a screen.
 test("a long Links row shows its first links and opens the rest behind N more", { timeout: 30000 }, async () => {
