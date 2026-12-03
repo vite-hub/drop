@@ -165,6 +165,23 @@ test(
   },
 )
 
+test("a wide-table doc keeps an in-flow outline when the side rail cannot fit", { timeout: 30000 }, async () => {
+  const markdown = await readFile(new URL("./fixtures/photo-drop/wide-table.md", import.meta.url), "utf8")
+  const browser = await chromium.launch()
+  try {
+    const frame = await openFrame(browser, 1200, "wide-table-no-rail.md", markdown)
+    await frame.waitForFunction(() => window.__comarkOutline, null, { polling: 100 })
+    const rail = frame.locator(".cto-rail")
+    assert.equal(await rail.evaluate((outline) => outline.hasAttribute("data-fits")), false)
+    assert.equal(await rail.evaluate((outline) => getComputedStyle(outline).position), "static")
+    assert.ok(await rail.getByRole("link", { name: "Start" }).isVisible())
+    await rail.getByRole("link", { name: "Start" }).click()
+    await frame.waitForFunction(() => Math.abs(document.getElementById("start").getBoundingClientRect().top) < 80)
+  } finally {
+    await browser.close()
+  }
+})
+
 test.each([
   { name: "Chromium", browserType: chromium },
   { name: "Firefox", browserType: firefox },

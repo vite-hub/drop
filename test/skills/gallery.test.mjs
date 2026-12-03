@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
+import { placeQuestions } from "../../server/utils/doc-questions.ts"
 import { migrate, reset } from "../cost/harness.mjs"
 const { lintMarkdown, renderMarkdownCached, RENDERER_SCRIPTS } = await import("../../server/utils/markdown-document.ts")
 
@@ -73,3 +74,29 @@ Which photos go in the album?
   for (const script of scripts(html))
     assert.ok(RENDERER_SCRIPTS.includes(script), "every renderer script is allowed by the CSP")
 })
+
+test("inline questions stay on their own side of visible content", async () => {
+  const poll = (id) => `::poll{#${id} columns}\nWhich?\n\n- [ ] One\n- [ ] Two\n::\n`
+  const gallery = "::gallery\n![A lake](https://example.com/lake.jpg)\n\n![A boat](https://example.com/boat.jpg)\n::"
+  const html = await render(
+    "question-gaps.md",
+    `Intro.\n\n${poll("first")}\nBetween questions.\n\n${gallery}\n\n${poll("second")}\nEnd.`,
+  )
+  const decisions = ["first", "second"].map((id) => ({ id, question: "Which?" }))
+  assert.match(
+    placeQuestions(html, decisions),
+    /data-question="first"[\s\S]*Between questions\.[\s\S]*data-zoom-gallery[\s\S]*data-question="second"/,
+  )
+})
+
+for (const tag of ["style", "script"]) {
+  test(`question grouping skips ${tag} blocks without crossing visible content`, () => {
+    const poll = (id) => `<div class="drop-doc-poll" data-drop-poll="${id}"></div><!--/drop-doc-poll-->`
+    const block = `<${tag}>/* 1 < 2 */</${tag}>`
+    const decisions = ["first", "second"].map((id) => ({ id, question: "Which?" }))
+    const adjacent = placeQuestions(`${poll("first")}${block}${poll("second")}`, decisions)
+    assert.match(adjacent, /data-question="first"[^<]*>Question 1<\/button><button[^>]*data-question="second"/)
+    const separated = placeQuestions(`${poll("first")}${block}<p>Visible</p>${block}${poll("second")}`, decisions)
+    assert.match(separated, /data-question="first"[\s\S]*<p>Visible<\/p>[\s\S]*data-question="second"/)
+  })
+}

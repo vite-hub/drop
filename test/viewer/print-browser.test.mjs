@@ -4,6 +4,7 @@ import { chromium, webkit } from "playwright"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX, previewSandbox } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
+import { deferImages } from "../../shared/embedded-images.ts"
 import { parseFrameMessage } from "../../shared/frame-messages.ts"
 
 // A dark Markdown doc in the viewer's frame, the way DropViewer renders one without a content origin.
@@ -136,6 +137,36 @@ const NEAR = "/f/00000000-0000-4000-8000-000000000001.png"
 const FAR = "/f/00000000-0000-4000-8000-000000000002.png"
 const LINK = "k7f2q9m4x8wd"
 const FILLER = "<p>Launch on November 18.</p>".repeat(30)
+
+test("zoom loads an offscreen gallery attachment through the viewer relay", { timeout: 30000 }, async () => {
+  const { renderMarkdownCached } = await import("../../server/utils/markdown-document.ts")
+  const photos = [NEAR, ...Array(10).fill(NEAR), FAR].map((path, index) => `![Photo ${index + 1}](${path})`)
+  const markdown = `# Photos\n\n::gallery{columns=1}\n${photos.join("\n\n")}\n::`
+  const { html } = await renderMarkdownCached("deferred-gallery.md", async () => markdown)
+  const browser = await chromium.launch()
+  try {
+    const { page, frame } = await openLazy(browser, { answers: { files: true }, doc: deferImages(html, [NEAR, FAR]) })
+    await frame.waitForFunction((src) => document.querySelector('img[alt="Photo 1"]')?.src === src, PNG)
+    const original = frame.locator('.cc-cell img[alt="Photo 12"]')
+    assert.ok(await original.evaluate((image) => image.getBoundingClientRect().top > innerHeight * 2.5))
+    assert.deepEqual(asked(await page.evaluate(() => window.posts)).files, [NEAR])
+    await frame.locator('.cc-cell img[data-zoom][alt="Photo 1"]').click()
+    await page.keyboard.press("ArrowLeft")
+    await page.waitForFunction(
+      (path) => window.posts.some((post) => post.type === "files" && post.paths.includes(path)),
+      FAR,
+      { timeout: 3000 },
+    )
+    await frame.waitForFunction(
+      (src) => document.querySelector('.cz-dialog[open] .cz-stage img[alt="Photo 12"]')?.src === src,
+      PNG,
+    )
+    assert.equal(await original.getAttribute("src"), PNG)
+    assert.deepEqual(asked(await page.evaluate(() => window.posts)).files, [NEAR, FAR])
+  } finally {
+    await browser.close()
+  }
+})
 
 // A one-frame WebM without a poster, as an attached video arrives.
 const WEBM =
