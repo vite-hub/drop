@@ -27,7 +27,7 @@ const emit = defineEmits<{ toggle: []; pins: []; unsent: [] }>()
         :aria-controls="canUseMode ? undefined : 'drop-comments'"
         aria-keyshortcuts="C"
         :aria-label="
-          ['Comments', count ? `${count} open` : '', unseen ? `${unseen} new since you last looked` : '']
+          ['Comments', count ? `${count} open` : '', unseen && !on ? `${unseen} new since you last looked` : '']
             .filter(Boolean)
             .join(', ')
         "
