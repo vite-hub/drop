@@ -427,6 +427,161 @@ test("a doc's Question button unfolds the pill on that question and focuses its 
   }
 }, 30_000)
 
+test("Tab skips the closing Questions card, and focus returns to its tab only if it stayed in the dock", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ reducedMotion: "no-preference" })
+    await openDock(page, "?decision&multipleQuestions")
+    const decision = page.locator("[data-decision]")
+    const fold = decision.getByRole("button", { name: "Fold" })
+    const tab = decision.getByRole("button", { name: "Questions: 0 of 2 answered" })
+    for (const moveFocus of [false, true]) {
+      await fold.press("Enter")
+      await decision.evaluate((box) => {
+        for (const animation of box.getAnimations({ subtree: true })) {
+          animation.pause()
+          animation.currentTime = 110
+        }
+      })
+      if (moveFocus) {
+        await page.keyboard.press("Tab")
+        assert.equal(await page.locator(":focus").textContent(), "Tools")
+      }
+      await decision.evaluate((box) => {
+        for (const animation of box.getAnimations({ subtree: true })) animation.finish()
+      })
+      await tab.waitFor()
+      assert.equal(await page.locator(":focus").textContent(), moveFocus ? "Tools" : await tab.textContent())
+      if (!moveFocus) {
+        await tab.press("Enter")
+        await decision.evaluate((box) =>
+          Promise.all(box.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+        )
+      }
+    }
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("Comments follows the Questions layout during fold, unfold and reversal", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 480 }, reducedMotion: "no-preference" })
+    await openDock(page, "?decision&multipleQuestions&comments")
+    const decision = page.locator("[data-decision]")
+    const fold = decision.getByRole("button", { name: "Fold" })
+    const tab = decision.getByRole("button", { name: "Questions: 0 of 2 answered" })
+    const bottom = () => page.locator("#drop-comments").evaluate((box) => box.getBoundingClientRect().bottom)
+    const at = (progress) =>
+      decision.evaluate((box, fraction) => {
+        for (const animation of box.getAnimations({ subtree: true })) {
+          if (!(animation instanceof CSSAnimation || animation instanceof CSSTransition)) {
+            animation.pause()
+            animation.currentTime = fraction * animation.effect.getComputedTiming().endTime
+          }
+        }
+        return document.querySelector("#drop-comments").getBoundingClientRect().bottom
+      }, progress)
+    const near = (first, second) => assert.ok(Math.abs(first - second) <= 1, `${first} ≈ ${second}`)
+
+    const expanded = await bottom()
+    await fold.press("Enter")
+    near(await at(0), expanded)
+    const halfway = await at(0.5)
+    const foldEnd = await at(1)
+    assert.ok(expanded < halfway && halfway < foldEnd, "Comments moves before the tab is rendered")
+    await decision.evaluate((box) => {
+      for (const animation of box.getAnimations({ subtree: true })) animation.finish()
+    })
+    await tab.waitFor()
+    const folded = await bottom()
+    near(foldEnd, folded)
+
+    await tab.press("Enter")
+    near(await at(0), folded)
+    const unfolding = await at(0.25)
+    assert.ok(expanded < unfolding && unfolding < folded)
+    near(await at(1), expanded)
+    await decision.evaluate((box) => {
+      for (const animation of box.getAnimations({ subtree: true })) animation.finish()
+    })
+    await fold.press("Enter")
+    await at(0.25)
+    await page.evaluate(() => window.pill.open(1))
+    const row = decision.getByRole("button", { name: "2. What comes next?", exact: true })
+    await row.waitFor()
+    assert.equal(await row.getAttribute("aria-expanded"), "true")
+    await page.waitForFunction(
+      () => document.activeElement?.matches('[data-decision] .row[aria-expanded="true"]'),
+      null,
+      {
+        timeout: 5000,
+      },
+    )
+    near(await bottom(), expanded)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("the folding Questions card does not intercept clicks on Comments", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 480 }, reducedMotion: "no-preference" })
+    await openDock(page, "?decision&multipleQuestions&comments")
+    const decision = page.locator("[data-decision]")
+    const point = await decision.evaluate(async (box) => {
+      box.querySelector('button[aria-label="Fold"]').click()
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      for (const animation of box.getAnimations({ subtree: true })) {
+        animation.pause()
+        animation.currentTime = animation.effect.getComputedTiming().endTime / 2
+      }
+      const comments = document.querySelector("#drop-comments")
+      const panel = comments.getBoundingClientRect()
+      const { top } = box.getBoundingClientRect()
+      comments.addEventListener("click", () => (window.commentsClicked = true), { once: true })
+      return { x: panel.left + panel.width / 2, y: panel.bottom - 8, top }
+    })
+    assert.ok(point.y > point.top, "the click overlaps the layout box of the morphing card")
+    await page.mouse.click(point.x, point.y)
+    assert.equal(await page.evaluate(() => window.commentsClicked), true)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("the requested answer receives focus after unfolding or reversing the Questions card", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ reducedMotion: "no-preference" })
+    for (const reverse of [false, true]) {
+      await openDock(page, "?decision&multipleQuestions")
+      const decision = page.locator("[data-decision]")
+      const fold = decision.getByRole("button", { name: "Fold" })
+      if (reverse) {
+        await fold.evaluate(async (button) => {
+          button.click()
+          await new Promise((resolve) => requestAnimationFrame(resolve))
+          window.pill.open(1, 1)
+        })
+      } else {
+        await fold.press("Enter")
+        await decision.locator('button[aria-label="Questions: 0 of 2 answered"]').waitFor()
+        await page.evaluate(() => window.pill.open(1, 1))
+      }
+      await page.waitForFunction(
+        () => document.activeElement?.matches('[data-decision] [data-item="1"] .option[aria-keyshortcuts="2"]'),
+        null,
+        { timeout: 5000 },
+      )
+    }
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("a phone can scroll to and submit a written decision with nine choices", async () => {
   const browser = await chromium.launch()
   try {
