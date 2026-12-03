@@ -113,14 +113,14 @@ function tryIt() {
         <h1 ref="heading" tabindex="-1" class="text-2xl font-semibold text-balance text-highlighted outline-none">
           Comment on any website
         </h1>
-        <ul class="flex flex-col gap-2.5 text-default">
+        <ul class="flex flex-col gap-2.5 text-pretty text-default">
           <li class="flex gap-3">
             <UIcon name="i-mingcute-chat-1-line" class="mt-0.5 size-5 shrink-0 text-dimmed" />
             <span>Click anything on a page and leave a comment.</span>
           </li>
           <li class="flex gap-3">
             <UIcon name="i-mingcute-group-2-line" class="mt-0.5 size-5 shrink-0 text-dimmed" />
-            <span>On a site your team reviews, you see each other's comments and reply.</span>
+            <span>Your team sees your comments and can reply to them.</span>
           </li>
           <li class="flex gap-3">
             <UIcon name="i-mingcute-folder-line" class="mt-0.5 size-5 shrink-0 text-dimmed" />

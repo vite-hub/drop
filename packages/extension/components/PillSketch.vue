@@ -2,7 +2,7 @@
 import DropMark from "../../../app/components/DropMark.vue"
 </script>
 
-<!-- A page with two people on it: Ana's comment on the button, Leo's reply, Leo's cursor, and Drop's pill. -->
+<!-- A page with two people on it: Ana asks about the Sign up button, Leo replies, Leo's cursor, and Drop's pill. -->
 <template>
   <div class="relative h-56 overflow-hidden rounded-xl bg-muted ring ring-default" aria-hidden="true">
     <span class="absolute top-5 left-5 h-2 w-20 rounded-full bg-accented" />
@@ -10,7 +10,10 @@ import DropMark from "../../../app/components/DropMark.vue"
     <span class="absolute top-12 left-5 h-3.5 w-48 rounded bg-accented" />
     <span class="absolute top-19 left-5 h-2 w-60 rounded-full bg-accented/70" />
     <span class="absolute top-23 left-5 h-2 w-52 rounded-full bg-accented/70" />
-    <span class="absolute top-30 left-5 h-7 w-24 rounded-md bg-accented" />
+    <span
+      class="absolute top-30 left-5 grid h-7 w-24 place-items-center rounded-md bg-accented text-[11px] font-medium text-toned"
+      >Sign up</span
+    >
     <span class="absolute top-29 left-4 h-9 w-26 rounded-lg border-[1.5px] border-dashed border-info" />
     <span
       class="absolute top-23.5 left-28 grid size-6 place-items-center rounded-full rounded-bl-none bg-inverted text-[11px] font-medium text-inverted ring-2 ring-(--ui-bg-muted)"
@@ -24,7 +27,7 @@ import DropMark from "../../../app/components/DropMark.vue"
         >
         <span class="font-medium text-highlighted">Ana</span>
       </p>
-      <p class="mt-1 text-toned">Can this say "Get started"?</p>
+      <p class="mt-1 text-toned">Can this say "Start free"?</p>
       <p class="mt-2.5 flex items-center gap-1.5">
         <span class="grid size-4 place-items-center rounded-full bg-info text-[9px] font-medium text-white">L</span>
         <span class="font-medium text-highlighted">Leo</span>
