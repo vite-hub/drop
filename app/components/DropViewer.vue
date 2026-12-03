@@ -2184,7 +2184,7 @@ function decisionKey(key: string) {
   void decide(index, toggleOption(shown, currentPicks.value[index] ?? null, number - 1))
   return true
 }
-const decisionRef = ref<{ $el: HTMLElement; open: (index: number) => void } | null>(null)
+const decisionRef = ref<{ open: (index: number, option?: number) => void } | null>(null)
 function openQuestion(id: string) {
   const index = decisions.value?.findIndex((decision) => decision.id === id) ?? -1
   if (index < 0) return
@@ -2192,12 +2192,11 @@ function openQuestion(id: string) {
   void nextTick(() => decisionRef.value?.open(index))
 }
 function focusOption(key: string) {
+  const shown = shownDecision.value
   const number = Number(key)
-  if (!shownDecision.value || number > shownDecision.value.options.length || !canDecide.value) return false
-  decisionCollapsed.value = false
-  void nextTick(() =>
-    decisionRef.value?.$el.querySelectorAll<HTMLButtonElement>(".panel[data-open] .option")[number - 1]?.focus(),
-  )
+  if (!shown || number > shown.options.length || !canDecide.value) return false
+  const index = decisions.value!.indexOf(shown)
+  decisionRef.value?.open(index, number - 1)
   return true
 }
 function folderKey(key: string) {

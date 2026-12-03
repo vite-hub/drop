@@ -95,6 +95,133 @@ function onKey(event: KeyboardEvent, index: number) {
 }
 
 const root = useTemplateRef<HTMLElement>("root")
+const [DefineLabel, ReuseLabel] = createReusableTemplate<{ strong?: boolean; rider?: boolean }>()
+const [DefineTab, ReuseTab] = createReusableTemplate()
+const tab = ref(collapsed.value)
+const morphing = ref<"fold" | "unfold" | null>(null)
+const TAB_TUCKED_INTO_TOOLBAR = 8
+let morphs: Animation[] = []
+let morphRun = 0
+watch(
+  collapsed,
+  (fold) => {
+    if (fold) pendingFocus = undefined
+    if (morphs.length) {
+      morphing.value = fold ? "fold" : "unfold"
+      for (const animation of morphs) animation.reverse()
+      return void settleMorph()
+    }
+    if (morphing.value || fold === tab.value) return
+    const box = root.value
+    if (box?.contains(document.activeElement)) box.focus({ preventScroll: true })
+    if (reduced.value === "reduce" || !root.value) {
+      tab.value = fold
+      return void nextTick(focusAfterMorph)
+    }
+    morphing.value = fold ? "fold" : "unfold"
+    tab.value = false
+    void nextTick(() => startMorph(fold))
+  },
+  { flush: "sync" },
+)
+
+function startMorph(fold: boolean) {
+  const box = root.value
+  const card = box?.querySelector<HTMLElement>(".card")
+  const ghost = box?.querySelector<HTMLElement>(".ghost")
+  const rider = box?.querySelector<HTMLElement>(".rider")
+  const inCard = card?.querySelector<HTMLElement>(".label")
+  const inTab = ghost?.querySelector<HTMLElement>(".label")
+  const riderTitle = rider?.querySelector<HTMLElement>(".title")
+  const tabTitle = inTab?.querySelector<HTMLElement>(".title")
+  const frame = box?.querySelector<HTMLElement>(".frame")
+  if (!box || !card || !ghost || !frame || fold !== collapsed.value) return void settleMorph()
+  const origin = box.getBoundingClientRect()
+  const tabBox = ghost.getBoundingClientRect()
+  const cardBox = card.getBoundingClientRect()
+  const clippedHeight = origin.height - tabBox.height
+  const size = { height: `${origin.height}px`, flexShrink: "0" }
+  const shut = {
+    ...size,
+    translate: `0 ${TAB_TUCKED_INTO_TOOLBAR}px`,
+    marginTop: `${-clippedHeight - TAB_TUCKED_INTO_TOOLBAR}px`,
+  }
+  const expanded = { ...size, translate: "0 0", marginTop: "0px" }
+  const outlineOfTab = {
+    inset: `${tabBox.top - origin.top}px ${origin.right - tabBox.right}px ${origin.bottom - tabBox.bottom}px ${tabBox.left - origin.left}px`,
+    borderRadius: "8px 8px 0 0",
+    borderBottomColor: "transparent",
+    boxShadow: "0 0 #0000, 0 0 #0000",
+  }
+  const outlineOfCard = {
+    inset: "-1px",
+    borderRadius: "13px",
+    borderBottomColor: getComputedStyle(frame).borderTopColor,
+    boxShadow: getComputedStyle(frame).boxShadow,
+  }
+  const contentInTab = {
+    transform: `translate(${tabBox.left - cardBox.left}px, ${tabBox.top - cardBox.top}px)`,
+    clipPath: `inset(0px ${cardBox.width - tabBox.width}px ${cardBox.height - tabBox.height}px 0px round 8px 8px 0 0)`,
+  }
+  const contentInCard = { transform: "translate(0px, 0px)", clipPath: "inset(0px 0px 0px 0px round 12px)" }
+  const duration = fold ? 220 : 280
+  const timing = { duration, fill: "both" } as const
+  const motion = { ...timing, easing: "cubic-bezier(0.32, 0.72, 0, 1)" }
+  const toward = (opened: Keyframe, folded: Keyframe) => (fold ? [opened, folded] : [folded, opened])
+  const fade = (element: HTMLElement, from: Keyframe, to: Keyframe, start: number, end: number) =>
+    element.animate(
+      [
+        { ...from, offset: 0 },
+        { ...from, offset: start / duration, easing: "ease-out" },
+        { ...to, offset: end / duration },
+        { ...to, offset: 1 },
+      ],
+      timing,
+    )
+  morphs = []
+  if (rider && riderTitle && inCard && inTab && tabTitle) {
+    const cardRect = inCard.getBoundingClientRect()
+    const tabRect = inTab.getBoundingClientRect()
+    const at = (rect: DOMRect, scale: number) => ({
+      transform: `translate(${rect.left - origin.left}px, ${rect.top - origin.top}px) scale(${scale})`,
+    })
+    const riderInCard = at(cardRect, 1)
+    const riderInTab = at(tabRect, tabRect.width / cardRect.width)
+    morphs.push(
+      rider.animate(toward(riderInCard, riderInTab), motion),
+      riderTitle.animate(
+        toward({ color: getComputedStyle(riderTitle).color }, { color: getComputedStyle(tabTitle).color }),
+        motion,
+      ),
+    )
+  }
+  morphs.push(
+    box.animate(toward(expanded, shut), motion),
+    frame.animate(toward(outlineOfCard, outlineOfTab), motion),
+    card.animate(toward(contentInCard, contentInTab), motion),
+    fold ? fade(card, { opacity: 1 }, { opacity: 0 }, 0, 100) : fade(card, { opacity: 0 }, { opacity: 1 }, 100, 280),
+    fold ? fade(ghost, { opacity: 0 }, { opacity: 1 }, 100, 220) : fade(ghost, { opacity: 1 }, { opacity: 0 }, 0, 120),
+  )
+  void settleMorph()
+}
+
+async function settleMorph() {
+  const run = ++morphRun
+  try {
+    await Promise.all(morphs.map((animation) => animation.finished))
+  } catch {
+    return
+  }
+  if (run !== morphRun) return
+  const finished = morphs
+  morphs = []
+  tab.value = collapsed.value
+  morphing.value = null
+  await nextTick()
+  for (const animation of finished) animation.cancel()
+  focusAfterMorph()
+}
+
 const scroller = useTemplateRef<HTMLElement>("scroller")
 const settled = ref(false)
 let frames = 0
@@ -106,15 +233,13 @@ const settle = useRafFn(
   },
   { immediate: false },
 )
-let opening = -1
+let pendingFocus: { index: number; option?: number } | undefined
 watch(
-  collapsed,
+  tab,
   () => {
     settled.value = false
     frames = 0
     settle.resume()
-    if (opening < 0 && root.value?.contains(document.activeElement))
-      void nextTick(() => root.value?.querySelector<HTMLElement>("button")?.focus())
     void nextTick(fades)
   },
   { immediate: import.meta.client },
@@ -187,18 +312,34 @@ function glide(end: number) {
   gliding.resume()
 }
 
-function open(index: number) {
+function open(index: number, option?: number) {
   if (!props.decisions[index]) return
-  opening = index
-  collapsed.value = false
+  pendingFocus = { index, option }
   shown.value = index
-  void nextTick(() => {
-    opening = -1
-    reveal(index, "next")
-    scroller.value
-      ?.querySelector<HTMLElement>(`[data-item="${index}"] :is(.row, .option)`)
-      ?.focus({ preventScroll: true })
-  })
+  collapsed.value = false
+  focusAfterMorph()
+}
+function focusAfterMorph() {
+  if (morphing.value) return
+  const target = pendingFocus
+  if (target) {
+    if (tab.value) return
+    void nextTick(() => {
+      if (pendingFocus !== target || collapsed.value || morphing.value) return
+      pendingFocus = undefined
+      const { index, option } = target
+      const item = scroller.value?.querySelector(`[data-item="${index}"]`)
+      if (option !== undefined) {
+        item?.querySelectorAll<HTMLButtonElement>(".panel[data-open] .option")[option]?.focus()
+      } else {
+        reveal(index, "next")
+        item?.querySelector<HTMLElement>(":is(.row, .option)")?.focus({ preventScroll: true })
+      }
+    })
+  } else {
+    const box = root.value
+    if (box && box === document.activeElement) box.querySelector("button")?.focus({ preventScroll: true })
+  }
 }
 defineExpose({ open })
 
@@ -248,204 +389,238 @@ function nextOpen(from: number) {
   <section
     ref="root"
     :aria-label="several ? 'Questions' : 'Question'"
-    class="decision pointer-events-auto relative flex w-full max-w-md flex-col overflow-hidden"
+    tabindex="-1"
+    class="decision relative isolate flex w-full max-w-md flex-col outline-none"
     :class="
-      collapsed
-        ? 'decision-tab shrink-0 border border-b-0 border-default bg-default'
-        : 'rounded-[12px] bg-default shadow-md ring ring-default'
+      tab
+        ? 'decision-tab pointer-events-auto shrink-0 overflow-hidden border border-b-0 border-default bg-default'
+        : morphing
+          ? 'pointer-events-none min-h-0'
+          : 'pointer-events-auto overflow-hidden rounded-[12px] bg-default shadow-md ring ring-default'
     "
     data-decision
-    :data-collapsed="collapsed || undefined"
+    :data-collapsed="tab || undefined"
     :data-settled="settled || undefined"
   >
+    <DefineLabel v-slot="{ strong, rider }">
+      <span
+        class="label inline-flex items-baseline gap-[0.36em] whitespace-nowrap"
+        :class="several && morphing && !rider && 'invisible'"
+      >
+        <span class="title font-medium" :class="strong && 'text-highlighted'">{{
+          several ? "Questions" : "Question"
+        }}</span>
+        <span v-if="several" class="tabular-nums">· {{ answeredCount }}/{{ decisions.length }}</span>
+      </span>
+    </DefineLabel>
+    <DefineTab>
+      <ReuseLabel />
+      <UIcon v-if="!several && answeredCount" class="size-3 shrink-0" name="i-mingcute-check-line" />
+      <UIcon class="size-3.5 shrink-0 rotate-180" name="i-mingcute-down-line" />
+    </DefineTab>
     <button
-      v-if="collapsed"
+      v-if="tab"
       aria-expanded="false"
       :aria-label="tabLabel"
       class="flex h-6 w-full min-w-0 shrink-0 items-center gap-1 px-2.5 text-left text-[11px] text-muted outline-none hover:text-toned focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
       type="button"
       @click="collapsed = false"
     >
-      <span class="font-medium">{{ several ? "Questions" : "Question" }}</span>
-      <span v-if="several" class="tabular-nums">· {{ answeredCount }}/{{ decisions.length }}</span>
-      <UIcon v-else-if="answeredCount" class="size-3 shrink-0" name="i-mingcute-check-line" />
-      <UIcon class="size-3.5 shrink-0 rotate-180" name="i-mingcute-down-line" />
+      <ReuseTab />
     </button>
     <template v-else>
-      <div class="head items-center">
-        <h2 v-if="several" class="min-w-0 flex-1 truncate text-[13px] font-medium text-highlighted">
-          Questions
-          <span class="font-normal text-muted tabular-nums"
-            >· {{ answeredCount }} of {{ decisions.length }} answered</span
-          >
-        </h2>
-        <h2 v-else class="min-w-0 flex-1 py-[7px] text-[13px]/5 font-medium text-pretty text-highlighted">
-          {{ decisions[0]!.question
-          }}<span v-if="decisions[0]!.multiple" class="font-normal text-muted"> · Multiple</span>
-        </h2>
-        <UButton
-          aria-expanded="true"
-          aria-label="Fold"
-          class="shrink-0 self-start"
-          color="neutral"
-          icon="i-mingcute-down-line"
-          size="xs"
-          variant="ghost"
-          @click="collapsed = true"
-        />
-      </div>
       <div
-        ref="scroller"
-        class="scroller"
-        :class="{ 'fade-top': fadeTop, 'fade-bottom': fadeBottom }"
-        @scroll.passive="fades"
-      >
-        <ul class="rows">
-          <li v-for="(decision, index) in decisions" :key="decision.id" :data-item="index">
-            <button
-              v-if="several"
-              :aria-controls="`decision-${decision.id}`"
-              :aria-expanded="shown === index"
-              class="row"
-              type="button"
-              @click="toggleRow(index)"
-            >
-              <span class="state" :class="picks[index] && 'done'">
-                <svg v-if="picks[index]" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></svg>
-              </span>
-              <span class="rtext">
-                <span class="rq">
-                  <span class="n">{{ index + 1 }}.</span> {{ decision.question
-                  }}<span v-if="decision.multiple" class="font-normal text-muted"> · Multiple</span>
+        v-if="morphing"
+        aria-hidden="true"
+        class="frame pointer-events-none absolute -z-1 rounded-[13px] border border-default bg-default shadow-md"
+      />
+      <div class="card flex min-h-0 flex-col" :inert="Boolean(morphing)">
+        <div class="head items-center">
+          <h2 v-if="several" class="min-w-0 flex-1 truncate text-[13px] text-muted">
+            <ReuseLabel :strong="true" />
+          </h2>
+          <h2 v-else class="min-w-0 flex-1 py-[7px] text-[13px]/5 font-medium text-pretty text-highlighted">
+            {{ decisions[0]!.question
+            }}<span v-if="decisions[0]!.multiple" class="font-normal text-muted"> · Multiple</span>
+          </h2>
+          <UButton
+            aria-expanded="true"
+            aria-label="Fold"
+            class="shrink-0 self-start"
+            color="neutral"
+            icon="i-mingcute-down-line"
+            size="xs"
+            variant="ghost"
+            @click="collapsed = true"
+          />
+        </div>
+        <div
+          ref="scroller"
+          class="scroller"
+          :class="{ 'fade-top': fadeTop, 'fade-bottom': fadeBottom }"
+          @scroll.passive="fades"
+        >
+          <ul class="rows">
+            <li v-for="(decision, index) in decisions" :key="decision.id" :data-item="index">
+              <button
+                v-if="several"
+                :aria-controls="`decision-${decision.id}`"
+                :aria-expanded="shown === index"
+                class="row"
+                type="button"
+                @click="toggleRow(index)"
+              >
+                <span class="state" :class="picks[index] && 'done'">
+                  <svg v-if="picks[index]" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></svg>
                 </span>
-                <span v-if="picks[index]" class="ra" :inert="shown === index || undefined">
-                  <span class="ra-in">
-                    <span v-if="choiceLabel(index)" class="ra-choice">{{ choiceLabel(index) }}</span>
-                    <span v-if="picks[index]!.text" class="ra-text">“{{ picks[index]!.text }}”</span>
-                    <span v-if="picks[index]!.images?.length" class="ra-images items-center">
-                      <UIcon class="size-3" name="i-mingcute-pic-line" />{{ picks[index]!.images!.length }}
+                <span class="rtext">
+                  <span class="rq">
+                    <span class="n">{{ index + 1 }}.</span> {{ decision.question
+                    }}<span v-if="decision.multiple" class="font-normal text-muted"> · Multiple</span>
+                  </span>
+                  <span v-if="picks[index]" class="ra" :inert="shown === index || undefined">
+                    <span class="ra-in">
+                      <span v-if="choiceLabel(index)" class="ra-choice">{{ choiceLabel(index) }}</span>
+                      <span v-if="picks[index]!.text" class="ra-text">“{{ picks[index]!.text }}”</span>
+                      <span v-if="picks[index]!.images?.length" class="ra-images items-center">
+                        <UIcon class="size-3" name="i-mingcute-pic-line" />{{ picks[index]!.images!.length }}
+                      </span>
                     </span>
                   </span>
                 </span>
-              </span>
-            </button>
-            <div
-              :id="`decision-${decision.id}`"
-              class="panel"
-              :data-open="!several || shown === index || undefined"
-              :inert="several && shown !== index"
-            >
-              <div class="panel-in">
-                <ol class="opts">
-                  <li v-for="(option, at) in decision.options" :key="at">
-                    <button
-                      :aria-keyshortcuts="readonly || (several && shown !== index) ? undefined : String(at + 1)"
-                      :aria-pressed="chosen(index, at)"
-                      class="opt option"
-                      :disabled="busy || readonly"
-                      type="button"
-                      @click="choose(index, at)"
-                      @keydown.enter.space="$event.repeat && $event.preventDefault()"
-                    >
-                      <span class="mark" :class="!decision.multiple && 'round'">
-                        <svg v-if="chosen(index, at)" aria-hidden="true" viewBox="0 0 24 24">
-                          <path d="M20 6 9 17l-5-5" />
-                        </svg>
-                        <template v-else>{{ at + 1 }}</template>
-                      </span>
-                      <span class="body">
-                        <span class="t">{{ option.title }}</span>
-                        <span v-if="option.recommended" class="rec">{{ option.recommended }}</span>
-                        <span v-if="option.detail" class="d">{{ option.detail }}</span>
-                      </span>
-                    </button>
-                  </li>
-                  <li class="own">
-                    <form
-                      class="composer"
-                      :class="ownOn(index) && 'on'"
-                      @dragover.prevent
-                      @drop="!(busy || readonly) && added[index]!.drop($event)"
-                      @submit.prevent="write(index)"
-                    >
-                      <div
-                        v-if="savedImages(index).length || added[index]!.picks.value.length"
-                        class="flex flex-wrap gap-1.5 px-1 pt-1.5"
+              </button>
+              <div
+                :id="`decision-${decision.id}`"
+                class="panel"
+                :data-open="!several || shown === index || undefined"
+                :inert="several && shown !== index"
+              >
+                <div class="panel-in">
+                  <ol class="opts">
+                    <li v-for="(option, at) in decision.options" :key="at">
+                      <button
+                        :aria-keyshortcuts="readonly || (several && shown !== index) ? undefined : String(at + 1)"
+                        :aria-pressed="chosen(index, at)"
+                        class="opt option"
+                        :disabled="busy || readonly"
+                        type="button"
+                        @click="choose(index, at)"
+                        @keydown.enter.space="$event.repeat && $event.preventDefault()"
                       >
-                        <span v-for="image in savedImages(index)" :key="image.id" class="thumb">
-                          <img :alt="image.filename" :src="image.url" />
-                          <button
-                            :aria-label="`Remove ${image.filename}`"
-                            class="thumb-x"
-                            :disabled="busy || readonly"
-                            type="button"
-                            @click="dropImage(index, image.id)"
-                          >
-                            <UIcon class="size-2.5" name="i-mingcute-close-line" />
-                          </button>
+                        <span class="mark" :class="!decision.multiple && 'round'">
+                          <svg v-if="chosen(index, at)" aria-hidden="true" viewBox="0 0 24 24">
+                            <path d="M20 6 9 17l-5-5" />
+                          </svg>
+                          <template v-else>{{ at + 1 }}</template>
                         </span>
-                        <span v-for="pick in added[index]!.picks.value" :key="pick.url" class="thumb">
-                          <img :alt="pick.file.name" :src="pick.url" />
-                          <button
-                            :aria-label="`Remove ${pick.file.name || 'image'}`"
-                            class="thumb-x"
-                            :disabled="busy || readonly"
-                            type="button"
-                            @click="added[index]!.remove(pick)"
-                          >
-                            <UIcon class="size-2.5" name="i-mingcute-close-line" />
-                          </button>
+                        <span class="body">
+                          <span class="t">{{ option.title }}</span>
+                          <span v-if="option.recommended" class="rec">{{ option.recommended }}</span>
+                          <span v-if="option.detail" class="d">{{ option.detail }}</span>
                         </span>
-                      </div>
-                      <p v-if="added[index]!.problem.value" class="px-1 pt-1 text-xs text-error" role="alert">
-                        {{ added[index]!.problem.value }}
-                      </p>
-                      <div class="line">
-                        <button
-                          aria-label="Add an image, or paste one"
-                          class="attach"
-                          :disabled="busy || readonly"
-                          title="Add an image, or paste one"
-                          type="button"
-                          @click="added[index]!.open()"
+                      </button>
+                    </li>
+                    <li class="own">
+                      <form
+                        class="composer"
+                        :class="ownOn(index) && 'on'"
+                        @dragover.prevent
+                        @drop="!(busy || readonly) && added[index]!.drop($event)"
+                        @submit.prevent="write(index)"
+                      >
+                        <div
+                          v-if="savedImages(index).length || added[index]!.picks.value.length"
+                          class="flex flex-wrap gap-1.5 px-1 pt-1.5"
                         >
-                          <UIcon class="size-3.5" name="i-mingcute-pic-line" />
-                        </button>
-                        <textarea
-                          :aria-label="hasOption(index) ? 'Comment on your answer' : 'Your own answer'"
-                          :disabled="busy || readonly"
-                          maxlength="500"
-                          :placeholder="placeholder(decision, index)"
-                          rows="1"
-                          :value="draftOf(index)"
-                          @input="setDraft(index, ($event.target as HTMLTextAreaElement).value)"
-                          @keydown="onKey($event, index)"
-                          @paste="!(busy || readonly) && added[index]!.paste($event)"
-                        />
-                        <button
-                          :aria-label="keeps(index) ? 'Save answer' : 'Remove answer'"
-                          class="send"
-                          :disabled="busy || readonly || !changed(index)"
-                          type="submit"
-                        >
-                          <UIcon class="size-3.5" name="i-mingcute-arrow-up-line" />
-                        </button>
-                      </div>
-                    </form>
-                    <UButton
-                      v-if="decision.multiple && picks[index] && several"
-                      class="done"
-                      color="neutral"
-                      label="Done"
-                      size="xs"
-                      @click="shown = nextOpen(index)"
-                    />
-                  </li>
-                </ol>
+                          <span v-for="image in savedImages(index)" :key="image.id" class="thumb">
+                            <img :alt="image.filename" :src="image.url" />
+                            <button
+                              :aria-label="`Remove ${image.filename}`"
+                              class="thumb-x"
+                              :disabled="busy || readonly"
+                              type="button"
+                              @click="dropImage(index, image.id)"
+                            >
+                              <UIcon class="size-2.5" name="i-mingcute-close-line" />
+                            </button>
+                          </span>
+                          <span v-for="pick in added[index]!.picks.value" :key="pick.url" class="thumb">
+                            <img :alt="pick.file.name" :src="pick.url" />
+                            <button
+                              :aria-label="`Remove ${pick.file.name || 'image'}`"
+                              class="thumb-x"
+                              :disabled="busy || readonly"
+                              type="button"
+                              @click="added[index]!.remove(pick)"
+                            >
+                              <UIcon class="size-2.5" name="i-mingcute-close-line" />
+                            </button>
+                          </span>
+                        </div>
+                        <p v-if="added[index]!.problem.value" class="px-1 pt-1 text-xs text-error" role="alert">
+                          {{ added[index]!.problem.value }}
+                        </p>
+                        <div class="line">
+                          <button
+                            aria-label="Add an image, or paste one"
+                            class="attach"
+                            :disabled="busy || readonly"
+                            title="Add an image, or paste one"
+                            type="button"
+                            @click="added[index]!.open()"
+                          >
+                            <UIcon class="size-3.5" name="i-mingcute-pic-line" />
+                          </button>
+                          <textarea
+                            :aria-label="hasOption(index) ? 'Comment on your answer' : 'Your own answer'"
+                            :disabled="busy || readonly"
+                            maxlength="500"
+                            :placeholder="placeholder(decision, index)"
+                            rows="1"
+                            :value="draftOf(index)"
+                            @input="setDraft(index, ($event.target as HTMLTextAreaElement).value)"
+                            @keydown="onKey($event, index)"
+                            @paste="!(busy || readonly) && added[index]!.paste($event)"
+                          />
+                          <button
+                            :aria-label="keeps(index) ? 'Save answer' : 'Remove answer'"
+                            class="send"
+                            :disabled="busy || readonly || !changed(index)"
+                            type="submit"
+                          >
+                            <UIcon class="size-3.5" name="i-mingcute-arrow-up-line" />
+                          </button>
+                        </div>
+                      </form>
+                      <UButton
+                        v-if="decision.multiple && picks[index] && several"
+                        class="done"
+                        color="neutral"
+                        label="Done"
+                        size="xs"
+                        @click="shown = nextOpen(index)"
+                      />
+                    </li>
+                  </ol>
+                </div>
               </div>
-            </div>
-          </li>
-        </ul>
+            </li>
+          </ul>
+        </div>
+      </div>
+      <div
+        v-if="morphing"
+        aria-hidden="true"
+        class="ghost pointer-events-none absolute bottom-0 left-1/2 box-content flex h-6 -translate-x-1/2 items-center gap-1 border border-b-0 border-transparent px-2.5 text-[11px] whitespace-nowrap text-muted"
+      >
+        <ReuseTab />
+      </div>
+      <div
+        v-if="morphing && several"
+        aria-hidden="true"
+        class="rider pointer-events-none absolute top-0 left-0 origin-top-left text-[13px] text-muted"
+      >
+        <ReuseLabel :rider="true" :strong="true" />
       </div>
     </template>
   </section>
