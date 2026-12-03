@@ -1,6 +1,7 @@
 import { DOC_WIDTHS, type DocWidth, planDocument } from "#shared/documents"
 import type { FrameMessage } from "#shared/frame-messages"
 import { injectRuntime, withVariantBar } from "#shared/plan-runtime"
+import { answeredBy } from "#shared/reply-faces"
 import { appLocation, appPageFor, appStaticPageFor, buildProjectDocument } from "#shared/project-bundle"
 import type { DropComment, DropDetail, DropRuntimeError } from "#shared/types"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
@@ -12,17 +13,6 @@ type RuntimeReport = {
   message: string
   source?: string
   page?: string
-}
-
-function answeredBy(authorId: string, replies: DropComment["replies"]) {
-  const seen = new Set([authorId])
-  const people: { name: string; image: string | null }[] = []
-  for (const reply of replies) {
-    if (seen.has(reply.authorId)) continue
-    seen.add(reply.authorId)
-    people.push({ name: reply.authorName, image: reply.authorImage })
-  }
-  return { repliers: people.slice(0, people.length > 3 ? 2 : 3), answered: people.length }
 }
 
 export type ViewerVariants = Omit<Extract<FrameMessage, { type: "variants" }>, "type">
@@ -428,6 +418,7 @@ export function useViewerFrame(options: {
             authorId,
             authorName,
             authorImage,
+            agent,
             body,
             replies,
             delivery,
@@ -450,7 +441,7 @@ export function useViewerFrame(options: {
             image: authorImage,
             body,
             replies: replies.length,
-            ...answeredBy(authorId, replies),
+            ...answeredBy({ authorId, agent, replies }, window.location.origin),
             ...(delivery ? { waiting: delivery.status } : {}),
           }),
         ),

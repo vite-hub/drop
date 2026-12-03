@@ -4,6 +4,7 @@ import { chromium, webkit } from "playwright"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
+import { answeredBy } from "../../shared/reply-faces.ts"
 
 // The Pin comment style (view.style "pin"): text comments on a Markdown doc get an avatar pin in the gutter right of the
 // column, level with the quote's last line, instead of the margin's cards.
@@ -355,6 +356,46 @@ for (const [name, selector, shown] of [
     }
   }, 30_000)
 }
+
+// An agent answering through the thread author's account counts once, as itself; the author's own reply does not.
+test("a pin shows an agent that replied through the author's account, once, and not the author's own reply", async () => {
+  const claude = { name: "Claude", image: "/agents/claude.svg" }
+  const thread = (id, quote, agents) => {
+    const replies = agents.map((agent) => ({
+      authorId: "sara",
+      authorName: "Sara Lindqvist",
+      authorImage: null,
+      agent,
+    }))
+    return text(id, quote, {
+      replies: replies.length,
+      ...answeredBy({ authorId: "sara", agent: null, replies }, "https://drop.test"),
+    })
+  }
+  const list = [
+    thread("c1", "one set of numbers", [claude]),
+    thread("c2", "behind the new API", [claude, claude]),
+    thread("c3", "We copy every comment", [null]),
+  ]
+  assert.deepEqual(list[0].repliers, [{ name: "Claude", image: "https://drop.test/agents/claude.svg" }])
+  const browser = await chromium.launch()
+  try {
+    const { frame } = await open(browser, 1440, list)
+    const marks = await frame.evaluate(() =>
+      [...document.querySelector("drop-comments").shadowRoot.querySelectorAll(".gp")].map((pin) => [
+        pin.getAttribute("aria-label"),
+        [...pin.querySelectorAll(".chip")].map((chip) => chip.dataset.initials ?? "img"),
+      ]),
+    )
+    assert.deepEqual(marks.sort(), [
+      ["Comment by Sara Lindqvist, 2 comments", []],
+      ["Comment by Sara Lindqvist, 2 comments, answered by Claude", ["C"]],
+      ["Comment by Sara Lindqvist, 3 comments, answered by Claude", ["C"]],
+    ])
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
 
 test("margin reply faces open the thread without entering document quotes", async () => {
   const browser = await chromium.launch()

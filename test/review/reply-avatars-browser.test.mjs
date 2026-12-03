@@ -38,7 +38,7 @@ const THREADS = [
   ),
 ]
 
-async function open(browser, { threads = () => THREADS, near = false, avatars } = {}) {
+async function open(browser, { threads = () => THREADS, near = false, avatars, drop } = {}) {
   const context = await browser.newContext({ viewport: { width: 900, height: 600 } })
   await context.addInitScript(
     ({ drop }) => {
@@ -67,6 +67,7 @@ async function open(browser, { threads = () => THREADS, near = false, avatars } 
       })
     if (url.origin !== DROP) return avatars && url.hostname === "avatars.example" ? avatars(route) : route.abort()
     if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
+    if (drop && url.pathname.startsWith("/agents/")) return drop(route)
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS })
     return route.fulfill({
       contentType: "application/json",
@@ -97,6 +98,41 @@ test("a comment's pin shows who replied: nothing for none, one, three, and more 
     assert.equal(await pin(4).locator(".more").textContent(), "+2")
     const box = await pin(4).boundingBox()
     assert.ok(box.height <= 28 && box.width < 80, "the stack stays pin-sized")
+  } finally {
+    await browser.close()
+  }
+})
+
+// An agent replying through the author's account comes with its own participant, its name and its logo's path on Drop.
+test("a pin shows an agent that replied through the author's account, once, with its logo, and not the author's own reply", async () => {
+  const browser = await chromium.launch()
+  try {
+    const claude = { name: "Claude (Max)", image: "/agents/claude.svg", participant: "claude", agent: "Claude" }
+    const logos = []
+    const { ui } = await open(browser, {
+      threads: () => [
+        thread(1, "#a", [reply(claude, 1)]),
+        thread(2, "#b", [reply(claude, 2), reply(claude, 3)]),
+        thread(3, "#c", [reply(MAX, 4)]),
+      ],
+      avatars: (route) => route.abort(),
+      drop: async (route) => {
+        logos.push(route.request().url())
+        await route.fulfill({
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
+        })
+      },
+    })
+    const pin = (n) => ui.locator(".pin:not([hidden])").nth(n - 1)
+    await pin(3).waitFor()
+    for (const n of [1, 2]) {
+      assert.equal(await pin(n).locator(".chip").count(), 1)
+      assert.match((await pin(n).getAttribute("aria-label")) ?? "", /answered by Claude$/)
+      await pin(n).locator(".chip img").waitFor()
+    }
+    assert.ok(logos.every((url) => url === DROP + "/agents/claude.svg") && logos.length > 0)
+    assert.equal(await pin(3).locator(".chip").count(), 0, "the author's own reply is not an answer")
   } finally {
     await browser.close()
   }
