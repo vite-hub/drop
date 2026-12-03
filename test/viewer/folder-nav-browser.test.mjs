@@ -50,6 +50,7 @@ styles +=
 const entry = `
   import * as Vue from "vue"
   import * as VueUse from "@vueuse/core"
+  import { createMemoryHistory, createRouter } from "vue-router"
   import Dock from "ViewerReviewDock"
   import FolderNav from "ViewerFolderNav"
   import More from "ViewerMoreMenu"
@@ -92,13 +93,16 @@ const entry = `
       : { folder: { id: "f", link: "f", slug: "reviews", title: "Reviews" }, at, items },
   })
   const drop = Vue.ref(detail(Number(params.get("at") ?? 0)))
-  window.navigateTo = (to) => {
-    window.wentTo = to
-    const index = items.findIndex((item) => "/drops/" + item.id === to.split("?")[0])
-    const go = () => (drop.value = detail(index))
-    if (window.holdNavigation) window.arrive = go
-    else go()
-  }
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/drops/:id", component: {} }] })
+  await router.push("/drops/" + drop.value.id)
+  window.useRouter = () => router
+  window.gone = []
+  router.afterEach((to, _, failure) => {
+    if (failure) return
+    window.wentTo = to.fullPath
+    window.gone.push(to.fullPath)
+    drop.value = detail(items.findIndex((item) => item.id === to.params.id))
+  })
   const app = Vue.createApp({
     setup() {
       const folder = useFolderReview(drop, { publicView: false, available: () => true })
@@ -203,12 +207,6 @@ test("a press that lands while the previous item loads moves the count, and only
     const count = page.getByRole("group", { name: "Folder review" }).getByRole("button", { name: /^Reviews, / })
     await count.waitFor()
     await page.evaluate(() => {
-      const go = window.navigateTo
-      window.gone = []
-      window.navigateTo = (to) => {
-        window.gone.push(to)
-        return go(to)
-      }
       for (const _ of [1, 2]) window.dispatchEvent(new KeyboardEvent("keydown", { key: "j" }))
     })
     assert.equal((await count.innerText()).replace(/\s+/g, " ").trim(), "3 / 4")

@@ -1,5 +1,23 @@
 import { dropPath } from "#shared/links"
 import type { DropDetail, FolderReviewItem } from "#shared/types"
+import type { Router } from "vue-router"
+
+type FolderMove = { id: string; folder: string; path: string }
+
+function createFolderMoves(router: Router) {
+  const pending = shallowRef<FolderMove>()
+  const moves: { pending: typeof pending; opening?: { path: string; done: ReturnType<Router["push"]> } } = { pending }
+  function cancelOtherMoves(path: string) {
+    if (path !== moves.opening?.path) pending.value = undefined
+  }
+  router.beforeEach((to) => cancelOtherMoves(to.fullPath))
+  router.afterEach((to, _, failure) => {
+    if (!failure) cancelOtherMoves(to.fullPath)
+  })
+  return moves
+}
+
+const folderMoves = new WeakMap<Router, ReturnType<typeof createFolderMoves>>()
 
 export function useFolderReview(
   drop: Ref<DropDetail>,
@@ -8,24 +26,35 @@ export function useFolderReview(
     available: () => boolean
   },
 ) {
+  const router = useRouter()
+  const moves = folderMoves.get(router) ?? createFolderMoves(router)
+  folderMoves.set(router, moves)
   const review = computed(() => drop.value.folderReview)
   const items = computed(() => review.value?.items ?? [])
-  const going = ref<number>()
-  let moves = 0
-  onScopeDispose(() => moves++)
   watch(
     () => drop.value.id,
-    () => (going.value = undefined),
+    (id) => {
+      const move = moves.pending.value
+      if (move?.id === id && move.path === router.currentRoute.value.fullPath) moves.pending.value = undefined
+    },
+    { immediate: true },
   )
-  const at = computed(() => going.value ?? review.value?.at ?? -1)
+  const at = computed(() => {
+    const move = moves.pending.value
+    if (move && move.folder === review.value?.folder.id) {
+      const index = items.value.findIndex(({ id }) => id === move.id)
+      if (index >= 0) return index
+    }
+    return review.value?.at ?? -1
+  })
   const shown = computed(() => at.value >= 0 && options.available())
   const listOpen = ref(false)
   const to = (item: Pick<FolderReviewItem, "id" | "link" | "slug" | "linked">) =>
     `${options.publicView ? dropPath(item) : `/drops/${item.id}`}${item.linked && review.value ? `?in=${encodeURIComponent(review.value.folder.id)}` : ""}`
 
-  function warm(item: FolderReviewItem | undefined) {
+  function warm(item: FolderReviewItem | undefined, folderId: string | undefined) {
     if (!item) return
-    const folder = item.linked ? review.value?.folder.id : undefined
+    const folder = item.linked ? folderId : undefined
     return Promise.all([
       options.publicView ? prefetch(keys.dropLink(item.link), () => $fetch(`/api/links/${item.link}`)) : undefined,
       prefetch(prefetchedDropKey(keys.drop(item.id), folder), () =>
@@ -36,28 +65,37 @@ export function useFolderReview(
   }
 
   onMounted(() => {
-    if (!shown.value) return
-    void warm(items.value[at.value + 1])
-    void warm(items.value[at.value - 1])
+    const context = review.value
+    if (!shown.value || !context) return
+    void warm(items.value[context.at + 1], context.folder.id)
+    void warm(items.value[context.at - 1], context.folder.id)
   })
 
   function show(index: number) {
     const item = items.value[index]
-    if (!item || index === at.value) return false
+    const folder = review.value?.folder.id
+    if (!item || !folder || index === at.value) return false
     const ahead = items.value[index + Math.sign(index - at.value)]
-    going.value = index
+    const move = { id: item.id, folder, path: router.resolve(to(item)).fullPath }
+    moves.pending.value = move
     listOpen.value = false
-    const move = ++moves
     const settle = () => {
-      if (move === moves) going.value = undefined
+      if (moves.pending.value === move) moves.pending.value = undefined
     }
-    void Promise.resolve(warm(item))
-      .then(() => {
-        if (move !== moves) return
-        void warm(ahead)
-        return navigateTo(to(item))
-      })
-      .then((failure) => failure && settle(), settle)
+    async function open() {
+      await warm(item, folder)
+      await moves.opening?.done.catch(() => {})
+      if (moves.pending.value !== move) return
+      void warm(ahead, folder)
+      const opening = { path: move.path, done: router.push(move.path) }
+      moves.opening = opening
+      try {
+        if (await opening.done) settle()
+      } finally {
+        delete moves.opening
+      }
+    }
+    void open().catch(settle)
     return true
   }
   const step = (by: -1 | 1) => at.value >= 0 && show(at.value + by)

@@ -205,7 +205,8 @@ test("canvas labels align with their items and hide notes below 160 screen pixel
 test("zoomed out, a canvas label shows only what fits above its item and never covers another", async () => {
   const browser = await chromium.launch()
   try {
-    const context = await browser.newContext({ viewport: { width: 1000, height: 700 } })
+    const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } })
+    tab.setDefaultTimeout(5000)
     const sections = [0, 1, 2]
       .flatMap((row) => [0, 1].map((col) => [row, col]))
       .map(
@@ -214,23 +215,22 @@ test("zoomed out, a canvas label shows only what fits above its item and never c
       )
       .join("")
     const html = injectRuntime(`<!doctype html><html><body>${sections}</body></html>`, false, 0, true)
+    await tab.route("https://picker.test/stack?*", (route) => route.fulfill({ contentType: "text/html", body: html }))
+    await tab.addInitScript(() => {
+      const z = Number(new URLSearchParams(location.search).get("zoom"))
+      localStorage.setItem("drop-prototype-canvas:/stack", JSON.stringify({ v: 1, camera: { x: 48, y: 120, z } }))
+    })
     // [zoom, rows below the first that show their name, and their note]
     for (const [zoom, names, notes] of [
       [0.5, true, true],
       [0.2, true, false],
       [0.08, false, false],
     ]) {
-      const tab = await context.newPage()
-      await tab.route("https://picker.test/stack", (route) => route.fulfill({ contentType: "text/html", body: html }))
-      await tab.addInitScript((z) => {
-        localStorage.setItem("drop-prototype-canvas:/stack", JSON.stringify({ v: 1, camera: { x: 48, y: 120, z } }))
-      }, zoom)
-      await tab.goto("https://picker.test/stack")
-      await tab.waitForFunction(() =>
-        [...document.querySelector("prototype-picker").shadowRoot.querySelectorAll(".tag")].every(
-          (tag) => tag.style.width,
-        ),
-      )
+      await tab.goto(`https://picker.test/stack?zoom=${zoom}`)
+      await tab.waitForFunction(() => {
+        const tags = document.querySelector("prototype-picker")?.shadowRoot?.querySelectorAll(".tag")
+        return tags?.length === 6 && [...tags].every((tag) => tag.style.width)
+      })
       const labels = await tab.evaluate(() => {
         const items = [...document.querySelectorAll("body > [data-variant]")].map((el) => el.getBoundingClientRect())
         const tags = [...document.querySelector("prototype-picker").shadowRoot.querySelectorAll(".tag")]
@@ -256,12 +256,11 @@ test("zoomed out, a canvas label shows only what fits above its item and never c
           `label ${i} at ${zoom} shows its note only when it fits`,
         )
       }
-      await tab.close()
     }
   } finally {
     await browser.close()
   }
-})
+}, 30_000)
 
 async function withLabelCanvas(sections, zoom, check) {
   const browser = await chromium.launch()

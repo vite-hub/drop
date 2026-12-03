@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { afterEach, test, vi } from "vite-plus/test"
 import { computed, effectScope, getCurrentScope, nextTick, onScopeDispose, ref, shallowRef, watch } from "vue"
+import { createMemoryHistory, createRouter } from "vue-router"
 import { useFolderReview } from "../../app/composables/useFolderReview.ts"
 import { keys } from "../../app/utils/keys.ts"
 import {
@@ -34,7 +35,63 @@ function mockViewer(fetch) {
   vi.stubGlobal("useNotify", () => ({}))
   vi.stubGlobal("useState", (_key, init) => ref(init()))
   vi.stubGlobal("onMounted", () => {})
+  vi.stubGlobal("useRouter", () => createRouter({ history: createMemoryHistory(), routes: [] }))
 }
+
+test.each([false, true])(
+  "a newer move survives a viewer remount unless navigation leaves the folder (%s)",
+  async (leave) => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/:path(.*)*", component: {} }] })
+    const openingB = Promise.withResolvers()
+    const arrivalB = Promise.withResolvers()
+    const responseC = Promise.withResolvers()
+    router.beforeEach(async (to) => {
+      if (to.path !== "/drops/b") return
+      openingB.resolve()
+      await arrivalB.promise
+    })
+    await router.push("/drops/a")
+    mockViewer(async (url) => (url === "/api/drops/c" ? responseC.promise : {}))
+    for (const [name, value] of Object.entries({ keys, prefetch, prefetchedDropKey, useRouter: () => router }))
+      vi.stubGlobal(name, value)
+
+    const items = ["a", "b", "c"].map((id) => ({ id, link: id, slug: id }))
+    const mount = (at) => {
+      const scope = effectScope()
+      const viewer = scope.run(() =>
+        useFolderReview(ref({ id: items[at].id, folderReview: { folder: { id: "f" }, at, items } }), {
+          publicView: false,
+          available: () => true,
+        }),
+      )
+      return { scope, viewer }
+    }
+    const first = mount(0)
+    let second
+    try {
+      assert.equal(first.viewer.press("j", false), true)
+      await openingB.promise
+      assert.equal(first.viewer.press("j", false), true)
+      arrivalB.resolve()
+      await vi.waitFor(() => assert.equal(router.currentRoute.value.path, "/drops/b"))
+      first.scope.stop()
+      second = mount(1)
+      if (leave) await router.push("/drops")
+      responseC.resolve({})
+      if (leave) {
+        await new Promise(setImmediate)
+        assert.equal(router.currentRoute.value.path, "/drops")
+      } else {
+        await vi.waitFor(() => assert.equal(router.currentRoute.value.path, "/drops/c"), { timeout: 500 })
+      }
+    } finally {
+      first.scope.stop()
+      second?.scope.stop()
+      arrivalB.resolve()
+      responseC.resolve({})
+    }
+  },
+)
 
 test("an open folder item fetches its neighbours ahead, and each one is served once", async () => {
   const fetch = vi.fn(async (url) => ({ url }))
