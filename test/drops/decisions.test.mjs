@@ -1153,6 +1153,59 @@ test("authorless modern messages and unmatched or ambiguous legacy notes still s
   assert.match((await call(readDrop, { id: made.id })).content[0].text, /\n- Someone, v1, [^\n]+"Sidebar"/)
 })
 
+const soleAuthors = readFileSync(
+  new URL(
+    "../../server/databases/default/migrations/20261203180000_drop_pick_message_sole_authors/migration.sql",
+    import.meta.url,
+  ),
+  "utf8",
+)
+// A legacy note whose answer was saved again since, as on production: no pick shares its version, time or text.
+const answeredAgain = async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run(made.id)
+  const { message } = await put(made.id, who, { question: "layout", options: [1], text: "Sidebar", message: true })
+  makeLegacy(message.id)
+  await put(made.id, who, { question: "layout", options: [0], text: "Tabs after all" })
+  return made.id
+}
+const migrateAuthors = () => {
+  sql.exec(backfillAuthors)
+  sql.exec(soleAuthors)
+}
+
+test("a legacy note answered again since takes its one possible author", async () => {
+  const id = await answeredAgain()
+  migrateAuthors()
+  const [note] = await threadOf(id)
+  assert.deepEqual([note.body, note.by, note.mine], ["Sidebar", "Owner", true])
+})
+
+test("a legacy note with two possible authors still says Someone", async () => {
+  const id = await answeredAgain()
+  await put(id, mate, { question: "layout", options: [1] })
+  migrateAuthors()
+  assert.equal((await threadOf(id))[0].by, null)
+})
+
+test("a message left without author by a deleted person stays so, and makes the legacy note ambiguous", async () => {
+  const id = await answeredAgain()
+  const { message } = await put(id, who, { question: "layout", options: [0], text: "Tabs, really", message: true })
+  sql.prepare("UPDATE drop_pick_messages SET user_id = NULL WHERE id = ?").run(message.id)
+  migrateAuthors()
+  assert.deepEqual(
+    (await threadOf(id)).map((note) => note.by),
+    [null, null],
+  )
+})
+
+test("a legacy note that already has an author keeps it", async () => {
+  const id = await answeredAgain()
+  sql.prepare("UPDATE drop_pick_messages SET user_id = 'mate' WHERE drop_id = ?").run(id)
+  migrateAuthors()
+  assert.equal(sql.prepare("SELECT user_id FROM drop_pick_messages WHERE drop_id = ?").get(id).user_id, "mate")
+})
+
 test("removing the only written answer reconciles the viewer's poll visibility", async () => {
   const made = (await call(publish, doc({ decisions: decision }))).structuredContent
   sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run(made.id)
