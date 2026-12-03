@@ -4,9 +4,9 @@ import { findDrop, permissions } from "../../../utils/drops"
 import { requireIdentity } from "../../../utils/identity"
 import { routeId } from "../../../utils/params"
 import { QuizId } from "#shared/quiz"
-import { MAX_COMMENT_IMAGES } from "#shared/schemas"
+import { MAX_ANSWER_TEXT, MAX_COMMENT_IMAGES } from "#shared/schemas"
 import { readCommentBody } from "../../../utils/comment-images"
-import { changePick, MAX_ANSWER_TEXT } from "../../../utils/decisions"
+import { changePick } from "../../../utils/decisions"
 
 const Body = v.object(
   {
@@ -14,8 +14,9 @@ const Body = v.object(
     options: v.pipe(v.array(v.number()), v.maxLength(9)),
     text: v.optional(v.pipe(v.string(), v.maxLength(MAX_ANSWER_TEXT))),
     images: v.optional(v.pipe(v.array(v.string()), v.maxLength(MAX_COMMENT_IMAGES))),
+    message: v.optional(v.boolean()),
   },
-  "Send { question: the poll's id, options: number[], text?: string, images?: the ids of its images to keep }, as JSON or as multipart data with new images.",
+  "Send { question: the poll's id, options: number[], text?: string, images?: the ids of its images to keep, message?: true when text is new words for the question's thread }, as JSON or as multipart data with new images.",
 )
 
 export default defineHandler(async (event) => {

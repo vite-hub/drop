@@ -352,6 +352,18 @@ body {
   --comark-grain: none;
 }
 
+/* On a phone, a comment box's Send and attach circles are big enough to aim at with a thumb, not only to hit. */
+@media (pointer: coarse) {
+  [data-slot="comment-composer"] [data-slot="prompt-input-toolbar"] > button {
+    height: 2.25rem;
+    min-width: 2.25rem;
+  }
+  [data-slot="comment-composer"] [data-slot="prompt-input-toolbar"] > button > [class*="i-"] {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+}
+
 /* vite-hub/ui clamps a list row's text to two lines. A site review's row also shows its screenshot under the text
    (ViewerComments.vue), so the clamp moves to the text alone. */
 [data-slot="comment-list-text"]:has(> [data-review-thumb]) {
@@ -366,7 +378,7 @@ body {
 }
 
 /* Device mode's bar comes from vite-hub/ui (DeviceFrame). Drop marks the breakpoint the page is at in its tool blue. */
-.vh-device-frame__band[aria-pressed="true"] {
+[data-slot="device-frame-breakpoint"][aria-pressed="true"] {
   background: var(--color-tool);
   border-color: var(--color-tool);
   color: white;

@@ -34,6 +34,7 @@ const can: CommentCan = (action, context) =>
   !(action === "delete" && props.comment && context.message?.id === props.comment.messageId) &&
   dropComments.can(action, context)
 const accept = COMMENT_IMAGE_TYPES.join(",")
+const sendAfterPaste = usePasteSend()
 
 const draft = props.pending ? injectReviewDraft()! : undefined
 const body = draft?.body ?? ref("")
@@ -68,6 +69,9 @@ function send(submit?: CommentComposerSubmit) {
   const changed = suggesting.value && suggestion.value !== props.pending?.quote
   if (!text.trim() && !files.value.length && !changed) return
   emit("submit", text, submit?.files ?? files.value, submit?.mentions ?? mentions.value)
+}
+function pasted(event: ClipboardEvent) {
+  sendAfterPaste(event, { text: () => body.value, files: () => files.value.length }, send)
 }
 function escapeSuggestion(event: KeyboardEvent) {
   if (!body.value.trim() && suggestion.value === props.pending?.quote) return emit("cancel")
@@ -178,6 +182,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
         :users="lookup"
         :people="composerPeople"
         @cancel="emit('cancel')"
+        @paste.capture="pasted"
         @submit="send"
       >
         <template v-if="suggesting" #extra>

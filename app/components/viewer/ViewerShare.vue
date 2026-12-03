@@ -15,13 +15,14 @@ const own = computed<Share>(() => props.drop.ownShare ?? props.drop.share)
 const url = useShareUrl(() => props.drop)
 const choices = computed(() => shareItems(me.value, props.drop))
 const now = useRelativeNow()
+const forTeam = computed(() => me.value?.mode === "team" || Boolean(props.drop.team))
 
 const linkNote = computed(() => {
   if (props.drop.isOwner && !shared.value) return ""
   if (!isPublic(props.drop.share)) return "Teammates sign in to open it."
   if (!props.drop.publicUntil) return "It stays open until you change it."
   const left = daysUntil(props.drop.publicUntil, now.value)
-  const after = me.value?.mode === "team" || props.drop.team ? "the team" : "only you"
+  const after = forTeam.value ? "the team" : "only you"
   return `Back to ${after} in ${left} ${left === 1 ? "day" : "days"}.${props.drop.isOwner ? " Pick it again to renew." : ""}`
 })
 
@@ -96,7 +97,7 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
               {{ drop.shareReview === "pending" ? "Waiting for review" : "Share rejected" }}
             </p>
             <p class="text-muted">
-              An admin reviews public links on this Drop. It still works for you, and for the team on a team Drop.
+              An admin reviews public links on this Drop. It still works for you{{ forTeam ? " and the team" : "" }}.
             </p>
           </div>
         </div>

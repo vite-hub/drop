@@ -10,12 +10,14 @@ import { requireIdentity } from "../../utils/identity"
 import { logDrop } from "../../utils/logs"
 import { watchCommand, WATCH_HINT } from "../../utils/watch"
 import { noticeComments } from "../../utils/presence"
+import { replyToQuestion } from "../../utils/decisions"
+import { QuizId } from "#shared/quiz"
 
 export default defineMcpTool({
   name: "reply",
-  title: "Reply to a comment",
+  title: "Reply to a comment or an answer",
   description:
-    "Reply in a comment's thread, by its number from read_drop: answer a question, say what you changed, or ask what they meant. Fix what a comment asks for in the next version; reply when words are the answer. On a site review, once your fix is on the site, reply with what you changed and resolve: true, so the reviewer reads what changed and the comment's pin leaves the page.",
+    "Reply in a comment's thread, by its number from read_drop: answer a question, say what you changed, or ask what they meant. To answer what someone wrote under one of the drop's questions, pass question, its id from read_drop's Decisions, instead of comment: the reply shows in that question's thread on the drop's page. Fix what a comment asks for in the next version; reply when words are the answer. On a site review, once your fix is on the site, reply with what you changed and resolve: true, so the reviewer reads what changed and the comment's pin leaves the page.",
   inputSchema: toStandardJsonSchema(
     v.object({
       id: v.pipe(
@@ -24,14 +26,22 @@ export default defineMcpTool({
           "Drop id, its link, or the address of a page under site review, such as a pull request's preview: that finds the site drop covering it.",
         ),
       ),
-      comment: v.pipe(v.number(), v.integer(), v.minValue(1), v.description("The comment's number, from read_drop.")),
+      comment: v.optional(
+        v.pipe(v.number(), v.integer(), v.minValue(1), v.description("The comment's number, from read_drop.")),
+      ),
+      question: v.optional(
+        v.pipe(
+          QuizId,
+          v.description("The id of a question the current version asks, from read_drop's Decisions, without the #."),
+        ),
+      ),
       body: v.pipe(v.string(), v.minLength(1), v.maxLength(4000), v.description("The reply, in plain words.")),
       resolve: v.optional(
         v.pipe(v.boolean(), v.description("Resolve the comment after replying: you fixed what it asks for.")),
       ),
     }),
   ),
-  handler: async ({ id, comment: n, body, resolve }, event) => {
+  handler: async ({ id, comment: n, question, body, resolve }, event) => {
     const who = await requireIdentity(event)
     const since = Date.now()
     const text = body.trim()
@@ -39,6 +49,25 @@ export default defineMcpTool({
     const { drop, page } = await findDropOrSite(id, who, event)
     if (!drop || !permissions(drop, who).comment)
       throw new HTTPError({ status: 404, message: `No drop with id ${id} you can comment on.` })
+    if ((n === undefined) === (question === undefined))
+      throw new HTTPError({ status: 400, message: "Pass either comment or question. Nothing was sent." })
+    if (question !== undefined) {
+      if (resolve)
+        throw new HTTPError({ status: 400, message: "An answer's thread can't be resolved. Nothing was sent." })
+      const message = await replyToQuestion(event, drop, who, question, text)
+      logDrop(event, drop, { change: "reply" })
+      const watch = await watchCommand(event, drop, who, since)
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: `Replied under #${question}. It shows in that question's thread on the drop's page.${watch ? `\n\n${WATCH_HINT}\n${watch}` : ""}`,
+          },
+        ],
+        structuredContent: { question, reply: message, ...(watch ? { watch } : {}) },
+      }
+    }
+    if (n === undefined) throw new HTTPError({ status: 400, message: "Pass the comment's number." })
     const thread = await findCommentByNumber(drop, n)
     if (!thread) throw new HTTPError({ status: 404, message: `No comment #${n} on this drop.` })
     const mayResolve =

@@ -43,10 +43,11 @@ writeFileSync(
   `import * as Vue from "vue"
   import Composer from "./composer.js"
   import Dock from "./dock.js"
-  import { createInjectionState } from "@vueuse/core"
+  import { createInjectionState, useTimeoutFn } from "@vueuse/core"
+  import { usePasteSend } from "${fileURLToPath(new URL("../../app/composables/usePasteSend.ts", import.meta.url))}"
   import "vite-hub/ui/styles.css"
   import "./composer.css"
-  Object.assign(window, Vue)
+  Object.assign(window, Vue, { usePasteSend, useTimeoutFn })
   const picks = Vue.shallowRef([])
   const add = files => { picks.value = [...picks.value, ...files.map(file => ({ file, url: URL.createObjectURL(file) }))] }
   const remove = pick => { picks.value = picks.value.filter(item => item !== pick) }
@@ -134,7 +135,7 @@ const pastePicture = (page, name) =>
     field.dispatchEvent(new ClipboardEvent("paste", { clipboardData: clipboard, cancelable: true, bubbles: true }))
   }, name)
 
-test("a compact draft sends at once and the next comment starts empty", { timeout: 60_000 }, async () => {
+test("pasting an image sends a compact draft and the next comment starts empty", { timeout: 60_000 }, async () => {
   const browser = await chromium.launch()
   try {
     const page = await open(browser)
@@ -148,7 +149,7 @@ test("a compact draft sends at once and the next comment starts empty", { timeou
     assert.equal(await group.evaluate((element) => getComputedStyle(element).borderTopColor), "rgba(0, 0, 0, 0)")
     await field.fill("Keep this feedback")
     await pastePicture(page, "original.png")
-    await field.press("Enter")
+    await page.waitForFunction(() => submissions.length === 1)
     assert.deepEqual(await page.evaluate(() => submissions), [{ body: "Keep this feedback", files: ["original.png"] }])
     assert.equal(await field.inputValue(), "")
     assert.deepEqual(await page.evaluate(() => draft.images.files.value), [])
@@ -156,7 +157,7 @@ test("a compact draft sends at once and the next comment starts empty", { timeou
     // Nothing waits on the first: the next comment takes text and pictures and sends too.
     await field.pressSequentially("And the next")
     await pastePicture(page, "next.png")
-    await field.press("Enter")
+    await page.waitForFunction(() => submissions.length === 2)
     assert.deepEqual(await page.evaluate(() => submissions.at(-1)), { body: "And the next", files: ["next.png"] })
     assert.equal(await field.inputValue(), "")
 
@@ -196,7 +197,7 @@ test(
         true,
       )
       await option.click()
-      await pastePicture(page, "retained.png")
+      await page.evaluate(() => draft.images.add([new File(["retained"], "retained.png", { type: "image/png" })]))
       await page.evaluate(() => replaceComposer())
       assert.match(await field.inputValue(), /@Ana Ruiz/)
       await page.getByRole("button", { name: "Comment", exact: true }).click()

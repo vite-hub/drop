@@ -172,6 +172,17 @@ export interface DropPick {
   beforeEdit?: true
 }
 
+export interface DropPickMessage {
+  id: string
+  body: string
+  by: string | null
+  agent: CommentAgent | null
+  version: number
+  at: number
+  editedAt: number | null
+  mine: boolean
+}
+
 export interface DropApproval {
   at: number
   version: number
@@ -229,7 +240,7 @@ export interface DropDetail extends DropSummary {
   gallery?: DropGalleryItem[]
   folderReview?: FolderReview
   approval?: DropApproval | null
-  decisions?: (DropDecision & { pick: DropPick | null })[]
+  decisions?: (DropDecision & { pick: DropPick | null; thread: DropPickMessage[] })[]
   previousDecisionAnswers?: DropPick[]
   decisionsRevisedAt?: number
   siteUrl?: string
