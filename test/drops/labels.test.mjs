@@ -2,7 +2,8 @@ import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
 import { H3Event, toResponse } from "h3"
 import { createMcpHandler } from "nitro-mcp-toolkit"
-import { event, sql, state, migrate, reset, who } from "../cost/harness.mjs"
+import { readFileSync } from "node:fs"
+import { event, insertDrop, sql, state, migrate, reset, who } from "../cost/harness.mjs"
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
 const { default: listDrops } = await import("../../server/mcp/tools/list_drops.ts")
@@ -11,6 +12,7 @@ const { default: labelsGet } = await import("../../server/api/labels/index.get.t
 const { default: labelPatch } = await import("../../server/api/labels/[key].patch.ts")
 const { createDocDrop, dropDetail, findDrop } = await import("../../server/utils/drops.ts")
 const { createSiteDrop } = await import("../../server/utils/review.ts")
+const { labelLetter } = await import("../../shared/label-tones.ts")
 
 migrate()
 beforeEach(() => {
@@ -47,24 +49,27 @@ async function call(tool, input) {
   return result.isError ? { isError: true, message: result.content.map((block) => block.text).join(" ") } : result
 }
 const doc = (extra = {}) => ({ markdown: "# Plan\n\nOne", note: "First", lifetime: "review", ...extra })
-const from = (project, extra = {}) => doc({ agent: { model: "m", session: { project } }, ...extra })
+const repo = (name) => `github.com/acme/${name}`
+const from = (name, extra = {}) =>
+  doc({ agent: { model: "m", session: { project: name, repository: repo(name) } }, ...extra })
 const idOf = async (tool, input) => (await call(tool, input)).structuredContent
 
-test("a drop from no project takes MISC, created lazily, and numbers count up", async () => {
+test("a drop from no project takes PERS, created lazily, and numbers count up", async () => {
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_labels").get().n, 0)
   const first = await idOf(publish, doc())
   const second = await idOf(publish, doc())
-  assert.equal(first.label.id, "MISC-1")
-  assert.equal(second.label.id, "MISC-2")
+  assert.equal(first.label.id, "PERS-1")
+  assert.equal(second.label.id, "PERS-2")
   assert.equal(first.label.definitionId, second.label.definitionId)
-  assert.equal(sql.prepare("SELECT locked FROM drop_labels WHERE key = 'MISC'").get().locked, 1)
-  assert.match((await call(publish, doc())).content[0].text, /MISC-3 /)
+  assert.equal(first.label.name, "Personal")
+  assert.equal(sql.prepare("SELECT locked FROM drop_labels WHERE key = 'PERS'").get().locked, 1)
+  assert.match((await call(publish, doc())).content[0].text, /PERS-3 /)
 })
 
-test("a drop made in the browser, with no project, takes MISC too", async () => {
+test("a drop made in the browser, with no project, takes PERS too", async () => {
   state.who = who
   const made = await createDocDrop(who, { filename: "note.md", bytes: new TextEncoder().encode("# Note") }, event("/"))
-  assert.equal(sql.prepare("SELECT label_key, label_number FROM drops WHERE id = ?").get(made.id).label_key, "MISC")
+  assert.equal(sql.prepare("SELECT label_key, label_number FROM drops WHERE id = ?").get(made.id).label_key, "PERS")
 })
 
 test("ordinary browser site reviews get an ID; browser notes do not", async () => {
@@ -75,7 +80,7 @@ test("ordinary browser site reviews get an ID; browser notes do not", async () =
     { url: "https://notes.example.com", lifetime: "temporary", role: "notes" },
     event("/"),
   )
-  assert.equal((await dropDetail(await findDrop(site.id), who, "https://drop.example")).label.id, "MISC-1")
+  assert.equal((await dropDetail(await findDrop(site.id), who, "https://drop.example")).label.id, "PERS-1")
   assert.ok(!(await dropDetail(await findDrop(notes.id), who, "https://drop.example")).label)
 })
 
@@ -104,6 +109,63 @@ test("a project gets a label once: key from label.key or the project, then it ne
   assert.match(clash.label.key, /^[A-Z]{4}$/)
   const renamedLookalike = await idOf(publish, from("ViteHub"))
   assert.notEqual(renamedLookalike.label.key, "VHUB", "a project only matches its own reference, never a label's name")
+})
+
+test("a project with no repository takes the general label, whatever its name", async () => {
+  const general = await idOf(publish, doc({ agent: { model: "m", session: { project: "Linear" } } }))
+  assert.equal(general.label.id, "PERS-1")
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_labels WHERE project_ref = 'Linear'").get().n, 0)
+})
+
+test("one repository is one label, however it's spelled, keyed by its last part", async () => {
+  const session = (repository) => doc({ agent: { model: "m", session: { project: "vitehub/drop", repository } } })
+  const first = await idOf(publish, session("https://github.com/Vite-Hub/drop.git"))
+  const second = await idOf(publish, session("git@github.com:vite-hub/drop"))
+  const third = await idOf(publish, session("github.com/vite-hub/drop/"))
+  assert.deepEqual(
+    [first, second, third].map((item) => item.label.id),
+    ["DROP-1", "DROP-2", "DROP-3"],
+  )
+  assert.equal(first.label.name, "vitehub/drop")
+})
+
+test("a label made from a project's name moves onto its repository, keeping its key and numbers", async () => {
+  sql
+    .prepare(
+      "INSERT INTO drop_labels (owner_id, key, project_ref, name, color, next) VALUES (?, 'VITE', 'vite-doctor', 'vite-doctor', '#6ac639', 3)",
+    )
+    .run(who.userId)
+  const made = await idOf(
+    publish,
+    doc({ agent: { model: "m", session: { project: "vite-doctor", repository: "github.com/acme/vite-doctor" } } }),
+  )
+  assert.equal(made.label.id, "VITE-3")
+  assert.equal(
+    sql.prepare("SELECT project_ref FROM drop_labels WHERE key = 'VITE'").get().project_ref,
+    repo("vite-doctor"),
+  )
+})
+
+test("a project's logo is an SVG kept inline, or an https URL; anything else is refused", async () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>'
+  const inline = await idOf(publish, from("drop", { label: { icon: svg } }))
+  assert.equal(inline.label.icon, `data:image/svg+xml;base64,${btoa(svg)}`)
+  const encoded = await idOf(
+    publish,
+    from("drop", { label: { icon: `data:image/svg+xml,${encodeURIComponent(svg)}` } }),
+  )
+  assert.equal(encoded.label.icon, inline.label.icon)
+  const url = await idOf(publish, from("drop", { label: { icon: "https://example.com/logo.svg" } }))
+  assert.equal(url.label.icon, "https://example.com/logo.svg")
+  for (const icon of [
+    '<svg onload="alert(1)"></svg>',
+    "<svg><script>alert(1)</script></svg>",
+    "<div>not a logo</div>",
+    "data:image/png;base64,AAAA",
+    "http://example.com/logo.svg",
+    `<svg>${"x".repeat(9000)}</svg>`,
+  ])
+    assert.match((await call(publish, from("drop", { label: { icon } }))).message ?? "", /icon must be/)
 })
 
 test("numbers are never reused, a new version keeps its ID, and concurrent publishes get distinct numbers", async () => {
@@ -154,6 +216,7 @@ test("read_drop and list_drops show the ID before the title", async () => {
   const detail = await dropDetail(await findDrop(made.id), who, "https://drop.example")
   assert.equal(detail.label.id, "VHUB-1")
   assert.equal(detail.label.name, "vitehub-drop")
+  assert.equal(detail.label.key, "VHUB")
 })
 
 test("labels list and edit through the API, never the key", async () => {
@@ -188,4 +251,36 @@ test("labels list and edit through the API, never the key", async () => {
   await assert.rejects(patch("NOPE", { name: "x" }), { status: 404 })
   state.who = { ...who, actorKind: "agent" }
   await assert.rejects(patch("VHUB", { name: "x" }), { status: 403 })
+})
+
+test("the general label's migration turns MISC into PERS, keeping every number, and leaves project labels alone", () => {
+  const insert = sql.prepare(
+    "INSERT INTO drop_labels (owner_id, key, project_ref, name, color, next, locked) VALUES ('owner', ?, ?, ?, '#6b7280', 3, ?)",
+  )
+  insert.run("MISC", null, "Misc", 1)
+  insert.run("LINE", "Linear", "Linear", 0)
+  insertDrop("a", { label_key: "MISC", label_number: 1 })
+  insertDrop("b", { label_key: "MISC", label_number: 2 })
+  insertDrop("c", { label_key: "LINE", label_number: 1 })
+  sql.exec(readFileSync("server/databases/default/migrations/20261203080000_drop_general_label/migration.sql", "utf8"))
+  const labels = sql.prepare("SELECT key, name, next, locked FROM drop_labels ORDER BY key").all()
+  assert.deepEqual(
+    labels.map((row) => [row.key, row.name, row.next, row.locked]),
+    [
+      ["LINE", "Linear", 3, 0],
+      ["PERS", "Personal", 3, 1],
+    ],
+  )
+  const drops = sql.prepare("SELECT id, label_key, label_number FROM drops ORDER BY id").all()
+  assert.deepEqual(
+    drops.map((row) => `${row.id} ${row.label_key}-${row.label_number}`),
+    ["a PERS-1", "b PERS-2", "c LINE-1"],
+  )
+})
+
+test("a label without a logo shows the first letter of its name's last part", () => {
+  assert.equal(labelLetter("vite-hub/drop"), "D")
+  assert.equal(labelLetter("Personal"), "P")
+  assert.equal(labelLetter("  /ñandú/"), "Ñ")
+  assert.equal(labelLetter("--"), "?")
 })

@@ -1,5 +1,5 @@
 import COPY_ICON_CSS from "./copy-icon.css?raw"
-import { labelTones } from "./label-tones"
+import { labelLetter, labelTones } from "./label-tones"
 import { siteTile } from "./site-tile"
 
 type DocHeaderAction = { id: "markdown" | "download" | "pdf"; label: string; kbd?: string }
@@ -190,6 +190,7 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
   // failed before this script ran are caught up at once.
   const siteTile = ${siteTile.toString()};
   const labelTones = ${labelTones.toString()};
+  const labelLetter = ${labelLetter.toString()};
   function siteName(href) {
     const labels = new URL(href, location.href).hostname.replace(/^www\./, "").split(".");
     if (labels.length < 2) return labels[0] || "?";
@@ -390,8 +391,9 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     const hex = /^#[0-9a-f]{6}$/i.test(label.color) ? label.color : "#737373";
     const node = el("span", { className: "drop-label" });
     for (const [key, value] of Object.entries(labelTones(hex))) node.style.setProperty(key, value);
-    node.append(label.icon ? el("img", { src: label.icon, alt: "", referrerPolicy: "no-referrer" }) : el("span", { className: "drop-tile" }, (label.name.trim()[0] || "?").toUpperCase()), label.id);
-    node.querySelector("img")?.addEventListener("error", (e) => e.target.replaceWith(el("span", { className: "drop-tile" }, (label.name.trim()[0] || "?").toUpperCase())));
+    const tile = () => el("span", { className: "drop-tile" }, labelLetter(label.name));
+    node.append(label.icon ? el("img", { src: label.icon, alt: "", referrerPolicy: "no-referrer" }) : tile(), label.id);
+    node.querySelector("img")?.addEventListener("error", (e) => e.target.replaceWith(tile()));
     node.append(el("span", { className: "drop-label-tip", role: "tooltip" }, label.description ? label.name + " \u2014 " + label.description : label.name));
     // Not a div: the front matter's rows are told apart by their place among the divs, which a new one would shift.
     box.prepend(el("drop-doc-label", {}, el("dt", {}, "Label"), el("dd", {}, node)));
