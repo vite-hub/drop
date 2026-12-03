@@ -111,8 +111,10 @@ function write(index: number) {
 }
 function pasted(event: ClipboardEvent, index: number) {
   if (props.busy || props.readonly) return
+  sendAfterPaste(event, { text: () => draftOf(index), files: () => added[index]!.picks.value.length }, () =>
+    write(index),
+  )
   added[index]!.paste(event)
-  sendAfterPaste(event, () => write(index))
 }
 function onKey(event: KeyboardEvent, index: number) {
   event.stopPropagation()

@@ -158,8 +158,8 @@ const thousandths = (value: number, whole: number) => Math.min(1000, Math.max(0,
 const percent = (value: number, whole: number) => `${(value / whole) * 100}%`
 
 function pasted(event: ClipboardEvent) {
+  sendAfterPaste(event, { text: () => note.value, files: () => files.value.length }, send)
   paste(event)
-  sendAfterPaste(event, send)
 }
 async function send() {
   const shot = pending.value

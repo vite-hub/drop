@@ -40,8 +40,8 @@ async function send() {
   }
 }
 function pasted(event: ClipboardEvent) {
+  sendAfterPaste(event, { text: () => body.value, files: () => images.picks.value.length }, send)
   images.paste(event)
-  sendAfterPaste(event, send)
 }
 function enter(event: KeyboardEvent) {
   if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || touch.value) return

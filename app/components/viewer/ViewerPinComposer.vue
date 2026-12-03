@@ -15,7 +15,9 @@ function send(sent: CommentComposerSubmit) {
   emit("submit", sent.body, sent.files, sent.mentions)
 }
 function pasted(event: ClipboardEvent) {
-  sendAfterPaste(event, () => emit("submit", body.value, files.value, mentions.value))
+  sendAfterPaste(event, { text: () => body.value, files: () => files.value.length }, () =>
+    emit("submit", body.value, files.value, mentions.value),
+  )
 }
 defineExpose({
   fail: async (reason?: string, text?: string) => {
@@ -26,7 +28,7 @@ defineExpose({
 </script>
 
 <template>
-  <div data-comment-editor data-pin-composer @paste="pasted">
+  <div data-comment-editor data-pin-composer @paste.capture="pasted">
     <CommentComposer
       v-model="body"
       v-model:files="files"

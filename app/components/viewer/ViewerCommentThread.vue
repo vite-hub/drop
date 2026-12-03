@@ -70,6 +70,9 @@ function send(submit?: CommentComposerSubmit) {
   if (!text.trim() && !files.value.length && !changed) return
   emit("submit", text, submit?.files ?? files.value, submit?.mentions ?? mentions.value)
 }
+function pasted(event: ClipboardEvent) {
+  sendAfterPaste(event, { text: () => body.value, files: () => files.value.length }, send)
+}
 function escapeSuggestion(event: KeyboardEvent) {
   if (!body.value.trim() && suggestion.value === props.pending?.quote) return emit("cancel")
   if (event.target instanceof HTMLElement) event.target.blur()
@@ -179,7 +182,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
         :users="lookup"
         :people="composerPeople"
         @cancel="emit('cancel')"
-        @paste="sendAfterPaste($event, send)"
+        @paste.capture="pasted"
         @submit="send"
       >
         <template v-if="suggesting" #extra>
