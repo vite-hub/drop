@@ -11,14 +11,14 @@ import { compileScript, compileStyle, parse } from "vue/compiler-sfc"
 import { parseFrameMessage } from "../../shared/frame-messages.ts"
 import { injectRuntime } from "../../shared/plan-runtime.ts"
 
-// The real dock, folder nav, ⋯ menu and useFolderReview, with Nuxt's globals stubbed on window.
+// The real dock, folder nav and its rows, ⋯ menu and useFolderReview, with Nuxt's globals stubbed on window.
 const require = createRequire(import.meta.url)
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const modules = new Map()
 const candidates = []
 let styles = readFileSync(require.resolve("tailwindcss/preflight.css"), "utf8")
 styles += readFileSync(root + "node_modules/@vite-hub/ui/dist/styles.css", "utf8")
-for (const name of ["ViewerReviewDock", "ViewerFolderNav", "ViewerMoreMenu"]) {
+for (const name of ["ViewerReviewDock", "ViewerFolderNav", "ViewerFolderCells", "ViewerMoreMenu"]) {
   const { descriptor } = parse(readFileSync(`${root}app/components/viewer/${name}.vue`, "utf8"))
   const id = `data-v-${name}`
   let code = transpileModule(compileScript(descriptor, { id, inlineTemplate: true }).content, {
@@ -34,6 +34,7 @@ for (const name of ["ViewerReviewDock", "ViewerFolderNav", "ViewerMoreMenu"]) {
   for (const match of descriptor.template.content.matchAll(/class="([^"]*)"/g))
     candidates.push(...match[1].split(/\s+/))
 }
+modules.set("vite-hub/ui", `export const RelativeTime = { render: () => null }`)
 modules.set(
   "useFolderReview",
   transpileModule(readFileSync(`${root}app/composables/useFolderReview.ts`, "utf8"), {
@@ -53,13 +54,15 @@ const entry = `
   import { createMemoryHistory, createRouter } from "vue-router"
   import Dock from "ViewerReviewDock"
   import FolderNav from "ViewerFolderNav"
+  import FolderCells from "ViewerFolderCells"
+  import { KIND_ICONS, KIND_LABELS } from "${root}app/utils/format.ts"
   import More from "ViewerMoreMenu"
   import { useFolderReview } from "useFolderReview"
   import { keys } from "${root}app/utils/keys.ts"
   import { prefetchedDropKey } from "${root}app/utils/prefetched.ts"
   import { useViewerPopoverReturn } from "${root}app/composables/useViewerPopoverReturn.ts"
   Object.assign(window, Vue, VueUse)
-  Object.assign(window, { keys, prefetchedDropKey, prefetch: () => {} })
+  Object.assign(window, { keys, prefetchedDropKey, prefetch: () => {}, KIND_ICONS, KIND_LABELS })
   window.useViewerPopoverReturn = useViewerPopoverReturn
   window.useHead = () => {}
   const states = new Map()
@@ -81,9 +84,10 @@ const entry = `
     slug: "s" + index,
     title,
     kind: "markdown",
+    updatedAt: 0,
     approved: index === 3,
     pr: index % 2 === 1,
-    ...(index === 2 && params.has("linked") ? { linked: true } : {}),
+    ...(index === 2 && params.has("linked") ? { linked: true, where: { id: "elsewhere", title: "Elsewhere" } } : {}),
   }))
   const detail = (at) => ({
     id: items[at].id,
@@ -105,7 +109,7 @@ const entry = `
   })
   const app = Vue.createApp({
     setup() {
-      const folder = useFolderReview(drop, { publicView: false, available: () => true })
+      const folder = useFolderReview(drop, { publicView: params.has("public"), available: () => true })
       const moreOpen = Vue.ref(false)
       const shareOpen = Vue.ref(false)
       window.addEventListener("keydown", (event) => folder.press(event.key.toLowerCase(), false) && event.preventDefault())
@@ -115,10 +119,10 @@ const entry = `
             folder.shown.value
               ? Vue.h(FolderNav, {
                   folder: drop.value.folderReview.folder.title,
+                  folderTo: folder.to(drop.value.folderReview.folder),
                   items: folder.items.value,
                   at: folder.at.value,
                   to: folder.to,
-                  folderTo: "/drops/folder",
                   open: folder.listOpen.value,
                   "onUpdate:open": (value) => (folder.listOpen.value = value),
                   onShow: folder.show,
@@ -143,6 +147,8 @@ const entry = `
   })
   const passthrough = { setup: (_, { slots }) => () => slots.default?.() }
   app.component("UTooltip", passthrough)
+  app.component("ViewerFolderCells", FolderCells)
+  app.config.globalProperties.KIND_ICONS = KIND_ICONS
   app.component("UPopover", {
     props: { open: Boolean },
     emits: ["update:open"],
@@ -176,6 +182,7 @@ const bundle = await build({
   plugins: [
     {
       name: "folder-nav-fixture",
+      enforce: "pre",
       resolveId: (id) => (id.endsWith("fixture") ? "\0fixture" : modules.has(id) ? "\0" + id : undefined),
       load: (id) => (id === "\0fixture" ? entry : modules.get(id.slice(1))),
     },
@@ -237,9 +244,8 @@ test("J and K step through the folder's items, [ opens the list, and the arrows 
     await page.locator("#at", { hasText: "d1" }).waitFor()
 
     await page.keyboard.press("[")
-    const list = page.getByRole("navigation", { name: "Tasks in Reviews" })
+    const list = page.getByRole("navigation", { name: "In Reviews" })
     await list.waitFor()
-    assert.equal(await list.getByRole("link", { name: "Reviews", exact: true }).getAttribute("href"), "/drops/folder")
     assert.deepEqual(
       await list
         .getByRole("listitem")
@@ -247,17 +253,17 @@ test("J and K step through the folder's items, [ opens the list, and the arrows 
         .evaluateAll((links) =>
           links.map((link) => [
             [...link.children]
-              .map((part) => part.textContent.trim())
-              .join(" ")
-              .trim(),
+              .map((cell) => cell.textContent.trim())
+              .filter(Boolean)
+              .join(" "),
             link.getAttribute("aria-current"),
           ]),
         ),
       [
-        ["1 Plan", null],
-        ["2 Pull request", "page"],
-        ["3 Notes", null],
-        ["4 Second pull request", null],
+        ["Plan Markdown", null],
+        ["Pull request Markdown", "page"],
+        ["Notes Markdown", null],
+        ["Second pull request Markdown", null],
       ],
     )
     await list.getByRole("link", { name: /Second pull request/ }).click()
@@ -326,6 +332,22 @@ test("a framed doc hands J, K, L and [ to the viewer", async () => {
   }
 }, 30_000)
 
+test("a linked item in the public viewer can open its review folder", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ reducedMotion: "reduce" })
+    await open(page, "?linked&at=2&public&in=f")
+    await page.getByRole("button", { name: /Show the list/ }).click()
+    const list = page.getByRole("navigation", { name: "In Reviews" })
+    assert.equal(
+      await list.getByRole("link", { name: "Open folder", exact: true }).getAttribute("href"),
+      "/d/f/reviews",
+    )
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("an item linked from another folder is marked in the list and opens through this folder", async () => {
   const browser = await chromium.launch()
   try {
@@ -333,7 +355,7 @@ test("an item linked from another folder is marked in the list and opens through
     await open(page, "?linked&at=1")
     await page.getByRole("group", { name: "Folder review" }).waitFor()
     await page.keyboard.press("[")
-    const list = page.getByRole("navigation", { name: "Tasks in Reviews" })
+    const list = page.getByRole("navigation", { name: "In Reviews" })
     await list.waitFor()
     assert.deepEqual(
       await list
@@ -343,13 +365,17 @@ test("an item linked from another folder is marked in the list and opens through
           links.map((link) => [
             link.getAttribute("href"),
             link.querySelector("[data-linked]")?.getAttribute("aria-label"),
+            [...link.children]
+              .map((cell) => cell.textContent.trim())
+              .filter(Boolean)
+              .join(" "),
           ]),
         ),
       [
-        ["/drops/d0", undefined],
-        ["/drops/d1", undefined],
-        ["/drops/d2?in=f", "Linked from another folder"],
-        ["/drops/d3", undefined],
+        ["/drops/d0", undefined, "Plan Markdown"],
+        ["/drops/d1", undefined, "Pull request Markdown"],
+        ["/drops/d2?in=f", "Linked from another folder", "Notes Elsewhere"],
+        ["/drops/d3", undefined, "Second pull request Markdown"],
       ],
     )
     await page.keyboard.press("Escape")

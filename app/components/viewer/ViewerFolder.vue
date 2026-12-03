@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { RelativeTime } from "vite-hub/ui"
 import { breakpointsTailwind } from "@vueuse/core"
 import { dropPath, linkedDropPath } from "#shared/links"
 import { folderGroups } from "#shared/folder-order"
 import { linkSource } from "#shared/resources"
-import type { DropDetail, DropLabel, DropSummary, DropUnseen } from "#shared/types"
+import type { DropDetail, DropLabel, DropSummary } from "#shared/types"
 
 const props = defineProps<{ drop: DropDetail; publicView?: boolean; showDescription?: boolean }>()
 const { createBoard, createDoc, createFolder, newSite, rename, remove } = useDropActions()
@@ -40,10 +39,6 @@ const to = (child: DropSummary) =>
   linked(child) ?? child.href ?? (props.publicView ? dropPath(child) : `/drops/${child.id}`)
 const open = (child: DropSummary) =>
   outside(child) ? void window.open(child.href, "_blank", "noopener,noreferrer") : void navigateTo(to(child))
-const [DefineRowParts, ReuseRowParts] = createReusableTemplate<{
-  child: DropSummary
-  part: "icon" | "meta" | "label"
-}>()
 const meta = (child: DropSummary) =>
   child.where
     ? child.where.title
@@ -57,8 +52,6 @@ const meta = (child: DropSummary) =>
       ]
         .filter(Boolean)
         .join(" · ")
-const unseenLabel = (unseen: DropUnseen) =>
-  `${unseen.count} new ${unseen.count === 1 ? "comment" : "comments"} since you last looked, latest from ${unseen.by}`
 const isLinked = (child: DropSummary) => Boolean(child.where || linked(child))
 const { data: me } = useMe()
 const palette = Boolean(injectPaletteContext())
@@ -251,57 +244,6 @@ async function newBoard() {
 </script>
 
 <template>
-  <DefineRowParts v-slot="{ child, part }">
-    <span v-if="part === 'label'" class="hidden w-24 shrink-0 sm:block">
-      <DropLabelChip v-if="child.label" :label="child.label" />
-    </span>
-    <span v-else-if="part === 'icon'" class="relative grid size-7 shrink-0 place-items-center">
-      <span
-        v-if="child.href"
-        class="grid size-full place-items-center rounded-md bg-elevated ring-1 ring-default ring-inset dark:bg-white dark:ring-0"
-      >
-        <ViewerResourceIcon :url="child.href" />
-      </span>
-      <img
-        v-else-if="child.thumbnail"
-        alt=""
-        class="size-7 rounded-md object-cover object-top outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
-        loading="lazy"
-        :src="child.thumbnail"
-      />
-      <span
-        v-else
-        class="grid size-full place-items-center rounded-md bg-elevated text-muted ring-1 ring-default ring-inset"
-      >
-        <UIcon :name="KIND_ICONS[child.kind]" class="size-4" />
-      </span>
-      <span
-        v-if="isLinked(child)"
-        aria-label="Linked from another folder"
-        class="absolute -right-1 -bottom-1 grid size-3.5 place-items-center rounded-full bg-default text-muted ring-1 ring-default"
-        data-linked
-        title="Linked: it lives in another folder"
-      >
-        <UIcon name="i-mingcute-arrow-right-up-line" class="size-2.5" />
-      </span>
-      <span
-        v-if="child.unseen"
-        :aria-label="unseenLabel(child.unseen)"
-        class="absolute -top-1 -right-1 min-w-3.5 rounded-full bg-primary px-1 text-center text-[9px] leading-3.5 font-semibold text-inverted tabular-nums ring-2 ring-(--ui-bg)"
-        data-unseen
-        :title="unseenLabel(child.unseen)"
-        >{{ child.unseen.count }}</span
-      >
-    </span>
-    <template v-else>
-      <span class="hidden w-48 truncate text-xs text-muted sm:block" :title="meta(child)">{{ meta(child) }}</span>
-      <RelativeTime
-        format="short"
-        class="w-24 shrink-0 text-right text-xs text-muted tabular-nums"
-        :at="child.updatedAt"
-      />
-    </template>
-  </DefineRowParts>
   <div ref="root" class="relative flex min-h-0 flex-1">
     <div class="min-w-0 flex-1 overflow-y-auto">
       <div class="max-w-5xl px-4 py-3 sm:px-6 sm:py-4" :class="{ 'mx-auto': !previewing }" :style="listStyle">
@@ -432,16 +374,13 @@ async function newBoard() {
                     class="flex items-center gap-3 rounded-md bg-accented/70 px-2 py-1.5"
                     :data-id="child.id"
                   >
-                    <ReuseRowParts :child part="label" />
-                    <ReuseRowParts :child part="icon" />
-                    <div class="min-w-0 flex-1">
+                    <ViewerFolderCells :item="child" :linked="isLinked(child)" :meta="meta(child)">
                       <ViewerRename
                         :label="`Rename ${child.title}`"
                         :title="child.title"
                         @done="renamed(child, $event)"
                       />
-                    </div>
-                    <ReuseRowParts :child part="meta" />
+                    </ViewerFolderCells>
                   </div>
                   <NuxtLink
                     v-else
@@ -455,12 +394,11 @@ async function newBoard() {
                     :to="to(child)"
                     @click.capture="pick($event, child)"
                   >
-                    <ReuseRowParts :child part="label" />
-                    <ReuseRowParts :child part="icon" />
-                    <span class="min-w-0 flex-1 truncate text-sm font-medium text-highlighted">
-                      <span data-name>{{ nameOf(child) }}</span>
-                    </span>
-                    <ReuseRowParts :child part="meta" />
+                    <ViewerFolderCells :item="child" :linked="isLinked(child)" :meta="meta(child)">
+                      <span class="block truncate text-sm font-medium text-highlighted">
+                        <span data-name>{{ nameOf(child) }}</span>
+                      </span>
+                    </ViewerFolderCells>
                   </NuxtLink>
                 </li>
               </template>
