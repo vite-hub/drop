@@ -358,7 +358,6 @@ interface ReviewParticipant {
   participant: string
   name: string
   image: string | null
-  /** The agent that wrote it, through the account named in name; its face on a pin. */
   agent?: string
 }
 

@@ -2,8 +2,6 @@ import type { DropComment } from "./types"
 
 type Message = Pick<DropComment, "authorId" | "agent">
 
-// Who answered a thread: each account, and each agent writing through one, counts once, and the thread's own writer
-// not at all. An agent shows as itself, with its logo made absolute against origin, the only way a frame loads it.
 export function answeredBy(thread: Message & Pick<DropComment, "replies">, origin: string) {
   const key = (message: Message) => JSON.stringify([message.authorId, message.agent?.name])
   const seen = new Set([key(thread)])
