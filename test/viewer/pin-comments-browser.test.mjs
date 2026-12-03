@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
-import { chromium } from "playwright"
+import { chromium, webkit } from "playwright"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
@@ -411,6 +411,53 @@ test("margin reply faces open the thread without entering document quotes", asyn
     )
     await page.evaluate((markers) => window.toFrame({ type: "markers", markers }), [...markers, text("c5", quote)])
     await frame.locator('drop-bubble[data-id="c5"]').waitFor()
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("WebKit quotes stop at either selection boundary inside a loaded reply bubble", async () => {
+  const browser = await webkit.launch()
+  try {
+    const markers = [
+      text("c1", "abc", {
+        replies: 2,
+        repliers: ["Ben Ortiz", "Cleo Park"].map((name) => ({ name, image: photo })),
+        answered: 2,
+      }),
+    ]
+    const { frame, page } = await open(browser, 1440, markers, { ...view, style: "card" }, "<p>abc DEF GHI</p>")
+    const bubble = frame.locator("drop-bubble")
+    await bubble.locator("img").nth(1).waitFor()
+
+    for (const [backward, expected] of [
+      [false, "bc"],
+      [true, "DEF"],
+    ]) {
+      await page.evaluate(() => {
+        window.posts.length = 0
+      })
+      await bubble.evaluate((element, backward) => {
+        const chip = element.querySelectorAll(".chip")[Number(backward)]
+        const outside = backward ? element.nextSibling : element.previousSibling
+        getSelection().setBaseAndExtent(outside, backward ? 4 : 1, chip, 0)
+        document.dispatchEvent(new KeyboardEvent("keyup", { key: "Shift" }))
+      }, backward)
+      const result = await page.waitForFunction(() => window.posts.find((message) => message.type === "selection"))
+      assert.equal((await result.jsonValue()).quote, expected)
+      assert.equal(
+        await bubble.evaluate((element, backward) => {
+          const selection = getSelection()
+          return (
+            selection.anchorNode === (backward ? element.nextSibling : element.previousSibling) &&
+            selection.anchorOffset === (backward ? 4 : 1) &&
+            selection.focusNode === element.querySelectorAll(".chip")[Number(backward)] &&
+            selection.focusOffset === 0
+          )
+        }, backward),
+        true,
+      )
+    }
   } finally {
     await browser.close()
   }

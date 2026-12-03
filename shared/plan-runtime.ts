@@ -1246,18 +1246,37 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   // The selection's range too: the page loses the selection once focus moves to Drop's composer, and "hold-selection"
   // keeps its text marked (vh-comment-draft) until the comment is sent or dropped.
   let lastQuote = "", lastRange = null;
+  let restoredSelection = null;
+  function readQuote(sel, range) {
+    const root = document.documentElement;
+    const crossed = [...bubbles.values()].filter((bubble) => range.intersectsNode(bubble));
+    if (!crossed.length) return sel.toString();
+    const startBubble = crossed.find((bubble) => bubble.contains(range.startContainer));
+    const endBubble = crossed.find((bubble) => bubble.contains(range.endContainer));
+    let original = null;
+    if (startBubble || endBubble) {
+      const quoteRange = range.cloneRange();
+      if (startBubble) quoteRange.setStartAfter(startBubble);
+      if (endBubble) quoteRange.setEndBefore(endBubble);
+      if (quoteRange.collapsed) return "";
+      original = [sel.anchorNode, sel.anchorOffset, sel.focusNode, sel.focusOffset];
+      sel.setBaseAndExtent(quoteRange.startContainer, quoteRange.startOffset, quoteRange.endContainer, quoteRange.endOffset);
+    }
+    root.setAttribute("data-drop-reading-quote", "");
+    try { return sel.toString(); }
+    finally {
+      root.removeAttribute("data-drop-reading-quote");
+      if (original) {
+        sel.setBaseAndExtent(...original);
+        restoredSelection = original;
+      }
+    }
+  }
   function reportSelection() {
     const sel = getSelection();
     const range = sel && sel.rangeCount && !sel.isCollapsed && !host.contains(sel.anchorNode) ? sel.getRangeAt(0) : null;
     const rect = range && range.getBoundingClientRect();
-    const root = document.documentElement;
-    const crossesBubble = range && [...bubbles.values()].some((bubble) => range.intersectsNode(bubble));
-    let text = "";
-    if (range) {
-      if (crossesBubble) root.setAttribute("data-drop-reading-quote", "");
-      try { text = sel.toString().trim().replace(/\s+/g, " "); }
-      finally { if (crossesBubble) root.removeAttribute("data-drop-reading-quote"); }
-    }
+    const text = range ? readQuote(sel, range).trim().replace(/\s+/g, " ") : "";
     if (!text) { if (lastQuote) post({ type: "selection", clear: true }); lastQuote = ""; return; }
     const block = blockOf(range.commonAncestorContainer);
     lastQuote = text.slice(0, 500);
@@ -1275,7 +1294,13 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   });
   // A mouse let go: report the selection now rather than after selectionchange's wait.
   document.addEventListener("mouseup", () => setTimeout(reportSelection, 0));
-  document.addEventListener("selectionchange", () => { clearTimeout(selectionTimer); selectionTimer = setTimeout(reportSelection, 250); });
+  document.addEventListener("selectionchange", () => {
+    const sel = getSelection();
+    if (restoredSelection && sel && sel.anchorNode === restoredSelection[0] && sel.anchorOffset === restoredSelection[1] &&
+        sel.focusNode === restoredSelection[2] && sel.focusOffset === restoredSelection[3]) return;
+    restoredSelection = null;
+    clearTimeout(selectionTimer); selectionTimer = setTimeout(reportSelection, 250);
+  });
   document.addEventListener("keyup", (e) => { if (e.shiftKey || e.key === "Shift") reportSelection(); });
   document.addEventListener("scroll", () => { if (lastQuote) reportSelection(); placeDraft(); }, { passive: true });
 
