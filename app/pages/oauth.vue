@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { EXTENSION_REDIRECT } from "#shared/extension-redirect"
+import { consentDestination, grantsOnlyNotes } from "#shared/oauth-consent"
 import { signInPath } from "#shared/sign-in"
 
 useSeoMeta({ title: "Connect an agent", robots: "noindex" })
@@ -30,17 +30,8 @@ const { data: client } = useAsyncData(
 )
 const agentName = computed(() => client.value?.client_name || "An agent")
 
-const destination = computed(() => {
-  const uri = textValue(route.query.redirect_uri) ?? ""
-  if (!URL.canParse(uri)) return null
-  const url = new URL(uri)
-  if (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))
-    return { local: true, label: "an app on this computer" }
-  if (EXTENSION_REDIRECT.test(uri)) return { local: true, extension: true, label: "an extension in this browser" }
-  if (!["http:", "https:"].includes(url.protocol))
-    return { local: true, label: `the app that opens ${url.protocol} links` }
-  return { local: false, label: url.host }
-})
+const destination = computed(() => consentDestination(textValue(route.query.redirect_uri) ?? ""))
+const notesOnly = computed(() => grantsOnlyNotes(route.query.resource))
 
 const pending = ref<"github" | "allow" | "deny" | null>(null)
 const error = ref("")
@@ -133,15 +124,13 @@ async function answer(accept: boolean) {
               <AgentIcon :name="agentName" kind="agent" class="size-5" />
             </span>
             <h1 class="text-lg leading-snug font-semibold tracking-tight text-highlighted">
-              {{
-                destination?.extension ? `Allow ${agentName} to save your comments?` : `Allow ${agentName} to use Drop?`
-              }}
+              {{ notesOnly ? `Allow ${agentName} to save your comments?` : `Allow ${agentName} to use Drop?` }}
             </h1>
           </div>
           <p class="mt-3 text-sm leading-relaxed text-muted">It acts as {{ user?.email ?? user?.name ?? "you" }}:</p>
           <ul class="mt-2 space-y-1.5 text-sm">
             <li
-              v-for="item in destination?.extension
+              v-for="item in notesOnly
                 ? ['Save your comments and their screenshots', 'Read comments on the sites you open']
                 : [
                     'Drop docs and apps, private until you share them',
