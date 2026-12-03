@@ -51,6 +51,7 @@ styles +=
 const entry = `
   import * as Vue from "vue"
   import * as VueUse from "@vueuse/core"
+  import { createMemoryHistory, createRouter } from "vue-router"
   import Dock from "ViewerReviewDock"
   import FolderNav from "ViewerFolderNav"
   import FolderCells from "ViewerFolderCells"
@@ -96,13 +97,16 @@ const entry = `
       : { folder: { id: "f", link: "f", slug: "reviews", title: "Reviews" }, at, items },
   })
   const drop = Vue.ref(detail(Number(params.get("at") ?? 0)))
-  window.navigateTo = (to) => {
-    window.wentTo = to
-    const index = items.findIndex((item) => "/drops/" + item.id === to.split("?")[0])
-    const go = () => (drop.value = detail(index))
-    if (window.holdNavigation) window.arrive = go
-    else go()
-  }
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/drops/:id", component: {} }] })
+  await router.push("/drops/" + drop.value.id)
+  window.useRouter = () => router
+  window.gone = []
+  router.afterEach((to, _, failure) => {
+    if (failure) return
+    window.wentTo = to.fullPath
+    window.gone.push(to.fullPath)
+    drop.value = detail(items.findIndex((item) => item.id === to.params.id))
+  })
   const app = Vue.createApp({
     setup() {
       const folder = useFolderReview(drop, { publicView: params.has("public"), available: () => true })
@@ -201,6 +205,24 @@ async function open(page, query = "") {
   })
   await page.goto(`https://drop.test/${query}`)
 }
+
+test("a press that lands while the previous item loads moves the count, and only the item the presses stop on opens", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ reducedMotion: "reduce" })
+    await open(page)
+    const count = page.getByRole("group", { name: "Folder review" }).getByRole("button", { name: /^Reviews, / })
+    await count.waitFor()
+    await page.evaluate(() => {
+      for (const _ of [1, 2]) window.dispatchEvent(new KeyboardEvent("keydown", { key: "j" }))
+    })
+    assert.equal((await count.innerText()).replace(/\s+/g, " ").trim(), "3 / 4")
+    await page.locator("#at", { hasText: "d2" }).waitFor()
+    assert.deepEqual(await page.evaluate(() => window.gone), ["/drops/d2"])
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
 
 test("J and K step through the folder's items, [ opens the list, and the arrows stop at the ends", async () => {
   const browser = await chromium.launch()

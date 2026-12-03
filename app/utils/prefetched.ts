@@ -2,7 +2,7 @@ import type { NuxtApp } from "#app"
 
 const FRESH = 120_000
 const LIMIT = 24
-type Entry = { data?: unknown; expires: number }
+type Entry = { data?: unknown; expires: number; loading?: Promise<void> }
 const held = new Map<string, Entry>()
 let sessionChanges = 0
 
@@ -28,16 +28,20 @@ export async function prefetch(key: string, load: () => Promise<unknown>) {
   if (sessionChanges) return
   const now = Date.now()
   for (const [cachedKey, entry] of held) if (now >= entry.expires) held.delete(cachedKey)
-  if (held.has(key)) return
+  const holding = held.get(key)
+  if (holding) return holding.loading
   const oldest = held.keys().next().value
   if (held.size >= LIMIT && oldest !== undefined) held.delete(oldest)
   const entry: Entry = { expires: now + FRESH }
   held.set(key, entry)
-  try {
-    entry.data = await load()
-  } catch {
-    if (held.get(key) === entry) held.delete(key)
-  }
+  entry.loading = (async () => {
+    try {
+      entry.data = await load()
+    } catch {
+      if (held.get(key) === entry) held.delete(key)
+    }
+  })()
+  return entry.loading
 }
 
 function take(key: string) {

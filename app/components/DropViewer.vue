@@ -592,7 +592,7 @@ watch(
   { immediate: true },
 )
 const frame = useTemplateRef<HTMLIFrameElement>("frame")
-const { bottom: frameBottom } = useElementBounding(frame)
+const { bottom: frameBottom } = useElementBounding(() => (prototypeCanvas.value ? frame.value : null))
 const { srcdoc, contentOrigin, frameSrc, frameKey, frameScheme, ready, send, unplaced, openPath, picker, whenHeld } =
   useViewerFrame({
     drop,

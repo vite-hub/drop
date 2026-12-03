@@ -344,7 +344,8 @@ const script = (Array.isArray(bundle) ? bundle[0] : bundle).output.find(
 test("opening another question's row preserves each written draft", async () => {
   const browser = await chromium.launch()
   try {
-    const page = await browser.newPage()
+    const page = await browser.newPage({ reducedMotion: "reduce" })
+    page.setDefaultTimeout(5000)
     await openDock(page, "?decision&multipleQuestions")
     const input = page.locator(".panel[data-open] textarea")
     const row = (name) => page.getByRole("button", { name, exact: true })
@@ -362,7 +363,7 @@ test("opening another question's row preserves each written draft", async () => 
   } finally {
     await browser.close()
   }
-})
+}, 15_000)
 
 test("a lone question heads the pill itself, with no count and no row, and its options always open", async () => {
   const browser = await chromium.launch()
