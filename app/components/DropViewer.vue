@@ -345,6 +345,9 @@ watch([presence.commentsChange, presence.notices], () => {
   refreshComments()
 })
 useEventListener("focus", refreshComments)
+watch(presence.approvalNotices, () => {
+  if (drop.value.decisions?.length && !deciding.value) void state.drop.refresh()
+})
 
 const typingSpot = computed(() => {
   const open = popover.value
@@ -2200,7 +2203,12 @@ async function editAnswerMessage(index: number, id: string, body: string) {
       ...shown,
       decisions: shown.decisions.map((item, at) => {
         if (at !== index) return item
-        const pick = item.pick && text !== undefined ? withText(item.pick, text) : item.pick
+        const pick =
+          item.pick && text !== undefined
+            ? text || item.pick.choices.length || item.pick.images?.length
+              ? withText(item.pick, text)
+              : null
+            : item.pick
         return { ...item, pick, thread: change(item.thread ?? []) }
       }),
     }

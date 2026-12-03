@@ -6,7 +6,7 @@ const NOT_OWNERS = new Set(["apps", "features", "marketplace", "orgs", "settings
 const SKIPPED = new Set(["a", "chip", "code", "pre", "script", "style", "kbd", "math"])
 
 interface Repos {
-  numbered: Map<string, string>
+  numbered: Map<string, { repo: string; href: string } | null>
   repos: Set<string>
 }
 
@@ -18,8 +18,15 @@ function collect(nodes: Node[], found: Repos) {
     if (match && !NOT_OWNERS.has(match[1]!)) {
       const [, owner, repo, kind, number] = match
       found.repos.add(`${owner}/${repo}`)
-      if (kind && number && !found.numbered.has(number))
-        found.numbered.set(number, `https://github.com/${owner}/${repo}/${kind}/${number}`)
+      if (kind && number) {
+        const seen = found.numbered.get(number)
+        if (seen === undefined)
+          found.numbered.set(number, {
+            repo: `${owner}/${repo}`,
+            href: `https://github.com/${owner}/${repo}/${kind}/${number}`,
+          })
+        else if (seen && seen.repo !== `${owner}/${repo}`) found.numbered.set(number, null)
+      }
     }
     collect(children, found)
   }
@@ -63,5 +70,9 @@ export function linkIssueNumbers(nodes: Node[]): void {
   collect(nodes, found)
   if (!found.repos.size) return
   const [only] = found.repos.size === 1 ? found.repos : []
-  rewrite(nodes, (number) => found.numbered.get(number) ?? (only && `https://github.com/${only}/issues/${number}`))
+  rewrite(nodes, (number) => {
+    const named = found.numbered.get(number)
+    if (named === null) return undefined
+    return named?.href ?? (only && `https://github.com/${only}/issues/${number}`)
+  })
 }

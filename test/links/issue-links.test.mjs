@@ -30,3 +30,10 @@ test("#N inside code, a link, or a word stays as it is", async () => {
   )
   assert.deepEqual(links(html), ["11 https://github.com/acme/app/issues/11"])
 })
+
+test("#N stays text when two repositories in the doc each have that number", async () => {
+  const html = await render(
+    "See #12: https://github.com/acme/app/pull/12 and https://github.com/acme/tools/issues/12.\n",
+  )
+  assert.deepEqual(links(html), [])
+})

@@ -1,4 +1,3 @@
-
 export function usePasteSend() {
   let pending: (() => unknown) | undefined
   const { start } = useTimeoutFn(() => pending?.(), 0, { immediate: false })

@@ -281,6 +281,7 @@ export default defineDatabase({
     dropApprovals,
     dropFiles,
     dropLabels,
+    dropPickMessages,
     dropPicks,
     dropPins,
     dropQueueScans,
