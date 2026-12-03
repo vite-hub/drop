@@ -15,5 +15,5 @@ CREATE TABLE `drop_pick_messages` (
 CREATE INDEX `drop_pick_messages_question_idx` ON `drop_pick_messages` (`drop_id`,`question_id`,`at`);
 --> statement-breakpoint
 INSERT INTO `drop_pick_messages` (`id`, `drop_id`, `question_id`, `user_id`, `agent`, `body`, `version`, `at`, `edited_at`)
-SELECT lower(hex(randomblob(16))), `drop_id`, `question_id`, `user_id`, NULL, `text`, `version`, `at`, NULL
+SELECT lower(hex(randomblob(16))), `drop_id`, `question_id`, NULL, NULL, `text`, `version`, `at`, NULL
 FROM `drop_picks` WHERE trim(coalesce(`text`, '')) != '';
