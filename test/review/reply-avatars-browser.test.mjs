@@ -138,6 +138,31 @@ test("a pin shows an agent that replied through the author's account, once, with
   }
 })
 
+test("malformed profile images fall back to initials without breaking site pins or threads", async () => {
+  const browser = await chromium.launch()
+  try {
+    const opener = { ...MAX, image: "https://" }
+    const replier = { ...PEOPLE[0], image: "https://" }
+    const { ui } = await open(browser, {
+      threads: () => [
+        { ...thread(1, "#a", []), author: opener },
+        { ...thread(2, "#b", [reply(replier, 1)]), author: opener },
+        thread(3, "#c", []),
+      ],
+    })
+    const pins = ui.locator(".pin:not([hidden])")
+    await pins.nth(2).waitFor()
+    assert.equal(await pins.nth(0).textContent(), "M")
+    assert.equal(await pins.nth(1).locator(".chip").textContent(), "BO")
+    await pins.nth(1).click()
+    const panel = ui.locator(".thread:not([hidden])")
+    await panel.getByText("Answer", { exact: true }).waitFor()
+    assert.deepEqual(await panel.locator(".avatar").allTextContents(), ["M", "BO"])
+  } finally {
+    await browser.close()
+  }
+})
+
 test("same-name repliers stay distinct and a late author photo cannot replace their faces", async () => {
   const browser = await chromium.launch()
   let releasePhoto

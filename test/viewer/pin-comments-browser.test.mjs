@@ -397,6 +397,20 @@ test("a pin shows an agent that replied through the author's account, once, and 
   }
 }, 30_000)
 
+test("a malformed profile image does not interrupt document reply faces", () => {
+  const replies = [
+    { authorId: "ben", authorName: "Ben Ortiz", authorImage: "https://", agent: null },
+    { authorId: "sara", agent: { name: "Claude", image: "/agents/claude.svg" } },
+  ]
+  assert.deepEqual(answeredBy({ authorId: "sara", agent: null, replies }, "https://drop.test"), {
+    answered: 2,
+    repliers: [
+      { name: "Ben Ortiz", image: null },
+      { name: "Claude", image: "https://drop.test/agents/claude.svg" },
+    ],
+  })
+})
+
 test("margin reply faces open the thread without entering document quotes", async () => {
   const browser = await chromium.launch()
   try {

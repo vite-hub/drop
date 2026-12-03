@@ -10,7 +10,8 @@ export function answeredBy(thread: Message & Pick<DropComment, "replies">, origi
     if (seen.has(key(reply))) continue
     seen.add(key(reply))
     const { name, image } = reply.agent ?? { name: reply.authorName, image: reply.authorImage }
-    people.push({ name, image: image && new URL(image, origin).href })
+    const url = image ? URL.parse(image, reply.agent ? origin : undefined) : null
+    people.push({ name, image: url?.protocol === "https:" ? url.href : null })
   }
   return { repliers: people.slice(0, people.length > 3 ? 2 : 3), answered: people.length }
 }

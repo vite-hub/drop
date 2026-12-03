@@ -669,11 +669,14 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const away = (item) => Boolean(item.element) && !elementOf(item);
 
   // An agent's logo comes as a path on Drop.
-  const imageOf = (person) => person.image && new URL(person.image, drop).href;
+  function imageOf(person) {
+    const url = person.image ? URL.parse(person.image, person.agent ? drop : undefined) : null;
+    return url?.protocol === "https:" ? url.href : null;
+  }
   function avatar(person, into) {
     into.textContent = initials(person.name);
     const src = imageOf(person);
-    if (!src || !/^https:\/\//.test(src)) return into;
+    if (!src) return into;
     const img = document.createElement("img");
     img.alt = ""; img.referrerPolicy = "no-referrer";
     img.onload = () => { into.textContent = ""; into.appendChild(img); };
@@ -713,7 +716,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     pin.style.background = faceTint(person.name);
     pin.style.color = "#fff";
     const src = imageOf(person);
-    if (!src || !/^https:\/\//.test(src)) return;
+    if (!src) return;
     const img = document.createElement("img");
     img.alt = ""; img.referrerPolicy = "no-referrer";
     img.onload = () => { if (fallback.parentNode === pin) fallback.replaceWith(img); };
