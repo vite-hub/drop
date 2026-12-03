@@ -1,0 +1,236 @@
+import assert from "node:assert/strict"
+import { H3Event } from "h3"
+import { beforeEach, test, vi } from "vite-plus/test"
+import { insertDrop, migrate, reset, sql, state, who } from "../cost/harness.mjs"
+
+const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
+const { default: reviewPost } = await import("../../server/api/drops/[id]/github-review.post.ts")
+const { default: connectGet } = await import("../../server/api/github-review/connect.get.ts")
+const { default: callbackGet } = await import("../../server/api/github-review/callback.get.ts")
+const { findDrop } = await import("../../server/utils/drops.ts")
+const { authRequest } = await import("../../server/utils/logs.ts")
+const { lastReviewAt, pullRequestFor, reviewBody, reviewFailure, saveGrant } =
+  await import("../../server/utils/github-review.ts")
+
+migrate()
+
+const PR = "https://github.com/acme/app/pull/12"
+
+beforeEach(() => {
+  reset()
+  sql.exec("DELETE FROM account")
+  state.githubClientId = "Iv1.client"
+  state.githubClientSecret = "client-secret"
+  state.who = who
+})
+
+function request(path, { method = "GET", body, params = {} } = {}) {
+  const event = new H3Event(
+    new Request(`https://drop.example${path}`, {
+      method,
+      headers: body ? { "content-type": "application/json", origin: "https://drop.example" } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    }),
+  )
+  event.context.log = { set() {}, error() {}, warn() {} }
+  event.context.params = params
+  return event
+}
+const within = (handler, event) => authRequest.run(event, () => handler(event))
+const comment = (id, body) =>
+  within(
+    commentsPost,
+    request(`/api/drops/${id}/comments`, {
+      method: "POST",
+      body: { kind: "page", selector: "", ox: 0, oy: 0, body },
+      params: { id },
+    }),
+  )
+const review = (id, body) =>
+  within(reviewPost, request(`/api/drops/${id}/github-review`, { method: "POST", body, params: { id } }))
+
+test("a drop's pull request is the first one in its resources, before its folder's link", async () => {
+  insertDrop("folder", { kind: "folder", blob_key: null })
+  insertDrop("pr-link", { kind: "link", parent_id: "folder", blob_key: null, site_url: PR })
+  insertDrop("doc", {
+    parent_id: "folder",
+    resources: JSON.stringify([{ url: "https://example.com" }, { url: "https://github.com/acme/app/pull/7" }]),
+  })
+  const pull = await pullRequestFor(await findDrop("doc"))
+  assert.deepEqual(
+    { repo: pull.repo, number: pull.number, url: pull.url },
+    { repo: "acme/app", number: 7, url: "https://github.com/acme/app/pull/7" },
+  )
+  assert.equal(pull.folderId, undefined)
+})
+
+test("with no pull request in its resources, a drop takes the one its nearest folder links", async () => {
+  insertDrop("outer", { kind: "folder", blob_key: null })
+  insertDrop("outer-link", {
+    kind: "link",
+    parent_id: "outer",
+    blob_key: null,
+    site_url: "https://github.com/acme/app/pull/1",
+  })
+  insertDrop("inner", { kind: "folder", parent_id: "outer", blob_key: null })
+  insertDrop("site-link", { kind: "link", parent_id: "inner", blob_key: null, site_url: "https://example.com" })
+  insertDrop("inner-link", { kind: "link", parent_id: "inner", blob_key: null, site_url: PR })
+  insertDrop("doc", { parent_id: "inner" })
+  const pull = await pullRequestFor(await findDrop("doc"))
+  assert.equal(pull.url, PR)
+  assert.equal(pull.folderId, "inner")
+  insertDrop("loose", {})
+  assert.equal(await pullRequestFor(await findDrop("loose")), null)
+})
+
+test("the last review is the latest one by that GitHub user", () => {
+  const reviews = [
+    { user: { id: 1 }, submitted_at: "2026-12-01T10:00:00Z" },
+    { user: { id: 2 }, submitted_at: "2026-12-03T10:00:00Z" },
+    { user: { id: 1 }, submitted_at: "2026-12-02T10:00:00Z" },
+    { user: { id: 1 }, submitted_at: null },
+    { user: null, submitted_at: "2026-12-04T10:00:00Z" },
+  ]
+  assert.equal(lastReviewAt(reviews, 1), Date.parse("2026-12-02T10:00:00Z"))
+  assert.equal(lastReviewAt(reviews, 3), 0)
+})
+
+test("the review body holds the message, then each drop's comments with links to them and their screenshots", () => {
+  const body = reviewBody("  Looks good, two nits.  ", [
+    {
+      title: "Plan [v2]",
+      url: "https://drop.example/d/abc/plan",
+      comments: [
+        {
+          n: 1,
+          url: "https://drop.example/d/abc/plan?comment=1",
+          text: ["Rename this.\nIt reads oddly."],
+          screenshots: [],
+        },
+        {
+          n: 3,
+          url: "https://drop.example/d/abc/plan?comment=3",
+          text: ["Too tight", "Also here"],
+          screenshots: ["https://drop.example/api/comments/files/s1"],
+        },
+      ],
+    },
+  ])
+  assert.equal(
+    body,
+    [
+      "Looks good, two nits.",
+      "",
+      "### Comments in Drop",
+      "",
+      "#### [Plan v2](https://drop.example/d/abc/plan)",
+      "",
+      "> Rename this.",
+      "> It reads oddly.",
+      "",
+      "[comment 1](https://drop.example/d/abc/plan?comment=1)",
+      "",
+      "> Too tight",
+      ">",
+      "> Also here",
+      "",
+      "[comment 3](https://drop.example/d/abc/plan?comment=3) · [screenshot in Drop](https://drop.example/api/comments/files/s1)",
+    ].join("\n"),
+  )
+  assert.equal(reviewBody("", []), "")
+})
+
+test("GitHub refusing an author's own approval says they can only comment", () => {
+  const error = reviewFailure(422, "Unprocessable Entity: Can not approve your own pull request")
+  assert.equal(error.status, 422)
+  assert.match(error.statusText, /only lets you comment/)
+  assert.match(
+    reviewFailure(422, "Can not request changes on your own pull request").statusText,
+    /only lets you comment/,
+  )
+  assert.equal(reviewFailure(500, "Server Error").status, 502)
+})
+
+test("with the GitHub client unset, the routes answer 404", async () => {
+  state.githubClientId = undefined
+  state.githubClientSecret = undefined
+  insertDrop("doc", { resources: JSON.stringify([{ url: PR }]) })
+  for (const call of [
+    () => review("doc", { event: "COMMENT", message: "hi" }),
+    () => within(connectGet, request("/api/github-review/connect?drop=doc")),
+    () => within(callbackGet, request("/api/github-review/callback?code=x&state=y")),
+  ])
+    await assert.rejects(call, (error) => error.status === 404)
+})
+
+test("a review sends the comments written since that person's last review on the pull request", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] })
+  insertDrop("doc", { title: "Plan", slug: "plan", resources: JSON.stringify([{ url: PR }]) })
+  await saveGrant(request("/"), "owner", {
+    token: "gho_person",
+    expiresAt: undefined,
+    refreshToken: undefined,
+    refreshTokenExpiresAt: undefined,
+    login: "owner",
+    id: 42,
+  })
+  vi.setSystemTime(Date.parse("2026-12-01T10:00:00Z"))
+  await comment("doc", "Already reviewed")
+  vi.setSystemTime(Date.parse("2026-12-03T10:00:00Z"))
+  await comment("doc", "New since then")
+  const posted = []
+  vi.stubGlobal("fetch", async (url, init = {}) => {
+    assert.equal(init.headers.Authorization, "Bearer gho_person")
+    if (!init.method || init.method === "GET")
+      return Response.json([
+        { user: { id: 42 }, submitted_at: "2026-12-02T10:00:00Z" },
+        { user: { id: 7 }, submitted_at: "2026-12-03T11:00:00Z" },
+      ])
+    posted.push({ url, body: JSON.parse(init.body) })
+    return Response.json({ html_url: `${PR}#pullrequestreview-1` })
+  })
+  const sent = await review("doc", { event: "APPROVE", message: "Ship it" })
+  assert.deepEqual(sent, { url: `${PR}#pullrequestreview-1`, comments: 1 })
+  assert.equal(posted.length, 1)
+  assert.equal(posted[0].url, "https://api.github.com/repos/acme/app/pulls/12/reviews")
+  assert.equal(posted[0].body.event, "APPROVE")
+  assert.match(posted[0].body.body, /^Ship it\n/)
+  assert.match(posted[0].body.body, /> New since then/)
+  assert.doesNotMatch(posted[0].body.body, /Already reviewed/)
+  assert.match(posted[0].body.body, /\[comment 2\]\(https:\/\/drop\.example\/d\/[^/]+\/plan\?comment=2\)/)
+})
+
+test("without a connected GitHub account, sending asks to connect", async () => {
+  insertDrop("doc", { resources: JSON.stringify([{ url: PR }]) })
+  await assert.rejects(
+    () => review("doc", { event: "COMMENT", message: "hi" }),
+    (error) => error.status === 409 && error.data.connect === true,
+  )
+})
+
+test("through a folder's link, the review holds the comments on every drop in that folder, by drop", async () => {
+  insertDrop("folder", { kind: "folder", blob_key: null })
+  insertDrop("pr-link", { kind: "link", parent_id: "folder", blob_key: null, site_url: PR })
+  insertDrop("first", { title: "First", slug: "first", parent_id: "folder" })
+  insertDrop("second", { title: "Second", slug: "second", parent_id: "folder" })
+  await saveGrant(request("/"), "owner", {
+    token: "gho_person",
+    expiresAt: undefined,
+    refreshToken: undefined,
+    refreshTokenExpiresAt: undefined,
+    login: "owner",
+    id: 42,
+  })
+  await comment("first", "On the first")
+  await comment("second", "On the second")
+  let body = ""
+  vi.stubGlobal("fetch", async (_url, init = {}) => {
+    if (!init.method || init.method === "GET") return Response.json([])
+    body = JSON.parse(init.body).body
+    return Response.json({ html_url: `${PR}#pullrequestreview-2` })
+  })
+  const sent = await review("first", { event: "COMMENT" })
+  assert.equal(sent.comments, 2)
+  assert.match(body, /#### \[First\][^]*> On the first/)
+  assert.match(body, /#### \[Second\][^]*> On the second/)
+})

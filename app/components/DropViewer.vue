@@ -2778,6 +2778,11 @@ watch(
               :related-to="relatesTo"
               :resources="drop.resources ?? []"
             />
+            <LazyViewerGitHubReview
+              v-if="drop.githubReview && !editing && !trashed"
+              :drop-id="drop.id"
+              :review="drop.githubReview"
+            />
             <UButton
               aria-label="Share drop"
               aria-haspopup="dialog"
