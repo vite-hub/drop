@@ -3,6 +3,7 @@ import type { PlanKind } from "./plans"
 import { DOC_HEADER_SCRIPT } from "./doc-header"
 import { EMBED_PAGES } from "./frame-messages"
 import { injectRuntime, THEME_CSS } from "./plan-runtime"
+import { TALL_IMAGES_SCRIPT } from "./tall-images"
 import { TYPESET_CSS } from "./typeset"
 
 export const DOC_WIDTHS = { readable: "52rem", wide: "64rem", full: "80rem" } as const
@@ -487,7 +488,7 @@ export function planDocument(
   }
   const relay = globalThis.location ? ` data-quiz-relay="${escapeHtml(globalThis.location.origin)}"` : ""
   return injectRuntime(
-    `<!doctype html><html lang="en"${relay}${zen ? ' class="drop-zen"' : ""} style="--drop-column: ${DOC_WIDTHS[width]}"><head><meta charset="utf-8"><style>${TYPESET_CSS}${THEME_CSS}${DOCUMENT_EXTRA_CSS}</style></head><body><main><article class="typeset">${html}</article></main><script>${OUTLINE_HEADING_SCRIPT};${PULL_SCRIPT};${DEFERRED_FILES_SCRIPT};${EMBEDS_SCRIPT};${DOC_HEADER_SCRIPT}</script></body></html>`,
+    `<!doctype html><html lang="en"${relay}${zen ? ' class="drop-zen"' : ""} style="--drop-column: ${DOC_WIDTHS[width]}"><head><meta charset="utf-8"><style>${TYPESET_CSS}${THEME_CSS}${DOCUMENT_EXTRA_CSS}</style></head><body><main><article class="typeset">${html}</article></main><script>${OUTLINE_HEADING_SCRIPT};${PULL_SCRIPT};${TALL_IMAGES_SCRIPT};${DEFERRED_FILES_SCRIPT};${EMBEDS_SCRIPT};${DOC_HEADER_SCRIPT}</script></body></html>`,
     dark,
     inset,
   )
