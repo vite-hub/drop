@@ -35,6 +35,8 @@ function setDraft(index: number, text: string) {
 }
 
 const RECENT = 3
+const now = useRelativeNow()
+const mounted = useMounted()
 const threadOf = (index: number) => props.threads?.[index] ?? []
 const unfolded = reactive(new Set<number>())
 const shownThread = (index: number) => (unfolded.has(index) ? threadOf(index) : threadOf(index).slice(-RECENT))
@@ -611,8 +613,17 @@ function nextOpen(from: number) {
                               class="size-3 rounded-sm"
                               :src="message.agent.image"
                             />
-                            {{ message.mine ? "You" : (message.agent?.name ?? message.by ?? "Someone")
-                            }}<template v-if="message.editedAt"> · edited</template>
+                            <span
+                              >{{ message.mine ? "You" : (message.agent?.name ?? message.by ?? "Someone") }}
+                              <template v-if="mounted"
+                                >·
+                                <time
+                                  :datetime="new Date(message.at).toISOString()"
+                                  :title="messageTimeTitle(message.at)"
+                                  >{{ messageTime(message.at, now) }}</time
+                                ></template
+                              ><template v-if="message.editedAt"> · edited</template></span
+                            >
                           </span>
                           <textarea
                             v-if="editing?.id === message.id"
@@ -1144,7 +1155,10 @@ textarea::placeholder {
     position: relative;
     width: 32px;
     height: 32px;
-    margin-top: 0;
+    margin-top: 3px;
+  }
+  .attach {
+    margin-left: 3px;
   }
   .attach {
     margin-right: -4px;
@@ -1154,7 +1168,8 @@ textarea::placeholder {
     position: relative;
   }
   .send {
-    border-radius: 50%;
+    margin-right: 3px;
+    border-radius: 7px;
   }
   .attach::after,
   .send::after {
@@ -1168,7 +1183,7 @@ textarea::placeholder {
     height: 18px;
   }
   textarea {
-    padding-block: 5px;
+    padding-block: 8px;
     line-height: 22px;
   }
 }

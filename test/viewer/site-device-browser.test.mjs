@@ -129,11 +129,13 @@ for (const touch of [true, false])
       )
       assert.equal(await page.evaluate(() => matchMedia("(pointer: coarse)").matches), touch)
       await page.evaluate(() => (device.value = { ...device.value, on: true }))
-      await page.locator(".vh-device-frame[data-on]").waitFor()
-      await page.waitForFunction(() => document.querySelector(".vh-device-frame__page").style.transform !== "scale(1)")
+      await page.locator('[data-slot="device-frame"][data-on]').waitFor()
+      await page.waitForFunction(
+        () => document.querySelector('[data-slot="device-frame-page"]').style.transform !== "scale(1)",
+      )
       const toolbar = await page.getByRole("group", { name: "Document tools" }).boundingBox()
       if (touch) assert.ok(toolbar.height >= 100, "the default bottom mark wraps the touch dock")
-      const grip = page.locator('.vh-device-frame__handle[data-edge="y"]')
+      const grip = page.locator('[data-slot="device-frame-handle"][data-edge="y"]')
       const gripBox = await grip.boundingBox()
       assert.ok(
         gripBox.y + gripBox.height <= toolbar.y,
