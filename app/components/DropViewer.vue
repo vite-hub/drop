@@ -2117,10 +2117,10 @@ function nextOpen(from: number) {
     if (!picks[(from + step) % picks.length]) return (from + step) % picks.length
   return -1
 }
-async function decide(index: number, value: DecisionAnswer | null, onSaved?: () => void) {
+async function decide(index: number, value: DecisionAnswer | null, onSaved?: (saved: boolean) => void) {
   const current = drop.value
   const made = decisions.value?.[index]
-  if (!made || !canDecide.value || deciding.value) return
+  if (!made || !canDecide.value || deciding.value) return onSaved?.(false)
   deciding.value = true
   const before = currentPicks.value[index] ?? null
   const revision = decisionsRevision.value
@@ -2191,11 +2191,11 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: () 
   } catch (error) {
     if (drop.value.id === current.id) set(before, pending ? unsent : undefined)
     notify.fail(value === null ? "Couldn't clear your answer" : "Couldn't save your answer", error)
-    return
+    return onSaved?.(false)
   } finally {
     deciding.value = false
   }
-  onSaved?.()
+  onSaved?.(true)
 }
 const withText = ({ text: _, ...pick }: DropPick, text: string | null): DropPick => (text ? { ...pick, text } : pick)
 async function editAnswerMessage(index: number, id: string, body: string) {

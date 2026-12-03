@@ -1,0 +1,303 @@
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { createRequire } from "node:module"
+import { fileURLToPath } from "node:url"
+import { chromium, firefox } from "playwright"
+import { compile } from "tailwindcss"
+import { ModuleKind, transpileModule } from "typescript"
+import { build } from "vite-plus"
+import { test } from "vite-plus/test"
+import { compileScript, compileStyle, parse } from "vue/compiler-sfc"
+
+// A paste into a comment or answer box sends it (drop#365). Mount each box that does, with its production CSS, paste
+// for real, and read where the box and what holds it sit on every frame from the paste until the message has settled.
+const require = createRequire(import.meta.url)
+const root = fileURLToPath(new URL("../../", import.meta.url))
+const components = new Map()
+const candidates = []
+let styles = readFileSync(require.resolve("tailwindcss/preflight.css"), "utf8")
+styles += readFileSync(root + "node_modules/@vite-hub/ui/dist/styles.css", "utf8")
+for (const name of [
+  "ViewerReviewDock",
+  "ViewerDecision",
+  "ViewerPageComposer",
+  "ViewerPinComposer",
+  "ViewerCommentThread",
+]) {
+  const { descriptor } = parse(readFileSync(`${root}app/components/viewer/${name}.vue`, "utf8"))
+  const id = `data-v-${name}`
+  const scoped = descriptor.styles.some((style) => style.scoped)
+  let code = transpileModule(compileScript(descriptor, { id, inlineTemplate: true }).content, {
+    compilerOptions: { module: ModuleKind.ESNext },
+  }).outputText
+  for (const style of descriptor.styles)
+    styles += compileStyle({ source: style.content, id, scoped: style.scoped }).code
+  if (scoped)
+    code =
+      code.replace("export default", "const component =") + `\ncomponent.__scopeId = "${id}"; export default component`
+  components.set(name, code)
+  for (const match of descriptor.scriptSetup.content.matchAll(/"([^"]*)"/g)) candidates.push(...match[1].split(/\s+/))
+  for (const match of descriptor.template.content.matchAll(/class="([^"]*)"/g))
+    candidates.push(...match[1].split(/\s+/))
+}
+const utilities = await compile(
+  "@theme { --spacing: .25rem; --breakpoint-sm: 40rem; --text-sm: .875rem; --text-xs: .75rem; } @tailwind utilities;",
+)
+// The dock picks fixed or absolute in a :class binding, which the scan above does not read.
+styles += utilities.build([...candidates, "fixed", "z-[60]"])
+
+const entry = `
+  import * as Vue from "vue"
+  import * as VueUse from "@vueuse/core"
+  import Dock from "ViewerReviewDock"
+  import Decision from "ViewerDecision"
+  import PageComposer from "ViewerPageComposer"
+  import PinComposer from "ViewerPinComposer"
+  import CommentThread from "ViewerCommentThread"
+  import { usePasteSend } from "${root}app/composables/usePasteSend.ts"
+  import { toggleOption, writeAnswer } from "${root}app/utils/decision-answer.ts"
+  import { messageTime, messageTimeTitle } from "${root}app/utils/format.ts"
+  Object.assign(window, Vue, VueUse, { usePasteSend, toggleOption, writeAnswer })
+  window.useRelativeNow = () => Vue.ref(Date.now())
+  window.useHead = () => {}
+  window.useNotify = () => ({ done: () => {} })
+  window.useConfirm = () => async () => false
+  window.useVersionTo = () => () => ""
+  window.injectDrop = () => ({})
+  window.sent = []
+  window.useImagePicks = () => {
+    const picks = Vue.shallowRef([])
+    const add = files => { picks.value = [...picks.value, ...files.map(file => ({ file, url: "data:image/png;base64," }))] }
+    const remove = pick => { picks.value = picks.value.filter(item => item !== pick) }
+    return {
+      picks, add, remove,
+      problem: Vue.ref(),
+      files: Vue.computed({
+        get: () => picks.value.map(pick => pick.file),
+        set: next => { picks.value = picks.value.filter(pick => next.includes(pick.file)); add(next.filter(file => !picks.value.some(pick => pick.file === file))) },
+      }),
+      clear: () => { picks.value = [] },
+      open: () => {},
+      paste: event => {
+        const files = [...(event.clipboardData?.files ?? [])].filter(file => file.type.startsWith("image/"))
+        if (!files.length) return
+        event.preventDefault()
+        add(files)
+      },
+      drop: () => {},
+    }
+  }
+  const { provideReviewDraft, injectReviewDraft } = await import("${root}app/composables/useReviewDraft.ts")
+  window.injectReviewDraft = injectReviewDraft
+  window.injectDropComments = () => ({
+    user: { id: "me", name: "Me" },
+    people: Vue.ref([]),
+    users: async () => [],
+    attachmentUrl: () => "",
+    can: () => true,
+    thread: () => undefined,
+    addPageComment: async (body, files) => {
+      window.sent.push({ body, files: files.length })
+      return { value: {} }
+    },
+  })
+  const which = new URL(location.href).searchParams.get("box")
+  const app = Vue.createApp({
+    setup() {
+      const draft = provideReviewDraft()
+      // As DropViewer does: the comment goes to the outbox and the box starts over.
+      const submit = (body, files) => {
+        window.sent.push({ body, files: files.length })
+        draft.clear()
+        draft.mentions.value = []
+      }
+      if (which === "decision") {
+        const at = Date.now() - 6 * 60_000
+        const thread = Vue.ref([
+          { id: "a", body: "Which one loads faster on a phone?", by: "Sam", agent: null, version: 1, at, editedAt: null, mine: false },
+        ])
+        const decisions = [{ id: "approach", question: "Which approach should we take?", options: [{ title: "Static" }, { title: "Server" }] }]
+        // As DropViewer's decide does: your message shows at once, and the saved copy replaces it when the server answers.
+        const answer = (index, value, onSaved) => {
+          const pending = { id: "pending-1", body: value.text, by: "Me", agent: null, version: 1, at: Date.now(), editedAt: null, mine: true }
+          thread.value = [...thread.value, pending]
+          window.sent.push({ body: value.text, files: value.files?.length ?? 0 })
+          setTimeout(() => {
+            thread.value = thread.value.map(message => message.id === pending.id ? { ...pending, id: "saved-1" } : message)
+            onSaved?.(true)
+          }, 250)
+        }
+        return () => Vue.h(Dock, { open: false, heading: "none", overlay: true }, {
+          decision: () => Vue.h(Decision, { decisions, picks: [null], threads: [thread.value], onAnswer: answer }),
+          toolbar: () => Vue.h("button", null, "Tools"),
+        })
+      }
+      const card = child => Vue.h("div", { "data-card": "", style: "position: fixed; left: 40px; top: 120px; width: 320px; border: 1px solid #ddd; border-radius: 12px; background: white" }, child)
+      if (which === "page") return () => card(Vue.h(PageComposer))
+      if (which === "pin") return () => card(Vue.h(PinComposer, { onSubmit: submit }))
+      return () => card(Vue.h(CommentThread, { pending: { kind: "page", selector: "" }, onSubmit: submit }))
+    },
+  })
+  Object.assign(app.config.globalProperties, { messageTime, messageTimeTitle })
+  const passthrough = { setup: (_, { slots }) => () => slots.default?.() }
+  app.component("UTooltip", passthrough)
+  app.component("UModal", passthrough)
+  app.component("UButton", {
+    inheritAttrs: false,
+    props: ["loading", "disabled", "icon", "size", "color", "variant", "square", "label", "ui"],
+    setup: (props, { attrs, slots }) => () =>
+      Vue.h("button", { type: "button", ...attrs, disabled: props.disabled || props.loading, style: "width: 28px; height: 28px" }, slots.default?.() ?? props.label),
+  })
+  app.component("UIcon", { render: () => Vue.h("span", { class: "iconify" }) })
+  app.component("ViewerImagePicks", { render: () => null })
+  app.mount("#app")
+`
+const bundle = await build({
+  configFile: false,
+  logLevel: "silent",
+  define: { "process.env.NODE_ENV": JSON.stringify("production") },
+  resolve: { alias: { "#shared": root + "shared", "~": root + "app" } },
+  plugins: [
+    {
+      name: "paste-send-fixture",
+      resolveId: (id) => (id.endsWith("fixture") ? "\0fixture" : components.has(id) ? "\0" + id : undefined),
+      load: (id) => (id === "\0fixture" ? entry : components.get(id.slice(1))),
+    },
+  ],
+  build: { write: false, target: "esnext", lib: { entry: "\0fixture", formats: ["es"] } },
+})
+// The dynamic imports split it, so serve each chunk by its name.
+const chunks = new Map(
+  (Array.isArray(bundle) ? bundle[0] : bundle).output
+    .filter((item) => item.type === "chunk")
+    .map((item) => [item.isEntry ? "fixture.js" : item.fileName, item.code]),
+)
+
+// Each box, the part that holds the field and its buttons, and what the box sits in.
+const boxes = {
+  decision: {
+    field: ".panel[data-open] textarea",
+    composer: ".panel[data-open] form.composer",
+    around: "[data-decision]",
+  },
+  page: { field: "[data-page-composer] textarea", composer: "[data-page-composer]", around: "[data-card]" },
+  pin: { field: "[data-pin-composer] textarea", composer: '[data-slot="comment-composer"]', around: "[data-card]" },
+  thread: {
+    field: "[data-comment-editor] textarea",
+    composer: '[data-slot="comment-composer"]',
+    around: "[data-card]",
+  },
+}
+const DICTATED =
+  "The second option reads better on a phone, but the button under it wraps onto two lines and the price " +
+  "moves below the fold. Could the button keep one line and the price stay next to it?"
+
+async function open(browser, box) {
+  const context = await browser.newContext()
+  if (browser.browserType() === chromium) await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  const page = await context.newPage()
+  await page.route("**/*", (route) =>
+    route.fulfill(
+      chunks.has(new URL(route.request().url()).pathname.slice(1))
+        ? { contentType: "text/javascript", body: chunks.get(new URL(route.request().url()).pathname.slice(1)) }
+        : {
+            contentType: "text/html",
+            body: `<!doctype html><style>${styles}</style><div id="app"></div><script type="module" src="/fixture.js"></script>`,
+          },
+    ),
+  )
+  await page.goto(`https://drop.test/?box=${box}`)
+  await page.locator(boxes[box].field).waitFor({ timeout: 8000 })
+  return page
+}
+
+// Paste through the keyboard, as a dictation tool does, and sample every frame until the message has settled.
+async function pasteAndWatch(page, box) {
+  const { field, composer, around } = boxes[box]
+  await page.locator(field).focus()
+  await page.evaluate((text) => navigator.clipboard.writeText(text), DICTATED)
+  await page.evaluate(
+    ({ composer, around, field }) => {
+      const rect = (selector) => {
+        const box = document.querySelector(selector)?.getBoundingClientRect()
+        return box && { x: box.x, y: box.y, width: box.width, height: box.height, bottom: box.bottom }
+      }
+      window.frames = []
+      const sample = () => {
+        window.frames.push({
+          composer: rect(composer),
+          around: rect(around),
+          text: document.querySelector(field)?.value,
+        })
+        if (window.frames.length < 45) requestAnimationFrame(sample)
+      }
+      sample()
+    },
+    { composer, around, field },
+  )
+  await page.keyboard.press("Control+V")
+  await page.waitForFunction(() => window.frames.length >= 45)
+  return page.evaluate(() => ({ frames: window.frames, sent: window.sent }))
+}
+
+// Positions and sizes round to whole pixels in a frame: 0.5px covers subpixel layout, and any jump is a line or more.
+const TOLERANCE = 0.5
+function assertStill(frames, key, label, fields = ["x", "y", "width", "height"]) {
+  const first = frames[0][key]
+  assert.ok(first, `${label}: there is a ${key}`)
+  for (const [at, frame] of frames.entries())
+    for (const field of fields)
+      assert.ok(
+        Math.abs(frame[key][field] - first[field]) <= TOLERANCE,
+        `${label}: the ${key}'s ${field} moved from ${first[field]} to ${frame[key][field]} on frame ${at} (text in the box: ${JSON.stringify(frame.text?.slice(0, 20))})`,
+      )
+}
+
+for (const [name, type] of [
+  ["Chromium", chromium],
+  ["Firefox", firefox],
+])
+  for (const box of Object.keys(boxes))
+    test(
+      `${name}: a paste into the ${box} box sends it and nothing around the box moves`,
+      { timeout: 30_000 },
+      async () => {
+        const browser = await type.launch({
+          firefoxUserPrefs: { "dom.events.testing.asyncClipboard": true, "dom.events.asyncClipboard.readText": true },
+        })
+        try {
+          const page = await open(browser, box)
+          const { frames, sent } = await pasteAndWatch(page, box)
+          assert.deepEqual(sent, [{ body: DICTATED, files: 0 }])
+          assert.ok(
+            frames.every((frame) => !frame.text),
+            "the pasted text never shows in the box",
+          )
+          assertStill(frames, "composer", box)
+          // Under a question the new message takes its place in the thread above the box, so the card grows upward.
+          assertStill(frames, "around", box, box === "decision" ? ["x", "width", "bottom"] : undefined)
+        } finally {
+          await browser.close()
+        }
+      },
+    )
+
+test(
+  "Chromium: a question's new message animates in once and its saved copy doesn't replay it",
+  { timeout: 30_000 },
+  async () => {
+    const browser = await chromium.launch()
+    try {
+      const page = await open(browser, "decision")
+      await pasteAndWatch(page, "decision")
+      await page.waitForSelector('[data-message="saved-1"]')
+      assert.equal(
+        await page.locator('[data-message="saved-1"]').evaluate((el) => getComputedStyle(el).animationName),
+        "none",
+      )
+      assert.equal(await page.locator(boxes.decision.field).inputValue(), "")
+    } finally {
+      await browser.close()
+    }
+  },
+)
