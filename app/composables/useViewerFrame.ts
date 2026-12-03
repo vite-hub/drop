@@ -82,16 +82,23 @@ export function useViewerFrame(options: {
 
   const imageBlob = shallowRef<Blob>()
   const { base64: imageData } = useBase64(imageBlob)
-  onMounted(async () => {
-    if (drop.value.kind !== "image" || !drop.value.url) return
-    const url = drop.value.url
-    imageBlob.value =
-      (await takePrefetched<Blob>(keys.image(url))) ??
-      (await $fetch<Blob>(url, { responseType: "blob" }).catch((error: unknown) => {
-        reportClientError("image-load", error, { drop: drop.value.id })
-        return undefined
-      }))
-  })
+  onMounted(() =>
+    watch(
+      () => (drop.value.kind === "image" ? drop.value.url : undefined),
+      async (url) => {
+        imageBlob.value = undefined
+        if (!url) return
+        const blob =
+          (await takePrefetched<Blob>(keys.image(url))) ??
+          (await $fetch<Blob>(url, { responseType: "blob" }).catch((error: unknown) => {
+            reportClientError("image-load", error, { drop: drop.value.id })
+            return undefined
+          }))
+        if (drop.value.url === url) imageBlob.value = blob
+      },
+      { immediate: true },
+    ),
+  )
 
   const attached = useAttachmentData(drop)
 
@@ -391,16 +398,18 @@ export function useViewerFrame(options: {
     }
   })
   onMounted(() => contentOrigin.value && send({ type: "hello" }))
-  watch([srcdoc, () => isApp.value && location.value], ([value, at], [before]) => {
-    if (!contentOrigin.value && value === before) return
-    if (
-      contentOrigin.value &&
-      (asked ? value === frameDocument && (at === false || at === frameLocation) : frameSrc.value === hostUrl())
-    )
-      return
+  watch([srcdoc, () => isApp.value && location.value, contentOrigin], ([value, at, origin], [before, , oldOrigin]) => {
+    if (origin === oldOrigin) {
+      if (!origin && value === before) return
+      if (
+        origin &&
+        (asked ? value === frameDocument && (at === false || at === frameLocation) : frameSrc.value === hostUrl())
+      )
+        return
+    }
     ready.value = false
     variants.value = null
-    if (contentOrigin.value) reloadFrame()
+    if (origin || oldOrigin) reloadFrame()
   })
   watch([ready, options.pinned], () => {
     if (ready.value)

@@ -111,12 +111,23 @@ export function useLiveEditor(drop: Ref<DropDetail>, options: { publicView: bool
 
   async function open() {
     if (editing.value || opening.value || !drop.value.canEdit) return
+    const { id: dropId, version } = drop.value
     opening.value = true
     try {
       const [{ useLiveRoom }, { documentId: id }] = await Promise.all([
         import("~/composables/live-room"),
-        $fetch<{ documentId: string }>(`/api/drops/${drop.value.id}/edit`, { method: "POST" }),
+        $fetch<{ documentId: string }>(`/api/drops/${dropId}/edit`, { method: "POST" }),
       ])
+      if (!scope.active || drop.value.id !== dropId || drop.value.version !== version) return
+      const draft = draftOf(id)
+      if (!draft || draft.id !== dropId) throw new Error("The server returned a draft for a different drop.")
+      if (draft.version !== version) {
+        notify.alert(
+          `The editor opened v${draft.version}, but you're viewing v${version}`,
+          "Reload this page, then try Edit again.",
+        )
+        return
+      }
       room.value ??= scope.run(() => useLiveRoom(documentId, () => me.value))
       if (room.value) {
         room.value.edited.value = false
@@ -168,7 +179,15 @@ export function useLiveEditor(drop: Ref<DropDetail>, options: { publicView: bool
   }
 
   async function publish(force = false): Promise<void> {
-    if (!editing.value || publishing.value) return
+    const document = documentId.value
+    const draft = document && draftOf(document)
+    if (!draft || publishing.value) return
+    const current = () =>
+      scope.active &&
+      documentId.value === document &&
+      drop.value.id === draft.id &&
+      drop.value.version === draft.version
+    if (!current()) return
     if (uploading.value) {
       notify.say("Wait for images to finish uploading before publishing")
       return
@@ -176,13 +195,11 @@ export function useLiveEditor(drop: Ref<DropDetail>, options: { publicView: bool
     publishing.value = true
     try {
       await realtime.value?.save()
-      const next = await $fetch<DropSummary & EmbedCheck & { unchanged?: boolean }>(
-        `/api/drops/${drop.value.id}/versions`,
-        {
-          method: "POST",
-          body: { version: drop.value.version, force },
-        },
-      )
+      if (!current()) return
+      const next = await $fetch<DropSummary & EmbedCheck & { unchanged?: boolean }>(`/api/drops/${draft.id}/versions`, {
+        method: "POST",
+        body: { version: draft.version, force },
+      })
       if (next.unchanged) {
         notify.done("Nothing to publish: the draft matches")
         return
@@ -197,9 +214,11 @@ export function useLiveEditor(drop: Ref<DropDetail>, options: { publicView: bool
       notify.privateEmbeds(next)
       await refreshNuxtData([keys.drops, keys.tree, keys.pinned, keys.usage])
       await promiseTimeout(300)
+      if (!current()) return
       close()
       await openLatest(next.id)
     } catch (error) {
+      if (!current()) return
       const errors = errorData(error, LintFailureSchema)?.problems.filter((problem) => problem.severity === "error")
       if (errors?.length) {
         notify.alert(
@@ -223,6 +242,7 @@ export function useLiveEditor(drop: Ref<DropDetail>, options: { publicView: bool
         confirmLabel: "Publish anyway",
         destructive: true,
       })
+      if (!current()) return
       if (replace) return await publish(true)
       notify.say(`v${head.version} is the latest version. Your draft stays here`, {
         icon: "i-mingcute-history-line",
@@ -239,6 +259,7 @@ export function useLiveEditor(drop: Ref<DropDetail>, options: { publicView: bool
     }
   }
 
+  watch([() => drop.value.id, () => drop.value.version], close, { flush: "sync" })
   onScopeDispose(close)
 
   return {

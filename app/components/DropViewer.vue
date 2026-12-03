@@ -590,7 +590,7 @@ const { items: galleryItems, at: galleryAt, prev: prevImage, next: nextImage } =
 const router = useRouter()
 const inFolder = useFolderReview(drop, {
   publicView,
-  available: () => !editing.value && !trashed.value && !older.value && !shownVersion.value,
+  available: () => !editing.value && !live.opening.value && !trashed.value && !older.value && !shownVersion.value,
 })
 const { items: folderItems, at: folderAt, listOpen: folderListOpen, shown: folderShown } = inFolder
 
@@ -2326,6 +2326,31 @@ watch(
   () => (commentsOpen.value ? threadComment.value?.n : undefined),
   (n) => textValue(route.query.comment) !== (n ? String(n) : undefined) && void setQuery({ comment: n }),
 )
+watch(
+  () => drop.value.id,
+  () => {
+    annotations.dismiss()
+    popover.value = selection.value = lightbox.value = null
+    tool.value = "browse"
+    commentsOpen.value = commentMode.value = false
+    commentsStatus.value = "open"
+    moreOpen.value = detailsPop.value = shareOpen.value = editNoteOpen.value = peek.value = false
+    shareInvoker.value = undefined
+    sentNotice.value = true
+    restoring.value = deciding.value = awaitingSpot.value = false
+    advance.stop()
+    spotWait.stop()
+    dockedThread.value = accepting.value = null
+    typingField.value = null
+    typingText.value = ""
+    variants.value = null
+    pageErrors.value = drop.value.errors ?? []
+    pageDrafts.clear()
+    autoShot = null
+    listBefore = pushedChanges = false
+  },
+  { flush: "sync" },
+)
 </script>
 
 <template>
@@ -2443,12 +2468,14 @@ watch(
           />
           <LazyViewerFolder
             v-else-if="drop.kind === 'folder'"
+            :key="drop.id"
             :drop="drop"
             :public-view="publicView"
             :show-description="showDescription"
           />
           <LazyViewerSite
             v-else-if="drop.kind === 'site'"
+            :key="drop.id"
             ref="siteRef"
             :comments="comments"
             :dock-top="reviewDock?.top"
@@ -2464,7 +2491,7 @@ watch(
             :drop="drop"
             @revision="applyBoardRevision"
           />
-          <LazyViewerLink v-else-if="drop.kind === 'link'" :drop="drop" />
+          <LazyViewerLink v-else-if="drop.kind === 'link'" :key="drop.id" :drop="drop" />
           <LazyViewerVideo
             v-else-if="video && drop.url"
             :key="`${drop.id}@${drop.version}:${drop.url}`"
@@ -2482,6 +2509,7 @@ watch(
           />
           <LazyViewerPdf
             v-else-if="pdf && drop.url"
+            :key="drop.id"
             ref="pdfRef"
             :can-comment="drop.canComment && annotationsEnabled && !trashed"
             :comments="pdfComments"
@@ -2490,7 +2518,11 @@ watch(
             @open="focusComment"
             @page="showPage"
           />
-          <div v-else-if="drop.kind === 'file' && !drop.html" class="grid flex-1 place-items-center p-10 text-center">
+          <div
+            v-else-if="drop.kind === 'file' && !drop.html"
+            :key="drop.id"
+            class="grid flex-1 place-items-center p-10 text-center"
+          >
             <div>
               <UIcon name="i-mingcute-file-line" class="size-8 text-dimmed" />
               <p class="mt-3 font-mono text-sm">{{ drop.filename }}</p>
@@ -2558,6 +2590,7 @@ watch(
 
           <ViewerPageIsland
             ref="pageIsland"
+            :key="drop.id"
             :can-comment="canCommentOnPage && !marking"
             :comments="overlays.pins ? wholePage : []"
             :commenting="commentMode"
