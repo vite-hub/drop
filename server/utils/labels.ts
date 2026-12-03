@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm"
+import { and, eq, inArray, notExists, sql } from "drizzle-orm"
 import { HTTPError } from "h3"
 import * as v from "valibot"
 import { chunkParameters, db } from "vite-hub/database"
@@ -8,20 +8,23 @@ import { dropLabels } from "../databases/default/index"
 import type { DropRow } from "./drops/types"
 
 const GENERAL_KEY = "PERS"
+const LEGACY_GENERAL_KEY = "MISC"
 const GENERAL_NAME = "Personal"
 const GENERAL_COLOR = "#6b7280"
 const KEY_PATTERN = /^[A-Z]{4}$/
 const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/
 const SVG_LIMIT = 8 * 1024
+const UPLOAD_SVG_LIMIT = 3 * 1024
 const SVG_DATA = "data:image/svg+xml;base64,"
+const REPOSITORY_PREFIX = "repo:"
 
 function svgMarkup(value: string): string | undefined {
   if (value.startsWith("<")) return value
-  const data = /^data:image\/svg\+xml(;base64)?,(.*)$/s.exec(value)
+  const data = /^data:image\/svg\+xml(?:;charset=utf-8)?(;base64)?,(.*)$/is.exec(value)
   if (!data) return undefined
   try {
     return data[1]
-      ? new TextDecoder().decode(Uint8Array.from(atob(data[2]!), (char) => char.charCodeAt(0)))
+      ? new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(atob(data[2]!), (char) => char.charCodeAt(0)))
       : decodeURIComponent(data[2]!)
   } catch {
     return undefined
@@ -39,14 +42,18 @@ function toIcon(value: string): string | undefined {
 
 const icon = v.pipe(
   v.string(),
-  v.trim(),
   v.rawTransform(({ dataset, addIssue, NEVER }) => {
-    const out = toIcon(dataset.value)
+    const out = toIcon(dataset.value.trim())
     if (out) return out
     addIssue({ message: `icon must be an https URL or an SVG logo of at most ${SVG_LIMIT / 1024} KB.` })
     return NEVER
   }),
 )
+
+export function checkUploadLabelIcon(normalized: string | undefined) {
+  if (normalized?.startsWith(SVG_DATA) && normalized.length - SVG_DATA.length > (UPLOAD_SVG_LIMIT / 3) * 4)
+    throw new HTTPError({ status: 400, message: "An SVG logo for a file or archive upload URL must be at most 3 KB." })
+}
 
 export const LabelFields = {
   name: v.pipe(v.string(), v.minLength(1), v.maxLength(80)),
@@ -79,7 +86,7 @@ export const LabelInput = v.pipe(
       v.pipe(
         LabelFields.icon,
         v.description(
-          "The project's logo: its SVG (markup or a data:image/svg+xml URL, at most 8 KB), or an https image URL. In T3 Code it's the file at the project's faviconPath. Without one the label shows the name's first letter. Updates the label's icon.",
+          "The project's logo: its SVG (markup or a data:image/svg+xml URL, at most 8 KB, or 3 KB when requesting a file or archive upload URL), or an https image URL. In T3 Code it's the file at the project's faviconPath. Without one the label shows the name's first letter. Updates the label's icon.",
         ),
       ),
     ),
@@ -144,6 +151,7 @@ function keyCandidates(name: string): string[] {
   for (const a of ALPHABET) out.add(base.slice(0, 3) + a)
   for (const a of ALPHABET) for (const b of ALPHABET) out.add(base.slice(0, 2) + a + b)
   out.delete(GENERAL_KEY)
+  out.delete(LEGACY_GENERAL_KEY)
   return [...out]
 }
 
@@ -154,26 +162,37 @@ const lastSegment = (name: string) =>
     .findLast(Boolean) ?? name
 
 function repositoryRef(repository: string | undefined) {
-  const ref = repository
-    ?.trim()
+  let ref = repository?.trim()
+  if (!ref) return undefined
+  if (/^[a-z][a-z\d+.-]*:\/\//i.test(ref)) {
+    const url = URL.parse(ref)
+    if (!url?.host) return undefined
+    ref = url.host + url.pathname
+  } else {
+    ref = ref.replace(/^[^@/]+@([^:/]+):/, "$1/")
+  }
+  ref = ref
     .toLowerCase()
-    .replace(/^[a-z+]+:\/\//, "")
-    .replace(/^[^@/]+@([^:/]+):/, "$1/")
-    .replace(/\.git$/, "")
     .replace(/\/+$/, "")
+    .replace(/\.git$/, "")
   return ref || undefined
 }
 
 async function ensureGeneral(ownerId: string): Promise<LabelRow> {
-  await db
-    .insert(dropLabels)
-    .values({ ownerId, key: GENERAL_KEY, projectRef: null, name: GENERAL_NAME, color: GENERAL_COLOR, locked: true })
-    .onConflictDoNothing()
-  const [row] = await db
-    .select()
-    .from(dropLabels)
-    .where(and(eq(dropLabels.ownerId, ownerId), eq(dropLabels.key, GENERAL_KEY)))
-  return row!
+  for (const key of [GENERAL_KEY, LEGACY_GENERAL_KEY]) {
+    const [created] = await db
+      .insert(dropLabels)
+      .values({ ownerId, key, projectRef: null, name: GENERAL_NAME, color: GENERAL_COLOR, locked: true })
+      .onConflictDoNothing()
+      .returning()
+    if (created) return created
+    const [row] = await db
+      .select()
+      .from(dropLabels)
+      .where(and(eq(dropLabels.ownerId, ownerId), eq(dropLabels.key, key)))
+    if (row?.locked) return row
+  }
+  throw new HTTPError({ status: 409, message: "No free label key is left for personal drops." })
 }
 
 const byProject = (ownerId: string, project: string) =>
@@ -184,21 +203,25 @@ export type LabelSource = { project?: string; repository?: string }
 async function resolveLabel(ownerId: string, source: LabelSource | undefined, input?: LabelInput): Promise<LabelRow> {
   const ref = repositoryRef(source?.repository)
   if (!ref) return ensureGeneral(ownerId)
-  const [found] = await db.select().from(dropLabels).where(byProject(ownerId, ref))
+  const repository = REPOSITORY_PREFIX + ref
+  const lookup = () => db.select().from(dropLabels).where(byProject(ownerId, repository))
+  const [found] = await lookup()
   if (found) return syncLabel(found, input)
   const project = source?.project?.trim()
-  const [older] = project ? await db.select().from(dropLabels).where(byProject(ownerId, project)) : []
-  if (older) {
-    await db
+  if (project && !project.startsWith(REPOSITORY_PREFIX)) {
+    const [adopted] = await db
       .update(dropLabels)
-      .set({ projectRef: ref })
-      .where(and(eq(dropLabels.ownerId, ownerId), eq(dropLabels.key, older.key), eq(dropLabels.projectRef, project!)))
-    return syncLabel({ ...older, projectRef: ref }, input)
+      .set({ projectRef: repository })
+      .where(
+        and(byProject(ownerId, project), notExists(db.select().from(dropLabels).where(byProject(ownerId, repository)))),
+      )
+      .returning()
+    if (adopted) return syncLabel(adopted, input)
   }
   const name = input?.name ?? project ?? lastSegment(ref)
   const wanted = input?.key?.toUpperCase()
   const candidates = [
-    ...(wanted && KEY_PATTERN.test(wanted) && wanted !== GENERAL_KEY ? [wanted] : []),
+    ...(wanted && KEY_PATTERN.test(wanted) && wanted !== GENERAL_KEY && wanted !== LEGACY_GENERAL_KEY ? [wanted] : []),
     ...keyCandidates(name),
   ]
   for (const key of new Set(candidates)) {
@@ -207,7 +230,7 @@ async function resolveLabel(ownerId: string, source: LabelSource | undefined, in
       .values({
         ownerId,
         key,
-        projectRef: ref,
+        projectRef: repository,
         name: name.slice(0, 80),
         color: (input?.color ?? hashColor(ref)).toLowerCase(),
         icon: input?.icon ?? null,
@@ -216,7 +239,7 @@ async function resolveLabel(ownerId: string, source: LabelSource | undefined, in
       .onConflictDoNothing()
       .returning()
     if (created) return created
-    const [raced] = await db.select().from(dropLabels).where(byProject(ownerId, ref))
+    const [raced] = await lookup()
     if (raced) return syncLabel(raced, input)
   }
   throw new HTTPError({ status: 409, message: "No free label key is left for this project." })
@@ -338,5 +361,7 @@ export const toLabelSummary = (row: LabelRow) => ({
   icon: row.icon,
   description: row.description,
   locked: row.locked,
-  projectRef: row.projectRef,
+  projectRef: row.projectRef?.startsWith(REPOSITORY_PREFIX)
+    ? row.projectRef.slice(REPOSITORY_PREFIX.length)
+    : row.projectRef,
 })

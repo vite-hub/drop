@@ -122,9 +122,11 @@ test("one repository is one label, however it's spelled, keyed by its last part"
   const first = await idOf(publish, session("https://github.com/Vite-Hub/drop.git"))
   const second = await idOf(publish, session("git@github.com:vite-hub/drop"))
   const third = await idOf(publish, session("github.com/vite-hub/drop/"))
+  const fourth = await idOf(publish, session("ssh://git@github.com/vite-hub/drop.git"))
+  const fifth = await idOf(publish, session("https://github.com/vite-hub/drop.git/"))
   assert.deepEqual(
-    [first, second, third].map((item) => item.label.id),
-    ["DROP-1", "DROP-2", "DROP-3"],
+    [first, second, third, fourth, fifth].map((item) => item.label.id),
+    ["DROP-1", "DROP-2", "DROP-3", "DROP-4", "DROP-5"],
   )
   assert.equal(first.label.name, "vitehub/drop")
 })
@@ -135,26 +137,34 @@ test("a label made from a project's name moves onto its repository, keeping its 
       "INSERT INTO drop_labels (owner_id, key, project_ref, name, color, next) VALUES (?, 'VITE', 'vite-doctor', 'vite-doctor', '#6ac639', 3)",
     )
     .run(who.userId)
-  const made = await idOf(
+  const [first, second] = await Promise.all([idOf(publish, from("vite-doctor")), idOf(publish, from("vite-doctor"))])
+  assert.deepEqual([first.label.id, second.label.id].sort(), ["VITE-3", "VITE-4"])
+  const later = await idOf(publish, from("vite-doctor", { agent: { session: { repository: repo("vite-doctor") } } }))
+  assert.equal(later.label.id, "VITE-5")
+})
+
+test("a fork cannot adopt a label already bound to another repository", async () => {
+  const original = await idOf(publish, from("drop"))
+  const fork = await idOf(
     publish,
-    doc({ agent: { model: "m", session: { project: "vite-doctor", repository: "github.com/acme/vite-doctor" } } }),
+    doc({ agent: { session: { project: repo("drop"), repository: "github.com/alex/drop" } } }),
   )
-  assert.equal(made.label.id, "VITE-3")
-  assert.equal(
-    sql.prepare("SELECT project_ref FROM drop_labels WHERE key = 'VITE'").get().project_ref,
-    repo("vite-doctor"),
-  )
+  assert.notEqual(fork.label.key, original.label.key)
+  assert.equal((await idOf(publish, from("drop"))).label.id, "DROP-2")
 })
 
 test("a project's logo is an SVG kept inline, or an https URL; anything else is refused", async () => {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>'
   const inline = await idOf(publish, from("drop", { label: { icon: svg } }))
   assert.equal(inline.label.icon, `data:image/svg+xml;base64,${btoa(svg)}`)
-  const encoded = await idOf(
-    publish,
-    from("drop", { label: { icon: `data:image/svg+xml,${encodeURIComponent(svg)}` } }),
-  )
-  assert.equal(encoded.label.icon, inline.label.icon)
+  for (const icon of [
+    `data:image/svg+xml,${encodeURIComponent(svg)}`,
+    ` data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)} `,
+    `data:image/svg+xml;charset=UTF-8;base64,${btoa(svg)}`,
+  ]) {
+    const encoded = await idOf(publish, from("drop", { label: { icon } }))
+    assert.equal(encoded.label.icon, inline.label.icon)
+  }
   const url = await idOf(publish, from("drop", { label: { icon: "https://example.com/logo.svg" } }))
   assert.equal(url.label.icon, "https://example.com/logo.svg")
   for (const icon of [
@@ -166,6 +176,25 @@ test("a project's logo is an SVG kept inline, or an https URL; anything else is 
     `<svg>${"x".repeat(9000)}</svg>`,
   ])
     assert.match((await call(publish, from("drop", { label: { icon } }))).message ?? "", /icon must be/)
+})
+
+test("requesting file and archive upload URLs allows up to 3 KB of SVG", async ({ onTestFinished }) => {
+  state.contentOrigin = "https://*-drop.example"
+  onTestFinished(() => {
+    delete state.contentOrigin
+  })
+  const svg = (desc) => `<svg xmlns="http://www.w3.org/2000/svg"><desc>${desc}</desc></svg>`
+  const small = svg("x".repeat(3072 - Buffer.byteLength(svg(""))))
+  const large = small.replace("</desc>", "x</desc>")
+  for (const input of [{ file: { name: "notes.md" }, images: [{ name: "logo.png" }] }, { archive: {} }]) {
+    const options = { ...input, markdown: undefined }
+    const accepted = await call(publish, from("drop", { ...options, label: { icon: small } }))
+    assert.match(accepted.structuredContent?.uploadUrl ?? accepted.message, /\/api\/uploads\//)
+    const refused = await call(publish, from("drop", { ...options, label: { icon: large } }))
+    assert.match(refused.message, /SVG logo .* at most 3 KB/)
+  }
+  const inline = await idOf(publish, from("drop", { label: { icon: large } }))
+  assert.equal(inline.label.icon, `data:image/svg+xml;base64,${btoa(large)}`)
 })
 
 test("numbers are never reused, a new version keeps its ID, and concurrent publishes get distinct numbers", async () => {
@@ -246,11 +275,27 @@ test("labels list and edit through the API, never the key", async () => {
     [edited.name, edited.color, edited.icon, edited.description],
     ["Hub", "#abcdef", "https://example.com/i.png", "d"],
   )
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>'
+  const editedSvg = await patch("VHUB", { icon: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` })
+  assert.equal(editedSvg.icon, `data:image/svg+xml;base64,${btoa(svg)}`)
   await assert.rejects(patch("VHUB", { key: "NEWK" }))
   await assert.rejects(patch("VHUB", { color: "red" }))
   await assert.rejects(patch("NOPE", { name: "x" }), { status: 404 })
   state.who = { ...who, actorKind: "agent" }
   await assert.rejects(patch("VHUB", { name: "x" }), { status: 403 })
+})
+
+test("an existing PERS project keeps its label while personal numbering continues on MISC", async () => {
+  const insert = sql.prepare(
+    "INSERT INTO drop_labels (owner_id, key, project_ref, name, color, next, locked) VALUES ('owner', ?, ?, ?, '#6b7280', ?, ?)",
+  )
+  insert.run("MISC", null, "Misc", 2, 1)
+  insert.run("PERS", "Personal Website", "Personal Website", 5, 0)
+  insertDrop("old", { label_key: "MISC", label_number: 1 })
+  sql.exec(readFileSync("server/databases/default/migrations/20261203080000_drop_general_label/migration.sql", "utf8"))
+  assert.equal(sql.prepare("SELECT label_key FROM drops WHERE id = 'old'").get().label_key, "MISC")
+  assert.equal((await idOf(publish, doc())).label.id, "MISC-2")
+  assert.equal((await idOf(publish, from("Personal Website"))).label.id, "PERS-5")
 })
 
 test("the general label's migration turns MISC into PERS, keeping every number, and leaves project labels alone", () => {
