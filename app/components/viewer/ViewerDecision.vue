@@ -272,7 +272,7 @@ function nextOpen(from: number) {
       <UIcon class="size-3.5 shrink-0 rotate-180" name="i-mingcute-down-line" />
     </button>
     <template v-else>
-      <div class="head">
+      <div class="head items-center">
         <h2 v-if="several" class="min-w-0 flex-1 truncate text-[13px] font-medium text-highlighted">
           Questions
           <span class="font-normal text-muted tabular-nums"
@@ -315,14 +315,14 @@ function nextOpen(from: number) {
               </span>
               <span class="rtext">
                 <span class="rq">
-                  {{ decision.question
+                  <span class="n">{{ index + 1 }}.</span> {{ decision.question
                   }}<span v-if="decision.multiple" class="font-normal text-muted"> · Multiple</span>
                 </span>
                 <span v-if="picks[index]" class="ra" :inert="shown === index || undefined">
                   <span class="ra-in">
                     <span v-if="choiceLabel(index)" class="ra-choice">{{ choiceLabel(index) }}</span>
                     <span v-if="picks[index]!.text" class="ra-text">“{{ picks[index]!.text }}”</span>
-                    <span v-if="picks[index]!.images?.length" class="ra-images">
+                    <span v-if="picks[index]!.images?.length" class="ra-images items-center">
                       <UIcon class="size-3" name="i-mingcute-pic-line" />{{ picks[index]!.images!.length }}
                     </span>
                   </span>
@@ -507,7 +507,6 @@ function nextOpen(from: number) {
   display: flex;
   min-height: 34px;
   flex: none;
-  align-items: center;
   gap: 8px;
   padding: 0 6px 0 12px;
 }
@@ -526,6 +525,7 @@ function nextOpen(from: number) {
   border-radius: 6px;
   text-align: left;
   font-size: 12.5px;
+  line-height: 18px;
   outline: none;
 }
 .row:hover {
@@ -537,11 +537,11 @@ function nextOpen(from: number) {
 }
 .state {
   flex: none;
-  margin-top: 3px;
   display: grid;
   place-items: center;
   width: 14px;
   height: 14px;
+  margin-top: 2px;
   border-radius: 50%;
   box-shadow: inset 0 0 0 1px var(--ui-border-accented);
   color: var(--ui-bg);
@@ -558,15 +558,18 @@ function nextOpen(from: number) {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  line-height: 20px;
 }
 .rq {
   font-weight: 500;
   color: var(--ui-text-highlighted);
 }
+.n {
+  font-variant-numeric: tabular-nums;
+}
 /* The answer reads under its question, and folds away while the options show it. */
 .ra {
   display: grid;
+  line-height: 20px;
   grid-template-rows: 1fr;
   opacity: 1;
   transition:
@@ -598,7 +601,6 @@ function nextOpen(from: number) {
 }
 .ra-images {
   display: inline-flex;
-  align-items: center;
   gap: 2px;
   margin-left: 6px;
   vertical-align: -2px;
