@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const emit = defineEmits<{ draftChange: [id: string, pending: boolean] }>()
+const sendAfterPaste = usePasteSend()
 const draftId = useId()
 const { addPageComment } = injectDropComments()!
 const notify = useNotify()
@@ -37,6 +38,10 @@ async function send() {
   } finally {
     sending.value--
   }
+}
+function pasted(event: ClipboardEvent) {
+  images.paste(event)
+  sendAfterPaste(event, send)
 }
 function enter(event: KeyboardEvent) {
   if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || touch.value) return
@@ -78,14 +83,16 @@ defineExpose({ focus: () => field.value?.focus({ preventScroll: true }) })
         rows="1"
         @input="error = undefined"
         @keydown.enter="enter"
-        @paste="images.paste"
+        @paste="pasted"
       />
       <UButton
         aria-label="Send comment"
+        class="pointer-coarse:size-9 pointer-coarse:justify-center"
         color="neutral"
         :disabled="empty"
         icon="i-mingcute-arrow-up-line"
         size="sm"
+        :ui="{ leadingIcon: 'pointer-coarse:size-5' }"
         @click="send"
       />
     </div>

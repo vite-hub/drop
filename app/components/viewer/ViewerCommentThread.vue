@@ -34,6 +34,7 @@ const can: CommentCan = (action, context) =>
   !(action === "delete" && props.comment && context.message?.id === props.comment.messageId) &&
   dropComments.can(action, context)
 const accept = COMMENT_IMAGE_TYPES.join(",")
+const sendAfterPaste = usePasteSend()
 
 const draft = props.pending ? injectReviewDraft()! : undefined
 const body = draft?.body ?? ref("")
@@ -178,6 +179,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
         :users="lookup"
         :people="composerPeople"
         @cancel="emit('cancel')"
+        @paste="sendAfterPaste($event, send)"
         @submit="send"
       >
         <template v-if="suggesting" #extra>

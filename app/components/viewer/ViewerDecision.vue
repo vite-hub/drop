@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { MAX_ANSWER_TEXT } from "#shared/schemas"
 import type { DropDecision, DropPick, DropPickMessage } from "#shared/types"
 
 const props = defineProps<{
@@ -64,6 +65,7 @@ function onEditKey(event: KeyboardEvent) {
 }
 
 const added = props.decisions.map(() => useImagePicks())
+const sendAfterPaste = usePasteSend()
 const dropped = reactive(new Map<number, string[]>())
 const savedImages = (index: number) =>
   (props.picks[index]?.images ?? []).filter(
@@ -106,6 +108,11 @@ function write(index: number) {
     if (!images.picks.value.length) images.clear()
     dropped.delete(index)
   })
+}
+function pasted(event: ClipboardEvent, index: number) {
+  if (props.busy || props.readonly) return
+  added[index]!.paste(event)
+  sendAfterPaste(event, () => write(index))
 }
 function onKey(event: KeyboardEvent, index: number) {
   event.stopPropagation()
@@ -594,7 +601,7 @@ function nextOpen(from: number) {
                             :value="editing!.body"
                             aria-label="Edit your message"
                             class="bubble edit"
-                            maxlength="500"
+                            :maxlength="MAX_ANSWER_TEXT"
                             rows="1"
                             @blur="saveEdit"
                             @input="editing!.body = ($event.target as HTMLTextAreaElement).value"
@@ -668,13 +675,13 @@ function nextOpen(from: number) {
                           <textarea
                             :aria-label="hasOption(index) ? 'Comment on your answer' : 'Your own answer'"
                             :disabled="busy || readonly"
-                            maxlength="500"
+                            :maxlength="MAX_ANSWER_TEXT"
                             :placeholder="placeholder(decision, index)"
                             rows="1"
                             :value="draftOf(index)"
                             @input="setDraft(index, ($event.target as HTMLTextAreaElement).value)"
                             @keydown="onKey($event, index)"
-                            @paste="!(busy || readonly) && added[index]!.paste($event)"
+                            @paste="pasted($event, index)"
                           />
                           <button
                             :aria-label="keeps(index) ? 'Save answer' : 'Remove answer'"
@@ -1111,6 +1118,7 @@ textarea {
 }
 textarea::placeholder {
   color: var(--ui-text-dimmed);
+  font-size: 13px;
 }
 .send {
   display: grid;
@@ -1123,6 +1131,33 @@ textarea::placeholder {
   border-radius: 6px;
   background: var(--ui-bg-inverted);
   color: var(--ui-text-inverted);
+}
+@media (pointer: coarse) {
+  .attach,
+  .send {
+    position: relative;
+    width: 32px;
+    height: 32px;
+    margin-top: 0;
+  }
+  .send {
+    border-radius: 50%;
+  }
+  .attach::after,
+  .send::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
+  .attach :deep(.iconify),
+  .send :deep(.iconify) {
+    width: 18px;
+    height: 18px;
+  }
+  textarea {
+    padding-block: 5px;
+    line-height: 22px;
+  }
 }
 .send:disabled {
   background: var(--ui-bg-elevated);
