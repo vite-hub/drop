@@ -115,6 +115,22 @@ const before = await page.evaluate((bar) => {
 }, BAR)
 check(before.bar, "the bar is on the page")
 
+const nextButton = await page.locator(`${BAR} [data-usage="folder-next"]`).boundingBox()
+assert.ok(nextButton, "the Next button is visible")
+await page.mouse.move(nextButton.x + nextButton.width / 2, nextButton.y + nextButton.height / 2)
+check(
+  await page
+    .getByRole("tooltip")
+    .filter({ hasText: /Next/ })
+    .waitFor({ timeout: 3000 })
+    .then(
+      () => true,
+      () => false,
+    ),
+  "the first mouse entry opens Next's tooltip without another move",
+)
+await page.mouse.move(0, 0)
+
 await page.keyboard.press("j")
 if (await shown("Bravo", 2)) {
   check(

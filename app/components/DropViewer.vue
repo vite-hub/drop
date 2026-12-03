@@ -581,7 +581,7 @@ const { items: galleryItems, at: galleryAt, prev: prevImage, next: nextImage } =
 const router = useRouter()
 const inFolder = useFolderReview(drop, {
   publicView,
-  available: () => !editing.value && !trashed.value && !older.value && !shownVersion.value,
+  available: () => !editing.value && !live.opening.value && !trashed.value && !older.value && !shownVersion.value,
 })
 const { items: folderItems, at: folderAt, listOpen: folderListOpen, shown: folderShown } = inFolder
 

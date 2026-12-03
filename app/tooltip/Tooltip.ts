@@ -1,5 +1,5 @@
 import Tooltip from "@nuxt/ui/components/Tooltip.vue"
-import { camelize, cloneVNode, Comment, defineComponent, getCurrentInstance, h, nextTick, ref, type VNode } from "vue"
+import { camelize, cloneVNode, Comment } from "vue"
 
 // SAFETY: a compiled SFC keeps its runtime props on `props`, and Tooltip.vue declares them as an object.
 const OWN = new Set(Object.keys((Tooltip as { props?: object }).props ?? {}))
@@ -14,16 +14,19 @@ export default defineComponent({
     const used = ref(false)
     const instance = getCurrentInstance()!
     async function use(event: Event) {
-      if (used.value) return
-      const focused = event.type === "focusin"
+      if (used.value || (event instanceof PointerEvent && event.pointerType === "touch")) return
       used.value = true
-      if (!focused) return
       await nextTick()
       const el: unknown = instance.subTree.el
       let node = el instanceof Node ? el : null
       while (node && !(node instanceof HTMLElement)) node = node.nextSibling
       if (!(node instanceof HTMLElement)) return
-      ;(node.matches(FOCUSABLE) ? node : node.querySelector<HTMLElement>(FOCUSABLE))?.focus()
+      if (event instanceof PointerEvent) {
+        if (node.contains(document.elementFromPoint(event.clientX, event.clientY)))
+          node.dispatchEvent(new PointerEvent("pointermove", event))
+      } else {
+        ;(node.matches(FOCUSABLE) ? node : node.querySelector<HTMLElement>(FOCUSABLE))?.focus()
+      }
     }
     return () => {
       const eager = used.value || !slots.default || Object.keys(attrs).some((key) => CONTROLLED.has(camelize(key)))

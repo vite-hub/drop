@@ -8,18 +8,33 @@ type FolderMove = { id: string; folder: string; path: string }
 
 function createFolderMoves(router: Router) {
   const pending = shallowRef<FolderMove>()
-  const moves: { pending: typeof pending; opening?: { path: string; done: ReturnType<Router["push"]> } } = { pending }
+  type Destination = Router["currentRoute"]["value"]
+  const destinations = new WeakMap<Destination, FolderMove>()
+  const moves: {
+    pending: typeof pending
+    destinations: typeof destinations
+    opening?: { move: FolderMove; token: string; done: ReturnType<Router["push"]> }
+  } = { pending, destinations }
   function cancelOtherMoves(path: string) {
-    if (path !== moves.opening?.path) pending.value = undefined
+    if (path !== moves.opening?.move.path) pending.value = undefined
   }
   router.beforeEach((to) => cancelOtherMoves(to.fullPath))
   router.afterEach((to, _, failure) => {
-    if (!failure) cancelOtherMoves(to.fullPath)
+    if (failure) return
+    cancelOtherMoves(to.fullPath)
+    const opening = moves.opening
+    if (opening?.move.path === to.fullPath && router.options.history.state.dropFolderMove === opening.token)
+      destinations.set(to, opening.move)
   })
   return moves
 }
 
 const folderMoves = new WeakMap<Router, ReturnType<typeof createFolderMoves>>()
+
+export function currentFolderMove(router: Router) {
+  const route = router.currentRoute.value
+  return folderMoves.get(router)?.destinations.get(route)
+}
 
 function warmImage({ kind, url }: Pick<DropDetail, "kind" | "url">, renew: boolean) {
   if (kind === "image" && url) void prefetch(keys.image(url), () => $fetch<Blob>(url, { responseType: "blob" }), renew)
@@ -92,9 +107,10 @@ export function useFolderReview(
   function show(index: number) {
     const item = items.value[index]
     const folder = review.value?.folder.id
-    if (!item || !folder || index === at.value) return false
+    if (!item || !folder || index === at.value || !shown.value) return false
     const ahead = items.value[index + Math.sign(index - at.value)]
-    const move = { id: item.id, folder, path: router.resolve(to(item)).fullPath }
+    const destination = router.resolve(to(item))
+    const move = { id: item.id, folder, path: destination.fullPath }
     moves.pending.value = move
     listOpen.value = false
     const settle = () => {
@@ -104,8 +120,12 @@ export function useFolderReview(
       await warm(item, folder)
       await moves.opening?.done.catch(() => {})
       if (moves.pending.value !== move) return
+      if (!options.available()) return settle()
       void warm(ahead, folder)
-      const opening = { path: move.path, done: router.push(move.path) }
+      const token = crypto.getRandomValues(new Uint32Array(2)).join("-")
+      const { path, query, hash } = destination
+      const done = router.push({ path, query, hash, state: { dropFolderMove: token } })
+      const opening = { move, token, done }
       moves.opening = opening
       try {
         if (await opening.done) settle()
