@@ -62,11 +62,9 @@ function onKey(event: KeyboardEvent, index: number) {
 
 const root = useTemplateRef<HTMLElement>("root")
 const [DefineTab, ReuseTab] = createReusableTemplate()
-// The tab that's drawn. It trails `collapsed` while the card folds, and the card shrinks onto a copy of it.
 const tab = ref(collapsed.value)
 const morphing = ref<"fold" | "unfold" | null>(null)
-// .decision-tab's -8px margin tucks the tab into the toolbar, so it sits this much lower than the card.
-const TUCK = 8
+const TAB_TUCKED_INTO_TOOLBAR = 8
 let morphs: Animation[] = []
 let morphRun = 0
 watch(
@@ -97,23 +95,21 @@ function startMorph(fold: boolean) {
   const side = (box.offsetWidth - ghost.offsetWidth) / 2
   const shut = {
     clipPath: `inset(${box.offsetHeight - ghost.offsetHeight}px ${side}px 0px round 8px 8px 0 0)`,
-    translate: `0 ${TUCK}px`,
+    translate: `0 ${TAB_TUCKED_INTO_TOOLBAR}px`,
   }
-  // Wide enough to keep the card's ring and shadow, and concentric with its 12px corners.
-  const full = { clipPath: "inset(-12px round 24px)", translate: "0 0" }
+  const openKeepingRingAndShadow = { clipPath: "inset(-12px round 24px)", translate: "0 0" }
   const ease = "cubic-bezier(0.32, 0.72, 0, 1)"
-  // The ring would show as a bare line along the clipped bottom edge, so it and the shadow fade on their own.
-  const shadow = { boxShadow: ["none", getComputedStyle(box).boxShadow] }
+  const ringAndShadowFade = { boxShadow: ["none", getComputedStyle(box).boxShadow] }
   morphs = fold
     ? [
-        box.animate([full, shut], { duration: 220, easing: ease, fill: "both" }),
-        box.animate(shadow, { duration: 90, easing: "ease-out", fill: "both", direction: "reverse" }),
+        box.animate([openKeepingRingAndShadow, shut], { duration: 220, easing: ease, fill: "both" }),
+        box.animate(ringAndShadowFade, { duration: 90, easing: "ease-out", fill: "both", direction: "reverse" }),
         card.animate({ opacity: [1, 0] }, { duration: 120, easing: "ease-out", fill: "both" }),
         ghost.animate({ opacity: [0, 1] }, { duration: 120, delay: 100, easing: "ease-out", fill: "both" }),
       ]
     : [
-        box.animate([shut, full], { duration: 280, easing: ease, fill: "both" }),
-        box.animate(shadow, { duration: 140, delay: 140, easing: "ease-out", fill: "both" }),
+        box.animate([shut, openKeepingRingAndShadow], { duration: 280, easing: ease, fill: "both" }),
+        box.animate(ringAndShadowFade, { duration: 140, delay: 140, easing: "ease-out", fill: "both" }),
         card.animate({ opacity: [0, 1] }, { duration: 200, delay: 80, easing: "ease-out", fill: "both" }),
         ghost.animate({ opacity: [1, 0] }, { duration: 120, easing: "ease-out", fill: "both" }),
       ]
