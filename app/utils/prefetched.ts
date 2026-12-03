@@ -2,7 +2,7 @@ import type { NuxtApp } from "#app"
 
 const FRESH = 120_000
 const LIMIT = 24
-type Entry = { data?: unknown; expires: number; loading?: Promise<void> }
+type Entry = { data?: unknown; expires: number; loading?: Promise<void>; renewing?: boolean }
 const held = new Map<string, Entry>()
 let sessionChanges = 0
 
@@ -24,11 +24,20 @@ export function prefetchedDropKey(key: string, folder?: string) {
   return JSON.stringify([key, folder ?? null])
 }
 
-export async function prefetch(key: string, load: () => Promise<unknown>) {
+export async function prefetch(key: string, load: () => Promise<unknown>, renew = false) {
   if (sessionChanges) return
   const now = Date.now()
   for (const [cachedKey, entry] of held) if (now >= entry.expires) held.delete(cachedKey)
   const holding = held.get(key)
+  if (holding && renew && !holding.renewing && holding.data !== undefined && holding.expires - now < FRESH / 2) {
+    holding.renewing = true
+    await load().then(
+      (data) => !sessionChanges && Object.assign(holding, { data, expires: Date.now() + FRESH }),
+      () => {},
+    )
+    holding.renewing = false
+    return
+  }
   if (holding) return holding.loading
   const oldest = held.keys().next().value
   if (held.size >= LIMIT && oldest !== undefined) held.delete(oldest)
@@ -48,6 +57,12 @@ function take(key: string) {
   const entry = held.get(key)
   held.delete(key)
   return entry && Date.now() < entry.expires ? entry.data : undefined
+}
+
+export async function takePrefetched<T>(key: string) {
+  await held.get(key)?.loading
+  // SAFETY: the entry holds what the request for this key returned, so it is the type the caller reads.
+  return take(key) as T | undefined
 }
 
 export function prefetchedData(onHit?: (data: unknown) => void, cacheKey = (key: string) => key) {

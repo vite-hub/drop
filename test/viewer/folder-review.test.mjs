@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { afterEach, test, vi } from "vite-plus/test"
-import { computed, effectScope, getCurrentScope, nextTick, onScopeDispose, ref, shallowRef, watch } from "vue"
+import { computed, effectScope, getCurrentScope, onScopeDispose, ref, shallowRef, watch } from "vue"
 import { createMemoryHistory, createRouter } from "vue-router"
 import { useFolderReview } from "../../app/composables/useFolderReview.ts"
 import { keys } from "../../app/utils/keys.ts"
@@ -10,6 +10,7 @@ import {
   prefetch,
   prefetchedData,
   prefetchedDropKey,
+  takePrefetched,
 } from "../../app/utils/prefetched.ts"
 
 afterEach(() => {
@@ -35,6 +36,8 @@ function mockViewer(fetch) {
   vi.stubGlobal("useNotify", () => ({}))
   vi.stubGlobal("useState", (_key, init) => ref(init()))
   vi.stubGlobal("onMounted", () => {})
+  vi.stubGlobal("useDocumentVisibility", () => ref("visible"))
+  vi.stubGlobal("useIntervalFn", () => {})
   vi.stubGlobal("useRouter", () => createRouter({ history: createMemoryHistory(), routes: [] }))
 }
 
@@ -120,7 +123,7 @@ test("an open folder item fetches its neighbours ahead, and each one is served o
       }),
     )
     mounted()
-    await nextTick()
+    await new Promise(setImmediate)
     assert.deepEqual(fetch.mock.calls, [
       ["/api/links/l-c"],
       ["/api/drops/c", { query: { prefetch: 1, in: "f" } }],
@@ -188,4 +191,49 @@ test("new prefetches evict expired entries and bound retained data", async () =>
   for (let index = 0; index < 24; index++) await prefetch(`drop:${index}`, async () => index)
   assert.equal(read("new", app, initial), undefined)
   assert.equal(read("drop:23", app, initial), 23)
+})
+
+test("a neighbour still open after a minute is fetched again, and the old copy serves until the new one lands", async () => {
+  vi.useFakeTimers()
+  const read = prefetchedData()
+  await prefetch("drop", async () => "first")
+  const young = vi.fn(async () => "early")
+  await prefetch("drop", young, true)
+  assert.equal(young.mock.calls.length, 0)
+  vi.advanceTimersByTime(70_000)
+  const next = Promise.withResolvers()
+  const renewing = prefetch("drop", () => next.promise, true)
+  const twice = vi.fn(async () => "twice")
+  await prefetch("drop", twice, true)
+  assert.equal(twice.mock.calls.length, 0)
+  next.resolve("second")
+  await renewing
+  vi.advanceTimersByTime(100_000)
+  assert.equal(read("drop", app, initial), "second")
+})
+
+test("an image neighbour's file is fetched with its data, and the viewer takes it once", async () => {
+  const fetch = vi.fn(async (url) => (url === "/api/drops/b" ? { kind: "image", url: "/files/b.png" } : url))
+  mockViewer(fetch)
+  let mounted
+  for (const [name, value] of Object.entries({
+    keys,
+    prefetch,
+    prefetchedDropKey,
+    onMounted: (run) => (mounted = run),
+  }))
+    vi.stubGlobal(name, value)
+  const item = (id) => ({ id, link: id, slug: id })
+  const drop = shallowRef({ id: "a", folderReview: { folder: { id: "f" }, at: 0, items: [item("a"), item("b")] } })
+  const scope = effectScope()
+  try {
+    scope.run(() => useFolderReview(drop, { publicView: false, available: () => true }))
+    mounted()
+    await prefetch(prefetchedDropKey(keys.drop("b")), async () => assert.fail("fetched twice"))
+    assert.equal(await takePrefetched(keys.image("/files/b.png")), "/files/b.png")
+    assert.deepEqual(fetch.mock.calls.at(-1), ["/files/b.png", { responseType: "blob" }])
+    assert.equal(await takePrefetched(keys.image("/files/b.png")), undefined)
+  } finally {
+    scope.stop()
+  }
 })

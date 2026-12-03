@@ -10,9 +10,10 @@ export function useGallery(drop: Ref<DropDetail>, publicView: boolean) {
   const to = (item: DropGalleryItem) => (publicView ? dropPath(item) : `/drops/${item.id}`)
   function show(index: number) {
     const item = items.value[index]
-    if (!item || index === at.value) return
+    if (!item || index === at.value) return false
     going.value = index
     void navigateTo(to(item), { replace: true })
+    return true
   }
   const step = (by: -1 | 1) => at.value >= 0 && show(at.value + by)
   return { items, at, prev, next, to, show, step }

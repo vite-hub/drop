@@ -2,6 +2,8 @@ import { dropPath } from "#shared/links"
 import type { DropDetail, FolderReviewItem } from "#shared/types"
 import type { Router } from "vue-router"
 
+const RENEW = 50_000
+
 type FolderMove = { id: string; folder: string; path: string }
 
 function createFolderMoves(router: Router) {
@@ -18,6 +20,10 @@ function createFolderMoves(router: Router) {
 }
 
 const folderMoves = new WeakMap<Router, ReturnType<typeof createFolderMoves>>()
+
+function warmImage({ kind, url }: Pick<DropDetail, "kind" | "url">) {
+  if (kind === "image" && url) void prefetch(keys.image(url), () => $fetch<Blob>(url, { responseType: "blob" }))
+}
 
 export function useFolderReview(
   drop: Ref<DropDetail>,
@@ -52,24 +58,36 @@ export function useFolderReview(
   const to = (item: Pick<FolderReviewItem, "id" | "link" | "slug" | "linked">) =>
     `${options.publicView ? dropPath(item) : `/drops/${item.id}`}${item.linked && review.value ? `?in=${encodeURIComponent(review.value.folder.id)}` : ""}`
 
-  function warm(item: FolderReviewItem | undefined, folderId: string | undefined) {
+  function warm(item: FolderReviewItem | undefined, folderId: string | undefined, renew = false) {
     if (!item) return
     const folder = item.linked ? folderId : undefined
     return Promise.all([
-      options.publicView ? prefetch(keys.dropLink(item.link), () => $fetch(`/api/links/${item.link}`)) : undefined,
-      prefetch(prefetchedDropKey(keys.drop(item.id), folder), () =>
-        $fetch<DropDetail>(`/api/drops/${item.id}`, { query: { prefetch: 1, in: folder } }),
+      options.publicView
+        ? prefetch(keys.dropLink(item.link), () => $fetch(`/api/links/${item.link}`), renew)
+        : undefined,
+      prefetch(
+        prefetchedDropKey(keys.drop(item.id), folder),
+        async () => {
+          const detail = await $fetch<DropDetail>(`/api/drops/${item.id}`, { query: { prefetch: 1, in: folder } })
+          warmImage(detail)
+          return detail
+        },
+        renew,
       ),
-      prefetch(keys.comments(item.id), () => $fetch(`/api/drops/${item.id}/comments`)),
+      prefetch(keys.comments(item.id), () => $fetch(`/api/drops/${item.id}/comments`), renew),
     ])
   }
 
-  onMounted(() => {
+  function warmAround(renew: boolean) {
     const context = review.value
-    if (!shown.value || !context) return
-    void warm(items.value[context.at + 1], context.folder.id)
-    void warm(items.value[context.at - 1], context.folder.id)
-  })
+    if (!shown.value || !context || moves.pending.value) return
+    void warm(items.value[context.at + 1], context.folder.id, renew)
+    void warm(items.value[context.at - 1], context.folder.id, renew)
+  }
+  onMounted(() => warmAround(false))
+  const visibility = useDocumentVisibility()
+  useIntervalFn(() => visibility.value === "visible" && warmAround(true), RENEW)
+  watch(visibility, (now) => now === "visible" && warmAround(true))
 
   function show(index: number) {
     const item = items.value[index]

@@ -618,6 +618,8 @@ const { srcdoc, contentOrigin, frameSrc, frameKey, frameScheme, ready, send, unp
     variantBar: true,
     variants,
     arrow: (key) => galleryShown.value && gallery.step(key === "ArrowLeft" ? -1 : 1),
+    swipe: computed(() => swipeable.value),
+    touch: (message, box) => cardSwipe.touch(message, box),
     shortcut: frameShortcut,
     presence,
     question: (id) => openQuestion(id),
@@ -686,6 +688,29 @@ const previousVersion = computed(() =>
     : null,
 )
 const galleryShown = computed(() => galleryItems.value.length > 0 && !lightbox.value && !shownVersion.value)
+const swipeable = computed(
+  () =>
+    ((folderShown.value && folderItems.value.length > 1) || (galleryShown.value && galleryItems.value.length > 1)) &&
+    tool.value === "browse" &&
+    !editing.value &&
+    !lightbox.value &&
+    !canvasShown.value &&
+    drop.value.kind !== "board" &&
+    drop.value.kind !== "site",
+)
+const cardSwipe = useCardSwipe({
+  card: useTemplateRef<HTMLElement>("card"),
+  enabled: () => swipeable.value,
+  can: (by) =>
+    folderShown.value
+      ? Boolean(folderItems.value[folderAt.value + by])
+      : Boolean(galleryItems.value[galleryAt.value + by]),
+  step: (by) => (folderShown.value ? inFolder.step(by) : galleryShown.value && gallery.step(by)),
+  moving: () =>
+    folderShown.value
+      ? folderAt.value !== drop.value.folderReview?.at
+      : galleryAt.value !== galleryItems.value.findIndex((item) => item.id === drop.value.id),
+})
 let pushedChanges = false
 watch(shownVersion, (value) => !value && (pushedChanges = false))
 function showVersion(version: DropVersion) {
@@ -2336,7 +2361,7 @@ watch(
       </div>
 
       <div class="relative flex min-h-0 flex-1 flex-col" :class="dockClearance ? 'pb-28 sm:pb-20' : ''">
-        <div class="relative flex min-h-0 flex-1 flex-col">
+        <div ref="card" class="relative flex min-h-0 flex-1 flex-col">
           <LazyViewerEditor
             v-if="editing"
             :drop-id="drop.id"

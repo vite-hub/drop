@@ -5,6 +5,7 @@ import { appLocation, appPageFor, appStaticPageFor, buildProjectDocument } from 
 import type { DropComment, DropDetail, DropRuntimeError } from "#shared/types"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
 import type { Presence } from "~/composables/usePresence"
+import type { FrameBox } from "./useDropFrame"
 import { readMediaSpots, saveMediaSpot } from "../lib/media-resume.client"
 
 type RuntimeReport = {
@@ -46,6 +47,8 @@ export function useViewerFrame(options: {
   variantBar?: boolean
   variants?: Ref<ViewerVariants | null>
   arrow?: (key: "ArrowLeft" | "ArrowRight") => void
+  swipe?: Ref<boolean>
+  touch?: (message: Extract<FrameMessage, { type: "touch" }>, box: FrameBox) => void
   shortcut?: (key: string, tool?: ViewerTool) => boolean
   presence?: Presence
   heading?: (id: string, copy: boolean) => void
@@ -81,10 +84,13 @@ export function useViewerFrame(options: {
   const { base64: imageData } = useBase64(imageBlob)
   onMounted(async () => {
     if (drop.value.kind !== "image" || !drop.value.url) return
-    imageBlob.value = await $fetch<Blob>(drop.value.url, { responseType: "blob" }).catch((error: unknown) => {
-      reportClientError("image-load", error, { drop: drop.value.id })
-      return undefined
-    })
+    const url = drop.value.url
+    imageBlob.value =
+      (await takePrefetched<Blob>(keys.image(url))) ??
+      (await $fetch<Blob>(url, { responseType: "blob" }).catch((error: unknown) => {
+        reportClientError("image-load", error, { drop: drop.value.id })
+        return undefined
+      }))
   })
 
   const attached = useAttachmentData(drop)
@@ -362,6 +368,8 @@ export function useViewerFrame(options: {
       case "variants":
         if (options.variantBar && ready.value) variants.value = { ...message }
         return
+      case "touch":
+        return options.touch?.(message, box)
       case "key":
         if (message.key === "meta_k") return options.palette?.()
         if (message.key === "z")
@@ -488,6 +496,10 @@ export function useViewerFrame(options: {
     () => ready.value && send({ type: "view", ...annotations.overlays, ...options.comments?.value }),
   )
   watch(annotations.draftingArea, (now, before) => before && !now && send({ type: "clear-area" }))
+  watch(
+    () => ready.value && (options.swipe?.value ?? false),
+    (on) => ready.value && send({ type: "swipe", on }),
+  )
   watch(
     [ready, options.inset, options.bottom],
     () => ready.value && send({ type: "inset", right: options.inset.value, bottom: options.bottom.value }),
