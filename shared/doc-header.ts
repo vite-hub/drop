@@ -88,6 +88,11 @@ drop-doc-actions[hidden], drop-doc-more[hidden], drop-doc-facts[hidden] { displa
 @media (hover: hover) { .drop-btn:hover { background: var(--accent); } }
 .drop-btn:active { transform: scale(.97); }
 .drop-btn svg { width: .9375rem; height: .9375rem; }
+.drop-btn [data-slot="copy-button-label"] { display: inline-grid; position: relative; }
+.drop-btn [data-slot="copy-button-label"] > * { grid-area: 1 / 1; }
+.drop-sizer { visibility: hidden; }
+.drop-live { position: absolute; top: 0; left: 0; white-space: pre; }
+.drop-live > span { display: inline-block; }
 .drop-btn[data-pending] { cursor: progress; }
 .drop-btn[data-pending] [data-icon="copy"] { opacity: .5; }
 .drop-btn:focus-visible, .drop-more:focus-visible, .drop-pop button:focus-visible, .drop-folder:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
@@ -249,17 +254,61 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     note.textContent = text;
     noteTimer = setTimeout(() => { note.textContent = ""; }, failed ? 3000 : COPIED_MS);
   }
-  let copyButton = null;
+  // The Copy label morphs as the shared CopyButton's does (its MorphText): the letters two words share stay, the other
+  // old letters blur out one after another, the new ones type in with a short blur, and under reduced motion the words
+  // crossfade in 150 ms. Both words sit in one grid cell, so the button keeps the width of the longer one and the row
+  // never moves.
+  const EASE_IN = "cubic-bezier(.42,0,1,1)", EASE_OUT = "cubic-bezier(0,0,.58,1)";
+  const gap = (step, spread, count) => count > 1 ? Math.min(step, spread / (count - 1)) : step;
+  function copyLabel(first, second) {
+    const live = el("span", { className: "drop-live" });
+    live.setAttribute("aria-hidden", "true");
+    const sizers = [first, second].map((word) => { const s = el("span", { className: "drop-sizer" }, word); s.setAttribute("aria-hidden", "true"); return s; });
+    const node = el("span", {}, ...sizers, live);
+    node.dataset.slot = "copy-button-label";
+    let letters = [...first].map((char) => ({ char, node: el("span", {}, char) }));
+    live.append(...letters.map((letter) => letter.node));
+    function set(text) {
+      if (text === letters.map((letter) => letter.char).join("")) return;
+      const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const next = [...text];
+      let keep = 0;
+      if (!reduced) while (keep < letters.length && keep < next.length && letters[keep].char === next[keep]) keep++;
+      const gone = letters.slice(keep).map((letter) => ({ letter, left: letter.node.offsetLeft, top: letter.node.offsetTop, opacity: getComputedStyle(letter.node).opacity }));
+      const typed = next.slice(keep).map((char) => ({ char, node: el("span", {}, char) }));
+      const out = gap(30, 120, gone.length), inn = gap(55, 240, typed.length);
+      gone.forEach(({ letter, left, top, opacity }, index) => {
+        if (!Number(opacity)) return letter.node.remove();
+        Object.assign(letter.node.style, { position: "absolute", left: left + "px", top: top + "px" });
+        const fade = letter.node.animate(
+          reduced ? [{ opacity }, { opacity: 0 }] : [{ opacity, filter: "blur(0px)" }, { opacity: 0, filter: "blur(6px)" }],
+          { duration: reduced ? 150 : 200, delay: reduced ? 0 : index * out, easing: reduced ? EASE_OUT : EASE_IN, fill: "both" },
+        );
+        fade.onfinish = () => letter.node.remove();
+      });
+      live.append(...typed.map((letter) => letter.node));
+      typed.forEach((letter, index) => letter.node.animate(
+        reduced ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)" }],
+        { duration: reduced ? 150 : 240, delay: reduced ? 0 : 30 + index * inn, easing: EASE_OUT, fill: "backwards" },
+      ));
+      letters = letters.slice(0, keep).concat(typed);
+    }
+    return { node, set };
+  }
+  let copyButton = null, copyText = null;
   function showCopied() {
     if (!copyButton) return;
     clearTimeout(copiedTimer);
-    copyButton.setAttribute("data-copied", "");
-    copiedTimer = setTimeout(() => copyButton && copyButton.removeAttribute("data-copied"), COPIED_MS);
+    const button = copyButton, text = copyText;
+    button.setAttribute("data-copied", "");
+    text.set("Copied");
+    copiedTimer = setTimeout(() => { button.removeAttribute("data-copied"); text.set("Copy"); }, COPIED_MS);
   }
   async function copy() {
     if (!navigator.clipboard) return post({ type: "doc-action", action: "markdown" });
     const button = copyButton;
-    if (button) { button.setAttribute("data-pending", ""); button.setAttribute("aria-busy", "true"); }
+    // Pending only while the Markdown is still on its way; a write of text the frame has isn't waited on.
+    if (button && markdown === null) { button.setAttribute("data-pending", ""); button.setAttribute("aria-busy", "true"); }
     try {
       if (markdown !== null) await navigator.clipboard.writeText(markdown);
       else if (typeof ClipboardItem === "function" && navigator.clipboard.write)
@@ -285,18 +334,21 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     if (key === shownActions) return;
     shownActions = key;
     actions.replaceChildren();
-    copyButton = null;
+    clearTimeout(copiedTimer);
+    copyButton = copyText = null;
     actions.hidden = !list.length;
     box.classList.toggle("drop-acts", list.length > 0);
     if (!list.length) return;
     const first = list[0];
     const copies = first.id === "markdown";
+    const label = copies ? copyLabel("Copy", "Copied") : null;
     const main = el("button", { type: "button", className: "drop-btn", title: first.label + (first.kbd ? " (" + first.kbd + ")" : "") },
       copies ? el("span", {}, el("span", {}, icon("copy")), el("span", {}, icon("check"))) : icon(ACTION_ICONS[first.id]),
-      el("span", {}, copies ? "Copy" : first.id === "download" ? "Download" : "PDF"));
+      copies ? label.node : el("span", {}, first.id === "download" ? "Download" : "PDF"));
     main.setAttribute("aria-label", first.label);
     if (copies) {
       copyButton = main;
+      copyText = label;
       main.dataset.slot = "copy-button";
       const swap = main.firstChild;
       swap.dataset.slot = "copy-button-icon";
@@ -305,6 +357,9 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
       swap.lastChild.dataset.icon = "check";
       main.addEventListener("pointerenter", intent);
       main.addEventListener("focus", intent);
+      // Asked for as soon as the page is idle, so even a click that comes with the pointer (a touch, a keyboard
+      // shortcut's menu item) finds the text. The viewer fetches one version's Markdown once, and the frame is that version's.
+      (window.requestIdleCallback || setTimeout)(intent);
     }
     main.addEventListener("click", () => act(first.id));
     const split = el("div", { className: "drop-split" }, main);
