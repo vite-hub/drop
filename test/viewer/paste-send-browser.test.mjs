@@ -57,6 +57,7 @@ const entry = `
   import { usePasteSend } from "${root}app/composables/usePasteSend.ts"
   import { toggleOption, writeAnswer } from "${root}app/utils/decision-answer.ts"
   import { messageTime, messageTimeTitle } from "${root}app/utils/format.ts"
+  import { toThread } from "${root}app/utils/comment-threads.ts"
   Object.assign(window, Vue, VueUse, { usePasteSend, toggleOption, writeAnswer })
   window.useRelativeNow = () => Vue.ref(Date.now())
   window.useHead = () => {}
@@ -65,6 +66,14 @@ const entry = `
   window.useVersionTo = () => () => ""
   window.injectDrop = () => ({})
   window.sent = []
+  const params = new URL(location.href).searchParams
+  const at = Date.now() - 6 * 60_000
+  const person = { authorId: "sam", authorName: "Sam", authorImage: null, agent: null, mentions: [], attachments: [], editedAt: null, mine: false }
+  const comment = Vue.ref({
+    ...person, id: "c1", messageId: "m1", n: 1, kind: "area", selector: "", ox: 0, oy: 0, ow: 0, oh: 0, quote: null,
+    suggestion: null, at: null, pdfPage: null, ink: null, label: null, page: null, body: "The price wraps on a phone.",
+    resolved: false, resolvedAt: null, createdAt: at, version: 1, replies: [], people: [],
+  })
   window.useImagePicks = () => {
     const picks = Vue.shallowRef([])
     const add = files => { picks.value = [...picks.value, ...files.map(file => ({ file, url: "data:image/png;base64," }))] }
@@ -95,13 +104,26 @@ const entry = `
     users: async () => [],
     attachmentUrl: () => "",
     can: () => true,
-    thread: () => undefined,
+    thread: (item) => toThread(item, { kind: "drop", id: "d1" }),
+    // As the outbox does: the reply shows once it is kept in this browser, and the call settles then.
+    reply: (id, body, mentions, files) => {
+      window.sent.push({ body, files: files.length })
+      return new Promise((resolve, reject) => {
+        const finish = () => {
+          if (params.has("failSave")) return reject(new Error("Couldn't keep the reply"))
+          const reply = { ...person, id: "r" + window.sent.length, body, authorId: "me", authorName: "Me", mine: true, createdAt: Date.now() }
+          comment.value = { ...comment.value, replies: [...comment.value.replies, reply] }
+          resolve()
+        }
+        if (params.has("holdReply")) window.finishReply = finish
+        else setTimeout(finish, 250)
+      })
+    },
     addPageComment: async (body, files) => {
       window.sent.push({ body, files: files.length })
       return { value: {} }
     },
   })
-  const params = new URL(location.href).searchParams
   const which = params.get("box")
   const app = Vue.createApp({
     setup() {
@@ -143,6 +165,9 @@ const entry = `
       const card = child => Vue.h("div", { "data-card": "", style: "position: fixed; left: 40px; top: 120px; width: 320px; border: 1px solid #ddd; border-radius: 12px; background: white" }, child)
       if (which === "page") return () => card(Vue.h(PageComposer))
       if (which === "pin") return () => card(Vue.h(PinComposer, { onSubmit: submit }))
+      // A thread fills the dock or its card, so the card keeps its height and the messages scroll above the box.
+      if (which === "reply")
+        return () => Vue.h("div", { "data-card": "", style: "position: fixed; left: 40px; top: 120px; width: 320px; height: 360px; display: flex; flex-direction: column; border: 1px solid #ddd; border-radius: 12px; background: white" }, Vue.h(CommentThread, { comment: comment.value }))
       return () => card(Vue.h(CommentThread, { pending: { kind: "page", selector: "" }, onSubmit: submit }))
     },
   })
@@ -158,6 +183,7 @@ const entry = `
   })
   app.component("UIcon", { render: () => Vue.h("span", { class: "iconify" }) })
   app.component("ViewerImagePicks", { render: () => null })
+  app.component("UDropdownMenu", passthrough)
   app.mount("#app")
 `
 const bundle = await build({
@@ -195,12 +221,17 @@ const boxes = {
     composer: '[data-slot="comment-composer"]',
     around: "[data-card]",
   },
+  reply: {
+    field: '[data-variant="reply"] textarea',
+    composer: '[data-variant="reply"]',
+    around: "[data-card]",
+  },
 }
 const DICTATED =
   "The second option reads better on a phone, but the button under it wraps onto two lines and the price " +
   "moves below the fold. Could the button keep one line and the price stay next to it?"
 
-async function open(browser, box, { holdSave = false } = {}) {
+async function open(browser, box, flag) {
   const context = await browser.newContext()
   if (browser.browserType() === chromium) await context.grantPermissions(["clipboard-read", "clipboard-write"])
   const page = await context.newPage()
@@ -214,7 +245,7 @@ async function open(browser, box, { holdSave = false } = {}) {
           },
     ),
   )
-  await page.goto(`https://drop.test/?box=${box}${holdSave ? "&holdSave" : ""}`)
+  await page.goto(`https://drop.test/?box=${box}${flag ? `&${flag}` : ""}`)
   await page.locator(boxes[box].field).waitFor({ timeout: 8000 })
   return page
 }
@@ -317,7 +348,7 @@ test(
   async () => {
     const browser = await chromium.launch()
     try {
-      const page = await open(browser, "decision", { holdSave: true })
+      const page = await open(browser, "decision", "holdSave")
       await page.locator("[data-decision][data-settled]").waitFor({ timeout: 8000 })
       await pasteAndWatch(page, "decision")
       assert.match(
@@ -331,6 +362,84 @@ test(
         "none",
       )
       assert.equal(await page.locator(boxes.decision.field).inputValue(), "")
+    } finally {
+      await browser.close()
+    }
+  },
+)
+
+test(
+  "Chromium: a paste into a reply keeps what was typed around it, and a reply that isn't kept comes back with why",
+  { timeout: 30_000 },
+  async () => {
+    const browser = await chromium.launch()
+    try {
+      for (const flag of [undefined, "failSave"]) {
+        const page = await open(browser, "reply", flag)
+        const field = page.locator(boxes.reply.field)
+        await field.fill("Before  after")
+        await field.evaluate((el) => el.setSelectionRange(7, 7))
+        await page.evaluate(() => navigator.clipboard.writeText("pasted"))
+        await page.keyboard.press("Control+V")
+        await page.waitForFunction(() => window.sent.length === 1)
+        assert.deepEqual(await page.evaluate(() => window.sent), [{ body: "Before pasted after", files: 0 }])
+        if (flag) {
+          await page.getByText("Couldn't keep the reply").waitFor({ timeout: 4000 })
+          assert.equal(await field.inputValue(), "Before pasted after")
+        } else {
+          await page.getByText("Before pasted after").waitFor({ timeout: 4000 })
+          assert.equal(await field.inputValue(), "")
+        }
+        await page.context().close()
+      }
+    } finally {
+      await browser.close()
+    }
+  },
+)
+
+test("Chromium: pasting while a typed reply saves doesn't change or resend it", { timeout: 30_000 }, async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await open(browser, "reply", "holdReply")
+    const field = page.locator(boxes.reply.field)
+    await field.fill("First reply")
+    await field.press("Enter")
+    await page.waitForFunction(() => window.sent.length === 1)
+    assert.equal(await field.evaluate((el) => el.readOnly), true)
+    await page.evaluate(() => navigator.clipboard.writeText("Second reply"))
+    await field.press("Control+V")
+    assert.equal(await field.inputValue(), "First reply")
+    await page.evaluate(() => window.finishReply())
+    await page.getByText("First reply", { exact: true }).waitFor({ timeout: 4000 })
+    assert.equal(await field.inputValue(), "")
+    assert.deepEqual(await page.evaluate(() => window.sent), [{ body: "First reply", files: 0 }])
+  } finally {
+    await browser.close()
+  }
+})
+
+test(
+  "Chromium: a pasted reply clears immediately but stays locked until a failed save restores it",
+  { timeout: 30_000 },
+  async () => {
+    const browser = await chromium.launch()
+    try {
+      const page = await open(browser, "reply", "holdReply&failSave")
+      const field = page.locator(boxes.reply.field)
+      await page.evaluate(() => navigator.clipboard.writeText("First reply"))
+      await field.press("Control+V")
+      await page.waitForFunction(() => window.sent.length === 1)
+      assert.equal(await field.inputValue(), "")
+      assert.equal(await field.evaluate((el) => el.readOnly), true)
+      await page.evaluate(() => navigator.clipboard.writeText("Second reply"))
+      await field.press("Control+V")
+      assert.equal(await field.inputValue(), "")
+      await page.evaluate(() => window.finishReply())
+      await page.getByText("Couldn't keep the reply").waitFor({ timeout: 4000 })
+      assert.equal(await field.inputValue(), "First reply")
+      assert.equal(await field.evaluate((el) => el.readOnly), false)
+      assert.deepEqual(await page.evaluate(() => window.sent), [{ body: "First reply", files: 0 }])
     } finally {
       await browser.close()
     }
