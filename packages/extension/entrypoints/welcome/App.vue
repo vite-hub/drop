@@ -120,11 +120,11 @@ function tryIt() {
           </li>
           <li class="flex gap-3">
             <UIcon name="i-mingcute-group-2-line" class="mt-0.5 size-5 shrink-0 text-dimmed" />
-            <span>Your team sees your comments and can reply to them.</span>
+            <span>On shared reviews, your team can see and reply to your comments.</span>
           </li>
           <li class="flex gap-3">
             <UIcon name="i-mingcute-folder-line" class="mt-0.5 size-5 shrink-0 text-dimmed" />
-            <span>Every comment is saved in your Drop, with a screenshot.</span>
+            <span>Your Drop saves comments, with screenshots when available.</span>
           </li>
         </ul>
         <PillSketch />

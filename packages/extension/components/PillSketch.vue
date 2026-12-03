@@ -20,7 +20,9 @@ import DropMark from "../../../app/components/DropMark.vue"
       >A</span
     >
 
-    <div class="absolute top-12 right-5 w-52 rounded-lg bg-default p-3 text-xs shadow-md ring ring-default">
+    <div
+      class="absolute top-12 right-5 w-52 max-w-[calc(100%_-_9.75rem)] rounded-lg bg-default p-3 text-xs shadow-md ring ring-default max-[26.25rem]:top-8 max-[26.25rem]:p-2"
+    >
       <p class="flex items-center gap-1.5">
         <span class="grid size-4 place-items-center rounded-full bg-inverted text-[9px] font-medium text-inverted"
           >A</span
@@ -35,7 +37,7 @@ import DropMark from "../../../app/components/DropMark.vue"
       <p class="mt-1 text-toned">Yes, changing it now.</p>
     </div>
 
-    <span class="absolute top-29 left-52 flex items-start">
+    <span class="absolute top-29 left-52 flex items-start max-[30rem]:top-16 max-[30rem]:left-10">
       <svg viewBox="0 0 16 16" class="size-4 text-info drop-shadow-sm">
         <path fill="currentColor" stroke="white" stroke-width="1.2" d="M2.5 1.5 13 7.2l-4.6 1.1-2.1 4.4z" />
       </svg>

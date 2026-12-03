@@ -47,6 +47,14 @@ describe("welcome", () => {
     expect(document.activeElement).toBe(wrapper.find("h1").element)
   })
 
+  test("step 1 limits team visibility to shared reviews and does not promise screenshots", async () => {
+    await startBrowser()
+    const wrapper = await render(Welcome)
+    const features = wrapper.get('[data-step="what"] ul').text()
+    expect(features).toContain("On shared reviews, your team can see and reply to your comments.")
+    expect(features).toContain("Your Drop saves comments, with screenshots when available.")
+  })
+
   test("step 2 picks drop.vitehub.dev without asking the browser anything", async () => {
     const { browser, wrapper } = await atStep2()
     expect(wrapper.find("[role=radio][aria-checked=true]").exists()).toBe(true)
