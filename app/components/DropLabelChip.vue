@@ -49,13 +49,13 @@ watch(
   padding: 0;
 }
 
-:global(.dark) .label-chip {
+.dark .label-chip {
   background: var(--c-dbg);
   box-shadow: inset 0 0 0 1px var(--c-dline);
   color: var(--c-dfg);
 }
 
-:global(.dark) .label-chip[data-bare] {
+.dark .label-chip[data-bare] {
   background: transparent;
   box-shadow: none;
 }
