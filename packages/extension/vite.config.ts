@@ -11,7 +11,14 @@ export default defineConfig({
       { extends: true, test: { name: "lib", include: ["test/*.test.ts"] } },
       {
         extends: true,
-        plugins: [vue(), ui({ ui: theme, icon: { customize: customizeIcon, clientBundle: { scan: true } } })],
+        plugins: [
+          vue(),
+          ui({ ui: theme, icon: { customize: customizeIcon, clientBundle: { scan: true } } }),
+          {
+            name: "mockable-drop-review",
+            resolveId: (id) => (id === "virtual:drop-review" ? `\0${id}` : undefined),
+          },
+        ],
         resolve: {
           alias: [
             {

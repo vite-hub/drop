@@ -7,6 +7,7 @@ import {
   type ReviewHostReply,
   type ReviewHostSend,
 } from "../../../shared/review-host"
+import { OWN_COMMENTS } from "../../../shared/extension"
 import { send } from "../lib/messages"
 
 const TAG = "drop-review"
@@ -30,12 +31,22 @@ const ownScript = (drop: string) =>
     return url.origin === drop && url.pathname.endsWith("/review.js")
   })
 
+const ownComments = () => document.querySelector(OWN_COMMENTS) !== null
+
+function yieldToOwnComments(pill: Pill, signal: AbortSignal) {
+  const watcher = new MutationObserver(() => {
+    if (ownComments()) close(pill)
+  })
+  watcher.observe(document.documentElement, { childList: true })
+  signal.addEventListener("abort", () => watcher.disconnect(), { once: true })
+}
+
 async function mount(pill: Pill) {
-  if (pill.host?.isConnected || pill.mounting) return
+  if (pill.host?.isConnected || pill.mounting || ownComments()) return
   pill.mounting = true
   try {
     const start = await send("notes.targets", {})
-    if ("blocked" in start) return
+    if ("blocked" in start || ownComments()) return
     if (document.querySelector(TAG)) {
       if (!ownScript(start.drop)) return
       window.dispatchEvent(new CustomEvent(YIELD))
@@ -69,6 +80,7 @@ async function mount(pill: Pill) {
     const before = new Set(document.querySelectorAll(TAG))
     mountReview()
     pill.host = Array.from(document.querySelectorAll(TAG)).find((element) => !before.has(element))
+    if (pill.host) yieldToOwnComments(pill, pill.stop.signal)
   } finally {
     pill.mounting = false
   }

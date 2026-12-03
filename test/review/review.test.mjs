@@ -6,7 +6,7 @@ import { insertDrop, migrate, objects, reset, sql, state, threads, who } from ".
 import { feedbackMarkdown } from "../../shared/feedback.ts"
 const { reviewBookmarklet, siteAddress, siteAddressesFor, siteMatches } = await import("../../shared/review.ts")
 const { REVIEW_SCRIPT } = await import("../../shared/review-script.ts")
-const { readReviewToken, sealChoice, signReviewToken } = await import("../../server/utils/review.ts")
+const { readReviewToken, reviewThreads, sealChoice, signReviewToken } = await import("../../server/utils/review.ts")
 const { presenceRoom } = await import("../../server/utils/presence.ts")
 const { default: sitesPost } = await import("../../server/api/review/sites.post.ts")
 const { default: tokenPost } = await import("../../server/api/review/token.post.ts")
@@ -64,6 +64,32 @@ const site = (id = "site", overrides = {}) =>
     site_url: SITE,
     ...overrides,
   })
+
+test("review threads distinguish same-name participants without exposing their account IDs", async () => {
+  site()
+  const person = (authorId) => ({ authorId, authorName: "Max", authorImage: null, attachments: [] })
+  const item = {
+    ...person("account-1"),
+    messageId: "root-message",
+    replies: [
+      { ...person("account-1"), id: "self-reply" },
+      { ...person("account-2"), id: "first-reply" },
+      { ...person("account-2"), id: "another-reply" },
+      { ...person("account-3"), id: "third-person" },
+    ],
+  }
+  const [thread] = reviewThreads(await findDrop("site"), null, [item])
+  assert.equal(thread.author.participant, "root-message")
+  assert.deepEqual(
+    thread.replies.map(({ author }) => [author.name, author.participant]),
+    [
+      ["Max", "root-message"],
+      ["Max", "first-reply"],
+      ["Max", "first-reply"],
+      ["Max", "third-person"],
+    ],
+  )
+})
 
 function request(path, { method = "GET", headers = {}, body, id = "site", params = {} } = {}) {
   const event = new H3Event(new Request(`https://drop.example${path}`, { method, headers, body }))

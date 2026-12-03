@@ -21,7 +21,7 @@ export interface State {
 
 export interface SiteState {
   origin: string
-  blocked?: "drop" | "unsupported"
+  blocked?: "drop" | "own" | "unsupported"
   kept: boolean
 }
 

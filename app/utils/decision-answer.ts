@@ -1,4 +1,5 @@
-import type { CommentAttachment, DropDecision, DropPick } from "#shared/types"
+import { choicesFor } from "#shared/poll-results"
+import type { CommentAttachment, DropDecision, DropPick, DropPickMessage } from "#shared/types"
 
 export type DecisionAnswer = { options: number[]; text?: string; images?: string[]; files?: File[]; message?: boolean }
 
@@ -32,14 +33,7 @@ export function writeAnswer(pick: DropPick | null, text: string, images: string[
 export function standingPick(decision: DropDecision & { pick?: DropPick | null }, version: number) {
   const { pick } = decision
   if (!pick || pick.beforeEdit) return null
-  if (pick.version === version) return pick
-  return {
-    ...pick,
-    choices: pick.choices.map((choice) => {
-      const same = decision.options.filter((option) => option.title === choice.title)
-      return { ...choice, option: same.length === 1 ? decision.options.indexOf(same[0]!) : -1 }
-    }),
-  }
+  return { ...pick, choices: choicesFor(decision, pick, version) }
 }
 
 export function pickFrom(
@@ -68,5 +62,18 @@ export function pickFrom(
     version,
     at: Date.now(),
     by,
+    ...(decision.decide ? {} : { mine: true as const }),
   }
+}
+
+export function optimisticAnswer(
+  decision: DropDecision & { votes?: DropPick[]; thread?: DropPickMessage[] },
+  pick: DropPick | null,
+  owner: boolean,
+  thread = decision.thread ?? [],
+) {
+  if (decision.decide) return { pick, thread, votes: undefined }
+  if (!pick && !owner) return { pick, votes: undefined, thread: thread.filter((message) => message.mine) }
+  const votes = decision.votes && [...decision.votes.filter((vote) => !vote.mine), ...(pick ? [pick] : [])]
+  return { pick, thread, votes }
 }

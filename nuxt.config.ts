@@ -8,6 +8,7 @@ import { env } from "vite-hub/env"
 import { CLIENT_IP_HEADERS, VIEWER_IP_HEADERS } from "./shared/client-ip.ts"
 import { DROP_PAGE_ROUTES } from "./shared/csp.ts"
 import { DEFAULT_EXPIRY_DAYS } from "./shared/expiry.ts"
+import { DROP_PAGE_META } from "./shared/extension.ts"
 import { ROBOTS_DISALLOW } from "./shared/robots.ts"
 import { DEFAULT_FREE_KEPT, DEFAULT_FREE_TEAM_MEMBERS, DEFAULT_PRO_LIMITS, PLANS } from "./shared/quotas.ts"
 import { cloudflareTemplate } from "./scripts/cloudflare-template.ts"
@@ -316,6 +317,7 @@ export default defineNuxtConfig({
     buildAssetsDir: "/_drop-ui/",
     head: {
       htmlAttrs: { lang: "en" },
+      meta: [{ name: DROP_PAGE_META, content: "" }],
       link: [
         { rel: "icon", href: "/favicon.ico", type: "image/x-icon", sizes: "16x16 32x32 48x48" },
         { rel: "icon", href: "/favicon.svg", type: "image/svg+xml", sizes: "any" },
