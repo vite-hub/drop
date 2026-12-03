@@ -210,6 +210,21 @@ test("a link to a drop in another folder stands for that drop in the review, at 
   assert.equal(detail.folderReview.at, 2)
 })
 
+test("linked review items only name source folders the viewer can open", async () => {
+  insertDrop("private-folder", { kind: "folder", blob_key: null, title: "Private notes", visibility: "private" })
+  insertDrop("shared-note", { parent_id: "private-folder", visibility: "public" })
+  linkTo("to-shared-note", "shared-note")
+  const visitor = await detailOf("first", null)
+  const link = visitor.folderReview.items.find((item) => item.id === "shared-note")
+  assert.equal(link.linked, true)
+  assert.equal(link.where, undefined)
+  const owner = await detailOf("first")
+  assert.deepEqual(owner.folderReview.items.find((item) => item.id === "shared-note").where, {
+    id: "private-folder",
+    title: "Private notes",
+  })
+})
+
 test("a linked drop opened through the folder counts that folder; opened on its own, its own", async () => {
   insertDrop("notes", { kind: "folder", blob_key: null, title: "Notes", visibility: "public" })
   insertDrop("weekly", { parent_id: "notes", updated_at: 5 })

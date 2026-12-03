@@ -274,9 +274,11 @@ test("with previous, ./name finds the images the doc has, and a new A.png replac
 })
 
 test("a Markdown file uploaded with curl gets its images' upload URLs in the reply", async () => {
-  const ticket = (
-    await call({ file: { name: "plan.md" }, images: [{ name: "A.png" }], lifetime: "review", note: "Plan" })
-  ).structuredContent
+  const reply = await call({ file: { name: "plan.md" }, images: [{ name: "A.png" }], lifetime: "review", note: "Plan" })
+  const ticket = reply.structuredContent
+  const text = reply.content.map((block) => block.text).join("\n")
+  assert.match(text, /Its images field has an uploadUrl for each image/)
+  assert.match(text, /prints \{"error": "…"\}/)
   state.who = null
   const doc = await put(uploadPut, ticket.uploadUrl, Buffer.from("![](./A.png)"))
   assert.equal(doc.images.length, 1)

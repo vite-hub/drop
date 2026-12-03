@@ -87,7 +87,7 @@ test("a drop's page and its folder's rows say what's new", async () => {
   const doc = await dropDetail(await findDrop("doc"), who, "https://drop.example")
   assert.equal(doc.unseen.count, 1)
   assert.deepEqual(
-    doc.folderReview.items.map(({ id, unseen }) => [id, unseen]),
+    doc.folderReview.items.map(({ id, unseen }) => [id, unseen?.count]),
     [
       ["doc", 1],
       ["other", 2],
