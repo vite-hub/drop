@@ -69,6 +69,8 @@ export function createCommentsOutbox(
   const sentHere = new Set<string>()
   const sendingSince = new Map<string, number>()
   const online = useOnline()
+  const entryId = (key: string) =>
+    [...activeEntries.value, ...heldEntries.value].find((entry) => entry.requestId === key)?.id ?? key
   const outbox: AppCommentsOutbox = {
     account: computed(() => holder.value?.account ?? GUEST_ACCOUNT),
     author: (account) => (holder.value?.account === account ? holder.value.user : undefined),
@@ -79,7 +81,8 @@ export function createCommentsOutbox(
       throw new Error("Comments can't be written before the page has loaded.")
     },
     ready: () => undefined,
-    retry: async (id) => {
+    retry: async (key) => {
+      const id = entryId(key)
       if (activeEntries.value.some((entry) => entry.id === id)) await active.value?.outbox.retry(id)
     },
     discard: async () => false,
@@ -127,7 +130,8 @@ export function createCommentsOutbox(
     if (readOutboxAuthor() === account) writeOutboxAuthor()
   }
 
-  const revise = async (id: string, change?: (entry: CommentsOutboxEntry) => CommentsOutboxEntry) => {
+  const revise = async (key: string, change?: (entry: CommentsOutboxEntry) => CommentsOutboxEntry) => {
+    const id = entryId(key)
     const isActive = activeEntries.value.some((entry) => entry.id === id)
     const saved = (isActive ? activeEntries.value : heldEntries.value).find((entry) => entry.id === id)
     const lib = (isActive ? active.value : held.value)?.outbox
@@ -148,14 +152,18 @@ export function createCommentsOutbox(
     return changed
   }
   outbox.discard = (id) => revise(id)
-  outbox.edit = async (id, body, mentions) =>
-    (activeEntries.value.some((entry) => entry.id === id) && (await active.value?.outbox.edit(id, body, mentions))) ||
-    revise(id, (entry) => {
-      const words = { body, ...(mentions ? { mentions } : {}) }
-      return entry.kind === "create"
-        ? { ...entry, input: { ...entry.input, ...words } }
-        : { ...entry, input: { ...entry.input, ...words } }
-    })
+  outbox.edit = async (key, body, mentions) => {
+    const id = entryId(key)
+    return (
+      (activeEntries.value.some((entry) => entry.id === id) && (await active.value?.outbox.edit(id, body, mentions))) ||
+      revise(id, (entry) => {
+        const words = { body, ...(mentions ? { mentions } : {}) }
+        return entry.kind === "create"
+          ? { ...entry, input: { ...entry.input, ...words } }
+          : { ...entry, input: { ...entry.input, ...words } }
+      })
+    )
+  }
 
   async function resumeAuthorizationHolds(who: Holder, client: Client) {
     for (const entry of await store.list(who.account)) {

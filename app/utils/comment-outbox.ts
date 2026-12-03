@@ -317,7 +317,7 @@ export function withOutbox(server: DropComment[], entries: readonly CommentsOutb
     const parent = parentOf(entry.input.threadId)
     const id = view.replyIds?.get(replyKey(parent, entry.requestId))
     if (id && stored.has(id)) continue
-    replies.set(parent, [...(replies.get(parent) ?? []), pendingReply(entry, view)])
+    replies.set(parent, [...(replies.get(parent) ?? []), pendingReply(entry, view, id)])
   }
   const withReplies = (comment: DropComment) => {
     const waiting = replies.get(comment.id)
@@ -331,10 +331,10 @@ export function withOutbox(server: DropComment[], entries: readonly CommentsOutb
   return [...server.map(withReplies), ...pending]
 }
 
-function pendingReply(entry: CommentsOutboxEntry, view: OutboxView): CommentReply {
+function pendingReply(entry: CommentsOutboxEntry, view: OutboxView, id = entry.id): CommentReply {
   const author = view.author(entry.account)
   return {
-    id: entry.id,
+    id,
     body: entry.input.body,
     authorId: entry.account,
     authorName: author?.name ?? "Guest",
