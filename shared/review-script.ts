@@ -58,6 +58,7 @@ const STYLE =
 .compose { flex: none; padding: 8px; border-top: 1px solid var(--border); }
 .pop .compose { padding: 0; border: 0; }
 textarea { display: block; width: 100%; min-height: 64px; max-height: 200px; resize: vertical; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
+textarea[readonly] { background: var(--soft); cursor: progress; }
 .thread textarea { min-height: 40px; }
 .files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .files:empty { display: none; }
@@ -1400,6 +1401,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     $("[data-act=attach]", form).addEventListener("click", () => input.click());
     input.addEventListener("change", () => { add(Array.from(input.files || [])); input.value = ""; });
     note.addEventListener("paste", (e) => {
+      if (note.readOnly) { e.preventDefault(); return; }
       const pasted = Array.from((e.clipboardData && e.clipboardData.files) || []).filter((file) => file.type.startsWith("image/"));
       if (pasted.length) { e.preventDefault(); add(pasted); return; }
       // Pasted text sends in the paste, with what was typed around the caret, so the box never shows it (drop#365).
@@ -1408,7 +1410,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       const before = note.value, prefix = before.slice(0, note.selectionStart), suffix = before.slice(note.selectionEnd);
       let room = Math.max(0, note.maxLength - prefix.length - suffix.length);
       if (room > 0 && (text.codePointAt(room - 1) || 0) > 0xffff) room--;
-      const sendNow = () => { armed = true; form.requestSubmit(); };
+      const sendNow = () => { if (!note.readOnly) { armed = true; form.requestSubmit(); } };
       // Nothing fits: the browser's own paste only deletes the selection, and that is what sends.
       if (!room) return void setTimeout(() => { if (note.value !== before) sendNow(); }, 0);
       e.preventDefault();
@@ -1940,7 +1942,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const item = threads.find((t) => t.n === openN);
     const body = replyBox.note.value.trim();
     if (!item || !body || busy) return;
-    busy = true; replySend.disabled = true; replyBox.show("");
+    busy = true; replySend.disabled = true; replyBox.note.readOnly = true; replyBox.show("");
     try {
       ${page ? "" : `if (!session) throw new Error("Your review session ended. Reopen the thread before replying.");`}
       await ensureToken();
@@ -1954,7 +1956,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     } catch (error) {
       replyBox.show((error && error.message) || "Couldn't reach Drop.");
     } finally {
-      busy = false; replySend.disabled = false;
+      busy = false; replySend.disabled = false; replyBox.note.readOnly = false;
     }
   });
 

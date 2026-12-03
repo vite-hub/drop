@@ -29,7 +29,7 @@ const CORS = {
 /** A fake Drop that holds each POST until the test answers it with `reply(status, body)`. */
 async function open(browser, source = html) {
   // With `holdGets` on, each GET waits in `held` until the test calls its `release(threads)`.
-  const drop = { gets: 0, pages: [], posts: [], threads: [], holdGets: false, held: [] }
+  const drop = { gets: 0, pages: [], posts: [], replies: [], threads: [], holdGets: false, held: [] }
   const context = await browser.newContext({ viewport: { width: 900, height: 600 } })
   await context.addInitScript(
     ({ drop }) => {
@@ -60,6 +60,11 @@ async function open(browser, source = html) {
     // Only comment POSTs carry the multipart body these tests hold; this Drop offers no presence ticket.
     if (url.pathname === "/api/review/presence")
       return route.fulfill({ status: 404, contentType: "application/json", headers: CORS, body: "{}" })
+    if (request.method() === "POST" && url.pathname === "/api/review/comments/1/replies") {
+      const { body } = request.postDataJSON()
+      await new Promise((release) => drop.replies.push({ body, release }))
+      return route.fulfill({ contentType: "application/json", headers: CORS, body: "{}" })
+    }
     if (request.method() === "POST") {
       const data = JSON.parse(
         request
@@ -331,6 +336,47 @@ for (const [name, type] of [
   ["Chromium", chromium],
   ["Firefox", firefox],
 ]) {
+  test(`${name}: a reply rejects another paste until its send settles`, async () => {
+    const browser = await type.launch(LAUNCH)
+    try {
+      const { drop, page, ui } = await open(browser)
+      await comment(page, ui, "Starting a thread")
+      await page.evaluate(() => window.finishShot())
+      while (!drop.posts.length) await page.waitForTimeout(10)
+      const [post] = drop.posts
+      const item = thread(1, post.data)
+      drop.threads = [item]
+      post.reply({ status: 200, body: { n: 1, thread: item } })
+      await ui.getByRole("button", { name: "Comment #1 by Ada" }).click()
+
+      const note = ui.getByRole("textbox", { name: "Reply" })
+      if (type === chromium) await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+      await page.evaluate(() => navigator.clipboard.writeText("First reply"))
+      await note.press("ControlOrMeta+V")
+      while (!drop.replies.length) await page.waitForTimeout(10)
+
+      await page.evaluate(() => navigator.clipboard.writeText("Second reply"))
+      await note.selectText()
+      await note.press("ControlOrMeta+V")
+      assert.equal(await note.inputValue(), "First reply")
+      assert.equal(await note.isEditable(), false)
+      assert.deepEqual(
+        drop.replies.map(({ body }) => body),
+        ["First reply"],
+      )
+
+      drop.replies[0].release()
+      await ui.locator(".reply textarea:not([readonly])").waitFor()
+      assert.equal(await note.inputValue(), "")
+      await note.press("ControlOrMeta+V")
+      while (drop.replies.length < 2) await page.waitForTimeout(10)
+      assert.equal(drop.replies[1].body, "Second reply")
+      drop.replies[1].release()
+    } finally {
+      await browser.close()
+    }
+  }, 30_000)
+
   test(`${name}: a paste sends at once around the typed text, and the box never grows to show it`, async () => {
     const browser = await type.launch(LAUNCH)
     try {
