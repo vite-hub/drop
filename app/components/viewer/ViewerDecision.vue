@@ -1327,7 +1327,8 @@ textarea::placeholder {
   background: var(--ui-bg-elevated);
   color: var(--ui-text-dimmed);
 }
-.done {
+/* Scoped to the answer box: a bare .done also matched an answered row's circle. */
+.own .done {
   flex: none;
   margin-top: 7px;
 }
