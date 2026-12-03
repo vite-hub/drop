@@ -58,6 +58,8 @@ const entry = `
   import { toggleOption, writeAnswer } from "${root}app/utils/decision-answer.ts"
   import { messageTime, messageTimeTitle } from "${root}app/utils/format.ts"
   import { toThread } from "${root}app/utils/comment-threads.ts"
+  import { replyKey, withOutbox } from "${root}app/utils/comment-outbox.ts"
+  import { replyMessageId } from "vite-hub/comments/client"
   Object.assign(window, Vue, VueUse, { usePasteSend, toggleOption, writeAnswer })
   window.useRelativeNow = () => Vue.ref(Date.now())
   window.useHead = () => {}
@@ -74,6 +76,30 @@ const entry = `
     suggestion: null, at: null, pdfPage: null, ink: null, label: null, page: null, body: "The price wraps on a phone.",
     resolved: false, resolvedAt: null, createdAt: at, version: 1, replies: [], people: [],
   })
+  // With ?outbox a reply goes as in Drop: useDrop names it with the id the server will store it under, the outbox keeps
+  // it, withOutbox shows it as pending, and when the save answers, useDrop's replied puts the server's copy in its place.
+  const entries = Vue.shallowRef([])
+  const replyIds = Vue.shallowRef(new Map())
+  const accepted = new Map()
+  const shown = Vue.computed(() =>
+    withOutbox([comment.value], entries.value, { drop: "d1", author: () => ({ name: "Me" }), accepted, replyIds: replyIds.value })[0],
+  )
+  async function keep(id, body) {
+    const requestId = crypto.randomUUID()
+    const message = await replyMessageId(id, requestId)
+    replyIds.value = new Map([...replyIds.value, [replyKey(id, requestId), message]])
+    const at = Date.now()
+    const entry = { id: crypto.randomUUID(), requestId, account: "me", kind: "reply", input: { threadId: id, body, mentions: [] }, subject: { kind: "drop", id: "d1" }, files: [], createdAt: at, order: at, status: "sending" }
+    entries.value = [...entries.value, entry]
+    window.saving = performance.now()
+    setTimeout(() => {
+      accepted.set(requestId, id)
+      const saved = { ...person, id: message, body, authorId: "me", authorName: "Me", mine: true, createdAt: at, requestId }
+      comment.value = { ...comment.value, replies: [...comment.value.replies, saved] }
+      window.saved = performance.now()
+      setTimeout(() => (entries.value = entries.value.filter((item) => item !== entry)))
+    }, 400)
+  }
   window.useImagePicks = () => {
     const picks = Vue.shallowRef([])
     const add = files => { picks.value = [...picks.value, ...files.map(file => ({ file, url: "data:image/png;base64," }))] }
@@ -108,6 +134,7 @@ const entry = `
     // As the outbox does: the reply shows once it is kept in this browser, and the call settles then.
     reply: (id, body, mentions, files) => {
       window.sent.push({ body, files: files.length })
+      if (params.has("outbox")) return keep(id, body)
       return new Promise((resolve, reject) => {
         const finish = () => {
           if (params.has("failSave")) return reject(new Error("Couldn't keep the reply"))
@@ -166,6 +193,8 @@ const entry = `
       if (which === "page") return () => card(Vue.h(PageComposer))
       if (which === "pin") return () => card(Vue.h(PinComposer, { onSubmit: submit }))
       // A thread fills the dock or its card, so the card keeps its height and the messages scroll above the box.
+      if (which === "reply" && params.has("outbox"))
+        return () => Vue.h("div", { "data-card": "", style: "position: fixed; left: 40px; top: 120px; width: 320px; display: flex; flex-direction: column; border: 1px solid #ddd; border-radius: 12px; background: white" }, Vue.h(CommentThread, { comment: shown.value }))
       if (which === "reply")
         return () => Vue.h("div", { "data-card": "", style: "position: fixed; left: 40px; top: 120px; width: 320px; height: 360px; display: flex; flex-direction: column; border: 1px solid #ddd; border-radius: 12px; background: white" }, Vue.h(CommentThread, { comment: comment.value }))
       return () => card(Vue.h(CommentThread, { pending: { kind: "page", selector: "" }, onSubmit: submit }))
@@ -445,3 +474,75 @@ test(
     }
   },
 )
+
+// The reply shows at once from the outbox, and the server's copy takes its place when the save answers. Drop names the
+// waiting reply with the id the server stores it under, so the thread keeps its row: no second copy leaves while the
+// saved one comes in, and the card doesn't shrink for a few frames.
+const REPLY = "The total moves under the fold on a small screen. Could it stay next to the button instead?"
+for (const [name, type] of [
+  ["Chromium", chromium],
+  ["Firefox", firefox],
+])
+  for (const how of ["pasted", "typed"])
+    test(
+      `${name}: a ${how} reply shows once, and its saved copy takes its row in place`,
+      { timeout: 30_000 },
+      async () => {
+        const browser = await type.launch({
+          firefoxUserPrefs: { "dom.events.testing.asyncClipboard": true, "dom.events.asyncClipboard.readText": true },
+        })
+        try {
+          const page = await open(browser, "reply", "outbox")
+          const field = page.locator(boxes.reply.field)
+          await field.focus()
+          if (how === "typed") await field.fill(REPLY)
+          else await page.evaluate((text) => navigator.clipboard.writeText(text), REPLY)
+          await page.evaluate((text) => {
+            const thread = document.querySelector('[data-slot="comment-thread"]')
+            const card = document.querySelector("[data-comment-editor]")
+            const row = () => {
+              const walker = document.createTreeWalker(thread, NodeFilter.SHOW_TEXT)
+              while (walker.nextNode())
+                if (walker.currentNode.data.includes(text)) return walker.currentNode.parentElement
+            }
+            window.frames = []
+            const sample = (now) => {
+              window.frames.push({
+                now,
+                copies: thread.textContent.split(text).length - 1,
+                height: card.getBoundingClientRect().height,
+                top: row()?.getBoundingClientRect().top,
+              })
+              if (!window.saved || now < window.saved + 1000) requestAnimationFrame(sample)
+              else window.done = true
+            }
+            requestAnimationFrame(sample)
+          }, REPLY)
+          await page.keyboard.press(how === "typed" ? "Enter" : "Control+V")
+          await page.waitForFunction(() => window.done, null, { timeout: 8000 })
+          const { frames, saved } = await page.evaluate(() => ({ frames: window.frames, saved: window.saved }))
+          assert.deepEqual(await page.evaluate(() => window.sent), [{ body: REPLY, files: 0 }])
+          const first = frames.findIndex((frame) => frame.copies)
+          assert.ok(first >= 0, "the reply shows")
+          for (const [at, frame] of frames.slice(first).entries())
+            assert.equal(
+              frame.copies,
+              1,
+              `frame ${first + at}, ${Math.round(frame.now - saved)} ms from the save: the reply shows ${frame.copies} times`,
+            )
+          for (const [at, frame] of frames.entries())
+            assert.ok(
+              frame.height >= frames[Math.max(0, at - 1)].height - TOLERANCE,
+              `frame ${at}, ${Math.round(frame.now - saved)} ms from the save: the card went from ${frames[at - 1]?.height} to ${frame.height} px`,
+            )
+          const swap = frames.filter((frame) => frame.now >= saved - 100)
+          for (const frame of swap)
+            assert.ok(
+              Math.abs(frame.top - swap[0].top) <= TOLERANCE,
+              `${Math.round(frame.now - saved)} ms from the save: the reply's row moved from ${swap[0].top} to ${frame.top}`,
+            )
+        } finally {
+          await browser.close()
+        }
+      },
+    )

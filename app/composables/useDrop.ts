@@ -185,12 +185,12 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
 
   const waiting = (commentId: string, messageId = commentId) => {
     const comment = findComment(commentId)
-    if (!comment) return false
-    if (comment.messageId === messageId) return Boolean(comment.delivery)
-    return Boolean(comment.replies.find((reply) => reply.id === messageId)?.delivery)
+    const message =
+      comment?.messageId === messageId ? comment : comment?.replies.find((reply) => reply.id === messageId)
+    return message?.delivery?.requestId
   }
-  async function discard(messageId: string, title: string) {
-    if (await app.discard(messageId)) return
+  async function discard(requestId: string, title: string) {
+    if (await app.discard(requestId)) return
     notify.alert(title, "It's on its way to the server. Delete it once it's there.")
   }
 
@@ -212,7 +212,8 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
   }
 
   async function removeComment(commentId: string) {
-    if (waiting(commentId)) return discard(commentId, "Couldn't delete the comment")
+    const requestId = waiting(commentId)
+    if (requestId) return discard(requestId, "Couldn't delete the comment")
     try {
       await $fetch(`/api/comments/${commentId}`, { method: "DELETE" })
       comments.data.value = comments.data.value.filter((comment) => comment.id !== commentId)
@@ -237,6 +238,11 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     try {
       const inputSubject = subject()
       const client = app.ready() ?? (await app.writable())
+      if (!findComment(commentId)?.delivery)
+        replyIds.value = new Map([
+          ...replyIds.value,
+          [replyKey(commentId, requestId), await replyMessageId(commentId, requestId)],
+        ])
       await client.reply({ threadId: commentId, body, mentions, files, requestId, subject: inputSubject })
       const reply = list.value.flatMap((comment) => comment.replies).find((item) => item.requestId === requestId)
       if (!reply) throw new Error("The reply didn't stay in this browser. Try again.")
@@ -252,8 +258,9 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     body: string,
     mentions: string[] = [],
   ): Promise<Sent<CommentReply>> {
-    if (waiting(commentId, messageId)) {
-      if (!(await app.edit(messageId, body, mentions)))
+    const requestId = waiting(commentId, messageId)
+    if (requestId) {
+      if (!(await app.edit(requestId, body, mentions)))
         return { error: "It's on its way to the server. Edit it once it's there." }
       const comment = findComment(commentId)
       const edited = comment?.replies.find((reply) => reply.id === messageId) ?? comment
@@ -283,7 +290,8 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
   }
 
   async function removeReply(commentId: string, replyId: string) {
-    if (waiting(commentId, replyId)) return discard(replyId, "Couldn't delete the reply")
+    const requestId = waiting(commentId, replyId)
+    if (requestId) return discard(requestId, "Couldn't delete the reply")
     try {
       await $fetch(`/api/comments/${commentId}/replies/${replyId}`, { method: "DELETE" })
       setReplies(commentId, (replies) => replies.filter((reply) => reply.id !== replyId))
