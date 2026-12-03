@@ -246,24 +246,29 @@ watch(
 )
 
 const rows = useTemplateRef<HTMLElement>("rows")
+const panelClips = useTemplateRef<HTMLElement[]>("panelClips")
 const FADE = 28
 const fadeTop = ref(false)
 const fadeBottom = ref(false)
-// An edge fades only where the list has more to scroll to, and never over a text field: a fade there would dim
-// what someone is typing into.
 function fades() {
   const box = scroller.value
   if (!box) return
   const bounds = box.getBoundingClientRect()
-  const fields = [...box.querySelectorAll(".composer")].map((field) => field.getBoundingClientRect())
-  const over = (from: number, to: number) =>
-    fields.some((field) => field.height > 0 && field.bottom > from && field.top < to)
+  const visibleComposers = [...box.querySelectorAll(".composer")].flatMap((field) => {
+    const clip = field.closest(".panel-in")
+    if (!clip?.parentElement) return []
+    const fieldBounds = field.getBoundingClientRect()
+    const clipBounds = clip.getBoundingClientRect()
+    const top = Math.max(fieldBounds.top, clipBounds.top, bounds.top)
+    const bottom = Math.min(fieldBounds.bottom, clipBounds.bottom, bounds.bottom)
+    return bottom > top && getComputedStyle(clip.parentElement).opacity !== "0" ? [{ top, bottom }] : []
+  })
+  const over = (from: number, to: number) => visibleComposers.some(({ top, bottom }) => bottom > from && top < to)
   fadeTop.value = box.scrollTop > 1 && !over(bounds.top, bounds.top + FADE)
   fadeBottom.value =
     box.scrollTop + box.clientHeight < box.scrollHeight - 1 && !over(bounds.bottom - FADE, bounds.bottom)
 }
-// The list grows as a question opens, an image lands or the answer box takes another line, with no scroll in between.
-useResizeObserver([scroller, rows], fades)
+useResizeObserver(() => [scroller.value, rows.value, ...(panelClips.value ?? [])], fades)
 
 const reduced = usePreferredReducedMotion()
 const DURATION = 280
@@ -504,8 +509,9 @@ function nextOpen(from: number) {
                 class="panel"
                 :data-open="!several || shown === index || undefined"
                 :inert="several && shown !== index"
+                @transitionend="fades"
               >
-                <div class="panel-in">
+                <div ref="panelClips" class="panel-in">
                   <ol class="opts">
                     <li v-for="(option, at) in decision.options" :key="at">
                       <button
@@ -637,17 +643,6 @@ function nextOpen(from: number) {
 </template>
 
 <style scoped>
-@property --fade-top {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@property --fade-bottom {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-
 .decision {
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
   --pressed: color-mix(in oklab, var(--ui-text-highlighted) 6%, transparent);
@@ -662,6 +657,8 @@ function nextOpen(from: number) {
 }
 
 .scroller {
+  --fade-top: 0px;
+  --fade-bottom: 0px;
   position: relative;
   max-height: 224px;
   overflow-y: auto;
@@ -674,9 +671,6 @@ function nextOpen(from: number) {
     #000 calc(100% - var(--fade-bottom)),
     transparent 100%
   );
-  transition:
-    --fade-top 160ms ease-out,
-    --fade-bottom 160ms ease-out;
 }
 .scroller::-webkit-scrollbar {
   display: none;

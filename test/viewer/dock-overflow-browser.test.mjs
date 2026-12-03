@@ -514,17 +514,22 @@ for (const [name, engine] of [
     const browser = await engine.launch()
     try {
       const page = await browser.newPage({ viewport: { width: 360, height: 700 }, reducedMotion: "reduce" })
-      for (const path of ["?decision", "?decision&rich", "?decision&multipleQuestions"]) {
+      for (const [path, openSecond] of [
+        ["?decision", false],
+        ["?decision&rich", false],
+        ["?decision&multipleQuestions", false],
+        ["?decision&multipleQuestions", true],
+      ]) {
         await openDock(page, path)
+        if (openSecond) await page.getByRole("button", { name: "2. What comes next?", exact: true }).click()
+        const scenario = openSecond ? `${path} (second question open)` : path
         const read = () =>
           page.locator(".scroller").evaluate(async (box) => {
             await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
             const fade = (name) => parseFloat(getComputedStyle(box).getPropertyValue(name))
             const bounds = box.getBoundingClientRect()
-            const field = [...box.querySelectorAll(".composer")]
-              .map((element) => element.getBoundingClientRect())
-              .filter((rect) => rect.height > 0)
-            const reach = (from, to) => field.some((rect) => rect.bottom > from && rect.top < to)
+            const field = box.querySelector(".panel[data-open] .composer").getBoundingClientRect()
+            const reach = (from, to) => field.bottom > from && field.top < to
             return {
               top: fade("--fade-top"),
               bottom: fade("--fade-bottom"),
@@ -539,11 +544,11 @@ for (const [name, engine] of [
         for (let at = 0; at <= room + 20; at += 10) {
           await page.locator(".scroller").evaluate((box, top) => (box.scrollTop = top), at)
           const edge = await read()
-          assert.equal(edge.top > 0, edge.scrolled && !edge.fieldAtTop, `${path} at ${at}: top fade ${edge.top}px`)
+          assert.equal(edge.top > 0, edge.scrolled && !edge.fieldAtTop, `${scenario} at ${at}: top fade ${edge.top}px`)
           assert.equal(
             edge.bottom > 0,
             edge.more && !edge.fieldAtBottom,
-            `${path} at ${at}: bottom fade ${edge.bottom}px`,
+            `${scenario} at ${at}: bottom fade ${edge.bottom}px`,
           )
           seen.add(`${edge.top > 0}/${edge.bottom > 0}`)
         }
@@ -571,6 +576,35 @@ for (const [name, engine] of [
       await browser.close()
     }
   }, 60_000)
+
+test("the bottom fade clears on the first frame an answer box scrolls into view with motion enabled", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 700 }, reducedMotion: "no-preference" })
+    await openDock(page, "?decision")
+    const scroller = page.locator(".scroller")
+    await scroller.evaluate((box) => {
+      const field = box.querySelector(".composer").getBoundingClientRect()
+      box.scrollTop += field.top - box.getBoundingClientRect().bottom - 40
+    })
+    await page.waitForFunction(
+      () => getComputedStyle(document.querySelector(".scroller")).getPropertyValue("--fade-bottom").trim() === "28px",
+    )
+    const firstFrame = await scroller.evaluate(async (box) => {
+      const field = box.querySelector(".composer")
+      box.scrollTop += field.getBoundingClientRect().top - box.getBoundingClientRect().bottom + 15
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      return {
+        visible: field.getBoundingClientRect().top < box.getBoundingClientRect().bottom,
+        more: box.scrollTop + box.clientHeight < box.scrollHeight - 1,
+        fade: parseFloat(getComputedStyle(box).getPropertyValue("--fade-bottom")),
+      }
+    })
+    assert.deepEqual(firstFrame, { visible: true, more: true, fade: 0 })
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
 
 test("a doc's Question button unfolds the pill on that question and focuses its row", async () => {
   const browser = await chromium.launch()
