@@ -164,6 +164,7 @@ export interface DropPick {
   id: string
   choices: DropChoice[]
   text?: string
+  images?: CommentAttachment[]
   question: string
   version: number
   at: number

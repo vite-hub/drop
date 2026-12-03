@@ -151,16 +151,39 @@ const entry = `
           })),
         }
         if (params.has("multiple")) decision.multiple = true
-        const questions = params.has("multipleQuestions") ? [decision, { ...decision, id: "next", question: "What comes next?" }] : [decision]
+        const next = params.has("longQuestion") ? "What comes next, once the first version is live and people have read it? ".repeat(2).trim() : "What comes next?"
+        const questions = params.has("multipleQuestions") ? [decision, { ...decision, id: "next", question: next }] : [decision]
         // With ?saves, an answer comes back as the question's pick, as the server would return it.
         const picks = Vue.ref(questions.map(() => null))
+        const busy = Vue.ref(false)
         const save = (index, answer) => {
           const choices = answer.options.map((option) => ({ option, title: questions[index].options[option].title }))
           picks.value = picks.value.map((pick, at) => at === index ? { id: questions[index].id, choices, text: answer.text, question: questions[index].question, version: 1, at: 1, by: null } : pick)
         }
+        if (params.has("retry")) {
+          picks.value[0] = {
+            id: decision.id, choices: [], text: "Original", question: decision.question, version: 1, at: 1, by: null,
+            images: [{ id: "old", filename: "old.png", url: "data:image/png;base64," }],
+          }
+        }
+        const answerQuestion = (index, answer, onSaved) => {
+          window.answer = answer
+          if (params.has("saves")) save(index, answer)
+          if (params.has("retry")) {
+            busy.value = true
+            window.finishDecisionSave = success => {
+              if (success) {
+                save(index, answer)
+                picks.value[index].images = [{ id: "new", filename: "saved.png", url: "data:image/png;base64," }]
+                onSaved?.()
+              }
+              busy.value = false
+            }
+          }
+        }
         return () => Vue.h(Dock, { open: params.has("comments"), heading: "none", overlay: true }, {
           panel: () => Vue.h("p", "An open comment"),
-          decision: () => Vue.h(Decision, { ref: (it) => (window.pill = it), decisions: questions, picks: picks.value, onAnswer: (index, answer) => { window.answer = answer; if (params.has("saves")) save(index, answer) } }),
+          decision: () => Vue.h(Decision, { ref: (it) => (window.pill = it), decisions: questions, picks: picks.value, busy: busy.value, onAnswer: answerQuestion }),
           toolbar: () => button("Tools"),
         })
       }
@@ -327,19 +350,59 @@ test("opening another question's row preserves each written draft", async () => 
     const row = (name) => page.getByRole("button", { name, exact: true })
     assert.equal(await page.locator(".panel[data-open]").count(), 1, "one question is open at a time")
     await input.fill("First draft")
-    await row("What comes next?").click()
+    await row("2. What comes next?").click()
     assert.equal(await input.inputValue(), "")
     await input.fill("Second draft")
-    await row("Which approach should we take?").click()
+    await row("1. Which approach should we take?").click()
     assert.equal(await input.inputValue(), "First draft")
-    await row("What comes next?").click()
+    await row("2. What comes next?").click()
     assert.equal(await input.inputValue(), "Second draft")
-    await row("What comes next?").click()
+    await row("2. What comes next?").click()
     assert.equal(await page.locator(".panel[data-open]").count(), 0, "a second click closes the row")
   } finally {
     await browser.close()
   }
 })
+
+test("a lone question heads the pill itself, with no count and no row, and its options always open", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    await openDock(page, "?decision")
+    const head = page.locator("[data-decision] h2")
+    assert.equal((await head.textContent()).trim(), "Which approach should we take?")
+    assert.equal(await page.locator("[data-decision] .row").count(), 0)
+    assert.equal(await page.locator(".panel[data-open]").count(), 1)
+    assert.equal(await page.locator("[data-decision]").getByText("answered").count(), 0)
+    await page.locator('[data-decision] [aria-label="Fold"]').click()
+    assert.equal(await page.locator("[data-decision][data-collapsed] button").getAttribute("aria-label"), "Question")
+  } finally {
+    await browser.close()
+  }
+})
+
+test("each question row starts with its number and keeps its circle on the first line", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 700 }, reducedMotion: "reduce" })
+    await openDock(page, "?decision&multipleQuestions&longQuestion")
+    const rows = page.locator("[data-decision] .row")
+    assert.deepEqual(
+      await rows.locator(".rq").evaluateAll((items) => items.map((item) => item.textContent.trim().slice(0, 3))),
+      ["1. ", "2. "],
+    )
+    const box = await rows.nth(1).evaluate((row) => {
+      const state = row.querySelector(".state").getBoundingClientRect()
+      const text = row.querySelector(".rq").getBoundingClientRect()
+      const line = parseFloat(getComputedStyle(row).lineHeight)
+      return { lines: Math.round(text.height / line), offset: state.top + state.height / 2 - (text.top + line / 2) }
+    })
+    assert.ok(box.lines > 1, "the long question wraps")
+    assert.ok(Math.abs(box.offset) <= 1, `the circle is centered on the first line, off by ${box.offset}px`)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
 
 test("a doc's Question button unfolds the pill on that question and focuses its row", async () => {
   const browser = await chromium.launch()
@@ -349,7 +412,7 @@ test("a doc's Question button unfolds the pill on that question and focuses its 
     await page.locator('[data-decision] [aria-label="Fold"]').click({ timeout: 5000 })
     await page.locator("[data-decision][data-collapsed]").waitFor({ timeout: 5000 })
     await page.evaluate(() => window.pill.open(1))
-    const row = page.getByRole("button", { name: "What comes next?", exact: true })
+    const row = page.getByRole("button", { name: "2. What comes next?", exact: true })
     await page.waitForFunction(() => document.activeElement?.textContent?.includes("What comes next?"), null, {
       timeout: 5000,
     })
@@ -385,6 +448,42 @@ test("a phone can scroll to and submit a written decision with nine choices", as
       await page.locator(".panel[data-open]").getByRole("button", { name: "Save answer" }).tap()
       assert.deepEqual(await page.evaluate(() => window.answer), { options: [], text: "A different option" })
     }
+  } finally {
+    await browser.close()
+  }
+})
+
+test("a failed answer save retains staged additions and removals for retry", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ reducedMotion: "reduce" })
+    await openDock(page, "?decision&retry")
+    const panel = page.locator(".panel[data-open]")
+    const oldImage = panel.getByRole("button", { name: "Remove old.png" })
+    const stagedImage = panel.getByRole("button", { name: "Remove staged.png" })
+    const input = panel.getByRole("textbox")
+    const save = panel.getByRole("button", { name: "Save answer" })
+    await oldImage.click()
+    await panel.locator("form").evaluate((form) => {
+      const dataTransfer = new DataTransfer()
+      dataTransfer.items.add(new File(["image"], "staged.png", { type: "image/png" }))
+      form.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }))
+    })
+    await input.fill("Updated")
+    await save.click()
+    await page.evaluate(() => window.finishDecisionSave(false))
+    assert.equal(await stagedImage.count(), 1)
+    assert.equal(await oldImage.count(), 0)
+    assert.equal(await input.inputValue(), "Updated")
+
+    await save.click()
+    assert.deepEqual(await page.evaluate(() => window.answer.files.map((file) => file.name)), ["staged.png"])
+    assert.equal(await page.evaluate(() => window.answer.images), undefined)
+    await page.evaluate(() => window.finishDecisionSave(true))
+    await panel.getByRole("button", { name: "Remove saved.png" }).waitFor()
+    assert.equal(await stagedImage.count(), 0)
+    assert.equal(await oldImage.count(), 0)
+    assert.equal(await save.isDisabled(), true)
   } finally {
     await browser.close()
   }

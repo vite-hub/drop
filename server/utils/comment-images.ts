@@ -2,8 +2,9 @@ import { asc, eq, inArray, type SQL, sql } from "drizzle-orm"
 import { type H3Event, HTTPError } from "h3"
 import * as v from "valibot"
 import { blob, detectContentType } from "vite-hub/blob"
-import { db } from "vite-hub/database"
+import { chunkParameters, db } from "vite-hub/database"
 import { newLink } from "#shared/links"
+import { fileReportTarget } from "#shared/trust"
 import { COMMENT_IMAGE_TYPES, MAX_COMMENT_IMAGES, MAX_FILE_BYTES } from "#shared/schemas"
 import type { CommentSubject } from "vite-hub/comments"
 import { commentAttachmentUrl } from "vite-hub/comments/client"
@@ -165,7 +166,7 @@ export async function imageParent(drop: DropRow) {
   return drop
 }
 
-async function storeImages(parent: DropRow, images: CommentImage[], actorName: string): Promise<DropRow[]> {
+export async function storeImages(parent: DropRow, images: CommentImage[], actorName: string): Promise<DropRow[]> {
   if (!images.length) return []
   const bytes = images.reduce((sum, image) => sum + image.bytes.byteLength, 0)
   return withDropQuota(parent.ownerId, { drops: 0, bytes, writes: 1 }, undefined, async (quota) => {
@@ -261,6 +262,26 @@ export async function attachmentsById(ids: readonly string[]): Promise<Map<strin
     .innerJoin(drops, eq(drops.id, commentAttachments.dropId))
     .where(inArray(drops.id, [...ids]))
   return new Map(rows.map((row) => [row.id, toAttachment(row)]))
+}
+
+export async function answerImagesById(ids: readonly string[]): Promise<Map<string, CommentAttachment>> {
+  const images = new Map<string, CommentAttachment>()
+  for (const chunk of chunkParameters([...new Set(ids)])) {
+    const rows = await db
+      .select({
+        id: drops.id,
+        filename: drops.filename,
+        contentType: drops.contentType,
+        size: drops.size,
+        blobKey: drops.blobKey,
+      })
+      .from(commentAttachments)
+      .innerJoin(drops, eq(drops.id, commentAttachments.dropId))
+      .where(inArray(drops.id, chunk))
+    for (const row of rows)
+      if (row.blobKey) images.set(row.id, { ...toAttachment(row), url: fileReportTarget(row.blobKey) })
+  }
+  return images
 }
 
 export async function storeCommentFile(
