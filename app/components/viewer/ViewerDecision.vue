@@ -68,7 +68,6 @@ function onEditKey(event: KeyboardEvent) {
 }
 
 const added = props.decisions.map(() => useImagePicks())
-// Pictures on their way up leave the box with the words, and come back if the save fails.
 const sending = reactive(new Map<number, ImagePick[]>())
 const staged = (index: number) => added[index]!.picks.value.filter((pick) => !sending.get(index)?.includes(pick))
 const sendAfterPaste = usePasteSend()
@@ -109,10 +108,8 @@ function write(index: number) {
     savedImages(index).map((image) => image.id),
     submitted.map((pick) => pick.file),
   )
-  // What was written leaves the box as it goes: the thread shows it as your message while it saves.
   if (said) drafts.delete(index)
   sending.set(index, submitted)
-  // At its tallest the card can't grow, so your message would push the box down inside it: scroll by as much instead.
   const form = scroller.value?.querySelector<HTMLElement>(`[data-item="${index}"] form.composer`)
   const top = form?.getBoundingClientRect().top
   if (form && top !== undefined)
