@@ -13,8 +13,16 @@ export default defineComponent({
   setup(_, { attrs, slots }) {
     const used = ref(false)
     const instance = getCurrentInstance()!
+    let pointerActivation = false
+    const endPointerActivation = () => (pointerActivation = false)
+    function focus(event: FocusEvent) {
+      const fromPointer = pointerActivation
+      endPointerActivation()
+      if (fromPointer || !(event.target instanceof HTMLElement) || !event.target.matches(":focus-visible")) return
+      void use(event)
+    }
     async function use(event: Event) {
-      if (used.value || (event instanceof PointerEvent && event.pointerType === "touch")) return
+      if (used.value || (event instanceof PointerEvent && (event.pointerType === "touch" || event.buttons))) return
       used.value = true
       await nextTick()
       const el: unknown = instance.subTree.el
@@ -36,7 +44,18 @@ export default defineComponent({
       const trigger = Object.fromEntries(
         Object.entries(attrs).filter(([key]) => key === "class" || !OWN.has(camelize(key))),
       )
-      return cloneVNode(only, { ...trigger, onPointerenter: use, onFocusin: use }, true)
+      return cloneVNode(
+        only,
+        {
+          ...trigger,
+          onPointerenter: use,
+          onPointerdown: () => (pointerActivation = true),
+          onPointercancel: endPointerActivation,
+          onClick: endPointerActivation,
+          onFocusin: focus,
+        },
+        true,
+      )
     }
   },
 }) as unknown as typeof Tooltip

@@ -2330,6 +2330,8 @@ watch(
   () => drop.value.id,
   () => {
     annotations.dismiss()
+    annotations.marks.value = 0
+    annotations.finishing.value = false
     popover.value = selection.value = lightbox.value = null
     tool.value = "browse"
     commentsOpen.value = commentMode.value = false
@@ -2552,6 +2554,7 @@ watch(
             />
             <iframe
               v-else
+              :key="drop.id"
               ref="frame"
               class="block min-h-0 w-full flex-1 bg-default"
               :style="{ colorScheme: frameScheme }"

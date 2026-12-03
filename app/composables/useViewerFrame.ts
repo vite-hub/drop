@@ -398,19 +398,22 @@ export function useViewerFrame(options: {
     }
   })
   onMounted(() => contentOrigin.value && send({ type: "hello" }))
-  watch([srcdoc, () => isApp.value && location.value, contentOrigin], ([value, at, origin], [before, , oldOrigin]) => {
-    if (origin === oldOrigin) {
-      if (!origin && value === before) return
-      if (
-        origin &&
-        (asked ? value === frameDocument && (at === false || at === frameLocation) : frameSrc.value === hostUrl())
-      )
-        return
-    }
-    ready.value = false
-    variants.value = null
-    if (origin || oldOrigin) reloadFrame()
-  })
+  watch(
+    [srcdoc, () => isApp.value && location.value, contentOrigin, () => drop.value.id],
+    ([value, at, origin, id], [before, , oldOrigin, oldId]) => {
+      if (id === oldId && origin === oldOrigin) {
+        if (!origin && value === before) return
+        if (
+          origin &&
+          (asked ? value === frameDocument && (at === false || at === frameLocation) : frameSrc.value === hostUrl())
+        )
+          return
+      }
+      ready.value = false
+      variants.value = null
+      if (origin || oldOrigin) reloadFrame()
+    },
+  )
   watch([ready, options.pinned], () => {
     if (ready.value)
       send({

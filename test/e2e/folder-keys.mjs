@@ -61,6 +61,21 @@ await api(`/api/drops/${alpha.id}/comments`, {
   requestId: crypto.randomUUID(),
 })
 
+if (process.env.BROWSER !== "firefox") {
+  const mobile = await browser.newContext({
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+    storageState: await context.storageState(),
+  })
+  const phone = await mobile.newPage()
+  await phone.goto(new URL(`/d/${alpha.id}`, origin).href)
+  await phone.locator(`${BAR} [data-usage="folder-next"]`).tap({ timeout: WAIT })
+  await phone.waitForURL(/bravo/, { timeout: WAIT })
+  check(true, "a single tap on the cold Next button opens Bravo")
+  await mobile.close()
+}
+
 const page = await context.newPage()
 await page.goto(new URL(`/d/${alpha.id}`, origin).href)
 await page.locator(`${BAR} [data-folder-nav] .folder-count`).getByText("1 / 3").waitFor({ timeout: WAIT })
@@ -131,6 +146,24 @@ check(
 )
 await page.mouse.move(0, 0)
 
+const marker = page.locator("[data-marker]")
+const done = marker.getByRole("button", { name: "Done", exact: true })
+const undo = marker.getByRole("button", { name: "Undo", exact: true })
+async function drawMark() {
+  const layer = (await heading()).frame?.locator(".draw.mark")
+  const box = await layer?.boundingBox({ timeout: WAIT })
+  assert.ok(box, "the frame's Mark layer is visible")
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 3
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 75, y + 20, { steps: 8 })
+  await page.mouse.up()
+  await until("a stroke enables Done", () => done.isEnabled({ timeout: 500 }))
+}
+await page.keyboard.press("b")
+await drawMark()
+await blur()
 await page.keyboard.press("j")
 if (await shown("Bravo", 2)) {
   check(
@@ -141,11 +174,25 @@ if (await shown("Bravo", 2)) {
   check(!(await comments())?.includes("open"), `J leaves Alpha's comment count behind (${await comments()})`)
   const { frame } = await heading()
   check((await frame?.evaluate(() => scrollY)) === 0, "Bravo's frame starts at the top")
+  await page.keyboard.press("b")
+  await done.waitFor({ timeout: WAIT })
+  check((await done.isDisabled()) && (await undo.isDisabled()), "Bravo starts with no strokes to finish or undo")
+  await drawMark()
+  await blur()
+  await page.keyboard.press("v")
   await blur()
   await page.keyboard.press("h")
   await page.waitForTimeout(500)
   check((await history()) === 0, "Bravo has no history to open")
   await page.keyboard.press("Escape")
+
+  await page.goBack({ waitUntil: "commit", timeout: WAIT })
+  if (await shown("Alpha", 1)) {
+    check(page.url() === before.url, "one Back goes directly to Alpha")
+    await page.goForward({ waitUntil: "commit", timeout: WAIT })
+    await shown("Bravo", 2)
+    await page.evaluate((bar) => (window.__bar = document.querySelector(bar)), BAR)
+  }
 }
 
 await blur()
