@@ -4,6 +4,7 @@ import { chromium, webkit } from "playwright"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX, previewSandbox } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
+import { deferImages } from "../../shared/embedded-images.ts"
 import { parseFrameMessage } from "../../shared/frame-messages.ts"
 
 // A dark Markdown doc in the viewer's frame, the way DropViewer renders one without a content origin.
@@ -137,6 +138,37 @@ const FAR = "/f/00000000-0000-4000-8000-000000000002.png"
 const LINK = "k7f2q9m4x8wd"
 const FILLER = "<p>Launch on November 18.</p>".repeat(30)
 
+test("zoom loads an offscreen gallery attachment through the viewer relay", { timeout: 30000 }, async () => {
+  const { renderMarkdownCached } = await import("../../server/utils/markdown-document.ts")
+  const photos = [...Array(30).fill(NEAR), FAR].map((path, index) => `![Photo ${index + 1}](${path})`)
+  const markdown = `# Photos\n\n::gallery{columns=2}\n${photos.join("\n\n")}\n::`
+  const lastPhoto = `img[alt="Photo ${photos.length}"]`
+  const { html } = await renderMarkdownCached("deferred-gallery.md", async () => markdown)
+  const browser = await chromium.launch()
+  try {
+    const { page, frame } = await openLazy(browser, { answers: { files: true }, doc: deferImages(html, [NEAR, FAR]) })
+    await frame.waitForFunction((src) => document.querySelector('img[alt="Photo 1"]')?.src === src, PNG)
+    const original = frame.locator(`.cc-cell ${lastPhoto}`)
+    assert.ok(await original.evaluate((image) => image.getBoundingClientRect().top > innerHeight * 2.5))
+    assert.deepEqual(asked(await page.evaluate(() => window.posts)).files, [NEAR])
+    await frame.locator('.cc-cell img[data-zoom][alt="Photo 1"]').click()
+    await page.keyboard.press("ArrowLeft")
+    await page.waitForFunction(
+      (path) => window.posts.some((post) => post.type === "files" && post.paths.includes(path)),
+      FAR,
+      { timeout: 3000 },
+    )
+    await frame.waitForFunction(({ selector, src }) => document.querySelector(selector)?.src === src, {
+      selector: `.cz-dialog[open] .cz-stage ${lastPhoto}`,
+      src: PNG,
+    })
+    assert.equal(await original.getAttribute("src"), PNG)
+    assert.deepEqual(asked(await page.evaluate(() => window.posts)).files, [NEAR, FAR])
+  } finally {
+    await browser.close()
+  }
+})
+
 // A one-frame WebM without a poster, as an attached video arrives.
 const WEBM =
   "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAIBEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEjTbuMU6uEHFO7a1OsggHr7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjIuMy4xMDBXQYxMYXZmNjIuMy4xMDBEiYhAaQAAAAAAABZUrmvIrgEAAAAAAAA/14EBc8WIr0zgQ21aKuucgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QL68IA4JCwgSC6gRiagQJVsIRVuYEBElTDZ/tzc59jwIBnyJlFo4dFTkNPREVSRIeMTGF2ZjYyLjMuMTAwc3PWY8CLY8WIr0zgQ21aKutnyKFFo4dFTkNPREVSRIeUTGF2YzYyLjExLjEwMCBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAwLjIwMDAwMDAwMAAfQ7Z1w+eBAKO+gQAAgBADAJ0BKiAAGAAARwiFhYiFhIgCAgJ1qgP4A/oCCFkMvQD+/W7z/+OZNzDE/45t//FhPA4oyP/xUQAcU7trkbuPs4EAt4r3gQHxggGj8IED"
@@ -167,7 +199,7 @@ async function openLazy(
     if (url.hostname !== "drop.test") return route.abort()
     if (url.pathname !== "/") return onRequest(route, url)
     return route.fulfill({
-      contentType: "text/html",
+      contentType: "text/html; charset=utf-8",
       body: `<style>body{margin:0}iframe{border:0;width:100vw;height:700px;display:block}</style>
             <iframe sandbox="${previewSandbox("markdown")}" srcdoc="${escaped}"></iframe>
             <script>window.posts = []; window.rejected = []; window.delivered = [];
