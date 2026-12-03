@@ -50,7 +50,9 @@ await api("/api/auth/sign-up/email", {
   password: "folder-keys-password",
 })
 const folder = await api("/api/folders", { title: "Keys" })
-// The folder lists its newest item first: Alpha (two versions, a comment), then Bravo, then Charlie.
+// The folder lists its newest item first: Alpha (two versions, a comment), then Bravo, Charlie, Delta and Echo.
+await publish(folder.id, "Echo")
+await publish(folder.id, "Delta")
 await publish(folder.id, "Charlie")
 await publish(folder.id, "Bravo")
 const alpha = await publish(folder.id, "Alpha")
@@ -81,7 +83,7 @@ if (process.env.BROWSER !== "firefox") {
 
 const page = await context.newPage()
 await page.goto(new URL(`/d/${alpha.id}`, origin).href)
-await page.locator(`${BAR} [data-folder-nav] .folder-count`).getByText("1 / 3").waitFor({ timeout: WAIT })
+await page.locator(`${BAR} [data-folder-nav] .folder-count`).getByText("1 / 5").waitFor({ timeout: WAIT })
 
 const heading = async () => {
   for (const frame of page.frames().slice(1)) {
@@ -108,10 +110,10 @@ const until = async (what, condition) => {
   return false
 }
 const shown = (title, at) =>
-  until(`${title}, ${at} / 3`, async () => {
+  until(`${title}, ${at} / 5`, async () => {
     const count = await page.locator(`${BAR} .folder-count`).textContent()
     return (
-      count?.replace(/\s+/g, " ").trim() === `${at} / 3` &&
+      count?.replace(/\s+/g, " ").trim() === `${at} / 5` &&
       (await page.title()).startsWith(title) &&
       (await heading()).text === title
     )
@@ -120,8 +122,7 @@ const shown = (title, at) =>
 // document says when it first painted, so a frame whose top iframe had not painted yet was blank.
 const watchPaint = () =>
   page.evaluate(() => {
-    let n = 0
-    const tag = (frame) => (frame.dataset.probe ||= String(++n))
+    const tag = (frame) => (frame.dataset.probe ||= String((window.__probes = (window.__probes ?? 0) + 1)))
     document.querySelectorAll("iframe").forEach(tag)
     const tags = new MutationObserver(() => document.querySelectorAll("iframe").forEach(tag))
     tags.observe(document.body, { childList: true, subtree: true })
@@ -172,7 +173,7 @@ async function paintAfterKey(title, earlier) {
   }
   return { blank, after: Infinity }
 }
-async function pressAndPaint(key, title, at) {
+async function pressAndPaint(key, title, at, turn = "") {
   await page.waitForTimeout(1500)
   await watchPaint()
   const earlier = await framePaints()
@@ -180,8 +181,8 @@ async function pressAndPaint(key, title, at) {
   const moved = await shown(title, at)
   await page.waitForTimeout(500)
   const { blank, after } = await paintAfterKey(title, earlier)
-  check(blank === 0, `${key.toUpperCase()} leaves no blank frame before ${title}'s page (${blank} blank)`)
-  check(after <= PAINT_MS, `${key.toUpperCase()} paints ${title}'s page within ${PAINT_MS} ms (${after} ms)`)
+  check(blank === 0, `${turn}${key.toUpperCase()} leaves no blank frame before ${title}'s page (${blank} blank)`)
+  check(after <= PAINT_MS, `${turn}${key.toUpperCase()} paints ${title}'s page within ${PAINT_MS} ms (${after} ms)`)
   return moved
 }
 const comments = () => page.locator(`${BAR} [data-usage="comments"]`).getAttribute("aria-label", { timeout: 2000 })
@@ -275,6 +276,27 @@ if (await pressAndPaint("k", "Alpha", 1)) {
   await page.keyboard.press("h")
   check(await until("Alpha's history", async () => (await history()) > 0), "Alpha's history opens with H")
 }
+
+// A change of direction goes back to the page just left: it must come as fast as any other press, also when every read
+// from the server takes as long as it can from far away (LATENCY_MS), as on drop.vitehub.dev.
+const LATENCY_MS = Number(process.env.LATENCY_MS ?? 400)
+await page.route("**/api/**", async (route) => {
+  if (route.request().method() === "GET") await new Promise((done) => setTimeout(done, LATENCY_MS))
+  await route.continue()
+})
+await page.keyboard.press("Escape")
+await blur()
+let lastKey = "k"
+async function walk(presses) {
+  for (const [key, title, at] of presses) {
+    if (!(await pressAndPaint(key, title, at, lastKey !== key ? "the turn: " : ""))) return
+    lastKey = key
+  }
+}
+const titles = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"]
+const step = (key, at) => [key, titles[at - 1], at]
+await walk([step("j", 2), step("j", 3), step("j", 4), step("k", 3)])
+await walk([step("j", 4), step("j", 5), step("k", 4), step("k", 3), step("k", 2), step("j", 3)])
 
 await browser.close()
 console.log(failed ? `${failed} check(s) failed` : "all checks passed")
