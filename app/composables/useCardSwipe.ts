@@ -59,6 +59,7 @@ export function useCardSwipe(options: {
   const settle = (card: HTMLElement) => place(card, 0, SETTLE)
 
   function begin(x: number, y: number) {
+    if ((window.visualViewport?.scale ?? 1) > 1) return cancel()
     const card = options.card.value
     const typing = document.activeElement?.matches("input, textarea, select, [contenteditable]") ?? false
     track = card && !typing && options.enabled() ? startSwipe(x, y, performance.now(), innerWidth) : null

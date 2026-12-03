@@ -212,7 +212,8 @@ test("a neighbour still open after a minute is fetched again, and the old copy s
   assert.equal(read("drop", app, initial), "second")
 })
 
-test("an image neighbour's file is fetched with its data, and the viewer takes it once", async () => {
+test.each([0, 150_000])("an image neighbour's file is warm after %d ms in a visible tab", async (elapsed) => {
+  vi.useFakeTimers()
   const fetch = vi.fn(async (url) => (url === "/api/drops/b" ? { kind: "image", url: "/files/b.png" } : url))
   mockViewer(fetch)
   let mounted
@@ -221,6 +222,10 @@ test("an image neighbour's file is fetched with its data, and the viewer takes i
     prefetch,
     prefetchedDropKey,
     onMounted: (run) => (mounted = run),
+    useIntervalFn: (run, interval) => {
+      const timer = setInterval(run, interval)
+      onScopeDispose(() => clearInterval(timer))
+    },
   }))
     vi.stubGlobal(name, value)
   const item = (id) => ({ id, link: id, slug: id })
@@ -229,9 +234,14 @@ test("an image neighbour's file is fetched with its data, and the viewer takes i
   try {
     scope.run(() => useFolderReview(drop, { publicView: false, available: () => true }))
     mounted()
-    await prefetch(prefetchedDropKey(keys.drop("b")), async () => assert.fail("fetched twice"))
+    await vi.advanceTimersByTimeAsync(elapsed)
+    assert.deepEqual(prefetchedData(undefined, prefetchedDropKey)(keys.drop("b"), app, initial), {
+      kind: "image",
+      url: "/files/b.png",
+    })
     assert.equal(await takePrefetched(keys.image("/files/b.png")), "/files/b.png")
     assert.deepEqual(fetch.mock.calls.at(-1), ["/files/b.png", { responseType: "blob" }])
+    assert.equal(fetch.mock.calls.filter(([url]) => url === "/files/b.png").length, elapsed ? 2 : 1)
     assert.equal(await takePrefetched(keys.image("/files/b.png")), undefined)
   } finally {
     scope.stop()

@@ -21,8 +21,8 @@ function createFolderMoves(router: Router) {
 
 const folderMoves = new WeakMap<Router, ReturnType<typeof createFolderMoves>>()
 
-function warmImage({ kind, url }: Pick<DropDetail, "kind" | "url">) {
-  if (kind === "image" && url) void prefetch(keys.image(url), () => $fetch<Blob>(url, { responseType: "blob" }))
+function warmImage({ kind, url }: Pick<DropDetail, "kind" | "url">, renew: boolean) {
+  if (kind === "image" && url) void prefetch(keys.image(url), () => $fetch<Blob>(url, { responseType: "blob" }), renew)
 }
 
 export function useFolderReview(
@@ -69,7 +69,7 @@ export function useFolderReview(
         prefetchedDropKey(keys.drop(item.id), folder),
         async () => {
           const detail = await $fetch<DropDetail>(`/api/drops/${item.id}`, { query: { prefetch: 1, in: folder } })
-          warmImage(detail)
+          warmImage(detail, renew)
           return detail
         },
         renew,

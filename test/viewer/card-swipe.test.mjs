@@ -1,8 +1,59 @@
 import assert from "node:assert/strict"
-import { test } from "vite-plus/test"
+import { afterEach, test, vi } from "vite-plus/test"
+import { useCardSwipe } from "../../app/composables/useCardSwipe.ts"
 import { endSwipe, moveSwipe, resisted, startSwipe } from "../../app/utils/swipe.ts"
 
 const WIDTH = 390
+
+afterEach(() => vi.unstubAllGlobals())
+
+test.each(["frame", "card"])("a zoomed viewer pans instead of navigating (%s touches)", (source) => {
+  const viewport = { scale: 2 }
+  const listeners = new Map()
+  const stub = () => {}
+  for (const [name, value] of Object.entries({
+    window: { visualViewport: viewport },
+    document: { activeElement: null },
+    Element: Object,
+    innerWidth: WIDTH,
+    startSwipe,
+    moveSwipe,
+    endSwipe,
+    usePreferredReducedMotion: () => ({ value: "reduce" }),
+    useTimeoutFn: () => ({ start: stub, stop: stub }),
+    useEventListener: (_target, event, callback) => listeners.set(event, callback),
+    onMounted: stub,
+    onScopeDispose: stub,
+  }))
+    vi.stubGlobal(name, value)
+
+  const step = vi.fn(() => true)
+  const { touch } = useCardSwipe({
+    card: { value: { clientWidth: WIDTH } },
+    enabled: () => true,
+    can: () => true,
+    step,
+    moving: () => false,
+  })
+  const drag = () => {
+    if (source === "frame") {
+      const box = { left: 0, top: 0, scale: 1 }
+      touch({ phase: "start", x: 300, y: 400 }, box)
+      touch({ phase: "move", x: 100, y: 400 }, box)
+      touch({ phase: "end", x: 100, y: 400 }, box)
+    } else {
+      listeners.get("touchstart")({ touches: [{ clientX: 300, clientY: 400 }], target: null })
+      listeners.get("touchmove")({ touches: [{ clientX: 100, clientY: 400 }] })
+      listeners.get("touchend")()
+    }
+  }
+
+  drag()
+  assert.equal(step.mock.calls.length, 0)
+  viewport.scale = 1
+  drag()
+  assert.deepEqual(step.mock.calls, [[1]])
+})
 
 function drag(points, width = WIDTH) {
   const [[x, y, t], ...rest] = points
