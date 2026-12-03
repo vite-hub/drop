@@ -1,9 +1,15 @@
 export type PastedDraft = { files: () => number; write: (text: string) => void }
 
 function afterPaste(field: HTMLTextAreaElement, pasted: string) {
-  const text =
-    field.value.slice(0, field.selectionStart) + pasted.replace(/\r\n?/g, "\n") + field.value.slice(field.selectionEnd)
-  return field.maxLength < 0 ? text : text.slice(0, field.maxLength)
+  const prefix = field.value.slice(0, field.selectionStart)
+  const suffix = field.value.slice(field.selectionEnd)
+  let inserted = pasted.replace(/\r\n?/g, "\n")
+  if (field.maxLength >= 0) {
+    let room = Math.max(0, field.maxLength - prefix.length - suffix.length)
+    if (room > 0 && (inserted.codePointAt(room - 1) ?? 0) > 0xffff) room--
+    inserted = inserted.slice(0, room)
+  }
+  return inserted ? prefix + inserted + suffix : field.value
 }
 
 export function usePasteSend() {

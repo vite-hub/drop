@@ -23,6 +23,7 @@ async function send() {
   if (empty.value) return
   const text = body.value.trim()
   const files = [...images.files.value]
+  error.value = undefined
   sending.value++
   body.value = ""
   images.clear()

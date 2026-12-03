@@ -258,6 +258,14 @@ test("pasted text sends in the paste, so the box never grows to hold it", { time
     assert.equal((await paste("the other one")).handled, true)
     assert.equal(await page.evaluate(() => submissions.at(-1).body), "Keep this, the other one")
 
+    await field.fill("Keep old END")
+    await field.evaluate((field) => {
+      field.maxLength = field.value.length
+      field.setSelectionRange(5, 8)
+    })
+    assert.equal((await paste("XYZ++++")).handled, true)
+    assert.equal(await page.evaluate(() => submissions.at(-1).body), "Keep XYZ END")
+
     // Blank text is not a comment: the browser pastes it and nothing sends.
     const before = await page.evaluate(() => submissions.length)
     assert.deepEqual(await paste("  \n"), { handled: false, sent: before, held: "", grew: 0 })
