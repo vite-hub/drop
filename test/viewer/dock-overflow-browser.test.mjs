@@ -84,9 +84,10 @@ const entry = `
   import Variants from "ViewerVariants"
   import FolderNav from "ViewerFolderNav"
   import { useViewerPopoverReturn } from "${root}app/composables/useViewerPopoverReturn.ts"
+  import { usePasteSend } from "${root}app/composables/usePasteSend.ts"
   import { toggleOption, writeAnswer } from "${root}app/utils/decision-answer.ts"
   import { waitsOnReader } from "${root}app/utils/comment-threads.ts"
-  Object.assign(window, Vue, VueUse)
+  Object.assign(window, Vue, VueUse, { usePasteSend })
   window.waitsOnReader = waitsOnReader
   window.toggleOption = toggleOption
   window.writeAnswer = writeAnswer
@@ -333,6 +334,7 @@ const bundle = await build({
   configFile: false,
   logLevel: "silent",
   define: { "process.env.NODE_ENV": JSON.stringify("production") },
+  resolve: { alias: { "#shared": root + "shared" } },
   plugins: [
     {
       name: "dock-fixture",

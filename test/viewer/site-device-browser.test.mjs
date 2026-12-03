@@ -41,8 +41,9 @@ const entry = `
   import Site from "ViewerSiteFrame"
   import Device from "ViewerDevice"
   import Dock from "ViewerReviewDock"
+  import { usePasteSend } from "${root}app/composables/usePasteSend.ts"
   import { frameScrollKey } from "${root}app/utils/frame-scroll-key.ts"
-  Object.assign(window, Vue, VueUse, { frameScrollKey })
+  Object.assign(window, Vue, VueUse, { frameScrollKey, usePasteSend })
   window.reviewing = Vue.ref(false)
   window.device = Vue.ref({ on: false, id: "iphone", width: 393, height: 852, zoom: null })
   window.useDeviceSize = () => device

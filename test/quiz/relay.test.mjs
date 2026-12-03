@@ -46,13 +46,16 @@ test("comark-quiz's relayed messages carry block ids, option keys, and how a rec
     { id: "q", kind: "question", choice: ["k".repeat(65)] },
     { id: "q", kind: "poll", choice: Array.from({ length: 21 }, (_, n) => `k${n}`) },
     { id: "q", kind: "poll", choice: [1] },
-    { id: "q", kind: "poll", choice: [], note: "x".repeat(2001) },
     { id: "q", kind: "poll", choice: [], note: 7 },
     { id: "q", kind: "recall", choice: ["knew", "missed"] },
     { id: "q", kind: "recall", choice: ["maybe"] },
     { id: "q", kind: "survey", choice: ["a"] },
   ])
     assert.equal(answer(fields), null, JSON.stringify(fields))
+  const longNote = "x".repeat(100_000)
+  const vote = { id: "q", kind: "poll", choice: [], note: longNote }
+  assert.equal(answer(vote)?.detail.note, longNote)
+  assert.equal(answer({ ...vote, note: longNote + "x" }), null)
   const ids = Array.from({ length: MAX_QUIZ_BLOCKS + 1 }, (_, n) => `q${n}`)
   assert.deepEqual(
     parseFrameMessage({ type: "comark-quiz:ready", detail: { ids } }).detail.ids,
