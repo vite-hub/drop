@@ -417,7 +417,13 @@ test("a plain pin shows who answered, from an earlier version, resolved, on an a
   const four = { repliers: [person("Ben Ortiz"), person("Cleo Park")], answered: 4 }
   const list = [
     text("c1", "one set of numbers", { earlier: true, replies: 1, ...agentAnswered }),
-    text("c2", "behind the new API", { resolved: true, replies: 1, repliers: [person("Ben Ortiz")], answered: 1 }),
+    text("c2", "behind the new API", {
+      resolved: true,
+      image: "https://logo.test/missing.svg",
+      replies: 1,
+      repliers: [person("Ben Ortiz")],
+      answered: 1,
+    }),
     {
       ...text("c3", ""),
       kind: "area",
@@ -438,6 +444,10 @@ test("a plain pin shows who answered, from an earlier version, resolved, on an a
     await frame.waitForFunction(() => {
       const pin = document.querySelector("drop-comments").shadowRoot.querySelector('[data-id="c1"]')
       return pin && (!pin.querySelector(".chip") || pin.querySelector(".chip img"))
+    })
+    await frame.waitForFunction(() => {
+      const pin = document.querySelector("drop-comments").shadowRoot.querySelector('[data-id="c2"]')
+      return pin?.firstChild?.nodeValue === "SL"
     })
     const pins = await frame.evaluate(() =>
       Object.fromEntries(

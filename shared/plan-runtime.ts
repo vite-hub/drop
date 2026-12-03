@@ -897,7 +897,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.id === active) dot.dataset.active = "true";
     if (away) dot.className = "away";
     // The author's picture, else their initials; the panel and the agent feedback keep the number.
-    if (m.image) { const img = document.createElement("img"); img.src = m.image; img.alt = ""; img.referrerPolicy = "no-referrer"; img.onerror = () => { img.remove(); dot.textContent = initials(m.author); }; dot.appendChild(img); }
+    if (m.image) { const img = document.createElement("img"); img.src = m.image; img.alt = ""; img.referrerPolicy = "no-referrer"; img.onerror = () => { img.remove(); dot.prepend(initials(m.author)); }; dot.appendChild(img); }
     else dot.textContent = initials(m.author);
     const faces = answeredFaces(m);
     if (m.waiting) waitingBadge(dot, m);
