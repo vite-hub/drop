@@ -1,8 +1,9 @@
 import assert from "node:assert/strict"
 import { afterEach, test, vi } from "vite-plus/test"
-import { computed, effectScope, getCurrentScope, nextTick, onScopeDispose, ref, shallowRef, watch } from "vue"
+import { computed, effectScope, getCurrentScope, onScopeDispose, ref, shallowRef, watch } from "vue"
 import { createMemoryHistory, createRouter } from "vue-router"
-import { useFolderReview } from "../../app/composables/useFolderReview.ts"
+import { currentFolderMove, useFolderReview } from "../../app/composables/useFolderReview.ts"
+import { useViewerKey } from "../../app/composables/useViewerKey.ts"
 import { keys } from "../../app/utils/keys.ts"
 import {
   clearPrefetched,
@@ -10,6 +11,7 @@ import {
   prefetch,
   prefetchedData,
   prefetchedDropKey,
+  takePrefetched,
 } from "../../app/utils/prefetched.ts"
 
 afterEach(() => {
@@ -35,8 +37,61 @@ function mockViewer(fetch) {
   vi.stubGlobal("useNotify", () => ({}))
   vi.stubGlobal("useState", (_key, init) => ref(init()))
   vi.stubGlobal("onMounted", () => {})
+  vi.stubGlobal("useDocumentVisibility", () => ref("visible"))
+  vi.stubGlobal("useIntervalFn", () => {})
   vi.stubGlobal("useRouter", () => createRouter({ history: createMemoryHistory(), routes: [] }))
 }
+
+test("only folder steps reuse the viewer, and same-version detail writes keep its key", async () => {
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/drops/:id", component: {} }] })
+  await router.push("/drops/a")
+  mockViewer(async () => ({}))
+  for (const [name, value] of Object.entries({
+    currentFolderMove,
+    keys,
+    prefetch,
+    prefetchedDropKey,
+    useRouter: () => router,
+  }))
+    vi.stubGlobal(name, value)
+
+  const items = ["a", "b"].map((id) => ({ id, link: id, slug: id, linked: id === "b" }))
+  const detail = (at, version = 1) => ({
+    id: items[at].id,
+    kind: "markdown",
+    version,
+    folderReview: { folder: { id: "f" }, at, items },
+  })
+  const drop = shallowRef(detail(0))
+  const scope = effectScope()
+  try {
+    const key = scope.run(() => useViewerKey(() => drop.value))
+    const viewer = scope.run(() => useFolderReview(drop, { publicView: false, available: () => true }))
+    const firstKey = key.value
+    await router.push("/drops/b?in=f")
+    drop.value = detail(1)
+    assert.notEqual(key.value, firstKey, "a direct sibling link remounts")
+    await router.push("/drops/a")
+    drop.value = detail(0)
+    const initialKey = key.value
+    assert.equal(viewer.step(1), true)
+    await vi.waitFor(() => assert.equal(router.currentRoute.value.fullPath, "/drops/b?in=f"))
+    drop.value = detail(1)
+    assert.equal(key.value, initialKey, "folder step keeps the toolbar")
+
+    drop.value = { ...drop.value, title: "Bravo updated" }
+    assert.equal(key.value, initialKey, "same-version detail write keeps the toolbar")
+
+    await router.push("/drops/a")
+    drop.value = detail(0)
+    assert.notEqual(key.value, initialKey, "a direct link back to the original item remounts")
+    const directKey = key.value
+    drop.value = detail(0, 2)
+    assert.notEqual(key.value, directKey, "a new version remounts")
+  } finally {
+    scope.stop()
+  }
+})
 
 test.each([false, true])(
   "a newer move survives a viewer remount unless navigation leaves the folder (%s)",
@@ -120,7 +175,7 @@ test("an open folder item fetches its neighbours ahead, and each one is served o
       }),
     )
     mounted()
-    await nextTick()
+    await new Promise(setImmediate)
     assert.deepEqual(fetch.mock.calls, [
       ["/api/links/l-c"],
       ["/api/drops/c", { query: { prefetch: 1, in: "f" } }],
@@ -188,4 +243,59 @@ test("new prefetches evict expired entries and bound retained data", async () =>
   for (let index = 0; index < 24; index++) await prefetch(`drop:${index}`, async () => index)
   assert.equal(read("new", app, initial), undefined)
   assert.equal(read("drop:23", app, initial), 23)
+})
+
+test("a neighbour still open after a minute is fetched again, and the old copy serves until the new one lands", async () => {
+  vi.useFakeTimers()
+  const read = prefetchedData()
+  await prefetch("drop", async () => "first")
+  const young = vi.fn(async () => "early")
+  await prefetch("drop", young, true)
+  assert.equal(young.mock.calls.length, 0)
+  vi.advanceTimersByTime(70_000)
+  const next = Promise.withResolvers()
+  const renewing = prefetch("drop", () => next.promise, true)
+  const twice = vi.fn(async () => "twice")
+  await prefetch("drop", twice, true)
+  assert.equal(twice.mock.calls.length, 0)
+  next.resolve("second")
+  await renewing
+  vi.advanceTimersByTime(100_000)
+  assert.equal(read("drop", app, initial), "second")
+})
+
+test.each([0, 150_000])("an image neighbour's file is warm after %d ms in a visible tab", async (elapsed) => {
+  vi.useFakeTimers()
+  const fetch = vi.fn(async (url) => (url === "/api/drops/b" ? { kind: "image", url: "/files/b.png" } : url))
+  mockViewer(fetch)
+  let mounted
+  for (const [name, value] of Object.entries({
+    keys,
+    prefetch,
+    prefetchedDropKey,
+    onMounted: (run) => (mounted = run),
+    useIntervalFn: (run, interval) => {
+      const timer = setInterval(run, interval)
+      onScopeDispose(() => clearInterval(timer))
+    },
+  }))
+    vi.stubGlobal(name, value)
+  const item = (id) => ({ id, link: id, slug: id })
+  const drop = shallowRef({ id: "a", folderReview: { folder: { id: "f" }, at: 0, items: [item("a"), item("b")] } })
+  const scope = effectScope()
+  try {
+    scope.run(() => useFolderReview(drop, { publicView: false, available: () => true }))
+    mounted()
+    await vi.advanceTimersByTimeAsync(elapsed)
+    assert.deepEqual(prefetchedData(undefined, prefetchedDropKey)(keys.drop("b"), app, initial), {
+      kind: "image",
+      url: "/files/b.png",
+    })
+    assert.equal(await takePrefetched(keys.image("/files/b.png")), "/files/b.png")
+    assert.deepEqual(fetch.mock.calls.at(-1), ["/files/b.png", { responseType: "blob" }])
+    assert.equal(fetch.mock.calls.filter(([url]) => url === "/files/b.png").length, elapsed ? 2 : 1)
+    assert.equal(await takePrefetched(keys.image("/files/b.png")), undefined)
+  } finally {
+    scope.stop()
+  }
 })
