@@ -63,7 +63,7 @@ export function toThread(comment: DropComment, subject: CommentSubject): Comment
 }
 
 export function needsLook({ resolved, resolvedAt, replies }: DropComment) {
-  return !resolved || (resolvedAt !== null && replies.some((reply) => reply.createdAt > resolvedAt))
+  return !resolved || (resolvedAt !== null && replies.some((reply) => !reply.agent && reply.createdAt > resolvedAt))
 }
 
 export function attachmentsOf(comments: DropComment[]) {
