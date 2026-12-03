@@ -195,6 +195,30 @@ async function open(page, query = "") {
   await page.goto(`https://drop.test/${query}`)
 }
 
+test("a press that lands while the previous item loads moves the count, and only the item the presses stop on opens", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ reducedMotion: "reduce" })
+    await open(page)
+    const count = page.getByRole("group", { name: "Folder review" }).getByRole("button", { name: /^Reviews, / })
+    await count.waitFor()
+    await page.evaluate(() => {
+      const go = window.navigateTo
+      window.gone = []
+      window.navigateTo = (to) => {
+        window.gone.push(to)
+        return go(to)
+      }
+      for (const _ of [1, 2]) window.dispatchEvent(new KeyboardEvent("keydown", { key: "j" }))
+    })
+    assert.equal((await count.innerText()).replace(/\s+/g, " ").trim(), "3 / 4")
+    await page.locator("#at", { hasText: "d2" }).waitFor()
+    assert.deepEqual(await page.evaluate(() => window.gone), ["/drops/d2"])
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("J and K step through the folder's items, [ opens the list, and the arrows stop at the ends", async () => {
   const browser = await chromium.launch()
   try {

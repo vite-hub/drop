@@ -23,32 +23,41 @@ export function useFolderReview(
   const to = (item: Pick<FolderReviewItem, "id" | "link" | "slug" | "linked">) =>
     `${options.publicView ? dropPath(item) : `/drops/${item.id}`}${item.linked && review.value ? `?in=${encodeURIComponent(review.value.folder.id)}` : ""}`
 
+  function warm(item: FolderReviewItem | undefined) {
+    if (!item) return
+    const folder = item.linked ? review.value?.folder.id : undefined
+    return Promise.all([
+      options.publicView ? prefetch(keys.dropLink(item.link), () => $fetch(`/api/links/${item.link}`)) : undefined,
+      prefetch(prefetchedDropKey(keys.drop(item.id), folder), () =>
+        $fetch<DropDetail>(`/api/drops/${item.id}`, { query: { prefetch: 1, in: folder } }),
+      ),
+      prefetch(keys.comments(item.id), () => $fetch(`/api/drops/${item.id}/comments`)),
+    ])
+  }
+
   onMounted(() => {
     if (!shown.value) return
-    for (const item of [items.value[at.value + 1], items.value[at.value - 1]]) {
-      if (!item) continue
-      const folder = item.linked ? review.value?.folder.id : undefined
-      if (options.publicView) void prefetch(keys.dropLink(item.link), () => $fetch(`/api/links/${item.link}`))
-      void prefetch(prefetchedDropKey(keys.drop(item.id), folder), () =>
-        $fetch<DropDetail>(`/api/drops/${item.id}`, { query: { prefetch: 1, in: folder } }),
-      )
-      void prefetch(keys.comments(item.id), () => $fetch(`/api/drops/${item.id}/comments`))
-    }
+    void warm(items.value[at.value + 1])
+    void warm(items.value[at.value - 1])
   })
 
   function show(index: number) {
     const item = items.value[index]
     if (!item || index === at.value) return false
+    const ahead = items.value[index + Math.sign(index - at.value)]
     going.value = index
     listOpen.value = false
     const move = ++moves
     const settle = () => {
       if (move === moves) going.value = undefined
     }
-    void Promise.resolve(move === moves ? navigateTo(to(item)) : undefined).then(
-      (failure) => failure && settle(),
-      settle,
-    )
+    void Promise.resolve(warm(item))
+      .then(() => {
+        if (move !== moves) return
+        void warm(ahead)
+        return navigateTo(to(item))
+      })
+      .then((failure) => failure && settle(), settle)
     return true
   }
   const step = (by: -1 | 1) => at.value >= 0 && show(at.value + by)

@@ -108,6 +108,18 @@ test("a session change discards settled and late responses without overwriting t
   assert.equal(read("pending", app, initial), "new account")
 })
 
+test("a prefetch of a key still loading waits for that request instead of sending another", async () => {
+  const pending = Promise.withResolvers()
+  const first = prefetch("drop", () => pending.promise)
+  const again = vi.fn(async () => "second")
+  const waiting = prefetch("drop", again)
+  pending.resolve("first")
+  await waiting
+  assert.equal(again.mock.calls.length, 0)
+  assert.equal(prefetchedData()("drop", app, initial), "first")
+  await first
+})
+
 test("new prefetches evict expired entries and bound retained data", async () => {
   vi.useFakeTimers()
   await prefetch("unused", async () => ({ large: "document" }))
