@@ -140,14 +140,15 @@ const FILLER = "<p>Launch on November 18.</p>".repeat(30)
 
 test("zoom loads an offscreen gallery attachment through the viewer relay", { timeout: 30000 }, async () => {
   const { renderMarkdownCached } = await import("../../server/utils/markdown-document.ts")
-  const photos = [NEAR, ...Array(10).fill(NEAR), FAR].map((path, index) => `![Photo ${index + 1}](${path})`)
-  const markdown = `# Photos\n\n::gallery{columns=1}\n${photos.join("\n\n")}\n::`
+  const photos = [...Array(30).fill(NEAR), FAR].map((path, index) => `![Photo ${index + 1}](${path})`)
+  const markdown = `# Photos\n\n::gallery{columns=2}\n${photos.join("\n\n")}\n::`
+  const lastPhoto = `img[alt="Photo ${photos.length}"]`
   const { html } = await renderMarkdownCached("deferred-gallery.md", async () => markdown)
   const browser = await chromium.launch()
   try {
     const { page, frame } = await openLazy(browser, { answers: { files: true }, doc: deferImages(html, [NEAR, FAR]) })
     await frame.waitForFunction((src) => document.querySelector('img[alt="Photo 1"]')?.src === src, PNG)
-    const original = frame.locator('.cc-cell img[alt="Photo 12"]')
+    const original = frame.locator(`.cc-cell ${lastPhoto}`)
     assert.ok(await original.evaluate((image) => image.getBoundingClientRect().top > innerHeight * 2.5))
     assert.deepEqual(asked(await page.evaluate(() => window.posts)).files, [NEAR])
     await frame.locator('.cc-cell img[data-zoom][alt="Photo 1"]').click()
@@ -157,10 +158,10 @@ test("zoom loads an offscreen gallery attachment through the viewer relay", { ti
       FAR,
       { timeout: 3000 },
     )
-    await frame.waitForFunction(
-      (src) => document.querySelector('.cz-dialog[open] .cz-stage img[alt="Photo 12"]')?.src === src,
-      PNG,
-    )
+    await frame.waitForFunction(({ selector, src }) => document.querySelector(selector)?.src === src, {
+      selector: `.cz-dialog[open] .cz-stage ${lastPhoto}`,
+      src: PNG,
+    })
     assert.equal(await original.getAttribute("src"), PNG)
     assert.deepEqual(asked(await page.evaluate(() => window.posts)).files, [NEAR, FAR])
   } finally {
@@ -198,7 +199,7 @@ async function openLazy(
     if (url.hostname !== "drop.test") return route.abort()
     if (url.pathname !== "/") return onRequest(route, url)
     return route.fulfill({
-      contentType: "text/html",
+      contentType: "text/html; charset=utf-8",
       body: `<style>body{margin:0}iframe{border:0;width:100vw;height:700px;display:block}</style>
             <iframe sandbox="${previewSandbox("markdown")}" srcdoc="${escaped}"></iframe>
             <script>window.posts = []; window.rejected = []; window.delivered = [];
