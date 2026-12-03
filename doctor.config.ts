@@ -56,6 +56,12 @@ export default defineDoctorConfig({
         "Keep the mention helpers explicit alongside the Person type in this mixed import. Nuxt supports the explicit import; the redundant-import warning is stylistic.",
     },
     {
+      ruleId: "nuxt/imports/no-explicit-auto-import",
+      file: "app/lib/comment-row.ts",
+      reason:
+        "test/viewer/comment-repliers.test.mjs renders this component in plain Node, where Nuxt's auto-imports don't exist, so it imports Vue itself.",
+    },
+    {
       ruleId: "nuxt/middleware/no-route-middleware-api-security",
       file: "node_modules/*/vite-hub/dist/console/runtime/server/page-session.js",
       reason:
