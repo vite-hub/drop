@@ -61,6 +61,80 @@ function onKey(event: KeyboardEvent, index: number) {
 }
 
 const root = useTemplateRef<HTMLElement>("root")
+const [DefineTab, ReuseTab] = createReusableTemplate()
+// The tab that's drawn. It trails `collapsed` while the card folds, and the card shrinks onto a copy of it.
+const tab = ref(collapsed.value)
+const morphing = ref<"fold" | "unfold" | null>(null)
+// .decision-tab's -8px margin tucks the tab into the toolbar, so it sits this much lower than the card.
+const TUCK = 8
+let morphs: Animation[] = []
+let morphRun = 0
+watch(
+  collapsed,
+  (fold) => {
+    if (morphs.length) {
+      morphing.value = fold ? "fold" : "unfold"
+      for (const animation of morphs) animation.reverse()
+      return void settleMorph()
+    }
+    if (fold === tab.value) return
+    if (reduced.value === "reduce" || !root.value) {
+      tab.value = fold
+      return
+    }
+    morphing.value = fold ? "fold" : "unfold"
+    tab.value = false
+    void nextTick(() => startMorph(fold))
+  },
+  { flush: "sync" },
+)
+
+function startMorph(fold: boolean) {
+  const box = root.value
+  const card = box?.querySelector<HTMLElement>(".card")
+  const ghost = box?.querySelector<HTMLElement>(".ghost")
+  if (!box || !card || !ghost) return void settleMorph()
+  const side = (box.offsetWidth - ghost.offsetWidth) / 2
+  const shut = {
+    clipPath: `inset(${box.offsetHeight - ghost.offsetHeight}px ${side}px 0px round 8px 8px 0 0)`,
+    translate: `0 ${TUCK}px`,
+  }
+  // Wide enough to keep the card's ring and shadow, and concentric with its 12px corners.
+  const full = { clipPath: "inset(-12px round 24px)", translate: "0 0" }
+  const ease = "cubic-bezier(0.32, 0.72, 0, 1)"
+  // The ring would show as a bare line along the clipped bottom edge, so it and the shadow fade on their own.
+  const shadow = { boxShadow: ["none", getComputedStyle(box).boxShadow] }
+  morphs = fold
+    ? [
+        box.animate([full, shut], { duration: 220, easing: ease, fill: "both" }),
+        box.animate(shadow, { duration: 90, easing: "ease-out", fill: "both", direction: "reverse" }),
+        card.animate({ opacity: [1, 0] }, { duration: 120, easing: "ease-out", fill: "both" }),
+        ghost.animate({ opacity: [0, 1] }, { duration: 120, delay: 100, easing: "ease-out", fill: "both" }),
+      ]
+    : [
+        box.animate([shut, full], { duration: 280, easing: ease, fill: "both" }),
+        box.animate(shadow, { duration: 140, delay: 140, easing: "ease-out", fill: "both" }),
+        card.animate({ opacity: [0, 1] }, { duration: 200, delay: 80, easing: "ease-out", fill: "both" }),
+        ghost.animate({ opacity: [1, 0] }, { duration: 120, easing: "ease-out", fill: "both" }),
+      ]
+  void settleMorph()
+}
+
+async function settleMorph() {
+  const run = ++morphRun
+  try {
+    await Promise.all(morphs.map((animation) => animation.finished))
+  } catch {
+    return
+  }
+  if (run !== morphRun) return
+  tab.value = morphing.value === "fold"
+  morphing.value = null
+  await nextTick()
+  for (const animation of morphs) animation.cancel()
+  morphs = []
+}
+
 const scroller = useTemplateRef<HTMLElement>("scroller")
 const settled = ref(false)
 let frames = 0
@@ -74,7 +148,7 @@ const settle = useRafFn(
 )
 let opening = -1
 watch(
-  collapsed,
+  tab,
   () => {
     settled.value = false
     frames = 0
@@ -214,139 +288,152 @@ function nextOpen(from: number) {
     :aria-label="several ? 'Questions' : 'Question'"
     class="decision pointer-events-auto relative flex w-full max-w-md flex-col overflow-hidden"
     :class="
-      collapsed
+      tab
         ? 'decision-tab shrink-0 border border-b-0 border-default bg-default'
         : 'rounded-[12px] bg-default shadow-md ring ring-default'
     "
     data-decision
-    :data-collapsed="collapsed || undefined"
+    :data-collapsed="tab || undefined"
     :data-settled="settled || undefined"
   >
+    <DefineTab>
+      <span class="font-medium">{{ several ? "Questions" : "Question" }}</span>
+      <span class="tabular-nums">· {{ answeredCount }}/{{ decisions.length }}</span>
+      <UIcon class="size-3.5 shrink-0 rotate-180" name="i-mingcute-down-line" />
+    </DefineTab>
     <button
-      v-if="collapsed"
+      v-if="tab"
       aria-expanded="false"
       :aria-label="tabLabel"
       class="flex h-6 w-full min-w-0 shrink-0 items-center gap-1 px-2.5 text-left text-[11px] text-muted outline-none hover:text-toned focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
       type="button"
       @click="collapsed = false"
     >
-      <span class="font-medium">{{ several ? "Questions" : "Question" }}</span>
-      <span class="tabular-nums">· {{ answeredCount }}/{{ decisions.length }}</span>
-      <UIcon class="size-3.5 shrink-0 rotate-180" name="i-mingcute-down-line" />
+      <ReuseTab />
     </button>
     <template v-else>
-      <div class="flex min-h-[34px] shrink-0 items-center gap-2 pr-1.5 pl-3">
-        <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-highlighted">
-          {{ several ? "Questions" : "Question" }}
-          <span class="font-normal text-muted tabular-nums"
-            >· {{ answeredCount }} of {{ decisions.length }} answered</span
-          >
-        </span>
-        <UButton
-          aria-expanded="true"
-          aria-label="Fold"
-          color="neutral"
-          icon="i-mingcute-down-line"
-          size="xs"
-          variant="ghost"
-          @click="collapsed = true"
-        />
+      <div class="card flex min-h-0 flex-col">
+        <div class="flex min-h-[34px] shrink-0 items-center gap-2 pr-1.5 pl-3">
+          <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-highlighted">
+            {{ several ? "Questions" : "Question" }}
+            <span class="font-normal text-muted tabular-nums"
+              >· {{ answeredCount }} of {{ decisions.length }} answered</span
+            >
+          </span>
+          <UButton
+            aria-expanded="true"
+            aria-label="Fold"
+            color="neutral"
+            icon="i-mingcute-down-line"
+            size="xs"
+            variant="ghost"
+            @click="collapsed = true"
+          />
+        </div>
+        <div
+          ref="scroller"
+          class="scroller"
+          :class="{ 'fade-top': fadeTop, 'fade-bottom': fadeBottom }"
+          @scroll.passive="fades"
+        >
+          <ul class="rows">
+            <li v-for="(decision, index) in decisions" :key="decision.id" :data-item="index">
+              <button
+                :aria-controls="`decision-${decision.id}`"
+                :aria-expanded="shown === index"
+                class="row"
+                type="button"
+                @click="toggleRow(index)"
+              >
+                <span class="state" :class="picks[index] && 'done'">
+                  <svg v-if="picks[index]" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></svg>
+                </span>
+                <span class="rq">
+                  {{ decision.question
+                  }}<span v-if="decision.multiple" class="font-normal text-muted"> · Multiple</span>
+                </span>
+                <span v-if="picks[index]" class="ra">{{ answerLabel(index) }}</span>
+              </button>
+              <div
+                :id="`decision-${decision.id}`"
+                class="panel"
+                :data-open="shown === index || undefined"
+                :inert="shown !== index"
+              >
+                <div class="panel-in">
+                  <ol class="opts">
+                    <li v-for="(option, at) in decision.options" :key="at">
+                      <button
+                        :aria-keyshortcuts="readonly || shown !== index ? undefined : String(at + 1)"
+                        :aria-pressed="chosen(index, at)"
+                        class="opt option"
+                        :disabled="busy || readonly"
+                        type="button"
+                        @click="choose(index, at)"
+                        @keydown.enter.space="$event.repeat && $event.preventDefault()"
+                      >
+                        <span class="mark" :class="!decision.multiple && 'round'">
+                          <svg v-if="chosen(index, at)" aria-hidden="true" viewBox="0 0 24 24">
+                            <path d="M20 6 9 17l-5-5" />
+                          </svg>
+                          <template v-else>{{ at + 1 }}</template>
+                        </span>
+                        <span class="body">
+                          <span class="t">{{ option.title }}</span>
+                          <span v-if="option.recommended" class="rec">{{ option.recommended }}</span>
+                          <span v-if="option.detail" class="d">{{ option.detail }}</span>
+                        </span>
+                      </button>
+                    </li>
+                    <li class="own">
+                      <form class="composer" :class="ownOn(index) && 'on'" @submit.prevent="write(index)">
+                        <span class="key" :class="!decision.multiple && 'round'">
+                          <svg v-if="ownOn(index)" aria-hidden="true" viewBox="0 0 24 24">
+                            <path d="M20 6 9 17l-5-5" />
+                          </svg>
+                          <template v-else>{{ decision.options.length + 1 }}</template>
+                        </span>
+                        <textarea
+                          aria-label="Your own answer"
+                          :disabled="busy || readonly"
+                          maxlength="500"
+                          :placeholder="decision.note ?? 'Write your own answer'"
+                          rows="1"
+                          :value="draftOf(index)"
+                          @input="setDraft(index, ($event.target as HTMLTextAreaElement).value)"
+                          @keydown="onKey($event, index)"
+                        />
+                        <button
+                          :aria-label="draftOf(index).trim() ? 'Save answer' : 'Remove answer'"
+                          class="send"
+                          :disabled="busy || readonly || !changed(index)"
+                          type="submit"
+                        >
+                          <UIcon class="size-3.5" name="i-mingcute-arrow-up-line" />
+                        </button>
+                      </form>
+                      <UButton
+                        v-if="decision.multiple && picks[index]"
+                        class="done"
+                        color="neutral"
+                        label="Done"
+                        size="xs"
+                        @click="shown = nextOpen(index)"
+                      />
+                    </li>
+                  </ol>
+                </div>
+              </div>
+            </li>
+          </ul>
+        </div>
       </div>
       <div
-        ref="scroller"
-        class="scroller"
-        :class="{ 'fade-top': fadeTop, 'fade-bottom': fadeBottom }"
-        @scroll.passive="fades"
+        v-if="morphing"
+        aria-hidden="true"
+        class="ghost pointer-events-none absolute bottom-0 left-1/2 box-content flex h-6 -translate-x-1/2 items-center gap-1 rounded-t-[8px] border border-b-0 border-default bg-default px-2.5 text-[11px] whitespace-nowrap text-muted"
       >
-        <ul class="rows">
-          <li v-for="(decision, index) in decisions" :key="decision.id" :data-item="index">
-            <button
-              :aria-controls="`decision-${decision.id}`"
-              :aria-expanded="shown === index"
-              class="row"
-              type="button"
-              @click="toggleRow(index)"
-            >
-              <span class="state" :class="picks[index] && 'done'">
-                <svg v-if="picks[index]" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></svg>
-              </span>
-              <span class="rq">
-                {{ decision.question }}<span v-if="decision.multiple" class="font-normal text-muted"> · Multiple</span>
-              </span>
-              <span v-if="picks[index]" class="ra">{{ answerLabel(index) }}</span>
-            </button>
-            <div
-              :id="`decision-${decision.id}`"
-              class="panel"
-              :data-open="shown === index || undefined"
-              :inert="shown !== index"
-            >
-              <div class="panel-in">
-                <ol class="opts">
-                  <li v-for="(option, at) in decision.options" :key="at">
-                    <button
-                      :aria-keyshortcuts="readonly || shown !== index ? undefined : String(at + 1)"
-                      :aria-pressed="chosen(index, at)"
-                      class="opt option"
-                      :disabled="busy || readonly"
-                      type="button"
-                      @click="choose(index, at)"
-                      @keydown.enter.space="$event.repeat && $event.preventDefault()"
-                    >
-                      <span class="mark" :class="!decision.multiple && 'round'">
-                        <svg v-if="chosen(index, at)" aria-hidden="true" viewBox="0 0 24 24">
-                          <path d="M20 6 9 17l-5-5" />
-                        </svg>
-                        <template v-else>{{ at + 1 }}</template>
-                      </span>
-                      <span class="body">
-                        <span class="t">{{ option.title }}</span>
-                        <span v-if="option.recommended" class="rec">{{ option.recommended }}</span>
-                        <span v-if="option.detail" class="d">{{ option.detail }}</span>
-                      </span>
-                    </button>
-                  </li>
-                  <li class="own">
-                    <form class="composer" :class="ownOn(index) && 'on'" @submit.prevent="write(index)">
-                      <span class="key" :class="!decision.multiple && 'round'">
-                        <svg v-if="ownOn(index)" aria-hidden="true" viewBox="0 0 24 24">
-                          <path d="M20 6 9 17l-5-5" />
-                        </svg>
-                        <template v-else>{{ decision.options.length + 1 }}</template>
-                      </span>
-                      <textarea
-                        aria-label="Your own answer"
-                        :disabled="busy || readonly"
-                        maxlength="500"
-                        :placeholder="decision.note ?? 'Write your own answer'"
-                        rows="1"
-                        :value="draftOf(index)"
-                        @input="setDraft(index, ($event.target as HTMLTextAreaElement).value)"
-                        @keydown="onKey($event, index)"
-                      />
-                      <button
-                        :aria-label="draftOf(index).trim() ? 'Save answer' : 'Remove answer'"
-                        class="send"
-                        :disabled="busy || readonly || !changed(index)"
-                        type="submit"
-                      >
-                        <UIcon class="size-3.5" name="i-mingcute-arrow-up-line" />
-                      </button>
-                    </form>
-                    <UButton
-                      v-if="decision.multiple && picks[index]"
-                      class="done"
-                      color="neutral"
-                      label="Done"
-                      size="xs"
-                      @click="shown = nextOpen(index)"
-                    />
-                  </li>
-                </ol>
-              </div>
-            </div>
-          </li>
-        </ul>
+        <ReuseTab />
       </div>
     </template>
   </section>
