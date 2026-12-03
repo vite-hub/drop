@@ -37,6 +37,5 @@
   "20261203080000_drop_general_label": "0032_drop_general_label.sql",
   "20261203095226_drop_pick_messages": "0033_drop_pick_messages.sql",
   "20261203122110_drop_pick_voters": "0034_drop_pick_voters.sql",
-  "20261203162000_drop_pick_message_authors": "0035_drop_pick_message_authors.sql",
-  "20261203180000_drop_pick_message_sole_authors": "0036_drop_pick_message_sole_authors.sql"
+  "20261203162000_drop_pick_message_authors": "0035_drop_pick_message_authors.sql"
 }
