@@ -24,14 +24,20 @@ export function usePasteSend() {
     if (!files && !pasted.trim()) return
     if (!files) {
       const text = afterPaste(field, pasted)
-      if (text === field.value) return
-      event.preventDefault()
-      draft.write(text)
-      return send()
-    }
-    const count = draft.files()
-    pending = () => {
-      if (draft.files() > count) return send()
+      if (text !== field.value) {
+        event.preventDefault()
+        draft.write(text)
+        return send()
+      }
+      pending = () => {
+        if (text === field.value) return
+        return send()
+      }
+    } else {
+      const count = draft.files()
+      pending = () => {
+        if (draft.files() > count) return send()
+      }
     }
     start()
   }

@@ -101,7 +101,8 @@ const entry = `
       return { value: {} }
     },
   })
-  const which = new URL(location.href).searchParams.get("box")
+  const params = new URL(location.href).searchParams
+  const which = params.get("box")
   const app = Vue.createApp({
     setup() {
       const draft = provideReviewDraft()
@@ -122,9 +123,16 @@ const entry = `
           const pending = { id: "pending-1", body: value.text, by: "Me", agent: null, version: 1, at: Date.now(), editedAt: null, mine: true }
           thread.value = [...thread.value, pending]
           window.sent.push({ body: value.text, files: value.files?.length ?? 0 })
-          setTimeout(() => {
+          const save = () => {
             thread.value = thread.value.map(message => message.id === pending.id ? { ...pending, id: "saved-1" } : message)
             onSaved?.(true)
+          }
+          if (params.has("holdSave")) {
+            window.finishSave = save
+            return
+          }
+          setTimeout(() => {
+            save()
           }, 250)
         }
         return () => Vue.h(Dock, { open: false, heading: "none", overlay: true }, {
@@ -192,7 +200,7 @@ const DICTATED =
   "The second option reads better on a phone, but the button under it wraps onto two lines and the price " +
   "moves below the fold. Could the button keep one line and the price stay next to it?"
 
-async function open(browser, box) {
+async function open(browser, box, { holdSave = false } = {}) {
   const context = await browser.newContext()
   if (browser.browserType() === chromium) await context.grantPermissions(["clipboard-read", "clipboard-write"])
   const page = await context.newPage()
@@ -206,7 +214,7 @@ async function open(browser, box) {
           },
     ),
   )
-  await page.goto(`https://drop.test/?box=${box}`)
+  await page.goto(`https://drop.test/?box=${box}${holdSave ? "&holdSave" : ""}`)
   await page.locator(boxes[box].field).waitFor({ timeout: 8000 })
   return page
 }
@@ -283,13 +291,39 @@ for (const [name, type] of [
     )
 
 test(
-  "Chromium: a question's new message animates in once and its saved copy doesn't replay it",
+  "Chromium: a paste that cannot fit an emoji sends the native deletion of the selection",
   { timeout: 30_000 },
   async () => {
     const browser = await chromium.launch()
     try {
       const page = await open(browser, "decision")
+      const field = page.locator(boxes.decision.field)
+      await field.evaluate((el) => (el.maxLength = 4))
+      await field.fill("xEND")
+      await field.evaluate((el) => el.setSelectionRange(0, 1))
+      await page.evaluate(() => navigator.clipboard.writeText("😀"))
+      await page.keyboard.press("Control+V")
+      await page.waitForFunction(() => window.sent.length === 1)
+      assert.deepEqual(await page.evaluate(() => window.sent), [{ body: "END", files: 0 }])
+    } finally {
+      await browser.close()
+    }
+  },
+)
+
+test(
+  "Chromium: a question's new message animates in once and its saved copy doesn't replay it",
+  { timeout: 30_000 },
+  async () => {
+    const browser = await chromium.launch()
+    try {
+      const page = await open(browser, "decision", { holdSave: true })
       await pasteAndWatch(page, "decision")
+      assert.match(
+        await page.locator('[data-message="pending-1"]').evaluate((el) => getComputedStyle(el).animationName),
+        /^sent(?:-|$)/,
+      )
+      await page.evaluate(() => window.finishSave())
       await page.waitForSelector('[data-message="saved-1"]')
       assert.equal(
         await page.locator('[data-message="saved-1"]').evaluate((el) => getComputedStyle(el).animationName),
