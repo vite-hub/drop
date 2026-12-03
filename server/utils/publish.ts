@@ -102,7 +102,7 @@ export const PublishInput = v.object({
         ),
       }),
       v.description(
-        "Any other file up to 4 MiB: a screenshot, a PDF, or a doc saved as .md or .html, which publishes like markdown or html. Images get pin and area comments. Embed its fileUrl in a doc to make it part of that doc. Without base64 you get an uploadUrl: upload the file with `curl -T <path> '<uploadUrl>'`, which creates the drop and prints it with its fileUrl.",
+        "Any other file up to 4 MiB: a screenshot, a PDF, or a doc saved as .md or .html, which publishes like markdown or html. Images get pin and area comments. Embed its fileUrl in a doc to make it part of that doc. Without base64 you get an uploadUrl: upload the file with `curl -T <path> '<uploadUrl>'`, which creates the drop and prints it with its fileUrl. For a .md with images, it also prints each image's uploadUrl.",
       ),
     ),
   ),
@@ -362,7 +362,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
     if (input.archive && !upload) {
       const { url, expiresAt } = await signUpload(event, who, input)
       return {
-        text: `Upload the built folder within 15 minutes, once:\ntar -czf - -C <folder> . | curl -T - '${url}'\nIt publishes the app and prints it as JSON, with any warnings.`,
+        text: `Upload the built folder within 15 minutes, once:\ntar -czf - -C <folder> . | curl -T - '${url}'\nIt publishes the app and prints it as JSON, with any warnings. On a problem it prints {"error": "…"} and publishes nothing. Follow the reason: if the folder needs fixing and the upload URL is still valid, fix it and rerun the same command.`,
         result: { uploadUrl: url, method: "PUT" as const, expiresAt: new Date(expiresAt).toISOString() },
       }
     }
@@ -396,7 +396,11 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
       else if (input.file.base64 === undefined) {
         const { url, expiresAt } = await signUpload(event, who, input)
         return {
-          text: `Upload ${filename} within 15 minutes, once:\ncurl -T <path to ${filename}> '${url}'\nIt creates the drop and prints it as JSON, with fileUrl to embed in a doc.`,
+          text: `Upload ${filename} within 15 minutes, once:\ncurl -T <path to ${filename}> '${url}'\n${
+            input.images?.length
+              ? "It publishes the doc and prints it as JSON. Its images field has an uploadUrl for each image: send each with curl -T too; until then the doc shows it as missing."
+              : "It creates the drop and prints it as JSON, with fileUrl to embed in a doc."
+          } On a problem it prints {"error": "…"} and publishes nothing. Follow the reason: if the file needs fixing and the upload URL is still valid, fix it and rerun the same command.`,
           result: { uploadUrl: url, method: "PUT" as const, expiresAt: new Date(expiresAt).toISOString() },
         }
       } else {

@@ -47,7 +47,7 @@ export const DocImagesInput = v.pipe(
     `A publish attaches at most ${MAX_DOC_IMAGES} images. Publish the rest with previous: the doc keeps the images it has.`,
   ),
   v.description(
-    `With a Markdown doc (markdown, or file with a .md name): up to ${MAX_DOC_IMAGES} images that live and expire with it, in one publish. The Markdown writes each as ./<name>, as in ![alt](./A.png) or ::screenshot{src="./A.png"}, and Drop stores it with that address replaced by the image's fileUrl. The reply lists each image's uploadUrl: upload it with \`curl -T <path to A.png> '<uploadUrl>'\` within 15 minutes, once. With previous, ./<name> also finds the images the doc already has, so pass only new or changed ones.`,
+    `With a Markdown doc (markdown, or file with a .md name): up to ${MAX_DOC_IMAGES} images that live and expire with it, in one publish. The Markdown writes each as ./<name>, as in ![alt](./A.png) or ::screenshot{src="./A.png"}, and Drop stores it with that address replaced by the image's fileUrl. The reply lists each image's uploadUrl (in the upload's JSON for a .md file): upload it with \`curl -T <path to A.png> '<uploadUrl>'\` within 15 minutes, once. With previous, ./<name> also finds the images the doc already has, so pass only new or changed ones.`,
   ),
 )
 

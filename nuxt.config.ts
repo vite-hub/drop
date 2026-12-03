@@ -22,6 +22,7 @@ declare module "nuxt/schema" {
 }
 
 const contentErrorHandler = fileURLToPath(new URL("./server/handlers/content-error.ts", import.meta.url))
+const uploadErrorHandler = fileURLToPath(new URL("./server/handlers/upload-error.ts", import.meta.url))
 
 const { host, database } = deployment()
 if (!process.env.VITEHUB_HOST && process.env.DROP_HOST) process.env.VITEHUB_HOST = host === "vps" ? "node" : host
@@ -337,7 +338,13 @@ export default defineNuxtConfig({
       ],
     }),
     devStorage: { cache: { driver: "memory" } },
-    modules: [evlog(evlogOptions(release)), legacyViteHubRoutes],
+    modules: [
+      evlog(evlogOptions(release)),
+      function registerUploadError({ options }) {
+        options.errorHandler = [uploadErrorHandler, ...[options.errorHandler ?? []].flat()]
+      },
+      legacyViteHubRoutes,
+    ],
     cloudflare: {
       wrangler: {
         name: cloudflareTemplate.name,
