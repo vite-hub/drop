@@ -3,6 +3,8 @@ import { type DropLink, dropPath } from "#shared/links"
 import { isPublic } from "#shared/share"
 
 definePageMeta({
+  // One page for every drop: DropViewer's key decides what remounts, so J and K keep the viewer's bar.
+  key: "drop",
   middleware: async (to) => {
     const { data: me } = await useMe()
     if (me.value && to.query.present === undefined) setPageLayout("dashboard")
@@ -37,6 +39,7 @@ const { drop, comments } = provideDrop(
   true,
 )
 await Promise.all([drop, comments])
+const viewerKey = useViewerKey(() => drop.data.value)
 useSeoMeta({ title: () => drop.data.value?.title ?? "Drop", robots: "noindex, nofollow" })
 const origin = useRequestURL().origin
 const shown = computed(() => (drop.data.value && isPublic(drop.data.value.share) ? drop.data.value : null))
@@ -67,7 +70,7 @@ const here = useHerePath()
 <template>
   <ViewerPresent v-if="presenting && drop.data.value" :key="`${drop.data.value.id}@${drop.data.value.version}`" />
   <template v-else-if="me">
-    <DropViewer v-if="drop.data.value" :key="`${drop.data.value.id}@${drop.data.value.version}`" public-view />
+    <DropViewer v-if="drop.data.value" :key="viewerKey" public-view />
     <UDashboardPanel v-else id="drop-missing">
       <template #header>
         <UDashboardNavbar :ui="{ root: 'h-12 gap-2 px-2 sm:px-3' }">
@@ -90,7 +93,7 @@ const here = useHerePath()
     </UDashboardPanel>
   </template>
   <UDashboardGroup v-else-if="drop.data.value" unit="rem" storage="cookie" storage-key="drop-public">
-    <DropViewer :key="`${drop.data.value.id}@${drop.data.value.version}`" public-view />
+    <DropViewer :key="viewerKey" public-view />
     <ShortcutsModal />
   </UDashboardGroup>
   <ContentUnavailable

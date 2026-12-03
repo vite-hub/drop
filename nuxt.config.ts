@@ -140,7 +140,20 @@ const DROP_PAGE: RouteRule = {
 const SIGNED_IN: RouteRule = { appMiddleware: { auth: true }, appLayout: "dashboard" }
 
 export default defineNuxtConfig({
-  modules: ["@nuxt/ui", "@vueuse/nuxt", "vite-hub/nuxt", "vite-doctor/nuxt", "nuxt-security"],
+  modules: [
+    "@nuxt/ui",
+    // After @nuxt/ui, which adds UTooltip: point it at the tooltip made on first use.
+    function lazyTooltips(_, nuxt) {
+      nuxt.hook("components:extend", (components) => {
+        const tooltip = components.find((component) => component.pascalName === "UTooltip")
+        if (tooltip) tooltip.filePath = fileURLToPath(new URL("./app/tooltip/Tooltip.ts", import.meta.url))
+      })
+    },
+    "@vueuse/nuxt",
+    "vite-hub/nuxt",
+    "vite-doctor/nuxt",
+    "nuxt-security",
+  ],
 
   vitehub: {
     ...VITEHUB[host],

@@ -4,6 +4,10 @@ import type { DropDetail, DropGalleryItem } from "#shared/types"
 export function useGallery(drop: Ref<DropDetail>, publicView: boolean) {
   const items = computed(() => drop.value.gallery ?? [])
   const going = ref<number>()
+  watch(
+    () => drop.value.id,
+    () => (going.value = undefined),
+  )
   const at = computed(() => going.value ?? items.value.findIndex((item) => item.id === drop.value.id))
   const prev = computed(() => (at.value > 0 ? items.value[at.value - 1] : undefined))
   const next = computed(() => (at.value >= 0 ? items.value[at.value + 1] : undefined))

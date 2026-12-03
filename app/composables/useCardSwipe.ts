@@ -57,6 +57,16 @@ export function useCardSwipe(options: {
     if (ease) tidy.start(card)
   }
   const settle = (card: HTMLElement) => place(card, 0, SETTLE)
+  /** Brings the next item's card in from the side it comes from; false when no swipe led here. */
+  function enter(card: HTMLElement) {
+    const from = arriving
+    arriving = undefined
+    if (!from || Date.now() - from.at > STRANDED || still()) return false
+    place(card, from.by * 40, 0, 0)
+    card.getBoundingClientRect()
+    place(card, 0, ENTER)
+    return true
+  }
 
   function begin(x: number, y: number) {
     if ((window.visualViewport?.scale ?? 1) > 1) return cancel()
@@ -91,7 +101,8 @@ export function useCardSwipe(options: {
       back = undefined
       stranded.stop()
       unwatch?.()
-      if (card.isConnected) settle(card)
+      // A viewer kept mounted across a folder's items has the same card: it enters as the next one.
+      if (card.isConnected && !enter(card)) settle(card)
     }
     unwatch = watch(options.moving, (now) => !now && back?.())
     stranded.start()
@@ -129,15 +140,7 @@ export function useCardSwipe(options: {
   useEventListener(options.card, "touchend", end, { passive: true })
   useEventListener(options.card, "touchcancel", cancel, { passive: true })
 
-  onMounted(() => {
-    const card = options.card.value
-    const from = arriving
-    arriving = undefined
-    if (!card || !from || Date.now() - from.at > STRANDED || still()) return
-    place(card, from.by * 40, 0, 0)
-    card.getBoundingClientRect()
-    place(card, 0, ENTER)
-  })
+  onMounted(() => options.card.value && enter(options.card.value))
   onScopeDispose(() => unwatch?.())
 
   return { touch }

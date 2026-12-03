@@ -82,16 +82,23 @@ export function useViewerFrame(options: {
 
   const imageBlob = shallowRef<Blob>()
   const { base64: imageData } = useBase64(imageBlob)
-  onMounted(async () => {
-    if (drop.value.kind !== "image" || !drop.value.url) return
-    const url = drop.value.url
-    imageBlob.value =
-      (await takePrefetched<Blob>(keys.image(url))) ??
-      (await $fetch<Blob>(url, { responseType: "blob" }).catch((error: unknown) => {
-        reportClientError("image-load", error, { drop: drop.value.id })
-        return undefined
-      }))
-  })
+  onMounted(() =>
+    watch(
+      () => (drop.value.kind === "image" ? drop.value.url : undefined),
+      async (url) => {
+        imageBlob.value = undefined
+        if (!url) return
+        const blob =
+          (await takePrefetched<Blob>(keys.image(url))) ??
+          (await $fetch<Blob>(url, { responseType: "blob" }).catch((error: unknown) => {
+            reportClientError("image-load", error, { drop: drop.value.id })
+            return undefined
+          }))
+        if (drop.value.url === url) imageBlob.value = blob
+      },
+      { immediate: true },
+    ),
+  )
 
   const attached = useAttachmentData(drop)
 
