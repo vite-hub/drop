@@ -87,8 +87,11 @@ const entry = `
   import { usePasteSend } from "${root}app/composables/usePasteSend.ts"
   import { toggleOption, writeAnswer } from "${root}app/utils/decision-answer.ts"
   import { waitsOnReader } from "${root}app/utils/comment-threads.ts"
+  import { messageTime, messageTimeTitle } from "${root}app/utils/format.ts"
   Object.assign(window, Vue, VueUse, { usePasteSend })
   window.waitsOnReader = waitsOnReader
+  // The thread's clock: 3 Dec 2026, 14:30 in the reader's time zone.
+  window.useRelativeNow = () => Vue.ref(new Date(2026, 11, 3, 14, 30).getTime())
   window.toggleOption = toggleOption
   window.writeAnswer = writeAnswer
   window.useViewerPopoverReturn = useViewerPopoverReturn
@@ -169,6 +172,13 @@ const entry = `
             images: [{ id: "old", filename: "old.png", url: "data:image/png;base64," }],
           }
         }
+        const at = (hour, minute) => new Date(2026, 11, 3, hour, minute).getTime()
+        const threads = params.has("thread")
+          ? [[
+              { id: "a", body: "Which one is faster?", by: "Sam", agent: null, version: 1, at: at(12, 6), editedAt: null, mine: false },
+              { id: "b", body: "The second", by: "Max", agent: null, version: 1, at: at(14, 25), editedAt: at(14, 26), mine: true },
+            ]]
+          : undefined
         const answerQuestion = (index, answer, onSaved) => {
           window.answer = answer
           if (params.has("saves")) save(index, answer)
@@ -186,7 +196,7 @@ const entry = `
         }
         return () => Vue.h(Dock, { open: params.has("comments"), heading: "none", overlay: true }, {
           panel: () => Vue.h("p", "An open comment"),
-          decision: () => Vue.h(Decision, { ref: (it) => (window.pill = it), decisions: questions, picks: picks.value, busy: busy.value, onAnswer: answerQuestion }),
+          decision: () => Vue.h(Decision, { ref: (it) => (window.pill = it), decisions: questions, picks: picks.value, threads, busy: busy.value, onAnswer: answerQuestion }),
           toolbar: () => button("Tools"),
         })
       }
@@ -280,6 +290,8 @@ const entry = `
       }), Vue.h("output", { id: "dock-top", hidden: true }, dock.value?.top)]
     },
   })
+  // Nuxt auto-imports these into the template too; here they reach it as globals.
+  Object.assign(app.config.globalProperties, { messageTime, messageTimeTitle })
   const passthrough = { setup: (_, { slots }) => () => slots.default?.() }
   app.component("UTooltip", passthrough)
   app.component("UPopover", passthrough)
@@ -384,6 +396,22 @@ test("a lone question heads the pill itself, with no count and no row, and its o
     assert.equal(await page.locator("[data-decision]").getByText("answered").count(), 0)
     await page.locator('[data-decision] [aria-label="Fold"]').click()
     assert.equal(await page.locator("[data-decision][data-collapsed] button").getAttribute("aria-label"), "Question")
+  } finally {
+    await browser.close()
+  }
+})
+
+test("a question thread says who wrote each message and when: minutes ago within 50 minutes, then the clock time", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    await openDock(page, "?decision&thread")
+    const who = page.locator("[data-decision] .msg .who")
+    assert.deepEqual(
+      (await who.allTextContents()).map((text) => text.replace(/\s+/g, " ").trim()),
+      ["Sam · 12:06", "You · 5 min. ago · edited"],
+    )
+    assert.equal(await who.first().locator("time").getAttribute("datetime"), new Date(2026, 11, 3, 12, 6).toISOString())
   } finally {
     await browser.close()
   }

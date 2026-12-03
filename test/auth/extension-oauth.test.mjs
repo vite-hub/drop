@@ -293,12 +293,12 @@ test("5a. revoking the client the way DELETE /api/agents/<id> does makes the ref
   assert.equal(refreshed.body.error, "invalid_grant")
 })
 
-// The signature check alone keeps accepting a revoked token until it expires, so the notes resource caps its life at
-// 300 s, and Drop's notes routes also require the consent row (test/review/notes.test.mjs).
-test("5b. after revoking, the notes access token already issued lives at most 300 s", async () => {
+// `verifyMcpRequest()` reads the consent row, so revoking stops the notes token already issued at once; its 300 s
+// life is the cap for any check that reads the signature alone (test/review/notes.test.mjs).
+test("5b. after revoking, the notes access token already issued stops at once and lives at most 300 s", async () => {
   const { exp, iat } = claims(state.notes.access_token)
   assert.ok(exp - iat <= NOTES_TOKEN_SECONDS, `The notes token lives ${exp - iat} s`)
-  assert.equal(typeof (await notesRouteAccepts(two.auth, state.notes.access_token)), "object")
+  assert.equal(await notesRouteAccepts(two.auth, state.notes.access_token), "grant_revoked")
 })
 
 test("5c. disabling the revoked client stops its issued access token", async () => {

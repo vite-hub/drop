@@ -80,7 +80,7 @@ const meta = (item: FolderReviewItem) => item.where?.title ?? KIND_LABELS[item.k
         type="button"
         @click="emit('step', 1)"
       >
-        <UIcon name="i-mingcute-arrow-down-line" />
+        <UIcon name="i-mingcute-down-line" />
       </button>
     </UTooltip>
     <UTooltip text="Previous" :kbds="['K']" :content="{ side: 'top', sideOffset: 8 }">
@@ -93,7 +93,7 @@ const meta = (item: FolderReviewItem) => item.where?.title ?? KIND_LABELS[item.k
         type="button"
         @click="emit('step', -1)"
       >
-        <UIcon name="i-mingcute-arrow-up-line" />
+        <UIcon name="i-mingcute-up-line" />
       </button>
     </UTooltip>
   </div>
