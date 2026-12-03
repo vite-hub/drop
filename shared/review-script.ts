@@ -84,6 +84,11 @@ textarea { display: block; width: 100%; min-height: 64px; max-height: 200px; res
 .pin img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 .pin:hover, .pin.open { scale: 1.12; }
 .pin.done { opacity: .6; filter: grayscale(1); }
+.pin.replied { display: inline-flex; align-items: center; width: auto; padding: 0 5px 0 4px; overflow: visible; }
+.pin .chip { display: grid; place-items: center; width: 20px; height: 20px; margin-left: -3px; overflow: hidden; border-radius: 50%; color: #fff; font: 600 9px/1 ui-sans-serif, system-ui, sans-serif; box-shadow: 0 0 0 1.5px var(--primary); }
+.pin .chip:first-child { margin-left: 0; }
+.pin .chip img { width: 100%; height: 100%; object-fit: cover; }
+.pin .more { margin-left: 4px; font: 600 10px/1 ui-sans-serif, system-ui, sans-serif; }
 .pin.many { background: var(--primary); color: var(--primary-fg); font-size: 12px; }
 .head .away-toggle[hidden] { display: none; }
 .pin.sending { opacity: .7; cursor: progress; }
@@ -675,11 +680,31 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
   // A pin shows its author's picture, like the thread does, on their initials in a colour of their own: those show
   // while it loads, and stay when there's no picture or it fails.
-  function face(pin, person) {
+  function tint(name) {
     let hash = 0;
-    for (const c of person.name) hash = (hash * 31 + c.charCodeAt(0)) | 0;
+    for (const c of name) hash = (hash * 31 + c.charCodeAt(0)) | 0;
+    return "oklch(.5 .13 " + (Math.abs(hash) % 360) + ")";
+  }
+  // Once someone besides the author has answered, the pin shows who, as a stack of their faces: three, or two and the
+  // count of the rest, like the people button. The names are in the key, so a new answer redraws it.
+  function repliers(item) {
+    const names = new Set([item.author.name]), people = [];
+    for (const reply of item.replies) if (!names.has(reply.author.name)) { names.add(reply.author.name); people.push(reply.author); }
+    return people;
+  }
+  function stack(pin, people) {
+    pin.textContent = "";
+    pin.style.background = pin.style.color = "";
+    for (const person of people.slice(0, people.length > 3 ? 2 : 3)) {
+      const chip = avatar(person, el("span", "chip"));
+      chip.style.background = tint(person.name);
+      pin.appendChild(chip);
+    }
+    if (people.length > 3) pin.appendChild(el("span", "more", "+" + (people.length - 2)));
+  }
+  function face(pin, person) {
     pin.textContent = initials(person.name);
-    pin.style.background = "oklch(.5 .13 " + (Math.abs(hash) % 360) + ")";
+    pin.style.background = tint(person.name);
     pin.style.color = "#fff";
     if (!person.image || !/^https:\/\//.test(person.image)) return;
     const img = document.createElement("img");
@@ -851,9 +876,12 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       pin.style.translate = Math.round(at.x) + "px " + Math.round(at.y) + "px";
       pin.classList.toggle("open", items.some((shown) => shown.n === openN));
       for (const shown of rest) pinFor.get(shown.n).hidden = true;
-      if (pin.dataset.many === many && pin.dataset.face === pin.dataset.who) continue;
+      const answered = many ? [] : repliers(first), answers = answered.map((person) => person.name).join("|");
+      if (pin.dataset.many === many && pin.dataset.face === pin.dataset.who && (pin.dataset.answers || "") === answers) continue;
       pin.dataset.many = many;
+      pin.dataset.answers = answers;
       pin.classList.toggle("many", Boolean(many));
+      pin.classList.toggle("replied", answered.length > 0);
       if (many) {
         pin.dataset.face = "";
         pin.textContent = String(items.length);
@@ -861,10 +889,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
         pin.title = items.length + " comments here";
       } else {
         pin.dataset.face = pin.dataset.who;
-        face(pin, first.author);
+        if (answered.length) stack(pin, answered); else face(pin, first.author);
         pin.title = pin.dataset.title;
       }
-      pin.setAttribute("aria-label", many ? pin.title : pin.dataset.label);
+      pin.setAttribute("aria-label", many ? pin.title : pin.dataset.label + (answered.length ? ", answered by " + answered.map((person) => person.name).join(", ") : ""));
     }
     mark.hidden = !at;
     if (at) place(mark, { left: at.rect.left - 3, top: at.rect.top - 3, width: at.rect.width + 6, height: at.rect.height + 6 });
