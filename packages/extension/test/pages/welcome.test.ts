@@ -47,6 +47,14 @@ describe("welcome", () => {
     expect(document.activeElement).toBe(wrapper.find("h1").element)
   })
 
+  test("step 1 limits team visibility to shared reviews and does not promise screenshots", async () => {
+    await startBrowser()
+    const wrapper = await render(Welcome)
+    const features = wrapper.get('[data-step="what"] ul').text()
+    expect(features).toContain("On shared reviews, your team can see and reply to your comments.")
+    expect(features).toContain("Your Drop saves comments, with screenshots when available.")
+  })
+
   test("step 2 picks drop.vitehub.dev without asking the browser anything", async () => {
     const { browser, wrapper } = await atStep2()
     expect(wrapper.find("[role=radio][aria-checked=true]").exists()).toBe(true)
@@ -64,8 +72,8 @@ describe("welcome", () => {
     await press(wrapper, "Continue")
     expect(await fakeBrowser.storage.local.get("drop")).toEqual({ drop: DROP })
     expect(heading(wrapper)).toBe("Connect to your Drop")
-    expect(wrapper.text()).toContain("One window comes next.")
-    expect(wrapper.text()).not.toContain("Your browser asks first")
+    expect(wrapper.text()).toContain("Choose Allow in the window that opens.")
+    expect(wrapper.text()).not.toContain("Your browser asks to let Drop talk to")
   })
 
   test("step 2 explains the browser's prompt before it shows", async () => {
@@ -122,8 +130,8 @@ describe("welcome", () => {
   test("step 3 on drop.vitehub.dev explains both windows and asks the browser first", async () => {
     const { browser, wrapper } = await atStep2()
     await press(wrapper, "Continue")
-    expect(wrapper.text()).toContain("Two windows come next.")
-    expect(wrapper.text()).toContain("It asks to let Drop talk to drop.vitehub.dev. Choose Allow.")
+    expect(wrapper.text()).toContain("Choose Allow in both windows.")
+    expect(wrapper.text()).toContain("Your browser asks to let Drop talk to drop.vitehub.dev.")
     browser.answers.permission = false
     await press(wrapper, "Connect")
     expect(browser.asked).toEqual(["https://drop.vitehub.dev/*"])

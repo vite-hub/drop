@@ -1,5 +1,8 @@
 export const FILE_LINK = /(?:https?:\/\/[^\s"'()<>]+)?(\/f\/[0-9a-f-]{36}\.[a-z0-9]{1,16})(?:\?raw)?/gi
 
+export const absoluteFileLinks = (source: string, origin: string) =>
+  source.replace(FILE_LINK, (_, path: string) => new URL(path, origin).href)
+
 const IMAGE_FILE = /\.(?:png|jpe?g|gif|webp|avif|svg)$/i
 const MEDIA_FILE = /\.(?:mp4|webm|mov|m4v|mp3|wav|ogg|m4a)$/i
 const PDF_FILE = /\.pdf$/i

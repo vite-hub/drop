@@ -7,6 +7,7 @@ import type { VideoFrame } from "~/components/viewer/ViewerVideo.vue"
 import { breakpointsTailwind } from "@vueuse/core"
 import type { ViewerVariants } from "~/composables/useViewerFrame"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
+import { absoluteFileLinks } from "#shared/embedded-images"
 import { expiryLabel } from "#shared/expiry"
 import { dropPath } from "#shared/links"
 import { isPdf, videoType } from "#shared/plans"
@@ -58,7 +59,7 @@ const screenshots = computed(() => new Map((siteReview?.data.value ?? []).map((i
 
 const route = useRoute()
 const notify = useNotify()
-const { copy, copyLoading, copied } = useCopy()
+const { copy, copied } = useCopy()
 const { remove, restore, setPinned } = useDropActions()
 const [DefineDetails, ReuseDetails] = createReusableTemplate()
 const [DefineHistory, ReuseHistory] = createReusableTemplate()
@@ -76,6 +77,7 @@ const openCount = computed(() => comments.value.filter(needsLook).length)
 const second = useNow({ scheduler: (update) => useIntervalFn(update, 1000) })
 const outbox = useCommentsOutbox()
 const link = useShareUrl(drop)
+const markdownOrigin = useRequestURL().origin
 const now = useRelativeNow()
 const trashed = computed(() => drop.value.trashedAt !== null)
 const latest = computed(() => drop.value.versions[0] ?? drop.value)
@@ -1243,25 +1245,16 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
   ]
   return [about, view, review, danger].filter((group) => group.length)
 })
-let markdownLoad: { key: string; text: Promise<string> } | null = null
-function markdownText() {
-  const d = drop.value
-  const key = `${d.id}@${d.version}`
-  if (markdownLoad?.key !== key) {
-    const text = $fetch<string>(`${dropPath(d)}.md`, { query: { v: d.version }, responseType: "text" })
-    markdownLoad = { key, text }
-    text.catch(() => {
-      if (markdownLoad?.text === text) markdownLoad = null
-    })
-  }
-  return markdownLoad.text
+const clipboardMarkdown = computed(() => {
+  const { kind, content } = drop.value
+  return kind === "markdown" && content !== undefined ? absoluteFileLinks(content, markdownOrigin) : null
+})
+const sendMarkdown = () => send({ type: "doc-markdown", text: clipboardMarkdown.value })
+const copyMarkdown = (announce?: string) => {
+  const text = clipboardMarkdown.value
+  if (text === null) return notify.alert("Couldn't copy")
+  return copy(text, { key: "markdown", announce })
 }
-const sendMarkdown = () =>
-  void markdownText().then(
-    (text) => send({ type: "doc-markdown", text }),
-    () => send({ type: "doc-markdown", text: null }),
-  )
-const copyMarkdown = (announce?: string) => copyLoading(markdownText(), { key: "markdown", announce })
 watch(
   () => copied("markdown"),
   (on) => on && docHeader.value && send({ type: "doc-copied" }),
