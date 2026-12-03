@@ -988,8 +988,10 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (draftLines.length) railed.push({ m: null, last: draftLines[draftLines.length - 1], lines: [] });
     if (railed.length) drawRail(railed);
     // A copy button on each code block, shown while the pointer is over it: the block scrolls sideways under it, so an
-    // always-on label would sit on top of the code. The sandbox has no clipboard access, so Drop copies.
+    // always-on label would sit on top of the code. The sandbox has no clipboard access, so Drop copies. A Comark code
+    // block already has Copy in its own bar, next to Wrap, so a second button would cover it.
     if (!zoom && !AUTHORED) document.querySelectorAll("pre:not(.mermaid)").forEach((pre) => {
+      if (pre.parentElement && pre.parentElement.querySelector(":scope>.ck-bar>.ck-copy")) return;
       const r = pre.getBoundingClientRect();
       if (r.height < 24) return;
       const chip = document.createElement("button");
