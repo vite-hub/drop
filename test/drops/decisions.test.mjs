@@ -13,7 +13,7 @@ const { default: folderDecisionsGet } = await import("../../server/api/drops/[id
 const { default: listGet } = await import("../../server/api/drops/index.get.ts")
 const { dropDetail, findDrop, findDropAt } = await import("../../server/utils/drops.ts")
 const { parseFrameMessage } = await import("../../shared/frame-messages.ts")
-const { standingPick, toggleOption } = await import("../../app/utils/decision-answer.ts")
+const { standingPick, toggleOption, writeAnswer } = await import("../../app/utils/decision-answer.ts")
 const { addThread } = await import("../../server/utils/comments.ts")
 const { writeBoard } = await import("../../server/utils/boards.ts")
 const { updateDrop } = await import("../../server/utils/drop-update.ts")
@@ -377,11 +377,17 @@ test("only people who can comment pick; no decision, a missing option or the Tra
   await assert.rejects(put(made.id, who, { question: "layout", options: [0] }), { status: 400 })
 })
 
-test("a single decision takes one answer, its own words included; a multiple one takes several and words too", async () => {
+test("a single decision takes one option, own words, or an option with a comment; a multiple one takes several and words too", async () => {
   const made = (await call(publish, doc({ decisions: decision }))).structuredContent
   await assert.rejects(put(made.id, who, { question: "layout", options: [0, 1] }), { status: 400 })
-  await assert.rejects(put(made.id, who, { question: "layout", options: [0], text: "Both" }), { status: 400 })
   await assert.rejects(put(made.id, who, { question: "layout", options: [], text: "  " }), { status: 400 })
+  const commented = await put(made.id, who, { question: "layout", options: [0], text: "Tabs, with a footer" })
+  assert.deepEqual([commented.choices.map((choice) => choice.option), commented.text], [[0], "Tabs, with a footer"])
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  assert.match(
+    (await call(readDrop, { id: made.id })).content[0].text,
+    /Answered: 1\. Tabs, with the comment: "Tabs, with a footer" \(v1/,
+  )
   const own = await put(made.id, who, { question: "layout", options: [], text: " Neither, a rail " })
   assert.deepEqual([own.choices, own.text], [[], "Neither, a rail"])
   const many = (
@@ -392,7 +398,79 @@ test("a single decision takes one answer, its own words included; a multiple one
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
   const text = (await call(readDrop, { id: many.id })).content[0].text
   assert.match(text, /#layout: Which layout\? \(more than one option allowed\)/)
-  assert.match(text, /Answered: 1\. Tabs, 2\. Sidebar, in their own words: "and a footer" \(v1/)
+  assert.match(text, /Answered: 1\. Tabs, 2\. Sidebar, with the comment: "and a footer" \(v1/)
+})
+
+test("a comment and its images stay through option changes, and stand alone once the option is unpicked", () => {
+  const single = { ...stored, multiple: false }
+  const pick = { id: "layout", choices: [{ option: 0, title: "Tabs" }], text: "With a footer", images: [{ id: "i1" }] }
+  assert.deepEqual(toggleOption(single, pick, 1), { options: [1], text: "With a footer", images: ["i1"] })
+  assert.deepEqual(toggleOption(single, pick, 0), { options: [], text: "With a footer", images: ["i1"] })
+  assert.deepEqual(writeAnswer(pick, "  Tabs on top ", ["i1"], []), {
+    options: [0],
+    text: "Tabs on top",
+    images: ["i1"],
+  })
+  assert.equal(writeAnswer({ ...pick, choices: [] }, " ", [], []), null)
+})
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13])
+function putImages(id, person, data, names) {
+  state.who = person
+  const form = new FormData()
+  form.append("data", JSON.stringify(data))
+  for (const name of names) form.append("image", new Blob([PNG], { type: "image/png" }), name)
+  const request = new H3Event(
+    new Request(`https://drop.example/api/drops/${id}/decision`, { method: "PUT", body: form }),
+  )
+  request.context.params = { id }
+  request.context.log = { set() {}, error() {}, warn() {} }
+  return pick(request)
+}
+const imageRows = () =>
+  sql
+    .prepare("SELECT id FROM drops WHERE kind = 'image' ORDER BY id")
+    .all()
+    .map((row) => row.id)
+
+test("an answer takes images next to its option, keeps or drops them, and read_drop lists them for read_file", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  const first = await putImages(made.id, who, { question: "layout", options: [1], text: "Like this" }, [
+    "a.png",
+    "b.png",
+  ])
+  assert.deepEqual([first.choices.map((choice) => choice.option), first.text], [[1], "Like this"])
+  assert.equal(first.images.length, 2)
+  assert.match(first.images[0].url, /^\/f\//)
+  assert.deepEqual(imageRows(), first.images.map((image) => image.id).sort())
+
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  const text = (await call(readDrop, { id: made.id })).content[0].text
+  assert.match(
+    text,
+    /Answered: 2\. Sidebar, with the comment: "Like this", with images, to read with read_file by id: \w+ \(https:\/\/drop\.example\/f\//,
+  )
+
+  // Another answer's image can't be claimed, and a fifth image is one too many.
+  await assert.rejects(put(made.id, who, { question: "layout", options: [1], images: ["elsewhere"] }), { status: 400 })
+  await assert.rejects(
+    putImages(made.id, who, { question: "layout", options: [1], images: first.images.map((image) => image.id) }, [
+      "c.png",
+      "d.png",
+      "e.png",
+    ]),
+    { status: 400 },
+  )
+
+  // Keeping one drops the other, and an image alone stands as the answer.
+  const [kept, gone] = first.images.map((image) => image.id)
+  const second = await put(made.id, who, { question: "layout", options: [], images: [kept] })
+  assert.deepEqual([second.choices, second.text, second.images.map((image) => image.id)], [[], undefined, [kept]])
+  assert.ok(!imageRows().includes(gone))
+
+  // Clearing the answer deletes its images.
+  await del(made.id, who, "?v=1&question=layout")
+  assert.deepEqual(imageRows(), [])
 })
 
 test("read_drop tells the agent the decision, the pick, and when the pick is older than the version", async () => {

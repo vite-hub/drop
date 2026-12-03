@@ -341,6 +341,23 @@ test("opening another question's row preserves each written draft", async () => 
   }
 })
 
+test("a lone question heads the pill itself, with no count and no row, and its options always open", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    await openDock(page, "?decision")
+    const head = page.locator("[data-decision] h2")
+    assert.equal((await head.textContent()).trim(), "Which approach should we take?")
+    assert.equal(await page.locator("[data-decision] .row").count(), 0)
+    assert.equal(await page.locator(".panel[data-open]").count(), 1)
+    assert.equal(await page.locator("[data-decision]").getByText("answered").count(), 0)
+    await page.locator('[data-decision] [aria-label="Fold"]').click()
+    assert.equal(await page.locator("[data-decision][data-collapsed] button").getAttribute("aria-label"), "Question")
+  } finally {
+    await browser.close()
+  }
+})
+
 test("a doc's Question button unfolds the pill on that question and focuses its row", async () => {
   const browser = await chromium.launch()
   try {

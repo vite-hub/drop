@@ -2125,7 +2125,8 @@ async function decide(index: number, value: DecisionAnswer | null) {
         decisions: shown.decisions.map((item, at) => (at === index ? { ...item, pick } : item)),
       }
   }
-  if (value && !made.multiple && index === shownQuestion.value) {
+  const picked = value?.options.some((option) => !before?.choices.some((choice) => choice.option === option))
+  if (picked && !made.multiple && index === shownQuestion.value) {
     advance.start(index)
   }
   try {
@@ -2136,15 +2137,27 @@ async function decide(index: number, value: DecisionAnswer | null) {
         query: { ...query, question: made.id },
       })
     } else {
-      const optimistic = pickFrom(made, value, current.version, me.value?.name ?? null)
+      const optimistic = pickFrom(made, value, current.version, me.value?.name ?? null, before)
       if (current.kind === "board") optimistic.at = revision ?? 0
       set(optimistic)
-      const saved = await $fetch<NonNullable<typeof before>>(`/api/drops/${current.id}/decision`, {
-        method: "PUT",
-        query,
-        body: { question: made.id, ...value },
-      })
-      if (drop.value.id === current.id && drop.value.decisions) set(saved)
+      const { files = [], ...fields } = value
+      const data = { question: made.id, ...fields }
+      let body: FormData | typeof data = data
+      if (files.length) {
+        body = new FormData()
+        body.set("data", JSON.stringify(data))
+        for (const file of files) body.append("image", file)
+      }
+      try {
+        const saved = await $fetch<NonNullable<typeof before>>(`/api/drops/${current.id}/decision`, {
+          method: "PUT",
+          query,
+          body,
+        })
+        if (drop.value.id === current.id && drop.value.decisions) set(saved)
+      } finally {
+        for (const image of optimistic.images ?? []) if (image.id.startsWith("pending-")) URL.revokeObjectURL(image.url)
+      }
     }
   } catch (error) {
     if (drop.value.id === current.id) set(before)
@@ -2156,7 +2169,11 @@ async function decide(index: number, value: DecisionAnswer | null) {
 const canDecide = computed(
   () => drop.value.canComment && Boolean(me.value) && (drop.value.kind !== "board" || boardReadyToDecide.value),
 )
-const shownDecision = computed(() => decisions.value?.[Math.min(shownQuestion.value, decisions.value.length - 1)])
+const shownDecision = computed(() =>
+  decisions.value?.length === 1
+    ? decisions.value[0]
+    : decisions.value?.[Math.min(shownQuestion.value, decisions.value.length - 1)],
+)
 function decisionKey(key: string) {
   const shown = shownDecision.value
   const number = /^[1-9]$/.test(key) ? Number(key) : 0
