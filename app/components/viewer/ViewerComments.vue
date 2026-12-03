@@ -2,6 +2,7 @@
 import { CommentPanel } from "vite-hub/ui"
 import type { CommentMessage } from "vite-hub/comments/client"
 import { COMMENT_IMAGE_TYPES } from "#shared/schemas"
+import { CommentRow } from "~/lib/comment-row"
 import type { DropComment, SiteReviewItem } from "#shared/types"
 
 const props = defineProps<{
@@ -103,34 +104,40 @@ function select(thread: { id: string }) {
         </span>
         <template v-else>{{ label }}</template>
       </template>
-      <template #preview="{ thread, text }">
-        <ViewerSuggestion v-if="!text && suggestions.has(thread.id)" v-bind="suggestions.get(thread.id)!" inline />
-        <template v-else-if="screenshotOf(thread.id)">
-          <span v-if="text" class="line-clamp-2">{{ text }}</span>
-          <ViewerScreenshotImage
-            data-review-thumb
-            class="mt-1.5 max-h-24 w-fit"
-            :comment="comments.find((item) => item.id === thread.id)!"
-            :url="screenshotOf(thread.id)!.url"
+      <template #row="{ thread, text }">
+        <CommentRow
+          :detached="state.positions.value.get(thread.id)?.detached === true"
+          :site="state.scope.value === 'site'"
+          :thread="thread"
+        >
+          <ViewerSuggestion v-if="!text && suggestions.has(thread.id)" v-bind="suggestions.get(thread.id)!" inline />
+          <template v-else-if="screenshotOf(thread.id)">
+            <span v-if="text" class="line-clamp-2">{{ text }}</span>
+            <ViewerScreenshotImage
+              data-review-thumb
+              class="mt-1.5 max-h-24 w-fit"
+              :comment="comments.find((item) => item.id === thread.id)!"
+              :url="screenshotOf(thread.id)!.url"
+            />
+          </template>
+          <template v-else-if="shotOf(thread.id)">
+            <span v-if="text" class="line-clamp-2">{{ text }}</span>
+            <img
+              data-review-thumb
+              :src="shotOf(thread.id)!.url"
+              :alt="`Screenshot for comment ${thread.n}`"
+              class="mt-1.5 block max-h-24 max-w-full rounded-sm object-contain outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
+              loading="lazy"
+            />
+          </template>
+          <template v-else>{{ text }}</template>
+          <ViewerDeliveryStatus
+            v-if="deliveryMessages.has(thread.id)"
+            compact
+            :delivery="deliveryMessages.get(thread.id)!.delivery!"
+            :message="deliveryMessages.get(thread.id)!"
           />
-        </template>
-        <template v-else-if="shotOf(thread.id)">
-          <span v-if="text" class="line-clamp-2">{{ text }}</span>
-          <img
-            data-review-thumb
-            :src="shotOf(thread.id)!.url"
-            :alt="`Screenshot for comment ${thread.n}`"
-            class="mt-1.5 block max-h-24 max-w-full rounded-sm object-contain outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
-            loading="lazy"
-          />
-        </template>
-        <template v-else>{{ text }}</template>
-        <ViewerDeliveryStatus
-          v-if="deliveryMessages.has(thread.id)"
-          compact
-          :delivery="deliveryMessages.get(thread.id)!.delivery!"
-          :message="deliveryMessages.get(thread.id)!"
-        />
+        </CommentRow>
       </template>
     </CommentPanel>
   </div>
