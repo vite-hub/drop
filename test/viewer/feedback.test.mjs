@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "vite-plus/test"
-import { needsLook } from "../../app/utils/comment-threads.ts"
+import { needsLook, waitsOnReader } from "../../app/utils/comment-threads.ts"
 import { feedbackMarkdown, feedbackPromptTarget, promptMarkdown, waitingForAnswer } from "../../shared/feedback.ts"
 
 test("copied image-only feedback includes fetchable comment and reply images", () => {
@@ -134,6 +134,23 @@ test("an agent's reply after the resolve leaves the thread resolved", () => {
     replies: [reply({ agent, mine: true }), reply({ body: "Still broken", createdAt: 3 })],
   })
   assert.equal(needsLook(followedUp), true)
+})
+
+test("a thread waits on the reader only while it needs a look and the last word isn't theirs", () => {
+  assert.equal(waitsOnReader(thread(1)), false, "the reader's own comment, with no answer yet")
+  assert.equal(waitsOnReader(thread(2, { replies: [reply({ mine: true })] })), false, "the reader answered last")
+  assert.equal(waitsOnReader(thread(3, { mine: false })), true, "someone else's comment")
+  assert.equal(waitsOnReader(thread(4, { replies: [reply({})] })), true, "someone else answered")
+  assert.equal(
+    waitsOnReader(thread(5, { replies: [reply({ mine: true, agent: { name: "Claude", image: null } })] })),
+    true,
+    "the reader's agent answered: the reply carries the reader's name but waits on them",
+  )
+  assert.equal(
+    waitsOnReader(thread(6, { mine: false, resolved: true, resolvedAt: 3, replies: [reply({})] })),
+    false,
+    "resolved after the last reply",
+  )
 })
 
 test("the prompt names the comments and leaves their words, anchors and images to read_drop", () => {

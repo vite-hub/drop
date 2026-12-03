@@ -345,7 +345,9 @@ watch([presence.commentsChange, presence.notices], () => {
   refreshComments()
 })
 useEventListener("focus", refreshComments)
+let approvalRefreshPending = false
 watch(presence.approvalNotices, () => {
+  approvalRefreshPending = deciding.value && Boolean(drop.value.decisions?.length)
   if (drop.value.decisions?.length && !deciding.value) void state.drop.refresh()
 })
 
@@ -409,7 +411,7 @@ const pageComments = computed(() =>
 
 const replaced = (comment: DropComment) => drop.value.kind === "image" && comment.version < drop.value.version
 const onPage = (comment: DropComment) =>
-  !comment.resolved || (popover.value?.type === "thread" && popover.value.id === comment.id)
+  needsLook(comment) || (popover.value?.type === "thread" && popover.value.id === comment.id)
 const pinned = computed(() =>
   pageComments.value.filter((comment) => onPage(comment) && !replaced(comment) && comment.kind !== "page"),
 )
@@ -2038,7 +2040,7 @@ const reviewing = computed(
 const dockOpen = computed(
   () => commentsOpen.value && !editing.value && !trashed.value && !floating.value && !awaitingSpot.value,
 )
-const wholePage = computed(() => pageComments.value.filter((comment) => comment.kind === "page" && !comment.resolved))
+const wholePage = computed(() => pageComments.value.filter((comment) => comment.kind === "page" && needsLook(comment)))
 const islandShown = computed(
   () =>
     drop.value.kind !== "board" && annotationsEnabled.value && !editing.value && !lightbox.value && !shownVersion.value,
@@ -2097,6 +2099,11 @@ watch(
   { immediate: true },
 )
 const deciding = ref(false)
+watch(deciding, (saving) => {
+  if (saving || !approvalRefreshPending) return
+  approvalRefreshPending = false
+  if (drop.value.decisions?.length) void state.drop.refresh()
+})
 const advance = useTimeoutFn(
   (index: number) => {
     if (shownQuestion.value === index && currentPicks.value[index]) shownQuestion.value = nextOpen(index)

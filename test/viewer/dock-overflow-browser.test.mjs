@@ -85,7 +85,9 @@ const entry = `
   import FolderNav from "ViewerFolderNav"
   import { useViewerPopoverReturn } from "${root}app/composables/useViewerPopoverReturn.ts"
   import { toggleOption, writeAnswer } from "${root}app/utils/decision-answer.ts"
+  import { waitsOnReader } from "${root}app/utils/comment-threads.ts"
   Object.assign(window, Vue, VueUse)
+  window.waitsOnReader = waitsOnReader
   window.toggleOption = toggleOption
   window.writeAnswer = writeAnswer
   window.useViewerPopoverReturn = useViewerPopoverReturn
@@ -218,10 +220,13 @@ const entry = `
       window.changeAppPage = path => { appPage.value = path }
       const hand = Vue.ref(params.has("hand"))
       const spacer = () => Vue.h("span", { "aria-hidden": true, class: "w-1 shrink-0 max-sm:hidden" })
+      // Maxi reads. With ?mine, every note is his and nobody answered; otherwise an agent answered his and Ana wrote hers.
+      const mine = params.has("mine")
       const wholePage = Array.from({ length: Number(params.get("composer")) }, (_, index) => ({
-        id: "c" + index, kind: "page", body: "Earlier note " + (index + 1),
-        authorId: index ? "u2" : "u1", authorName: index ? "Ana" : "Maxi", authorImage: null,
-        replies: index ? [] : [{ id: "r", body: "Done in v2" }],
+        id: "c" + index, kind: "page", body: "Earlier note " + (index + 1), resolved: false, resolvedAt: null,
+        authorId: index && !mine ? "u2" : "u1", authorName: index && !mine ? "Ana" : "Maxi", authorImage: null,
+        mine: !index || mine, agent: null,
+        replies: index || mine ? [] : [{ id: "r", body: "Done in v2", mine: true, agent: { name: "Claude", image: null } }],
       }))
       window.opened = []
       const islandVisible = Vue.ref(true)
@@ -1295,13 +1300,30 @@ test("a popover closing as Zen folds focuses the handle unless dismissed from ou
   }
 }, 30_000)
 
+test("the island shows your own unanswered page comments without a count, as nothing waits on you", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
+    page.setDefaultTimeout(5000)
+    await openDock(page, "?composer=3&idle&mine")
+    const trigger = page.getByRole("button", { name: "3 comments on the whole page, none waiting on you", exact: true })
+    assert.equal((await trigger.innerText()).trim(), "")
+    assert.equal(await trigger.getAttribute("data-waiting"), null)
+    await trigger.click()
+    const rows = page.getByRole("list", { name: "Comments on the whole page" }).getByRole("listitem")
+    assert.equal(await rows.count(), 3, "the comments stay one click away")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("the island counts the open whole-page comments, lists them above the box, and a row opens its thread", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
     page.setDefaultTimeout(5000)
     await openDock(page, "?composer=2&idle")
-    const trigger = page.getByRole("button", { name: "2 comments on the whole page", exact: true })
+    const trigger = page.getByRole("button", { name: "2 comments on the whole page, 2 waiting on you", exact: true })
     assert.equal(await trigger.innerText(), "2")
     assert.equal(await page.getByRole("textbox", { name: "Comment on this item", exact: true }).isVisible(), false)
     await trigger.click()
