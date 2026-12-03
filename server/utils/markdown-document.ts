@@ -26,6 +26,7 @@ import { scripts as propertiesScripts } from "comark-properties/html"
 import { describeTime } from "comark-time"
 import type { DropResource } from "#shared/types"
 import { pdfFile } from "#shared/embedded-images"
+import { linkIssueNumbers } from "./issue-links"
 
 const DROP_LINK = /^(?:(?:https?:\/\/[^/]+)?\/d\/)?([0-9a-hjkmnp-tv-z]{12})(?:[/?#].*)?$/
 
@@ -433,6 +434,7 @@ async function renderMarkdownBody(
     capProseImageWidths(document.nodes)
     widenImages(document.nodes)
     markScrollableTables(document.nodes)
+    linkIssueNumbers(document.nodes)
     const supersedes = supersedesHref(document.frontmatter.supersedes)
     const revision = supersedes
       ? `<p class="revision-note">Revision of <a href="${escapeHtml(supersedes)}">a previous document</a>.</p>`
