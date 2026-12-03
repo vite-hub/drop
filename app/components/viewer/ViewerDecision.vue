@@ -271,7 +271,8 @@ function nextOpen(from: number) {
                 <svg v-if="picks[index]" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></svg>
               </span>
               <span class="rq">
-                {{ decision.question }}<span v-if="decision.multiple" class="font-normal text-muted"> · Multiple</span>
+                <span v-if="several" class="n">{{ index + 1 }}.</span> {{ decision.question
+                }}<span v-if="decision.multiple" class="font-normal text-muted"> · Multiple</span>
               </span>
               <span v-if="picks[index]" class="ra">{{ answerLabel(index) }}</span>
             </button>
@@ -410,12 +411,13 @@ function nextOpen(from: number) {
 .row {
   display: flex;
   width: 100%;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   padding: 4px 8px;
   border-radius: 6px;
   text-align: left;
   font-size: 12.5px;
+  line-height: 18px;
   outline: none;
 }
 .row:hover {
@@ -431,6 +433,7 @@ function nextOpen(from: number) {
   place-items: center;
   width: 14px;
   height: 14px;
+  margin-top: 2px;
   border-radius: 50%;
   box-shadow: inset 0 0 0 1px var(--ui-border-accented);
   color: var(--ui-bg);
@@ -447,6 +450,9 @@ function nextOpen(from: number) {
   min-width: 0;
   font-weight: 500;
   color: var(--ui-text-highlighted);
+}
+.n {
+  font-variant-numeric: tabular-nums;
 }
 .ra {
   max-width: 45%;
