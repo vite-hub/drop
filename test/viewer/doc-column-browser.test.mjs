@@ -39,6 +39,8 @@ Some text above the cards, long enough to wrap onto a second line in the column 
 
 ![Card](${picture(1100, 2200)})
 
+![Photo](${picture(900, 1200)})
+
 ![Small](${picture(320, 200)})
 
 ![Wide](${picture(1600, 800)}){.wide}
@@ -82,6 +84,9 @@ async function measure(page, frame) {
       rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
       column,
       card: width("Card"),
+      photo: [width("Photo"), document.querySelector('img[alt="Photo"]').getBoundingClientRect().height],
+      // comark-ui's cap on a prose image.
+      cap: Math.min(innerHeight * 0.7, 40 * parseFloat(getComputedStyle(document.documentElement).fontSize)),
       small: [width("Small"), document.querySelector('img[alt="Small"]').getBoundingClientRect().height],
       wide: width("Wide"),
       sized: width("Sized wide"),
@@ -125,7 +130,7 @@ const near = (actual, expected, message) =>
   assert.ok(Math.abs(actual - expected) <= 0.5, `${message}: ${actual}px, expected ${expected}px`)
 
 test(
-  "a doc's column is wider, an image wider than it fills it, a small one keeps its size, and {.wide} takes the room beside it",
+  "a doc's column is wider, an image wider than it fills it unless that makes it taller than the window, a small one keeps its size, and {.wide} takes the room beside it",
   { timeout: 60_000 },
   async () => {
     const browser = await chromium.launch()
@@ -138,6 +143,8 @@ test(
         const wide = await open(browser, 1440)
         assert.equal(wide.column, desktop * wide.rem, open.name)
         near(wide.card, wide.column, `${open.name}: the tall card fills the column`)
+        near(wide.photo[1], wide.cap, `${open.name}: a portrait photo fits the window`)
+        near(wide.photo[0], wide.cap * 0.75, `${open.name}: a portrait photo keeps its shape`)
         assert.deepEqual(wide.small, [320, 200], `${open.name}: a small image keeps its size`)
         assert.ok(
           wide.wide > wide.column && wide.wide <= 72 * wide.rem,

@@ -22,10 +22,34 @@ test("Markdown image width caps are rendered without typed CSS attributes", asyn
   assert.doesNotMatch(document, /<img(?=[^>]+alt="Plain")(?=[^>]+--drop-image-width)/)
 })
 
-test("a direct Markdown page shows portrait images at their own size without stretching the zoom or resizing screenshots", async () => {
+test("an image with its text on the next line of the paragraph is marked, so the text sits under it", async () => {
+  const image = "https://portrait.test/photo.svg"
+  const markdown = `![Line](${image})
+**18 Jul 2022.** Wat Arun.
+
+[![Linked](${image})](https://example.com)
+Under a linked image.
+
+![Same line](${image}) beside it.
+
+Before ![In a sentence](${image})
+and after.
+
+![Alone](${image})`
+  const document = await renderMarkdownDocument(async () => markdown, "/f/captioned.md", "captioned.md")
+  const captioned = [...document.matchAll(/<p\b[^>]*\bdata-captioned[^>]*>\s*(?:<a\b[^>]*>)?<img[^>]+alt="([^"]+)"/g)]
+  assert.deepEqual(
+    captioned.map(([, alt]) => alt),
+    ["Line", "Linked"],
+  )
+  assert.equal(document.match(/data-captioned/g).length, 2)
+})
+
+test("a direct Markdown page fits a portrait photo in the window and shows long captures at their own size, without stretching the zoom or resizing screenshots", async () => {
   const origin = "https://portrait.test"
   const path = "/f/portrait.md"
   const image = `${origin}/portrait.svg`
+  const photo = `${origin}/photo.svg`
   const markdown = `:::screenshot{src="${image}" alt="Screenshot"}
 ::::annotation{x=5 y=5 w=20 h=20}
 Mark.
@@ -36,6 +60,13 @@ Mark.
 :::
 
 **![Bold portrait](${image})**
+
+![Photo](${photo})
+
+**![Bold photo](${photo})**
+
+![Captioned photo](${photo})
+**18 Jul 2022.** Wat Arun.
 
 | Photo |
 | --- |
@@ -81,6 +112,12 @@ Mark.
         body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="1000"><rect width="400" height="1000"/></svg>',
       }),
     )
+    await page.route(photo, (route) =>
+      route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><rect width="600" height="800"/></svg>',
+      }),
+    )
     await page.route(`${origin}/api/favicons/vite.dev`, (route) =>
       route.fulfill({ contentType: "image/svg+xml", body: siteTile("vite") }),
     )
@@ -96,8 +133,11 @@ Mark.
     assert.equal(await screenshot.evaluate((img) => getComputedStyle(img).maxHeight), "none")
 
     for (const [alt, expected] of [
-      // A portrait narrower than the column keeps its size, however tall: a reader scrolls past it.
+      // A capture at least twice as tall as it is wide keeps its size, however tall: a reader scrolls past it.
       ["Bold portrait", [400, 1000]],
+      // A portrait photo fits the window: 70% of its 800px.
+      ["Photo", [420, 560]],
+      ["Bold photo", [420, 560]],
       // A screenshot captured at 2x shows at its viewport width, not stretched to the column (onmax/comark-ui#510).
       ["Small screenshot", [200, 500]],
       // A thumbnail: comark-zoom gives an image in a table cell with no size written a 3:2 box.
@@ -112,6 +152,13 @@ Mark.
       const { width, height } = await portrait.boundingBox()
       assert.deepEqual([width, height], expected, alt)
     }
+
+    // The line under a photo starts below it, at the column's left edge, not beside its bottom corner.
+    const captioned = await page.locator('img[alt="Captioned photo"]').boundingBox()
+    const line = await page.locator("p[data-captioned] > strong").boundingBox()
+    assert.deepEqual([captioned.width, captioned.height], [420, 560])
+    assert.equal(line.x, captioned.x)
+    assert.ok(line.y >= captioned.y + captioned.height)
 
     const favicon = page.locator('.cp-img[src="/api/favicons/vite.dev"]')
     await favicon.evaluate((img) => img.decode())
