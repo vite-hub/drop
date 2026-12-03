@@ -15,7 +15,7 @@ function send(sent: CommentComposerSubmit) {
   emit("submit", sent.body, sent.files, sent.mentions)
 }
 function pasted(event: ClipboardEvent) {
-  sendAfterPaste(event, { text: () => body.value, files: () => files.value.length }, () =>
+  sendAfterPaste(event, { files: () => files.value.length, write: (text) => (body.value = text) }, () =>
     emit("submit", body.value, files.value, mentions.value),
   )
 }

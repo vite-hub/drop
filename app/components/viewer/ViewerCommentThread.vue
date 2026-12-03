@@ -71,7 +71,7 @@ function send(submit?: CommentComposerSubmit) {
   emit("submit", text, submit?.files ?? files.value, submit?.mentions ?? mentions.value)
 }
 function pasted(event: ClipboardEvent) {
-  sendAfterPaste(event, { text: () => body.value, files: () => files.value.length }, send)
+  sendAfterPaste(event, { files: () => files.value.length, write: (text) => (body.value = text) }, send)
 }
 function escapeSuggestion(event: KeyboardEvent) {
   if (!body.value.trim() && suggestion.value === props.pending?.quote) return emit("cancel")

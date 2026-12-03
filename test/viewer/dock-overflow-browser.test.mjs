@@ -196,6 +196,8 @@ const entry = `
             images: [{ id: "old", filename: "old.png", url: "data:image/png;base64," }],
           }
         }
+        // With ?answered, the first question already has an answer.
+        if (params.has("answered")) save(0, { options: [1], text: "" })
         const at = (hour, minute) => new Date(2026, 11, 3, hour, minute).getTime()
         const threads = params.has("thread")
           ? [[
@@ -212,9 +214,9 @@ const entry = `
               if (success) {
                 save(index, answer)
                 picks.value[index].images = [{ id: "new", filename: "saved.png", url: "data:image/png;base64," }]
-                onSaved?.()
               }
               busy.value = false
+              onSaved?.(success)
             }
           }
         }
@@ -459,6 +461,33 @@ test("each question row starts with its number and keeps its circle on the first
     })
     assert.ok(box.lines > 1, "the long question wraps")
     assert.ok(Math.abs(box.offset) <= 1, `the circle is centered on the first line, off by ${box.offset}px`)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("an answered question's circle sits on its first line, level with an unanswered one's", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ reducedMotion: "reduce" })
+    await openDock(page, "?decision&multipleQuestions&answered")
+    const offsets = await page.locator("[data-decision] .row").evaluateAll((rows) =>
+      rows.map((row) => {
+        const state = row.querySelector(".state").getBoundingClientRect()
+        const text = row.querySelector(".rq").getBoundingClientRect()
+        const line = parseFloat(getComputedStyle(row).lineHeight)
+        return {
+          done: row.querySelector(".state").classList.contains("done"),
+          offset: state.top - (text.top + (line - state.height) / 2),
+        }
+      }),
+    )
+    assert.deepEqual(
+      offsets.map((row) => row.done),
+      [true, false],
+    )
+    const [answered, open] = offsets.map((row) => row.offset)
+    assert.ok(Math.abs(answered - open) <= 1, `the answered circle is ${answered - open}px off the unanswered one`)
   } finally {
     await browser.close()
   }

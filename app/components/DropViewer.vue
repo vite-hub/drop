@@ -590,7 +590,7 @@ const { items: galleryItems, at: galleryAt, prev: prevImage, next: nextImage } =
 const router = useRouter()
 const inFolder = useFolderReview(drop, {
   publicView,
-  available: () => !editing.value && !trashed.value && !older.value && !shownVersion.value,
+  available: () => !editing.value && !live.opening.value && !trashed.value && !older.value && !shownVersion.value,
 })
 const { items: folderItems, at: folderAt, listOpen: folderListOpen, shown: folderShown } = inFolder
 
@@ -627,6 +627,8 @@ const { srcdoc, contentOrigin, frameSrc, frameKey, frameScheme, ready, send, unp
     variantBar: true,
     variants,
     arrow: (key) => galleryShown.value && gallery.step(key === "ArrowLeft" ? -1 : 1),
+    swipe: computed(() => swipeable.value),
+    touch: (message, box) => cardSwipe.touch(message, box),
     shortcut: frameShortcut,
     presence,
     question: (id) => openQuestion(id),
@@ -695,6 +697,30 @@ const previousVersion = computed(() =>
     : null,
 )
 const galleryShown = computed(() => galleryItems.value.length > 0 && !lightbox.value && !shownVersion.value)
+const folderSwipe = computed(() => folderShown.value && folderItems.value.length > 1)
+const swipeable = computed(
+  () =>
+    (folderSwipe.value || (galleryShown.value && galleryItems.value.length > 1)) &&
+    tool.value === "browse" &&
+    !editing.value &&
+    !lightbox.value &&
+    !canvasShown.value &&
+    drop.value.kind !== "board" &&
+    drop.value.kind !== "site",
+)
+const cardSwipe = useCardSwipe({
+  card: useTemplateRef<HTMLElement>("card"),
+  enabled: () => swipeable.value,
+  can: (by) =>
+    folderSwipe.value
+      ? Boolean(folderItems.value[folderAt.value + by])
+      : Boolean(galleryItems.value[galleryAt.value + by]),
+  step: (by) => (folderSwipe.value ? inFolder.step(by) : galleryShown.value && gallery.step(by)),
+  moving: () =>
+    folderSwipe.value
+      ? folderAt.value !== drop.value.folderReview?.at
+      : galleryAt.value !== galleryItems.value.findIndex((item) => item.id === drop.value.id),
+})
 let pushedChanges = false
 watch(shownVersion, (value) => !value && (pushedChanges = false))
 function showVersion(version: DropVersion) {
@@ -2128,10 +2154,10 @@ function setAnswer(current: typeof drop.value, revision: number | undefined, id:
   }
 }
 
-async function decide(index: number, value: DecisionAnswer | null, onSaved?: () => void) {
+async function decide(index: number, value: DecisionAnswer | null, onSaved?: (saved: boolean) => void) {
   const current = drop.value
   const made = decisions.value?.[index]
-  if (!made || !canDecide.value || deciding.value) return
+  if (!made || !canDecide.value || deciding.value) return onSaved?.(false)
   deciding.value = true
   const before = currentPicks.value[index] ?? null
   const revision = decisionsRevision.value
@@ -2191,11 +2217,11 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: () 
   } catch (error) {
     set({ pick: made.pick, votes: made.votes, thread: threadBefore })
     notify.fail(value === null ? "Couldn't clear your answer" : "Couldn't save your answer", error)
-    return
+    return onSaved?.(false)
   } finally {
     deciding.value = false
   }
-  onSaved?.()
+  onSaved?.(true)
 }
 async function editAnswerMessage(index: number, id: string, body: string) {
   const current = drop.value
@@ -2286,6 +2312,33 @@ const handleLabel = computed(() => {
 watch(
   () => (commentsOpen.value ? threadComment.value?.n : undefined),
   (n) => textValue(route.query.comment) !== (n ? String(n) : undefined) && void setQuery({ comment: n }),
+)
+watch(
+  () => drop.value.id,
+  () => {
+    annotations.dismiss()
+    annotations.marks.value = 0
+    annotations.finishing.value = false
+    popover.value = selection.value = lightbox.value = null
+    tool.value = "browse"
+    commentsOpen.value = commentMode.value = false
+    commentsStatus.value = "open"
+    moreOpen.value = detailsPop.value = shareOpen.value = editNoteOpen.value = peek.value = false
+    shareInvoker.value = undefined
+    sentNotice.value = true
+    restoring.value = deciding.value = awaitingSpot.value = false
+    advance.stop()
+    spotWait.stop()
+    dockedThread.value = accepting.value = null
+    typingField.value = null
+    typingText.value = ""
+    variants.value = null
+    pageErrors.value = drop.value.errors ?? []
+    pageDrafts.clear()
+    autoShot = null
+    listBefore = pushedChanges = false
+  },
+  { flush: "sync" },
 )
 </script>
 
@@ -2393,7 +2446,7 @@ watch(
       </div>
 
       <div class="relative flex min-h-0 flex-1 flex-col" :class="dockClearance ? 'pb-28 sm:pb-20' : ''">
-        <div class="relative flex min-h-0 flex-1 flex-col">
+        <div ref="card" class="relative flex min-h-0 flex-1 flex-col">
           <LazyViewerEditor
             v-if="editing"
             :drop-id="drop.id"
@@ -2404,12 +2457,14 @@ watch(
           />
           <LazyViewerFolder
             v-else-if="drop.kind === 'folder'"
+            :key="drop.id"
             :drop="drop"
             :public-view="publicView"
             :show-description="showDescription"
           />
           <LazyViewerSite
             v-else-if="drop.kind === 'site'"
+            :key="drop.id"
             ref="siteRef"
             :comments="comments"
             :dock-top="reviewDock?.top"
@@ -2425,7 +2480,7 @@ watch(
             :drop="drop"
             @revision="applyBoardRevision"
           />
-          <LazyViewerLink v-else-if="drop.kind === 'link'" :drop="drop" />
+          <LazyViewerLink v-else-if="drop.kind === 'link'" :key="drop.id" :drop="drop" />
           <LazyViewerVideo
             v-else-if="video && drop.url"
             :key="`${drop.id}@${drop.version}:${drop.url}`"
@@ -2443,6 +2498,7 @@ watch(
           />
           <LazyViewerPdf
             v-else-if="pdf && drop.url"
+            :key="drop.id"
             ref="pdfRef"
             :can-comment="drop.canComment && annotationsEnabled && !trashed"
             :comments="pdfComments"
@@ -2451,7 +2507,11 @@ watch(
             @open="focusComment"
             @page="showPage"
           />
-          <div v-else-if="drop.kind === 'file' && !drop.html" class="grid flex-1 place-items-center p-10 text-center">
+          <div
+            v-else-if="drop.kind === 'file' && !drop.html"
+            :key="drop.id"
+            class="grid flex-1 place-items-center p-10 text-center"
+          >
             <div>
               <UIcon name="i-mingcute-file-line" class="size-8 text-dimmed" />
               <p class="mt-3 font-mono text-sm">{{ drop.filename }}</p>
@@ -2481,6 +2541,7 @@ watch(
             />
             <iframe
               v-else
+              :key="drop.id"
               ref="frame"
               class="block min-h-0 w-full flex-1 bg-default"
               :style="{ colorScheme: frameScheme }"
@@ -2519,6 +2580,7 @@ watch(
 
           <ViewerPageIsland
             ref="pageIsland"
+            :key="drop.id"
             :can-comment="canCommentOnPage && !marking"
             :comments="overlays.pins ? wholePage : []"
             :commenting="commentMode"
@@ -2766,6 +2828,13 @@ watch(
               v-if="drop.kind !== 'markdown'"
               :related-to="relatesTo"
               :resources="drop.resources ?? []"
+            />
+            <LazyViewerGitHubReview
+              v-if="drop.githubReview && !editing && !trashed"
+              :key="drop.id"
+              :drop-id="drop.id"
+              :review="drop.githubReview"
+              :refresh-target="() => state.drop.refresh()"
             />
             <UButton
               aria-label="Share drop"

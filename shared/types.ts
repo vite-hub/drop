@@ -220,6 +220,13 @@ export interface FolderReview {
   items: FolderReviewItem[]
 }
 
+export interface GitHubReviewLink {
+  url: string
+  repo: string
+  number: number
+  connected: boolean
+}
+
 export interface DropDetail extends DropSummary {
   siteScreenshot?: boolean
   lifetimeFixed?: boolean
@@ -252,6 +259,7 @@ export interface DropDetail extends DropSummary {
   quiz?: DropQuiz
   install?: SkillInstall
   errors?: DropRuntimeError[]
+  githubReview?: GitHubReviewLink
 }
 
 export interface SkillInstall {

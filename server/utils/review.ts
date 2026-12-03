@@ -101,7 +101,17 @@ export async function keyedName(event: H3Event | undefined, purpose: string, val
   return hex(mac.subarray(0, 16))
 }
 
-type SealPurpose = "token" | "choice" | "doc" | "folder-doc" | "upload" | "image" | "app-files" | "presence" | "watch"
+type SealPurpose =
+  | "token"
+  | "choice"
+  | "doc"
+  | "folder-doc"
+  | "upload"
+  | "image"
+  | "app-files"
+  | "presence"
+  | "watch"
+  | "github"
 
 const sealRoot = async (event: H3Event) => hex(await sha256(encoder.encode(`review-token:${authSecret(event)}`)))
 

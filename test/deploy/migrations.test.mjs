@@ -234,6 +234,45 @@ test("the latest Drizzle snapshot includes all migrated columns of its registere
   }
 })
 
+test.each(["cleared", "rewritten"])("a legacy note stays anonymous when its answer was %s", (change) => {
+  const database = new DatabaseSync(":memory:")
+  const all = dropMigrations()
+  const copyNotes = all.findIndex(({ name }) => name === "0033_drop_pick_messages.sql")
+  const backfillAuthors = all.findIndex(({ name }) => name === "0035_drop_pick_message_authors.sql")
+  assert.ok(copyNotes > 0 && backfillAuthors > copyNotes)
+  try {
+    for (const { sql } of all.slice(0, copyNotes)) database.exec(sql)
+    database.exec(`
+      INSERT INTO user (id, name, email) VALUES ('alice', 'Alice', 'alice@example.com'), ('bob', 'Bob', 'bob@example.com');
+      INSERT INTO drops (id, owner_id, kind, title, filename, actor_kind, actor_name, created_at, updated_at)
+        VALUES ('doc', 'alice', 'markdown', 'Doc', 'doc.md', 'browser', 'Alice', 1, 1);
+      INSERT INTO drop_picks (drop_id, question_id, user_id, choices, text, question, version, at)
+        VALUES ('doc', 'layout', 'alice', '[]', 'Keep the rows', 'Which layout?', 1, 5);
+    `)
+    for (const { sql } of all.slice(copyNotes, backfillAuthors)) database.exec(sql)
+    if (change === "cleared") {
+      database.exec(`
+        DELETE FROM drop_picks WHERE drop_id = 'doc' AND question_id = 'layout' AND voter = 'alice';
+        INSERT INTO drop_picks (drop_id, question_id, voter, user_id, choices, question, version, at)
+          VALUES ('doc', 'layout', 'bob', 'bob', '[0]', 'Which layout?', 1, 6);
+      `)
+    } else {
+      database.exec(`
+        UPDATE drop_picks SET text = 'Use tabs instead', at = 6
+        WHERE drop_id = 'doc' AND question_id = 'layout' AND voter = 'alice';
+      `)
+    }
+    for (const { sql } of all.slice(backfillAuthors)) database.exec(sql)
+    const notes = database.prepare("SELECT body, user_id FROM drop_pick_messages WHERE drop_id = 'doc'").all()
+    assert.deepEqual(
+      notes.map((note) => ({ ...note })),
+      [{ body: "Keep the rows", user_id: null }],
+    )
+  } finally {
+    database.close()
+  }
+})
+
 test("a D1 that recorded every earlier migration gets Send's tables, and a member's sends are found by them", async () => {
   const database = new DatabaseSync(":memory:")
   const all = dropMigrations()
@@ -403,7 +442,7 @@ test("questions saved before poll ids take their index as id, so their answers s
     const message = database
       .prepare("SELECT question_id, body, user_id, agent FROM drop_pick_messages WHERE drop_id = 'doc'")
       .get()
-    assert.deepEqual({ ...message }, { question_id: "0", body: "Keep the rows", user_id: null, agent: null })
+    assert.deepEqual({ ...message }, { question_id: "0", body: "Keep the rows", user_id: "owner", agent: null })
     database
       .prepare(
         "INSERT INTO drop_picks (drop_id, question_id, user_id, choices, question, version, at) VALUES ('doc', '1', 'owner', '[]', 'Which colour?', 1, 6)",
