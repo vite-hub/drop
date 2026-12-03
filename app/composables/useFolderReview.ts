@@ -2,22 +2,43 @@ import { dropPath } from "#shared/links"
 import type { DropDetail, FolderReviewItem } from "#shared/types"
 import type { Router } from "vue-router"
 
+const RENEW = 50_000
+
 type FolderMove = { id: string; folder: string; path: string }
 
 function createFolderMoves(router: Router) {
   const pending = shallowRef<FolderMove>()
-  const moves: { pending: typeof pending; opening?: { path: string; done: ReturnType<Router["push"]> } } = { pending }
+  type Destination = Router["currentRoute"]["value"]
+  const destinations = new WeakMap<Destination, FolderMove>()
+  const moves: {
+    pending: typeof pending
+    destinations: typeof destinations
+    opening?: { move: FolderMove; token: string; done: ReturnType<Router["push"]> }
+  } = { pending, destinations }
   function cancelOtherMoves(path: string) {
-    if (path !== moves.opening?.path) pending.value = undefined
+    if (path !== moves.opening?.move.path) pending.value = undefined
   }
   router.beforeEach((to) => cancelOtherMoves(to.fullPath))
   router.afterEach((to, _, failure) => {
-    if (!failure) cancelOtherMoves(to.fullPath)
+    if (failure) return
+    cancelOtherMoves(to.fullPath)
+    const opening = moves.opening
+    if (opening?.move.path === to.fullPath && router.options.history.state.dropFolderMove === opening.token)
+      destinations.set(to, opening.move)
   })
   return moves
 }
 
 const folderMoves = new WeakMap<Router, ReturnType<typeof createFolderMoves>>()
+
+export function currentFolderMove(router: Router) {
+  const route = router.currentRoute.value
+  return folderMoves.get(router)?.destinations.get(route)
+}
+
+function warmImage({ kind, url }: Pick<DropDetail, "kind" | "url">, renew: boolean) {
+  if (kind === "image" && url) void prefetch(keys.image(url), () => $fetch<Blob>(url, { responseType: "blob" }), renew)
+}
 
 export function useFolderReview(
   drop: Ref<DropDetail>,
@@ -52,31 +73,44 @@ export function useFolderReview(
   const to = (item: Pick<FolderReviewItem, "id" | "link" | "slug" | "linked">) =>
     `${options.publicView ? dropPath(item) : `/drops/${item.id}`}${item.linked && review.value ? `?in=${encodeURIComponent(review.value.folder.id)}` : ""}`
 
-  function warm(item: FolderReviewItem | undefined, folderId: string | undefined) {
+  function warm(item: FolderReviewItem | undefined, folderId: string | undefined, renew = false) {
     if (!item) return
     const folder = item.linked ? folderId : undefined
     return Promise.all([
-      options.publicView ? prefetch(keys.dropLink(item.link), () => $fetch(`/api/links/${item.link}`)) : undefined,
-      prefetch(prefetchedDropKey(keys.drop(item.id), folder), () =>
-        $fetch<DropDetail>(`/api/drops/${item.id}`, { query: { prefetch: 1, in: folder } }),
+      options.publicView
+        ? prefetch(keys.dropLink(item.link), () => $fetch(`/api/links/${item.link}`), renew)
+        : undefined,
+      prefetch(
+        prefetchedDropKey(keys.drop(item.id), folder),
+        async () => {
+          const detail = await $fetch<DropDetail>(`/api/drops/${item.id}`, { query: { prefetch: 1, in: folder } })
+          warmImage(detail, renew)
+          return detail
+        },
+        renew,
       ),
-      prefetch(keys.comments(item.id), () => $fetch(`/api/drops/${item.id}/comments`)),
+      prefetch(keys.comments(item.id), () => $fetch(`/api/drops/${item.id}/comments`), renew),
     ])
   }
 
-  onMounted(() => {
+  function warmAround(renew: boolean) {
     const context = review.value
-    if (!shown.value || !context) return
-    void warm(items.value[context.at + 1], context.folder.id)
-    void warm(items.value[context.at - 1], context.folder.id)
-  })
+    if (!shown.value || !context || moves.pending.value) return
+    void warm(items.value[context.at + 1], context.folder.id, renew)
+    void warm(items.value[context.at - 1], context.folder.id, renew)
+  }
+  onMounted(() => warmAround(false))
+  const visibility = useDocumentVisibility()
+  useIntervalFn(() => visibility.value === "visible" && warmAround(true), RENEW)
+  watch(visibility, (now) => now === "visible" && warmAround(true))
 
   function show(index: number) {
     const item = items.value[index]
     const folder = review.value?.folder.id
-    if (!item || !folder || index === at.value) return false
+    if (!item || !folder || index === at.value || !shown.value) return false
     const ahead = items.value[index + Math.sign(index - at.value)]
-    const move = { id: item.id, folder, path: router.resolve(to(item)).fullPath }
+    const destination = router.resolve(to(item))
+    const move = { id: item.id, folder, path: destination.fullPath }
     moves.pending.value = move
     listOpen.value = false
     const settle = () => {
@@ -86,8 +120,12 @@ export function useFolderReview(
       await warm(item, folder)
       await moves.opening?.done.catch(() => {})
       if (moves.pending.value !== move) return
+      if (!options.available()) return settle()
       void warm(ahead, folder)
-      const opening = { path: move.path, done: router.push(move.path) }
+      const token = crypto.getRandomValues(new Uint32Array(2)).join("-")
+      const { path, query, hash } = destination
+      const done = router.push({ path, query, hash, state: { dropFolderMove: token } })
+      const opening = { move, token, done }
       moves.opening = opening
       try {
         if (await opening.done) settle()

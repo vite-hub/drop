@@ -43,12 +43,12 @@ export function useLatestVersion(
   const follow = () => refreshNuxtData([keys.dropLink(drop.value.link), keys.drop(drop.value.id)])
 
   const busy = computed(options.busy)
-  let told = 0
+  let told = ""
   watch([latest, busy], ([version, waiting]) => {
     if (version <= drop.value.version) return
     if (!waiting) return void follow()
-    if (told === version) return
-    told = version
+    if (told === `${drop.value.id}@${version}`) return
+    told = `${drop.value.id}@${version}`
     notify.say(`v${version} was published`, {
       icon: "i-mingcute-history-line",
       action: { label: "Open", onClick: () => void follow() },

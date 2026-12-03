@@ -28,6 +28,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
       : {}),
   })
   let prefetchedComments = false
+  let mounted = false
   let primaryComments = false
   const commentRead = (context: FetchContext) => {
     if (!primaryComments || typeof context.request !== "string") return
@@ -44,6 +45,11 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     onRequest: commentRead,
     ...(import.meta.client ? { getCachedData: prefetchedData(() => (prefetchedComments = true)) } : {}),
   })
+  watch(comments.data, () => {
+    if (!mounted || !prefetchedComments) return
+    prefetchedComments = false
+    void comments.refresh()
+  })
   function visit(detail: DropDetail | undefined, initial = false) {
     if (!detail) return
     const prefetched = prefetchedDrops.delete(toRaw(detail))
@@ -54,7 +60,9 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     }).catch((error: unknown) => reportClientError("visit", error, { drop: detail.id }))
   }
   onMounted(() => {
+    mounted = true
     if (prefetchedComments) void comments.refresh()
+    prefetchedComments = false
     visit(drop.data.value, true)
     watch(drop.data, (detail) => visit(detail), { flush: "post" })
   })

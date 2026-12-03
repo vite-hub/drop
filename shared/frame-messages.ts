@@ -108,6 +108,12 @@ export const FrameMessage = v.variant("type", [
   }),
   v.object({ type: v.literal("unplaced"), ids: v.array(v.string()) }),
   v.object({
+    type: v.literal("touch"),
+    phase: v.picklist(["start", "move", "end", "cancel"]),
+    x: v.pipe(v.number(), v.finite()),
+    y: v.pipe(v.number(), v.finite()),
+  }),
+  v.object({
     type: v.literal("key"),
     key: v.picklist([
       "Escape",

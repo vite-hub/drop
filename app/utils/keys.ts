@@ -27,4 +27,5 @@ export const keys = {
   version: (id: string, version: number) => `version:${id}@${version}`,
   review: (id: string) => `review:${id}`,
   dropLink: (id: string, version?: number) => `drop-link:${id}:${version ?? ""}`,
+  image: (url: string) => `image:${url}`,
 } as const

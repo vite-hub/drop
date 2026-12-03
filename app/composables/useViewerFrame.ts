@@ -5,6 +5,7 @@ import { appLocation, appPageFor, appStaticPageFor, buildProjectDocument } from 
 import type { DropComment, DropDetail, DropRuntimeError } from "#shared/types"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
 import type { Presence } from "~/composables/usePresence"
+import type { FrameBox } from "./useDropFrame"
 import { readMediaSpots, saveMediaSpot } from "../lib/media-resume.client"
 
 type RuntimeReport = {
@@ -57,6 +58,8 @@ export function useViewerFrame(options: {
   variantBar?: boolean
   variants?: Ref<ViewerVariants | null>
   arrow?: (key: "ArrowLeft" | "ArrowRight") => void
+  swipe?: Ref<boolean>
+  touch?: (message: Extract<FrameMessage, { type: "touch" }>, box: FrameBox) => void
   shortcut?: (key: string, tool?: ViewerTool) => boolean
   presence?: Presence
   heading?: (id: string, copy: boolean) => void
@@ -90,13 +93,23 @@ export function useViewerFrame(options: {
 
   const imageBlob = shallowRef<Blob>()
   const { base64: imageData } = useBase64(imageBlob)
-  onMounted(async () => {
-    if (drop.value.kind !== "image" || !drop.value.url) return
-    imageBlob.value = await $fetch<Blob>(drop.value.url, { responseType: "blob" }).catch((error: unknown) => {
-      reportClientError("image-load", error, { drop: drop.value.id })
-      return undefined
-    })
-  })
+  onMounted(() =>
+    watch(
+      () => (drop.value.kind === "image" ? drop.value.url : undefined),
+      async (url) => {
+        imageBlob.value = undefined
+        if (!url) return
+        const blob =
+          (await takePrefetched<Blob>(keys.image(url))) ??
+          (await $fetch<Blob>(url, { responseType: "blob" }).catch((error: unknown) => {
+            reportClientError("image-load", error, { drop: drop.value.id })
+            return undefined
+          }))
+        if (drop.value.url === url) imageBlob.value = blob
+      },
+      { immediate: true },
+    ),
+  )
 
   const attached = useAttachmentData(drop)
 
@@ -373,6 +386,8 @@ export function useViewerFrame(options: {
       case "variants":
         if (options.variantBar && ready.value) variants.value = { ...message }
         return
+      case "touch":
+        return options.touch?.(message, box)
       case "key":
         if (message.key === "meta_k") return options.palette?.()
         if (message.key === "z")
@@ -394,17 +409,22 @@ export function useViewerFrame(options: {
     }
   })
   onMounted(() => contentOrigin.value && send({ type: "hello" }))
-  watch([srcdoc, () => isApp.value && location.value], ([value, at], [before]) => {
-    if (!contentOrigin.value && value === before) return
-    if (
-      contentOrigin.value &&
-      (asked ? value === frameDocument && (at === false || at === frameLocation) : frameSrc.value === hostUrl())
-    )
-      return
-    ready.value = false
-    variants.value = null
-    if (contentOrigin.value) reloadFrame()
-  })
+  watch(
+    [srcdoc, () => isApp.value && location.value, contentOrigin, () => drop.value.id],
+    ([value, at, origin, id], [before, , oldOrigin, oldId]) => {
+      if (id === oldId && origin === oldOrigin) {
+        if (!origin && value === before) return
+        if (
+          origin &&
+          (asked ? value === frameDocument && (at === false || at === frameLocation) : frameSrc.value === hostUrl())
+        )
+          return
+      }
+      ready.value = false
+      variants.value = null
+      if (origin || oldOrigin) reloadFrame()
+    },
+  )
   watch([ready, options.pinned], () => {
     if (ready.value)
       send({
@@ -501,6 +521,10 @@ export function useViewerFrame(options: {
     () => ready.value && send({ type: "view", ...annotations.overlays, ...options.comments?.value }),
   )
   watch(annotations.draftingArea, (now, before) => before && !now && send({ type: "clear-area" }))
+  watch(
+    () => ready.value && (options.swipe?.value ?? false),
+    (on) => ready.value && send({ type: "swipe", on }),
+  )
   watch(
     [ready, options.inset, options.bottom],
     () => ready.value && send({ type: "inset", right: options.inset.value, bottom: options.bottom.value }),
