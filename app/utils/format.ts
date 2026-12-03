@@ -50,3 +50,22 @@ export function timeAgo(at: number | string | Date, now: number) {
   const [unit] = UNITS.find(([name, limit]) => Math.abs(seconds / SECONDS[name]) < limit)!
   return relative.format(Math.round(seconds / SECONDS[unit]), unit)
 }
+
+const CLOCK_AFTER_MS = 50 * 60_000
+const clock = new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+const day = new Intl.DateTimeFormat("en", { day: "numeric", month: "short" })
+const dayInYear = new Intl.DateTimeFormat("en", { day: "numeric", month: "short", year: "numeric" })
+const full = new Intl.DateTimeFormat("en", { dateStyle: "full", timeStyle: "short" })
+
+export function messageTime(at: number, now: number) {
+  if (now - at < CLOCK_AFTER_MS) return timeAgo(at, now)
+  const then = new Date(at)
+  const today = new Date(now)
+  const time = clock.format(then)
+  if (then.toDateString() === today.toDateString()) return time
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
+  if (then.toDateString() === yesterday.toDateString()) return `Yesterday, ${time}`
+  return `${(then.getFullYear() === today.getFullYear() ? day : dayInYear).format(then)}, ${time}`
+}
+
+export const messageTimeTitle = (at: number) => full.format(at)
