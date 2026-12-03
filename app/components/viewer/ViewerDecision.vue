@@ -7,7 +7,7 @@ const props = defineProps<{
   busy?: boolean
   readonly?: boolean
 }>()
-const emit = defineEmits<{ answer: [index: number, value: DecisionAnswer | null] }>()
+const emit = defineEmits<{ answer: [index: number, value: DecisionAnswer | null, onSaved?: () => void] }>()
 const collapsed = defineModel<boolean>("collapsed", { default: false })
 const shown = defineModel<number>("shown", { default: 0 })
 
@@ -39,7 +39,9 @@ watch(
 const added = props.decisions.map(() => useImagePicks())
 const dropped = reactive(new Map<number, string[]>())
 const savedImages = (index: number) =>
-  (props.picks[index]?.images ?? []).filter((image) => !dropped.get(index)?.includes(image.id))
+  (props.picks[index]?.images ?? []).filter(
+    (image) => !image.id.startsWith("pending-") && !dropped.get(index)?.includes(image.id),
+  )
 function dropImage(index: number, id: string) {
   dropped.set(index, [...(dropped.get(index) ?? []), id])
 }
@@ -63,6 +65,7 @@ function choose(index: number, option: number) {
 function write(index: number) {
   if (props.busy || props.readonly || !changed(index)) return
   const images = added[index]!
+  const submitted = images.picks.value
   emit(
     "answer",
     index,
@@ -70,11 +73,14 @@ function write(index: number) {
       props.picks[index] ?? null,
       draftOf(index),
       savedImages(index).map((image) => image.id),
-      images.files.value,
+      submitted.map((pick) => pick.file),
     ),
+    () => {
+      for (const pick of submitted) images.remove(pick)
+      if (!images.picks.value.length) images.clear()
+      dropped.delete(index)
+    },
   )
-  images.clear()
-  dropped.delete(index)
 }
 function onKey(event: KeyboardEvent, index: number) {
   event.stopPropagation()
@@ -383,6 +389,7 @@ function nextOpen(from: number) {
                           <button
                             :aria-label="`Remove ${pick.file.name || 'image'}`"
                             class="thumb-x"
+                            :disabled="busy || readonly"
                             type="button"
                             @click="added[index]!.remove(pick)"
                           >

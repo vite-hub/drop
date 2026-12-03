@@ -2104,7 +2104,7 @@ function nextOpen(from: number) {
     if (!picks[(from + step) % picks.length]) return (from + step) % picks.length
   return -1
 }
-async function decide(index: number, value: DecisionAnswer | null) {
+async function decide(index: number, value: DecisionAnswer | null, onSaved?: () => void) {
   const current = drop.value
   const made = decisions.value?.[index]
   if (!made || !canDecide.value || deciding.value) return
@@ -2162,9 +2162,11 @@ async function decide(index: number, value: DecisionAnswer | null) {
   } catch (error) {
     if (drop.value.id === current.id) set(before)
     notify.fail(value === null ? "Couldn't clear your answer" : "Couldn't save your answer", error)
+    return
   } finally {
     deciding.value = false
   }
+  onSaved?.()
 }
 const canDecide = computed(
   () => drop.value.canComment && Boolean(me.value) && (drop.value.kind !== "board" || boardReadyToDecide.value),

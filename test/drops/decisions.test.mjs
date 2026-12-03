@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
 import { H3Event, toResponse } from "h3"
 import { createMcpHandler } from "nitro-mcp-toolkit"
-import { event, sql, state, migrate, reset, insertDrop, who } from "../cost/harness.mjs"
+import { event, sql, state, migrate, reset, insertDrop, who, queries } from "../cost/harness.mjs"
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
 const { default: pick } = await import("../../server/api/drops/[id]/decision.put.ts")
@@ -666,6 +666,35 @@ test("folder-decisions lists the folder's answered tasks newest first, once each
   state.who = mate
   request.context.params = { id: "folder" }
   await assert.rejects(folderDecisionsGet(request), { status: 404 })
+})
+
+test("folder decisions resolve more than one statement's worth of answer images", async () => {
+  insertDrop("folder", { kind: "folder", blob_key: null, title: "Review" })
+  const expected = new Map()
+  for (let index = 0; index < 26; index++) {
+    const { id } = (await call(publish, doc({ note: `Drop ${index}`, decisions: decision, folder: "folder" })))
+      .structuredContent
+    const pick = await putImages(id, who, { question: "layout", options: [0] }, ["a.png", "b.png", "c.png", "d.png"])
+    expected.set(
+      id,
+      pick.images.map(({ id }) => id),
+    )
+  }
+
+  const request = event("/api/drops/folder/folder-decisions")
+  request.context.params = { id: "folder" }
+  const start = queries.length
+  const { decided } = await folderDecisionsGet(request)
+  const lookups = queries.slice(start).filter(({ query }) => query.includes('from "comment_attachments"'))
+  assert.equal(
+    lookups.reduce((total, { params }) => total + params.length, 0),
+    104,
+  )
+  assert.ok(
+    lookups.every(({ params }) => params.length <= 100),
+    "each lookup fits in a D1 statement",
+  )
+  assert.deepEqual(new Map(decided.map(({ drop, picks }) => [drop.id, picks[0].images.map(({ id }) => id)])), expected)
 })
 
 test("folder children carry where a linked drop lives, and folder-comments lists them", async () => {

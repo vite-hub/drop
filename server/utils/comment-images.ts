@@ -2,7 +2,7 @@ import { asc, eq, inArray, type SQL, sql } from "drizzle-orm"
 import { type H3Event, HTTPError } from "h3"
 import * as v from "valibot"
 import { blob, detectContentType } from "vite-hub/blob"
-import { db } from "vite-hub/database"
+import { chunkParameters, db } from "vite-hub/database"
 import { newLink } from "#shared/links"
 import { fileReportTarget } from "#shared/trust"
 import { COMMENT_IMAGE_TYPES, MAX_COMMENT_IMAGES, MAX_FILE_BYTES } from "#shared/schemas"
@@ -265,23 +265,23 @@ export async function attachmentsById(ids: readonly string[]): Promise<Map<strin
 }
 
 export async function answerImagesById(ids: readonly string[]): Promise<Map<string, CommentAttachment>> {
-  if (!ids.length) return new Map()
-  const rows = await db
-    .select({
-      id: drops.id,
-      filename: drops.filename,
-      contentType: drops.contentType,
-      size: drops.size,
-      blobKey: drops.blobKey,
-    })
-    .from(commentAttachments)
-    .innerJoin(drops, eq(drops.id, commentAttachments.dropId))
-    .where(inArray(drops.id, [...ids]))
-  return new Map(
-    rows.flatMap((row) =>
-      row.blobKey ? [[row.id, { ...toAttachment(row), url: fileReportTarget(row.blobKey) }] as const] : [],
-    ),
-  )
+  const images = new Map<string, CommentAttachment>()
+  for (const chunk of chunkParameters([...new Set(ids)])) {
+    const rows = await db
+      .select({
+        id: drops.id,
+        filename: drops.filename,
+        contentType: drops.contentType,
+        size: drops.size,
+        blobKey: drops.blobKey,
+      })
+      .from(commentAttachments)
+      .innerJoin(drops, eq(drops.id, commentAttachments.dropId))
+      .where(inArray(drops.id, chunk))
+    for (const row of rows)
+      if (row.blobKey) images.set(row.id, { ...toAttachment(row), url: fileReportTarget(row.blobKey) })
+  }
+  return images
 }
 
 export async function storeCommentFile(
