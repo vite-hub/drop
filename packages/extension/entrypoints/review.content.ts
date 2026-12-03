@@ -33,7 +33,6 @@ const ownScript = (drop: string) =>
 
 const ownComments = () => document.querySelector(OWN_COMMENTS) !== null
 
-// ViteHub's tools can mount after the pill. They append to <html>, so its children are all there is to watch.
 function yieldToOwnComments(pill: Pill, signal: AbortSignal) {
   const watcher = new MutationObserver(() => {
     if (ownComments()) close(pill)
@@ -47,7 +46,7 @@ async function mount(pill: Pill) {
   pill.mounting = true
   try {
     const start = await send("notes.targets", {})
-    if ("blocked" in start) return
+    if ("blocked" in start || ownComments()) return
     if (document.querySelector(TAG)) {
       if (!ownScript(start.drop)) return
       window.dispatchEvent(new CustomEvent(YIELD))
