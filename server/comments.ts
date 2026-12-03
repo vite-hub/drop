@@ -126,7 +126,6 @@ export default defineComments({
   },
 
   people: {
-    // Workaround: vite-hub/vitehub#6074
     async search(query, limit, { user, thread, subject }) {
       const circle = await circleOf(subject ?? thread?.subject, identityIn(user))
       const scope = circle ? (circle.onTeam ? or(circle.onDrop, circle.onTeam) : circle.onDrop) : undefined
