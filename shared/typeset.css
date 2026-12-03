@@ -61,7 +61,7 @@
     max-width: min(100%, var(--drop-image-width, 100%));
 
     @media screen {
-      &:where([data-tall], p[data-wide] *) {
+      &:where([data-tall], .wide) {
         max-height: none;
       }
     }

@@ -1,8 +1,9 @@
 export const TALL_IMAGES_SCRIPT = String.raw`(() => {
-  const sized = new ResizeObserver((entries) => {
-    for (const { target } of entries) {
-      if (target.naturalWidth) target.toggleAttribute("data-tall", target.naturalHeight >= 2 * target.naturalWidth);
-    }
-  });
-  for (const image of document.querySelectorAll(".typeset img")) sized.observe(image);
+  const mark = (image) => {
+    image.toggleAttribute("data-tall", image.naturalWidth > 0 && image.naturalHeight >= 2 * image.naturalWidth);
+  };
+  document.addEventListener("load", ({ target }) => {
+    if (target instanceof HTMLImageElement && target.closest(".typeset")) mark(target);
+  }, true);
+  for (const image of document.querySelectorAll(".typeset img")) mark(image);
 })()`

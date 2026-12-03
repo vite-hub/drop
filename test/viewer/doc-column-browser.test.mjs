@@ -67,6 +67,7 @@ test("only paragraphs containing a single wide image are marked wide, including 
 })
 
 async function measure(page, frame) {
+  await frame.locator('img[alt="Card"][data-tall]').waitFor()
   const sizes = await frame.evaluate(async () => {
     await Promise.all([...document.images].map((image) => image.decode()))
     const article = document.querySelector("article")

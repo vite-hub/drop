@@ -68,6 +68,11 @@ Mark.
 ![Captioned photo](${photo})
 **18 Jul 2022.** Wat Arun.
 
+![Title caption wide](${photo} "A title caption"){.wide}
+
+![Next-line caption wide](${photo}){.wide}
+A next-line caption.
+
 | Photo |
 | --- |
 | ![Table portrait](${image}){link="https://vite.dev/guide/"} |
@@ -82,6 +87,8 @@ Mark.
 `
   const document = await renderMarkdownDocument(async () => markdown, path, "portrait.md")
   assert.match(document, /<strong><img[^>]+alt="Bold portrait"/)
+  assert.match(document, /<figure[^>]*>\s*<img(?=[^>]+alt="Title caption wide")(?=[^>]+class="wide")/)
+  assert.match(document, /<p data-captioned=""><img(?=[^>]+alt="Next-line caption wide")(?=[^>]+class="wide")/)
   assert.match(document, /<td><img(?=[^>]+alt="Table portrait")(?=[^>]+data-zoom-thumb)(?=[^>]+loading="lazy")/)
   assert.match(document, /<img(?=[^>]+alt="Sized portrait")(?=[^>]+width="400")(?=[^>]+height="1000")/)
   assert.match(document, /<img(?=[^>]+class="cp-img")(?=[^>]+src="\/api\/favicons\/vite\.dev")/)
@@ -97,6 +104,10 @@ Mark.
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+    const resizeErrors = []
+    page.on("pageerror", (error) => {
+      if (error.message.includes("ResizeObserver loop")) resizeErrors.push(error.message)
+    })
     await page.route(`${origin}${path}`, (route) =>
       route.fulfill({
         contentType: "text/html",
@@ -131,6 +142,7 @@ Mark.
 
     const screenshot = page.locator(".ca-frame img").first()
     assert.equal(await screenshot.evaluate((img) => getComputedStyle(img).maxHeight), "none")
+    await page.locator('img[alt="Bold portrait"][data-tall]').waitFor()
 
     for (const [alt, expected] of [
       // A capture at least twice as tall as it is wide keeps its size, however tall: a reader scrolls past it.
@@ -138,6 +150,8 @@ Mark.
       // A portrait photo fits the window: 70% of its 800px.
       ["Photo", [420, 560]],
       ["Bold photo", [420, 560]],
+      ["Title caption wide", [600, 800]],
+      ["Next-line caption wide", [600, 800]],
       // A screenshot captured at 2x shows at its viewport width, not stretched to the column (onmax/comark-ui#510).
       ["Small screenshot", [200, 500]],
       // A thumbnail: comark-zoom gives an image in a table cell with no size written a 3:2 box.
@@ -182,6 +196,13 @@ Mark.
     await clone.waitFor()
     const { width, height } = await clone.boundingBox()
     assert.ok(Math.abs(width / height - 0.4) < 0.001)
+    assert.deepEqual(resizeErrors, [])
+
+    await page.emulateMedia({ media: "print" })
+    for (const alt of ["Title caption wide", "Next-line caption wide"]) {
+      const maxHeight = await page.locator(`img[alt="${alt}"]`).evaluate((img) => getComputedStyle(img).maxHeight)
+      assert.equal(maxHeight, "560px", alt)
+    }
   } finally {
     await browser.close()
   }
