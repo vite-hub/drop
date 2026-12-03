@@ -45,9 +45,11 @@
   margin-bottom: 0;
 }
 
-/* On screen, an image at least as wide as the column fills it, and a smaller one keeps its own size. comark-ui's
-   typeset caps an image at 70svh, which shrinks a tall one, such as a card of a whole conversation, to a strip a third
-   of the column wide whose text can't be read; a reader scrolls past it, and a click zooms it whole. Both axes
+/* On screen, a prose image fits the window: comark-ui's typeset caps it at 70svh, so a portrait photo shows whole
+   instead of running past the fold. Under that cap, an image at least as wide as the column fills it, and a smaller one
+   keeps its own size. The cap would shrink a long capture, such as a card of a whole conversation, to a strip a third
+   of the column wide whose text can't be read. So an image at least twice as tall as it is wide (data-tall,
+   shared/tall-images.ts) or marked {.wide} has no cap: a reader scrolls past it, and a click zooms it whole. Both axes
    auto-size, so zoom uses a proportional box. */
 @layer comark.typeset {
   .typeset
@@ -57,13 +59,29 @@
     width: auto;
     height: auto;
     max-width: min(100%, var(--drop-image-width, 100%));
-    max-height: none;
+
+    @media screen {
+      &:where([data-tall], .wide) {
+        max-height: none;
+      }
+    }
 
     @media print {
-      max-height: min(70svh, 40rem);
       break-inside: avoid;
     }
   }
+}
+
+/* An image with its text on the next line of the same paragraph (data-captioned, set in markdown-document.ts) sits
+   above that text instead of beside its first words. */
+.typeset p[data-captioned] > :is(img, a):first-child {
+  display: block;
+  margin-block-end: 0.5rem;
+}
+
+.typeset p[data-captioned] > a:first-child {
+  width: fit-content;
+  max-width: 100%;
 }
 
 /* An image marked {.wide} takes a wide block's room beside the column (data-wide, set in markdown-document.ts), up to
