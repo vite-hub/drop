@@ -322,12 +322,12 @@ async function linkedWhere(
   const labels = await labelsOf([...new Set(summaries.flatMap((summary) => readable(summary) ?? []))])
   return summaries.map((summary) => {
     const target = readable(summary)
-    const parent = target ? openableAncestors(target, who, days).at(-1) : undefined
+    const where = target ? linkedSourceFolder(target, who, days) : undefined
     const label = target ? labels.get(target.id) : undefined
     return {
       ...summary,
       ...(label ? { label } : {}),
-      ...(parent && parent.id === target!.parentId ? { where: { id: parent.id, title: parent.title } } : {}),
+      ...(where ? { where } : {}),
     }
   })
 }
@@ -470,18 +470,26 @@ async function reviewIn(
     review: {
       folder: { id: folder.id, link: folder.id, slug: toCrumb(folder).slug, title: folder.title },
       at,
-      items: ordered.map((item) => ({
-        id: item.id,
-        link: item.link,
-        slug: item.slug,
-        title: item.title,
-        kind: item.kind,
-        approved: Boolean(approvals.get(item.id)),
-        ...(unseen.has(item.id) ? { unseen: unseen.get(item.id)!.count } : {}),
-        ...(labels.has(item.id) ? { label: labels.get(item.id)! } : {}),
-        pr: hasPullRequest(resourcesOf(byId.get(item.id)!)),
-        ...(linkedAt.has(item.id) ? { linked: true as const } : {}),
-      })),
+      items: ordered.map((item) => {
+        const node = byId.get(item.id)!
+        const linked = linkedAt.has(item.id)
+        const where = linked ? linkedSourceFolder(node, who, days) : undefined
+        return {
+          id: item.id,
+          link: item.link,
+          slug: item.slug,
+          title: item.title,
+          kind: item.kind,
+          updatedAt: item.updatedAt,
+          approved: Boolean(approvals.get(item.id)),
+          ...(unseen.has(item.id) ? { unseen: unseen.get(item.id)! } : {}),
+          ...(labels.has(item.id) ? { label: labels.get(item.id)! } : {}),
+          ...(node.kind === "image" && node.blobKey ? { thumbnail: `/f/${node.blobKey}` } : {}),
+          pr: hasPullRequest(resourcesOf(node)),
+          ...(linked ? { linked: true as const } : {}),
+          ...(where ? { where } : {}),
+        }
+      }),
     },
   }
 }
@@ -1008,6 +1016,11 @@ async function bodyOf(
   }
   detail.excerpt = await dropExcerpt(row, detail.content)
   return detail
+}
+
+function linkedSourceFolder(row: DropRow, who: Identity | null, days: number) {
+  const parent = openableAncestors(row, who, days).at(-1)
+  if (parent && parent.id === row.parentId) return { id: parent.id, title: parent.title }
 }
 
 function openableAncestors(row: DropRow, who: Identity | null, days: number): DropCrumb[] {

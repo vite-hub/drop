@@ -1883,6 +1883,15 @@ function reviewFolder() {
 
 test("a review in a folder gets the folder's items in its page's order, each behind a sealed handle", async () => {
   reviewFolder()
+  state.who = who
+  await dropCommentsPost(
+    request("/api/drops/doc/comments", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "page", selector: "", ox: 0, oy: 0, body: "Unread review comment" }),
+      id: "doc",
+    }),
+  )
   state.who = ada
   const bearer = (await token()).body.token
   const response = await folderOf(bearer)
@@ -1891,6 +1900,8 @@ test("a review in a folder gets the folder's items in its page's order, each beh
   const body = await json(response)
   assert.equal(body.folder.title, "Reviews")
   assert.equal(body.at, 1)
+  assert.equal(body.items[0].unseen, 1)
+  assert.equal("unseen" in body.items[1], false)
   assert.deepEqual(
     body.items.map(({ title, pr, approved }) => ({ title, pr, approved })),
     [
