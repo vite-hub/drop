@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { beforeEach, test } from "vite-plus/test"
 import { H3Event, toResponse } from "h3"
 import { createMcpHandler } from "nitro-mcp-toolkit"
@@ -15,7 +16,8 @@ const { default: folderDecisionsGet } = await import("../../server/api/drops/[id
 const { default: listGet } = await import("../../server/api/drops/index.get.ts")
 const { dropDetail, findDrop, findDropAt } = await import("../../server/utils/drops.ts")
 const { parseFrameMessage } = await import("../../shared/frame-messages.ts")
-const { standingPick, toggleOption, writeAnswer } = await import("../../app/utils/decision-answer.ts")
+const { optimisticAnswer, standingPick, toggleOption, writeAnswer } = await import("../../app/utils/decision-answer.ts")
+const { tally } = await import("../../shared/poll-results.ts")
 const { addThread } = await import("../../server/utils/comments.ts")
 const { writeBoard } = await import("../../server/utils/boards.ts")
 const { updateDrop } = await import("../../server/utils/drop-update.ts")
@@ -283,11 +285,98 @@ test("a person picks, changes and clears; the pick follows the drop's versions",
   await assert.rejects(del(made.id, who, "?v=1&question=layout"), { status: 409 })
   await assert.rejects(del(made.id, who), { status: 400 })
   // Clearing at the new revision leaves the older revision's pick alone, and the version is required.
-  assert.deepEqual(await del(made.id, who, "?v=2&question=layout"), { ok: true })
+  assert.equal((await del(made.id, who, "?v=2&question=layout")).ok, true)
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 1)
   await put(made.id, who, { question: "layout", options: [0] }, "?v=2&question=layout")
-  assert.deepEqual(await del(made.id, who, "?v=2&question=layout"), { ok: true })
+  assert.equal((await del(made.id, who, "?v=2&question=layout")).ok, true)
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 0)
+})
+
+test("each person answers for themselves and sees the others' answers once they have; the owner sees them all", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run(made.id)
+  const own = await put(made.id, who, { question: "layout", options: [0], text: "Tabs, with a footer", message: true })
+  assert.equal(own.mine, true)
+  const seen = async (person) =>
+    (await dropDetail(await findDrop(made.id), person, "https://drop.example")).decisions[0]
+  const before = await seen(mate)
+  assert.deepEqual([before.pick, before.votes, before.thread], [null, undefined, []])
+  // Words alone are an answer, and answering shows the others' answers and the thread.
+  const words = await put(made.id, mate, { question: "layout", options: [], text: "A rail" })
+  assert.deepEqual([words.mine, words.by, words.votes.length], [true, "Mate", 2])
+  assert.ok(words.thread.some((message) => message.body === "Tabs, with a footer"))
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 2)
+  const after = await seen(mate)
+  assert.deepEqual(
+    [after.pick.text, after.votes.map((vote) => [vote.by, Boolean(vote.mine)]).sort()],
+    [
+      "A rail",
+      [
+        ["Mate", true],
+        ["Owner", false],
+      ],
+    ],
+  )
+  const owner = await seen(who)
+  assert.deepEqual([owner.pick.choices[0].option, owner.votes.length], [0, 2])
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  const text = (await call(readDrop, { id: made.id })).content[0].text
+  assert.match(text, /Each person answers for themselves\. 2 answered: 1\. Tabs: 1; own words only: 1\./)
+  assert.match(text, /- Your user: 1\. Tabs, with the comment: "Tabs, with a footer" \(v1, /)
+  assert.match(text, /- Mate: in their own words: "A rail" \(v1, /)
+  // Clearing takes away only that person's answer, and hides the others' again.
+  const cleared = await del(made.id, mate, "?v=1&question=layout")
+  assert.deepEqual([cleared.ok, cleared.votes], [true, undefined])
+  assert.deepEqual(
+    sql
+      .prepare("SELECT voter FROM drop_picks")
+      .all()
+      .map((row) => row.voter),
+    [who.userId],
+  )
+  assert.equal((await seen(mate)).votes, undefined)
+  state.who = { ...mate, actorKind: "agent", actorName: "Claude Code" }
+  assert.match(
+    (await call(readDrop, { id: made.id })).content[0].text,
+    /Others' answers show once your user answers it\./,
+  )
+})
+
+test("a decide poll keeps one shared answer that anyone may change", async () => {
+  const shared = poll("layout", "Which layout?", ["Tabs", "Sidebar"], " decide")
+  const made = (await call(publish, doc({ decisions: shared }))).structuredContent
+  assert.equal(
+    JSON.parse(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(made.id).decisions)[0].decide,
+    true,
+  )
+  sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run(made.id)
+  assert.equal((await put(made.id, who, { question: "layout", options: [0] })).mine, undefined)
+  const before = (await dropDetail(await findDrop(made.id), mate, "https://drop.example")).decisions[0]
+  assert.deepEqual([before.pick.choices[0].title, before.votes], ["Tabs", undefined])
+  await put(made.id, mate, { question: "layout", options: [1] })
+  assert.deepEqual(
+    sql
+      .prepare("SELECT voter, user_id AS user FROM drop_picks")
+      .all()
+      .map((row) => ({ ...row })),
+    [{ voter: "", user: "mate" }],
+  )
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  assert.match(
+    (await call(readDrop, { id: made.id })).content[0].text,
+    /One shared answer \(decide\)\. Answered: 2\. Sidebar \(v1, by Mate, /,
+  )
+  // A doc's own top-level poll takes decide without a lint warning; a nested poll isn't a question, so it still warns.
+  const nested = ":::tip\n::::poll{#tip decide}\nA vote?\n\n- [ ] Yes\n- [ ] No\n::::\n:::"
+  const body = (await call(publish, doc({ markdown: `# Plan\n\n${shared}\n\n${nested}` }))).structuredContent
+  assert.equal(body.warnings.length, 1)
+  assert.match(body.warnings[0], /^11:1 comark\/quiz\/unknown-prop .*`decide` isn't a prop/)
+  const bad = await call(
+    publish,
+    doc({ decisions: poll("layout", "Which layout?", ["Tabs", "Sidebar"], ' decide="yes"') }),
+  )
+  assert.equal(bad.isError, true)
+  assert.match(bad.message, /Write decide for one shared answer, or leave it out/)
 })
 
 test("a pick keeps the question and option it answered when a later version reorders the options", async () => {
@@ -296,10 +385,52 @@ test("a pick keeps the question and option it answered when a later version reor
   const reordered = poll("layout", "Which nav?", ["Sidebar", "Tabs", "Rail"])
   await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nTwo", decisions: reordered }))
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  const result = await call(readDrop, { id: made.id })
   const {
     decisions: [read],
-  } = (await call(readDrop, { id: made.id })).structuredContent
+  } = result.structuredContent
   assert.deepEqual([read.pick.choices[0].title, read.pick.question], ["Sidebar", "Which layout?"])
+  assert.match(result.content[0].text, /1 answered: 1\. Sidebar: 1\./)
+  const removed = poll("layout", "Which nav?", ["Tabs", "Rail"])
+  await call(publish, doc({ previous: made.id, decisions: removed }))
+  const missing = await call(readDrop, { id: made.id })
+  assert.match(missing.content[0].text, /1 answered\.\n- Your user: 2\. Sidebar/)
+  const current = missing.structuredContent.decisions[0]
+  assert.deepEqual(tally(current, current.votes, 3), { names: [[], []], total: 1, ownWords: 0 })
+})
+
+test("switching modes keeps the same id's personal and shared answers and threads separate", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run(made.id)
+  const past = await put(made.id, who, { question: "layout", options: [0], text: "Personal", message: true })
+  const seen = async (person) =>
+    (await dropDetail(await findDrop(made.id), person, "https://drop.example")).decisions[0]
+  const shared = poll("layout", "Which layout?", ["Tabs", "Sidebar"], " decide")
+  state.who = agent
+  await call(publish, doc({ previous: made.id, decisions: shared }))
+  const switched = await seen(mate)
+  assert.deepEqual([switched.pick, switched.thread], [null, []])
+  const answer = await put(made.id, mate, { question: "layout", options: [1], text: "Shared", message: true })
+  assert.equal((await seen(who)).pick.text, "Shared")
+  await patch(made.id, answer.message.id, mate, "Edited shared")
+  assert.equal((await seen(who)).pick.text, "Edited shared")
+  await assert.rejects(patch(made.id, past.message.id, who, "Wrong mode"), { status: 409 })
+  await del(made.id, mate, "?v=2&question=layout")
+  assert.equal((await seen(who)).pick, null)
+  await put(made.id, mate, { question: "layout", options: [1], text: "Shared again", message: true })
+  state.who = agent
+  await call(publish, doc({ previous: made.id, decisions: decision }))
+  const owner = await seen(who)
+  assert.deepEqual(
+    owner.votes.map((vote) => vote.text),
+    ["Personal"],
+  )
+  assert.deepEqual(
+    owner.thread.map((message) => message.body),
+    ["Personal"],
+  )
+  const personal = await seen(mate)
+  assert.deepEqual([personal.pick, personal.votes, personal.thread], [null, undefined, []])
 })
 
 test("a ::poll keeps its answer by id when a later version reorders or rewords the questions", async () => {
@@ -347,6 +478,11 @@ test("the checklist shows an answer from an earlier version by the option's titl
   await call(publish, doc({ previous: made.id, decisions: twin }))
   const twins = await dropDetail(await findDrop(made.id), who, "https://drop.example")
   assert.deepEqual(standingPick(twins.decisions[0], twins.version).choices, [{ option: -1, title: "Sidebar" }])
+  assert.deepEqual(tally(twins.decisions[0], twins.decisions[0].votes, twins.version), {
+    names: [[], [], []],
+    total: 1,
+    ownWords: 0,
+  })
 })
 
 test("a poll option holds only what the checklist shows, and a nested poll can't take a question's id", async () => {
@@ -360,6 +496,88 @@ test("a poll option holds only what the checklist shows, and a nested poll can't
   const clash = await call(publish, doc({ markdown: `# Plan\n\n${nested}` }))
   assert.equal(clash.isError, true)
   assert.match(clash.message, /has the same id as .* Give each block its own id/)
+})
+
+test("a doc's ::poll with columns is a question of picture cards, single or multiple, and read_drop names each picture", async () => {
+  const markdown = [
+    "# Photos\n\nIntro",
+    poll(
+      "cover",
+      "Which photo is the cover?",
+      ["![A lake at dawn](https://example.com/lake.jpg) The lake", "A text card"],
+      " columns=2 decide",
+    ),
+    poll(
+      "album",
+      "Which photos go in the album?",
+      [
+        "![A street market](/f/0b5e1c3a-1d2e-4f3a-8b4c-5d6e7f8a9b0c.jpg) The market\n  > The busiest day.",
+        "![A temple roof](https://example.com/roof.jpg) The temple {recommended}",
+        "![A boat](https://example.com/boat.jpg) The boat",
+      ],
+      " multiple columns",
+    ),
+  ].join("\n\n")
+  const made = (await call(publish, doc({ markdown }))).structuredContent
+  const saved = JSON.parse(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(made.id).decisions)
+  assert.deepEqual(saved, [
+    {
+      id: "cover",
+      question: "Which photo is the cover?",
+      options: [
+        { title: "The lake", image: { src: "https://example.com/lake.jpg", alt: "A lake at dawn" } },
+        { title: "A text card" },
+      ],
+      columns: 2,
+      decide: true,
+    },
+    {
+      id: "album",
+      question: "Which photos go in the album?",
+      options: [
+        {
+          title: "The temple",
+          image: { src: "https://example.com/roof.jpg", alt: "A temple roof" },
+          recommended: "Recommended",
+        },
+        {
+          title: "The market",
+          image: { src: "/f/0b5e1c3a-1d2e-4f3a-8b4c-5d6e7f8a9b0c.jpg", alt: "A street market" },
+          detail: "The busiest day.",
+        },
+        { title: "The boat", image: { src: "https://example.com/boat.jpg", alt: "A boat" } },
+      ],
+      multiple: true,
+      columns: 3,
+    },
+  ])
+  const read = await call(readDrop, { id: made.id })
+  assert.match(
+    read.content[0].text,
+    /#cover: Which photo is the cover\?\n1\. The lake \[picture: A lake at dawn\]\n2\. A text card\nOne shared answer \(decide\)/,
+  )
+  assert.match(read.content[0].text, /1\. The temple \[picture: A temple roof\] \(Recommended\)/)
+
+  // An answer keeps working by option, as for any poll.
+  const answered = await put(made.id, who, { question: "album", options: [0, 2] })
+  assert.deepEqual(
+    answered.choices.map(({ title }) => title),
+    ["The temple", "The boat"],
+  )
+
+  for (const [props, options, message] of [
+    [" columns=9", ["A", "B"], /columns="9"\. Write a number from 2 to 6/],
+    [" columns", ["![x](data:image/png;base64,AAAA) A", "B"], /needs an https or \/f\/ address/],
+    [
+      " columns",
+      ["![x](https://example.com/a.jpg) ![y](https://example.com/b.jpg) A", "B"],
+      /Start an option with one image/,
+    ],
+  ]) {
+    const refused = await call(publish, doc({ markdown: `# Photos\n\n${poll("bad", "Which?", options, props)}` }))
+    assert.equal(refused.isError, true, props)
+    assert.match(refused.message, message)
+  }
 })
 
 test("only people who can comment pick; no decision, a missing option or the Trash is a 400", async () => {
@@ -388,7 +606,7 @@ test("a single decision takes one option, own words, or an option with a comment
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
   assert.match(
     (await call(readDrop, { id: made.id })).content[0].text,
-    /Answered: 1\. Tabs, with the comment: "Tabs, with a footer" \(v1/,
+    /- Your user: 1\. Tabs, with the comment: "Tabs, with a footer" \(v1/,
   )
   const own = await put(made.id, who, { question: "layout", options: [], text: " Neither, a rail " })
   assert.deepEqual([own.choices, own.text], [[], "Neither, a rail"])
@@ -400,7 +618,7 @@ test("a single decision takes one option, own words, or an option with a comment
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
   const text = (await call(readDrop, { id: many.id })).content[0].text
   assert.match(text, /#layout: Which layout\? \(more than one option allowed\)/)
-  assert.match(text, /Answered: 1\. Tabs, 2\. Sidebar, with the comment: "and a footer" \(v1/)
+  assert.match(text, /- Your user: 1\. Tabs, 2\. Sidebar, with the comment: "and a footer" \(v1/)
 })
 
 test("a comment and its images stay through option changes, and stand alone once the option is unpicked", () => {
@@ -450,7 +668,7 @@ test("an answer takes images next to its option, keeps or drops them, and read_d
   const text = (await call(readDrop, { id: made.id })).content[0].text
   assert.match(
     text,
-    /Answered: 2\. Sidebar, with the comment: "Like this", with images, to read with read_file by id: \w+ \(https:\/\/drop\.example\/f\//,
+    /- Your user: 2\. Sidebar, with the comment: "Like this", with images, to read with read_file by id: \w+ \(https:\/\/drop\.example\/f\//,
   )
 
   // Another answer's image can't be claimed, and a fifth image is one too many.
@@ -478,15 +696,18 @@ test("an answer takes images next to its option, keeps or drops them, and read_d
 test("read_drop tells the agent the decision, the pick, and when the pick is older than the version", async () => {
   const made = (await call(publish, doc({ decisions: decision }))).structuredContent
   let text = (await call(readDrop, { id: made.id })).content[0].text
-  assert.match(text, /## Decision\n#layout: Which layout\?\n1\. Tabs - One page\n2\. Sidebar\nNot answered yet\./)
+  assert.match(
+    text,
+    /## Decision\n#layout: Which layout\?\n1\. Tabs - One page\n2\. Sidebar\nEach person answers for themselves\. Nobody has answered yet\./,
+  )
   await put(made.id, who, { question: "layout", options: [1] })
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
   const read = await call(readDrop, { id: made.id })
-  assert.match(read.content[0].text, /Answered: 2\. Sidebar \(v1, by Owner, /)
+  assert.match(read.content[0].text, /1 answered: 2\. Sidebar: 1\.\n- Your user: 2\. Sidebar \(v1, /)
   assert.equal(read.structuredContent.decisions[0].pick.choices[0].option, 1)
   await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nTwo", decisions: decision }))
   text = (await call(readDrop, { id: made.id })).content[0].text
-  assert.match(text, /Answered: 2\. Sidebar \(v1.*older than v2/)
+  assert.match(text, /- Your user: 2\. Sidebar \(v1.*older than v2/)
 })
 
 test("read_drop preserves answers to removed questions separately from current questions", async () => {
@@ -598,18 +819,18 @@ test("a drop asks several questions, each answered and cleared on its own", asyn
   let text = (await call(readDrop, { id: made.id })).content[0].text
   assert.match(
     text,
-    /## Decisions\n### 1\. #layout: Which layout\?\n1\. Tabs - One page\n2\. Sidebar\nAnswered: in their own words: "A rail"/,
+    /## Decisions\n### 1\. #layout: Which layout\?\n1\. Tabs - One page\n2\. Sidebar\nEach person answers for themselves\. 1 answered: own words only: 1\.\n- Your user: in their own words: "A rail"/,
   )
   assert.match(
     text,
-    /### 2\. #color: Which color\? \(more than one option allowed\)\n1\. Red\n2\. Blue\nAnswered: 1\. Red, 2\. Blue/,
+    /### 2\. #color: Which color\? \(more than one option allowed\)\n1\. Red\n2\. Blue\nEach person answers for themselves\. 1 answered: 1\. Red: 1; 2\. Blue: 1\.\n- Your user: 1\. Red, 2\. Blue/,
   )
   text = (await call(readDrop, { id: "folder" })).content[0].text
   assert.match(
     text,
     /; answered in their own words: "A rail" for "Which layout\?" \(v1, by Owner\); answered 1\. Red, 2\. Blue for "Which color\?"/,
   )
-  assert.deepEqual(await del(made.id, who, "?v=1&question=color"), { ok: true })
+  assert.equal((await del(made.id, who, "?v=1&question=color")).ok, true)
   assert.deepEqual(
     sql
       .prepare("SELECT question_id AS id FROM drop_picks WHERE drop_id = ?")
@@ -840,23 +1061,27 @@ test("a person edits or removes their own message, and the answer keeps the late
   assert.equal(detail.decisions[0].pick.text, "Sidebar, wide")
   await assert.rejects(patch(made.id, second.message.id, mate, "Mine now"), { status: 404 })
   await assert.rejects(patch(made.id, second.message.id, agent, "Mine now"), { status: 403 })
-  assert.deepEqual(await patch(made.id, second.message.id, who, ""), { message: null, text: "Sidebar" })
+  const removed = await patch(made.id, second.message.id, who, "")
+  assert.deepEqual([removed.message, removed.text, removed.pick.text], [null, "Sidebar", "Sidebar"])
   assert.deepEqual(
     (await threadOf(made.id)).map((message) => message.body),
     ["Sidebar"],
   )
   const [only] = await threadOf(made.id)
-  assert.deepEqual(await patch(made.id, only.id, who, " "), { message: null, text: null })
+  const cleared = await patch(made.id, only.id, who, " ")
+  assert.deepEqual([cleared.message, cleared.text, cleared.pick], [null, null, null])
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 0, "nothing left of the answer")
 })
 
-// The migration that made threads copied each old answer's words as a message with no author, saved at the answer's `at`.
-const forget = (id) =>
-  sql
-    .prepare(
-      "UPDATE drop_pick_messages SET user_id = NULL, agent = NULL WHERE drop_id = ? AND at = (SELECT at FROM drop_picks WHERE drop_id = ?)",
-    )
-    .run(id, id)
+const backfillAuthors = readFileSync(
+  new URL(
+    "../../server/databases/default/migrations/20261203162000_drop_pick_message_authors/migration.sql",
+    import.meta.url,
+  ),
+  "utf8",
+)
+const makeLegacy = (id) =>
+  sql.prepare("UPDATE drop_pick_messages SET id = lower(hex(randomblob(16))), user_id = NULL WHERE id = ?").run(id)
 
 test("a message saved with today's write names its author", async () => {
   const made = (await call(publish, doc({ decisions: decision }))).structuredContent
@@ -868,39 +1093,95 @@ test("a message saved with today's write names its author", async () => {
 test("an old note with no author takes the name of whoever saved the answer, and says You to them", async () => {
   const made = (await call(publish, doc({ decisions: decision }))).structuredContent
   sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run(made.id)
-  await put(made.id, who, { question: "layout", options: [1], text: "Sidebar", message: true })
-  forget(made.id)
+  const { message } = await put(made.id, who, { question: "layout", options: [1], text: "Sidebar", message: true })
+  makeLegacy(message.id)
+  sql.exec(backfillAuthors)
   const [mine] = await threadOf(made.id, who)
   assert.deepEqual([mine.body, mine.by, mine.mine, mine.agent], ["Sidebar", "Owner", true, null])
+  await put(made.id, mate, { question: "layout", options: [0] })
   const [theirs] = await threadOf(made.id, mate)
   assert.deepEqual([theirs.by, theirs.mine], ["Owner", false])
   state.who = agent
   assert.match((await call(readDrop, { id: made.id })).content[0].text, /\n- Owner, v1, [^\n]+"Sidebar"/)
 })
 
-test("an old note with no author can be edited by whoever saved the answer, and by no one else", async () => {
+test("a recovered note keeps its author and edit controls when the standing answer changes or is cleared", async () => {
   const made = (await call(publish, doc({ decisions: decision }))).structuredContent
   sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run(made.id)
-  await put(made.id, who, { question: "layout", options: [1], text: "Sidbar", message: true })
-  forget(made.id)
+  const { message } = await put(made.id, who, { question: "layout", options: [1], text: "Sidbar", message: true })
+  makeLegacy(message.id)
+  sql.exec(backfillAuthors)
   const [old] = await threadOf(made.id)
+  assert.deepEqual([old.by, old.mine], ["Owner", true])
+  await put(made.id, who, { question: "layout", options: [0] })
+  assert.deepEqual((await threadOf(made.id))[0], old)
   await assert.rejects(patch(made.id, old.id, mate, "Mine now"), { status: 404 })
   const edited = await patch(made.id, old.id, who, "Sidebar")
   assert.equal(edited.text, "Sidebar")
   assert.deepEqual([edited.message.by, edited.message.mine], ["Owner", true])
-  assert.equal((await threadOf(made.id))[0].body, "Sidebar")
+  await del(made.id, who, "?v=1&question=layout")
+  const cleared = await dropDetail(await findDrop(made.id), who, "https://drop.example")
+  assert.equal(cleared.decisions[0].pick, null)
+  assert.deepEqual(cleared.decisions[0].thread, [edited.message])
+  const afterClear = await patch(made.id, old.id, who, "Still mine")
+  assert.deepEqual([afterClear.message.by, afterClear.message.mine], ["Owner", true])
 })
 
-test("a note whose author is unknown still says Someone, even next to an answer by another person", async () => {
+test("authorless modern messages and unmatched or ambiguous legacy notes still say Someone", async () => {
   const made = (await call(publish, doc({ decisions: decision }))).structuredContent
-  await put(made.id, who, { question: "layout", options: [1], text: "Sidebar", message: true })
+  const { message } = await put(made.id, who, { question: "layout", options: [1], text: "Sidebar", message: true })
+  sql.prepare("UPDATE drop_pick_messages SET user_id = NULL WHERE id = ?").run(message.id)
+  sql.exec(backfillAuthors)
+  const [modern] = await threadOf(made.id)
+  assert.deepEqual([modern.by, modern.mine], [null, false])
+  await assert.rejects(patch(made.id, message.id, who, "Not mine"), { status: 404 })
+
+  makeLegacy(message.id)
+  sql.prepare("UPDATE drop_pick_messages SET version = version + 1 WHERE drop_id = ?").run(made.id)
+  sql.exec(backfillAuthors)
+  assert.equal((await threadOf(made.id))[0].by, null)
+  sql.prepare("UPDATE drop_pick_messages SET version = version - 1 WHERE drop_id = ?").run(made.id)
   sql
-    .prepare("UPDATE drop_pick_messages SET user_id = NULL, agent = NULL, at = at - 1000 WHERE drop_id = ?")
+    .prepare(
+      "INSERT INTO drop_picks (drop_id, question_id, voter, user_id, choices, text, question, version, at) SELECT drop_id, question_id, 'mate', 'mate', choices, text, question, version, at FROM drop_picks WHERE drop_id = ?",
+    )
     .run(made.id)
+  sql.exec(backfillAuthors)
   const [stray] = await threadOf(made.id)
   assert.deepEqual([stray.by, stray.mine], [null, false])
   state.who = agent
   assert.match((await call(readDrop, { id: made.id })).content[0].text, /\n- Someone, v1, [^\n]+"Sidebar"/)
+})
+
+test("removing the only written answer reconciles the viewer's poll visibility", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run(made.id)
+  const owner = await put(made.id, who, { question: "layout", options: [], text: "Owner's words", message: true })
+  const other = await put(made.id, mate, { question: "layout", options: [], text: "Mate's words", message: true })
+  assert.equal(other.votes.length, 2)
+  const current = (await dropDetail(await findDrop(made.id), mate, "https://drop.example")).decisions[0]
+  assert.deepEqual(optimisticAnswer(current, null, false), { pick: null, votes: undefined, thread: [other.message] })
+  assert.deepEqual(
+    optimisticAnswer(
+      current,
+      null,
+      false,
+      current.thread.filter((message) => message.id !== other.message.id),
+    ),
+    {
+      pick: null,
+      votes: undefined,
+      thread: [],
+    },
+  )
+  const removed = await patch(made.id, other.message.id, mate, " ")
+  assert.deepEqual([removed.pick, removed.votes, removed.thread], [null, undefined, []])
+  await put(made.id, mate, { question: "layout", options: [1] })
+  const ownerRemoved = await patch(made.id, owner.message.id, who, " ")
+  assert.deepEqual(
+    [ownerRemoved.pick, ownerRemoved.votes.map((vote) => vote.by), ownerRemoved.thread],
+    [null, ["Mate"], []],
+  )
 })
 
 test("an answer as long as ten minutes of dictation saves whole, and so does its edit", async () => {

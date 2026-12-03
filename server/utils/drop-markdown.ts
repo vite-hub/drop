@@ -1,4 +1,4 @@
-import { FILE_LINK } from "#shared/embedded-images"
+import { absoluteFileLinks } from "#shared/embedded-images"
 import type { DropLink } from "#shared/links"
 import type { DropDetail } from "#shared/types"
 import type { H3Event } from "h3"
@@ -6,7 +6,7 @@ import { HTTPError } from "h3"
 
 async function dropMarkdown(drop: DropDetail, origin: string): Promise<string | null> {
   if (drop.content === undefined) return null
-  const source = drop.content.replace(FILE_LINK, (_, path: string) => new URL(path, origin).href)
+  const source = absoluteFileLinks(drop.content, origin)
   if (drop.kind === "markdown") return source
   if (drop.kind === "html") return (await import("mdream")).htmlToMarkdown(source, { origin, minimal: true })
   return null

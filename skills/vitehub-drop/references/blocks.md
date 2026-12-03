@@ -37,9 +37,11 @@ Drop reads no files, so a block that points at one (`src` on `::table`, `::tests
 | A YouTube, Vimeo, Loom, Spotify, CodePen, or Figma link | [an embed](#embeds) |
 | A post from X, Bluesky, Mastodon, Threads, or LinkedIn | [a social post](#social-posts) |
 | Several screenshots or photos in one place | [a carousel](#carousels) |
+| Photos to see all at once, in a grid | [a gallery](#galleries) |
 | A table or block to see larger | [a zoom](#zoom) |
 | A PlantUML, Graphviz, D2, DBML, or ASCII diagram | [a diagram](#diagrams) |
 | A question to check, a poll, or a card to recall | [a quiz](#quizzes) |
+| A choice between photos or designs | [a poll of picture cards](#picture-cards) |
 
 ## Steps
 
@@ -300,10 +302,11 @@ Cold starts dropped by half :cite[1], and the new cache keeps them there :cite[2
 ## Captions
 
 ```md
-![Two people in front of a temple by a river](https://example.com/wat-arun.jpg "18 Jul 2022. Wat Arun, Bangkok.")
+![A temple by a river at dusk](https://example.com/temple.jpg)
+**Day 3.** The temple from the ferry.
 ```
 
-The image's title, the quoted text after its URL, shows under the image as its caption. Write the image as a paragraph of its own. Text written on the line under the image also shows under it, but as plain paragraph text, not as its caption, so use the title. [comark-figure](https://comark-ui.onmax.me/figure/)
+The line under an image, in the same paragraph, is its caption, with bold, links, and code kept. The image's title, the quoted text after its URL, is a caption too: `![A temple](https://example.com/temple.jpg "Day 3. The temple.")`. With both, the line is the caption. [comark-figure](https://comark-ui.onmax.me/figure/)
 
 ## Figures and references
 
@@ -461,6 +464,22 @@ Copy the post's text and counts into the card: Drop draws it without loading any
 
 Each image is a slide, and a click opens it whole. For many photos, `columns=2` or `columns=3` shows that many at a time, cropped to one shape, so a reader pages through them instead of scrolling past each one at full width. [comark-carousel](https://comark-ui.onmax.me/carousel/)
 
+## Galleries
+
+```md
+::gallery{columns=3}
+![A lake at dawn](https://example.com/lake.jpg)
+**Day 1.** The lake by the cabin.
+
+![A street market](https://example.com/market.jpg)
+**Day 2.** The market.
+
+![A boat on a river](https://example.com/boat.jpg "Day 3. The ferry.")
+::
+```
+
+Every image is a cell, cropped to one shape, with its line or title as its caption. A click opens it whole, and the arrows page through the rest. `columns` is 2 to 6, 3 alone, and a narrow page shows fewer. Use a gallery to show photos all at once and a carousel to page through them. [comark-carousel](https://comark-ui.onmax.me/carousel/)
+
 ## Zoom
 
 ```md
@@ -506,7 +525,22 @@ Promise callbacks are microtasks, and a timer's callback is a task.
 
 Give each block an `#id` and keep it across versions. Mark the right options with `[x]` and put a `>` reason under every option. `#hint` adds a hint to a question. `note` on a poll lets each voter add a note to their vote; `read_drop` gives the doc's owner every note with the voter's name, and each other reader only their own. Options are shuffled, so don't write "All of the above". [comark-quiz](https://comark-ui.onmax.me/quiz/)
 
-On Drop, a `::poll` at the top level of a doc is one of the questions people answer in the drop's questions pill, not a vote in the page: the pill keeps one answer per poll, and a poll in the middle of the doc leaves a "Question N" button that opens it. A poll inside another block stays a vote.
+On Drop, a `::poll` at the top level of a doc is one of the questions people answer in the drop's questions pill, not a vote in the page. Each person answers it for themselves and sees how the others answered once they have, and a poll in the middle of the doc leaves a "Question N" button that opens it. `decide` (`::poll{#layout decide}`) makes it one answer for everyone instead. Personal and shared answers and threads are kept separately: switching modes hides the other mode's history, and switching back restores it. Use a new id to start fresh. A poll inside another block stays a vote in the page.
+
+### Picture cards
+
+```md
+::poll{#album multiple columns=3}
+Which photos go in the album?
+
+- [ ] ![A lake at dawn](https://example.com/lake.jpg) The lake
+- [ ] ![A street market](https://example.com/market.jpg) The market {recommended}
+- [ ] ![A boat on a river](https://example.com/boat.jpg) The boat
+  > Blurry, but the only one from the ferry.
+::
+```
+
+`columns` lays a poll's options out as a grid of cards, 2 to 6 across, 3 alone, and two on a phone. An option that starts with an image is a picture card, with the text after it as its label. Drop shows the same cards in the questions pill. Give each picture an https address or a `/f/` file of the drop.
 
 ## Diagrams
 

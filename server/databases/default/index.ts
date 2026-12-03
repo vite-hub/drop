@@ -105,6 +105,7 @@ export const dropPicks = sqliteTable(
       .notNull()
       .references(() => drops.id, { onDelete: "cascade" }),
     questionId: text("question_id").notNull(),
+    voter: text("voter").notNull().default(""),
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
     choices: text("choices", { mode: "json" }).$type<DropChoice[]>().notNull(),
     text: text("text"),
@@ -113,7 +114,7 @@ export const dropPicks = sqliteTable(
     version: integer("version").notNull(),
     at: integer("at").notNull(),
   },
-  (table) => [primaryKey({ columns: [table.dropId, table.questionId] })],
+  (table) => [primaryKey({ columns: [table.dropId, table.questionId, table.voter] })],
 )
 
 export const dropPickMessages = sqliteTable(
@@ -124,6 +125,7 @@ export const dropPickMessages = sqliteTable(
       .notNull()
       .references(() => drops.id, { onDelete: "cascade" }),
     questionId: text("question_id").notNull(),
+    shared: integer("shared", { mode: "boolean" }).notNull().default(false),
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
     agent: text("agent", { mode: "json" }).$type<{ id: string; name?: string }>(),
     body: text("body").notNull(),

@@ -40,6 +40,7 @@ const preset = comarkUi({
   chips: { download: false, favicon: (host) => `${FAVICON_PATH}${host}` },
   diagrams: true,
   embed: { player: dropPlayer },
+  figure: { lineCaptions: true },
   mermaid: { maxDiagrams: 4, maxSource: 8_000 },
   shiki: {
     highlighter: async (language) => {
@@ -54,17 +55,6 @@ const preset = comarkUi({
   typeset: false,
   zoom: { images: false },
 })
-
-export const RENDERER_SCRIPTS = [
-  ...new Set([
-    mermaidScript,
-    ...scriptsOf(await renderHtmlFromDocument({ nodes: [["zoom-runtime", {}]] }, { components: preset.components })),
-    ...annotateScripts,
-    ...propertiesScripts,
-    ...outlineScripts,
-    TALL_IMAGES_SCRIPT,
-  ]),
-]
 
 function scriptsOf(html: string): string[] {
   return [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([, script]) => script!)
@@ -95,6 +85,20 @@ export const renderPlugins = [
 ]
 
 const parse = createMarkdownParser({ plugins: renderPlugins, registerDefaultPlugins: false })
+
+const QUIZ_POLL = "::poll\nA question\n\n- [ ] One\n- [ ] Two\n::\n"
+
+export const RENDERER_SCRIPTS = [
+  ...new Set([
+    mermaidScript,
+    ...scriptsOf(await renderHtmlFromDocument({ nodes: [["zoom-runtime", {}]] }, { components: preset.components })),
+    ...scriptsOf(await renderHtmlFromDocument(await parse(QUIZ_POLL), { components: preset.components })),
+    ...annotateScripts,
+    ...propertiesScripts,
+    ...outlineScripts,
+    TALL_IMAGES_SCRIPT,
+  ]),
+]
 
 const LEGACY_BLOCK = /^(\s*:{2,}(screenshot|compare)\{)(.*)$/gm
 const renameLegacyProps = (markdown: string) =>
@@ -171,25 +175,6 @@ function widenImages(nodes: MarkdownNode[]): void {
     const width = Number(image[1].width)
     if (Number.isSafeInteger(width) && width > 0)
       attrs.style = `${typeof attrs.style === "string" ? `${attrs.style};` : ""}--comark-wide-width:${width}px`
-  }
-}
-
-const isImage = (node: MarkdownNode | undefined): boolean => {
-  if (!Array.isArray(node)) return false
-  if (node[0] === "img") return true
-  const [tag, , ...children] = node
-  const content = children.filter(hasContent)
-  return tag === "a" && content.length === 1 && Array.isArray(content[0]) && content[0][0] === "img"
-}
-
-function markCaptionedImages(nodes: MarkdownNode[]): void {
-  for (const node of nodes) {
-    if (!Array.isArray(node) || node[0] === null) continue
-    const [tag, attrs, ...children] = node
-    const [first, second] = children
-    if (tag === "p" && isImage(first) && typeof second === "string" && /^[ \t]*\n/.test(second))
-      attrs["data-captioned"] = ""
-    else markCaptionedImages(children)
   }
 }
 
@@ -375,15 +360,25 @@ const QUEUE_RETIRED = {
 
 const LINT_COMPONENTS = [...ALLOWED_TAGS.filter((tag) => !RETIRED_TAGS.includes(tag)), ...preset.blocks]
 
+const DECIDE_WARNING = /^`::poll`.*`decide` isn't a prop/
+const TOP_LEVEL_POLL = /^::poll\{/
+
 export async function lintMarkdown(markdown: string, event?: H3Event): Promise<MarkdownProblem[]> {
   const source = renameLegacyProps(markdown)
   const found = await lint(source, { plugins: renderPlugins, components: LINT_COMPONENTS })
+  const lines = source.split("\n")
   let retired = false
   return found.flatMap(({ rule, severity, line, column, message, fix, cause }): MarkdownProblem[] => {
     if (cause !== undefined && !(rule === "comark/invalid-frontmatter" || message.startsWith("Comark could not"))) {
       logError(event, cause, { action: "markdown_lint", rule, message })
       return []
     }
+    if (
+      rule === "comark/quiz/unknown-prop" &&
+      DECIDE_WARNING.test(message) &&
+      TOP_LEVEL_POLL.test(lines[line - 1] ?? "")
+    )
+      return []
     if (rule === "comark/unknown-component" && RETIRED_TAGS.includes(RETIRED_NAME.exec(message)?.[1] ?? "")) {
       if (retired) return []
       retired = true
@@ -454,7 +449,6 @@ async function renderMarkdownBody(
     boxLonePdfs(document.nodes)
     capProseImageWidths(document.nodes)
     widenImages(document.nodes)
-    markCaptionedImages(document.nodes)
     markScrollableTables(document.nodes)
     linkIssueNumbers(document.nodes)
     const supersedes = supersedesHref(document.frontmatter.supersedes)

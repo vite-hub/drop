@@ -2,6 +2,7 @@ import PAGE_PILL from "vite-hub/page/pill.js?raw"
 import DROP_MARK from "./drop-mark.svg?raw"
 import { ELEMENT_NAMING, INK, KEY_SCROLL, PALETTE_KEY } from "./plan-runtime"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
+import { REPLY_FACES, replyFacesCss } from "./reply-faces"
 import { MARK_COLORS, MARK_TIPS } from "./utils/marker"
 import { REVIEW_HOST_VERSION } from "./review-host"
 import { CAPTURE, DESCRIBE_PINNED } from "./viewport-capture"
@@ -84,6 +85,7 @@ textarea { display: block; width: 100%; min-height: 64px; max-height: 200px; res
 .pin img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 .pin:hover, .pin.open { scale: 1.12; }
 .pin.done { opacity: .6; filter: grayscale(1); }
+.pin.replied { display: inline-flex; align-items: center; width: var(--pin-width); padding: 0 5px 0 4px; overflow: visible; }
 .pin.many { background: var(--primary); color: var(--primary-fg); font-size: 12px; }
 .head .away-toggle[hidden] { display: none; }
 .pin.sending { opacity: .7; cursor: progress; }
@@ -152,7 +154,9 @@ drop-review-pill:is([edge=left], [edge=right]) .seg .sep { width: 16px; height: 
 .links svg.ok { color: #22c55e; stroke-width: 26; }
 .seg .count.new, .links .new { background: var(--primary); color: var(--primary-fg); }
 .links .new { min-width: 16px; height: 16px; margin-left: auto; padding: 0 4px; border-radius: 8px; font: 500 11px/16px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; }
-` + PRESENCE_CURSOR_STYLE
+` +
+  PRESENCE_CURSOR_STYLE +
+  replyFacesCss(".pin", 20, "var(--primary)", 9)
 
 const svg = (path: string) => `<svg viewBox="0 0 256 256" aria-hidden="true">${path}</svg>`
 const ICONS = {
@@ -675,16 +679,40 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
   // A pin shows its author's picture, like the thread does, on their initials in a colour of their own: those show
   // while it loads, and stay when there's no picture or it fails.
+  ${REPLY_FACES}
+  // Once someone besides the author has answered, the pin shows who, as a stack of their faces: three, or two and the
+  // count of the rest, like the people button.
+  const participantKey = (person) => person.participant || person.name;
+  function repliers(item) {
+    const seen = new Set([participantKey(item.author)]), people = [];
+    for (const { author } of item.replies) {
+      const key = participantKey(author);
+      if (!seen.has(key)) { seen.add(key); people.push(author); }
+    }
+    return people;
+  }
+  function stackWidth(count) {
+    const chips = count > 3 ? 2 : count;
+    return 9 + 20 + (chips - 1) * 17 + (count > 3 ? 4 + 8 * (1 + String(count - 2).length) : 0);
+  }
+  function stack(pin, people) {
+    pin.textContent = "";
+    pin.style.background = pin.style.color = "";
+    faceStack(pin, people, people.length, (person) => {
+      const chip = avatar(person, el("span", "chip"));
+      chip.style.background = faceTint(person.name);
+      return chip;
+    }, (n) => el("span", "more", "+" + n));
+  }
   function face(pin, person) {
-    let hash = 0;
-    for (const c of person.name) hash = (hash * 31 + c.charCodeAt(0)) | 0;
-    pin.textContent = initials(person.name);
-    pin.style.background = "oklch(.5 .13 " + (Math.abs(hash) % 360) + ")";
+    const fallback = document.createTextNode(initials(person.name));
+    pin.replaceChildren(fallback);
+    pin.style.background = faceTint(person.name);
     pin.style.color = "#fff";
     if (!person.image || !/^https:\/\//.test(person.image)) return;
     const img = document.createElement("img");
     img.alt = ""; img.referrerPolicy = "no-referrer";
-    img.onload = () => { if (pin.dataset.face === pin.dataset.who) { pin.textContent = ""; pin.appendChild(img); } };
+    img.onload = () => { if (fallback.parentNode === pin) fallback.replaceWith(img); };
     img.src = person.image;
   }
   // "now", "5m ago", "3h ago", "yesterday", "2d ago" for a week, then the date, in English like the rest of Drop.
@@ -789,11 +817,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
         pinFor.set(item.n, pin);
       }
       pin.classList.toggle("done", item.resolved);
-      pin.classList.toggle("sending", item === sending);
-      pin.disabled = item === sending;
       pin.dataset.title = (item === sending ? "Sending: " : "#" + item.n + " " + item.author.name + ": ") + item.body.slice(0, 80);
       pin.dataset.label = item === sending ? "Sending your comment" : "Comment #" + item.n + " by " + item.author.name;
-      pin.dataset.who = item.author.name;
     }
     if (!list.hidden) renderList();
     if (openN !== null) {
@@ -829,7 +854,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     // Every element is measured before any pin moves: a move between two measurements made the browser recompute
     // styles once per pin, on every frame the page changed.
     const placed = [];
-    for (const item of threads) if (pinFor.has(item.n)) placed.push([item, pointOf(item)]);
+    for (const item of threads) if (item !== sending && pinFor.has(item.n)) placed.push([item, pointOf(item)]);
+    if (sending && pinFor.has(sending.n)) placed.push([sending, pointOf(sending)]);
     const focusN = openN !== null ? openN : hoverN;
     const item = focusN !== null && threads.find((t) => t.n === focusN);
     const focused = item && placed.find(([shown]) => shown === item);
@@ -840,31 +866,42 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     for (const [shown, at] of placed) {
       const inView = at && at.x >= -4 && at.y >= 0 && at.x <= innerWidth + 4 && at.y <= innerHeight + 28;
       if (!inView) { pinFor.get(shown.n).hidden = true; continue; }
-      const near = groups.find((group) => Math.abs(group.at.x - at.x) < NEAR && Math.abs(group.at.y - at.y) < NEAR);
-      if (near) near.items.push(shown); else groups.push({ at, items: [shown] });
+      const answered = repliers(shown), width = answered.length ? stackWidth(answered.length) : 28;
+      const near = groups.find((group) => {
+        const dx = at.x - group.at.x, dy = Math.abs(group.at.y - at.y);
+        return (Math.abs(dx) < NEAR && dy < NEAR) ||
+          ((group.width > 28 || width > 28) && dy < 33 && Math.abs(dx) < (dx < 0 ? width : group.width) * 1.12 + 1);
+      });
+      if (near) { near.items.push(shown); near.width = 28; }
+      else groups.push({ at, items: [shown], answered, width });
     }
-    for (const { at, items } of groups) {
+    for (const { at, items, answered: single, width } of groups) {
       const [first, ...rest] = items;
       const pin = pinFor.get(first.n), many = rest.length ? items.map((shown) => shown.n).join(",") : "";
       pin.hidden = false;
+      const pending = items.includes(sending);
+      pin.classList.toggle("sending", pending);
+      pin.disabled = pending;
       // The translate property, not transform: it applies after the open pin's scale, so the pin grows in place.
       pin.style.translate = Math.round(at.x) + "px " + Math.round(at.y) + "px";
       pin.classList.toggle("open", items.some((shown) => shown.n === openN));
       for (const shown of rest) pinFor.get(shown.n).hidden = true;
-      if (pin.dataset.many === many && pin.dataset.face === pin.dataset.who) continue;
+      const answered = many ? [] : single;
+      const content = JSON.stringify([many, first.author.name, first.author.image, answered.map((person) => [participantKey(person), person.name, person.image])]);
+      pin.title = many ? items.length + " comments here" : pin.dataset.title;
+      if (pin.dataset.content === content) continue;
+      pin.dataset.content = content;
       pin.dataset.many = many;
       pin.classList.toggle("many", Boolean(many));
+      pin.classList.toggle("replied", answered.length > 0);
       if (many) {
-        pin.dataset.face = "";
         pin.textContent = String(items.length);
         pin.style.background = pin.style.color = "";
-        pin.title = items.length + " comments here";
       } else {
-        pin.dataset.face = pin.dataset.who;
-        face(pin, first.author);
-        pin.title = pin.dataset.title;
+        if (answered.length) pin.style.setProperty("--pin-width", width + "px");
+        if (answered.length) stack(pin, answered); else face(pin, first.author);
       }
-      pin.setAttribute("aria-label", many ? pin.title : pin.dataset.label);
+      pin.setAttribute("aria-label", many ? pin.title : pin.dataset.label + (answered.length ? ", answered by " + answered.map((person) => person.name).join(", ") : ""));
     }
     mark.hidden = !at;
     if (at) place(mark, { left: at.rect.left - 3, top: at.rect.top - 3, width: at.rect.width + 6, height: at.rect.height + 6 });

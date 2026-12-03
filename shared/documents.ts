@@ -97,6 +97,13 @@ const DEFERRED_FILES_SCRIPT = String.raw`(() => {
     ask(entries.filter((entry) => entry.isIntersecting).map((entry) => entry.target));
   }, { root: document, rootMargin: "150% 0px" });
   waiting.forEach((element) => near.observe(element));
+  const loadZoomImage = ({ detail }) => {
+    const content = detail.content;
+    const selector = "img[data-drop-image]";
+    ask(content.matches(selector) ? [content] : content.querySelectorAll(selector));
+  };
+  document.addEventListener("comark-zoom:open", loadZoomImage);
+  document.addEventListener("comark-zoom:change", loadZoomImage);
   // Export as PDF (plan-runtime) asks for the rest and prints once every file asked for is here and every video shows a frame.
   let onArrive = () => {};
   let printing = false;

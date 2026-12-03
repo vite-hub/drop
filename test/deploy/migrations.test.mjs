@@ -398,10 +398,12 @@ test("questions saved before poll ids take their index as id, so their answers s
         .all()
         .map((row) => row.question)
     assert.deepEqual(answered(), ["Which layout?"])
+    // An answer from before per-person polls becomes the vote of whoever gave it.
+    assert.equal(database.prepare("SELECT voter FROM drop_picks WHERE drop_id = 'doc'").get().voter, "owner")
     const message = database
       .prepare("SELECT question_id, body, user_id, agent FROM drop_pick_messages WHERE drop_id = 'doc'")
       .get()
-    assert.deepEqual({ ...message }, { question_id: "0", body: "Keep the rows", user_id: null, agent: null })
+    assert.deepEqual({ ...message }, { question_id: "0", body: "Keep the rows", user_id: "owner", agent: null })
     database
       .prepare(
         "INSERT INTO drop_picks (drop_id, question_id, user_id, choices, question, version, at) VALUES ('doc', '1', 'owner', '[]', 'Which colour?', 1, 6)",

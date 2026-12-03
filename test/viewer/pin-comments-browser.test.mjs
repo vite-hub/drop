@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
-import { chromium } from "playwright"
+import { chromium, webkit } from "playwright"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
@@ -18,6 +18,8 @@ const html = `<h1>Plan</h1>
 <p>The comments move behind the new API. Drop keeps the numbering, so comment #12 stays #12, and the endpoint returns the same shape.</p>
 <h2>Rollout</h2>
 <p>We copy every comment behind a flag, then compare both stores for a week.</p>`
+const photo =
+  "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>')
 const text = (id, quote, extra = {}) => ({
   id,
   n: Number(id.slice(1)),
@@ -40,8 +42,11 @@ const text = (id, quote, extra = {}) => ({
 const markers = [text("c1", "one set of numbers"), text("c2", "behind the new API", { replies: 2 })]
 const view = { type: "view", pins: true, style: "pin", me: { name: "Maxi Garcia", image: null } }
 
-async function open(browser, width) {
-  const document = planDocument("markdown", "", false, html).replace(FONTS, `${typeset}${shell}</style><style>${theme}`)
+async function open(browser, width, list = markers, shown = view, content = html) {
+  const document = planDocument("markdown", "", false, content).replace(
+    FONTS,
+    `${typeset}${shell}</style><style>${theme}`,
+  )
   const escaped = document.replaceAll("&", "&amp;").replaceAll('"', "&quot;")
   const context = await browser.newContext({ viewport: { width, height: 900 } })
   await context.route("**/*", (route) =>
@@ -54,8 +59,8 @@ async function open(browser, width) {
               if (!e.data?.__drop) return;
               window.posts.push(e.data);
               if (e.data.type !== "ready") return;
-              e.source.postMessage({ __drop: true, ...${JSON.stringify(view)} }, "*");
-              e.source.postMessage({ __drop: true, type: "markers", markers: ${JSON.stringify(markers)} }, "*");
+              e.source.postMessage({ __drop: true, ...${JSON.stringify(shown)} }, "*");
+              e.source.postMessage({ __drop: true, type: "markers", markers: ${JSON.stringify(list)} }, "*");
             });
             window.toFrame = (message) => document.querySelector("iframe").contentWindow.postMessage({ __drop: true, ...message }, "*");</script>`,
         })
@@ -65,7 +70,10 @@ async function open(browser, width) {
   await page.goto("https://drop.test/")
   const frame = page.frames()[1]
   await frame.waitForFunction(
-    () => document.querySelector("drop-comments")?.shadowRoot.querySelectorAll(".gp").length === 2,
+    (n) =>
+      document.querySelector("drop-comments")?.shadowRoot.querySelectorAll(".gp").length === n ||
+      document.querySelectorAll("drop-bubble").length === n,
+    list.length,
   )
   await frame.evaluate(() => document.fonts.ready)
   return { context, page, frame }
@@ -281,6 +289,174 @@ test("on a phone the column makes room, so a pin never covers the text", async (
     for (const pin of narrow.pins) {
       assert.ok(pin.left >= narrow.textRight + 4, `${pin.id} clears the text`)
       assert.ok(pin.right <= narrow.width, `${pin.id} stays on screen`)
+    }
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+// Who answered takes the count's place: three faces, or two and the rest's count, and nothing for a thread nobody but
+// its author has answered. The frame gets the ones to draw (repliers) and how many there are (answered).
+const person = (name) => ({ name, image: null })
+const answered = [
+  text("c1", "one set of numbers"),
+  text("c2", "behind the new API", { replies: 2, repliers: [person("Ben Ortiz")], answered: 1 }),
+  text("c3", "We copy every comment", {
+    replies: 3,
+    repliers: [person("Ben Ortiz"), person("Cleo Park"), person("Dan Wu")],
+    answered: 3,
+  }),
+  text("c4", "Drop keeps the numbering", {
+    replies: 5,
+    repliers: [person("Ben Ortiz"), person("Cleo Park")],
+    answered: 4,
+  }),
+]
+const faces = (frame, selector) =>
+  frame.evaluate((selector) => {
+    const roots = [document, document.querySelector("drop-comments").shadowRoot]
+    return roots
+      .flatMap((root) => [...root.querySelectorAll(selector)])
+      .map((mark) => ({
+        label: mark.getAttribute("aria-label"),
+        chips: mark.querySelectorAll(".chip").length,
+        more: mark.querySelector(".more")?.dataset.count ?? null,
+        count: mark.querySelector("b:not(.rf)")?.textContent ?? mark.querySelector("b")?.dataset.n ?? null,
+        width: mark.getBoundingClientRect().width,
+      }))
+  }, selector)
+
+for (const [name, selector, shown] of [
+  ["a pin", ".gp", view],
+  ["a margin comment's bubble", "drop-bubble", { ...view, style: "card" }],
+]) {
+  test(`${name} shows who replied, as a stack of faces`, async () => {
+    const browser = await chromium.launch()
+    try {
+      const { frame } = await open(browser, 1440, answered, shown)
+      const marks = (await faces(frame, selector)).sort(
+        (a, b) => a.chips + (a.more ? 0.5 : 0) - (b.chips + (b.more ? 0.5 : 0)),
+      )
+      assert.deepEqual(
+        marks.map((mark) => [mark.chips, mark.more]),
+        [
+          [0, null],
+          [1, null],
+          [2, "+2"],
+          [3, null],
+        ],
+      )
+      assert.equal(marks[0].count, null, "an unanswered comment shows no count")
+      assert.match(marks[1].label, /answered by Ben Ortiz$/)
+      assert.match(marks[2].label, /answered by Ben Ortiz, Cleo Park and 2 more$/)
+      for (const mark of marks) assert.ok(mark.width < 80, "the faces stay pin-sized")
+    } finally {
+      await browser.close()
+    }
+  }, 30_000)
+}
+
+test("margin reply faces open the thread without entering document quotes", async () => {
+  const browser = await chromium.launch()
+  try {
+    const markers = [
+      text("c2", "behind the new API", {
+        replies: 4,
+        repliers: [{ name: "Ben Ortiz", image: photo }, person("Cleo Park")],
+        answered: 4,
+      }),
+    ]
+    const { frame, page } = await open(
+      browser,
+      1440,
+      markers,
+      { ...view, style: "card" },
+      `${html}<img id="document-photo" src='${photo}' alt="Document photo">`,
+    )
+    const avatar = frame.locator("drop-bubble img")
+    await avatar.waitFor()
+    const box = await avatar.boundingBox()
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    await page.waitForFunction(() =>
+      window.posts.some((message) => message.type === "marker" || message.type === "image"),
+    )
+    const click = await page.evaluate(() =>
+      window.posts.find((message) => message.type === "marker" || message.type === "image"),
+    )
+    assert.equal(click.type, "marker")
+    assert.equal(click.id, "c2")
+
+    await frame.locator("#document-photo").click()
+    await page.waitForFunction(() =>
+      window.posts.some((message) => message.type === "image" && message.alt === "Document photo"),
+    )
+
+    await frame
+      .locator("article p")
+      .nth(1)
+      .evaluate((paragraph) => {
+        const range = document.createRange()
+        range.selectNodeContents(paragraph)
+        const selection = getSelection()
+        selection.removeAllRanges()
+        selection.addRange(range)
+      })
+    const selection = await page.waitForFunction(() =>
+      window.posts.find((message) => message.type === "selection" && message.quote),
+    )
+    const quote = (await selection.jsonValue()).quote
+    assert.equal(
+      quote,
+      "The comments move behind the new API. Drop keeps the numbering, so comment #12 stays #12, and the endpoint returns the same shape.",
+    )
+    await page.evaluate((markers) => window.toFrame({ type: "markers", markers }), [...markers, text("c5", quote)])
+    await frame.locator('drop-bubble[data-id="c5"]').waitFor()
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("WebKit quotes stop at either selection boundary inside a loaded reply bubble", async () => {
+  const browser = await webkit.launch()
+  try {
+    const markers = [
+      text("c1", "abc", {
+        replies: 2,
+        repliers: ["Ben Ortiz", "Cleo Park"].map((name) => ({ name, image: photo })),
+        answered: 2,
+      }),
+    ]
+    const { frame, page } = await open(browser, 1440, markers, { ...view, style: "card" }, "<p>abc DEF GHI</p>")
+    const bubble = frame.locator("drop-bubble")
+    await bubble.locator("img").nth(1).waitFor()
+
+    for (const [backward, expected] of [
+      [false, "bc"],
+      [true, "DEF"],
+    ]) {
+      await page.evaluate(() => {
+        window.posts.length = 0
+      })
+      await bubble.evaluate((element, backward) => {
+        const chip = element.querySelectorAll(".chip")[Number(backward)]
+        const outside = backward ? element.nextSibling : element.previousSibling
+        getSelection().setBaseAndExtent(outside, backward ? 4 : 1, chip, 0)
+        document.dispatchEvent(new KeyboardEvent("keyup", { key: "Shift" }))
+      }, backward)
+      const result = await page.waitForFunction(() => window.posts.find((message) => message.type === "selection"))
+      assert.equal((await result.jsonValue()).quote, expected)
+      assert.equal(
+        await bubble.evaluate((element, backward) => {
+          const selection = getSelection()
+          return (
+            selection.anchorNode === (backward ? element.nextSibling : element.previousSibling) &&
+            selection.anchorOffset === (backward ? 4 : 1) &&
+            selection.focusNode === element.querySelectorAll(".chip")[Number(backward)] &&
+            selection.focusOffset === 0
+          )
+        }, backward),
+        true,
+      )
     }
   } finally {
     await browser.close()
