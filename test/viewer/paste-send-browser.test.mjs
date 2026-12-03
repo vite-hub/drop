@@ -108,12 +108,16 @@ const entry = `
     // As the outbox does: the reply shows once it is kept in this browser, and the call settles then.
     reply: (id, body, mentions, files) => {
       window.sent.push({ body, files: files.length })
-      return new Promise((resolve, reject) => setTimeout(() => {
-        if (params.has("failSave")) return reject(new Error("Couldn't keep the reply"))
-        const reply = { ...person, id: "r" + window.sent.length, body, authorId: "me", authorName: "Me", mine: true, createdAt: Date.now() }
-        comment.value = { ...comment.value, replies: [...comment.value.replies, reply] }
-        resolve()
-      }, 250))
+      return new Promise((resolve, reject) => {
+        const finish = () => {
+          if (params.has("failSave")) return reject(new Error("Couldn't keep the reply"))
+          const reply = { ...person, id: "r" + window.sent.length, body, authorId: "me", authorName: "Me", mine: true, createdAt: Date.now() }
+          comment.value = { ...comment.value, replies: [...comment.value.replies, reply] }
+          resolve()
+        }
+        if (params.has("holdReply")) window.finishReply = finish
+        else setTimeout(finish, 250)
+      })
     },
     addPageComment: async (body, files) => {
       window.sent.push({ body, files: files.length })
@@ -388,6 +392,54 @@ test(
         }
         await page.context().close()
       }
+    } finally {
+      await browser.close()
+    }
+  },
+)
+
+test("Chromium: pasting while a typed reply saves doesn't change or resend it", { timeout: 30_000 }, async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await open(browser, "reply", "holdReply")
+    const field = page.locator(boxes.reply.field)
+    await field.fill("First reply")
+    await field.press("Enter")
+    await page.waitForFunction(() => window.sent.length === 1)
+    assert.equal(await field.evaluate((el) => el.readOnly), true)
+    await page.evaluate(() => navigator.clipboard.writeText("Second reply"))
+    await field.press("Control+V")
+    assert.equal(await field.inputValue(), "First reply")
+    await page.evaluate(() => window.finishReply())
+    await page.getByText("First reply", { exact: true }).waitFor({ timeout: 4000 })
+    assert.equal(await field.inputValue(), "")
+    assert.deepEqual(await page.evaluate(() => window.sent), [{ body: "First reply", files: 0 }])
+  } finally {
+    await browser.close()
+  }
+})
+
+test(
+  "Chromium: a pasted reply clears immediately but stays locked until a failed save restores it",
+  { timeout: 30_000 },
+  async () => {
+    const browser = await chromium.launch()
+    try {
+      const page = await open(browser, "reply", "holdReply&failSave")
+      const field = page.locator(boxes.reply.field)
+      await page.evaluate(() => navigator.clipboard.writeText("First reply"))
+      await field.press("Control+V")
+      await page.waitForFunction(() => window.sent.length === 1)
+      assert.equal(await field.inputValue(), "")
+      assert.equal(await field.evaluate((el) => el.readOnly), true)
+      await page.evaluate(() => navigator.clipboard.writeText("Second reply"))
+      await field.press("Control+V")
+      assert.equal(await field.inputValue(), "")
+      await page.evaluate(() => window.finishReply())
+      await page.getByText("Couldn't keep the reply").waitFor({ timeout: 4000 })
+      assert.equal(await field.inputValue(), "First reply")
+      assert.equal(await field.evaluate((el) => el.readOnly), false)
+      assert.deepEqual(await page.evaluate(() => window.sent), [{ body: "First reply", files: 0 }])
     } finally {
       await browser.close()
     }

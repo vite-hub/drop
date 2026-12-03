@@ -128,6 +128,7 @@ function remove(messageId: string) {
 }
 // Workaround: vite-hub/vitehub#6172
 let pastedReply = false
+const savingPastedReply = ref(false)
 function writeReply(field: HTMLTextAreaElement, text: string) {
   field.value = text
   field.dispatchEvent(new Event("input", { bubbles: true }))
@@ -135,7 +136,7 @@ function writeReply(field: HTMLTextAreaElement, text: string) {
 function replyPasted(event: ClipboardEvent) {
   const field = event.target
   if (event.clipboardData?.files.length || !(field instanceof HTMLTextAreaElement)) return
-  if (!field.closest('[data-variant="reply"]')) return
+  if (field.readOnly || savingPastedReply.value || !field.closest('[data-variant="reply"]')) return
   sendAfterPaste(event, { files: () => 0, write: (text) => writeReply(field, text) }, async () => {
     await nextTick()
     pastedReply = true
@@ -144,15 +145,20 @@ function replyPasted(event: ClipboardEvent) {
   })
 }
 function reply(text: string, ids: string[], attached: File[]) {
-  if (!props.comment) return
+  const commentId = props.comment?.id
+  if (!commentId) return
   error.value = undefined
-  const sent = dropComments.reply(props.comment.id, text, ids, attached)
+  const sent = dropComments.reply(commentId, text, ids, attached)
   if (!pastedReply) return sent
-  sent.catch((cause: Error) => {
-    const field = card.value?.querySelector<HTMLTextAreaElement>('[data-variant="reply"] textarea')
-    if (field && !field.value) writeReply(field, text)
-    error.value = cause.message
-  })
+  savingPastedReply.value = true
+  void sent
+    .catch((cause: Error) => {
+      if (props.comment?.id !== commentId) return
+      const field = card.value?.querySelector<HTMLTextAreaElement>('[data-variant="reply"] textarea')
+      if (field && !field.value) writeReply(field, text)
+      error.value = cause.message
+    })
+    .finally(() => (savingPastedReply.value = false))
 }
 const edit = (messageId: string, text: string, ids: string[]) =>
   props.comment && dropComments.edit(props.comment.id, messageId, text, ids)
@@ -248,6 +254,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
       v-else-if="comment && thread"
       :accept="accept"
       :attachment-url="attachmentUrl"
+      :busy="savingPastedReply"
       :can="can"
       :dismissible="false"
       :error="error"
