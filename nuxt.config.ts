@@ -22,6 +22,7 @@ declare module "nuxt/schema" {
 }
 
 const contentErrorHandler = fileURLToPath(new URL("./server/handlers/content-error.ts", import.meta.url))
+const uploadErrorHandler = fileURLToPath(new URL("./server/handlers/upload-error.ts", import.meta.url))
 
 const { host, database } = deployment()
 if (!process.env.VITEHUB_HOST && process.env.DROP_HOST) process.env.VITEHUB_HOST = host === "vps" ? "node" : host
@@ -354,7 +355,7 @@ export default defineNuxtConfig({
 
   hooks: {
     "nitro:config": function (config) {
-      config.errorHandler = [contentErrorHandler, ...[config.errorHandler ?? []].flat()]
+      config.errorHandler = [contentErrorHandler, uploadErrorHandler, ...[config.errorHandler ?? []].flat()]
     },
   },
 })
