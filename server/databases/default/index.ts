@@ -125,6 +125,7 @@ export const dropPickMessages = sqliteTable(
       .notNull()
       .references(() => drops.id, { onDelete: "cascade" }),
     questionId: text("question_id").notNull(),
+    shared: integer("shared", { mode: "boolean" }).notNull().default(false),
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
     agent: text("agent", { mode: "json" }).$type<{ id: string; name?: string }>(),
     body: text("body").notNull(),

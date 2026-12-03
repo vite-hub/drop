@@ -17,6 +17,7 @@ import { feedbackMarkdown, feedbackPromptTarget, promptMarkdown, waitingForAnswe
 import { describeTime } from "comark-time"
 import { resourceLabel } from "#shared/resources"
 import { SHARE_ICONS } from "#shared/share"
+import { optimisticAnswer } from "~/utils/decision-answer"
 import type { CommandPaletteItem, DropdownMenuItem } from "@nuxt/ui"
 import type {
   DropComment,
@@ -2118,6 +2119,23 @@ function nextOpen(from: number) {
     if (!picks[(from + step) % picks.length]) return (from + step) % picks.length
   return -1
 }
+type SeenAnswer = { pick: DropPick | null; votes?: DropPick[]; thread: DropPickMessage[] }
+
+function setAnswer(current: typeof drop.value, revision: number | undefined, id: string, answer: SeenAnswer) {
+  const shown = drop.value
+  if (
+    shown.id !== current.id ||
+    shown.version !== current.version ||
+    decisionsRevision.value !== revision ||
+    !shown.decisions
+  )
+    return
+  state.drop.data.value = {
+    ...shown,
+    decisions: shown.decisions.map((item) => (item.id === id ? { ...item, ...answer, votes: answer.votes } : item)),
+  }
+}
+
 async function decide(index: number, value: DecisionAnswer | null, onSaved?: () => void) {
   const current = drop.value
   const made = decisions.value?.[index]
@@ -2126,35 +2144,8 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: () 
   const before = currentPicks.value[index] ?? null
   const revision = decisionsRevision.value
   const query = { v: current.version, revision }
-  type Seen = { votes?: DropPick[]; thread?: DropPickMessage[] }
-  const votesWith = (votes: DropPick[] | undefined, pick: typeof before) =>
-    made.decide || !votes
-      ? votes
-      : [...votes.filter((vote) => !vote.mine), ...(pick ? [{ ...pick, mine: true as const }] : [])]
-  const set = (pick: typeof before, thread?: (messages: DropPickMessage[]) => DropPickMessage[], seen?: Seen) => {
-    const shown = drop.value
-    if (
-      shown.id === current.id &&
-      shown.version === current.version &&
-      shown.decisions &&
-      decisionsRevision.value === revision
-    )
-      state.drop.data.value = {
-        ...shown,
-        decisions: shown.decisions.map((item, at) =>
-          at === index
-            ? {
-                ...item,
-                pick,
-                ...(thread ? { thread: thread(item.thread ?? []) } : {}),
-                ...(seen
-                  ? { votes: seen.votes, ...(seen.thread ? { thread: seen.thread } : {}) }
-                  : { votes: votesWith(item.votes, pick) }),
-              }
-            : item,
-        ),
-      }
-  }
+  const threadBefore = made.thread ?? []
+  const set = (answer: SeenAnswer) => setAnswer(current, revision, made.id, answer)
   const pending: DropPickMessage | null =
     value?.message && value.text
       ? {
@@ -2168,23 +2159,22 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: () 
           mine: true,
         }
       : null
-  const unsent = (messages: DropPickMessage[]) => messages.filter((message) => message !== pending)
   const picked = value?.options.some((option) => !before?.choices.some((choice) => choice.option === option))
   if (picked && !made.multiple && index === shownQuestion.value) {
     advance.start(index)
   }
   try {
     if (value === null) {
-      set(null)
-      const seen = await $fetch<Seen>(`/api/drops/${current.id}/decision`, {
+      set(optimisticAnswer(made, null, current.isOwner))
+      const { pick, votes, thread } = await $fetch<SeenAnswer>(`/api/drops/${current.id}/decision`, {
         method: "DELETE",
         query: { ...query, question: made.id },
       })
-      if (!made.decide) set(null, undefined, seen)
+      set({ pick, votes, thread })
     } else {
       const optimistic = pickFrom(made, value, current.version, me.value?.name ?? null, before)
       if (current.kind === "board") optimistic.at = revision ?? 0
-      set(optimistic, pending ? (messages) => [...messages, pending] : undefined)
+      set(optimisticAnswer(made, optimistic, current.isOwner, pending ? [...threadBefore, pending] : threadBefore))
       const { files = [], ...fields } = value
       const data = { question: made.id, ...fields }
       let body: FormData | typeof data = data
@@ -2194,21 +2184,20 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: () 
         for (const file of files) body.append("image", file)
       }
       try {
-        const { message, votes, thread, ...saved } = await $fetch<
-          NonNullable<typeof before> & { message?: DropPickMessage } & Seen
+        const { message, pick, votes, thread, ...saved } = await $fetch<
+          DropPick & { message?: DropPickMessage } & Partial<SeenAnswer>
         >(`/api/drops/${current.id}/decision`, { method: "PUT", query, body })
-        if (drop.value.id === current.id && drop.value.decisions)
-          set(
-            saved,
-            pending ? (messages) => [...unsent(messages), ...(message ? [message] : [])] : undefined,
-            made.decide ? undefined : { votes, thread },
-          )
+        set({
+          pick: pick === undefined ? saved : pick,
+          votes,
+          thread: thread ?? (message ? [...threadBefore, message] : threadBefore),
+        })
       } finally {
         for (const image of optimistic.images ?? []) if (image.id.startsWith("pending-")) URL.revokeObjectURL(image.url)
       }
     }
   } catch (error) {
-    if (drop.value.id === current.id) set(before, pending ? unsent : undefined)
+    set({ pick: made.pick, votes: made.votes, thread: threadBefore })
     notify.fail(value === null ? "Couldn't clear your answer" : "Couldn't save your answer", error)
     return
   } finally {
@@ -2216,52 +2205,32 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: () 
   }
   onSaved?.()
 }
-const withText = ({ text: _, ...pick }: DropPick, text: string | null): DropPick => (text ? { ...pick, text } : pick)
 async function editAnswerMessage(index: number, id: string, body: string) {
   const current = drop.value
   const made = current.decisions?.[index]
   const before = made?.thread?.find((message) => message.id === id)
-  if (!made || !before || !canDecide.value) return
-  const put = (change: (messages: DropPickMessage[]) => DropPickMessage[], text?: string | null) => {
-    const shown = drop.value
-    if (shown.id !== current.id || !shown.decisions) return
-    state.drop.data.value = {
-      ...shown,
-      decisions: shown.decisions.map((item, at) => {
-        if (at !== index) return item
-        const pick =
-          item.pick && text !== undefined
-            ? text || item.pick.choices.length || item.pick.images?.length
-              ? withText(item.pick, text)
-              : null
-            : item.pick
-        return { ...item, pick, thread: change(item.thread ?? []) }
-      }),
-    }
-  }
+  if (!made || !before || !canDecide.value || deciding.value) return
+  deciding.value = true
+  const revision = decisionsRevision.value
+  const threadBefore = made.thread ?? []
   const words = body.trim()
-  put((messages) =>
-    words
-      ? messages.map((message) => (message.id === id ? { ...message, body: words, editedAt: Date.now() } : message))
-      : messages.filter((message) => message.id !== id),
-  )
+  const thread = words
+    ? threadBefore.map((message) => (message.id === id ? { ...message, body: words, editedAt: Date.now() } : message))
+    : threadBefore.filter((message) => message.id !== id)
+  const pick = words || made.pick?.choices.length || made.pick?.images?.length ? made.pick : null
+  setAnswer(current, revision, made.id, optimisticAnswer(made, pick, current.isOwner, thread))
   try {
-    const saved = await $fetch<{ message: DropPickMessage | null; text: string | null }>(
-      `/api/drops/${current.id}/decision/${id}`,
-      { method: "PATCH", body: { body: words } },
-    )
-    put(
-      (messages) =>
-        saved.message ? messages.map((message) => (message.id === id ? saved.message! : message)) : messages,
-      saved.text,
-    )
+    const saved = await $fetch<Partial<SeenAnswer>>(`/api/drops/${current.id}/decision/${id}`, {
+      method: "PATCH",
+      body: { body: words },
+    })
+    if (saved.thread && saved.pick !== undefined)
+      setAnswer(current, revision, made.id, { pick: saved.pick, votes: saved.votes, thread: saved.thread })
   } catch (error) {
-    put((messages) =>
-      messages.some((message) => message.id === id)
-        ? messages.map((message) => (message.id === id ? before : message))
-        : [...messages, before].sort((a, b) => a.at - b.at),
-    )
+    setAnswer(current, revision, made.id, { pick: made.pick, votes: made.votes, thread: threadBefore })
     notify.fail(words ? "Couldn't edit your message" : "Couldn't remove your message", error)
+  } finally {
+    deciding.value = false
   }
 }
 const canDecide = computed(

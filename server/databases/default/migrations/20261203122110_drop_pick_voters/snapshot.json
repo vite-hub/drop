@@ -6800,6 +6800,16 @@
     },
     {
       "table": "drop_pick_messages",
+      "name": "shared",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "false",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "drop_pick_messages",
       "name": "user_id",
       "type": "text",
       "notNull": false,

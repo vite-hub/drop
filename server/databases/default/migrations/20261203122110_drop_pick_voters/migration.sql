@@ -16,7 +16,8 @@ CREATE TABLE `__new_drop_picks` (
 );
 --> statement-breakpoint
 -- Each person now answers a question for themselves, so every answer so far becomes the vote of whoever gave it.
-INSERT INTO `__new_drop_picks`(`drop_id`, `question_id`, `voter`, `user_id`, `choices`, `text`, `images`, `question`, `version`, `at`) SELECT `drop_id`, `question_id`, coalesce(`user_id`, ''), `user_id`, `choices`, `text`, `images`, `question`, `version`, `at` FROM `drop_picks`;--> statement-breakpoint
+INSERT INTO `__new_drop_picks`(`drop_id`, `question_id`, `voter`, `user_id`, `choices`, `text`, `images`, `question`, `version`, `at`) SELECT `drop_id`, `question_id`, coalesce(`user_id`, ':legacy'), `user_id`, `choices`, `text`, `images`, `question`, `version`, `at` FROM `drop_picks`;--> statement-breakpoint
 DROP TABLE `drop_picks`;--> statement-breakpoint
 ALTER TABLE `__new_drop_picks` RENAME TO `drop_picks`;--> statement-breakpoint
-PRAGMA foreign_keys=ON;
+PRAGMA foreign_keys=ON;--> statement-breakpoint
+ALTER TABLE `drop_pick_messages` ADD `shared` integer DEFAULT false NOT NULL;

@@ -15,7 +15,8 @@ const { default: folderDecisionsGet } = await import("../../server/api/drops/[id
 const { default: listGet } = await import("../../server/api/drops/index.get.ts")
 const { dropDetail, findDrop, findDropAt } = await import("../../server/utils/drops.ts")
 const { parseFrameMessage } = await import("../../shared/frame-messages.ts")
-const { standingPick, toggleOption, writeAnswer } = await import("../../app/utils/decision-answer.ts")
+const { optimisticAnswer, standingPick, toggleOption, writeAnswer } = await import("../../app/utils/decision-answer.ts")
+const { tally } = await import("../../shared/poll-results.ts")
 const { addThread } = await import("../../server/utils/comments.ts")
 const { writeBoard } = await import("../../server/utils/boards.ts")
 const { updateDrop } = await import("../../server/utils/drop-update.ts")
@@ -383,10 +384,52 @@ test("a pick keeps the question and option it answered when a later version reor
   const reordered = poll("layout", "Which nav?", ["Sidebar", "Tabs", "Rail"])
   await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nTwo", decisions: reordered }))
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  const result = await call(readDrop, { id: made.id })
   const {
     decisions: [read],
-  } = (await call(readDrop, { id: made.id })).structuredContent
+  } = result.structuredContent
   assert.deepEqual([read.pick.choices[0].title, read.pick.question], ["Sidebar", "Which layout?"])
+  assert.match(result.content[0].text, /1 answered: 1\. Sidebar: 1\./)
+  const removed = poll("layout", "Which nav?", ["Tabs", "Rail"])
+  await call(publish, doc({ previous: made.id, decisions: removed }))
+  const missing = await call(readDrop, { id: made.id })
+  assert.match(missing.content[0].text, /1 answered\.\n- Your user: 2\. Sidebar/)
+  const current = missing.structuredContent.decisions[0]
+  assert.deepEqual(tally(current, current.votes, 3), { names: [[], []], total: 1, ownWords: 0 })
+})
+
+test("switching modes keeps the same id's personal and shared answers and threads separate", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run(made.id)
+  const past = await put(made.id, who, { question: "layout", options: [0], text: "Personal", message: true })
+  const seen = async (person) =>
+    (await dropDetail(await findDrop(made.id), person, "https://drop.example")).decisions[0]
+  const shared = poll("layout", "Which layout?", ["Tabs", "Sidebar"], " decide")
+  state.who = agent
+  await call(publish, doc({ previous: made.id, decisions: shared }))
+  const switched = await seen(mate)
+  assert.deepEqual([switched.pick, switched.thread], [null, []])
+  const answer = await put(made.id, mate, { question: "layout", options: [1], text: "Shared", message: true })
+  assert.equal((await seen(who)).pick.text, "Shared")
+  await patch(made.id, answer.message.id, mate, "Edited shared")
+  assert.equal((await seen(who)).pick.text, "Edited shared")
+  await assert.rejects(patch(made.id, past.message.id, who, "Wrong mode"), { status: 409 })
+  await del(made.id, mate, "?v=2&question=layout")
+  assert.equal((await seen(who)).pick, null)
+  await put(made.id, mate, { question: "layout", options: [1], text: "Shared again", message: true })
+  state.who = agent
+  await call(publish, doc({ previous: made.id, decisions: decision }))
+  const owner = await seen(who)
+  assert.deepEqual(
+    owner.votes.map((vote) => vote.text),
+    ["Personal"],
+  )
+  assert.deepEqual(
+    owner.thread.map((message) => message.body),
+    ["Personal"],
+  )
+  const personal = await seen(mate)
+  assert.deepEqual([personal.pick, personal.votes, personal.thread], [null, undefined, []])
 })
 
 test("a ::poll keeps its answer by id when a later version reorders or rewords the questions", async () => {
@@ -434,6 +477,11 @@ test("the checklist shows an answer from an earlier version by the option's titl
   await call(publish, doc({ previous: made.id, decisions: twin }))
   const twins = await dropDetail(await findDrop(made.id), who, "https://drop.example")
   assert.deepEqual(standingPick(twins.decisions[0], twins.version).choices, [{ option: -1, title: "Sidebar" }])
+  assert.deepEqual(tally(twins.decisions[0], twins.decisions[0].votes, twins.version), {
+    names: [[], [], []],
+    total: 1,
+    ownWords: 0,
+  })
 })
 
 test("a poll option holds only what the checklist shows, and a nested poll can't take a question's id", async () => {
@@ -930,14 +978,47 @@ test("a person edits or removes their own message, and the answer keeps the late
   assert.equal(detail.decisions[0].pick.text, "Sidebar, wide")
   await assert.rejects(patch(made.id, second.message.id, mate, "Mine now"), { status: 404 })
   await assert.rejects(patch(made.id, second.message.id, agent, "Mine now"), { status: 403 })
-  assert.deepEqual(await patch(made.id, second.message.id, who, ""), { message: null, text: "Sidebar" })
+  const removed = await patch(made.id, second.message.id, who, "")
+  assert.deepEqual([removed.message, removed.text, removed.pick.text], [null, "Sidebar", "Sidebar"])
   assert.deepEqual(
     (await threadOf(made.id)).map((message) => message.body),
     ["Sidebar"],
   )
   const [only] = await threadOf(made.id)
-  assert.deepEqual(await patch(made.id, only.id, who, " "), { message: null, text: null })
+  const cleared = await patch(made.id, only.id, who, " ")
+  assert.deepEqual([cleared.message, cleared.text, cleared.pick], [null, null, null])
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_picks").get().n, 0, "nothing left of the answer")
+})
+
+test("removing the only written answer reconciles the viewer's poll visibility", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run(made.id)
+  const owner = await put(made.id, who, { question: "layout", options: [], text: "Owner's words", message: true })
+  const other = await put(made.id, mate, { question: "layout", options: [], text: "Mate's words", message: true })
+  assert.equal(other.votes.length, 2)
+  const current = (await dropDetail(await findDrop(made.id), mate, "https://drop.example")).decisions[0]
+  assert.deepEqual(optimisticAnswer(current, null, false), { pick: null, votes: undefined, thread: [other.message] })
+  assert.deepEqual(
+    optimisticAnswer(
+      current,
+      null,
+      false,
+      current.thread.filter((message) => message.id !== other.message.id),
+    ),
+    {
+      pick: null,
+      votes: undefined,
+      thread: [],
+    },
+  )
+  const removed = await patch(made.id, other.message.id, mate, " ")
+  assert.deepEqual([removed.pick, removed.votes, removed.thread], [null, undefined, []])
+  await put(made.id, mate, { question: "layout", options: [1] })
+  const ownerRemoved = await patch(made.id, owner.message.id, who, " ")
+  assert.deepEqual(
+    [ownerRemoved.pick, ownerRemoved.votes.map((vote) => vote.by), ownerRemoved.thread],
+    [null, ["Mate"], []],
+  )
 })
 
 test("an answer as long as ten minutes of dictation saves whole, and so does its edit", async () => {

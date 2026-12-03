@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tally } from "#shared/poll-results"
 import { MAX_ANSWER_TEXT } from "#shared/schemas"
 import type { DropDecision, DropPick, DropPickMessage } from "#shared/types"
 

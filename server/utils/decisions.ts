@@ -49,9 +49,9 @@ export const reviseDecisions = (now: number) => sql`
 
 type Files = Map<string, CommentAttachment>
 
-const shared = (decisions: DropDecision[] | null | undefined, id: string) =>
-  Boolean(decisions?.find((decision) => decision.id === id)?.decide)
-const voterFor = (decision: DropDecision | undefined, who: Identity) => (decision?.decide ? "" : who.userId)
+const sharedVoter = ""
+const voterFor = (shared: boolean, who: Identity) => (shared ? sharedVoter : who.userId)
+const threadKey = (id: string, shared: boolean) => `${Number(shared)}:${id}`
 
 function toPick(row: PickRow | undefined, who: Identity | null, files: Files): DropPick | null {
   if (row?.at == null || row.version == null || row.choices == null || row.question == null) return null
@@ -102,7 +102,9 @@ export async function decisionsOf(
   const owner = Boolean(who && who.userId === row.ownerId)
   return {
     decisions: count
-      ? row.decisions?.map((decision) => asked(decision, picks, threads.get(decision.id) ?? [], owner))
+      ? row.decisions?.map((decision) =>
+          asked(decision, picks, threads.get(threadKey(decision.id, Boolean(decision.decide))) ?? [], owner),
+        )
       : undefined,
     previousDecisionAnswers: includeRemoved
       ? picks.filter((pick) => !row.decisions?.some(({ id }) => id === pick.id) && pick.version < row.version)
@@ -134,7 +136,10 @@ async function threadsOf(dropId: string, who: Identity | null) {
     .where(eq(dropPickMessages.dropId, dropId))
     .orderBy(dropPickMessages.at)
   const found = new Map<string, DropPickMessage[]>()
-  for (const row of rows) found.set(row.questionId, [...(found.get(row.questionId) ?? []), toMessage(row, who)])
+  for (const row of rows) {
+    const key = threadKey(row.questionId, row.shared)
+    found.set(key, [...(found.get(key) ?? []), toMessage(row, who)])
+  }
   return found
 }
 
@@ -142,6 +147,7 @@ const messageColumns = {
   id: dropPickMessages.id,
   dropId: dropPickMessages.dropId,
   questionId: dropPickMessages.questionId,
+  shared: dropPickMessages.shared,
   userId: dropPickMessages.userId,
   agent: dropPickMessages.agent,
   body: dropPickMessages.body,
@@ -150,11 +156,12 @@ const messageColumns = {
   editedAt: dropPickMessages.editedAt,
 }
 
-async function addMessage(drop: DropRow, who: Identity, questionId: string, body: string, at = Date.now()) {
+async function addMessage(drop: DropRow, who: Identity, decision: DropDecision, body: string, at = Date.now()) {
   const row = {
     id: crypto.randomUUID(),
     dropId: drop.id,
-    questionId,
+    questionId: decision.id,
+    shared: Boolean(decision.decide),
     userId: who.userId,
     agent: actorOf(who) ?? null,
     body,
@@ -167,9 +174,9 @@ async function addMessage(drop: DropRow, who: Identity, questionId: string, body
 }
 
 export async function replyToQuestion(event: H3Event, drop: DropRow, who: Identity, questionId: string, body: string) {
-  if (!drop.decisions?.some((decision) => decision.id === questionId))
-    throw new HTTPError({ status: 404, statusText: `This version asks no question #${questionId}.` })
-  const message = await addMessage(drop, who, questionId, body)
+  const decision = drop.decisions?.find((item) => item.id === questionId)
+  if (!decision) throw new HTTPError({ status: 404, statusText: `This version asks no question #${questionId}.` })
+  const message = await addMessage(drop, who, decision, body)
   await noticeApproval(event, drop)
   return message
 }
@@ -185,6 +192,7 @@ export async function editAnswerMessage(event: H3Event, drop: DropRow, who: Iden
   const [row] = await db.select(messageColumns).from(dropPickMessages).where(mine)
   if (!row) throw new HTTPError({ status: 404, statusText: "You can only edit what you wrote." })
   const decision = drop.decisions?.find((question) => question.id === row.questionId)
+  if (decision && Boolean(decision.decide) !== row.shared) throw stale()
   const text = body.trim()
   const editedAt = Date.now()
   if (text) await db.update(dropPickMessages).set({ body: text, editedAt }).where(mine)
@@ -196,8 +204,9 @@ export async function editAnswerMessage(event: H3Event, drop: DropRow, who: Iden
       and(
         eq(dropPickMessages.dropId, drop.id),
         eq(dropPickMessages.questionId, row.questionId),
+        eq(dropPickMessages.shared, row.shared),
         isNull(dropPickMessages.agent),
-        decision?.decide ? undefined : eq(dropPickMessages.userId, who.userId),
+        row.shared ? undefined : eq(dropPickMessages.userId, who.userId),
       ),
     )
     .orderBy(desc(dropPickMessages.at))
@@ -205,7 +214,7 @@ export async function editAnswerMessage(event: H3Event, drop: DropRow, who: Iden
   const answer = and(
     eq(dropPicks.dropId, drop.id),
     eq(dropPicks.questionId, row.questionId),
-    decision?.decide ? undefined : eq(dropPicks.voter, who.userId),
+    eq(dropPicks.voter, voterFor(row.shared, who)),
   )
   await db
     .update(dropPicks)
@@ -220,10 +229,12 @@ export async function editAnswerMessage(event: H3Event, drop: DropRow, who: Iden
   return {
     message: text ? toMessage({ ...row, body: text, editedAt, by: who.name }, who) : null,
     text: latest?.body ?? null,
+    ...(decision ? await answerState(drop, who, decision) : {}),
   }
 }
 
 const place = sql`coalesce((select key from json_each(${drops.decisions}) where json_extract(value, '$.id') = ${dropPicks.questionId}), ${Number.MAX_SAFE_INTEGER})`
+const pickKey = (row: PickRow) => JSON.stringify([row.dropId, row.id])
 
 export async function picksOf(ids: string[], who: Identity | null) {
   const rows = []
@@ -251,12 +262,13 @@ export async function picksOf(ids: string[], who: Identity | null) {
         .where(inArray(dropPicks.dropId, chunk))
         .orderBy(dropPicks.dropId, place, dropPicks.at)),
     )
-  const answered = new Set(rows.flatMap((row) => (who && row.voter === who.userId ? [`${row.dropId}\n${row.id}`] : [])))
-  const shown = rows.filter(
-    (row) =>
-      shared(row.decisions, row.id) ||
-      (who && (row.voter === who.userId || row.ownerId === who.userId || answered.has(`${row.dropId}\n${row.id}`))),
-  )
+  const answered = new Set(rows.flatMap((row) => (who && row.voter === who.userId ? [pickKey(row)] : [])))
+  const shown = rows.filter((row) => {
+    const decision = row.decisions?.find(({ id }) => id === row.id)
+    if (decision?.decide) return row.voter === sharedVoter
+    if (row.voter === sharedVoter) return !decision && who?.userId === row.ownerId
+    return who && (row.voter === who.userId || row.ownerId === who.userId || answered.has(pickKey(row)))
+  })
   const files = await answerImagesById(shown.flatMap((row) => row.images ?? []))
   const found = new Map<string, DropPick[]>()
   for (const row of shown) {
@@ -288,10 +300,9 @@ async function imagesOfPick(dropId: string, id: string, voter: string) {
   return row?.images ?? []
 }
 
-async function afterAnswer(drop: DropRow, who: Identity, decision: DropDecision) {
-  if (decision.decide) return {}
+async function answerState(drop: DropRow, who: Identity, decision: DropDecision) {
   const seen = (await decisionsOf(drop, who, false))?.decisions?.find((item) => item.id === decision.id)
-  return { thread: seen?.thread ?? [], ...(seen?.votes ? { votes: seen.votes } : {}) }
+  return { pick: seen?.pick ?? null, thread: seen?.thread ?? [], ...(seen?.votes ? { votes: seen.votes } : {}) }
 }
 
 export async function changePick(
@@ -313,7 +324,7 @@ export async function changePick(
     throw stale()
   const decision = drop.decisions?.find((question) => question.id === id)
   if (!decision) throw new HTTPError({ status: 400, statusText: "This drop has no such question." })
-  const voter = voterFor(decision, who)
+  const voter = voterFor(Boolean(decision.decide), who)
   const current = and(eq(drops.id, drop.id), eq(drops.version, version), eq(revisedAt, revision))!
   if (answer === null) {
     const [matched, removed] = await db.batch([
@@ -325,7 +336,7 @@ export async function changePick(
             eq(dropPicks.dropId, drop.id),
             eq(dropPicks.questionId, id),
             eq(dropPicks.version, version),
-            decision.decide ? undefined : eq(dropPicks.voter, voter),
+            eq(dropPicks.voter, voter),
             sql`exists (select 1 from ${drops} where ${current})`,
           ),
         )
@@ -334,7 +345,7 @@ export async function changePick(
     if (!matched.length) throw stale()
     await deleteImages(removed.flatMap((row) => row.images ?? []))
     await noticeApproval(event, drop)
-    return { ok: true as const, ...(await afterAnswer(drop, who, decision)) }
+    return { ok: true as const, ...(await answerState(drop, who, decision)) }
   }
   const options = [...new Set(answer.options)].sort((a, b) => a - b)
   if (options.some((option) => !Number.isInteger(option) || !decision.options[option]))
@@ -393,7 +404,7 @@ export async function changePick(
     throw stale()
   }
   await deleteImages(before.filter((image) => !kept.includes(image)))
-  const message = answer.message && text ? await addMessage(drop, who, id, text, at) : undefined
+  const message = answer.message && text ? await addMessage(drop, who, decision, text, at) : undefined
   await noticeApproval(event, drop)
   const attached = await answerImagesById(images)
   const shown = images.flatMap((image) => attached.get(image) ?? [])
@@ -408,6 +419,6 @@ export async function changePick(
     by: who.name,
     ...(decision.decide ? {} : { mine: true as const }),
     ...(message ? { message } : {}),
-    ...(await afterAnswer(drop, who, decision)),
+    ...(decision.decide ? {} : await answerState(drop, who, decision)),
   }
 }

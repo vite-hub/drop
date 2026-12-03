@@ -1,4 +1,5 @@
 import { agentLabel, sessionLabel } from "#shared/agent"
+import { tally } from "#shared/poll-results"
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { HTTPError } from "h3"
 import { defineMcpTool } from "nitro-mcp-toolkit"
@@ -86,21 +87,16 @@ function votesLines(decision: NonNullable<DropDetail["decisions"]>[number], vers
   const { votes } = decision
   if (!votes) return "Each person answers for themselves. Others' answers show once your user answers it."
   if (!votes.length) return "Each person answers for themselves. Nobody has answered yet."
-  const counts = decision.options
-    .map((option, at) => ({
-      option,
-      at,
-      count: votes.filter((vote) => vote.choices.some((choice) => choice.option === at)).length,
-    }))
-    .filter(({ count }) => count)
-    .map(({ option, at, count }) => `${at + 1}. ${option.title}: ${count}`)
-  const own = votes.filter((vote) => !vote.choices.length).length
-  const tally = [...counts, ...(own ? [`own words only: ${own}`] : [])].join("; ")
+  const { names, ownWords } = tally(decision, votes, version)
+  const counts = names.flatMap((voters, at) =>
+    voters.length ? [`${at + 1}. ${decision.options[at]!.title}: ${voters.length}`] : [],
+  )
+  const summary = [...counts, ...(ownWords ? [`own words only: ${ownWords}`] : [])].join("; ")
   const each = votes.map(
     (vote) =>
       `- ${vote.mine ? "Your user" : (vote.by ?? "Someone")}: ${answered(vote, origin)} (v${vote.version}, ${new Date(vote.at).toISOString()})${staleness(vote, version)}`,
   )
-  return `Each person answers for themselves. ${votes.length} answered: ${tally}.\n${each.join("\n")}`
+  return `Each person answers for themselves. ${votes.length} answered${summary ? `: ${summary}` : ""}.\n${each.join("\n")}`
 }
 
 function decisionLines(decisions: NonNullable<DropDetail["decisions"]>, version: number, origin: string) {
