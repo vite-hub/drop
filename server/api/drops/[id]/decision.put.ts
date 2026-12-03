@@ -4,13 +4,19 @@ import { findDrop, permissions } from "../../../utils/drops"
 import { requireIdentity } from "../../../utils/identity"
 import { routeId } from "../../../utils/params"
 import { QuizId } from "#shared/quiz"
+import { MAX_COMMENT_IMAGES } from "#shared/schemas"
+import { readCommentBody } from "../../../utils/comment-images"
 import { changePick, MAX_ANSWER_TEXT } from "../../../utils/decisions"
 
-const Body = v.object({
-  question: QuizId,
-  options: v.pipe(v.array(v.number()), v.maxLength(9)),
-  text: v.optional(v.pipe(v.string(), v.maxLength(MAX_ANSWER_TEXT))),
-})
+const Body = v.object(
+  {
+    question: QuizId,
+    options: v.pipe(v.array(v.number()), v.maxLength(9)),
+    text: v.optional(v.pipe(v.string(), v.maxLength(MAX_ANSWER_TEXT))),
+    images: v.optional(v.pipe(v.array(v.string()), v.maxLength(MAX_COMMENT_IMAGES))),
+  },
+  "Send { question: the poll's id, options: number[], text?: string, images?: the ids of its images to keep }, as JSON or as multipart data with new images.",
+)
 
 export default defineHandler(async (event) => {
   const who = await requireIdentity(event)
@@ -20,12 +26,7 @@ export default defineHandler(async (event) => {
   const version = event.url.searchParams.get("v")
   if (version !== null && version !== String(drop.version))
     throw new HTTPError({ status: 409, statusText: "A newer revision is available. Open it before deciding." })
-  const body = v.safeParse(Body, await event.req.json().catch(() => null))
-  if (!body.success)
-    throw new HTTPError({
-      status: 400,
-      statusText: "Send { question: the poll's id, options: number[], text?: string }.",
-    })
-  const { question, ...answer } = body.output
-  return changePick(event, drop, who, question, answer)
+  const { input, images } = await readCommentBody(event, Body)
+  const { question, ...answer } = input
+  return changePick(event, drop, who, question, answer, images)
 })

@@ -3,7 +3,7 @@
   "dialect": "sqlite",
   "id": "cb9d465e-e5aa-4824-a492-68b387f210fa",
   "prevIds": [
-    "602c09b2-9173-422b-afb1-63fb2e74deaa"
+    "221fc203-eadc-46bc-a554-10f8f88d8b56"
   ],
   "ddl": [
     {
@@ -789,6 +789,16 @@
     {
       "table": "drop_picks",
       "name": "text",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "drop_picks",
+      "name": "images",
       "type": "text",
       "notNull": false,
       "autoincrement": false,

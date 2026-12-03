@@ -33,5 +33,6 @@
   "20261202151531_drop_pick_poll_ids": "0028_drop_pick_poll_ids.sql",
   "20261202174053_drop_version_decisions": "0029_drop_version_decisions.sql",
   "20261202184228_drop_seen": "0030_drop_seen.sql",
-  "20261203080000_drop_general_label": "0031_drop_general_label.sql"
+  "20261203073158_drop_pick_images": "0031_drop_pick_images.sql",
+  "20261203080000_drop_general_label": "0032_drop_general_label.sql"
 }
