@@ -1,4 +1,5 @@
 import { browser, type Browser } from "wxt/browser"
+import { OWN_COMMENTS } from "../../../shared/extension"
 import { matchesContentOrigin } from "./deployment"
 import type { Hand, InjectResult } from "./messages"
 import { session } from "./storage"
@@ -28,6 +29,19 @@ export async function probe(tabId: number) {
     return typeof result?.result === "string" ? result.result : undefined
   } catch {
     return undefined
+  }
+}
+
+export async function hasOwnComments(tabId: number) {
+  try {
+    const [result] = await browser.scripting.executeScript({
+      target: { tabId },
+      func: (selector: string) => document.querySelector(selector) !== null,
+      args: [OWN_COMMENTS],
+    })
+    return result?.result === true
+  } catch {
+    return false
   }
 }
 
@@ -65,6 +79,7 @@ export async function inject(
   if (!url) return { ok: false, reason: "no-grant" }
   const reason = blocked(url, policy)
   if (reason) return { ok: false, reason: reason === "drop" ? "blocked" : "unsupported" }
+  if (await hasOwnComments(tabId)) return { ok: false, reason: "blocked" }
   const origin = new URL(url).origin
   if (expectedOrigin !== undefined && origin !== expectedOrigin) return { ok: false, reason: "no-grant" }
   await fold(tabId, startFolded)

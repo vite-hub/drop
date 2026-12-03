@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
-import { chromium } from "playwright"
+import { chromium, firefox, webkit } from "playwright"
 import { compile } from "tailwindcss"
 import { ModuleKind, transpileModule } from "typescript"
 import { build } from "vite-plus"
@@ -66,6 +66,16 @@ for (const name of [
   for (const match of descriptor.template.content.matchAll(/class="([^"]*)"/g))
     candidates.push(...match[1].split(/\s+/))
 }
+// The app's fonts and neutral tokens, so type metrics and the circles' fills are the ones people see.
+const font = (family, file) =>
+  `@font-face{font-family:"${family}";font-weight:100 900;src:url(data:font/woff2;base64,${readFileSync(root + file).toString("base64")}) format("woff2")}`
+styles +=
+  font("Geist Variable", "node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") +
+  font("Geist Mono Variable", "node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2") +
+  `:root{--font-sans:"Geist Variable",ui-sans-serif,system-ui,sans-serif;--font-mono:"Geist Mono Variable",ui-monospace,monospace;
+  --ui-bg:#fff;--ui-bg-elevated:#f5f5f5;--ui-bg-inverted:#171717;--ui-text-inverted:#fff;--ui-text-highlighted:#171717;
+  --ui-text-toned:#525252;--ui-text-muted:#737373;--ui-text-dimmed:#a3a3a3;--ui-border:#e5e5e5;--ui-border-accented:#d4d4d4;--ui-border-inverted:#171717}
+  body{font-family:var(--font-sans)}`
 const utilities = await compile(
   "@theme { --spacing: .25rem; --breakpoint-sm: 40rem; --container-3xl: 48rem; } @tailwind utilities;",
 )
@@ -157,6 +167,12 @@ const entry = `
           })),
         }
         if (params.has("multiple")) decision.multiple = true
+        if (params.has("rich")) decision.options = [
+          { title: "Short title", recommended: "Recommended" },
+          { title: "A title that is long enough to wrap onto a second line in a narrow panel", detail: "And a detail that wraps too, across a few more lines of text." },
+          { title: "Title", detail: "Detail after a short title, long enough that it wraps under the circle onto another line." },
+          { title: "Plain" },
+        ]
         // With ?cards, the question is a poll with columns: each option a picture card.
         if (params.has("cards")) {
           decision.columns = 3
@@ -443,6 +459,188 @@ test("each question row starts with its number and keeps its circle on the first
     })
     assert.ok(box.lines > 1, "the long question wraps")
     assert.ok(Math.abs(box.offset) <= 1, `the circle is centered on the first line, off by ${box.offset}px`)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+for (const [name, engine, device] of [
+  ["Chromium", chromium],
+  ["Firefox", firefox],
+  ["WebKit", webkit],
+  ["Chromium on a phone", chromium, { hasTouch: true }],
+])
+  test(`each option's circle sits on the first line of its text in ${name}`, async () => {
+    const browser = await engine.launch()
+    try {
+      const page = await browser.newPage({ viewport: { width: 360, height: 700 }, reducedMotion: "reduce", ...device })
+      for (const path of ["?decision&rich", "?decision&rich&multiple", "?decision&rich&multipleQuestions"]) {
+        await openDock(page, path)
+        if (device?.hasTouch) assert.equal(await page.evaluate(() => matchMedia("(pointer: coarse)").matches), true)
+        const offsets = await page.locator(".panel[data-open] .option").evaluateAll((options) =>
+          options.map((option) => {
+            const mark = option.querySelector(".mark").getBoundingClientRect()
+            const body = option.querySelector(".body")
+            const title = document.createRange()
+            title.selectNodeContents(option.querySelector(".t"))
+            const glyphs = title.getClientRects()[0]
+            const line = parseFloat(getComputedStyle(body).lineHeight)
+            return {
+              height: body.getBoundingClientRect().height,
+              line,
+              toLine: mark.top + mark.height / 2 - (body.getBoundingClientRect().top + line / 2),
+              toText: mark.top + mark.height / 2 - (glyphs.top + glyphs.height / 2),
+            }
+          }),
+        )
+        const columns = await page.evaluate(() => {
+          const open = document.querySelector(".panel[data-open]")
+          const rect = (element) => element.getBoundingClientRect()
+          const middle = (box) => box.left + box.width / 2
+          const row = document.querySelector(".row")
+          return {
+            marks: [...open.querySelectorAll(".mark")].map((mark) => middle(rect(mark))),
+            optionText: rect(open.querySelector(".body")).left,
+            rowCircle: row ? middle(rect(row.querySelector(".state"))) : null,
+            rowText: row ? rect(row.querySelector(".rtext")).left : null,
+            attach: middle(rect(open.querySelector(".attach"))),
+            typed:
+              rect(open.querySelector("textarea")).left +
+              parseFloat(getComputedStyle(open.querySelector("textarea")).paddingLeft),
+          }
+        })
+        for (const mark of columns.marks)
+          assert.ok(Math.abs(mark - columns.marks[0]) <= 0.5, `${path}: the circles share a column`)
+        assert.ok(
+          Math.abs(columns.attach - columns.marks[0]) <= 0.5,
+          `${path}: the picture button sits in the circles' column`,
+        )
+        assert.ok(
+          Math.abs(columns.typed - columns.optionText) <= 0.5,
+          `${path}: typed text starts where the options' text does`,
+        )
+        if (columns.rowCircle !== null) {
+          assert.ok(
+            Math.abs(columns.rowCircle - columns.marks[0]) <= 0.5,
+            `${path}: a question's circle is in the options' column`,
+          )
+          assert.ok(
+            Math.abs(columns.rowText - columns.optionText) <= 0.5,
+            `${path}: a question's text starts where the options' text does`,
+          )
+        }
+        assert.ok(
+          offsets.some((offset) => offset.height > offset.line * 1.5),
+          `${path}: some option wraps`,
+        )
+        for (const offset of offsets) {
+          assert.ok(Math.abs(offset.toLine) <= 1, `${path}: the circle is off the first line box by ${offset.toLine}px`)
+          assert.ok(
+            Math.abs(offset.toText) <= 1.5,
+            `${path}: the circle is off the first line of text by ${offset.toText}px`,
+          )
+        }
+      }
+    } finally {
+      await browser.close()
+    }
+  }, 30_000)
+
+for (const [name, engine] of [
+  ["Chromium", chromium],
+  ["Firefox", firefox],
+])
+  test(`the list fades only at an edge with more to scroll to, and never over the answer box in ${name}`, async () => {
+    const browser = await engine.launch()
+    try {
+      const page = await browser.newPage({ viewport: { width: 360, height: 700 }, reducedMotion: "reduce" })
+      for (const [path, openSecond] of [
+        ["?decision", false],
+        ["?decision&rich", false],
+        ["?decision&multipleQuestions", false],
+        ["?decision&multipleQuestions", true],
+      ]) {
+        await openDock(page, path)
+        if (openSecond) await page.getByRole("button", { name: "2. What comes next?", exact: true }).click()
+        const scenario = openSecond ? `${path} (second question open)` : path
+        const read = () =>
+          page.locator(".scroller").evaluate(async (box) => {
+            await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+            const fade = (name) => parseFloat(getComputedStyle(box).getPropertyValue(name))
+            const bounds = box.getBoundingClientRect()
+            const field = box.querySelector(".panel[data-open] .composer").getBoundingClientRect()
+            const reach = (from, to) => field.bottom > from && field.top < to
+            return {
+              top: fade("--fade-top"),
+              bottom: fade("--fade-bottom"),
+              scrolled: box.scrollTop > 1,
+              more: box.scrollTop + box.clientHeight < box.scrollHeight - 1,
+              fieldAtTop: reach(bounds.top, bounds.top + 28),
+              fieldAtBottom: reach(bounds.bottom - 28, bounds.bottom),
+            }
+          })
+        const room = await page.locator(".scroller").evaluate((box) => box.scrollHeight - box.clientHeight)
+        const seen = new Set()
+        for (let at = 0; at <= room + 20; at += 10) {
+          await page.locator(".scroller").evaluate((box, top) => (box.scrollTop = top), at)
+          const edge = await read()
+          assert.equal(edge.top > 0, edge.scrolled && !edge.fieldAtTop, `${scenario} at ${at}: top fade ${edge.top}px`)
+          assert.equal(
+            edge.bottom > 0,
+            edge.more && !edge.fieldAtBottom,
+            `${scenario} at ${at}: bottom fade ${edge.bottom}px`,
+          )
+          seen.add(`${edge.top > 0}/${edge.bottom > 0}`)
+        }
+        if (path === "?decision")
+          assert.ok(seen.has("false/true") && seen.has("true/true"), `${path}: fades show where it scrolls`)
+      }
+      // The answer box growing under someone typing moves no scroll, but its edge must still clear the fade.
+      await openDock(page, "?decision")
+      await page.locator(".scroller").evaluate((box) => (box.scrollTop = box.scrollHeight))
+      const input = page.locator(".panel[data-open] textarea")
+      await input.focus()
+      await input.fill(Array.from({ length: 8 }, (_, line) => `line ${line}`).join("\n"))
+      const typing = await page.locator(".scroller").evaluate(async (box) => {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        const field = box.querySelector(".panel[data-open] .composer").getBoundingClientRect()
+        const bounds = box.getBoundingClientRect()
+        return {
+          bottom: parseFloat(getComputedStyle(box).getPropertyValue("--fade-bottom")),
+          inZone: field.bottom > bounds.bottom - 28 && field.top < bounds.bottom,
+        }
+      })
+      assert.equal(typing.inZone, true)
+      assert.equal(typing.bottom, 0, "no fade over the box someone is typing into")
+    } finally {
+      await browser.close()
+    }
+  }, 60_000)
+
+test("the bottom fade clears on the first frame an answer box scrolls into view with motion enabled", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 700 }, reducedMotion: "no-preference" })
+    await openDock(page, "?decision")
+    const scroller = page.locator(".scroller")
+    await scroller.evaluate((box) => {
+      const field = box.querySelector(".composer").getBoundingClientRect()
+      box.scrollTop += field.top - box.getBoundingClientRect().bottom - 40
+    })
+    await page.waitForFunction(
+      () => getComputedStyle(document.querySelector(".scroller")).getPropertyValue("--fade-bottom").trim() === "28px",
+    )
+    const firstFrame = await scroller.evaluate(async (box) => {
+      const field = box.querySelector(".composer")
+      box.scrollTop += field.getBoundingClientRect().top - box.getBoundingClientRect().bottom + 15
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      return {
+        visible: field.getBoundingClientRect().top < box.getBoundingClientRect().bottom,
+        more: box.scrollTop + box.clientHeight < box.scrollHeight - 1,
+        fade: parseFloat(getComputedStyle(box).getPropertyValue("--fade-bottom")),
+      }
+    })
+    assert.deepEqual(firstFrame, { visible: true, more: true, fade: 0 })
   } finally {
     await browser.close()
   }

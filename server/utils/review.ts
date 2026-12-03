@@ -743,12 +743,19 @@ export function reviewThreadOf(
 }
 
 function reviewThread(item: ReviewItem, others: boolean, signedIn: boolean): ReviewThread {
+  const participants = new Map<string, string>()
+  const reviewAuthor = (message: ReviewItem | ReviewItem["replies"][number], messageId: string) => {
+    const key = JSON.stringify([message.authorId, message.agent?.name])
+    const participant = participants.get(key) ?? messageId
+    participants.set(key, participant)
+    return { participant, name: writtenBy(message), image: message.agent ? null : message.authorImage }
+  }
   return {
     n: item.n,
     messageId: item.messageId,
     requestId: item.requestId,
     body: item.body,
-    author: { name: writtenBy(item), image: item.agent ? null : item.authorImage },
+    author: reviewAuthor(item, item.messageId),
     createdAt: item.createdAt,
     resolved: item.resolved,
     waiting: !item.resolved && !(item.replies.at(-1) ?? item).agent,
@@ -762,7 +769,7 @@ function reviewThread(item: ReviewItem, others: boolean, signedIn: boolean): Rev
     images: reviewImages(item.attachments),
     replies: item.replies.map((reply) => ({
       id: reply.id,
-      author: { name: writtenBy(reply), image: reply.agent ? null : reply.authorImage },
+      author: reviewAuthor(reply, reply.id),
       body: reply.body,
       createdAt: reply.createdAt,
       images: reviewImages(reply.attachments),
