@@ -163,7 +163,7 @@ const entry = `
 const bundle = await build({
   configFile: false,
   logLevel: "silent",
-  define: { "process.env.NODE_ENV": JSON.stringify("production") },
+  define: { "process.env.NODE_ENV": JSON.stringify("production"), "import.meta.client": "true" },
   resolve: { alias: { "#shared": root + "shared", "~": root + "app" } },
   plugins: [
     {
@@ -318,6 +318,7 @@ test(
     const browser = await chromium.launch()
     try {
       const page = await open(browser, "decision", { holdSave: true })
+      await page.locator("[data-decision][data-settled]").waitFor({ timeout: 8000 })
       await pasteAndWatch(page, "decision")
       assert.match(
         await page.locator('[data-message="pending-1"]').evaluate((el) => getComputedStyle(el).animationName),
