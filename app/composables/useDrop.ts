@@ -13,18 +13,19 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
   const route = useRoute()
   const folder = () => (typeof route.query.in === "string" ? route.query.in : undefined)
   const prefetchedDrops = new WeakSet<object>()
+  const dropKey = () => keys.drop(toValue(id), toValue(version))
+  const commentsKey = () => keys.comments(toValue(id), toValue(version))
   const drop = useApi<DropDetail>(() => `/api/drops/${toValue(id)}`, {
-    key: () => keys.drop(toValue(id), toValue(version)),
+    key: dropKey,
     query: computed(() => ({ ...query.value, in: folder() })),
     ...(import.meta.client
-      ? {
-          getCachedData: prefetchedData(
-            (data) => {
-              if (typeof data === "object" && data !== null) prefetchedDrops.add(toRaw(data))
-            },
-            (key) => prefetchedDropKey(key, folder()),
-          ),
-        }
+      ? prefetchedOptions(
+          dropKey,
+          (data) => {
+            if (typeof data === "object" && data !== null) prefetchedDrops.add(toRaw(data))
+          },
+          (key) => prefetchedDropKey(key, folder()),
+        )
       : {}),
   })
   let prefetchedComments = false
@@ -39,11 +40,11 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     primaryComments = true
   }
   const comments = useApi<DropComment[]>(() => `/api/drops/${toValue(id)}/comments`, {
-    key: () => keys.comments(toValue(id), toValue(version)),
+    key: commentsKey,
     query,
     default: () => [],
     onRequest: commentRead,
-    ...(import.meta.client ? { getCachedData: prefetchedData(() => (prefetchedComments = true)) } : {}),
+    ...(import.meta.client ? prefetchedOptions(commentsKey, () => (prefetchedComments = true)) : {}),
   })
   watch(comments.data, () => {
     if (!mounted || !prefetchedComments) return

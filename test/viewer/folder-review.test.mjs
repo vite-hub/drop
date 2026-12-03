@@ -12,6 +12,7 @@ import {
   prefetch,
   prefetchedData,
   prefetchedDropKey,
+  prefetchedOptions,
   takePrefetched,
 } from "../../app/utils/prefetched.ts"
 
@@ -204,10 +205,12 @@ test("an open folder item fetches its neighbours ahead, and each one is served o
   }
 })
 
-test("the item just left is held as it was shown, so turning back sends no request", async () => {
+test.each(["hydrated", "fetched"])("turning back reuses a %s item only until its original deadline", async (source) => {
+  vi.useFakeTimers({ toFake: ["Date"] })
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/:path(.*)*", component: {} }] })
   await router.push("/d/l-b/b")
-  const fetch = vi.fn(async (url) => ({ url }))
+  const responses = new Map()
+  const fetch = vi.fn(async (url) => responses.get(url) ?? { url })
   mockViewer(fetch)
   for (const [name, value] of Object.entries({ keys, prefetch, prefetchedDropKey, useRouter: () => router }))
     vi.stubGlobal(name, value)
@@ -215,10 +218,23 @@ test("the item just left is held as it was shown, so turning back sends no reque
   const detail = (at) => ({ id: items[at].id, folderReview: { folder: { id: "f" }, at, items } })
   const drop = shallowRef(detail(1))
   const shown = { drop: detail(1), comments: [{ id: "note" }], link: { id: "b", link: "l-b" } }
+  const [detailKey, commentsKey, linkKey] = [keys.drop("b"), keys.comments("b"), keys.dropLink("l-b")]
+  const read = prefetchedData()
+  const readDrop = prefetchedData(undefined, prefetchedDropKey)
+  const hydrating = {
+    isHydrating: true,
+    payload: { data: { [detailKey]: shown.drop, [commentsKey]: shown.comments, [linkKey]: shown.link } },
+  }
+  const load = (key, data, cacheKey) => {
+    const options = prefetchedOptions(() => key, undefined, cacheKey)
+    return source === "hydrated"
+      ? options.getCachedData(key, hydrating, initial)
+      : options.middleware[0](async () => data)
+  }
   app._asyncData = {
-    [keys.drop("b")]: { data: shallowRef(shown.drop) },
-    [keys.comments("b")]: { data: shallowRef(shown.comments) },
-    [keys.dropLink("l-b")]: { data: shallowRef(shown.link) },
+    [detailKey]: { data: shallowRef(await load(detailKey, shown.drop, prefetchedDropKey)) },
+    [commentsKey]: { data: shallowRef(await load(commentsKey, shown.comments)) },
+    [linkKey]: { data: shallowRef(await load(linkKey, shown.link)) },
   }
   const scope = effectScope()
   try {
@@ -227,14 +243,34 @@ test("the item just left is held as it was shown, so turning back sends no reque
     await vi.waitFor(() => assert.equal(router.currentRoute.value.path, "/d/l-c/c"))
     drop.value = detail(2)
     await new Promise(setImmediate)
+    vi.advanceTimersByTime(60_000)
     fetch.mockClear()
     assert.equal(viewer.press("k", false), true)
     await vi.waitFor(() => assert.equal(router.currentRoute.value.path, "/d/l-b/b"))
     assert.ok(!fetch.mock.calls.some(([url]) => url.includes("/b") || url.includes("l-b")), "nothing of B is fetched")
-    const read = prefetchedData()
-    assert.equal(prefetchedData(undefined, prefetchedDropKey)(keys.drop("b"), app, initial), shown.drop)
-    assert.equal(read(keys.comments("b"), app, initial), shown.comments)
-    assert.equal(read(keys.dropLink("l-b"), app, initial), shown.link)
+    assert.equal(readDrop(detailKey, app, initial), shown.drop)
+    assert.equal(read(commentsKey, app, initial), shown.comments)
+    assert.equal(read(linkKey, app, initial), shown.link)
+    drop.value = shown.drop
+    await new Promise(setImmediate)
+    vi.advanceTimersByTime(30_000)
+    assert.equal(viewer.press("j", false), true)
+    await vi.waitFor(() => assert.equal(router.currentRoute.value.path, "/d/l-c/c"))
+    drop.value = detail(2)
+    await new Promise(setImmediate)
+
+    vi.advanceTimersByTime(30_000)
+    const updatedDrop = { ...shown.drop, version: 2 }
+    const updatedLink = { ...shown.link, version: 2 }
+    const updatedComments = [{ id: "new-note" }]
+    responses.set("/api/drops/b", updatedDrop)
+    responses.set("/api/drops/b/comments", updatedComments)
+    responses.set("/api/links/l-b", updatedLink)
+    assert.equal(viewer.press("k", false), true)
+    await vi.waitFor(() => assert.equal(router.currentRoute.value.path, "/d/l-b/b"))
+    assert.equal(readDrop(detailKey, app, initial), updatedDrop)
+    assert.equal(read(commentsKey, app, initial), updatedComments)
+    assert.equal(read(linkKey, app, initial), updatedLink)
   } finally {
     scope.stop()
     app._asyncData = {}
