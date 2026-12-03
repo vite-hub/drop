@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { EXTENSION_REDIRECT } from "#shared/extension-redirect"
 import { signInPath } from "#shared/sign-in"
 
 useSeoMeta({ title: "Connect an agent", robots: "noindex" })
@@ -35,6 +36,7 @@ const destination = computed(() => {
   const url = new URL(uri)
   if (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))
     return { local: true, label: "an app on this computer" }
+  if (EXTENSION_REDIRECT.test(uri)) return { local: true, extension: true, label: "an extension in this browser" }
   if (!["http:", "https:"].includes(url.protocol))
     return { local: true, label: `the app that opens ${url.protocol} links` }
   return { local: false, label: url.host }
@@ -131,17 +133,21 @@ async function answer(accept: boolean) {
               <AgentIcon :name="agentName" kind="agent" class="size-5" />
             </span>
             <h1 class="text-lg leading-snug font-semibold tracking-tight text-highlighted">
-              Allow {{ agentName }} to use Drop?
+              {{
+                destination?.extension ? `Allow ${agentName} to save your comments?` : `Allow ${agentName} to use Drop?`
+              }}
             </h1>
           </div>
           <p class="mt-3 text-sm leading-relaxed text-muted">It acts as {{ user?.email ?? user?.name ?? "you" }}:</p>
           <ul class="mt-2 space-y-1.5 text-sm">
             <li
-              v-for="item in [
-                'Drop docs and apps, private until you share them',
-                'Read your drops and their comments',
-                'Publish new versions',
-              ]"
+              v-for="item in destination?.extension
+                ? ['Save your comments and their screenshots', 'Read comments on the sites you open']
+                : [
+                    'Drop docs and apps, private until you share them',
+                    'Read your drops and their comments',
+                    'Publish new versions',
+                  ]"
               :key="item"
               class="flex gap-2"
             >
@@ -152,12 +158,10 @@ async function answer(accept: boolean) {
             Allow returns to {{ destination.label }}.
           </p>
           <p v-else-if="destination" class="mt-4 text-xs leading-relaxed text-warning">
-            Allow gives this access to <span class="font-mono font-medium">{{ destination.label }}</span>. Only allow it
-            if you started this connection from an agent that runs there.
+            Allow gives this access to <span class="font-mono font-medium break-all">{{ destination.label }}</span>.
+            Only allow it if you started this connection from an agent that runs there.
           </p>
-          <p class="mt-4 text-xs leading-relaxed text-muted">
-            Private drops belong to this account on this Drop site. You can disconnect it any time on the Agents page.
-          </p>
+          <p class="mt-4 text-xs leading-relaxed text-muted">You can disconnect it any time on the Agents page.</p>
           <div class="mt-6 grid grid-cols-2 gap-2">
             <UButton
               block

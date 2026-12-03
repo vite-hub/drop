@@ -13,6 +13,7 @@ const out = { browser: "chromium", checks: {}, shots: [] }
 mkdirSync(shots, { recursive: true })
 
 const ACCOUNT = {
+  id: "link-1",
   drop: "https://drop.example.com",
   clientId: "client-1",
   accessToken: "fixture-access",
