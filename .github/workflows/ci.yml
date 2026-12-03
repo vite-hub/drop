@@ -43,14 +43,20 @@ jobs:
       - run: pnpm run doctor
       # Firefox too: the doc header's copy and the zoom's comment layer have Firefox tests (Drop comment #12).
       # WebKit: Export as PDF has a test for Safari's video that stops before its first frame.
-      # The apt mirror behind `--with-deps` stalled for the whole job on 2026-12-03, so one attempt gets 5 minutes and one retry.
-      - id: playwright
-        run: pnpm exec playwright install --with-deps chromium firefox webkit
-        timeout-minutes: 5
-        continue-on-error: true
-      - if: steps.playwright.outcome != 'success'
-        run: pnpm exec playwright install --with-deps chromium firefox webkit
-        timeout-minutes: 5
+      - name: Install Playwright browsers and system dependencies
+        timeout-minutes: 11
+        run: |
+          install_playwright() {
+            sudo -n systemd-run --wait --pipe --uid="$(id -u)" \
+              --working-directory="$PWD" --setenv=PATH="$PATH" --setenv=CI=true \
+              --property=Type=exec --property=ExitType=cgroup --property=KillMode=control-group \
+              --property=TimeoutStartSec=5s --property=RuntimeMaxSec=4min45s --property=TimeoutStopSec=5s \
+              -- "$(command -v pnpm)" exec playwright install --with-deps chromium firefox webkit
+          }
+          if ! install_playwright; then
+            echo 'Playwright install failed; retrying once.'
+            install_playwright
+          fi
       - run: pnpm test
       - run: pnpm --filter @vite-hub/drop test
       - run: pnpm --filter @vite-hub/drop-extension typecheck
