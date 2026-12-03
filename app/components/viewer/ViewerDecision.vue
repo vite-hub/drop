@@ -552,7 +552,11 @@ function nextOpen(from: number) {
                 :inert="several && shown !== index"
               >
                 <div class="panel-in">
-                  <ol class="opts">
+                  <ol
+                    class="opts"
+                    :class="decision.columns ? 'cards' : undefined"
+                    :style="decision.columns ? { '--columns': decision.columns } : undefined"
+                  >
                     <li v-for="(option, at) in decision.options" :key="at">
                       <button
                         :aria-keyshortcuts="readonly || (several && shown !== index) ? undefined : String(at + 1)"
@@ -563,6 +567,14 @@ function nextOpen(from: number) {
                         @click="choose(index, at)"
                         @keydown.enter.space="$event.repeat && $event.preventDefault()"
                       >
+                        <img
+                          v-if="decision.columns && option.image"
+                          class="pic"
+                          :alt="option.image.alt"
+                          draggable="false"
+                          loading="lazy"
+                          :src="option.image.src"
+                        />
                         <span class="mark" :class="!decision.multiple && 'round'">
                           <svg v-if="chosen(index, at)" aria-hidden="true" viewBox="0 0 24 24">
                             <path d="M20 6 9 17l-5-5" />
@@ -1008,6 +1020,56 @@ function nextOpen(from: number) {
 .opt[aria-pressed="true"] .mark {
   background: var(--ui-bg-inverted);
   color: var(--ui-text-inverted);
+}
+/* A poll with columns shows its options as picture cards, the number or check on the picture's corner. */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: 4px;
+}
+.cards > .own {
+  grid-column: 1 / -1;
+}
+.cards .opt {
+  position: relative;
+  flex-direction: column;
+  height: 100%;
+  padding: 4px 4px 6px;
+}
+.cards .opt[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--ui-border-inverted);
+}
+.cards .mark {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  margin: 0;
+  box-shadow: 0 0 0 1.5px var(--ui-bg);
+}
+.cards .opt:not(:has(.pic)) .mark {
+  position: static;
+  box-shadow: none;
+}
+.cards .body {
+  width: 100%;
+  padding: 0 4px;
+}
+.cards .d {
+  display: block;
+  margin: 2px 0 0;
+}
+.pic {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 6px;
+  background: var(--ui-bg-elevated);
+  object-fit: cover;
+}
+@media (max-width: 40rem) {
+  .cards {
+    grid-template-columns: repeat(min(var(--columns), 2), minmax(0, 1fr));
+  }
 }
 svg {
   width: 10px;
