@@ -390,7 +390,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     '.gp b{position:absolute;top:-6px;right:-6px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:8px;background:var(--background);color:var(--foreground);font:600 10px/16px var(--font-sans);font-variant-numeric:tabular-nums;box-shadow:0 0 0 1px var(--border)}' +
     // Who answered takes the count's place: their faces, ringed in the pin's own background.
     ${JSON.stringify(replyFacesCss(".rf", 16, "var(--background)", 7) + ".rf .chip[data-initials]::before{content:attr(data-initials)}.rf .more::before{content:attr(data-count)}")} +
-    '.gp b.rf{display:flex;align-items:center;min-width:0;height:auto;padding:0;top:-8px;right:-8px;background:none;box-shadow:none}.rf .more{margin-left:2px;padding:0 4px;border-radius:8px;background:var(--background);color:var(--foreground);font:600 10px/16px var(--font-sans);box-shadow:0 0 0 1px var(--border)}' +
+    '[data-slot="comment-mark-pin"] > b.rf{position:absolute;display:flex;align-items:center;min-width:0;height:auto;padding:0;top:-8px;right:-8px;background:none;box-shadow:none}.rf .more{margin-left:2px;padding:0 4px;border-radius:8px;background:var(--background);color:var(--foreground);font:600 10px/16px var(--font-sans);box-shadow:0 0 0 1px var(--border)}' +
     '.gp.me{cursor:default}.gp.in{animation:gp-in 200ms cubic-bezier(.23,1,.32,1) both}@keyframes gp-in{from{opacity:0;scale:.7}}' +
     // A comment still in Drop's outbox: a clock in the corner where a pin's count goes, red once the server refused it.
     '.wt{position:absolute;top:-6px;right:-6px;display:grid;place-items:center;width:16px;height:16px;border-radius:8px;background:var(--background);color:var(--foreground);box-shadow:0 0 0 1px var(--border);pointer-events:none}.wt svg{width:10px;height:10px}' +
@@ -879,10 +879,10 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   // an image, is centered on it.
   const PIN = 28;
   function placePin(m, x, y, into, away) {
-    const round = m.kind !== "text", look = [round, m.resolved, m.id === active, away, m.waiting].join();
+    const round = m.kind !== "text", look = [round, m.resolved, m.id === active, away, m.waiting, JSON.stringify(m.repliers || [])].join();
     const left = round ? x - PIN / 2 : x, top = round ? y - PIN / 2 : y - PIN;
     // A comment still in the outbox has no number yet.
-    const title = (m.author || "Comment") + " · " + (m.waiting ? waitingText(m) : "#" + m.n) + (away ? " · on something that opens here" : "");
+    const title = (m.author || "Comment") + " · " + (m.waiting ? waitingText(m) : "#" + m.n) + (away ? " · on something that opens here" : "") + answeredBy(m);
     const last = into === marks && lastPins.get(m.id);
     if (last && last.look === look && last.title === title && last.dataset.image === (m.image || "")) {
       last.style.left = left + "px"; last.style.top = top + "px";
@@ -897,9 +897,11 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.id === active) dot.dataset.active = "true";
     if (away) dot.className = "away";
     // The author's picture, else their initials; the panel and the agent feedback keep the number.
-    if (m.image) { const img = document.createElement("img"); img.src = m.image; img.alt = ""; img.referrerPolicy = "no-referrer"; img.onerror = () => { img.remove(); dot.textContent = initials(m.author); }; dot.appendChild(img); }
+    if (m.image) { const img = document.createElement("img"); img.src = m.image; img.alt = ""; img.referrerPolicy = "no-referrer"; img.onerror = () => { img.remove(); dot.prepend(initials(m.author)); }; dot.appendChild(img); }
     else dot.textContent = initials(m.author);
+    const faces = answeredFaces(m);
     if (m.waiting) waitingBadge(dot, m);
+    else if (faces) dot.appendChild(faces);
     dot.title = title;
     dot.dataset.image = m.image || "";
     dot.style.left = left + "px"; dot.style.top = top + "px"; dot.dataset.id = m.id;
