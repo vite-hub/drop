@@ -86,7 +86,7 @@ export const LabelInput = v.pipe(
       v.pipe(
         LabelFields.icon,
         v.description(
-          "The project's logo: its SVG (markup or a data:image/svg+xml URL, at most 8 KB, or 3 KB when requesting a file or archive upload URL), or an https image URL. In T3 Code it's the file at the project's faviconPath. Without one the label shows the name's first letter. Updates the label's icon.",
+          "The project's logo: its SVG (markup or a data:image/svg+xml URL, at most 8 KB, or 3 KB when requesting a file or archive upload URL), or an https image URL. In T3 Code it's the file at the project's faviconPath. Without one, a GitHub repository's label shows its owner's avatar and any other label the name's first letter. Updates the label's icon.",
         ),
       ),
     ),
@@ -107,6 +107,13 @@ type LabelRow = typeof dropLabels.$inferSelect
 
 const labelId = (key: string, number: number) => `${key}-${number}`
 
+// A label with no logo of its own and a GitHub repository (`github.com/owner/repo`, or `owner/repo` with no host) shows its owner's avatar.
+function iconOf(row: LabelRow) {
+  if (row.icon) return row.icon
+  const owner = /^repo:(?:github\.com\/)?([a-z\d][a-z\d-]*)\/[\w.-]+$/.exec(row.projectRef ?? "")?.[1]
+  return owner ? `https://github.com/${owner}.png?size=64` : null
+}
+
 function toLabel(row: LabelRow, number: number, definitionId: string): DropLabel {
   return {
     id: labelId(row.key, number),
@@ -115,7 +122,7 @@ function toLabel(row: LabelRow, number: number, definitionId: string): DropLabel
     number,
     name: row.name,
     color: row.color,
-    icon: row.icon,
+    icon: iconOf(row),
     description: row.description,
   }
 }
@@ -358,7 +365,7 @@ export const toLabelSummary = (row: LabelRow) => ({
   key: row.key,
   name: row.name,
   color: row.color,
-  icon: row.icon,
+  icon: iconOf(row),
   description: row.description,
   locked: row.locked,
   projectRef: row.projectRef?.startsWith(REPOSITORY_PREFIX)
