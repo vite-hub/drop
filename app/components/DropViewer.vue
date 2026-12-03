@@ -695,9 +695,10 @@ const previousVersion = computed(() =>
     : null,
 )
 const galleryShown = computed(() => galleryItems.value.length > 0 && !lightbox.value && !shownVersion.value)
+const folderSwipe = computed(() => folderShown.value && folderItems.value.length > 1)
 const swipeable = computed(
   () =>
-    ((folderShown.value && folderItems.value.length > 1) || (galleryShown.value && galleryItems.value.length > 1)) &&
+    (folderSwipe.value || (galleryShown.value && galleryItems.value.length > 1)) &&
     tool.value === "browse" &&
     !editing.value &&
     !lightbox.value &&
@@ -709,12 +710,12 @@ const cardSwipe = useCardSwipe({
   card: useTemplateRef<HTMLElement>("card"),
   enabled: () => swipeable.value,
   can: (by) =>
-    folderShown.value
+    folderSwipe.value
       ? Boolean(folderItems.value[folderAt.value + by])
       : Boolean(galleryItems.value[galleryAt.value + by]),
-  step: (by) => (folderShown.value ? inFolder.step(by) : galleryShown.value && gallery.step(by)),
+  step: (by) => (folderSwipe.value ? inFolder.step(by) : galleryShown.value && gallery.step(by)),
   moving: () =>
-    folderShown.value
+    folderSwipe.value
       ? folderAt.value !== drop.value.folderReview?.at
       : galleryAt.value !== galleryItems.value.findIndex((item) => item.id === drop.value.id),
 })
