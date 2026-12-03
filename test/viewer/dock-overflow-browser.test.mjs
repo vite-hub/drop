@@ -214,9 +214,9 @@ const entry = `
               if (success) {
                 save(index, answer)
                 picks.value[index].images = [{ id: "new", filename: "saved.png", url: "data:image/png;base64," }]
-                onSaved?.()
               }
               busy.value = false
+              onSaved?.(success)
             }
           }
         }
