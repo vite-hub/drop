@@ -27,11 +27,9 @@ const emit = defineEmits<{ toggle: []; pins: []; unsent: [] }>()
         :aria-controls="canUseMode ? undefined : 'drop-comments'"
         aria-keyshortcuts="C"
         :aria-label="
-          on
-            ? 'Comments: click anywhere on the page'
-            : ['Comments', count ? `${count} open` : '', unseen ? `${unseen} new since you last looked` : '']
-                .filter(Boolean)
-                .join(', ')
+          ['Comments', count ? `${count} open` : '', unseen && !on ? `${unseen} new since you last looked` : '']
+            .filter(Boolean)
+            .join(', ')
         "
         :aria-pressed="canUseMode ? on : undefined"
         :aria-expanded="canUseMode ? undefined : listOpen"
@@ -43,11 +41,12 @@ const emit = defineEmits<{ toggle: []; pins: []; unsent: [] }>()
         @click="emit('toggle')"
       >
         <UIcon :name="COMMENT_ICON" class="size-3.5" />
-        <span data-review-label>{{ on ? "Click anywhere" : "Comments" }}</span>
+        <span data-review-label>Comments</span>
         <span
-          v-if="count && !on"
+          v-if="count"
           data-review-label
-          class="rounded bg-elevated px-1 text-[10px] leading-[17px] tabular-nums"
+          class="rounded px-1 text-[10px] leading-[17px] tabular-nums"
+          :class="on ? 'bg-[color-mix(in_oklab,currentColor_12%,transparent)]' : 'bg-elevated'"
           >{{ count }}</span
         >
         <span
