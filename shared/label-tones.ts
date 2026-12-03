@@ -25,6 +25,15 @@ export function labelTones(hex: string): Record<string, string> {
 }
 /* eslint-enable unicorn/consistent-function-scoping */
 
+export function labelLetter(name: string): string {
+  const part =
+    name
+      .split("/")
+      .map((value) => value.trim())
+      .findLast(Boolean) ?? ""
+  return (part.match(/[\p{L}\p{N}]/u)?.[0] ?? "?").toUpperCase()
+}
+
 export const labelStyle = (hex: string) =>
   Object.entries(labelTones(/^#[0-9a-f]{6}$/i.test(hex) ? hex : "#737373"))
     .map(([key, value]) => `${key}:${value}`)

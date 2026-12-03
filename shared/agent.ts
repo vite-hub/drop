@@ -21,6 +21,14 @@ const AgentSessionSchema = v.object({
     ),
   ),
   project: v.optional(v.pipe(identifier(160), v.description("The project's name or id in that app."))),
+  repository: v.optional(
+    v.pipe(
+      identifier(200),
+      v.description(
+        "The project's git repository, like github.com/vite-hub/drop. It gives the drop its project's ID, like DROP-12. Omit it for a project with no repository, whose drops take the general label.",
+      ),
+    ),
+  ),
   worktree: v.optional(v.pipe(identifier(160), v.description("The working directory or worktree the agent works in."))),
   branch: v.optional(v.pipe(identifier(160), v.description("The git branch it works on."))),
 })
@@ -35,7 +43,7 @@ const AgentMetadataSchema = v.object({
     v.pipe(
       AgentSessionSchema,
       v.description(
-        "The session you publish from, as short identifiers: harness, thread, project, worktree, branch. Omit fields your runtime doesn't expose.",
+        "The session you publish from, as short identifiers: harness, thread, project, repository, worktree, branch. Omit fields your runtime doesn't expose.",
       ),
     ),
   ),

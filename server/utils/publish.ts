@@ -44,7 +44,7 @@ export const PublishInput = v.object({
     v.pipe(
       AgentInputSchema,
       v.description(
-        "Your model, harness, and reasoning level for this publish, as { model, harness, reasoningLevel, session }; a plain string is read as the model. session names where you run, as short identifiers: { harness, thread, project, worktree, branch }. Report known values from your runtime; omit unknown fields. Supplied separately on every version, never inherited.",
+        "Your model, harness, and reasoning level for this publish, as { model, harness, reasoningLevel, session }; a plain string is read as the model. session names where you run, as short identifiers: { harness, thread, project, repository, worktree, branch }. Report known values from your runtime; omit unknown fields. Supplied separately on every version, never inherited.",
       ),
     ),
   ),
@@ -247,7 +247,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
     })
   const folder = input.folder && !input.previous ? await requireFolder(input.folder, who, event) : undefined
   const decisions = await toDecisions(input.decisions)
-  const newLabel = input.previous ? undefined : labeler(agent?.session?.project, input.label)
+  const newLabel = input.previous ? undefined : labeler(agent?.session, input.label)
   if (input.slug !== undefined && !slugify(input.slug))
     throw new HTTPError({ status: 400, message: "Use letters or numbers in the slug." })
   const links = input.resources ? resourceList(input.resources) : undefined

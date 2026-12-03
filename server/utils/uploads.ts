@@ -7,6 +7,7 @@ import { ACTOR_KINDS } from "#shared/types"
 import { user as users } from "../databases/default/index"
 import type { Identity } from "./identity"
 import { isMember } from "./members"
+import { checkUploadLabelIcon } from "./labels"
 import { PublishInput } from "./publish"
 import { seal, unseal } from "./review"
 
@@ -25,6 +26,7 @@ const UploadTicket = v.object({
 type UploadTicket = v.InferOutput<typeof UploadTicket>
 
 export async function signUpload(event: H3Event, who: Identity, input: PublishInput, now = Date.now()) {
+  checkUploadLabelIcon(input.label?.icon)
   const ticket: UploadTicket = {
     u: who.userId,
     k: who.actorKind,
