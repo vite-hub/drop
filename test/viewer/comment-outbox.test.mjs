@@ -1,11 +1,18 @@
 import assert from "node:assert/strict"
 import { setImmediate } from "node:timers/promises"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
-import { computed, effectScope, onScopeDispose, readonly, ref, shallowRef, toValue, watch } from "vue"
+import { computed, effectScope, onScopeDispose, readonly, ref, shallowRef, toRaw, toValue, watch } from "vue"
 import { createMemoryOutboxStore, replyMessageId } from "vite-hub/comments/client"
 import { createEventHook, createInjectionState, useEventListener, useTimeoutFn } from "@vueuse/core"
 import { keys } from "../../app/utils/keys.ts"
-import { duringSessionChange } from "../../app/utils/prefetched.ts"
+import {
+  carryPrefetched,
+  clearPrefetched,
+  duringSessionChange,
+  holdPrefetched,
+  prefetch,
+  prefetchedOptions,
+} from "../../app/utils/prefetched.ts"
 import { toThread } from "../../app/utils/comment-threads.ts"
 import { RETURNING_COOKIE } from "../../shared/sign-in.ts"
 
@@ -30,6 +37,7 @@ for (const [name, value] of Object.entries({
   readonly,
   ref,
   shallowRef,
+  toRaw,
   toValue,
   watch,
   onScopeDispose,
@@ -59,6 +67,7 @@ for (const [name, value] of Object.entries({
   useNuxtApp: () => ({ $auth: {} }),
   useUserSession: () => ({ signOut }),
   duringSessionChange,
+  carryPrefetched,
   useCookie: (name) => {
     assert.equal(name, RETURNING_COOKIE)
     return returning
@@ -162,6 +171,50 @@ const toDrop = (id, body) => ({
 const reply = (id, body) => ({ ...toDrop(id, body), replies: undefined })
 // No answer at all, as offline: the outbox waits and tries again.
 const offline = () => Promise.reject(new TypeError("fetch failed"))
+
+test("a confirmed comment edit keeps its original snapshot deadline", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] })
+  const { state } = open()
+  const key = keys.comments("doc")
+  const options = prefetchedOptions(() => key)
+  state.comments.data.value = await options.middleware[0](async () => [comment("note", "Before")])
+  vi.advanceTimersByTime(60_000)
+  answer = () => reply("note-m", "Saved")
+  assert.ok("value" in (await state.editMessage("note", "note-m", "Saved")))
+  const load = vi.fn(async () => [comment("note", "Updated remotely")])
+  try {
+    holdPrefetched(key, state.comments.data.value)
+    assert.equal((await prefetch(key, load))[0].body, "Saved")
+    assert.equal(load.mock.calls.length, 0)
+    vi.advanceTimersByTime(60_000)
+    assert.equal((await prefetch(key, load))[0].body, "Updated remotely")
+    assert.equal(load.mock.calls.length, 1)
+  } finally {
+    clearPrefetched()
+  }
+})
+
+test("an optimistic comment resolution can only be held after the server confirms it", async () => {
+  const { state } = open()
+  const key = keys.comments("doc")
+  const options = prefetchedOptions(() => key)
+  state.comments.data.value = await options.middleware[0](async () => [comment("note", "Before")])
+  const pending = Promise.withResolvers()
+  answer = () => pending.promise
+  const saving = state.resolveComment("note", true)
+  assert.equal(state.comments.data.value[0].resolved, true)
+  const read = () => options.getCachedData(key, { isHydrating: false }, { cause: "initial" })
+  try {
+    holdPrefetched(key, state.comments.data.value)
+    assert.equal(read(), undefined)
+    pending.resolve()
+    await saving
+    holdPrefetched(key, state.comments.data.value)
+    assert.equal(read()[0].resolved, true)
+  } finally {
+    clearPrefetched()
+  }
+})
 
 test("memory fallback never accepts comments, site captures or replies", async () => {
   app = scoped(() => createCommentsOutbox({ store: createMemoryOutboxStore() })).value

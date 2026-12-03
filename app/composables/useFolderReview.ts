@@ -60,13 +60,26 @@ export function useFolderReview(
     if (add && around.has(add.id)) next.set(add.id, add)
     near.value = next
   }
+  const nuxtApp = useNuxtApp()
+  const shownData = (key: string) => nuxtApp._asyncData[key]?.data.value
+  function holdLeft(id: string) {
+    const item = items.value.find((entry) => entry.id === id)
+    if (!item) return
+    const folder = item.linked ? review.value?.folder.id : undefined
+    holdPrefetched(prefetchedDropKey(keys.drop(id), folder), shownData(keys.drop(id)))
+    holdPrefetched(keys.comments(id), shownData(keys.comments(id)))
+    if (options.publicView) holdPrefetched(keys.dropLink(item.link), shownData(keys.dropLink(item.link)))
+  }
   let left = drop.value
   watch(
     () => drop.value.id,
     (id) => {
       const move = moves.pending.value
       if (move?.id === id && move.path === router.currentRoute.value.fullPath) moves.pending.value = undefined
-      if (left.id !== id) keepNear(left)
+      if (left.id !== id) {
+        keepNear(left)
+        holdLeft(left.id)
+      }
       left = drop.value
     },
     { immediate: true },

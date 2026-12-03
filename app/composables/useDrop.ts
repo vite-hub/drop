@@ -13,18 +13,19 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
   const route = useRoute()
   const folder = () => (typeof route.query.in === "string" ? route.query.in : undefined)
   const prefetchedDrops = new WeakSet<object>()
+  const dropKey = () => keys.drop(toValue(id), toValue(version))
+  const commentsKey = () => keys.comments(toValue(id), toValue(version))
   const drop = useApi<DropDetail>(() => `/api/drops/${toValue(id)}`, {
-    key: () => keys.drop(toValue(id), toValue(version)),
+    key: dropKey,
     query: computed(() => ({ ...query.value, in: folder() })),
     ...(import.meta.client
-      ? {
-          getCachedData: prefetchedData(
-            (data) => {
-              if (typeof data === "object" && data !== null) prefetchedDrops.add(toRaw(data))
-            },
-            (key) => prefetchedDropKey(key, folder()),
-          ),
-        }
+      ? prefetchedOptions(
+          dropKey,
+          (data) => {
+            if (typeof data === "object" && data !== null) prefetchedDrops.add(toRaw(data))
+          },
+          (key) => prefetchedDropKey(key, folder()),
+        )
       : {}),
   })
   let prefetchedComments = false
@@ -39,11 +40,11 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     primaryComments = true
   }
   const comments = useApi<DropComment[]>(() => `/api/drops/${toValue(id)}/comments`, {
-    key: () => keys.comments(toValue(id), toValue(version)),
+    key: commentsKey,
     query,
     default: () => [],
     onRequest: commentRead,
-    ...(import.meta.client ? { getCachedData: prefetchedData(() => (prefetchedComments = true)) } : {}),
+    ...(import.meta.client ? prefetchedOptions(commentsKey, () => (prefetchedComments = true)) : {}),
   })
   watch(comments.data, () => {
     if (!mounted || !prefetchedComments) return
@@ -69,12 +70,17 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
 
   const wrote = createEventHook<void>()
 
+  function updateSavedComments(change: (before: DropComment[]) => DropComment[]) {
+    const before = comments.data.value
+    comments.data.value = carryPrefetched(before, change(before))
+  }
+
   const subject = () => ({ kind: "drop", id: toValue(id) })
   const app = useCommentsOutbox()
   app.attach({
     drop: () => toValue(id),
     async created(_requestId, comment) {
-      if (comment) comments.data.value = [...comments.data.value.filter((item) => item.id !== comment.id), comment]
+      if (comment) updateSavedComments((before) => [...before.filter((item) => item.id !== comment.id), comment])
       else await Promise.all([comments.refresh(), refreshNuxtData(keys.review(toValue(id)))])
       void wrote.trigger()
     },
@@ -202,8 +208,10 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     comments.data.value = before.map((comment) =>
       comment.id === commentId ? { ...comment, resolved, resolvedAt: resolvedAt(comment) } : comment,
     )
+    const optimistic = comments.data.value
     try {
       await $fetch(`/api/comments/${commentId}`, { method: "PATCH", body: { resolved } })
+      if (comments.data.value === optimistic) carryPrefetched(before, optimistic)
       void wrote.trigger()
     } catch (error) {
       comments.data.value = before
@@ -216,7 +224,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     if (requestId) return discard(requestId, "Couldn't delete the comment")
     try {
       await $fetch(`/api/comments/${commentId}`, { method: "DELETE" })
-      comments.data.value = comments.data.value.filter((comment) => comment.id !== commentId)
+      updateSavedComments((before) => before.filter((comment) => comment.id !== commentId))
       void wrote.trigger()
     } catch (error) {
       notify.fail("Couldn't delete the comment", error)
@@ -224,9 +232,9 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
   }
 
   const setReplies = (commentId: string, change: (replies: CommentReply[]) => CommentReply[]) =>
-    (comments.data.value = comments.data.value.map((comment) =>
-      comment.id === commentId ? { ...comment, replies: change(comment.replies) } : comment,
-    ))
+    updateSavedComments((before) =>
+      before.map((comment) => (comment.id === commentId ? { ...comment, replies: change(comment.replies) } : comment)),
+    )
 
   async function addReply(
     commentId: string,
@@ -271,17 +279,19 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
         method: "PATCH",
         body: { body, mentions },
       })
-      comments.data.value = comments.data.value.map((comment) => {
-        if (comment.id !== commentId) return comment
-        if (comment.messageId === messageId)
-          return { ...comment, body: edited.body, mentions: edited.mentions, editedAt: edited.editedAt }
-        return {
-          ...comment,
-          replies: comment.replies.map((reply) =>
-            reply.id === messageId ? { ...edited, attachments: reply.attachments } : reply,
-          ),
-        }
-      })
+      updateSavedComments((before) =>
+        before.map((comment) => {
+          if (comment.id !== commentId) return comment
+          if (comment.messageId === messageId)
+            return { ...comment, body: edited.body, mentions: edited.mentions, editedAt: edited.editedAt }
+          return {
+            ...comment,
+            replies: comment.replies.map((reply) =>
+              reply.id === messageId ? { ...edited, attachments: reply.attachments } : reply,
+            ),
+          }
+        }),
+      )
       void wrote.trigger()
       return { value: edited }
     } catch (error) {

@@ -14,10 +14,11 @@ const route = useRoute("d-id-slug")
 const { data: me } = await useMe()
 const pinned = computed(() => Number(route.query.v) || undefined)
 const presenting = computed(() => route.query.present !== undefined)
+const linkKey = () => keys.dropLink(route.params.id, pinned.value)
 const target = await useApi<DropLink>(() => `/api/links/${route.params.id}`, {
-  key: () => keys.dropLink(route.params.id, pinned.value),
+  key: linkKey,
   query: computed(() => (pinned.value ? { v: pinned.value } : {})),
-  ...(import.meta.client ? { getCachedData: prefetchedData() } : {}),
+  ...(import.meta.client ? prefetchedOptions(linkKey) : {}),
 })
 
 async function settle() {
