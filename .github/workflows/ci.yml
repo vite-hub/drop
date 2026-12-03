@@ -19,6 +19,12 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Playwright's image already has the browsers and their system packages, so the job never waits
+    # on apt's Ubuntu mirror (drop#399's retries still timed out there). Keep its tag equal to the
+    # Playwright version in pnpm-lock.yaml. `--user 1001` is the runner's user, as Playwright's CI docs use.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-resolute
+      options: --user 1001
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,20 +49,11 @@ jobs:
       - run: pnpm run doctor
       # Firefox too: the doc header's copy and the zoom's comment layer have Firefox tests (Drop comment #12).
       # WebKit: Export as PDF has a test for Safari's video that stops before its first frame.
-      - name: Install Playwright browsers and system dependencies
-        timeout-minutes: 11
-        run: |
-          install_playwright() {
-            sudo -n systemd-run --wait --pipe --uid="$(id -u)" \
-              --working-directory="$PWD" --setenv=PATH="$PATH" --setenv=CI=true \
-              --property=Type=exec --property=ExitType=cgroup --property=KillMode=control-group \
-              --property=TimeoutStartSec=5s --property=RuntimeMaxSec=4min45s --property=TimeoutStopSec=5s \
-              -- "$(command -v pnpm)" exec playwright install --with-deps chromium firefox webkit
-          }
-          if ! install_playwright; then
-            echo 'Playwright install failed; retrying once.'
-            install_playwright
-          fi
+      # A no-op while the image's tag matches the lockfile. If they drift, this downloads the missing
+      # browsers from Playwright's CDN (no apt) instead of failing the tests.
+      - name: Check Playwright browsers
+        timeout-minutes: 5
+        run: pnpm exec playwright install chromium firefox webkit
       - run: pnpm test
       - run: pnpm --filter @vite-hub/drop test
       - run: pnpm --filter @vite-hub/drop-extension typecheck

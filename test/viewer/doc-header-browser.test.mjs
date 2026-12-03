@@ -268,7 +268,7 @@ test(
 )
 
 // Drop comment thread #12: the header's Copy copied, and its icon turned to a check, but the label said Copy throughout.
-// Frames are sampled in the page, so the label, the boxes of the row and the letters' blur are read as they were drawn.
+// Sample each frame; use layout offsets for the row so the button's press transform doesn't look like a reflow.
 const SAMPLER = () => {
   const button = document.querySelector('[data-slot="copy-button"]')
   const boxes = () =>
@@ -280,10 +280,7 @@ const SAMPLER = () => {
       "dl.cfm > div",
     ]
       .flatMap((selector) => [...document.querySelectorAll(selector)])
-      .map((node) => {
-        const { x, y, width, height } = node.getBoundingClientRect()
-        return [x, y, width, height].map((n) => Math.round(n * 100) / 100).join(",")
-      })
+      .map((node) => [node.offsetLeft, node.offsetTop, node.offsetWidth, node.offsetHeight].join(","))
       .join("|")
   const samples = []
   const state = { samples, busy: false, clickAt: 0, copiedAt: 0, running: true }

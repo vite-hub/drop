@@ -1,0 +1,87 @@
+diff --git a/dist/session-CQ_dDE3j.js b/dist/session-CQ_dDE3j.js
+index 79544a9..7a62d0d 100644
+--- a/dist/session-CQ_dDE3j.js
++++ b/dist/session-CQ_dDE3j.js
+@@ -237,15 +237,16 @@ function registerViteHubPageTool(nitroApp, tool) {
+ 	const grants = state().grants ??= /* @__PURE__ */ new Map();
+ 	for (const grant of tool.grants ?? []) grants.set(grant.id, grant);
+ }
+-/** The account of a visitor, or `undefined` without a reader, without a session, or when the reader fails. */
++/** The account of a visitor, `undefined` without a session or reader, or `null` on failure. */
+ async function readAccount(nitroApp, request) {
+ 	const read = state().accounts?.get(nitroApp);
+ 	if (!read) return void 0;
+ 	try {
+-		return readViteHubPageAccount(await read({ request }));
++		const account = await read({ request });
++		return account == null ? void 0 : readViteHubPageAccount(account) ?? null;
+ 	} catch (error) {
+ 		console.error("[vitehub] The page tools could not read the signed-in person. The pill shows no account for this request.", error);
+-		return;
++		return null;
+ 	}
+ }
+ /**
+@@ -327,7 +328,7 @@ async function respondViteHubPageSession(nitroApp, request) {
+ 			return await tool.allowed({ request });
+ 		} catch (error) {
+ 			console.error(`[vitehub] The visitor check of the page tool "${tool.id}" failed. The tool stays off for this request.`, error);
+-			return false;
++			return null;
+ 		}
+ 	}));
+ 	const pathname = new URL(request.url).pathname;
+@@ -339,6 +340,9 @@ async function respondViteHubPageSession(nitroApp, request) {
+ 		script: withViteHubBase(base, tool.script)
+ 	}] : []);
+ 	const account = tools.length > 0 ? await readAccount(nitroApp, request) : void 0;
++	if (account !== null && checks.every((check) => check === false || check === true || check === "lazy")) {
++		(state().completedSessions ??= new WeakMap()).set(request, { toolCount: tools.length, hasAccount: account !== void 0 });
++	}
+ 	return sessionResponse(account ? {
+ 		tools,
+ 		account
+@@ -445,11 +449,7 @@ function sessionRequestFor(request, base) {
+ 	setApplicationRequestOrigin(inner, applicationRequestOrigin(request));
+ 	return inner;
+ }
+-function wholeSession(nitroApp, session) {
+-	const registered = state().tools.get(nitroApp)?.size ?? 0;
+-	return registered > 0 && session.tools.length === registered && (!state().accounts?.get(nitroApp) || session.account !== void 0);
+-}
+-function startHandoff(nitroApp, send, request, base) {
++function startHandoff(send, request, base) {
+ 	const inner = sessionRequestFor(request, base);
+ 	if (!inner) return void 0;
+ 	const pending = {};
+@@ -459,9 +459,11 @@ function startHandoff(nitroApp, send, request, base) {
+ 		try {
+ 			const response = await send(inner);
+ 			if (!(response instanceof Response) || response.status !== 200) return;
++			const completed = state().completedSessions?.get(inner);
++			if (!completed?.toolCount) return;
+ 			const session = readViteHubPageSession(await response.json());
+ 			const open = new URL(inner.url).searchParams.get("open");
+-			if (wholeSession(nitroApp, session)) pending.current = {
++			if (session.tools.length === completed.toolCount && (session.account !== void 0) === completed.hasAccount) pending.current = {
+ 				route,
+ 				page,
+ 				...open ? { open } : {},
+@@ -553,7 +555,7 @@ function transformPage(response, tag, personal, late) {
+ * the request inward, such as the `security` policy of `vite-hub` on Node.js.
+ *
+ * With `sessionHandoff` enabled, it asks the session route beside the render for a navigation with credentials and puts a
+-* whole answer (every tool allowed, the account when the app reads one) in the page. A page that a shared cache may
++* complete answer (every check finished without error) in the page. A page that a shared cache may
+ * store gets none: its headers say so (`public`, `s-maxage`, `Surrogate-Control`, any `*CDN-Cache-Control`), or the
+ * route rules that Nitro set on `request.context` have `isr`, `swr`, `cache` or `prerender`, which some presets turn
+ * into CDN headers after this point. A request without Nitro's `context.nitro`, such as a copy that another wrapper
+@@ -583,7 +585,7 @@ function installViteHubPageTools(nitroApp, options = {}) {
+ 			const conditional = request instanceof Request && hasPageConditions(request);
+ 			const handing = state().sessionHandoffs?.has(nitroApp) === true && request instanceof Request && mayHandOffSession(request);
+ 			const early = conditional || handing ? pageAddition(nitroApp, request, base) : void 0;
+-			const pending = handing && early === "loader" ? startHandoff(nitroApp, async (inner) => {
++			const pending = handing && early === "loader" ? startHandoff(async (inner) => {
+ 				state().apps.set(inner, nitroApp);
+ 				return await Reflect.apply(fetch, nitroApp, [inner]);
+ 			}, request, base) : void 0;
