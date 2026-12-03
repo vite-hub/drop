@@ -2,6 +2,7 @@ import PICKER from "../skills/prototype/assets/picker.js?raw"
 import THEME from "./theme.css?raw"
 import { CAPTURE } from "./viewport-capture"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
+import { REPLY_FACES, replyFacesCss } from "./reply-faces"
 import { PRESENCE_CURSOR_STYLE, PRESENCE_CURSORS } from "./presence-cursors"
 import { MAX_INK_POINTS, MAX_INK_STROKES } from "./schemas"
 import COMMENTS_CSS from "comark-comments/style.css?raw"
@@ -349,7 +350,23 @@ export const INK = String.raw`const SVG = "http://www.w3.org/2000/svg";
   }
   function initials(name) {
     return String(name || "?").trim().split(/\s+/).slice(0, 2).map((word) => word[0] || "").join("").toUpperCase() || "?";
-  }`
+  }
+  ${REPLY_FACES}
+  /** The faces of those who answered, where the count goes: m.repliers are the ones to draw, m.answered how many there are. */
+  function answeredFaces(m) {
+    const people = Array.isArray(m.repliers) ? m.repliers : [], total = m.answered || people.length;
+    if (!people.length) return null;
+    const into = document.createElement("b");
+    into.className = "rf"; into.setAttribute("aria-hidden", "true");
+    faceStack(into, people, total, (person) => {
+      const chip = document.createElement("span");
+      chip.className = "chip"; chip.textContent = initials(person.name); chip.style.background = faceTint(person.name);
+      if (person.image) { const img = document.createElement("img"); img.alt = ""; img.referrerPolicy = "no-referrer"; img.onload = () => { chip.textContent = ""; chip.appendChild(img); }; img.src = person.image; }
+      return chip;
+    }, (n) => { const more = document.createElement("span"); more.className = "more"; more.textContent = "+" + n; return more; });
+    return into;
+  }
+  const answeredBy = (m) => (Array.isArray(m.repliers) && m.repliers.length ? ", answered by " + m.repliers.map((person) => person.name).join(", ") + (m.answered > m.repliers.length ? " and " + (m.answered - m.repliers.length) + " more" : "") : "");`
 
 const ANNOTATOR_SCRIPT = String.raw`(() => {
   const AUTHORED = __AUTHORED__, THEMED = __THEMED__, DARK = __DARK__;
@@ -371,6 +388,9 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     // line, with its thread's count.
     '.gp:active{scale:.96}.gp:focus-visible{outline:2px solid var(--foreground);outline-offset:2px}' +
     '.gp b{position:absolute;top:-6px;right:-6px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:8px;background:var(--background);color:var(--foreground);font:600 10px/16px var(--font-sans);font-variant-numeric:tabular-nums;box-shadow:0 0 0 1px var(--border)}' +
+    // Who answered takes the count's place: their faces, ringed in the pin's own background.
+    ${JSON.stringify(replyFacesCss(".rf", 16, "var(--background)", 7))} +
+    '.gp b.rf{display:flex;align-items:center;min-width:0;height:auto;padding:0;top:-8px;right:-8px;background:none;box-shadow:none}.rf .more{margin-left:2px;padding:0 4px;border-radius:8px;background:var(--background);color:var(--foreground);font:600 10px/16px var(--font-sans);box-shadow:0 0 0 1px var(--border)}' +
     '.gp.me{cursor:default}.gp.in{animation:gp-in 200ms cubic-bezier(.23,1,.32,1) both}@keyframes gp-in{from{opacity:0;scale:.7}}' +
     // A comment still in Drop's outbox: a clock in the corner where a pin's count goes, red once the server refused it.
     '.wt{position:absolute;top:-6px;right:-6px;display:grid;place-items:center;width:16px;height:16px;border-radius:8px;background:var(--background);color:var(--foreground);box-shadow:0 0 0 1px var(--border);pointer-events:none}.wt svg{width:10px;height:10px}' +
@@ -478,7 +498,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   const BUBBLES = document.createElement("style");
   BUBBLES.textContent = COMMENTS_CSS +
     'drop-bubble.cr-bub:empty::before,drop-bubble.cr-bub b::before{content:"\\2060"}drop-bubble.cr-bub b{font:inherit;color:inherit}' +
-    'drop-bubble.cr-bub b::before{content:"\\2060" attr(data-n)}' +
+    'drop-bubble.cr-bub b::before{content:"\\2060" attr(data-n)}drop-bubble.cr-bub b.rf{display:inline-flex;align-items:center;vertical-align:middle}drop-bubble.cr-bub b.rf::before{content:"\\2060"}' +
+    ${JSON.stringify(replyFacesCss("drop-bubble.cr-bub .rf", 14, "var(--foreground)", 7))} +
     // Drop's bubble stands out from the page, as its selection bar does: dark on a light theme, white on a dark one.
     // The package's icon is a grey image, so each theme gets one in the page's own background color.
     "drop-bubble.cr-bub{--cr-icon:" + bubbleIcon("#fafafa") + ";border-color:var(--foreground);background-color:var(--foreground);color:var(--background);transition:box-shadow .12s}" +
@@ -773,9 +794,11 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const replies = m.replies || 0;
     // The redline is a highlight and generated text, which screen readers skip, so the bubble says what it suggests.
     const change = m.suggestion == null ? "" : m.suggestion ? ": replace \u201c" + m.quote + "\u201d with \u201c" + m.suggestion + "\u201d" : ": delete \u201c" + m.quote + "\u201d";
-    bubble.setAttribute("aria-label", (m.suggestion == null ? "Comment" : "Suggestion") + " by " + (m.author || "someone") + change + (replies ? ", " + replies + (replies === 1 ? " reply" : " replies") : "") + (m.waiting ? ", " + waitingText(m).toLowerCase() : ""));
+    bubble.setAttribute("aria-label", (m.suggestion == null ? "Comment" : "Suggestion") + " by " + (m.author || "someone") + change + (replies ? ", " + replies + (replies === 1 ? " reply" : " replies") : "") + answeredBy(m) + (m.waiting ? ", " + waitingText(m).toLowerCase() : ""));
     // Like the package's: the count only once the thread has more than its first comment.
-    if (replies) { const count = document.createElement("b"); count.dataset.n = String(replies + 1); bubble.appendChild(count); }
+    const faces = answeredFaces(m);
+    if (faces) bubble.appendChild(faces);
+    else if (replies) { const count = document.createElement("b"); count.dataset.n = String(replies + 1); bubble.appendChild(count); }
     afterQuote(range).insertNode(bubble);
     bubbles.set(m.id, bubble);
   }
@@ -836,10 +859,11 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       marks.appendChild(dot);
       return;
     }
-    const replies = m.replies || 0;
+    const replies = m.replies || 0, faces = answeredFaces(m);
     if (m.waiting) waitingBadge(dot, m);
+    else if (faces) dot.appendChild(faces);
     else if (replies) { const count = document.createElement("b"); count.textContent = String(replies + 1); count.setAttribute("aria-hidden", "true"); dot.appendChild(count); }
-    dot.setAttribute("aria-label", "Comment by " + (m.author || "someone") + (m.waiting ? ", " + waitingText(m).toLowerCase() : replies ? ", " + (replies + 1) + " comments" : ""));
+    dot.setAttribute("aria-label", "Comment by " + (m.author || "someone") + (m.waiting ? ", " + waitingText(m).toLowerCase() : replies ? ", " + (replies + 1) + " comments" + answeredBy(m) : ""));
     dot.setAttribute("aria-expanded", String(m.id === opened));
     if (m.id === opened) dot.dataset.active = "true";
     dot.dataset.id = m.id;

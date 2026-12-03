@@ -80,8 +80,7 @@ async function open(browser) {
 test("a comment's pin shows who replied: nothing for none, one, three, and more than three", async () => {
   const browser = await chromium.launch()
   try {
-    const { page, ui } = await open(browser)
-    await page.screenshot({ path: process.env.REPLY_SHOT || "/tmp/reply-avatars.png" })
+    const { ui } = await open(browser)
     const pin = (n) => ui.locator(".pin:not([hidden])").nth(n - 1)
     assert.equal(await pin(1).locator(".chip").count(), 0, "an unanswered pin stays the author's face")
     assert.equal(await pin(1).getAttribute("aria-label"), "Comment #1 by Max")

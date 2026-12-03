@@ -2,6 +2,7 @@ import PAGE_PILL from "vite-hub/page/pill.js?raw"
 import DROP_MARK from "./drop-mark.svg?raw"
 import { ELEMENT_NAMING, INK, KEY_SCROLL, PALETTE_KEY } from "./plan-runtime"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
+import { REPLY_FACES, replyFacesCss } from "./reply-faces"
 import { MARK_COLORS, MARK_TIPS } from "./utils/marker"
 import { REVIEW_HOST_VERSION } from "./review-host"
 import { CAPTURE, DESCRIBE_PINNED } from "./viewport-capture"
@@ -85,10 +86,6 @@ textarea { display: block; width: 100%; min-height: 64px; max-height: 200px; res
 .pin:hover, .pin.open { scale: 1.12; }
 .pin.done { opacity: .6; filter: grayscale(1); }
 .pin.replied { display: inline-flex; align-items: center; width: auto; padding: 0 5px 0 4px; overflow: visible; }
-.pin .chip { display: grid; place-items: center; width: 20px; height: 20px; margin-left: -3px; overflow: hidden; border-radius: 50%; color: #fff; font: 600 9px/1 ui-sans-serif, system-ui, sans-serif; box-shadow: 0 0 0 1.5px var(--primary); }
-.pin .chip:first-child { margin-left: 0; }
-.pin .chip img { width: 100%; height: 100%; object-fit: cover; }
-.pin .more { margin-left: 4px; font: 600 10px/1 ui-sans-serif, system-ui, sans-serif; }
 .pin.many { background: var(--primary); color: var(--primary-fg); font-size: 12px; }
 .head .away-toggle[hidden] { display: none; }
 .pin.sending { opacity: .7; cursor: progress; }
@@ -157,7 +154,9 @@ drop-review-pill:is([edge=left], [edge=right]) .seg .sep { width: 16px; height: 
 .links svg.ok { color: #22c55e; stroke-width: 26; }
 .seg .count.new, .links .new { background: var(--primary); color: var(--primary-fg); }
 .links .new { min-width: 16px; height: 16px; margin-left: auto; padding: 0 4px; border-radius: 8px; font: 500 11px/16px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; }
-` + PRESENCE_CURSOR_STYLE
+` +
+  PRESENCE_CURSOR_STYLE +
+  replyFacesCss(".pin", 20, "var(--primary)", 9)
 
 const svg = (path: string) => `<svg viewBox="0 0 256 256" aria-hidden="true">${path}</svg>`
 const ICONS = {
@@ -680,11 +679,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
   // A pin shows its author's picture, like the thread does, on their initials in a colour of their own: those show
   // while it loads, and stay when there's no picture or it fails.
-  function tint(name) {
-    let hash = 0;
-    for (const c of name) hash = (hash * 31 + c.charCodeAt(0)) | 0;
-    return "oklch(.5 .13 " + (Math.abs(hash) % 360) + ")";
-  }
+  ${REPLY_FACES}
   // Once someone besides the author has answered, the pin shows who, as a stack of their faces: three, or two and the
   // count of the rest, like the people button. The names are in the key, so a new answer redraws it.
   function repliers(item) {
@@ -695,16 +690,15 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function stack(pin, people) {
     pin.textContent = "";
     pin.style.background = pin.style.color = "";
-    for (const person of people.slice(0, people.length > 3 ? 2 : 3)) {
+    faceStack(pin, people, people.length, (person) => {
       const chip = avatar(person, el("span", "chip"));
-      chip.style.background = tint(person.name);
-      pin.appendChild(chip);
-    }
-    if (people.length > 3) pin.appendChild(el("span", "more", "+" + (people.length - 2)));
+      chip.style.background = faceTint(person.name);
+      return chip;
+    }, (n) => el("span", "more", "+" + n));
   }
   function face(pin, person) {
     pin.textContent = initials(person.name);
-    pin.style.background = tint(person.name);
+    pin.style.background = faceTint(person.name);
     pin.style.color = "#fff";
     if (!person.image || !/^https:\/\//.test(person.image)) return;
     const img = document.createElement("img");

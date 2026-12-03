@@ -40,7 +40,7 @@ const text = (id, quote, extra = {}) => ({
 const markers = [text("c1", "one set of numbers"), text("c2", "behind the new API", { replies: 2 })]
 const view = { type: "view", pins: true, style: "pin", me: { name: "Maxi Garcia", image: null } }
 
-async function open(browser, width) {
+async function open(browser, width, list = markers, shown = view) {
   const document = planDocument("markdown", "", false, html).replace(FONTS, `${typeset}${shell}</style><style>${theme}`)
   const escaped = document.replaceAll("&", "&amp;").replaceAll('"', "&quot;")
   const context = await browser.newContext({ viewport: { width, height: 900 } })
@@ -54,8 +54,8 @@ async function open(browser, width) {
               if (!e.data?.__drop) return;
               window.posts.push(e.data);
               if (e.data.type !== "ready") return;
-              e.source.postMessage({ __drop: true, ...${JSON.stringify(view)} }, "*");
-              e.source.postMessage({ __drop: true, type: "markers", markers: ${JSON.stringify(markers)} }, "*");
+              e.source.postMessage({ __drop: true, ...${JSON.stringify(shown)} }, "*");
+              e.source.postMessage({ __drop: true, type: "markers", markers: ${JSON.stringify(list)} }, "*");
             });
             window.toFrame = (message) => document.querySelector("iframe").contentWindow.postMessage({ __drop: true, ...message }, "*");</script>`,
         })
@@ -65,7 +65,10 @@ async function open(browser, width) {
   await page.goto("https://drop.test/")
   const frame = page.frames()[1]
   await frame.waitForFunction(
-    () => document.querySelector("drop-comments")?.shadowRoot.querySelectorAll(".gp").length === 2,
+    (n) =>
+      document.querySelector("drop-comments")?.shadowRoot.querySelectorAll(".gp").length === n ||
+      document.querySelectorAll("drop-bubble").length === n,
+    list.length,
   )
   await frame.evaluate(() => document.fonts.ready)
   return { context, page, frame }
@@ -286,3 +289,64 @@ test("on a phone the column makes room, so a pin never covers the text", async (
     await browser.close()
   }
 }, 30_000)
+
+// Who answered takes the count's place: three faces, or two and the rest's count, and nothing for a thread nobody but
+// its author has answered. The frame gets the ones to draw (repliers) and how many there are (answered).
+const person = (name) => ({ name, image: null })
+const answered = [
+  text("c1", "one set of numbers"),
+  text("c2", "behind the new API", { replies: 2, repliers: [person("Ben Ortiz")], answered: 1 }),
+  text("c3", "We copy every comment", {
+    replies: 3,
+    repliers: [person("Ben Ortiz"), person("Cleo Park"), person("Dan Wu")],
+    answered: 3,
+  }),
+  text("c4", "Drop keeps the numbering", {
+    replies: 5,
+    repliers: [person("Ben Ortiz"), person("Cleo Park")],
+    answered: 4,
+  }),
+]
+const faces = (frame, selector) =>
+  frame.evaluate((selector) => {
+    const roots = [document, document.querySelector("drop-comments").shadowRoot]
+    return roots
+      .flatMap((root) => [...root.querySelectorAll(selector)])
+      .map((mark) => ({
+        label: mark.getAttribute("aria-label"),
+        chips: mark.querySelectorAll(".chip").length,
+        more: mark.querySelector(".more")?.textContent ?? null,
+        count: mark.querySelector("b:not(.rf)")?.textContent ?? mark.querySelector("b")?.dataset.n ?? null,
+        width: mark.getBoundingClientRect().width,
+      }))
+  }, selector)
+
+for (const [name, selector, shown] of [
+  ["a pin", ".gp", view],
+  ["a margin comment's bubble", "drop-bubble", { ...view, style: "card" }],
+]) {
+  test(`${name} shows who replied, as a stack of faces`, async () => {
+    const browser = await chromium.launch()
+    try {
+      const { frame } = await open(browser, 1440, answered, shown)
+      const marks = (await faces(frame, selector)).sort(
+        (a, b) => a.chips + (a.more ? 0.5 : 0) - (b.chips + (b.more ? 0.5 : 0)),
+      )
+      assert.deepEqual(
+        marks.map((mark) => [mark.chips, mark.more]),
+        [
+          [0, null],
+          [1, null],
+          [2, "+2"],
+          [3, null],
+        ],
+      )
+      assert.equal(marks[0].count, null, "an unanswered comment shows no count")
+      assert.match(marks[1].label, /answered by Ben Ortiz$/)
+      assert.match(marks[2].label, /answered by Ben Ortiz, Cleo Park and 2 more$/)
+      for (const mark of marks) assert.ok(mark.width < 80, "the faces stay pin-sized")
+    } finally {
+      await browser.close()
+    }
+  }, 30_000)
+}
