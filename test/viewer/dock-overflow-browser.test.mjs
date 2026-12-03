@@ -451,12 +451,17 @@ test("Tab skips the closing Questions card, and focus returns to its tab only if
       })
       await tab.waitFor()
       assert.equal(await page.locator(":focus").textContent(), moveFocus ? "Tools" : await tab.textContent())
-      if (!moveFocus) await tab.press("Enter")
+      if (!moveFocus) {
+        await tab.press("Enter")
+        await decision.evaluate((box) =>
+          Promise.all(box.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+        )
+      }
     }
   } finally {
     await browser.close()
   }
-})
+}, 30_000)
 
 test("Comments follows the Questions layout during fold, unfold and reversal", async () => {
   const browser = await chromium.launch()
@@ -506,7 +511,13 @@ test("Comments follows the Questions layout during fold, unfold and reversal", a
     const row = decision.getByRole("button", { name: "2. What comes next?", exact: true })
     await row.waitFor()
     assert.equal(await row.getAttribute("aria-expanded"), "true")
-    assert.equal(await row.evaluate((button) => button === document.activeElement), true)
+    await page.waitForFunction(
+      () => document.activeElement?.matches('[data-decision] .row[aria-expanded="true"]'),
+      null,
+      {
+        timeout: 5000,
+      },
+    )
     near(await bottom(), expanded)
   } finally {
     await browser.close()

@@ -134,22 +134,40 @@ function startMorph(fold: boolean) {
   const inTab = ghost?.querySelector<HTMLElement>(".label")
   const riderTitle = rider?.querySelector<HTMLElement>(".title")
   const tabTitle = inTab?.querySelector<HTMLElement>(".title")
-  if (!box || !card || !ghost || fold !== collapsed.value) return void settleMorph()
-  const side = (box.offsetWidth - ghost.offsetWidth) / 2
-  const height = box.getBoundingClientRect().height
-  const clippedHeight = height - ghost.getBoundingClientRect().height
-  const size = { height: `${height}px`, flexShrink: "0" }
+  const frame = box?.querySelector<HTMLElement>(".frame")
+  if (!box || !card || !ghost || !frame || fold !== collapsed.value) return void settleMorph()
+  const origin = box.getBoundingClientRect()
+  const tabBox = ghost.getBoundingClientRect()
+  const cardBox = card.getBoundingClientRect()
+  const clippedHeight = origin.height - tabBox.height
+  const size = { height: `${origin.height}px`, flexShrink: "0" }
   const shut = {
     ...size,
-    clipPath: `inset(${clippedHeight}px ${side}px 0px round 8px 8px 0 0)`,
     translate: `0 ${TAB_TUCKED_INTO_TOOLBAR}px`,
     marginTop: `${-clippedHeight - TAB_TUCKED_INTO_TOOLBAR}px`,
   }
-  const expanded = { ...size, clipPath: "inset(-12px round 24px)", translate: "0 0", marginTop: "0px" }
+  const expanded = { ...size, translate: "0 0", marginTop: "0px" }
+  const outlineOfTab = {
+    inset: `${tabBox.top - origin.top}px ${origin.right - tabBox.right}px ${origin.bottom - tabBox.bottom}px ${tabBox.left - origin.left}px`,
+    borderRadius: "8px 8px 0 0",
+    borderBottomColor: "transparent",
+    boxShadow: "0 0 #0000, 0 0 #0000",
+  }
+  const outlineOfCard = {
+    inset: "-1px",
+    borderRadius: "13px",
+    borderBottomColor: getComputedStyle(frame).borderTopColor,
+    boxShadow: getComputedStyle(frame).boxShadow,
+  }
+  const contentInTab = {
+    transform: `translate(${tabBox.left - cardBox.left}px, ${tabBox.top - cardBox.top}px)`,
+    clipPath: `inset(0px ${cardBox.width - tabBox.width}px ${cardBox.height - tabBox.height}px 0px round 8px 8px 0 0)`,
+  }
+  const contentInCard = { transform: "translate(0px, 0px)", clipPath: "inset(0px 0px 0px 0px round 12px)" }
   const duration = fold ? 220 : 280
   const timing = { duration, fill: "both" } as const
   const motion = { ...timing, easing: "cubic-bezier(0.32, 0.72, 0, 1)" }
-  const shadow = getComputedStyle(box).boxShadow
+  const toward = (opened: Keyframe, folded: Keyframe) => (fold ? [opened, folded] : [folded, opened])
   const fade = (element: HTMLElement, from: Keyframe, to: Keyframe, start: number, end: number) =>
     element.animate(
       [
@@ -162,7 +180,6 @@ function startMorph(fold: boolean) {
     )
   morphs = []
   if (rider && riderTitle && inCard && inTab && tabTitle) {
-    const origin = box.getBoundingClientRect()
     const cardRect = inCard.getBoundingClientRect()
     const tabRect = inTab.getBoundingClientRect()
     const at = (rect: DOMRect, scale: number) => ({
@@ -171,19 +188,18 @@ function startMorph(fold: boolean) {
     const riderInCard = at(cardRect, 1)
     const riderInTab = at(tabRect, tabRect.width / cardRect.width)
     morphs.push(
-      rider.animate(fold ? [riderInCard, riderInTab] : [riderInTab, riderInCard], motion),
+      rider.animate(toward(riderInCard, riderInTab), motion),
       riderTitle.animate(
-        { color: [getComputedStyle(riderTitle).color, getComputedStyle(tabTitle).color] },
-        { ...motion, direction: fold ? "normal" : "reverse" },
+        toward({ color: getComputedStyle(riderTitle).color }, { color: getComputedStyle(tabTitle).color }),
+        motion,
       ),
     )
   }
   morphs.push(
-    box.animate(fold ? [expanded, shut] : [shut, expanded], motion),
-    fold
-      ? fade(box, { boxShadow: shadow }, { boxShadow: "none" }, 0, 90)
-      : fade(box, { boxShadow: "none" }, { boxShadow: shadow }, 140, 280),
-    fold ? fade(card, { opacity: 1 }, { opacity: 0 }, 0, 120) : fade(card, { opacity: 0 }, { opacity: 1 }, 80, 280),
+    box.animate(toward(expanded, shut), motion),
+    frame.animate(toward(outlineOfCard, outlineOfTab), motion),
+    card.animate(toward(contentInCard, contentInTab), motion),
+    fold ? fade(card, { opacity: 1 }, { opacity: 0 }, 0, 100) : fade(card, { opacity: 0 }, { opacity: 1 }, 100, 280),
     fold ? fade(ghost, { opacity: 0 }, { opacity: 1 }, 100, 220) : fade(ghost, { opacity: 1 }, { opacity: 0 }, 0, 120),
   )
   void settleMorph()
@@ -299,6 +315,7 @@ function glide(end: number) {
 function open(index: number) {
   if (!props.decisions[index]) return
   opening = index
+  shown.value = index
   collapsed.value = false
   focusAfterMorph()
 }
@@ -369,11 +386,13 @@ function nextOpen(from: number) {
     ref="root"
     :aria-label="several ? 'Questions' : 'Question'"
     tabindex="-1"
-    class="decision pointer-events-auto relative flex w-full max-w-md flex-col overflow-hidden outline-none"
+    class="decision pointer-events-auto relative isolate flex w-full max-w-md flex-col outline-none"
     :class="
       tab
-        ? 'decision-tab shrink-0 border border-b-0 border-default bg-default'
-        : 'rounded-[12px] bg-default shadow-md ring ring-default'
+        ? 'decision-tab shrink-0 overflow-hidden border border-b-0 border-default bg-default'
+        : morphing
+          ? 'min-h-0'
+          : 'overflow-hidden rounded-[12px] bg-default shadow-md ring ring-default'
     "
     data-decision
     :data-collapsed="tab || undefined"
@@ -406,6 +425,11 @@ function nextOpen(from: number) {
       <ReuseTab />
     </button>
     <template v-else>
+      <div
+        v-if="morphing"
+        aria-hidden="true"
+        class="frame pointer-events-none absolute -z-1 rounded-[13px] border border-default bg-default shadow-md"
+      />
       <div class="card flex min-h-0 flex-col" :inert="Boolean(morphing)">
         <div class="head items-center">
           <h2 v-if="several" class="min-w-0 flex-1 truncate text-[13px] text-muted">
@@ -583,7 +607,7 @@ function nextOpen(from: number) {
       <div
         v-if="morphing"
         aria-hidden="true"
-        class="ghost pointer-events-none absolute bottom-0 left-1/2 box-content flex h-6 -translate-x-1/2 items-center gap-1 rounded-t-[8px] border border-b-0 border-default bg-default px-2.5 text-[11px] whitespace-nowrap text-muted"
+        class="ghost pointer-events-none absolute bottom-0 left-1/2 box-content flex h-6 -translate-x-1/2 items-center gap-1 border border-b-0 border-transparent px-2.5 text-[11px] whitespace-nowrap text-muted"
       >
         <ReuseTab />
       </div>
