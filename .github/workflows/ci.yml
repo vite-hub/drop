@@ -43,7 +43,14 @@ jobs:
       - run: pnpm run doctor
       # Firefox too: the doc header's copy and the zoom's comment layer have Firefox tests (Drop comment #12).
       # WebKit: Export as PDF has a test for Safari's video that stops before its first frame.
-      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      # The apt mirror behind `--with-deps` stalled for the whole job on 2026-12-03, so one attempt gets 5 minutes and one retry.
+      - id: playwright
+        run: pnpm exec playwright install --with-deps chromium firefox webkit
+        timeout-minutes: 5
+        continue-on-error: true
+      - if: steps.playwright.outcome != 'success'
+        run: pnpm exec playwright install --with-deps chromium firefox webkit
+        timeout-minutes: 5
       - run: pnpm test
       - run: pnpm --filter @vite-hub/drop test
       - run: pnpm --filter @vite-hub/drop-extension typecheck
