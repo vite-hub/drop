@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { labelStyle } from "#shared/label-tones"
+import { labelLetter, labelStyle } from "#shared/label-tones"
 import type { DropLabel } from "#shared/types"
 
 const props = defineProps<{ label: DropLabel; bare?: boolean }>()
@@ -22,9 +22,7 @@ watch(
       :src="label.icon"
       @error="failed = true"
     />
-    <span v-else aria-hidden="true" class="label-mark label-tile">{{
-      label.name.trim()[0]?.toUpperCase() ?? "?"
-    }}</span>
+    <span v-else aria-hidden="true" class="label-mark label-tile">{{ labelLetter(label.name) }}</span>
     <span class="label-id">{{ label.id }}</span>
   </span>
 </template>

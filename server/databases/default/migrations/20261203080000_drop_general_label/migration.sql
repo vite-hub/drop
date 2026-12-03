@@ -1,0 +1,2 @@
+UPDATE `drops` SET `label_key` = 'PERS' WHERE `label_key` = 'MISC' AND `owner_id` IN (SELECT `owner_id` FROM `drop_labels` WHERE `key` = 'MISC' AND `locked` = 1) AND `owner_id` NOT IN (SELECT `owner_id` FROM `drop_labels` WHERE `key` = 'PERS');--> statement-breakpoint
+UPDATE `drop_labels` SET `key` = 'PERS', `name` = 'Personal' WHERE `key` = 'MISC' AND `locked` = 1 AND `owner_id` NOT IN (SELECT `owner_id` FROM `drop_labels` WHERE `key` = 'PERS');

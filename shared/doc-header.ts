@@ -1,5 +1,5 @@
 import COPY_ICON_CSS from "./copy-icon.css?raw"
-import { labelTones } from "./label-tones"
+import { labelLetter, labelTones } from "./label-tones"
 import { siteTile } from "./site-tile"
 
 type DocHeaderAction = { id: "markdown" | "download" | "pdf"; label: string; kbd?: string }
@@ -136,7 +136,7 @@ drop-doc-facts > div { display: grid; row-gap: .125rem; min-height: 0; overflow:
 drop-doc-facts > div > div, drop-doc-label { display: grid; align-items: start; }
 drop-doc-label dd { display: flex; align-items: center; margin: 0; }
 .drop-label { position: relative; display: inline-flex; align-items: center; gap: .3125rem; height: 1.375rem; padding: 0 .4375rem 0 .25rem; border-radius: .375rem; background: var(--c-bg); box-shadow: inset 0 0 0 1px var(--c-line); color: var(--c-fg); font: 600 .75rem/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: -.01em; cursor: default; }
-.drop-label img, .drop-label .drop-tile { width: .875rem; height: .875rem; flex: none; border-radius: .1875rem; object-fit: cover; }
+.drop-label img, .drop-label .drop-tile { display: block; width: .875rem; height: .875rem; margin: 0; flex: none; border-radius: .1875rem; object-fit: cover; }
 .drop-label .drop-tile { display: grid; place-items: center; background: var(--c-ic); color: #fff; font: 700 .5625rem/1 var(--font-sans); }
 .drop-label-tip { position: absolute; z-index: 5; left: 0; top: calc(100% + .375rem); width: max-content; max-width: 18rem; padding: .375rem .5rem; border-radius: .375rem; background: var(--foreground); color: var(--background); font: 400 .75rem/1.35 var(--font-sans); letter-spacing: 0; opacity: 0; pointer-events: none; transform: translateY(-2px); transition: opacity .12s, transform .12s; }
 .drop-label:hover .drop-label-tip { opacity: 1; transform: none; }
@@ -194,6 +194,7 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
   // failed before this script ran are caught up at once.
   const siteTile = ${siteTile.toString()};
   const labelTones = ${labelTones.toString()};
+  const labelLetter = ${labelLetter.toString()};
   function siteName(href) {
     const labels = new URL(href, location.href).hostname.replace(/^www\./, "").split(".");
     if (labels.length < 2) return labels[0] || "?";
@@ -394,8 +395,9 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     const hex = /^#[0-9a-f]{6}$/i.test(label.color) ? label.color : "#737373";
     const node = el("span", { className: "drop-label" });
     for (const [key, value] of Object.entries(labelTones(hex))) node.style.setProperty(key, value);
-    node.append(label.icon ? el("img", { src: label.icon, alt: "", referrerPolicy: "no-referrer" }) : el("span", { className: "drop-tile" }, (label.name.trim()[0] || "?").toUpperCase()), label.id);
-    node.querySelector("img")?.addEventListener("error", (e) => e.target.replaceWith(el("span", { className: "drop-tile" }, (label.name.trim()[0] || "?").toUpperCase())));
+    const tile = () => el("span", { className: "drop-tile" }, labelLetter(label.name));
+    node.append(label.icon ? el("img", { src: label.icon, alt: "", referrerPolicy: "no-referrer" }) : tile(), label.id);
+    node.querySelector("img")?.addEventListener("error", (e) => e.target.replaceWith(tile()));
     node.append(el("span", { className: "drop-label-tip", role: "tooltip" }, label.description ? label.name + " \u2014 " + label.description : label.name));
     // Not a div: the front matter's rows are told apart by their place among the divs, which a new one would shift.
     box.prepend(el("drop-doc-label", {}, el("dt", {}, "Label"), el("dd", {}, node)));
