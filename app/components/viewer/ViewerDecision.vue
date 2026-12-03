@@ -245,15 +245,25 @@ watch(
   { immediate: import.meta.client },
 )
 
+const rows = useTemplateRef<HTMLElement>("rows")
+const FADE = 28
 const fadeTop = ref(false)
 const fadeBottom = ref(false)
+// An edge fades only where the list has more to scroll to, and never over a text field: a fade there would dim
+// what someone is typing into.
 function fades() {
   const box = scroller.value
   if (!box) return
-  fadeTop.value = box.scrollTop > 1
-  fadeBottom.value = box.scrollTop + box.clientHeight < box.scrollHeight - 1
+  const bounds = box.getBoundingClientRect()
+  const fields = [...box.querySelectorAll(".composer")].map((field) => field.getBoundingClientRect())
+  const over = (from: number, to: number) =>
+    fields.some((field) => field.height > 0 && field.bottom > from && field.top < to)
+  fadeTop.value = box.scrollTop > 1 && !over(bounds.top, bounds.top + FADE)
+  fadeBottom.value =
+    box.scrollTop + box.clientHeight < box.scrollHeight - 1 && !over(bounds.bottom - FADE, bounds.bottom)
 }
-useResizeObserver(scroller, fades)
+// The list grows as a question opens, an image lands or the answer box takes another line, with no scroll in between.
+useResizeObserver([scroller, rows], fades)
 
 const reduced = usePreferredReducedMotion()
 const DURATION = 280
@@ -460,7 +470,7 @@ function nextOpen(from: number) {
           :class="{ 'fade-top': fadeTop, 'fade-bottom': fadeBottom }"
           @scroll.passive="fades"
         >
-          <ul class="rows">
+          <ul ref="rows" class="rows">
             <li v-for="(decision, index) in decisions" :key="decision.id" :data-item="index">
               <button
                 v-if="several"
@@ -696,7 +706,7 @@ function nextOpen(from: number) {
   width: 100%;
   align-items: flex-start;
   gap: 8px;
-  padding: 4px 8px;
+  padding: 4px 8px 4px 7px;
   border-radius: 6px;
   text-align: left;
   font-size: 12.5px;
@@ -714,9 +724,9 @@ function nextOpen(from: number) {
   flex: none;
   display: grid;
   place-items: center;
-  width: 14px;
-  height: 14px;
-  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
   border-radius: 50%;
   box-shadow: inset 0 0 0 1px var(--ui-border-accented);
   color: var(--ui-bg);
@@ -943,7 +953,7 @@ svg path {
   place-items: center;
   width: 24px;
   height: 24px;
-  margin: 4px 0 0 4px;
+  margin: 4px 0 0 2px;
   border-radius: 6px;
   color: var(--ui-text-dimmed);
   outline: none;
@@ -993,7 +1003,7 @@ textarea {
   flex: 1;
   min-width: 0;
   max-height: 84px;
-  padding: 6px 4px;
+  padding: 6px 4px 6px 2px;
   border: 0;
   outline: 0;
   background: none;
