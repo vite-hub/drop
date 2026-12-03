@@ -2154,10 +2154,10 @@ function setAnswer(current: typeof drop.value, revision: number | undefined, id:
   }
 }
 
-async function decide(index: number, value: DecisionAnswer | null, onSaved?: () => void) {
+async function decide(index: number, value: DecisionAnswer | null, onSaved?: (saved: boolean) => void) {
   const current = drop.value
   const made = decisions.value?.[index]
-  if (!made || !canDecide.value || deciding.value) return
+  if (!made || !canDecide.value || deciding.value) return onSaved?.(false)
   deciding.value = true
   const before = currentPicks.value[index] ?? null
   const revision = decisionsRevision.value
@@ -2217,11 +2217,11 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: () 
   } catch (error) {
     set({ pick: made.pick, votes: made.votes, thread: threadBefore })
     notify.fail(value === null ? "Couldn't clear your answer" : "Couldn't save your answer", error)
-    return
+    return onSaved?.(false)
   } finally {
     deciding.value = false
   }
-  onSaved?.()
+  onSaved?.(true)
 }
 async function editAnswerMessage(index: number, id: string, body: string) {
   const current = drop.value
