@@ -94,9 +94,10 @@ const entry = `
   import Variants from "ViewerVariants"
   import FolderNav from "ViewerFolderNav"
   import { useViewerPopoverReturn } from "${root}app/composables/useViewerPopoverReturn.ts"
+  import { usePasteSend } from "${root}app/composables/usePasteSend.ts"
   import { toggleOption, writeAnswer } from "${root}app/utils/decision-answer.ts"
   import { waitsOnReader } from "${root}app/utils/comment-threads.ts"
-  Object.assign(window, Vue, VueUse)
+  Object.assign(window, Vue, VueUse, { usePasteSend })
   window.waitsOnReader = waitsOnReader
   window.toggleOption = toggleOption
   window.writeAnswer = writeAnswer
@@ -349,6 +350,7 @@ const bundle = await build({
   configFile: false,
   logLevel: "silent",
   define: { "process.env.NODE_ENV": JSON.stringify("production") },
+  resolve: { alias: { "#shared": root + "shared" } },
   plugins: [
     {
       name: "dock-fixture",
@@ -426,17 +428,19 @@ test("each question row starts with its number and keeps its circle on the first
   }
 }, 30_000)
 
-for (const [name, engine] of [
+for (const [name, engine, device] of [
   ["Chromium", chromium],
   ["Firefox", firefox],
   ["WebKit", webkit],
+  ["Chromium on a phone", chromium, { hasTouch: true }],
 ])
   test(`each option's circle sits on the first line of its text in ${name}`, async () => {
     const browser = await engine.launch()
     try {
-      const page = await browser.newPage({ viewport: { width: 360, height: 700 }, reducedMotion: "reduce" })
+      const page = await browser.newPage({ viewport: { width: 360, height: 700 }, reducedMotion: "reduce", ...device })
       for (const path of ["?decision&rich", "?decision&rich&multiple", "?decision&rich&multipleQuestions"]) {
         await openDock(page, path)
+        if (device?.hasTouch) assert.equal(await page.evaluate(() => matchMedia("(pointer: coarse)").matches), true)
         const offsets = await page.locator(".panel[data-open] .option").evaluateAll((options) =>
           options.map((option) => {
             const mark = option.querySelector(".mark").getBoundingClientRect()
@@ -803,7 +807,11 @@ test("a phone can scroll to and submit a written decision with nine choices", as
       await input.tap()
       await input.fill("A different option")
       await page.locator(".panel[data-open]").getByRole("button", { name: "Save answer" }).tap()
-      assert.deepEqual(await page.evaluate(() => window.answer), { options: [], text: "A different option" })
+      assert.deepEqual(await page.evaluate(() => window.answer), {
+        options: [],
+        text: "A different option",
+        message: true,
+      })
     }
   } finally {
     await browser.close()

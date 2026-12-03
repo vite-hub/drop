@@ -81,7 +81,10 @@ function decisionLines(decisions: NonNullable<DropDetail["decisions"]>, version:
       ? `Answered: ${answered(pick, origin)} (v${pick.version}${pick.by ? `, by ${pick.by}` : ""}, ${new Date(pick.at).toISOString()})${pick.version < version ? `. This answer is older than v${version}, the version you read: it answered "${pick.question}" on an earlier version, so check it still applies.` : pick.beforeEdit ? ". This answer was made before the content was edited, so check it still applies." : ""}`
       : "Not answered yet."
     const heading = `${decisions.length > 1 ? `### ${index + 1}. ` : ""}#${decision.id}: ${decision.question}`
-    return `${heading}${decision.multiple ? " (more than one option allowed)" : ""}\n${decision.options.map((option, at) => `${at + 1}. ${option.title}${option.recommended ? ` (${option.recommended})` : ""}${option.detail ? ` - ${option.detail}` : ""}`).join("\n")}\n${result}`
+    const thread = decision.thread?.length
+      ? `\nThread under it, oldest first (answer with reply and question: "${decision.id}"):\n${decision.thread.map((message) => `- ${message.agent ? `${message.agent.name} (agent)` : (message.by ?? "Someone")}, v${message.version}, ${new Date(message.at).toISOString()}${message.editedAt ? ", edited" : ""}: ${JSON.stringify(message.body)}`).join("\n")}`
+      : ""
+    return `${heading}${decision.multiple ? " (more than one option allowed)" : ""}\n${decision.options.map((option, at) => `${at + 1}. ${option.title}${option.recommended ? ` (${option.recommended})` : ""}${option.detail ? ` - ${option.detail}` : ""}`).join("\n")}\n${result}${thread}`
   })
   return `## ${decisions.length > 1 ? "Decisions" : "Decision"}\n${questions.join("\n\n")}`
 }
