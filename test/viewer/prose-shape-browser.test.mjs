@@ -6,7 +6,8 @@ import { planDocument } from "../../shared/documents.ts"
 
 const command = "pnpm run build && pnpm run lint && pnpm run typecheck && pnpm run doctor"
 const body = `<p id="command" style="width:490px;font-size:16px">Run <code>${command.replaceAll("&", "&amp;")}</code> before shipping the release.</p>
-<p id="prose">Ship it (after the final check) today.</p>`
+<p id="prose">Ship it (after the final check) today.</p>
+<p>The deploy finished at 14:02, but the worker didn't start, because its binding was missing from the new config; however, nobody noticed until 3.5% of requests failed (most of them from the EU region, which still runs the old build).</p>`
 
 test("shape prose leaves inline code intact and points and areas on permanent content", async () => {
   const browser = await chromium.launch()
@@ -27,6 +28,7 @@ test("shape prose leaves inline code intact and points and areas on permanent co
     )
     await page.goto("https://drop.test/")
     await page.waitForFunction(() => posts.some((message) => message.type === "ready"))
+    await page.waitForFunction(() => posts.some((message) => message.type === "shape-fits" && message.fits))
     const frame = page.frames()[1]
     assert.equal(await frame.locator("#command code").innerHTML(), command.replaceAll("&", "&amp;"))
     assert.equal(await frame.locator("#command > drop-break").count(), 1)

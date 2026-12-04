@@ -42,6 +42,7 @@ export function useViewerFrame(options: {
   width: Ref<DocWidth>
   zen?: Ref<boolean>
   shape?: Ref<boolean>
+  shapeFits?: Ref<boolean>
   annotations: ReturnType<typeof useViewerAnnotations>
   comments?: Ref<{ style: "card" | "pin"; me: { name: string; image: string | null } | null; only: string[] }>
   clickComments?: Ref<boolean>
@@ -224,6 +225,8 @@ export function useViewerFrame(options: {
   }
 
   const unplaced = ref(new Set<string>())
+  const shapeFits = options.shapeFits ?? ref(false)
+  watch([() => drop.value.id, () => drop.value.version], () => (shapeFits.value = false))
 
   let runtimeReports: { id: string; version: number; errors: RuntimeReport[] } | null = null
   async function postRuntimeReports({ id, version, errors }: { id: string; version: number; errors: RuntimeReport[] }) {
@@ -387,6 +390,9 @@ export function useViewerFrame(options: {
         return embeds.page(message.link, message.page, send)
       case "unplaced":
         unplaced.value = new Set(message.ids)
+        return
+      case "shape-fits":
+        shapeFits.value = message.fits
         return
       case "tool":
         frameTool.value = message.tool

@@ -107,6 +107,7 @@ export const FrameMessage = v.variant("type", [
     focused: v.optional(v.boolean()),
   }),
   v.object({ type: v.literal("unplaced"), ids: v.array(v.string()) }),
+  v.object({ type: v.literal("shape-fits"), fits: v.boolean() }),
   v.object({
     type: v.literal("touch"),
     phase: v.picklist(["start", "move", "end", "cancel"]),
