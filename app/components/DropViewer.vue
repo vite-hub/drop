@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { DocWidth } from "#shared/documents"
 import type ViewerMoreMenu from "~/components/viewer/ViewerMoreMenu.vue"
+import type ViewerPageTab from "~/components/viewer/ViewerPageTab.vue"
 import type { PdfPage } from "~/components/viewer/ViewerPdf.vue"
 import type ViewerReviewDock from "~/components/viewer/ViewerReviewDock.vue"
 import type { VideoFrame } from "~/components/viewer/ViewerVideo.vue"
@@ -145,6 +146,7 @@ function restoreToolFocus(invoker?: HTMLElement) {
 }
 function showComments() {
   if (!hasComments.value || editing.value) return
+  pageTab.value?.close("never")
   shareOpen.value = false
   tool.value = "browse"
   commentsOpen.value = true
@@ -162,12 +164,15 @@ async function showUnsent() {
   commentsStatus.value = "open"
   showComments()
 }
-function closeComments() {
+function hideComments() {
   if (popover.value?.type === "thread") popover.value = null
   commentsOpen.value = false
   tool.value = "browse"
   annotations.beginFocus()
   selection.value = null
+}
+function closeComments() {
+  hideComments()
   reviewDock.value?.focusTrigger()
 }
 function toggleComments() {
@@ -194,7 +199,7 @@ watch(commentMode, (on) => {
     tool.value = "browse"
   } else if (commentsOpen.value) closeComments()
 })
-const pageTab = useTemplateRef<{ show: () => Promise<void>; close: () => void }>("pageTab")
+const pageTab = useTemplateRef<InstanceType<typeof ViewerPageTab>>("pageTab")
 const pageDrafts = new Set<string>()
 function trackPageDraft(id: string, pending: boolean) {
   if (pending) pageDrafts.add(id)
@@ -203,7 +208,7 @@ function trackPageDraft(id: string, pending: boolean) {
 async function commentOnPage() {
   popover.value = null
   if (canUseCommentMode.value && canCommentOnPage.value) {
-    if (commentsOpen.value) closeComments()
+    if (commentsOpen.value) hideComments()
     commentMode.value = true
     await nextTick()
     return pageTab.value?.show()
@@ -2065,7 +2070,6 @@ const pageTabShown = computed(
     drop.value.kind !== "board" && annotationsEnabled.value && !editing.value && !lightbox.value && !shownVersion.value,
 )
 const hasPageComments = computed(() => pageTabShown.value && wholePage.value.length > 0)
-watch(popover, (shown) => shown && pageTab.value?.close())
 const pillNeeded = computed(() => reviewing.value || Boolean(variants.value && !lightbox.value && !shownVersion.value))
 const pillFolded = computed(() => zen.value && !pillNeeded.value)
 const commentTrack = computed(() => hasComments.value && !trashed.value && !editing.value && !marking.value)
@@ -2110,6 +2114,10 @@ const currentThreads = computed(() => (drop.value.decisions ?? []).map((decision
 const currentVotes = computed(() => (drop.value.decisions ?? []).map((decision) => decision.votes))
 const decisionCollapsed = ref(false)
 watch(decisionCollapsed, (folded) => !folded && pageTab.value?.close())
+function expandPageTab() {
+  if (commentsOpen.value) hideComments()
+  decisionCollapsed.value = true
+}
 const shownQuestion = ref(0)
 watch(
   () => drop.value.id,
@@ -2674,7 +2682,7 @@ watch(
               :draft-key="isApp ? page : undefined"
               :visible="pageTabShown"
               @draft-change="trackPageDraft"
-              @expand="decisionCollapsed = true"
+              @expand="expandPageTab"
               @open="focusComment"
             />
           </template>

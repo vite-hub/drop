@@ -253,6 +253,12 @@ const entry = `
       }))
       const dock = Vue.ref(null)
       const showList = Vue.ref(false)
+      const pageTabRef = Vue.ref(null)
+      function showComments() {
+        pageTabRef.value?.close("never")
+        showList.value = true
+      }
+      window.showComments = showComments
       if (params.has("app")) appPage.value = "home.html"
       window.changeAppPage = path => { appPage.value = path }
       const hand = Vue.ref(params.has("hand"))
@@ -277,12 +283,14 @@ const entry = `
       })
       const pageTab = () => params.has("composer")
         ? Vue.h(PageTab, {
+            ref: pageTabRef,
             comments: wholePage,
-            commenting: commenting.value && !showList.value,
+            commenting: commenting.value,
             canComment: true,
             visible: pageTabVisible.value,
             draftKey: appPage.value,
             onDraftChange: (id, pending) => { if (pending) drafts.add(id); else drafts.delete(id) },
+            onExpand: () => { showList.value = false },
             onOpen: comment => window.opened.push(comment.id),
           })
         : null
@@ -300,7 +308,7 @@ const entry = `
             Vue.h(FolderNav, { folder: "Reviews", folderTo: "/drops/folder", items: folderItems, at: 1, to: item => "/drops/" + item.id }),
             spacer(),
           ] : []),
-          ...(hasCanvas ? [] : [Vue.h("button", { onClick: () => { showList.value = true } }, "Comments")]),
+          ...(hasCanvas ? [] : [Vue.h("button", { onClick: showComments }, "Comments")]),
           ...(hasCanvas ? [
             Vue.h(Variants, {
               state: { canvas: true, zoom: 100, tool: hand.value ? "hand" : "move", current: 0, variants: [{ id: "v-first", label: "First" }] },
@@ -1503,6 +1511,40 @@ test("the comment mode toggle replaces separate Whole page and Stop commenting b
     assert.equal(await dock.getByRole("button", { name: "Hide comments" }).count(), 1)
     await active.click()
     await inactive.getByText("2 new", { exact: true }).waitFor()
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("switching between All comments and Whole page leaves one card open and keeps focus and the draft", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 360, height: 360 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    })
+    page.setDefaultTimeout(5000)
+    await openDock(page, "?composer=1")
+    const allComments = page.getByRole("button", { name: "Comments", exact: true })
+    const list = page.getByRole("region", { name: "Comments", exact: true })
+    const trigger = page.locator("[data-page-tab-trigger]")
+    const field = page.getByRole("textbox", { name: "Comment on this item", exact: true })
+
+    await allComments.tap()
+    await list.waitFor()
+    await trigger.tap()
+    await list.waitFor({ state: "hidden" })
+    await field.fill("Unsent\npage draft")
+
+    await page.evaluate(() => window.showComments())
+    await field.waitFor({ state: "hidden" })
+    await page.waitForFunction(() => document.activeElement?.id === "drop-comments")
+
+    await trigger.press("Enter")
+    await list.waitFor({ state: "hidden" })
+    assert.equal(await field.inputValue(), "Unsent\npage draft")
+    assert.equal(await trigger.evaluate((button) => button === document.activeElement), true)
   } finally {
     await browser.close()
   }

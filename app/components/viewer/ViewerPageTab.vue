@@ -43,11 +43,12 @@ async function show() {
   await nextTick()
   composer.value?.focus()
 }
-function close(refocus = false) {
+function close(refocus: "auto" | "always" | "never" = "auto") {
   if (!expanded.value) return
   const inside = root.value?.contains(document.activeElement)
   expanded.value = false
-  if (refocus || inside) void nextTick(() => trigger.value?.focus({ preventScroll: true }))
+  if (refocus === "always" || (refocus === "auto" && inside))
+    void nextTick(() => trigger.value?.focus({ preventScroll: true }))
 }
 function press() {
   if (state.value === "open") return close()
@@ -58,7 +59,7 @@ function escape(event: KeyboardEvent) {
   if (state.value !== "open") return
   event.stopPropagation()
   event.preventDefault()
-  close(true)
+  close("always")
 }
 function open(comment: DropComment) {
   expanded.value = false
