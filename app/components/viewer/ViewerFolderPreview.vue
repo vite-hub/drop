@@ -56,23 +56,8 @@ const items = computed(() =>
     : undefined,
 )
 const next = shallowRef<DropSummary | null>(null)
-const pending = shallowRef<DropSummary | null>(null)
-const selectedId = computed(() => (pending.value ?? next.value)?.id)
-const doubleClickWindow = 500
-const reveal = useTimeoutFn(
-  () => {
-    next.value = pending.value
-    pending.value = null
-  },
-  doubleClickWindow,
-  { immediate: false },
-)
-function cancelReveal() {
-  reveal.stop()
-  pending.value = null
-}
 function closeNext() {
-  cancelReveal()
+  unpinRow()
   next.value = null
 }
 const outside = (item: DropSummary) => (item.href && !linkedDropTarget(item.href, origin) ? item.href : undefined)
@@ -84,14 +69,44 @@ const openItem = (item: DropSummary) =>
   outside(item) ? void window.open(item.href, "_blank", "noopener,noreferrer") : void navigateTo(toOf(item))
 const rows = useTemplateRef("rows")
 const column = useTemplateRef("column")
+let pinned: { row: HTMLElement; scroller: HTMLElement; stack: HTMLElement } | undefined
+function pinRow(row: HTMLElement) {
+  if (pinned?.row === row) return
+  const scroller = row.closest("aside")
+  const stack = scroller?.firstElementChild
+  if (!scroller || !(stack instanceof HTMLElement)) return
+  const width = scroller.getBoundingClientRect().width
+  const scrollWidth = scroller.scrollWidth
+  scroller.scrollTo({ left: scroller.scrollLeft, behavior: "instant" })
+  scroller.style.width = `${width}px`
+  stack.style.minWidth = `${scrollWidth}px`
+  pinned = { row, scroller, stack }
+}
+function unpinRow() {
+  if (!pinned) return
+  pinned.scroller.style.removeProperty("width")
+  pinned.stack.style.removeProperty("min-width")
+  pinned = undefined
+}
+onBeforeUnmount(unpinRow)
+async function showNext() {
+  await nextTick()
+  if (!pinned) column.value?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" })
+}
+function releasePointer(event: PointerEvent) {
+  if (event.currentTarget !== pinned?.row) return
+  unpinRow()
+  void showNext()
+}
 function pickItem(event: MouseEvent, item: DropSummary) {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0 || !event.detail) return
   event.preventDefault()
-  cancelReveal()
-  if (event.detail > 1) return openItem(item)
-  if (next.value?.id === item.id) return
-  pending.value = item
-  reveal.start()
+  if (event.detail > 1 && next.value?.id === item.id) return openItem(item)
+  const row = event.currentTarget as HTMLElement
+  if (pinned?.row !== row) unpinRow()
+  if ((event as PointerEvent).pointerType !== "touch" && row.matches(":hover")) pinRow(row)
+  next.value = item
+  if (!pinned) void showNext()
 }
 function walk(event: KeyboardEvent) {
   if (event.key === "Escape") return closeNext()
@@ -102,16 +117,12 @@ function walk(event: KeyboardEvent) {
   const at = links.findIndex((row) => row === event.target)
   if (at === -1) return
   event.preventDefault()
-  cancelReveal()
+  unpinRow()
   const index = Math.min(list.length - 1, Math.max(0, at + step))
   next.value = list[index]!
   links[index]?.focus()
+  void showNext()
 }
-watch(next, async (item) => {
-  if (!item) return
-  await nextTick()
-  column.value?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" })
-})
 const about = computed(() =>
   [
     KIND_LABELS[props.child.kind],
@@ -164,15 +175,16 @@ const about = computed(() =>
         <ul v-else ref="rows" :aria-label="`In ${title}`" class="flex flex-col gap-px" @keydown="walk">
           <li v-for="item in items" :key="item.id">
             <NuxtLink
-              :aria-current="selectedId === item.id ? 'true' : undefined"
+              :aria-current="next?.id === item.id ? 'true' : undefined"
               class="flex items-center gap-2 rounded-md px-2 py-1 outline-none select-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) focus-visible:ring-inset"
-              :class="selectedId === item.id ? 'bg-accented/70' : 'hover:bg-elevated'"
+              :class="next?.id === item.id ? 'bg-accented/70' : 'hover:bg-elevated'"
               :data-id="item.id"
               draggable="false"
               :rel="outside(item) ? 'noopener noreferrer' : undefined"
               :target="outside(item) ? '_blank' : undefined"
               :to="toOf(item)"
               @click.capture="pickItem($event, item)"
+              @pointerleave="releasePointer"
             >
               <span
                 class="grid size-6 shrink-0 place-items-center rounded-md bg-elevated text-muted ring-1 ring-default ring-inset"
