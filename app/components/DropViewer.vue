@@ -2715,6 +2715,11 @@ watch(
               @expand="expandPageTab"
               @open="focusComment"
             />
+            <LazyViewerItemsTab
+              v-if="variants && !variants.canvas && !editing && !lightbox && !shownVersion"
+              :state="variants"
+              @command="picker"
+            />
           </template>
           <template #panel>
             <ReuseComposer v-if="!floating" />
@@ -2780,7 +2785,7 @@ watch(
                 "
                 @view="(hash) => send({ type: 'picker', do: 'view', hash })"
               />
-              <span aria-hidden="true" class="w-1 shrink-0" :class="prototypeCanvas && 'max-sm:hidden'" />
+              <span v-if="prototypeCanvas" aria-hidden="true" class="w-1 shrink-0 max-sm:hidden" />
             </template>
             <template v-if="editing">
               <AvatarStack
