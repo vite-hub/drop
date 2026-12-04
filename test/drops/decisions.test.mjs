@@ -166,8 +166,8 @@ test("a doc's top-level ::poll blocks are its questions: polls at the end leave 
   const { html, decisions } = await dropDetail(await findDrop(made.id), who, "https://drop.example")
   assert.equal(decisions.length, 3)
   assert.ok(
-    html.includes(
-      '<nav class="drop-questions" aria-label="Questions"><button type="button" data-question="layout" title="Which layout?">Question 1</button><button type="button" data-question="accent" title="Which accent?">Question 2</button></nav>',
+    /<nav class="drop-questions" aria-label="Questions"><button type="button" data-question="layout"><span class="drop-question-n">Question 1<\/span><span class="drop-question-text">Which layout\?<\/span>.*?<\/button><button type="button" data-question="accent"><span class="drop-question-n">Question 2<\/span><span class="drop-question-text">Which accent\?<\/span>.*?<\/button><\/nav>/.test(
+      html,
     ),
     html,
   )
@@ -207,7 +207,10 @@ test("publish and the page agree on which polls are questions, past a comment ca
     ["layout"],
   )
   const { html } = await dropDetail(await findDrop(made.id), who, "https://drop.example")
-  assert.match(html, /<button type="button" data-question="layout" title="Which layout\?">Question 1<\/button>/)
+  assert.match(
+    html,
+    /<button type="button" data-question="layout"><span class="drop-question-n">Question 1<\/span><span class="drop-question-text">Which layout\?<\/span>/,
+  )
   assert.doesNotMatch(html, /data-quiz-id="layout"/)
 })
 

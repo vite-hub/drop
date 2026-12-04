@@ -95,7 +95,7 @@ for (const tag of ["style", "script"]) {
     const block = `<${tag}>/* 1 < 2 */</${tag}>`
     const decisions = ["first", "second"].map((id) => ({ id, question: "Which?" }))
     const adjacent = placeQuestions(`${poll("first")}${block}${poll("second")}`, decisions)
-    assert.match(adjacent, /data-question="first"[^<]*>Question 1<\/button><button[^>]*data-question="second"/)
+    assert.match(adjacent, /data-question="first">(?:(?!<\/button>).)*<\/button><button[^>]*data-question="second"/)
     const separated = placeQuestions(`${poll("first")}${block}<p>Visible</p>${block}${poll("second")}`, decisions)
     assert.match(separated, /data-question="first"[\s\S]*<p>Visible<\/p>[\s\S]*data-question="second"/)
   })

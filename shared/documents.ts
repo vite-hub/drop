@@ -28,13 +28,23 @@ html, body { background-image: var(--surface-grain); background-size: var(--surf
 main { width: min(100% - 2rem, var(--drop-column, 52rem) + var(--drop-rail, 0px)); margin: 0 auto; padding: 3.5rem 1.5rem 6rem; }
 @media (max-width: 36rem) { main { width: min(100% - 1.25rem, var(--drop-column, 52rem)); } }
 .typeset :is(h2, h3) { scroll-margin-top: 1.5rem; }
-/* A question asked in the middle of a doc (server/utils/doc-questions.ts): a button that opens the questions pill on it. */
-.typeset .drop-questions { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.25rem 0; }
-.drop-questions button { font: inherit; font-size: .8125rem; font-weight: 500; line-height: 1.25rem; color: var(--foreground); cursor: pointer;
-  padding: .25rem .75rem; border: 1px solid var(--border); border-radius: 999px; background: var(--background);
-  transition: background-color .15s ease-out; }
-@media (hover: hover) { .drop-questions button:hover { background: var(--accent); } }
-.drop-questions button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+/* A question asked in the middle of a doc (server/utils/doc-questions.ts): one row per question, with its words, that
+   opens the questions pill on it. Questions in a row share one box. */
+.typeset .drop-questions { display: flex; flex-direction: column; margin: 1.5rem 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); overflow: hidden; }
+.drop-questions button { display: grid; grid-template-columns: 1fr auto; column-gap: 1rem; align-items: center; width: 100%; margin: 0; padding: .75rem 1rem;
+  border: 0; background: transparent; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; transition: background-color .15s ease-out; }
+.drop-questions button + button { border-top: 1px solid var(--border); }
+.drop-question-n { grid-column: 1; color: var(--muted-foreground); font: 500 .6875rem/1rem var(--font-mono); letter-spacing: .04em; text-transform: uppercase; }
+.drop-question-text { grid-column: 1; margin-top: .125rem; font-size: .9375rem; font-weight: 500; line-height: 1.375rem; text-wrap: pretty; }
+.drop-question-go { grid-column: 2; grid-row: 1 / span 2; display: inline-flex; align-items: center; gap: .125rem; color: var(--muted-foreground); font-size: .8125rem; font-weight: 500; transition: color .15s ease-out; }
+.drop-question-go svg { transition: translate .15s ease-out; }
+@media (hover: hover) {
+  .drop-questions button:hover { background: var(--muted); }
+  .drop-questions button:hover .drop-question-go { color: var(--foreground); }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) { .drop-questions button:hover .drop-question-go svg { translate: 2px 0; } }
+.drop-questions button:active { background: color-mix(in oklab, var(--muted), var(--foreground) 5%); }
+.drop-questions button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 /* \`::drop\` (EMBEDS_SCRIPT): another drop's box, a link until the viewer fills it with the drop in a frame. */
 .drop-embed { display: grid; place-items: center; height: var(--drop-embed-height, 480px); margin: 1.5rem 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--muted); overflow: hidden; }
 .drop-embed iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--background); }
