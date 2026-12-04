@@ -249,6 +249,7 @@ function copiedValues(sql, start) {
     const char = sql[i]
     if (quote) quote = char === quote ? null : quote
     else if ("'`\"".includes(char)) quote = char
+    else if (char === "[") quote = "]"
     else if (char === "(") depth++
     else if (char === ")") depth--
     else if (depth === 0 && char === ",") {
@@ -260,21 +261,48 @@ function copiedValues(sql, start) {
   return []
 }
 
-test("a migration that copies rows into a table carries each row's author, never a literal NULL", () => {
-  const copy = /INSERT\s+(?:OR\s+\w+\s+)?INTO\s+`?(\w+)`?\s*\(([^)]*)\)\s*SELECT\s/gi
+function blankAuthorCopies({ tag, sql }) {
+  if (Object.hasOwn(blankAuthorAllowed, tag)) return []
+
+  const copy = /\bINSERT\s+(?:OR\s+\w+\s+)?INTO\s+("[^"]+"|`[^`]+`|\[[^\]]+\]|\w+)\s*\(([^)]*)\)\s*SELECT\s/gi
+  const tokens = /'(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\]|(--[^\r\n]*|\/\*[\s\S]*?\*\/)/g
+  const uncommented = sql.replace(tokens, (token, comment) => (comment ? " " : token))
+  const unquote = (identifier) => identifier.trim().replace(/^[`"[]|[`"\]]$/g, "")
   const blank = []
-  for (const { tag, sql } of dropMigrations()) {
-    for (const match of sql.matchAll(copy)) {
-      const [, table, list] = match
-      const columns = list.split(",").map((column) => column.replace(/[\s`"]/g, ""))
-      const values = copiedValues(sql, match.index + match[0].length)
-      for (const column of authorColumns) {
-        if (values[columns.indexOf(column)]?.toUpperCase() === "NULL" && !(tag in blankAuthorAllowed))
-          blank.push(`${tag}: ${table}.${column} gets a literal NULL. Carry the source row's author instead.`)
-      }
+  for (const match of uncommented.matchAll(copy)) {
+    const [, table, list] = match
+    const columns = list.split(",").map((column) => unquote(column).toLowerCase())
+    const values = copiedValues(uncommented, match.index + match[0].length)
+    for (const column of authorColumns) {
+      if (values[columns.indexOf(column)]?.toUpperCase() === "NULL")
+        blank.push(`${tag}: ${unquote(table)}.${column} gets a literal NULL. Carry the source row's author instead.`)
     }
   }
-  assert.deepEqual(blank, [])
+  return blank
+}
+
+test.each([
+  'INSERT INTO "copied" (user_id, agent) SELECT NULL, NULL FROM source;',
+  "INSERT INTO copied (USER_ID, AGENT) SELECT NULL, NULL FROM source;",
+  "INSERT INTO copied (user_id, agent) SELECT NULL /* member */, NULL -- agent\nFROM source;",
+])("the migration author guard detects null authors in %s", (sql) => {
+  assert.deepEqual(blankAuthorCopies({ tag: "fixture", sql }), [
+    "fixture: copied.user_id gets a literal NULL. Carry the source row's author instead.",
+    "fixture: copied.agent gets a literal NULL. Carry the source row's author instead.",
+  ])
+})
+
+test("the migration author guard ignores commented-out SQL and preserves quoted text", () => {
+  const sql = `-- INSERT INTO copied (user_id, agent) SELECT NULL, NULL FROM source;
+INSERT INTO copied (note, user_id, agent) SELECT 'a -- comment', user_id, agent FROM source;
+INSERT INTO copied (note, user_id, agent) SELECT 'a /* comment */', NULL, agent FROM source;`
+  assert.deepEqual(blankAuthorCopies({ tag: "fixture", sql }), [
+    "fixture: copied.user_id gets a literal NULL. Carry the source row's author instead.",
+  ])
+})
+
+test("a migration that copies rows into a table carries each row's author, never a literal NULL", () => {
+  assert.deepEqual(dropMigrations().flatMap(blankAuthorCopies), [])
 })
 
 test.each(["cleared", "rewritten"])("a legacy note stays anonymous when its answer was %s", (change) => {
