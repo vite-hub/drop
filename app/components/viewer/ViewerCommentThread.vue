@@ -310,7 +310,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
             >. What it points at may have changed since.
           </p>
           <p v-if="comment.kind === 'page'" class="flex items-center gap-1.5 text-xs text-muted">
-            <UIcon :name="COMMENT_ICON" class="size-3.5" />General feedback
+            <UIcon :name="COMMENT_ICON" class="size-3.5" />Page
           </p>
           <ViewerSuggestion
             v-else-if="comment.quote && comment.suggestion !== null"
