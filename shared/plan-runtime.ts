@@ -2094,6 +2094,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.type === "width" && typeof m.column === "string") { document.documentElement.style.setProperty("--drop-column", m.column); render(); }
     // A root class hides the outline in Zen and tells comark-outline to recalculate its placement.
     if (m.type === "zen") { document.documentElement.classList.toggle("drop-zen", m.on === true); render(); }
+    // Shape prose (shared/prose-shape.ts): a Markdown doc lays its sentences out by clause.
+    if (m.type === "shape") { document.documentElement.classList.toggle("drop-shape", m.on === true); document.dispatchEvent(new Event("drop:shape")); render(); }
     // The comment whose thread Drop shows, if any: its card stays raised and its text marked while it's open.
     if (m.type === "active") {
       opened = typeof m.id === "string" ? m.id : null;
