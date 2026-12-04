@@ -587,8 +587,10 @@ function nextWidth() {
 }
 const zen = useZen()
 const proseShape = useProseShape()
+const shapeFits = ref(false)
 const peek = ref(false)
 const toggleZen = () => (zen.value = !zen.value)
+const toggleShape = () => (proseShape.value = !proseShape.value)
 watch(zen, (on) => on && (moreOpen.value = false))
 
 const gallery = useGallery(drop, publicView)
@@ -623,6 +625,7 @@ const { docFrames, contentOrigin, frameSrc, frameKey, frameScheme, ready, send, 
     width: docWidth,
     zen,
     shape: proseShape,
+    shapeFits,
     annotations,
     clickComments: commentMode,
     threadOverCard: computed(() => Boolean(threadSpot.value?.rail)),
@@ -1277,7 +1280,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
         ]
       : []),
   ]
-  const experimental: DropdownMenuItem[] = widens.value
+  const experimental: DropdownMenuItem[] = shapeFits.value
     ? [
         { type: "label" as const, label: "Experimental" },
         {
@@ -1285,7 +1288,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
           label: "Shape prose",
           icon: "i-mingcute-align-left-line",
           checked: proseShape.value,
-          ...pick("shape", () => (proseShape.value = !proseShape.value)),
+          ...pick("shape", toggleShape),
         },
       ]
     : []
@@ -1804,6 +1807,18 @@ function dropPalette() {
       active: zen.value,
       onSelect: usage.palette("zen", toggleZen),
     },
+    ...(shapeFits.value
+      ? [
+          {
+            label: "Shape prose",
+            description: "One clause per line, with joining words, negations, numbers and names colored",
+            suffix: "Experimental",
+            icon: "i-mingcute-align-left-line",
+            active: proseShape.value,
+            onSelect: usage.palette("shape", toggleShape),
+          },
+        ]
+      : []),
     ...(widens.value
       ? widths.map((width) => ({
           label: width.label,

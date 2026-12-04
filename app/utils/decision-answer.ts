@@ -1,4 +1,4 @@
-import { choicesFor } from "#shared/poll-results"
+import { choiceAt, choicesFor } from "#shared/poll-results"
 import type { CommentAttachment, DropDecision, DropPick, DropPickMessage } from "#shared/types"
 
 export type DecisionAnswer = { options: number[]; text?: string; images?: string[]; files?: File[]; message?: boolean }
@@ -55,7 +55,7 @@ export function pickFrom(
   ]
   return {
     id: decision.id,
-    choices: value.options.map((option) => ({ option, title: decision.options[option]!.title })),
+    choices: value.options.map((option) => choiceAt(decision, option)),
     ...(value.text ? { text: value.text } : {}),
     ...(images.length ? { images } : {}),
     question: decision.question,

@@ -161,7 +161,7 @@ ${EDITOR:-nano} .env
 docker compose -f compose.yaml -f compose.build.yaml up -d --build
 ```
 
-For the [ViteHub Console](/docs/self-host#github), also set `DROP_PUBLIC_URL=https://drop.example.com` in `.env`: the build compiles it in. Drop runs the D1 migrations before it starts. To update, `git pull` and run the same command. Changing to SQLite needs a separate data migration.
+For signed [ViteHub Console](/docs/self-host#github) calls, also set `VITEHUB_PUBLIC_URL=https://drop.example.com` in the container's runtime environment, or set `DROP_PUBLIC_URL=https://drop.example.com` in `.env` to compile the origin into a custom build. Drop runs the D1 migrations before it starts. To update, `git pull` and run the same command. Changing to SQLite needs a separate data migration.
 
 ## Updates and backups {#data}
 
