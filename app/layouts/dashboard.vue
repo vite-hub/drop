@@ -47,13 +47,13 @@ const workspace = computed(() => [
         },
       ]
     : []),
-  ...(admin.value
+  ...(me.value?.consoleUsers
     ? [
         {
           label: "Console",
           icon: "i-mingcute-settings-3-line",
           activeIcon: "i-mingcute-settings-3-fill",
-          to: me.value?.consoleUsers,
+          to: me.value.consoleUsers,
           target: "_blank",
           active: false,
         },

@@ -418,7 +418,6 @@ export interface Viewer {
   mode: DropMode
   publicLinkDays: number | null
   skills: number
-  /** The Users page of this app in the ViteHub Console that the server links to. Admins only. */
   consoleUsers?: string
   teams?: ViewerTeam[]
   billing?: { freeMembers: number; annual: boolean }

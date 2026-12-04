@@ -115,9 +115,11 @@ const pages = computed<CommandPaletteItem[]>(() =>
       kbds: ["?"],
       onSelect: () => (shortcutsOpen.value = true),
     },
+    ...(me.value?.consoleUsers
+      ? [{ label: "Console", icon: "i-mingcute-settings-3-line", to: me.value.consoleUsers, target: "_blank" }]
+      : []),
     ...(me.value?.role === "admin"
       ? [
-          { label: "Console", icon: "i-mingcute-settings-3-line", to: me.value?.consoleUsers, target: "_blank" },
           { label: "Review shares", icon: "i-mingcute-safety-certificate-line", to: "/admin/review" },
           { label: "Reports", icon: "i-mingcute-flag-1-line", to: "/admin/reports" },
         ]

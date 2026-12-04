@@ -1,7 +1,7 @@
 // doctor-disable nuxt/middleware/no-route-middleware-api-security -- public on purpose: signed out, it answers null.
 import { inArray } from "drizzle-orm"
-import { defineHandler, getRequestURL } from "h3"
-import { hostedConsoleUrl } from "vite-hub/runtime"
+import { defineHandler } from "h3"
+import { hostedConsoleUrl, resolvePublicUrl } from "vite-hub/runtime"
 import { db } from "vite-hub/database"
 import { organization } from "../databases/default/index"
 import type { Viewer } from "#shared/types"
@@ -10,6 +10,15 @@ import { identify } from "../utils/identity"
 import { sharePolicy } from "../utils/share"
 import settings from "../skills"
 import { billingConfig, teamBilling, teamsEnabled } from "../utils/teams"
+
+function consoleUsersUrl(request: Request) {
+  try {
+    const origin = resolvePublicUrl({ request })
+    return origin ? hostedConsoleUrl(origin, "/auth") : undefined
+  } catch {
+    return undefined
+  }
+}
 
 export default defineHandler(async (event): Promise<Viewer | null> => {
   const who = await identify(event)
@@ -35,6 +44,7 @@ export default defineHandler(async (event): Promise<Viewer | null> => {
       pastDue: pastDue.has(item.id),
     }))
     .sort((a, b) => a.name.localeCompare(b.name))
+  const consoleUsers = who.role === "admin" ? consoleUsersUrl(event.req) : undefined
   return {
     id: who.userId,
     name: who.name,
@@ -45,7 +55,7 @@ export default defineHandler(async (event): Promise<Viewer | null> => {
     mode,
     publicLinkDays,
     skills,
-    ...(who.role === "admin" ? { consoleUsers: hostedConsoleUrl(getRequestURL(event).origin, "/auth") } : {}),
+    ...(consoleUsers ? { consoleUsers } : {}),
     ...(teamsEnabled(event) ? { teams } : {}),
     ...(billing.enabled
       ? { billing: { freeMembers: billing.freeMembers, annual: Boolean(billing.annualPriceId) }, paid: paid.size > 0 }
