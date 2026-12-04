@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { type H3Event, HTTPError } from "h3"
 import * as v from "valibot"
 import { chunkParameters, db } from "vite-hub/database"
+import { choiceAt } from "#shared/poll-results"
 import { MAX_COMMENT_IMAGES } from "#shared/schemas"
 import type { CommentAttachment, DropChoice, DropDecision, DropPick, DropPickMessage } from "#shared/types"
 import { dropPickMessages, dropPicks, drops, user } from "../databases/default/index"
@@ -363,7 +364,7 @@ export async function changePick(
     throw new HTTPError({ status: 400, statusText: "This decision takes one option." })
   if (files.length && drop.kind === "folder")
     throw new HTTPError({ status: 400, statusText: "Answers on folders take no images." })
-  const choices = options.map((option) => ({ option, title: decision.options[option]!.title }))
+  const choices = options.map((option) => choiceAt(decision, option))
   const added = files.length ? (await storeImages(await imageParent(drop), files, who.name)).map((row) => row.id) : []
   const images = [...kept, ...added]
   const at = Math.max(Date.now(), revision)

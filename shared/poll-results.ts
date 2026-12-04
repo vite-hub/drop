@@ -1,11 +1,17 @@
-import type { DropDecision, DropPick } from "#shared/types"
+import type { DropChoice, DropDecision, DropPick } from "#shared/types"
+
+export function choiceAt(decision: DropDecision, option: number): DropChoice {
+  const { title, sourceTitle } = decision.options[option]!
+  return { option, title, ...(sourceTitle === undefined ? {} : { sourceTitle }) }
+}
 
 export function choicesFor(decision: DropDecision, pick: DropPick, version: number) {
   if (pick.version === version && !pick.beforeEdit) return pick.choices
-  const titles = decision.options.map((option) => option.title)
+  const titles = decision.options.map((option) => option.sourceTitle ?? option.title)
   return pick.choices.map((choice) => {
-    const first = titles.indexOf(choice.title)
-    return { ...choice, option: first === titles.lastIndexOf(choice.title) ? first : -1 }
+    const title = choice.sourceTitle ?? choice.title
+    const first = titles.indexOf(title)
+    return { ...choice, option: first === titles.lastIndexOf(title) ? first : -1 }
   })
 }
 

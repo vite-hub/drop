@@ -277,17 +277,62 @@ test("an option cut short and repeated in full under it shows once, in full; a r
           `${reply.slice(0, 120)}…\n  > ${reply}`,
           `Like only\n  > Like only`,
           `Skip\n  > Nothing goes out`,
-          reply,
+          "x".repeat(300),
         ]),
       }),
     )
   ).structuredContent
   assert.deepEqual(
     JSON.parse(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(made.id).decisions)[0].options,
-    [{ title: reply }, { title: "Like only" }, { title: "Skip", detail: "Nothing goes out" }, { title: reply }],
+    [
+      { title: reply, sourceTitle: `${reply.slice(0, 120)}…`.replace(/\s+/g, " ") },
+      { title: "Like only" },
+      { title: "Skip", detail: "Nothing goes out" },
+      { title: "x".repeat(300) },
+    ],
   )
   const long = await call(publish, doc({ decisions: poll("q", "q", ["a", "x".repeat(301)]) }))
   assert.match(long.message, /keep it to 300/)
+})
+
+test("an ellipsis keeps a separate rationale and a detail too long to become a title", async () => {
+  const rationale = "Waiting until Friday gives QA time."
+  const long = `Ship it ${"x".repeat(392)}`
+  const made = await call(
+    publish,
+    doc({ decisions: poll("ship", "When?", [`Wait...\n  > ${rationale}`, `Ship it…\n  > ${long}`]) }),
+  )
+  assert.ok(made.structuredContent, made.message)
+  const detail = await dropDetail(await findDrop(made.structuredContent.id), who, "https://drop.example")
+  assert.deepEqual(detail.decisions[0].options, [
+    { title: "Wait...", detail: rationale },
+    { title: "Ship it…", detail: long },
+  ])
+})
+
+test("republishing an expanded option preserves legacy and new votes even when two labels look alike", async () => {
+  const title = "Thanks for sharing..."
+  const full = "Thanks for sharing the details."
+  const markdown = poll("reply", "What goes out?", [`${title}\n  > ${full}`, full])
+  const made = (await call(publish, doc({ decisions: markdown }))).structuredContent
+  sql
+    .prepare("UPDATE drops SET decisions = ? WHERE id = ?")
+    .run(
+      JSON.stringify([
+        { id: "reply", question: "What goes out?", options: [{ title, detail: full }, { title: full }] },
+      ]),
+      made.id,
+    )
+  assert.deepEqual((await put(made.id, who, { question: "reply", options: [0] })).choices, [{ option: 0, title }])
+  await call(publish, doc({ previous: made.id, decisions: markdown }))
+  const current = async () => {
+    const detail = await dropDetail(await findDrop(made.id), who, "https://drop.example")
+    return tally(detail.decisions[0], detail.decisions[0].votes, detail.version)
+  }
+  assert.deepEqual((await current()).names, [["You"], []])
+  assert.equal((await put(made.id, who, { question: "reply", options: [0] })).choices[0].title, full)
+  await call(publish, doc({ previous: made.id, decisions: markdown }))
+  assert.deepEqual((await current()).names, [["You"], []])
 })
 
 test("a person picks, changes and clears; the pick follows the drop's versions", async () => {

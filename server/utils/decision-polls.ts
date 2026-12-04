@@ -96,17 +96,26 @@ function option(item: Element, id: string, cards: boolean): DropDecision["option
     )
   const written = clean(parts.filter((node) => !(isElement(node) && node[0] === "blockquote")))
   const quoted = clean(parts.filter((node) => isElement(node) && node[0] === "blockquote"))
+  within(written, MAX_OPTION_TITLE, `An option in poll #${id}`)
+  if (!written) refuse(`Poll #${id} has an empty option.`)
   const cut = written.replace(/\s*(?:…|\.{3})$/, "")
-  const repeated = Boolean(quoted) && (quoted === written || (cut !== written && quoted.startsWith(cut)))
-  const title = within(repeated ? quoted : written, MAX_OPTION_TITLE, `An option in poll #${id}`)
-  if (!title) refuse(`Poll #${id} has an empty option.`)
-  const detail = repeated ? "" : within(quoted, MAX_OPTION_DETAIL, `The > line under "${title}" in poll #${id}`)
+  const expands =
+    cut &&
+    cut !== written &&
+    quoted.length > cut.length &&
+    quoted.length <= MAX_OPTION_TITLE &&
+    quoted.startsWith(cut) &&
+    !/^[\p{L}\p{M}\p{N}]/u.test(quoted.slice(cut.length))
+  const title = expands ? quoted : written
+  const detail =
+    expands || quoted === written ? "" : within(quoted, MAX_OPTION_DETAIL, `The > line under "${title}" in poll #${id}`)
   const recommended =
     item[1].recommended ?? item[1][":recommended"] ?? paragraph?.[1].recommended ?? paragraph?.[1][":recommended"]
   const label =
     recommended === undefined || isOff(recommended) || isOn(recommended) ? "" : textValue(recommended)?.trim()
   return {
     title,
+    ...(title !== written ? { sourceTitle: written } : {}),
     ...(image ? { image } : {}),
     ...(detail ? { detail } : {}),
     ...(recommended === undefined || isOff(recommended) ? {} : { recommended: label || "Recommended" }),
