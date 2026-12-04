@@ -48,6 +48,7 @@ for (const name of [
   "ViewerPageTab",
   "ViewerToolbar",
   "ViewerVariants",
+  "ViewerItemsTab",
   "ViewerCommentsSegment",
   "ViewerFolderNav",
 ]) {
@@ -93,6 +94,7 @@ const entry = `
   import PageTab from "ViewerPageTab"
   import Toolbar from "ViewerToolbar"
   import Variants from "ViewerVariants"
+  import ItemsTab from "ViewerItemsTab"
   import FolderNav from "ViewerFolderNav"
   import { useViewerPopoverReturn } from "${root}app/composables/useViewerPopoverReturn.ts"
   import { usePasteSend } from "${root}app/composables/usePasteSend.ts"
@@ -222,10 +224,17 @@ const entry = `
             }
           }
         }
-        // With ?general, the General tab stands beside the questions; with ?variants, the pill steps through a prototype's items.
+        // With ?general, the General tab stands beside the questions; with ?variants, a prototype's items step from the same row.
         const shownVariant = Vue.ref(2)
         const canvas = Vue.ref(false)
         const items = ["Lista", "Tarjetas", "Tabla", "Mapa"].map((label) => ({ id: label.toLowerCase(), label }))
+        const step = (command, index) => {
+          (window.commands ??= []).push(command)
+          if (command === "next") shownVariant.value = (shownVariant.value + 1) % items.length
+          if (command === "prev") shownVariant.value = (shownVariant.value + items.length - 1) % items.length
+          if (command === "show") shownVariant.value = index
+          if (command === "canvas") canvas.value = true
+        }
         if (params.has("variants")) VueUse.onKeyStroke(true, event => {
           if (event.defaultPrevented || event.repeat || !/^[1-9]$/.test(event.key)) return
           answerQuestion(0, toggleOption(decision, picks.value[0], Number(event.key) - 1))
@@ -235,19 +244,10 @@ const entry = `
           decision: () => [
             Vue.h(Decision, { ref: (it) => (window.pill = it), decisions: questions, picks: picks.value, threads, busy: busy.value, onAnswer: answerQuestion }),
             params.has("general") ? Vue.h(PageTab, { comments: [], commenting: false, canComment: true, visible: true, questions: true }) : null,
+            params.has("variants") && !canvas.value ? Vue.h(ItemsTab, { state: { canvas: false, zoom: 100, current: shownVariant.value, variants: items }, onCommand: step }) : null,
           ],
           toolbar: () => params.has("variants") ? [
-            Vue.h(Variants, {
-              state: { canvas: canvas.value, zoom: 100, current: shownVariant.value, variants: items },
-              version: 1,
-              onCommand: (command, index) => {
-                (window.commands ??= []).push(command)
-                if (command === "next") shownVariant.value = (shownVariant.value + 1) % items.length
-                if (command === "prev") shownVariant.value = (shownVariant.value + items.length - 1) % items.length
-                if (command === "show") shownVariant.value = index
-                if (command === "canvas") canvas.value = true
-              },
-            }),
+            Vue.h(Variants, { state: { canvas: canvas.value, zoom: 100, current: shownVariant.value, variants: items }, version: 1, onCommand: step }),
             button("Comments"),
           ] : button("Tools"),
         })
@@ -476,26 +476,73 @@ test("with questions, the General tab waits beside them, and folds into one pair
   }
 }, 30_000)
 
-test("a prototype's items step like the folder counter: the name and n / N, then next and previous", async () => {
+test("a prototype's items step from the row of tabs, beside Question and General: the name and n / N, then next and previous", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
     page.setDefaultTimeout(5000)
-    await openDock(page, "?decision&variants")
+    await openDock(page, "?decision&general&variants")
     const count = page.locator("[data-variant-count]")
-    assert.equal((await count.innerText()).replace(/\s+/g, " ").trim(), "Tabla 3 / 4")
+    const shown = async () => (await count.innerText()).replace(/\s+/g, " ").trim()
+    assert.equal(await shown(), "Tabla 3 / 4")
     assert.equal(await count.getAttribute("aria-label"), "Tabla, 3 of 4. Show every item")
+    assert.equal(await page.locator(".review-toolbar [data-variant-count]").count(), 0, "the pill keeps to its tools")
     const group = page.getByRole("group", { name: "Prototype" })
     await group.getByRole("button", { name: "Next", exact: true }).click()
-    assert.equal((await count.innerText()).replace(/\s+/g, " ").trim(), "Mapa 4 / 4")
+    assert.equal(await shown(), "Mapa 4 / 4")
     await group.getByRole("button", { name: "Previous", exact: true }).click()
     await group.getByRole("button", { name: "Previous", exact: true }).click()
-    assert.equal((await count.innerText()).replace(/\s+/g, " ").trim(), "Tarjetas 2 / 4")
+    assert.equal(await shown(), "Tarjetas 2 / 4")
+    await count.focus()
+    await page.keyboard.press("ArrowRight")
+    assert.equal(await shown(), "Tabla 3 / 4", "→ steps from the tab too")
     assert.equal(
       await group.getByRole("button", { name: "Canvas" }).count(),
       0,
       "Canvas waits in the list behind the count",
     )
+    await page.locator('[data-decision] [aria-label="Fold"]').click()
+    const question = await page.locator("[data-decision][data-collapsed]").boundingBox()
+    const general = await page.locator("[data-page-tab] .page-tab").boundingBox()
+    const tab = await page.locator("[data-items-tab]").boundingBox()
+    assert.ok(Math.abs(question.x + question.width - 1 - general.x) <= 0.5, "Question and General share a border")
+    assert.ok(Math.abs(general.x + general.width - 1 - tab.x) <= 0.5, "and so do General and the items")
+    assert.equal(Math.round(general.y + general.height), Math.round(tab.y + tab.height), "on the same edge")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("the items tab keeps touch taps within each control's horizontal edges", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    })
+    page.setDefaultTimeout(5000)
+    await openDock(page, "?decision&general&variants")
+    const group = page.getByRole("group", { name: "Prototype" })
+    const count = group.locator("[data-variant-count]")
+    const next = group.getByRole("button", { name: "Next", exact: true })
+    const previous = group.getByRole("button", { name: "Previous", exact: true })
+    await count.waitFor()
+
+    const nextBox = await next.boundingBox()
+    assert.ok(nextBox.width >= 44 && nextBox.height >= 44, "Next has a full-size touch target")
+    await page.touchscreen.tap(nextBox.x + nextBox.width - 1, nextBox.y + nextBox.height / 2)
+    assert.match(await count.innerText(), /^Mapa\b/, "the right edge of Next steps forward")
+
+    const previousBox = await previous.boundingBox()
+    assert.ok(previousBox.width >= 44 && previousBox.height >= 44, "Previous has a full-size touch target")
+    await page.touchscreen.tap(previousBox.x + 1, previousBox.y + 6)
+    assert.match(await count.innerText(), /^Tabla\b/, "the upper left edge of Previous steps back")
+
+    const countBox = await count.boundingBox()
+    await page.touchscreen.tap(countBox.x + countBox.width - 1, countBox.y + countBox.height / 2)
+    await page.getByRole("navigation", { name: "Items" }).waitFor()
+    assert.deepEqual(await page.evaluate(() => window.commands), ["next", "prev"])
   } finally {
     await browser.close()
   }
