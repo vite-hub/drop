@@ -69,44 +69,55 @@ const openItem = (item: DropSummary) =>
   outside(item) ? void window.open(item.href, "_blank", "noopener,noreferrer") : void navigateTo(toOf(item))
 const rows = useTemplateRef("rows")
 const column = useTemplateRef("column")
-let pinned: { row: HTMLElement; scroller: HTMLElement; stack: HTMLElement } | undefined
-function pinRow(row: HTMLElement) {
-  if (pinned?.row === row) return
+const pinned = shallowRef<{ id: string; row: HTMLAnchorElement; height: string; style: Record<string, string> }>()
+function pinRow(row: HTMLAnchorElement, id: string) {
   const scroller = row.closest("aside")
-  const stack = scroller?.firstElementChild
-  if (!scroller || !(stack instanceof HTMLElement)) return
-  const width = scroller.getBoundingClientRect().width
-  const scrollWidth = scroller.scrollWidth
-  scroller.scrollTo({ left: scroller.scrollLeft, behavior: "instant" })
-  scroller.style.width = `${width}px`
-  stack.style.minWidth = `${scrollWidth}px`
-  pinned = { row, scroller, stack }
+  const list = rows.value?.parentElement
+  if (!scroller || !list) return
+  const bounds = row.getBoundingClientRect()
+  const viewport = scroller.getBoundingClientRect()
+  const visible = list.getBoundingClientRect()
+  const clip = [
+    Math.max(0, visible.top - bounds.top),
+    Math.max(0, bounds.right - Math.min(viewport.right, visible.right)),
+    Math.max(0, bounds.bottom - visible.bottom),
+    Math.max(0, Math.max(viewport.left, visible.left) - bounds.left),
+  ]
+  pinned.value = {
+    id,
+    row,
+    height: `${bounds.height}px`,
+    style: {
+      position: "fixed",
+      left: `${bounds.left}px`,
+      top: `${bounds.top}px`,
+      width: `${bounds.width}px`,
+      clipPath: `inset(${clip.map((value) => `${value}px`).join(" ")})`,
+    },
+  }
 }
 function unpinRow() {
-  if (!pinned) return
-  pinned.scroller.style.removeProperty("width")
-  pinned.stack.style.removeProperty("min-width")
-  pinned = undefined
+  pinned.value = undefined
 }
-onBeforeUnmount(unpinRow)
-async function showNext() {
+async function showNext(behavior: ScrollBehavior = "smooth") {
   await nextTick()
-  if (!pinned) column.value?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" })
+  column.value?.scrollIntoView({ block: "nearest", inline: "nearest", behavior })
 }
-function releasePointer(event: PointerEvent) {
-  if (event.currentTarget !== pinned?.row) return
-  unpinRow()
-  void showNext()
+function releasePointer(event: Event) {
+  if (event.currentTarget === pinned.value?.row) unpinRow()
 }
 function pickItem(event: MouseEvent, item: DropSummary) {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0 || !event.detail) return
   event.preventDefault()
   if (event.detail > 1 && next.value?.id === item.id) return openItem(item)
-  const row = event.currentTarget as HTMLElement
-  if (pinned?.row !== row) unpinRow()
-  if ((event as PointerEvent).pointerType !== "touch" && row.matches(":hover")) pinRow(row)
+  const row = event.currentTarget
+  if (pinned.value?.row !== row) {
+    unpinRow()
+    const touch = "pointerType" in event && event.pointerType === "touch"
+    if (!touch && row instanceof HTMLAnchorElement && row.matches(":hover")) pinRow(row, item.id)
+  }
   next.value = item
-  if (!pinned) void showNext()
+  void showNext(pinned.value ? "instant" : "smooth")
 }
 function walk(event: KeyboardEvent) {
   if (event.key === "Escape") return closeNext()
@@ -173,18 +184,31 @@ const about = computed(() =>
       <div v-if="items" class="min-h-0 flex-1 overflow-y-auto p-1.5">
         <p v-if="!items.length" class="px-4 py-12 text-center text-sm text-muted">Nothing in this folder yet</p>
         <ul v-else ref="rows" :aria-label="`In ${title}`" class="flex flex-col gap-px" @keydown="walk">
-          <li v-for="item in items" :key="item.id">
+          <li
+            v-for="item in items"
+            :key="item.id"
+            :style="{ minHeight: pinned?.id === item.id ? pinned.height : undefined }"
+          >
             <NuxtLink
               :aria-current="next?.id === item.id ? 'true' : undefined"
               class="flex items-center gap-2 rounded-md px-2 py-1 outline-none select-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) focus-visible:ring-inset"
-              :class="next?.id === item.id ? 'bg-accented/70' : 'hover:bg-elevated'"
+              :class="
+                pinned?.id === item.id
+                  ? 'z-20 bg-accented'
+                  : next?.id === item.id
+                    ? 'bg-accented/70'
+                    : 'hover:bg-elevated'
+              "
               :data-id="item.id"
               draggable="false"
               :rel="outside(item) ? 'noopener noreferrer' : undefined"
+              :style="pinned?.id === item.id ? pinned.style : undefined"
               :target="outside(item) ? '_blank' : undefined"
               :to="toOf(item)"
+              @blur="releasePointer"
               @click.capture="pickItem($event, item)"
               @pointerleave="releasePointer"
+              @wheel.passive="releasePointer"
             >
               <span
                 class="grid size-6 shrink-0 place-items-center rounded-md bg-elevated text-muted ring-1 ring-default ring-inset"
