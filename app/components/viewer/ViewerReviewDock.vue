@@ -142,7 +142,7 @@ watch(
         </section>
       </Transition>
       <div
-        class="pointer-events-none hidden w-full max-w-2xl flex-wrap-reverse items-end justify-center gap-x-1 gap-y-2 has-[>:not([data-state=none])]:flex [&>[data-decision]:not([data-collapsed])]:order-last"
+        class="review-tabs pointer-events-none hidden w-full max-w-2xl flex-wrap-reverse items-end justify-center gap-y-2 has-[>:not([data-state=none])]:flex [&>[data-decision]:not([data-collapsed])]:order-last"
       >
         <slot name="decision" />
       </div>
@@ -186,6 +186,16 @@ watch(
 </template>
 
 <style scoped>
+/* A folded question and the General tab read as one pair of tabs. */
+.review-tabs
+  > :deep([data-decision][data-collapsed]:has(+ [data-page-tab]:is([data-state="hint"], [data-state="count"]))) {
+  border-top-right-radius: 0;
+}
+.review-tabs > :deep([data-decision][data-collapsed] + [data-page-tab] .page-tab) {
+  margin-left: -1px;
+  border-top-left-radius: 0;
+}
+
 .review-toolbar {
   font:
     500 12px/1 ui-sans-serif,

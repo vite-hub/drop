@@ -2709,6 +2709,7 @@ watch(
               :comments="overlays.pins ? wholePage : []"
               :commenting="commentMode"
               :draft-key="isApp ? page : undefined"
+              :questions="Boolean(decisions)"
               :visible="pageTabShown"
               @draft-change="trackPageDraft"
               @expand="expandPageTab"
