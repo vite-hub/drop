@@ -1851,6 +1851,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     }
     gauge.hidden = !on;
     gaugePicked = gaugePoint = null;
+    if (moreOpen()) moreMenu.hidePopover();
     menu.update();
     redrawGauge();
     layout();

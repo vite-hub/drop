@@ -187,6 +187,28 @@ test("middle-clicking outside More dismisses it in Firefox", async () => {
   }
 })
 
+test("the Measure shortcut dismisses More and reopening shows the new state", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, pill } = await open(browser)
+    const more = pill.getByRole("button", { name: "More", exact: true })
+    const measure = pill.locator("[data-item=measure]")
+    const gauge = page.locator("drop-review .gauge")
+    await more.click()
+    await expect.poll(() => measure.getAttribute("aria-checked")).toBe("false")
+    await page.keyboard.press("s")
+    await gauge.waitFor()
+    await expect.poll(() => more.getAttribute("aria-expanded")).toBe("false")
+    await more.click()
+    await expect.poll(() => measure.getAttribute("aria-checked")).toBe("true")
+    await page.keyboard.press("s")
+    await gauge.waitFor({ state: "hidden" })
+    await expect.poll(() => more.getAttribute("aria-expanded")).toBe("false")
+  } finally {
+    await browser.close()
+  }
+})
+
 test("Escape closes More before it stops Measure", async () => {
   const browser = await chromium.launch()
   try {
