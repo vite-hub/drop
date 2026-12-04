@@ -45,9 +45,7 @@ export async function hasOwnComments(tabId: number) {
   }
 }
 
-// A route change in a single-page app fires the tab's "complete" again, on the same document. Its pill is still
-// there, so the load leaves it as it is, folded or open.
-async function mounted(tabId: number) {
+async function hasMountedPill(tabId: number) {
   try {
     const [result] = await browser.scripting.executeScript({
       target: { tabId },
@@ -136,7 +134,7 @@ export async function onTabLoaded(
     origin !== undefined &&
     (await browser.permissions.contains({ origins: ["<all_urls>"] }))
   if (!wasOpen && !kept && !(await everywhere())) return undefined
-  if (await mounted(tabId)) return undefined
+  if (await hasMountedPill(tabId)) return undefined
   const result = await inject(tabId, policy, !wasOpen, origin)
   if (!result.ok) await markClosed(tabId)
   return result
