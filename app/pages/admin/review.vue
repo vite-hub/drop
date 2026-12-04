@@ -1,6 +1,6 @@
 <script setup lang="ts">
 useSeoMeta({ title: "Review" })
-const consoleAuth = consoleUrl("/auth")
+const { data: me } = useMe()
 const { data, error } = await useApi("/api/admin/review", { key: keys.adminReview })
 const now = useRelativeNow()
 const { busy, run } = useAdminAction(
@@ -21,7 +21,7 @@ const review = (id: string, action: "approve" | "reject") => run(id, action)
     description="Approve a member's pending shares and future public shares."
   >
     <template #actions
-      ><UButton :to="consoleAuth" target="_blank" label="Users" color="neutral" size="sm" variant="ghost" /><UButton
+      ><UButton :to="me?.consoleUsers" target="_blank" label="Users" color="neutral" size="sm" variant="ghost" /><UButton
         to="/admin/reports"
         label="Reports"
         color="neutral"
