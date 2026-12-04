@@ -115,10 +115,10 @@ defineExpose({ show, close })
             :src="face.image ?? undefined"
           />
         </span>
-        <UIcon v-else aria-hidden="true" class="size-3 shrink-0" name="i-mingcute-edit-2-line" />
+        <UIcon v-else aria-hidden="true" class="size-3.5 shrink-0" :name="COMMENT_ICON" />
         <span class="min-w-0 truncate">
           <span class="font-medium" :class="state === 'open' && 'text-highlighted'">{{
-            state === "hint" && !count && !questions ? hint : "General"
+            state === "hint" && !count && !questions ? hint : "Page"
           }}</span>
           <span v-if="waiting" class="text-highlighted"> · {{ waiting }}</span>
         </span>
@@ -175,7 +175,8 @@ defineExpose({ show, close })
 .page-tab {
   position: relative;
   z-index: 1;
-  margin-bottom: calc(-0.5rem - 1px);
+  margin-bottom: calc(-0.5rem - 1px - var(--tab-tuck, 0px));
+  padding-bottom: var(--tab-tuck, 0px);
   border: 1px solid var(--ui-border);
   border-radius: 8px;
 }

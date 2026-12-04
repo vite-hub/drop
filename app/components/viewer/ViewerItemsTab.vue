@@ -124,7 +124,8 @@ function key(event: KeyboardEvent) {
 .items-tab {
   position: relative;
   z-index: 1;
-  margin-bottom: calc(-0.5rem - 1px);
+  margin-bottom: calc(-0.5rem - 1px - var(--tab-tuck, 0px));
+  padding-bottom: var(--tab-tuck, 0px);
   border-radius: 8px;
 }
 
@@ -154,7 +155,6 @@ function key(event: KeyboardEvent) {
 @media (pointer: coarse) {
   .items-tab {
     column-gap: 4px;
-    padding-bottom: 0.5rem;
   }
 
   .items-tab > button {
