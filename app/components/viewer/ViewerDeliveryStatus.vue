@@ -34,12 +34,13 @@ function startEdit() {
 async function save() {
   const body = words.value.trim()
   if (!body) return
-  if (await app.edit(props.message.id, body, props.message.mentions)) editing.value = false
+  if (await app.edit(props.delivery.requestId, body, props.message.mentions)) editing.value = false
   else problem.value = "It's on its way to the server. Try again in a moment."
 }
-const retry = () => app.retry(props.message.id)
+const retry = () => app.retry(props.delivery.requestId)
 async function discard() {
-  if (!(await app.discard(props.message.id))) problem.value = "It's on its way to the server. Try again in a moment."
+  if (!(await app.discard(props.delivery.requestId)))
+    problem.value = "It's on its way to the server. Try again in a moment."
 }
 const signIn = computed(() => ({ path: "/signin", query: { redirect: route.fullPath } }))
 </script>

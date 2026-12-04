@@ -59,10 +59,18 @@ const entry = `
   import More from "ViewerMoreMenu"
   import { useFolderReview } from "useFolderReview"
   import { keys } from "${root}app/utils/keys.ts"
-  import { prefetchedDropKey } from "${root}app/utils/prefetched.ts"
+  import { holdPrefetched, prefetchedDropKey } from "${root}app/utils/prefetched.ts"
   import { useViewerPopoverReturn } from "${root}app/composables/useViewerPopoverReturn.ts"
   Object.assign(window, Vue, VueUse)
-  Object.assign(window, { keys, prefetchedDropKey, prefetch: () => {}, KIND_ICONS, KIND_LABELS })
+  Object.assign(window, {
+    keys,
+    prefetchedDropKey,
+    holdPrefetched,
+    prefetch: async () => {},
+    useNuxtApp: () => ({ _asyncData: {} }),
+    KIND_ICONS,
+    KIND_LABELS,
+  })
   window.useViewerPopoverReturn = useViewerPopoverReturn
   window.useHead = () => {}
   const states = new Map()

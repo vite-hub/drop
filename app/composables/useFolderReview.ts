@@ -52,14 +52,42 @@ export function useFolderReview(
   folderMoves.set(router, moves)
   const review = computed(() => drop.value.folderReview)
   const items = computed(() => review.value?.items ?? [])
+  const near = shallowRef(new Map<string, DropDetail>())
+  function keepNear(add?: DropDetail) {
+    const at = review.value?.at ?? -1
+    const around = new Set(items.value.slice(Math.max(0, at - 2), at + 3).map(({ id }) => id))
+    const next = new Map([...near.value].filter(([id]) => around.has(id)))
+    if (add && around.has(add.id)) next.set(add.id, add)
+    near.value = next
+  }
+  const nuxtApp = useNuxtApp()
+  const shownData = (key: string) => nuxtApp._asyncData[key]?.data.value
+  function holdLeft(id: string) {
+    const item = items.value.find((entry) => entry.id === id)
+    if (!item) return
+    const folder = item.linked ? review.value?.folder.id : undefined
+    holdPrefetched(prefetchedDropKey(keys.drop(id), folder), shownData(keys.drop(id)))
+    holdPrefetched(keys.comments(id), shownData(keys.comments(id)))
+    if (options.publicView) holdPrefetched(keys.dropLink(item.link), shownData(keys.dropLink(item.link)))
+  }
+  let left = drop.value
   watch(
     () => drop.value.id,
     (id) => {
       const move = moves.pending.value
       if (move?.id === id && move.path === router.currentRoute.value.fullPath) moves.pending.value = undefined
+      if (left.id !== id) {
+        keepNear(left)
+        holdLeft(left.id)
+      }
+      left = drop.value
     },
     { immediate: true },
   )
+  const neighbours = computed(() => {
+    const at = review.value?.at ?? -1
+    return [items.value[at - 1], items.value[at + 1]].flatMap((item) => (item && near.value.get(item.id)) || [])
+  })
   const at = computed(() => {
     const move = moves.pending.value
     if (move && move.folder === review.value?.folder.id) {
@@ -88,7 +116,8 @@ export function useFolderReview(
           return detail
         },
         renew,
-      ),
+        // SAFETY: this key holds what the loader above returned.
+      ).then((detail) => keepNear(detail as DropDetail | undefined)),
       prefetch(keys.comments(item.id), () => $fetch(`/api/drops/${item.id}/comments`), renew),
     ])
   }
@@ -150,6 +179,7 @@ export function useFolderReview(
   return {
     review,
     items,
+    neighbours,
     at,
     shown,
     listOpen,

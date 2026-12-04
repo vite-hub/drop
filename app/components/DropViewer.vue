@@ -602,7 +602,7 @@ watch(
 )
 const frame = useTemplateRef<HTMLIFrameElement>("frame")
 const { bottom: frameBottom } = useElementBounding(() => (prototypeCanvas.value ? frame.value : null))
-const { srcdoc, contentOrigin, frameSrc, frameKey, frameScheme, ready, send, unplaced, openPath, picker, whenHeld } =
+const { docFrames, contentOrigin, frameSrc, frameKey, frameScheme, ready, send, unplaced, openPath, picker, whenHeld } =
   useViewerFrame({
     drop,
     frame,
@@ -631,6 +631,7 @@ const { srcdoc, contentOrigin, frameSrc, frameKey, frameScheme, ready, send, unp
     touch: (message, box) => cardSwipe.touch(message, box),
     shortcut: frameShortcut,
     presence,
+    neighbours: () => inFolder.neighbours.value,
     question: (id) => openQuestion(id),
     heading: (id, copySection) => {
       const here = new URL(route.fullPath, link.value)
@@ -2139,7 +2140,13 @@ function nextOpen(from: number) {
 }
 type SeenAnswer = { pick: DropPick | null; votes?: DropPick[]; thread: DropPickMessage[] }
 
-function setAnswer(current: typeof drop.value, revision: number | undefined, id: string, answer: SeenAnswer) {
+function setAnswer(
+  current: typeof drop.value,
+  revision: number | undefined,
+  id: string,
+  answer: SeenAnswer,
+  settled?: { optimistic: typeof drop.value | undefined },
+) {
   const shown = drop.value
   if (
     shown.id !== current.id ||
@@ -2148,10 +2155,12 @@ function setAnswer(current: typeof drop.value, revision: number | undefined, id:
     !shown.decisions
   )
     return
-  state.drop.data.value = {
+  const next = {
     ...shown,
     decisions: shown.decisions.map((item) => (item.id === id ? { ...item, ...answer, votes: answer.votes } : item)),
   }
+  state.drop.data.value = settled ? carryPrefetched(shown === settled.optimistic ? current : shown, next) : next
+  return state.drop.data.value
 }
 
 async function decide(index: number, value: DecisionAnswer | null, onSaved?: (saved: boolean) => void) {
@@ -2163,7 +2172,11 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: (sa
   const revision = decisionsRevision.value
   const query = { v: current.version, revision }
   const threadBefore = made.thread ?? []
-  const set = (answer: SeenAnswer) => setAnswer(current, revision, made.id, answer)
+  let optimisticDetail: typeof drop.value | undefined
+  const set = (answer: SeenAnswer, settled = false) => {
+    const next = setAnswer(current, revision, made.id, answer, settled ? { optimistic: optimisticDetail } : undefined)
+    if (!settled) optimisticDetail = next
+  }
   const pending: DropPickMessage | null =
     value?.message && value.text
       ? {
@@ -2188,7 +2201,7 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: (sa
         method: "DELETE",
         query: { ...query, question: made.id },
       })
-      set({ pick, votes, thread })
+      set({ pick, votes, thread }, true)
     } else {
       const optimistic = pickFrom(made, value, current.version, me.value?.name ?? null, before)
       if (current.kind === "board") optimistic.at = revision ?? 0
@@ -2205,17 +2218,20 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: (sa
         const { message, pick, votes, thread, ...saved } = await $fetch<
           DropPick & { message?: DropPickMessage } & Partial<SeenAnswer>
         >(`/api/drops/${current.id}/decision`, { method: "PUT", query, body })
-        set({
-          pick: pick === undefined ? saved : pick,
-          votes,
-          thread: thread ?? (message ? [...threadBefore, message] : threadBefore),
-        })
+        set(
+          {
+            pick: pick === undefined ? saved : pick,
+            votes,
+            thread: thread ?? (message ? [...threadBefore, message] : threadBefore),
+          },
+          true,
+        )
       } finally {
         for (const image of optimistic.images ?? []) if (image.id.startsWith("pending-")) URL.revokeObjectURL(image.url)
       }
     }
   } catch (error) {
-    set({ pick: made.pick, votes: made.votes, thread: threadBefore })
+    set({ pick: made.pick, votes: made.votes, thread: threadBefore }, true)
     notify.fail(value === null ? "Couldn't clear your answer" : "Couldn't save your answer", error)
     return onSaved?.(false)
   } finally {
@@ -2236,16 +2252,22 @@ async function editAnswerMessage(index: number, id: string, body: string) {
     ? threadBefore.map((message) => (message.id === id ? { ...message, body: words, editedAt: Date.now() } : message))
     : threadBefore.filter((message) => message.id !== id)
   const pick = words || made.pick?.choices.length || made.pick?.images?.length ? made.pick : null
-  setAnswer(current, revision, made.id, optimisticAnswer(made, pick, current.isOwner, thread))
+  const optimistic = setAnswer(current, revision, made.id, optimisticAnswer(made, pick, current.isOwner, thread))
   try {
     const saved = await $fetch<Partial<SeenAnswer>>(`/api/drops/${current.id}/decision/${id}`, {
       method: "PATCH",
       body: { body: words },
     })
     if (saved.thread && saved.pick !== undefined)
-      setAnswer(current, revision, made.id, { pick: saved.pick, votes: saved.votes, thread: saved.thread })
+      setAnswer(
+        current,
+        revision,
+        made.id,
+        { pick: saved.pick, votes: saved.votes, thread: saved.thread },
+        { optimistic },
+      )
   } catch (error) {
-    setAnswer(current, revision, made.id, { pick: made.pick, votes: made.votes, thread: threadBefore })
+    setAnswer(current, revision, made.id, { pick: made.pick, votes: made.votes, thread: threadBefore }, { optimistic })
     notify.fail(words ? "Couldn't edit your message" : "Couldn't remove your message", error)
   } finally {
     deciding.value = false
@@ -2527,7 +2549,11 @@ watch(
               />
             </div>
           </div>
-          <ViewerDevice v-else-if="contentOrigin || srcdoc" :on="sizable" :bottom="dockClearance ? 16 : undefined">
+          <ViewerDevice
+            v-else-if="contentOrigin || docFrames.shown.value !== undefined"
+            :on="sizable"
+            :bottom="dockClearance ? 16 : undefined"
+          >
             <iframe
               v-if="contentOrigin"
               :key="frameKey"
@@ -2539,18 +2565,26 @@ watch(
               :src="frameSrc"
               :title="drop.title"
             />
-            <iframe
-              v-else
-              :key="drop.id"
-              ref="frame"
-              class="block min-h-0 w-full flex-1 bg-default"
-              :style="{ colorScheme: frameScheme }"
-              data-allow-mismatch="attribute"
-              :allow="frameAllow(drop.kind)"
-              :sandbox="previewSandbox(drop.kind)"
-              :srcdoc="srcdoc"
-              :title="drop.title"
-            />
+            <div v-else class="relative flex min-h-0 w-full flex-1 flex-col">
+              <iframe
+                v-for="doc in docFrames.frames.value"
+                :key="doc.key"
+                :ref="(element) => docFrames.bind(doc.key, element)"
+                class="block min-h-0 w-full flex-1 bg-default"
+                :class="doc.key === docFrames.shown.value ? 'relative' : 'absolute inset-0 h-full'"
+                :style="{
+                  colorScheme: doc.key === docFrames.shown.value ? frameScheme : undefined,
+                  zIndex: doc.key === docFrames.top.value ? 1 : undefined,
+                }"
+                data-allow-mismatch="attribute"
+                :inert="doc.key !== docFrames.shown.value || doc.key !== docFrames.top.value"
+                :allow="frameAllow(drop.kind)"
+                :sandbox="previewSandbox(drop.kind)"
+                :srcdoc="doc.srcdoc"
+                :title="drop.title"
+                @load="docFrames.load(doc.key)"
+              />
+            </div>
           </ViewerDevice>
 
           <template v-if="galleryShown">

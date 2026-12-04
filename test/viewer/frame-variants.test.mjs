@@ -23,12 +23,14 @@ test("content-origin app frames keep their own picker unless they are the viewer
     useMounted: () => ref(true),
     useBase64: () => ({ base64: ref("") }),
     useAttachmentData: () => ({}),
+    useRequestURL: () => new URL("http://localhost"),
+    useDocFrames: () => ({ element: ref(null), spareElements: () => [] }),
     useDocEmbeds: () => ({}),
     useDebounceFn: (fn) => fn,
     useEventListener: () => {},
     useToast: () => ({ add: () => {} }),
     useViewerQuiz: () => ({ receive: () => {} }),
-    useDropFrame: (_frame, _origin, handler) => {
+    useDropFrame: (_frame, _origin, _spares, handler) => {
       receive = handler
       return { ready: ref(false), send: (message) => sent.push(message) }
     },

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
-import { computed, effectScope, onScopeDispose, readonly, ref, shallowRef, toValue, watch } from "vue"
+import { computed, effectScope, onScopeDispose, readonly, ref, shallowRef, toRaw, toValue, watch } from "vue"
 import { createMemoryOutboxStore } from "vite-hub/comments/client"
 import { createEventHook, createInjectionState, useEventListener, useTimeoutFn } from "@vueuse/core"
 import { keys } from "../../app/utils/keys.ts"
 import { deliveryLine } from "../../app/utils/comment-delivery.ts"
 import { toThread } from "../../app/utils/comment-threads.ts"
+import { carryPrefetched } from "../../app/utils/prefetched.ts"
 
 // Send on a new comment's composer (usePinSubmit) over the app's real outbox and useDrop, with Nuxt's auto-imports
 // stubbed as in comment-outbox.test.mjs. The store and the screenshot can be held, to look at the page in between.
@@ -15,6 +16,8 @@ for (const [name, value] of Object.entries({
   readonly,
   ref,
   shallowRef,
+  toRaw,
+  carryPrefetched,
   toValue,
   watch,
   onScopeDispose,

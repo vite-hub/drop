@@ -106,6 +106,7 @@ export async function peopleByIds(ids: readonly string[]): Promise<CommentUser[]
 
 export default defineComments({
   subjects: [dropLink("drop"), dropLink("site")],
+  pageToolsSessionHandoff: true,
 
   async identify({ event }) {
     const request = event instanceof H3Event ? event : new H3Event(event["~standard"].req, event.context)

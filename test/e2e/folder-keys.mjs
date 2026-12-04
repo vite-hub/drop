@@ -4,11 +4,14 @@ import { chromium, firefox } from "playwright"
 // DROP_URL=http://127.0.0.1:3027 node test/e2e/folder-keys.mjs checks J and K between a folder's items against a local
 // Drop built for VPS and served with DROP_TEST_SIGNIN=true (email sign-up). The viewer's bar must stay the same element
 // while the item, its title, its place in the folder, its frame and its URL change, and nothing of the item before may
-// stay on screen: its comments, its history, its scroll. BROWSER=firefox runs it in Firefox. Exit 1 when a check failed.
+// stay on screen: its comments, its history, its scroll. The next item's page must replace the one before with no blank
+// frame between them, within PAINT_MS of the key. BROWSER=firefox runs it in Firefox. Exit 1 when a check failed.
 const origin = new URL(process.env.DROP_URL ?? "http://127.0.0.1:3027")
 assert.ok(["127.0.0.1", "localhost"].includes(origin.hostname), "Run it against a local Drop: it signs up an account")
 const WAIT = 30_000
 const BAR = '[role="group"][aria-label="Document tools"]'
+// Over 30 presses on a local build the slowest paint was 165 ms in Chromium and Firefox; 250 leaves room for a busy machine.
+const PAINT_MS = Number(process.env.PAINT_MS ?? 250)
 
 const browser = await (process.env.BROWSER === "firefox" ? firefox : chromium).launch()
 const context = await browser.newContext({ viewport: { width: 1400, height: 900 } })
@@ -47,7 +50,9 @@ await api("/api/auth/sign-up/email", {
   password: "folder-keys-password",
 })
 const folder = await api("/api/folders", { title: "Keys" })
-// The folder lists its newest item first: Alpha (two versions, a comment), then Bravo, then Charlie.
+// The folder lists its newest item first: Alpha (two versions, a comment), then Bravo, Charlie, Delta and Echo.
+await publish(folder.id, "Echo")
+await publish(folder.id, "Delta")
 await publish(folder.id, "Charlie")
 await publish(folder.id, "Bravo")
 const alpha = await publish(folder.id, "Alpha")
@@ -78,7 +83,7 @@ if (process.env.BROWSER !== "firefox") {
 
 const page = await context.newPage()
 await page.goto(new URL(`/d/${alpha.id}`, origin).href)
-await page.locator(`${BAR} [data-folder-nav] .folder-count`).getByText("1 / 3").waitFor({ timeout: WAIT })
+await page.locator(`${BAR} [data-folder-nav] .folder-count`).getByText("1 / 5").waitFor({ timeout: WAIT })
 
 const heading = async () => {
   for (const frame of page.frames().slice(1)) {
@@ -105,14 +110,81 @@ const until = async (what, condition) => {
   return false
 }
 const shown = (title, at) =>
-  until(`${title}, ${at} / 3`, async () => {
+  until(`${title}, ${at} / 5`, async () => {
     const count = await page.locator(`${BAR} .folder-count`).textContent()
     return (
-      count?.replace(/\s+/g, " ").trim() === `${at} / 3` &&
+      count?.replace(/\s+/g, " ").trim() === `${at} / 5` &&
       (await page.title()).startsWith(title) &&
       (await heading()).text === title
     )
   })
+// From the next J or K on, every animation frame records the iframe on top of the document area. Afterwards each frame's
+// document says when it first painted, so a frame whose top iframe had not painted yet was blank.
+const watchPaint = () =>
+  page.evaluate(() => {
+    const tag = (frame) => (frame.dataset.probe ||= String((window.__probes = (window.__probes ?? 0) + 1)))
+    document.querySelectorAll("iframe").forEach(tag)
+    const tags = new MutationObserver(() => document.querySelectorAll("iframe").forEach(tag))
+    tags.observe(document.body, { childList: true, subtree: true })
+    const box = [...document.querySelectorAll("iframe")].find((frame) => frame.getBoundingClientRect().width > 0)
+    const rect = box.getBoundingClientRect()
+    const watch = { frames: [] }
+    window.__paint = watch
+    addEventListener("keydown", (event) => (watch.key ??= event.timeStamp), { capture: true, once: true })
+    const step = (at) => {
+      if (watch.key === undefined || at >= watch.key) {
+        // Hit testing skips inert frames, and the page being left stays on top inert, so it is let back in for the test.
+        const inert = [...document.querySelectorAll("iframe[inert]")]
+        for (const frame of inert) frame.inert = false
+        const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+        for (const frame of inert) frame.inert = true
+        watch.frames.push({ at, top: hit?.tagName === "IFRAME" ? hit.dataset.probe : null })
+      }
+      if (watch.frames.length < 300) requestAnimationFrame(step)
+      else tags.disconnect()
+    }
+    requestAnimationFrame(step)
+  })
+// When each frame's document first painted, by its probe. Read before the key too: the page it leaves is released.
+async function framePaints(painted = {}) {
+  for (const frame of page.frames().slice(1)) {
+    const probe = await (await frame.frameElement()).getAttribute("data-probe")
+    const paint = await frame
+      .evaluate(() => {
+        const first = performance.getEntriesByName("first-contentful-paint")[0]
+        return {
+          at: first ? performance.timeOrigin + first.startTime : Infinity,
+          title: document.querySelector("h1")?.textContent?.trim(),
+        }
+      })
+      .catch(() => null)
+    if (probe && paint) painted[probe] = paint
+  }
+  return painted
+}
+async function paintAfterKey(title, earlier) {
+  const painted = await framePaints({ ...earlier })
+  const { key, frames, origin } = await page.evaluate(() => ({ ...window.__paint, origin: performance.timeOrigin }))
+  let blank = 0
+  for (const { at, top } of frames) {
+    const shown = top && painted[top] && painted[top].at - origin <= at
+    if (shown && painted[top].title === title) return { blank, after: Math.round(at - key) }
+    if (!shown) blank++
+  }
+  return { blank, after: Infinity }
+}
+async function pressAndPaint(key, title, at, turn = "") {
+  await page.waitForTimeout(1500)
+  await watchPaint()
+  const earlier = await framePaints()
+  await page.keyboard.press(key)
+  const moved = await shown(title, at)
+  await page.waitForTimeout(500)
+  const { blank, after } = await paintAfterKey(title, earlier)
+  check(blank === 0, `${turn}${key.toUpperCase()} leaves no blank frame before ${title}'s page (${blank} blank)`)
+  check(after <= PAINT_MS, `${turn}${key.toUpperCase()} paints ${title}'s page within ${PAINT_MS} ms (${after} ms)`)
+  return moved
+}
 const comments = () => page.locator(`${BAR} [data-usage="comments"]`).getAttribute("aria-label", { timeout: 2000 })
 const blur = () => page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur())
 const history = () => page.locator('[aria-label^="What changed in v"]').count()
@@ -164,8 +236,7 @@ async function drawMark() {
 await page.keyboard.press("b")
 await drawMark()
 await blur()
-await page.keyboard.press("j")
-if (await shown("Bravo", 2)) {
+if (await pressAndPaint("j", "Bravo", 2)) {
   check(
     page.url() !== before.url && page.url().includes("bravo"),
     `J moves the URL to Bravo (${new URL(page.url()).pathname})`,
@@ -196,8 +267,7 @@ if (await shown("Bravo", 2)) {
 }
 
 await blur()
-await page.keyboard.press("k")
-if (await shown("Alpha", 1)) {
+if (await pressAndPaint("k", "Alpha", 1)) {
   check(page.url().includes("alpha"), `K moves the URL back to Alpha (${new URL(page.url()).pathname})`)
   check(await page.evaluate((bar) => document.querySelector(bar) === window.__bar, BAR), "K keeps the same bar element")
   await until("Alpha's comment count again", async () => (await comments())?.includes("1 open"))
@@ -206,6 +276,27 @@ if (await shown("Alpha", 1)) {
   await page.keyboard.press("h")
   check(await until("Alpha's history", async () => (await history()) > 0), "Alpha's history opens with H")
 }
+
+// A change of direction goes back to the page just left: it must come as fast as any other press, also when every read
+// from the server takes as long as it can from far away (LATENCY_MS), as on drop.vitehub.dev.
+const LATENCY_MS = Number(process.env.LATENCY_MS ?? 400)
+await page.route("**/api/**", async (route) => {
+  if (route.request().method() === "GET") await new Promise((done) => setTimeout(done, LATENCY_MS))
+  await route.continue()
+})
+await page.keyboard.press("Escape")
+await blur()
+let lastKey = "k"
+async function walk(presses) {
+  for (const [key, title, at] of presses) {
+    if (!(await pressAndPaint(key, title, at, lastKey !== key ? "the turn: " : ""))) return
+    lastKey = key
+  }
+}
+const titles = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"]
+const step = (key, at) => [key, titles[at - 1], at]
+await walk([step("j", 2), step("j", 3), step("j", 4), step("k", 3)])
+await walk([step("j", 4), step("j", 5), step("k", 4), step("k", 3), step("k", 2), step("j", 3)])
 
 await browser.close()
 console.log(failed ? `${failed} check(s) failed` : "all checks passed")
