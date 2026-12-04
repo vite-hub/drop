@@ -415,6 +415,31 @@ body {
   outline-offset: 1px;
 }
 
+/* Workaround: vite-hub/vitehub#6238. vite-hub/ui styles a comment box picture's Remove button as a badge hidden until
+   the stack fans out, but looks for it by `data-slot`, which its own button moves to `data-part`. */
+[data-slot="comment-image-stack-card"] [data-part="comment-image-stack-remove"] {
+  background: var(--vh-highlighted);
+  border-radius: 9999px;
+  color: var(--vh-inverted);
+  display: grid;
+  height: 1.25rem;
+  padding: 0;
+  place-items: center;
+  position: absolute;
+  right: -0.375rem;
+  top: -0.375rem;
+  visibility: hidden;
+  width: 1.25rem;
+
+  & .iconify {
+    height: 0.75rem;
+    width: 0.75rem;
+  }
+}
+[data-slot="comment-image-stack"][data-fanned="true"] [data-part="comment-image-stack-remove"] {
+  visibility: visible;
+}
+
 /* The sidebar's panes (layouts/dashboard.vue), as a native drill-down. Forward: Docs slides in from the right over the
    main pane, which drifts a third of the way left and fades beneath it. Back: the reverse, Docs leaving to the right.
    Docs sits on top either way (z-10, and both panes are opaque). 220ms, as SLIDE_MS there. Reduced motion keeps a
