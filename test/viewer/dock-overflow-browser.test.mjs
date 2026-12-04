@@ -6,7 +6,7 @@ import { chromium, firefox, webkit } from "playwright"
 import { compile } from "tailwindcss"
 import { ModuleKind, transpileModule } from "typescript"
 import { build } from "vite-plus"
-import { test } from "vite-plus/test"
+import { expect, test } from "vite-plus/test"
 import { compileScript, compileStyle, parse } from "vue/compiler-sfc"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { injectRuntime } from "../../shared/plan-runtime.ts"
@@ -526,6 +526,54 @@ test("a prototype's items step from the row of tabs, beside Question and General
       { x: pill.x + pill.width / 2, y: pill.y + 0.5 },
     )
     assert.ok(onPill, "the pill covers the tabs' bottom border")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("wrapped dock tabs round each row's exposed corners and rejoin when widened", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 320, height: 600 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    })
+    await openDock(page, "?decision&general&variants")
+    await page.locator('[data-decision] [aria-label="Fold"]').tap()
+    const tabs = ["[data-decision][data-collapsed]", "[data-page-tab] .page-tab", "[data-items-tab]"]
+    const layout = () =>
+      page.evaluate(
+        (selectors) =>
+          selectors.map((selector) => {
+            const tab = document.querySelector(selector)
+            const { bottom } = tab.getBoundingClientRect()
+            const { borderBottomLeftRadius, borderBottomRightRadius } = getComputedStyle(tab)
+            return { bottom, corners: [borderBottomLeftRadius, borderBottomRightRadius] }
+          }),
+        tabs,
+      )
+    const corners = async () => (await layout()).map((tab) => tab.corners)
+    const wrapped = [
+      ["8px", "0px"],
+      ["0px", "8px"],
+      ["8px", "8px"],
+    ]
+    const joined = [
+      ["8px", "0px"],
+      ["0px", "0px"],
+      ["0px", "8px"],
+    ]
+    const [question, general, items] = await layout()
+    assert.ok(
+      Math.abs(question.bottom - general.bottom) < 0.5 && items.bottom < general.bottom - 1,
+      "Items wraps above Question and General",
+    )
+    await expect.poll(corners).toEqual(wrapped)
+    await page.setViewportSize({ width: 1000, height: 600 })
+    await expect.poll(corners).toEqual(joined)
+    await page.setViewportSize({ width: 320, height: 600 })
+    await expect.poll(corners).toEqual(wrapped)
   } finally {
     await browser.close()
   }
