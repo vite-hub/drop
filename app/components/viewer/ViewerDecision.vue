@@ -837,7 +837,8 @@ function nextOpen(from: number) {
   width: fit-content;
   max-width: min(100%, 42rem);
   z-index: 1;
-  margin-bottom: calc(-0.5rem - 1px);
+  margin-bottom: calc(-1 * var(--tab-overlap, 0px));
+  padding-bottom: var(--tab-tuck, 0px);
   border-radius: 8px;
 }
 

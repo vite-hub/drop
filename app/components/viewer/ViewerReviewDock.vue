@@ -18,26 +18,34 @@ const toolbar = useTemplateRef<HTMLElement>("toolbar")
 const tabs = useTemplateRef<HTMLElement>("tabs")
 const tabChildren = shallowRef<HTMLElement[]>([])
 function updateTabJoins() {
+  const dockEdge = tabs.value?.getBoundingClientRect().bottom
+  if (dockEdge === undefined) return
   const visible = tabChildren.value.flatMap((child) => {
     const tab = child.matches('[data-page-tab]:is([data-state="hint"], [data-state="count"])')
       ? child.querySelector(".page-tab")
       : child.matches("[data-decision][data-collapsed], [data-items-tab]")
         ? child
         : null
-    const box = tab?.getBoundingClientRect()
-    return box?.width ? [{ child, box }] : []
+    if (!tab) return []
+    const box = tab.getBoundingClientRect()
+    const lineBottom = box.bottom + Number.parseFloat(getComputedStyle(tab).marginBottom)
+    return box.width ? [{ child, box, lineBottom }] : []
   })
+  const toolbarRow = new Set(
+    visible.filter(({ lineBottom }) => Math.abs(lineBottom - dockEdge) < 0.5).map(({ child }) => child),
+  )
   const joinedLeft = new Set<Element>()
   const joinedRight = new Set<Element>()
   for (let index = 1; index < visible.length; index++) {
     const left = visible[index - 1]!
     const right = visible[index]!
-    if (Math.abs(left.box.top - right.box.top) < 0.5 && Math.abs(left.box.right - right.box.left) < 1.5) {
+    if (Math.abs(left.lineBottom - right.lineBottom) < 0.5 && Math.abs(left.box.right - right.box.left) < 1.5) {
       joinedRight.add(left.child)
       joinedLeft.add(right.child)
     }
   }
   for (const child of tabChildren.value) {
+    child.toggleAttribute("data-toolbar-row", toolbarRow.has(child))
     child.toggleAttribute("data-joined-left", joinedLeft.has(child))
     child.toggleAttribute("data-joined-right", joinedRight.has(child))
   }
@@ -186,7 +194,7 @@ watch(
       </Transition>
       <div
         ref="tabs"
-        class="review-tabs pointer-events-none hidden w-full max-w-2xl flex-wrap-reverse items-end justify-center gap-y-2 has-[>:not([data-state=none])]:flex [&>[data-decision]:not([data-collapsed])]:order-last"
+        class="review-tabs pointer-events-none hidden w-full max-w-2xl flex-wrap-reverse justify-center gap-y-2 has-[>:not([data-state=none])]:flex [&>[data-decision]:not([data-collapsed])]:order-last"
       >
         <slot name="decision" />
       </div>
@@ -230,7 +238,19 @@ watch(
 </template>
 
 <style scoped>
-/* The pill covers the tabs' bottom border. Only tabs that touch share square corners. */
+.review-tabs {
+  --toolbar-tuck: 8px;
+  /* The rows wrap upward, so flex-start is the bottom: every tab, short or tall, rests on the pill. */
+  align-items: flex-start;
+}
+.review-tabs:has(+ .review-place > .review-toolbar.folded) {
+  --toolbar-tuck: 0px;
+}
+.review-tabs > :deep([data-toolbar-row]) {
+  --tab-tuck: var(--toolbar-tuck);
+  --tab-overlap: calc(0.5rem + 1px + var(--tab-tuck));
+}
+/* Only tabs that touch share square corners. */
 .review-tabs > :deep(:is([data-decision][data-collapsed], [data-items-tab])[data-joined-right]),
 .review-tabs > :deep([data-page-tab][data-joined-right] .page-tab) {
   border-top-right-radius: 0;

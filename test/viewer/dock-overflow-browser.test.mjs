@@ -224,7 +224,7 @@ const entry = `
             }
           }
         }
-        // With ?general, the General tab stands beside the questions; with ?variants, a prototype's items step from the same row.
+        // With ?general, the Page tab stands beside the questions; with ?variants, a prototype's items step from the same row.
         const shownVariant = Vue.ref(2)
         const canvas = Vue.ref(false)
         const items = ["Lista", "Tarjetas", "Tabla", "Mapa"].map((label) => ({ id: label.toLowerCase(), label }))
@@ -458,14 +458,14 @@ test("opening another question's row preserves each written draft", async () => 
   }
 }, 15_000)
 
-test("with questions, the General tab waits beside them, and folds into one pair of tabs with Question", async () => {
+test("with questions, the Page tab waits beside them, and folds into one pair of tabs with Question", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
     page.setDefaultTimeout(5000)
     await openDock(page, "?decision&general")
     const general = page.getByRole("button", { name: "Comment on the whole page", exact: true })
-    assert.equal((await general.innerText()).trim(), "General", "beside a question, the tab keeps to one word")
+    assert.equal((await general.innerText()).trim(), "Page", "beside a question, the tab keeps to one word")
     await page.locator('[data-decision] [aria-label="Fold"]').click()
     const question = await page.locator("[data-decision][data-collapsed]").boundingBox()
     const tab = await page.locator("[data-page-tab] .page-tab").boundingBox()
@@ -476,7 +476,7 @@ test("with questions, the General tab waits beside them, and folds into one pair
   }
 }, 30_000)
 
-test("a prototype's items step from the row of tabs, beside Question and General: the name and n / N, then next and previous", async () => {
+test("a prototype's items step from the row of tabs, beside Question and Page: the name and n / N, then next and previous", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
@@ -505,12 +505,13 @@ test("a prototype's items step from the row of tabs, beside Question and General
     const question = await page.locator("[data-decision][data-collapsed]").boundingBox()
     const general = await page.locator("[data-page-tab] .page-tab").boundingBox()
     const tab = await page.locator("[data-items-tab]").boundingBox()
-    assert.ok(Math.abs(question.x + question.width - 1 - general.x) <= 0.5, "Question and General share a border")
-    assert.ok(Math.abs(general.x + general.width - 1 - tab.x) <= 0.5, "and so do General and the items")
+    assert.ok(Math.abs(question.x + question.width - 1 - general.x) <= 0.5, "Question and Page share a border")
+    assert.ok(Math.abs(general.x + general.width - 1 - tab.x) <= 0.5, "and so do Page and the items")
     assert.equal(Math.round(general.y + general.height), Math.round(tab.y + tab.height), "on the same edge")
     const pill = await page.locator(".review-toolbar").boundingBox()
     assert.ok(question.x < pill.x && tab.x + tab.width > pill.x + pill.width, "the row is wider than this pill")
-    assert.equal(Math.round(tab.y + tab.height - 1), Math.round(pill.y), "each tab closes on the pill's top border")
+    assert.equal(Math.round(tab.y + tab.height - 1), Math.round(pill.y + 8), "each tab reaches 8px behind the pill")
+    assert.equal(Math.round(general.y + general.height - 1), Math.round(pill.y + 8), "and so does Page")
     const corners = await page.evaluate(() => {
       const radius = (selector, corner) => getComputedStyle(document.querySelector(selector))[corner]
       return [
@@ -547,9 +548,9 @@ test("wrapped dock tabs round each row's exposed corners and rejoin when widened
         (selectors) =>
           selectors.map((selector) => {
             const tab = document.querySelector(selector)
-            const { bottom } = tab.getBoundingClientRect()
+            const { top, bottom } = tab.getBoundingClientRect()
             const { borderBottomLeftRadius, borderBottomRightRadius } = getComputedStyle(tab)
-            return { bottom, corners: [borderBottomLeftRadius, borderBottomRightRadius] }
+            return { top, bottom, corners: [borderBottomLeftRadius, borderBottomRightRadius] }
           }),
         tabs,
       )
@@ -564,16 +565,29 @@ test("wrapped dock tabs round each row's exposed corners and rejoin when widened
       ["0px", "0px"],
       ["0px", "8px"],
     ]
-    const [question, general, items] = await layout()
-    assert.ok(
-      Math.abs(question.bottom - general.bottom) < 0.5 && items.bottom < general.bottom - 1,
-      "Items wraps above Question and General",
-    )
-    await expect.poll(corners).toEqual(wrapped)
+    const assertWrapped = async () => {
+      await expect.poll(corners).toEqual(wrapped)
+      const [question, wholePage, items] = await layout()
+      const pill = await page.locator(".review-toolbar").boundingBox()
+      assert.equal(Math.round(question.bottom - pill.y), 9, "Question still tucks 8px plus its border")
+      assert.equal(Math.round(wholePage.bottom - pill.y), 9, "Page still tucks 8px plus its border")
+      assert.ok(items.bottom < Math.min(question.top, wholePage.top), "Items does not overlap the lower row")
+      for (const selector of tabs.slice(0, 2)) {
+        const hit = await page
+          .locator(selector)
+          .locator(":scope > button")
+          .evaluate((button) => {
+            const { left, top, width } = button.getBoundingClientRect()
+            return button.contains(document.elementFromPoint(left + width / 2, top + 4))
+          })
+        assert.ok(hit, `the upper edge of ${selector} receives taps`)
+      }
+    }
+    await assertWrapped()
     await page.setViewportSize({ width: 1000, height: 600 })
     await expect.poll(corners).toEqual(joined)
     await page.setViewportSize({ width: 320, height: 600 })
-    await expect.poll(corners).toEqual(wrapped)
+    await assertWrapped()
   } finally {
     await browser.close()
   }
@@ -998,8 +1012,8 @@ test("Comments follows the Questions layout during fold, unfold and reversal", a
       for (const animation of box.getAnimations({ subtree: true })) animation.finish()
     })
     await tab.waitFor()
+    await expect.poll(async () => Math.abs((await bottom()) - foldEnd)).toBeLessThanOrEqual(1)
     const folded = await bottom()
-    near(foldEnd, folded)
 
     await tab.press("Enter")
     near(await at(0), folded)
@@ -1887,7 +1901,7 @@ test("the tab shows your own unanswered page comments without a count, as nothin
     page.setDefaultTimeout(5000)
     await openDock(page, "?composer=3&idle&mine")
     const trigger = page.getByRole("button", { name: "3 comments on the whole page, none waiting on you", exact: true })
-    assert.equal((await trigger.innerText()).trim(), "General")
+    assert.equal((await trigger.innerText()).trim(), "Page")
     assert.equal(await trigger.getAttribute("data-waiting"), null)
     await trigger.click()
     const rows = page.getByRole("list", { name: "Comments on the whole page" }).getByRole("listitem")
@@ -1904,7 +1918,7 @@ test("the tab counts the open whole-page comments, lists them above the box, and
     page.setDefaultTimeout(5000)
     await openDock(page, "?composer=2&idle")
     const trigger = page.getByRole("button", { name: "2 comments on the whole page, 2 waiting on you", exact: true })
-    assert.equal((await trigger.innerText()).trim(), "General · 2")
+    assert.equal((await trigger.innerText()).trim(), "Page · 2")
     assert.equal(await page.getByRole("textbox", { name: "Comment on this item", exact: true }).isVisible(), false)
     await trigger.click()
     const opened = page.getByRole("button", { name: "Comment on the whole page, 2 open", exact: true })
