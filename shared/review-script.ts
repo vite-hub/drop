@@ -592,11 +592,16 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const moreMenu = $("[popover]", moreBar.shadowRoot);
   moreMenu.popover = "manual";
   const moreOpen = () => moreMenu.matches(":popover-open");
-  function dismissMoreOutside(event, boundary) {
-    if (moreOpen() && !event.composedPath().includes(boundary)) moreMenu.hidePopover();
+  for (const type of ["click", "auxclick"]) {
+    document.addEventListener(type, (event) => {
+      if (!moreOpen()) return;
+      const path = event.composedPath();
+      if (!path.includes(host) && !path.includes(moreBar)) moreMenu.hidePopover();
+    }, { capture: true, signal });
+    root.addEventListener(type, (event) => {
+      if (moreOpen() && !event.composedPath().includes(moreBar)) moreMenu.hidePopover();
+    }, { capture: true, signal });
   }
-  document.addEventListener("click", (event) => dismissMoreOutside(event, host), { capture: true, signal });
-  root.addEventListener("click", (event) => dismissMoreOutside(event, moreBar), { capture: true, signal });
 
   function save(value) {
     session = value || null;

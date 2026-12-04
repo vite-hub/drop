@@ -16,6 +16,7 @@ on:
     branches: [main]
     paths:
       - packages/extension/**
+      - packages/review-pill/**
       - shared/**
       - app/components/DropMark.vue
       - skills/prototype/assets/picker.js

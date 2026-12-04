@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
-import { chromium } from "playwright"
+import { chromium, firefox } from "playwright"
 import { expect, test } from "vite-plus/test"
 import { compileScript, parse } from "vue/compiler-sfc"
 import { transpileModule, ModuleKind } from "typescript"
@@ -55,7 +55,7 @@ async function open(browser, attributes = "", { api = {}, frame = false, touch =
     if (url.origin === SITE)
       return route.fulfill({
         contentType: "text/html",
-        body: `<!doctype html><h1>Pro</h1><div id="site-popover" popover="auto">Site controls</div><script src="${DROP}/review.js" ${attributes}></script>`,
+        body: `<!doctype html><h1>Pro</h1><dialog id="site-dialog">Site dialog</dialog><div id="site-popover" popover="auto">Site controls</div><script src="${DROP}/review.js" ${attributes}></script>`,
       })
     if (url.origin !== DROP) return route.abort()
     if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
@@ -153,6 +153,35 @@ test("keyboard More and Marker preserve a site's auto popover", async () => {
     await page.keyboard.press("Enter")
     await page.locator("drop-review .paint").waitFor()
     assert.equal(await sitePopover.isVisible(), true)
+  } finally {
+    await browser.close()
+  }
+})
+
+test("More toggles closed after the pill moves into a site modal", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page } = await open(browser)
+    await page.locator("#site-dialog").evaluate((dialog) => dialog.showModal())
+    const more = page.locator("#site-dialog drop-review-pill").getByRole("button", { name: "More", exact: true })
+    await more.click()
+    await expect.poll(() => more.getAttribute("aria-expanded")).toBe("true")
+    await more.click()
+    await expect.poll(() => more.getAttribute("aria-expanded")).toBe("false")
+  } finally {
+    await browser.close()
+  }
+})
+
+test("middle-clicking outside More dismisses it in Firefox", async () => {
+  const browser = await firefox.launch()
+  try {
+    const { page, pill } = await open(browser)
+    const more = pill.getByRole("button", { name: "More", exact: true })
+    await more.click()
+    await expect.poll(() => more.getAttribute("aria-expanded")).toBe("true")
+    await page.getByRole("heading", { name: "Pro" }).click({ button: "middle" })
+    await expect.poll(() => more.getAttribute("aria-expanded")).toBe("false")
   } finally {
     await browser.close()
   }

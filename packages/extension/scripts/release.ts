@@ -11,6 +11,7 @@ const RELEASE = `${OUTPUT}release/`
 
 const CODE = [
   "packages/extension",
+  "packages/review-pill",
   "shared",
   "app/components/DropMark.vue",
   "skills/prototype/assets/picker.js",
@@ -68,7 +69,7 @@ export function sourcesReadme(version: string, beta: boolean) {
   return `# Drop extension ${version}: build from source
 
 These are the files that build Drop's browser extension, from https://github.com/vite-hub/drop at the commit
-of this release. The extension is in \`packages/extension\`; it also bundles files from \`shared/\`,
+of this release. The extension is in \`packages/extension\`; it also bundles files from \`packages/review-pill/\`, \`shared/\`,
 \`app/components/DropMark.vue\` and \`skills/prototype/assets/picker.js\`, and dependencies from npm.
 
 Requirements: Linux or macOS, Node.js ${NODE} (24.15 or newer), and pnpm ${PNPM}.
