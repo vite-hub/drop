@@ -31,11 +31,11 @@ main { width: min(100% - 2rem, var(--drop-column, 52rem) + var(--drop-rail, 0px)
 /* A question asked in the middle of a doc (server/utils/doc-questions.ts): one row per question, with its words, that
    opens the questions pill on it. Questions in a row share one box. */
 .typeset .drop-questions { display: flex; flex-direction: column; margin: 1.5rem 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); overflow: hidden; }
-.drop-questions button { display: grid; grid-template-columns: 1fr auto; column-gap: 1rem; align-items: center; width: 100%; margin: 0; padding: .75rem 1rem;
+.drop-questions button { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; align-items: center; width: 100%; margin: 0; padding: .75rem 1rem;
   border: 0; background: transparent; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; transition: background-color .15s ease-out; }
 .drop-questions button + button { border-top: 1px solid var(--border); }
 .drop-question-n { grid-column: 1; color: var(--muted-foreground); font: 500 .6875rem/1rem var(--font-mono); letter-spacing: .04em; text-transform: uppercase; }
-.drop-question-text { grid-column: 1; margin-top: .125rem; font-size: .9375rem; font-weight: 500; line-height: 1.375rem; text-wrap: pretty; }
+.drop-question-text { grid-column: 1; margin-top: .125rem; font-size: .9375rem; font-weight: 500; line-height: 1.375rem; text-wrap: pretty; overflow-wrap: anywhere; }
 .drop-question-go { grid-column: 2; grid-row: 1 / span 2; display: inline-flex; align-items: center; gap: .125rem; color: var(--muted-foreground); font-size: .8125rem; font-weight: 500; transition: color .15s ease-out; }
 .drop-question-go svg { transition: translate .15s ease-out; }
 @media (hover: hover) {
