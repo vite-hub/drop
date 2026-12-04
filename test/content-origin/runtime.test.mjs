@@ -3,7 +3,8 @@ import { beforeEach, test } from "vite-plus/test"
 import { runInNewContext, Script } from "node:vm"
 import { H3Event } from "h3"
 import { calls, migrate, reset, insertDrop, objects, queries, sql, state, who } from "../cost/harness.mjs"
-const { contentHost, contentOrigin, FRAME_HOST_HTML } = await import("../../server/utils/content-origin.ts")
+const { contentHost, contentOrigin, FRAME_HOST_HTML, onOwnOrigin } =
+  await import("../../server/utils/content-origin.ts")
 const isContentRequest = (event) => contentHost(event) === "content"
 const { default: contentMiddleware } = await import("../../server/middleware/0.05.content-origin.ts")
 const { default: detailHandler } = await import("../../server/api/drops/[id].get.ts")
@@ -135,6 +136,30 @@ test("the content origin serves only the frame host, at any path, and nothing of
   assert.equal(await contentMiddleware(request("https://drop.example/d/abc")), undefined)
   state.contentOrigin = ""
   assert.equal(await contentMiddleware(request("https://drop-usercontent.example/")), undefined)
+})
+
+test("the content host is the one the browser asked for when ViteHub puts the public URL in event.url", async () => {
+  const behindPublicUrl = (url, init) => {
+    const event = request(url, init)
+    event.url = new URL(`${event.url.pathname}${event.url.search}`, "https://drop.example")
+    return event
+  }
+  const frame = { headers: { "sec-fetch-dest": "iframe" } }
+  const response = await contentMiddleware(behindPublicUrl("https://drop-usercontent.example/d/abc", frame))
+  assert.equal(response?.status, 200)
+  assert.match(await response.text(), /event\.source !== parent/)
+  assert.equal(await contentOrigin(behindPublicUrl("https://drop-usercontent.example/"), "x"), null)
+  assert.equal(await contentMiddleware(behindPublicUrl("https://drop.example/d/abc", frame)), undefined)
+  assert.equal(
+    await contentOrigin(behindPublicUrl("https://drop.example/d/x"), "x"),
+    "https://drop-usercontent.example",
+  )
+
+  state.contentOrigin = "https://*.drop-usercontent.example"
+  const own = await contentOrigin(behindPublicUrl("https://drop.example/d/x"), "x")
+  assert.equal(await onOwnOrigin(behindPublicUrl(`${own}/`), "x"), true)
+  assert.equal(await onOwnOrigin(behindPublicUrl(`${own}/`), "another-id"), false)
+  assert.equal((await contentMiddleware(behindPublicUrl(`${own}/about/`, frame)))?.status, 200)
 })
 
 // The page tools helpers aren't a public export, so find them by name in the build of @vite-hub/comments, which puts

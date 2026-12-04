@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, like, or, type SQL, sql } from "drizzle-orm"
+import { and, count, desc, eq, gte, inArray, isNull, like, or, type SQL, sql } from "drizzle-orm"
 import { HTTPError } from "h3"
 import * as v from "valibot"
 import type {
@@ -256,26 +256,50 @@ export async function threadsFor(row: Commented, { open = false } = {}) {
   return { threads: list.shot ? threads.filter((thread) => thread.meta.dropId === row.id) : threads, attachments }
 }
 
-export async function writtenSince(row: Commented, userId: string, since: number) {
-  const list = await commentList(row)
-  const numbers = new Set<number>()
-  let before: { updatedAt: number; id: string } | undefined
-  for (let page = 0; page < 20; page++) {
-    const [error, threads] = await comments.list({ subject: list.subject, limit: 100, ...(before ? { before } : {}) })
-    if (error) throw commentsFailure(error)
-    for (const thread of threads) {
-      if (thread.updatedAt < since) return [...numbers].sort((a, b) => a - b)
-      if (list.shot && dropThread(thread)?.meta.dropId !== row.id) continue
-      if (
-        thread.messages.some((message) => message.createdAt >= since && message.author.id === userId && !message.actor)
+export async function ownerCommentsSince(rows: Commented[], userId: string, since: number) {
+  const lists = await Promise.all(rows.map(async (row) => ({ row, list: await commentList(row) })))
+  const threads = commentsSchema.vitehubCommentThreads
+  const messages = commentsSchema.vitehubCommentMessages
+  const subjects = JSON.stringify([...new Set(lists.map(({ list }) => list.subject.id))])
+  const hits = await db
+    .select({
+      kind: threads.subjectKind,
+      id: threads.subjectId,
+      n: threads.n,
+      metadata: threads.metadata,
+      message: messages.id,
+      at: messages.createdAt,
+    })
+    .from(threads)
+    .innerJoin(messages, eq(messages.threadId, threads.id))
+    .where(
+      and(
+        inArray(threads.subjectKind, ["drop", "site"]),
+        inArray(threads.subjectId, sql`(SELECT value FROM json_each(${subjects}))`),
+        eq(messages.authorId, userId),
+        isNull(messages.actor),
+        gte(messages.createdAt, since),
+      ),
+    )
+  return hits.flatMap((hit) =>
+    lists
+      .filter(
+        ({ row, list }) =>
+          hit.kind === list.subject.kind &&
+          hit.id === list.subject.id &&
+          (!list.shot || metaDropId(hit.metadata) === row.id),
       )
-        numbers.add(thread.n)
-    }
-    const last = threads.at(-1)
-    if (threads.length < 100 || !last) break
-    before = { updatedAt: last.updatedAt, id: last.id }
+      .map(({ row }) => ({ drop: row.id, n: hit.n, message: hit.message, at: hit.at })),
+  )
+}
+
+function metaDropId(metadata: string | null) {
+  try {
+    const parsed = v.safeParse(CommentMeta, JSON.parse(metadata ?? "null"))
+    return parsed.success ? parsed.output.dropId : undefined
+  } catch {
+    return undefined
   }
-  return [...numbers].sort((a, b) => a - b)
 }
 
 export async function openByPage(row: Commented, within?: string) {
