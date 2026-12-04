@@ -6,6 +6,7 @@ const props = defineProps<{
   commenting: boolean
   canComment: boolean
   visible: boolean
+  questions?: boolean
   draftKey?: string
 }>()
 const emit = defineEmits<{ open: [comment: DropComment]; expand: []; draftChange: [id: string, pending: boolean] }>()
@@ -20,7 +21,7 @@ const waiting = computed(() => props.comments.filter(waitsOnReader).length)
 const state = computed(() => {
   if (!props.visible) return "none"
   if (expanded.value && (count.value || props.canComment)) return "open"
-  if (props.commenting && props.canComment) return "hint"
+  if ((props.commenting || props.questions) && props.canComment) return "hint"
   return count.value ? "count" : "none"
 })
 const labelled = computed(() => state.value === "hint" || (state.value === "open" && props.canComment))
@@ -97,7 +98,7 @@ defineExpose({ show, close })
         :class="
           state === 'open'
             ? 'h-[34px] gap-2 pr-2 pl-3 text-[13px] text-muted hover:bg-elevated'
-            : 'h-6 gap-1 px-2.5 text-[11px] text-muted hover:text-toned'
+            : 'h-7 gap-1.5 px-2.5 text-xs text-muted hover:text-toned'
         "
         data-page-tab-trigger
         :data-waiting="waiting || undefined"
@@ -110,14 +111,14 @@ defineExpose({ show, close })
             :key="face.name"
             :alt="face.name"
             class="ring-1 ring-(--ui-bg)"
-            :class="state === 'open' ? 'size-[18px] text-[8px]' : 'size-3.5 text-[6px]'"
+            :class="state === 'open' ? 'size-[18px] text-[8px]' : 'size-4 text-[7px]'"
             :src="face.image ?? undefined"
           />
         </span>
         <UIcon v-else aria-hidden="true" class="size-3 shrink-0" name="i-mingcute-edit-2-line" />
         <span class="min-w-0 truncate">
           <span class="font-medium" :class="state === 'open' && 'text-highlighted'">{{
-            state === "hint" && !count ? hint : "Whole page"
+            state === "hint" && !count && !questions ? hint : "General"
           }}</span>
           <span v-if="waiting" class="text-highlighted"> · {{ waiting }}</span>
         </span>

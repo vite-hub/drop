@@ -523,7 +523,7 @@ function nextOpen(from: number) {
       v-if="tab"
       aria-expanded="false"
       :aria-label="tabLabel"
-      class="flex h-6 w-full min-w-0 shrink-0 items-center gap-1 px-2.5 text-left text-[11px] text-muted outline-none hover:text-toned focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
+      class="flex h-7 w-full min-w-0 shrink-0 items-center gap-1 px-2.5 text-left text-xs text-muted outline-none hover:text-toned focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
       type="button"
       @click="collapsed = false"
     >
@@ -811,7 +811,7 @@ function nextOpen(from: number) {
       <div
         v-if="morphing"
         aria-hidden="true"
-        class="ghost pointer-events-none absolute bottom-0 left-1/2 box-content flex h-6 -translate-x-1/2 items-center gap-1 border border-b-0 border-transparent px-2.5 text-[11px] whitespace-nowrap text-muted"
+        class="ghost pointer-events-none absolute bottom-0 left-1/2 box-content flex h-7 -translate-x-1/2 items-center gap-1 border border-b-0 border-transparent px-2.5 text-xs whitespace-nowrap text-muted"
       >
         <ReuseTab />
       </div>

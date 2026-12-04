@@ -7,6 +7,28 @@ const emit = defineEmits<{ command: [command: PickerCommand, index?: number]; vi
 const group = useTemplateRef<HTMLElement>("group")
 const shown = computed(() => props.state.variants[props.state.current]!)
 const count = computed(() => props.state.variants.length)
+const listOpen = ref(false)
+const list = useTemplateRef<HTMLElement>("list")
+const name = (variant: ViewerVariants["variants"][number]) => variant.label || variant.id
+function pick(index: number | "canvas") {
+  listOpen.value = false
+  if (index === "canvas") emit("command", "canvas")
+  else emit("command", "show", index)
+}
+function focusCurrent(event: Event) {
+  event.preventDefault()
+  list.value?.querySelector<HTMLElement>("[aria-current=page]")?.focus()
+}
+function onListKey(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return
+  const digit = /^[1-9]$/.test(event.key)
+  if (!digit && event.key !== "Escape") return
+  event.preventDefault()
+  event.stopPropagation()
+  if (event.repeat) return
+  if (!digit) pick("canvas")
+  else if (Number(event.key) <= count.value) pick(Number(event.key) - 1)
+}
 
 const named = () => props.state.variants.findIndex((variant) => variant.id && `#${variant.id}` === location.hash)
 const viewed = () => location.hash.startsWith("#@")
@@ -151,38 +173,96 @@ const zoomItems = computed<DropdownMenuItem[][]>(() => [
       </UDropdownMenu>
     </template>
     <template v-else>
-      <UTooltip :content="{ side: 'top', sideOffset: 8 }" :kbds="['←']" text="Previous">
+      <UPopover
+        v-model:open="listOpen"
+        :content="{ align: 'center', side: 'top', sideOffset: 8, collisionPadding: 8, onOpenAutoFocus: focusCurrent }"
+        :ui="{ content: 'w-[min(22rem,calc(100vw-1rem))] max-h-[min(30rem,70dvh)] overflow-y-auto overscroll-contain' }"
+      >
         <button
-          aria-label="Previous"
-          class="inline-flex shrink-0 items-center"
+          :aria-label="`${name(shown)}, ${state.current + 1} of ${count}. ${listOpen ? 'Hide' : 'Show'} every item`"
+          class="variant-count inline-flex max-w-[32ch] min-w-0 shrink items-center gap-1.5"
+          data-variant-count
+          :title="shown.note || undefined"
           type="button"
-          @click="emit('command', 'prev')"
         >
-          <UIcon aria-hidden="true" name="i-mingcute-left-line" />
+          <span aria-live="polite" class="min-w-0 truncate">{{ name(shown) }}</span>
+          <span class="shrink-0 text-muted tabular-nums">{{ state.current + 1 }}&nbsp;/ {{ count }}</span>
         </button>
-      </UTooltip>
-      <span aria-live="polite" class="max-w-[44ch] min-w-0 truncate px-1" :title="shown.label || shown.id">
-        {{ shown.label || shown.id }} <span class="text-muted tabular-nums">({{ state.current + 1 }}/{{ count }})</span>
-      </span>
+        <template #content>
+          <nav ref="list" aria-label="Items" class="p-1" @keydown="onListKey">
+            <ol class="grid gap-px">
+              <li v-for="(variant, index) in state.variants" :key="variant.id || index">
+                <button
+                  :aria-current="index === state.current ? 'page' : undefined"
+                  class="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) focus-visible:ring-inset aria-[current=page]:bg-accented/70"
+                  type="button"
+                  @click="pick(index)"
+                >
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-sm font-medium text-highlighted">{{ name(variant) }}</span>
+                    <span v-if="variant.note" class="line-clamp-2 text-xs text-muted">{{ variant.note }}</span>
+                  </span>
+                  <UKbd v-if="index < 9" class="mt-0.5 shrink-0" :value="String(index + 1)" />
+                </button>
+              </li>
+            </ol>
+            <div class="mt-1 border-t border-default pt-1">
+              <button
+                class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted outline-none hover:bg-elevated hover:text-highlighted focus-visible:text-highlighted focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) focus-visible:ring-inset"
+                type="button"
+                @click="pick('canvas')"
+              >
+                <UIcon aria-hidden="true" class="size-4 shrink-0" name="i-mingcute-layout-grid-line" />
+                <span class="flex-1">Canvas, every item side by side</span>
+                <UKbd class="shrink-0" value="Esc" />
+              </button>
+            </div>
+          </nav>
+        </template>
+      </UPopover>
       <UTooltip :content="{ side: 'top', sideOffset: 8 }" :kbds="['→']" text="Next">
         <button
+          aria-keyshortcuts="ArrowRight"
           aria-label="Next"
-          class="inline-flex shrink-0 items-center"
+          class="variant-arrow inline-flex shrink-0 items-center"
           type="button"
           @click="emit('command', 'next')"
         >
-          <UIcon aria-hidden="true" name="i-mingcute-right-line" />
+          <UIcon aria-hidden="true" name="i-mingcute-down-line" />
         </button>
       </UTooltip>
-      <UTooltip v-if="shown.note" :content="{ side: 'top', sideOffset: 8 }" :text="shown.note">
-        <span class="hidden max-w-[64ch] min-w-0 truncate px-1 text-muted sm:block">{{ shown.note }}</span>
-      </UTooltip>
-      <span aria-hidden="true" class="mx-1 h-4 w-px shrink-0 bg-(--ui-border)" />
-      <UTooltip :content="{ side: 'top', sideOffset: 8 }" :kbds="['Esc']" text="Every item side by side">
-        <button class="inline-flex shrink-0 items-center" type="button" @click="emit('command', 'canvas')">
-          Canvas
+      <UTooltip :content="{ side: 'top', sideOffset: 8 }" :kbds="['←']" text="Previous">
+        <button
+          aria-keyshortcuts="ArrowLeft"
+          aria-label="Previous"
+          class="variant-arrow inline-flex shrink-0 items-center"
+          type="button"
+          @click="emit('command', 'prev')"
+        >
+          <UIcon aria-hidden="true" name="i-mingcute-up-line" />
         </button>
       </UTooltip>
     </template>
   </div>
 </template>
+
+<style scoped>
+.variant-count.variant-count {
+  color: var(--ui-text-highlighted);
+}
+
+.variant-arrow.variant-arrow {
+  width: 24px;
+  min-width: 24px;
+  padding: 0;
+  justify-content: center;
+}
+
+@media (pointer: coarse) {
+  .variant-arrow.variant-arrow {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+  }
+}
+</style>

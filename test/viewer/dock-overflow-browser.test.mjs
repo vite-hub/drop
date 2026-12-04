@@ -84,6 +84,7 @@ styles += utilities.build([...candidates, "absolute", "z-30", "fixed", "z-[60]"]
 const entry = `
   import * as Vue from "vue"
   import * as VueUse from "@vueuse/core"
+  import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from "reka-ui"
   import Dock from "ViewerReviewDock"
   import Decision from "ViewerDecision"
   import Comments from "ViewerCommentsSegment"
@@ -106,6 +107,7 @@ const entry = `
   window.writeAnswer = writeAnswer
   window.useViewerPopoverReturn = useViewerPopoverReturn
   window.useHead = () => {}
+  window.canvasViewOn = () => null
   window.COMMENT_ICON = ""
   window.sent = []
   window.toasts = []
@@ -220,10 +222,34 @@ const entry = `
             }
           }
         }
+        // With ?general, the General tab stands beside the questions; with ?variants, the pill steps through a prototype's items.
+        const shownVariant = Vue.ref(2)
+        const canvas = Vue.ref(false)
+        const items = ["Lista", "Tarjetas", "Tabla", "Mapa"].map((label) => ({ id: label.toLowerCase(), label }))
+        if (params.has("variants")) VueUse.onKeyStroke(true, event => {
+          if (event.defaultPrevented || event.repeat || !/^[1-9]$/.test(event.key)) return
+          answerQuestion(0, toggleOption(decision, picks.value[0], Number(event.key) - 1))
+        })
         return () => Vue.h(Dock, { open: params.has("comments"), heading: "none", overlay: true }, {
           panel: () => Vue.h("p", "An open comment"),
-          decision: () => Vue.h(Decision, { ref: (it) => (window.pill = it), decisions: questions, picks: picks.value, threads, busy: busy.value, onAnswer: answerQuestion }),
-          toolbar: () => button("Tools"),
+          decision: () => [
+            Vue.h(Decision, { ref: (it) => (window.pill = it), decisions: questions, picks: picks.value, threads, busy: busy.value, onAnswer: answerQuestion }),
+            params.has("general") ? Vue.h(PageTab, { comments: [], commenting: false, canComment: true, visible: true, questions: true }) : null,
+          ],
+          toolbar: () => params.has("variants") ? [
+            Vue.h(Variants, {
+              state: { canvas: canvas.value, zoom: 100, current: shownVariant.value, variants: items },
+              version: 1,
+              onCommand: (command, index) => {
+                (window.commands ??= []).push(command)
+                if (command === "next") shownVariant.value = (shownVariant.value + 1) % items.length
+                if (command === "prev") shownVariant.value = (shownVariant.value + items.length - 1) % items.length
+                if (command === "show") shownVariant.value = index
+                if (command === "canvas") canvas.value = true
+              },
+            }),
+            button("Comments"),
+          ] : button("Tools"),
         })
       }
       if (zen) return () => Vue.h(Dock, { open: false, heading: "none", overlay: true, folded: true }, {
@@ -329,7 +355,16 @@ const entry = `
   Object.assign(app.config.globalProperties, { messageTime, messageTimeTitle })
   const passthrough = { setup: (_, { slots }) => () => slots.default?.() }
   app.component("UTooltip", passthrough)
-  app.component("UPopover", passthrough)
+  app.component("UPopover", {
+    props: { open: Boolean, content: Object, ui: Object },
+    emits: ["update:open"],
+    setup: (props, { slots, emit }) => () => Vue.h(PopoverRoot, {
+      open: props.open, "onUpdate:open": open => emit("update:open", open),
+    }, () => [
+      Vue.h(PopoverTrigger, { asChild: true }, slots.default),
+      Vue.h(PopoverPortal, null, () => Vue.h(PopoverContent, { ...props.content, class: props.ui?.content }, slots.content)),
+    ]),
+  })
   // Nuxt UI's menu, as plain rows in the body: a group of items, a row's trailing slot, and a submenu that opens under its row.
   app.component("UDropdownMenu", {
     props: { open: Boolean, items: Array, portal: { type: [Boolean, Object], default: true } },
@@ -385,7 +420,11 @@ const bundle = await build({
   plugins: [
     {
       name: "dock-fixture",
-      resolveId: (id) => (id.endsWith("fixture") ? "\0fixture" : components.has(id) ? "\0" + id : undefined),
+      resolveId(id) {
+        if (id === "reka-ui")
+          return this.resolve(id, fileURLToPath(import.meta.resolve("@nuxt/ui")), { skipSelf: true })
+        return id.endsWith("fixture") ? "\0fixture" : components.has(id) ? "\0" + id : undefined
+      },
       load: (id) => (id === "\0fixture" ? entry : components.get(id.slice(1))),
     },
   ],
@@ -418,6 +457,78 @@ test("opening another question's row preserves each written draft", async () => 
     await browser.close()
   }
 }, 15_000)
+
+test("with questions, the General tab waits beside them, and folds into one pair of tabs with Question", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
+    page.setDefaultTimeout(5000)
+    await openDock(page, "?decision&general")
+    const general = page.getByRole("button", { name: "Comment on the whole page", exact: true })
+    assert.equal((await general.innerText()).trim(), "General", "beside a question, the tab keeps to one word")
+    await page.locator('[data-decision] [aria-label="Fold"]').click()
+    const question = await page.locator("[data-decision][data-collapsed]").boundingBox()
+    const tab = await page.locator("[data-page-tab] .page-tab").boundingBox()
+    assert.ok(Math.abs(question.x + question.width - 1 - tab.x) <= 0.5, "the two tabs share one border")
+    assert.equal(Math.round(question.y + question.height), Math.round(tab.y + tab.height), "and sit on the same edge")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("a prototype's items step like the folder counter: the name and n / N, then next and previous", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
+    page.setDefaultTimeout(5000)
+    await openDock(page, "?decision&variants")
+    const count = page.locator("[data-variant-count]")
+    assert.equal((await count.innerText()).replace(/\s+/g, " ").trim(), "Tabla 3 / 4")
+    assert.equal(await count.getAttribute("aria-label"), "Tabla, 3 of 4. Show every item")
+    const group = page.getByRole("group", { name: "Prototype" })
+    await group.getByRole("button", { name: "Next", exact: true }).click()
+    assert.equal((await count.innerText()).replace(/\s+/g, " ").trim(), "Mapa 4 / 4")
+    await group.getByRole("button", { name: "Previous", exact: true }).click()
+    await group.getByRole("button", { name: "Previous", exact: true }).click()
+    assert.equal((await count.innerText()).replace(/\s+/g, " ").trim(), "Tarjetas 2 / 4")
+    assert.equal(
+      await group.getByRole("button", { name: "Canvas" }).count(),
+      0,
+      "Canvas waits in the list behind the count",
+    )
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("the portalled item list owns number and Escape shortcuts while focused", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
+    page.setDefaultTimeout(5000)
+    await openDock(page, "?decision&variants&saves")
+    const count = page.locator("[data-variant-count]")
+    const list = page.getByRole("navigation", { name: "Items" })
+    await count.focus()
+    await page.keyboard.press("Enter")
+    await list.locator("[aria-current=page]:focus").waitFor()
+
+    await page.keyboard.press("9")
+    assert.equal(await page.evaluate(() => window.answer), undefined, "unused digits must not answer the question")
+    await page.keyboard.press("1")
+    assert.equal(await page.evaluate(() => window.answer), undefined, "item shortcuts must not answer the question")
+    await list.waitFor({ state: "hidden" })
+    assert.match(await count.innerText(), /^Lista\b/)
+
+    await count.click()
+    await list.locator("[aria-current=page]:focus").waitFor()
+    await page.keyboard.press("Escape")
+    await list.waitFor({ state: "hidden" })
+    assert.deepEqual(await page.evaluate(() => window.commands), ["show", "canvas"])
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
 
 test("a lone question heads the pill itself, with no count and no row, and its options always open", async () => {
   const browser = await chromium.launch()
@@ -1663,7 +1774,7 @@ test("the tab shows your own unanswered page comments without a count, as nothin
     page.setDefaultTimeout(5000)
     await openDock(page, "?composer=3&idle&mine")
     const trigger = page.getByRole("button", { name: "3 comments on the whole page, none waiting on you", exact: true })
-    assert.equal((await trigger.innerText()).trim(), "Whole page")
+    assert.equal((await trigger.innerText()).trim(), "General")
     assert.equal(await trigger.getAttribute("data-waiting"), null)
     await trigger.click()
     const rows = page.getByRole("list", { name: "Comments on the whole page" }).getByRole("listitem")
@@ -1680,7 +1791,7 @@ test("the tab counts the open whole-page comments, lists them above the box, and
     page.setDefaultTimeout(5000)
     await openDock(page, "?composer=2&idle")
     const trigger = page.getByRole("button", { name: "2 comments on the whole page, 2 waiting on you", exact: true })
-    assert.equal((await trigger.innerText()).trim(), "Whole page · 2")
+    assert.equal((await trigger.innerText()).trim(), "General · 2")
     assert.equal(await page.getByRole("textbox", { name: "Comment on this item", exact: true }).isVisible(), false)
     await trigger.click()
     const opened = page.getByRole("button", { name: "Comment on the whole page, 2 open", exact: true })
