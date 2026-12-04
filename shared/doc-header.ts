@@ -47,7 +47,7 @@ const svg = (body: string) =>
 
 const ICONS = {
   copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
-  check: '<path d="M20 6L9 17l-5-5"/>',
+  check: '<path d="M20 6L9 17l-5-5" pathLength="1"/>',
   chevron: '<path d="m6 9l6 6l6-6"/>',
   markdown: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 15V9l2.5 3L11 9v6m5-6v6m-2-2l2 2l2-2"/>',
   download: '<path d="M12 15V3m9 12v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10l5 5l5-5"/>',
@@ -88,11 +88,8 @@ drop-doc-actions[hidden], drop-doc-more[hidden], drop-doc-facts[hidden] { displa
 @media (hover: hover) { .drop-btn:hover { background: var(--accent); } }
 .drop-btn:active { transform: scale(.97); }
 .drop-btn svg { width: .9375rem; height: .9375rem; }
-.drop-btn [data-slot="copy-button-label"] { display: inline-grid; position: relative; }
-.drop-btn [data-slot="copy-button-label"] > * { grid-area: 1 / 1; }
-.drop-sizer { visibility: hidden; }
-.drop-live { position: absolute; top: 0; left: 0; white-space: pre; }
-.drop-live > span { display: inline-block; }
+.drop-btn [data-slot="copy-button-label"] { display: inline-block; position: relative; white-space: pre; overflow-x: clip; }
+.drop-btn [data-slot="copy-button-label"] > span { display: inline-block; }
 .drop-btn[data-pending] { cursor: progress; }
 .drop-btn[data-pending] [data-icon="copy"] { opacity: .5; }
 .drop-btn:focus-visible, .drop-more:focus-visible, .drop-pop button:focus-visible, .drop-folder:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
@@ -255,22 +252,23 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     noteTimer = setTimeout(() => { note.textContent = ""; }, failed ? 3000 : COPIED_MS);
   }
   // The Copy label morphs as the shared CopyButton's does (its MorphText): the letters two words share stay, the other
-  // old letters blur out one after another, the new ones type in with a short blur, and under reduced motion the words
-  // crossfade in 150 ms. Both words sit in one grid cell, so the button keeps the width of the longer one and the row
-  // never moves.
-  const EASE_IN = "cubic-bezier(.42,0,1,1)", EASE_OUT = "cubic-bezier(0,0,.58,1)";
+  // old letters blur out one after another, the new ones type in with a short blur, and the button's width follows
+  // the word, so at rest it fits "Copy" with no room kept for "Copied". Under reduced motion the words crossfade in
+  // 150 ms and the width changes at once.
+  const EASE_IN = "cubic-bezier(.42,0,1,1)", EASE_OUT = "cubic-bezier(0,0,.58,1)", EASE_WIDTH = "cubic-bezier(.32,.72,0,1)";
   const gap = (step, spread, count) => count > 1 ? Math.min(step, spread / (count - 1)) : step;
-  function copyLabel(first, second) {
-    const live = el("span", { className: "drop-live" });
-    live.setAttribute("aria-hidden", "true");
-    const sizers = [first, second].map((word) => { const s = el("span", { className: "drop-sizer" }, word); s.setAttribute("aria-hidden", "true"); return s; });
-    const node = el("span", {}, ...sizers, live);
+  function copyLabel(first) {
+    const node = el("span", {});
     node.dataset.slot = "copy-button-label";
+    node.setAttribute("aria-hidden", "true");
     let letters = [...first].map((char) => ({ char, node: el("span", {}, char) }));
-    live.append(...letters.map((letter) => letter.node));
+    node.append(...letters.map((letter) => letter.node));
+    let resize = null;
     function set(text) {
       if (text === letters.map((letter) => letter.char).join("")) return;
       const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      // The width on screen, mid-resize included; a press's scale doesn't count.
+      const from = parseFloat(getComputedStyle(node).width);
       const next = [...text];
       let keep = 0;
       if (!reduced) while (keep < letters.length && keep < next.length && letters[keep].char === next[keep]) keep++;
@@ -286,12 +284,17 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
         );
         fade.onfinish = () => letter.node.remove();
       });
-      live.append(...typed.map((letter) => letter.node));
+      node.append(...typed.map((letter) => letter.node));
       typed.forEach((letter, index) => letter.node.animate(
         reduced ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)" }],
         { duration: reduced ? 150 : 240, delay: reduced ? 0 : 30 + index * inn, easing: EASE_OUT, fill: "backwards" },
       ));
       letters = letters.slice(0, keep).concat(typed);
+      // The leaving letters are out of the flow now, so this is the new word's width. A longer word pushes the button
+      // open as its letters type in; a shorter one closes over the letters as they blur out.
+      if (resize) resize.cancel();
+      const to = parseFloat(getComputedStyle(node).width);
+      resize = reduced || from === to ? null : node.animate([{ width: from + "px" }, { width: to + "px" }], { duration: 280, easing: EASE_WIDTH });
     }
     return { node, set };
   }
@@ -341,7 +344,7 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     if (!list.length) return;
     const first = list[0];
     const copies = first.id === "markdown";
-    const label = copies ? copyLabel("Copy", "Copied") : null;
+    const label = copies ? copyLabel("Copy") : null;
     const main = el("button", { type: "button", className: "drop-btn", title: first.label + (first.kbd ? " (" + first.kbd + ")" : "") },
       copies ? el("span", {}, el("span", {}, icon("copy")), el("span", {}, icon("check"))) : icon(ACTION_ICONS[first.id]),
       copies ? label.node : el("span", {}, first.id === "download" ? "Download" : "PDF"));
@@ -390,7 +393,8 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     actions.append(menu);
   }
 
-  // See more sits at the right of the box's last row, beside the buttons when that row is also the first.
+  // See more sits at the right of the box's last row, beside the buttons when that row is also the first, and moves
+  // with them when the Copy button opens for "Copied".
   function place() {
     const all = rows();
     const last = all[all.length - 1];
@@ -399,7 +403,9 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
     more.style.top = (beside ? actions.offsetTop : last.offsetTop) + "px";
     more.style.right = beside ? actions.offsetWidth + 8 + "px" : "0px";
   }
-  new ResizeObserver(place).observe(box);
+  const placing = new ResizeObserver(place);
+  placing.observe(box);
+  placing.observe(actions);
 
   // The folder's drops, asked for when the pointer or focus reaches the folder, and again after they've changed.
   // The list belongs to one folder: when the doc moves, what was loaded for the old one is dropped, and a late answer

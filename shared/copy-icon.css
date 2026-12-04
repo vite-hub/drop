@@ -1,3 +1,5 @@
+/* The copy and check icons of a copy button sit in one cell and swap as ViteHub UI's SwapIcon swaps them: the icon
+   that leaves shrinks a little and blurs out, the check draws its stroke, and the copy icon comes back blurring in. */
 [data-slot="copy-button-icon"]:has(> [data-icon="copy"]):has(> [data-icon="check"]) {
   display: grid;
   place-items: center;
@@ -5,28 +7,51 @@
   > :is([data-icon="copy"], [data-icon="check"]) {
     display: flex;
     grid-area: 1 / 1;
-    scale: none;
-    transition: none;
   }
 
   > [data-icon="check"],
   [data-copied] & > [data-icon="copy"] {
     opacity: 0;
-    filter: var(--drop-copy-icon-blur, none);
   }
 
   [data-copied] & > [data-icon="check"] {
     opacity: 1;
-    filter: none;
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    --drop-copy-icon-blur: blur(3px);
+    > [data-icon="check"],
+    [data-copied] & > [data-icon="copy"] {
+      scale: 0.6;
+      filter: blur(2px);
+      transition-property: opacity, scale, filter;
+      transition-duration: 200ms;
+      transition-timing-function: cubic-bezier(0.42, 0, 1, 1);
+    }
 
-    > :is([data-icon="copy"], [data-icon="check"]) {
+    > [data-icon="copy"] {
       transition:
-        opacity 150ms ease-out,
-        filter 150ms ease-out;
+        opacity 260ms cubic-bezier(0, 0, 0.58, 1) 40ms,
+        scale 260ms cubic-bezier(0.3, 1.5, 0.5, 1) 40ms,
+        filter 260ms cubic-bezier(0, 0, 0.58, 1) 40ms;
+    }
+
+    /* The check shows at once and draws its stroke while the copy icon blurs out. */
+    [data-copied] & > [data-icon="check"] {
+      scale: none;
+      filter: none;
+      transition: none;
+    }
+
+    > [data-icon="check"] path {
+      stroke-dasharray: 1;
+      stroke-dashoffset: 1;
+      /* Undrawn only once it has faded out. */
+      transition: stroke-dashoffset 0s 200ms;
+    }
+
+    [data-copied] & > [data-icon="check"] path {
+      stroke-dashoffset: 0;
+      transition: stroke-dashoffset 340ms cubic-bezier(0.6, 0, 0.2, 1) 120ms;
     }
   }
 }
