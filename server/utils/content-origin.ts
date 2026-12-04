@@ -40,6 +40,12 @@ function configured(event: H3Event): ContentConfig | null {
 
 const LABEL = "[a-z2-7]{26}"
 
+/**
+ * The URL the request came in on. With a public URL set, ViteHub points `event.url` at it for every request, which
+ * would hide the content origin's host.
+ */
+const arrival = (event: H3Event) => new URL(event.req.url)
+
 async function contentLabel(event: H3Event, dropId: string): Promise<string> {
   const secret = await deriveSecret("drop:content-origin", { event })
   const key = await crypto.subtle.importKey(
@@ -75,7 +81,7 @@ export async function contentOrigin(event: H3Event, dropId: string): Promise<str
   const config = configured(event)
   if (!config) return null
   const host = await hostFor(event, config, dropId)
-  return host === event.url.host ? null : `${config.protocol}//${host}`
+  return host === arrival(event).host ? null : `${config.protocol}//${host}`
 }
 
 async function hostFor(event: H3Event, config: ContentConfig, dropId: string) {
@@ -87,13 +93,13 @@ async function hostFor(event: H3Event, config: ContentConfig, dropId: string) {
 
 export async function onOwnOrigin(event: H3Event, dropId: string): Promise<boolean> {
   const config = configured(event)
-  return !!config?.perDrop && (await hostFor(event, config, dropId)) === event.url.host
+  return !!config?.perDrop && (await hostFor(event, config, dropId)) === arrival(event).host
 }
 
 export function contentHost(event: H3Event): "content" | "stray" | false {
   const config = configured(event)
   if (!config) return false
-  const { hostname, port } = event.url
+  const { hostname, port } = arrival(event)
   if (port !== config.port) return false
   if (!config.perDrop) return hostname === config.host && "content"
   const { prefix, suffix } = config.perDrop

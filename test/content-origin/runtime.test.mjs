@@ -3,7 +3,8 @@ import { beforeEach, test } from "vite-plus/test"
 import { runInNewContext, Script } from "node:vm"
 import { H3Event } from "h3"
 import { calls, migrate, reset, insertDrop, objects, queries, sql, state, who } from "../cost/harness.mjs"
-const { contentHost, contentOrigin, FRAME_HOST_HTML } = await import("../../server/utils/content-origin.ts")
+const { contentHost, contentOrigin, FRAME_HOST_HTML, onOwnOrigin } =
+  await import("../../server/utils/content-origin.ts")
 const isContentRequest = (event) => contentHost(event) === "content"
 const { default: contentMiddleware } = await import("../../server/middleware/0.05.content-origin.ts")
 const { default: detailHandler } = await import("../../server/api/drops/[id].get.ts")
@@ -41,6 +42,26 @@ test("the content origin is a second host, never Drop's own, and ignored when un
     assert.equal(await contentOrigin(request("https://drop.example/d/x"), "x"), null)
     assert.equal(isContentRequest(request("https://drop-usercontent.example/")), false)
   }
+})
+
+test("a Drop with a public URL still knows its content origin, though ViteHub points every request's URL at the app", async () => {
+  const onApp = (url, init) => {
+    const event = request(url, init)
+    event.url = new URL(event.url.pathname + event.url.search, "https://drop.example")
+    return event
+  }
+  assert.equal(isContentRequest(onApp("https://drop-usercontent.example/")), true)
+  assert.equal(isContentRequest(onApp("https://drop.example/d/x")), false)
+  assert.equal(await contentOrigin(onApp("https://drop.example/d/x"), "x"), "https://drop-usercontent.example")
+  const frame = await contentMiddleware(
+    onApp("https://drop-usercontent.example/", { headers: { "sec-fetch-dest": "iframe" } }),
+  )
+  assert.equal(await frame.text(), FRAME_HOST_HTML)
+  state.contentOrigin = "https://*.drop-usercontent.example"
+  const own = await contentOrigin(onApp("https://drop.example/d/x"), "x")
+  assert.equal(isContentRequest(onApp(`${own}/index.html`)), true)
+  assert.equal(await onOwnOrigin(onApp(`${own}/index.html`), "x"), true)
+  assert.equal(await onOwnOrigin(onApp("https://drop.example/d/x"), "x"), false)
 })
 
 test("a wildcard content origin gives every drop its own origin, named by a hash rather than its id", async () => {
