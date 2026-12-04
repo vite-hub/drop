@@ -425,6 +425,7 @@ export interface Viewer {
   mode: DropMode
   publicLinkDays: number | null
   skills: number
+  consoleUsers?: string
   teams?: ViewerTeam[]
   billing?: { freeMembers: number; annual: boolean }
   paid?: boolean
