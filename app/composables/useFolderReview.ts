@@ -5,7 +5,7 @@ import type { Router } from "vue-router"
 const RENEW = 50_000
 const OFFLINE_ITEMS = 50
 const OFFLINE_RENEW = 5 * 60_000
-const offlinePasses = new Map<string, number>()
+const offlinePasses = new Map<string, { started: number; current: () => boolean }>()
 
 type FolderMove = { id: string; folder: string; path: string }
 
@@ -42,9 +42,13 @@ export function currentFolderMove(router: Router) {
 type Load = (key: string, load: () => Promise<unknown>) => Promise<unknown>
 
 function warmFiles(detail: DropDetail, load: Load, offline: boolean) {
-  const blob = (url: string) => () => $fetch<Blob>(url, { responseType: "blob", priority: offline ? "low" : "auto" })
-  if (detail.kind === "image" && detail.url) void load(keys.image(detail.url), blob(detail.url))
-  if (offline) for (const path of imagePaths(detail, location.host)) void load(keys.image(path), blob(path))
+  const paths = new Set(offline ? imagePaths(detail, location.host) : [])
+  if (detail.kind === "image" && detail.url) paths.add(detail.url)
+  return Promise.allSettled(
+    [...paths].map((path) =>
+      load(keys.image(path), () => $fetch<Blob>(path, { responseType: "blob", priority: offline ? "low" : "auto" })),
+    ),
+  )
 }
 
 // SAFETY: TypeScript's DOM types leave out navigator.connection, which Chrome has and Firefox and Safari don't.
@@ -117,42 +121,55 @@ export function useFolderReview(
     { renew = false, offline = false } = {},
   ) {
     if (!item) return
+    const current = prefetchedSession()
+    if (!current()) return
     const folder = item.linked ? folderId : undefined
     const load: Load = offline ? readKept : (key, read) => prefetch(key, read, renew)
     const priority = offline ? "low" : "auto"
-    return Promise.all([
-      options.publicView
-        ? load(keys.dropLink(item.link), () => $fetch(`/api/links/${item.link}`, { priority }))
-        : undefined,
+    const requests = [
+      ...(options.publicView
+        ? [load(keys.dropLink(item.link), () => $fetch(`/api/links/${item.link}`, { priority }))]
+        : []),
       load(prefetchedDropKey(keys.drop(item.id), folder), async () => {
         const detail = await $fetch<DropDetail>(`/api/drops/${item.id}`, {
           query: { prefetch: 1, in: folder },
           priority,
         })
-        warmFiles(detail, load, offline)
+        if (current() && (!offline || navigator.onLine)) {
+          const files = warmFiles(detail, load, offline)
+          if (offline) await files
+        }
         return detail
+      }).then((detail) => {
         // SAFETY: this key holds what the loader above returned.
-      }).then((detail) => keepNear(detail as DropDetail | undefined)),
+        if (current()) keepNear(detail as DropDetail | undefined)
+        return detail
+      }),
       load(keys.comments(item.id), () => $fetch(`/api/drops/${item.id}/comments`, { priority })),
-    ])
+    ]
+    return offline ? Promise.allSettled(requests) : Promise.all(requests)
   }
 
   async function keepFolder() {
     const context = review.value
     if (!shown.value || !context || saveData()) return
     const folder = context.folder.id
-    if (Date.now() - (offlinePasses.get(folder) ?? -Infinity) < OFFLINE_RENEW) return
-    offlinePasses.set(folder, Date.now())
+    const previous = offlinePasses.get(folder)
+    if (previous?.current() && Date.now() - previous.started < OFFLINE_RENEW) return
+    const pass = { started: Date.now(), current: prefetchedSession() }
+    if (!pass.current()) return
+    offlinePasses.set(folder, pass)
     const nearest = items.value
       .map((item, index) => ({ item, far: Math.abs(index - context.at) }))
       .sort((a, b) => a.far - b.far)
       .slice(0, OFFLINE_ITEMS)
     for (const { item } of nearest) {
+      if (!pass.current()) return
       if (!navigator.onLine) {
-        offlinePasses.delete(folder)
+        if (offlinePasses.get(folder) === pass) offlinePasses.delete(folder)
         return
       }
-      await warm(item, folder, { offline: true })?.catch(() => {})
+      await warm(item, folder, { offline: true })
     }
   }
 

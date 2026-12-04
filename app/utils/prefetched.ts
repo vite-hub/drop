@@ -7,13 +7,23 @@ const held = new Map<string, Entry>()
 const KEPT = 200
 const BLOB_BYTES = 64 * 2 ** 20
 const kept = new Map<string, unknown>()
+const keptImages = new Map<string, { data: unknown; size: number }>()
+let imageBytes = 0
 let freshness = new WeakMap<object, { key: string; expires: number }>()
 let sessionChanges = 0
 
 export function clearPrefetched() {
   held.clear()
   kept.clear()
+  keptImages.clear()
+  imageBytes = 0
   freshness = new WeakMap()
+}
+
+export function prefetchedSession() {
+  const source = freshness
+  const active = !sessionChanges
+  return () => active && !sessionChanges && source === freshness
 }
 
 export async function duringSessionChange<T>(change: () => T | PromiseLike<T>) {
@@ -40,28 +50,44 @@ function keep(key: string, entry: Entry) {
 function keepOffline(key: string, data: unknown) {
   if (sessionChanges || data === undefined) return
   kept.delete(key)
-  kept.set(key, snapshot(data) ?? data)
-  let blobs = 0
-  for (const value of kept.values()) if (value instanceof Blob) blobs += value.size
-  for (const [oldest, value] of kept) {
-    if (kept.size <= KEPT && blobs <= BLOB_BYTES) break
-    if (value instanceof Blob) blobs -= value.size
-    kept.delete(oldest)
+  imageBytes -= keptImages.get(key)?.size ?? 0
+  keptImages.delete(key)
+  if (
+    typeof data === "object" &&
+    data !== null &&
+    "size" in data &&
+    typeof data.size === "number" &&
+    "arrayBuffer" in data &&
+    typeof data.arrayBuffer === "function"
+  ) {
+    if (data.size > BLOB_BYTES) return
+    keptImages.set(key, { data, size: data.size })
+    imageBytes += data.size
+    for (const [oldest, image] of keptImages) {
+      if (keptImages.size <= KEPT && imageBytes <= BLOB_BYTES) break
+      imageBytes -= image.size
+      keptImages.delete(oldest)
+    }
+  } else {
+    kept.set(key, snapshot(data) ?? data)
+    const oldest = kept.keys().next().value
+    if (kept.size > KEPT && oldest !== undefined) kept.delete(oldest)
   }
 }
 
 function offlineCopy(key: string, error: unknown) {
   const answered = error instanceof Error && "status" in error && !!error.status
-  return navigator.onLine && answered ? undefined : kept.get(key)
+  return navigator.onLine && answered ? undefined : (keptImages.get(key)?.data ?? kept.get(key))
 }
 
 export async function readKept<T>(key: string, load: () => Promise<T>): Promise<T> {
+  const current = prefetchedSession()
   try {
     const data = await load()
-    keepOffline(key, data)
+    if (current()) keepOffline(key, data)
     return data
   } catch (error) {
-    const copy = offlineCopy(key, error)
+    const copy = current() ? offlineCopy(key, error) : undefined
     if (copy === undefined) throw error
     // SAFETY: the copy is what an earlier load of this key returned, so it is the type the caller reads.
     return copy as T
@@ -169,22 +195,21 @@ export function prefetchedOptions(
     getCachedData: prefetchedData(onHit, cacheKey),
     middleware: [
       async <T>(next: () => Promise<T>, { signal }: { signal: AbortSignal }) => {
-        const source = freshness
+        const current = prefetchedSession()
         const requestKey = cacheKey(readKey())
-        const active = !sessionChanges
         let result: T
         try {
           result = await next()
         } catch (error) {
-          const copy = signal.aborted ? undefined : offlineCopy(requestKey, error)
+          const copy = !signal.aborted && current() ? offlineCopy(requestKey, error) : undefined
           // SAFETY: the copy is what an earlier request for this key returned, so it is the type the caller reads.
           if (copy !== undefined) return copy as T
           throw error
         }
-        if (active && source === freshness) keepOffline(requestKey, result)
-        const raw = snapshot(result)
-        if (active && !sessionChanges && source === freshness && raw) {
-          source.set(raw, { key: requestKey, expires: Date.now() + FRESH })
+        if (!signal.aborted && current()) {
+          keepOffline(requestKey, result)
+          const raw = snapshot(result)
+          if (raw) freshness.set(raw, { key: requestKey, expires: Date.now() + FRESH })
         }
         return result
       },

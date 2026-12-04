@@ -14,6 +14,7 @@ import {
   prefetchedData,
   prefetchedDropKey,
   prefetchedOptions,
+  prefetchedSession,
   takePrefetched,
 } from "../../app/utils/prefetched.ts"
 
@@ -29,6 +30,7 @@ const app = { isHydrating: false, payload: { data: {} }, _asyncData: {} }
 const initial = { cause: "initial" }
 
 function mockViewer(fetch) {
+  vi.stubGlobal("navigator", { onLine: true, connection: { saveData: true } })
   for (const [name, value] of Object.entries({
     computed,
     getCurrentScope,
@@ -37,6 +39,7 @@ function mockViewer(fetch) {
     shallowRef,
     watch,
     holdPrefetched,
+    prefetchedSession,
     useNuxtApp: () => app,
     $fetch: fetch,
   }))

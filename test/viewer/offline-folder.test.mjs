@@ -12,6 +12,7 @@ import {
   prefetch,
   prefetchedDropKey,
   prefetchedOptions,
+  prefetchedSession,
   readKept,
   takePrefetched,
 } from "../../app/utils/prefetched.ts"
@@ -69,19 +70,25 @@ test("online, an answer with a status or an aborted request is not covered by th
 test("a session change drops every copy", async () => {
   await readKept("drop:a", async () => ({ v: 1 }))
   await prefetch("comments:a", async () => ["note"])
+  const pending = Promise.withResolvers()
+  const stale = readKept("drop:b", () => pending.promise)
+  const unfetched = Promise.withResolvers()
+  const oldRead = read("drop:a", () => unfetched.promise)
+  const oldRejection = assert.rejects(oldRead, /fetch failed/)
   await duringSessionChange(() => {})
+  pending.resolve({ v: 2 })
+  await stale
+  const missing = () => Promise.reject(lost())
   network.onLine = false
-  await assert.rejects(
-    readKept("drop:a", async () => Promise.reject(lost())),
-    /fetch failed/,
-  )
-  await assert.rejects(
-    read("comments:a", async () => Promise.reject(lost())),
-    /fetch failed/,
-  )
+  await assert.rejects(readKept("drop:a", missing), /fetch failed/)
+  await assert.rejects(readKept("drop:b", missing), /fetch failed/)
+  await assert.rejects(read("comments:a", missing), /fetch failed/)
+  await read("drop:a", async () => ({ v: 3 }))
+  unfetched.reject(lost())
+  await oldRejection
 })
 
-function mountFolder(folder, items, at, fetch) {
+function mountFolder(folder, items, at, fetch, publicView = false) {
   for (const [name, value] of Object.entries({
     computed,
     getCurrentScope,
@@ -92,6 +99,7 @@ function mountFolder(folder, items, at, fetch) {
     keys,
     prefetch,
     prefetchedDropKey,
+    prefetchedSession,
     holdPrefetched,
     readKept,
     imagePaths,
@@ -108,7 +116,7 @@ function mountFolder(folder, items, at, fetch) {
   vi.stubGlobal("onMounted", (run) => (mounted = run))
   const scope = effectScope()
   const drop = shallowRef({ id: items[at].id, folderReview: { folder: { id: folder }, at, items } })
-  scope.run(() => useFolderReview(drop, { publicView: false, available: () => true }))
+  scope.run(() => useFolderReview(drop, { publicView, available: () => true }))
   mounted()
   return scope
 }
@@ -149,6 +157,69 @@ test("an open folder keeps every item for offline reading, nearest first, at low
   mountFolder("queue", items, 3, fetch).stop()
   await new Promise(setImmediate)
   assert.equal(lowCalls(), before)
+})
+
+test("an image-heavy public folder stays navigable after the image budget fills", async () => {
+  const picture = new Blob([new Uint8Array(4 * 2 ** 20)])
+  const items = Array.from({ length: 20 }, (_, index) => ({ id: `drop-${index}`, link: `drop-${index}` }))
+  const path = (index) => `/f/00000000-0000-4000-8000-${String(index).padStart(12, "0")}.png`
+  const fetch = vi.fn(async (url, options) => {
+    if (options.responseType === "blob") return picture
+    const index = Number(url.split("drop-")[1])
+    return { url, content: Number.isInteger(index) ? `![shot](${path(index)})` : "" }
+  })
+  const scope = mountFolder("pictures", items, 0, fetch, true)
+  try {
+    await vi.waitFor(() => assert.ok(fetch.mock.calls.some(([url]) => url === path(19))))
+    network.onLine = false
+    const missing = () => Promise.reject(lost())
+    assert.equal((await read(keys.dropLink("drop-0"), missing)).url, "/api/links/drop-0")
+    assert.equal((await read(prefetchedDropKey(keys.drop("drop-0")), missing)).url, "/api/drops/drop-0")
+    assert.equal((await read(keys.comments("drop-0"), missing)).url, "/api/drops/drop-0/comments")
+    await assert.rejects(readKept(keys.image(path(0)), missing), /fetch failed/)
+    assert.equal(await readKept(keys.image(path(19)), missing), picture)
+  } finally {
+    scope.stop()
+  }
+})
+
+test("a pass cannot start new requests after a session change", async () => {
+  const pending = Promise.withResolvers()
+  const fetch = vi.fn(async (url, options) =>
+    url === "/api/drops/a" && options.priority === "low" ? pending.promise : { url },
+  )
+  const items = ["a", "b", "c"].map((id) => ({ id, link: id }))
+  const scope = mountFolder("old-session", items, 0, fetch)
+  try {
+    const lowCalls = () => fetch.mock.calls.filter(([, options]) => options?.priority === "low").map(([url]) => url)
+    assert.deepEqual(lowCalls(), ["/api/drops/a", "/api/drops/a/comments"])
+    await duringSessionChange(() => {})
+    pending.resolve({ content: `![shot](${image})` })
+    await new Promise(setImmediate)
+    assert.deepEqual(lowCalls(), ["/api/drops/a", "/api/drops/a/comments"])
+  } finally {
+    scope.stop()
+  }
+})
+
+test("the pass waits for an item's files and continues if an image fails", async () => {
+  const picture = Promise.withResolvers()
+  const fetch = vi.fn(async (url) => {
+    if (url === image) return picture.promise
+    return { content: url === "/api/drops/a" ? `![shot](${image})` : "" }
+  })
+  const items = ["a", "b"].map((id) => ({ id, link: id }))
+  const scope = mountFolder("broken-image", items, 0, fetch)
+  const requested = (path) => fetch.mock.calls.some(([url, options]) => url === path && options.priority === "low")
+  try {
+    await new Promise(setImmediate)
+    assert.ok(requested(image))
+    assert.ok(!requested("/api/drops/b"))
+    picture.reject(answered(404))
+    await vi.waitFor(() => assert.ok(requested("/api/drops/b")))
+  } finally {
+    scope.stop()
+  }
 })
 
 test("a browser that asks to save data keeps no folder for offline reading", async () => {

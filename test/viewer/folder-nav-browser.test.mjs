@@ -64,12 +64,15 @@ const entry = `
   import More from "ViewerMoreMenu"
   import { useFolderReview } from "useFolderReview"
   import { keys } from "${root}app/utils/keys.ts"
-  import { holdPrefetched, prefetchedDropKey } from "${root}app/utils/prefetched.ts"
+  import { holdPrefetched, prefetchedDropKey, prefetchedSession, readKept } from "${root}app/utils/prefetched.ts"
   import { useViewerPopoverReturn } from "${root}app/composables/useViewerPopoverReturn.ts"
   Object.assign(window, Vue, VueUse)
   Object.assign(window, {
     keys,
     prefetchedDropKey,
+    prefetchedSession,
+    readKept,
+    imagePaths: () => [],
     holdPrefetched,
     prefetch: async () => {},
     useNuxtApp: () => ({ _asyncData: {} }),
