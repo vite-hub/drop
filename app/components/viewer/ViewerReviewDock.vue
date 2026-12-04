@@ -186,12 +186,24 @@ watch(
 </template>
 
 <style scoped>
-/* A folded question and the General tab read as one pair of tabs. */
+/* Question, General and a prototype's items read as one row of tabs. */
 .review-tabs
-  > :deep([data-decision][data-collapsed]:has(+ [data-page-tab]:is([data-state="hint"], [data-state="count"]))) {
+  > :deep([data-decision][data-collapsed]:has(+ [data-page-tab]:is([data-state="hint"], [data-state="count"]))),
+.review-tabs
+  > :deep(
+    [data-decision][data-collapsed]:has(
+        + [data-page-tab]:is([data-state="none"], [data-state="open"]) + [data-items-tab]
+      )
+  ),
+.review-tabs > :deep([data-page-tab]:is([data-state="hint"], [data-state="count"]):has(+ [data-items-tab]) .page-tab) {
   border-top-right-radius: 0;
 }
-.review-tabs > :deep([data-decision][data-collapsed] + [data-page-tab] .page-tab) {
+.review-tabs > :deep([data-decision][data-collapsed] + [data-page-tab] .page-tab),
+.review-tabs
+  > :deep(
+    [data-decision][data-collapsed] + [data-page-tab]:is([data-state="none"], [data-state="open"]) + [data-items-tab]
+  ),
+.review-tabs > :deep([data-page-tab]:is([data-state="hint"], [data-state="count"]) + [data-items-tab]) {
   margin-left: -1px;
   border-top-left-radius: 0;
 }
