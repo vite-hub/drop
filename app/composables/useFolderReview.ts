@@ -1,7 +1,6 @@
 import { dropPath } from "#shared/links"
 import type { DropDetail, FolderReviewItem } from "#shared/types"
 import type { Router } from "vue-router"
-import { imagePaths } from "./useAttachmentData"
 
 const RENEW = 50_000
 const OFFLINE_ITEMS = 50

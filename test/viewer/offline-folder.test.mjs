@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { computed, effectScope, getCurrentScope, onScopeDispose, ref, shallowRef, toRaw, watch } from "vue"
 import { createMemoryHistory, createRouter } from "vue-router"
+import { imagePaths } from "../../app/composables/useAttachmentData.ts"
 import { useFolderReview } from "../../app/composables/useFolderReview.ts"
 import { keys } from "../../app/utils/keys.ts"
 import {
@@ -93,6 +94,7 @@ function mountFolder(folder, items, at, fetch) {
     prefetchedDropKey,
     holdPrefetched,
     readKept,
+    imagePaths,
     $fetch: fetch,
   }))
     vi.stubGlobal(name, value)
