@@ -124,7 +124,7 @@ function key(event: KeyboardEvent) {
 .items-tab {
   position: relative;
   z-index: 1;
-  margin-bottom: calc(-0.5rem - 1px - var(--tab-tuck, 0px));
+  margin-bottom: calc(-1 * var(--tab-overlap, 0px));
   padding-bottom: var(--tab-tuck, 0px);
   border-radius: 8px;
 }

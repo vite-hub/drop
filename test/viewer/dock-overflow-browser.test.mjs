@@ -548,9 +548,9 @@ test("wrapped dock tabs round each row's exposed corners and rejoin when widened
         (selectors) =>
           selectors.map((selector) => {
             const tab = document.querySelector(selector)
-            const { bottom } = tab.getBoundingClientRect()
+            const { top, bottom } = tab.getBoundingClientRect()
             const { borderBottomLeftRadius, borderBottomRightRadius } = getComputedStyle(tab)
-            return { bottom, corners: [borderBottomLeftRadius, borderBottomRightRadius] }
+            return { top, bottom, corners: [borderBottomLeftRadius, borderBottomRightRadius] }
           }),
         tabs,
       )
@@ -565,16 +565,29 @@ test("wrapped dock tabs round each row's exposed corners and rejoin when widened
       ["0px", "0px"],
       ["0px", "8px"],
     ]
-    const [question, general, items] = await layout()
-    assert.ok(
-      Math.abs(question.bottom - general.bottom) < 0.5 && items.bottom < general.bottom - 1,
-      "Items wraps above Question and General",
-    )
-    await expect.poll(corners).toEqual(wrapped)
+    const assertWrapped = async () => {
+      await expect.poll(corners).toEqual(wrapped)
+      const [question, wholePage, items] = await layout()
+      const pill = await page.locator(".review-toolbar").boundingBox()
+      assert.equal(Math.round(question.bottom - pill.y), 9, "Question still tucks 8px plus its border")
+      assert.equal(Math.round(wholePage.bottom - pill.y), 9, "Page still tucks 8px plus its border")
+      assert.ok(items.bottom < Math.min(question.top, wholePage.top), "Items does not overlap the lower row")
+      for (const selector of tabs.slice(0, 2)) {
+        const hit = await page
+          .locator(selector)
+          .locator(":scope > button")
+          .evaluate((button) => {
+            const { left, top, width } = button.getBoundingClientRect()
+            return button.contains(document.elementFromPoint(left + width / 2, top + 4))
+          })
+        assert.ok(hit, `the upper edge of ${selector} receives taps`)
+      }
+    }
+    await assertWrapped()
     await page.setViewportSize({ width: 1000, height: 600 })
     await expect.poll(corners).toEqual(joined)
     await page.setViewportSize({ width: 320, height: 600 })
-    await expect.poll(corners).toEqual(wrapped)
+    await assertWrapped()
   } finally {
     await browser.close()
   }
