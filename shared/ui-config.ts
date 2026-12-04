@@ -14,6 +14,7 @@ export const iconAliases: Record<string, string> = {
   "lucide-copy": "mingcute:copy-2-line",
   "lucide-external-link": "mingcute:arrow-right-up-line",
   "lucide-file": "mingcute:file-line",
+  "lucide-grip-vertical": "mingcute:dots-line",
   "lucide-heading-1": "mingcute:heading-1-line",
   "lucide-heading-2": "mingcute:heading-2-line",
   "lucide-heading-3": "mingcute:heading-3-line",
