@@ -34,7 +34,8 @@ const tabLabel = computed(() =>
 const results = computed(() =>
   props.decisions.map((decision, index) => {
     const votes = props.votes?.[index]
-    return votes && !decision.decide ? tally(decision, votes, props.version ?? 0) : undefined
+    const result = votes && !decision.decide ? tally(decision, votes, props.version ?? 0) : undefined
+    return result?.total ? result : undefined
   }),
 )
 const share = (index: number, option: number) => {
@@ -890,11 +891,11 @@ function nextOpen(from: number) {
   width: 100%;
   align-items: flex-start;
   gap: 8px;
-  padding: 4px 8px 4px 7px;
-  border-radius: 6px;
+  padding: 6px 8px 6px 7px;
+  border-radius: 9px;
   text-align: left;
-  font-size: 12.5px;
-  line-height: 18px;
+  font-size: 13px;
+  line-height: 20px;
   outline: none;
 }
 .row:hover {
@@ -910,7 +911,7 @@ function nextOpen(from: number) {
   place-items: center;
   width: 16px;
   height: 16px;
-  margin-top: 1px;
+  margin-top: 2px;
   border-radius: 50%;
   box-shadow: inset 0 0 0 1px var(--ui-border-accented);
   color: var(--ui-bg);
@@ -958,8 +959,6 @@ function nextOpen(from: number) {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font-size: 12px;
-  line-height: 18px;
   color: var(--ui-text-muted);
 }
 .ra-choice {
@@ -1012,8 +1011,8 @@ function nextOpen(from: number) {
   align-items: flex-start;
   gap: 8px;
   width: 100%;
-  min-height: 34px;
-  padding: 7px 8px 7px 7px;
+  min-height: 32px;
+  padding: 6px 8px 6px 7px;
   border-radius: 9px;
   text-align: left;
   outline: none;
@@ -1056,8 +1055,7 @@ function nextOpen(from: number) {
 .count {
   flex: none;
   min-width: 16px;
-  margin-top: 1px;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 20px;
   text-align: right;
   color: var(--ui-text-muted);
@@ -1065,13 +1063,15 @@ function nextOpen(from: number) {
 }
 .voters {
   display: block;
-  font-size: 11.5px;
-  line-height: 16px;
+  font-size: 12px;
+  line-height: 18px;
   color: var(--ui-text-muted);
 }
+/* The tally reads in the options' text column, under their titles. */
 .tally {
-  padding: 2px 8px 4px;
-  font-size: 11.5px;
+  padding: 2px 8px 6px 31px;
+  font-size: 12px;
+  line-height: 18px;
   color: var(--ui-text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1094,13 +1094,11 @@ function nextOpen(from: number) {
   line-height: 20px;
 }
 .t {
-  font-weight: 500;
   color: var(--ui-text-highlighted);
 }
 /* A long detail wraps under the title instead of being cut off. */
 .d {
   margin-left: 6px;
-  font-size: 12px;
   color: var(--ui-text-muted);
 }
 .rec {

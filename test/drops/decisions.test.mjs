@@ -114,14 +114,14 @@ test("a decision publishes on any kind, each version declares its own, and a bad
     ["", /decisions/],
     [[stored], /decisions/],
     [Array.from({ length: 11 }, (_, i) => poll(`q${i}`, "q", ["a", "b"])).join("\n\n"), /10 at most/],
-    [poll("q", "q", ["only"]), /2 to 9/],
+    [poll("q", "q", ["only"]), /2 to 6/],
     [
       poll(
         "q",
         "q",
-        Array.from({ length: 10 }, (_, i) => `o${i}`),
+        Array.from({ length: 7 }, (_, i) => `o${i}`),
       ),
-      /2 to 9/,
+      /2 to 6/,
     ],
     [poll("q", "x".repeat(161), ["a", "b"]), /keep it to 160/],
     [poll("q", "q", ["a", `b\n  > ${"x".repeat(401)}`]), /keep it to 400/],
@@ -188,7 +188,7 @@ test("a doc's top-level ::poll blocks are its questions: polls at the end leave 
   assert.match(both.message, /Leave out decisions/)
   const bad = await call(publish, doc({ markdown: `# Plan\n\n${poll("q", "q", ["only"])}` }))
   assert.equal(bad.isError, true)
-  assert.match(bad.message, /2 to 9/)
+  assert.match(bad.message, /2 to 6/)
   await call(publish, doc({ previous: made.id, markdown: "# Plan\n\nNo questions now" }))
   assert.equal(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(made.id).decisions, null)
 })
