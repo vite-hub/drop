@@ -3,10 +3,11 @@ import { type H3Event, HTTPError } from "h3"
 import * as v from "valibot"
 import { chunkParameters, db } from "vite-hub/database"
 import type { AgentMetadata } from "#shared/agent"
+import { choiceAt } from "#shared/poll-results"
 import { MAX_COMMENT_IMAGES } from "#shared/schemas"
 import type { CommentAttachment, DropChoice, DropDecision, DropPick, DropPickMessage } from "#shared/types"
 import { dropPickMessages, dropPicks, drops, user } from "../databases/default/index"
-import { actorOf, agentOf } from "./comments"
+import { actorOf, agentOf, sessionThreadOf } from "./comments"
 import { permissions } from "./drops/access"
 import type { DropRow } from "./drops/types"
 import type { Identity } from "./identity"
@@ -20,7 +21,7 @@ export const DecisionsInput = v.pipe(
   v.minLength(1),
   v.maxLength(MAX_POLLS_MARKDOWN),
   v.description(
-    'Questions this version asks people to answer, written as comark-ui ::poll blocks and nothing else, 1 to 10 of them. Each poll needs an #id, its question on the next line, and 2 to 9 options as "- [ ] Option", with an optional "> detail" line under an option, {recommended} after the one you would pick, multiple when people may pick several, columns=2 to 6 to show the options as a grid of cards, where an option that starts with an image ("- [ ] ![alt](url) Label") is a picture card, note="placeholder" for the box where they write their own answer or a comment, and decide when the poll takes one answer for everyone instead of one per person. Example: "::poll{#layout}\\nWhich layout?\\n\\n- [ ] Rows {recommended}\\n  > Scans fastest.\\n- [ ] Cards\\n::". Drop shows them as a checklist on the drop\'s page, one open at a time, and people can always write their own answer, or add a comment and images next to the option they pick. Each person answers for themselves and sees everyone else\'s answers once they have; read_drop then shows each question by its id with every answer, counted per option and by name (the options picked, any words written, the ids of any images to read with read_file, and the version it was made on). Answers follow the id, so keep an id when you reword its question. Each version declares its own: a version published without decisions has none, so pass them again when they still apply. A Markdown doc asks its questions with ::poll blocks in its body instead, so leave this out for one.',
+    'Questions this version asks people to answer, written as comark-ui ::poll blocks and nothing else, 1 to 10 of them. Each poll needs an #id, its question on the next line, and 2 to 9 options as "- [ ] Option", each written in full up to 300 characters, with an optional "> detail" line under an option that adds to it and never repeats it, {recommended} after the one you would pick, multiple when people may pick several, columns=2 to 6 to show the options as a grid of cards, where an option that starts with an image ("- [ ] ![alt](url) Label") is a picture card, note="placeholder" for the box where they write their own answer or a comment, and decide when the poll takes one answer for everyone instead of one per person. When republishing an older clipped option, add a space and {full-title} after its … or ... and keep its full text on the > line to preserve votes; use {full-title recommended} to combine the markers. Example: "::poll{#layout}\\nWhich layout?\\n\\n- [ ] Rows {recommended}\\n  > Scans fastest.\\n- [ ] Cards\\n::". Drop shows them as a checklist on the drop\'s page, one open at a time, and people can always write their own answer, or add a comment and images next to the option they pick. Each person answers for themselves and sees everyone else\'s answers once they have; read_drop then shows each question by its id with every answer, counted per option and by name (the options picked, any words written, the ids of any images to read with read_file, and the version it was made on). Answers follow the id, so keep an id when you reword its question. Each version declares its own: a version published without decisions has none, so pass them again when they still apply. A Markdown doc asks its questions with ::poll blocks in its body instead, so leave this out for one.',
   ),
 )
 
@@ -116,7 +117,7 @@ export async function decisionsOf(
 type MessageRow = typeof dropPickMessages.$inferSelect & { by: string | null }
 
 const toMessage = (row: MessageRow, who: Identity | null): DropPickMessage => {
-  const agent = agentOf(row.agent ?? undefined, Boolean(who && row.userId === who.userId))
+  const agent = agentOf(row.agent ?? undefined, who && row.userId === who.userId ? row.agent?.thread : undefined)
   return {
     id: row.id,
     body: row.body,
@@ -164,13 +165,15 @@ async function addMessage(
   body: string,
   { at = Date.now(), declared }: { at?: number; declared?: AgentMetadata } = {},
 ) {
+  const actor = actorOf(who, declared)
+  const thread = actor && sessionThreadOf(declared)
   const row = {
     id: crypto.randomUUID(),
     dropId: drop.id,
     questionId: decision.id,
     shared: Boolean(decision.decide),
     userId: who.userId,
-    agent: actorOf(who, declared) ?? null,
+    agent: actor ? { ...actor, ...(thread ? { thread } : {}) } : null,
     body,
     version: drop.version,
     at,
@@ -377,7 +380,7 @@ export async function changePick(
     throw new HTTPError({ status: 400, statusText: "This decision takes one option." })
   if (files.length && drop.kind === "folder")
     throw new HTTPError({ status: 400, statusText: "Answers on folders take no images." })
-  const choices = options.map((option) => ({ option, title: decision.options[option]!.title }))
+  const choices = options.map((option) => choiceAt(decision, option))
   const added = files.length ? (await storeImages(await imageParent(drop), files, who.name)).map((row) => row.id) : []
   const images = [...kept, ...added]
   const at = Math.max(Date.now(), revision)

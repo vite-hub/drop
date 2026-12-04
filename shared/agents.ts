@@ -89,13 +89,21 @@ export function declaredAgent(client: string, harness: string | null | undefined
 }
 
 const T3_THREADS = "https://app.t3.codes/threads"
+const T3_APP = "t3-thread://v2/"
+const dotSegment = (part: string) => part === "." || part === ".."
 
 export function threadLinks(thread: string | null | undefined): { app: string; web: string | null } | null {
   const url = thread ? URL.parse(thread) : null
   if (url?.protocol === "http:" || url?.protocol === "https:") return { app: url.href, web: null }
-  if (url?.protocol !== "t3-thread:" || url.host !== "v2") return null
-  const parts = url.pathname.split("/").filter(Boolean)
-  if (parts.length !== 2) return null
-  const [environment, id] = parts.map((part) => part.replaceAll(":", "%3A"))
-  return { app: url.href, web: `${T3_THREADS}/${environment}/${id}` }
+  if (!thread?.startsWith(T3_APP) || !thread.isWellFormed()) return null
+  const identifiers = thread.slice(T3_APP.length)
+  const separator = identifiers.indexOf("/")
+  if (separator <= 0 || separator === identifiers.length - 1) return null
+  const environment = identifiers.slice(0, separator)
+  const id = identifiers.slice(separator + 1)
+  const web =
+    dotSegment(environment) || dotSegment(id)
+      ? null
+      : `${T3_THREADS}/${encodeURIComponent(environment)}/${encodeURIComponent(id)}`
+  return { app: thread, web }
 }

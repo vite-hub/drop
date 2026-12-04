@@ -11,7 +11,7 @@ import { textValue } from "#shared/utils/text"
 const MAX_QUESTIONS = 10
 export const MAX_POLLS_MARKDOWN = 8000
 const MAX_QUESTION = 160
-const MAX_OPTION_TITLE = 160
+const MAX_OPTION_TITLE = 300
 const MAX_OPTION_DETAIL = 400
 const MAX_NOTE = 80
 const MIN_OPTIONS = 2
@@ -94,23 +94,29 @@ function option(item: Element, id: string, cards: boolean): DropDecision["option
         ? `An option in poll #${id} has content a card can't show. Start an option with one image, then its label.`
         : `An option in poll #${id} has an image or other content the questions pill can't show. Put it in the doc outside the poll, or give the poll columns to show pictures as cards.`,
     )
-  const title = within(
-    clean(parts.filter((node) => !(isElement(node) && node[0] === "blockquote"))),
-    MAX_OPTION_TITLE,
-    `An option in poll #${id}`,
+  const written = clean(parts.filter((node) => !(isElement(node) && node[0] === "blockquote")))
+  const quoted = clean(parts.filter((node) => isElement(node) && node[0] === "blockquote"))
+  within(written, MAX_OPTION_TITLE, `An option in poll #${id}`)
+  if (!written) refuse(`Poll #${id} has an empty option.`)
+  const expands = isOn(
+    item[1]["full-title"] ?? item[1][":full-title"] ?? paragraph?.[1]["full-title"] ?? paragraph?.[1][":full-title"],
   )
-  if (!title) refuse(`Poll #${id} has an empty option.`)
-  const detail = within(
-    clean(parts.filter((node) => isElement(node) && node[0] === "blockquote")),
-    MAX_OPTION_DETAIL,
-    `The > line under "${title}" in poll #${id}`,
-  )
+  let title = written
+  if (expands) {
+    const cut = /^(.*?)\s*(?:…|\.{3})$/.exec(written)?.[1]
+    if (!cut || quoted.length <= cut.length || !quoted.startsWith(cut) || quoted === written)
+      refuse(`In poll #${id}, use {full-title} after a label ending in … or ... and put its full text on the > line.`)
+    title = within(quoted, MAX_OPTION_TITLE, `An option in poll #${id}`)
+  }
+  const detail =
+    expands || quoted === written ? "" : within(quoted, MAX_OPTION_DETAIL, `The > line under "${title}" in poll #${id}`)
   const recommended =
     item[1].recommended ?? item[1][":recommended"] ?? paragraph?.[1].recommended ?? paragraph?.[1][":recommended"]
   const label =
     recommended === undefined || isOff(recommended) || isOn(recommended) ? "" : textValue(recommended)?.trim()
   return {
     title,
+    ...(title !== written ? { sourceTitle: written } : {}),
     ...(image ? { image } : {}),
     ...(detail ? { detail } : {}),
     ...(recommended === undefined || isOff(recommended) ? {} : { recommended: label || "Recommended" }),

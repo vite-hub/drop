@@ -16,7 +16,7 @@ import { commentsSchema } from "vite-hub/comments/database"
 import { chunkParameters, db } from "vite-hub/database"
 import type { CommentAgent, CommentAttachment, CommentReply, DropComment } from "#shared/types"
 import comments, { editing, peopleByIds } from "../comments"
-import { commentCleanup, drops } from "../databases/default/index"
+import { commentCleanup, commentReplySessions, commentResolutionSessions, drops } from "../databases/default/index"
 import { attachmentsUnder, deleteImages, toAttachment } from "./comment-images"
 import type { DropRow } from "./drops"
 import type { Identity } from "./identity"
@@ -119,25 +119,27 @@ export function authorOf(who: Identity | null, name: string, guest: string | nul
 export const TOO_MANY_COMMENTS = "Too many comments in a minute. Wait a moment and send again."
 
 // Workaround: vite-hub/vitehub#6210
-type DropActor = CommentActor & { via?: string; thread?: string }
+type DropActor = CommentActor & { via?: string }
+
+export function sessionThreadOf(declared?: AgentMetadata) {
+  const thread = declared?.session?.thread
+  return threadLinks(thread) ? thread : undefined
+}
 
 export function actorOf(who: Identity | null, declared?: AgentMetadata): CommentActor | undefined {
   if (who?.actorKind !== "agent") return undefined
   const client = knownAgent(who.actorName)
   const signedIn = client?.label ?? (who.actorName.trim().slice(0, 80) || "Agent")
   const { label, via } = declaredAgent(signedIn, declared?.harness)
-  const session = declared?.session?.thread
-  const thread = threadLinks(session) ? session : undefined
   const actor: DropActor = {
     id: client?.key ?? signedIn.toLowerCase(),
     name: label,
     ...(via ? { via } : {}),
-    ...(thread ? { thread } : {}),
   }
   return actor
 }
 
-export function agentOf(actor: DropActor | undefined, author = false): CommentAgent | null {
+export function agentOf(actor: DropActor | undefined, thread?: string): CommentAgent | null {
   if (!actor) return null
   const name = actor.name ?? actor.id
   const image = (knownAgent(name) ?? (actor.via ? null : knownAgent(actor.id)))?.logo ?? null
@@ -145,7 +147,7 @@ export function agentOf(actor: DropActor | undefined, author = false): CommentAg
     name,
     image,
     ...(actor.via ? { via: actor.via } : {}),
-    ...(author && actor.thread ? { thread: actor.thread } : {}),
+    ...(thread ? { thread } : {}),
   }
 }
 
@@ -160,19 +162,48 @@ type Attachments = Map<string, CommentAttachment>
 const filesOf = (message: CommentMessage | undefined, attachments: Attachments) =>
   (message?.attachments ?? []).flatMap((id) => attachments.get(id) ?? [])
 
-export const toReply = (message: CommentMessage, reader: Reader, attachments: Attachments): CommentReply => ({
+export async function replySessionsFor(messages: CommentMessage[], reader: Reader) {
+  const sessions = new Map<string, string>()
+  if (reader === null) return sessions
+  const owned = messages.filter((message) => message.actor && !message.author.guest && wroteMessage(message, reader))
+  await Promise.all(
+    chunkParameters(
+      owned.map((message) => message.id),
+      { reserved: 1 },
+    ).map(async (ids) => {
+      const rows = await db
+        .select({ id: commentReplySessions.messageId, url: commentReplySessions.url })
+        .from(commentReplySessions)
+        .where(and(eq(commentReplySessions.userId, reader), inArray(commentReplySessions.messageId, ids)))
+      for (const { id, url } of rows) sessions.set(id, url)
+    }),
+  )
+  return sessions
+}
+
+export const toReply = (
+  message: CommentMessage,
+  reader: Reader,
+  attachments: Attachments,
+  thread?: string,
+): CommentReply => ({
   id: message.id,
   body: message.body,
   authorId: message.author.id,
   authorName: message.author.name ?? "Guest",
   authorImage: message.author.image ?? null,
-  agent: agentOf(message.actor, isMine(message.author, reader)),
+  agent: agentOf(message.actor, wroteMessage(message, reader) ? thread : undefined),
   createdAt: message.createdAt,
   editedAt: message.editedAt ?? null,
   mentions: message.mentions,
   mine: isMine(message.author, reader),
   attachments: filesOf(message, attachments),
 })
+
+export async function replyWithSession(message: CommentMessage, reader: Reader, attachments: Attachments) {
+  const sessions = await replySessionsFor([message], reader)
+  return toReply(message, reader, attachments, sessions.get(message.id))
+}
 
 type Named = Map<string, CommentUser>
 
@@ -186,6 +217,7 @@ export function toComment(
   reader: Reader,
   attachments: Attachments,
   named: Named = new Map(),
+  sessions: ReadonlyMap<string, string> = new Map(),
 ): DropComment {
   const [first, ...replies] = thread.messages
   const { meta } = thread
@@ -212,7 +244,7 @@ export function toComment(
     authorId: thread.author.id,
     authorName: thread.author.name ?? "Guest",
     authorImage: thread.author.image ?? null,
-    agent: agentOf(first?.actor ?? thread.actor, mine),
+    agent: agentOf(first?.actor ?? thread.actor),
     mentions: first?.mentions ?? [],
     resolved: thread.status === "resolved",
     resolvedAt: thread.resolvedAt ?? null,
@@ -221,7 +253,7 @@ export function toComment(
     version: thread.version,
     mine,
     ...(requestId ? { requestId } : {}),
-    replies: replies.map((reply) => toReply(reply, reader, attachments)),
+    replies: replies.map((reply) => toReply(reply, reader, attachments, sessions.get(reply.id))),
     attachments: filesOf(first, attachments),
     people: [...new Set(thread.messages.flatMap((message) => message.mentions))].flatMap((id) => {
       const person = named.get(id)
@@ -339,8 +371,14 @@ const answeredByAgent = (thread: { messages: { actor?: CommentActor }[] }) =>
 
 export async function listComments(row: Commented, reader: Reader) {
   const { threads, attachments } = await threadsFor(row)
-  const named = await mentionedIn(threads)
-  return threads.sort((a, b) => a.n - b.n).map((thread) => toComment(thread, reader, attachments, named))
+  const [named, sessions] = await Promise.all([
+    mentionedIn(threads),
+    replySessionsFor(
+      threads.flatMap((thread) => thread.messages.slice(1)),
+      reader,
+    ),
+  ])
+  return threads.sort((a, b) => a.n - b.n).map((thread) => toComment(thread, reader, attachments, named, sessions))
 }
 
 export async function toolbarThreadsOn(dropId: string): Promise<{ page: string; open: number }[]> {
@@ -459,9 +497,7 @@ export async function resolveComments(row: Commented, numbers: number[], who: Id
   const list = await commentList(row)
   const threads = await Promise.all([...new Set(numbers)].map((n) => findCommentByNumber(row, n, list)))
   const open = threads.flatMap((thread) => (thread && !settled(thread) ? [thread] : []))
-  const by = authorOf(who, who.name)
-  const actor = declared && actorOf(who, declared)
-  for (const thread of open) await done(comments.resolve(thread.id, { by, ...(actor ? { actor } : {}) }))
+  for (const thread of open) await setResolved(thread, true, who, declared)
   return open.sort((a, b) => a.n - b.n)
 }
 
@@ -472,9 +508,27 @@ export async function setResolved(
   declared?: AgentMetadata,
 ) {
   const actor = declared && actorOf(who, declared)
-  if (resolved)
-    return done(comments.resolve(thread.id, { by: authorOf(who, who?.name ?? "Guest"), ...(actor ? { actor } : {}) }))
-  await done(comments.reopen(thread.id))
+  if (!resolved) {
+    await done(comments.reopen(thread.id))
+    return
+  }
+  const [error, updated] = await comments.resolve(thread.id, {
+    by: authorOf(who, who?.name ?? "Guest"),
+    ...(actor ? { actor } : {}),
+  })
+  if (error) throw commentsFailure(error)
+  const url = actor && sessionThreadOf(declared)
+  if (url && who && updated.resolvedAt !== undefined) {
+    const values = { userId: who.userId, resolvedAt: updated.resolvedAt, url }
+    await db
+      .insert(commentResolutionSessions)
+      .values({ threadId: thread.id, ...values })
+      .onConflictDoUpdate({
+        target: commentResolutionSessions.threadId,
+        set: values,
+        setWhere: sql`${commentResolutionSessions.resolvedAt} <= ${values.resolvedAt}`,
+      })
+  }
 }
 
 export async function replyTo(
@@ -499,12 +553,13 @@ export async function replyTo(
   return message
 }
 
-export const addReply = async (thread: CommentThread, who: Identity, body: string, declared?: AgentMetadata) =>
-  toReply(
-    await replyTo(thread, authorOf(who, who.name), body, { actor: actorOf(who, declared) }),
-    who.userId,
-    new Map(),
-  )
+export async function addReply(thread: CommentThread, who: Identity, body: string, declared?: AgentMetadata) {
+  const actor = actorOf(who, declared)
+  const message = await replyTo(thread, authorOf(who, who.name), body, { actor })
+  const url = actor && sessionThreadOf(declared)
+  if (url) await db.insert(commentReplySessions).values({ messageId: message.id, userId: who.userId, url })
+  return toReply(message, who.userId, new Map(), url)
+}
 
 export async function editMessage(message: CommentMessage, body: string, mentions: string[] = []) {
   const [error, edited] = await editing.run(message.id, () => comments.edit(message.id, { body, mentions }))

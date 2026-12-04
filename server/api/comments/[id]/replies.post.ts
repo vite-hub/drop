@@ -18,6 +18,7 @@ import {
   findThread,
   readerOf,
   replyTo,
+  replyWithSession,
   toReply,
   TOO_MANY_COMMENTS,
 } from "../../../utils/comments"
@@ -53,7 +54,7 @@ export default defineHandler(async (event) => {
   const earlier = input.requestId
     ? await earlierReply(thread, input.requestId, author, guest ?? (await guestOf(event)))
     : null
-  if (earlier) return toReply(earlier, reader, await attachmentsById(earlier.attachments))
+  if (earlier) return replyWithSession(earlier, reader, await attachmentsById(earlier.attachments))
   const { row, attachments } = await withImages(
     images.length ? await imageParent(drop) : null,
     images,

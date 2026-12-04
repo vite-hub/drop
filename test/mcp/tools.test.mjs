@@ -4,6 +4,8 @@ import { beforeEach, test, vi } from "vite-plus/test"
 import { H3Event, toResponse } from "h3"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { createTarGzip } from "nanotar"
+import { commentActions, commentsRuntime } from "vite-hub/comments/server"
+import { threadLinks } from "../../shared/agents.ts"
 import { objects, sql, state, migrate, reset, who, calls, insertDrop, threads, event } from "../cost/harness.mjs"
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
@@ -1019,6 +1021,11 @@ test("a reply names the harness the agent declared, through the client it signed
   assert.deepEqual((await commentsGet(route(doc.id)))[0].replies[0].agent, { ...claude, thread })
   state.who = { ...who, userId: "other", name: "Other", actorKind: "browser", actorName: "Other" }
   assert.deepEqual((await commentsGet(route(doc.id)))[0].replies[0].agent, claude, "only its person sees the session")
+  const otherReader = {
+    runtime: await commentsRuntime(),
+    gate: { read: true },
+    user: { id: state.who.userId, name: state.who.name, identity: state.who },
+  }
 
   state.who = { ...who, actorKind: "agent", actorName: "Executor" }
   await call(updateDrop, { id: doc.id, resolves: [1], agent })
@@ -1028,8 +1035,32 @@ test("a reply names the harness the agent declared, through the client it signed
     id: "executor",
     name: "Claude Code",
     via: "Executor",
-    thread,
   })
+  const raw = await commentActions.get({ threadId: resolved.id }, otherReader)
+  assert.deepEqual(raw.messages[1].actor, { id: "executor", name: "Claude Code", via: "Executor" })
+  assert.deepEqual(raw.resolvedActor, raw.messages[1].actor)
+  assert.ok(!JSON.stringify(raw).includes(thread))
+  assert.deepEqual(
+    { ...sql.prepare("SELECT user_id, url FROM comment_resolution_sessions WHERE thread_id = ?").get(resolved.id) },
+    { user_id: who.userId, url: thread },
+  )
+  const remove = new H3Event(new Request(`https://drop.example/api/comments/${resolved.id}`, { method: "DELETE" }))
+  remove.context.params = { id: resolved.id }
+  await commentDelete(remove)
+  for (const table of ["comment_reply_sessions", "comment_resolution_sessions"]) {
+    assert.equal(sql.prepare(`SELECT count(*) AS n FROM ${table}`).get().n, 0)
+  }
+})
+
+test("T3 links keep the app URL and encode each hosted identifier exactly once", () => {
+  const environment = "env:1"
+  const id = "thread:delegated-task:mcp%3A1/subtask"
+  const app = `t3-thread://v2/${environment}/${id}`
+  const links = threadLinks(app)
+  assert.equal(links?.app, app)
+  const web = new URL(links.web)
+  assert.equal(web.origin, "https://app.t3.codes")
+  assert.deepEqual(web.pathname.split("/").slice(1).map(decodeURIComponent), ["threads", environment, id])
 })
 
 test("deleting a doc for good deletes the comments on every version", async () => {

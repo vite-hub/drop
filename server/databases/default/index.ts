@@ -89,6 +89,23 @@ export const dropSeen = sqliteTable(
   ],
 )
 
+export const commentReplySessions = sqliteTable("comment_reply_sessions", {
+  messageId: text("message_id")
+    .primaryKey()
+    .references(() => commentsSchema.vitehubCommentMessages.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull(),
+  url: text("url").notNull(),
+})
+
+export const commentResolutionSessions = sqliteTable("comment_resolution_sessions", {
+  threadId: text("thread_id")
+    .primaryKey()
+    .references(() => commentsSchema.vitehubCommentThreads.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull(),
+  resolvedAt: integer("resolved_at").notNull(),
+  url: text("url").notNull(),
+})
+
 export const dropApprovals = sqliteTable("drop_approvals", {
   dropId: text("drop_id")
     .primaryKey()
@@ -280,6 +297,8 @@ export default defineDatabase({
     codeImages,
     commentAttachments,
     commentCleanup,
+    commentReplySessions,
+    commentResolutionSessions,
     dropApprovals,
     dropFiles,
     dropLabels,

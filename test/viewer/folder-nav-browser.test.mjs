@@ -41,9 +41,14 @@ modules.set(
     compilerOptions: { module: ModuleKind.ESNext },
   }).outputText.replace("#shared/links", `${root}shared/links.ts`),
 )
-const utilities = await compile(
-  "@theme { --spacing: .25rem; --breakpoint-sm: 40rem; --color-success: var(--ui-success); } @tailwind utilities;",
+const folderUtilities = readFileSync(`${root}app/assets/css/main.css`, "utf8").match(
+  /^@utility folder-[\w-]+ \{[\s\S]*?^\}/gm,
 )
+const utilities = await compile(`
+  @theme { --spacing: .25rem; --breakpoint-sm: 40rem; --color-success: var(--ui-success); }
+  ${folderUtilities.join("\n")}
+  @tailwind utilities;
+`)
 styles += utilities.build([...candidates, "fixed", "z-[60]"])
 styles +=
   ":root { --ui-success: rgb(22 163 74); --ui-bg-inverted: rgb(255 255 255); --ui-text-inverted: rgb(10 10 10); }"
@@ -213,6 +218,29 @@ async function open(page, query = "") {
   })
   await page.goto(`https://drop.test/${query}`)
 }
+
+test("the folder list keeps title space when its container narrows without a viewport resize", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1024, height: 768 } })
+    await open(page, "?linked")
+    await page.getByRole("button", { name: /^Reviews, / }).click()
+    const list = page.getByRole("navigation", { name: "In Reviews" })
+    const meta = list.locator('[title="Elsewhere"]')
+    await list.evaluate((element) => {
+      element.style.width = "720px"
+    })
+    assert.ok(await meta.isVisible())
+    await list.evaluate((element) => {
+      element.style.width = "399px"
+    })
+    assert.equal(await meta.isVisible(), false)
+    const title = await list.getByText("Notes", { exact: true }).boundingBox()
+    assert.ok(title?.width > 250, `Expected room for the title; got ${title?.width}px`)
+  } finally {
+    await browser.close()
+  }
+})
 
 test("a press that lands while the previous item loads moves the count, and only the item the presses stop on opens", async () => {
   const browser = await chromium.launch()

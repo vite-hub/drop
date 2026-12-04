@@ -265,6 +265,105 @@ test("a ::poll reads as comark-ui reads it: {recommended} on a loose option, and
   ])
 })
 
+test("an option cut short and repeated in full under it shows once, in full; a reply-length option fits", async () => {
+  const reply =
+    `Thanks! Just saw it, iOS, Watch and web and open source is a lot of work. ${"Mine is very personal. ".repeat(9)}`.trim()
+  assert.ok(reply.length > 160 && reply.length <= 300)
+  const clipped = `${reply.slice(0, 120)}…`
+  const midWord = `${reply.slice(0, 122)}...`
+  assert.match(midWord, /Mi\.\.\.$/)
+  const noSpace = "先確認測試結果…"
+  const fullNoSpace = "先確認測試結果是否正確，再發佈更新。"
+  const made = (
+    await call(
+      publish,
+      doc({
+        decisions: poll("reply", "What goes out?", [
+          `${clipped} {full-title}\n  > ${reply}`,
+          `${midWord} {full-title recommended}\n  > ${reply}`,
+          `${noSpace} {full-title}\n  > ${fullNoSpace}`,
+          `Like only\n  > Like only`,
+          `Skip\n  > Nothing goes out`,
+          "x".repeat(300),
+        ]),
+      }),
+    )
+  ).structuredContent
+  assert.deepEqual(
+    JSON.parse(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(made.id).decisions)[0].options,
+    [
+      { title: reply, sourceTitle: midWord, recommended: "Recommended" },
+      { title: reply, sourceTitle: clipped },
+      { title: fullNoSpace, sourceTitle: noSpace },
+      { title: "Like only" },
+      { title: "Skip", detail: "Nothing goes out" },
+      { title: "x".repeat(300) },
+    ],
+  )
+  const long = await call(publish, doc({ decisions: poll("q", "q", ["a", "x".repeat(301)]) }))
+  assert.match(long.message, /keep it to 300/)
+})
+
+test("full-title requires a continuation within the title limit", async () => {
+  for (const option of [
+    "Ship {full-title}\n  > Ship tomorrow.",
+    "Ship… {full-title}",
+    "Ship… {full-title}\n  > Wait",
+  ]) {
+    const result = await call(publish, doc({ decisions: poll("q", "q", [option, "Skip"]) }))
+    assert.match(result.message, /put its full text on the > line/)
+  }
+  const tooLong = `Ship… {full-title}\n  > Ship ${"x".repeat(296)}`
+  const result = await call(publish, doc({ decisions: poll("q", "q", [tooLong, "Skip"]) }))
+  assert.match(result.message, /301 characters; keep it to 300/)
+})
+
+test("an ellipsis keeps a separate rationale and a detail too long to become a title", async () => {
+  const rationale = "Waiting until Friday gives QA time."
+  const sharedPrefix = "Keep it localized to the EU until legal signs off."
+  const long = `Ship it ${"x".repeat(392)}`
+  const made = await call(
+    publish,
+    doc({
+      decisions: poll("ship", "When?", [
+        `Wait...\n  > ${rationale}`,
+        `Keep it local…\n  > ${sharedPrefix}`,
+        `Ship it…\n  > ${long}`,
+      ]),
+    }),
+  )
+  assert.ok(made.structuredContent, made.message)
+  const detail = await dropDetail(await findDrop(made.structuredContent.id), who, "https://drop.example")
+  assert.deepEqual(detail.decisions[0].options, [
+    { title: "Wait...", detail: rationale },
+    { title: "Keep it local…", detail: sharedPrefix },
+    { title: "Ship it…", detail: long },
+  ])
+})
+
+test("republishing an expanded option preserves legacy and new votes even when two labels look alike", async () => {
+  const title = "Thanks for sharing..."
+  const full = "Thanks for sharing the details."
+  const legacy = poll("reply", "What goes out?", [`${title}\n  > ${full}`, full])
+  const markdown = poll("reply", "What goes out?", [`${title} {full-title}\n  > ${full}`, full])
+  const made = (await call(publish, doc({ decisions: legacy }))).structuredContent
+  assert.deepEqual((await put(made.id, who, { question: "reply", options: [0] })).choices, [{ option: 0, title }])
+  await call(publish, doc({ previous: made.id, decisions: markdown }))
+  const current = async () => {
+    const detail = await dropDetail(await findDrop(made.id), who, "https://drop.example")
+    return tally(detail.decisions[0], detail.decisions[0].votes, detail.version)
+  }
+  assert.deepEqual((await current()).names, [["You"], []])
+  assert.equal((await put(made.id, who, { question: "reply", options: [0] })).choices[0].title, full)
+  await call(publish, doc({ previous: made.id, decisions: markdown }))
+  assert.deepEqual((await current()).names, [["You"], []])
+
+  const changed = poll("reply", "What goes out?", [`${title} {full-title}\n  > Thanks for sharing nothing.`, full])
+  const republished = await call(publish, doc({ previous: made.id, decisions: changed }))
+  assert.ok(republished.structuredContent, republished.message)
+  assert.deepEqual(await current(), { names: [[], []], total: 1, ownWords: 0 })
+})
+
 test("a person picks, changes and clears; the pick follows the drop's versions", async () => {
   const made = (await call(publish, doc({ decisions: decision }))).structuredContent
   const first = await put(made.id, who, { question: "layout", options: [1] }, "?v=1&question=layout")
