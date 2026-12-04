@@ -508,6 +508,24 @@ test("a prototype's items step from the row of tabs, beside Question and General
     assert.ok(Math.abs(question.x + question.width - 1 - general.x) <= 0.5, "Question and General share a border")
     assert.ok(Math.abs(general.x + general.width - 1 - tab.x) <= 0.5, "and so do General and the items")
     assert.equal(Math.round(general.y + general.height), Math.round(tab.y + tab.height), "on the same edge")
+    const pill = await page.locator(".review-toolbar").boundingBox()
+    assert.ok(question.x < pill.x && tab.x + tab.width > pill.x + pill.width, "the row is wider than this pill")
+    assert.equal(Math.round(tab.y + tab.height - 1), Math.round(pill.y), "each tab closes on the pill's top border")
+    const corners = await page.evaluate(() => {
+      const radius = (selector, corner) => getComputedStyle(document.querySelector(selector))[corner]
+      return [
+        radius("[data-decision][data-collapsed]", "borderBottomLeftRadius"),
+        radius("[data-decision][data-collapsed]", "borderBottomRightRadius"),
+        radius("[data-page-tab] .page-tab", "borderBottomLeftRadius"),
+        radius("[data-items-tab]", "borderBottomRightRadius"),
+      ]
+    })
+    assert.deepEqual(corners, ["8px", "0px", "0px", "8px"], "only the row's outer corners round")
+    const onPill = await page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.closest(".review-toolbar") !== null,
+      { x: pill.x + pill.width / 2, y: pill.y + 0.5 },
+    )
+    assert.ok(onPill, "the pill covers the tabs' bottom border")
   } finally {
     await browser.close()
   }

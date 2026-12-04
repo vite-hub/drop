@@ -42,7 +42,7 @@ function key(event: KeyboardEvent) {
 <template>
   <div
     aria-label="Prototype"
-    class="items-tab pointer-events-auto flex max-w-full min-w-0 shrink-0 items-center border border-b-0 border-default bg-default pr-1 text-xs text-muted"
+    class="items-tab pointer-events-auto flex max-w-full min-w-0 shrink-0 items-center border border-default bg-default pr-1 text-xs text-muted"
     data-items-tab
     data-state="tab"
     role="group"
@@ -124,8 +124,8 @@ function key(event: KeyboardEvent) {
 .items-tab {
   position: relative;
   z-index: 1;
-  margin-bottom: -0.5rem;
-  border-radius: 8px 8px 0 0;
+  margin-bottom: calc(-0.5rem - 1px);
+  border-radius: 8px;
 }
 
 .item-arrow {

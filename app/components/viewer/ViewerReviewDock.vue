@@ -146,7 +146,7 @@ watch(
       >
         <slot name="decision" />
       </div>
-      <div class="review-place grid max-w-full shrink-0 justify-items-center" :style="foldTo">
+      <div class="review-place relative z-[2] grid max-w-full shrink-0 justify-items-center" :style="foldTo">
         <div
           ref="toolbar"
           role="group"
@@ -186,7 +186,7 @@ watch(
 </template>
 
 <style scoped>
-/* Question, General and a prototype's items read as one row of tabs. */
+/* Question, General and a prototype's items read as one row of tabs. Each tab's bottom border lies on the pill's top border, under the pill, so where the row is wider than the pill it closes on that line. */
 .review-tabs
   > :deep([data-decision][data-collapsed]:has(+ [data-page-tab]:is([data-state="hint"], [data-state="count"]))),
 .review-tabs
@@ -197,6 +197,7 @@ watch(
   ),
 .review-tabs > :deep([data-page-tab]:is([data-state="hint"], [data-state="count"]):has(+ [data-items-tab]) .page-tab) {
   border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
 }
 .review-tabs > :deep([data-decision][data-collapsed] + [data-page-tab] .page-tab),
 .review-tabs
@@ -206,6 +207,7 @@ watch(
 .review-tabs > :deep([data-page-tab]:is([data-state="hint"], [data-state="count"]) + [data-items-tab]) {
   margin-left: -1px;
   border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
 }
 
 .review-toolbar {

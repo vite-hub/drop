@@ -175,10 +175,9 @@ defineExpose({ show, close })
 .page-tab {
   position: relative;
   z-index: 1;
-  margin-bottom: -0.5rem;
+  margin-bottom: calc(-0.5rem - 1px);
   border: 1px solid var(--ui-border);
-  border-bottom: 0;
-  border-radius: 8px 8px 0 0;
+  border-radius: 8px;
 }
 
 .page-card {
