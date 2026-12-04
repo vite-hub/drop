@@ -195,7 +195,7 @@ export const PROSE_SHAPE_SCRIPT = String.raw`(() => {
   // code): one clause per line, indented under the clause it hangs from, with joining words, negations, numbers and
   // names colored. The word lists are English, so it only runs on a doc that shapeFits (mostly English, with a
   // paragraph of 200 characters or more that shapes into 5 lines or more); this script tells the viewer with a "shape-fits"
-  // message, and the viewer offers the option, on by default, only then. The root's drop-shape class turns it on, set
+  // message, and the viewer offers the option only then (off until the reader turns it on, a choice kept for every doc). The root's drop-shape class turns it on, set
   // by planDocument and then by the viewer's "shape" message (plan-runtime.ts fires drop:shape). The text never
   // changes: lines break at empty <drop-break> elements and colors are CSS highlights, so a selection, a comment's
   // quote and an element's selector read the same either way.
