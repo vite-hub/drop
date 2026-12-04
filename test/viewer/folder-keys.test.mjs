@@ -71,6 +71,7 @@ test("each ⋯ action counts under its own usage id and shows its shortcut", asy
       "pin",
       "report",
       "rulers",
+      "shape",
       "trash",
       "width",
       "window",

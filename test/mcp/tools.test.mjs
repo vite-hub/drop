@@ -1963,6 +1963,7 @@ test("tools/list publishes every tool's input schema", async () => {
   const body = JSON.parse(text.startsWith("{") ? text : text.match(/^data: (.+)$/m)[1])
   assert.equal(body.error, undefined, body.error?.message)
   assert.deepEqual(body.result.tools.map((tool) => tool.name).sort(), tools.map((tool) => tool.name).sort())
+  assert.ok(!body.result.tools.some((tool) => tool.name === "watch"), "watching is a prompt, not a tool")
 })
 
 test("an agent publishes a board, reads its outline, and edits it", async () => {

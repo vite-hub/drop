@@ -57,7 +57,7 @@ An answer names the version it was made at. A new version keeps it, and `read_dr
 
 Read the folder when the person says they went through it, and before you report on the work it tracks.
 
-For a pull request, open it, publish its item into the folder, run the item's watch command in the background as the vitehub-drop skill says, and end your turn with the item's link. Don't poll the drop yourself.
+For a pull request, open it, publish its item into the folder, and end your turn with the item's link. To hear back, poll the item's `watch` URL, or get one for the folder from the `watch` prompt.
 
 ## When a question is answered
 
