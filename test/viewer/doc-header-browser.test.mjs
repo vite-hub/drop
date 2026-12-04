@@ -302,7 +302,10 @@ const SAMPLER = () => {
       width: button.offsetWidth,
       right: actions.getBoundingClientRect().right,
       // How far See more stays from the buttons, when it sits beside them.
-      gap: more.hidden || more.offsetTop !== actions.offsetTop ? null : actions.offsetLeft - more.offsetLeft - more.offsetWidth,
+      gap:
+        more.hidden || more.offsetTop !== actions.offsetTop
+          ? null
+          : actions.offsetLeft - more.offsetLeft - more.offsetWidth,
       // The label clips its letters, so it is what has to stay inside the button.
       inside: l.left >= b.left && l.right <= b.right && l.top >= b.top && l.bottom <= b.bottom,
       blur: [...label.children].some((letter) => getComputedStyle(letter).filter !== "none"),
