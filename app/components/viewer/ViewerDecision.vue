@@ -689,8 +689,10 @@ function nextOpen(from: number) {
                                   :title="messageTimeTitle(message.at)"
                                   >{{ messageTime(message.at, now) }}</time
                                 ></template
-                              ><template v-if="message.editedAt"> · edited</template></span
+                              ><template v-if="message.editedAt"> · edited</template
+                              ><template v-if="message.agent?.via"> · via {{ message.agent.via }}</template></span
                             >
+                            <AgentThreadLink :thread="message.agent?.thread" />
                           </span>
                           <textarea
                             v-if="editing?.id === message.id"

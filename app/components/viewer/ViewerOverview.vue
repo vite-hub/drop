@@ -84,9 +84,9 @@ async function save() {
       </div>
       <ul class="space-y-1.5 text-sm">
         <li class="flex min-w-0 items-center gap-2">
-          <AgentIcon class="size-4 shrink-0 text-muted" :kind="drop.actorKind" :name="drop.actorName" />
-          <span class="truncate text-highlighted">{{ drop.actorName }}</span>
-          <span class="shrink-0 text-muted">via {{ VIA_LABELS[drop.actorKind] }}</span>
+          <AgentIcon class="size-4 shrink-0 text-muted" :kind="drop.actorKind" :name="drop.harness ?? drop.actorName" />
+          <span class="truncate text-highlighted">{{ drop.harness ?? drop.actorName }}</span>
+          <span class="shrink-0 text-muted">via {{ drop.harness ? drop.actorName : VIA_LABELS[drop.actorKind] }}</span>
         </li>
         <li class="flex items-center gap-2 text-muted">
           <UIcon name="i-mingcute-time-line" class="size-4 shrink-0" />

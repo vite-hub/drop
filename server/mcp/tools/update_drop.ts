@@ -2,6 +2,7 @@ import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { HTTPError } from "h3"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
+import { agentMetadata, WriterAgentInput } from "#shared/agent"
 import { LIFETIMES, MAX_KEEP_REASON } from "#shared/expiry"
 import { MAX_SLUG, slugify } from "#shared/links"
 import { resolveComments } from "../../utils/comments"
@@ -104,9 +105,10 @@ export default defineMcpTool({
           ),
         ),
       ),
+      agent: v.optional(WriterAgentInput),
     }),
   ),
-  handler: async ({ id, renew, trash, resolves, resources, ...rest }, event) => {
+  handler: async ({ id, renew, trash, resolves, resources, agent, ...rest }, event) => {
     const who = await requireIdentity(event)
     if (rest.slug !== undefined && !slugify(rest.slug))
       throw new HTTPError({ status: 400, message: "Use letters or numbers in the slug." })
@@ -130,7 +132,7 @@ export default defineMcpTool({
     const changed = Object.keys(change).length ? await updateDrop(drop, who, change, event) : null
     const updated = mcpDrop(changed ?? toSummary(drop), event.url.origin, drop)
     if (links) await saveResources(drop, links)
-    const threads = resolves?.length ? await resolveComments(drop, resolves, who) : []
+    const threads = resolves?.length ? await resolveComments(drop, resolves, who, agentMetadata(agent)) : []
     if (threads.length) await noticeComments(event, drop, threads)
     const resolved = threads.map((thread) => thread.n)
     const warnings = embedWarnings({

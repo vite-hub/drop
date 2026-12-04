@@ -87,9 +87,13 @@ const detail = computed(() => {
         <UAvatar :alt="drop.owner.name" class="size-3.5 text-[8px]" :src="drop.owner.image ?? undefined" />
         <span class="truncate">{{ drop.owner.name }}</span>
       </span>
-      <span v-else class="flex min-w-0 items-center gap-1.5 text-sm text-highlighted" :title="drop.actorName">
-        <AgentIcon class="size-3.5" :kind="drop.actorKind" :name="drop.actorName" />
-        <span class="truncate">{{ drop.actorName }}</span>
+      <span
+        v-else
+        class="flex min-w-0 items-center gap-1.5 text-sm text-highlighted"
+        :title="drop.harness ? `${drop.harness} via ${drop.actorName}` : drop.actorName"
+      >
+        <AgentIcon class="size-3.5" :kind="drop.actorKind" :name="drop.harness ?? drop.actorName" />
+        <span class="truncate">{{ drop.harness ?? drop.actorName }}</span>
       </span>
       <span class="mt-0.5 block text-xs text-muted tabular-nums"
         ><RelativeTime format="short" :at="drop.updatedAt"

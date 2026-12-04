@@ -1,5 +1,6 @@
 import { parse } from "tldts"
 import type { drops } from "../../databases/default/index"
+import { declaredAgent } from "#shared/agents"
 import { slugify } from "#shared/links"
 import type { DropCrumb, DropSummary } from "#shared/types"
 import { expiresAt } from "#shared/expiry"
@@ -87,6 +88,11 @@ export function siteDomain(url: string) {
   return domain ?? hostname ?? url
 }
 
+function harnessOf({ actorKind, actorName, agent }: DropRow) {
+  const writer = actorKind === "agent" ? declaredAgent(actorName, agent?.harness) : null
+  return writer?.via ? { harness: writer.label } : {}
+}
+
 export function toSummary(row: DropRow, paths?: string[], days = expiryPolicy().days): DropSummary {
   const expires = expiresAt(row, days)
   return {
@@ -104,6 +110,7 @@ export function toSummary(row: DropRow, paths?: string[], days = expiryPolicy().
     publicUntil: openUntil(row.raw ?? row),
     actorKind: row.actorKind,
     actorName: row.actorName,
+    ...harnessOf(row),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     ...(paths ? { paths } : {}),
