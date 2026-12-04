@@ -12,12 +12,13 @@ import { ownWatch, watchLine } from "../../utils/watch"
 import { noticeComments } from "../../utils/presence"
 import { replyToQuestion } from "../../utils/decisions"
 import { QuizId } from "#shared/quiz"
+import { agentMetadata, WriterAgentInput } from "#shared/agent"
 
 export default defineMcpTool({
   name: "reply",
   title: "Reply to a comment or an answer",
   description:
-    "Reply in a comment's thread, by its number from read_drop: answer a question, say what you changed, or ask what they meant. To answer what someone wrote under one of the drop's questions, pass question, its id from read_drop's Decisions, instead of comment: the reply shows in that question's thread on the drop's page. Fix what a comment asks for in the next version; reply when words are the answer. On a site review, once your fix is on the site, reply with what you changed and resolve: true, so the reviewer reads what changed and the comment's pin leaves the page.",
+    "Reply in a comment's thread, by its number from read_drop: answer a question, say what you changed, or ask what they meant. To answer what someone wrote under one of the drop's questions, pass question, its id from read_drop's Decisions, instead of comment: the reply shows in that question's thread on the drop's page. Fix what a comment asks for in the next version; reply when words are the answer. On a site review, once your fix is on the site, reply with what you changed and resolve: true, so the reviewer reads what changed and the comment's pin leaves the page. Pass agent with your harness and session.thread whenever you know them, so the reply shows who wrote it and links back to your session.",
   inputSchema: toStandardJsonSchema(
     v.object({
       id: v.pipe(
@@ -39,10 +40,12 @@ export default defineMcpTool({
       resolve: v.optional(
         v.pipe(v.boolean(), v.description("Resolve the comment after replying: you fixed what it asks for.")),
       ),
+      agent: v.optional(WriterAgentInput),
     }),
   ),
-  handler: async ({ id, comment: n, question, body, resolve }, event) => {
+  handler: async ({ id, comment: n, question, body, resolve, agent }, event) => {
     const who = await requireIdentity(event)
+    const declared = agentMetadata(agent)
     const since = Date.now()
     const text = body.trim()
     if (!text) throw new HTTPError({ status: 400, message: "Write the reply." })
@@ -54,7 +57,7 @@ export default defineMcpTool({
     if (question !== undefined) {
       if (resolve)
         throw new HTTPError({ status: 400, message: "An answer's thread can't be resolved. Nothing was sent." })
-      const message = await replyToQuestion(event, drop, who, question, text)
+      const message = await replyToQuestion(event, drop, who, question, text, declared)
       logDrop(event, drop, { change: "reply" })
       const watch = await ownWatch(event, drop, who, since)
       return {
@@ -74,10 +77,10 @@ export default defineMcpTool({
       drop.kind === "site" ? mayResolveSite(drop, who, wroteThread(thread, who.userId)) : permissions(drop, who).manage
     if (resolve && !mayResolve)
       throw new HTTPError({ status: 403, message: `Only the drop's owner resolves #${n}. Nothing was sent.` })
-    const reply = await addReply(thread, who, text)
+    const reply = await addReply(thread, who, text, declared)
     const resolved = Boolean(resolve)
     if (resolved) {
-      await setResolved(thread, true, who)
+      await setResolved(thread, true, who, declared)
       await noticeComments(event, drop, [thread])
     }
     logDrop(event, drop, { change: resolved ? "reply-resolve" : "reply" })

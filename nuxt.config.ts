@@ -30,8 +30,9 @@ if (!process.env.VITEHUB_HOST && process.env.DROP_HOST) process.env.VITEHUB_HOST
 const databaseOnlyHealth = host === "vps" || host === "deno"
 const healthRoute = "/api/health"
 
+const version: string = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version
 const release = {
-  version: JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version,
+  version,
   commit: (await readForgeBuild(fileURLToPath(new URL(".", import.meta.url)))).commit ?? "",
 }
 const liveEditing = host === "cloudflare" || host === "vps"
@@ -245,7 +246,7 @@ export default defineNuxtConfig({
     seoIndex: false,
     clientIpHeader: CLIENT_IP_HEADERS[host] ?? "",
     viewerIpHeader: VIEWER_IP_HEADERS[host] ?? "",
-    public: { realtime: liveEditing },
+    public: { realtime: liveEditing, version },
   },
 
   security: {

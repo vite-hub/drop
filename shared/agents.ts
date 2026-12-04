@@ -78,3 +78,32 @@ export function knownAgent(name: string): KnownAgent | null {
 
 export const writtenBy = (item: { authorName: string; agent?: { name: string } | null }) =>
   item.agent ? `${item.agent.name} (${item.authorName})` : item.authorName
+
+export function declaredAgent(client: string, harness: string | null | undefined) {
+  const named = harness?.trim().slice(0, 80)
+  const signedIn = knownAgent(client)
+  if (!named) return { label: client, logo: signedIn?.logo ?? null, via: null }
+  const shown = knownAgent(named)
+  const same = named.toLowerCase() === client.trim().toLowerCase() || (shown !== null && shown === signedIn)
+  return { label: named, logo: shown?.logo ?? null, via: same ? null : client }
+}
+
+const T3_THREADS = "https://app.t3.codes/threads"
+const T3_APP = "t3-thread://v2/"
+const dotSegment = (part: string) => part === "." || part === ".."
+
+export function threadLinks(thread: string | null | undefined): { app: string; web: string | null } | null {
+  const url = thread ? URL.parse(thread) : null
+  if (url?.protocol === "http:" || url?.protocol === "https:") return { app: url.href, web: null }
+  if (!thread?.startsWith(T3_APP) || !thread.isWellFormed()) return null
+  const identifiers = thread.slice(T3_APP.length)
+  const separator = identifiers.indexOf("/")
+  if (separator <= 0 || separator === identifiers.length - 1) return null
+  const environment = identifiers.slice(0, separator)
+  const id = identifiers.slice(separator + 1)
+  const web =
+    dotSegment(environment) || dotSegment(id)
+      ? null
+      : `${T3_THREADS}/${encodeURIComponent(environment)}/${encodeURIComponent(id)}`
+  return { app: thread, web }
+}

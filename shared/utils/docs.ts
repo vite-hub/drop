@@ -94,6 +94,7 @@ export const DOCS_NAV: Array<{ title: string; links: DocsLink[] }> = [
       { label: "Review a live site", to: "/docs/sites" },
       { label: "Browser extension", to: "/docs/extension" },
       { label: "Troubleshooting", to: "/docs/troubleshooting" },
+      { label: "What's new", to: "/docs/changelog" },
     ],
   },
   {

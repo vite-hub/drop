@@ -1,7 +1,7 @@
 import { defineValidatedHandler, HTTPError } from "h3"
 import { requireRateLimit } from "vite-hub/rate-limit"
 import { CommentEditSchema } from "#shared/schemas"
-import { editMessage, findMessage, toReply, TOO_MANY_COMMENTS, wroteMessage } from "../../../../utils/comments"
+import { editMessage, findMessage, replyWithSession, TOO_MANY_COMMENTS, wroteMessage } from "../../../../utils/comments"
 import { findDrop, permissions } from "../../../../utils/drops"
 import { identify } from "../../../../utils/identity"
 import { logDrop } from "../../../../utils/logs"
@@ -27,6 +27,6 @@ export default defineValidatedHandler({
     const { body, mentions } = await event.req.json()
     const edited = await editMessage(found.message, body, mentions)
     logDrop(event, drop, { change: "comment-edit" })
-    return toReply(edited, who.userId, new Map())
+    return replyWithSession(edited, who.userId, new Map())
   },
 })

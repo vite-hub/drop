@@ -89,6 +89,27 @@ export const dropSeen = sqliteTable(
   ],
 )
 
+export const commentReplySessions = sqliteTable("comment_reply_sessions", {
+  messageId: text("message_id")
+    .primaryKey()
+    .references(() => commentsSchema.vitehubCommentMessages.id, { onDelete: "cascade" }),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  url: text("url").notNull(),
+})
+
+export const commentResolutionSessions = sqliteTable("comment_resolution_sessions", {
+  threadId: text("thread_id")
+    .primaryKey()
+    .references(() => commentsSchema.vitehubCommentThreads.id, { onDelete: "cascade" }),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  resolvedAt: integer("resolved_at").notNull(),
+  url: text("url").notNull(),
+})
+
 export const dropApprovals = sqliteTable("drop_approvals", {
   dropId: text("drop_id")
     .primaryKey()
@@ -127,7 +148,7 @@ export const dropPickMessages = sqliteTable(
     questionId: text("question_id").notNull(),
     shared: integer("shared", { mode: "boolean" }).notNull().default(false),
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
-    agent: text("agent", { mode: "json" }).$type<{ id: string; name?: string }>(),
+    agent: text("agent", { mode: "json" }).$type<{ id: string; name?: string; via?: string; thread?: string }>(),
     body: text("body").notNull(),
     version: integer("version").notNull(),
     at: integer("at").notNull(),
@@ -280,6 +301,8 @@ export default defineDatabase({
     codeImages,
     commentAttachments,
     commentCleanup,
+    commentReplySessions,
+    commentResolutionSessions,
     dropApprovals,
     dropFiles,
     dropLabels,

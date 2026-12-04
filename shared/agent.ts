@@ -53,6 +53,13 @@ export type AgentMetadata = v.InferOutput<typeof AgentMetadataSchema>
 
 export const AgentInputSchema = v.union([label, AgentMetadataSchema])
 
+export const WriterAgentInput = v.pipe(
+  AgentInputSchema,
+  v.description(
+    "You, the agent writing this, as in publish: { model, harness, reasoningLevel, session }. Pass harness and session.thread whenever you know them: Drop shows your harness's name and logo, via the app you signed in with, and a link back to your session for the person you write for.",
+  ),
+)
+
 export function agentMetadata(agent: v.InferOutput<typeof AgentInputSchema> | undefined): AgentMetadata | undefined {
   return v.is(label, agent) ? { model: agent } : agent
 }

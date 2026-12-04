@@ -1,6 +1,5 @@
 {
   "name": "@vite-hub/drop-extension",
-  "version": "0.1.0",
   "private": true,
   "description": "Drop's browser extension for Chrome and Firefox: the review pill on any site, linked to your Drop.",
   "license": "BUSL-1.1",

@@ -33,6 +33,7 @@ import {
   findThread,
   type Reader,
   readerOf,
+  replySessionsFor,
   removeThread,
   siteCommentList,
   threadsFor,
@@ -696,27 +697,31 @@ export async function siteItems(
       .where(and(eq(drops.parentId, site.id), eq(drops.kind, "image"))),
   ])
   const byId = new Map(shots.map((shot) => [shot.id, shot]))
-  return threads
+  const shown = threads
     .filter(({ meta }) => !meta.requestPending)
     .filter(({ meta }) => !page || meta.page === page || Boolean(meta.page?.startsWith(`${page}#`)))
     .sort((a, b) => b.createdAt - a.createdAt || b.n - a.n)
-    .map((thread) => {
-      const { meta } = thread
-      const shot = byId.get(meta.dropId)
-      return {
-        ...toComment(thread, reader, attachments),
-        requestId: meta.requestId,
-        spot: spotOf(meta),
-        screenshot: shot?.blobKey
-          ? {
-              id: shot.id,
-              link: shot.id,
-              slug: shot.slug ?? "screenshot",
-              url: new URL(`/f/${shot.blobKey}`, origin).href,
-            }
-          : null,
-      }
-    })
+  const sessions = await replySessionsFor(
+    shown.flatMap((thread) => thread.messages.slice(1)),
+    reader,
+  )
+  return shown.map((thread) => {
+    const { meta } = thread
+    const shot = byId.get(meta.dropId)
+    return {
+      ...toComment(thread, reader, attachments, undefined, sessions),
+      requestId: meta.requestId,
+      spot: spotOf(meta),
+      screenshot: shot?.blobKey
+        ? {
+            id: shot.id,
+            link: shot.id,
+            slug: shot.slug ?? "screenshot",
+            url: new URL(`/f/${shot.blobKey}`, origin).href,
+          }
+        : null,
+    }
+  })
 }
 
 const spotOf = (meta: DropThread["meta"]) =>

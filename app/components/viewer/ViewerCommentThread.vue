@@ -36,6 +36,8 @@ const can: CommentCan = (action, context) =>
 const accept = COMMENT_IMAGE_TYPES.join(",")
 const sendAfterPaste = usePasteSend()
 
+const agentOf = (id: string) =>
+  (props.comment?.messageId === id ? props.comment : props.comment?.replies.find((item) => item.id === id))?.agent
 const draft = props.pending ? injectReviewDraft()! : undefined
 const body = draft?.body ?? ref("")
 if (props.draft && !body.value) body.value = props.draft
@@ -290,6 +292,15 @@ const edit = (messageId: string, text: string, ids: string[]) =>
         <UDropdownMenu v-if="menu.length" :content="{ align: 'end' }" :items="menu">
           <UButton aria-label="More actions" color="neutral" icon="i-mingcute-more-1-fill" size="xs" variant="ghost" />
         </UDropdownMenu>
+      </template>
+      <template #footer="{ message }">
+        <p
+          v-if="agentOf(message.id)?.via || agentOf(message.id)?.thread"
+          class="flex flex-wrap items-center gap-x-1.5 text-xs text-dimmed"
+        >
+          <span v-if="agentOf(message.id)?.via">via {{ agentOf(message.id)?.via }}</span>
+          <AgentThreadLink :thread="agentOf(message.id)?.thread" />
+        </p>
       </template>
       <template #anchor>
         <div class="space-y-2 px-3 pt-3 empty:hidden">
