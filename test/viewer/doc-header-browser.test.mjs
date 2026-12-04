@@ -271,6 +271,9 @@ test(
 // Sample each frame; use layout offsets for the row so the button's press transform doesn't look like a reflow.
 const SAMPLER = () => {
   const button = document.querySelector('[data-slot="copy-button"]')
+  const label = button.querySelector('[data-slot="copy-button-label"]')
+  const actions = document.querySelector("drop-doc-actions")
+  const more = document.querySelector("drop-doc-more")
   const boxes = () =>
     [
       "drop-doc-actions",
@@ -290,16 +293,22 @@ const SAMPLER = () => {
     if (button.hasAttribute("data-copied") && !state.copiedAt) state.copiedAt = performance.now()
   }).observe(button, { attributes: true })
   const frame = () => {
+    const b = button.getBoundingClientRect(),
+      l = label.getBoundingClientRect()
     samples.push({
       text: button.innerText.replace(/\s+/g, ""),
       copied: button.hasAttribute("data-copied"),
       boxes: boxes(),
-      inside: [...button.querySelectorAll(".drop-live > span")].every((l) => {
-        const b = button.getBoundingClientRect(),
-          r = l.getBoundingClientRect()
-        return r.left >= b.left && r.right <= b.right && r.top >= b.top && r.bottom <= b.bottom
-      }),
-      blur: [...button.querySelectorAll(".drop-live > span")].some((l) => getComputedStyle(l).filter !== "none"),
+      width: button.offsetWidth,
+      right: actions.getBoundingClientRect().right,
+      // How far See more stays from the buttons, when it sits beside them.
+      gap:
+        more.hidden || more.offsetTop !== actions.offsetTop
+          ? null
+          : actions.offsetLeft - more.offsetLeft - more.offsetWidth,
+      // The label clips its letters, so it is what has to stay inside the button.
+      inside: l.left >= b.left && l.right <= b.right && l.top >= b.top && l.bottom <= b.bottom,
+      blur: [...label.children].some((letter) => getComputedStyle(letter).filter !== "none"),
     })
     if (state.running) requestAnimationFrame(frame)
   }
@@ -313,7 +322,7 @@ for (const [name, type] of [
 ]) {
   for (const reduced of [false, true]) {
     test(
-      `${name}: the header's Copy reads Copied while it's copied, ${reduced ? "crossfading" : "morphing"}, and the row doesn't move`,
+      `${name}: the header's Copy reads Copied while it's copied, ${reduced ? "crossfading" : "morphing"}, and the button opens for it`,
       { timeout: 40000 },
       async () => {
         const browser = await type.launch()
@@ -349,12 +358,23 @@ for (const [name, type] of [
             state.samples.every((s) => s.inside),
             "the label sits inside the button",
           )
-          const still = new Set(state.samples.map((s) => s.boxes))
-          assert.equal(
-            still.size,
-            1,
-            `the boxes of the header's row moved while the label changed: ${[...still].join("\n")}`,
+          // At rest the button fits "Copy"; it opens for "Copied" and closes again, its right edge held where it was.
+          const rest = state.samples[0]
+          assert.ok(
+            state.samples.some((s) => s.width > rest.width),
+            "the button opens for Copied",
           )
+          assert.equal(state.samples.at(-1).boxes, rest.boxes, "the header's row comes back to where it was")
+          assert.ok(
+            state.samples.every((s) => Math.abs(s.right - rest.right) < 0.5),
+            "the buttons keep their right edge",
+          )
+          if (rest.gap !== null) {
+            assert.ok(
+              state.samples.every((s) => s.gap >= 0),
+              "See more moves aside for the button and never sits under it",
+            )
+          }
           assert.equal(
             state.samples.some((s) => s.blur),
             !reduced,
