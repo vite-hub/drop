@@ -246,7 +246,11 @@ async function newBoard() {
 <template>
   <div ref="root" class="relative flex min-h-0 flex-1">
     <div class="min-w-0 flex-1 overflow-y-auto">
-      <div class="max-w-5xl px-4 py-3 sm:px-6 sm:py-4" :class="{ 'mx-auto': !previewing }" :style="listStyle">
+      <div
+        class="@container/folder-list max-w-5xl px-4 py-3 sm:px-6 sm:py-4"
+        :class="{ 'mx-auto': !previewing }"
+        :style="listStyle"
+      >
         <header class="mb-4">
           <h1 class="text-xl font-semibold text-highlighted">{{ drop.title }}</h1>
           <p v-if="showDescription && drop.note" class="mt-1 max-w-2xl text-sm text-muted" data-folder-description>
@@ -342,10 +346,10 @@ async function newBoard() {
         <template v-else>
           <div class="folder-table -mx-2">
             <div aria-hidden="true" class="folder-row border-b border-default px-2 pb-1.5 text-xs text-dimmed">
-              <span class="hidden sm:block">ID</span>
+              <span class="folder-secondary">ID</span>
               <span />
               <span>Name</span>
-              <span class="hidden sm:block">{{ wherePlaces ? "Where" : "Kind" }}</span>
+              <span class="folder-secondary">{{ wherePlaces ? "Where" : "Kind" }}</span>
               <span class="text-right">Updated</span>
             </div>
             <UContextMenu :content="{ onCloseAutoFocus: menuClosed }" :external-icon="false" :items="menu">

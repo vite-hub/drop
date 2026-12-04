@@ -19,7 +19,7 @@ const unseenLabel = (unseen: DropUnseen) =>
 </script>
 
 <template>
-  <span class="hidden sm:block">
+  <span class="folder-secondary">
     <DropLabelChip v-if="item.label" :label="item.label" />
   </span>
   <span class="relative grid size-7 shrink-0 place-items-center">
@@ -63,6 +63,6 @@ const unseenLabel = (unseen: DropUnseen) =>
   <div class="min-w-0">
     <slot />
   </div>
-  <span class="hidden truncate text-xs text-muted sm:block" :title="meta">{{ meta }}</span>
+  <span class="folder-secondary truncate text-xs text-muted" :title="meta">{{ meta }}</span>
   <RelativeTime format="short" class="text-right text-xs text-muted tabular-nums" :at="item.updatedAt" />
 </template>

@@ -94,8 +94,15 @@ body {
   display: grid;
   column-gap: 0.75rem;
   grid-template-columns: 1.75rem minmax(0, 1fr) auto;
-  @media (width >= 40rem) {
+  @container folder-list (width >= 40rem) {
     grid-template-columns: auto 1.75rem minmax(0, 1fr) fit-content(12rem) auto;
+  }
+}
+
+@utility folder-secondary {
+  display: none;
+  @container folder-list (width >= 40rem) {
+    display: block;
   }
 }
 

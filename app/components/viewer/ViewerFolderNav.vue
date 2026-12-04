@@ -44,7 +44,7 @@ const meta = (item: FolderReviewItem) => item.where?.title ?? KIND_LABELS[item.k
         {{ at + 1 }}<span class="text-muted">&nbsp;/ {{ items.length }}</span>
       </button>
       <template #content>
-        <nav ref="list" :aria-label="`In ${folder}`" class="p-1">
+        <nav ref="list" :aria-label="`In ${folder}`" class="@container/folder-list p-1">
           <ol class="folder-table gap-y-px">
             <li v-for="(item, index) in items" :key="item.id" class="folder-row">
               <NuxtLink
