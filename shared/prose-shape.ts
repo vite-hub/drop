@@ -160,6 +160,23 @@ export function shapeText(text: string, width: number): { breaks: ShapeBreak[]; 
   return { breaks: breaks.sort((a, b) => a.at - b.at), marks }
 }
 
+export function shapeFits(texts: string[], shape: typeof shapeText): boolean {
+  const ENGLISH = new Set(
+    "the an of to and is are was were be been it its that this these those for on with as by at from or but not have has had you we they he she i will would can could should which who what there their our your".split(
+      " ",
+    ),
+  )
+  let words = 0
+  let english = 0
+  for (const text of texts)
+    for (const word of text.toLowerCase().match(/\p{L}+/gu) ?? []) {
+      words++
+      if (ENGLISH.has(word)) english++
+    }
+  if (words < 40 || english / words < 0.2) return false
+  return texts.some((text) => text.trim().length >= 200 && shape(text, 60).breaks.length >= 4)
+}
+
 const KINDS: ShapeMarkKind[] = ["join", "not", "num", "name", "aside"]
 
 const CSS = `
@@ -176,22 +193,29 @@ drop-break::after { content: ""; display: inline-block; width: calc(var(--shape-
 export const PROSE_SHAPE_SCRIPT = String.raw`(() => {
   // Shape prose, the ⋯ menu's experimental reading mode for Markdown drops (codeshape.vercel.app's idea, Drop's own
   // code): one clause per line, indented under the clause it hangs from, with joining words, negations, numbers and
-  // names colored. English word lists only. The root's drop-shape class turns it on, set by planDocument and then by
-  // the viewer's "shape" message (plan-runtime.ts fires drop:shape). The text never changes: lines break at empty
-  // <drop-break> elements and colors are CSS highlights, so a selection, a comment's quote and an element's selector
-  // read the same either way.
+  // names colored. The word lists are English, so it only runs on a doc that shapeFits (mostly English, with a
+  // paragraph of 200 characters or more that shapes into 5 lines or more); this script tells the viewer with a "shape-fits"
+  // message, and the viewer offers the option, on by default, only then. The root's drop-shape class turns it on, set
+  // by planDocument and then by the viewer's "shape" message (plan-runtime.ts fires drop:shape). The text never
+  // changes: lines break at empty <drop-break> elements and colors are CSS highlights, so a selection, a comment's
+  // quote and an element's selector read the same either way.
   const article = document.querySelector("article.typeset");
   if (!article || !globalThis.CSS || !CSS.highlights) return;
   const shapeText = ${shapeText.toString()};
+  const shapeFits = ${shapeFits.toString()};
+  const SKIP = "pre, table, dl, nav, figure, .drop-embed, .drop-questions, [data-drop-added]";
+  const BLOCKS = "p, ul, ol, pre, table, blockquote, div, figure, dl";
+  const UNMARKED = "code, kbd, math, svg";
+  const blocks = [...article.querySelectorAll("p, li")].filter((block) => !block.closest(SKIP) && !block.querySelector(BLOCKS));
+  const fits = shapeFits(blocks.map((block) => block.textContent), shapeText);
+  parent.postMessage({ __drop: true, type: "shape-fits", fits }, "*");
+  if (!fits) return;
   const KINDS = ${JSON.stringify(KINDS)};
   const style = document.createElement("style");
   style.textContent = ${JSON.stringify(CSS)};
   document.head.appendChild(style);
   const highlights = Object.fromEntries(KINDS.map((kind) => [kind, new Highlight()]));
   for (const kind of KINDS) CSS.highlights.set("drop-shape-" + kind, highlights[kind]);
-  const SKIP = "pre, table, dl, nav, figure, .drop-embed, .drop-questions, [data-drop-added]";
-  const BLOCKS = "p, ul, ol, pre, table, blockquote, div, figure, dl";
-  const UNMARKED = "code, kbd, math, svg";
   let width = 0;
 
   function clear() {
@@ -240,8 +264,7 @@ export const PROSE_SHAPE_SCRIPT = String.raw`(() => {
     clear();
     width = article.clientWidth;
     if (!document.documentElement.classList.contains("drop-shape")) return;
-    for (const block of article.querySelectorAll("p, li"))
-      if (!block.closest(SKIP) && !block.querySelector(BLOCKS)) shapeBlock(block);
+    for (const block of blocks) shapeBlock(block);
   }
 
   document.addEventListener("drop:shape", apply);

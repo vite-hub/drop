@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "vite-plus/test"
-import { shapeText } from "../../shared/prose-shape.ts"
+import { shapeFits, shapeText } from "../../shared/prose-shape.ts"
 
 // Each line as the reader sees it: indented by its depth, cut at the breaks.
 function lines(text, width = 60) {
@@ -75,4 +75,22 @@ test("negations, joining words, numbers and names take their colors; a sentence'
   assert.deepEqual(marked(text, "join"), ["but"])
   assert.deepEqual(marked(text, "num"), ["3.5%"])
   assert.deepEqual(marked(text, "name"), ["Ana", "EU"])
+})
+
+const long =
+  "The deploy finished at 14:02, but the worker didn't start, because its binding was missing from the new config; however, nobody noticed until 3.5% of requests failed (most of them from the EU region, which still runs the old build)."
+const fits = (texts) => shapeFits(texts, shapeText)
+
+test("a doc fits when it's mostly English and one paragraph shapes into five lines or more", () => {
+  assert.equal(fits([long, "A short line."]), true)
+})
+
+test("a doc of short English paragraphs doesn't fit", () => {
+  assert.equal(fits(Array.from({ length: 12 }, () => "We check every binding before the worker goes live.")), false)
+})
+
+test("a doc in another language doesn't fit, however long its paragraphs", () => {
+  const spanish =
+    "El despliegue terminó a las 14:02, pero el worker no arrancó, porque le faltaba el binding en la nueva configuración; sin embargo, nadie se dio cuenta hasta que falló el 3,5% de las peticiones (casi todas desde la región de la UE, que todavía corre la versión vieja)."
+  assert.equal(fits([spanish, spanish]), false)
 })
