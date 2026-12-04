@@ -21,12 +21,13 @@ const review = (id: string, action: "approve" | "reject") => run(id, action)
     description="Approve a member's pending shares and future public shares."
   >
     <template #actions
-      ><UButton :to="me?.consoleUsers" target="_blank" label="Users" color="neutral" size="sm" variant="ghost" /><UButton
-        to="/admin/reports"
-        label="Reports"
+      ><UButton
+        :to="me?.consoleUsers"
+        target="_blank"
+        label="Users"
         color="neutral"
         size="sm"
-        variant="ghost"
+        variant="ghost" /><UButton to="/admin/reports" label="Reports" color="neutral" size="sm" variant="ghost"
     /></template>
     <p v-if="error" role="alert" class="text-sm">Only admins can review shares.</p>
     <p v-else-if="!data?.length" role="status" class="text-sm text-muted">No shares waiting for review.</p>
