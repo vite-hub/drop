@@ -41,14 +41,8 @@ export function currentFolderMove(router: Router) {
 
 type Load = (key: string, load: () => Promise<unknown>) => Promise<unknown>
 
-function warmFiles(detail: DropDetail, load: Load, offline: boolean) {
-  const paths = new Set(offline ? imagePaths(detail, location.host) : [])
-  if (detail.kind === "image" && detail.url) paths.add(detail.url)
-  return Promise.allSettled(
-    [...paths].map((path) =>
-      load(keys.image(path), () => $fetch<Blob>(path, { responseType: "blob", priority: offline ? "low" : "auto" })),
-    ),
-  )
+function warmFile(path: string, load: Load, priority: "low" | "auto") {
+  return load(keys.image(path), () => $fetch<Blob>(path, { responseType: "blob", priority }))
 }
 
 // SAFETY: TypeScript's DOM types leave out navigator.connection, which Chrome has and Firefox and Safari don't.
@@ -118,14 +112,14 @@ export function useFolderReview(
   function warm(
     item: FolderReviewItem | undefined,
     folderId: string | undefined,
-    { renew = false, offline = false } = {},
+    { renew = false, queueImages }: { renew?: boolean; queueImages?: (detail: DropDetail) => void } = {},
   ) {
     if (!item) return
     const current = prefetchedSession()
     if (!current()) return
     const folder = item.linked ? folderId : undefined
-    const load: Load = offline ? readKept : (key, read) => prefetch(key, read, renew)
-    const priority = offline ? "low" : "auto"
+    const load: Load = queueImages ? readKept : (key, read) => prefetch(key, read, renew)
+    const priority = queueImages ? "low" : "auto"
     const requests = [
       ...(options.publicView
         ? [load(keys.dropLink(item.link), () => $fetch(`/api/links/${item.link}`, { priority }))]
@@ -135,19 +129,22 @@ export function useFolderReview(
           query: { prefetch: 1, in: folder },
           priority,
         })
-        if (current() && (!offline || navigator.onLine)) {
-          const files = warmFiles(detail, load, offline)
-          if (offline) await files
+        if (!queueImages && current() && detail.kind === "image" && detail.url) {
+          void warmFile(detail.url, load, priority).catch(() => {})
         }
         return detail
       }).then((detail) => {
         // SAFETY: this key holds what the loader above returned.
-        if (current()) keepNear(detail as DropDetail | undefined)
+        const loaded = detail as DropDetail | undefined
+        if (current()) {
+          keepNear(loaded)
+          if (loaded) queueImages?.(loaded)
+        }
         return detail
       }),
       load(keys.comments(item.id), () => $fetch(`/api/drops/${item.id}/comments`, { priority })),
     ]
-    return offline ? Promise.allSettled(requests) : Promise.all(requests)
+    return queueImages ? Promise.allSettled(requests) : Promise.all(requests)
   }
 
   async function keepFolder() {
@@ -159,18 +156,36 @@ export function useFolderReview(
     const pass = { started: Date.now(), current: prefetchedSession() }
     if (!pass.current()) return
     offlinePasses.set(folder, pass)
+    function canWarm() {
+      if (!pass.current() || offlinePasses.get(folder) !== pass) return false
+      if (navigator.onLine) return true
+      offlinePasses.delete(folder)
+      return false
+    }
+    let images = Promise.resolve()
+    const queued = new Set<string>()
+    function queueImages(detail: DropDetail) {
+      if (!canWarm()) return
+      const paths = imagePaths(detail, location.host)
+      if (detail.kind === "image" && detail.url) paths.push(detail.url)
+      for (const path of paths) {
+        if (queued.has(path)) continue
+        queued.add(path)
+        images = images.then(async () => {
+          if (canWarm()) await warmFile(path, readKept, "low").catch(() => {})
+          return undefined
+        })
+      }
+    }
     const nearest = items.value
       .map((item, index) => ({ item, far: Math.abs(index - context.at) }))
       .sort((a, b) => a.far - b.far)
       .slice(0, OFFLINE_ITEMS)
     for (const { item } of nearest) {
-      if (!pass.current()) return
-      if (!navigator.onLine) {
-        if (offlinePasses.get(folder) === pass) offlinePasses.delete(folder)
-        return
-      }
-      await warm(item, folder, { offline: true })
+      if (!canWarm()) break
+      await warm(item, folder, { queueImages })
     }
+    await images
   }
 
   function warmAround(renew: boolean) {

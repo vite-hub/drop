@@ -202,22 +202,32 @@ test("a pass cannot start new requests after a session change", async () => {
   }
 })
 
-test("the pass waits for an item's files and continues if an image fails", async () => {
+test("the pass retains navigation data while images wait and continues if an image fails", async () => {
   const picture = Promise.withResolvers()
+  const secondImage = image.replace("0000.png", "0001.png")
   const fetch = vi.fn(async (url) => {
     if (url === image) return picture.promise
-    return { content: url === "/api/drops/a" ? `![shot](${image})` : "" }
+    if (url === secondImage) return new Blob(["second"])
+    const path = url === "/api/drops/a" ? image : url === "/api/drops/c" ? secondImage : undefined
+    return { url, content: path ? `![shot](${path})` : "" }
   })
-  const items = ["a", "b"].map((id) => ({ id, link: id }))
-  const scope = mountFolder("broken-image", items, 0, fetch)
+  const items = ["a", "b", "c"].map((id) => ({ id, link: id }))
+  const scope = mountFolder("broken-image", items, 0, fetch, true)
   const requested = (path) => fetch.mock.calls.some(([url, options]) => url === path && options.priority === "low")
   try {
     await new Promise(setImmediate)
     assert.ok(requested(image))
-    assert.ok(!requested("/api/drops/b"))
+    assert.ok(requested("/api/drops/c"))
+    assert.ok(!requested(secondImage))
+    const missing = () => Promise.reject(lost())
+    assert.equal((await read(prefetchedDropKey(keys.drop("a")), missing)).url, "/api/drops/a")
+    assert.equal((await read(prefetchedDropKey(keys.drop("c")), missing)).url, "/api/drops/c")
+    assert.equal((await read(keys.dropLink("c"), missing)).url, "/api/links/c")
+    assert.equal((await read(keys.comments("c"), missing)).url, "/api/drops/c/comments")
     picture.reject(answered(404))
-    await vi.waitFor(() => assert.ok(requested("/api/drops/b")))
+    await vi.waitFor(() => assert.ok(requested(secondImage)))
   } finally {
+    picture.resolve(new Blob())
     scope.stop()
   }
 })
