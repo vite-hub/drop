@@ -98,15 +98,16 @@ function option(item: Element, id: string, cards: boolean): DropDecision["option
   const quoted = clean(parts.filter((node) => isElement(node) && node[0] === "blockquote"))
   within(written, MAX_OPTION_TITLE, `An option in poll #${id}`)
   if (!written) refuse(`Poll #${id} has an empty option.`)
-  const cut = written.replace(/\s*(?:…|\.{3})$/, "")
-  const expands =
-    cut &&
-    cut !== written &&
-    quoted.length > cut.length &&
-    quoted.length <= MAX_OPTION_TITLE &&
-    quoted.startsWith(cut) &&
-    (cut.includes(" ") || !/^[\p{L}\p{M}\p{N}]/u.test(quoted.slice(cut.length)))
-  const title = expands ? quoted : written
+  const expands = isOn(
+    item[1]["full-title"] ?? item[1][":full-title"] ?? paragraph?.[1]["full-title"] ?? paragraph?.[1][":full-title"],
+  )
+  let title = written
+  if (expands) {
+    const cut = /^(.*?)\s*(?:…|\.{3})$/.exec(written)?.[1]
+    if (!cut || quoted.length <= cut.length || !quoted.startsWith(cut) || quoted === written)
+      refuse(`In poll #${id}, use {full-title} after a label ending in … or ... and put its full text on the > line.`)
+    title = within(quoted, MAX_OPTION_TITLE, `An option in poll #${id}`)
+  }
   const detail =
     expands || quoted === written ? "" : within(quoted, MAX_OPTION_DETAIL, `The > line under "${title}" in poll #${id}`)
   const recommended =
