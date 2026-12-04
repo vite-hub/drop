@@ -513,6 +513,39 @@ test("a prototype's items step from the row of tabs, beside Question and General
   }
 }, 30_000)
 
+test("the items tab keeps touch taps within each control's horizontal edges", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    })
+    page.setDefaultTimeout(5000)
+    await openDock(page, "?decision&general&variants")
+    const group = page.getByRole("group", { name: "Prototype" })
+    const count = group.locator("[data-variant-count]")
+    const next = group.getByRole("button", { name: "Next", exact: true })
+    const previous = group.getByRole("button", { name: "Previous", exact: true })
+    await count.waitFor()
+
+    const nextBox = await next.boundingBox()
+    await page.touchscreen.tap(nextBox.x + nextBox.width - 1, nextBox.y + nextBox.height / 2)
+    assert.match(await count.innerText(), /^Mapa\b/, "the right edge of Next steps forward")
+
+    const previousBox = await previous.boundingBox()
+    await page.touchscreen.tap(previousBox.x + 1, previousBox.y - 5)
+    assert.match(await count.innerText(), /^Tabla\b/, "Previous still works above the visible button")
+
+    const countBox = await count.boundingBox()
+    await page.touchscreen.tap(countBox.x + countBox.width - 1, countBox.y + countBox.height / 2)
+    await page.getByRole("navigation", { name: "Items" }).waitFor()
+    assert.deepEqual(await page.evaluate(() => window.commands), ["next", "prev"])
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("the portalled item list owns number and Escape shortcuts while focused", async () => {
   const browser = await chromium.launch()
   try {

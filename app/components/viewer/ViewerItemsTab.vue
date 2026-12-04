@@ -158,7 +158,7 @@ function key(event: KeyboardEvent) {
 
   .item-arrow::before {
     position: absolute;
-    inset: -11px -4px;
+    inset: -11px 0;
     content: "";
   }
 }
