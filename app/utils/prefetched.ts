@@ -4,12 +4,26 @@ const FRESH = 120_000
 const LIMIT = 24
 type Entry = { data?: unknown; expires: number; loading?: Promise<void>; renewing?: boolean }
 const held = new Map<string, Entry>()
+const KEPT = 200
+const BLOB_BYTES = 64 * 2 ** 20
+const kept = new Map<string, unknown>()
+const keptImages = new Map<string, { data: unknown; size: number }>()
+let imageBytes = 0
 let freshness = new WeakMap<object, { key: string; expires: number }>()
 let sessionChanges = 0
 
 export function clearPrefetched() {
   held.clear()
+  kept.clear()
+  keptImages.clear()
+  imageBytes = 0
   freshness = new WeakMap()
+}
+
+export function prefetchedSession() {
+  const source = freshness
+  const active = !sessionChanges
+  return () => active && !sessionChanges && source === freshness
 }
 
 export async function duringSessionChange<T>(change: () => T | PromiseLike<T>) {
@@ -31,6 +45,53 @@ function keep(key: string, entry: Entry) {
   const oldest = held.keys().next().value
   if (held.size >= LIMIT && oldest !== undefined) held.delete(oldest)
   held.set(key, entry)
+}
+
+function keepOffline(key: string, data: unknown) {
+  if (sessionChanges || data === undefined) return
+  kept.delete(key)
+  imageBytes -= keptImages.get(key)?.size ?? 0
+  keptImages.delete(key)
+  if (
+    typeof data === "object" &&
+    data !== null &&
+    "size" in data &&
+    typeof data.size === "number" &&
+    "arrayBuffer" in data &&
+    typeof data.arrayBuffer === "function"
+  ) {
+    if (data.size > BLOB_BYTES) return
+    keptImages.set(key, { data, size: data.size })
+    imageBytes += data.size
+    for (const [oldest, image] of keptImages) {
+      if (keptImages.size <= KEPT && imageBytes <= BLOB_BYTES) break
+      imageBytes -= image.size
+      keptImages.delete(oldest)
+    }
+  } else {
+    kept.set(key, snapshot(data) ?? data)
+    const oldest = kept.keys().next().value
+    if (kept.size > KEPT && oldest !== undefined) kept.delete(oldest)
+  }
+}
+
+function offlineCopy(key: string, error: unknown) {
+  const answered = error instanceof Error && "status" in error && !!error.status
+  return navigator.onLine && answered ? undefined : (keptImages.get(key)?.data ?? kept.get(key))
+}
+
+export async function readKept<T>(key: string, load: () => Promise<T>): Promise<T> {
+  const current = prefetchedSession()
+  try {
+    const data = await load()
+    if (current()) keepOffline(key, data)
+    return data
+  } catch (error) {
+    const copy = current() ? offlineCopy(key, error) : undefined
+    if (copy === undefined) throw error
+    // SAFETY: the copy is what an earlier load of this key returned, so it is the type the caller reads.
+    return copy as T
+  }
 }
 
 function snapshot(data: unknown) {
@@ -62,7 +123,12 @@ export async function prefetch(key: string, load: () => Promise<unknown>, renew 
   if (holding && renew && !holding.renewing && holding.data !== undefined && holding.expires - now < FRESH / 2) {
     holding.renewing = true
     await load().then(
-      (data) => !sessionChanges && Object.assign(holding, { data, expires: Date.now() + FRESH }),
+      (data) => {
+        if (sessionChanges || held.get(key) !== holding) return false
+        Object.assign(holding, { data, expires: Date.now() + FRESH })
+        keepOffline(key, data)
+        return true
+      },
       () => {},
     )
     holding.renewing = false
@@ -77,6 +143,7 @@ export async function prefetch(key: string, load: () => Promise<unknown>, renew 
   entry.loading = (async () => {
     try {
       entry.data = await load()
+      if (held.get(key) === entry) keepOffline(key, entry.data)
     } catch {
       if (held.get(key) === entry) held.delete(key)
     }
@@ -105,6 +172,7 @@ export function prefetchedData(onHit?: (data: unknown) => void, cacheKey = (key:
     if (nuxtApp.isHydrating) {
       const data = nuxtApp.payload.data[key]
       const raw = snapshot(data)
+      keepOffline(cacheKey(key), data)
       if (!sessionChanges && raw && !freshness.has(raw)) {
         freshness.set(raw, { key: cacheKey(key), expires: Date.now() + FRESH })
       }
@@ -126,14 +194,22 @@ export function prefetchedOptions(
   return {
     getCachedData: prefetchedData(onHit, cacheKey),
     middleware: [
-      async <T>(next: () => Promise<T>) => {
-        const source = freshness
+      async <T>(next: () => Promise<T>, { signal }: { signal: AbortSignal }) => {
+        const current = prefetchedSession()
         const requestKey = cacheKey(readKey())
-        const active = !sessionChanges
-        const result = await next()
-        const raw = snapshot(result)
-        if (active && !sessionChanges && source === freshness && raw) {
-          source.set(raw, { key: requestKey, expires: Date.now() + FRESH })
+        let result: T
+        try {
+          result = await next()
+        } catch (error) {
+          const copy = !signal.aborted && current() ? offlineCopy(requestKey, error) : undefined
+          // SAFETY: the copy is what an earlier request for this key returned, so it is the type the caller reads.
+          if (copy !== undefined) return copy as T
+          throw error
+        }
+        if (!signal.aborted && current()) {
+          keepOffline(requestKey, result)
+          const raw = snapshot(result)
+          if (raw) freshness.set(raw, { key: requestKey, expires: Date.now() + FRESH })
         }
         return result
       },

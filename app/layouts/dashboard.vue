@@ -3,10 +3,10 @@ import { promiseTimeout } from "@vueuse/core"
 import { RETURNING_COOKIE } from "#shared/sign-in"
 
 const route = useRoute()
-const consoleAuth = consoleUrl("/auth")
 const open = ref(false)
 const at = (path: string) => route.path === path || route.path.startsWith(`${path}/`)
 const close = () => (open.value = false)
+const { version } = useRuntimeConfig().public
 const collapsed = useSidebarCollapsed()
 const { hidden, toggle } = useSidebarHidden()
 const onLink = useOpenedOnLink()
@@ -48,13 +48,13 @@ const workspace = computed(() => [
         },
       ]
     : []),
-  ...(admin.value
+  ...(me.value?.consoleUsers
     ? [
         {
           label: "Console",
           icon: "i-mingcute-settings-3-line",
           activeIcon: "i-mingcute-settings-3-fill",
-          to: consoleAuth,
+          to: me.value.consoleUsers,
           target: "_blank",
           active: false,
         },
@@ -105,10 +105,15 @@ function leaveDocs() {
         <NuxtLink class="flex items-center gap-2" to="/drops" @click="close">
           <DropMark class="h-4 w-6" />
           <span class="text-sm font-semibold tracking-tight">Drop</span>
-          <span class="label-mono rounded-sm border border-default px-1 leading-4 tracking-normal normal-case"
-            >v0.1</span
-          >
         </NuxtLink>
+        <UTooltip text="What's new">
+          <NuxtLink
+            class="label-mono rounded-sm border border-default px-1 leading-4 tracking-normal normal-case transition-colors hover:text-highlighted"
+            to="/docs/changelog"
+            @click="close"
+            >v{{ version }}</NuxtLink
+          >
+        </UTooltip>
         <UTooltip :kbds="['meta', 'b']" text="Hide sidebar">
           <UDashboardSidebarCollapse class="-mr-2 ml-auto" size="sm" />
         </UTooltip>
@@ -226,6 +231,7 @@ function leaveDocs() {
       <template #footer>
         <ClientOnly><SidebarUsage /></ClientOnly>
         <UpdateReady />
+        <WhatsNew />
         <UserMenu />
       </template>
     </UDashboardSidebar>

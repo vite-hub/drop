@@ -2,26 +2,26 @@ import { describe, expect, test } from "vite-plus/test"
 import { betaVersion, sourcesReadme, stableVersion, updates } from "../scripts/release"
 
 describe("stable", () => {
-  test("a tag that names package.json's version releases it", () => {
-    expect(stableVersion("extension-v0.1.0", "0.1.0")).toBe("0.1.0")
+  test("Drop's release tag, which names package.json's version, releases the extension at that version", () => {
+    expect(stableVersion("v0.4.0", "0.4.0")).toBe("0.4.0")
   })
 
   test("any other tag stops the release", () => {
-    expect(() => stableVersion("extension-v0.2.0", "0.1.0")).toThrow("doesn't match")
-    expect(() => stableVersion("v0.1.0", "0.1.0")).toThrow("doesn't match")
-    expect(() => stableVersion("extension-v0.1.0-rc.1", "0.1.0")).toThrow("doesn't match")
+    expect(() => stableVersion("v0.5.0", "0.4.0")).toThrow("doesn't match")
+    expect(() => stableVersion("extension-v0.4.0", "0.4.0")).toThrow("doesn't match")
+    expect(() => stableVersion("v0.4.0-rc.1", "0.4.0")).toThrow("doesn't match")
   })
 
   test("package.json's version has three numbers a browser accepts", () => {
-    expect(() => stableVersion("extension-v0.1.0-rc.1", "0.1.0-rc.1")).toThrow("isn't a browser extension version")
-    expect(() => stableVersion("extension-v0.1", "0.1")).toThrow("isn't X.Y.Z")
-    expect(() => stableVersion("extension-v0.01.0", "0.01.0")).toThrow("isn't a browser extension version")
-    expect(() => stableVersion("extension-v0.70000.0", "0.70000.0")).toThrow("isn't a browser extension version")
+    expect(() => stableVersion("v0.4.0-rc.1", "0.4.0-rc.1")).toThrow("isn't a browser extension version")
+    expect(() => stableVersion("v0.4", "0.4")).toThrow("isn't X.Y.Z")
+    expect(() => stableVersion("v0.04.0", "0.04.0")).toThrow("isn't a browser extension version")
+    expect(() => stableVersion("v0.70000.0", "0.70000.0")).toThrow("isn't a browser extension version")
   })
 })
 
 describe("beta", () => {
-  test("a beta is the package version and the workflow's run number", () => {
+  test("a beta is Drop's version and the workflow's run number", () => {
     expect(betaVersion("0.1.0", "1")).toBe("0.1.0.1")
     expect(betaVersion("0.2.0", "417")).toBe("0.2.0.417")
   })

@@ -94,10 +94,12 @@ export function useViewerFrame(options: {
         if (!url) return
         const blob =
           (await takePrefetched<Blob>(keys.image(url))) ??
-          (await $fetch<Blob>(url, { responseType: "blob" }).catch((error: unknown) => {
-            reportClientError("image-load", error, { drop: drop.value.id })
-            return undefined
-          }))
+          (await readKept(keys.image(url), () => $fetch<Blob>(url, { responseType: "blob" })).catch(
+            (error: unknown) => {
+              reportClientError("image-load", error, { drop: drop.value.id })
+              return undefined
+            },
+          ))
         if (drop.value.url === url) imageBlob.value = blob
       },
       { immediate: true },

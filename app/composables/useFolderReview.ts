@@ -3,6 +3,9 @@ import type { DropDetail, FolderReviewItem } from "#shared/types"
 import type { Router } from "vue-router"
 
 const RENEW = 50_000
+const OFFLINE_ITEMS = 50
+const OFFLINE_RENEW = 5 * 60_000
+const offlinePasses = new Map<string, { started: number; current: () => boolean }>()
 
 type FolderMove = { id: string; folder: string; path: string }
 
@@ -36,9 +39,14 @@ export function currentFolderMove(router: Router) {
   return folderMoves.get(router)?.destinations.get(route)
 }
 
-function warmImage({ kind, url }: Pick<DropDetail, "kind" | "url">, renew: boolean) {
-  if (kind === "image" && url) void prefetch(keys.image(url), () => $fetch<Blob>(url, { responseType: "blob" }), renew)
+type Load = (key: string, load: () => Promise<unknown>) => Promise<unknown>
+
+function warmFile(path: string, load: Load, priority: "low" | "auto") {
+  return load(keys.image(path), () => $fetch<Blob>(path, { responseType: "blob", priority }))
 }
+
+// SAFETY: TypeScript's DOM types leave out navigator.connection, which Chrome has and Firefox and Safari don't.
+const saveData = () => (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true
 
 export function useFolderReview(
   drop: Ref<DropDetail>,
@@ -101,37 +109,99 @@ export function useFolderReview(
   const to = (item: Pick<FolderReviewItem, "id" | "link" | "slug" | "linked">) =>
     `${options.publicView ? dropPath(item) : `/drops/${item.id}`}${item.linked && review.value ? `?in=${encodeURIComponent(review.value.folder.id)}` : ""}`
 
-  function warm(item: FolderReviewItem | undefined, folderId: string | undefined, renew = false) {
+  function warm(
+    item: FolderReviewItem | undefined,
+    folderId: string | undefined,
+    { renew = false, queueImages }: { renew?: boolean; queueImages?: (detail: DropDetail) => void } = {},
+  ) {
     if (!item) return
+    const current = prefetchedSession()
+    if (!current()) return
     const folder = item.linked ? folderId : undefined
-    return Promise.all([
-      options.publicView
-        ? prefetch(keys.dropLink(item.link), () => $fetch(`/api/links/${item.link}`), renew)
-        : undefined,
-      prefetch(
-        prefetchedDropKey(keys.drop(item.id), folder),
-        async () => {
-          const detail = await $fetch<DropDetail>(`/api/drops/${item.id}`, { query: { prefetch: 1, in: folder } })
-          warmImage(detail, renew)
-          return detail
-        },
-        renew,
+    const load: Load = queueImages ? readKept : (key, read) => prefetch(key, read, renew)
+    const priority = queueImages ? "low" : "auto"
+    const requests = [
+      ...(options.publicView
+        ? [load(keys.dropLink(item.link), () => $fetch(`/api/links/${item.link}`, { priority }))]
+        : []),
+      load(prefetchedDropKey(keys.drop(item.id), folder), async () => {
+        const detail = await $fetch<DropDetail>(`/api/drops/${item.id}`, {
+          query: { prefetch: 1, in: folder },
+          priority,
+        })
+        if (!queueImages && current() && detail.kind === "image" && detail.url) {
+          void warmFile(detail.url, load, priority).catch(() => {})
+        }
+        return detail
+      }).then((detail) => {
         // SAFETY: this key holds what the loader above returned.
-      ).then((detail) => keepNear(detail as DropDetail | undefined)),
-      prefetch(keys.comments(item.id), () => $fetch(`/api/drops/${item.id}/comments`), renew),
-    ])
+        const loaded = detail as DropDetail | undefined
+        if (current()) {
+          keepNear(loaded)
+          if (loaded) queueImages?.(loaded)
+        }
+        return detail
+      }),
+      load(keys.comments(item.id), () => $fetch(`/api/drops/${item.id}/comments`, { priority })),
+    ]
+    return queueImages ? Promise.allSettled(requests) : Promise.all(requests)
+  }
+
+  async function keepFolder() {
+    const context = review.value
+    if (!shown.value || !context || saveData()) return
+    const folder = context.folder.id
+    const previous = offlinePasses.get(folder)
+    if (previous?.current() && Date.now() - previous.started < OFFLINE_RENEW) return
+    const pass = { started: Date.now(), current: prefetchedSession() }
+    if (!pass.current()) return
+    offlinePasses.set(folder, pass)
+    function canWarm() {
+      if (!pass.current() || offlinePasses.get(folder) !== pass) return false
+      if (navigator.onLine) return true
+      offlinePasses.delete(folder)
+      return false
+    }
+    let images = Promise.resolve()
+    const queued = new Set<string>()
+    function queueImages(detail: DropDetail) {
+      if (!canWarm()) return
+      const paths = imagePaths(detail, location.host)
+      if (detail.kind === "image" && detail.url) paths.push(detail.url)
+      for (const path of paths) {
+        if (queued.has(path)) continue
+        queued.add(path)
+        images = images.then(async () => {
+          if (canWarm()) await warmFile(path, readKept, "low").catch(() => {})
+          return undefined
+        })
+      }
+    }
+    const nearest = items.value
+      .map((item, index) => ({ item, far: Math.abs(index - context.at) }))
+      .sort((a, b) => a.far - b.far)
+      .slice(0, OFFLINE_ITEMS)
+    for (const { item } of nearest) {
+      if (!canWarm()) break
+      await warm(item, folder, { queueImages })
+    }
+    await images
   }
 
   function warmAround(renew: boolean) {
     const context = review.value
     if (!shown.value || !context || moves.pending.value) return
-    void warm(items.value[context.at + 1], context.folder.id, renew)
-    void warm(items.value[context.at - 1], context.folder.id, renew)
+    void warm(items.value[context.at + 1], context.folder.id, { renew })
+    void warm(items.value[context.at - 1], context.folder.id, { renew })
   }
-  onMounted(() => warmAround(false))
+  onMounted(() => {
+    warmAround(false)
+    void keepFolder()
+  })
   const visibility = useDocumentVisibility()
   useIntervalFn(() => visibility.value === "visible" && warmAround(true), RENEW)
   watch(visibility, (now) => now === "visible" && warmAround(true))
+  watch([() => drop.value.id, visibility], () => visibility.value === "visible" && keepFolder())
 
   function show(index: number) {
     const item = items.value[index]

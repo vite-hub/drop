@@ -68,4 +68,7 @@ export function messageTime(at: number, now: number) {
   return `${(then.getFullYear() === today.getFullYear() ? day : dayInYear).format(then)}, ${time}`
 }
 
+const utcDay = new Intl.DateTimeFormat("en", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
+export const releaseDate = (date: string) => utcDay.format(new Date(date))
+
 export const messageTimeTitle = (at: number) => full.format(at)
