@@ -100,7 +100,6 @@ const context = await chromium.launchPersistentContext(profile, {
 
 const written = []
 const button = (page, name) => page.getByRole("button", { name, exact: true })
-// All comments is in the pill's More menu, and pressing it again closes the list.
 async function allComments(ui) {
   await ui.getByRole("button", { name: "More", exact: true }).click()
   await ui.locator("[data-item=comments]").click()
