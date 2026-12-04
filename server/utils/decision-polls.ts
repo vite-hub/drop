@@ -15,7 +15,7 @@ const MAX_OPTION_TITLE = 300
 const MAX_OPTION_DETAIL = 400
 const MAX_NOTE = 80
 const MIN_OPTIONS = 2
-const MAX_OPTIONS = 9
+const MAX_OPTIONS = 6
 const MAX_PICTURE_SRC = 2000
 const MIN_COLUMNS = 2
 const MAX_COLUMNS = 6
@@ -162,7 +162,9 @@ function poll(node: Element, seen: Set<string>): DropDecision {
     .filter((item): item is Element => isElement(item) && item[0] === "li")
     .map((item) => option(item, id!, columns !== undefined))
   if (options.length < MIN_OPTIONS || options.length > MAX_OPTIONS)
-    refuse(`Poll #${id} has ${options.length} options; give it ${MIN_OPTIONS} to ${MAX_OPTIONS}.`)
+    refuse(
+      `Poll #${id} has ${options.length} options; give it ${MIN_OPTIONS} to ${MAX_OPTIONS}, so a reader can weigh them all. People can always write their own answer, so leave out options like "None yet" or "Other".`,
+    )
   const multiple = props.multiple ?? props[":multiple"]
   if (multiple !== undefined && !isOn(multiple) && !isOff(multiple))
     refuse(`Poll #${id} has multiple="${textValue(multiple)}". Write multiple, or leave it out for one answer.`)
