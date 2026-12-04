@@ -84,6 +84,7 @@ styles += utilities.build([...candidates, "absolute", "z-30", "fixed", "z-[60]"]
 const entry = `
   import * as Vue from "vue"
   import * as VueUse from "@vueuse/core"
+  import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from "reka-ui"
   import Dock from "ViewerReviewDock"
   import Decision from "ViewerDecision"
   import Comments from "ViewerCommentsSegment"
@@ -223,7 +224,12 @@ const entry = `
         }
         // With ?general, the General tab stands beside the questions; with ?variants, the pill steps through a prototype's items.
         const shownVariant = Vue.ref(2)
+        const canvas = Vue.ref(false)
         const items = ["Lista", "Tarjetas", "Tabla", "Mapa"].map((label) => ({ id: label.toLowerCase(), label }))
+        if (params.has("variants")) VueUse.onKeyStroke(true, event => {
+          if (event.defaultPrevented || event.repeat || !/^[1-9]$/.test(event.key)) return
+          answerQuestion(0, toggleOption(decision, picks.value[0], Number(event.key) - 1))
+        })
         return () => Vue.h(Dock, { open: params.has("comments"), heading: "none", overlay: true }, {
           panel: () => Vue.h("p", "An open comment"),
           decision: () => [
@@ -232,12 +238,14 @@ const entry = `
           ],
           toolbar: () => params.has("variants") ? [
             Vue.h(Variants, {
-              state: { canvas: false, zoom: 100, current: shownVariant.value, variants: items },
+              state: { canvas: canvas.value, zoom: 100, current: shownVariant.value, variants: items },
               version: 1,
-              onCommand: (command) => {
+              onCommand: (command, index) => {
                 (window.commands ??= []).push(command)
                 if (command === "next") shownVariant.value = (shownVariant.value + 1) % items.length
                 if (command === "prev") shownVariant.value = (shownVariant.value + items.length - 1) % items.length
+                if (command === "show") shownVariant.value = index
+                if (command === "canvas") canvas.value = true
               },
             }),
             button("Comments"),
@@ -347,7 +355,16 @@ const entry = `
   Object.assign(app.config.globalProperties, { messageTime, messageTimeTitle })
   const passthrough = { setup: (_, { slots }) => () => slots.default?.() }
   app.component("UTooltip", passthrough)
-  app.component("UPopover", passthrough)
+  app.component("UPopover", {
+    props: { open: Boolean, content: Object, ui: Object },
+    emits: ["update:open"],
+    setup: (props, { slots, emit }) => () => Vue.h(PopoverRoot, {
+      open: props.open, "onUpdate:open": open => emit("update:open", open),
+    }, () => [
+      Vue.h(PopoverTrigger, { asChild: true }, slots.default),
+      Vue.h(PopoverPortal, null, () => Vue.h(PopoverContent, { ...props.content, class: props.ui?.content }, slots.content)),
+    ]),
+  })
   // Nuxt UI's menu, as plain rows in the body: a group of items, a row's trailing slot, and a submenu that opens under its row.
   app.component("UDropdownMenu", {
     props: { open: Boolean, items: Array, portal: { type: [Boolean, Object], default: true } },
@@ -403,7 +420,11 @@ const bundle = await build({
   plugins: [
     {
       name: "dock-fixture",
-      resolveId: (id) => (id.endsWith("fixture") ? "\0fixture" : components.has(id) ? "\0" + id : undefined),
+      resolveId(id) {
+        if (id === "reka-ui")
+          return this.resolve(id, fileURLToPath(import.meta.resolve("@nuxt/ui")), { skipSelf: true })
+        return id.endsWith("fixture") ? "\0fixture" : components.has(id) ? "\0" + id : undefined
+      },
       load: (id) => (id === "\0fixture" ? entry : components.get(id.slice(1))),
     },
   ],
@@ -475,6 +496,35 @@ test("a prototype's items step like the folder counter: the name and n / N, then
       0,
       "Canvas waits in the list behind the count",
     )
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("the portalled item list owns number and Escape shortcuts while focused", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
+    page.setDefaultTimeout(5000)
+    await openDock(page, "?decision&variants&saves")
+    const count = page.locator("[data-variant-count]")
+    const list = page.getByRole("navigation", { name: "Items" })
+    await count.focus()
+    await page.keyboard.press("Enter")
+    await list.locator("[aria-current=page]:focus").waitFor()
+
+    await page.keyboard.press("9")
+    assert.equal(await page.evaluate(() => window.answer), undefined, "unused digits must not answer the question")
+    await page.keyboard.press("1")
+    assert.equal(await page.evaluate(() => window.answer), undefined, "item shortcuts must not answer the question")
+    await list.waitFor({ state: "hidden" })
+    assert.match(await count.innerText(), /^Lista\b/)
+
+    await count.click()
+    await list.locator("[aria-current=page]:focus").waitFor()
+    await page.keyboard.press("Escape")
+    await list.waitFor({ state: "hidden" })
+    assert.deepEqual(await page.evaluate(() => window.commands), ["show", "canvas"])
   } finally {
     await browser.close()
   }

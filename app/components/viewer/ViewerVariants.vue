@@ -19,6 +19,16 @@ function focusCurrent(event: Event) {
   event.preventDefault()
   list.value?.querySelector<HTMLElement>("[aria-current=page]")?.focus()
 }
+function onListKey(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return
+  const digit = /^[1-9]$/.test(event.key)
+  if (!digit && event.key !== "Escape") return
+  event.preventDefault()
+  event.stopPropagation()
+  if (event.repeat) return
+  if (!digit) pick("canvas")
+  else if (Number(event.key) <= count.value) pick(Number(event.key) - 1)
+}
 
 const named = () => props.state.variants.findIndex((variant) => variant.id && `#${variant.id}` === location.hash)
 const viewed = () => location.hash.startsWith("#@")
@@ -179,7 +189,7 @@ const zoomItems = computed<DropdownMenuItem[][]>(() => [
           <span class="shrink-0 text-muted tabular-nums">{{ state.current + 1 }}&nbsp;/ {{ count }}</span>
         </button>
         <template #content>
-          <nav ref="list" aria-label="Items" class="p-1">
+          <nav ref="list" aria-label="Items" class="p-1" @keydown="onListKey">
             <ol class="grid gap-px">
               <li v-for="(variant, index) in state.variants" :key="variant.id || index">
                 <button
