@@ -38,6 +38,8 @@ function configured(event: H3Event): ContentConfig | null {
   return { protocol, port, host: name, perDrop: { prefix, suffix } }
 }
 
+const requested = (event: H3Event) => new URL(event.req.url)
+
 const LABEL = "[a-z2-7]{26}"
 
 async function contentLabel(event: H3Event, dropId: string): Promise<string> {
@@ -75,7 +77,7 @@ export async function contentOrigin(event: H3Event, dropId: string): Promise<str
   const config = configured(event)
   if (!config) return null
   const host = await hostFor(event, config, dropId)
-  return host === event.url.host ? null : `${config.protocol}//${host}`
+  return host === requested(event).host ? null : `${config.protocol}//${host}`
 }
 
 async function hostFor(event: H3Event, config: ContentConfig, dropId: string) {
@@ -87,13 +89,13 @@ async function hostFor(event: H3Event, config: ContentConfig, dropId: string) {
 
 export async function onOwnOrigin(event: H3Event, dropId: string): Promise<boolean> {
   const config = configured(event)
-  return !!config?.perDrop && (await hostFor(event, config, dropId)) === event.url.host
+  return !!config?.perDrop && (await hostFor(event, config, dropId)) === requested(event).host
 }
 
 export function contentHost(event: H3Event): "content" | "stray" | false {
   const config = configured(event)
   if (!config) return false
-  const { hostname, port } = event.url
+  const { hostname, port } = requested(event)
   if (port !== config.port) return false
   if (!config.perDrop) return hostname === config.host && "content"
   const { prefix, suffix } = config.perDrop
