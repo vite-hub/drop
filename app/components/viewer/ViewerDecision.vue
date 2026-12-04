@@ -495,7 +495,7 @@ function nextOpen(from: number) {
     class="decision relative isolate flex w-full max-w-2xl flex-col outline-none"
     :class="
       tab
-        ? 'decision-tab pointer-events-auto shrink-0 overflow-hidden border border-b-0 border-default bg-default'
+        ? 'decision-tab pointer-events-auto shrink-0 overflow-hidden border border-default bg-default'
         : morphing
           ? 'pointer-events-none min-h-0'
           : 'pointer-events-auto overflow-hidden rounded-[12px] bg-default shadow-md ring ring-default'
@@ -837,8 +837,8 @@ function nextOpen(from: number) {
   width: fit-content;
   max-width: min(100%, 42rem);
   z-index: 1;
-  margin-bottom: -0.5rem;
-  border-radius: 8px 8px 0 0;
+  margin-bottom: calc(-0.5rem - 1px);
+  border-radius: 8px;
 }
 
 .scroller {

@@ -15,6 +15,49 @@ useHead({ htmlAttrs: { "data-vitehub-pill": "mark" } })
 const root = useTemplateRef<HTMLElement>("root")
 const panel = useTemplateRef<HTMLElement>("panel")
 const toolbar = useTemplateRef<HTMLElement>("toolbar")
+const tabs = useTemplateRef<HTMLElement>("tabs")
+const tabChildren = shallowRef<HTMLElement[]>([])
+function updateTabJoins() {
+  const visible = tabChildren.value.flatMap((child) => {
+    const tab = child.matches('[data-page-tab]:is([data-state="hint"], [data-state="count"])')
+      ? child.querySelector(".page-tab")
+      : child.matches("[data-decision][data-collapsed], [data-items-tab]")
+        ? child
+        : null
+    const box = tab?.getBoundingClientRect()
+    return box?.width ? [{ child, box }] : []
+  })
+  const joinedLeft = new Set<Element>()
+  const joinedRight = new Set<Element>()
+  for (let index = 1; index < visible.length; index++) {
+    const left = visible[index - 1]!
+    const right = visible[index]!
+    if (Math.abs(left.box.top - right.box.top) < 0.5 && Math.abs(left.box.right - right.box.left) < 1.5) {
+      joinedRight.add(left.child)
+      joinedLeft.add(right.child)
+    }
+  }
+  for (const child of tabChildren.value) {
+    child.toggleAttribute("data-joined-left", joinedLeft.has(child))
+    child.toggleAttribute("data-joined-right", joinedRight.has(child))
+  }
+}
+function syncTabChildren() {
+  tabChildren.value = Array.from(tabs.value?.children ?? []).filter((child) => child instanceof HTMLElement)
+  updateTabJoins()
+}
+watch(tabs, syncTabChildren, { flush: "post" })
+useResizeObserver(() => [tabs.value, ...tabChildren.value], updateTabJoins, { box: "border-box" })
+useMutationObserver(
+  tabs,
+  (records) => {
+    const container = tabs.value
+    if (records.some(({ type, target }) => type === "childList" && target === container)) syncTabChildren()
+    else if (records.some(({ type, target }) => type === "attributes" && target.parentNode === container))
+      updateTabJoins()
+  },
+  { subtree: true, childList: true, attributeFilter: ["data-collapsed", "data-state"] },
+)
 const { top, update } = useElementBounding(toolbar)
 const { height: viewportHeight } = useWindowSize()
 watchEffect(() => {
@@ -142,11 +185,12 @@ watch(
         </section>
       </Transition>
       <div
+        ref="tabs"
         class="review-tabs pointer-events-none hidden w-full max-w-2xl flex-wrap-reverse items-end justify-center gap-y-2 has-[>:not([data-state=none])]:flex [&>[data-decision]:not([data-collapsed])]:order-last"
       >
         <slot name="decision" />
       </div>
-      <div class="review-place grid max-w-full shrink-0 justify-items-center" :style="foldTo">
+      <div class="review-place relative z-[2] grid max-w-full shrink-0 justify-items-center" :style="foldTo">
         <div
           ref="toolbar"
           role="group"
@@ -186,17 +230,16 @@ watch(
 </template>
 
 <style scoped>
-/* Question, General and a prototype's items read as one row of tabs. */
-.review-tabs
-  > :deep([data-decision][data-collapsed]:has(+ [data-page-tab]:is([data-state="hint"], [data-state="count"]))),
-.review-tabs
-  > :deep(
-    [data-decision][data-collapsed]:has(
-        + [data-page-tab]:is([data-state="none"], [data-state="open"]) + [data-items-tab]
-      )
-  ),
-.review-tabs > :deep([data-page-tab]:is([data-state="hint"], [data-state="count"]):has(+ [data-items-tab]) .page-tab) {
+/* The pill covers the tabs' bottom border. Only tabs that touch share square corners. */
+.review-tabs > :deep(:is([data-decision][data-collapsed], [data-items-tab])[data-joined-right]),
+.review-tabs > :deep([data-page-tab][data-joined-right] .page-tab) {
   border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.review-tabs > :deep(:is([data-decision][data-collapsed], [data-items-tab])[data-joined-left]),
+.review-tabs > :deep([data-page-tab][data-joined-left] .page-tab) {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
 }
 .review-tabs > :deep([data-decision][data-collapsed] + [data-page-tab] .page-tab),
 .review-tabs
@@ -205,7 +248,6 @@ watch(
   ),
 .review-tabs > :deep([data-page-tab]:is([data-state="hint"], [data-state="count"]) + [data-items-tab]) {
   margin-left: -1px;
-  border-top-left-radius: 0;
 }
 
 .review-toolbar {
