@@ -177,7 +177,9 @@ test("a confirmed comment edit keeps its original snapshot deadline", async () =
   const { state } = open()
   const key = keys.comments("doc")
   const options = prefetchedOptions(() => key)
-  state.comments.data.value = await options.middleware[0](async () => [comment("note", "Before")])
+  state.comments.data.value = await options.middleware[0](async () => [comment("note", "Before")], {
+    signal: new AbortController().signal,
+  })
   vi.advanceTimersByTime(60_000)
   answer = () => reply("note-m", "Saved")
   assert.ok("value" in (await state.editMessage("note", "note-m", "Saved")))
@@ -198,7 +200,9 @@ test("an optimistic comment resolution can only be held after the server confirm
   const { state } = open()
   const key = keys.comments("doc")
   const options = prefetchedOptions(() => key)
-  state.comments.data.value = await options.middleware[0](async () => [comment("note", "Before")])
+  state.comments.data.value = await options.middleware[0](async () => [comment("note", "Before")], {
+    signal: new AbortController().signal,
+  })
   const pending = Promise.withResolvers()
   answer = () => pending.promise
   const saving = state.resolveComment("note", true)
