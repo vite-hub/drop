@@ -1,0 +1,39 @@
+import assert from "node:assert/strict"
+import { test } from "vite-plus/test"
+import { githubBody, parseNotes } from "../../scripts/release-notes.mjs"
+
+const notes = `---
+title: "Watch a drop from any agent"
+date: 2026-12-11
+---
+
+Agents now get a watch URL with every publish.
+`
+
+test("a release's notes are a title, a date and what changed", () => {
+  assert.deepEqual(parseNotes(notes), {
+    title: "Watch a drop from any agent",
+    date: "2026-12-11",
+    body: "Agents now get a watch URL with every publish.",
+  })
+})
+
+test("notes without a title, a date or a body stop the release check", () => {
+  assert.throws(() => parseNotes("Agents now get a watch URL."), /need a `title`/)
+  assert.throws(() => parseNotes(notes.replace("date: 2026-12-11", "date: next Friday")), /need a `date`/)
+  assert.throws(() => parseNotes(notes.replace(/Agents.*\n/, "")), /nothing under it/)
+})
+
+test("the GitHub release reads the notes first and keeps uppt's commit list under them", () => {
+  const body = "> uppt's preamble\n\n## 👉 Changelog\n\n### 🩹 Fixes\n\n- A fix (#1)\n"
+  const release = githubBody(parseNotes(notes), body)
+  assert.equal(
+    release,
+    "## Watch a drop from any agent\n\nAgents now get a watch URL with every publish.\n\n## 👉 Changelog\n\n### 🩹 Fixes\n\n- A fix (#1)\n",
+  )
+  assert.equal(githubBody(parseNotes(notes), release), release)
+  assert.equal(
+    githubBody(parseNotes(notes), ""),
+    "## Watch a drop from any agent\n\nAgents now get a watch URL with every publish.\n",
+  )
+})

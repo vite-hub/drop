@@ -1,0 +1,120 @@
+name: release
+
+# Drop, its image and the browser extension share one version, the one in the root package.json (RELEASING.md):
+#   push to main         opens or updates the draft release PR, release/vX.Y.Z, from the commits since the last tag
+#   release PR merged    tags the merge commit vX.Y.Z, creates the GitHub release, and starts this workflow on the tag
+#   a run on the tag     publishes the image as X.Y.Z, X.Y and latest, the extension to both stores, and the notes
+# drop.vitehub.dev doesn't wait for a release: Workers Builds deploys every push to main.
+# GitHub starts no workflow for a tag that GITHUB_TOKEN creates, so the tag's jobs run from uppt's dispatch.
+# When a tag's run never started: gh workflow run release.yml --ref vX.Y.Z
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [closed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  pr:
+    if: github.repository == 'vite-hub/drop' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: release-pr
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: danielroe/uppt/pr@2c9a289359311b9661cc99886a71121209b89d17 # v0.6.14
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          checkout: false
+          title: "chore: release v{version}"
+          pr-notes: |
+            Before merging, `content/releases/{version}.md` must be on `{base}`: it's what the app shows people under **What's new**. [RELEASING.md](https://github.com/vite-hub/drop/blob/{base}/RELEASING.md) has the steps. Push nothing to this branch but a different `version`: uppt rebuilds it from `{base}`.
+      # GITHUB_TOKEN's pull requests start no workflows, so this job reports on the release PR itself.
+      - name: Report on the release PR whether its notes exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --base main --state open --json headRefName,headRefOid \
+            --jq '[.[] | select(.headRefName | startswith("release/v"))][0] | select(.) | "\(.headRefName) \(.headRefOid)"')
+          if [ -z "$pr" ]; then exit 0; fi
+          read -r branch sha <<< "$pr"
+          version=$(gh api "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$branch" --jq .content | base64 -d | jq -r .version)
+          if problem=$(node scripts/release-notes.mjs check "$version" 2>&1); then
+            state=success
+            problem="content/releases/$version.md"
+          else
+            state=failure
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$sha" -f state="$state" -f context="release notes" \
+            -f description="${problem::140}" --silent
+
+  tag:
+    if: >-
+      github.repository == 'vite-hub/drop' && github.event_name == 'pull_request' &&
+      github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'release/v') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: release-tag-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: danielroe/uppt/release@2c9a289359311b9661cc99886a71121209b89d17 # v0.6.14
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+  image:
+    if: github.repository == 'vite-hub/drop' && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/image.yml
+
+  extension:
+    if: github.repository == 'vite-hub/drop' && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    uses: ./.github/workflows/extension.yml
+    secrets: inherit
+
+  notes:
+    if: github.repository == 'vite-hub/drop' && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Put the release's notes above its commit list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          gh release view "$GITHUB_REF_NAME" --json body --jq .body > "$RUNNER_TEMP/commits.md"
+          if node scripts/release-notes.mjs github "$version" < "$RUNNER_TEMP/commits.md" > "$RUNNER_TEMP/notes.md"; then
+            gh release edit "$GITHUB_REF_NAME" --title "Drop $version" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            gh release edit "$GITHUB_REF_NAME" --title "Drop $version"
+            echo "::warning::Drop $version has no notes, so its GitHub release lists commits only and the app has no What's new for it."
+          fi

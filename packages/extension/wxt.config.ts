@@ -4,6 +4,7 @@ import { runnerImport, type Plugin } from "vite-plus"
 import { defineConfig } from "wxt"
 import type { reviewScript } from "../../shared/review-script"
 import { customizeIcon, ui as theme } from "../../shared/ui-config"
+import { packageVersion } from "./scripts/package-version"
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url))
 const LICENSE = fileURLToPath(new URL("../../LICENSE", import.meta.url))
@@ -43,7 +44,7 @@ export default defineConfig({
   manifestVersion: 3,
   manifest: ({ browser }) => ({
     name: NAME,
-    ...(BETA ? { version: BETA } : {}),
+    version: BETA ?? packageVersion(),
     description: "Review any site with your Drop: comment on the page, see who else is there.",
     permissions: ["activeTab", "scripting", "storage", "identity", "contextMenus"],
     optional_host_permissions: ["<all_urls>"],

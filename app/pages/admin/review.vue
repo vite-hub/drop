@@ -1,6 +1,6 @@
 <script setup lang="ts">
 useSeoMeta({ title: "Review" })
-const consoleAuth = consoleUrl("/auth")
+const { data: me } = useMe()
 const { data, error } = await useApi("/api/admin/review", { key: keys.adminReview })
 const now = useRelativeNow()
 const { busy, run } = useAdminAction(
@@ -20,14 +20,18 @@ const review = (id: string, action: "approve" | "reject") => run(id, action)
     :count="pending?.length"
     description="Approve a member's pending shares and future public shares."
   >
-    <template #actions
-      ><UButton :to="consoleAuth" target="_blank" label="Users" color="neutral" size="sm" variant="ghost" /><UButton
-        to="/admin/reports"
-        label="Reports"
+    <template #actions>
+      <UButton
+        v-if="me?.consoleUsers"
+        :to="me.consoleUsers"
+        target="_blank"
+        label="Users"
         color="neutral"
         size="sm"
         variant="ghost"
-    /></template>
+      />
+      <UButton to="/admin/reports" label="Reports" color="neutral" size="sm" variant="ghost" />
+    </template>
     <p v-if="error" role="alert" class="text-sm">Only admins can review shares.</p>
     <p v-else-if="!data?.length" role="status" class="text-sm text-muted">No shares waiting for review.</p>
     <div v-for="member in data" :key="member.id" class="mb-4 space-y-3 rounded-lg border border-default p-4">

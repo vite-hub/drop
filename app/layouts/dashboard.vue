@@ -3,7 +3,6 @@ import { promiseTimeout } from "@vueuse/core"
 import { RETURNING_COOKIE } from "#shared/sign-in"
 
 const route = useRoute()
-const consoleAuth = consoleUrl("/auth")
 const open = ref(false)
 const at = (path: string) => route.path === path || route.path.startsWith(`${path}/`)
 const close = () => (open.value = false)
@@ -49,13 +48,13 @@ const workspace = computed(() => [
         },
       ]
     : []),
-  ...(admin.value
+  ...(me.value?.consoleUsers
     ? [
         {
           label: "Console",
           icon: "i-mingcute-settings-3-line",
           activeIcon: "i-mingcute-settings-3-fill",
-          to: consoleAuth,
+          to: me.value.consoleUsers,
           target: "_blank",
           active: false,
         },

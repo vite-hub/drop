@@ -4,11 +4,14 @@ name: extension
 #   pull requests  a Chrome zip and an unsigned Firefox XPI as the run's artifacts
 #   beta           nightly when the extension's files changed since the last beta, or by hand from main: the rolling
 #                  extension-beta prerelease, a signed self-updating "Drop Beta" for Firefox, the "Drop Beta" Chrome item
-#   stable         a tag extension-vX.Y.Z naming packages/extension/package.json's version: both stores and a release
-# A beta's version is X.Y.Z from package.json and this workflow's run number, so each beta is newer than the last.
+#   stable         every release of Drop, from release.yml's run on the tag vX.Y.Z: both stores, and the packages on
+#                  that GitHub release
+# The extension has Drop's version, the one in the root package.json. A beta's version is that X.Y.Z and this
+# workflow's run number, so each beta is newer than the last.
 # Store steps skip, with a line in the run's summary, until their secrets and variables exist:
 #   secrets    AMO_JWT_ISSUER, AMO_JWT_SECRET, CWS_CLIENT_ID, CWS_CLIENT_SECRET, CWS_REFRESH_TOKEN
 #   variables  CWS_PUBLISHER_ID, CWS_ITEM_ID (Drop), CWS_BETA_ITEM_ID (Drop Beta)
+#   stable Firefox also needs AMO_LISTED_READY=true after its first listing is set up (see RELEASING.md).
 # The paths below are the extension's sources, the same list as SOURCES in packages/extension/scripts/release.ts.
 
 on:
@@ -28,8 +31,7 @@ on:
       - patches/**
       - packages/nuxt/package.json
       - .github/workflows/extension.yml
-  push:
-    tags: ["extension-v*"]
+  workflow_call:
   schedule:
     - cron: "23 3 * * *"
   workflow_dispatch:
@@ -37,8 +39,9 @@ on:
 permissions:
   contents: read
 
+# A fixed name: called from release.yml, `github.workflow` is the caller's, the same for every workflow it calls.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: extension-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -63,7 +66,7 @@ jobs:
           pnpm build:firefox
           pnpm build
           pnpm lint:firefox
-          node scripts/release.ts pack "$(node -p 'require("./package.json").version')" stable
+          node scripts/release.ts pack "$(node -p 'require("../../package.json").version')" stable
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: drop-extension-pr-${{ github.event.pull_request.number }}
@@ -159,7 +162,7 @@ jobs:
           VERSION: ${{ steps.plan.outputs.version }}
 
   stable:
-    if: github.repository == 'vite-hub/drop' && startsWith(github.ref, 'refs/tags/extension-v')
+    if: github.repository == 'vite-hub/drop' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -168,7 +171,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 11.18.0
@@ -179,9 +181,7 @@ jobs:
         working-directory: packages/extension
         run: |
           echo "version=$(node scripts/release.ts version stable "$GITHUB_REF_NAME")" >> "$GITHUB_OUTPUT"
-          previous=$(git describe --tags --abbrev=0 --match 'extension-v*' "$GITHUB_SHA^" 2>/dev/null || true)
-          node scripts/release.ts notes "$previous" > "$RUNNER_TEMP/notes.md"
-          echo "amo=${{ secrets.AMO_JWT_ISSUER != '' && secrets.AMO_JWT_SECRET != '' }}" >> "$GITHUB_OUTPUT"
+          echo "amo=${{ vars.AMO_LISTED_READY == 'true' && secrets.AMO_JWT_ISSUER != '' && secrets.AMO_JWT_SECRET != '' }}" >> "$GITHUB_OUTPUT"
           echo "cws=${{ secrets.CWS_CLIENT_ID != '' && secrets.CWS_CLIENT_SECRET != '' && secrets.CWS_REFRESH_TOKEN != '' && vars.CWS_PUBLISHER_ID != '' && vars.CWS_ITEM_ID != '' }}" >> "$GITHUB_OUTPUT"
       - run: pnpm install --frozen-lockfile --ignore-scripts && pnpm exec nuxt prepare
       - working-directory: packages/extension
@@ -192,16 +192,17 @@ jobs:
           node scripts/release.ts pack "$VERSION" stable
         env:
           VERSION: ${{ steps.plan.outputs.version }}
-      - working-directory: packages/extension/.output/release
+      # uppt created the release with the tag, before it started this run.
+      - id: assets
+        working-directory: packages/extension/.output/release
         run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag --latest=false --title "Drop extension $VERSION" \
-            --notes-file "$RUNNER_TEMP/notes.md" "drop-$VERSION-chrome.zip" "drop-$VERSION-firefox-unsigned.xpi" \
-            "drop-$VERSION-sources.zip"
+          gh release upload "$GITHUB_REF_NAME" --clobber "drop-$VERSION-chrome.zip" \
+            "drop-$VERSION-firefox-unsigned.xpi" "drop-$VERSION-sources.zip"
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.plan.outputs.version }}
       - if: steps.plan.outputs.amo != 'true'
-        run: echo "Skipped Firefox Add-ons until the AMO_JWT_ISSUER and AMO_JWT_SECRET secrets exist." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "Skipped Firefox Add-ons until the listed add-on is set up, AMO_LISTED_READY is true, and the AMO_JWT_ISSUER and AMO_JWT_SECRET secrets exist. See RELEASING.md for the first upload." >> "$GITHUB_STEP_SUMMARY"
       - if: steps.plan.outputs.amo == 'true'
         working-directory: packages/extension
         run: |
@@ -211,9 +212,9 @@ jobs:
           VERSION: ${{ steps.plan.outputs.version }}
           WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
           WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
-      - if: steps.plan.outputs.cws != 'true'
-        run: echo "Skipped the Chrome Web Store until the CWS_* secrets and the CWS_PUBLISHER_ID and CWS_ITEM_ID variables exist." >> "$GITHUB_STEP_SUMMARY"
-      - if: steps.plan.outputs.cws == 'true'
+      - if: ${{ !cancelled() && steps.assets.outcome == 'success' && steps.plan.outputs.cws != 'true' }}
+        run: echo "Skipped the Chrome Web Store until the CWS_* secrets and the CWS_PUBLISHER_ID and CWS_ITEM_ID variables exist. See RELEASING.md for the first upload." >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ !cancelled() && steps.assets.outcome == 'success' && steps.plan.outputs.cws == 'true' }}
         working-directory: packages/extension
         run: node scripts/release.ts cws ".output/release/drop-$VERSION-chrome.zip" "$CWS_ITEM_ID"
         env:

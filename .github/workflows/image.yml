@@ -3,7 +3,7 @@ name: image
 # Publishes ghcr.io/vite-hub/drop, the image self-hosters run (docs/self-host/vps):
 #   main          every push to main
 #   sha-<7 chars> every push to main and every release
-#   0.1.0, 0.1    a release tag such as v0.1.0
+#   0.1.0, 0.1    a release tag such as v0.1.0, from release.yml's run on that tag
 #   latest        the newest release, not a prerelease such as v0.2.0-rc.1
 # Pull requests that touch the image build it and run the smoke test, without publishing. Copies of the repository,
 # such as the ones Drop's deploy buttons create, skip it: they can't publish here.
@@ -11,7 +11,7 @@ name: image
 on:
   push:
     branches: [main]
-    tags: ["v*"]
+  workflow_call:
   pull_request:
     branches: [main]
     paths:
@@ -35,8 +35,9 @@ on:
 permissions:
   contents: read
 
+# A fixed name: called from release.yml, `github.workflow` is the caller's, the same for every workflow it calls.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: image-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -86,15 +87,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      # Upgrades from the last image published from main when there is one.
+      # Upgrades from the image a self-hoster on this tag runs now, when there is one: a release from the release
+      # before it, anything else from the last image published from main.
       - run: |
-          if docker pull --platform "$PLATFORM" "$IMAGE:main" >/dev/null 2>&1; then
-            node test/deploy/image-smoke.mjs drop:ci "$IMAGE:main"
+          if docker pull --platform "$PLATFORM" "$IMAGE:$PREVIOUS" >/dev/null 2>&1; then
+            node test/deploy/image-smoke.mjs drop:ci "$IMAGE:$PREVIOUS"
           else
             node test/deploy/image-smoke.mjs drop:ci
           fi
         env:
           PLATFORM: ${{ matrix.platform }}
+          PREVIOUS: ${{ startsWith(github.ref, 'refs/tags/v') && 'latest' || 'main' }}
       - if: github.event_name != 'pull_request'
         id: push
         uses: docker/build-push-action@v6
