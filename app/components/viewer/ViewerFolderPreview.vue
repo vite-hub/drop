@@ -50,13 +50,31 @@ const srcdoc = computed(() => {
   if (drop.kind === "file" && drop.html) return planDocument("file", "", dark.value, drop.html)
   return ""
 })
-// A folder lists what's in it, and picking an item opens its preview in the next column, like Finder's columns.
 const items = computed(() =>
   shown.value.kind === "folder" && detail.value?.children
     ? folderGroups(detail.value.children, detail.value.role).flatMap((group) => group.items)
     : undefined,
 )
 const next = shallowRef<DropSummary | null>(null)
+const pending = shallowRef<DropSummary | null>(null)
+const selectedId = computed(() => (pending.value ?? next.value)?.id)
+const doubleClickWindow = 500
+const reveal = useTimeoutFn(
+  () => {
+    next.value = pending.value
+    pending.value = null
+  },
+  doubleClickWindow,
+  { immediate: false },
+)
+function cancelReveal() {
+  reveal.stop()
+  pending.value = null
+}
+function closeNext() {
+  cancelReveal()
+  next.value = null
+}
 const outside = (item: DropSummary) => (item.href && !linkedDropTarget(item.href, origin) ? item.href : undefined)
 const toOf = (item: DropSummary) =>
   (item.href && linkedDropPath(item.href, origin, shownId.value)) ||
@@ -69,18 +87,25 @@ const column = useTemplateRef("column")
 function pickItem(event: MouseEvent, item: DropSummary) {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0 || !event.detail) return
   event.preventDefault()
+  cancelReveal()
   if (event.detail > 1) return openItem(item)
-  next.value = item
+  if (next.value?.id === item.id) return
+  pending.value = item
+  reveal.start()
 }
 function walk(event: KeyboardEvent) {
-  if (event.key === "Escape" && next.value) return void (next.value = null)
+  if (event.key === "Escape") return closeNext()
   const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
   const list = items.value
   if (!step || !list?.length) return
+  const links = Array.from(rows.value?.querySelectorAll<HTMLAnchorElement>("a[data-id]") ?? [])
+  const at = links.findIndex((row) => row === event.target)
+  if (at === -1) return
   event.preventDefault()
-  const at = list.findIndex((item) => item.id === next.value?.id)
-  next.value = list[Math.min(list.length - 1, Math.max(0, at === -1 ? 0 : at + step))]!
-  rows.value?.querySelector<HTMLElement>(`[data-id="${next.value.id}"]`)?.focus()
+  cancelReveal()
+  const index = Math.min(list.length - 1, Math.max(0, at + step))
+  next.value = list[index]!
+  links[index]?.focus()
 }
 watch(next, async (item) => {
   if (!item) return
@@ -139,9 +164,9 @@ const about = computed(() =>
         <ul v-else ref="rows" :aria-label="`In ${title}`" class="flex flex-col gap-px" @keydown="walk">
           <li v-for="item in items" :key="item.id">
             <NuxtLink
-              :aria-current="next?.id === item.id ? 'true' : undefined"
+              :aria-current="selectedId === item.id ? 'true' : undefined"
               class="flex items-center gap-2 rounded-md px-2 py-1 outline-none select-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) focus-visible:ring-inset"
-              :class="next?.id === item.id ? 'bg-accented/70' : 'hover:bg-elevated'"
+              :class="selectedId === item.id ? 'bg-accented/70' : 'hover:bg-elevated'"
               :data-id="item.id"
               draggable="false"
               :rel="outside(item) ? 'noopener noreferrer' : undefined"
@@ -237,7 +262,7 @@ const about = computed(() =>
         :title="next.title"
         :to="toOf(next)"
         :width
-        @close="next = null"
+        @close="closeNext"
       />
     </div>
   </div>
