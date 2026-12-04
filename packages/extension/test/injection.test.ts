@@ -7,6 +7,7 @@ let injected: number[]
 let granted: Set<number>
 let allSites: boolean
 let ownComments: Set<number>
+let shown: Set<number>
 
 beforeEach(() => {
   pages = {
@@ -18,16 +19,20 @@ beforeEach(() => {
   injected = []
   granted = new Set([1, 2, 3, 9])
   ownComments = new Set([9])
+  shown = new Set()
   // A tab without a grant refuses scripts, as Chromium and Firefox do.
   vi.spyOn(fakeBrowser.scripting, "executeScript").mockImplementation((async (injection: {
     target: { tabId: number }
     files?: string[]
+    func?: () => unknown
     args?: unknown[]
   }) => {
     const { tabId } = injection.target
     if (!granted.has(tabId)) throw new Error("Cannot access contents of the page.")
     if (injection.files) injected.push(tabId)
     if (injection.args) return [{ frameId: 0, result: ownComments.has(tabId) }]
+    // The probe for a pill already on the document reads the content script's global.
+    if (injection.func?.toString().includes("__dropExtension")) return [{ frameId: 0, result: shown.has(tabId) }]
     return [{ frameId: 0, result: pages[tabId] }]
   }) as never)
   allSites = false
@@ -144,6 +149,15 @@ describe("after a load", () => {
     await markClosed(1)
     await onTabLoaded(1, { url: "https://example.com/d" }, policy, kept)
     expect(await folded(1)).toBe(true)
+  })
+
+  test("a route change in a single-page app leaves the pill on the document as it is", async () => {
+    const { inject, onTabLoaded } = await import("../lib/injection")
+    await inject(1, policy)
+    shown.add(1)
+    injected = []
+    expect(await onTabLoaded(1, { url: "https://example.com/b" }, policy, press)).toBeUndefined()
+    expect(injected).toEqual([])
   })
 })
 
