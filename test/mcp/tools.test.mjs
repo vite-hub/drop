@@ -1050,6 +1050,18 @@ test("a reply names the harness the agent declared, through the client it signed
   for (const table of ["comment_reply_sessions", "comment_resolution_sessions"]) {
     assert.equal(sql.prepare(`SELECT count(*) AS n FROM ${table}`).get().n, 0)
   }
+
+  await call(reply, { id: doc.id, comment: 2, body: "Ready.", resolve: true, agent })
+  for (const table of ["comment_reply_sessions", "comment_resolution_sessions"]) {
+    assert.equal(sql.prepare(`SELECT count(*) AS n FROM ${table}`).get().n, 1)
+  }
+  sql.prepare("INSERT INTO user (id, name, email) VALUES (?, ?, ?)").run("other", "Other", "other@example.com")
+  sql.prepare("UPDATE drops SET owner_id = ? WHERE id = ?").run("other", doc.id)
+  sql.prepare("DELETE FROM user WHERE id = ?").run(who.userId)
+  assert.equal(threads().find((item) => item.n === 2)?.status, "resolved")
+  for (const table of ["comment_reply_sessions", "comment_resolution_sessions"]) {
+    assert.equal(sql.prepare(`SELECT count(*) AS n FROM ${table}`).get().n, 0, `${table} survives account deletion`)
+  }
 })
 
 test("T3 links keep the app URL and encode each hosted identifier exactly once", () => {

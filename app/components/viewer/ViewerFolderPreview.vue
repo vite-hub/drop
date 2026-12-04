@@ -116,7 +116,7 @@ const about = computed(() =>
         <AgentIcon class="size-3.5" :kind="child.actorKind" :name="child.harness ?? child.actorName" />
         <span class="min-w-0 truncate"
           ><span class="text-default">{{ child.harness ?? child.actorName }}</span
-          ><template v-if="child.harness"> via {{ child.actorName }}</template>
+          ><span v-if="child.harness" class="text-dimmed"> via {{ child.actorName }}</span>
           {{ child.version > 1 ? "updated it" : "added it" }}
           <RelativeTime format="short" :at="child.updatedAt"
         /></span>

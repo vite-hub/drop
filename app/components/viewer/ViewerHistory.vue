@@ -49,8 +49,12 @@ function talk(version: DropVersion) {
             version.note ?? "First version"
           }}</span>
           <span class="flex min-w-0 items-center gap-1 text-xs text-muted"
-            ><AgentIcon v-if="writer(version).via" class="size-3" kind="agent" :name="writer(version).label" /><span
-              class="min-w-0"
+            ><AgentIcon
+              v-if="version.agent?.harness?.trim()"
+              class="size-3"
+              kind="agent"
+              :name="writer(version).label"
+            /><span class="min-w-0"
               >{{ writer(version).label
               }}<span v-if="writer(version).via" class="text-dimmed"> via {{ writer(version).via }}</span> ·
               <RelativeTime format="short" :at="version.createdAt" /><template v-if="talk(version)">

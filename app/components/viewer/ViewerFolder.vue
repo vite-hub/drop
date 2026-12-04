@@ -406,6 +406,12 @@ async function newBoard() {
                         <span class="block truncate text-sm font-medium text-highlighted">
                           <span data-name>{{ nameOf(child) }}</span>
                         </span>
+                        <span v-if="child.harness" class="flex min-w-0 items-center gap-1 text-xs">
+                          <AgentIcon class="size-3" :kind="child.actorKind" :name="child.harness" />
+                          <span class="truncate text-muted"
+                            >{{ child.harness }}<span class="text-dimmed"> via {{ child.actorName }}</span></span
+                          >
+                        </span>
                       </ViewerFolderCells>
                     </NuxtLink>
                   </li>

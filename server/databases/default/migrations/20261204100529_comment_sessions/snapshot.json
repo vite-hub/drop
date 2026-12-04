@@ -7014,12 +7014,42 @@
       "entityType": "fks"
     },
     {
+      "table": "comment_reply_sessions",
+      "name": "fk_comment_reply_sessions_user_id_user_id_fk",
+      "columns": [
+        "user_id"
+      ],
+      "tableTo": "user",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
       "table": "comment_resolution_sessions",
       "name": "fk_comment_resolution_sessions_thread_id_vitehub_comment_threads_id_fk",
       "columns": [
         "thread_id"
       ],
       "tableTo": "vitehub_comment_threads",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "comment_resolution_sessions",
+      "name": "fk_comment_resolution_sessions_user_id_user_id_fk",
+      "columns": [
+        "user_id"
+      ],
+      "tableTo": "user",
       "columnsTo": [
         "id"
       ],

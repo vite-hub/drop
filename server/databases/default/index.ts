@@ -93,7 +93,9 @@ export const commentReplySessions = sqliteTable("comment_reply_sessions", {
   messageId: text("message_id")
     .primaryKey()
     .references(() => commentsSchema.vitehubCommentMessages.id, { onDelete: "cascade" }),
-  userId: text("user_id").notNull(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
   url: text("url").notNull(),
 })
 
@@ -101,7 +103,9 @@ export const commentResolutionSessions = sqliteTable("comment_resolution_session
   threadId: text("thread_id")
     .primaryKey()
     .references(() => commentsSchema.vitehubCommentThreads.id, { onDelete: "cascade" }),
-  userId: text("user_id").notNull(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
   resolvedAt: integer("resolved_at").notNull(),
   url: text("url").notNull(),
 })
