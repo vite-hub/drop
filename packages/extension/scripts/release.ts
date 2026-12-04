@@ -45,14 +45,13 @@ function parts(version: string) {
 }
 
 function release(version: string) {
-  if (parts(version).length !== 3) throw new Error(`The extension's version ${version} isn't X.Y.Z.`)
+  if (parts(version).length !== 3) throw new Error(`Drop's version ${version} isn't X.Y.Z.`)
   return version
 }
 
 export function stableVersion(tag: string, version: string) {
   release(version)
-  if (tag !== `extension-v${version}`)
-    throw new Error(`The tag ${tag} doesn't match packages/extension/package.json, which says ${version}.`)
+  if (tag !== `v${version}`) throw new Error(`The tag ${tag} doesn't match package.json, which says ${version}.`)
   return version
 }
 
@@ -90,8 +89,9 @@ function git(...args: string[]) {
   return execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim()
 }
 
+// The extension has Drop's version, the one in the root package.json that a release PR raises (RELEASING.md).
 function packageVersion(): string {
-  return JSON.parse(readFileSync(`${PACKAGE}package.json`, "utf8")).version
+  return JSON.parse(readFileSync(`${ROOT}package.json`, "utf8")).version
 }
 
 function zip(directory: string, file: string) {
