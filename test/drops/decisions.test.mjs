@@ -265,6 +265,31 @@ test("a ::poll reads as comark-ui reads it: {recommended} on a loose option, and
   ])
 })
 
+test("an option cut short and repeated in full under it shows once, in full; a reply-length option fits", async () => {
+  const reply =
+    `Thanks! Just saw it, iOS, Watch and web and open source is a lot of work. ${"Mine is very personal. ".repeat(9)}`.trim()
+  assert.ok(reply.length > 160 && reply.length <= 300)
+  const made = (
+    await call(
+      publish,
+      doc({
+        decisions: poll("reply", "What goes out?", [
+          `${reply.slice(0, 120)}…\n  > ${reply}`,
+          `Like only\n  > Like only`,
+          `Skip\n  > Nothing goes out`,
+          reply,
+        ]),
+      }),
+    )
+  ).structuredContent
+  assert.deepEqual(
+    JSON.parse(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(made.id).decisions)[0].options,
+    [{ title: reply }, { title: "Like only" }, { title: "Skip", detail: "Nothing goes out" }, { title: reply }],
+  )
+  const long = await call(publish, doc({ decisions: poll("q", "q", ["a", "x".repeat(301)]) }))
+  assert.match(long.message, /keep it to 300/)
+})
+
 test("a person picks, changes and clears; the pick follows the drop's versions", async () => {
   const made = (await call(publish, doc({ decisions: decision }))).structuredContent
   const first = await put(made.id, who, { question: "layout", options: [1] }, "?v=1&question=layout")
