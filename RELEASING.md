@@ -57,14 +57,14 @@ date: 2026-12-11
 - **Any agent can wait for your comments.** Every publish now returns a watch URL the agent polls, so it answers as soon as you comment, with no plugin.
 - **Shape prose**, an experimental option in a Markdown drop's ⋯ menu, lays the text out like code.
 
-Self-hosting: this release migrates the database. Drop backs it up first.
+Self-hosting: this release migrates the database. Drop backs up a SQLite database first, but not a D1 one.
 ```
 
 - **The title** is the one change most people will notice, as a sentence without a full stop. The app shows it as the headline.
 - **The body** is three to six changes, the one that matters most first. Say what someone can do now, or what stopped going wrong, in the words the interface uses. Group small fixes to one area into one line.
 - **Leave out** what nobody sees: `ci`, `test`, `chore` and `refactor` commits, dependency bumps, and internals.
 - **Start from the release PR's commit list**, and open a pull request whenever its title doesn't say what changed for a person.
-- **Say when the release migrates the database**: `git diff --stat vPREVIOUS..origin/main -- server/databases/default/migrations` is empty when it doesn't. The self-hosting docs send people to the notes for this.
+- **Say when the release migrates the database**: `git diff --stat vPREVIOUS..origin/main -- server/databases/default/migrations` is empty when it doesn't. Drop backs up only a SQLite database before it migrates, so say that a D1 one gets no copy. The self-hosting docs send people to the notes for this.
 - **The date** is the day of the release.
 
 ## When a release fails

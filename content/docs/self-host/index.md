@@ -223,7 +223,7 @@ The first folder creates a new database, and each later one changes it. Never ed
 
 ## Update {#update}
 
-**Each release lists what changed**, and which versions migrate the database, on [GitHub Releases](https://github.com/vite-hub/drop/releases). `/api/health` answers with the version and commit a deployment runs.
+**Each release lists what changed**, and which versions migrate the database, in [What's new](/docs/changelog) and on [GitHub Releases](https://github.com/vite-hub/drop/releases). `/api/health` answers with the version and commit a deployment runs.
 
 - **Docker**: pull the new image and restart, as [Updates and backups](/docs/self-host/vps#data) shows. Drop backs up its SQLite database before it migrates.
 - **Cloudflare, Vercel, Netlify, Deno Deploy**: the button copied Drop into a repository of yours, and the host deploys it on every push. Pull Drop's changes into it, from `main` or a release tag such as `v0.1.0`, and push; the host rebuilds and migrates:
