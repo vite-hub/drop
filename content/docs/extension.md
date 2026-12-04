@@ -7,7 +7,7 @@ description: Drop's extension for Chrome and Firefox puts the review toolbar on 
 
 The **Drop extension** puts Drop's review toolbar on any website you open, even one you don't run. Click something on the page and write a note about it. Drop saves the note in your Drop with a screenshot, so you can find it and share it later.
 
-It's the same toolbar people get on a [live site review](/docs/sites), with **Comment**, **Highlight**, and **Measure**. The difference is that you don't need anyone to add a script to the site.
+It's the same toolbar people get on a [live site review](/docs/sites), with a **Comments** button and **Marker** and **Measure** under **More** (⋯). The difference is that you don't need anyone to add a script to the site.
 
 ## Install {#install}
 
@@ -88,7 +88,7 @@ A comment goes to one of two places, and the comment box says which before you s
 | **A review of the site** | Someone made a [site review](/docs/sites) that covers this site and you may comment on it. A review always comes first. |
 | **My notes** | No review covers the site. Your notes are private: only you see them. |
 
-To switch, open the comment list on the page and pick another place in the list's header. The extension remembers your choice for that site.
+To switch, open **More** (⋯), choose **All comments**, and pick another place in the list's header. The extension remembers your choice for that site.
 
 **Browser notes** is a private folder in your Drop that holds your notes. Drop makes it the first time you send a comment on a site no review covers, with one notes drop per origin (scheme, host, and port). Comments work on HTTPS and on local HTTP addresses like `localhost`. On other HTTP pages you can still measure and highlight. Notes are kept until you delete them and don't count against your kept drops. Open them in Drop like any other drop.
 

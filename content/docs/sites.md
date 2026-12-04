@@ -48,7 +48,7 @@ These comments carry the screenshot, your box, your note, and the address in the
 
 ## Add the script to preview builds {#install}
 
-Add this tag to the site's preview builds, never production. Every preview then shows a **Comment** button to everyone, and with a pattern address, comments from every preview land on the same site review.
+Add this tag to the site's preview builds, never production. Every preview then shows a **Comments** button to everyone, and with a pattern address, comments from every preview land on the same site review.
 
 ::review-snippet
 ::
@@ -84,13 +84,13 @@ For example, `<script src="$ORIGIN/review.js" data-edge="right" data-at="100" da
 
 ## Use the bookmarklet {#bookmarklet}
 
-The site review's page has a **Review with Drop** button. Drag it to your bookmarks bar; clicking it adds the Comment button to the page you're on, for you only, until you reload.
+The site review's page has a **Review with Drop** button. Drag it to your bookmarks bar; clicking it adds the **Comments** button to the page you're on, for you only, until you reload.
 
 Show the bookmarks bar with :kbd[⌘] :kbd[Shift] :kbd[B] on a Mac or :kbd[Ctrl] :kbd[Shift] :kbd[B] elsewhere. Safari calls it the Favorites bar. The site review's page shows the steps for your browser. A page with a strict Content Security Policy may block the bookmarklet; use the script tag there.
 
 ## Comment {#comment}
 
-1. Press **Comment**. The first time, a Drop window opens with the reviews that cover the page and that you may comment on. With one, you're connected for 12 hours; with several, you pick one by its name and owner; with none, **Start a review** creates one in your Site reviews folder and connects you to it. Signed out, you can comment only on a review shared as **Public, anyone comments**.
+1. Press **Comments**. The first time, a Drop window opens with the reviews that cover the page and that you may comment on. With one, you're connected for 12 hours; with several, you pick one by its name and owner; with none, **Start a review** creates one in your Site reviews folder and connects you to it. Signed out, you can comment only on a review shared as **Public, anyone comments**.
 2. Drag a box over what you mean. :kbd[Esc] cancels.
 3. Write the note and press **Send**.
 
@@ -100,7 +100,7 @@ The screenshot loads `modern-screenshot` from esm\.sh on the first box. If the p
 
 ## Measure {#measure}
 
-**Measure** in the toolbar works as it does on docs and apps: point at an element for its size, padding, and margin, with its font, colors, gap, and corners. Click one to pick it, then point at another to see the distance between them. :kbd[Esc] unpicks, and a second :kbd[Esc] puts Measure down. It needs no connection to Drop and intercepts clicks on the page. Close any native site popover, modal dialog, or fullscreen view before measuring. You can also toggle Measure with :kbd[S] when the page itself or a Drop toolbar button has focus, unless the site handles the key.
+Open **More** (⋯) in the toolbar and choose **Measure**. Point at an element for its size, padding, and margin, with its font, colors, gap, and corners. Click one to pick it, then point at another to see the distance between them. :kbd[Esc] unpicks, and a second :kbd[Esc] puts Measure down. It needs no connection to Drop and intercepts clicks on the page. Close any native site popover, modal dialog, or fullscreen view before measuring. You can also toggle Measure with :kbd[S] when the page itself or a Drop toolbar button has focus, unless the site handles the key.
 
 ## Related links {#related}
 
@@ -113,7 +113,7 @@ The menu goes two links deep. A plan doc that lists the same pull request as the
 | A doc that links to this site | It lists the site as one of its links. |
 | A doc that links to one of those links | It shares a page with a doc above, like the pull request. |
 
-The first press connects you, as **Comment** does. The menu lists only docs you would find in Drop anyway: your own, ones shared with the team, and public links that are on a team Drop or that you have opened while signed in. A doc you can't see doesn't lead to others. A doc opens through Drop, with Drop's session, so the page never learns its link. With no doc linking to the site, the button stays hidden.
+The first press connects you, as **Comments** does. The menu lists only docs you would find in Drop anyway: your own, ones shared with the team, and public links that are on a team Drop or that you have opened while signed in. A doc you can't see doesn't lead to others. A doc opens through Drop, with Drop's session, so the page never learns its link. With no doc linking to the site, the button stays hidden.
 
 In Drop, the same relations show under **Related links**, the site icons beside the **+** in the drop's toolbar: a site review lists the docs that link to its site, and a doc lists the other drops that link to its pages, with the site reviews of its previews.
 
