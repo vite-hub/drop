@@ -19,7 +19,7 @@ export default defineMcpTool({
   name: "list_drops",
   title: "List drops",
   description:
-    "Your drops, newest first, with who can open each, its lifetime, and its link: the ones at the top (folders hold the rest), or with query the matches in any folder. With folder, the drops in that folder, or with query the matches anywhere inside it; when the folder is yours, the reply's watch has a URL to poll for the owner's comments, approvals and decisions on what's in it. Also the ones in your Trash, or other people's drops shared with you, and your plan usage.",
+    "Your drops, newest first, with who can open each, its lifetime, and its link: the ones at the top (folders hold the rest), or with query the matches in any folder. With folder, the drops in that folder, or with query the matches anywhere inside it; when the folder is yours, the reply's watch has a URL to poll for the owner's comments, approvals and decisions on your drops directly in it, ones added later included, and on the drops its link items point to. Also the ones in your Trash, or other people's drops shared with you, and your plan usage.",
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({
