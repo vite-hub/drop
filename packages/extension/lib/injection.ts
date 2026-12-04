@@ -45,6 +45,18 @@ export async function hasOwnComments(tabId: number) {
   }
 }
 
+async function hasMountedPill(tabId: number) {
+  try {
+    const [result] = await browser.scripting.executeScript({
+      target: { tabId },
+      func: () => globalThis.__dropExtension?.host?.isConnected === true,
+    })
+    return result?.result === true
+  } catch {
+    return false
+  }
+}
+
 export async function openTabs() {
   return (await session.get("open")) ?? {}
 }
@@ -122,6 +134,7 @@ export async function onTabLoaded(
     origin !== undefined &&
     (await browser.permissions.contains({ origins: ["<all_urls>"] }))
   if (!wasOpen && !kept && !(await everywhere())) return undefined
+  if (await hasMountedPill(tabId)) return undefined
   const result = await inject(tabId, policy, !wasOpen, origin)
   if (!result.ok) await markClosed(tabId)
   return result
