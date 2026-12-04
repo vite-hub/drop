@@ -17,9 +17,6 @@ export const useDropsLayout = () =>
 export const useDocWidth = () =>
   useCookie<DocWidth>("drop-doc-width", { default: () => "readable", maxAge: year, sameSite: "lax" })
 
-export const useProseShape = () =>
-  useCookie<boolean>("drop-prose-shape", { default: () => true, maxAge: year, sameSite: "lax" })
-
 export const useZen = () => useCookie<boolean>("drop-zen", { default: () => false, maxAge: year, sameSite: "lax" })
 
 export const useCommentsShown = () =>

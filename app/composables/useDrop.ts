@@ -28,7 +28,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
         )
       : {}),
   })
-  let prefetchedComments = false
+  const prefetchedComments = ref(false)
   let mounted = false
   let primaryComments = false
   const commentRead = (context: FetchContext) => {
@@ -44,11 +44,11 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     query,
     default: () => [],
     onRequest: commentRead,
-    ...(import.meta.client ? prefetchedOptions(commentsKey, () => (prefetchedComments = true)) : {}),
+    ...(import.meta.client ? prefetchedOptions(commentsKey, () => (prefetchedComments.value = true)) : {}),
   })
   watch(comments.data, () => {
-    if (!mounted || !prefetchedComments) return
-    prefetchedComments = false
+    if (!mounted || !prefetchedComments.value) return
+    prefetchedComments.value = false
     void comments.refresh()
   })
   function visit(detail: DropDetail | undefined, initial = false) {
@@ -62,8 +62,8 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
   }
   onMounted(() => {
     mounted = true
-    if (prefetchedComments) void comments.refresh()
-    prefetchedComments = false
+    if (prefetchedComments.value) void comments.refresh()
+    prefetchedComments.value = false
     visit(drop.data.value, true)
     watch(drop.data, (detail) => visit(detail), { flush: "post" })
   })
@@ -348,6 +348,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
   return {
     drop,
     comments,
+    commentsLoaded: computed(() => comments.status.value === "success" && !prefetchedComments.value),
     commentRead,
     preferPrimaryComments,
     list,

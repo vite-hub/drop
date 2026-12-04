@@ -207,7 +207,16 @@ export const PROSE_SHAPE_SCRIPT = String.raw`(() => {
   const BLOCKS = "p, ul, ol, pre, table, blockquote, div, figure, dl";
   const UNMARKED = "code, kbd, math, svg";
   const blocks = [...article.querySelectorAll("p, li")].filter((block) => !block.closest(SKIP) && !block.querySelector(BLOCKS));
-  const fits = shapeFits(blocks.map((block) => block.textContent), shapeText);
+  function prose(block) {
+    let text = "";
+    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      text += node.parentElement.closest(UNMARKED) ? " " : node.data;
+    }
+    return text;
+  }
+  const fits = shapeFits(blocks.map(prose), shapeText);
   parent.postMessage({ __drop: true, type: "shape-fits", fits }, "*");
   if (!fits) return;
   const KINDS = ${JSON.stringify(KINDS)};

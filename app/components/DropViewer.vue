@@ -581,11 +581,18 @@ function nextWidth() {
   docWidth.value = widths[(at + 1) % widths.length]!.value
 }
 const zen = useZen()
-const proseShape = useProseShape()
 const shapeFits = ref(false)
+const { proseShape, toggleShape } = useProseShape({
+  fits: shapeFits,
+  commentsLoaded: () => state.commentsLoaded.value,
+  hasArea: () => comments.value.some((comment) => comment.kind === "area"),
+  drawingOrDrafting: () =>
+    annotations.frameTool.value === "comment" ||
+    annotations.frameTool.value === "mark" ||
+    (popover.value?.type === "new" && popover.value.pending.kind === "area"),
+})
 const peek = ref(false)
 const toggleZen = () => (zen.value = !zen.value)
-const toggleShape = () => (proseShape.value = !proseShape.value)
 watch(zen, (on) => on && (moreOpen.value = false))
 
 const gallery = useGallery(drop, publicView)
