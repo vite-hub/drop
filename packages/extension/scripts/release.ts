@@ -3,6 +3,7 @@ import { createHash } from "node:crypto"
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { basename } from "node:path"
 import { fileURLToPath } from "node:url"
+import { packageVersion } from "./package-version.ts"
 
 const PACKAGE = fileURLToPath(new URL("../", import.meta.url))
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url))
@@ -87,11 +88,6 @@ ${prefix}pnpm --filter @vite-hub/drop-extension build
 
 function git(...args: string[]) {
   return execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim()
-}
-
-// The extension has Drop's version, the one in the root package.json that a release PR raises (RELEASING.md).
-function packageVersion(): string {
-  return JSON.parse(readFileSync(`${ROOT}package.json`, "utf8")).version
 }
 
 function zip(directory: string, file: string) {

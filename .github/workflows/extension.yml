@@ -11,6 +11,7 @@ name: extension
 # Store steps skip, with a line in the run's summary, until their secrets and variables exist:
 #   secrets    AMO_JWT_ISSUER, AMO_JWT_SECRET, CWS_CLIENT_ID, CWS_CLIENT_SECRET, CWS_REFRESH_TOKEN
 #   variables  CWS_PUBLISHER_ID, CWS_ITEM_ID (Drop), CWS_BETA_ITEM_ID (Drop Beta)
+#   stable Firefox also needs AMO_LISTED_READY=true after its first listing is set up (see RELEASING.md).
 # The paths below are the extension's sources, the same list as SOURCES in packages/extension/scripts/release.ts.
 
 on:
@@ -180,7 +181,7 @@ jobs:
         working-directory: packages/extension
         run: |
           echo "version=$(node scripts/release.ts version stable "$GITHUB_REF_NAME")" >> "$GITHUB_OUTPUT"
-          echo "amo=${{ secrets.AMO_JWT_ISSUER != '' && secrets.AMO_JWT_SECRET != '' }}" >> "$GITHUB_OUTPUT"
+          echo "amo=${{ vars.AMO_LISTED_READY == 'true' && secrets.AMO_JWT_ISSUER != '' && secrets.AMO_JWT_SECRET != '' }}" >> "$GITHUB_OUTPUT"
           echo "cws=${{ secrets.CWS_CLIENT_ID != '' && secrets.CWS_CLIENT_SECRET != '' && secrets.CWS_REFRESH_TOKEN != '' && vars.CWS_PUBLISHER_ID != '' && vars.CWS_ITEM_ID != '' }}" >> "$GITHUB_OUTPUT"
       - run: pnpm install --frozen-lockfile --ignore-scripts && pnpm exec nuxt prepare
       - working-directory: packages/extension
@@ -192,7 +193,8 @@ jobs:
         env:
           VERSION: ${{ steps.plan.outputs.version }}
       # uppt created the release with the tag, before it started this run.
-      - working-directory: packages/extension/.output/release
+      - id: assets
+        working-directory: packages/extension/.output/release
         run: |
           gh release upload "$GITHUB_REF_NAME" --clobber "drop-$VERSION-chrome.zip" \
             "drop-$VERSION-firefox-unsigned.xpi" "drop-$VERSION-sources.zip"
@@ -200,7 +202,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.plan.outputs.version }}
       - if: steps.plan.outputs.amo != 'true'
-        run: echo "Skipped Firefox Add-ons until the AMO_JWT_ISSUER and AMO_JWT_SECRET secrets exist." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "Skipped Firefox Add-ons until the listed add-on is set up, AMO_LISTED_READY is true, and the AMO_JWT_ISSUER and AMO_JWT_SECRET secrets exist. See RELEASING.md for the first upload." >> "$GITHUB_STEP_SUMMARY"
       - if: steps.plan.outputs.amo == 'true'
         working-directory: packages/extension
         run: |
@@ -210,9 +212,9 @@ jobs:
           VERSION: ${{ steps.plan.outputs.version }}
           WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
           WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
-      - if: steps.plan.outputs.cws != 'true'
-        run: echo "Skipped the Chrome Web Store until the CWS_* secrets and the CWS_PUBLISHER_ID and CWS_ITEM_ID variables exist." >> "$GITHUB_STEP_SUMMARY"
-      - if: steps.plan.outputs.cws == 'true'
+      - if: ${{ !cancelled() && steps.assets.outcome == 'success' && steps.plan.outputs.cws != 'true' }}
+        run: echo "Skipped the Chrome Web Store until the CWS_* secrets and the CWS_PUBLISHER_ID and CWS_ITEM_ID variables exist. See RELEASING.md for the first upload." >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ !cancelled() && steps.assets.outcome == 'success' && steps.plan.outputs.cws == 'true' }}
         working-directory: packages/extension
         run: node scripts/release.ts cws ".output/release/drop-$VERSION-chrome.zip" "$CWS_ITEM_ID"
         env:

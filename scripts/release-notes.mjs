@@ -1,14 +1,6 @@
-// A release's notes are content/releases/<version>.md: what changed for the people who use Drop, with a title and a
-// date in its front matter (RELEASING.md). The release workflow runs this:
-//
-//   node scripts/release-notes.mjs check <version>    fails unless that file has a title, a date and a body
-//   node scripts/release-notes.mjs github <version>   reads the GitHub release's body on stdin and prints it with the
-//                                                     notes above the commit list
-
 import { readFileSync } from "node:fs"
 
-// uppt's heading for the commit list in a release PR's body, which becomes the GitHub release's body.
-const CHANGELOG = "## 👉 Changelog"
+const UPPT_CHANGELOG_HEADING = "## 👉 Changelog"
 
 export function parseNotes(markdown) {
   const [, head = "", body = ""] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(markdown) ?? []
@@ -25,7 +17,7 @@ export function parseNotes(markdown) {
 }
 
 export function githubBody(notes, body) {
-  const commits = body.indexOf(CHANGELOG)
+  const commits = body.indexOf(UPPT_CHANGELOG_HEADING)
   return `## ${notes.title}\n\n${notes.body}\n${commits < 0 ? "" : `\n${body.slice(commits).trimEnd()}\n`}`
 }
 

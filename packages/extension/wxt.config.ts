@@ -1,10 +1,10 @@
-import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import ui from "@nuxt/ui/vite"
 import { runnerImport, type Plugin } from "vite-plus"
 import { defineConfig } from "wxt"
 import type { reviewScript } from "../../shared/review-script"
 import { customizeIcon, ui as theme } from "../../shared/ui-config"
+import { packageVersion } from "./scripts/package-version"
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url))
 const LICENSE = fileURLToPath(new URL("../../LICENSE", import.meta.url))
@@ -15,8 +15,6 @@ const E2E = process.env.DROP_E2E === "1"
 const BETA = process.env.DROP_BETA
 const BETA_RELEASE = "https://github.com/vite-hub/drop/releases/download/extension-beta/"
 const NAME = BETA ? "Drop Beta" : "Drop"
-// The extension has Drop's version (RELEASING.md).
-const { version: VERSION }: { version: string } = JSON.parse(readFileSync(`${ROOT}/package.json`, "utf8"))
 
 function dropReview(): Plugin {
   const resolved = `\0${REVIEW_MODULE}`
@@ -46,7 +44,7 @@ export default defineConfig({
   manifestVersion: 3,
   manifest: ({ browser }) => ({
     name: NAME,
-    version: BETA ?? VERSION,
+    version: BETA ?? packageVersion(),
     description: "Review any site with your Drop: comment on the page, see who else is there.",
     permissions: ["activeTab", "scripting", "storage", "identity", "contextMenus"],
     optional_host_permissions: ["<all_urls>"],
