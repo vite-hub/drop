@@ -62,6 +62,7 @@ export function shapeText(text: string, width: number): { breaks: ShapeBreak[]; 
       /[.!?…]["”’')\]]*$/.test(raw) &&
       !ABBREVIATION.test(raw) &&
       !INITIAL.test(raw) &&
+      !asides.some(([start, stop]) => word.end > start && word.end < stop) &&
       (!next || /^["“‘([]?[\p{Lu}\d]/u.test(text.slice(next.start, next.end)))
     if (ends || !next) {
       sentences.push([sentenceStart, i + 1])
@@ -87,8 +88,9 @@ export function shapeText(text: string, width: number): { breaks: ShapeBreak[]; 
     })
 
     const end = words[last - 1]!.end
-    if (end - words[first]!.start <= width) continue
+    const long = end - words[first]!.start > width
     const own: ShapeBreak[] = []
+    const asideBreaks = new Set<number>()
     let lineStart = words[first]!.start
     let lineDepth = 0
     let depth = 0
@@ -107,18 +109,23 @@ export function shapeText(text: string, width: number): { breaks: ShapeBreak[]; 
       const inAside = asides.some(([start, stop]) => word.start > start && word.start < stop)
       const before = word.start - lineStart
       const left = end - word.start
-      if (line.length && aside) {
+      if (aside) {
         resume = depth
-        breakAt(word, Math.min(depth + 1, 3))
+        if (line.length) {
+          breakAt(word, Math.min(depth + 1, 3))
+          asideBreaks.add(word.start)
+        }
       } else if (line.length && resume !== null && !inAside) {
         depth = resume
         resume = null
         breakAt(word, Math.max(depth, 1))
+        asideBreaks.add(word.start)
       } else if (line.length && pending !== null) {
         depth = pending
         breakAt(word, depth)
       } else if (
         line.length &&
+        long &&
         !inAside &&
         (SUB.has(word.bare) || JOIN.has(word.bare) || LINK.has(word.bare)) &&
         before >= (JOIN.has(word.bare) ? 24 : 14) &&
@@ -126,7 +133,7 @@ export function shapeText(text: string, width: number): { breaks: ShapeBreak[]; 
       ) {
         depth = SUB.has(word.bare) ? Math.min(Math.max(depth, 0) + 1, 2) : 1
         breakAt(word, depth)
-      } else if (line.length && word.end - lineStart > width - lineDepth * 3) {
+      } else if (line.length && long && !inAside && word.end - lineStart > width - lineDepth * 3) {
         let cut = line.length
         for (let k = line.length - 1; k >= Math.max(1, line.length - 3); k--)
           if (SOFT.has(line[k]!.bare)) {
@@ -140,12 +147,12 @@ export function shapeText(text: string, width: number): { breaks: ShapeBreak[]; 
       pending = null
       line.push(word)
       const raw = text.slice(word.start, word.end)
-      if (!inAside && !aside && /[,;:—–]$/.test(raw) && word.end - lineStart >= 18 && end - word.end >= 12)
+      if (long && !inAside && !aside && /[,;:—–]$/.test(raw) && word.end - lineStart >= 18 && end - word.end >= 12)
         pending = Math.max(depth, 1)
     }
     for (let i = own.length - 1; i >= 0; i--) {
       const stop = own[i + 1]?.at ?? end
-      if (stop - own[i]!.at < 10) own.splice(i, 1)
+      if (stop - own[i]!.at < 10 && !asideBreaks.has(own[i]!.at)) own.splice(i, 1)
     }
     breaks.push(...own)
   }
@@ -156,6 +163,7 @@ export function shapeText(text: string, width: number): { breaks: ShapeBreak[]; 
 const KINDS: ShapeMarkKind[] = ["join", "not", "num", "name", "aside"]
 
 const CSS = `
+drop-break { pointer-events: none; }
 drop-break::before { content: "\\A"; white-space: pre; }
 drop-break::after { content: ""; display: inline-block; width: calc(var(--shape-depth, 0) * 1.5em); }
 ::highlight(drop-shape-join) { color: var(--chart-2); }
@@ -219,6 +227,7 @@ export const PROSE_SHAPE_SCRIPT = String.raw`(() => {
       const found = at(offset, false);
       if (!found) continue;
       const [node, inside] = found;
+      if (node.parentElement.closest(UNMARKED)) continue;
       const mark = document.createElement("drop-break");
       mark.setAttribute("aria-hidden", "true");
       mark.style.setProperty("--shape-depth", String(depth));

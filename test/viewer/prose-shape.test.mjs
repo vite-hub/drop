@@ -36,6 +36,16 @@ test("each sentence starts a line, a short one stays whole, and an abbreviation 
   ])
 })
 
+test("qualifying asides get their own line even in a short sentence", () => {
+  assert.deepEqual(lines("Ship it (after the final check) today."), [
+    "Ship it",
+    "  (after the final check)",
+    "  today.",
+  ])
+  assert.deepEqual(lines("(after the final check) Ship it."), ["(after the final check)", "  Ship it."])
+  assert.deepEqual(lines("Ship it (after lunch) today."), ["Ship it (after lunch) today."])
+})
+
 test("a clause too long for the line wraps one level deeper, before a word such as of", () => {
   const wrapped = lines(
     "The reviewer reads the whole document from the first heading to the last paragraph of the appendix without stopping.",
