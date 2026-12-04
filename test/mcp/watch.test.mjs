@@ -9,6 +9,7 @@ const { default: reply } = await import("../../server/mcp/tools/reply.ts")
 const { default: approve } = await import("../../server/api/drops/[id]/approval.put.ts")
 const { default: watchPrompt } = await import("../../server/mcp/prompts/watch.ts")
 const { default: createFolder } = await import("../../server/mcp/tools/create_folder.ts")
+const { default: listDrops } = await import("../../server/mcp/tools/list_drops.ts")
 const { default: watchGet } = await import("../../server/api/watch.get.ts")
 const { addThread } = await import("../../server/utils/comments.ts")
 const { findDrop } = await import("../../server/utils/drops.ts")
@@ -26,7 +27,7 @@ const server = createMcpHandler({
   name: "drop-test",
   version: "1",
   origin: false,
-  tools: [publish, reply, createFolder],
+  tools: [publish, reply, createFolder, listDrops],
   prompts: [watchPrompt],
 })
 async function rpc(method, params, { failing = false } = {}) {
@@ -195,6 +196,22 @@ test("a folder watch hears drops published into it after the URL was made", asyn
   assert.equal((await poll(url)).text.split("\n").length, 2)
 })
 
+test("list_drops with a folder gives the owner's agent a folder watch, and nobody else", async () => {
+  const folder = (await call(createFolder, { title: "Queue", lifetime: "review" })).structuredContent
+  const listed = (await call(listDrops, { folder: folder.id })).structuredContent
+  assert.match((await call(listDrops, { folder: folder.id })).content[0].text, /\nWatch URL: https:\S+\nPoll it/)
+  assert.equal((await poll(listed.watch.url)).status, 204)
+  const task = await published({ folder: folder.id })
+  const thread = await comment(task.id)
+  assert.deepEqual(await poll(listed.watch.url), {
+    status: 200,
+    text: `Owner commented (#${thread.n}). Call read_drop ${task.id}.`,
+  })
+  assert.equal((await call(listDrops, {})).structuredContent.watch, undefined)
+  state.who = who
+  assert.equal((await call(listDrops, { folder: folder.id })).structuredContent.watch, undefined)
+})
+
 test("a folder poll reads the database the same number of times for 2 items or 30, links to others' drops included", async () => {
   const folder = (await call(createFolder, { title: "Review", lifetime: "review" })).structuredContent
   const url = await watching({ folder: folder.id })
@@ -346,6 +363,33 @@ test("a team folder watch hears the owner on their drop that a teammate linked",
     status: 200,
     text: `Owner commented (#${thread.n}). Call read_drop ${target.id}.`,
   })
+})
+
+test("decisions sharing one timestamp, more than the key holds, wake the watch once", async () => {
+  const doc = await published()
+  const pick = sql.prepare(
+    "INSERT INTO drop_picks (drop_id, question_id, user_id, choices, text, question, version, at) VALUES (?, ?, 'owner', '[\"a\"]', NULL, 'Which?', 1, ?)",
+  )
+  const at = Date.now()
+  for (let i = 0; i < 400; i++) pick.run(doc.id, `${"q".repeat(100)}${i}`, at)
+  assert.equal((await poll(doc.watch.url)).status, 200)
+  const resumed = next
+  assert.equal((await poll(resumed)).status, 204)
+  assert.equal((await poll(resumed)).status, 204)
+})
+
+test("a drop that leaves a watched folder and comes back isn't reported again", async () => {
+  const folder = (await call(createFolder, { title: "Inbox", lifetime: "review" })).structuredContent
+  const [a, b] = [await published({ folder: folder.id }), await published({ folder: folder.id })]
+  const url = await watching({ folder: folder.id })
+  const onA = await comment(a.id)
+  assert.equal((await poll(url)).text, `Owner commented (#${onA.n}). Call read_drop ${a.id}.`)
+  const resumed = next
+  sql.exec(`UPDATE drops SET parent_id = NULL WHERE id = '${a.id}'`)
+  const onB = await comment(b.id)
+  assert.equal((await poll(resumed)).text, `Owner commented (#${onB.n}). Call read_drop ${b.id}.`)
+  sql.exec(`UPDATE drops SET parent_id = '${folder.id}' WHERE id = '${a.id}'`)
+  assert.equal((await poll(next)).status, 204)
 })
 
 test("a team folder watch ignores a teammate's link whose path the link parser rejects", async () => {

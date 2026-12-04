@@ -77,20 +77,25 @@ async function watchUrl(event: H3Event, key: Key) {
   return url.href
 }
 
-export const nextWatch = (event: H3Event, key: Key, all: Act[]) =>
-  fitted(
+export function nextWatch(event: H3Event, key: Key, all: Act[]) {
+  const tags = new Set(all.map((act) => act.tag))
+  const carried = (key.s ?? []).filter((tag) => !tags.has(tag))
+  return fitted(
     event,
     key,
+    carried,
     all.toSorted((a, b) => a.at - b.at),
     0,
   )
+}
 
-async function fitted(event: H3Event, key: Key, ordered: Act[], dropped: number): Promise<string> {
-  const kept = ordered.slice(dropped)
-  const since = dropped ? (kept[0]?.at ?? ordered.at(-1)!.at + 1) : key.since
-  const url = await watchUrl(event, { ...key, since, s: [...new Set(kept.map((act) => act.tag))] })
+async function fitted(event: H3Event, key: Key, carried: string[], ordered: Act[], dropped: number): Promise<string> {
+  const past = dropped - carried.length
+  const since = past > 0 ? ordered[Math.min(past, ordered.length) - 1]!.at + 1 : key.since
+  const s = [...new Set([...carried.slice(dropped), ...ordered.filter((act) => act.at >= since).map((act) => act.tag)])]
+  const url = await watchUrl(event, { ...key, since, s })
   const over = new URL(url).searchParams.get("key")!.length - KEY_BUDGET
-  return over > 0 && kept.length ? fitted(event, key, ordered, dropped + Math.ceil(over / 8)) : url
+  return over > 0 && s.length ? fitted(event, key, carried, ordered, dropped + Math.ceil(over / 8)) : url
 }
 
 const aliasOf = (drop: DropRow, event: H3Event) =>
@@ -112,7 +117,8 @@ export async function ownWatch(
   since: number,
 ) {
   if (who.actorKind !== "agent" || who.userId !== drop.ownerId) return undefined
-  const url = await mintWatch(event, who, { drops: [drop.id] }, since).catch((error) => {
+  const what = drop.kind === "folder" ? { folder: drop.id } : { drops: [drop.id] }
+  const url = await mintWatch(event, who, what, since).catch((error) => {
     if (HTTPError.isError(error) && error.status === 404) return undefined
     throw error
   })

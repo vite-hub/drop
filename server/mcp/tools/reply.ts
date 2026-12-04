@@ -56,12 +56,12 @@ export default defineMcpTool({
         throw new HTTPError({ status: 400, message: "An answer's thread can't be resolved. Nothing was sent." })
       const message = await replyToQuestion(event, drop, who, question, text)
       logDrop(event, drop, { change: "reply" })
-      const watch = await watchCommand(event, drop, who, since)
+      const watch = await ownWatch(event, drop, who, since)
       return {
         content: [
           {
             type: "text" as const,
-            text: `Replied under #${question}. It shows in that question's thread on the drop's page.${watch ? `\n\n${WATCH_HINT}\n${watch}` : ""}`,
+            text: `Replied under #${question}. It shows in that question's thread on the drop's page.${watch ? `\n\n${watchLine(watch)}` : ""}`,
           },
         ],
         structuredContent: { question, reply: message, ...(watch ? { watch } : {}) },
