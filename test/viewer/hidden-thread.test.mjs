@@ -7,6 +7,7 @@ import { transpileModule } from "typescript"
 
 // Execute the actual viewer handlers with Vue's reactive state, without Nuxt services.
 const source = readFileSync(new URL("../../app/components/DropViewer.vue", import.meta.url), "utf8")
+const hide = source.match(/function hideComments\(\) \{[\s\S]*?\n\}/)[0]
 const close = source.match(/function closeComments\(\) \{[\s\S]*?\n\}/)[0]
 const show = source.match(/function showComments\(\) \{[\s\S]*?\n\}/)[0]
 const toggleArea = source.match(/function toggleCommentArea\(\) \{[\s\S]*?\n\}/)[0]
@@ -27,9 +28,10 @@ const build = new Function(
   `
   const commentsOpen = ref(true), popover = ref({ type: 'thread', id: 'area' })
   const overlays = reactive({ pins: false }), tool = ref('comment'), selection = ref(null)
-  const annotations = { beginFocus() {} }, reviewDock = ref(null)
+  const annotations = { beginFocus() {} }, reviewDock = ref(null), pageTab = ref(null)
   const hasComments = ref(true), editing = ref(false), shareOpen = ref(false), detailsPop = ref(null)
   const canMarkArea = ref(true), canUseCommentMode = ref(false), trashed = ref(false), commentMode = ref(false)
+  ${hide}
   ${close}
   ${show}
   ${toggleArea}

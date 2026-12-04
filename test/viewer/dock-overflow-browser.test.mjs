@@ -24,7 +24,7 @@ const frameHtml = injectRuntime(
   true,
 )
 
-// Mount the real dock, ⋯ menu, whole-page island and nested preview toolbar with their production CSS.
+// Mount the real dock, ⋯ menu, whole-page tab and nested preview toolbar with their production CSS.
 const require = createRequire(import.meta.url)
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const components = new Map()
@@ -45,7 +45,7 @@ for (const name of [
   "ViewerDecision",
   "ViewerMoreMenu",
   "ViewerPageComposer",
-  "ViewerPageIsland",
+  "ViewerPageTab",
   "ViewerToolbar",
   "ViewerVariants",
   "ViewerCommentsSegment",
@@ -89,7 +89,7 @@ const entry = `
   import Comments from "ViewerCommentsSegment"
   import More from "ViewerMoreMenu"
   import Composer from "ViewerPageComposer"
-  import Island from "ViewerPageIsland"
+  import PageTab from "ViewerPageTab"
   import Toolbar from "ViewerToolbar"
   import Variants from "ViewerVariants"
   import FolderNav from "ViewerFolderNav"
@@ -253,6 +253,12 @@ const entry = `
       }))
       const dock = Vue.ref(null)
       const showList = Vue.ref(false)
+      const pageTabRef = Vue.ref(null)
+      function showComments() {
+        pageTabRef.value?.close("never")
+        showList.value = true
+      }
+      window.showComments = showComments
       if (params.has("app")) appPage.value = "home.html"
       window.changeAppPage = path => { appPage.value = path }
       const hand = Vue.ref(params.has("hand"))
@@ -266,28 +272,31 @@ const entry = `
         replies: index || mine ? [] : [{ id: "r", body: "Done in v2", mine: true, agent: { name: "Claude", image: null } }],
       }))
       window.opened = []
-      const islandVisible = Vue.ref(true)
+      const pageTabVisible = Vue.ref(true)
       const commenting = Vue.ref(!withPrompt && !params.has("idle"))
       const drafts = new Set()
-      window.setIslandVisible = visible => { islandVisible.value = visible }
+      window.setPageTabVisible = visible => { pageTabVisible.value = visible }
       window.draftCount = () => drafts.size
       window.addEventListener("keydown", event => {
-        if (event.key === "Escape" && event.target.closest?.("[data-page-island]") && !event.defaultPrevented)
+        if (event.key === "Escape" && event.target.closest?.("[data-page-tab]") && !event.defaultPrevented)
           commenting.value = false
       })
-      const island = () => params.has("composer")
-        ? [Vue.h("div", { style: "position: fixed; inset: 0; pointer-events: none" }, Vue.h(Island, {
+      const pageTab = () => params.has("composer")
+        ? Vue.h(PageTab, {
+            ref: pageTabRef,
             comments: wholePage,
-            commenting: commenting.value && !showList.value,
+            commenting: commenting.value,
             canComment: true,
-            visible: islandVisible.value,
+            visible: pageTabVisible.value,
             draftKey: appPage.value,
             onDraftChange: (id, pending) => { if (pending) drafts.add(id); else drafts.delete(id) },
+            onExpand: () => { showList.value = false },
             onOpen: comment => window.opened.push(comment.id),
-          }))]
-        : []
-      return () => [...island(), Vue.h(Dock, { ref: dock, open: showList.value, onClose: () => { showList.value = false }, heading: "none", overlay: true }, {
+          })
+        : null
+      return () => [Vue.h(Dock, { ref: dock, open: showList.value, onClose: () => { showList.value = false }, heading: "none", overlay: true }, {
         panel: () => "Comment list",
+        decision: pageTab,
         toolbar: () => withPrompt ? [
           ...["Drop", "View", "Mark"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
           Vue.h(Comments, { on: commenting.value, count: 1, unseen: Number(params.get("unseen")), listOpen: false, canUseMode: true, pins: true, pinsShown: true, onToggle: () => { commenting.value = !commenting.value } }, {
@@ -299,7 +308,7 @@ const entry = `
             Vue.h(FolderNav, { folder: "Reviews", folderTo: "/drops/folder", items: folderItems, at: 1, to: item => "/drops/" + item.id }),
             spacer(),
           ] : []),
-          ...(hasCanvas ? [] : [Vue.h("button", { onClick: () => { showList.value = true } }, "Comments")]),
+          ...(hasCanvas ? [] : [Vue.h("button", { onClick: showComments }, "Comments")]),
           ...(hasCanvas ? [
             Vue.h(Variants, {
               state: { canvas: true, zoom: 100, tool: hand.value ? "hand" : "move", current: 0, variants: [{ id: "v-first", label: "First" }] },
@@ -1214,7 +1223,7 @@ test.each([
       assert.ok(panel.width >= Math.min(300, width - 32) - 1, `the window is wide enough for thread actions: ${where}`)
       const overflow = await body.evaluate((element) => element.scrollWidth - element.clientWidth)
       assert.ok(overflow <= 0, `the window needs no horizontal scroll (${overflow}px): ${where}`)
-      if (width > 640) assert.ok(panel.y >= 52, `the window stays below the comments island: ${where}`)
+      if (width > 640) assert.ok(panel.y >= 52, `the window keeps its margin from the top: ${where}`)
       await press(body.getByRole("button", { name: "Resolved", exact: true }))
       await body.getByText("Showing resolved comments").waitFor()
       await body.getByText("A comment at the end of the list").waitFor()
@@ -1415,7 +1424,7 @@ test("⋯ opens one menu with every action, its shortcut and its value, and clos
   }
 }, 30_000)
 
-test("in comment mode the island at the top opens a box: Enter sends a page comment, Shift+Enter starts a new line", async () => {
+test("in comment mode the tab behind the pill opens a box: Enter sends a page comment, Shift+Enter starts a new line", async () => {
   const browser = await chromium.launch()
   try {
     for (const width of [320, 1000]) {
@@ -1424,6 +1433,9 @@ test("in comment mode the island at the top opens a box: Enter sends a page comm
       await openDock(page, "?composer=0")
       const trigger = page.getByRole("button", { name: "Comment on the whole page", exact: true })
       assert.equal(await trigger.getAttribute("aria-expanded"), "false")
+      const tab = await trigger.boundingBox()
+      const tools = await page.getByRole("group", { name: "Document tools" }).boundingBox()
+      assert.ok(Math.abs(tab.y + tab.height - tools.y) <= 1, `${width}px: the tab sits on the pill`)
       await trigger.click()
       const field = page.getByRole("textbox", { name: "Comment on this item", exact: true })
       await field.waitFor()
@@ -1432,8 +1444,6 @@ test("in comment mode the island at the top opens a box: Enter sends a page comm
       assert.equal(await page.getByRole("button", { name: "Send comment" }).isDisabled(), true)
       const box = await page.locator("[data-page-composer]").boundingBox()
       const pill = await page.getByRole("group", { name: "Document tools" }).boundingBox()
-      const island = await page.locator("[data-page-island-trigger]").boundingBox()
-      assert.ok(island.y < 24, `${width}px: the island sits at the top`)
       assert.ok(box && pill && box.y + box.height <= pill.y, `${width}px: the box stays clear of the pill`)
       assert.ok(box.x >= 0 && box.x + box.width <= width, `${width}px: the box stays on screen`)
       const line = (await field.boundingBox()).height
@@ -1453,7 +1463,7 @@ test("in comment mode the island at the top opens a box: Enter sends a page comm
       assert.deepEqual(
         await page.evaluate(() => window.toasts),
         [],
-        "the island stays open, so a sent comment needs no toast",
+        "the box stays open, so a sent comment needs no toast",
       )
 
       await field.fill(Array.from({ length: 40 }, (_, index) => "line " + index).join("\n"))
@@ -1501,6 +1511,40 @@ test("the comment mode toggle replaces separate Whole page and Stop commenting b
     assert.equal(await dock.getByRole("button", { name: "Hide comments" }).count(), 1)
     await active.click()
     await inactive.getByText("2 new", { exact: true }).waitFor()
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("switching between All comments and Whole page leaves one card open and keeps focus and the draft", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 360, height: 360 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    })
+    page.setDefaultTimeout(5000)
+    await openDock(page, "?composer=1")
+    const allComments = page.getByRole("button", { name: "Comments", exact: true })
+    const list = page.getByRole("region", { name: "Comments", exact: true })
+    const trigger = page.locator("[data-page-tab-trigger]")
+    const field = page.getByRole("textbox", { name: "Comment on this item", exact: true })
+
+    await allComments.tap()
+    await list.waitFor()
+    await trigger.tap()
+    await list.waitFor({ state: "hidden" })
+    await field.fill("Unsent\npage draft")
+
+    await page.evaluate(() => window.showComments())
+    await field.waitFor({ state: "hidden" })
+    await page.waitForFunction(() => document.activeElement?.id === "drop-comments")
+
+    await trigger.press("Enter")
+    await list.waitFor({ state: "hidden" })
+    await field.and(page.locator(":focus")).waitFor()
+    assert.equal(await field.inputValue(), "Unsent\npage draft")
   } finally {
     await browser.close()
   }
@@ -1567,10 +1611,10 @@ test("switching app pages keeps each comment draft and its attachments on the or
     assert.equal(await page.getByRole("button", { name: "Send comment", exact: true }).isDisabled(), true)
     await field.fill("Note for About")
     assert.equal(await page.evaluate(() => window.draftCount()), 2)
-    await page.evaluate(() => window.setIslandVisible(false))
+    await page.evaluate(() => window.setPageTabVisible(false))
     await trigger.waitFor({ state: "hidden" })
     assert.equal(await page.evaluate(() => window.draftCount()), 2)
-    await page.evaluate(() => window.setIslandVisible(true))
+    await page.evaluate(() => window.setPageTabVisible(true))
     assert.equal(await trigger.getAttribute("aria-expanded"), "false")
     await trigger.click()
     assert.equal(await field.inputValue(), "Note for About")
@@ -1612,14 +1656,14 @@ test("a popover closing as Zen folds focuses the handle unless dismissed from ou
   }
 }, 30_000)
 
-test("the island shows your own unanswered page comments without a count, as nothing waits on you", async () => {
+test("the tab shows your own unanswered page comments without a count, as nothing waits on you", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
     page.setDefaultTimeout(5000)
     await openDock(page, "?composer=3&idle&mine")
     const trigger = page.getByRole("button", { name: "3 comments on the whole page, none waiting on you", exact: true })
-    assert.equal((await trigger.innerText()).trim(), "")
+    assert.equal((await trigger.innerText()).trim(), "Whole page")
     assert.equal(await trigger.getAttribute("data-waiting"), null)
     await trigger.click()
     const rows = page.getByRole("list", { name: "Comments on the whole page" }).getByRole("listitem")
@@ -1629,14 +1673,14 @@ test("the island shows your own unanswered page comments without a count, as not
   }
 }, 30_000)
 
-test("the island counts the open whole-page comments, lists them above the box, and a row opens its thread", async () => {
+test("the tab counts the open whole-page comments, lists them above the box, and a row opens its thread", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
     page.setDefaultTimeout(5000)
     await openDock(page, "?composer=2&idle")
     const trigger = page.getByRole("button", { name: "2 comments on the whole page, 2 waiting on you", exact: true })
-    assert.equal(await trigger.innerText(), "2")
+    assert.equal((await trigger.innerText()).trim(), "Whole page · 2")
     assert.equal(await page.getByRole("textbox", { name: "Comment on this item", exact: true }).isVisible(), false)
     await trigger.click()
     const opened = page.getByRole("button", { name: "Comment on the whole page, 2 open", exact: true })
@@ -1651,7 +1695,7 @@ test("the island counts the open whole-page comments, lists them above the box, 
     assert.ok(list.y + list.height <= input.y, "the comments sit above the box")
     await page.getByRole("textbox", { name: "Comment on this item", exact: true }).press("Escape")
     assert.equal(await trigger.getAttribute("aria-expanded"), "false")
-    assert.equal(await page.evaluate(() => document.activeElement.dataset.pageIslandTrigger), "")
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.pageTabTrigger), "")
     await trigger.click()
     await rows.nth(1).getByRole("button").click()
     assert.deepEqual(await page.evaluate(() => window.opened), ["c1"])
