@@ -194,7 +194,7 @@ watch(commentMode, (on) => {
     tool.value = "browse"
   } else if (commentsOpen.value) closeComments()
 })
-const pageIsland = useTemplateRef<{ show: () => Promise<void>; close: () => void }>("pageIsland")
+const pageTab = useTemplateRef<{ show: () => Promise<void>; close: () => void }>("pageTab")
 const pageDrafts = new Set<string>()
 function trackPageDraft(id: string, pending: boolean) {
   if (pending) pageDrafts.add(id)
@@ -206,7 +206,7 @@ async function commentOnPage() {
     if (commentsOpen.value) closeComments()
     commentMode.value = true
     await nextTick()
-    return pageIsland.value?.show()
+    return pageTab.value?.show()
   }
   showComments()
   await nextTick()
@@ -1666,8 +1666,7 @@ function dropPalette() {
               },
             ]
           : []),
-        ...(hasIslandComments.value ||
-        (!lightbox.value && !shownVersion.value && framed.value && pinned.value.length > 0)
+        ...(hasPageComments.value || (!lightbox.value && !shownVersion.value && framed.value && pinned.value.length > 0)
           ? [
               {
                 label: "Hide comments",
@@ -2061,12 +2060,12 @@ const dockOpen = computed(
   () => commentsOpen.value && !editing.value && !trashed.value && !floating.value && !awaitingSpot.value,
 )
 const wholePage = computed(() => pageComments.value.filter((comment) => comment.kind === "page" && needsLook(comment)))
-const islandShown = computed(
+const pageTabShown = computed(
   () =>
     drop.value.kind !== "board" && annotationsEnabled.value && !editing.value && !lightbox.value && !shownVersion.value,
 )
-const hasIslandComments = computed(() => islandShown.value && wholePage.value.length > 0)
-watch(popover, (shown) => shown && pageIsland.value?.close())
+const hasPageComments = computed(() => pageTabShown.value && wholePage.value.length > 0)
+watch(popover, (shown) => shown && pageTab.value?.close())
 const pillNeeded = computed(() => reviewing.value || Boolean(variants.value && !lightbox.value && !shownVersion.value))
 const pillFolded = computed(() => zen.value && !pillNeeded.value)
 const commentTrack = computed(() => hasComments.value && !trashed.value && !editing.value && !marking.value)
@@ -2110,6 +2109,7 @@ const currentPicks = computed(() =>
 const currentThreads = computed(() => (drop.value.decisions ?? []).map((decision) => decision.thread ?? []))
 const currentVotes = computed(() => (drop.value.decisions ?? []).map((decision) => decision.votes))
 const decisionCollapsed = ref(false)
+watch(decisionCollapsed, (folded) => !folded && pageTab.value?.close())
 const shownQuestion = ref(0)
 watch(
   () => drop.value.id,
@@ -2612,17 +2612,6 @@ watch(
             </UTooltip>
           </template>
 
-          <ViewerPageIsland
-            ref="pageIsland"
-            :key="drop.id"
-            :can-comment="canCommentOnPage && !marking"
-            :comments="overlays.pins ? wholePage : []"
-            :commenting="commentMode"
-            :draft-key="isApp ? page : undefined"
-            :visible="islandShown"
-            @draft-change="trackPageDraft"
-            @open="focusComment"
-          />
           <LazyViewerDiff
             v-if="shownVersion && !editing"
             :key="shownVersion.version"
@@ -2659,8 +2648,9 @@ watch(
               />
             </span>
           </template>
-          <template v-if="decisions" #decision>
+          <template #decision>
             <ViewerDecision
+              v-if="decisions"
               :key="`${drop.id}:${drop.version}:${decisionsRevision ?? 0}`"
               ref="decisionRef"
               v-model:collapsed="decisionCollapsed"
@@ -2674,6 +2664,18 @@ watch(
               :votes="currentVotes"
               @answer="decide"
               @edit="editAnswerMessage"
+            />
+            <ViewerPageTab
+              ref="pageTab"
+              :key="drop.id"
+              :can-comment="canCommentOnPage && !marking"
+              :comments="overlays.pins ? wholePage : []"
+              :commenting="commentMode"
+              :draft-key="isApp ? page : undefined"
+              :visible="pageTabShown"
+              @draft-change="trackPageDraft"
+              @expand="decisionCollapsed = true"
+              @open="focusComment"
             />
           </template>
           <template #panel>
@@ -2815,7 +2817,7 @@ watch(
                 :waiting="deliveryCount"
                 :list-open="commentsOpen && !popover"
                 :pins="
-                  hasIslandComments ||
+                  hasPageComments ||
                   (!lightbox &&
                     !shownVersion &&
                     (framed || pdf) &&
