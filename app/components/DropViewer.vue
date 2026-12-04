@@ -586,6 +586,7 @@ function nextWidth() {
   docWidth.value = widths[(at + 1) % widths.length]!.value
 }
 const zen = useZen()
+const proseShape = useProseShape()
 const peek = ref(false)
 const toggleZen = () => (zen.value = !zen.value)
 watch(zen, (on) => on && (moreOpen.value = false))
@@ -621,6 +622,7 @@ const { docFrames, contentOrigin, frameSrc, frameKey, frameScheme, ready, send, 
     }),
     width: docWidth,
     zen,
+    shape: proseShape,
     annotations,
     clickComments: commentMode,
     threadOverCard: computed(() => Boolean(threadSpot.value?.rail)),
@@ -1275,7 +1277,19 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
         ]
       : []),
   ]
-  return [about, view, review, danger].filter((group) => group.length)
+  const experimental: DropdownMenuItem[] = widens.value
+    ? [
+        { type: "label" as const, label: "Experimental" },
+        {
+          type: "checkbox" as const,
+          label: "Shape prose",
+          icon: "i-mingcute-align-left-line",
+          checked: proseShape.value,
+          ...pick("shape", () => (proseShape.value = !proseShape.value)),
+        },
+      ]
+    : []
+  return [about, view, review, experimental, danger].filter((group) => group.length)
 })
 const clipboardMarkdown = computed(() => {
   const { kind, content } = drop.value

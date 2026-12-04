@@ -89,6 +89,30 @@ body {
   color: var(--ui-text-muted);
 }
 
+/* A folder's table: the name takes what the other columns, sized to their content, leave. Each row is a folder-row. */
+@utility folder-table {
+  display: grid;
+  column-gap: 0.75rem;
+  grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+  @container folder-list (width >= 40rem) {
+    grid-template-columns: auto 1.75rem minmax(0, 1fr) fit-content(12rem) auto;
+  }
+}
+
+@utility folder-secondary {
+  display: none;
+  @container folder-list (width >= 40rem) {
+    display: block;
+  }
+}
+
+@utility folder-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
 /* Docs prose: compact gray body text; links, inline code, and emphasis in the highlighted color. */
 @utility docs-prose {
   font-size: 0.875rem;

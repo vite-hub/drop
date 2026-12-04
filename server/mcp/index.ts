@@ -7,6 +7,7 @@ import { identify } from "../utils/identity"
 import { requestLog } from "../utils/logs"
 import { mcpSkills, skillResources } from "../utils/mcp-skills"
 import addressFeedback from "./prompts/address_feedback"
+import watchPrompt from "./prompts/watch"
 import acceptSuggestion from "./tools/accept_suggestion"
 import createCodeImage from "./tools/create_code_image"
 import createFolder from "./tools/create_folder"
@@ -123,7 +124,7 @@ export function mcpFor(origin: string) {
         viewBoard,
         ...siteCommentTools,
       ],
-      prompts: [addressFeedback],
+      prompts: [addressFeedback, watchPrompt],
       resources: skillResources,
       onToolCall: ({ name, result, durationMs, event }) => {
         const log = useLogger(event)
