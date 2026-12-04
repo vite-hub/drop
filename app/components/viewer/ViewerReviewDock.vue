@@ -16,7 +16,7 @@ const root = useTemplateRef<HTMLElement>("root")
 const panel = useTemplateRef<HTMLElement>("panel")
 const toolbar = useTemplateRef<HTMLElement>("toolbar")
 const tabs = useTemplateRef<HTMLElement>("tabs")
-const tabChildren = shallowRef<Element[]>([])
+const tabChildren = shallowRef<HTMLElement[]>([])
 function updateTabJoins() {
   const visible = tabChildren.value.flatMap((child) => {
     const tab = child.matches('[data-page-tab]:is([data-state="hint"], [data-state="count"])')
@@ -32,7 +32,7 @@ function updateTabJoins() {
   for (let index = 1; index < visible.length; index++) {
     const left = visible[index - 1]!
     const right = visible[index]!
-    if (Math.abs(left.box.bottom - right.box.bottom) < 0.5 && Math.abs(left.box.right - right.box.left) < 1.5) {
+    if (Math.abs(left.box.top - right.box.top) < 0.5 && Math.abs(left.box.right - right.box.left) < 1.5) {
       joinedRight.add(left.child)
       joinedLeft.add(right.child)
     }
@@ -43,7 +43,7 @@ function updateTabJoins() {
   }
 }
 function syncTabChildren() {
-  tabChildren.value = Array.from(tabs.value?.children ?? [])
+  tabChildren.value = Array.from(tabs.value?.children ?? []).filter((child) => child instanceof HTMLElement)
   updateTabJoins()
 }
 watch(tabs, syncTabChildren, { flush: "post" })
