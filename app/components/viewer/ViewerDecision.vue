@@ -1017,6 +1017,7 @@ function nextOpen(from: number) {
   outline: none;
   transition:
     background-color 150ms ease-out,
+    border-radius 150ms ease-out,
     scale 150ms ease-out;
 }
 .opt:hover:not(:disabled) {
@@ -1024,6 +1025,16 @@ function nextOpen(from: number) {
 }
 .opt[aria-pressed="true"] {
   background: var(--pressed);
+}
+/* Picked options next to each other join into one block, as selected rows do in a Finder list, instead of touching at
+   their rounded corners. */
+.opts:not(.cards) > li:has(+ li > .opt[aria-pressed="true"]) > .opt[aria-pressed="true"] {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+.opts:not(.cards) > li:has(> .opt[aria-pressed="true"]) + li > .opt[aria-pressed="true"] {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
 }
 /* Once you have answered, each option fills by its share of the answers, like a poll's bar. */
 .opt[data-results] {

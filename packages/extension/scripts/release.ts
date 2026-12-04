@@ -3,6 +3,7 @@ import { createHash } from "node:crypto"
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { basename } from "node:path"
 import { fileURLToPath } from "node:url"
+import { packageVersion } from "./package-version.ts"
 
 const PACKAGE = fileURLToPath(new URL("../", import.meta.url))
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url))
@@ -45,14 +46,13 @@ function parts(version: string) {
 }
 
 function release(version: string) {
-  if (parts(version).length !== 3) throw new Error(`The extension's version ${version} isn't X.Y.Z.`)
+  if (parts(version).length !== 3) throw new Error(`Drop's version ${version} isn't X.Y.Z.`)
   return version
 }
 
 export function stableVersion(tag: string, version: string) {
   release(version)
-  if (tag !== `extension-v${version}`)
-    throw new Error(`The tag ${tag} doesn't match packages/extension/package.json, which says ${version}.`)
+  if (tag !== `v${version}`) throw new Error(`The tag ${tag} doesn't match package.json, which says ${version}.`)
   return version
 }
 
@@ -88,10 +88,6 @@ ${prefix}pnpm --filter @vite-hub/drop-extension build
 
 function git(...args: string[]) {
   return execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim()
-}
-
-function packageVersion(): string {
-  return JSON.parse(readFileSync(`${PACKAGE}package.json`, "utf8")).version
 }
 
 function zip(directory: string, file: string) {
