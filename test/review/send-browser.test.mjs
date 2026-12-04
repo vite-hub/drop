@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { chromium, firefox } from "playwright"
 import { test } from "vite-plus/test"
 import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
+import { pickFromMenu } from "./pill-menu.mjs"
 
 const SITE = "https://site.test"
 const DROP = "https://drop.test"
@@ -83,12 +84,12 @@ async function open(browser, source = html) {
   const page = await context.newPage()
   await page.goto(SITE + "/pricing")
   const ui = page.locator("drop-review")
-  await ui.getByRole("button", { name: "Comment" }).waitFor()
+  await ui.getByRole("button", { name: /^Comments\b/ }).waitFor()
   return { drop, page, ui }
 }
 
 async function comment(page, ui, words) {
-  await ui.getByRole("button", { name: "Comment" }).click()
+  await ui.getByRole("button", { name: /^Comments\b/ }).click()
   await page.mouse.click(120, 60)
   await ui.getByRole("textbox", { name: "Comment" }).fill(words)
   await ui.getByRole("button", { name: "Send" }).click()
@@ -124,7 +125,7 @@ test("a sent comment's pin shows before its screenshot and Drop's answer, and th
     assert.equal(await ui.locator(".pop").isHidden(), true)
     assert.equal(drop.posts.length, 0)
     // Nothing else opens while it's on its way: the note stays for a send that fails.
-    await ui.getByRole("button", { name: "Comment", exact: true }).click()
+    await ui.getByRole("button", { name: /^Comments\b/ }).click()
     await ui.getByText("Sending your comment…").waitFor()
 
     await page.evaluate(() => window.finishShot())
@@ -182,7 +183,7 @@ test("a tooltip stays open while writing, and its saved comment stays reachable 
     </body></html>`
     const { drop, page, ui } = await open(browser, source)
     await page.getByRole("button", { name: "Price details" }).click()
-    await ui.getByRole("button", { name: "Comment", exact: true }).click()
+    await ui.getByRole("button", { name: /^Comments\b/ }).click()
     const tip = page.getByRole("tooltip")
     const box = await tip.boundingBox()
     await page.mouse.click(box.x + 20, box.y + box.height / 2)
@@ -199,7 +200,8 @@ test("a tooltip stays open while writing, and its saved comment stays reachable 
 
     await page.mouse.click(10, 10)
     assert.equal(await tip.isHidden(), true)
-    await ui.getByRole("button", { name: "1 open comment on this page", exact: true }).click()
+    assert.equal(await ui.locator("[data-act=comment]").getAttribute("aria-label"), "Comments, 1 open")
+    await pickFromMenu(ui, "comments")
     await ui.locator(".list .row-item").click()
     await ui.locator(".thread").getByText("Explain the tax rate", { exact: true }).waitFor()
   } finally {
@@ -304,7 +306,7 @@ const DICTATED =
   "moves below the fold. Could the button keep one line and the price stay next to it?"
 
 async function pasteInto(page, ui, typed, caret) {
-  await ui.getByRole("button", { name: "Comment", exact: true }).click()
+  await ui.getByRole("button", { name: /^Comments\b/ }).click()
   await page.mouse.click(120, 60)
   const note = ui.getByRole("textbox", { name: "Comment" })
   await note.fill(typed)
@@ -420,7 +422,7 @@ for (const [name, type] of [
     const browser = await type.launch(LAUNCH)
     try {
       const { page, ui } = await open(browser)
-      await ui.getByRole("button", { name: "Comment", exact: true }).click()
+      await ui.getByRole("button", { name: /^Comments\b/ }).click()
       await page.mouse.click(120, 60)
       await ui.getByRole("textbox", { name: "Comment" }).fill("See the screenshot")
       await page.evaluate(() => {

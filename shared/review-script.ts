@@ -1,4 +1,4 @@
-import PAGE_PILL from "vite-hub/page/pill.js?raw"
+import PAGE_PILL from "@drop/review-pill"
 import DROP_MARK from "./drop-mark.svg?raw"
 import { ELEMENT_NAMING, INK, KEY_SCROLL, PALETTE_KEY } from "./plan-runtime"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
@@ -98,7 +98,18 @@ textarea[readonly] { background: var(--soft); cursor: progress; }
 /* The toolbar's segments, in the pill: its buttons, a separator across the flow, and Done as the one filled button. */
 .seg .sep { width: 1px; height: 16px; margin: 0 3px; flex: none; background: var(--vitehub-pill-line); }
 drop-review-pill:is([edge=left], [edge=right]) .seg .sep { width: 16px; height: 1px; margin: 3px 0; }
-.seg .count { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--vitehub-pill-hover); font: 500 11px/16px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; }
+/* The comments track, as in Drop's viewer: Comments with its open count and what's new, the eye, and Copy prompt while
+   a comment waits for an answer. */
+.track { display: flex; align-items: center; gap: 2px; border-radius: 8px; background: rgb(255 255 255 / 7%); }
+drop-review-pill:is([edge=left], [edge=right]) .track { flex-direction: column; }
+.track .count, .track .fresh { padding: 0 4px; border-radius: 4px; background: var(--vitehub-pill-hover); font: 500 10px/17px ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.track .fresh { background: var(--vitehub-pill-on); color: var(--vitehub-pill-on-text); }
+.track :is(.count, .fresh)[hidden] { display: none; }
+.track .eye { padding: 0; aspect-ratio: 1; justify-content: center; }
+@media (max-width: 380px) {
+  drop-review-pill:is([edge=top], [edge=bottom]) .track .caption { display: none; }
+  drop-review-pill:is([edge=top], [edge=bottom]) .track [data-act=prompt] { justify-content: center; }
+}
 .seg .go { background: var(--vitehub-pill-on); color: var(--vitehub-pill-on-text); }
 .seg .go:disabled { opacity: .5; cursor: default; }
 /* Related links goes away with the review buttons while someone draws. */
@@ -153,7 +164,7 @@ drop-review-pill:is([edge=left], [edge=right]) .seg .sep { width: 16px; height: 
 .links .num { min-width: 2ch; color: #a3a3a3; font: 500 11px/18px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; font-variant-numeric: tabular-nums; }
 .links a[aria-current=page] { background: rgb(255 255 255 / .08); color: #fafafa; }
 .links svg.ok { color: #22c55e; stroke-width: 26; }
-.seg .count.new, .links .new { background: var(--primary); color: var(--primary-fg); }
+.links .new { background: var(--primary); color: var(--primary-fg); }
 .links .new { min-width: 16px; height: 16px; margin-left: auto; padding: 0 4px; border-radius: 8px; font: 500 11px/16px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; }
 ` +
   PRESENCE_CURSOR_STYLE +
@@ -164,7 +175,6 @@ const ICONS = {
   comment: svg(
     `<path d="M132 36a92 92 0 0 1 0 184H56a16 16 0 0 1-16-16v-76a92 92 0 0 1 92-92z"/><path d="M104 108h60M104 150h28"/>`,
   ),
-  list: svg(`<path d="M40 72h176M40 128h176M40 184h112"/>`),
   eye: svg(
     `<path d="M24 128s40-72 104-72 104 72 104 72-40 72-104 72S24 128 24 128z"/><circle cx="128" cy="128" r="28"/>`,
   ),
@@ -178,9 +188,6 @@ const ICONS = {
   pen: svg(`<path d="M180 36l40 40L92 204l-52 12 12-52z"/>`),
   arrow: svg(`<path d="M60 196 192 64"/><path d="M96 64h96v96"/>`),
   text: svg(`<path d="M56 72V56h144v16"/><path d="M128 56v144"/><path d="M100 200h56"/>`),
-  measure: svg(
-    `<rect x="24" y="84" width="208" height="88" rx="8"/><path d="M64 84v32M104 84v20M144 84v32M184 84v20"/>`,
-  ),
   prompt: svg(
     `<path d="M96 40h64v40H96z"/><path d="M160 60h24a16 16 0 0 1 16 16v132a16 16 0 0 1-16 16H72a16 16 0 0 1-16-16V76a16 16 0 0 1 16-16h24"/><path d="M96 136h64M96 176h40"/>`,
   ),
@@ -236,7 +243,7 @@ const MARKUP = `<div class="ui">
 <div class="mark" hidden></div>
 <div class="inked" hidden><svg class="ink"></svg></div>
 ${FOLDER}
-<div class="seg bar" slot="review"><button type="button" data-act="comment">${ICONS.comment}Comment</button><button type="button" data-act="mark" title="Draw on the page with a marker, a pen, or arrows, or label it">${ICONS.marker}Highlight</button><button type="button" data-act="measure" aria-pressed="false" aria-keyshortcuts="S" title="Measure an element, and the space from it to another (S)">${ICONS.measure}Measure</button><button type="button" data-act="list" hidden>${ICONS.list}<span class="count"></span></button><button type="button" data-act="copy" hidden title="Copy the review's link" aria-label="Copy the review's link">${ICONS.link}</button><button type="button" data-act="prompt" hidden title="Copy a prompt for your agent to answer the open comments" aria-label="Copy a prompt for your agent">${ICONS.prompt}</button><button type="button" data-act="pins" hidden aria-pressed="false" title="Hide comments" aria-label="Hide comments">${ICONS.eye}</button><button type="button" class="people" data-act="people" hidden aria-pressed="true"></button></div>
+<div class="seg bar" slot="review"><div class="track" role="group" aria-label="Comments"><button type="button" data-act="comment" aria-label="Comments" title="Comment on the page">${ICONS.comment}<span class="caption">Comments</span><span class="count" hidden></span><span class="fresh" hidden></span></button><button type="button" class="eye" data-act="pins" hidden aria-pressed="false" title="Hide comments" aria-label="Hide comments">${ICONS.eye}</button><button type="button" data-act="prompt" aria-label="Copy prompt" hidden title="Copy a prompt for your agent to answer the open comments">${ICONS.prompt}<span class="caption">Copy prompt</span></button></div><button type="button" class="people" data-act="people" hidden aria-pressed="true"></button><span class="more"></span></div>
 <div class="seg related" slot="related" hidden><button type="button" data-act="related" aria-haspopup="true" aria-expanded="false" aria-controls="related-links">${ICONS.link}Related links</button></div>
 <div class="draw" hidden><div class="hint">Click a spot or drag over an area. Esc cancels.</div></div>
 <div class="box" hidden></div>
@@ -514,11 +521,11 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const $ = (selector, from) => (from || root).querySelector(selector);
   const bar = $(".bar"), draw = $(".draw"), box = $(".box"), pop = $(".pop"), toast = $(".toast"), mark = $(".mark");
   const pinLayer = $(".pins"), thread = $(".thread"), list = $(".list"), listItems = $(".items", list);
-  const listButton = $("[data-act=list]", bar), pinsButton = $("[data-act=pins]", bar), count = $(".count", bar);
-  const copyButton = $("[data-act=copy]", bar), peopleButton = $("[data-act=people]", bar);
+  const commentButton = $("[data-act=comment]", bar), pinsButton = $("[data-act=pins]", bar), count = $(".count", bar), freshChip = $(".fresh", bar);
+  const peopleButton = $("[data-act=people]", bar);
   const showResolved = $("[data-act=resolved]", list), showOutdated = $("[data-act=outdated]", list), awayToggle = $(".away-toggle", list);
   const tools = $(".tools"), paint = $(".paint"), inked = $(".inked"), ink = $(".ink", inked);
-  const gauge = $(".gauge"), measureButton = $("[data-act=measure]", bar);
+  const gauge = $(".gauge");
 
   const related = $(".related"), relatedButton = $("button", related), links = $(".links");
   const folderSeg = $(".folder"), folderList = $("#folder-items"), spot = $("[data-act=items]", folderSeg);
@@ -565,6 +572,36 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   let threads = [], unseen = null, openN = null, hoverN = null, listOnly = null, pinsShown = true, here = "", counted = "";
   let strokes = [], forgetStroke = () => {}, still = null, inkAt = { x: 0, y: 0 };
   const pinFor = new Map(), elementFor = new Map(), imageUrls = new Map(), shownImages = new Set();
+  // The tools past the comments are in the More menu, as in Drop's viewer. Its icons are Lucide's, in a 24 box.
+  // The list shows once the page has threads, and with more than one place to send to it stays reachable for its switch.
+  const listShown = () => threads.length > 0 || targets().length > 1;
+  const moreBar = $(".more", bar);
+  const menu = ViteHubPagePill.mountViteHubPageAccount({
+    bar: moreBar,
+    pill,
+    items: () => [
+      [
+        { id: "mark", label: "Marker", icon: "m9 11-6 6v3h9l3-3M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4", press: () => void markFromMenu() },
+        { id: "measure", label: "Measure", icon: "M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0ZM14.5 12.5l2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2", keys: "S", checked: !gauge.hidden, press: () => measure(gauge.hidden) },
+      ],
+      listShown() ? [{ id: "comments", label: "All comments", icon: "M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13", press: toggleList }] : [],
+      threads.length ? [{ id: "copy", label: "Copy link", icon: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71", press: copyReviewLink }] : [],
+    ],
+    signal,
+  });
+  const moreMenu = $("[popover]", moreBar.shadowRoot);
+  moreMenu.popover = "manual";
+  const moreOpen = () => moreMenu.matches(":popover-open");
+  for (const type of ["click", "auxclick"]) {
+    document.addEventListener(type, (event) => {
+      if (!moreOpen()) return;
+      const path = event.composedPath();
+      if (!path.includes(host) && !path.includes(moreBar)) moreMenu.hidePopover();
+    }, { capture: true, signal });
+    root.addEventListener(type, (event) => {
+      if (moreOpen() && !event.composedPath().includes(moreBar)) moreMenu.hidePopover();
+    }, { capture: true, signal });
+  }
 
   function save(value) {
     session = value || null;
@@ -799,13 +836,11 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
 
   function render() {
     const shown = session ? visible() : [];
-    // The list shows once the page has threads: before someone connects there is nothing to count.
-    copyButton.hidden = pinsButton.hidden = !threads.length;
-    // With more than one place to send to, the list stays reachable for its switch.
-    listButton.hidden = !threads.length && targets().length < 2;
+    pinsButton.hidden = !threads.length;
     // Copy prompt shows while a thread waits for an answer, as Drop's prompt counts them: an agent's reply ends the wait.
     promptButton.hidden = !threads.some((item) => item.waiting);
-    if (listButton.hidden) list.hidden = true;
+    if (!listShown()) list.hidden = true;
+    menu.update();
     for (const [n, pin] of pinFor) if (!shown.some((item) => item.n === n && item.element)) { pin.remove(); pinFor.delete(n); }
     for (const item of shown) {
       if (!item.element) continue;
@@ -840,15 +875,17 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function paintCount() {
     const outdated = threads.filter((item) => !item.resolved && away(item)).length;
     const open = threads.filter((item) => !item.resolved).length - outdated;
-    const fresh = unseen ? unseen.count : 0;
-    const key = open + "/" + outdated + "/" + fresh;
+    const news = unseen ? unseen.count : 0;
+    const key = open + "/" + outdated + "/" + news;
     if (key === counted) return;
     counted = key;
     count.textContent = String(open);
-    count.classList.toggle("new", fresh > 0);
-    listButton.title = open + " open comment" + (open === 1 ? "" : "s") + " on this page" + (outdated ? ", " + outdated + " outdated" : "") +
-      (fresh ? ", " + fresh + " new on this review since you last looked, latest from " + unseen.by : "");
-    listButton.setAttribute("aria-label", listButton.title);
+    count.hidden = !open;
+    freshChip.textContent = news + " new";
+    freshChip.hidden = !news;
+    commentButton.title = "Comment on the page" + (open ? ". " + open + " open comment" + (open === 1 ? "" : "s") + " on this page" : "") +
+      (outdated ? ", " + outdated + " outdated" : "") + (news ? ", " + news + " new on this review since you last looked, latest from " + unseen.by : "");
+    commentButton.setAttribute("aria-label", ["Comments", open ? open + " open" : "", news ? news + " new since you last looked" : ""].filter(Boolean).join(", "));
     awayToggle.hidden = !outdated;
     $("span", awayToggle).textContent = outdated + " outdated";
     if (!list.hidden) renderList();
@@ -1718,10 +1755,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     }
   }
 
-  $("[data-act=mark]", bar).addEventListener("click", async () => {
+  async function markFromMenu() {
     ${signInFirst}
     startMarking();
-  });
+  }
   // A press on a size or colour keeps the label being typed open, so the pick goes to it.
   tools.addEventListener("mousedown", (e) => { if (typingLabel() && e.target.closest("[data-size], [data-color]")) e.preventDefault(); });
   tools.addEventListener("click", (e) => {
@@ -1736,6 +1773,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   });
 
   addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !e.isComposing && moreOpen()) {
+      e.preventDefault(); e.stopPropagation(); moreMenu.hidePopover(); return;
+    }
     // While someone draws, the tips' keys, [ and ] for the size, Undo, Enter, and Esc are Highlight's, not the page's.
     if (!paint.hidden) {
       // A label being typed takes the keys, but ⌘Enter puts it down and sends, and ⌘K opens Drop's palette.
@@ -1811,7 +1851,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     }
     gauge.hidden = !on;
     gaugePicked = gaugePoint = null;
-    measureButton.setAttribute("aria-pressed", String(on));
+    menu.update();
     redrawGauge();
     layout();
   }
@@ -1866,7 +1906,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       }
     }, { capture: true, passive: false });
   }
-  measureButton.addEventListener("click", () => measure(gauge.hidden));
   // Site fields can be inside closed shadow roots, so only use S on the bare page or in Drop's own controls.
   const typing = (node) => Boolean(node) && (node.isContentEditable || /^(input|textarea|select)$/.test(node.localName));
   const canMeasureFromKey = () => paint.hidden && draw.hidden && pop.hidden;
@@ -1903,7 +1942,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     ${signInFirst}
     startDrawing();
   });
-  listButton.addEventListener("click", () => { if (list.hidden || listOnly) openList(); else list.hidden = true; });
+  function toggleList() { if (list.hidden || listOnly) openList(); else list.hidden = true; }
   // A press anywhere else on the page closes the thread, the list, or Related links, as in Figma.
   addEventListener("pointerdown", (e) => {
     if (e.composedPath().includes(host)) return;
@@ -1923,7 +1962,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   showResolved.addEventListener("change", () => { render(); markSeen(); });
   showOutdated.addEventListener("change", () => { renderList(); markSeen(); });
   $("[data-act=close]", list).addEventListener("click", () => { list.hidden = true; });
-  copyButton.addEventListener("click", copyReviewLink);
   promptButton.addEventListener("click", copyPrompt);
   $("[data-act=close]", thread).addEventListener("click", closeThread);
   $("[data-act=cancel]", pop).addEventListener("click", cancel);

@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { chromium } from "playwright"
 import { test } from "vite-plus/test"
 import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
+import { pickFromMenu } from "./pill-menu.mjs"
 
 const SITE = "https://site.test"
 const DROP = "https://drop.test"
@@ -161,10 +162,10 @@ test("Related links shows on a site a drop links to, connects on the first press
     // Comment closes it too, and the button goes with the review buttons while someone draws.
     await button.click()
     await menu.waitFor()
-    await pill.getByRole("button", { name: "Comment", exact: true }).click()
+    await pill.getByRole("button", { name: /^Comments\b/ }).click()
     await menu.waitFor({ state: "hidden" })
     await page.keyboard.press("Escape")
-    await pill.getByRole("button", { name: "Highlight", exact: true }).click()
+    await pickFromMenu(pill, "mark")
     await button.waitFor({ state: "hidden" })
     await page.keyboard.press("Escape")
     await button.waitFor()
@@ -218,7 +219,7 @@ test("a delayed Related links lookup preserves a newer comment and its selected 
     const { context, page, pill, button, menu, posts } = await open(browser, { connected: true, relatedGate })
     await button.click()
     await pill.locator(".related button[aria-busy=true]").waitFor()
-    await pill.getByRole("button", { name: "Comment", exact: true }).click()
+    await pill.getByRole("button", { name: /^Comments\b/ }).click()
     const heading = await page.locator("h1").boundingBox()
     await page.mouse.click(heading.x + 20, heading.y + heading.height / 2)
     const note = page.locator("drop-review .pop textarea")

@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { chromium, firefox } from "playwright"
 import { expect, test } from "vite-plus/test"
 import { reviewScript } from "../../shared/review-script.ts"
+import { pickFromMenu } from "./pill-menu.mjs"
 
 const SITE = "https://shop.example.com"
 const SCRIPT = reviewScript({ host: "extension" })
@@ -93,7 +94,7 @@ async function inject(page) {
 const sent = (page, type) => page.evaluate((type) => window.sent.filter((m) => !type || m.type === type), type)
 
 async function compose(page, ui, words) {
-  await ui.getByRole("button", { name: "Comment", exact: true }).click()
+  await ui.getByRole("button", { name: /^Comments\b/ }).click()
   await page.mouse.click(120, 60)
   await ui.getByRole("textbox", { name: "Comment" }).fill(words)
 }
@@ -103,7 +104,7 @@ test("the extension's toolbar sends through its host, to the target it names, an
   try {
     const { page, elsewhere, ui } = await open(browser)
     await inject(page)
-    await ui.getByRole("button", { name: "Comment", exact: true }).waitFor()
+    await ui.getByRole("button", { name: /^Comments\b/ }).waitFor()
     assert.deepEqual(
       (await sent(page, "session"))[0],
       { v: 1, type: "session", target: "pr-12" },
@@ -142,7 +143,7 @@ test("the extension's toolbar sends through its host, to the target it names, an
     )
 
     // The switch, in the list's head, moves the toolbar to another target with its own session and threads.
-    await ui.getByRole("button", { name: /open comment/ }).click()
+    await pickFromMenu(ui, "comments")
     await ui.getByRole("combobox", { name: "Where comments go" }).selectOption("notes")
     await page.waitForFunction(() => window.sent.some((m) => m.type === "list" && m.target === "notes"))
     assert.ok(
@@ -186,7 +187,7 @@ test("a delayed receipt confirms Send without restoring a thread after sign-out"
     await page.evaluate(() => window.releaseReceipt())
     await ui.getByText("Sent as #1.").waitFor()
     assert.equal(await ui.locator(".pin").count(), 0)
-    await ui.locator("[data-act=list]").click()
+    await pickFromMenu(ui, "comments")
     assert.equal(await ui.getByText("Saved just before disconnect", { exact: true }).count(), 0)
     assert.equal(await ui.locator(".pop textarea").inputValue(), "")
   } finally {
@@ -243,7 +244,7 @@ test("a remembered target without a session still lets you pick another review",
       }
     })
     await inject(page)
-    await ui.locator(".bar [data-act=list]").click()
+    await pickFromMenu(ui, "comments")
     const picker = ui.getByRole("combobox", { name: "Where comments go" })
     assert.equal(await picker.inputValue(), "notes")
     await picker.selectOption("pr-12")
@@ -294,7 +295,7 @@ test("the extension's folder comes from its host, for the review target only, an
     await expect.poll(() => slot.locator("[data-act=approve]").getAttribute("aria-label")).toBe("Approved by Ada. Undo")
 
     // Someone's own notes are never in a folder: the toolbar doesn't ask, and the slot goes.
-    await ui.locator(".bar [data-act=list]").click()
+    await pickFromMenu(ui, "comments")
     await ui.getByRole("combobox", { name: "Where comments go" }).selectOption("notes")
     await page.waitForFunction(() => window.sent.some((m) => m.type === "list" && m.target === "notes"))
     await slot.waitFor({ state: "hidden" })
@@ -344,7 +345,7 @@ test("two targets with a thread #1 put their pins on different elements", async 
         translate,
       )
     await waitForPin(first)
-    await ui.getByRole("button", { name: /open comment/ }).click()
+    await pickFromMenu(ui, "comments")
     await ui.getByRole("combobox", { name: "Where comments go" }).selectOption("notes")
     await waitForPin(second)
   } finally {
@@ -357,7 +358,7 @@ test("only its host takes the toolbar off, not the page; a second copy waits for
   try {
     const { page, ui } = await open(browser)
     await inject(page)
-    await ui.getByRole("button", { name: "Comment", exact: true }).waitFor()
+    await ui.getByRole("button", { name: /^Comments\b/ }).waitFor()
     await page.waitForFunction(() => window.sent.some((m) => m.type === "list"))
     // Injected again while it runs: nothing new.
     const before = (await sent(page)).length
@@ -380,7 +381,7 @@ test("only its host takes the toolbar off, not the page; a second copy waits for
     assert.equal((await sent(page)).length, after, "nothing is sent after it stops")
 
     await inject(page)
-    await ui.getByRole("button", { name: "Comment", exact: true }).waitFor()
+    await ui.getByRole("button", { name: /^Comments\b/ }).waitFor()
     await page.waitForFunction((after) => window.sent.slice(after).some((m) => m.type === "list"), after)
     assert.equal((await sent(page, "list")).at(-1).page, "/plans")
   } finally {

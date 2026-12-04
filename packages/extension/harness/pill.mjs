@@ -35,7 +35,7 @@ const context = await chromium.launchPersistentContext(profile, {
 
 async function compose(page, words) {
   const ui = page.locator("drop-review")
-  await ui.getByRole("button", { name: "Comment", exact: true }).click()
+  await ui.getByRole("button", { name: /^Comments\b/ }).click()
   await ui.locator(".draw:not([hidden])").waitFor()
   await page.mouse.click(BLOCK.left + BLOCK.width / 2, BLOCK.top + BLOCK.height / 2)
   await ui.getByRole("textbox", { name: "Comment" }).fill(words)
@@ -206,7 +206,7 @@ try {
         throw new Error(`injected ${JSON.stringify(found)}, asked ${JSON.stringify(asked)}`)
       const acme = await context.newPage()
       await acme.goto(`${ACME}/hand`)
-      const comment = acme.locator("drop-review").getByRole("button", { name: "Comment", exact: true })
+      const comment = acme.locator("drop-review").getByRole("button", { name: /^Comments\b/ })
       await acme.locator("drop-review").waitFor({ state: "attached" })
       await acme.waitForTimeout(500)
       if (await comment.isVisible()) throw new Error("the hand started open")
@@ -227,7 +227,7 @@ try {
     "a pressed pill sends a comment to the review only on a real click, with a pixel-exact screenshot",
     async () => {
       await press(page)
-      await ui.getByRole("button", { name: "Comment", exact: true }).waitFor()
+      await ui.getByRole("button", { name: /^Comments\b/ }).waitFor()
       await page.bringToFront()
       await page.evaluate(() => document.querySelector("drop-review").style.setProperty("opacity", "0", "important"))
       await page.waitForTimeout(200)
@@ -266,7 +266,7 @@ try {
 
   out.checks.reload = await step("the comment is still there after a reload", async () => {
     await page.reload()
-    const list = ui.getByRole("button", { name: /^1 open comment\b/ })
+    const list = ui.getByRole("button", { name: /^Comments, 1 open\b/ })
     await list.waitFor()
     return { title: await list.getAttribute("title"), hosts: await ui.count() }
   })
@@ -297,7 +297,7 @@ try {
       )
       await press(own)
       await until(() => own.evaluate(() => window.__dropReview === false), "the page's pill to yield")
-      await ownUi.getByRole("button", { name: "Comment", exact: true }).waitFor()
+      await ownUi.getByRole("button", { name: /^Comments\b/ }).waitFor()
       const hosts = await ownUi.count()
       if (hosts !== 1) throw new Error(`${hosts} pills`)
       await compose(own, "Taken over")
@@ -310,7 +310,8 @@ try {
   )
 
   out.checks.targetSwitch = await step("switching to My notes sends the next comment to the notes", async () => {
-    await ownUi.locator("[data-act=list]:not([hidden])").click()
+    await ownUi.getByRole("button", { name: "More", exact: true }).click()
+    await ownUi.locator("[data-item=comments]").click()
     await ownUi.getByRole("combobox", { name: "Where comments go" }).selectOption("notes")
     await own.waitForTimeout(500)
     await compose(own, "Note to self")

@@ -90,7 +90,7 @@ async function open(browser, body, threads = [], script = REVIEW_SCRIPT) {
   const page = await context.newPage()
   await page.goto(SITE + "/")
   const ui = page.locator("drop-review")
-  await ui.getByRole("button", { name: "Comment", exact: true }).waitFor()
+  await ui.getByRole("button", { name: /^Comments\b/ }).waitFor()
   return { page, ui }
 }
 
@@ -136,7 +136,7 @@ test("sharing styles preserves an SVG symbol's important inline override", async
           return Reflect.apply(encode, this, [callback, type, quality])
         }
       })
-      await ui.getByRole("button", { name: "Comment", exact: true }).click()
+      await ui.getByRole("button", { name: /^Comments\b/ }).click()
       await page.mouse.click(50, 50)
       await page.waitForFunction(() => window.capturePixel, null, { timeout: 10_000 })
       pixels.push(await page.evaluate(() => window.capturePixel))
@@ -155,7 +155,7 @@ test("comments on a long table each decode a small screenshot, and the tab's mem
     const { page, ui } = await open(browser, TABLE)
     const comment = async (i) => {
       await page.evaluate((y) => scrollTo(0, y), i * 400)
-      await ui.getByRole("button", { name: "Comment", exact: true }).click()
+      await ui.getByRole("button", { name: /^Comments\b/ }).click()
       await page.mouse.click(200, 200 + i * 40)
       await ui.getByRole("textbox", { name: "Comment", exact: true }).fill("Note " + i)
       await ui.getByRole("button", { name: "Send" }).click()
@@ -187,7 +187,7 @@ test("a cancelled comment's screenshot stops drawing", async () => {
   const browser = await chromium.launch()
   try {
     const { page, ui } = await open(browser, TABLE)
-    await ui.getByRole("button", { name: "Comment", exact: true }).click()
+    await ui.getByRole("button", { name: /^Comments\b/ }).click()
     await page.mouse.click(200, 200)
     await ui.getByRole("textbox", { name: "Comment", exact: true }).waitFor()
     await page.keyboard.press("Escape")

@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { chromium } from "playwright"
 import { test } from "vite-plus/test"
 import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
+import { pickFromMenu } from "./pill-menu.mjs"
 
 const SITE = "https://site.test"
 const DROP = "https://drop.test"
@@ -103,7 +104,7 @@ async function open(browser, { saved = [], hideUntilPost = false } = {}) {
   const page = await context.newPage()
   await page.goto(SITE + "/pricing")
   const ui = page.locator("drop-review")
-  await ui.getByRole("button", { name: "Comment" }).waitFor()
+  await ui.getByRole("button", { name: /^Comments\b/ }).waitFor()
   return { drop, page, ui }
 }
 
@@ -112,7 +113,7 @@ function savedThread(n, body, requestId) {
 }
 
 async function comment(page, ui, words) {
-  await ui.getByRole("button", { name: "Comment" }).click()
+  await ui.getByRole("button", { name: /^Comments\b/ }).click()
   await page.mouse.move(60, 50)
   await page.mouse.down()
   await page.mouse.move(200, 80, { steps: 4 })
@@ -134,13 +135,13 @@ test("Measure cannot clear the area of a pending comment that needs to be sent a
     }
     await comment(page, ui, "Keep this area")
     await arrived.promise
-    const measure = ui.getByRole("button", { name: "Measure" })
+    const measure = ui.locator("[data-item=measure]")
     try {
       await page.keyboard.press("s")
       await ui.getByText("Sending your comment…").waitFor({ timeout: 2000 })
-      assert.equal(await measure.getAttribute("aria-pressed"), "false")
-      await measure.click()
-      assert.equal(await measure.getAttribute("aria-pressed"), "false")
+      assert.equal(await measure.getAttribute("aria-checked"), "false")
+      await pickFromMenu(ui, "measure")
+      assert.equal(await measure.getAttribute("aria-checked"), "false")
     } finally {
       failure.resolve()
     }

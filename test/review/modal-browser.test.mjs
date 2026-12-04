@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { chromium } from "playwright"
 import { test } from "vite-plus/test"
 import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
+import { pickFromMenu } from "./pill-menu.mjs"
 
 const SITE = "https://site.test"
 const DROP = "https://drop.test"
@@ -101,7 +102,7 @@ async function open(browser, body, threads = []) {
   const page = await context.newPage()
   await page.goto(SITE + "/accountsettings")
   const ui = page.locator("drop-review")
-  await ui.getByRole("button", { name: "Comment", exact: true }).waitFor()
+  await ui.getByRole("button", { name: /^Comments\b/ }).waitFor()
   return { page, ui, posts }
 }
 
@@ -110,7 +111,7 @@ test("a comment on an open slideover keeps its words when the slideover keeps fo
   try {
     const { page, ui, posts } = await open(browser, SLIDEOVER)
     await page.click("#open")
-    await ui.getByRole("button", { name: "Comment", exact: true }).click()
+    await ui.getByRole("button", { name: /^Comments\b/ }).click()
     const reason = await page.locator("#reason").boundingBox()
     await page.mouse.click(reason.x + 10, reason.y + reason.height / 2)
     const note = ui.getByRole("textbox", { name: "Comment" })
@@ -152,7 +153,7 @@ test("a reviewed-site popover stays open while writing and its comment is reacha
 </script>`,
     )
     await page.click("#trigger")
-    await ui.getByRole("button", { name: "Comment", exact: true }).click()
+    await ui.getByRole("button", { name: /^Comments\b/ }).click()
     const detail = await page.locator("#detail").boundingBox()
     await page.mouse.click(detail.x + 20, detail.y + detail.height / 2)
     await ui.getByRole("textbox", { name: "Comment", exact: true }).fill("Check this detail")
@@ -164,7 +165,7 @@ test("a reviewed-site popover stays open while writing and its comment is reacha
     await ui.locator(".pin:not([hidden])").waitFor()
     await page.click("#trigger")
     assert.equal(await page.locator("#popover").isVisible(), false)
-    await ui.locator("[data-act=list]").click()
+    await pickFromMenu(ui, "comments")
     await ui.locator(".row-item").filter({ hasText: "Check this detail" }).click()
     await ui.locator(".thread").getByText("Check this detail", { exact: true }).waitFor()
   } finally {

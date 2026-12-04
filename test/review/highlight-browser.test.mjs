@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { chromium } from "playwright"
 import { test } from "vite-plus/test"
 import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
+import { pickFromMenu } from "./pill-menu.mjs"
 
 const SITE = "https://site.test"
 const DROP = "https://drop.test"
@@ -71,7 +72,7 @@ async function open(browser) {
   })
   const page = await context.newPage()
   await page.goto(SITE + "/pricing")
-  await page.locator("drop-review").getByRole("button", { name: "Highlight" }).waitFor()
+  await page.locator("drop-review").getByRole("button", { name: "More", exact: true }).waitFor()
   return { context, page, ui: page.locator("drop-review") }
 }
 
@@ -86,7 +87,7 @@ test("comment composers tab in reading order, images to Send, and send with the 
   const browser = await chromium.launch()
   try {
     const { page, ui } = await open(browser)
-    const comment = ui.getByRole("button", { name: "Comment", exact: true })
+    const comment = ui.getByRole("button", { name: /^Comments\b/ })
     const note = ui.getByRole("textbox", { name: "Comment" })
     const focused = (locator) => locator.evaluate((node) => node.getRootNode().activeElement === node)
 
@@ -128,7 +129,7 @@ test("Highlight draws on the page and sends the screenshot with the strokes, anc
   const browser = await chromium.launch()
   try {
     const { page, ui } = await open(browser)
-    await ui.getByRole("button", { name: "Highlight" }).click()
+    await pickFromMenu(ui, "mark")
     const done = ui.getByRole("button", { name: "Done" })
     assert.equal(await done.isDisabled(), true, "nothing to send before a stroke")
     assert.equal(await ui.getByRole("button", { name: "Marker" }).getAttribute("aria-pressed"), "true")
@@ -182,7 +183,7 @@ test("Highlight draws on the page and sends the screenshot with the strokes, anc
     assert.deepEqual(sent.away.slice(0, 3), [255, 255, 255])
     await ui.locator(".pop").waitFor({ state: "hidden" })
     assert.equal(await ui.locator(".ink path").count(), 0, "sending clears the strokes")
-    assert.equal(await ui.getByRole("button", { name: "Highlight" }).isVisible(), true)
+    assert.equal(await ui.getByRole("button", { name: "More", exact: true }).isVisible(), true)
   } finally {
     await browser.close()
   }
@@ -197,7 +198,7 @@ test("Highlight blocks keyboard scrolling and page shortcuts until canceled", as
       document.body.tabIndex = -1
       scrollTo(100, 400)
     })
-    await ui.getByRole("button", { name: "Highlight" }).click()
+    await pickFromMenu(ui, "mark")
     await page.locator("body").focus()
     const position = await page.evaluate(() => [scrollX, scrollY])
     for (const key of [
@@ -234,7 +235,7 @@ test("Esc and Undo take strokes back", async () => {
   const browser = await chromium.launch()
   try {
     const { page, ui } = await open(browser)
-    await ui.getByRole("button", { name: "Highlight" }).click()
+    await pickFromMenu(ui, "mark")
     await drag(page, [100, 100], [300, 100])
     await page.keyboard.press("a")
     await drag(page, [100, 300], [300, 200])
@@ -246,7 +247,7 @@ test("Esc and Undo take strokes back", async () => {
     await page.keyboard.press("Escape")
     assert.equal(await ui.locator(".ink path").count(), 0)
     assert.equal(await ui.getByRole("button", { name: "Done" }).isVisible(), false)
-    assert.equal(await ui.getByRole("button", { name: "Highlight" }).isVisible(), true)
+    assert.equal(await ui.getByRole("button", { name: "More", exact: true }).isVisible(), true)
     // Only the modifier itself reaches the page.
     assert.deepEqual(await page.evaluate(() => window.pageKeys), ["Control"])
   } finally {
@@ -275,7 +276,7 @@ test("Highlight's Text tip types a label, edits, moves, and deletes it, and send
         true,
       )
     })
-    await ui.getByRole("button", { name: "Highlight" }).click()
+    await pickFromMenu(ui, "mark")
     const done = ui.getByRole("button", { name: "Done" })
     const label = ui.getByRole("textbox", { name: "Label" })
     const labels = ui.locator(".ink g")

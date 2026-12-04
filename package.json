@@ -111,6 +111,7 @@
     "yjs": "13.6.33"
   },
   "devDependencies": {
+    "@drop/review-pill": "workspace:*",
     "@types/node": "^26.6.10",
     "@types/react": "19.3.1",
     "@types/react-dom": "19.3.0",
