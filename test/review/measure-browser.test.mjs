@@ -4,6 +4,7 @@ import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { injectRuntime } from "../../shared/plan-runtime.ts"
 import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
+import { pickFromMenu } from "./pill-menu.mjs"
 
 // Two boxes 60px apart side by side: #a is 200 × 100 with a 10px padding, #b 120 × 50.
 const BOXES = `<div id="a" style="position:absolute;left:40px;top:40px;width:200px;height:100px;padding:10px;box-sizing:border-box;background:rgb(37 99 235)"><i></i></div>
@@ -162,14 +163,17 @@ test(
       })
       const page = await context.newPage()
       await page.goto(SITE + "/")
-      const button = page.locator("drop-review [data-act=measure]")
-      await button.waitFor()
+      // Measure is an item in the pill's More menu, checked while it measures.
+      const ui = page.locator("drop-review")
+      const more = ui.getByRole("button", { name: "More", exact: true })
+      const button = ui.locator("[data-item=measure]")
+      await button.waitFor({ state: "attached" })
       assert.equal(await button.getAttribute("aria-keyshortcuts"), "S")
       const gaugeFx = () =>
         page.evaluate(
           `(${read})(document.querySelector("drop-review").shadowRoot.querySelector(".gauge").shadowRoot.querySelector(".fx"))`,
         )
-      const pressed = () => button.getAttribute("aria-pressed")
+      const pressed = () => button.getAttribute("aria-checked")
       const shortcut = async () => {
         await page.keyboard.press("s")
         await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
@@ -212,10 +216,11 @@ test(
       assert.equal(await pressed(), "true", "S recovers after a site consumes touch pointerup")
       await page.keyboard.press("Escape")
       await page.touchscreen.tap(A.x, A.y)
+      await more.tap()
       await button.tap()
       assert.equal(await pressed(), "true", "the pill also recovers from a missed touch release")
-      await button.click()
-      await button.blur()
+      await pickFromMenu(ui, "measure")
+      await more.blur()
 
       await page.mouse.move(A.x, A.y)
       await page.mouse.down()
@@ -239,7 +244,7 @@ test(
       await shortcut()
       assert.equal(await pressed(), "false", "Measure cannot intercept a native popover")
       assert.match(await page.locator("drop-review .toast").innerText(), /Close the site's popover/)
-      await button.click()
+      await pickFromMenu(ui, "measure")
       assert.equal(await pressed(), "false")
       assert.equal(await page.locator("#menu").evaluate((menu) => menu.matches(":popover-open")), true)
       const clicksBefore = await page.evaluate(() => clicks)
@@ -248,7 +253,7 @@ test(
       assert.equal(await page.evaluate(() => clicks), clicksBefore + 1, "declining Measure keeps the popover usable")
       await menuButton.blur()
       await page.locator("#menu").evaluate((menu) => menu.hidePopover())
-      await button.blur()
+      await more.blur()
       await page.evaluate(() => (clicks = 0))
 
       await shortcut()
@@ -279,15 +284,16 @@ test(
       await page.keyboard.press("Escape")
       assert.equal(await pressed(), "false")
       assert.equal(await page.evaluate(() => document.elementFromPoint(360, 85).id), "c")
-      await button.click()
+      await pickFromMenu(ui, "measure")
       assert.equal(await pressed(), "true")
       await page.locator("#menu").evaluate((menu) => menu.showPopover())
       await page.waitForFunction(
         () =>
           document
             .querySelector("drop-review")
-            .shadowRoot.querySelector("[data-act=measure]")
-            .getAttribute("aria-pressed") === "false",
+            .shadowRoot.querySelector(".more")
+            .shadowRoot.querySelector("[data-item=measure]")
+            .getAttribute("aria-checked") === "false",
       )
       await context.close()
     } finally {

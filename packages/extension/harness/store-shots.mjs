@@ -100,6 +100,12 @@ const context = await chromium.launchPersistentContext(profile, {
 
 const written = []
 const button = (page, name) => page.getByRole("button", { name, exact: true })
+// All comments is in the pill's More menu, and pressing it again closes the list.
+async function allComments(ui) {
+  await ui.getByRole("button", { name: "More", exact: true }).click()
+  await ui.locator("[data-item=comments]").click()
+}
+
 async function shot(page, name, options = {}) {
   await page.waitForTimeout(300)
   const path = join(shots, `${name}.png`)
@@ -151,13 +157,13 @@ try {
   await cdp.send("Extensions.triggerAction", { id, targetId: tab.targetId })
   await cdp.detach()
   const ui = site.locator("drop-review")
-  await ui.getByRole("button", { name: "Comment", exact: true }).waitFor()
+  await ui.getByRole("button", { name: /^Comments\b/ }).waitFor()
   for (const popup of context.pages().filter((page) => page.url().endsWith("/popup.html"))) await popup.close()
   await site.bringToFront()
 
   async function compose(selector, words) {
     const box = await site.locator(selector).boundingBox()
-    await ui.getByRole("button", { name: "Comment", exact: true }).click()
+    await ui.getByRole("button", { name: /^Comments\b/ }).click()
     await ui.locator(".draw:not([hidden])").waitFor()
     await site.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
     await ui.getByRole("textbox", { name: "Comment" }).fill(words)
@@ -177,9 +183,9 @@ try {
   await shot(site, "pill-comment")
   await site.keyboard.press("Escape")
   await site.waitForTimeout(300)
-  await ui.locator("[data-act=list]:not([hidden])").click()
+  await allComments(ui)
   await shot(site, "pill-list")
-  await ui.locator("[data-act=list]:not([hidden])").click()
+  await allComments(ui)
   await site.mouse.move(SIZE.width - 40, 40)
   await site.waitForTimeout(300)
   const page = (await site.screenshot()).toString("base64")

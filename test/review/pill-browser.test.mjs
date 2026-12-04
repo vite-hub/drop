@@ -6,6 +6,7 @@ import { expect, test } from "vite-plus/test"
 import { compileScript, parse } from "vue/compiler-sfc"
 import { transpileModule, ModuleKind } from "typescript"
 import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
+import { pickFromMenu } from "./pill-menu.mjs"
 
 // Mount the real copy page in Drop's popup, with only Nuxt's shell and API replaced.
 const require = createRequire(import.meta.url)
@@ -106,7 +107,7 @@ test(
       })
 
       // The comment list opens beside the pill, on its edge.
-      await pill.locator("[data-act=list]").click()
+      await pickFromMenu(pill, "comments")
       const list = page.locator("drop-review .list")
       const [listBox, pillBox] = [await list.boundingBox(), await pill.locator("[slot=review]").boundingBox()]
       assert.ok(listBox.x + listBox.width < pillBox.x, "the list sits left of a pill on the right edge")
@@ -127,11 +128,11 @@ test("the pill steps aside while a spot is picked and comes back after", async (
   try {
     const { context, page, pill } = await open(browser)
     assert.deepEqual(await place(pill), ["bottom", "50", false])
-    await pill.getByRole("button", { name: "Comment", exact: true }).click()
+    await pill.getByRole("button", { name: /^Comments\b/ }).click()
     await page.locator("drop-review .draw").waitFor()
     assert.equal(await pill.isVisible(), false)
     await page.keyboard.press("Escape")
-    await pill.getByRole("button", { name: "Comment", exact: true }).waitFor()
+    await pill.getByRole("button", { name: /^Comments\b/ }).waitFor()
     assert.equal(await pill.isVisible(), true)
     await context.close()
   } finally {
@@ -143,10 +144,7 @@ test("the toolbar's Copy link opens Drop's copy page with the token, so the site
   const browser = await chromium.launch()
   try {
     const { context, pill } = await open(browser)
-    const [popup] = await Promise.all([
-      context.waitForEvent("page"),
-      pill.getByRole("button", { name: "Copy the review's link" }).click(),
-    ])
+    const [popup] = await Promise.all([context.waitForEvent("page"), pickFromMenu(pill, "copy")])
     assert.equal(popup.url(), DROP + "/review/open?copy#t")
     await context.close()
   } finally {
@@ -223,10 +221,7 @@ test("Copy link copies the requested review while an earlier fallback window sta
     const { context, page, pill } = await open(browser)
     await context.grantPermissions([], { origin: DROP })
     await serveOpenPage(context)
-    const [first] = await Promise.all([
-      context.waitForEvent("page"),
-      pill.getByRole("button", { name: "Copy the review's link" }).click(),
-    ])
+    const [first] = await Promise.all([context.waitForEvent("page"), pickFromMenu(pill, "copy")])
     await first.getByRole("button", { name: "Copy link", exact: true }).waitFor()
     assert.equal(await first.locator("p").textContent(), DROP + "/d/t/review")
 
@@ -238,7 +233,7 @@ test("Copy link copies the requested review while an earlier fallback window sta
       )
     }, DROP)
     await page.reload()
-    await pill.getByRole("button", { name: "Copy the review's link" }).click()
+    await pickFromMenu(pill, "copy")
     const secondUrl = DROP + "/review/open?copy#second"
     await expect.poll(() => context.pages().some((popup) => popup.url() === secondUrl)).toBe(true)
     const second = context.pages().find((popup) => popup.url() === secondUrl)
@@ -364,7 +359,7 @@ test("the folder stays hidden outside a folder, while marking, and in Drop's own
       api: { "/api/review/folder": (route) => (asked.push(1), reply(route, { folder: null })) },
     })
     await expect.poll(() => asked.length).toBe(1)
-    await none.pill.getByRole("button", { name: "Comment", exact: true }).waitFor()
+    await none.pill.getByRole("button", { name: /^Comments\b/ }).waitFor()
     assert.equal(await none.pill.locator("[slot=folder]").isVisible(), false)
     await none.page.keyboard.press("j")
     await none.page.waitForTimeout(200)
@@ -373,7 +368,7 @@ test("the folder stays hidden outside a folder, while marking, and in Drop's own
 
     const marking = await open(browser, "", { api: { "/api/review/folder": (route) => reply(route, FOLDER()) } })
     await marking.pill.locator("[slot=folder]").waitFor()
-    await marking.pill.getByRole("button", { name: "Highlight" }).click()
+    await pickFromMenu(marking.pill, "mark")
     await marking.page.keyboard.press("a")
     await marking.page.keyboard.press("[")
     await marking.page.waitForTimeout(200)

@@ -80,7 +80,7 @@ test("a box on a zero-height sticky bar gets the bar in its screenshot, and name
     const page = await context.newPage()
     await page.goto(SITE + "/product")
     const ui = page.locator("drop-review")
-    await ui.getByRole("button", { name: "Comment" }).first().waitFor()
+    await ui.getByRole("button", { name: /^Comments\b/ }).waitFor()
     await page.evaluate(() => {
       document.querySelector(".scroll").scrollTop = 600
     })
@@ -88,7 +88,7 @@ test("a box on a zero-height sticky bar gets the bar in its screenshot, and name
     assert.equal(Math.round(bar.y), 48, "the bar sticks under the top")
 
     // A box taller than the bar, over its right half: nothing around the bar holds it but the page.
-    await ui.getByRole("button", { name: "Comment" }).first().click()
+    await ui.getByRole("button", { name: /^Comments\b/ }).click()
     const from = [bar.x + bar.width * 0.6, bar.y - 30]
     const to = [bar.x + bar.width * 0.9, bar.y + bar.height + 60]
     await page.mouse.move(...from)

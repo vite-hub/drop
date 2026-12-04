@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { chromium } from "playwright"
 import { test } from "vite-plus/test"
 import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
+import { pickFromMenu } from "./pill-menu.mjs"
 
 const SITE = "https://site.test"
 const DROP = "https://drop.test"
@@ -93,7 +94,7 @@ test("cached pins become outdated when their element's words change in place", a
       { timeout: 3000 },
     )
     assert.deepEqual(await ui.locator(".pin:not([hidden])").allTextContents(), ["AL"])
-    await ui.locator("[data-act=list]").click()
+    await pickFromMenu(ui, "comments")
     await ui.getByText("4 outdated").click()
     assert.equal(await ui.locator(".list .row-item").count(), 5)
 
@@ -124,8 +125,8 @@ test("pins of comments whose element changed or is gone don't land elsewhere on 
     assert.ok(Math.abs(headingPin.y + headingPin.height - (heading.y + heading.height / 2)) < 2, "found by its words")
 
     // The toolbar counts the three that are still on the page; the list keeps the outdated two behind a toggle.
-    assert.equal(await ui.locator("[data-act=list] .count").textContent(), "3")
-    await ui.locator("[data-act=list]").click()
+    assert.equal(await ui.locator("[data-act=comment] .count").textContent(), "3")
+    await pickFromMenu(ui, "comments")
     const rows = ui.locator(".list .row-item")
     assert.equal(await rows.count(), 3)
     const toggle = ui.getByText("2 outdated")

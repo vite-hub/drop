@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { chromium } from "playwright"
 import { test } from "vite-plus/test"
 import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
+import { pickFromMenu } from "./pill-menu.mjs"
 
 const SITE = "https://site.test"
 const DROP = "https://drop.test"
@@ -197,7 +198,7 @@ test(
       })
       await page.locator("#details-trigger").click()
       const ui = page.locator("drop-review")
-      await ui.getByRole("button", { name: "Comment", exact: true }).click()
+      await ui.getByRole("button", { name: /^Comments\b/ }).click()
       assert.equal(await page.locator("#details").isVisible(), true)
       const box = await page.locator("#detail-note").boundingBox()
       await page.mouse.click(box.x + 20, box.y + 10)
@@ -215,7 +216,7 @@ test(
       // Close it through the page's own outside-click handler, then reach the comment through the review's list.
       await page.locator("h1").click()
       assert.equal(await page.locator("#details").isVisible(), false)
-      await ui.locator("[data-act=list]").click()
+      await pickFromMenu(ui, "comments")
       await ui.locator(".row-item").filter({ hasText: "Keep these details" }).click()
       assert.equal(await ui.locator(".thread").getByText("Keep these details", { exact: true }).isVisible(), true)
       await context.close()
