@@ -35,6 +35,9 @@ export const useDeviceSize = () =>
 export const useGetStartedHidden = () =>
   useCookie<boolean>("drop-get-started-hidden", { default: () => false, maxAge: year, sameSite: "lax" })
 
+export const useSeenVersion = () =>
+  useCookie<string | undefined>("drop-seen-version", { maxAge: year, sameSite: "lax" })
+
 export const useSidebarCollapsed = () =>
   useState<boolean>(
     "drop-sidebar-collapsed",

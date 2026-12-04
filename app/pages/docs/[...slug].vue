@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { Component } from "vue"
 import { MarkdownDocument } from "@comark/vue"
-import { createContentClient } from "vite-hub/content/client"
 import DocsDeployButtons from "~/components/docs/DocsDeployButtons.vue"
 import DocsEnv from "~/components/docs/DocsEnv.vue"
 import DocsFigure from "~/components/docs/Figure.vue"
@@ -36,8 +35,7 @@ const components = {
 
 const route = useRoute()
 const path = computed(() => `/${[route.params.slug ?? []].flat().join("/")}`.replace(/\/$/, "") || "/")
-// SAFETY: Nuxt's $fetch is ofetch, which the content client calls with a path and fetch options; only its types differ.
-const docs = createContentClient("docs", { fetch: $fetch as never })
+const docs = useContent("docs")
 const { data: doc } = await useAsyncData(
   () => `docs:${path.value}`,
   () => docs.get(path.value),
