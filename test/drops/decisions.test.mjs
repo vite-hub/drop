@@ -269,12 +269,16 @@ test("an option cut short and repeated in full under it shows once, in full; a r
   const reply =
     `Thanks! Just saw it, iOS, Watch and web and open source is a lot of work. ${"Mine is very personal. ".repeat(9)}`.trim()
   assert.ok(reply.length > 160 && reply.length <= 300)
+  const clipped = `${reply.slice(0, 120)}…`
+  const midWord = `${reply.slice(0, 122)}...`
+  assert.match(midWord, /Mi\.\.\.$/)
   const made = (
     await call(
       publish,
       doc({
         decisions: poll("reply", "What goes out?", [
-          `${reply.slice(0, 120)}…\n  > ${reply}`,
+          `${clipped}\n  > ${reply}`,
+          `${midWord}\n  > ${reply}`,
           `Like only\n  > Like only`,
           `Skip\n  > Nothing goes out`,
           "x".repeat(300),
@@ -285,7 +289,8 @@ test("an option cut short and repeated in full under it shows once, in full; a r
   assert.deepEqual(
     JSON.parse(sql.prepare("SELECT decisions FROM drops WHERE id = ?").get(made.id).decisions)[0].options,
     [
-      { title: reply, sourceTitle: `${reply.slice(0, 120)}…`.replace(/\s+/g, " ") },
+      { title: reply, sourceTitle: clipped },
+      { title: reply, sourceTitle: midWord },
       { title: "Like only" },
       { title: "Skip", detail: "Nothing goes out" },
       { title: "x".repeat(300) },
@@ -333,6 +338,11 @@ test("republishing an expanded option preserves legacy and new votes even when t
   assert.equal((await put(made.id, who, { question: "reply", options: [0] })).choices[0].title, full)
   await call(publish, doc({ previous: made.id, decisions: markdown }))
   assert.deepEqual((await current()).names, [["You"], []])
+
+  const changed = poll("reply", "What goes out?", [`${title}\n  > Thanks for sharing nothing.`, full])
+  const republished = await call(publish, doc({ previous: made.id, decisions: changed }))
+  assert.ok(republished.structuredContent, republished.message)
+  assert.deepEqual(await current(), { names: [[], []], total: 1, ownWords: 0 })
 })
 
 test("a person picks, changes and clears; the pick follows the drop's versions", async () => {

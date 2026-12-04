@@ -105,7 +105,7 @@ function option(item: Element, id: string, cards: boolean): DropDecision["option
     quoted.length > cut.length &&
     quoted.length <= MAX_OPTION_TITLE &&
     quoted.startsWith(cut) &&
-    !/^[\p{L}\p{M}\p{N}]/u.test(quoted.slice(cut.length))
+    (cut.includes(" ") || !/^[\p{L}\p{M}\p{N}]/u.test(quoted.slice(cut.length)))
   const title = expands ? quoted : written
   const detail =
     expands || quoted === written ? "" : within(quoted, MAX_OPTION_DETAIL, `The > line under "${title}" in poll #${id}`)

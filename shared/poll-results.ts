@@ -7,11 +7,13 @@ export function choiceAt(decision: DropDecision, option: number): DropChoice {
 
 export function choicesFor(decision: DropDecision, pick: DropPick, version: number) {
   if (pick.version === version && !pick.beforeEdit) return pick.choices
-  const titles = decision.options.map((option) => option.sourceTitle ?? option.title)
   return pick.choices.map((choice) => {
-    const title = choice.sourceTitle ?? choice.title
-    const first = titles.indexOf(title)
-    return { ...choice, option: first === titles.lastIndexOf(title) ? first : -1 }
+    const matches = (option: DropDecision["options"][number]) =>
+      choice.sourceTitle === undefined
+        ? (option.sourceTitle ?? option.title) === choice.title
+        : option.sourceTitle === choice.sourceTitle && option.title === choice.title
+    const first = decision.options.findIndex(matches)
+    return { ...choice, option: first === decision.options.findLastIndex(matches) ? first : -1 }
   })
 }
 
