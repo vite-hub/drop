@@ -127,7 +127,7 @@ export const dropPickMessages = sqliteTable(
     questionId: text("question_id").notNull(),
     shared: integer("shared", { mode: "boolean" }).notNull().default(false),
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
-    agent: text("agent", { mode: "json" }).$type<{ id: string; name?: string }>(),
+    agent: text("agent", { mode: "json" }).$type<{ id: string; name?: string; via?: string; thread?: string }>(),
     body: text("body").notNull(),
     version: integer("version").notNull(),
     at: integer("at").notNull(),

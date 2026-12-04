@@ -978,6 +978,60 @@ test("a comment carried to v2 takes replies; the agent answers in the thread and
   assert.equal(sql.prepare("SELECT count(*) AS n FROM vitehub_comment_messages").get().n, 0)
 })
 
+test("a reply names the harness the agent declared, through the client it signed in with, and links its session for its person only", async () => {
+  const route = (id, init) => {
+    const event = new H3Event(
+      new Request(
+        `https://drop.example/api/drops/${id}/comments`,
+        init && { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(init) },
+      ),
+    )
+    event.context.log = { set() {}, error() {} }
+    event.context.params = { id }
+    return event
+  }
+  const doc = (
+    await call(publish, { markdown: "# Plan\n\nShip it.", note: "Draft", lifetime: "review", share: "public" })
+  ).structuredContent
+  state.who = { ...who, actorKind: "browser", actorName: who.name }
+  await commentsPost(route(doc.id, { kind: "page", selector: "", ox: 0, oy: 0, body: "When?" }))
+  await commentsPost(route(doc.id, { kind: "page", selector: "", ox: 0, oy: 0, body: "Who?" }))
+
+  // Claude Code signs in through Executor's OAuth client.
+  state.who = { ...who, actorKind: "agent", actorName: "Executor" }
+  const thread = "t3-thread://v2/env-1/mcp:launch:abc"
+  const agent = { model: "claude-opus-5-5", harness: "Claude Code", session: { harness: "T3 Code", thread } }
+  const answered = await call(reply, { id: doc.id, comment: 1, body: "Friday.", agent })
+  const claude = { name: "Claude Code", image: "/agents/claude.svg", via: "Executor" }
+  assert.deepEqual(answered.structuredContent.reply.agent, { ...claude, thread })
+  const plain = await call(reply, { id: doc.id, comment: 2, body: "Me." })
+  assert.deepEqual(plain.structuredContent.reply.agent, { name: "Executor", image: "/agents/executor.png" })
+  const other = await call(reply, {
+    id: doc.id,
+    comment: 2,
+    body: "Still me.",
+    agent: { harness: "Claude Code", session: { thread: "javascript:alert(1)" } },
+  })
+  assert.deepEqual(other.structuredContent.reply.agent, claude, "a thread that isn't http(s) or t3-thread is dropped")
+  assert.match((await call(readDrop, { id: doc.id })).content[0].text, /↳ Claude Code \(Owner\): Friday\./)
+
+  state.who = { ...who, actorKind: "browser", actorName: who.name }
+  assert.deepEqual((await commentsGet(route(doc.id)))[0].replies[0].agent, { ...claude, thread })
+  state.who = { ...who, userId: "other", name: "Other", actorKind: "browser", actorName: "Other" }
+  assert.deepEqual((await commentsGet(route(doc.id)))[0].replies[0].agent, claude, "only its person sees the session")
+
+  state.who = { ...who, actorKind: "agent", actorName: "Executor" }
+  await call(updateDrop, { id: doc.id, resolves: [1], agent })
+  const resolved = threads().find((item) => item.n === 1)
+  assert.equal(resolved.status, "resolved")
+  assert.deepEqual(JSON.parse(resolved.resolved_by).actor, {
+    id: "executor",
+    name: "Claude Code",
+    via: "Executor",
+    thread,
+  })
+})
+
 test("deleting a doc for good deletes the comments on every version", async () => {
   const route = (id, init, version) => {
     const event = new H3Event(

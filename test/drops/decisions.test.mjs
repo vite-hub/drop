@@ -1045,6 +1045,20 @@ test("each send under a question adds to its thread, the agent replies there, an
     text,
     /Thread under it, oldest first \(answer with reply and question: "layout"\):\n- Owner, v1, [^\n]+"Tabs hide the map"\n- Owner, v1, [^\n]+"Sidebar, then"\n- Claude \(agent\), v1, [^\n]+"Noted: tabs, with the map pinned\."/,
   )
+  state.who = { ...agent, actorName: "Executor" }
+  const session = "t3-thread://v2/env-1/thread-1"
+  await call(reply, {
+    id: made.id,
+    question: "layout",
+    body: "Pinned it.",
+    agent: { harness: "Claude Code", session: { thread: session } },
+  })
+  assert.deepEqual((await threadOf(made.id)).at(-1).agent, {
+    name: "Claude Code",
+    image: "/agents/claude.svg",
+    via: "Executor",
+    thread: session,
+  })
   state.who = agent
   assert.match((await call(reply, { id: made.id, body: "Which?" })).message, /either comment or question/)
   assert.match((await call(reply, { id: made.id, question: "missing", body: "Hm" })).message, /no question #missing/)

@@ -113,9 +113,11 @@ const about = computed(() =>
     </div>
     <div class="shrink-0 space-y-3 border-t border-default p-3">
       <p class="flex min-w-0 items-center gap-1.5 px-1 text-xs text-muted">
-        <AgentIcon class="size-3.5" :kind="child.actorKind" :name="child.actorName" />
+        <AgentIcon class="size-3.5" :kind="child.actorKind" :name="child.harness ?? child.actorName" />
         <span class="min-w-0 truncate"
-          ><span class="text-default">{{ child.actorName }}</span> {{ child.version > 1 ? "updated it" : "added it" }}
+          ><span class="text-default">{{ child.harness ?? child.actorName }}</span
+          ><template v-if="child.harness"> via {{ child.actorName }}</template>
+          {{ child.version > 1 ? "updated it" : "added it" }}
           <RelativeTime format="short" :at="child.updatedAt"
         /></span>
       </p>

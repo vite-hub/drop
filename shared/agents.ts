@@ -78,3 +78,24 @@ export function knownAgent(name: string): KnownAgent | null {
 
 export const writtenBy = (item: { authorName: string; agent?: { name: string } | null }) =>
   item.agent ? `${item.agent.name} (${item.authorName})` : item.authorName
+
+export function declaredAgent(client: string, harness: string | null | undefined) {
+  const named = harness?.trim().slice(0, 80)
+  const signedIn = knownAgent(client)
+  if (!named) return { label: client, logo: signedIn?.logo ?? null, via: null }
+  const shown = knownAgent(named)
+  const same = named.toLowerCase() === client.trim().toLowerCase() || (shown !== null && shown === signedIn)
+  return { label: named, logo: shown?.logo ?? null, via: same ? null : client }
+}
+
+const T3_THREADS = "https://app.t3.codes/threads"
+
+export function threadLinks(thread: string | null | undefined): { app: string; web: string | null } | null {
+  const url = thread ? URL.parse(thread) : null
+  if (url?.protocol === "http:" || url?.protocol === "https:") return { app: url.href, web: null }
+  if (url?.protocol !== "t3-thread:" || url.host !== "v2") return null
+  const parts = url.pathname.split("/").filter(Boolean)
+  if (parts.length !== 2) return null
+  const [environment, id] = parts.map((part) => part.replaceAll(":", "%3A"))
+  return { app: url.href, web: `${T3_THREADS}/${environment}/${id}` }
+}

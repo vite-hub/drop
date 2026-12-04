@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { type H3Event, HTTPError } from "h3"
 import * as v from "valibot"
 import { chunkParameters, db } from "vite-hub/database"
+import type { AgentMetadata } from "#shared/agent"
 import { MAX_COMMENT_IMAGES } from "#shared/schemas"
 import type { CommentAttachment, DropChoice, DropDecision, DropPick, DropPickMessage } from "#shared/types"
 import { dropPickMessages, dropPicks, drops, user } from "../databases/default/index"
@@ -115,7 +116,7 @@ export async function decisionsOf(
 type MessageRow = typeof dropPickMessages.$inferSelect & { by: string | null }
 
 const toMessage = (row: MessageRow, who: Identity | null): DropPickMessage => {
-  const agent = agentOf(row.agent ?? undefined)
+  const agent = agentOf(row.agent ?? undefined, Boolean(who && row.userId === who.userId))
   return {
     id: row.id,
     body: row.body,
@@ -156,14 +157,20 @@ const messageColumns = {
   editedAt: dropPickMessages.editedAt,
 }
 
-async function addMessage(drop: DropRow, who: Identity, decision: DropDecision, body: string, at = Date.now()) {
+async function addMessage(
+  drop: DropRow,
+  who: Identity,
+  decision: DropDecision,
+  body: string,
+  { at = Date.now(), declared }: { at?: number; declared?: AgentMetadata } = {},
+) {
   const row = {
     id: crypto.randomUUID(),
     dropId: drop.id,
     questionId: decision.id,
     shared: Boolean(decision.decide),
     userId: who.userId,
-    agent: actorOf(who) ?? null,
+    agent: actorOf(who, declared) ?? null,
     body,
     version: drop.version,
     at,
@@ -173,10 +180,17 @@ async function addMessage(drop: DropRow, who: Identity, decision: DropDecision, 
   return toMessage({ ...row, by: who.name }, who)
 }
 
-export async function replyToQuestion(event: H3Event, drop: DropRow, who: Identity, questionId: string, body: string) {
+export async function replyToQuestion(
+  event: H3Event,
+  drop: DropRow,
+  who: Identity,
+  questionId: string,
+  body: string,
+  declared?: AgentMetadata,
+) {
   const decision = drop.decisions?.find((item) => item.id === questionId)
   if (!decision) throw new HTTPError({ status: 404, statusText: `This version asks no question #${questionId}.` })
-  const message = await addMessage(drop, who, decision, body)
+  const message = await addMessage(drop, who, decision, body, { declared })
   await noticeApproval(event, drop)
   return message
 }
@@ -404,7 +418,7 @@ export async function changePick(
     throw stale()
   }
   await deleteImages(before.filter((image) => !kept.includes(image)))
-  const message = answer.message && text ? await addMessage(drop, who, decision, text, at) : undefined
+  const message = answer.message && text ? await addMessage(drop, who, decision, text, { at }) : undefined
   await noticeApproval(event, drop)
   const attached = await answerImagesById(images)
   const shown = images.flatMap((image) => attached.get(image) ?? [])

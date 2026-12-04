@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RelativeTime } from "vite-hub/ui"
 import { agentLabel } from "#shared/agent"
+import { declaredAgent } from "#shared/agents"
 import { dropPath } from "#shared/links"
 import type { DropComment, DropDetail, DropVersion } from "#shared/types"
 
@@ -8,6 +9,9 @@ const props = defineProps<{ drop: DropDetail; comments: DropComment[]; selected?
 const emit = defineEmits<{ open: [version: DropVersion] }>()
 const origin = useRequestURL().origin
 const versionLink = (version: DropVersion) => `${origin}${dropPath(props.drop, version.version)}`
+
+const writer = (version: DropVersion) =>
+  version.agent ? declaredAgent(version.actorName, version.agent.harness) : { label: version.actorName, via: null }
 
 function talk(version: DropVersion) {
   if (version.version > props.drop.version) return ""
@@ -44,11 +48,14 @@ function talk(version: DropVersion) {
           <span v-if="version.note || index === drop.versions.length - 1" class="block text-highlighted">{{
             version.note ?? "First version"
           }}</span>
-          <span class="block text-xs text-muted"
-            >{{ version.actorName }} · <RelativeTime format="short" :at="version.createdAt" /><template
-              v-if="talk(version)"
-            >
-              · {{ talk(version) }}</template
+          <span class="flex min-w-0 items-center gap-1 text-xs text-muted"
+            ><AgentIcon v-if="writer(version).via" class="size-3" kind="agent" :name="writer(version).label" /><span
+              class="min-w-0"
+              >{{ writer(version).label
+              }}<span v-if="writer(version).via" class="text-dimmed"> via {{ writer(version).via }}</span> ·
+              <RelativeTime format="short" :at="version.createdAt" /><template v-if="talk(version)">
+                · {{ talk(version) }}</template
+              ></span
             ></span
           >
           <span
@@ -61,6 +68,9 @@ function talk(version: DropVersion) {
         </span>
         <UIcon class="mt-1 size-4 shrink-0 text-dimmed group-hover:text-highlighted" name="i-mingcute-right-line" />
       </button>
+      <p v-if="version.agent?.session?.thread" class="-mt-2 pb-2 pl-[34px] text-xs text-muted">
+        <AgentThreadLink :thread="version.agent.session.thread" />
+      </p>
       <UTooltip :text="`Copy link to v${version.version}`">
         <DropCopyButton
           :aria-label="`Copy link to v${version.version}`"

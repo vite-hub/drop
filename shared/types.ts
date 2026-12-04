@@ -36,6 +36,7 @@ export interface DropSummary {
   publicUntil: number | null
   actorKind: ActorKind
   actorName: string
+  harness?: string
   createdAt: number
   updatedAt: number
   paths?: string[]
@@ -346,6 +347,8 @@ export interface CommentReply {
 export interface CommentAgent {
   name: string
   image: string | null
+  via?: string
+  thread?: string
 }
 
 export interface CommentAttachment {
