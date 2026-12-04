@@ -530,12 +530,14 @@ test("the items tab keeps touch taps within each control's horizontal edges", as
     await count.waitFor()
 
     const nextBox = await next.boundingBox()
+    assert.ok(nextBox.width >= 44 && nextBox.height >= 44, "Next has a full-size touch target")
     await page.touchscreen.tap(nextBox.x + nextBox.width - 1, nextBox.y + nextBox.height / 2)
     assert.match(await count.innerText(), /^Mapa\b/, "the right edge of Next steps forward")
 
     const previousBox = await previous.boundingBox()
-    await page.touchscreen.tap(previousBox.x + 1, previousBox.y - 5)
-    assert.match(await count.innerText(), /^Tabla\b/, "Previous still works above the visible button")
+    assert.ok(previousBox.width >= 44 && previousBox.height >= 44, "Previous has a full-size touch target")
+    await page.touchscreen.tap(previousBox.x + 1, previousBox.y + 6)
+    assert.match(await count.innerText(), /^Tabla\b/, "the upper left edge of Previous steps back")
 
     const countBox = await count.boundingBox()
     await page.touchscreen.tap(countBox.x + countBox.width - 1, countBox.y + countBox.height / 2)

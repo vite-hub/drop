@@ -152,14 +152,18 @@ function key(event: KeyboardEvent) {
 }
 
 @media (pointer: coarse) {
-  .item-arrow {
-    position: relative;
+  .items-tab {
+    column-gap: 4px;
+    padding-bottom: 0.5rem;
   }
 
-  .item-arrow::before {
-    position: absolute;
-    inset: -11px 0;
-    content: "";
+  .items-tab > button {
+    min-width: 44px;
+    height: 44px;
+  }
+
+  .items-tab > button > :deep(*) {
+    pointer-events: none;
   }
 }
 </style>
