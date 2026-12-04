@@ -319,19 +319,23 @@
     if (mode !== "canvas") return;
     const rects = items.map((it) => {
       const b = box(it), l = cam.x + it.x * cam.z, t = cam.y + it.y * cam.z;
-      return { l, t, r: l + b.w * cam.z, b: t + b.h * cam.z };
+      return { l, t, r: l + b.w * cam.z, b: t + b.h * cam.z, w: b.w * cam.z };
     });
     const clear = (self, l, t, r, b) => rects.every((o) => o === self || o.l >= r || o.r <= l || o.t >= b || o.b + LABEL_CLEAR <= t);
     const focused = document.hasFocus() ? tags.getRootNode().activeElement : null;
     let watchLabelFocus = false;
-    for (const [i, it] of items.entries()) {
-      const width = rects[i].r - rects[i].l;
+    // A pan keeps every label's width, so it neither writes one nor measures a note: either would lay out the page.
+    const resized = items.filter((it, i) => {
+      const width = rects[i].w;
+      if (width === it.labelWidth) return false;
+      it.labelWidth = width;
       it.tag.style.width = width + LABEL_INSET + "px";
       it.tag.classList.toggle("narrow", width < 160);
-    }
-    const noteHeights = items.map((it) => it.note.getBoundingClientRect().height);
+      return true;
+    });
+    for (const it of resized) it.noteHeight = it.note.getBoundingClientRect().height;
     for (const [i, it] of items.entries()) {
-      const s = rects[i], bottom = s.t - LABEL_GAP, noteHeight = noteHeights[i];
+      const s = rects[i], bottom = s.t - LABEL_GAP, noteHeight = it.noteHeight;
       it.el.style.setProperty("transform", `translate(${s.l}px, ${s.t}px) scale(${cam.z})`, "important");
       // The handle sits in the gap left of the item, so the name and note start at the item's edge and end with it.
       it.tag.style.transform = `translate(${s.l - LABEL_INSET}px, ${bottom}px) translateY(-100%)`;
@@ -356,7 +360,7 @@
     drawMap();
     rest();
     const zoom = Math.round(cam.z * 100);
-    zoomText.textContent = zoom + "%";
+    if (zoomText.textContent !== zoom + "%") zoomText.textContent = zoom + "%";
     if (zoom !== reportedZoom) report();
     // Drop's comment pins and areas sit on these items: they move with them in this frame, not after the gesture.
     document.dispatchEvent(new Event("canvasmove"));
@@ -496,7 +500,8 @@
   }
 
   // The minimap: every item and the screen, framed around both. While its box is dragged the frame holds still.
-  let mapFrame = null;
+  let mapFrame = null, mapSize = null;
+  const mapBox = () => (mapSize ||= { w: map.clientWidth, h: map.clientHeight });
   function frameMap() {
     if (mapFrame) return mapFrame;
     const b = extent(items), v = view();
@@ -504,11 +509,11 @@
     let x0 = Math.min(b.x0, -cam.x / cam.z), y0 = Math.min(b.y0, -cam.y / cam.z), x1 = Math.max(b.x1, (v.w - cam.x) / cam.z), y1 = Math.max(b.y1, (v.h - cam.y) / cam.z);
     const px = (x1 - x0) * 0.06, py = (y1 - y0) * 0.06;
     x0 -= px; x1 += px; y0 -= py; y1 += py;
-    const W = map.clientWidth, H = map.clientHeight, s = Math.min(W / (x1 - x0), H / (y1 - y0));
+    const { w: W, h: H } = mapBox(), s = Math.min(W / (x1 - x0), H / (y1 - y0));
     return { s, ox: (W - (x1 - x0) * s) / 2 - x0 * s, oy: (H - (y1 - y0) * s) / 2 - y0 * s };
   }
   function drawMap() {
-    const W = map.clientWidth, H = map.clientHeight, f = frameMap(), dpr = devicePixelRatio || 1;
+    const { w: W, h: H } = mapBox(), f = frameMap(), dpr = devicePixelRatio || 1;
     if (!W || !f) return;
     if (mapCanvas.width !== Math.round(W * dpr)) { mapCanvas.width = Math.round(W * dpr); mapCanvas.height = Math.round(H * dpr); }
     const ctx = mapCanvas.getContext("2d"), v = view();
@@ -962,7 +967,13 @@
     if (r.top + dy < 56) dy = 56 - r.top;
     if (dx || dy) { pan(dx, dy); settle(); }
   });
-  window.addEventListener("resize", () => { if (mode === "canvas") { dockMinimap(); bound(); } schedule(); });
+  // A resize, which entering the canvas and the end of a gesture send too, measures the minimap and the labels again.
+  window.addEventListener("resize", () => {
+    mapSize = null;
+    for (const it of items) it.labelWidth = null;
+    if (mode === "canvas") { dockMinimap(); bound(); }
+    schedule();
+  });
   window.addEventListener("pagehide", () => { if (settleTimer) { clearTimeout(settleTimer); settleTimer = 0; save(); } });
 
   // Arrows between screens. In an item, a control with data-go="<id>" draws an arrow from its right edge to the element

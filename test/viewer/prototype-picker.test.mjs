@@ -623,6 +623,48 @@ test("the canvas camera stops before the last item leaves the screen, and the mi
   }
 })
 
+test("a wheel pan moves the items without laying out the page again", async () => {
+  const browser = await chromium.launch()
+  try {
+    const html = injectRuntime(
+      page("").replaceAll("<section ", '<section data-width="800" data-height="500" '),
+      false,
+      0,
+      true,
+    )
+    const tab = await browser.newPage({ viewport: { width: 1000, height: 700 } })
+    await tab.route("https://picker.test/pan", (route) => route.fulfill({ contentType: "text/html", body: html }))
+    await tab.goto("https://picker.test/pan")
+    await tab.waitForFunction(() => document.documentElement.dataset.prototypeLayout === "canvas")
+    // Past the first fit and the resize its settle sends.
+    await tab.evaluate(async () => {
+      await document.fonts.ready
+      await new Promise((resolve) => setTimeout(resolve, 400))
+    })
+    const cdp = await tab.context().newCDPSession(tab)
+    await cdp.send("Performance.enable")
+    const layouts = async () =>
+      (await cdp.send("Performance.getMetrics")).metrics.find((m) => m.name === "LayoutCount").value
+    const before = await layouts()
+    const moved = await tab.evaluate(async () => {
+      const start = document.getElementById("v-two").getBoundingClientRect().left
+      for (let n = 0; n < 30; n++) {
+        document.body.dispatchEvent(
+          new WheelEvent("wheel", { deltaX: 4, deltaY: 0, clientX: 500, clientY: 40, bubbles: true, cancelable: true }),
+        )
+        await new Promise(requestAnimationFrame)
+      }
+      await new Promise(requestAnimationFrame)
+      return start - document.getElementById("v-two").getBoundingClientRect().left
+    })
+    const count = (await layouts()) - before
+    assert.ok(Math.abs(moved - 120) < 1, "the canvas panned")
+    assert.ok(count <= 2, `30 pans laid out the page ${count} times`)
+  } finally {
+    await browser.close()
+  }
+})
+
 test("adding an authored position replaces cached defaults but keeps explicit reader moves", async () => {
   const browser = await chromium.launch()
   try {
