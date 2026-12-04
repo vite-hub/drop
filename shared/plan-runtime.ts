@@ -913,7 +913,6 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   const shownMarkers = () => (view.pins ? markers : markers.filter((m) => view.only.has(m.id)));
   function render() {
     lastPins = new Map(Array.from(marks.querySelectorAll(':scope > [data-slot="comment-mark-pin"][data-id]:not(.gp)'), (dot) => [dot.dataset.id, dot]));
-    marks.innerHTML = "";
     // Hidden comments (the toolbar's eye) give the doc its margin back, so the column centers again. Shown before
     // drawing, so the margin's cards measure their size when the eye turns them back on. While hidden, the layer still
     // shows the comments Drop names (view.only) and the reader's draft pin.
@@ -921,12 +920,10 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     marks.style.display = view.pins || shown.length || drafting() ? "" : "none";
     const layer = zoom && zoomLayer(), zoomMarks = layer && layer.querySelector(".marks");
     const aside = zoomMarks && zoomAside(), asideMarks = aside && aside.querySelector(".marks");
-    if (zoomMarks) zoomMarks.innerHTML = "";
-    if (asideMarks) asideMarks.innerHTML = "";
     const unplaced = [], railed = [], standing = new Map();
-    const pinOnStand = (marker, stand) => {
+    const pinOnStand = (marker, stand, rect) => {
       resized.observe(stand);
-      const rect = stand.getBoundingClientRect(), before = standing.get(stand) || 0;
+      const before = standing.get(stand) || 0;
       standing.set(stand, before + 1);
       placePin(marker, rect.right + scrollX + before * (PIN + 4), rect.top + scrollY, marks, true);
     };
@@ -948,8 +945,10 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     for (const m of redlined) insertSuggestion(m, ranges.get(m.id));
     // The strike's style is in BUBBLES too: a deletion with no margin open still needs it.
     if (redlined.length && !BUBBLES.isConnected) document.head.appendChild(BUBBLES);
+    // Every anchor is measured before anything draws: a read after a write lays the page out again, once per comment
+    // on each frame of a canvas pan.
+    const places = [];
     for (const m of markers) {
-      let x, y, into = marks;
       if (m.kind === "image" || m.kind === "area") {
         // Placed from the anchor's current box, so areas and pins follow reflow.
         const el = elementForMarker(m);
@@ -961,21 +960,14 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
         // A hidden anchor keeps a pin, without its area, on what stands in for it until it shows again.
         if (!zoom && !shows(el)) {
           const stand = standIn(el);
-          if (!stand) continue;
-          // Side by side when several wait on the same element, so each can be clicked.
-          pinOnStand(m, stand);
+          if (stand) places.push({ m, stand, rect: stand.getBoundingClientRect() });
           continue;
         }
         // While zoomed, only what the zoom shows draws, on its copy: the page's pins would float over the zoom.
         const r = (copy || el).getBoundingClientRect();
         const beside = copy && asideMarks && zoom.aside.contains(copy);
         const b = !copy ? { left: r.left + scrollX, top: r.top + scrollY, width: r.width, height: r.height } : beside ? inAside(r) : inLayer(r);
-        if (copy) into = beside ? asideMarks : zoomMarks;
-        x = b.left + (m.ox / 1000) * b.width; y = b.top + (m.oy / 1000) * b.height;
-        if (m.ow || m.oh) {
-          const w = (m.ow / 1000) * b.width, h = (m.oh / 1000) * b.height, box = areaBox(into, x, y, w, h, m);
-          if (m.ink) drawInk(into, box, m, x, y, w, h);
-        }
+        places.push({ m, b, into: !copy ? marks : beside ? asideMarks : zoomMarks });
       } else {
         const range = ranges.get(m.id);
         if (!range) { unplaced.push(m.id); continue; }
@@ -988,7 +980,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
           const element = end.nodeType === 1 ? end : end.parentElement;
           const folded = element?.closest(".drop-head a.cp.drop-folded");
           const toggle = folded && folded.parentElement.querySelector(':scope > .drop-links-toggle[aria-expanded="false"]');
-          if (toggle) { pinOnStand(m, toggle); continue; }
+          if (toggle) { places.push({ m, stand: toggle, rect: toggle.getBoundingClientRect() }); continue; }
         }
         const rects = range.getClientRects(), last = rects[rects.length - 1];
         if (!last) continue;
@@ -1001,34 +993,53 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
           if (line) { line.left = Math.min(line.left, r.left); line.right = Math.max(line.right, r.right); line.top = Math.min(line.top, r.top); line.bottom = Math.max(line.bottom, r.bottom); }
           else lines.push({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
         }
+        places.push({ m, range, last, lines, railedHere });
+      }
+    }
+    const draftLines = drafting() && (pins || (wide && view.pins && !zoom)) ? drafted.getClientRects() : [];
+    const pres = !zoom && !AUTHORED ? Array.from(document.querySelectorAll("pre:not(.mermaid)"), (pre) => [pre, pre.getBoundingClientRect()]) : [];
+    const imgs = !zoom && article ? Array.from(article.querySelectorAll("img"), (img) => [img, img.getBoundingClientRect()]) : [];
+
+    marks.innerHTML = "";
+    if (zoomMarks) zoomMarks.innerHTML = "";
+    if (asideMarks) asideMarks.innerHTML = "";
+    for (const { m, b, into, stand, rect, range, last, lines, railedHere } of places) {
+      // Side by side when several wait on the same element, so each can be clicked.
+      if (stand) { pinOnStand(m, stand, rect); continue; }
+      let x, y;
+      if (b) {
+        x = b.left + (m.ox / 1000) * b.width; y = b.top + (m.oy / 1000) * b.height;
+        if (m.ow || m.oh) {
+          const w = (m.ow / 1000) * b.width, h = (m.oh / 1000) * b.height, box = areaBox(into, x, y, w, h, m);
+          if (m.ink) drawInk(into, box, m, x, y, w, h);
+        }
+      } else {
         if (railedHere) { railed.push({ m, last, lines }); continue; }
         if (pins && article.contains(range.commonAncestorContainer)) { gutterPin(m, last, gutterX); continue; }
         for (const l of lines) areaBox(marks, l.left + scrollX - 2, l.top + scrollY - 1, l.right - l.left + 4, l.bottom - l.top + 2, m, true);
         x = last.right + scrollX + 2; y = last.top + scrollY;
       }
-      placePin(m, x, y, into, false);
+      placePin(m, x, y, into || marks, false);
     }
     railHits = railed.map(({ m, lines }) => ({ id: m.id, boxes: lines.map((l) => ({ left: l.left + scrollX, right: l.right + scrollX, top: l.top + scrollY, bottom: l.bottom + scrollY })) }));
-    if (pins && drafting()) { const lines = drafted.getClientRects(); if (lines.length) gutterPin(null, lines[lines.length - 1], gutterX); }
+    if (pins && draftLines.length) gutterPin(null, draftLines[draftLines.length - 1], gutterX);
     if (!drafted) draftPinShown = false;
-    const draftLines = wide && view.pins && !zoom && drafting() ? drafted.getClientRects() : [];
-    if (draftLines.length) railed.push({ m: null, last: draftLines[draftLines.length - 1], lines: [] });
+    if (!pins && draftLines.length) railed.push({ m: null, last: draftLines[draftLines.length - 1], lines: [] });
     if (railed.length) drawRail(railed);
     // A copy button on each code block, shown while the pointer is over it: the block scrolls sideways under it, so an
     // always-on label would sit on top of the code. The sandbox has no clipboard access, so Drop copies. A Comark code
     // block already has Copy in its own bar, next to Wrap, so a second button would cover it.
-    if (!zoom && !AUTHORED) document.querySelectorAll("pre:not(.mermaid)").forEach((pre) => {
-      if (pre.parentElement && pre.parentElement.querySelector(":scope>.ck-bar>.ck-copy")) return;
-      const r = pre.getBoundingClientRect();
-      if (r.height < 24) return;
+    const chips = [];
+    for (const [pre, r] of pres) {
+      if (pre.parentElement && pre.parentElement.querySelector(":scope>.ck-bar>.ck-copy")) continue;
+      if (r.height < 24) continue;
       const chip = document.createElement("button");
       chip.className = "cp";
       chip.setAttribute("aria-label", "Copy code");
       chip.title = "Copy code";
       chip.innerHTML = COPY_ICON;
       marks.appendChild(chip);
-      chip.style.left = r.right + scrollX - chip.offsetWidth - 6 + "px";
-      chip.style.top = r.top + scrollY + 6 + "px";
+      chips.push([chip, r]);
       // Assigned, not added: this runs again on every resize and must not stack listeners.
       pre.onmouseenter = () => chip.classList.add("on");
       pre.onmouseleave = () => chip.classList.remove("on");
@@ -1040,15 +1051,14 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
         chip.setAttribute("aria-label", "Copied");
         setTimeout(() => { chip.innerHTML = COPY_ICON; chip.setAttribute("aria-label", "Copy code"); }, 1400);
       };
-    });
+    }
     // A link button in the corner of each image, shown while the pointer is over it: the viewer shows images from data:
     // URLs, so the browser's own Copy image address gives that. Annotated screenshots and Comark's zoom have their own
     // buttons.
-    if (!zoom && article) article.querySelectorAll("img").forEach((img) => {
-      if (img.closest("[data-zoom], .cz-dialog, [data-comark-frame]")) return;
+    for (const [img, r] of imgs) {
+      if (img.closest("[data-zoom], .cz-dialog, [data-comark-frame]")) continue;
       const src = img.dataset.dropSrc || img.getAttribute("src") || "";
-      const r = img.getBoundingClientRect();
-      if (!src || src.startsWith("data:") || r.width < 64 || r.height < 40) return;
+      if (!src || src.startsWith("data:") || r.width < 64 || r.height < 40) continue;
       const label = "Copy image link";
       const chip = document.createElement("button");
       chip.className = "cp";
@@ -1056,8 +1066,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       chip.title = label;
       chip.innerHTML = LINK_ICON;
       marks.appendChild(chip);
-      chip.style.left = r.right + scrollX - chip.offsetWidth - 6 + "px";
-      chip.style.top = r.top + scrollY + 6 + "px";
+      chips.push([chip, r]);
       img.onmouseenter = () => chip.classList.add("on");
       img.onmouseleave = () => chip.classList.remove("on");
       if (img.matches(":hover")) chip.classList.add("on");
@@ -1069,6 +1078,11 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
         chip.setAttribute("aria-label", "Copied");
         setTimeout(() => { chip.innerHTML = LINK_ICON; chip.setAttribute("aria-label", label); }, 1400);
       };
+    }
+    const widths = chips.map(([chip]) => chip.offsetWidth);
+    chips.forEach(([chip, r], i) => {
+      chip.style.left = r.right + scrollX - widths[i] - 6 + "px";
+      chip.style.top = r.top + scrollY + 6 + "px";
     });
     // The viewer lists the comments it couldn't place; it only says so when that changes, since this runs on resize.
     if (unplaced.join() !== lastUnplaced) { lastUnplaced = unplaced.join(); post({ type: "unplaced", ids: unplaced }); }

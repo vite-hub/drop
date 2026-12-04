@@ -225,3 +225,47 @@ test("Space held under the comment tool pans the canvas instead of drawing an ar
     await browser.close()
   }
 }, 30_000)
+
+test("a pan with areas on the canvas measures their items once a frame, not once per area", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, frame } = await open(browser)
+    const markers = Array.from({ length: 8 }, (_, n) => ({
+      ...marker,
+      id: `c${n}`,
+      n: n + 1,
+      selector: ["#v-one", "#v-two", "#v-three"][n % 3],
+      ox: 100 * n,
+      oy: 50 * n,
+      ow: 200,
+      oh: 200,
+    }))
+    await page.evaluate((markers) => send({ type: "markers", markers }), markers)
+    await frame.waitForFunction(
+      () =>
+        document.querySelector("drop-comments").shadowRoot.querySelectorAll('[data-slot="comment-mark-area"]')
+          .length === 8,
+    )
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send("Performance.enable")
+    const metrics = async () =>
+      Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]))
+    const before = await metrics()
+    await frame.evaluate(async () => {
+      for (let n = 0; n < 30; n++) {
+        document.body.dispatchEvent(
+          new WheelEvent("wheel", { deltaX: 4, deltaY: 0, clientX: 600, clientY: 40, bubbles: true, cancelable: true }),
+        )
+        await new Promise(requestAnimationFrame)
+      }
+      await new Promise(requestAnimationFrame)
+    })
+    const after = await metrics()
+    const layouts = after.LayoutCount - before.LayoutCount,
+      recalcs = after.RecalcStyleCount - before.RecalcStyleCount
+    assert.ok(layouts <= 60, `30 pans laid out the page ${layouts} times`)
+    assert.ok(recalcs <= 90, `30 pans recalculated styles ${recalcs} times`)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
