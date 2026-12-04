@@ -8,7 +8,7 @@ import { isSitePattern } from "#shared/review"
 import { findDropOrSite, mayResolveSite, originOf } from "../../utils/review"
 import { requireIdentity } from "../../utils/identity"
 import { logDrop } from "../../utils/logs"
-import { watchCommand, WATCH_HINT } from "../../utils/watch"
+import { ownWatch, watchLine } from "../../utils/watch"
 import { noticeComments } from "../../utils/presence"
 import { replyToQuestion } from "../../utils/decisions"
 import { QuizId } from "#shared/quiz"
@@ -87,12 +87,12 @@ export default defineMcpTool({
       () => null,
     )
     const replied = `Replied to #${n}${resolved ? " and resolved it" : ""}.`
-    const watch = await watchCommand(event, drop, who, since)
+    const watch = await ownWatch(event, drop, who, since)
     return {
       content: [
         {
           type: "text" as const,
-          text: `${replied} ${open ? stillOpen(open, drop.kind === "site") : UNCOUNTED}${watch ? `\n\n${WATCH_HINT}\n${watch}` : ""}`,
+          text: `${replied} ${open ? stillOpen(open, drop.kind === "site") : UNCOUNTED}${watch ? `\n\n${watchLine(watch)}` : ""}`,
         },
       ],
       structuredContent: {

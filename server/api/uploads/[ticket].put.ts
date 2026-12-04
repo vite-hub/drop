@@ -7,7 +7,7 @@ import { logActor } from "../../utils/logs"
 import { publishInput } from "../../utils/publish"
 import { invalidUpload, publishUploadOnce, readUpload } from "../../utils/uploads"
 import { findDrop } from "../../utils/drops"
-import { watchCommand } from "../../utils/watch"
+import { ownWatch } from "../../utils/watch"
 
 export default defineHandler(async (event) => {
   const since = Date.now()
@@ -44,6 +44,6 @@ export default defineHandler(async (event) => {
   useLogger(event).set({ drop: { id: "id" in result ? result.id : undefined, size: bytes.byteLength } })
   event.res.headers.set("Cache-Control", "no-store")
   const drop = "id" in result ? await findDrop(result.id, event) : undefined
-  const watch = drop && (await watchCommand(event, drop, upload.who, since))
+  const watch = drop && (await ownWatch(event, drop, upload.who, since))
   return watch ? { ...result, watch } : result
 })
