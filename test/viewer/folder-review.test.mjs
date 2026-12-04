@@ -184,12 +184,12 @@ test("an open folder item fetches its neighbours ahead, and each one is served o
     mounted()
     await new Promise(setImmediate)
     assert.deepEqual(fetch.mock.calls, [
-      ["/api/links/l-c"],
-      ["/api/drops/c", { query: { prefetch: 1, in: "f" } }],
-      ["/api/drops/c/comments"],
-      ["/api/links/l-a"],
-      ["/api/drops/a", { query: { prefetch: 1, in: undefined } }],
-      ["/api/drops/a/comments"],
+      ["/api/links/l-c", { priority: "auto" }],
+      ["/api/drops/c", { query: { prefetch: 1, in: "f" }, priority: "auto" }],
+      ["/api/drops/c/comments", { priority: "auto" }],
+      ["/api/links/l-a", { priority: "auto" }],
+      ["/api/drops/a", { query: { prefetch: 1, in: undefined }, priority: "auto" }],
+      ["/api/drops/a/comments", { priority: "auto" }],
     ])
     let hits = 0
     const linked = prefetchedData(
@@ -232,7 +232,7 @@ test.each(["hydrated", "fetched", "saved"])("reuses %s data until its deadline",
     const options = prefetchedOptions(() => key, undefined, cacheKey)
     return source === "hydrated"
       ? options.getCachedData(key, hydrating, initial)
-      : options.middleware[0](async () => data)
+      : options.middleware[0](async () => data, { signal: new AbortController().signal })
   }
   app._asyncData = {
     [detailKey]: { data: shallowRef(await load(detailKey, shown.drop, prefetchedDropKey)) },
@@ -377,7 +377,7 @@ test.each([0, 150_000])("an image neighbour's file is warm after %d ms in a visi
       url: "/files/b.png",
     })
     assert.equal(await takePrefetched(keys.image("/files/b.png")), "/files/b.png")
-    assert.deepEqual(fetch.mock.calls.at(-1), ["/files/b.png", { responseType: "blob" }])
+    assert.deepEqual(fetch.mock.calls.at(-1), ["/files/b.png", { responseType: "blob", priority: "auto" }])
     assert.equal(fetch.mock.calls.filter(([url]) => url === "/files/b.png").length, elapsed ? 2 : 1)
     assert.equal(await takePrefetched(keys.image("/files/b.png")), undefined)
   } finally {

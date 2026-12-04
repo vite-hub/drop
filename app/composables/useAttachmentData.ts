@@ -27,7 +27,7 @@ const cached = <T>(read: (path: string) => Promise<T>) => {
 }
 const readBlob = (path: string) => $fetch<Blob>(path, { responseType: "blob" })
 type Sources = Pick<DropDetail, "content" | "html" | "attachments">
-const imagePaths = (drop: Sources, host: string) =>
+export const imagePaths = (drop: Sources, host: string) =>
   embeddedImagePaths(
     [drop.content ?? "", drop.html ?? ""],
     host,
@@ -50,7 +50,7 @@ export function useAttachmentData(drop: Ref<DropDetail>) {
   const images = computed(() => imagePaths(drop.value, host))
   const media = computed(() => mediaPaths(drop.value, host))
   const pdfs = computed(() => embeddedPdfPaths(drop.value.html ?? "", origin))
-  const fetchImage = cached((path) => readBlob(path).then(blobDataUrl))
+  const fetchImage = cached((path) => readKept(keys.image(path), () => readBlob(path)).then(blobDataUrl))
   const fetchMedia = cached(readBlob)
   const deferred = computed(() => drop.value.kind === "markdown")
   watch(

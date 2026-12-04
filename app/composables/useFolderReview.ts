@@ -1,8 +1,12 @@
 import { dropPath } from "#shared/links"
 import type { DropDetail, FolderReviewItem } from "#shared/types"
 import type { Router } from "vue-router"
+import { imagePaths } from "./useAttachmentData"
 
 const RENEW = 50_000
+const OFFLINE_ITEMS = 50
+const OFFLINE_RENEW = 5 * 60_000
+const offlinePasses = new Map<string, number>()
 
 type FolderMove = { id: string; folder: string; path: string }
 
@@ -36,9 +40,16 @@ export function currentFolderMove(router: Router) {
   return folderMoves.get(router)?.destinations.get(route)
 }
 
-function warmImage({ kind, url }: Pick<DropDetail, "kind" | "url">, renew: boolean) {
-  if (kind === "image" && url) void prefetch(keys.image(url), () => $fetch<Blob>(url, { responseType: "blob" }), renew)
+type Load = (key: string, load: () => Promise<unknown>) => Promise<unknown>
+
+function warmFiles(detail: DropDetail, load: Load, offline: boolean) {
+  const blob = (url: string) => () => $fetch<Blob>(url, { responseType: "blob", priority: offline ? "low" : "auto" })
+  if (detail.kind === "image" && detail.url) void load(keys.image(detail.url), blob(detail.url))
+  if (offline) for (const path of imagePaths(detail, location.host)) void load(keys.image(path), blob(path))
 }
+
+// SAFETY: TypeScript's DOM types leave out navigator.connection, which Chrome has and Firefox and Safari don't.
+const saveData = () => (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true
 
 export function useFolderReview(
   drop: Ref<DropDetail>,
@@ -101,37 +112,65 @@ export function useFolderReview(
   const to = (item: Pick<FolderReviewItem, "id" | "link" | "slug" | "linked">) =>
     `${options.publicView ? dropPath(item) : `/drops/${item.id}`}${item.linked && review.value ? `?in=${encodeURIComponent(review.value.folder.id)}` : ""}`
 
-  function warm(item: FolderReviewItem | undefined, folderId: string | undefined, renew = false) {
+  function warm(
+    item: FolderReviewItem | undefined,
+    folderId: string | undefined,
+    { renew = false, offline = false } = {},
+  ) {
     if (!item) return
     const folder = item.linked ? folderId : undefined
+    const load: Load = offline ? readKept : (key, read) => prefetch(key, read, renew)
+    const priority = offline ? "low" : "auto"
     return Promise.all([
       options.publicView
-        ? prefetch(keys.dropLink(item.link), () => $fetch(`/api/links/${item.link}`), renew)
+        ? load(keys.dropLink(item.link), () => $fetch(`/api/links/${item.link}`, { priority }))
         : undefined,
-      prefetch(
-        prefetchedDropKey(keys.drop(item.id), folder),
-        async () => {
-          const detail = await $fetch<DropDetail>(`/api/drops/${item.id}`, { query: { prefetch: 1, in: folder } })
-          warmImage(detail, renew)
-          return detail
-        },
-        renew,
+      load(prefetchedDropKey(keys.drop(item.id), folder), async () => {
+        const detail = await $fetch<DropDetail>(`/api/drops/${item.id}`, {
+          query: { prefetch: 1, in: folder },
+          priority,
+        })
+        warmFiles(detail, load, offline)
+        return detail
         // SAFETY: this key holds what the loader above returned.
-      ).then((detail) => keepNear(detail as DropDetail | undefined)),
-      prefetch(keys.comments(item.id), () => $fetch(`/api/drops/${item.id}/comments`), renew),
+      }).then((detail) => keepNear(detail as DropDetail | undefined)),
+      load(keys.comments(item.id), () => $fetch(`/api/drops/${item.id}/comments`, { priority })),
     ])
+  }
+
+  async function keepFolder() {
+    const context = review.value
+    if (!shown.value || !context || saveData()) return
+    const folder = context.folder.id
+    if (Date.now() - (offlinePasses.get(folder) ?? -Infinity) < OFFLINE_RENEW) return
+    offlinePasses.set(folder, Date.now())
+    const nearest = items.value
+      .map((item, index) => ({ item, far: Math.abs(index - context.at) }))
+      .sort((a, b) => a.far - b.far)
+      .slice(0, OFFLINE_ITEMS)
+    for (const { item } of nearest) {
+      if (!navigator.onLine) {
+        offlinePasses.delete(folder)
+        return
+      }
+      await warm(item, folder, { offline: true })?.catch(() => {})
+    }
   }
 
   function warmAround(renew: boolean) {
     const context = review.value
     if (!shown.value || !context || moves.pending.value) return
-    void warm(items.value[context.at + 1], context.folder.id, renew)
-    void warm(items.value[context.at - 1], context.folder.id, renew)
+    void warm(items.value[context.at + 1], context.folder.id, { renew })
+    void warm(items.value[context.at - 1], context.folder.id, { renew })
   }
-  onMounted(() => warmAround(false))
+  onMounted(() => {
+    warmAround(false)
+    void keepFolder()
+  })
   const visibility = useDocumentVisibility()
   useIntervalFn(() => visibility.value === "visible" && warmAround(true), RENEW)
   watch(visibility, (now) => now === "visible" && warmAround(true))
+  watch([() => drop.value.id, visibility], () => visibility.value === "visible" && keepFolder())
 
   function show(index: number) {
     const item = items.value[index]
