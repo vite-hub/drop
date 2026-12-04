@@ -469,12 +469,13 @@ async function newTeamFolder() {
             tabindex="0"
             v-bind="preview.handle"
           />
-          <aside aria-label="Preview" class="shrink-0" :style="{ width: `${preview.width.value}rem` }">
+          <aside aria-label="Preview" class="flex max-w-[calc(100%-16rem)] shrink-0 overflow-x-auto">
             <LazyViewerFolderPreview
               :key="picked.id"
               :child="picked"
               :title="picked.title"
               :to="`/drops/${picked.id}`"
+              :width="preview.width.value"
               @close="selected = null"
             />
           </aside>

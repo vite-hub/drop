@@ -436,13 +436,15 @@ async function newBoard() {
         tabindex="0"
         v-bind="preview.handle"
       />
-      <aside aria-label="Preview" class="shrink-0" :style="{ width: `${preview.width.value}rem` }">
+      <aside aria-label="Preview" class="flex max-w-[calc(100%-16rem)] shrink-0 overflow-x-auto">
         <ViewerFolderPreview
           :key="picked.id"
           :child="picked"
+          :public-view
           :renames="manages(picked)"
           :title="nameOf(picked)"
           :to="to(picked)"
+          :width="preview.width.value"
           @close="selected = null"
           @rename="renamed(picked, $event)"
         />
