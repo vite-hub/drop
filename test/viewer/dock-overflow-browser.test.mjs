@@ -1543,8 +1543,8 @@ test("switching between All comments and Whole page leaves one card open and kee
 
     await trigger.press("Enter")
     await list.waitFor({ state: "hidden" })
+    await field.and(page.locator(":focus")).waitFor()
     assert.equal(await field.inputValue(), "Unsent\npage draft")
-    assert.equal(await trigger.evaluate((button) => button === document.activeElement), true)
   } finally {
     await browser.close()
   }
