@@ -340,70 +340,75 @@ async function newBoard() {
           </p>
         </div>
         <template v-else>
-          <div
-            aria-hidden="true"
-            class="-mx-2 flex items-center gap-3 border-b border-default px-2 pb-1.5 text-xs text-dimmed"
-          >
-            <span class="hidden w-24 shrink-0 sm:block">ID</span>
-            <span class="w-7 shrink-0" />
-            <span class="flex-1">Name</span>
-            <span class="hidden w-48 sm:block">{{ wherePlaces ? "Where" : "Kind" }}</span>
-            <span class="w-24 shrink-0 text-right">Updated</span>
+          <div class="folder-table -mx-2">
+            <div aria-hidden="true" class="folder-row border-b border-default px-2 pb-1.5 text-xs text-dimmed">
+              <span class="hidden sm:block">ID</span>
+              <span />
+              <span>Name</span>
+              <span class="hidden sm:block">{{ wherePlaces ? "Where" : "Kind" }}</span>
+              <span class="text-right">Updated</span>
+            </div>
+            <UContextMenu :content="{ onCloseAutoFocus: menuClosed }" :external-icon="false" :items="menu">
+              <ul
+                ref="list"
+                :aria-label="`In ${drop.title}`"
+                class="folder-row mt-1 gap-y-px"
+                @contextmenu.capture="aim"
+                @keydown="walk"
+              >
+                <DropUpload
+                  v-for="item in pending"
+                  :key="item.key"
+                  class="col-span-full px-2 py-1.5"
+                  layout="row"
+                  :upload="item"
+                />
+                <template v-for="group in groups" :key="group.domain">
+                  <li
+                    v-if="group.domain"
+                    class="col-span-full px-2 pt-4 pb-1 text-xs font-medium text-muted first:pt-1"
+                    data-domain
+                    role="presentation"
+                  >
+                    {{ group.domain }}
+                  </li>
+                  <li v-for="child in group.items" :key="child.id" class="folder-row">
+                    <div
+                      v-if="renaming === child.id"
+                      class="folder-row rounded-md bg-accented/70 px-2 py-1.5"
+                      :data-id="child.id"
+                    >
+                      <ViewerFolderCells :item="child" :linked="isLinked(child)" :meta="meta(child)">
+                        <ViewerRename
+                          :label="`Rename ${child.title}`"
+                          :title="child.title"
+                          @done="renamed(child, $event)"
+                        />
+                      </ViewerFolderCells>
+                    </div>
+                    <NuxtLink
+                      v-else
+                      :aria-current="picked?.id === child.id ? 'true' : undefined"
+                      class="folder-row rounded-md px-2 py-1.5 outline-none select-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) focus-visible:ring-inset"
+                      :class="picked?.id === child.id ? 'bg-accented/70' : 'hover:bg-elevated'"
+                      :data-id="child.id"
+                      draggable="false"
+                      :rel="outside(child) ? 'noopener noreferrer' : undefined"
+                      :target="outside(child) ? '_blank' : undefined"
+                      :to="to(child)"
+                      @click.capture="pick($event, child)"
+                    >
+                      <ViewerFolderCells :item="child" :linked="isLinked(child)" :meta="meta(child)">
+                        <span class="block truncate text-sm font-medium text-highlighted">
+                          <span data-name>{{ nameOf(child) }}</span>
+                        </span>
+                      </ViewerFolderCells>
+                    </NuxtLink>
+                  </li>
+                </template>
+              </ul>
+            </UContextMenu>
           </div>
-          <UContextMenu :content="{ onCloseAutoFocus: menuClosed }" :external-icon="false" :items="menu">
-            <ul
-              ref="list"
-              :aria-label="`In ${drop.title}`"
-              class="-mx-2 mt-1 flex flex-col gap-px"
-              @contextmenu.capture="aim"
-              @keydown="walk"
-            >
-              <DropUpload v-for="item in pending" :key="item.key" class="px-2 py-1.5" layout="row" :upload="item" />
-              <template v-for="group in groups" :key="group.domain">
-                <li
-                  v-if="group.domain"
-                  class="px-2 pt-4 pb-1 text-xs font-medium text-muted first:pt-1"
-                  data-domain
-                  role="presentation"
-                >
-                  {{ group.domain }}
-                </li>
-                <li v-for="child in group.items" :key="child.id">
-                  <div
-                    v-if="renaming === child.id"
-                    class="flex items-center gap-3 rounded-md bg-accented/70 px-2 py-1.5"
-                    :data-id="child.id"
-                  >
-                    <ViewerFolderCells :item="child" :linked="isLinked(child)" :meta="meta(child)">
-                      <ViewerRename
-                        :label="`Rename ${child.title}`"
-                        :title="child.title"
-                        @done="renamed(child, $event)"
-                      />
-                    </ViewerFolderCells>
-                  </div>
-                  <NuxtLink
-                    v-else
-                    :aria-current="picked?.id === child.id ? 'true' : undefined"
-                    class="flex items-center gap-3 rounded-md px-2 py-1.5 outline-none select-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) focus-visible:ring-inset"
-                    :class="picked?.id === child.id ? 'bg-accented/70' : 'hover:bg-elevated'"
-                    :data-id="child.id"
-                    draggable="false"
-                    :rel="outside(child) ? 'noopener noreferrer' : undefined"
-                    :target="outside(child) ? '_blank' : undefined"
-                    :to="to(child)"
-                    @click.capture="pick($event, child)"
-                  >
-                    <ViewerFolderCells :item="child" :linked="isLinked(child)" :meta="meta(child)">
-                      <span class="block truncate text-sm font-medium text-highlighted">
-                        <span data-name>{{ nameOf(child) }}</span>
-                      </span>
-                    </ViewerFolderCells>
-                  </NuxtLink>
-                </li>
-              </template>
-            </ul>
-          </UContextMenu>
           <ViewerFolderDecisions v-if="me" :folder="drop.id" :children :public-view="publicView" />
           <ViewerFolderComments v-if="me" :folder="drop.id" :public-view="publicView" />
         </template>
