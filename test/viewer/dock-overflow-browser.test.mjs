@@ -1012,8 +1012,8 @@ test("Comments follows the Questions layout during fold, unfold and reversal", a
       for (const animation of box.getAnimations({ subtree: true })) animation.finish()
     })
     await tab.waitFor()
+    await expect.poll(async () => Math.abs((await bottom()) - foldEnd)).toBeLessThanOrEqual(1)
     const folded = await bottom()
-    near(foldEnd, folded)
 
     await tab.press("Enter")
     near(await at(0), folded)
