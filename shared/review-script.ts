@@ -1,4 +1,4 @@
-import PAGE_PILL from "vite-hub/page/pill.js?raw"
+import PAGE_PILL from "@drop/review-pill"
 import DROP_MARK from "./drop-mark.svg?raw"
 import { ELEMENT_NAMING, INK, KEY_SCROLL, PALETTE_KEY } from "./plan-runtime"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
@@ -106,6 +106,10 @@ drop-review-pill:is([edge=left], [edge=right]) .track { flex-direction: column; 
 .track .fresh { background: var(--vitehub-pill-on); color: var(--vitehub-pill-on-text); }
 .track :is(.count, .fresh)[hidden] { display: none; }
 .track .eye { padding: 0; aspect-ratio: 1; justify-content: center; }
+@media (max-width: 380px) {
+  drop-review-pill:is([edge=top], [edge=bottom]) .track .caption { display: none; }
+  drop-review-pill:is([edge=top], [edge=bottom]) .track [data-act=prompt] { justify-content: center; }
+}
 .seg .go { background: var(--vitehub-pill-on); color: var(--vitehub-pill-on-text); }
 .seg .go:disabled { opacity: .5; cursor: default; }
 /* Related links goes away with the review buttons while someone draws. */
@@ -239,7 +243,7 @@ const MARKUP = `<div class="ui">
 <div class="mark" hidden></div>
 <div class="inked" hidden><svg class="ink"></svg></div>
 ${FOLDER}
-<div class="seg bar" slot="review"><div class="track" role="group" aria-label="Comments"><button type="button" data-act="comment" title="Comment on the page">${ICONS.comment}Comments<span class="count" hidden></span><span class="fresh" hidden></span></button><button type="button" class="eye" data-act="pins" hidden aria-pressed="false" title="Hide comments" aria-label="Hide comments">${ICONS.eye}</button><button type="button" data-act="prompt" hidden title="Copy a prompt for your agent to answer the open comments">${ICONS.prompt}Copy prompt</button></div><button type="button" class="people" data-act="people" hidden aria-pressed="true"></button><span class="more"></span></div>
+<div class="seg bar" slot="review"><div class="track" role="group" aria-label="Comments"><button type="button" data-act="comment" aria-label="Comments" title="Comment on the page">${ICONS.comment}<span class="caption">Comments</span><span class="count" hidden></span><span class="fresh" hidden></span></button><button type="button" class="eye" data-act="pins" hidden aria-pressed="false" title="Hide comments" aria-label="Hide comments">${ICONS.eye}</button><button type="button" data-act="prompt" aria-label="Copy prompt" hidden title="Copy a prompt for your agent to answer the open comments">${ICONS.prompt}<span class="caption">Copy prompt</span></button></div><button type="button" class="people" data-act="people" hidden aria-pressed="true"></button><span class="more"></span></div>
 <div class="seg related" slot="related" hidden><button type="button" data-act="related" aria-haspopup="true" aria-expanded="false" aria-controls="related-links">${ICONS.link}Related links</button></div>
 <div class="draw" hidden><div class="hint">Click a spot or drag over an area. Esc cancels.</div></div>
 <div class="box" hidden></div>
@@ -571,8 +575,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // The tools past the comments are in the More menu, as in Drop's viewer. Its icons are Lucide's, in a 24 box.
   // The list shows once the page has threads, and with more than one place to send to it stays reachable for its switch.
   const listShown = () => threads.length > 0 || targets().length > 1;
+  const moreBar = $(".more", bar);
   const menu = ViteHubPagePill.mountViteHubPageAccount({
-    bar: $(".more", bar),
+    bar: moreBar,
     pill,
     items: () => [
       [
@@ -584,6 +589,14 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     ],
     signal,
   });
+  const moreMenu = $("[popover]", moreBar.shadowRoot);
+  moreMenu.popover = "manual";
+  const moreOpen = () => moreMenu.matches(":popover-open");
+  function dismissMoreOutside(event, boundary) {
+    if (moreOpen() && !event.composedPath().includes(boundary)) moreMenu.hidePopover();
+  }
+  document.addEventListener("click", (event) => dismissMoreOutside(event, host), { capture: true, signal });
+  root.addEventListener("click", (event) => dismissMoreOutside(event, moreBar), { capture: true, signal });
 
   function save(value) {
     session = value || null;
@@ -1755,6 +1768,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   });
 
   addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !e.isComposing && moreOpen()) {
+      e.preventDefault(); e.stopPropagation(); moreMenu.hidePopover(); return;
+    }
     // While someone draws, the tips' keys, [ and ] for the size, Undo, Enter, and Esc are Highlight's, not the page's.
     if (!paint.hidden) {
       // A label being typed takes the keys, but ⌘Enter puts it down and sends, and ⌘K opens Drop's palette.

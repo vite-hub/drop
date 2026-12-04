@@ -33,8 +33,8 @@ const THREADS = [
 ]
 
 // Drop's answers by path, over the default threads; `frame` puts the site in a Drop page, as Drop's site review does.
-async function open(browser, attributes = "", { api = {}, frame = false } = {}) {
-  const context = await browser.newContext({ viewport: { width: 900, height: 600 } })
+async function open(browser, attributes = "", { api = {}, frame = false, touch = false, threads = THREADS } = {}) {
+  const context = await browser.newContext({ viewport: { width: touch ? 320 : 900, height: 600 }, hasTouch: touch })
   // The toolbar's shadow root is closed; opened here so the test can reach it. A connected reviewer.
   await context.addInitScript(
     ({ drop }) => {
@@ -55,7 +55,7 @@ async function open(browser, attributes = "", { api = {}, frame = false } = {}) 
     if (url.origin === SITE)
       return route.fulfill({
         contentType: "text/html",
-        body: `<!doctype html><h1>Pro</h1><script src="${DROP}/review.js" ${attributes}></script>`,
+        body: `<!doctype html><h1>Pro</h1><div id="site-popover" popover="auto">Site controls</div><script src="${DROP}/review.js" ${attributes}></script>`,
       })
     if (url.origin !== DROP) return route.abort()
     if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
@@ -63,7 +63,7 @@ async function open(browser, attributes = "", { api = {}, frame = false } = {}) 
       return route.fulfill({ contentType: "text/html", body: `<!doctype html><iframe src="${SITE}/"></iframe>` })
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS })
     if (Object.hasOwn(api, url.pathname)) return api[url.pathname](route)
-    return route.fulfill({ contentType: "application/json", headers: CORS, body: JSON.stringify({ threads: THREADS }) })
+    return route.fulfill({ contentType: "application/json", headers: CORS, body: JSON.stringify({ threads }) })
   })
   const page = await context.newPage()
   await page.goto(frame ? DROP + "/frame" : SITE + "/")
@@ -135,6 +135,66 @@ test("the pill steps aside while a spot is picked and comes back after", async (
     await pill.getByRole("button", { name: /^Comments\b/ }).waitFor()
     assert.equal(await pill.isVisible(), true)
     await context.close()
+  } finally {
+    await browser.close()
+  }
+})
+
+test("keyboard More and Marker preserve a site's auto popover", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, pill } = await open(browser)
+    const more = pill.getByRole("button", { name: "More", exact: true })
+    const sitePopover = page.locator("#site-popover")
+    await sitePopover.evaluate((element) => element.showPopover())
+    await more.press("Enter")
+    await expect.poll(() => more.getAttribute("aria-expanded")).toBe("true")
+    assert.equal(await sitePopover.isVisible(), true)
+    await page.keyboard.press("Enter")
+    await page.locator("drop-review .paint").waitFor()
+    assert.equal(await sitePopover.isVisible(), true)
+  } finally {
+    await browser.close()
+  }
+})
+
+test("Escape closes More before it stops Measure", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, pill } = await open(browser)
+    const more = pill.getByRole("button", { name: "More", exact: true })
+    const gauge = page.locator("drop-review .gauge")
+    await pickFromMenu(pill, "measure")
+    await gauge.waitFor()
+    await more.press("Enter")
+    await expect.poll(() => more.getAttribute("aria-expanded")).toBe("true")
+    await page.keyboard.press("Escape")
+    await expect.poll(() => more.getAttribute("aria-expanded")).toBe("false")
+    assert.equal(await gauge.isVisible(), true)
+    assert.equal(await more.evaluate((button) => button.getRootNode().activeElement === button), true)
+    await page.keyboard.press("Escape")
+    await gauge.waitFor({ state: "hidden" })
+  } finally {
+    await browser.close()
+  }
+})
+
+test("the 320px touch pill keeps More tappable when Copy prompt is shown", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, pill } = await open(browser, 'data-edge="bottom"', {
+      touch: true,
+      threads: [{ ...THREADS[0], waiting: true }],
+    })
+    assert.equal(await page.evaluate(() => matchMedia("(any-pointer: coarse)").matches), true)
+    await pill.getByRole("button", { name: "Copy prompt" }).waitFor()
+    const more = pill.getByRole("button", { name: "More", exact: true })
+    const box = await more.boundingBox()
+    assert.ok(box && box.x >= 0 && box.x + box.width <= 320)
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+    await expect.poll(() => more.getAttribute("aria-expanded")).toBe("true")
+    await page.touchscreen.tap(20, 200)
+    await expect.poll(() => more.getAttribute("aria-expanded")).toBe("false")
   } finally {
     await browser.close()
   }

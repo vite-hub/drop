@@ -1,0 +1,9 @@
+{
+  "name": "@drop/review-pill",
+  "private": true,
+  "type": "module",
+  "exports": "./index.ts",
+  "dependencies": {
+    "vite-hub": "https://pkg.pr.new/vite-hub/vitehub/vite-hub@3ed87043bb33b861de2bfe176b926dafa25e7c4e"
+  }
+}

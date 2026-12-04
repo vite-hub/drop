@@ -4,7 +4,7 @@ import { skills as comarkSkills } from "comark-ui/skills"
 import prEvidenceMd from "../../skills/pr-evidence/SKILL.md?raw"
 import prEvidenceReview from "../../skills/pr-evidence/references/review.md?raw"
 
-const localFiles = import.meta.glob<string>(["../../skills/**", "!../../skills/pr-evidence/**"], {
+const localFiles = import.meta.glob<string>("../../skills/**", {
   query: "?raw",
   import: "default",
   eager: true,
@@ -29,7 +29,10 @@ const prEvidence = defineSkill({
   ),
 })
 
-const LOCAL_SKILLS = [...defineSkills(localFiles), prEvidence].sort(
+const localSkills = defineSkills(
+  Object.fromEntries(Object.entries(localFiles).filter(([path]) => !path.startsWith("../../skills/pr-evidence/"))),
+)
+const LOCAL_SKILLS = [...localSkills, prEvidence].sort(
   (a, b) => Number(b.name === "vitehub-drop") - Number(a.name === "vitehub-drop") || a.name.localeCompare(b.name),
 )
 
