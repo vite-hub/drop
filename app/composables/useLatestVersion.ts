@@ -44,6 +44,8 @@ export function useLatestVersion(
   const follow = () => refreshNuxtData([keys.dropLink(drop.value.link), keys.drop(drop.value.id)])
 
   const busy = computed(options.busy)
+  const retryDelay = shallowRef(250)
+  const retry = useTimeoutFn((resolve: () => void) => resolve(), retryDelay, { immediate: false })
   let told = ""
   const say = (version: number, onClick: () => void) => {
     const key = `${drop.value.id}@${version}`
@@ -54,23 +56,39 @@ export function useLatestVersion(
       action: { label: "See changes", onClick },
     })
   }
-  watch([latest, busy, () => drop.value.id], async ([announced, waiting, id], _before, onCleanup) => {
+  watch([latest, busy, () => drop.value.id], ([announced, waiting, id], _before, onCleanup) => {
     if (announced <= drop.value.version) return
     let stale = false
-    onCleanup(() => (stale = true))
-    const target = await $fetch<DropLink>(`/api/links/${drop.value.link}`).catch(() => null)
-    if (stale || !enabled() || announced <= drop.value.version) return
+    retryDelay.value = 250
+    onCleanup(() => {
+      stale = true
+      retry.stop()
+    })
+    const current = () => !stale && enabled() && announced > drop.value.version
+    const resolveNotice = async () => {
+      if (!current()) return
+      const target = await $fetch<DropLink>(`/api/links/${drop.value.link}`).catch(() => null)
+      if (!current()) return
+      if (target && target.latest < announced) {
+        retry.start(() => {
+          retryDelay.value = Math.min(retryDelay.value * 2, 5000)
+          void resolveNotice()
+        })
+        return
+      }
 
-    const version = target?.latest ?? announced
-    const notice = target && version >= announced && !target.latestMine
-    const showChanges = () => {
-      if (drop.value.id === id) options.onSeeChanges?.(version)
+      const version = target?.latest ?? announced
+      const notice = target && !target.latestMine
+      const showChanges = () => {
+        if (drop.value.id === id) options.onSeeChanges?.(version)
+      }
+      if (waiting) {
+        if (notice) say(version, () => void follow().then(showChanges))
+        return
+      }
+      await follow()
+      if (notice && !stale && drop.value.version === version) say(version, showChanges)
     }
-    if (waiting) {
-      if (notice) say(version, () => void follow().then(showChanges))
-      return
-    }
-    await follow()
-    if (notice && !stale && drop.value.version === version) say(version, showChanges)
+    return resolveNotice()
   })
 }
