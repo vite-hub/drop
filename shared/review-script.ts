@@ -112,8 +112,6 @@ drop-review-pill:is([edge=left], [edge=right]) .track { flex-direction: column; 
 }
 .seg .go { background: var(--vitehub-pill-on); color: var(--vitehub-pill-on-text); }
 .seg .go:disabled { opacity: .5; cursor: default; }
-/* Related links goes away with the review buttons while someone draws. */
-.bar[hidden] ~ .related { display: none !important; }
 /* Its menu, in the pill's dark glass, opens beside the pill like the cards. */
 .links { position: fixed; width: min(320px, calc(100vw - 16px)); max-height: min(420px, calc(100dvh - 96px)); overflow-y: auto; overscroll-behavior: contain; padding: 4px; border: 1px solid rgb(255 255 255 / .12); border-radius: 12px; background: rgb(17 17 17 / .96); box-shadow: 0 8px 24px rgb(0 0 0 / .25); color-scheme: dark; color: #d4d4d4; font: 500 13px/18px ui-sans-serif, system-ui, sans-serif; }
 .links p { margin: 0; padding: 6px 8px 4px; color: #a3a3a3; font-size: 12px; }
@@ -244,7 +242,6 @@ const MARKUP = `<div class="ui">
 <div class="inked" hidden><svg class="ink"></svg></div>
 ${FOLDER}
 <div class="seg bar" slot="review"><div class="track" role="group" aria-label="Comments"><button type="button" data-act="comment" aria-label="Comments" title="Comment on the page">${ICONS.comment}<span class="caption">Comments</span><span class="count" hidden></span><span class="fresh" hidden></span></button><button type="button" class="eye" data-act="pins" hidden aria-pressed="false" title="Hide comments" aria-label="Hide comments">${ICONS.eye}</button><button type="button" data-act="prompt" aria-label="Copy prompt" hidden title="Copy a prompt for your agent to answer the open comments">${ICONS.prompt}<span class="caption">Copy prompt</span></button></div><button type="button" class="people" data-act="people" hidden aria-pressed="true"></button><span class="more"></span></div>
-<div class="seg related" slot="related" hidden><button type="button" data-act="related" aria-haspopup="true" aria-expanded="false" aria-controls="related-links">${ICONS.link}Related links</button></div>
 <div class="draw" hidden><div class="hint">Click a spot or drag over an area. Esc cancels.</div></div>
 <div class="box" hidden></div>
 <div class="paint" hidden><div class="hint">Draw on what should change. Shift draws straight, Enter when done, Esc cancels.</div></div>
@@ -527,7 +524,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const tools = $(".tools"), paint = $(".paint"), inked = $(".inked"), ink = $(".ink", inked);
   const gauge = $(".gauge");
 
-  const related = $(".related"), relatedButton = $("button", related), links = $(".links");
+  const links = $(".links");
   const folderSeg = $(".folder"), folderList = $("#folder-items"), spot = $("[data-act=items]", folderSeg);
   const nextButton = $("[data-act=next]", folderSeg), prevButton = $("[data-act=prev]", folderSeg);
   const approveButton = $("[data-act=approve]", folderSeg), approveSep = $(".approve-sep", folderSeg);
@@ -553,7 +550,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     name: "drop-review-pill",
     label: "Drop review tools",
     mark: document.importNode(dropMark, true),
-    slots: ["folder", "review", "related", "highlight"],
+    slots: ["folder", "review", "highlight"],
     storage: { collapsed: ${JSON.stringify(page ? "drop-review-collapsed" : "drop-review-extension-collapsed")}, dock: "drop-review-dock" },
     initial: {
       dock: ViteHubPagePill.readViteHubPageDock(startDock),
@@ -563,13 +560,15 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     parent: $(".ui"),
     signal,
   });
-  pill.append(folderSeg, bar, related, tools);
+  pill.append(folderSeg, bar, tools);
   ${page ? "" : EXTENSION_UNFOLD}
   let area = null, start = null, busy = false, toastTimer = 0;
   // The comment on its way to Drop. Its pin shows at once while the composer waits hidden, so a failed send can open
   // it again with the note.
   let sending = null, sendingBox = false;
   let threads = [], unseen = null, openN = null, hoverN = null, listOnly = null, pinsShown = true, here = "", counted = "";
+  // Whether a drop links to this site, which puts Related links in ⋯.
+  let relatedLinked = false;
   let strokes = [], forgetStroke = () => {}, still = null, inkAt = { x: 0, y: 0 };
   const pinFor = new Map(), elementFor = new Map(), imageUrls = new Map(), shownImages = new Set();
   // The tools past the comments are in the More menu, as in Drop's viewer. Its icons are Lucide's, in a 24 box.
@@ -585,11 +584,12 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
         { id: "measure", label: "Measure", icon: "M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0ZM14.5 12.5l2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2", keys: "S", checked: !gauge.hidden, press: () => measure(gauge.hidden) },
       ],
       listShown() ? [{ id: "comments", label: "All comments", icon: "M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13", press: toggleList }] : [],
+      relatedLinked ? [{ id: "related", label: "Related links", icon: "M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", press: toggleRelated }] : [],
       threads.length ? [{ id: "copy", label: "Copy link", icon: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71", press: copyReviewLink }] : [],
     ],
     signal,
   });
-  const moreMenu = $("[popover]", moreBar.shadowRoot);
+  const moreMenu = $("[popover]", moreBar.shadowRoot), moreButton = $("button", moreBar.shadowRoot);
   moreMenu.popover = "manual";
   const moreOpen = () => moreMenu.matches(":popover-open");
   for (const type of ["click", "auxclick"]) {
@@ -1128,14 +1128,15 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
 
   // ---- Related links: the drops related to this site, like a pull request's before/after doc, with their links ----
 
-  // Before someone connects, Drop only says whether any drop links here, which shows the button. The first press
+  // Before someone connects, Drop only says whether any drop links here, which puts the item in ⋯. The first press
   // connects, as Comment does, then lists the drops this person would find in Drop anyway (server/utils/related.ts),
   // each with a handle that /review/open takes in place of its link, and their links, like the pull request.
   let relatedLinks = null, relatedAsk = null, relatedOpening = false, relatedIntent = 0;
   async function probeRelated() {
     try {
       const response = await hostRelated(true);
-      related.hidden = !(response.ok && (await response.json()).linked === true);
+      relatedLinked = response.ok && (await response.json()).linked === true;
+      menu.update();
     } catch (e) {}
   }
   async function findRelated() {
@@ -1195,12 +1196,11 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     relatedOpening = false;
     relatedIntent++;
     links.hidden = true;
-    relatedButton.setAttribute("aria-expanded", "false");
   }
   // After the session ends, the next press asks Drop again.
   function forgetRelated() {
     relatedLinks = relatedAsk = null;
-    relatedButton.removeAttribute("aria-busy");
+    moreBar.removeAttribute("aria-busy");
     closeRelated();
   }
   async function openRelated() {
@@ -1213,10 +1213,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
           const ask = findRelated().then((found) => {
             if (ask === relatedAsk) relatedLinks = found;
           }).finally(() => {
-            if (ask === relatedAsk) { relatedAsk = null; relatedButton.removeAttribute("aria-busy"); }
+            if (ask === relatedAsk) { relatedAsk = null; moreBar.removeAttribute("aria-busy"); }
           });
           relatedAsk = ask;
-          relatedButton.setAttribute("aria-busy", "true");
+          moreBar.setAttribute("aria-busy", "true");
         }
         await relatedAsk;
       }
@@ -1239,18 +1239,17 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     else { body.setAttribute("role", "status"); body.textContent = "No drop related to this site is shared with you."; }
     links.replaceChildren(heading, body);
     links.hidden = false;
-    relatedButton.setAttribute("aria-expanded", "true");
     const first = $("a", links);
     if (first) first.focus({ preventScroll: true });
   }
-  relatedButton.addEventListener("click", () => {
+  function toggleRelated() {
     if (links.hidden && !relatedOpening) void openRelated();
     else closeRelated();
-  });
+  }
   // A press on the toolbar outside the menu closes it. A press on the page does too, with the thread and the list.
   root.addEventListener("pointerdown", (e) => {
     const path = e.composedPath();
-    if (!path.includes(links) && !path.includes(related)) closeRelated();
+    if (!path.includes(links) && !path.includes(moreBar)) closeRelated();
     if (!path.includes(folderList) && !path.includes(folderSeg)) closeFolderList();
   }, true);
 
@@ -1812,8 +1811,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     }
     else if (!links.hidden || relatedOpening) {
       e.stopPropagation();
-      // The focus goes back to the button when it was in the menu.
-      if (root.activeElement && links.contains(root.activeElement)) relatedButton.focus({ preventScroll: true });
+      // The focus goes back to ⋯ when it was in the menu.
+      if (root.activeElement && links.contains(root.activeElement)) moreButton.focus({ preventScroll: true });
       closeRelated();
     }
   }, true);

@@ -89,26 +89,38 @@ async function open(browser, { linked = true, groups = GROUPS, connected = false
     pill,
     asked,
     posts,
-    button: pill.locator(".related button"),
+    item: pill.locator("[data-item=related]"),
+    press: () => pickFromMenu(pill, "related"),
+    pending: pill.locator(".more[aria-busy=true]"),
+    settled: pill.locator(".more:not([aria-busy])"),
     menu: page.locator("drop-review #related-links"),
   }
 }
 
-test("Related links shows on a site a drop links to, connects on the first press, and lists each drop and its links in one list", async () => {
+// Whether ⋯ lists Related links. Opens ⋯, looks, and closes it again.
+async function listed({ page, pill, item }) {
+  await pill.getByRole("button", { name: "More", exact: true }).click()
+  const count = await item.count()
+  await page.keyboard.press("Escape")
+  return count === 1
+}
+
+test("Related links is in ⋯ on a site a drop links to, connects on the first press, and lists each drop and its links in one list", async () => {
   const browser = await chromium.launch()
   try {
-    const { context, page, pill, asked, button, menu } = await open(browser)
-    // Before connecting, the page only knows a drop links here.
-    await button.waitFor()
+    const opened = await open(browser)
+    const { context, page, pill, asked, item, press, menu } = opened
+    // Before connecting, the page only knows a drop links here, and ⋯ lists Related links.
+    await pill.getByRole("button", { name: "More", exact: true }).click()
+    await item.waitFor()
     assert.deepEqual(asked, ["none"])
-    assert.equal(await button.textContent(), "Related links")
-    assert.equal(await button.getAttribute("aria-expanded"), "false")
+    assert.match(await item.textContent(), /Related links/)
+    await page.keyboard.press("Escape")
 
     // The first press connects through Drop's popup, then opens the menu with the drops this reviewer may see.
-    await button.click()
+    await press()
     await menu.waitFor()
     assert.deepEqual(asked.slice(-1), ["Bearer t"])
-    assert.equal(await button.getAttribute("aria-expanded"), "true")
     assert.equal(await menu.locator("p").first().textContent(), "Related links")
     // One list, every row alike: each drop, then its links.
     assert.equal(await menu.locator("ul").count(), 1)
@@ -155,23 +167,20 @@ test("Related links shows on a site a drop links to, connects on the first press
     // Esc closes it, and so does a press on the page.
     await page.keyboard.press("Escape")
     await menu.waitFor({ state: "hidden" })
-    await button.click()
+    await press()
     await menu.waitFor()
     await page.mouse.click(450, 100)
     await menu.waitFor({ state: "hidden" })
-    // Comment closes it too, and the button goes with the review buttons while someone draws.
-    await button.click()
+    // Comment closes it too.
+    await press()
     await menu.waitFor()
     await pill.getByRole("button", { name: /^Comments\b/ }).click()
     await menu.waitFor({ state: "hidden" })
     await page.keyboard.press("Escape")
-    await pickFromMenu(pill, "mark")
-    await button.waitFor({ state: "hidden" })
-    await page.keyboard.press("Escape")
-    await button.waitFor()
+    assert.equal(await listed(opened), true)
     // The links stay until the session ends: a second open asks Drop nothing.
     const before = asked.length
-    await button.click()
+    await press()
     await menu.waitFor()
     assert.equal(asked.length, before)
     // A press elsewhere on the toolbar closes it too, like the mark that folds the pill.
@@ -183,25 +192,25 @@ test("Related links shows on a site a drop links to, connects on the first press
   }
 })
 
-test("Related links stays hidden where no drop links to the site, and says so when none is shared with the reviewer", async () => {
+test("Related links stays out of ⋯ where no drop links to the site, and says so when none is shared with the reviewer", async () => {
   const browser = await chromium.launch()
   try {
     const none = await open(browser, { linked: false })
     await none.page.waitForTimeout(300)
     assert.deepEqual(none.asked, ["none"])
-    assert.equal(await none.button.isVisible(), false)
+    assert.equal(await listed(none), false)
     await none.context.close()
 
     // Connected or not, the page asks only whether a drop links here before anyone presses the button.
     const connected = await open(browser, { linked: false, connected: true })
     await connected.page.waitForTimeout(300)
     assert.deepEqual(connected.asked, ["none"])
-    assert.equal(await connected.button.isVisible(), false)
+    assert.equal(await listed(connected), false)
     await connected.context.close()
 
     // Linked but not shared: the menu says so.
     const unshared = await open(browser, { groups: [] })
-    await unshared.button.click()
+    await unshared.press()
     await unshared.menu.getByText("No drop related to this site is shared with you.").waitFor()
     await unshared.context.close()
   } finally {
@@ -216,16 +225,16 @@ test("a delayed Related links lookup preserves a newer comment and its selected 
     release = resolve
   })
   try {
-    const { context, page, pill, button, menu, posts } = await open(browser, { connected: true, relatedGate })
-    await button.click()
-    await pill.locator(".related button[aria-busy=true]").waitFor()
+    const { context, page, pill, press, pending, settled, menu, posts } = await open(browser, { connected: true, relatedGate })
+    await press()
+    await pending.waitFor()
     await pill.getByRole("button", { name: /^Comments\b/ }).click()
     const heading = await page.locator("h1").boundingBox()
     await page.mouse.click(heading.x + 20, heading.y + heading.height / 2)
     const note = page.locator("drop-review .pop textarea")
     await note.fill("Keep this anchor")
     release()
-    await pill.locator(".related button:not([aria-busy])").waitFor({ state: "attached" })
+    await settled.waitFor({ state: "attached" })
     assert.equal(await menu.isVisible(), false)
     assert.equal(await note.isVisible(), true)
     assert.equal(await note.inputValue(), "Keep this anchor")
@@ -248,18 +257,17 @@ for (const dismissal of ["outside press", "Escape", "second press"]) {
       release = resolve
     })
     try {
-      const { context, page, pill, button, menu, asked } = await open(browser, { connected: true, relatedGate })
-      await button.click()
-      await pill.locator(".related button[aria-busy=true]").waitFor()
+      const { context, page, press, pending, settled, menu, asked } = await open(browser, { connected: true, relatedGate })
+      await press()
+      await pending.waitFor()
       if (dismissal === "outside press") await page.mouse.click(450, 100)
       else if (dismissal === "Escape") await page.keyboard.press("Escape")
-      else await button.click()
+      else await press()
       release()
-      await pill.locator(".related button:not([aria-busy])").waitFor()
+      await settled.waitFor({ state: "attached" })
       assert.equal(await menu.isVisible(), false)
-      assert.equal(await button.getAttribute("aria-expanded"), "false")
       const before = asked.length
-      await button.click()
+      await press()
       await menu.waitFor()
       assert.equal(asked.length, before, "dismissed results can still fill the cache")
       await context.close()
@@ -277,14 +285,13 @@ test("reopening a pending Related links lookup uses the same request and the lat
     release = resolve
   })
   try {
-    const { context, page, pill, button, menu, asked } = await open(browser, { connected: true, relatedGate })
-    await button.click()
-    await pill.locator(".related button[aria-busy=true]").waitFor()
+    const { context, page, press, pending, menu, asked } = await open(browser, { connected: true, relatedGate })
+    await press()
+    await pending.waitFor()
     await page.keyboard.press("Escape")
-    await button.click()
+    await press()
     release()
     await menu.waitFor()
-    assert.equal(await button.getAttribute("aria-expanded"), "true")
     assert.equal(asked.filter((token) => token === "Bearer t").length, 1)
     await context.close()
   } finally {
