@@ -53,10 +53,7 @@ export function useLatestVersion(
       icon: "i-mingcute-history-line",
       action: {
         label: "See changes",
-        onClick: () => {
-          void follow()
-          options.onSeeChanges?.(version)
-        },
+        onClick: () => void follow().then(() => options.onSeeChanges?.(version)),
       },
     })
   })

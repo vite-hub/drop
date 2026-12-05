@@ -1467,6 +1467,8 @@ const activityAt = ref<number>()
 function openActivity(version?: number) {
   activityAt.value = version
   showDetails()
+  const published = drop.value.versions.find((item) => item.version === version)
+  if (published && shownVersion.value?.version !== published.version) showVersion(published)
 }
 async function showThreads(ids: string[]) {
   const comment = comments.value.find((item) => ids.includes(item.id))
