@@ -2082,6 +2082,17 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     focusTimer = setTimeout(() => { active = null; render(); }, 2200);
   };
   document.addEventListener("drop:anchors-ready", () => { if (pendingFocus) focusMarker(pendingFocus); });
+  let pageLink = "";
+  function linkAnchors() {
+    if (!pageLink) return;
+    document.querySelectorAll("a.cl-anchor").forEach((a) => {
+      const hash = a.dataset.dropHash || a.getAttribute("href") || "";
+      if (!hash.startsWith("#")) return;
+      a.dataset.dropHash = hash;
+      a.href = pageLink + hash;
+    });
+  }
+  document.addEventListener("drop:morphed", () => { linkAnchors(); render(); });
 
   window.addEventListener("message", (e) => {
     const m = e.data;
@@ -2128,13 +2139,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     // Pin style: the composer opened below the fold scrolls the page until it shows.
     // The drop's own link: each heading's # points at it with the section's #id (see the click handler).
     if (m.type === "page-link" && typeof m.href === "string" && /^https?:\/\//.test(m.href)) {
-      const base = m.href.split("#")[0];
-      document.querySelectorAll("a.cl-anchor").forEach((a) => {
-        const hash = a.dataset.dropHash || a.getAttribute("href") || "";
-        if (!hash.startsWith("#")) return;
-        a.dataset.dropHash = hash;
-        a.href = base + hash;
-      });
+      pageLink = m.href.split("#")[0];
+      linkAnchors();
     }
     // A link to a section (Drop's address with #id): the page opens there.
     if (m.type === "heading" && typeof m.id === "string") { const to = document.getElementById(m.id); if (to) to.scrollIntoView({ block: "start" }); }

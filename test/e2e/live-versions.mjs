@@ -187,6 +187,34 @@ await step("2. Markdown: an open comment composer holds v3 until it closes", asy
   await shot(page, "2-applied")
 })
 
+/** The frame the doc renders in, or null. */
+async function docFrame(page) {
+  for (const frame of page.frames().slice(1))
+    if (await frame.evaluate(() => Boolean(document.querySelector("main > article.typeset"))).catch(() => false))
+      return frame
+  return null
+}
+
+await step("3. Markdown: the doc's frame takes v4 in place and marks what changed", async (check) => {
+  const V4 = "The fourth version, patched into the open doc."
+  for (const { page } of viewers) {
+    await mark(page)
+    await (await docFrame(page))?.evaluate(() => (window.__mark = 1))
+  }
+  await publish(owner, "Live plan", V4, doc.id)
+  for (const { page, who } of viewers) {
+    check(await shows(page, V4), `${who}: v4 shows`)
+    checkKept(check, await kept(page), who)
+    const frame = await docFrame(page)
+    check((await frame?.evaluate(() => window.__mark)) === 1, `${who}: the doc's frame kept its document`)
+    check(
+      (await frame?.evaluate(() => document.querySelectorAll(".drop-changed").length)) >= 1,
+      `${who}: the changed paragraph is marked`,
+    )
+    await shot(page, `3-${who.replace(/\W+/g, "-")}`)
+  }
+})
+
 if (errors.length) console.log(`Page errors:\n${[...new Set(errors)].map((line) => `  ${line}`).join("\n")}`)
 await browser.close()
 const failed = results.filter((result) => result.failures.length)

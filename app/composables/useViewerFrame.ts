@@ -141,8 +141,15 @@ export function useViewerFrame(options: {
     const source = html != null ? { ...files.value, [path]: html } : files.value
     return injectRuntime(buildProjectDocument(source, path), dark.value, startInset, true)
   }
-  const srcdoc = computed(() => variantBar(frameContent()))
+  const content = computed(() => frameContent())
+  const kept = shallowRef<{ id: string; content: string } | null>(null)
+  const srcdoc = computed<string>((loaded) =>
+    loaded !== undefined && kept.value?.id === drop.value.id && kept.value.content === content.value
+      ? loaded
+      : variantBar(content.value),
+  )
   const url = useRequestURL()
+  const docBody = computed(() => (drop.value.kind === "markdown" ? deferAttachments(drop.value, url) : ""))
   function markdownDocument(markdown: DropDetail) {
     return planDocument(
       "markdown",
@@ -393,6 +400,9 @@ export function useViewerFrame(options: {
       case "unplaced":
         unplaced.value = new Set(message.ids)
         return
+      case "morphed":
+        if (message.fallback) kept.value = null
+        return
       case "shape-fits":
         shapeFits.value = message.fits
         return
@@ -400,6 +410,7 @@ export function useViewerFrame(options: {
         frameTool.value = message.tool
         return
       case "ready":
+        kept.value = null
         embeds.reloaded()
         variants.value = null
         frameTool.value = "browse"
@@ -432,6 +443,26 @@ export function useViewerFrame(options: {
     }
   })
   onMounted(() => contentOrigin.value && send({ type: "hello" }))
+  let shown: { id: string; content: string; body: string } | null = null
+  watch(
+    [content, docBody],
+    ([next, body]) => {
+      const before = shown
+      const { id } = drop.value
+      shown = { id, content: next, body }
+      const morph =
+        before?.id === id &&
+        ready.value &&
+        !contentOrigin.value &&
+        !!body &&
+        !!before.body &&
+        body !== before.body &&
+        next === before.content.replace(before.body, () => body)
+      kept.value = morph ? { id, content: next } : null
+      if (morph) send({ type: "morph", before: before.body, html: body })
+    },
+    { flush: "sync", immediate: true },
+  )
   watch(
     [srcdoc, () => isApp.value && location.value, contentOrigin, () => drop.value.id],
     ([value, at, origin, id], [before, , oldOrigin, oldId]) => {
