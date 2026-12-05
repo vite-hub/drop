@@ -41,20 +41,6 @@ const linking = (targets: LinkTarget[]) =>
     isNull(drops.quarantinedAt),
   )
 
-export async function linkedFrom(origin: string) {
-  for (let offset = 0; ; offset += PER_HOP) {
-    const rows = await db
-      .select({ resources: drops.resources })
-      .from(drops)
-      .where(linking([{ origin }]))
-      .orderBy(desc(drops.updatedAt), desc(drops.id))
-      .limit(PER_HOP)
-      .offset(offset)
-    if (rows.some((row) => resourcesOf(row).some((resource) => hits(resource.url, { origin })))) return true
-    if (rows.length < PER_HOP) return false
-  }
-}
-
 const newestFirst = (rows: DropRow[]) => rows.toSorted((a, b) => b.updatedAt - a.updatedAt).slice(0, PER_HOP)
 
 async function findableMatches(
