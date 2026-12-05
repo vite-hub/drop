@@ -88,6 +88,7 @@ const entry = `
   import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from "reka-ui"
   import Dock from "ViewerReviewDock"
   import Decision from "ViewerDecision"
+  import { DialogRoot, DialogPortal, DialogContent, DialogTitle, DialogDescription } from "reka-ui"
   import Comments from "ViewerCommentsSegment"
   import More from "ViewerMoreMenu"
   import Composer from "ViewerPageComposer"
@@ -240,17 +241,22 @@ const entry = `
           if (event.defaultPrevented || event.repeat || !/^[1-9]$/.test(event.key)) return
           answerQuestion(0, toggleOption(decision, picks.value[0], Number(event.key) - 1))
         })
+        const mobileModal = params.has("mobileModal")
+        const collapsed = Vue.ref(mobileModal)
         return () => Vue.h(Dock, { open: params.has("comments"), heading: "none", overlay: true }, {
           panel: () => Vue.h("p", "An open comment"),
           decision: () => [
-            Vue.h(Decision, { ref: (it) => (window.pill = it), decisions: questions, picks: picks.value, threads, busy: busy.value, onAnswer: answerQuestion }),
+            Vue.h(Decision, {
+              ref: (it) => (window.pill = it), decisions: questions, picks: picks.value, threads, busy: busy.value, onAnswer: answerQuestion,
+              ...(mobileModal ? { fullScreenOnPhone: true, collapsed: collapsed.value, "onUpdate:collapsed": value => (collapsed.value = value) } : {}),
+            }),
             params.has("general") ? Vue.h(PageTab, { comments: [], commenting: false, canComment: true, visible: true, questions: true }) : null,
             params.has("variants") && !canvas.value ? Vue.h(ItemsTab, { state: { canvas: false, zoom: 100, current: shownVariant.value, variants: items }, onCommand: step }) : null,
           ],
           toolbar: () => params.has("variants") ? [
             Vue.h(Variants, { state: { canvas: canvas.value, zoom: 100, current: shownVariant.value, variants: items }, version: 1, onCommand: step }),
             button("Comments"),
-          ] : button("Tools"),
+          ] : mobileModal ? [Vue.h("button", { onClick: event => window.pill.answerFrom(event) }, "Answer"), button("Comments")] : button("Tools"),
         })
       }
       if (zen) return () => Vue.h(Dock, { open: false, heading: "none", overlay: true, folded: true }, {
@@ -401,6 +407,17 @@ const entry = `
     },
   })
   app.component("UKbd", { props: { value: String }, setup: props => () => Vue.h("kbd", null, props.value) })
+  app.component("UModal", {
+    props: { open: Boolean, title: String, content: Object },
+    emits: ["update:open"],
+    setup: (props, { slots, emit }) => () => Vue.h(DialogRoot, { open: props.open, "onUpdate:open": value => emit("update:open", value) }, () =>
+      Vue.h(DialogPortal, null, () => Vue.h(DialogContent, props.content, () => [
+        Vue.h(DialogTitle, { hidden: true }, () => props.title),
+        Vue.h(DialogDescription, { hidden: true }),
+        slots.content?.(),
+      ])),
+    ),
+  })
   app.component("UButton", {
     setup: (_, { attrs }) => () => Vue.h("button", { type: "button", ...attrs }, [Vue.h("span", { style: "display:inline-block;width:16px;height:16px", "aria-hidden": "true" })]),
   })
@@ -1094,6 +1111,55 @@ test("the requested answer receives focus after unfolding or reversing the Quest
         { timeout: 5000 },
       )
     }
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("the phone question keeps focus inside and scrolls to Save in a reduced visual viewport", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 375, height: 667 }, reducedMotion: "reduce" })
+    await page.addInitScript(() => {
+      const viewport = Object.assign(new EventTarget(), {
+        offsetTop: 0,
+        offsetLeft: 0,
+        width: 375,
+        height: 667,
+        scale: 1,
+      })
+      Object.defineProperty(window, "visualViewport", { value: viewport })
+    })
+    await openDock(page, "?decision&mobileModal")
+    const answer = page.getByRole("button", { name: "Answer", exact: true })
+    await answer.focus()
+    await page.keyboard.press("Enter")
+    const modal = page.getByRole("dialog", { name: "Question" })
+    const close = modal.getByRole("button", { name: "Close" })
+    await expect.poll(() => close.evaluate((element) => element === document.activeElement)).toBe(true)
+    await page.keyboard.press("Shift+Tab")
+    assert.ok(await modal.evaluate((element) => element.contains(document.activeElement)))
+    const input = modal.locator("textarea")
+    await input.fill("A different option")
+    await page.evaluate(() => {
+      Object.assign(window.visualViewport, { height: 245 })
+      window.visualViewport.dispatchEvent(new Event("resize"))
+      Object.assign(window.visualViewport, { offsetTop: 30 })
+      window.visualViewport.dispatchEvent(new Event("scroll"))
+    })
+    const save = modal.getByRole("button", { name: "Save answer" })
+    await save.scrollIntoViewIfNeeded()
+    const bounds = await save.boundingBox()
+    assert.ok(bounds && bounds.y >= 30 && bounds.y + bounds.height <= 275)
+    await save.click()
+    assert.equal(await page.evaluate(() => window.answer?.text), "A different option")
+    await close.click()
+    await page.waitForFunction(() => document.activeElement?.textContent === "Answer")
+    await page.keyboard.press("Enter")
+    await close.waitFor()
+    await page.keyboard.press("Escape")
+    await modal.waitFor({ state: "hidden" })
+    await page.waitForFunction(() => document.activeElement?.textContent === "Answer")
   } finally {
     await browser.close()
   }

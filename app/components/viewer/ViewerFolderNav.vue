@@ -58,45 +58,58 @@ const meta = (item: FolderReviewItem) => item.where?.title ?? KIND_LABELS[item.k
         @click="pick($event, index)"
       />
     </UTooltip>
-  </div>
-  <UPopover
-    v-model:open="open"
-    :content="{ align: 'center', side: 'top', sideOffset: 8, collisionPadding: 8, onOpenAutoFocus: focusCurrent }"
-    :reference="dots ?? undefined"
-    :ui="{ content: 'w-[min(48rem,calc(100vw-1rem))] max-h-[min(36rem,70dvh)] overflow-y-auto overscroll-contain' }"
-  >
-    <template #content>
-      <nav ref="list" :aria-label="`In ${folder}`" class="@container/folder-list p-1">
-        <ol class="folder-table gap-y-px">
-          <li v-for="(item, index) in items" :key="item.id" class="folder-row">
+    <UPopover
+      v-model:open="open"
+      :content="{ align: 'center', side: 'top', sideOffset: 8, collisionPadding: 8, onOpenAutoFocus: focusCurrent }"
+      :reference="dots ?? undefined"
+      :ui="{ content: 'w-[min(48rem,calc(100vw-1rem))] max-h-[min(36rem,70dvh)] overflow-y-auto overscroll-contain' }"
+    >
+      <button
+        aria-label="Show folder items"
+        class="folder-list-trigger grid shrink-0 place-items-center rounded text-muted hover:text-highlighted focus-visible:outline-2 focus-visible:outline-(--ui-border-inverted)"
+        title="Show folder items"
+        type="button"
+      >
+        <UIcon class="size-3.5" name="i-mingcute-list-check-line" />
+      </button>
+      <template #content>
+        <nav ref="list" :aria-label="`In ${folder}`" class="@container/folder-list p-1">
+          <ol class="folder-table gap-y-px">
+            <li v-for="(item, index) in items" :key="item.id" class="folder-row">
+              <NuxtLink
+                :aria-current="index === at ? 'page' : undefined"
+                class="folder-row rounded-md px-2 py-1.5 outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) focus-visible:ring-inset aria-[current=page]:bg-accented/70"
+                :to="to(item)"
+                @click="pick($event, index)"
+              >
+                <ViewerFolderCells :item :linked="Boolean(item.linked)" :meta="meta(item)">
+                  <span class="block truncate text-sm font-medium text-highlighted">{{ item.title }}</span>
+                </ViewerFolderCells>
+              </NuxtLink>
+            </li>
+          </ol>
+          <div class="mt-1 flex justify-end border-t border-default pt-1">
             <NuxtLink
-              :aria-current="index === at ? 'page' : undefined"
-              class="folder-row rounded-md px-2 py-1.5 outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) focus-visible:ring-inset aria-[current=page]:bg-accented/70"
-              :to="to(item)"
-              @click="pick($event, index)"
+              :to="folderTo"
+              class="rounded-md px-2 py-1.5 text-sm text-muted hover:bg-elevated hover:text-highlighted focus-visible:text-highlighted"
             >
-              <ViewerFolderCells :item :linked="Boolean(item.linked)" :meta="meta(item)">
-                <span class="block truncate text-sm font-medium text-highlighted">{{ item.title }}</span>
-              </ViewerFolderCells>
+              Open folder
             </NuxtLink>
-          </li>
-        </ol>
-        <div class="mt-1 flex justify-end border-t border-default pt-1">
-          <NuxtLink
-            :to="folderTo"
-            class="rounded-md px-2 py-1.5 text-sm text-muted hover:bg-elevated hover:text-highlighted focus-visible:text-highlighted"
-          >
-            Open folder
-          </NuxtLink>
-        </div>
-      </nav>
-    </template>
-  </UPopover>
+          </div>
+        </nav>
+      </template>
+    </UPopover>
+  </div>
 </template>
 
 <style scoped>
 .folder-dots {
   height: 16px;
+}
+
+.folder-list-trigger {
+  width: 24px;
+  height: 24px;
 }
 
 .folder-dot {

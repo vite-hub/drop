@@ -95,7 +95,10 @@ const entry = `
     return { approval: null }
   }
   const params = new URL(location.href).searchParams
-  const items = ["Plan", "Pull request", "Notes", "Second pull request"].map((title, index) => ({
+  const titles = params.has("long")
+    ? Array.from({ length: 30 }, (_, index) => "Item " + (index + 1))
+    : ["Plan", "Pull request", "Notes", "Second pull request"]
+  const items = titles.map((title, index) => ({
     id: "d" + index,
     link: "l" + index,
     slug: "s" + index,
@@ -224,6 +227,25 @@ async function open(page, query = "") {
   })
   await page.goto(`https://drop.test/${query}`)
 }
+
+test("the folder list can be tapped to reach items outside the dot window", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 375, height: 667 }, hasTouch: true })
+    await open(page, "?long")
+    const dots = page.locator("[data-folder-nav]")
+    const trigger = dots.getByRole("button", { name: "Show folder items" })
+    await trigger.waitFor()
+    assert.equal(await dots.getByRole("link").count(), 15)
+    await trigger.tap()
+    const list = page.getByRole("navigation", { name: "In Reviews" })
+    await list.getByRole("link", { name: "Open folder" }).waitFor()
+    await list.getByRole("link", { name: "Item 30" }).tap()
+    await page.locator("#at", { hasText: "d29" }).waitFor()
+  } finally {
+    await browser.close()
+  }
+})
 
 test("the folder list keeps title space when its container narrows without a viewport resize", async () => {
   const browser = await chromium.launch()
