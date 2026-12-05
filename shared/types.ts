@@ -359,8 +359,6 @@ export interface CommentAgent {
   thread?: string
 }
 
-// An agent's draft of a Markdown doc's next version, from GET /api/drops/:id/draft. content and html have the shape
-// DropDetail gives a published version, so the viewer renders and morphs a draft like one.
 export interface AgentDraftDetail {
   rev: number
   base: number

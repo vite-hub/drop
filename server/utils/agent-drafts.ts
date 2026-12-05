@@ -11,7 +11,6 @@ import { background } from "./logs"
 import { draftBurst, PUBLISH_BURST } from "./publish-burst"
 import { agentMetadata, WriterAgentInput } from "#shared/agent"
 import { MAX_FILE_BYTES } from "#shared/schemas"
-import type { CommentAgent } from "#shared/types"
 
 export const AGENT_DRAFT_IDLE_MS = 10 * 60_000
 const PREFIX = "previews/"
@@ -37,15 +36,22 @@ export const AgentDraftInput = v.object({
   agent: v.optional(WriterAgentInput),
 })
 
-// Kept in the blob's body, not its metadata: the Vercel driver stores no customMetadata.
-export type AgentDraft = {
-  rev: number
-  base: number
-  updatedAt: number
-  markdown: string
-  author: { name: string; image: string | null }
-  agent: CommentAgent | null
-}
+const AgentDraftSchema = v.object({
+  rev: v.number(),
+  base: v.number(),
+  updatedAt: v.number(),
+  markdown: v.string(),
+  author: v.object({ name: v.string(), image: v.nullable(v.string()) }),
+  agent: v.nullable(
+    v.object({
+      name: v.string(),
+      image: v.nullable(v.string()),
+      via: v.optional(v.string()),
+      thread: v.optional(v.string()),
+    }),
+  ),
+})
+export type AgentDraft = v.InferOutput<typeof AgentDraftSchema>
 
 const fresh = (updatedAt: number, at = Date.now()) => at - updatedAt < AGENT_DRAFT_IDLE_MS
 
@@ -55,7 +61,9 @@ export async function readAgentDraft(drop: Pick<DropRow, "id" | "kind" | "versio
   if (error?.code === "BLOB_NOT_FOUND") return null
   if (error) throw error
   if (!file) return null
-  const draft = JSON.parse(await file.text()) as AgentDraft
+  const parsed = v.safeParse(AgentDraftSchema, JSON.parse(await file.text()))
+  if (!parsed.success) return null
+  const draft = parsed.output
   return draft.base === drop.version && fresh(draft.updatedAt) ? draft : null
 }
 
