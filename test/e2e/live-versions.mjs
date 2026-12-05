@@ -714,7 +714,7 @@ await step("13. App: v2 swaps in on the page the reader navigated to, keeping ?p
   await (await frameWith(page, "The app's home."))?.click("a")
   check(await shows(page, A1), "the link opens the guide inside the app")
   const path = await until(() => new URL(page.url()).searchParams.get("path"))
-  check(Boolean(path), "the address names the guide in ?path=")
+  check(path, "the address names the guide in ?path=")
   const first = await frameWith(page, A1)
   assert.ok(first, "the guide's frame is on the page")
   const scrolled = await first.evaluate(() => {
@@ -764,7 +764,7 @@ await step("14. Prototype canvas: v2 opens at the camera v1 was at, set before i
   await page.waitForTimeout(1000)
   await page.evaluate(() => (location.hash = "#@first,200,150,150z,v1"))
   const before = await until(() => viewOn(1))
-  check(Boolean(before), `the camera is in the address (${page.url()})`)
+  check(before, `the camera is in the address (${page.url()})`)
   await mark(page)
   await countFrames(page, "Live canvas")
 
