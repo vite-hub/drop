@@ -167,7 +167,6 @@ export function createFakeDrop(drop = DROP) {
   async function review(request: Request, url: URL) {
     counts.review++
     const token = bearer(request)
-    if (!token && url.pathname === "/api/review/related") return json({ linked: false })
     const current = reviewTokens.get(token ?? "")
     if (!current) return json({ message: "Your review session ended." }, { status: 401 })
     const list = threads.get(current.drop) ?? []
@@ -181,7 +180,6 @@ export function createFakeDrop(drop = DROP) {
         you: { id: "user-1", name: READER.name },
         expiresAt: Date.now() + 60_000,
       })
-    if (url.pathname === "/api/review/related") return json({ linked: false, groups: [] })
     if (url.pathname.startsWith("/api/review/images/")) {
       const shot = shots.get(decodeURIComponent(url.pathname.slice("/api/review/images/".length)))
       if (!shot) return json({ message: "No such image." }, { status: 404 })

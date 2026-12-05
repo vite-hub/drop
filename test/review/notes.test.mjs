@@ -24,7 +24,6 @@ const { default: targets } = await import("../../server/api/review/notes/targets
 const { default: session } = await import("../../server/api/review/notes/session.post.ts")
 const { default: commentsGet } = await import("../../server/api/review/comments.get.ts")
 const { default: commentsPost } = await import("../../server/api/review/comments.post.ts")
-const { default: relatedGet } = await import("../../server/api/review/related.get.ts")
 const { default: presencePost } = await import("../../server/api/review/presence.post.ts")
 const { default: membersOnly } = await import("../../server/middleware/0.2.members-only.ts")
 const { default: agentsList } = await import("../../server/api/agents/index.get.ts")
@@ -405,12 +404,6 @@ test("an extension's review token works with no Origin or its own, and gets no C
     )
     assert.equal(listed.status, 200, JSON.stringify(headers))
     assert.equal(listed.headers.get("access-control-allow-origin"), null)
-    const related = await answer(
-      relatedGet,
-      request("/api/review/related", { headers: { ...headers, authorization: `Bearer ${token}` } }),
-    )
-    assert.equal(related.status, 200)
-    assert.equal(related.headers.get("access-control-allow-origin"), null)
   }
   const ticket = await reply(
     presencePost,
