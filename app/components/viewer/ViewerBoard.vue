@@ -320,7 +320,6 @@ function sync(
       const remoteElements = newer as Parameters<Excalidraw["reconcileElements"]>[1]
       const elements = ex.reconcileElements(api.getSceneElementsIncludingDeleted(), remoteElements, api.getAppState())
       api.updateScene({ elements, captureUpdate: ex.CaptureUpdateAction.NEVER })
-      api.history.clear()
       measure()
       imagesSoon()
     }
