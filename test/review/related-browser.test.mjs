@@ -225,7 +225,10 @@ test("a delayed Related links lookup preserves a newer comment and its selected 
     release = resolve
   })
   try {
-    const { context, page, pill, press, pending, settled, menu, posts } = await open(browser, { connected: true, relatedGate })
+    const { context, page, pill, press, pending, settled, menu, posts } = await open(browser, {
+      connected: true,
+      relatedGate,
+    })
     await press()
     await pending.waitFor()
     await pill.getByRole("button", { name: /^Comments\b/ }).click()
@@ -257,7 +260,10 @@ for (const dismissal of ["outside press", "Escape", "second press"]) {
       release = resolve
     })
     try {
-      const { context, page, press, pending, settled, menu, asked } = await open(browser, { connected: true, relatedGate })
+      const { context, page, press, pending, settled, menu, asked } = await open(browser, {
+        connected: true,
+        relatedGate,
+      })
       await press()
       await pending.waitFor()
       if (dismissal === "outside press") await page.mouse.click(450, 100)
