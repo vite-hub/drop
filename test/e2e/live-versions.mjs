@@ -638,13 +638,44 @@ await step("11. Board: v2 keeps the camera", async (check) => {
     await page.evaluate(() => (document.querySelector(".excalidraw").__mark = 1))
     await mark(page)
   })
-  await upload(
-    owner,
-    "board.excalidraw",
-    "application/json",
-    board(rectangle("a", "a0", 0, "#ff0000"), rectangle("b", "a1", 260, "#0000ff")),
-    drawing.id,
-  )
+  const snapshot = `**/api/drops/${drawing.id}/board?*`
+  let reading = false
+  const release = Promise.withResolvers()
+  const hold = async (route) => {
+    reading = true
+    await release.promise
+    await route.continue()
+  }
+  await writer.route(snapshot, hold, { times: 1 })
+  const canvas = writer.locator(".board canvas.interactive").first()
+  await canvas.evaluate((el) => {
+    el.addEventListener("pointerdown", () => (window.__boardPointerDown = true))
+  })
+  try {
+    await upload(
+      owner,
+      "board.excalidraw",
+      "application/json",
+      board(rectangle("a", "a0", 0, "#ff0000"), rectangle("b", "a1", 260, "#0000ff")),
+      drawing.id,
+    )
+    assert.ok(await until(() => reading), "the owner's new snapshot request is held")
+    const box = await canvas.boundingBox()
+    assert.ok(box, "the outgoing canvas is still visible")
+    const intercepts = await canvas.evaluate((el, point) => document.elementFromPoint(point.x, point.y) === el, {
+      x: box.x + box.width / 2,
+      y: box.y + box.height / 2,
+    })
+    check(!intercepts, "the outgoing canvas is not a pointer target")
+    await writer.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await writer.mouse.down()
+    await writer.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 + 40, { steps: 4 })
+    await writer.mouse.up()
+    check(!(await writer.evaluate(() => window.__boardPointerDown)), "drawing input cannot reach the outgoing canvas")
+  } finally {
+    release.resolve()
+    await writer.unroute(snapshot, hold)
+  }
   await both(async ({ page, who }) => {
     check(await until(() => colorBox(page, BLUE)), `${who}: v2's second rectangle shows`)
     const after = await colorBox(page, RED)
@@ -724,8 +755,41 @@ await step("13. App: v2 swaps in on the page the reader navigated to, keeping ?p
   await mark(page)
   await countFrames(page, title)
 
-  await api(owner, "/api/apps", { id: app.id, files: { "guide.html": htmlPage(A2) } })
+  const contentHosted = new URL(first.url()).origin !== origin.origin && !first.url().startsWith("about:")
+  if (contentHosted) {
+    let reading = false
+    const release = Promise.withResolvers()
+    const hold = async (route) => {
+      if (route.request().headers()["x-drop-read"] === "page") {
+        reading = true
+        await release.promise
+      }
+      await route.continue()
+    }
+    await page.route("**/guide.html", hold)
+    try {
+      await api(owner, "/api/apps", { id: app.id, files: { "guide.html": htmlPage(A2) } })
+      check(await until(() => reading), "v2's guide read is held")
+      await page.waitForTimeout(7000)
+      const element = await first.frameElement().catch(() => null)
+      check(
+        await element?.evaluate(
+          (el) => el.isConnected && getComputedStyle(el).zIndex === "1" && getComputedStyle(el).opacity === "1",
+        ),
+        "v1's guide stays on top while the replacement host is blank",
+      )
+    } finally {
+      release.resolve()
+      await page.unroute("**/guide.html", hold)
+    }
+  } else {
+    await api(owner, "/api/apps", { id: app.id, files: { "guide.html": htmlPage(A2) } })
+  }
   check(await shows(page, A2), "v2's guide shows without a reload")
+  check(
+    await until(async () => (await page.locator(`iframe[title=${JSON.stringify(title)}]`).count()) === 1),
+    "v1's guide is discarded",
+  )
   check(new URL(page.url()).searchParams.get("path") === path, `?path= still names the guide (${page.url()})`)
   const least = await fewest(page)
   check(least >= 1, `a frame was in view at every animation frame (fewest: ${least})`)
@@ -822,7 +886,10 @@ await step(
 
     await publish(owner, "Live poll", D1 + poll, doc.id)
     check(
-      await until(async () => (await page.getByText("Which layout?").count()) > 0),
+      await until(
+        async () =>
+          (await page.frameLocator('iframe[title="Live poll"]:not([inert])').getByText("Which layout?").count()) > 0,
+      ),
       "v2's poll shows without a reload",
     )
     check(

@@ -88,7 +88,9 @@ watch(
   async (version) => {
     const ex = excalidraw
     const api = board
-    if (!ex || !api) return
+    const surface = host.value
+    if (!ex || !api || !surface) return
+    surface.inert = true
     stop?.()
     boardChange = undefined
     emit("revision", null)
@@ -103,8 +105,10 @@ watch(
       api.history.clear()
       ;({ stop, onChange: boardChange } = sync(ex, api, data.snapshot.elements, data.canEdit, elements, true))
       if (changed) renderBoard()
+      surface.inert = false
       emit("revision", data.decisionRevision)
     } catch (error) {
+      if (left || props.drop.version !== version) return
       reportClientError("board-load", error, { drop: props.drop.id })
       state.value = "failed"
     }

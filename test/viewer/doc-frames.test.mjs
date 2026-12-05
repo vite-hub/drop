@@ -1,8 +1,78 @@
 import assert from "node:assert/strict"
-import { test } from "vite-plus/test"
-import { arrangeDocFrames } from "../../app/composables/useDocFrames.ts"
+import { test, vi } from "vite-plus/test"
+import { computed, effectScope, nextTick, onScopeDispose, ref, shallowReactive, shallowRef, watch } from "vue"
+import { arrangeDocFrames, useDocFrames } from "../../app/composables/useDocFrames.ts"
 
 const doc = (id) => ({ id, srcdoc: `<h1>${id}</h1>` })
+
+test("a host shell and early runtime ready cannot displace the outgoing app", async () => {
+  vi.useFakeTimers()
+  const scope = effectScope()
+  const app = ref({ id: "app", src: "https://app.content.test/", rev: 1 })
+  let receive
+  class Frame {
+    contentWindow = { postMessage: vi.fn() }
+  }
+  for (const [name, value] of Object.entries({
+    computed,
+    onScopeDispose,
+    ref,
+    shallowReactive,
+    shallowRef,
+    watch,
+    HTMLIFrameElement: Frame,
+    useEventListener: (_type, callback) => (receive = callback),
+    usePreferredReducedMotion: () => ref("reduce"),
+    useRafFn: (callback) => ({ resume: callback }),
+  }))
+    vi.stubGlobal(name, value)
+  try {
+    const frames = scope.run(() =>
+      useDocFrames(
+        () => app.value,
+        () => [],
+      ),
+    )
+    const first = frames.shown.value
+    const bind = (key) => {
+      const element = new Frame()
+      frames.bind(key, element)
+      return element.contentWindow
+    }
+    const send = (source, type, fields) => receive({ source, data: { __drop: true, type, ...fields } })
+    const outgoing = bind(first)
+    frames.load?.(first)
+    send(outgoing, "document-loaded")
+    app.value = { ...app.value, rev: 2 }
+    await nextTick()
+    const second = frames.shown.value
+    const incoming = bind(second)
+
+    frames.load?.(second)
+    await vi.advanceTimersByTimeAsync(10_000)
+    assert.equal(frames.top.value, first, "a slow page read leaves the outgoing app on top")
+
+    send(incoming, "ready")
+    await vi.advanceTimersByTimeAsync(10_000)
+    assert.equal(frames.top.value, first, "an inline ready still leaves the outgoing app on top")
+    assert.equal(incoming.postMessage.mock.calls.length, 0, "settle must wait for the real document to load")
+
+    send(incoming, "document-loaded")
+    send(outgoing, "scroll-at", { id: "intro", top: 0, fraction: 0 })
+    await vi.advanceTimersByTimeAsync(10_000)
+    assert.equal(incoming.postMessage.mock.calls[0][0].type, "settle")
+    assert.equal(frames.top.value, first, "the outgoing app stays on top until the incoming app settles")
+    send(incoming, "settled")
+    await vi.advanceTimersByTimeAsync(0)
+    assert.equal(frames.top.value, second)
+    assert.equal(frames.frames.value.length, 1)
+  } finally {
+    scope.stop()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
+})
+
 function pool() {
   let keys = 0
   const loaded = new Set()

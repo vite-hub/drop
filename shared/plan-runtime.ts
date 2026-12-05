@@ -2327,6 +2327,12 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     settle();
   });
   post({ type: "ready" });
+  const documentLoaded = () => {
+    if (document.querySelector("style[data-drop-hold]")) return requestAnimationFrame(documentLoaded);
+    post({ type: "document-loaded" });
+  };
+  if (document.readyState === "complete") requestAnimationFrame(documentLoaded);
+  else window.addEventListener("load", () => requestAnimationFrame(documentLoaded), { once: true });
 })();`
 
 export const SWAP_IMAGE_SCRIPT = String.raw`(() => {

@@ -11,6 +11,7 @@ const RuntimeErrorKind = v.picklist(["error", "rejection", "console", "load"])
 
 export const FrameMessage = v.variant("type", [
   v.object({ type: v.literal("ready") }),
+  v.object({ type: v.literal("document-loaded") }),
   v.object({
     type: v.literal("scroll-at"),
     id: v.pipe(v.string(), v.maxLength(300)),

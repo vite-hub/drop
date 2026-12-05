@@ -8,7 +8,6 @@ type ScrollAt = Omit<Extract<FrameMessage, { type: "scroll-at" }>, "type">
 
 const FADE_MS = 150
 const READ_MS = 400
-const SETTLE_MS = 3000
 
 const same = (frame: Doc, doc: Doc) =>
   frame.id === doc.id && frame.srcdoc === doc.srcdoc && frame.src === doc.src && frame.rev === doc.rev
@@ -58,7 +57,13 @@ export function useDocFrames(
   const elements = shallowReactive(new Map<number, HTMLIFrameElement>())
   const fading = ref<number>()
   const motion = usePreferredReducedMotion()
-  const seen = new Map<number, Set<"load" | "ready">>()
+  const pending = new Set<number>()
+  const answers = new Map<number, (message: FrameMessage | null) => void>()
+  onScopeDispose(() => {
+    pending.clear()
+    for (const answer of answers.values()) answer(null)
+    answers.clear()
+  })
   function arrange() {
     const before = state.value
     const after = arrangeDocFrames(
@@ -72,38 +77,35 @@ export function useDocFrames(
       if (after.list.some((frame) => frame.key === key)) continue
       loaded.delete(key)
       elements.delete(key)
-      seen.delete(key)
+      pending.delete(key)
+      answers.get(key)?.(null)
+      answers.delete(key)
     }
+    if (before.shown !== after.shown) fading.value = undefined
     state.value = after
   }
   watch([current, spares], arrange, { immediate: true })
-  const painting = new Set<number>()
-  const painted = useRafFn(
-    () => {
-      for (const key of painting) if (state.value.list.some((frame) => frame.key === key)) loaded.add(key)
-      painting.clear()
-      arrange()
-    },
-    { once: true, immediate: false },
-  )
 
-  const answers = new Map<number, (message: FrameMessage) => void>()
   const frameOf = (key?: number) => state.value.list.find((frame) => frame.key === key)
   const post = (key: number, message: Record<string, unknown>) =>
     elements.get(key)?.contentWindow?.postMessage({ __drop: true, ...message }, "*")
-  async function ask(key: number, message: Record<string, unknown>, reply: FrameMessage["type"], timeout: number) {
-    const answer = new Promise<FrameMessage>((resolve) =>
-      answers.set(key, (received) => received.type === reply && resolve(received)),
-    )
+  async function ask(key: number, message: Record<string, unknown>, reply: FrameMessage["type"], timeout?: number) {
+    const { promise, resolve } = Promise.withResolvers<FrameMessage | null>()
+    const receive = (received: FrameMessage | null) => {
+      if (!received || received.type === reply) resolve(received)
+    }
+    answers.get(key)?.(null)
+    answers.set(key, receive)
     post(key, message)
-    const received = await Promise.race([answer, promiseTimeout(timeout).then(() => null)])
-    answers.delete(key)
+    const received =
+      timeout === undefined ? await promise : await Promise.race([promise, promiseTimeout(timeout).then(() => null)])
+    if (answers.get(key) === receive) answers.delete(key)
     return received
   }
   async function reveal(key: number) {
     const shown = frameOf(key)
     const leaving = frameOf(state.value.leaving)
-    const still = () => state.value.shown === key && !loaded.has(key)
+    const still = () => state.value.shown === key && pending.has(key) && elements.has(key)
     const sibling = leaving && leaving.id === shown?.id ? leaving : undefined
     let at: ScrollAt | null = null
     if (sibling && sibling.place === shown?.place) {
@@ -112,28 +114,31 @@ export function useDocFrames(
     }
     if (!still()) return
     if (sibling) for (const message of prepare()) post(key, message)
-    await ask(key, { type: "settle", ...(at ? { at } : {}) }, "settled", SETTLE_MS)
-    if (!still()) return
+    const settled = await ask(key, { type: "settle", ...(at ? { at } : {}) }, "settled")
+    if (!settled || !still()) return
     if (sibling && motion.value !== "reduce") {
       fading.value = state.value.leaving
       await promiseTimeout(FADE_MS)
-      fading.value = undefined
       if (!still()) return
+      fading.value = undefined
     }
+    pending.delete(key)
     loaded.add(key)
     arrange()
-  }
-  function saw(key: number, what: "load" | "ready") {
-    const events = seen.get(key) ?? new Set()
-    if (events.has(what) || !frameOf(key)) return
-    seen.set(key, events.add(what))
-    if (events.size === 2 && key === state.value.shown && state.value.leaving !== undefined) void reveal(key)
   }
   useEventListener("message", (event: MessageEvent) => {
     const key = [...elements].find(([, element]) => element.contentWindow === event.source)?.[0]
     const message = key === undefined ? null : parseFrameMessage(event.data)
     if (key === undefined || !message) return
-    if (message.type === "ready") saw(key, "ready")
+    if (message.type === "document-loaded" && !loaded.has(key) && !pending.has(key)) {
+      if (key === state.value.shown && state.value.leaving !== undefined) {
+        pending.add(key)
+        void reveal(key)
+      } else {
+        loaded.add(key)
+        arrange()
+      }
+    }
     answers.get(key)?.(message)
   })
 
@@ -150,14 +155,6 @@ export function useDocFrames(
       }),
     bind(key: number, element: unknown) {
       if (element instanceof HTMLIFrameElement && elements.get(key) !== element) elements.set(key, element)
-    },
-    load(key: number) {
-      if (key === state.value.shown && state.value.leaving !== undefined) {
-        void promiseTimeout(SETTLE_MS).then(() => saw(key, "ready"))
-        return saw(key, "load")
-      }
-      painting.add(key)
-      painted.resume()
     },
   }
 }

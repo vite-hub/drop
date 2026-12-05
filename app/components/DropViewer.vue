@@ -2668,7 +2668,6 @@ useLatestVersion(drop, {
                 :src="doc.src"
                 :srcdoc="doc.srcdoc"
                 :title="drop.title"
-                @load="docFrames.load(doc.key)"
               />
             </div>
           </ViewerDevice>
