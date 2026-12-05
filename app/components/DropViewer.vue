@@ -325,8 +325,9 @@ watch(shareOpen, (open) => {
 })
 
 useLatestVersion(drop, {
-  enabled: () => publicView && !route.query.v && !older.value && !trashed.value && !editing.value,
-  busy: () => Boolean(commentsOpen.value || selection.value || lightbox.value || shareOpen.value),
+  enabled: () => !route.query.v && !older.value && !trashed.value && !editing.value,
+  busy: () =>
+    Boolean(commentsOpen.value || selection.value || lightbox.value || shareOpen.value || tool.value === "mark"),
 })
 
 const presence = usePresence(drop, {
@@ -404,9 +405,13 @@ function startEdit() {
   detailsPop.value = false
   void live.open()
 }
-onMounted(() => {
-  if (route.query.edit === "1" && drop.value.canEdit) startEdit()
-})
+onMounted(() =>
+  watch(
+    () => (route.query.edit === "1" ? drop.value.version : 0),
+    (version) => version && drop.value.canEdit && startEdit(),
+    { immediate: true },
+  ),
+)
 
 const pageComments = computed(() =>
   isApp.value
@@ -2404,6 +2409,17 @@ watch(
     pageDrafts.clear()
     autoShot = null
     listBefore = pushedChanges = false
+  },
+  { flush: "sync" },
+)
+watch(
+  () => drop.value.version,
+  () => {
+    annotations.dismiss()
+    annotations.marks.value = 0
+    annotations.finishing.value = false
+    lightbox.value = null
+    tool.value = "browse"
   },
   { flush: "sync" },
 )
