@@ -91,6 +91,9 @@ for (const engine of [chromium, firefox]) {
       // The face sits in the middle of the pill, not above or below it.
       const middle = (box) => box.y + box.height / 2
       assert.ok(Math.abs(middle(bubble.chip) - middle(bubble.pill)) <= 0.5, JSON.stringify(bubble))
+      // and as near the pill's end as its top: the pill hugs it, with no extra room on the side.
+      const end = bubble.pill.x + bubble.pill.width - (bubble.chip.x + bubble.chip.width)
+      assert.ok(Math.abs(end - (bubble.chip.y - bubble.pill.y)) <= 0.5, JSON.stringify(bubble))
       // Drop's one comment icon, the bubble with two lines (COMMENT_ICON), not the package's plain speech bubble.
       assert.match(bubble.icon, /M104 108h60M104 150h28/)
 
