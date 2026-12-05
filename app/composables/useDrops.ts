@@ -223,7 +223,7 @@ export function useDropActions() {
     } finally {
       pinWrites.value = pinWrites.value.filter((id) => id !== drop.id)
     }
-    invalidatePrefetchedDrop(drop)
+    invalidatePrefetchedDrop(drop, { pinned })
     confirmedPins.value[drop.id] = { pinned }
     const currentKey = keys.drop(drop.id)
     for (const key of Object.keys(nuxtApp.payload.data)) {

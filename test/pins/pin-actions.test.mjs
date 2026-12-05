@@ -10,6 +10,7 @@ import {
   prefetchedDropKey,
   prefetchedOptions,
   prefetchedSession,
+  readKept,
 } from "../../app/utils/prefetched"
 
 vi.stubGlobal("keys", keys)
@@ -64,6 +65,44 @@ test("opening a warmed row after renaming shows the saved title", async () => {
   const viewer = prefetchedOptions(() => keys.drop(doc.id), undefined, prefetchedDropKey)
   const detail = viewer.getCachedData(keys.drop(doc.id), { isHydrating: false }, { cause: "initial" })
   assert.equal(detail?.title, "After")
+})
+
+test("pinning and unpinning preserve downloaded details and links for offline reopening", async () => {
+  const doc = { id: "doc", link: "share", title: "Doc", pinned: false, body: "Downloaded text" }
+  const link = { id: doc.id, link: doc.link, slug: "doc", version: 2, latest: 2 }
+  const network = { onLine: true }
+  setup({}, vi.fn())
+  vi.stubGlobal("toRaw", toRaw)
+  vi.stubGlobal("navigator", network)
+  const detailKeys = [
+    prefetchedDropKey(keys.drop(doc.id)),
+    prefetchedDropKey(keys.drop(doc.id), "folder"),
+    prefetchedDropKey(keys.drop(doc.id, 1)),
+  ]
+  const linkKey = keys.dropLink(doc.link)
+  for (const key of detailKeys) await readKept(key, async () => doc)
+  await readKept(linkKey, async () => link)
+  await prefetch(detailKeys[0], async () => doc)
+
+  const reload = async (key) => {
+    const viewer = prefetchedOptions(() => key)
+    const data = viewer.getCachedData(key, { isHydrating: false }, { cause: "initial" })
+    return (
+      data ??
+      viewer.middleware[0](async () => Promise.reject(new Error("offline")), { signal: new AbortController().signal })
+    )
+  }
+  const { setPinned } = useDropActions()
+  for (const pinned of [true, false]) {
+    network.onLine = true
+    assert.equal(await setPinned(doc, pinned), true)
+    network.onLine = false
+    for (const key of detailKeys) assert.deepEqual(await reload(key), { ...doc, pinned })
+    assert.deepEqual(await reload(linkKey), link)
+  }
+  assert.equal(doc.pinned, false)
+  invalidatePrefetchedDrop(doc)
+  for (const key of [...detailKeys, linkKey]) await assert.rejects(reload(key), /offline/)
 })
 
 test("card actions reflect confirmed writes through failed or stale list refreshes", async () => {

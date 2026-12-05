@@ -40,18 +40,23 @@ export function prefetchedDropKey(key: string, folder?: string) {
   return JSON.stringify([key, folder ?? null])
 }
 
-export function invalidatePrefetchedDrop({ id, link }: { id: string; link?: string }) {
+export function invalidatePrefetchedDrop(
+  { id, link }: { id: string; link?: string },
+  { pinned }: { pinned?: boolean } = {},
+) {
   const detail = `[${JSON.stringify(keys.drop(id)).slice(0, -1)}`
   const linkPrefix = link && keys.dropLink(link)
   for (const key of new Set([...held.keys(), ...kept.keys()])) {
-    if (!key.startsWith(`${detail}",`) && !key.startsWith(`${detail}@`) && !(linkPrefix && key.startsWith(linkPrefix)))
-      continue
-    for (const data of [held.get(key)?.data, kept.get(key)]) {
+    const isDetail = key.startsWith(`${detail}",`) || key.startsWith(`${detail}@`)
+    if (!isDetail && !(linkPrefix && key.startsWith(linkPrefix))) continue
+    const offline = kept.get(key)
+    for (const data of [held.get(key)?.data, offline]) {
       const raw = snapshot(data)
       if (raw) freshness.delete(raw)
     }
     held.delete(key)
-    kept.delete(key)
+    if (pinned === undefined) kept.delete(key)
+    else if (isDetail && offline && typeof offline === "object") kept.set(key, { ...offline, pinned })
   }
 }
 
