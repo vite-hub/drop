@@ -5,8 +5,15 @@ import { chunkParameters, db } from "vite-hub/database"
 import type { AgentMetadata } from "#shared/agent"
 import { choiceAt } from "#shared/poll-results"
 import { MAX_COMMENT_IMAGES } from "#shared/schemas"
-import type { CommentAttachment, DropChoice, DropDecision, DropPick, DropPickMessage } from "#shared/types"
-import { dropPickMessages, dropPicks, drops, user } from "../databases/default/index"
+import type {
+  CommentAttachment,
+  DropChoice,
+  DropDecision,
+  DropPick,
+  DropPickMessage,
+  DropThreadResolution,
+} from "#shared/types"
+import { dropPickMessages, dropPickResolutions, dropPicks, drops, user } from "../databases/default/index"
 import { actorOf, agentOf, sessionThreadOf } from "./comments"
 import { permissions } from "./drops/access"
 import type { DropRow } from "./drops/types"
@@ -77,16 +84,23 @@ function asked(
   picks: DropPick[],
   thread: DropPickMessage[],
   revealed: boolean,
-): DropDecision & { pick: DropPick | null; thread: DropPickMessage[]; votes?: DropPick[] } {
+  resolved: DropThreadResolution | undefined,
+): DropDecision & {
+  pick: DropPick | null
+  thread: DropPickMessage[]
+  votes?: DropPick[]
+  resolved?: DropThreadResolution
+} {
   const answers = picks.filter((pick) => pick.id === decision.id)
-  if (decision.decide) return { ...decision, pick: answers.at(-1) ?? null, thread }
+  const closed = resolved ? { resolved } : {}
+  if (decision.decide) return { ...decision, pick: answers.at(-1) ?? null, thread, ...closed }
   const mine = answers.find((pick) => pick.mine) ?? null
   const open = revealed || Boolean(mine)
   return {
     ...decision,
     pick: mine,
     thread: open ? thread : thread.filter((message) => message.mine),
-    ...(open ? { votes: answers } : {}),
+    ...(open ? { votes: answers, ...closed } : {}),
   }
 }
 
@@ -97,15 +111,22 @@ export async function decisionsOf(
 ) {
   const count = row.decisions?.length ?? 0
   if (!count && !includeRemoved) return undefined
-  const [picks, threads] = await Promise.all([
+  const [picks, threads, resolutions] = await Promise.all([
     picksOf([row.id], who).then((found) => found.get(row.id) ?? []),
     count ? threadsOf(row.id, who) : new Map<string, DropPickMessage[]>(),
+    count ? resolutionsOf(row.id, who) : new Map<string, DropThreadResolution>(),
   ])
   const owner = Boolean(who && who.userId === row.ownerId)
   return {
     decisions: count
       ? row.decisions?.map((decision) =>
-          asked(decision, picks, threads.get(threadKey(decision.id, Boolean(decision.decide))) ?? [], owner),
+          asked(
+            decision,
+            picks,
+            threads.get(threadKey(decision.id, Boolean(decision.decide))) ?? [],
+            owner,
+            resolutions.get(threadKey(decision.id, Boolean(decision.decide))),
+          ),
         )
       : undefined,
     previousDecisionAnswers: includeRemoved
@@ -145,6 +166,29 @@ async function threadsOf(dropId: string, who: Identity | null) {
   return found
 }
 
+async function resolutionsOf(dropId: string, who: Identity | null) {
+  const rows = await db
+    .select({
+      questionId: dropPickResolutions.questionId,
+      shared: dropPickResolutions.shared,
+      userId: dropPickResolutions.userId,
+      agent: dropPickResolutions.agent,
+      at: dropPickResolutions.at,
+      by: user.name,
+    })
+    .from(dropPickResolutions)
+    .leftJoin(user, eq(user.id, dropPickResolutions.userId))
+    .where(eq(dropPickResolutions.dropId, dropId))
+  return new Map(rows.map((row) => [threadKey(row.questionId, row.shared), toResolution(row, who)]))
+}
+
+type ResolutionRow = Pick<typeof dropPickResolutions.$inferSelect, "userId" | "agent" | "at"> & { by: string | null }
+
+function toResolution(row: ResolutionRow, who: Identity | null): DropThreadResolution {
+  const agent = agentOf(row.agent ?? undefined, who && row.userId === who.userId ? row.agent?.thread : undefined)
+  return { at: row.at, by: who ? (agent?.name ?? row.by) : null, agent }
+}
+
 const messageColumns = {
   id: dropPickMessages.id,
   dropId: dropPickMessages.dropId,
@@ -180,6 +224,7 @@ async function addMessage(
     editedAt: null,
   }
   await db.insert(dropPickMessages).values(row)
+  if (!actor) await reopenQuestion(drop.id, decision)
   return toMessage({ ...row, by: who.name }, who)
 }
 
@@ -191,11 +236,83 @@ export async function replyToQuestion(
   body: string,
   declared?: AgentMetadata,
 ) {
-  const decision = drop.decisions?.find((item) => item.id === questionId)
-  if (!decision) throw new HTTPError({ status: 404, statusText: `This version asks no question #${questionId}.` })
+  const decision = questionOf(drop, questionId)
   const message = await addMessage(drop, who, decision, body, { declared })
   await noticeApproval(event, drop)
   return message
+}
+
+const resolution = (dropId: string, decision: DropDecision) =>
+  and(
+    eq(dropPickResolutions.dropId, dropId),
+    eq(dropPickResolutions.questionId, decision.id),
+    eq(dropPickResolutions.shared, Boolean(decision.decide)),
+  )
+
+async function reopenQuestion(dropId: string, decision: DropDecision) {
+  await db.delete(dropPickResolutions).where(resolution(dropId, decision))
+}
+
+async function mayResolveQuestion(drop: DropRow, who: Identity, decision: DropDecision) {
+  if (permissions(drop, who).manage) return true
+  const [wrote] = await db
+    .select({ id: dropPickMessages.id })
+    .from(dropPickMessages)
+    .where(
+      and(
+        eq(dropPickMessages.dropId, drop.id),
+        eq(dropPickMessages.questionId, decision.id),
+        eq(dropPickMessages.shared, Boolean(decision.decide)),
+        eq(dropPickMessages.userId, who.userId),
+      ),
+    )
+    .limit(1)
+  return Boolean(wrote)
+}
+
+export function questionOf(drop: DropRow, questionId: string) {
+  const decision = drop.decisions?.find((item) => item.id === questionId)
+  if (!decision) throw new HTTPError({ status: 404, statusText: `This version asks no question #${questionId}.` })
+  return decision
+}
+
+export async function checkResolveQuestion(drop: DropRow, who: Identity, decision: DropDecision) {
+  if (!(await mayResolveQuestion(drop, who, decision)))
+    throw new HTTPError({
+      status: 403,
+      statusText: `Only the drop's owner or someone who wrote under #${decision.id} resolves it.`,
+    })
+}
+
+export async function resolveQuestion(
+  event: H3Event,
+  drop: DropRow,
+  who: Identity,
+  decision: DropDecision,
+  resolved: boolean,
+  declared?: AgentMetadata,
+) {
+  if (!resolved) {
+    await reopenQuestion(drop.id, decision)
+    await noticeApproval(event, drop)
+    return null
+  }
+  const actor = actorOf(who, declared)
+  const thread = actor && sessionThreadOf(declared)
+  const values = {
+    userId: who.userId,
+    agent: actor ? { ...actor, ...(thread ? { thread } : {}) } : null,
+    at: Date.now(),
+  }
+  await db
+    .insert(dropPickResolutions)
+    .values({ dropId: drop.id, questionId: decision.id, shared: Boolean(decision.decide), ...values })
+    .onConflictDoUpdate({
+      target: [dropPickResolutions.dropId, dropPickResolutions.questionId, dropPickResolutions.shared],
+      set: values,
+    })
+  await noticeApproval(event, drop)
+  return toResolution({ ...values, by: who.name }, who)
 }
 
 export async function editAnswerMessage(event: H3Event, drop: DropRow, who: Identity, id: string, body: string) {

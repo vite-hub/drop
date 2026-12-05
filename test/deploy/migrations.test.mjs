@@ -556,7 +556,7 @@ test("each drop is placed where it was last updated, so a folder keeps the order
   const database = new DatabaseSync(":memory:")
   const all = dropMigrations()
   const last = all.findIndex((migration) => migration.name === "0038_drop_placed_at.sql")
-  assert.equal(last, all.length - 1)
+  assert.notEqual(last, -1)
   try {
     database.exec(
       "CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)",

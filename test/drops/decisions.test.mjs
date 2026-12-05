@@ -9,6 +9,7 @@ const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts"
 const { default: pick } = await import("../../server/api/drops/[id]/decision.put.ts")
 const { default: unpick } = await import("../../server/api/drops/[id]/decision.delete.ts")
 const { default: editAnswer } = await import("../../server/api/drops/[id]/decision/[messageId].patch.ts")
+const { default: resolveThread } = await import("../../server/api/drops/[id]/decision-thread.patch.ts")
 const { default: reply } = await import("../../server/mcp/tools/reply.ts")
 const { default: boardGet } = await import("../../server/api/drops/[id]/board/index.get.ts")
 const { default: folderCommentsGet } = await import("../../server/api/drops/[id]/folder-comments.get.ts")
@@ -1145,7 +1146,7 @@ test("each send under a question adds to its thread, the agent replies there, an
   const text = (await call(readDrop, { id: made.id })).content[0].text
   assert.match(
     text,
-    /Thread under it, oldest first \(answer with reply and question: "layout"\):\n- Owner, v1, [^\n]+"Tabs hide the map"\n- Owner, v1, [^\n]+"Sidebar, then"\n- Claude \(agent\), v1, [^\n]+"Noted: tabs, with the map pinned\."/,
+    /Thread under it, oldest first \(answer with reply and question: "layout"; add resolve: true once it's settled\):\n- Owner, v1, [^\n]+"Tabs hide the map"\n- Owner, v1, [^\n]+"Sidebar, then"\n- Claude \(agent\), v1, [^\n]+"Noted: tabs, with the map pinned\."/,
   )
   state.who = { ...agent, actorName: "Executor" }
   const session = "t3-thread://v2/env-1/thread-1"
@@ -1164,6 +1165,71 @@ test("each send under a question adds to its thread, the agent replies there, an
   state.who = agent
   assert.match((await call(reply, { id: made.id, body: "Which?" })).message, /either comment or question/)
   assert.match((await call(reply, { id: made.id, question: "missing", body: "Hm" })).message, /no question #missing/)
+})
+
+function settle(id, person, question, resolved) {
+  state.who = person
+  const request = new H3Event(
+    new Request(`https://drop.example/api/drops/${id}/decision-thread`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ question, resolved }),
+    }),
+  )
+  request.context.params = { id }
+  request.context.log = { set() {}, error() {}, warn() {} }
+  return resolveThread(request)
+}
+const resolutionOf = async (id, person = who) =>
+  (await dropDetail(await findDrop(id), person, "https://drop.example")).decisions[0].resolved
+
+test("an answer's thread resolves like a comment's: by reply with resolve, by hand, and reopens", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run(made.id)
+  await put(made.id, who, { question: "layout", options: [1], text: "Sidebar, but narrow", message: true })
+  state.who = agent
+  const session = "t3-thread://v2/env-1/thread-1"
+  const replied = await call(reply, {
+    id: made.id,
+    question: "layout",
+    body: "Made it 240px wide.",
+    resolve: true,
+    agent: { harness: "Claude Code", session: { thread: session } },
+  })
+  assert.match(replied.content[0].text, /^Replied under #layout and resolved its thread\./)
+  assert.equal(replied.structuredContent.resolved, true)
+  assert.equal((await threadOf(made.id)).at(-1).body, "Made it 240px wide.")
+  const resolved = await resolutionOf(made.id)
+  assert.equal(resolved.by, "Claude Code")
+  assert.equal(resolved.agent.thread, session)
+  state.who = agent
+  assert.match(
+    (await call(readDrop, { id: made.id })).content[0].text,
+    /Thread under it, resolved by Claude Code [^;]+; nothing to answer unless someone writes again\. Oldest first:/,
+  )
+
+  // The person writing again reopens it, as a reply on a resolved comment would need an answer.
+  await put(made.id, who, { question: "layout", options: [1], text: "Still too wide", message: true })
+  assert.equal(await resolutionOf(made.id), undefined)
+
+  // The owner resolves and reopens it by hand; a voter who wrote in it may too, someone who didn't may not.
+  assert.equal((await settle(made.id, who, "layout", true)).resolved.by, "Owner")
+  assert.equal((await resolutionOf(made.id)).by, "Owner")
+  assert.deepEqual(await settle(made.id, who, "layout", false), { resolved: null })
+  assert.equal(await resolutionOf(made.id), undefined)
+  await put(made.id, mate, { question: "layout", options: [0] })
+  await assert.rejects(settle(made.id, mate, "layout", true), { status: 403 })
+  await put(made.id, mate, { question: "layout", options: [0], text: "Tabs for me", message: true })
+  assert.equal((await settle(made.id, mate, "layout", true)).resolved.by, "Mate")
+  await assert.rejects(settle(made.id, who, "missing", true), { status: 404 })
+
+  // Nothing is sent when the agent's person neither owns the drop nor wrote under the question.
+  const theirs = (await call(publish, doc({ decisions: decision }))).structuredContent
+  sql.prepare("UPDATE drops SET share = 'public', owner_id = 'mate' WHERE id = ?").run(theirs.id)
+  state.who = agent
+  const refused = await call(reply, { id: theirs.id, question: "layout", body: "Done.", resolve: true })
+  assert.match(refused.message, /Only the drop's owner or someone who wrote under #layout resolves it/)
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_pick_messages WHERE drop_id = ?").get(theirs.id).n, 0)
 })
 
 test("a person edits or removes their own message, and the answer keeps the latest words left", async () => {

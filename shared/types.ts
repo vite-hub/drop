@@ -195,6 +195,12 @@ export interface DropPickMessage {
   mine: boolean
 }
 
+export interface DropThreadResolution {
+  at: number
+  by: string | null
+  agent: CommentAgent | null
+}
+
 export interface DropApproval {
   at: number
   version: number
@@ -259,7 +265,12 @@ export interface DropDetail extends DropSummary {
   gallery?: DropGalleryItem[]
   folderReview?: FolderReview
   approval?: DropApproval | null
-  decisions?: (DropDecision & { pick: DropPick | null; thread: DropPickMessage[]; votes?: DropPick[] })[]
+  decisions?: (DropDecision & {
+    pick: DropPick | null
+    thread: DropPickMessage[]
+    votes?: DropPick[]
+    resolved?: DropThreadResolution
+  })[]
   previousDecisionAnswers?: DropPick[]
   decisionsRevisedAt?: number
   siteUrl?: string
