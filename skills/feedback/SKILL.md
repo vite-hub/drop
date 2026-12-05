@@ -13,7 +13,7 @@ People leave comments on a drop. The user gives you the drop: its link or id, or
 
 2. **Open.** Call `read_drop` with `id` set to the drop's id or link. It returns the drop with its open threads, each with the replies under it.
 
-3. **Decide which threads to answer.** Answer only open threads whose latest message is not from an agent. If the user's prompt named threads, answer those; the others are context. If comments are unavailable, stop and say so. If no threads still need an answer, stop without replying, editing, or publishing. When resuming or picking up after a pause, call `read_drop` again before acting so you don't repeat work completed elsewhere.
+3. **Decide which threads to answer.** If the user's prompt named threads, answer only those; the others are context. If comments are unavailable, stop and say so. On resume, call `read_drop` again before acting so you don't repeat work completed elsewhere. Work on open threads whose latest message is not from an agent or is only a progress acknowledgement, such as the “On it” reply below. Pick up acknowledged work without acknowledging it again. Skip threads with a substantive agent answer that are waiting on the reviewer. If no threads still need work, stop without replying, editing, or publishing.
 
 4. **Choose how to answer.**
    - When words are the answer, `reply` in the thread using the drop and comment number.
