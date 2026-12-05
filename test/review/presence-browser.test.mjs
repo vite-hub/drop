@@ -83,8 +83,6 @@ async function open(browser, { presence = true } = {}) {
             body: JSON.stringify({ message: "Only people the review is shared with see who else is here." }),
           })
     }
-    if (url.pathname === "/api/review/related")
-      return route.fulfill({ contentType: "application/json", headers: CORS, body: JSON.stringify({ any: false }) })
     if (url.pathname === "/api/review/comments/refresh" && request.method() === "POST") seen.primary++
     seen.threads++
     return route.fulfill({ contentType: "application/json", headers: CORS, body: JSON.stringify({ threads: [] }) })

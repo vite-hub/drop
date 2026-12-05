@@ -263,6 +263,40 @@ test("the toolbar's Copy link opens Drop's copy page with the token, so the site
   }
 })
 
+test("the toolbar's Open in Drop opens the review in a new tab, with the token Drop reads", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { context, pill } = await open(browser)
+    const [popup] = await Promise.all([context.waitForEvent("page"), pickFromMenu(pill, "open")])
+    assert.equal(popup.url(), DROP + "/review/open#t")
+    await context.close()
+  } finally {
+    await browser.close()
+  }
+})
+
+test("Hide pins hides the comments' pins on the page and shows them again", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, pill } = await open(browser)
+    const pin = page.locator("drop-review .pin")
+    const more = pill.getByRole("button", { name: "More", exact: true })
+    await pin.waitFor()
+    await more.click()
+    assert.equal(await pill.locator("[data-item=pins]").getAttribute("aria-checked"), "false")
+    await pill.locator("[data-item=pins]").click()
+    await pin.waitFor({ state: "hidden" })
+    assert.equal(await more.getAttribute("data-on"), "")
+    await more.click()
+    await expect.poll(() => pill.locator("[data-item=pins]").getAttribute("aria-checked")).toBe("true")
+    await pill.locator("[data-item=pins]").click()
+    await pin.waitFor()
+    assert.equal(await more.getAttribute("data-on"), null)
+  } finally {
+    await browser.close()
+  }
+})
+
 async function serveOpenPage(context) {
   await context.route(DROP + "/**", (route) => {
     const path = new URL(route.request().url()).pathname
@@ -304,7 +338,7 @@ async function serveOpenPage(context) {
   })
 }
 
-test("Open in Drop opens reviews by token and related documents by handle", async () => {
+test("Open in Drop opens reviews by token and documents by handle", async () => {
   const browser = await chromium.launch()
   try {
     const { context } = await open(browser)

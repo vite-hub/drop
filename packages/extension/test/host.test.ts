@@ -70,7 +70,6 @@ describe("before linking", () => {
       targets: [{ id: "notes", name: "My notes", access: "Private" }],
     })
     expect(await ask({ type: "session" })).toBeNull()
-    expect(await ask({ type: "related", probe: true })).toMatchObject({ status: 200, text: '{"linked":false}' })
     expect(sent()).toBe(0)
   })
 
@@ -101,7 +100,6 @@ describe("linked", () => {
     const { start } = await import("../lib/host")
     expect(await start(site, { drop: DROP })).toMatchObject({ targets: [{ id: "notes" }] })
     expect(await ask({ type: "session" })).toBeNull()
-    expect(await ask({ type: "related", probe: true })).toMatchObject({ status: 200 })
     expect(await ask({ type: "presence" })).toMatchObject({ status: 404 })
     expect(drop.requests.map((r) => new URL(r.url).pathname)).toEqual(["/api/review/notes/index"])
   })
@@ -176,15 +174,6 @@ describe("linked", () => {
     const image = await ask({ type: "call", path: `/api/review/images/${thread!.screenshot}`, method: "GET" })
     expect(image).toMatchObject({ status: 200, type: "image/webp", base64: shot })
     await expect(ask({ type: "call", path: "/api/review/comments", method: "DELETE" as "GET" })).rejects.toThrow()
-  })
-
-  test("related probes ask Drop only once a session exists", async () => {
-    drop.reviews.set(site, [review])
-    expect(await ask({ type: "related", probe: true, target: review.id })).toMatchObject({ text: '{"linked":false}' })
-    expect(drop.counts.review).toBe(0)
-    await ask({ type: "session", target: review.id })
-    expect(await ask({ type: "related", probe: true, target: review.id })).toMatchObject({ status: 200 })
-    expect(drop.counts.review).toBe(1)
   })
 
   test("presence asks for a ticket on shared reviews only", async () => {

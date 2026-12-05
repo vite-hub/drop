@@ -73,7 +73,6 @@ describe("router", () => {
         content,
       ),
     ).toMatchObject({ ok: true, value: { status: 200 } })
-    expect(await ask(hostRequest({ type: "related", probe: true }), content)).toMatchObject({ ok: true })
     expect(await ask(hostRequest({ type: "presence", target: review.id }), content)).toMatchObject({
       ok: true,
       value: { status: 200, text: expect.stringContaining("presence-ticket") },
