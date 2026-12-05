@@ -67,6 +67,33 @@ const ledger = (database) =>
         .map((row) => row.name)
     : []
 
+test("the task answer migration removes only task answers from an existing database", () => {
+  const migration = dropMigrations().find(({ name }) => name === "0037_drop_task_answers.sql")
+  assert.ok(migration)
+  const database = new DatabaseSync(":memory:")
+  try {
+    database.exec(`
+      CREATE TABLE drop_answers (
+        link TEXT NOT NULL, question TEXT NOT NULL, user_id TEXT NOT NULL, kind TEXT NOT NULL,
+        first_choice TEXT NOT NULL, first_correct INTEGER, choice TEXT NOT NULL, correct INTEGER,
+        attempts INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+        picked_label TEXT, PRIMARY KEY (link, question, user_id)
+      );
+    `)
+    const seed = database.prepare(`
+      INSERT INTO drop_answers (link, question, user_id, kind, first_choice, choice, attempts, created_at, updated_at)
+      VALUES ('doc', ?, 'reader', ?, '["1"]', '["1"]', 1, 1, 2)
+    `)
+    for (const kind of ["task", "poll", "question", "recall"]) seed.run(kind, kind)
+    const answers = () => database.prepare("SELECT * FROM drop_answers ORDER BY question").all()
+    const retained = answers().filter(({ kind }) => kind !== "task")
+    database.exec(migration.sql)
+    assert.deepEqual(answers(), retained)
+  } finally {
+    database.close()
+  }
+})
+
 test.each(["fresh database", "existing Wrangler ledger", "ledger with pins"])(
   "D1 migrations on a %s run only once",
   async (scenario) => {

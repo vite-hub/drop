@@ -148,8 +148,8 @@ export const answersLines = (answers: McpAnswer[]) =>
       const user = !userAnswer
         ? ""
         : userAnswer.attempts > 1 && kind === "question"
-            ? `. The user: ${picked(userAnswer.first)} first, ${picked(userAnswer.latest)} last, ${userAnswer.attempts} tries`
-            : `. The user: ${picked(userAnswer.latest)}`
+          ? `. The user: ${picked(userAnswer.first)} first, ${picked(userAnswer.latest)} last, ${userAnswer.attempts} tries`
+          : `. The user: ${picked(userAnswer.latest)}`
       const written = (notes ?? []).map(
         (note) => `\n  - ${note.voter} (${note.choice.join(" + ") || "no vote now"}): ${JSON.stringify(note.note)}`,
       )

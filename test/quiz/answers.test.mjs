@@ -17,6 +17,25 @@ beforeEach(() => {
 const ada = { ...who, userId: "ada", name: "Ada", email: "ada@example.com", actorName: "Ada" }
 const bob = { ...who, userId: "bob", name: "Bob", email: "bob@example.com", actorName: "Bob" }
 
+test("published queues keep task slot content visible without restoring task answers or authoring", async () => {
+  const { lintMarkdown, renderMarkdownCached } = await import("../../server/utils/markdown-document.ts")
+  const markdown = `::queue\n:::task{#ENG-1}\n#default\n### [The proposal](https://example.com/proposal)\n\nProposal body\n\n#options\n- Merge\n- Close\n\n#context\nDecision context\n:::\n\n:::task\n### Untitled task\n:::\n::\n`
+  const { html } = await renderMarkdownCached("retired.md", async () => markdown)
+  assert.match(html, /Unsupported component: queue/)
+  assert.ok(!html.includes("<template"), "task slot content must not be hidden inside a template")
+  assert.match(html, /<a\b[^>]*href="https:\/\/example.com\/proposal"[^>]*>/)
+  assert.match(html, /<p>Proposal body<\/p>/)
+  assert.match(html, /<li>Merge<\/li>\s*<li>Close<\/li>/)
+  assert.match(html, /Decision context/)
+  assert.match(html, /<h3\b[^>]*>Untitled task/)
+  assert.doesNotMatch(html, /data-quiz-kind=/)
+  assert.ok(
+    (await lintMarkdown(markdown)).some(
+      ({ rule, severity }) => rule === "comark/unknown-component" && severity === "error",
+    ),
+  )
+})
+
 // What comark-quiz renders, as far as Drop reads it: each block's id and kind, and its options' keys.
 const QUIZ_HTML = [
   '<div class="quiz" data-quiz-id="capital" data-quiz-kind="question"><p>Capital of France?</p>',

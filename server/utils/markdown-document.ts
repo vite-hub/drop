@@ -1,4 +1,5 @@
 import { type H3Event, HTTPError } from "h3"
+import type { Node } from "@comark/html/parse"
 import type { NodeHandler } from "@comark/html/render"
 import { renderHtmlFromDocument } from "@comark/html"
 import { createMarkdownParser } from "@comark/html/parse"
@@ -64,13 +65,8 @@ export const COMPONENT_TAGS =
 const LEGACY_TAGS = ["drop", "template"]
 const ALLOWED_TAGS = [...preset.tags, ...Object.keys(preset.components), ...COMPONENT_TAGS, ...LEGACY_TAGS]
 
-export const renderPlugins = [
-  linkify(),
-  frontmatter(),
-  taskList(),
-  components(),
-  attributes(),
-  ...preset.plugins,
+const LEGACY_TASK_SLOTS = new Set(["default", "options", "context"])
+const markdownSecurity = (readLegacyTasks = false) =>
   security({
     allowedProtocols: ["http", "https", "mailto", "data"],
     allowedTags: ALLOWED_TAGS,
@@ -78,9 +74,24 @@ export const renderPlugins = [
       "aside",
       { class: "unsupported-component" },
       `Unsupported component: ${tag}. `,
-      ...children,
+      ...(readLegacyTasks && tag === "task"
+        ? children.flatMap((child): Node[] => {
+            if (!Array.isArray(child) || child[0] !== "template") return [child]
+            const [, props, ...content] = child
+            return LEGACY_TASK_SLOTS.has(textValue(props.name) ?? "") ? content : [child]
+          })
+        : children),
     ],
-  }),
+  })
+
+export const renderPlugins = [
+  linkify(),
+  frontmatter(),
+  taskList(),
+  components(),
+  attributes(),
+  ...preset.plugins,
+  markdownSecurity(),
 ]
 
 const parse = createMarkdownParser({ plugins: renderPlugins, registerDefaultPlugins: false })
@@ -112,7 +123,11 @@ const renameLegacyProps = (markdown: string) =>
 export const parseMarkdown = (markdown: string) => parse(renameLegacyProps(markdown))
 
 const parseForReaders = createMarkdownParser({
-  plugins: renderPlugins.map((plugin) => (plugin.name === "comark-outline" ? outline({ rail: true }) : plugin)),
+  plugins: renderPlugins.map((plugin) => {
+    if (plugin.name === "comark-outline") return outline({ rail: true })
+    if (plugin.name === "security") return markdownSecurity(true)
+    return plugin
+  }),
   registerDefaultPlugins: false,
 })
 
