@@ -422,16 +422,18 @@ const edit = (messageId: string, text: string, ids: string[]) =>
 }
 
 /* Edit and Delete stay a hover away, as small icons that sit on the time's line instead of over the text. */
-.drop-comment-card[data-floating] :deep([data-slot="comment-reply-actions"]) {
-  top: 0.375rem;
-  right: 0.375rem;
-}
+@media not (any-pointer: coarse) {
+  .drop-comment-card[data-floating] :deep([data-slot="comment-reply-actions"]) {
+    top: 0.375rem;
+    right: 0.375rem;
+  }
 
-.drop-comment-card[data-floating] :deep([data-slot="comment-reply-actions"] > :is(button, a)) {
-  min-width: 1.5rem;
-  min-height: 1.5rem;
-  padding: 0.25rem;
-  color: var(--ui-text-dimmed);
+  .drop-comment-card[data-floating] :deep([data-slot="comment-reply-actions"] > :is(button, a)) {
+    min-width: 1.5rem;
+    min-height: 1.5rem;
+    padding: 0.25rem;
+    color: var(--ui-text-dimmed);
+  }
 }
 
 @media (pointer: fine) {

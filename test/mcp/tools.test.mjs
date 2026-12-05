@@ -1064,10 +1064,19 @@ test("a reply names the harness the agent declared, through the client it signed
   }
 })
 
-test("a T3 thread link keeps the app URL, and one without an environment and an id is no link", () => {
-  const app = "t3-thread://v2/env:1/thread:delegated-task:mcp%3A1/subtask"
-  assert.equal(threadLink(app), app)
+test("a T3 thread link opens the hosted route and encodes each identifier as one segment", () => {
+  assert.equal(threadLink("t3-thread://v2/env-1/thread-1"), "https://app.t3.codes/threads/env-1/thread-1")
+  const environment = "env:1"
+  const id = "thread:delegated-task:mcp%3A1/subtask"
+  const web = new URL(threadLink(`t3-thread://v2/${environment}/${id}`))
+  assert.equal(web.origin, "https://app.t3.codes")
+  assert.deepEqual(web.pathname.split("/").slice(1).map(decodeURIComponent), ["threads", environment, id])
+})
+
+test("session links preserve web URLs and fall back to the app for T3 dot segments", () => {
   assert.equal(threadLink("https://example.com/session"), "https://example.com/session")
+  assert.equal(threadLink("t3-thread://v2/../id"), "t3-thread://v2/../id")
+  assert.equal(threadLink("t3-thread://v2/env/."), "t3-thread://v2/env/.")
   for (const bad of ["t3-thread://v2/env", "t3-thread://v2//id", "t3-thread://v2/env/", "file:///etc/passwd"])
     assert.equal(threadLink(bad), null, bad)
 })

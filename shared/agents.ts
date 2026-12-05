@@ -88,14 +88,20 @@ export function declaredAgent(client: string, harness: string | null | undefined
   return { label: named, logo: shown?.logo ?? null, via: same ? null : client }
 }
 
+const T3_THREADS = "https://app.t3.codes/threads"
 const T3_APP = "t3-thread://v2/"
+const dotSegment = (part: string) => part === "." || part === ".."
 
-/** The link to the session an agent wrote from: a web page, or a T3 Code thread that opens in the desktop app. */
 export function threadLink(thread: string | null | undefined): string | null {
   const url = thread ? URL.parse(thread) : null
   if (url?.protocol === "http:" || url?.protocol === "https:") return url.href
   if (!thread?.startsWith(T3_APP) || !thread.isWellFormed()) return null
   const identifiers = thread.slice(T3_APP.length)
   const separator = identifiers.indexOf("/")
-  return separator <= 0 || separator === identifiers.length - 1 ? null : thread
+  if (separator <= 0 || separator === identifiers.length - 1) return null
+  const environment = identifiers.slice(0, separator)
+  const id = identifiers.slice(separator + 1)
+  return dotSegment(environment) || dotSegment(id)
+    ? thread
+    : `${T3_THREADS}/${encodeURIComponent(environment)}/${encodeURIComponent(id)}`
 }
