@@ -7,7 +7,6 @@ const props = defineProps<{
   items: DropdownMenuItem[][]
   active?: boolean
   details: boolean
-  history: boolean
   reference?: HTMLElement
   handoff?: boolean
 }>()
@@ -67,7 +66,6 @@ defineExpose({ portal })
     </template>
   </UDropdownMenu>
   <UPopover
-    v-if="details || history"
     v-model:open="pop"
     :content="{ side: 'top', sideOffset: 10, ...focusReturn }"
     :reference="reference"
@@ -76,7 +74,7 @@ defineExpose({ portal })
     <template #content>
       <div class="divide-y divide-default" data-drop-details>
         <slot v-if="details" name="details" />
-        <slot v-if="history" name="history" />
+        <slot name="activity" />
       </div>
     </template>
   </UPopover>

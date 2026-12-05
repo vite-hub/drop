@@ -63,7 +63,7 @@ const notify = useNotify()
 const { copy, copied } = useCopy()
 const { remove, restore, setPinned } = useDropActions()
 const [DefineDetails, ReuseDetails] = createReusableTemplate()
-const [DefineHistory, ReuseHistory] = createReusableTemplate()
+const [DefineActivity, ReuseActivity] = createReusableTemplate()
 const [DefineComposer, ReuseComposer] = createReusableTemplate()
 const { width: windowWidth, height: windowHeight } = useWindowSize()
 
@@ -101,12 +101,9 @@ const wide = breakpoints.greaterOrEqual("lg")
 const phone = breakpoints.smaller("sm")
 const moreOpen = ref(false)
 const detailsPop = ref(false)
-const hasHistory = computed(() => drop.value.versions.length > 1)
-const hasDetails = computed(() => drop.value.kind !== "markdown" || hasHistory.value)
 function showDetails() {
   if (editing.value) return
-  if (hasDetails.value) detailsPop.value = true
-  else moreOpen.value = true
+  detailsPop.value = true
 }
 watch(
   detailsPop,
@@ -327,6 +324,7 @@ watch(shareOpen, (open) => {
 useLatestVersion(drop, {
   enabled: () => publicView && !route.query.v && !older.value && !trashed.value && !editing.value,
   busy: () => Boolean(commentsOpen.value || selection.value || lightbox.value || shareOpen.value),
+  onSeeChanges: openActivity,
 })
 
 const presence = usePresence(drop, {
@@ -571,7 +569,7 @@ function toggleCommentArea() {
   showComments()
   return !wasOpen && commentsOpen.value
 }
-onMounted(() => route.query.changes && hasHistory.value && showDetails())
+onMounted(() => route.query.changes && showDetails())
 
 const docWidth = useDocWidth()
 const widths: { value: DocWidth; label: string }[] = [
@@ -781,7 +779,7 @@ const viewerShortcuts: Record<string, () => unknown> = {
   },
   h: () => {
     if (canvasShown.value) return canvasTool("hand")
-    usage.key("h", () => hasHistory.value && !editing.value && runShortcut(showDetails))
+    usage.key("h", () => !editing.value && runShortcut(showDetails))
   },
   i: () => usage.key("i", () => !editing.value && runShortcut(() => (moreOpen.value = !moreOpen.value))),
   r: () => usage.key("r", toggleCommentArea),
@@ -1089,16 +1087,12 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
   const d = drop.value
   const pick = usage.menu
   const about: DropdownMenuItem[] = [
-    ...(hasDetails.value
-      ? [
-          {
-            label: d.kind === "markdown" ? "History" : hasHistory.value ? "Details and history" : "Details",
-            icon: hasHistory.value ? "i-mingcute-history-line" : "i-mingcute-document-2-line",
-            kbds: hasHistory.value && !canvasShown.value ? ["H"] : undefined,
-            ...pick("details", showDetails),
-          },
-        ]
-      : []),
+    {
+      label: "Activity",
+      icon: "i-mingcute-history-line",
+      kbds: canvasShown.value ? undefined : ["H"],
+      ...pick("details", showDetails),
+    },
     ...(d.url && d.kind !== "markdown"
       ? [
           {
@@ -1468,6 +1462,18 @@ function changesLink(version: DropVersion) {
   url.searchParams.set("changes", String(version.version))
   return url.href
 }
+
+const activityAt = ref<number>()
+function openActivity(version?: number) {
+  activityAt.value = version
+  showDetails()
+}
+async function showThreads(ids: string[]) {
+  const comment = comments.value.find((item) => ids.includes(item.id))
+  if (comment) await focusComment(comment)
+  else showComments()
+}
+defineExpose({ openActivity })
 
 async function focusComment(comment: DropComment) {
   popover.value = { type: "thread", id: comment.id, x: 0, y: 0 }
@@ -1847,17 +1853,13 @@ function dropPalette() {
           },
         ]
       : []),
-    ...(hasHistory.value
-      ? [
-          {
-            label: "History",
-            suffix: `v${shownVersion.value?.version ?? drop.value.version} · ${timeAgo(shownAt.value, now.value)}`,
-            icon: "i-mingcute-history-line",
-            kbds: canvasShown.value ? undefined : ["H"],
-            onSelect: usage.palette("details", showDetails),
-          },
-        ]
-      : []),
+    {
+      label: "Activity",
+      suffix: `v${shownVersion.value?.version ?? drop.value.version} · ${timeAgo(shownAt.value, now.value)}`,
+      icon: "i-mingcute-history-line",
+      kbds: canvasShown.value ? undefined : ["H"],
+      onSelect: usage.palette("details", showDetails),
+    },
     {
       label: "Details",
       suffix: `dropped ${timeAgo(drop.value.createdAt, now.value)}`,
@@ -2413,9 +2415,16 @@ watch(
   <DefineDetails>
     <ViewerOverview :drop="drop" :facts-in-doc="drop.kind === 'markdown'" :show-description="showDescription" />
   </DefineDetails>
-  <DefineHistory>
-    <LazyViewerHistory :comments="comments" :drop="drop" :selected="shownVersion?.version" @open="showVersion" />
-  </DefineHistory>
+  <DefineActivity>
+    <LazyViewerActivity
+      :comments="comments"
+      :drop="drop"
+      :focus="activityAt"
+      :selected="shownVersion?.version"
+      @open="showVersion"
+      @threads="showThreads"
+    />
+  </DefineActivity>
   <DefineComposer>
     <div id="drop-site-composer" v-show="siteRef?.pending" class="flex min-h-0 flex-1 flex-col" />
     <ViewerCommentThread
@@ -2961,13 +2970,12 @@ watch(
                 :active="toolOn"
                 :details="drop.kind !== 'markdown'"
                 :handoff="shareOpen || detailsPop || editNoteOpen"
-                :history="hasHistory"
                 :items="moreItems"
                 :reference="reviewDock?.toolbar ?? undefined"
                 @restore-focus="restoreToolFocus()"
               >
                 <template #details><ReuseDetails /></template>
-                <template #history><ReuseHistory /></template>
+                <template #activity><ReuseActivity /></template>
               </ViewerMoreMenu>
               <LazyViewerEditNote
                 v-if="drop.editNote && !drop.canEdit"

@@ -45,11 +45,11 @@ More in [Edit together](/docs/review#edit).
 
 The people a drop is shared with see each other while they have it open: their faces in the toolbar, dimmed while away, and their cursors on the doc, the app, or the reviewed site. A public link's readers stay out of it. More in [Who's here](/docs/review#presence) and, for sites, [See who's here](/docs/sites#presence).
 
-## Version history {#versions}
+## Activity {#versions}
 
-Every version of a doc gets a number and a note on what changed. History lists them, and a click shows what a version changed against the one before. Open comments carry over to the next version, and the doc keeps one link that always opens the latest.
+Every version of a doc gets a number and a note on what changed. Activity lists them, with the comments and resolved threads between them, and a click on a version shows what a version changed against the one before. Open comments carry over to the next version, and the doc keeps one link that always opens the latest.
 
-::docs-figure{src="/docs/features/history.webp" alt="History beside a doc: v2 compared with v1, one line added under Rollout and one rewritten under Risks" :width="1040" :height="470"}
+::docs-figure{src="/docs/features/history.webp" alt="Activity beside a doc: v2 compared with v1, one line added under Rollout and one rewritten under Risks" :width="1040" :height="470"}
 ::
 
 More in [Versions](/docs/review#versions).

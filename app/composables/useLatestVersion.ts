@@ -3,7 +3,7 @@ import type { EffectScope } from "vue"
 
 export function useLatestVersion(
   drop: Ref<DropDetail>,
-  options: { enabled: MaybeRefOrGetter<boolean>; busy: () => boolean },
+  options: { enabled: MaybeRefOrGetter<boolean>; busy: () => boolean; onSeeChanges?: (version: number) => void },
 ) {
   const notify = useNotify()
   const config = useRuntimeConfig()
@@ -49,9 +49,15 @@ export function useLatestVersion(
     if (!waiting) return void follow()
     if (told === `${drop.value.id}@${version}`) return
     told = `${drop.value.id}@${version}`
-    notify.say(`v${version} was published`, {
+    notify.say(`v${version} published`, {
       icon: "i-mingcute-history-line",
-      action: { label: "Open", onClick: () => void follow() },
+      action: {
+        label: "See changes",
+        onClick: () => {
+          void follow()
+          options.onSeeChanges?.(version)
+        },
+      },
     })
   })
 }
