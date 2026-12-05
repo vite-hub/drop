@@ -1,0 +1,66 @@
+import assert from "node:assert/strict"
+import { computed, effectScope, nextTick, onScopeDispose, ref, shallowRef, toValue, watch } from "vue"
+import { afterEach, test, vi } from "vite-plus/test"
+import { useLatestVersion } from "../../app/composables/useLatestVersion.ts"
+
+const { room } = vi.hoisted(() => ({ room: { latest: null } }))
+vi.mock("../../app/composables/latest-room.ts", () => ({ useLatestRoom: () => room.latest }))
+
+afterEach(() => vi.unstubAllGlobals())
+
+test.each([
+  { waiting: false, mine: false, actorName: "Ana" },
+  { waiting: true, mine: false, actorName: "Ana" },
+  { waiting: false, mine: true, actorName: "Executor" },
+  { waiting: true, mine: true, actorName: "Executor" },
+])("publish notice with busy=$waiting, publisher is viewer=$mine", async ({ waiting, mine, actorName }) => {
+  const mounted = ref(false)
+  room.latest = ref(0)
+  const say = vi.fn()
+  const onSeeChanges = vi.fn()
+  const drop = ref({ id: "doc", link: "doc", version: 1, versions: [] })
+  const refresh = vi.fn(async () => {
+    drop.value = { ...drop.value, version: 2, versions: [{ version: 2, actorName }] }
+  })
+  const fetchLink = vi.fn(async () => ({ latest: 2, latestMine: mine }))
+  for (const [key, value] of Object.entries({
+    computed,
+    effectScope,
+    onScopeDispose,
+    shallowRef,
+    toValue,
+    watch,
+    keys: { drop: (id) => id, dropLink: (id) => id },
+    useMe: () => ({ data: ref({ name: "Ana" }) }),
+    useMounted: () => mounted,
+    useNotify: () => ({ say }),
+    useRuntimeConfig: () => ({ public: { realtime: true } }),
+    refreshNuxtData: refresh,
+    $fetch: fetchLink,
+  }))
+    vi.stubGlobal(key, value)
+
+  const scope = effectScope()
+  try {
+    scope.run(() => useLatestVersion(drop, { enabled: true, busy: () => waiting, onSeeChanges }))
+    mounted.value = true
+    await nextTick()
+    await vi.dynamicImportSettled()
+    room.latest.value = 2
+    await nextTick()
+    await new Promise((resolve) => setImmediate(resolve))
+
+    assert.equal(refresh.mock.calls.length, waiting ? 0 : 1)
+    assert.equal(say.mock.calls.length, mine ? 0 : 1)
+    if (!mine) {
+      const [[message, options]] = say.mock.calls
+      assert.equal(message, "v2 published")
+      assert.equal(options.action.label, "See changes")
+      options.action.onClick()
+      await vi.waitFor(() => assert.deepEqual(onSeeChanges.mock.calls, [[2]]))
+      assert.equal(drop.value.version, 2)
+    }
+  } finally {
+    scope.stop()
+  }
+})

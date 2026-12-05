@@ -2036,7 +2036,7 @@ function showPage(still: PdfPage) {
 const panelComments = computed(() => (lightbox.value ? imageComments.value : comments.value))
 const seenList = computed(() =>
   commentsOpen.value && me.value && !lightbox.value
-    ? `${drop.value.id}:${drop.value.version}:${commentsStatus.value}`
+    ? JSON.stringify([drop.value.id, drop.value.version, commentsStatus.value, activityScope.value?.toSorted()])
     : null,
 )
 let acknowledgedList: string | null = null
@@ -2048,6 +2048,7 @@ watch([seenList, publishedComments], ([list, loaded]) => {
   if (list === acknowledgedList || !loaded.length) return
   acknowledgedList = list
   const messages = loaded.flatMap((comment) => {
+    if (activityScope.value && !activityScope.value.includes(comment.id)) return []
     if (comment.resolved !== (commentsStatus.value === "resolved")) return []
     if (drop.value.kind !== "site" && comment.version > drop.value.version) return []
     return [

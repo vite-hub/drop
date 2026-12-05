@@ -86,6 +86,7 @@ export async function createLinkDrop(
       actorName: who.actorName,
       agent: who.actorKind === "agent" ? (input.agent ?? null) : null,
       sessionPublisherId: who.actorKind === "agent" && input.agent?.session ? who.userId : null,
+      publisherId: who.userId,
       createdAt: now,
       updatedAt: now,
       placedAt: await nextPlacedAt(input.folder?.id, now),

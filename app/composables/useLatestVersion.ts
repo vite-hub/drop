@@ -1,4 +1,5 @@
 import type { DropDetail } from "#shared/types"
+import type { DropLink } from "#shared/links"
 import type { EffectScope } from "vue"
 
 export function useLatestVersion(
@@ -25,7 +26,7 @@ export function useLatestVersion(
       if (room.value || scope) return
       const nextScope = effectScope()
       scope = nextScope
-      const { useLatestRoom } = await import("~/composables/latest-room")
+      const { useLatestRoom } = await import("./latest-room")
       if (current !== generation || !enabled()) {
         nextScope.stop()
         if (scope === nextScope) scope = undefined
@@ -43,7 +44,6 @@ export function useLatestVersion(
   const follow = () => refreshNuxtData([keys.dropLink(drop.value.link), keys.drop(drop.value.id)])
 
   const busy = computed(options.busy)
-  const { data: me } = useMe()
   let told = ""
   const say = (version: number, onClick: () => void) => {
     const key = `${drop.value.id}@${version}`
@@ -54,11 +54,23 @@ export function useLatestVersion(
       action: { label: "See changes", onClick },
     })
   }
-  watch([latest, busy], async ([version, waiting]) => {
-    if (version <= drop.value.version) return
-    if (waiting) return say(version, () => void follow().then(() => options.onSeeChanges?.(version)))
+  watch([latest, busy, () => drop.value.id], async ([announced, waiting, id], _before, onCleanup) => {
+    if (announced <= drop.value.version) return
+    let stale = false
+    onCleanup(() => (stale = true))
+    const target = await $fetch<DropLink>(`/api/links/${drop.value.link}`).catch(() => null)
+    if (stale || !enabled() || announced <= drop.value.version) return
+
+    const version = target?.latest ?? announced
+    const notice = target && version >= announced && !target.latestMine
+    const showChanges = () => {
+      if (drop.value.id === id) options.onSeeChanges?.(version)
+    }
+    if (waiting) {
+      if (notice) say(version, () => void follow().then(showChanges))
+      return
+    }
     await follow()
-    const published = drop.value.versions.find((item) => item.version === version)
-    if (published && published.actorName !== me.value?.name) say(version, () => options.onSeeChanges?.(version))
+    if (notice && !stale && drop.value.version === version) say(version, showChanges)
   })
 }

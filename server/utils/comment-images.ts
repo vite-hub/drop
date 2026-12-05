@@ -134,6 +134,7 @@ export function imageDrop(
     actorName,
     agent: null,
     sessionPublisherId: null,
+    publisherId: null,
     createdAt: now,
     updatedAt: now,
     placedAt: now,
