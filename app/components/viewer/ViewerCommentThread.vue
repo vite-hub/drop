@@ -318,7 +318,10 @@ const edit = (messageId: string, text: string, ids: string[]) =>
             :quote="comment.quote"
             :suggestion="comment.suggestion"
           />
-          <p v-else-if="comment.quote && !floating" class="line-clamp-3 border-l-2 border-default pl-2.5 text-sm text-muted">
+          <p
+            v-else-if="comment.quote && !floating"
+            class="line-clamp-3 border-l-2 border-default pl-2.5 text-sm text-muted"
+          >
             {{ comment.quote }}
           </p>
         </div>
@@ -408,7 +411,8 @@ const edit = (messageId: string, text: string, ids: string[]) =>
   line-height: 1.25rem;
 }
 
-.drop-comment-card[data-floating] :deep([data-slot="comment-reply-content"] > :not([data-slot="comment-reply-header"])) {
+.drop-comment-card[data-floating]
+  :deep([data-slot="comment-reply-content"] > :not([data-slot="comment-reply-header"])) {
   margin-inline-start: 0;
 }
 
