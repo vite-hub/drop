@@ -112,15 +112,30 @@ const order = computed(() => groups.value.flatMap((group) => group.drops))
 
 const wide = useBreakpoints(breakpointsTailwind, { ssrWidth: 1280 }).greaterOrEqual("lg")
 const selected = ref<string | null>(null)
-const picked = computed(() => (wide.value ? order.value.find((drop) => drop.id === selected.value) : undefined))
+const picked = computed(() =>
+  wide.value ? order.value.find((drop) => drop.id === selected.value && drop.kind === "folder") : undefined,
+)
 watch(current, () => (selected.value = null))
 function pick(event: MouseEvent, drop: DropSummary) {
-  if (!wide.value || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0 || !event.detail) return
+  if (
+    drop.kind !== "folder" ||
+    !wide.value ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.button !== 0 ||
+    !event.detail
+  )
+    return
   event.preventDefault()
   if (event.detail > 1) return void navigateTo(`/drops/${drop.id}`)
   selected.value = drop.id
 }
 const list = useTemplateRef("list")
+const warm = useWarmRows((id) => {
+  const drop = order.value.find((item) => item.id === id)
+  if (drop && drop.kind !== "folder") warmDrop(drop)
+})
 function walk(event: KeyboardEvent) {
   if (event.key === "Escape" && selected.value) return void (selected.value = null)
   const across = layout.value === "grid" ? columns() : 1
@@ -402,7 +417,14 @@ async function newTeamFolder() {
               </ul>
             </section>
 
-            <div v-if="visible.length" ref="list" @keydown="walk">
+            <div
+              v-if="visible.length"
+              ref="list"
+              @focusin="warm.focusin"
+              @keydown="walk"
+              @pointerdown="warm.pointerdown"
+              @pointerover="warm.pointerover"
+            >
               <section v-for="group in groups" :key="group.label" class="mb-8">
                 <h2 v-if="group.label" class="label-mono mb-3">{{ group.label }}</h2>
                 <ul
