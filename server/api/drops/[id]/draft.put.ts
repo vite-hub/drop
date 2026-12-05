@@ -1,4 +1,4 @@
-import { defineValidatedHandler } from "h3"
+import { defineValidatedHandler } from "vite-hub/server"
 import * as v from "valibot"
 import { AgentDraftInput, writeAgentDraft } from "../../../utils/agent-drafts"
 import { requireIdentity } from "../../../utils/identity"
@@ -8,8 +8,7 @@ export default defineValidatedHandler({
   validate: { body: v.omit(AgentDraftInput, ["previous"]) },
   async handler(event) {
     const who = await requireIdentity(event)
-    const { base, markdown } = await event.req.json()
-    const { id, rev, started } = await writeAgentDraft(who, { id: await routeId(event), base, markdown }, event)
-    return { id, rev, base, started }
+    const body = await event.req.json()
+    return writeAgentDraft(who, { ...body, previous: await routeId(event) }, event)
   },
 })

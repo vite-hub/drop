@@ -157,11 +157,7 @@ export const state = (globalThis.dropTest = {
       return new Response(stream, { status: range ? 206 : 200, headers })
     },
     put: async (key, body, options = {}) => {
-      objects.set(key, {
-        body: new Blob([body], { type: options.contentType ?? "" }),
-        uploadedAt: new Date(),
-        customMetadata: options.customMetadata ?? {},
-      })
+      objects.set(key, { body: new Blob([body], { type: options.contentType ?? "" }), uploadedAt: new Date() })
       return [null, { url: `/f/${key}` }]
     },
     delete: async (keys) => {

@@ -1025,19 +1025,18 @@ async function bodyOf(
   return detail
 }
 
-export async function draftHtml(
+export async function draftBody(
   row: DropRow,
   draft: { markdown: string; updatedAt: number },
   origin: string,
   event?: H3Event,
 ) {
-  const { renderMarkdownBody, withDocProperties } = await import("../markdown-document")
-  const { absoluteFavicons } = await import("../favicons")
-  const rendered = await renderMarkdownBody(draft.markdown, `previews/${row.id}.md`, event)
-  return absoluteFavicons(
-    await withDocProperties(rendered.html, { resources: resourcesOf(row), updatedAt: draft.updatedAt }),
-    origin,
-  )
+  const [{ renderMarkdownBody, withDocProperties }, { absoluteFavicons }, { attachedImages, linkImages }] =
+    await Promise.all([import("../markdown-document"), import("../favicons"), import("../doc-images")])
+  const { markdown } = await linkImages(draft.markdown, await attachedImages(row, origin))
+  const rendered = await renderMarkdownBody(markdown, `previews/${row.id}.json`, event)
+  const html = await withDocProperties(rendered.html, { resources: resourcesOf(row), updatedAt: draft.updatedAt })
+  return { content: markdown, html: absoluteFavicons(html, origin) }
 }
 
 function linkedSourceFolder(row: DropRow, who: Identity | null, days: number) {

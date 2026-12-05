@@ -26,13 +26,13 @@ export default defineRealtime({
   document: {
     kind: "drop-latest",
     async load({ documentId }) {
-      const [{ findDrop }, { agentDraft }, { latestDigest }] = await Promise.all([
+      const [{ findDrop }, { readAgentDraft }, { latestDigest }] = await Promise.all([
         import("../utils/drops"),
         import("../utils/agent-drafts"),
         import("#shared/latest-digest"),
       ])
       const head = await findDrop(documentId)
-      return { body: "", digest: head ? latestDigest(head.version, Boolean(await agentDraft(head))) : null }
+      return { body: "", digest: head ? latestDigest(head.version, Boolean(await readAgentDraft(head))) : null }
     },
     save() {
       throw new Error("The latest version of a doc changes by publishing, not through its room.")

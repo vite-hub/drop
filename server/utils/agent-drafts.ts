@@ -1,21 +1,28 @@
-import { type H3Event, HTTPError } from "h3"
 import * as v from "valibot"
 import { blob } from "vite-hub/blob"
-import { notifyRealtimeRoom } from "vite-hub/realtime/server"
+import { isRealtimeAvailable, notifyRealtimeRoom } from "vite-hub/realtime/server"
+import { type H3Event, HTTPError } from "vite-hub/server"
+import { actorOf, agentOf, sessionThreadOf } from "./comments"
 import { findDrop, findDropByRef, permissions, requireBase } from "./drops"
 import type { DropRow } from "./drops/types"
 import type { Identity } from "./identity"
 import { refreshLatest } from "./live-drafts"
 import { background } from "./logs"
 import { draftBurst, PUBLISH_BURST } from "./publish-burst"
+import { agentMetadata, WriterAgentInput } from "#shared/agent"
 import { MAX_FILE_BYTES } from "#shared/schemas"
+import type { CommentAgent } from "#shared/types"
 
 export const AGENT_DRAFT_IDLE_MS = 10 * 60_000
 const PREFIX = "previews/"
-const previewPath = (id: string) => `${PREFIX}${id}.md`
+const previewPath = (id: string) => `${PREFIX}${id}.json`
 
 export const AgentDraftInput = v.object({
-  previous: v.pipe(v.string(), v.minLength(1), v.description("Id or link of the Markdown doc you write the next version of.")),
+  previous: v.pipe(
+    v.string(),
+    v.minLength(1),
+    v.description("Id or link of the Markdown doc you write the next version of."),
+  ),
   base: v.pipe(
     v.number(),
     v.integer(),
@@ -27,42 +34,45 @@ export const AgentDraftInput = v.object({
     v.maxLength(MAX_FILE_BYTES),
     v.description("The whole Markdown of the next version so far, not only what changed since the last call."),
   ),
+  agent: v.optional(WriterAgentInput),
 })
 
-export type AgentDraft = { rev: number; base: number; updatedAt: number }
-
-const fresh = (uploadedAt: Date, at = Date.now()) => at - uploadedAt.getTime() < AGENT_DRAFT_IDLE_MS
-
-export async function agentDraft(drop: Pick<DropRow, "id" | "kind" | "version">): Promise<AgentDraft | null> {
-  if (drop.kind !== "markdown") return null
-  const [error, file] = await blob.head(previewPath(drop.id))
-  if (error?.code === "BLOB_NOT_FOUND") return null
-  if (error) throw error
-  if (!file) return null
-  const draft = { rev: Number(file.customMetadata.rev), base: Number(file.customMetadata.base) }
-  if (draft.base !== drop.version || !Number.isInteger(draft.rev) || !fresh(file.uploadedAt)) return null
-  return { ...draft, updatedAt: file.uploadedAt.getTime() }
+// Kept in the blob's body, not its metadata: the Vercel driver stores no customMetadata.
+export type AgentDraft = {
+  rev: number
+  base: number
+  updatedAt: number
+  markdown: string
+  author: { name: string; image: string | null }
+  agent: CommentAgent | null
 }
 
-export async function readAgentDraft(drop: Pick<DropRow, "id" | "kind" | "version">) {
-  const draft = await agentDraft(drop)
-  if (!draft) return null
+const fresh = (updatedAt: number, at = Date.now()) => at - updatedAt < AGENT_DRAFT_IDLE_MS
+
+export async function readAgentDraft(drop: Pick<DropRow, "id" | "kind" | "version">): Promise<AgentDraft | null> {
+  if (drop.kind !== "markdown") return null
   const [error, file] = await blob.get(previewPath(drop.id))
   if (error?.code === "BLOB_NOT_FOUND") return null
   if (error) throw error
   if (!file) return null
-  return { ...draft, markdown: await file.text() }
+  const draft = JSON.parse(await file.text()) as AgentDraft
+  return draft.base === drop.version && fresh(draft.updatedAt) ? draft : null
 }
 
 export async function writeAgentDraft(
   who: Identity,
-  input: { id: string; base: number; markdown: string },
+  input: v.InferOutput<typeof AgentDraftInput>,
   event: H3Event,
-): Promise<AgentDraft & { id: string; started: boolean }> {
-  const found = await findDropByRef(input.id, event)
+): Promise<{ id: string; rev: number; base: number; started: boolean }> {
+  if (!isRealtimeAvailable())
+    throw new HTTPError({
+      status: 501,
+      message: "This Drop runs without Realtime, so nobody could watch a draft: publish the next version instead.",
+    })
+  const found = await findDropByRef(input.previous, event)
   const drop = found?.head ? await findDrop(found.id, event) : found
   if (!drop || !permissions(drop, who).edit)
-    throw new HTTPError({ status: 404, message: `No drop you can publish to with id ${input.id}.` })
+    throw new HTTPError({ status: 404, message: `No drop you can publish to with id ${input.previous}.` })
   if (drop.kind !== "markdown")
     throw new HTTPError({ status: 400, message: `${drop.id} is a ${drop.kind}: only a Markdown doc takes a draft.` })
   requireBase(drop, input.base)
@@ -75,17 +85,23 @@ export async function writeAgentDraft(
       headers: { "Retry-After": String(retryAfter) },
     })
   }
-  const before = await agentDraft(drop)
-  const rev = (before?.rev ?? 0) + 1
-  const [error] = await blob.put(previewPath(drop.id), input.markdown, {
-    contentType: "text/markdown; charset=utf-8",
-    customMetadata: { rev: String(rev), base: String(drop.version) },
+  const before = await readAgentDraft(drop)
+  const declared = agentMetadata(input.agent)
+  const draft: AgentDraft = {
+    rev: (before?.rev ?? 0) + 1,
+    base: drop.version,
+    updatedAt: Date.now(),
+    markdown: input.markdown,
+    author: { name: who.name, image: who.image },
+    agent: agentOf(actorOf(who, declared), sessionThreadOf(declared)),
+  }
+  const [error] = await blob.put(previewPath(drop.id), JSON.stringify(draft), {
+    contentType: "application/json; charset=utf-8",
   })
   if (error) throw error
   if (!before) await refreshLatest(drop.id)
-  // Workaround: vite-hub/vitehub#6306
-  await notifyRealtimeRoom("latest", drop.id, { type: "draft", rev })
-  return { id: drop.id, rev, base: drop.version, updatedAt: Date.now(), started: !before }
+  await notifyRealtimeRoom("latest", drop.id, { type: "draft", rev: draft.rev })
+  return { id: drop.id, rev: draft.rev, base: draft.base, started: !before }
 }
 
 export async function clearAgentDraft(id: string) {
@@ -100,12 +116,12 @@ export async function cleanupIdleAgentDrafts(at: Date) {
     const [error, page] = await blob.list({ prefix: PREFIX, cursor })
     if (error) throw error
     for (const file of page.blobs)
-      if (file.pathname.startsWith(PREFIX) && !fresh(file.uploadedAt, at.getTime())) idle.push(file.pathname)
+      if (file.pathname.startsWith(PREFIX) && !fresh(file.uploadedAt.getTime(), at.getTime())) idle.push(file.pathname)
     cursor = page.hasMore ? page.cursor : undefined
   } while (cursor)
   if (!idle.length) return { deleted: 0 }
   const [error] = await blob.delete(idle)
   if (error) throw error
-  await Promise.all(idle.map((path) => refreshLatest(path.slice(PREFIX.length, -".md".length))))
+  await Promise.all(idle.map((path) => refreshLatest(path.slice(PREFIX.length, -".json".length))))
   return { deleted: idle.length }
 }

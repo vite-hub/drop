@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
-import { H3Event, toResponse } from "h3"
+import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { insertDrop, migrate, objects, reset, sql, state, who } from "../cost/harness.mjs"
 const { default: draftTool } = await import("../../server/mcp/tools/draft.ts")
@@ -12,7 +12,7 @@ const { AGENT_DRAFT_IDLE_MS, cleanupIdleAgentDrafts } = await import("../../serv
 
 migrate()
 const ID = "3f1c7a520000"
-const PREVIEW = `previews/${ID}.md`
+const PREVIEW = `previews/${ID}.json`
 const agent = { ...who, actorKind: "agent", actorName: "Claude Code" }
 const reader = { ...who, userId: "reader", name: "Reader", email: "reader@example.com", actorName: "Reader" }
 beforeEach(() => {
@@ -67,7 +67,12 @@ const digest = async () => (await latest.document.load({ documentId: ID })).dige
 
 test("an agent's draft flips the latest room's digest once, and each write sends a notice with its rev", async () => {
   assert.equal(await digest(), "2")
-  const { isError, ...first } = await call(draftTool, { previous: ID, base: 2, markdown: "# Plan\n" })
+  const { isError, ...first } = await call(draftTool, {
+    previous: ID,
+    base: 2,
+    markdown: "# Plan\n",
+    agent: { model: "claude-opus-5-5", harness: "Claude Code" },
+  })
   assert.ok(!isError, first.text)
   assert.deepEqual(first, {
     id: ID,
@@ -131,14 +136,17 @@ test("a draft nobody writes for ten minutes stops showing, and the cleanup delet
   await route(putDraft, "PUT", { base: 2, markdown: "# Plan\n" })
   insertDrop("8k2m4n6p8q0r", { version: 1 })
   await call(draftTool, { previous: "8k2m4n6p8q0r", base: 1, markdown: "# Other\n" })
-  objects.get(PREVIEW).uploadedAt = new Date(Date.now() - AGENT_DRAFT_IDLE_MS - 1)
+  const stale = objects.get(PREVIEW)
+  const idle = Date.now() - AGENT_DRAFT_IDLE_MS - 1
+  const body = { ...JSON.parse(await stale.body.text()), updatedAt: idle }
+  objects.set(PREVIEW, { ...stale, body: new Blob([JSON.stringify(body)]), uploadedAt: new Date(idle) })
   state.refreshedLinks.length = 0
 
   assert.equal(await digest(), "2", "late joiners don't see an idle draft")
   assert.equal(await statusOf(route(getDraft, "GET")), 404)
   assert.deepEqual(await cleanupIdleAgentDrafts(new Date()), { deleted: 1 })
   assert.equal(objects.has(PREVIEW), false)
-  assert.equal(objects.has("previews/8k2m4n6p8q0r.md"), true, "a draft still being written stays")
+  assert.equal(objects.has("previews/8k2m4n6p8q0r.json"), true, "a draft still being written stays")
   assert.deepEqual(state.refreshedLinks, [ID])
 })
 
@@ -147,6 +155,11 @@ test("people who can view the doc read the draft rendered like a published doc, 
   const draft = await route(getDraft, "GET")
   assert.equal(draft.rev, 1)
   assert.equal(draft.base, 2)
+  assert.equal(draft.version, 3)
+  assert.equal(typeof draft.updatedAt, "number")
+  assert.equal(draft.content, "# Plan\n\n::callout\nSee below\n\n```ts\nconst a = 1")
+  assert.deepEqual(draft.author, { name: who.name, image: who.image ?? null })
+  assert.equal(draft.agent.name, "Claude")
   assert.match(draft.html, /<h1[^>]*>Plan<\/h1>/)
   assert.match(draft.html, /<pre[^>]*data-language="ts"/)
   assert.match(draft.html, /const/)
@@ -164,4 +177,31 @@ test("people who can view the doc read the draft rendered like a published doc, 
   assert.equal(await statusOf(route(getDraft, "GET")), 404, "a private doc's draft is private too")
   state.who = null
   assert.equal(await statusOf(route(getDraft, "GET")), 404)
+})
+
+test("a draft shows the images already on the doc where the Markdown links them as ./<name>", async () => {
+  insertDrop("9d1a2b3c4d5e", {
+    kind: "image",
+    filename: "diagram.png",
+    blob_key: "images/diagram.png",
+    parent_id: ID,
+    parent_version: 2,
+  })
+  await route(putDraft, "PUT", { base: 2, markdown: "# Plan\n\n![Diagram](./diagram.png)\n\n![Later](./later.png)\n" })
+  const draft = await route(getDraft, "GET")
+  assert.match(draft.html, /src="https:\/\/drop\.example\/f\/images\/diagram\.png"/)
+  assert.match(draft.content, /\(\.\/later\.png\)/, "an image not uploaded yet stays as written")
+})
+
+test("a Drop without Realtime refuses drafts, since nobody could watch them", async () => {
+  state.realtime = false
+  try {
+    const refused = await call(draftTool, { previous: ID, base: 2, markdown: "# Plan\n" })
+    assert.equal(refused.isError, true)
+    assert.match(refused.text, /without Realtime/)
+    assert.equal(await statusOf(route(putDraft, "PUT", { base: 2, markdown: "# Plan\n" })), 501)
+    assert.equal(objects.has(PREVIEW), false)
+  } finally {
+    delete state.realtime
+  }
 })
