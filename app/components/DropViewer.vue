@@ -477,6 +477,9 @@ const threadSpot = computed(() => {
   return commentsOpen.value && threadPlace.value?.id === open.id ? threadPlace.value : undefined
 })
 const pinThread = computed(() => Boolean(threadSpot.value))
+function hasUnsentDraft() {
+  return popover.value?.type === "new" && Boolean(reviewDraft.body.value.trim() || reviewDraft.images.picks.value.length)
+}
 function dropPinDraft() {
   reviewDraft.body.value = ""
   reviewDraft.images.clear()
@@ -2415,7 +2418,7 @@ watch(
 watch(
   () => drop.value.version,
   () => {
-    annotations.dismiss()
+    if (!hasUnsentDraft()) annotations.dismiss()
     annotations.marks.value = 0
     annotations.finishing.value = false
     lightbox.value = null
@@ -2559,20 +2562,20 @@ watch(
           />
           <LazyViewerBoard
             v-else-if="drop.kind === 'board'"
-            :key="`${drop.id}:${drop.version}`"
+            :key="drop.id"
             :drop="drop"
             @revision="applyBoardRevision"
           />
           <LazyViewerLink v-else-if="drop.kind === 'link'" :key="drop.id" :drop="drop" />
           <LazyViewerVideo
             v-else-if="video && drop.url"
-            :key="`${drop.id}@${drop.version}:${drop.url}`"
+            :key="drop.id"
             ref="videoRef"
             :can-comment="drop.canComment && annotationsEnabled && !trashed"
             :comments="frameComments"
             :link="link"
             :src="drop.url"
-            :resume="`${drop.id}@${drop.version}`"
+            :resume="drop.id"
             :start="startTime(textValue(route.query.t))"
             :title="drop.title"
             :type="video"

@@ -1,4 +1,4 @@
-import { DOC_WIDTHS, type DocWidth, planDocument } from "#shared/documents"
+import { DOC_WIDTHS, type DocWidth, imageSource, planDocument } from "#shared/documents"
 import type { FrameMessage } from "#shared/frame-messages"
 import { injectRuntime, withVariantBar } from "#shared/plan-runtime"
 import { answeredBy } from "#shared/reply-faces"
@@ -80,17 +80,18 @@ export function useViewerFrame(options: {
   const mediaScope = computed(() => {
     const path = mediaPath.value
     const pageKey = path === null ? null : (appStaticPageFor(pages.value, path) ?? path)
-    return JSON.stringify([drop.value.id, drop.value.version, pageKey])
+    return JSON.stringify([drop.value.id, pageKey])
   })
   const trashed = computed(() => drop.value.trashedAt !== null)
 
+  let imagePage: { id: string; dark: boolean; data: string } | undefined
   const imageBlob = shallowRef<Blob>()
   const { base64: imageData } = useBase64(imageBlob)
   onMounted(() =>
     watch(
       () => (drop.value.kind === "image" ? drop.value.url : undefined),
       async (url) => {
-        imageBlob.value = undefined
+        if (!url || imagePage?.id !== drop.value.id) imageBlob.value = undefined
         if (!url) return
         const blob =
           (await takePrefetched<Blob>(keys.image(url))) ??
@@ -160,8 +161,13 @@ export function useViewerFrame(options: {
     const { kind } = drop.value
     if (!mounted.value || kind === "folder" || kind === "site" || kind === "board" || kind === "link") return ""
     if (kind === "app") return appDocument(page.value)
-    if (kind === "image")
-      return imageData.value ? planDocument("image", imageData.value, dark.value, "", startInset) : ""
+    if (kind === "image") {
+      if (imagePage?.id !== drop.value.id || imagePage.dark !== dark.value) {
+        if (!imageData.value) return ""
+        imagePage = { id: drop.value.id, dark: dark.value, data: imageData.value }
+      }
+      return planDocument("image", imagePage.data, dark.value, "", startInset)
+    }
     if (attached.deferred.value) return markdownDocument(drop.value)
     if (!attached.ready.value) return ""
     return planDocument(
@@ -544,6 +550,11 @@ export function useViewerFrame(options: {
     [ready, () => ({ ...annotations.overlays }), () => options.comments?.value],
     () => ready.value && send({ type: "view", ...annotations.overlays, ...options.comments?.value }),
   )
+  watch(imageData, (data) => {
+    if (!data || !imagePage || imagePage.id !== drop.value.id || imagePage.data === data || !ready.value) return
+    imagePage.data = data
+    send({ type: "swap-image", src: imageSource(data) })
+  })
   watch(annotations.draftingArea, (now, before) => before && !now && send({ type: "clear-area" }))
   watch(
     () => ready.value && (options.swipe?.value ?? false),

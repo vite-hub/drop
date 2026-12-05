@@ -2295,6 +2295,15 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   post({ type: "ready" });
 })();`
 
+export const SWAP_IMAGE_SCRIPT = String.raw`(() => {
+  window.addEventListener("message", (e) => {
+    const m = e.data;
+    if (e.source !== parent || !m || !m.__drop || m.type !== "swap-image" || typeof m.src !== "string") return;
+    const img = document.querySelector("img[data-drop-page-image]");
+    if (img) img.src = m.src;
+  });
+})()`
+
 const EVENT_HOLD = String.raw`(() => {
   let hold = null;
   Object.defineProperty(self, "__dropHold", { value: (fn) => { hold = typeof fn === "function" ? fn : null; } });
