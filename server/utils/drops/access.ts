@@ -113,6 +113,7 @@ export function toSummary(row: DropRow, paths?: string[], days = expiryPolicy().
     ...harnessOf(row),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+    placedAt: row.placedAt,
     ...(paths ? { paths } : {}),
     expiresAt: expires,
     lifetime: row.lifetime,

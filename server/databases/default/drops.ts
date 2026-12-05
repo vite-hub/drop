@@ -39,6 +39,7 @@ export const drops = sqliteTable(
     sessionPublisherId: text("session_publisher_id"),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
+    placedAt: integer("placed_at").notNull().default(0),
     lastAccessedAt: integer("last_accessed_at"),
     lifetime: text("lifetime", { enum: ["temporary", "review", "keep"] })
       .notNull()

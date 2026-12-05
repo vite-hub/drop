@@ -293,6 +293,8 @@ export function insertDrop(id, { visibility, access, ...overrides } = {}) {
     actor_name: "Owner",
     created_at: 1,
     updated_at: 1,
+    // Placed where it was last updated, as the migration does for drops from before places.
+    placed_at: overrides.updated_at ?? 1,
     // A fresh window, as if someone opened the drop just now.
     last_accessed_at: Date.now(),
     ...overrides,

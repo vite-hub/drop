@@ -10,7 +10,7 @@ import { drops } from "../databases/default/index"
 import { type DropRow, lifetimeFields, type LifetimeInput } from "./drops"
 import type { Identity } from "./identity"
 import { logDrop } from "./logs"
-import { touchFolder, uniqueSlug } from "./nodes"
+import { nextPlacedAt, touchFolder, uniqueSlug } from "./nodes"
 import { requireKeepSlot, withDropQuota } from "./quotas"
 import { modeFor, shareFields } from "./share"
 import { shareReviewFor } from "./trust"
@@ -88,6 +88,7 @@ export async function createLinkDrop(
       sessionPublisherId: who.actorKind === "agent" && input.agent?.session ? who.userId : null,
       createdAt: now,
       updatedAt: now,
+      placedAt: await nextPlacedAt(input.folder?.id, now),
       lastAccessedAt: now,
       ...life,
       note: input.note?.trim() || null,

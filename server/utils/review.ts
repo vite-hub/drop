@@ -61,7 +61,7 @@ import { teamsOf } from "./teams"
 import { DropQuotaError, requireKeepSlot, withDropQuota } from "./quotas"
 import { modeFor, shareFields } from "./share"
 import { shareReviewFor } from "./trust"
-import { resolveNode, touchFolder, uniqueSlug, walkUp, withAncestors } from "./nodes"
+import { nextPlacedAt, resolveNode, touchFolder, uniqueSlug, walkUp, withAncestors } from "./nodes"
 import { liveNotesGrant, NOTES_TOKEN_SECONDS } from "./oauth-resources"
 import { findableBy } from "./related"
 
@@ -483,6 +483,7 @@ export async function createSiteDrop(
       sessionPublisherId: who.actorKind === "agent" && input.agent?.session ? who.userId : null,
       createdAt: now,
       updatedAt: now,
+      placedAt: await nextPlacedAt(folder?.id, now),
       lastAccessedAt: now,
       ...life,
       note: input.note?.trim() || null,

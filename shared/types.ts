@@ -39,6 +39,7 @@ export interface DropSummary {
   harness?: string
   createdAt: number
   updatedAt: number
+  placedAt: number
   paths?: string[]
   expiresAt: number | null
   lifetime: Lifetime

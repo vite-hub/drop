@@ -8,6 +8,7 @@ import { MAX_SLUG, slugify } from "#shared/links"
 import { resolveComments } from "../../utils/comments"
 import { permissions, toSummary } from "../../utils/drops"
 import { findDropOrSite, mayResolveSite } from "../../utils/review"
+import { OrderSchema, PositionSchema } from "#shared/schemas"
 import { SHARES } from "#shared/share"
 import { type DropChange, updateDrop } from "../../utils/drop-update"
 import { requireIdentity } from "../../utils/identity"
@@ -22,7 +23,7 @@ export default defineMcpTool({
   name: "update_drop",
   title: "Update a drop",
   description:
-    "Change who can open a drop, its title, its link's slug, a folder's description, a link item's address or note, or its lifetime; renew its window; move it into a folder or out of one; move it to the Trash (restorable for 15 days) or restore it; replace the links it shows at the top; resolve a site's review comments once you've fixed them on the site (reply with resolve does it while saying what changed). A folder's share, lifetime, and Trash apply to everything in it. Only people delete drops for good, and only people describe the team's folders.",
+    "Change who can open a drop, its title, its link's slug, a folder's description, a link item's address or note, or its lifetime; renew its window; move it into a folder or out of one; put it where you want in its folder with position (top, bottom, before or after another drop), or rank a whole folder in one call with order on the folder; move it to the Trash (restorable for 15 days) or restore it; replace the links it shows at the top; resolve a site's review comments once you've fixed them on the site (reply with resolve does it while saying what changed). A folder's share, lifetime, and Trash apply to everything in it. Only people delete drops for good, and only people describe the team's folders.",
   annotations: { idempotentHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({
@@ -72,6 +73,8 @@ export default defineMcpTool({
           ),
         ),
       ),
+      position: v.optional(PositionSchema),
+      order: v.optional(OrderSchema),
       description: v.optional(
         v.pipe(
           v.string(),

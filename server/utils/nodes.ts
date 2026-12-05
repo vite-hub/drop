@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, like, ne, or, type SQL, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, like, ne, or, type SQL, sql } from "drizzle-orm"
 import { chunkParameters, db } from "vite-hub/database"
 import { MAX_SLUG } from "#shared/links"
 import { MAX_DEPTH } from "#shared/nodes"
@@ -180,6 +180,17 @@ export async function uniqueSlug(parentId: string | null, slug: string, id?: str
 
 export const touchFolder = (id: string, now = Date.now()) =>
   db.update(drops).set({ updatedAt: now }).where(eq(drops.id, id))
+
+export async function nextPlacedAt(folderId: string | null | undefined, now: number) {
+  if (!folderId) return now
+  const [first] = await db
+    .select({ placedAt: drops.placedAt })
+    .from(drops)
+    .where(and(eq(drops.parentId, folderId), isNull(drops.trashedAt)))
+    .orderBy(desc(drops.placedAt))
+    .limit(1)
+  return first ? Math.max(now, first.placedAt + 1) : now
+}
 
 export async function itemCounts(ids: string[] | SQL) {
   const counts = new Map<string, number>()
