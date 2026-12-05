@@ -1,4 +1,4 @@
-export const CHANGED_MS = 2000
+const CHANGED_MS = 2000
 
 const UNSAFE =
   "script, iframe, object, embed, video, audio, canvas, dl.cfm, .cqz, .drop-doc-poll, .drop-embed, [data-drop-embed], [data-drop-image], [data-drop-media]"
