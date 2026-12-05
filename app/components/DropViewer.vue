@@ -512,7 +512,6 @@ const floating = computed(
       commentsOpen.value &&
       !editing.value &&
       !trashed.value &&
-      !lightbox.value &&
       !siteRef.value?.pending &&
       popover.value?.type === "new"),
 )

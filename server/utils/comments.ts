@@ -9,7 +9,7 @@ import type {
   CommentThread,
   CommentUser,
 } from "vite-hub/comments"
-import { declaredAgent, knownAgent, threadLinks } from "#shared/agents"
+import { declaredAgent, knownAgent, threadLink } from "#shared/agents"
 import type { AgentMetadata } from "#shared/agent"
 import { decodeInk } from "#shared/ink"
 import { commentsSchema } from "vite-hub/comments/database"
@@ -123,7 +123,7 @@ type DropActor = CommentActor & { via?: string }
 
 export function sessionThreadOf(declared?: AgentMetadata) {
   const thread = declared?.session?.thread
-  return threadLinks(thread) ? thread : undefined
+  return threadLink(thread) ? thread : undefined
 }
 
 export function actorOf(who: Identity | null, declared?: AgentMetadata): CommentActor | undefined {

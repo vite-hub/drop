@@ -104,7 +104,7 @@ Open **More** (⋯) in the toolbar and choose **Measure**. Point at an element f
 
 ## Related links {#related}
 
-A doc can link to the site it covers, the way a pull request's before/after doc lists the pull request and its preview as its links (`resources` when an agent publishes it). On a page whose origin one of those links points to, the toolbar shows **Related links**. Press it for a menu with each such doc and its links, like the pull request. Links to the site itself and to Drop are left out.
+A doc can link to the site it covers, the way a pull request's before/after doc lists the pull request and its preview as its links (`resources` when an agent publishes it). On a page whose origin one of those links points to, the toolbar's **⋯** menu lists **Related links**. Pick it for a list with each such doc and its links, like the pull request. Links to the site itself and to Drop are left out.
 
 The menu goes two links deep. A plan doc that lists the same pull request as the before/after doc shows too, with its own links. Each link shows once.
 

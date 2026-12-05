@@ -5,7 +5,7 @@ import { H3Event, toResponse } from "h3"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { createTarGzip } from "nanotar"
 import { commentActions, commentsRuntime } from "vite-hub/comments/server"
-import { threadLinks } from "../../shared/agents.ts"
+import { threadLink } from "../../shared/agents.ts"
 import { objects, sql, state, migrate, reset, who, calls, insertDrop, threads, event } from "../cost/harness.mjs"
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
@@ -1064,15 +1064,21 @@ test("a reply names the harness the agent declared, through the client it signed
   }
 })
 
-test("T3 links keep the app URL and encode each hosted identifier exactly once", () => {
+test("a T3 thread link opens the hosted route and encodes each identifier as one segment", () => {
+  assert.equal(threadLink("t3-thread://v2/env-1/thread-1"), "https://app.t3.codes/threads/env-1/thread-1")
   const environment = "env:1"
   const id = "thread:delegated-task:mcp%3A1/subtask"
-  const app = `t3-thread://v2/${environment}/${id}`
-  const links = threadLinks(app)
-  assert.equal(links?.app, app)
-  const web = new URL(links.web)
+  const web = new URL(threadLink(`t3-thread://v2/${environment}/${id}`))
   assert.equal(web.origin, "https://app.t3.codes")
   assert.deepEqual(web.pathname.split("/").slice(1).map(decodeURIComponent), ["threads", environment, id])
+})
+
+test("session links preserve web URLs and fall back to the app for T3 dot segments", () => {
+  assert.equal(threadLink("https://example.com/session"), "https://example.com/session")
+  assert.equal(threadLink("t3-thread://v2/../id"), "t3-thread://v2/../id")
+  assert.equal(threadLink("t3-thread://v2/env/."), "t3-thread://v2/env/.")
+  for (const bad of ["t3-thread://v2/env", "t3-thread://v2//id", "t3-thread://v2/env/", "file:///etc/passwd"])
+    assert.equal(threadLink(bad), null, bad)
 })
 
 test("deleting a doc for good deletes the comments on every version", async () => {
