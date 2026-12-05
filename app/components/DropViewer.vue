@@ -2451,6 +2451,7 @@ useLatestVersion(drop, {
       shareOpen.value ||
       tool.value === "mark",
     ),
+  onSeeChanges: openActivity,
 })
 </script>
 
