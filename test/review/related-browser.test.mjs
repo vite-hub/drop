@@ -182,10 +182,12 @@ test("Related links is in ⋯ on a site a drop links to, connects on the first p
     await pill.getByRole("button", { name: /^Comments\b/ }).click()
     await menu.waitFor({ state: "hidden" })
     await page.keyboard.press("Escape")
-    // So does another item in ⋯.
+    // So does another item in ⋯, chosen with the keyboard too.
     await press()
     await menu.waitFor()
-    await pickFromMenu(pill, "mark")
+    await pill.getByRole("button", { name: "More", exact: true }).click()
+    await pill.locator("[data-item=measure]").focus()
+    await page.keyboard.press("Enter")
     await menu.waitFor({ state: "hidden" })
     await page.keyboard.press("Escape")
     assert.equal(await listed(opened), true)
@@ -201,7 +203,7 @@ test("Related links is in ⋯ on a site a drop links to, connects on the first p
   } finally {
     await browser.close()
   }
-})
+}, 20_000)
 
 test("Related links stays out of ⋯ where no drop links to the site, and says so when none is shared with the reviewer", async () => {
   const browser = await chromium.launch()

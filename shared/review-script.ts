@@ -578,6 +578,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const menu = ViteHubPagePill.mountViteHubPageAccount({
     bar: moreBar,
     pill,
+    // Any item but Related links closes its card, however it's chosen.
     items: () => [
       [
         { id: "mark", label: "Marker", icon: "m9 11-6 6v3h9l3-3M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4", press: () => void markFromMenu() },
@@ -586,7 +587,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       listShown() ? [{ id: "comments", label: "All comments", icon: "M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13", press: toggleList }] : [],
       relatedLinked ? [{ id: "related", label: "Related links", icon: "M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", press: toggleRelated }] : [],
       threads.length ? [{ id: "copy", label: "Copy link", icon: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71", press: copyReviewLink }] : [],
-    ],
+    ].map((group) => group.map((item) => item.id === "related" ? item : { ...item, press: (...args) => { closeRelated(); return item.press(...args); } })),
     signal,
   });
   const moreMenu = $("[popover]", moreBar.shadowRoot), moreButton = $("button", moreBar.shadowRoot);
@@ -1249,9 +1250,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // A press on the toolbar outside the menu closes it. A press on the page does too, with the thread and the list.
   root.addEventListener("pointerdown", (e) => {
     const path = e.composedPath();
-    // ⋯ and its Related links item leave the card to toggleRelated; the other items close it.
-    const keep = path.includes(moreButton) || path.some((node) => node.dataset?.item === "related");
-    if (!path.includes(links) && !keep) closeRelated();
+    if (!path.includes(links) && !path.includes(moreBar)) closeRelated();
     if (!path.includes(folderList) && !path.includes(folderSeg)) closeFolderList();
   }, true);
 
