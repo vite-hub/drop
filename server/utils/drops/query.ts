@@ -178,11 +178,12 @@ async function summarize(
   }))
 }
 
-const newest = (where: SQL | undefined, limit: number) =>
-  db.select().from(drops).where(where).orderBy(desc(drops.updatedAt)).limit(limit)
+type Moment = typeof drops.updatedAt | typeof drops.placedAt
+const newest = (where: SQL | undefined, limit: number, by: Moment = drops.updatedAt) =>
+  db.select().from(drops).where(where).orderBy(desc(by)).limit(limit)
 
-async function dropsMatching(where: SQL | undefined, words: string[], limit: number) {
-  if (!words.length) return { rows: await newest(where, limit), snippets: undefined }
+async function dropsMatching(where: SQL | undefined, words: string[], limit: number, by?: Moment) {
+  if (!words.length) return { rows: await newest(where, limit, by), snippets: undefined }
   const found = await searchDrops(where, words, limit)
   return { rows: found.map((item) => item.drop), snippets: new Map(found.map((item) => [item.drop.id, item.snippet])) }
 }
@@ -273,6 +274,7 @@ export async function listFolder(
     and(owned, inside, ofKinds(options.kinds), isNull(drops.trashedAt)),
     words,
     Math.min(options.limit ?? 500, deep ? 200 : 500),
+    deep ? undefined : drops.placedAt,
   )
   const above = [folder.raw ?? folder, ...(folder.ancestors ?? [])]
   const rows = deep ? await resolveRows(found.rows, days) : found.rows.map((row) => resolveNode(row, above, days))
@@ -285,7 +287,8 @@ export async function listFolder(
     below: folder.id,
     snippets: found.snippets,
   })
-  const located = await linkedWhere(summaries, options.who ?? null, event, days)
+  const linked = await linkedWhere(summaries, options.who ?? null, event, days)
+  const located = deep ? linked : folderOrder(linked, folder.role ?? undefined)
   if (!folder.teamFolder) return located
   const ownerIds = [...new Set(listed.map((row) => row.ownerId).filter((id) => id !== options.who?.userId))]
   const owners = new Map<string, { name: string; image: string | null }>()
@@ -409,7 +412,7 @@ async function reviewIn(
       .leftJoin(dropApprovals, eq(dropApprovals.dropId, drops.id))
       .leftJoin(user, eq(user.id, dropApprovals.userId))
       .where(and(where, isNull(drops.trashedAt)))
-      .orderBy(desc(drops.updatedAt))
+      .orderBy(desc(drops.placedAt))
       .limit(500)
   const candidate = or(
     notInArray(drops.kind, ["folder", "link"]),
@@ -426,7 +429,7 @@ async function reviewIn(
     const target = drop.kind === "link" && drop.siteUrl ? linkedDropId(drop.siteUrl, origin) : null
     if (!target || inside.has(target) || linkedAt.has(target)) continue
     const link = { ...resolveNode(drop, [parent, ...above], days), ownerBanned: !live }
-    if (permissions(link, who).view) linkedAt.set(target, drop.updatedAt)
+    if (permissions(link, who).view) linkedAt.set(target, drop.placedAt)
   }
   const targets = (
     await Promise.all(
@@ -460,7 +463,7 @@ async function reviewIn(
     ),
   ])
   const ordered = folderOrder(
-    nodes.map((node) => ({ ...toSummary(node, undefined, days), updatedAt: linkedAt.get(node.id) ?? node.updatedAt })),
+    nodes.map((node) => ({ ...toSummary(node, undefined, days), placedAt: linkedAt.get(node.id) ?? node.placedAt })),
     folder.role ?? undefined,
   )
   const at = ordered.findIndex((item) => item.id === row.id)

@@ -524,3 +524,39 @@ test("questions saved before poll ids take their index as id, so their answers s
     database.close()
   }
 })
+
+test("each drop is placed where it was last updated, so a folder keeps the order it had", async () => {
+  const database = new DatabaseSync(":memory:")
+  const all = dropMigrations()
+  const last = all.findIndex((migration) => migration.name === "0037_drop_placed_at.sql")
+  assert.equal(last, all.length - 1)
+  try {
+    database.exec(
+      "CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)",
+    )
+    for (const migration of all.slice(0, last)) {
+      database.exec(migration.sql.replaceAll("--> statement-breakpoint", ""))
+      database.prepare("INSERT INTO d1_migrations (name) VALUES (?)").run(migration.name)
+    }
+    database.exec(`
+      INSERT INTO user (id, name, email) VALUES ('owner', 'Owner', 'owner@example.com');
+      INSERT INTO drops (id, owner_id, kind, title, filename, actor_kind, actor_name, created_at, updated_at)
+        VALUES ('old', 'owner', 'markdown', 'Old', 'old.md', 'agent', 'Agent', 1, 10);
+      INSERT INTO drops (id, owner_id, kind, title, filename, actor_kind, actor_name, created_at, updated_at)
+        VALUES ('new', 'owner', 'markdown', 'New', 'new.md', 'agent', 'Agent', 2, 20);
+    `)
+    await migrateD1(database)
+    assert.deepEqual(
+      database
+        .prepare("SELECT id, placed_at FROM drops ORDER BY placed_at DESC")
+        .all()
+        .map((row) => ({ ...row })),
+      [
+        { id: "new", placed_at: 20 },
+        { id: "old", placed_at: 10 },
+      ],
+    )
+  } finally {
+    database.close()
+  }
+})

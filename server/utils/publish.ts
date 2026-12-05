@@ -5,6 +5,7 @@ import { LIFETIMES, MAX_KEEP_REASON } from "#shared/expiry"
 import { MAX_SLUG, slugify } from "#shared/links"
 import { appLinkIssues, appPageLinks, MAX_LISTED_PAGES } from "#shared/project-bundle"
 import { reviewBookmarklet, reviewSnippet } from "#shared/review"
+import { PositionSchema } from "#shared/schemas"
 import { SHARES } from "#shared/share"
 import { BoardInput } from "../mcp/board"
 import { dropLine, folderLife, mcpDrop, pagesSection, SHARE_INPUT } from "../mcp/format"
@@ -23,7 +24,7 @@ import {
 } from "./drops"
 import { updateDrop } from "./drop-update"
 import { embedSection, embedWarnings, privateEmbeds } from "./embed-access"
-import { requireFolder } from "./folders"
+import { placeDrop, requireFolder } from "./folders"
 import type { Identity } from "./identity"
 import { problemLine } from "./markdown-document"
 import { createSiteDrop } from "./review"
@@ -218,6 +219,7 @@ export const PublishInput = v.object({
       ),
     ),
   ),
+  position: v.optional(PositionSchema),
 })
 
 export type PublishInput = v.InferOutput<typeof PublishInput>
@@ -257,6 +259,8 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
       message:
         "An upload URL has no room for resources. List them under resources in a .md file's front matter, put them on the doc that embeds the file, or set them with update_drop once it's uploaded.",
     })
+  if (input.position && !input.folder && !input.previous)
+    throw new HTTPError({ status: 400, message: "position puts a drop in its folder: pass folder with it." })
   if (input.link) {
     if (input.previous || input.resolves || input.removes)
       throw new HTTPError({
@@ -281,6 +285,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
       event,
     )
     if (resources) await saveResources(row, resources)
+    if (input.position) await placeDrop(row, input.position, who, event)
     const drop = mcpDrop(
       (await withLabels([toSummary((await findDrop(row.id, event)) ?? row)], [row]))[0]!,
       event.url.origin,
@@ -312,6 +317,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
       event,
     )
     if (resources) await saveResources(row, resources)
+    if (input.position) await placeDrop(row, input.position, who, event)
     const drop = mcpDrop(
       (await withLabels([toSummary((await findDrop(row.id, event)) ?? row)], [row]))[0]!,
       event.url.origin,
@@ -330,6 +336,8 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
     })
   if (input.previous && (!previous || !permissions(previous, who).edit))
     throw new HTTPError({ status: 404, message: `No drop you can publish to with id ${input.previous}.` })
+  if (input.position && previous && !previous.parentId && !input.folder)
+    throw new HTTPError({ status: 400, message: "position puts a drop in its folder, and previous isn't in one." })
   if (previous?.kind === "site" || previous?.kind === "link")
     throw new HTTPError({
       status: 400,
@@ -479,6 +487,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
       )
   }
   if (previous && input.folder) await updateDrop((await findDrop(row.id, event))!, who, { folder: input.folder }, event)
+  if (input.position) await placeDrop(row, input.position, who, event)
 
   const threads = previous && input.resolves?.length ? await resolveComments(previous, input.resolves, who) : []
   if (previous && threads.length) await noticeComments(event, previous, threads)

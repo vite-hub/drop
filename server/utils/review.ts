@@ -483,6 +483,7 @@ export async function createSiteDrop(
       sessionPublisherId: who.actorKind === "agent" && input.agent?.session ? who.userId : null,
       createdAt: now,
       updatedAt: now,
+      placedAt: now,
       lastAccessedAt: now,
       ...life,
       note: input.note?.trim() || null,

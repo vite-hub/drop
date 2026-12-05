@@ -1,14 +1,19 @@
 <script setup lang="ts">
 import { breakpointsTailwind } from "@vueuse/core"
 import { dropPath, linkedDropPath } from "#shared/links"
-import { folderGroups } from "#shared/folder-order"
+import { folderGroups, type Position, placeInFolder } from "#shared/folder-order"
 import { linkSource } from "#shared/resources"
 import type { DropDetail, DropLabel, DropSummary } from "#shared/types"
 
 const props = defineProps<{ drop: DropDetail; publicView?: boolean; showDescription?: boolean }>()
-const { createBoard, createDoc, createFolder, newSite, rename, remove } = useDropActions()
+const { createBoard, createDoc, createFolder, newSite, place, rename, remove } = useDropActions()
 const folderDialog = useFolderDialog()
-const children = computed(() => props.drop.children ?? [])
+const placed = ref(new Map<string, number>())
+const children = computed(() =>
+  (props.drop.children ?? []).map((child) =>
+    placed.value.has(child.id) ? { ...child, placedAt: placed.value.get(child.id)! } : child,
+  ),
+)
 const labelFilter = ref<string | null>(null)
 const labelCounts = computed(() => {
   const counts = new Map<string, { label: DropLabel; count: number }>()
@@ -64,6 +69,58 @@ defineShortcuts({ "/": () => palette && searchable.value && searchFolder() })
 const live = computed(() => !props.drop.trashedAt)
 const adds = computed(() => live.value && Boolean(me.value) && (props.drop.isOwner || Boolean(props.drop.teamFolder)))
 const addsFolders = computed(() => props.drop.isOwner)
+const reorders = computed(() => adds.value && !props.drop.role && !search.value.trim() && labelFilter.value === null)
+const dragging = ref<string | null>(null)
+const over = ref<{ id: string; after: boolean } | null>(null)
+
+async function move(child: DropSummary, position: Position) {
+  const next = placeInFolder(children.value, child.id, position, Date.now())
+  if (!next) return
+  placed.value = next
+  await place(child, props.drop.id, position)
+  placed.value = new Map()
+}
+
+const rowIn = (target: EventTarget | null) =>
+  target instanceof Element ? target.closest<HTMLElement>("[data-row]") : null
+
+function dragStart(event: DragEvent) {
+  const row = rowIn(event.target)
+  if (!row || !event.dataTransfer) return
+  dragging.value = row.dataset.row ?? null
+  event.dataTransfer.effectAllowed = "move"
+  event.dataTransfer.setData("text/plain", row.dataset.row ?? "")
+}
+
+function dragOver(event: DragEvent) {
+  const row = rowIn(event.target)
+  if (!dragging.value || !row?.dataset.row || !event.dataTransfer) return
+  event.preventDefault()
+  event.stopPropagation()
+  event.dataTransfer.dropEffect = "move"
+  const box = row.getBoundingClientRect()
+  over.value = { id: row.dataset.row, after: event.clientY > box.top + box.height / 2 }
+}
+
+/** The upload zone around the list takes files: it never sees a row's drag. */
+function keepFromUpload(event: DragEvent) {
+  if (dragging.value) event.stopPropagation()
+}
+
+function dragEnd() {
+  dragging.value = null
+  over.value = null
+}
+
+function dragDrop(event: DragEvent) {
+  const child = children.value.find((item) => item.id === dragging.value)
+  const target = over.value
+  if (!child || !target) return
+  event.preventDefault()
+  event.stopPropagation()
+  dragEnd()
+  if (target.id !== child.id) void move(child, target.after ? { after: target.id } : { before: target.id })
+}
 usePaletteOffer("folder", () =>
   adds.value ? { id: props.drop.id, title: props.drop.title, folders: addsFolders.value } : null,
 )
@@ -162,6 +219,17 @@ const menu = computed(() => {
           ]
         : []),
     ],
+    ...(reorders.value && ordered.value[0]?.id !== child.id
+      ? [
+          [
+            {
+              label: "Move to top",
+              icon: "i-mingcute-arrow-to-up-line",
+              onSelect: () => void move(child, "top"),
+            },
+          ],
+        ]
+      : []),
     ...(trashes(child)
       ? [[{ label: "Move to Trash", icon: "i-mingcute-delete-2-line", onSelect: () => void trash(child) }]]
       : []),
@@ -188,6 +256,17 @@ const listStyle = computed(() =>
     : undefined,
 )
 
+function shift(event: KeyboardEvent, step: number) {
+  const row = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-id]") : null
+  const at = ordered.value.findIndex((child) => child.id === row?.dataset.id)
+  const child = ordered.value[at]
+  const beside = ordered.value[at + step]
+  if (!reorders.value || !child || !beside) return
+  void move(child, step < 0 ? { before: beside.id } : { after: beside.id }).then(() =>
+    nextTick(() => rowOf(child.id)?.focus()),
+  )
+}
+
 function walk(event: KeyboardEvent) {
   if (event.key === "F2") {
     const row = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-id]") : null
@@ -202,6 +281,7 @@ function walk(event: KeyboardEvent) {
   const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0
   if (!step || !ordered.value.length) return
   event.preventDefault()
+  if (event.altKey) return void shift(event, step)
   const at = ordered.value.findIndex((child) => child.id === selected.value)
   const next = Math.min(ordered.value.length - 1, Math.max(0, at === -1 ? 0 : at + step))
   if (wide.value) selected.value = ordered.value[next]!.id
@@ -358,6 +438,12 @@ async function newBoard() {
                 :aria-label="`In ${drop.title}`"
                 class="folder-row mt-1 gap-y-px"
                 @contextmenu.capture="aim"
+                @dragend="dragEnd"
+                @dragenter="keepFromUpload"
+                @dragleave="keepFromUpload"
+                @dragover="dragOver"
+                @dragstart="dragStart"
+                @drop="dragDrop"
                 @keydown="walk"
               >
                 <DropUpload
@@ -376,7 +462,21 @@ async function newBoard() {
                   >
                     {{ group.domain }}
                   </li>
-                  <li v-for="child in group.items" :key="child.id" class="folder-row">
+                  <li
+                    v-for="child in group.items"
+                    :key="child.id"
+                    class="folder-row"
+                    :class="[
+                      dragging === child.id && 'opacity-50',
+                      over?.id === child.id &&
+                        dragging !== child.id &&
+                        (over.after
+                          ? 'shadow-[inset_0_-2px_0_0_var(--ui-border-inverted)]'
+                          : 'shadow-[inset_0_2px_0_0_var(--ui-border-inverted)]'),
+                    ]"
+                    :data-row="child.id"
+                    :draggable="reorders && renaming !== child.id"
+                  >
                     <div
                       v-if="renaming === child.id"
                       class="folder-row rounded-md bg-accented/70 px-2 py-1.5"

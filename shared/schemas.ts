@@ -21,6 +21,26 @@ export const NewDocSchema = v.object({
   supersedes: v.optional(v.string()),
 })
 
+export const PositionSchema = v.pipe(
+  v.union([
+    v.picklist(["top", "bottom"]),
+    v.object({ before: v.pipe(v.string(), v.maxLength(600)) }),
+    v.object({ after: v.pipe(v.string(), v.maxLength(600)) }),
+  ]),
+  v.description(
+    'Where the drop goes in its folder, which keeps it there until someone moves it: "top", "bottom", { before: id } or { after: id } for another drop in the same folder. New drops land on top, and a new version keeps its place, so pass "top" to bring a drop back to the top.',
+  ),
+)
+
+export const OrderSchema = v.pipe(
+  v.array(v.pipe(v.string(), v.maxLength(600))),
+  v.minLength(1),
+  v.maxLength(500),
+  v.description(
+    "Folders: the ids of drops in it, first to last. They go to the top in that order and the others keep theirs below. Use it to rank a whole folder in one call.",
+  ),
+)
+
 export const DropPatchSchema = v.object({
   share: v.optional(v.picklist(SHARES)),
   description: v.optional(v.pipe(v.string(), v.maxLength(2000, "Keep the description under 2,000 characters."))),
@@ -40,6 +60,8 @@ export const DropPatchSchema = v.object({
   renew: v.optional(v.literal(true)),
   trashed: v.optional(v.boolean()),
   folder: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(600)))),
+  position: v.optional(PositionSchema),
+  order: v.optional(OrderSchema),
 })
 
 export const FolderSchema = v.object({

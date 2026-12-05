@@ -10,7 +10,7 @@ import { reviseDecisions } from "./decisions"
 import { type DropRow, findDrop, lifetimeFields, permissions, restoreDrop, toSummary, trashDrop } from "./drops"
 import { embedResponse, openedEmbeds } from "./embed-access"
 import { expiryPolicy, renewDrop } from "./expiry"
-import { MAX_FOLDER_DESCRIPTION, moveNode } from "./folders"
+import { MAX_FOLDER_DESCRIPTION, moveNode, orderFolder, placeDrop } from "./folders"
 import type { Identity } from "./identity"
 import { logDrop } from "./logs"
 import { linkAddress } from "./link-items"
@@ -24,7 +24,10 @@ export type DropChange = v.InferOutput<typeof DropPatchSchema>
 export async function updateDrop(found: DropRow, who: Identity, body: DropChange, event?: H3Event) {
   const can = permissions(found, who)
   const onlyTrash = body.trashed === true && Object.keys(body).length === 1
-  if (isAttachment(found) || !(can.manage || (onlyTrash && can.trash)))
+  const onlyPlace =
+    (body.position !== undefined || body.order !== undefined) &&
+    Object.keys(body).every((key) => key === "position" || key === "order")
+  if (isAttachment(found) || !(can.manage || (onlyTrash && can.trash) || (onlyPlace && can.view)))
     throw new HTTPError({ status: 404, statusText: "No drop with that id." })
   if (body.trashed !== undefined && !can.owner && who.role !== "admin" && !(onlyTrash && can.trash))
     throw new HTTPError({ status: 403, statusText: "Only the drop's owner can move it to the Trash or restore it." })
@@ -58,6 +61,11 @@ export async function updateDrop(found: DropRow, who: Identity, body: DropChange
     throw new HTTPError({ status: 409, statusText: "This drop is in the Trash. Restore it first." })
   if (body.folder !== undefined) {
     await moveNode(drop, body.folder || null, who, event)
+    drop = (await findDrop(drop.id, event)) ?? drop
+  }
+  if (body.position !== undefined || body.order !== undefined) {
+    if (body.position !== undefined) await placeDrop(drop, body.position, who, event)
+    if (body.order !== undefined) await orderFolder(drop, body.order, who, event)
     drop = (await findDrop(drop.id, event)) ?? drop
   }
   if (body.lifetime !== undefined && drop.teamFolder)

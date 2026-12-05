@@ -136,6 +136,7 @@ export function imageDrop(
     sessionPublisherId: null,
     createdAt: now,
     updatedAt: now,
+    placedAt: now,
     lastAccessedAt: now,
     lifetime: "review",
     keepReason: null,

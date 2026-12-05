@@ -1,6 +1,7 @@
-import { eq } from "drizzle-orm"
+import { and, desc, eq, isNull } from "drizzle-orm"
 import { type H3Event, HTTPError } from "h3"
 import { db } from "vite-hub/database"
+import { arrangeFolder, placeInFolder, type Position } from "#shared/folder-order"
 import { newLink, slugify } from "#shared/links"
 import { MAX_DEPTH } from "#shared/nodes"
 import { defaultShare, isPublic, type Share } from "#shared/share"
@@ -132,6 +133,7 @@ export async function createFolder(
       sessionPublisherId: null,
       createdAt: now,
       updatedAt: now,
+      placedAt: now,
       lastAccessedAt: now,
       ...life,
       note,
@@ -164,7 +166,44 @@ export async function moveNode(drop: DropRow, ref: string | null, who: Identity,
   const life = target ? {} : { lifetime: drop.lifetime, keepReason: drop.keepReason, lastAccessedAt: now }
   await db
     .update(drops)
-    .set({ parentId: target?.id ?? null, slug, ...life })
+    .set({ parentId: target?.id ?? null, slug, placedAt: now, ...life })
     .where(eq(drops.id, drop.id))
   if (target) await touchFolder(target.id, now)
+}
+
+const siblingsOf = (folderId: string) =>
+  db
+    .select({ id: drops.id, placedAt: drops.placedAt })
+    .from(drops)
+    .where(and(eq(drops.parentId, folderId), isNull(drops.trashedAt)))
+    .orderBy(desc(drops.placedAt))
+    .limit(500)
+
+async function writePlaces(places: Map<string, number>) {
+  const [first, ...rest] = [...places].map(([id, placedAt]) =>
+    db.update(drops).set({ placedAt }).where(eq(drops.id, id)),
+  )
+  if (first) await db.batch([first, ...rest])
+}
+
+/** Puts a drop where `position` says in its folder. Whoever may add to the folder may reorder it. */
+export async function placeDrop(drop: DropRow, position: Position, who: Identity, event?: H3Event) {
+  if (!drop.parentId) throw new HTTPError({ status: 400, statusText: "Only a drop in a folder has a place." })
+  const folder = await requireFolder(drop.parentId, who, event)
+  const places = placeInFolder(await siblingsOf(folder.id), drop.id, position, Date.now())
+  if (!places)
+    throw new HTTPError({ status: 400, statusText: `before and after take a drop that's in ${folder.title}.` })
+  await writePlaces(places)
+}
+
+/** Puts `ids` first in a folder, in that order. The others keep their order below. */
+export async function orderFolder(folder: DropRow, ids: string[], who: Identity, event?: H3Event) {
+  if (folder.kind !== "folder") throw new HTTPError({ status: 400, statusText: "Only a folder has an order." })
+  await requireFolder(folder.id, who, event)
+  const siblings = await siblingsOf(folder.id)
+  const inside = new Set(siblings.map((item) => item.id))
+  const stray = ids.find((id) => !inside.has(id))
+  if (stray !== undefined) throw new HTTPError({ status: 400, statusText: `${stray} isn't in ${folder.title}.` })
+  if (new Set(ids).size !== ids.length) throw new HTTPError({ status: 400, statusText: "Name each drop once." })
+  await writePlaces(arrangeFolder(siblings, ids, Date.now()))
 }

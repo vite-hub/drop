@@ -1,6 +1,7 @@
 import * as v from "valibot"
 import type { RouteLocationNormalizedLoaded } from "vue-router"
 import type { Lifetime } from "#shared/expiry"
+import type { Position } from "#shared/folder-order"
 import { dropPath } from "#shared/links"
 import type { Share } from "#shared/share"
 import type { DropDetail, DropSummary, DropTree, Viewer } from "#shared/types"
@@ -209,6 +210,17 @@ export function useDropActions() {
     }
   }
 
+  async function place(drop: Pick<DropSummary, "id">, folder: string, position: Position) {
+    try {
+      await $fetch(`/api/drops/${drop.id}`, { method: "PATCH", body: { position } })
+      await refreshNuxtData([keys.drop(folder), keys.folder(folder)])
+      return true
+    } catch (error) {
+      notify.fail("Couldn't move it", error)
+      return false
+    }
+  }
+
   async function setPinned(drop: DropSummary, pinned: boolean, { quiet = false } = {}) {
     if (pinWrites.value.includes(drop.id)) return false
     pinWrites.value = [...pinWrites.value, drop.id]
@@ -405,6 +417,7 @@ export function useDropActions() {
     setShare,
     setLifetime,
     rename,
+    place,
     setPinned,
     remove,
     restore,
