@@ -37,3 +37,13 @@ test("the GitHub release reads the notes first and keeps uppt's commit list unde
     "## Watch a drop from any agent\n\nAgents now get a watch URL with every publish.\n",
   )
 })
+
+test("the GitHub release loads the notes' pictures and links from drop.vitehub.dev", () => {
+  const pictured = parseNotes(
+    notes.replace("Agents", "![The watch URL](/releases/0.5.0/watch.webp)\n\nSee [the docs](/docs/agents). Agents"),
+  )
+  assert.match(
+    githubBody(pictured, ""),
+    /!\[The watch URL\]\(https:\/\/drop\.vitehub\.dev\/releases\/0\.5\.0\/watch\.webp\)\n\nSee \[the docs\]\(https:\/\/drop\.vitehub\.dev\/docs\/agents\)/,
+  )
+})

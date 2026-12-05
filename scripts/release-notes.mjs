@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 
 const UPPT_CHANGELOG_HEADING = "## 👉 Changelog"
+const SITE = "https://drop.vitehub.dev"
 
 export function parseNotes(markdown) {
   const [, head = "", body = ""] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(markdown) ?? []
@@ -18,7 +19,9 @@ export function parseNotes(markdown) {
 
 export function githubBody(notes, body) {
   const commits = body.indexOf(UPPT_CHANGELOG_HEADING)
-  return `## ${notes.title}\n\n${notes.body}\n${commits < 0 ? "" : `\n${body.slice(commits).trimEnd()}\n`}`
+  // On GitHub a root-relative link or picture points nowhere, so they point at drop.vitehub.dev, which serves public/.
+  const notesBody = notes.body.replaceAll("](/", `](${SITE}/`)
+  return `## ${notes.title}\n\n${notesBody}\n${commits < 0 ? "" : `\n${body.slice(commits).trimEnd()}\n`}`
 }
 
 function read(version) {
