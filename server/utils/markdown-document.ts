@@ -28,6 +28,7 @@ import { describeTime } from "comark-time"
 import type { DropResource } from "#shared/types"
 import { pdfFile } from "#shared/embedded-images"
 import { linkIssueNumbers } from "./issue-links"
+import { withPullRequestStates } from "./pull-request-state"
 
 const DROP_LINK = /^(?:(?:https?:\/\/[^/]+)?\/d\/)?([0-9a-hjkmnp-tv-z]{12})(?:[/?#].*)?$/
 
@@ -524,7 +525,7 @@ export async function renderMarkdownDocument(
 </head>
 <body>
   <main>
-    <article class="typeset typeset-compact">${body}</article>
+    <article class="typeset typeset-compact">${await withPullRequestStates(body)}</article>
   </main>
   <footer class="document-footer">
     <a href="https://drop.vitehub.dev">Built with drop.vitehub.dev</a>

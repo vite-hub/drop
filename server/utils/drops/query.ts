@@ -1004,11 +1004,14 @@ async function bodyOf(
       const rendered = await renderMarkdownCached(row.blobKey, () => readText(row.blobKey!), event)
       detail.content = rendered.source
       const { absoluteFavicons } = await import("../favicons")
+      const { withPullRequestStates } = await import("../pull-request-state")
       detail.html = absoluteFavicons(
-        await withDocProperties(rendered.html, {
-          resources: isAttachment(row) ? [] : resourcesOf(row),
-          updatedAt: row.createdAt,
-        }),
+        await withPullRequestStates(
+          await withDocProperties(rendered.html, {
+            resources: isAttachment(row) ? [] : resourcesOf(row),
+            updatedAt: row.createdAt,
+          }),
+        ),
         origin,
       )
     } else if (TEXT_KINDS.has(row.kind)) detail.content = await readText(row.blobKey)
