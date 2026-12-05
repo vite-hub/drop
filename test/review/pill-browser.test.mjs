@@ -280,15 +280,18 @@ test("Hide pins hides the comments' pins on the page and shows them again", asyn
   try {
     const { page, pill } = await open(browser)
     const pin = page.locator("drop-review .pin")
+    const more = pill.getByRole("button", { name: "More", exact: true })
     await pin.waitFor()
-    await pill.getByRole("button", { name: "More", exact: true }).click()
+    await more.click()
     assert.equal(await pill.locator("[data-item=pins]").getAttribute("aria-checked"), "false")
     await pill.locator("[data-item=pins]").click()
     await pin.waitFor({ state: "hidden" })
-    await pill.getByRole("button", { name: "More", exact: true }).click()
+    assert.equal(await more.getAttribute("data-on"), "")
+    await more.click()
     await expect.poll(() => pill.locator("[data-item=pins]").getAttribute("aria-checked")).toBe("true")
     await pill.locator("[data-item=pins]").click()
     await pin.waitFor()
+    assert.equal(await more.getAttribute("data-on"), null)
   } finally {
     await browser.close()
   }

@@ -1817,6 +1817,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     pinsButton.title = pinsShown ? "Hide comments" : "Show comments";
     pinsButton.setAttribute("aria-label", pinsButton.title);
     layout();
+    menu.update();
   });
   showResolved.addEventListener("change", () => { render(); markSeen(); });
   showOutdated.addEventListener("change", () => { renderList(); markSeen(); });
