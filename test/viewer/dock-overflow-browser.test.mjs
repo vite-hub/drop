@@ -1601,6 +1601,49 @@ test("the pill hides while a phone's keyboard is up, its tabs stay, and it retur
   }
 }, 30_000)
 
+test("pinching alone leaves the pill alone, and keyboard transitions work while zoomed", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 375, height: 700 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    })
+    await openDock(page, "?decision&general")
+    const pill = page.locator(".review-place")
+    await expect.poll(() => pill.isVisible()).toBe(true)
+    const resize = (scale, height) =>
+      page.evaluate(
+        ({ scale, height }) => {
+          const viewport = window.visualViewport
+          Object.defineProperties(viewport, {
+            scale: { configurable: true, value: scale },
+            width: { configurable: true, value: 375 / scale },
+            height: { configurable: true, value: height / scale },
+          })
+          viewport.dispatchEvent(new Event("resize"))
+        },
+        { scale, height },
+      )
+    await resize(2, 700)
+    assert.equal(await pill.isVisible(), true)
+    await resize(2, 380)
+    await expect.poll(() => pill.isVisible()).toBe(false)
+    await resize(2, 700)
+    await expect.poll(() => pill.isVisible()).toBe(true)
+
+    await resize(1, 380)
+    await expect.poll(() => pill.isVisible()).toBe(false)
+    await resize(2, 380)
+    assert.equal(await pill.isVisible(), false)
+    await resize(2, 700)
+    await expect.poll(() => pill.isVisible()).toBe(true)
+    assert.equal(await pill.evaluate((element) => element.inert), false)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("a keyboard peek keeps toolbar focus until focus leaves", async () => {
   const browser = await chromium.launch()
   try {

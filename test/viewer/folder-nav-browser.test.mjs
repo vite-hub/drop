@@ -65,8 +65,9 @@ const entry = `
   import { useFolderReview } from "useFolderReview"
   import { keys } from "${root}app/utils/keys.ts"
   import { holdPrefetched, prefetchedDropKey, prefetchedSession, readKept } from "${root}app/utils/prefetched.ts"
+  import { useKeyboardOpen } from "${root}app/composables/useKeyboardOpen.ts"
   import { useViewerPopoverReturn } from "${root}app/composables/useViewerPopoverReturn.ts"
-  Object.assign(window, Vue, VueUse)
+  Object.assign(window, Vue, VueUse, { useKeyboardOpen })
   Object.assign(window, {
     keys,
     prefetchedDropKey,
