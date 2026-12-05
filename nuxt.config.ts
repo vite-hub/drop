@@ -329,6 +329,7 @@ export default defineNuxtConfig({
   app: {
     buildAssetsDir: "/_drop-ui/",
     head: {
+      viewport: "width=device-width, initial-scale=1, interactive-widget=resizes-content",
       htmlAttrs: { lang: "en" },
       meta: [{ name: DROP_PAGE_META, content: "" }],
       link: [
