@@ -4,7 +4,6 @@ import { agentLabel } from "#shared/agent"
 import { declaredAgent } from "#shared/agents"
 import { dropPath } from "#shared/links"
 import type { DropComment, DropDetail, DropVersion } from "#shared/types"
-import { buildActivity, describeBurst } from "~/utils/activity"
 
 const props = defineProps<{ drop: DropDetail; comments: DropComment[]; selected?: number; focus?: number }>()
 const emit = defineEmits<{ open: [version: DropVersion]; threads: [ids: string[]] }>()
