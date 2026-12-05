@@ -613,8 +613,6 @@ watch(
   (errors) => (pageErrors.value = errors ?? []),
   { immediate: true },
 )
-const shownFrame = shallowRef<HTMLIFrameElement | null>(null)
-const { bottom: frameBottom } = useElementBounding(() => (prototypeCanvas.value ? shownFrame.value : null))
 const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced, openPath, picker, whenHeld } =
   useViewerFrame({
     drop,
@@ -672,7 +670,7 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     escape: leaveZen,
     errors: pageErrors,
   })
-watch(docFrames.element, (element) => (shownFrame.value = element), { immediate: true })
+const { bottom: frameBottom } = useElementBounding(() => (prototypeCanvas.value ? docFrames.element.value : null))
 watch(
   [() => drop.value.id, () => drop.value.version],
   ([id, version], [oldId, oldVersion]) => {

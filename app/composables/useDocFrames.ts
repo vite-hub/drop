@@ -1,4 +1,5 @@
 import { type FrameMessage, parseFrameMessage } from "#shared/frame-messages"
+import { promiseTimeout } from "@vueuse/core"
 
 type Doc = { id: string; srcdoc?: string; src?: string; place?: string; rev?: number }
 type DocFrame = Doc & { key: number }
@@ -85,22 +86,14 @@ export function useDocFrames(current: () => Doc | null, spares: () => Doc[]) {
 
   const answers = new Map<number, (message: FrameMessage) => void>()
   const frameOf = (key?: number) => state.value.list.find((frame) => frame.key === key)
-  function ask<T extends FrameMessage["type"]>(
-    key: number,
-    message: Record<string, unknown>,
-    reply: T,
-    timeout: number,
-  ): Promise<Extract<FrameMessage, { type: T }> | null> {
-    return new Promise((resolve) => {
-      const done = (answer: Extract<FrameMessage, { type: T }> | null) => {
-        clearTimeout(timer)
-        answers.delete(key)
-        resolve(answer)
-      }
-      const timer = setTimeout(() => done(null), timeout)
-      answers.set(key, (answer) => answer.type === reply && done(answer as Extract<FrameMessage, { type: T }>))
-      elements.get(key)?.contentWindow?.postMessage({ __drop: true, ...message }, "*")
-    })
+  async function ask(key: number, message: Record<string, unknown>, reply: FrameMessage["type"], timeout: number) {
+    const answer = new Promise<FrameMessage>((resolve) =>
+      answers.set(key, (received) => received.type === reply && resolve(received)),
+    )
+    elements.get(key)?.contentWindow?.postMessage({ __drop: true, ...message }, "*")
+    const received = await Promise.race([answer, promiseTimeout(timeout).then(() => null)])
+    answers.delete(key)
+    return received
   }
   async function reveal(key: number) {
     const shown = frameOf(key)
@@ -110,14 +103,14 @@ export function useDocFrames(current: () => Doc | null, spares: () => Doc[]) {
     let at: ScrollAt | null = null
     if (sibling && sibling.place === shown?.place) {
       const answer = await ask(sibling.key, { type: "scroll-read" }, "scroll-at", READ_MS)
-      if (answer) at = { id: answer.id, top: answer.top, fraction: answer.fraction }
+      if (answer?.type === "scroll-at") at = { id: answer.id, top: answer.top, fraction: answer.fraction }
     }
     if (!still()) return
     await ask(key, { type: "settle", ...(at ? { at } : {}) }, "settled", SETTLE_MS)
     if (!still()) return
     if (sibling && motion.value !== "reduce") {
       fading.value = state.value.leaving
-      await new Promise((resolve) => setTimeout(resolve, FADE_MS))
+      await promiseTimeout(FADE_MS)
       fading.value = undefined
       if (!still()) return
     }
@@ -154,7 +147,7 @@ export function useDocFrames(current: () => Doc | null, spares: () => Doc[]) {
     },
     load(key: number) {
       if (key === state.value.shown && state.value.leaving !== undefined) {
-        setTimeout(() => saw(key, "ready"), SETTLE_MS)
+        void promiseTimeout(SETTLE_MS).then(() => saw(key, "ready"))
         return saw(key, "load")
       }
       painting.add(key)
