@@ -139,8 +139,8 @@ test("an agent acting through an account is its own actor, in comments, replies 
     "Claude Code commented on v3",
     "Claude Code resolved a thread on v3",
   ])
-  const [agent] = entries.filter((entry) => entry.person.name === "Claude Code" && entry.type === "comments")
-  const [human] = entries.filter((entry) => entry.person.name === "Ana")
+  const agent = entries.find((entry) => entry.person.name === "Claude Code" && entry.type === "comments")
+  const human = entries.find((entry) => entry.person.name === "Ana")
   assert.notEqual(agent.person.id, human.person.id)
 })
 
