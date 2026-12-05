@@ -31,12 +31,13 @@ export const WATCH_HOW_TO = [
   "The URL watches drops you own for what their owner, your user, does: comment, approve, or answer a decision. It lasts 2 hours and is read-only.",
   "Poll it every 10–20 s from a background process you write yourself. 204: nothing yet. 200: one text line per drop with news. 410: stop watching. Anything else: keep polling.",
   "Exit that process on the first 200 and print its body, so your harness wakes you.",
+  "Don't wait on that process: end your turn, so your user sees you done while it polls. If your harness can't wake you when a process exits, have a helper agent poll and message you on a 200.",
   "Then call read_drop for each drop it names (resolved: true if the comment isn't listed). To keep watching, poll the Next URL the body ends with: it skips what this one reported.",
   "On 410, stop and don't watch again.",
 ].join("\n")
 
 const WATCH_POLL =
-  "Poll it every 10–20 s from a background process you write, which exits on the first 200 and prints it (204: nothing yet; 410: stop watching); then call read_drop, with resolved: true if the comment isn't listed, and poll the Next URL the body ends with to keep watching."
+  "Poll it every 10–20 s from a background process you write, which exits on the first 200 and prints it (204: nothing yet; 410: stop watching). Don't wait on it: end your turn so your user sees you done; its exit wakes you. Then call read_drop, with resolved: true if the comment isn't listed, and poll the Next URL the body ends with to keep watching."
 
 export async function mintWatch(
   event: H3Event,
