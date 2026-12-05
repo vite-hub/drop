@@ -3,10 +3,6 @@ export const CHANGED_MS = 2000
 const UNSAFE =
   "script, iframe, object, embed, video, audio, canvas, dl.cfm, .cqz, .drop-doc-poll, .drop-embed, [data-drop-embed], [data-drop-image], [data-drop-media]"
 
-// A new version of the same doc, in place: the viewer posts "morph" with the rendered body the frame shows (`before`)
-// and the next one (`html`). Top-level blocks are matched by their markup; only the ones that differ are swapped, and
-// the first block on screen that stays keeps its place. A block that needs a script to come alive, or front matter
-// other than its date, can't be patched, and the frame answers fallback so the viewer loads the new version whole.
 export const DOC_MORPH_SCRIPT = String.raw`(() => {
   const article = document.querySelector("main > article.typeset");
   if (!article) return;
