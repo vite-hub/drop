@@ -205,3 +205,18 @@ test("a Drop without Realtime refuses drafts, since nobody could watch them", as
     delete state.realtime
   }
 })
+
+test("only the agent's own person sees its session link on the draft", async () => {
+  const thread = "t3-thread://v2/env/thread"
+  await call(draftTool, {
+    previous: ID,
+    base: 2,
+    markdown: "# Plan\n",
+    agent: { harness: "T3 Code", session: { thread } },
+  })
+  assert.equal((await route(getDraft, "GET")).agent.thread, thread)
+  state.who = null
+  const seen = await route(getDraft, "GET")
+  assert.equal(seen.agent.thread, undefined)
+  assert.ok(seen.agent.name)
+})

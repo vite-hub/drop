@@ -41,7 +41,7 @@ const AgentDraftSchema = v.object({
   base: v.number(),
   updatedAt: v.number(),
   markdown: v.string(),
-  author: v.object({ name: v.string(), image: v.nullable(v.string()) }),
+  author: v.object({ id: v.string(), name: v.string(), image: v.nullable(v.string()) }),
   agent: v.nullable(
     v.object({
       name: v.string(),
@@ -100,7 +100,7 @@ export async function writeAgentDraft(
     base: drop.version,
     updatedAt: Date.now(),
     markdown: input.markdown,
-    author: { name: who.name, image: who.image },
+    author: { id: who.userId, name: who.name, image: who.image },
     agent: agentOf(actorOf(who, declared), sessionThreadOf(declared)),
   }
   const [error] = await blob.put(previewPath(drop.id), JSON.stringify(draft), {

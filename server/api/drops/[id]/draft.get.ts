@@ -11,13 +11,14 @@ export default defineHandler(async (event): Promise<AgentDraftDetail> => {
   const draft = drop && permissions(drop, who).view ? await readAgentDraft(drop) : null
   if (!drop || !draft) throw new HTTPError({ status: 404, statusText: "No draft of this drop is being written." })
   const { rev, base, updatedAt, author, agent } = draft
+  const { thread, ...shown } = agent ?? {}
   return {
     rev,
     base,
     version: base + 1,
     updatedAt,
-    author,
-    agent,
+    author: { name: author.name, image: author.image },
+    agent: agent && (who?.userId === author.id ? agent : shown),
     ...(await draftBody(drop, draft, event.url.origin, event)),
   }
 })
