@@ -42,8 +42,8 @@ Privacy policy: https://drop.vitehub.dev/docs/extension#privacy
 
 1280×800 PNGs in [`screenshots/`](screenshots/), made by `node harness/store-shots.mjs` from the E2E build
 (`pnpm run build:e2e` first; it uses port 47830, so don't run it beside another harness). The shots load live sites
-whose pages change, so look over each one before uploading it. Upload in this order, five at most; Firefox Add-ons takes
-the same five with the captions below:
+whose pages change, so look over each one before uploading it. Upload in this order, five at most. For Firefox Add-ons,
+see [AMO-LISTING.md](AMO-LISTING.md); the PDF shot is for Chrome only.
 
 | # | File | Shows | Caption |
 | --- | --- | --- | --- |
@@ -53,7 +53,7 @@ the same five with the captions below:
 | 4 | `github-comment.png` | A docs review on a GitHub README | Review docs and READMEs where they live |
 | 5 | `popup.png` | The toolbar button's window: the site, the hand switches, the account | Choose where Drop shows up |
 
-`wiki-list.png` (the comment list) and the four `welcome-*.png` shots of the welcome page are spares.
+`wiki-list.png` (the comment list) replaces the PDF shot on Firefox Add-ons. The four `welcome-*.png` shots of the welcome page are spares.
 
 ## Privacy practices
 
