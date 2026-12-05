@@ -1,9 +1,11 @@
+import { useTimeoutFn } from "@vueuse/core"
 import assert from "node:assert/strict"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { computed, effectScope, getCurrentScope, onScopeDispose, ref, shallowRef, toRaw, watch } from "vue"
 import { createMemoryHistory, createRouter } from "vue-router"
 import { imagePaths } from "../../app/composables/useAttachmentData.ts"
-import { useFolderReview } from "../../app/composables/useFolderReview.ts"
+import { useFolderReview, warmDrop } from "../../app/composables/useFolderReview.ts"
+import { useWarmRows } from "../../app/composables/useWarmRows.ts"
 import { keys } from "../../app/utils/keys.ts"
 import {
   clearPrefetched,
@@ -34,6 +36,69 @@ const lost = () => Object.assign(new Error("fetch failed"), { status: undefined 
 const answered = (status) => Object.assign(new Error("refused"), { status })
 const read = (key, next, signal = new AbortController().signal) =>
   prefetchedOptions(() => key).middleware[0](next, { signal })
+
+class Row {
+  dataset = { id: "a" }
+  closest() {
+    return this
+  }
+}
+
+test("leaving the list cancels the 80 ms hover warm-up", () => {
+  vi.useFakeTimers()
+  vi.stubGlobal("Element", Row)
+  vi.stubGlobal("useTimeoutFn", useTimeoutFn)
+  const warm = vi.fn()
+  const rows = useWarmRows(warm)
+  const over = { target: new Row(), pointerType: "mouse" }
+
+  rows.pointerover(over)
+  vi.advanceTimersByTime(79)
+  rows.pointerleave()
+  vi.advanceTimersByTime(1)
+  assert.equal(warm.mock.calls.length, 0)
+  rows.pointerover(over)
+  vi.advanceTimersByTime(80)
+  assert.deepEqual(warm.mock.calls, [["a"]])
+})
+
+test.each([false, true])("a quick row press joins the warm reads (failed warm-up: %s)", async (fail) => {
+  const detail = { id: "a", title: "A" }
+  const comments = [{ id: "note" }]
+  const response = Promise.withResolvers()
+  const fetch = vi.fn(async (url, options) => {
+    if (options?.priority === "auto") await response.promise
+    return url.endsWith("/comments") ? comments : detail
+  })
+  for (const [name, value] of Object.entries({
+    keys,
+    prefetch,
+    prefetchedDropKey,
+    prefetchedSession,
+    $fetch: fetch,
+    Element: Row,
+    useTimeoutFn,
+  }))
+    vi.stubGlobal(name, value)
+  useWarmRows((id) => warmDrop({ id, link: id })).pointerdown({ target: new Row() })
+
+  const onHit = vi.fn()
+  const open = (key, url, cacheKey) => {
+    const viewer = prefetchedOptions(() => key, onHit, cacheKey)
+    assert.equal(viewer.getCachedData(key, { isHydrating: false }, { cause: "initial" }), undefined)
+    return viewer.middleware[0](() => fetch(url), { signal: new AbortController().signal })
+  }
+  const opening = Promise.all([
+    open(keys.drop("a"), "/api/drops/a", prefetchedDropKey),
+    open(keys.comments("a"), "/api/drops/a/comments"),
+  ])
+  if (fail) response.reject(lost())
+  else response.resolve()
+
+  assert.deepEqual(await opening, [detail, comments])
+  assert.equal(fetch.mock.calls.length, fail ? 4 : 2)
+  assert.deepEqual(onHit.mock.calls, fail ? [] : [[detail], [comments]])
+})
 
 test("a request no server answers gets the last copy, past FRESH too, and never as fresh data", async () => {
   vi.useFakeTimers({ toFake: ["Date"] })

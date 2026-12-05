@@ -24,7 +24,7 @@ import {
 } from "./drops"
 import { updateDrop } from "./drop-update"
 import { embedSection, embedWarnings, privateEmbeds } from "./embed-access"
-import { placeDrop, requireFolder } from "./folders"
+import { planPlacement, requireFolder } from "./folders"
 import type { Identity } from "./identity"
 import { problemLine } from "./markdown-document"
 import { createSiteDrop } from "./review"
@@ -261,6 +261,8 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
     })
   if (input.position && !input.folder && !input.previous)
     throw new HTTPError({ status: 400, message: "position puts a drop in its folder: pass folder with it." })
+  const placeNew =
+    input.position && !input.previous ? await planPlacement(folder ?? null, undefined, input.position) : undefined
   if (input.link) {
     if (input.previous || input.resolves || input.removes)
       throw new HTTPError({
@@ -285,7 +287,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
       event,
     )
     if (resources) await saveResources(row, resources)
-    if (input.position) await placeDrop(row, input.position, who, event)
+    await placeNew?.(row.id)
     const drop = mcpDrop(
       (await withLabels([toSummary((await findDrop(row.id, event)) ?? row)], [row]))[0]!,
       event.url.origin,
@@ -317,7 +319,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
       event,
     )
     if (resources) await saveResources(row, resources)
-    if (input.position) await placeDrop(row, input.position, who, event)
+    await placeNew?.(row.id)
     const drop = mcpDrop(
       (await withLabels([toSummary((await findDrop(row.id, event)) ?? row)], [row]))[0]!,
       event.url.origin,
@@ -345,6 +347,17 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
     })
   if (previous?.head) previous = await findDrop(previous.id, event)
   if (previous) requireBase(previous, input.base)
+  let place = placeNew
+  if (previous && input.position) {
+    if (input.folder && !permissions(previous, who).manage)
+      throw new HTTPError({ status: 404, statusText: "No drop with that id." })
+    const target = input.folder
+      ? await requireFolder(input.folder, who, event, previous)
+      : previous.parentId
+        ? await requireFolder(previous.parentId, who, event)
+        : null
+    place = await planPlacement(target, previous.id, input.position)
+  }
   let resources = links && addedResources(previous, links)
   const share = input.share ? { share: input.share } : {}
   const life = { lifetime: input.lifetime, keepReason: input.keepReason, note: input.note, agent, base: input.base }
@@ -487,7 +500,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
       )
   }
   if (previous && input.folder) await updateDrop((await findDrop(row.id, event))!, who, { folder: input.folder }, event)
-  if (input.position) await placeDrop(row, input.position, who, event)
+  await place?.(row.id)
 
   const threads = previous && input.resolves?.length ? await resolveComments(previous, input.resolves, who) : []
   if (previous && threads.length) await noticeComments(event, previous, threads)

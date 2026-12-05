@@ -10,7 +10,7 @@ import { reviseDecisions } from "./decisions"
 import { type DropRow, findDrop, lifetimeFields, permissions, restoreDrop, toSummary, trashDrop } from "./drops"
 import { embedResponse, openedEmbeds } from "./embed-access"
 import { expiryPolicy, renewDrop } from "./expiry"
-import { MAX_FOLDER_DESCRIPTION, moveNode, orderFolder, placeDrop } from "./folders"
+import { MAX_FOLDER_DESCRIPTION, moveNode, planFolderOrder, planPlacement, requireFolder } from "./folders"
 import type { Identity } from "./identity"
 import { logDrop } from "./logs"
 import { linkAddress } from "./link-items"
@@ -47,6 +47,16 @@ export async function updateDrop(found: DropRow, who: Identity, body: DropChange
     throw new HTTPError({ status: 400, statusText: "Browser notes cannot be moved to another folder." })
   const { days } = expiryPolicy(event)
   const now = Date.now()
+  const target = body.folder ? await requireFolder(body.folder, who, event, found) : null
+  const place =
+    body.position === undefined
+      ? undefined
+      : await planPlacement(
+          body.folder !== undefined ? target : found.parentId ? await requireFolder(found.parentId, who, event) : null,
+          found.id,
+          body.position,
+        )
+  const order = body.order === undefined ? undefined : await planFolderOrder(found, body.order, who, event)
   let drop = found
   if (body.trashed === false && drop.expired) {
     const above = parentNode(drop, days)
@@ -60,12 +70,12 @@ export async function updateDrop(found: DropRow, who: Identity, body: DropChange
   } else if (drop.expired && Object.keys(body).some((key) => key !== "trashed"))
     throw new HTTPError({ status: 409, statusText: "This drop is in the Trash. Restore it first." })
   if (body.folder !== undefined) {
-    await moveNode(drop, body.folder || null, who, event)
+    await moveNode(drop, target)
     drop = (await findDrop(drop.id, event)) ?? drop
   }
-  if (body.position !== undefined || body.order !== undefined) {
-    if (body.position !== undefined) await placeDrop(drop, body.position, who, event)
-    if (body.order !== undefined) await orderFolder(drop, body.order, who, event)
+  if (place || order) {
+    await place?.(drop.id)
+    await order?.()
     drop = (await findDrop(drop.id, event)) ?? drop
   }
   if (body.lifetime !== undefined && drop.teamFolder)

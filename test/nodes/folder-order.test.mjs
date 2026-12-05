@@ -8,6 +8,7 @@ const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: updateTool } = await import("../../server/mcp/tools/update_drop.ts")
 const { default: createFolder } = await import("../../server/mcp/tools/create_folder.ts")
 const { default: listHandler } = await import("../../server/api/drops/index.get.ts")
+const { default: uploadPut } = await import("../../server/api/uploads/[ticket].put.ts")
 const { folderOrder, placeInFolder, arrangeFolder } = await import("../../shared/folder-order.ts")
 
 migrate()
@@ -104,6 +105,72 @@ test("a new drop goes where position says when it is published", async () => {
   tick()
   const under = ok(await call(publish, { markdown: "# E", note: "Draft", folder, position: { after: ids[2] } })).id
   assert.deepEqual(await shown(folder), [ids[2], under, ids[1], ids[0], bottom])
+})
+
+test("placement is checked against the destination before a publish or move changes anything", async () => {
+  const source = await folderWith("Source")
+  const destination = await folderWith("Anchor", "Other")
+  const [id] = source.ids
+  const [anchor, other] = destination.ids
+  const folder = destination.folder
+  const moved = ok(
+    await call(publish, {
+      previous: id,
+      folder,
+      position: { after: anchor },
+      markdown: "# Version 2",
+      note: "Draft",
+    }),
+  )
+  assert.equal(moved.version, 2)
+  assert.deepEqual(await shown(folder), [other, anchor, id])
+  ok(await call(updateTool, { id: anchor, folder: source.folder }))
+  const invalid = { folder, position: { before: anchor }, markdown: "# Rejected", note: "Draft" }
+  assert.equal((await call(publish, invalid)).isError, true)
+  assert.equal((await call(publish, { ...invalid, previous: id })).isError, true)
+  assert.equal((await findDrop(id)).version, 2)
+  assert.equal((await call(updateTool, { id: anchor, folder, position: { before: source.folder } })).isError, true)
+  assert.deepEqual(await shown(source.folder), [anchor])
+  assert.deepEqual(await shown(folder), [other, id])
+})
+
+test("an insertion or move goes ahead of promoted drops even at the same clock time", async () => {
+  const { folder, ids } = await folderWith("A", "B", "C")
+  ok(await call(updateTool, { id: folder, order: ids.slice(0, 2) }))
+  const first = ok(await call(publish, { folder, markdown: "# First", note: "Draft" })).id
+  const second = ok(await call(publish, { folder, markdown: "# Second", note: "Draft" })).id
+  const moved = ok(await call(publish, { lifetime: "review", markdown: "# Move", note: "Draft" })).id
+  ok(await call(updateTool, { id: moved, folder }))
+  assert.deepEqual(await shown(folder), [moved, second, first, ...ids])
+})
+
+test("a signed upload rejects an anchor moved after signing without creating a drop", async () => {
+  const {
+    folder,
+    ids: [anchor],
+  } = await folderWith("Anchor")
+  const ticket = ok(
+    await call(publish, { folder, position: { after: anchor }, file: { name: "upload.md" }, note: "Draft" }),
+  )
+  const put = () => {
+    const body = "# Uploaded\n"
+    const event = new H3Event(
+      new Request(ticket.uploadUrl, {
+        method: "PUT",
+        body,
+        headers: { "content-length": String(body.length) },
+      }),
+    )
+    event.context.log = { set() {}, error() {}, warn() {} }
+    event.context.params = { ticket: new URL(ticket.uploadUrl).pathname.split("/").pop() }
+    return uploadPut(event)
+  }
+  ok(await call(updateTool, { id: anchor, folder: "" }))
+  await assert.rejects(put(), /that's in Review/)
+  assert.deepEqual(await shown(folder), [])
+  ok(await call(updateTool, { id: anchor, folder }))
+  const uploaded = await put()
+  assert.deepEqual(await shown(folder), [anchor, uploaded.id])
 })
 
 test("update_drop puts a drop on top, at the bottom, before or after another", async () => {

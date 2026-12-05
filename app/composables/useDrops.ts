@@ -163,6 +163,7 @@ export function useDropActions() {
         `/api/drops/${drop.id}`,
         { method: "PATCH", body: { share } },
       )
+      invalidatePrefetchedDrop(result)
       patch(drop.id, result)
       editDetail(keys.drop(drop.id), (detail) => ({ ...detail, sharedFrom: undefined, ownShare: undefined, ...result }))
       void refreshNuxtData([
@@ -184,6 +185,7 @@ export function useDropActions() {
   async function setLifetime(drop: Pick<DropSummary, "id">, change: { lifetime?: Lifetime; renew?: true }) {
     try {
       const result = await $fetch<DropSummary>(`/api/drops/${drop.id}`, { method: "PATCH", body: change })
+      invalidatePrefetchedDrop(result)
       patch(drop.id, result)
       await refreshNuxtData([keys.drop(drop.id), keys.pinned])
       return true
@@ -196,6 +198,7 @@ export function useDropActions() {
   async function rename(drop: Pick<DropSummary, "id" | "parentId">, title: string) {
     try {
       const result = await $fetch<DropSummary>(`/api/drops/${drop.id}`, { method: "PATCH", body: { title } })
+      invalidatePrefetchedDrop(result)
       patch(drop.id, result)
       await refreshNuxtData([
         keys.drop(drop.id),
@@ -232,6 +235,7 @@ export function useDropActions() {
     } finally {
       pinWrites.value = pinWrites.value.filter((id) => id !== drop.id)
     }
+    invalidatePrefetchedDrop(drop, { pinned })
     confirmedPins.value[drop.id] = { pinned }
     const currentKey = keys.drop(drop.id)
     for (const key of Object.keys(nuxtApp.payload.data)) {
@@ -246,9 +250,10 @@ export function useDropActions() {
     return true
   }
 
-  async function remove(drop: Pick<DropSummary, "id" | "title">) {
+  async function remove(drop: Pick<DropSummary, "id" | "title"> & Partial<Pick<DropSummary, "link">>) {
     try {
       await $fetch(`/api/drops/${drop.id}`, { method: "DELETE" })
+      invalidatePrefetchedDrop(drop)
       edit((list) => list.filter((item) => item.id !== drop.id))
       await refreshNuxtData([keys.tree, keys.pinned, keys.usage, keys.trash, keys.drop(drop.id), ...folders()])
       notify.say("Moved to the Trash", {
@@ -264,7 +269,8 @@ export function useDropActions() {
 
   async function restore(drop: Pick<DropSummary, "id" | "title">) {
     try {
-      await $fetch(`/api/drops/${drop.id}`, { method: "PATCH", body: { trashed: false } })
+      const result = await $fetch<DropSummary>(`/api/drops/${drop.id}`, { method: "PATCH", body: { trashed: false } })
+      invalidatePrefetchedDrop(result)
       await refreshNuxtData([...LISTS, keys.pinned, keys.trash, keys.usage, keys.drop(drop.id), ...folders()])
       return true
     } catch (error) {
@@ -401,6 +407,7 @@ export function useDropActions() {
         method: "PATCH",
         body: { folder: folder?.id ?? null },
       })
+      invalidatePrefetchedDrop(moved)
       const around = [drop.parentId, folder?.id].flatMap((id) => (id == null ? [] : [keys.drop(id)]))
       await refreshNuxtData([...LISTS, keys.pinned, keys.drop(drop.id), ...around, ...folders()])
       notify.done(folder ? `Moved to ${folder.title}` : "Moved to the top")

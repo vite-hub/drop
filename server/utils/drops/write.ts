@@ -18,7 +18,7 @@ import type { Identity } from "../identity"
 import { background, logDrop } from "../logs"
 import { requireKeepSlot, withDropQuota } from "../quotas"
 import { expiryPolicy } from "../expiry"
-import { touchFolder, uniqueSlug } from "../nodes"
+import { nextPlacedAt, touchFolder, uniqueSlug } from "../nodes"
 import { modeFor, shareFields } from "../share"
 import { textStatements } from "../search"
 import { docPolls } from "../decision-polls"
@@ -316,7 +316,7 @@ export async function createDocDrop(
         sessionPublisherId: who.actorKind === "agent" && input.agent?.session ? who.userId : null,
         createdAt: now,
         updatedAt: now,
-        placedAt: own?.placedAt ?? now,
+        placedAt: own?.placedAt ?? (await nextPlacedAt(folder?.id, now)),
         lastAccessedAt: now,
         ...life,
         note: input.note?.trim() || null,
@@ -661,7 +661,7 @@ export async function publishApp(
           sessionPublisherId: who.actorKind === "agent" && input.agent?.session ? who.userId : null,
           createdAt: row?.createdAt ?? now,
           updatedAt: now,
-          placedAt: row?.placedAt ?? now,
+          placedAt: row?.placedAt ?? (await nextPlacedAt(folder?.id, now)),
           publishToken: token,
           draftImage: false,
           teamId: null,

@@ -54,13 +54,14 @@ const entry = `
   import PageComposer from "ViewerPageComposer"
   import PinComposer from "ViewerPinComposer"
   import CommentThread from "ViewerCommentThread"
+  import { useKeyboardOpen } from "${root}app/composables/useKeyboardOpen.ts"
   import { usePasteSend } from "${root}app/composables/usePasteSend.ts"
   import { toggleOption, writeAnswer } from "${root}app/utils/decision-answer.ts"
   import { messageTime, messageTimeTitle } from "${root}app/utils/format.ts"
   import { toThread } from "${root}app/utils/comment-threads.ts"
   import { replyKey, withOutbox } from "${root}app/utils/comment-outbox.ts"
   import { replyMessageId } from "vite-hub/comments/client"
-  Object.assign(window, Vue, VueUse, { usePasteSend, toggleOption, writeAnswer })
+  Object.assign(window, Vue, VueUse, { useKeyboardOpen, usePasteSend, toggleOption, writeAnswer })
   window.useRelativeNow = () => Vue.ref(Date.now())
   window.useHead = () => {}
   window.useNotify = () => ({ done: () => {} })

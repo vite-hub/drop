@@ -9,7 +9,7 @@ import { drops } from "../databases/default/index"
 import { type DropRow, findDropByRef, lifetimeFields, type LifetimeInput, permissions } from "./drops"
 import type { Identity } from "./identity"
 import { logDrop } from "./logs"
-import { depthOf, heightOf, touchFolder, uniqueSlug } from "./nodes"
+import { depthOf, heightOf, nextPlacedAt, touchFolder, uniqueSlug } from "./nodes"
 import { requireKeepSlot, withDropQuota } from "./quotas"
 import { modeFor, shareFields, sharePolicy } from "./share"
 import { shareReviewFor } from "./trust"
@@ -133,7 +133,7 @@ export async function createFolder(
       sessionPublisherId: null,
       createdAt: now,
       updatedAt: now,
-      placedAt: now,
+      placedAt: await nextPlacedAt(parent?.id, now),
       lastAccessedAt: now,
       ...life,
       note,
@@ -157,8 +157,7 @@ export async function createFolder(
   })
 }
 
-export async function moveNode(drop: DropRow, ref: string | null, who: Identity, event?: H3Event) {
-  const target = ref ? await requireFolder(ref, who, event, drop) : null
+export async function moveNode(drop: DropRow, target: DropRow | null) {
   if ((target?.id ?? null) === drop.parentId) return
   const now = Date.now()
   const own = drop.raw ?? drop
@@ -166,7 +165,7 @@ export async function moveNode(drop: DropRow, ref: string | null, who: Identity,
   const life = target ? {} : { lifetime: drop.lifetime, keepReason: drop.keepReason, lastAccessedAt: now }
   await db
     .update(drops)
-    .set({ parentId: target?.id ?? null, slug, placedAt: now, ...life })
+    .set({ parentId: target?.id ?? null, slug, placedAt: await nextPlacedAt(target?.id, now), ...life })
     .where(eq(drops.id, drop.id))
   if (target) await touchFolder(target.id, now)
 }
@@ -179,25 +178,25 @@ const siblingsOf = (folderId: string) =>
     .orderBy(desc(drops.placedAt))
     .limit(500)
 
-async function writePlaces(places: Map<string, number>) {
+async function writePlaces(folderId: string, places: Map<string, number>) {
   const [first, ...rest] = [...places].map(([id, placedAt]) =>
-    db.update(drops).set({ placedAt }).where(eq(drops.id, id)),
+    db
+      .update(drops)
+      .set({ placedAt })
+      .where(and(eq(drops.id, id), eq(drops.parentId, folderId))),
   )
   if (first) await db.batch([first, ...rest])
 }
 
-/** Puts a drop where `position` says in its folder. Whoever may add to the folder may reorder it. */
-export async function placeDrop(drop: DropRow, position: Position, who: Identity, event?: H3Event) {
-  if (!drop.parentId) throw new HTTPError({ status: 400, statusText: "Only a drop in a folder has a place." })
-  const folder = await requireFolder(drop.parentId, who, event)
-  const places = placeInFolder(await siblingsOf(folder.id), drop.id, position, Date.now())
+export async function planPlacement(folder: DropRow | null, id: string | undefined, position: Position) {
+  if (!folder) throw new HTTPError({ status: 400, statusText: "Only a drop in a folder has a place." })
+  const places = placeInFolder(await siblingsOf(folder.id), id ?? "", position, Date.now())
   if (!places)
     throw new HTTPError({ status: 400, statusText: `before and after take a drop that's in ${folder.title}.` })
-  await writePlaces(places)
+  return (dropId: string) => writePlaces(folder.id, new Map([...places].map(([key, rank]) => [key || dropId, rank])))
 }
 
-/** Puts `ids` first in a folder, in that order. The others keep their order below. */
-export async function orderFolder(folder: DropRow, ids: string[], who: Identity, event?: H3Event) {
+export async function planFolderOrder(folder: DropRow, ids: string[], who: Identity, event?: H3Event) {
   if (folder.kind !== "folder") throw new HTTPError({ status: 400, statusText: "Only a folder has an order." })
   await requireFolder(folder.id, who, event)
   const siblings = await siblingsOf(folder.id)
@@ -205,5 +204,6 @@ export async function orderFolder(folder: DropRow, ids: string[], who: Identity,
   const stray = ids.find((id) => !inside.has(id))
   if (stray !== undefined) throw new HTTPError({ status: 400, statusText: `${stray} isn't in ${folder.title}.` })
   if (new Set(ids).size !== ids.length) throw new HTTPError({ status: 400, statusText: "Name each drop once." })
-  await writePlaces(arrangeFolder(siblings, ids, Date.now()))
+  const places = arrangeFolder(siblings, ids, Date.now())
+  return () => writePlaces(folder.id, places)
 }

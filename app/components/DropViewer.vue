@@ -580,12 +580,13 @@ const widths: { value: DocWidth; label: string }[] = [
   { value: "wide", label: "Wide" },
   { value: "full", label: "Widest" },
 ]
-const widens = computed(() => drop.value.kind === "markdown")
+const widens = computed(() => drop.value.kind === "markdown" && !phone.value)
 function nextWidth() {
   const at = widths.findIndex((item) => item.value === docWidth.value)
   docWidth.value = widths[(at + 1) % widths.length]!.value
 }
 const zen = useZen()
+const zenOn = computed(() => zen.value && !phone.value)
 const proseShape = useProseShape()
 const shapeFits = ref(false)
 const peek = ref(false)
@@ -623,7 +624,7 @@ const { docFrames, contentOrigin, frameSrc, frameKey, frameScheme, ready, send, 
       return hasComments.value && !trashed.value && !dockClearance.value ? 72 : 0
     }),
     width: docWidth,
-    zen,
+    zen: zenOn,
     shape: proseShape,
     shapeFits,
     annotations,
@@ -768,7 +769,7 @@ function runShortcut(action: () => unknown) {
   return true
 }
 function zenShortcut() {
-  usage.key("z", () => runShortcut(toggleZen))
+  usage.key("z", () => !phone.value && runShortcut(toggleZen))
 }
 const viewerShortcuts: Record<string, () => unknown> = {
   c: () => {
@@ -1237,14 +1238,18 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
           },
         ]
       : []),
-    {
-      type: "checkbox" as const,
-      label: "Zen mode",
-      icon: "i-mingcute-zazen-line",
-      kbds: ["Z"],
-      checked: zen.value,
-      ...pick("zen", toggleZen),
-    },
+    ...(phone.value
+      ? []
+      : [
+          {
+            type: "checkbox" as const,
+            label: "Zen mode",
+            icon: "i-mingcute-zazen-line",
+            kbds: ["Z"],
+            checked: zen.value,
+            ...pick("zen", toggleZen),
+          },
+        ]),
   ]
   const review: DropdownMenuItem[] =
     hasComments.value && !trashed.value
@@ -1799,14 +1804,18 @@ function dropPalette() {
           },
         ]
       : []),
-    {
-      label: "Zen mode",
-      description: "Hide the outline and fold the pill to a handle",
-      icon: "i-mingcute-zazen-line",
-      kbds: ["Z"],
-      active: zen.value,
-      onSelect: usage.palette("zen", toggleZen),
-    },
+    ...(phone.value
+      ? []
+      : [
+          {
+            label: "Zen mode",
+            description: "Hide the outline and fold the pill to a handle",
+            icon: "i-mingcute-zazen-line",
+            kbds: ["Z"],
+            active: zen.value,
+            onSelect: usage.palette("zen", toggleZen),
+          },
+        ]),
     ...(shapeFits.value
       ? [
           {
@@ -2100,7 +2109,7 @@ const pageTabShown = computed(
 )
 const hasPageComments = computed(() => pageTabShown.value && wholePage.value.length > 0)
 const pillNeeded = computed(() => reviewing.value || Boolean(variants.value && !lightbox.value && !shownVersion.value))
-const pillFolded = computed(() => zen.value && !pillNeeded.value)
+const pillFolded = computed(() => zenOn.value && !pillNeeded.value)
 const commentTrack = computed(() => hasComments.value && !trashed.value && !editing.value && !marking.value)
 watchEffect(() => {
   recovery.docked.value = Boolean(
@@ -2354,7 +2363,7 @@ function frameShortcut(key: string, under?: ViewerTool) {
 function leaveZen() {
   if (reviewing.value || selection.value) return false
   if (peek.value) peek.value = false
-  else if (zen.value) zen.value = false
+  else if (zenOn.value) zen.value = false
   else return false
   return true
 }

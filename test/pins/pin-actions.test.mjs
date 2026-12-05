@@ -1,13 +1,26 @@
 import assert from "node:assert/strict"
 import { afterEach, test, vi } from "vite-plus/test"
-import { computed, effectScope, reactive, ref, toRef } from "vue"
+import { computed, effectScope, reactive, ref, toRaw, toRef } from "vue"
+import { warmDrop } from "../../app/composables/useFolderReview"
 import { keys } from "../../app/utils/keys"
+import {
+  clearPrefetched,
+  invalidatePrefetchedDrop,
+  prefetch,
+  prefetchedDropKey,
+  prefetchedOptions,
+  prefetchedSession,
+  readKept,
+} from "../../app/utils/prefetched"
 
 vi.stubGlobal("keys", keys)
 const { useDropActions, useDropPin, usePinned } = await import("../../app/composables/useDrops")
 vi.unstubAllGlobals()
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  clearPrefetched()
+  vi.unstubAllGlobals()
+})
 
 function setup(data, fetch) {
   const state = new Map()
@@ -19,6 +32,7 @@ function setup(data, fetch) {
     return state.get(key)
   })
   vi.stubGlobal("keys", keys)
+  vi.stubGlobal("invalidatePrefetchedDrop", invalidatePrefetchedDrop)
   vi.stubGlobal("computed", computed)
   vi.stubGlobal("useNotify", () => ({ say: vi.fn(), fail: vi.fn() }))
   vi.stubGlobal("useConfirm", () => undefined)
@@ -30,6 +44,66 @@ function setup(data, fetch) {
   vi.stubGlobal("$fetch", fetch)
   return refresh
 }
+
+test("opening a warmed row after renaming shows the saved title", async () => {
+  const doc = { id: "doc", link: "share", parentId: "folder", title: "Before" }
+  const fetch = vi.fn(async (url, options) => {
+    if (url.endsWith("/comments")) return []
+    if (options?.method === "PATCH") doc.title = options.body.title
+    return { ...doc }
+  })
+  setup({}, fetch)
+  for (const [name, value] of Object.entries({ prefetch, prefetchedDropKey, prefetchedSession, toRaw }))
+    vi.stubGlobal(name, value)
+
+  warmDrop(doc)
+  await new Promise(setImmediate)
+  assert.equal(await useDropActions().rename(doc, "After"), true)
+  warmDrop(doc)
+  await new Promise(setImmediate)
+
+  const viewer = prefetchedOptions(() => keys.drop(doc.id), undefined, prefetchedDropKey)
+  const detail = viewer.getCachedData(keys.drop(doc.id), { isHydrating: false }, { cause: "initial" })
+  assert.equal(detail?.title, "After")
+})
+
+test("pinning and unpinning preserve downloaded details and links for offline reopening", async () => {
+  const doc = { id: "doc", link: "share", title: "Doc", pinned: false, body: "Downloaded text" }
+  const link = { id: doc.id, link: doc.link, slug: "doc", version: 2, latest: 2 }
+  const network = { onLine: true }
+  setup({}, vi.fn())
+  vi.stubGlobal("toRaw", toRaw)
+  vi.stubGlobal("navigator", network)
+  const detailKeys = [
+    prefetchedDropKey(keys.drop(doc.id)),
+    prefetchedDropKey(keys.drop(doc.id), "folder"),
+    prefetchedDropKey(keys.drop(doc.id, 1)),
+  ]
+  const linkKey = keys.dropLink(doc.link)
+  for (const key of detailKeys) await readKept(key, async () => doc)
+  await readKept(linkKey, async () => link)
+  await prefetch(detailKeys[0], async () => doc)
+
+  const reload = async (key) => {
+    const viewer = prefetchedOptions(() => key)
+    const data = viewer.getCachedData(key, { isHydrating: false }, { cause: "initial" })
+    return (
+      data ??
+      viewer.middleware[0](async () => Promise.reject(new Error("offline")), { signal: new AbortController().signal })
+    )
+  }
+  const { setPinned } = useDropActions()
+  for (const pinned of [true, false]) {
+    network.onLine = true
+    assert.equal(await setPinned(doc, pinned), true)
+    network.onLine = false
+    for (const key of detailKeys) assert.deepEqual(await reload(key), { ...doc, pinned })
+    assert.deepEqual(await reload(linkKey), link)
+  }
+  assert.equal(doc.pinned, false)
+  invalidatePrefetchedDrop(doc)
+  for (const key of [...detailKeys, linkKey]) await assert.rejects(reload(key), /offline/)
+})
 
 test("card actions reflect confirmed writes through failed or stale list refreshes", async () => {
   const doc = { id: "doc" }
