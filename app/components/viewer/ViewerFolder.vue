@@ -76,13 +76,24 @@ async function newFolder() {
 
 const wide = useBreakpoints(breakpointsTailwind, { ssrWidth: 1280 }).greaterOrEqual("lg")
 const selected = ref<string | null>(null)
-const picked = computed(() => (wide.value ? children.value.find((child) => child.id === selected.value) : undefined))
+const picked = computed(() =>
+  wide.value ? children.value.find((child) => child.id === selected.value && child.kind === "folder") : undefined,
+)
 const list = useTemplateRef("list")
 const rowOf = (id: string) => list.value?.querySelector<HTMLElement>(`[data-id="${id}"]`)
 let pickedAt = 0
 const slowClick = useTimeoutFn((child: DropSummary) => startRename(child), 500, { immediate: false })
 function pick(event: MouseEvent, child: DropSummary) {
-  if (!wide.value || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0 || !event.detail) return
+  if (
+    child.kind !== "folder" ||
+    !wide.value ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.button !== 0 ||
+    !event.detail
+  )
+    return
   event.preventDefault()
   slowClick.stop()
   if (event.detail > 1) return open(child)
@@ -94,6 +105,11 @@ function pick(event: MouseEvent, child: DropSummary) {
   const onName = event.target instanceof Element && event.target.closest("[data-name]")
   if (onName && event.timeStamp - pickedAt > 500) slowClick.start(child)
 }
+
+const warm = useWarmRows((id) => {
+  const child = children.value.find((item) => item.id === id)
+  if (child && !child.href && child.kind !== "folder") warmDrop(child, { publicView: props.publicView })
+})
 
 const manages = (child: DropSummary) =>
   Boolean(me.value) &&
@@ -358,7 +374,11 @@ async function newBoard() {
                 :aria-label="`In ${drop.title}`"
                 class="folder-row mt-1 gap-y-px"
                 @contextmenu.capture="aim"
+                @focusin="warm.focusin"
                 @keydown="walk"
+                @pointerdown="warm.pointerdown"
+                @pointerleave="warm.pointerleave"
+                @pointerover="warm.pointerover"
               >
                 <DropUpload
                   v-for="item in pending"
