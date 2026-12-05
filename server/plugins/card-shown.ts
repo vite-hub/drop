@@ -1,4 +1,4 @@
-import { getEventContext, type H3EventContext } from "vite-hub/server"
+import { getEventContext, type H3EventContext as EventContext } from "vite-hub/server"
 import { definePlugin } from "nitro"
 import type { CardReason } from "#shared/content-unavailable"
 import { background } from "../utils/logs"
@@ -11,7 +11,7 @@ declare module "h3" {
 
 export default definePlugin((app) => {
   app.hooks!.hook("response", (response, event) => {
-    const reason = getEventContext<H3EventContext>(event).dropCardShown
+    const reason = getEventContext<EventContext>(event).dropCardShown
     if (!reason) return
     background.info({
       action: "client-event",
