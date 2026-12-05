@@ -90,7 +90,11 @@ async function open(browser, { linked = true, groups = GROUPS, connected = false
     asked,
     posts,
     item: pill.locator("[data-item=related]"),
-    press: () => pickFromMenu(pill, "related"),
+    // ⋯ renders its items while closed, and takes the probe's item only then, so wait for it before opening ⋯.
+    press: async () => {
+      await pill.locator("[data-item=related]").waitFor({ state: "attached" })
+      await pickFromMenu(pill, "related")
+    },
     pending: pill.locator(".more[aria-busy=true]"),
     settled: pill.locator(".more:not([aria-busy])"),
     menu: page.locator("drop-review #related-links"),
@@ -111,6 +115,7 @@ test("Related links is in ⋯ on a site a drop links to, connects on the first p
     const opened = await open(browser)
     const { context, page, pill, asked, item, press, menu } = opened
     // Before connecting, the page only knows a drop links here, and ⋯ lists Related links.
+    await item.waitFor({ state: "attached" })
     await pill.getByRole("button", { name: "More", exact: true }).click()
     await item.waitFor()
     assert.deepEqual(asked, ["none"])
@@ -175,6 +180,12 @@ test("Related links is in ⋯ on a site a drop links to, connects on the first p
     await press()
     await menu.waitFor()
     await pill.getByRole("button", { name: /^Comments\b/ }).click()
+    await menu.waitFor({ state: "hidden" })
+    await page.keyboard.press("Escape")
+    // So does another item in ⋯.
+    await press()
+    await menu.waitFor()
+    await pickFromMenu(pill, "mark")
     await menu.waitFor({ state: "hidden" })
     await page.keyboard.press("Escape")
     assert.equal(await listed(opened), true)

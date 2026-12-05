@@ -1249,7 +1249,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // A press on the toolbar outside the menu closes it. A press on the page does too, with the thread and the list.
   root.addEventListener("pointerdown", (e) => {
     const path = e.composedPath();
-    if (!path.includes(links) && !path.includes(moreBar)) closeRelated();
+    // ⋯ and its Related links item leave the card to toggleRelated; the other items close it.
+    const keep = path.includes(moreButton) || path.some((node) => node.dataset?.item === "related");
+    if (!path.includes(links) && !keep) closeRelated();
     if (!path.includes(folderList) && !path.includes(folderSeg)) closeFolderList();
   }, true);
 
