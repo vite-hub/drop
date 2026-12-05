@@ -18,7 +18,6 @@ import { textValue } from "#shared/utils/text"
 import { loadHighlighter } from "#shared/highlighter"
 import { logError } from "./logs"
 import { cachedMarkdown } from "./markdown-cache"
-import { RETIRED_TAGS, renderQueue, renderTask } from "./markdown-retired"
 import { FAVICON_PATH, faviconUrl, linkText } from "#shared/resources"
 import { TALL_IMAGES_SCRIPT } from "#shared/tall-images"
 import { chipNode } from "comark-chips"
@@ -62,7 +61,7 @@ function scriptsOf(html: string): string[] {
 
 export const COMPONENT_TAGS =
   "alert annotation callout caution compare important info note screenshot tip warning".split(" ")
-const LEGACY_TAGS = ["drop", "template", ...RETIRED_TAGS]
+const LEGACY_TAGS = ["drop", "template"]
 const ALLOWED_TAGS = [...preset.tags, ...Object.keys(preset.components), ...COMPONENT_TAGS, ...LEGACY_TAGS]
 
 export const renderPlugins = [
@@ -352,13 +351,7 @@ interface MarkdownProblem {
 
 const DROP_ERROR_RULE = /^comark\/(?:unclosed-block|malformed-attributes|unknown-component|annotate\/.+)$/
 
-const RETIRED_NAME = /^`:+([\w-]+)`/
-const QUEUE_RETIRED = {
-  message: "::queue was retired.",
-  fix: "Publish each task as its own drop in one folder; people step through them with J and K. The review-folder skill has the steps.",
-}
-
-const LINT_COMPONENTS = [...ALLOWED_TAGS.filter((tag) => !RETIRED_TAGS.includes(tag)), ...preset.blocks]
+const LINT_COMPONENTS = [...ALLOWED_TAGS, ...preset.blocks]
 
 const DECIDE_WARNING = /^`::poll`.*`decide` isn't a prop/
 const TOP_LEVEL_POLL = /^::poll\{/
@@ -367,7 +360,6 @@ export async function lintMarkdown(markdown: string, event?: H3Event): Promise<M
   const source = renameLegacyProps(markdown)
   const found = await lint(source, { plugins: renderPlugins, components: LINT_COMPONENTS })
   const lines = source.split("\n")
-  let retired = false
   return found.flatMap(({ rule, severity, line, column, message, fix, cause }): MarkdownProblem[] => {
     if (cause !== undefined && !(rule === "comark/invalid-frontmatter" || message.startsWith("Comark could not"))) {
       logError(event, cause, { action: "markdown_lint", rule, message })
@@ -379,11 +371,6 @@ export async function lintMarkdown(markdown: string, event?: H3Event): Promise<M
       TOP_LEVEL_POLL.test(lines[line - 1] ?? "")
     )
       return []
-    if (rule === "comark/unknown-component" && RETIRED_TAGS.includes(RETIRED_NAME.exec(message)?.[1] ?? "")) {
-      if (retired) return []
-      retired = true
-      return [{ rule: "drop/queue-retired", severity: "error", line, ...(column && { column }), ...QUEUE_RETIRED }]
-    }
     const error = cause !== undefined || severity === "error" || DROP_ERROR_RULE.test(rule)
     return [{ rule, severity: error ? "error" : "warning", line, ...(column && { column }), message, fix }]
   })
@@ -481,8 +468,6 @@ async function renderMarkdownBody(
         info: renderCallout,
         media: renderMedia,
         note: renderCallout,
-        queue: renderQueue,
-        task: renderTask,
         tip: renderCallout,
         warning: renderCallout,
       },
