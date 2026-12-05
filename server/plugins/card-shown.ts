@@ -1,4 +1,4 @@
-import { getEventContext, type H3EventContext } from "h3"
+import { getEventContext, type H3EventContext } from "vite-hub/server"
 import { definePlugin } from "nitro"
 import type { CardReason } from "#shared/content-unavailable"
 import { background } from "../utils/logs"

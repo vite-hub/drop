@@ -1,4 +1,4 @@
-import type { H3Event } from "h3"
+import type { H3Event } from "vite-hub/server"
 import { deriveSecret, useServerEnv } from "vite-hub/env"
 import { siteMatches } from "#shared/review"
 import { escapeRegExp } from "#shared/utils/text"

@@ -1,5 +1,5 @@
 import { and, desc, eq, isNull } from "drizzle-orm"
-import { type H3Event, HTTPError } from "h3"
+import { type H3Event, HTTPError } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { arrangeFolder, placeInFolder, type Position } from "#shared/folder-order"
 import { newLink, slugify } from "#shared/links"

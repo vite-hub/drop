@@ -1,4 +1,4 @@
-import { H3Event } from "h3"
+import { H3Event } from "vite-hub/server"
 import { defineConsoleAuthorize } from "vite-hub/console/auth"
 import { contentHost } from "./utils/content-origin"
 import { db } from "vite-hub/database"

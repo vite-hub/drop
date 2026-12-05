@@ -1,4 +1,4 @@
-import { defineValidatedHandler } from "h3"
+import { defineValidatedHandler } from "vite-hub/server"
 import { SearchQuerySchema } from "#shared/schemas"
 import { searchEverything } from "../utils/drops"
 import { requireIdentity } from "../utils/identity"

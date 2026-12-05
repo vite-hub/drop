@@ -1,4 +1,4 @@
-import { defineHandler } from "h3"
+import { defineHandler } from "vite-hub/server"
 import { useServerEnv } from "vite-hub/env"
 
 declare module "h3" {

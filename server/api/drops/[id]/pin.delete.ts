@@ -1,4 +1,4 @@
-import { defineHandler, noContent } from "h3"
+import { defineHandler, noContent } from "vite-hub/server"
 import { setPinned } from "../../../utils/drops"
 import { requireIdentity } from "../../../utils/identity"
 import { routeId } from "../../../utils/params"

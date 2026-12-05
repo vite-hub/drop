@@ -1,4 +1,4 @@
-import { defineHandler } from "h3"
+import { defineHandler } from "vite-hub/server"
 import { notesCaller, notesIndex } from "../../../../utils/notes"
 
 export default defineHandler(async (event) => {

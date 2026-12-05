@@ -1,4 +1,4 @@
-import { defineMiddleware } from "h3"
+import { defineMiddleware } from "vite-hub/server"
 import * as v from "valibot"
 import { requireAdmin, syncRole } from "../utils/identity"
 import { logAudit } from "../utils/logs"

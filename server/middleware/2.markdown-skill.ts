@@ -1,4 +1,4 @@
-import { defineHandler } from "h3"
+import { defineHandler } from "vite-hub/server"
 
 export default defineHandler(async (event) => {
   if (event.req.method !== "GET" || event.url.pathname !== "/") return

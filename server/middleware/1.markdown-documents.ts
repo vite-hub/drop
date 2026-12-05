@@ -1,5 +1,5 @@
 import { useLogger } from "evlog/nitro/v3"
-import { defineHandler, HTTPError } from "h3"
+import { defineHandler, HTTPError } from "vite-hub/server"
 import { blob } from "vite-hub/blob"
 
 const DOCUMENT_PATH =

@@ -1,4 +1,4 @@
-import { defineHandler } from "h3"
+import { defineHandler } from "vite-hub/server"
 import { planLimits } from "#shared/quotas"
 import { quotaConfig } from "../utils/quotas"
 import dropMd from "../../skills/vitehub-drop/SKILL.md?raw"

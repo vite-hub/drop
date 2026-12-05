@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm"
 import { parseYAML } from "confbox"
-import { HTTPError } from "h3"
+import { HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { db } from "vite-hub/database"
 import { splitFrontmatter } from "#shared/frontmatter"

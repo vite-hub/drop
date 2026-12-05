@@ -1,4 +1,4 @@
-import { defineHandler } from "h3"
+import { defineHandler } from "vite-hub/server"
 
 export default defineHandler(async (event) => {
   const { pathname } = event.url

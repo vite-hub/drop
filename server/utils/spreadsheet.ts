@@ -1,4 +1,4 @@
-import type { H3Event } from "h3"
+import type { H3Event } from "vite-hub/server"
 import { formatValue, type Cell, type CellValue, type Sheet } from "hucre"
 import { parseCsv } from "hucre/csv"
 import { readOds } from "hucre/ods"

@@ -1,4 +1,4 @@
-import { defineHandler, HTTPError } from "h3"
+import { defineHandler, HTTPError } from "vite-hub/server"
 import { isSitePattern } from "#shared/review"
 import type { RelatedDrop } from "#shared/types"
 import { siteCoversDrop } from "../../../utils/content-origin"

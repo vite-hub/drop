@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { H3Event } from "h3"
+import { H3Event } from "vite-hub/server"
 import { beforeEach, test, vi } from "vite-plus/test"
 import { insertDrop, insertVersion, migrate, reset, sql, state, who } from "../cost/harness.mjs"
 const { answersOf, pollNotes, quizBlocks, quizResults, recordAnswer } = await import("../../server/utils/answers.ts")

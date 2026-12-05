@@ -1,5 +1,5 @@
 // doctor-disable nuxt/middleware/no-route-middleware-api-security -- public on purpose: the pricing page reads it signed out.
-import { defineHandler, HTTPError } from "h3"
+import { defineHandler, HTTPError } from "vite-hub/server"
 import { quotaConfig } from "../utils/quotas"
 import { billingConfig } from "../utils/teams"
 

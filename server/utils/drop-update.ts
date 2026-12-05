@@ -1,5 +1,5 @@
 import { eq, sql } from "drizzle-orm"
-import { type H3Event, HTTPError } from "h3"
+import { type H3Event, HTTPError } from "vite-hub/server"
 import type * as v from "valibot"
 import { db } from "vite-hub/database"
 import type { DropPatchSchema } from "#shared/schemas"

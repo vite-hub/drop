@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm"
-import { HTTPError, type H3Event } from "h3"
+import { HTTPError, type H3Event } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { codeImages, user } from "../databases/default/index"
 import { findDropByBlob, permissions } from "./drops"

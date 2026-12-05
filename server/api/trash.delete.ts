@@ -1,4 +1,4 @@
-import { defineHandler, HTTPError } from "h3"
+import { defineHandler, HTTPError } from "vite-hub/server"
 import { emptyTrash } from "../utils/drops"
 import { requireIdentity } from "../utils/identity"
 

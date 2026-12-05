@@ -1,4 +1,4 @@
-import { defineHandler } from "h3"
+import { defineHandler } from "vite-hub/server"
 import { DOCS_NAV } from "#shared/utils/docs"
 import { MCP_SERVER_INFO } from "#shared/mcp"
 

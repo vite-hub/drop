@@ -1,5 +1,5 @@
 import { desc, eq } from "drizzle-orm"
-import { defineHandler } from "h3"
+import { defineHandler } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { EXTENSION_REDIRECT } from "#shared/oauth-consent"
 import { oauthClient, oauthConsent } from "../../databases/default/index"

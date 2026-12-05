@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
 import { runInNewContext, Script } from "node:vm"
-import { H3Event } from "h3"
+import { H3Event } from "vite-hub/server"
 import { calls, migrate, reset, insertDrop, objects, queries, sql, state, who } from "../cost/harness.mjs"
 const { contentHost, contentOrigin, FRAME_HOST_HTML, onOwnOrigin } =
   await import("../../server/utils/content-origin.ts")

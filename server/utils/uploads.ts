@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm"
-import { HTTPError, type H3Event } from "h3"
+import { HTTPError, type H3Event } from "vite-hub/server"
 import * as v from "valibot"
 import { db, withIdempotency } from "vite-hub/database"
 import { isRole } from "#shared/roles"

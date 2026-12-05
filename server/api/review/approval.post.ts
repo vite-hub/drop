@@ -1,4 +1,4 @@
-import { HTTPError } from "h3"
+import { HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { requireRateLimit } from "vite-hub/rate-limit"
 import { changeApproval } from "../../utils/approvals"

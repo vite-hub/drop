@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
-import { H3Event, toResponse } from "h3"
+import { H3Event, toResponse } from "vite-hub/server"
 import { insertDrop, migrate, reset, sql, state, who } from "../cost/harness.mjs"
 const { presenceAllows, presenceIdentity, presenceOrigin, presenceRoom, presenceTicket } =
   await import("../../server/utils/presence.ts")

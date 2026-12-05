@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { defineMiddleware, H3 } from "h3"
+import { defineMiddleware, H3 } from "vite-hub/server"
 import { defineContentMarkdownHandler } from "vite-hub/content/markdown"
 import { beforeEach, test } from "vite-plus/test"
 import { migrate, reset, insertDrop, state, who } from "../cost/harness.mjs"

@@ -1,4 +1,4 @@
-import { defineHandler } from "h3"
+import { defineHandler } from "vite-hub/server"
 import { requireIdentity } from "../utils/identity"
 import { getUsage } from "../utils/quotas"
 
