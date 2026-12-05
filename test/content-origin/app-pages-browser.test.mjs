@@ -3,7 +3,7 @@ import { createServer } from "node:http"
 import { once } from "node:events"
 import { chromium } from "playwright"
 import { test } from "vite-plus/test"
-import { H3Event } from "h3"
+import { H3Event } from "vite-hub/server"
 import { insertDrop, migrate, objects, reset, sql, state } from "../cost/harness.mjs"
 import { CONTENT_SANDBOX } from "../../app/utils/feedback.ts"
 

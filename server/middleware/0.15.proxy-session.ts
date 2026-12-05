@@ -1,6 +1,6 @@
 import { APIError } from "better-auth/api"
 import { applySetCookies, getSessionCookie } from "better-auth/cookies"
-import { defineHandler, type H3Event, HTTPError } from "h3"
+import { defineHandler, type H3Event, HTTPError } from "vite-hub/server"
 import { PROXY_SIGN_OUT_HANDOFF_HEADER } from "../../shared/sign-in"
 import { authError } from "../utils/auth-errors"
 import { sessionOf } from "../utils/identity"

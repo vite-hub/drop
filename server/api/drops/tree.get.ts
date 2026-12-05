@@ -1,4 +1,4 @@
-import { defineValidatedHandler } from "h3"
+import { defineValidatedHandler } from "vite-hub/server"
 import { DropTreeQuerySchema } from "#shared/schemas"
 import { listTree } from "../../utils/drops"
 import { requireIdentity } from "../../utils/identity"

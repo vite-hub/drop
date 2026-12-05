@@ -1,4 +1,4 @@
-import { defineValidatedHandler } from "h3"
+import { defineValidatedHandler } from "vite-hub/server"
 import { CodeImageSchema } from "#shared/schemas"
 import { createCodeImage } from "../utils/code-image-store"
 import { requireIdentity } from "../utils/identity"

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { afterEach, test } from "vite-plus/test"
-import { H3 } from "h3"
+import { H3 } from "vite-hub/server"
 import { blob } from "vite-hub/blob"
 import { setActiveCloudflareEnv, setBlobRuntimeConfig, setBlobRuntimeStorage } from "@vite-hub/blob/runtime/state"
 

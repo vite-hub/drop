@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test, vi } from "vite-plus/test"
-import { H3Event, HTTPError } from "h3"
+import { H3Event, HTTPError } from "vite-hub/server"
 // test/stubs.ts stubs Server Env, so the error page reads the proxy setting the way it does under Nitro.
 import { state } from "../cost/harness.mjs"
 const { default: contentError } = await import("../../server/handlers/content-error.ts")

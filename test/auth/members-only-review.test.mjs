@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { pathToFileURL } from "node:url"
-import { H3 } from "h3"
+import { H3 } from "vite-hub/server"
 import { vitehub } from "vite-hub"
 import { afterEach, beforeEach, test } from "vite-plus/test"
 import { migrate, reset, state } from "../cost/harness.mjs"

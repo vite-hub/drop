@@ -1,6 +1,6 @@
 import type { AgentMetadata } from "#shared/agent"
 import { and, eq, exists, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm"
-import { type H3Event, HTTPError } from "h3"
+import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { blob, detectContentType } from "vite-hub/blob"
 import { chunkParameters, db } from "vite-hub/database"

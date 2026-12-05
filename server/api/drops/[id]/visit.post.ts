@@ -1,4 +1,4 @@
-import { defineHandler, noContent } from "h3"
+import { defineHandler, noContent } from "vite-hub/server"
 import { findDrop, permissions, recordSharedVisit } from "../../../utils/drops"
 import { recordVisit } from "../../../utils/expiry"
 import { identify } from "../../../utils/identity"

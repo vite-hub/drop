@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { H3Event } from "h3"
+import { H3Event } from "vite-hub/server"
 import { isSkillSettings } from "vite-hub/skills"
 import { afterEach, test, vi } from "vite-plus/test"
 import { migrations } from "../../scripts/migrations.mjs"

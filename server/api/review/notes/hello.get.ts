@@ -1,4 +1,4 @@
-import { defineHandler } from "h3"
+import { defineHandler } from "vite-hub/server"
 import { MCP_SERVER_INFO } from "#shared/mcp"
 import { contentOriginPattern } from "../../../utils/content-origin"
 

@@ -1,4 +1,4 @@
-import { defineValidatedHandler, HTTPError } from "h3"
+import { defineValidatedHandler, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { deleteDrop, findDrop, permissions } from "../../utils/drops"
 import { updateDrop } from "../../utils/drop-update"

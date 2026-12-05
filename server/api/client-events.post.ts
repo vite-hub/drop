@@ -1,5 +1,5 @@
 import { useLogger } from "evlog/nitro/v3"
-import { defineValidatedHandler, noContent } from "h3"
+import { defineValidatedHandler, noContent } from "vite-hub/server"
 import type * as v from "valibot"
 import { useServerEnv } from "vite-hub/env"
 import { requireRateLimit } from "vite-hub/rate-limit"

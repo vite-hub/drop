@@ -1,4 +1,4 @@
-import { defineHandler, HTTPError, HTTPResponse, redirect } from "h3"
+import { defineHandler, HTTPError, HTTPResponse, redirect } from "vite-hub/server"
 import { AI_FETCHER } from "../utils/ai-fetcher"
 
 const notFound = () => new HTTPError({ status: 404, statusText: "Not found" })

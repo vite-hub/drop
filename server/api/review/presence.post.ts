@@ -1,4 +1,4 @@
-import { HTTPError } from "h3"
+import { HTTPError } from "vite-hub/server"
 import { requireRateLimit } from "vite-hub/rate-limit"
 import { PRESENCE, presenceOpen, presenceRoom, presenceTicket } from "../../utils/presence"
 import { reviewApi, reviewSession } from "../../utils/review"

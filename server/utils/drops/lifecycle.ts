@@ -1,5 +1,5 @@
 import { and, eq, isNotNull, isNull, lte, ne, sql } from "drizzle-orm"
-import { type H3Event, HTTPError } from "h3"
+import { type H3Event, HTTPError } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { drops, dropVersions } from "../../databases/default/index"
 import { slugify, dropPath } from "#shared/links"

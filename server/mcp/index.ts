@@ -1,6 +1,6 @@
 import { createMcpHandler, createMcpOAuth, type McpHandler, type McpOAuth } from "nitro-mcp-toolkit"
 import { useLogger } from "evlog/nitro/v3"
-import type { H3Event } from "h3"
+import type { H3Event } from "vite-hub/server"
 import * as v from "valibot"
 import { MCP_INSTRUCTIONS, MCP_SERVER_INFO } from "#shared/mcp"
 import { identify } from "../utils/identity"

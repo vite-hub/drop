@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { H3Event } from "h3"
+import { H3Event } from "vite-hub/server"
 import { beforeEach, test } from "vite-plus/test"
 import { sql, state, migrate, reset, insertDrop, who } from "../cost/harness.mjs"
 

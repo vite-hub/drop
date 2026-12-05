@@ -1,4 +1,4 @@
-import { defineHandler, HTTPError } from "h3"
+import { defineHandler, HTTPError } from "vite-hub/server"
 import { FAVICON_HOST, siteIcon } from "../../utils/favicons"
 
 export default defineHandler(async (event) => {

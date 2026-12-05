@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite"
 import { d1Codecs } from "drizzle-orm/d1/codecs"
 import { drizzle } from "drizzle-orm/sqlite-proxy"
-import { H3Event } from "h3"
+import { H3Event } from "vite-hub/server"
 import { installComments } from "vite-hub/comments/server"
 import { migrations } from "../../scripts/migrations.mjs"
 

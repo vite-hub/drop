@@ -1,4 +1,4 @@
-import { defineHandler } from "h3"
+import { defineHandler } from "vite-hub/server"
 import { describeActs, nextWatch, ownerActs, watchedDrops, watchKey } from "../utils/watch"
 
 const answer = (status: number, text: string | null) =>
