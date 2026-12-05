@@ -8,6 +8,7 @@ import type { ViewerTool } from "~/composables/useViewerAnnotations"
 import type { Presence } from "~/composables/usePresence"
 import type { FrameBox } from "./useDropFrame"
 import { readMediaSpots, saveMediaSpot } from "../lib/media-resume.client"
+import { canvasViewOn } from "../utils/canvas-view"
 
 type RuntimeReport = {
   kind: Extract<FrameMessage, { type: "runtime-error" }>["kind"]
@@ -144,13 +145,21 @@ export function useViewerFrame(options: {
   }
   const content = computed(() => frameContent())
   const kept = shallowRef<{ id: string; content: string } | null>(null)
-  const srcdoc = computed<string>((loaded) =>
-    loaded !== undefined && kept.value?.id === drop.value.id && kept.value.content === content.value
-      ? loaded
-      : variantBar(content.value),
-  )
+  // The document the frame was built from: a new version that leaves it unchanged, such as an image's, keeps the frame.
+  let built: { id: string; content: string } | null = null
+  const srcdoc = computed<string>((loaded) => {
+    const shown = { id: drop.value.id, content: content.value }
+    const same = (doc: typeof built) => doc && doc.id === shown.id && doc.content === shown.content
+    if (loaded !== undefined && (same(kept.value) || same(built))) return loaded
+    built = shown
+    return variantBar(shown.content)
+  })
   const url = useRequestURL()
-  const docBody = computed(() => (drop.value.kind === "markdown" ? deferAttachments(drop.value, url) : ""))
+  const docBody = computed(() => {
+    if (drop.value.kind !== "markdown") return ""
+    if (attached.deferred.value) return deferAttachments(drop.value, url)
+    return attached.ready.value ? attached.inline(drop.value.html ?? "") : ""
+  })
   function markdownDocument(markdown: DropDetail) {
     return planDocument(
       "markdown",
@@ -198,7 +207,9 @@ export function useViewerFrame(options: {
     () => {
       const { id } = drop.value
       if (contentOrigin.value)
-        return frameSrc.value ? { id, src: frameSrc.value, place: frameSrc.value, rev: frameKey.value } : null
+        return frameSrc.value
+          ? { id, src: frameSrc.value, place: isApp.value ? location.value : frameSrc.value, rev: frameKey.value }
+          : null
       return srcdoc.value ? { id, srcdoc: srcdoc.value, ...(isApp.value ? { place: page.value } : {}) } : null
     },
     () =>
@@ -209,6 +220,10 @@ export function useViewerFrame(options: {
               : [],
           )
         : [],
+    () => {
+      const view = options.variantBar ? canvasViewOn(window.location.hash, drop.value.version) : null
+      return view ? [{ type: "picker", do: "view", hash: view }] : []
+    },
   )
   const frame = computed(() => options.frame.value ?? docFrames.element.value)
   let frameDocument = ""
@@ -218,12 +233,6 @@ export function useViewerFrame(options: {
     frameSrc.value = hostUrl()
     frameKey.value++
     asked = false
-  }
-  function reloadInPlace() {
-    ready.value = false
-    variants.value = null
-    if (contentOrigin.value) reloadFrame()
-    else docFrames.reload()
   }
   function openPath(path: string) {
     if (!contentOrigin.value) return
@@ -252,7 +261,10 @@ export function useViewerFrame(options: {
 
   const unplaced = ref(new Set<string>())
   const shapeFits = options.shapeFits ?? ref(false)
-  watch([() => drop.value.id, () => drop.value.version], () => (shapeFits.value = false))
+  watch(
+    () => drop.value.id,
+    () => (shapeFits.value = false),
+  )
 
   let runtimeReports: { id: string; version: number; errors: RuntimeReport[] } | null = null
   async function postRuntimeReports({ id, version, errors }: { id: string; version: number; errors: RuntimeReport[] }) {
@@ -476,7 +488,9 @@ export function useViewerFrame(options: {
         body !== before.body &&
         next === before.content.replace(before.body, () => body)
       kept.value = morph ? { id, content: next } : null
-      if (morph) send({ type: "morph", before: before.body, html: body })
+      if (!morph) return
+      built = null
+      send({ type: "morph", before: before.body, html: body })
     },
     { flush: "sync", immediate: true },
   )
@@ -626,7 +640,6 @@ export function useViewerFrame(options: {
   return {
     srcdoc,
     docFrames,
-    reloadInPlace,
     contentOrigin,
     frameSrc,
     frameKey,

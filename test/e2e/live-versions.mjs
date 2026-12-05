@@ -7,7 +7,8 @@ import { chromium } from "playwright"
 // DROP_URL=http://127.0.0.1:3027 node test/e2e/live-versions.mjs checks that an open viewer takes a newly published
 // version in place. Run it against a local Drop built for VPS (`DROP_HOST=vps nuxt build`, then
 // `DROP_TEST_SIGNIN=true node .output/server/index.mjs`): `nuxt dev` serves no Realtime sockets, and the viewer hears of
-// a new version through the memory driver's "latest" room.
+// a new version through the memory driver's "latest" room. Add `DROP_CONTENT_ORIGIN=http://localhost:3027` to the server
+// to run the HTML, app and canvas steps in frames on a content origin, as drop.vitehub.dev serves them.
 //
 // Each drop is open twice: a guest on its public link (/d/<id>) and its owner on /drops/<id>. Before a publish, `mark`
 // tags the window and the viewer's toolbar; after it, `kept` checks both tags are still there, so the page neither
@@ -424,6 +425,26 @@ const htmlPage = (marker) =>
     { length: 40 },
     (_, n) => `<section id="part-${n}" style="height:400px">Part ${n}</section>`,
   ).join("")}</body></html>`
+/** Counts, at every animation frame, how few of the drop's frames are in view; `fewest` stops and reads it. */
+const countFrames = (page, title) =>
+  page.evaluate((title) => {
+    window.__fewest = Infinity
+    const count = () => {
+      const shown = [...document.querySelectorAll(`iframe[title="${CSS.escape(title)}"]`)].filter((frame) => {
+        const box = frame.getBoundingClientRect()
+        const style = getComputedStyle(frame)
+        return box.width > 0 && box.height > 0 && style.visibility !== "hidden" && Number(style.opacity) > 0
+      })
+      window.__fewest = Math.min(window.__fewest, shown.length)
+      window.__counting = requestAnimationFrame(count)
+    }
+    count()
+  }, title)
+const fewest = (page) =>
+  page.evaluate(() => {
+    cancelAnimationFrame(window.__counting)
+    return window.__fewest
+  })
 /** The frame whose page holds `text`. */
 const frameWith = async (page, text) => {
   for (const frame of page.frames().slice(1))
@@ -655,19 +676,7 @@ await step(
       return scrollY
     })
     await mark(page)
-    await page.evaluate((title) => {
-      window.__fewest = Infinity
-      const count = () => {
-        const shown = [...document.querySelectorAll(`iframe[title="${CSS.escape(title)}"]`)].filter((frame) => {
-          const box = frame.getBoundingClientRect()
-          const style = getComputedStyle(frame)
-          return box.width > 0 && box.height > 0 && style.visibility !== "hidden" && Number(style.opacity) > 0
-        })
-        window.__fewest = Math.min(window.__fewest, shown.length)
-        window.__counting = requestAnimationFrame(count)
-      }
-      count()
-    }, "Live page")
+    await countFrames(page, "Live page")
 
     await api(owner, "/api/drops", {
       filename: "page.html",
@@ -680,16 +689,154 @@ await step(
       await until(async () => (await page.locator('iframe[title="Live page"]').count()) === 1),
       "v1's frame is discarded",
     )
-    const fewest = await page.evaluate(() => {
-      cancelAnimationFrame(window.__counting)
-      return window.__fewest
-    })
-    check(fewest >= 1, `a frame was in view at every animation frame (fewest: ${fewest})`)
+    const least = await fewest(page)
+    check(least >= 1, `a frame was in view at every animation frame (fewest: ${least})`)
     const second = await frameWith(page, H2)
     const y = second ? await second.evaluate(() => scrollY) : -1
     check(Math.abs(y - scrolled) <= 4, `v2 opens where v1 was scrolled (${scrolled}px, now ${y}px)`)
     checkKept(check, await kept(page), "public link")
     await shot(page, "12-html")
+  },
+)
+
+await step("13. App: v2 swaps in on the page the reader navigated to, keeping ?path= and the scroll", async (check) => {
+  const A1 = "The app's guide, first version."
+  const A2 = "The app's guide, second version."
+  const home = `<!doctype html><html><body><p>The app's home.</p><a href="guide.html">Open the guide</a></body></html>`
+  const app = await api(owner, "/api/apps", {
+    name: "Live app",
+    files: { "index.html": home, "guide.html": htmlPage(A1) },
+  })
+  const { title } = await api(owner, `/api/drops/${app.id}`)
+  const page = await tab(owner)
+  await open(page, `/drops/${app.id}`)
+  check(await shows(page, "The app's home."), "the app opens on its home page")
+  await (await frameWith(page, "The app's home."))?.click("a")
+  check(await shows(page, A1), "the link opens the guide inside the app")
+  const path = await until(() => new URL(page.url()).searchParams.get("path"))
+  check(Boolean(path), "the address names the guide in ?path=")
+  const first = await frameWith(page, A1)
+  assert.ok(first, "the guide's frame is on the page")
+  const scrolled = await first.evaluate(() => {
+    scrollTo(0, 2345)
+    return scrollY
+  })
+  await mark(page)
+  await countFrames(page, title)
+
+  await api(owner, "/api/apps", { id: app.id, files: { "guide.html": htmlPage(A2) } })
+  check(await shows(page, A2), "v2's guide shows without a reload")
+  check(new URL(page.url()).searchParams.get("path") === path, `?path= still names the guide (${page.url()})`)
+  const least = await fewest(page)
+  check(least >= 1, `a frame was in view at every animation frame (fewest: ${least})`)
+  const second = await frameWith(page, A2)
+  const y = second ? await second.evaluate(() => scrollY) : -1
+  check(Math.abs(y - scrolled) <= 4, `v2 opens where v1 was scrolled (${scrolled}px, now ${y}px)`)
+  checkKept(check, await kept(page), "/drops")
+  await shot(page, "13-app")
+  await page.close()
+})
+
+await step("14. Prototype canvas: v2 opens at the camera v1 was at, set before it shows", async (check) => {
+  const section = (id, text) =>
+    `<section id="${id}" data-variant="${id}"><div style="height:600px;font:32px sans-serif">${text}</div></section>`
+  const prototype = (second) =>
+    `<!doctype html><html><body>${section("first", "The first item.")}${section("second", second)}<script src="https://drop.vitehub.dev/prototype/assets/picker.js"></script></body></html>`
+  const P1 = "The second item, first version."
+  const P2 = "The second item, second version."
+  const drop = await api(owner, "/api/drops", { filename: "canvas.html", title: "Live canvas", content: prototype(P1) })
+  const page = await tab(owner)
+  // Every frame notes the messages Drop sends it, to check the camera came before the frame was shown.
+  await page.addInitScript(() => {
+    if (window === top) return
+    window.__heard = []
+    addEventListener("message", (event) => {
+      const m = event.data
+      if (m?.__drop) window.__heard.push(m.type === "picker" ? `picker:${m.do}` : m.type)
+    })
+  })
+  await open(page, `/drops/${drop.id}`)
+  check(await shows(page, P1), "v1 shows")
+  const viewOn = (version) => {
+    const hash = decodeURIComponent(new URL(page.url()).hash)
+    return hash.endsWith(`,v${version}`) ? hash.slice(0, -`,v${version}`.length) : null
+  }
+  await page.waitForTimeout(1000)
+  await page.evaluate(() => (location.hash = "#@first,200,150,150z,v1"))
+  const before = await until(() => viewOn(1))
+  check(Boolean(before), `the camera is in the address (${page.url()})`)
+  await mark(page)
+  await countFrames(page, "Live canvas")
+
+  await api(owner, "/api/drops", {
+    filename: "canvas.html",
+    title: "Live canvas",
+    content: prototype(P2),
+    supersedes: drop.id,
+  })
+  check(await shows(page, P2), "v2 shows without a reload")
+  check(
+    await until(async () => (await page.locator('iframe[title="Live canvas"]').count()) === 1),
+    "v1's frame is discarded",
+  )
+  const least = await fewest(page)
+  check(least >= 1, `a frame was in view at every animation frame (fewest: ${least})`)
+  const after = await until(() => viewOn(2), 5000)
+  check(after === before, `v2 keeps v1's camera (${before} -> ${after})`)
+  const heard = await (await frameWith(page, P2))?.evaluate(() => window.__heard ?? null)
+  check(
+    Array.isArray(heard) && heard.includes("picker:view") && heard.indexOf("picker:view") < heard.indexOf("settle"),
+    `the camera reached v2 before it settled (${JSON.stringify(heard)})`,
+  )
+  checkKept(check, await kept(page), "/drops")
+  await shot(page, "14-canvas")
+  await page.close()
+})
+
+await step(
+  "15. Markdown: a version that adds a poll swaps in a new frame smoothly, at the same place",
+  async (check) => {
+    const parts = Array.from({ length: 30 }, (_, n) => `## Part ${n}\n\nPart ${n} of the long doc, before the poll.`)
+    const poll = "\n\n::poll{#layout}\nWhich layout?\n\n- [ ] Tabs\n- [ ] Sidebar\n::"
+    const D1 = parts.join("\n\n")
+    const doc = await publish(owner, "Live poll", D1)
+    const page = await tab(guest)
+    await open(page, `/d/${doc.id}`)
+    check(await shows(page, "Part 29 of the long doc"), "v1 shows")
+    const first = await docFrame(page)
+    assert.ok(first, "the doc's frame is on the page")
+    const read = () =>
+      docFrame(page).then((frame) =>
+        frame?.evaluate(() => document.getElementById("part-20")?.getBoundingClientRect().top ?? null),
+      )
+    await first.evaluate(() =>
+      scrollTo({
+        top: document.getElementById("part-20").getBoundingClientRect().top + scrollY - 100,
+        behavior: "instant",
+      }),
+    )
+    const top = await read()
+    await first.evaluate(() => (window.__mark = 1))
+    await mark(page)
+    await countFrames(page, "Live poll")
+
+    await publish(owner, "Live poll", D1 + poll, doc.id)
+    check(
+      await until(async () => (await page.getByText("Which layout?").count()) > 0),
+      "v2's poll shows without a reload",
+    )
+    check(
+      await until(async () => (await page.locator('iframe[title="Live poll"]').count()) === 1),
+      "v1's frame is discarded",
+    )
+    const least = await fewest(page)
+    check(least >= 1, `a frame was in view at every animation frame (fewest: ${least})`)
+    check((await (await docFrame(page))?.evaluate(() => window.__mark)) !== 1, "v2 is a new frame, not a morph")
+    const now = await read()
+    check(top !== null && now !== null && Math.abs(now - top) <= 4, `Part 20 stays put (${top}px, now ${now}px)`)
+    checkKept(check, await kept(page), "public link")
+    await shot(page, "15-poll")
+    await page.close()
   },
 )
 

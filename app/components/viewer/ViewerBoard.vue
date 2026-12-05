@@ -100,6 +100,7 @@ watch(
       readOnly.value = !data.canEdit
       const elements = restoreSnapshot(ex, data.snapshot.elements)
       api.updateScene({ elements, captureUpdate: ex.CaptureUpdateAction.NEVER })
+      api.history.clear()
       ;({ stop, onChange: boardChange } = sync(ex, api, data.snapshot.elements, data.canEdit, elements, true))
       if (changed) renderBoard()
       emit("revision", data.decisionRevision)
@@ -319,6 +320,7 @@ function sync(
       const remoteElements = newer as Parameters<Excalidraw["reconcileElements"]>[1]
       const elements = ex.reconcileElements(api.getSceneElementsIncludingDeleted(), remoteElements, api.getAppState())
       api.updateScene({ elements, captureUpdate: ex.CaptureUpdateAction.NEVER })
+      api.history.clear()
       measure()
       imagesSoon()
     }

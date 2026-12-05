@@ -126,6 +126,18 @@ test("a frame on the content origin swaps the same way when its address loads ag
   assert.equal(frames.frame(again.shown).src, page.src)
 })
 
+test("an app frame follows the page its reader navigated to, so a new version scrolls to the same place", () => {
+  const frames = pool()
+  const app = { id: "a", src: "https://a.content.test/", place: "/", rev: 0 }
+  frames.show(app)
+  const first = frames.state.shown
+  frames.load(first)
+  assert.equal(frames.show({ ...app, place: "/guide" }).shown, first, "navigating inside the app keeps its frame")
+  const next = frames.show({ ...app, src: "https://a.content.test/guide", place: "/guide", rev: 1 })
+  assert.equal(frames.frame(next.leaving).place, "/guide", "the leaving frame is on the page it navigated to")
+  assert.equal(frames.frame(next.shown).place, "/guide")
+})
+
 test("at most the two neighbours are kept ready", () => {
   const frames = pool()
   frames.show(doc("b"), [doc("a"), doc("c")])

@@ -73,7 +73,10 @@ onMounted(async () => {
     links.setViewer(viewer)
     bus.on("pagesinit", () => {
       viewer!.currentScaleValue = keep?.scale ?? "auto"
-      if (keep) viewer!.currentPageNumber = Math.min(keep.page, viewer!.pagesCount)
+      if (keep) {
+        viewer!.currentPageNumber = Math.min(keep.page, viewer!.pagesCount)
+        current.value = viewer!.currentPageNumber
+      }
       keep = null
       loaded.value = true
       layout.value++

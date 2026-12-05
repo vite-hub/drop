@@ -173,3 +173,35 @@ test(
     }
   },
 )
+
+test("a morph that makes the doc long English prose offers Shape prose again", { timeout: 60_000 }, async () => {
+  const english =
+    "The deploy finished at 14:02, but the worker didn't start, because its binding was missing from the new config; however, nobody noticed until 3.5% of requests failed (most of them from the EU region, which still runs the old build)."
+  const one = await body("morph-v1", V1, 1)
+  const fit = await body("morph-shape", doc([...paragraphs, english]), 1)
+  const browser = await chromium.launch()
+  try {
+    const { page, frame } = await open(browser, one)
+    const fits = () => page.evaluate(() => window.posts.filter((m) => m.type === "shape-fits").map((m) => m.fits))
+    assert.deepEqual(await fits(), [false])
+    assert.equal((await morph(page, one, fit)).changed, 1)
+    await page.waitForFunction(() => window.posts.filter((m) => m.type === "shape-fits").length === 2)
+    assert.deepEqual(await fits(), [false, true])
+    await send(page, { type: "shape", on: true })
+    await frame.waitForSelector("drop-break", { state: "attached" })
+  } finally {
+    await browser.close()
+  }
+})
+
+test("a morph while a zoom dialog is open asks for a reload, so the zoom's source stays in the page", async () => {
+  const [one, two] = [await body("morph-v1", V1, 1), await body("morph-v2", V2, 1)]
+  const browser = await chromium.launch()
+  try {
+    const { page, frame } = await open(browser, one)
+    await frame.evaluate(() => document.body.appendChild(document.createElement("dialog")).showModal())
+    assert.deepEqual(await morph(page, one, two), { __drop: true, type: "morphed", fallback: true })
+  } finally {
+    await browser.close()
+  }
+})

@@ -31,7 +31,7 @@ test("clicks reach the incoming document only after a cold handoff", async () =>
       })
       const outgoing = doc(1, "Outgoing")
       const incoming = doc(2, "Incoming")
-      const docFrames = { frames: ref([outgoing]), shown: ref(1), top: ref(1), bind() {}, load() {} }
+      const docFrames = { frames: ref([outgoing]), shown: ref(1), top: ref(1), fading: ref(), bind() {}, load() {} }
       window.beginHandoff = () => {
         docFrames.frames.value = [outgoing, incoming]
         docFrames.shown.value = 2
