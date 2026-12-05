@@ -15,6 +15,7 @@ export function useWarmRows(warm: (id: string) => void) {
       else rest.stop()
     },
     pointerdown: now,
+    pointerleave: rest.stop,
     focusin: now,
   }
 }

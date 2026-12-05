@@ -157,6 +157,7 @@ const about = computed(() =>
           @focusin="warm.focusin"
           @keydown="walk"
           @pointerdown="warm.pointerdown"
+          @pointerleave="warm.pointerleave"
           @pointerover="warm.pointerover"
         >
           <li

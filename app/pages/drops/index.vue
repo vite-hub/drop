@@ -423,6 +423,7 @@ async function newTeamFolder() {
               @focusin="warm.focusin"
               @keydown="walk"
               @pointerdown="warm.pointerdown"
+              @pointerleave="warm.pointerleave"
               @pointerover="warm.pointerover"
             >
               <section v-for="group in groups" :key="group.label" class="mb-8">

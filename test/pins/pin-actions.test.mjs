@@ -1,13 +1,25 @@
 import assert from "node:assert/strict"
 import { afterEach, test, vi } from "vite-plus/test"
-import { computed, effectScope, reactive, ref, toRef } from "vue"
+import { computed, effectScope, reactive, ref, toRaw, toRef } from "vue"
+import { warmDrop } from "../../app/composables/useFolderReview"
 import { keys } from "../../app/utils/keys"
+import {
+  clearPrefetched,
+  invalidatePrefetchedDrop,
+  prefetch,
+  prefetchedDropKey,
+  prefetchedOptions,
+  prefetchedSession,
+} from "../../app/utils/prefetched"
 
 vi.stubGlobal("keys", keys)
 const { useDropActions, useDropPin, usePinned } = await import("../../app/composables/useDrops")
 vi.unstubAllGlobals()
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  clearPrefetched()
+  vi.unstubAllGlobals()
+})
 
 function setup(data, fetch) {
   const state = new Map()
@@ -19,6 +31,7 @@ function setup(data, fetch) {
     return state.get(key)
   })
   vi.stubGlobal("keys", keys)
+  vi.stubGlobal("invalidatePrefetchedDrop", invalidatePrefetchedDrop)
   vi.stubGlobal("computed", computed)
   vi.stubGlobal("useNotify", () => ({ say: vi.fn(), fail: vi.fn() }))
   vi.stubGlobal("useConfirm", () => undefined)
@@ -30,6 +43,28 @@ function setup(data, fetch) {
   vi.stubGlobal("$fetch", fetch)
   return refresh
 }
+
+test("opening a warmed row after renaming shows the saved title", async () => {
+  const doc = { id: "doc", link: "share", parentId: "folder", title: "Before" }
+  const fetch = vi.fn(async (url, options) => {
+    if (url.endsWith("/comments")) return []
+    if (options?.method === "PATCH") doc.title = options.body.title
+    return { ...doc }
+  })
+  setup({}, fetch)
+  for (const [name, value] of Object.entries({ prefetch, prefetchedDropKey, prefetchedSession, toRaw }))
+    vi.stubGlobal(name, value)
+
+  warmDrop(doc)
+  await new Promise(setImmediate)
+  assert.equal(await useDropActions().rename(doc, "After"), true)
+  warmDrop(doc)
+  await new Promise(setImmediate)
+
+  const viewer = prefetchedOptions(() => keys.drop(doc.id), undefined, prefetchedDropKey)
+  const detail = viewer.getCachedData(keys.drop(doc.id), { isHydrating: false }, { cause: "initial" })
+  assert.equal(detail?.title, "After")
+})
 
 test("card actions reflect confirmed writes through failed or stale list refreshes", async () => {
   const doc = { id: "doc" }

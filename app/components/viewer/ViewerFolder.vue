@@ -377,6 +377,7 @@ async function newBoard() {
                 @focusin="warm.focusin"
                 @keydown="walk"
                 @pointerdown="warm.pointerdown"
+                @pointerleave="warm.pointerleave"
                 @pointerover="warm.pointerover"
               >
                 <DropUpload

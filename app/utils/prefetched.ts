@@ -40,6 +40,21 @@ export function prefetchedDropKey(key: string, folder?: string) {
   return JSON.stringify([key, folder ?? null])
 }
 
+export function invalidatePrefetchedDrop({ id, link }: { id: string; link?: string }) {
+  const detail = `[${JSON.stringify(keys.drop(id)).slice(0, -1)}`
+  const linkPrefix = link && keys.dropLink(link)
+  for (const key of new Set([...held.keys(), ...kept.keys()])) {
+    if (!key.startsWith(`${detail}",`) && !key.startsWith(`${detail}@`) && !(linkPrefix && key.startsWith(linkPrefix)))
+      continue
+    for (const data of [held.get(key)?.data, kept.get(key)]) {
+      const raw = snapshot(data)
+      if (raw) freshness.delete(raw)
+    }
+    held.delete(key)
+    kept.delete(key)
+  }
+}
+
 function keep(key: string, entry: Entry) {
   held.delete(key)
   const oldest = held.keys().next().value
@@ -152,35 +167,49 @@ export async function prefetch(key: string, load: () => Promise<unknown>, renew 
   return entry.data
 }
 
-function take(key: string) {
+function take(key: string, expected?: Entry) {
   const entry = held.get(key)
+  if (!entry || (expected && entry !== expected)) return undefined
+  const now = Date.now()
+  if (entry.data === undefined && now < entry.expires) return undefined
   held.delete(key)
-  if (!entry || Date.now() >= entry.expires) return undefined
+  if (now >= entry.expires) return undefined
   const raw = snapshot(entry.data)
   if (raw) freshness.set(raw, { key, expires: entry.expires })
   return entry.data
 }
 
 export async function takePrefetched<T>(key: string) {
-  await held.get(key)?.loading
+  const entry = held.get(key)
+  if (!entry) return undefined
+  await entry.loading
   // SAFETY: the entry holds what the request for this key returned, so it is the type the caller reads.
-  return take(key) as T | undefined
+  return take(key, entry) as T | undefined
 }
 
-export function prefetchedData(onHit?: (data: unknown) => void, cacheKey = (key: string) => key) {
-  return (key: string, nuxtApp: NuxtApp, context: { cause: string }) => {
+export function prefetchedData(
+  onHit?: (data: unknown) => void,
+  cacheKey = (key: string) => key,
+  onPending?: (key: string, entry: Entry) => void,
+) {
+  return (key: string, nuxtApp: NuxtApp, { cause }: { cause: string }) => {
+    const requestKey = cacheKey(key)
     if (nuxtApp.isHydrating) {
       const data = nuxtApp.payload.data[key]
       const raw = snapshot(data)
-      keepOffline(cacheKey(key), data)
+      keepOffline(requestKey, data)
       if (!sessionChanges && raw && !freshness.has(raw)) {
-        freshness.set(raw, { key: cacheKey(key), expires: Date.now() + FRESH })
+        freshness.set(raw, { key: requestKey, expires: Date.now() + FRESH })
       }
       return data
     }
-    if (context.cause !== "initial") return undefined
-    const data = take(cacheKey(key))
+    if (cause !== "initial") return undefined
+    const data = take(requestKey)
     if (data !== undefined) onHit?.(data)
+    else {
+      const entry = held.get(requestKey)
+      if (entry?.loading) onPending?.(requestKey, entry)
+    }
     // SAFETY: the entry holds what the same request for this key returned, so it is the type the caller reads.
     return data as never
   }
@@ -191,12 +220,29 @@ export function prefetchedOptions(
   onHit?: (data: unknown) => void,
   cacheKey = (key: string) => key,
 ) {
+  let pending: { key: string; entry: Entry } | undefined
+  const cached = prefetchedData(onHit, cacheKey, (key, entry) => (pending = { key, entry }))
   return {
-    getCachedData: prefetchedData(onHit, cacheKey),
+    getCachedData(...args: Parameters<typeof cached>) {
+      pending = undefined
+      return cached(...args)
+    },
     middleware: [
       async <T>(next: () => Promise<T>, { signal }: { signal: AbortSignal }) => {
         const current = prefetchedSession()
         const requestKey = cacheKey(readKey())
+        const warm = pending
+        pending = undefined
+        if (warm?.key === requestKey) {
+          await warm.entry.loading
+          if (signal.aborted) throw signal.reason
+          const data = take(requestKey, warm.entry)
+          if (data !== undefined) {
+            onHit?.(data)
+            // SAFETY: the entry holds what the same request for this key returned.
+            return data as T
+          }
+        }
         let result: T
         try {
           result = await next()
