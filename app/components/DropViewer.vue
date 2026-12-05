@@ -2155,6 +2155,8 @@ const currentThreads = computed(() => (drop.value.decisions ?? []).map((decision
 const currentVotes = computed(() => (drop.value.decisions ?? []).map((decision) => decision.votes))
 const decisionCollapsed = ref(false)
 watch(decisionCollapsed, (folded) => !folded && pageTab.value?.close())
+watch(phone, (small) => small && (decisionCollapsed.value = true))
+const answered = computed(() => currentPicks.value.every(Boolean))
 function expandPageTab() {
   if (commentsOpen.value) hideComments()
   decisionCollapsed.value = true
@@ -2163,7 +2165,7 @@ const shownQuestion = ref(0)
 watch(
   () => drop.value.id,
   () => {
-    decisionCollapsed.value = false
+    decisionCollapsed.value = phone.value
     shownQuestion.value = currentPicks.value.indexOf(null)
   },
   { immediate: true },
@@ -2732,6 +2734,7 @@ useLatestVersion(drop, {
               v-model:collapsed="decisionCollapsed"
               v-model:shown="shownQuestion"
               :busy="deciding"
+              full-screen-on-phone
               :decisions="decisions"
               :picks="currentPicks"
               :readonly="!canDecide"
@@ -2758,6 +2761,17 @@ useLatestVersion(drop, {
               v-if="variants && !variants.canvas && !editing && !lightbox && !shownVersion"
               :state="variants"
               @command="picker"
+            />
+          </template>
+          <template v-if="folderShown && drop.folderReview" #below>
+            <ViewerFolderNav
+              v-model:open="folderListOpen"
+              :at="folderAt"
+              :folder="drop.folderReview.folder.title"
+              :folder-to="inFolder.to(drop.folderReview.folder)"
+              :items="folderItems"
+              :to="inFolder.to"
+              @show="inFolder.show"
             />
           </template>
           <template #panel>
@@ -2791,16 +2805,18 @@ useLatestVersion(drop, {
             </ViewerComments>
           </template>
           <template #toolbar>
-            <template v-if="folderShown && drop.folderReview">
-              <ViewerFolderNav
-                v-model:open="folderListOpen"
-                :at="folderAt"
-                :folder="drop.folderReview.folder.title"
-                :folder-to="inFolder.to(drop.folderReview.folder)"
-                :items="folderItems"
-                :to="inFolder.to"
-                @show="inFolder.show"
-                @step="inFolder.step"
+            <template v-if="phone && decisions">
+              <UButton
+                :aria-label="answered ? 'Answered, show the question' : 'Answer the question'"
+                class="shrink-0"
+                color="neutral"
+                :data-review-primary="!answered || undefined"
+                data-usage="answer"
+                :icon="answered ? 'i-mingcute-check-line' : 'i-mingcute-question-line'"
+                :label="answered ? 'Answered' : 'Answer'"
+                size="xs"
+                variant="ghost"
+                @click="decisionCollapsed = false"
               />
               <span aria-hidden="true" class="w-1 shrink-0" />
             </template>

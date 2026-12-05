@@ -324,6 +324,9 @@ const entry = `
       return () => [Vue.h(Dock, { ref: dock, open: showList.value, onClose: () => { showList.value = false }, heading: "none", overlay: true }, {
         panel: () => "Comment list",
         decision: pageTab,
+        ...(inFolder ? {
+          below: () => Vue.h(FolderNav, { folder: "Reviews", folderTo: "/drops/folder", items: folderItems, at: 1, to: item => "/drops/" + item.id }),
+        } : {}),
         toolbar: () => withPrompt ? [
           ...["Drop", "View", "Mark"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
           Vue.h(Comments, { on: commenting.value, count: 1, unseen: Number(params.get("unseen")), listOpen: false, canUseMode: true, pins: true, pinsShown: true, onToggle: () => { commenting.value = !commenting.value } }, {
@@ -331,10 +334,6 @@ const entry = `
           }),
           ...["Share", "Tools", "More"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
         ] : [
-          ...(inFolder ? [
-            Vue.h(FolderNav, { folder: "Reviews", folderTo: "/drops/folder", items: folderItems, at: 1, to: item => "/drops/" + item.id }),
-            spacer(),
-          ] : []),
           ...(hasCanvas ? [] : [Vue.h("button", { onClick: showComments }, "Comments")]),
           ...(hasCanvas ? [
             Vue.h(Variants, {
@@ -1270,7 +1269,7 @@ test("collapsed prototype tools stay on one row with full phone touch targets", 
   }
 }, 30_000)
 
-test("the folder nav sits first in the toolbar and never pushes it past the screen", async () => {
+test("the folder's dots sit under the pill, centred and on screen, and leave the pill to its tools", async () => {
   const browser = await chromium.launch()
   try {
     for (const hasTouch of [false, true]) {
@@ -1279,29 +1278,21 @@ test("the folder nav sits first in the toolbar and never pushes it past the scre
         await page.setViewportSize({ width, height: 600 })
         await openDock(page, "?folder")
         const dock = page.getByRole("group", { name: "Document tools" })
-        const nav = dock.getByRole("group", { name: "Folder review" })
+        const nav = page.locator("[data-folder-nav]")
         await nav.waitFor()
+        assert.equal(await nav.getAttribute("aria-label"), "Reviews, 2 of 3")
+        assert.equal(await dock.locator("[data-folder-nav]").count(), 0, `${width}px: the pill keeps to its tools`)
+        const pill = await dock.boundingBox()
+        const dots = await nav.boundingBox()
+        assert.ok(dots.y >= pill.y + pill.height, `${width}px: the dots sit under the pill`)
+        assert.ok(dots.x >= 0 && dots.x + dots.width <= width, `${width}px: the dots stay on screen`)
+        const centre = (rect) => rect.x + rect.width / 2
+        assert.ok(Math.abs(centre(dots) - centre(pill)) < 1, `${width}px: the dots are centred under the pill`)
         assert.equal(
-          await dock.evaluate((toolbar) => toolbar.firstElementChild?.getAttribute("aria-label")),
-          "Folder review",
+          await nav.locator('[aria-current="page"]').getAttribute("aria-label"),
+          "Pull request",
+          `${width}px: the current item's dot is marked`,
         )
-        const labels = ["Reviews, 2 of 3. Show the list", "Next", "Previous", "Comments", "More"]
-        const bounds = []
-        for (const label of labels) {
-          const control = dock.getByRole("button", { name: label, exact: true })
-          const rect = await control.boundingBox()
-          assert.ok(rect && rect.x >= 0 && rect.x + rect.width <= width, `${width}px: ${label} is within the viewport`)
-          if (hasTouch) assert.ok(rect.width >= 44 && rect.height >= 44, `${width}px: ${label} has a full touch target`)
-          bounds.push(rect)
-        }
-        const box = await dock.boundingBox()
-        assert.ok(box && box.x >= 0 && box.x + box.width <= width, `${width}px: the toolbar stays on screen`)
-        assert.equal(await dock.evaluate((toolbar) => toolbar.scrollWidth <= toolbar.clientWidth), true)
-        if (width >= 640)
-          assert.ok(
-            bounds.every((rect) => Math.abs(rect.y + rect.height / 2 - (bounds[0].y + bounds[0].height / 2)) < 1),
-            `${width}px: the nav and the tools share one row: ${JSON.stringify(bounds)}`,
-          )
       }
       await page.close()
     }

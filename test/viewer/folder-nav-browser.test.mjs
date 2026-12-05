@@ -132,20 +132,22 @@ const entry = `
       window.addEventListener("keydown", (event) => folder.press(event.key.toLowerCase(), false) && event.preventDefault())
       return () => [
         Vue.h(Dock, { open: false, heading: "none", overlay: true }, {
+          ...(folder.shown.value
+            ? {
+                below: () =>
+                  Vue.h(FolderNav, {
+                    folder: drop.value.folderReview.folder.title,
+                    folderTo: folder.to(drop.value.folderReview.folder),
+                    items: folder.items.value,
+                    at: folder.at.value,
+                    to: folder.to,
+                    open: folder.listOpen.value,
+                    "onUpdate:open": (value) => (folder.listOpen.value = value),
+                    onShow: folder.show,
+                  }),
+              }
+            : {}),
           toolbar: () => [
-            folder.shown.value
-              ? Vue.h(FolderNav, {
-                  folder: drop.value.folderReview.folder.title,
-                  folderTo: folder.to(drop.value.folderReview.folder),
-                  items: folder.items.value,
-                  at: folder.at.value,
-                  to: folder.to,
-                  open: folder.listOpen.value,
-                  "onUpdate:open": (value) => (folder.listOpen.value = value),
-                  onShow: folder.show,
-                  onStep: folder.step,
-                })
-              : null,
             Vue.h("button", null, "Comments"),
             Vue.h(More, {
               open: moreOpen.value,
@@ -171,7 +173,7 @@ const entry = `
     emits: ["update:open"],
     setup: (props, { slots, emit }) => () => [
       Vue.h("span", { style: "display: contents", onClick: () => emit("update:open", !props.open) }, slots.default?.()),
-      props.open ? Vue.h("div", { "data-popover": "" }, slots.content?.()) : null,
+      props.open ? Vue.h(Vue.Teleport, { to: "body" }, Vue.h("div", { "data-popover": "" }, slots.content?.())) : null,
     ],
   })
   app.component("UDropdownMenu", {
@@ -228,7 +230,8 @@ test("the folder list keeps title space when its container narrows without a vie
   try {
     const page = await browser.newPage({ viewport: { width: 1024, height: 768 } })
     await open(page, "?linked")
-    await page.getByRole("button", { name: /^Reviews, / }).click()
+    await page.locator("[data-folder-nav]").waitFor()
+    await page.keyboard.press("[")
     const list = page.getByRole("navigation", { name: "In Reviews" })
     const meta = list.locator('[title="Elsewhere"]')
     await list.evaluate((element) => {
@@ -246,17 +249,18 @@ test("the folder list keeps title space when its container narrows without a vie
   }
 })
 
-test("a press that lands while the previous item loads moves the count, and only the item the presses stop on opens", async () => {
+test("a press that lands while the previous item loads moves the dot, and only the item the presses stop on opens", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ reducedMotion: "reduce" })
     await open(page)
-    const count = page.getByRole("group", { name: "Folder review" }).getByRole("button", { name: /^Reviews, / })
-    await count.waitFor()
+    const nav = page.locator("[data-folder-nav]")
+    await nav.waitFor()
     await page.evaluate(() => {
       for (const _ of [1, 2]) window.dispatchEvent(new KeyboardEvent("keydown", { key: "j" }))
     })
-    assert.equal((await count.innerText()).replace(/\s+/g, " ").trim(), "3 / 4")
+    assert.equal(await nav.getAttribute("aria-label"), "Reviews, 3 of 4")
+    assert.equal(await nav.locator('[aria-current="page"]').getAttribute("aria-label"), "Notes")
     await page.locator("#at", { hasText: "d2" }).waitFor()
     assert.deepEqual(await page.evaluate(() => window.gone), ["/drops/d2"])
   } finally {
@@ -264,23 +268,27 @@ test("a press that lands while the previous item loads moves the count, and only
   }
 }, 30_000)
 
-test("J and K step through the folder's items, [ opens the list, and the arrows stop at the ends", async () => {
+test("J and K step through the folder's items, a dot opens its item, [ opens the list, and J stops at the end", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ reducedMotion: "reduce" })
     await open(page)
-    const nav = page.getByRole("group", { name: "Folder review" })
-    const count = nav.getByRole("button", { name: /^Reviews, / })
-    await count.waitFor()
-    assert.equal((await count.innerText()).replace(/\s+/g, " ").trim(), "1 / 4")
-    assert.equal(await nav.getByRole("button", { name: "Previous", exact: true }).isDisabled(), true)
+    const nav = page.locator("[data-folder-nav]")
+    await nav.waitFor()
+    assert.equal(await nav.getAttribute("aria-label"), "Reviews, 1 of 4")
+    assert.deepEqual(await nav.getByRole("link").evaluateAll((dots) => dots.map((dot) => dot.ariaLabel)), [
+      "Plan",
+      "Pull request",
+      "Notes",
+      "Second pull request",
+    ])
 
     await page.keyboard.press("j")
     await page.locator("#at", { hasText: "d1" }).waitFor()
-    assert.equal((await count.innerText()).replace(/\s+/g, " ").trim(), "2 / 4")
+    assert.equal(await nav.getAttribute("aria-label"), "Reviews, 2 of 4")
     await page.keyboard.press("k")
     await page.locator("#at", { hasText: "d0" }).waitFor()
-    await nav.getByRole("button", { name: "Next", exact: true }).click()
+    await nav.getByRole("link", { name: "Pull request", exact: true }).click()
     await page.locator("#at", { hasText: "d1" }).waitFor()
 
     await page.keyboard.press("[")
@@ -309,7 +317,7 @@ test("J and K step through the folder's items, [ opens the list, and the arrows 
     await list.getByRole("link", { name: /Second pull request/ }).click()
     await page.locator("#at", { hasText: "d3" }).waitFor()
     await list.waitFor({ state: "detached" })
-    assert.equal(await nav.getByRole("button", { name: "Next", exact: true }).isDisabled(), true)
+    assert.equal(await nav.getAttribute("aria-label"), "Reviews, 4 of 4")
     await page.keyboard.press("j")
     assert.equal(await page.locator("#at").textContent(), "d3")
   } finally {
@@ -323,7 +331,7 @@ test("outside a folder the pill has no folder group, and a menu row that opens a
     const page = await browser.newPage({ reducedMotion: "reduce" })
     await open(page, "?outside")
     await page.getByRole("button", { name: "Comments", exact: true }).waitFor()
-    assert.equal(await page.getByRole("group", { name: "Folder review" }).count(), 0)
+    assert.equal(await page.locator("[data-folder-nav]").count(), 0)
     assert.deepEqual(
       await page
         .getByRole("group", { name: "Document tools" })
@@ -377,7 +385,8 @@ test("a linked item in the public viewer can open its review folder", async () =
   try {
     const page = await browser.newPage({ reducedMotion: "reduce" })
     await open(page, "?linked&at=2&public&in=f")
-    await page.getByRole("button", { name: /Show the list/ }).click()
+    await page.locator("[data-folder-nav]").waitFor()
+    await page.keyboard.press("[")
     const list = page.getByRole("navigation", { name: "In Reviews" })
     assert.equal(
       await list.getByRole("link", { name: "Open folder", exact: true }).getAttribute("href"),
@@ -393,7 +402,7 @@ test("an item linked from another folder is marked in the list and opens through
   try {
     const page = await browser.newPage({ reducedMotion: "reduce" })
     await open(page, "?linked&at=1")
-    await page.getByRole("group", { name: "Folder review" }).waitFor()
+    await page.locator("[data-folder-nav]").waitFor()
     await page.keyboard.press("[")
     const list = page.getByRole("navigation", { name: "In Reviews" })
     await list.waitFor()

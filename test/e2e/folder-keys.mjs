@@ -10,6 +10,7 @@ const origin = new URL(process.env.DROP_URL ?? "http://127.0.0.1:3027")
 assert.ok(["127.0.0.1", "localhost"].includes(origin.hostname), "Run it against a local Drop: it signs up an account")
 const WAIT = 30_000
 const BAR = '[role="group"][aria-label="Document tools"]'
+const DOTS = "[data-folder-nav]"
 // Over 30 presses on a local build the slowest paint was 165 ms in Chromium and Firefox; 250 leaves room for a busy machine.
 const PAINT_MS = Number(process.env.PAINT_MS ?? 250)
 
@@ -75,15 +76,15 @@ if (process.env.BROWSER !== "firefox") {
   })
   const phone = await mobile.newPage()
   await phone.goto(new URL(`/d/${alpha.id}`, origin).href)
-  await phone.locator(`${BAR} [data-usage="folder-next"]`).tap({ timeout: WAIT })
+  await phone.locator(DOTS).getByRole("link", { name: "Bravo", exact: true }).tap({ timeout: WAIT })
   await phone.waitForURL(/bravo/, { timeout: WAIT })
-  check(true, "a single tap on the cold Next button opens Bravo")
+  check(true, "a single tap on Bravo's cold dot opens Bravo")
   await mobile.close()
 }
 
 const page = await context.newPage()
 await page.goto(new URL(`/d/${alpha.id}`, origin).href)
-await page.locator(`${BAR} [data-folder-nav] .folder-count`).getByText("1 / 5").waitFor({ timeout: WAIT })
+await page.locator(`${DOTS}[aria-label="Keys, 1 of 5"]`).waitFor({ timeout: WAIT })
 
 const heading = async () => {
   for (const frame of page.frames().slice(1)) {
@@ -103,20 +104,16 @@ const until = async (what, condition) => {
     await page.waitForTimeout(100)
   }
   const count = await page
-    .locator(`${BAR} .folder-count`)
-    .textContent()
+    .locator(DOTS)
+    .getAttribute("aria-label")
     .catch(() => "")
   check(false, `timed out waiting for ${what} (at ${count}, ${await page.title()}, frame ${(await heading()).text})`)
   return false
 }
 const shown = (title, at) =>
-  until(`${title}, ${at} / 5`, async () => {
-    const count = await page.locator(`${BAR} .folder-count`).textContent()
-    return (
-      count?.replace(/\s+/g, " ").trim() === `${at} / 5` &&
-      (await page.title()).startsWith(title) &&
-      (await heading()).text === title
-    )
+  until(`${title}, ${at} of 5`, async () => {
+    const count = await page.locator(DOTS).getAttribute("aria-label")
+    return count === `Keys, ${at} of 5` && (await page.title()).startsWith(title) && (await heading()).text === title
   })
 // From the next J or K on, every animation frame records the iframe on top of the document area. Afterwards each frame's
 // document says when it first painted, so a frame whose top iframe had not painted yet was blank.
@@ -202,19 +199,19 @@ const before = await page.evaluate((bar) => {
 }, BAR)
 check(before.bar, "the bar is on the page")
 
-const nextButton = await page.locator(`${BAR} [data-usage="folder-next"]`).boundingBox()
-assert.ok(nextButton, "the Next button is visible")
-await page.mouse.move(nextButton.x + nextButton.width / 2, nextButton.y + nextButton.height / 2)
+const nextDot = await page.locator(DOTS).getByRole("link", { name: "Bravo", exact: true }).boundingBox()
+assert.ok(nextDot, "Bravo's dot is visible")
+await page.mouse.move(nextDot.x + nextDot.width / 2, nextDot.y + nextDot.height / 2)
 check(
   await page
     .getByRole("tooltip")
-    .filter({ hasText: /Next/ })
+    .filter({ hasText: /Bravo/ })
     .waitFor({ timeout: 3000 })
     .then(
       () => true,
       () => false,
     ),
-  "the first mouse entry opens Next's tooltip without another move",
+  "the first mouse entry opens a dot's tooltip without another move",
 )
 await page.mouse.move(0, 0)
 

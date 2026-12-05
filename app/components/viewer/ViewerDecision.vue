@@ -12,6 +12,7 @@ const props = defineProps<{
   version?: number
   busy?: boolean
   readonly?: boolean
+  fullScreenOnPhone?: boolean
 }>()
 const emit = defineEmits<{
   answer: [index: number, value: DecisionAnswer | null, onSaved?: (saved: boolean) => void]
@@ -180,6 +181,10 @@ const root = useTemplateRef<HTMLElement>("root")
 const [DefineLabel, ReuseLabel] = createReusableTemplate<{ strong?: boolean; rider?: boolean }>()
 const [DefineTab, ReuseTab] = createReusableTemplate()
 const tab = ref(collapsed.value)
+const phone = useMediaQuery("(width < 40rem)")
+const onPhone = computed(() => mounted.value && Boolean(props.fullScreenOnPhone) && phone.value)
+const full = computed(() => onPhone.value && !tab.value)
+watch(full, (on) => on && root.value?.showPopover(), { flush: "post" })
 const morphing = ref<"fold" | "unfold" | null>(null)
 const TAB_TUCKED_INTO_TOOLBAR = 8
 let morphs: Animation[] = []
@@ -196,7 +201,7 @@ watch(
     if (morphing.value || fold === tab.value) return
     const box = root.value
     if (box?.contains(document.activeElement)) box.focus({ preventScroll: true })
-    if (reduced.value === "reduce" || !root.value) {
+    if (reduced.value === "reduce" || onPhone.value || !root.value) {
       tab.value = fold
       return void nextTick(focusAfterMorph)
     }
@@ -505,6 +510,9 @@ function nextOpen(from: number) {
     "
     data-decision
     :data-collapsed="tab || undefined"
+    :data-full="full || undefined"
+    :popover="full ? 'manual' : undefined"
+    :data-phone-screen="fullScreenOnPhone || undefined"
     :data-settled="settled || undefined"
   >
     <DefineLabel v-slot="{ strong, rider }">
@@ -549,7 +557,7 @@ function nextOpen(from: number) {
             }}<span v-if="decisions[0]!.multiple" class="font-normal text-muted"> · Multiple</span>
           </h2>
           <UButton
-            v-if="overflows || tall"
+            v-if="(overflows || tall) && !full"
             :aria-label="SIZES[tall]"
             class="shrink-0 self-start"
             color="neutral"
@@ -561,10 +569,10 @@ function nextOpen(from: number) {
           />
           <UButton
             aria-expanded="true"
-            aria-label="Fold"
+            :aria-label="full ? 'Close' : 'Fold'"
             class="shrink-0 self-start"
             color="neutral"
-            icon="i-mingcute-down-line"
+            :icon="full ? 'i-mingcute-close-line' : 'i-mingcute-down-line'"
             size="xs"
             variant="ghost"
             @click="collapsed = true"
@@ -843,6 +851,48 @@ function nextOpen(from: number) {
   margin-bottom: calc(-1 * var(--tab-overlap, 0px));
   padding-bottom: var(--tab-tuck, 0px);
   border-radius: 8px;
+}
+
+@media (width < 40rem) {
+  .decision[data-phone-screen]:not([data-full]) {
+    display: none;
+  }
+}
+
+.decision[data-full] {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  color: inherit;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.decision[data-full] .card {
+  flex: 1;
+}
+
+.decision[data-full] .head {
+  min-height: 52px;
+  align-items: center;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.decision[data-full] .head h2 {
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.decision[data-full] .scroller {
+  flex: 1;
+  max-height: none;
+  padding-top: 8px;
 }
 
 .scroller {
