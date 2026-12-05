@@ -12,6 +12,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>()
 const peek = defineModel<boolean>("peek", { default: false })
 useHead({ htmlAttrs: { "data-vitehub-pill": "mark" } })
+const keyboard = useKeyboardOpen()
 const root = useTemplateRef<HTMLElement>("root")
 const panel = useTemplateRef<HTMLElement>("panel")
 const toolbar = useTemplateRef<HTMLElement>("toolbar")
@@ -198,7 +199,12 @@ watch(
       >
         <slot name="decision" />
       </div>
-      <div class="review-place relative z-[2] grid max-w-full shrink-0 justify-items-center" :style="foldTo">
+      <div
+        class="review-place relative z-[2] grid max-w-full shrink-0 justify-items-center"
+        :class="{ 'review-away': keyboard }"
+        :style="foldTo"
+        :inert="keyboard"
+      >
         <div
           ref="toolbar"
           role="group"
@@ -268,6 +274,15 @@ watch(
   ),
 .review-tabs > :deep([data-page-tab]:is([data-state="hint"], [data-state="count"]) + [data-items-tab]) {
   margin-left: -1px;
+}
+
+/* Hidden, not removed, so the dock keeps its size and the tabs stay where they were as the keyboard opens. */
+.review-away {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 120ms var(--ease-out),
+    visibility 0s 120ms;
 }
 
 .review-toolbar {
@@ -420,6 +435,7 @@ watch(
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .review-away,
   .review-toolbar,
   .review-toolbar.folded,
   .review-handle,
