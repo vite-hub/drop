@@ -130,6 +130,7 @@ watch(
 )
 const commentsStatus = ref<"open" | "resolved">("open")
 const activityScope = ref<string[] | null>(null)
+watch(commentsOpen, (open) => open || (activityScope.value = null))
 const reviewDraft = provideReviewDraft(() => drop.value.id)
 const siteRef = useTemplateRef<{
   canDraw: boolean
@@ -164,7 +165,6 @@ async function showUnsent() {
   showComments()
 }
 function hideComments() {
-  activityScope.value = null
   if (popover.value?.type === "thread") popover.value = null
   commentsOpen.value = false
   tool.value = "browse"
@@ -2407,7 +2407,6 @@ watch(
     tool.value = "browse"
     commentsOpen.value = commentMode.value = false
     commentsStatus.value = "open"
-    activityScope.value = null
     moreOpen.value = detailsPop.value = shareOpen.value = editNoteOpen.value = peek.value = false
     shareInvoker.value = undefined
     sentNotice.value = true
