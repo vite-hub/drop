@@ -59,8 +59,10 @@ async function open(browser) {
       contentType: "text/html",
       body: `<style>body{margin:0}iframe{border:0;width:100vw;height:100vh}</style>
         <iframe sandbox="${PREVIEW_SANDBOX}" srcdoc="${escaped}"></iframe>
-        <script>addEventListener("message", (e) => {
-          if (e.data?.__drop && e.data.type === "ready") e.source.postMessage({ __drop: true, type: "markers", markers: ${JSON.stringify(markers)} }, "*");
+        <script>window.posts = []; addEventListener("message", (e) => {
+          if (!e.data?.__drop) return;
+          posts.push(e.data);
+          if (e.data.type === "ready") e.source.postMessage({ __drop: true, type: "markers", markers: ${JSON.stringify(markers)} }, "*");
         });</script>`,
     })
   })
@@ -108,6 +110,41 @@ for (const engine of [chromium, firefox]) {
         await frame.evaluate(() => document.querySelector('drop-bubble[data-id="c1"]').hasAttribute("data-on")),
         true,
       )
+    } finally {
+      await browser.close()
+    }
+  }, 120_000)
+
+  test(`${engine.name()}: clicking a margin chip in Comments mode anchors to the paragraph`, async () => {
+    const browser = await engine.launch()
+    try {
+      const { page, frame } = await open(browser)
+      const pill = await frame.locator('drop-bubble[data-id="c2"] .pl').boundingBox()
+      const point = { x: pill.x + 2, y: pill.y + pill.height / 2 }
+      await page.mouse.click(point.x, point.y)
+      await page.waitForFunction(() => posts.some((m) => m.type === "marker" && m.id === "c2"))
+
+      for (const pointComments of [true, false]) {
+        await page.evaluate((pointComments) => {
+          posts.length = 0
+          document
+            .querySelector("iframe")
+            .contentWindow.postMessage(
+              { __drop: true, type: "tool", tool: "comment", pointComments, clickComments: true },
+              "*",
+            )
+        }, pointComments)
+        await page.waitForFunction(() => posts.some((m) => m.type === "tool" && m.tool === "comment"))
+        await page.mouse.click(point.x, point.y)
+        const area = await page
+          .waitForFunction(() => posts.find((m) => m.type === "area"))
+          .then((handle) => handle.jsonValue())
+        const anchor = frame.locator(area.selector)
+        assert.equal(await anchor.evaluate((el) => el.localName), "p")
+        assert.match(await anchor.textContent(), /40 small local firms/)
+        assert.equal(area.ow, pointComments ? 0 : 1000)
+        assert.equal(area.oh, pointComments ? 0 : 1000)
+      }
     } finally {
       await browser.close()
     }

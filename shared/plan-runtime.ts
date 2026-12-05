@@ -44,11 +44,15 @@ export const ELEMENT_NAMING = String.raw`function pathOf(el, article) {
     return text ? name + ' "' + (text.length > 40 ? text.slice(0, 40) + "…" : text) + '"' : name;
   }
 
+  function isDocumentHit(el, skip) {
+    return el !== skip && el !== document.documentElement && !el.closest("drop-comments, drop-bubble, drop-ins");
+  }
+
   // A rectangle anchors to the smallest element that holds it, never the script's own root (skip). What shows on top
   // counts first: the element on top and those it sits in. So a box drawn on an open tooltip or menu anchors to it, not
   // to a smaller row it covers. When only the page holds the box among those, any element under it counts.
   function anchorFor(left, top, right, bottom, skip) {
-    const under = document.elementsFromPoint((left + right) / 2, (top + bottom) / 2).filter((el) => el !== skip && el !== document.documentElement && el.localName !== "drop-comments" && el.localName !== "drop-bubble" && el.localName !== "drop-ins");
+    const under = document.elementsFromPoint((left + right) / 2, (top + bottom) / 2).filter((el) => isDocumentHit(el, skip));
     const smallest = (els) => {
       let best = null, bestArea = Infinity;
       for (const el of els) {
@@ -1479,7 +1483,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
 
   // The element under a point, past Drop's own layer.
   function elementAt(x, y) {
-    return document.elementsFromPoint(x, y).find((el) => el !== host && el !== document.documentElement && el.localName !== "drop-comments" && el.localName !== "drop-bubble" && el.localName !== "drop-ins") || document.body;
+    return document.elementsFromPoint(x, y).find((el) => isDocumentHit(el, host)) || document.body;
   }
 
   let toolFrame = 0;
