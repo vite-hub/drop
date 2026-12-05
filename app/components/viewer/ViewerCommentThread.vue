@@ -172,6 +172,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
     data-comment-editor
     class="drop-comment-card flex min-h-0 flex-1 flex-col overflow-hidden bg-default text-default"
     :class="pending && 'p-2 in-[#drop-comments]:p-3'"
+    :data-floating="floating || undefined"
   >
     <template v-if="pending">
       <div class="mb-3 hidden items-center justify-between gap-2 in-[#drop-comments]:flex">
@@ -317,7 +318,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
             :quote="comment.quote"
             :suggestion="comment.suggestion"
           />
-          <p v-else-if="comment.quote" class="line-clamp-3 border-l-2 border-default pl-2.5 text-sm text-muted">
+          <p v-else-if="comment.quote && !floating" class="line-clamp-3 border-l-2 border-default pl-2.5 text-sm text-muted">
             {{ comment.quote }}
           </p>
         </div>
@@ -357,5 +358,83 @@ const edit = (messageId: string, text: string, ids: string[]) =>
 
 .drop-comment-card :deep([data-slot="comment-thread-title"]) {
   font-size: var(--text-sm);
+}
+
+/* Opened from a margin card, the thread keeps that card's look: 13px text on a 1.5 line, an 18px avatar beside a bold
+   name, the text under it without an indent, a hairline between messages, and a slim bar for its number and buttons. */
+.drop-comment-card[data-floating] :deep([data-slot="comment-thread"]) {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.drop-comment-card[data-floating] :deep([data-slot="comment-thread-header"]) {
+  min-height: 0;
+  border-block-end: 0;
+  padding: 0.25rem 0.25rem 0 0.75rem;
+}
+
+.drop-comment-card[data-floating] :deep([data-slot="comment-thread-title"]) {
+  color: var(--ui-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.drop-comment-card[data-floating] :deep([data-slot="comment-thread-messages"]) {
+  padding-block: 0;
+}
+
+.drop-comment-card[data-floating] :deep([data-slot="comment-reply"]) {
+  padding: 0.5rem 0.75rem;
+}
+
+.drop-comment-card[data-floating] :deep([data-slot="comment-reply"] + [data-slot="comment-reply"]) {
+  border-block-start: 1px solid var(--ui-border);
+}
+
+.drop-comment-card[data-floating] :deep([data-slot="comment-reply-header"]) {
+  min-height: 1.25rem;
+  gap: 0.375rem;
+}
+
+.drop-comment-card[data-floating] :deep([data-slot="comment-reply-header"] [data-slot="avatar-stack-item"]) {
+  width: 1.125rem;
+  height: 1.125rem;
+  font-size: 0.5625rem;
+}
+
+.drop-comment-card[data-floating] :deep([data-slot="comment-reply-author"]) {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+
+.drop-comment-card[data-floating] :deep([data-slot="comment-reply-content"] > :not([data-slot="comment-reply-header"])) {
+  margin-inline-start: 0;
+}
+
+.drop-comment-card[data-floating] :deep([data-slot="comment-reply"] [data-slot="markdown"]) {
+  font-size: 0.8125rem;
+  margin-top: 0.125rem;
+}
+
+/* Edit and Delete stay a hover away, as small icons that sit on the time's line instead of over the text. */
+.drop-comment-card[data-floating] :deep([data-slot="comment-reply-actions"]) {
+  top: 0.375rem;
+  right: 0.375rem;
+}
+
+.drop-comment-card[data-floating] :deep([data-slot="comment-reply-actions"] > :is(button, a)) {
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  padding: 0.25rem;
+  color: var(--ui-text-dimmed);
+}
+
+@media (pointer: fine) {
+  .drop-comment-card[data-floating] :deep([data-slot="comment-thread-header"] > :is(button, a)),
+  .drop-comment-card[data-floating] :deep([data-slot="comment-thread-actions"] :is(button, a)) {
+    min-width: 1.75rem;
+    min-height: 1.75rem;
+  }
 }
 </style>

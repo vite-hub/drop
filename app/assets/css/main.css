@@ -370,10 +370,23 @@ body {
   font-weight: var(--shiki-dark-font-weight) !important;
 }
 
-/* A comment's words render as Comark, whose typeset paints its grain behind the text. The review surface has its own,
-   so a message would sit in a lighter box on it. */
-[data-slot="comment-reply-body"] {
+/* A comment's words render as Comark. vite-hub/ui names them comment-reply-body, but its Markdown keeps its own markdown
+   slot, so vite-hub/ui's rules for the body miss and these match the markdown inside a reply. Comark's typeset paints its
+   grain behind the text, and the review surface has its own, so a message would sit in a lighter box on it. */
+[data-slot="comment-reply"] [data-slot="markdown"] {
   --comark-grain: none;
+}
+
+/* vite-hub/ui's sm size: the text matches the 14px name above it, on a 1.5 line, instead of the chat's 15px on 1.65. */
+[data-slot="comment-reply"][data-size="sm"] [data-slot="markdown"] {
+  --vh-typeset-leading: 1.5;
+  font-size: 0.875rem;
+}
+
+/* Comark puts its <style> first, so the chat typeset's first child is that, and the first paragraph kept a gap under the
+   name. */
+[data-slot="comment-reply"] [data-slot="markdown"] > style:first-child + * {
+  margin-block-start: 0;
 }
 
 /* On a phone, a comment box's Send and attach circles are big enough to aim at with a thumb, not only to hit. */
