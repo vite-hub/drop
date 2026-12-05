@@ -2,7 +2,7 @@ import type { CommentAgent, DropComment, DropVersion } from "#shared/types"
 
 export const BURST_GAP = 30 * 60 * 1000
 
-export interface ActivityPerson {
+interface ActivityPerson {
   id: string
   name: string
 }
