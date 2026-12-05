@@ -28,7 +28,7 @@ const Key = v.object({
 type Key = v.InferOutput<typeof Key>
 
 const WATCH_WAKE =
-  "If your harness can wake you when the process exits, use that. Otherwise, use a helper agent that can poll and wake you with the first 200 response body. Once a wake-up is set up, end your turn without waiting so your user sees you done. If neither wake-up is available, tell your user to ask you to check back; don't promise automatic follow-up."
+  "If your harness can wake you when the process exits, use that. Otherwise, use a helper agent that can poll and wake you with the first 200 response body. Once a wake-up is set up, end your turn without waiting so your user sees you done. A helper whose only job is the watch waits on the process instead: some harnesses close a helper that finishes, and its process with it. If neither wake-up is available, tell your user to ask you to check back; don't promise automatic follow-up."
 
 export const WATCH_HOW_TO = [
   "The URL watches drops you own for what their owner, your user, does: comment, approve, or answer a decision. It lasts 2 hours and is read-only.",
