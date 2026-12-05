@@ -56,12 +56,14 @@ date: 2026-12-11
 
 ![Before, an agent asked you to come back; after, it answers your comment in seconds](/releases/0.5.0/watch.webp)
 
-- **Any agent can wait for your comments** with the watch URL each publish returns.
+- **Any agent can wait for your comments** with the watch URL returned when its publish completes.
 - **Shape prose**, experimental in a Markdown drop's ⋯, lays the text out like code.
 - **Fixes** to pasting and the folded pill.
 
 Self-hosting: this release migrates the database, and backs up only a SQLite one first.
 ```
+
+The illustrated `0.4.0` notes are a site changelog example. The already-published GitHub release stays as it is; illustrated GitHub notes start with the next release.
 
 - **The title** is the one change most people will notice, as a sentence without a full stop. The app shows it as the headline.
 - **One picture under the title** shows that change: a `::compare` of before and after when something on screen moved, or a `::screenshot` with one or two marks when something new appeared. Write it with comark-ui's annotate blocks, render it, and save a screenshot of the figure as `public/releases/X.Y.Z/<name>.webp` at 2× scale, about 1200 pixels wide. The notes link it as a plain Markdown image, since GitHub renders neither comark blocks nor a root-relative path; the release job points `/` links at drop.vitehub.dev. Its alt text says what the picture shows. A release nobody sees, such as fixes only, needs no picture.

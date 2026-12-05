@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs"
 
 const UPPT_CHANGELOG_HEADING = "## 👉 Changelog"
 const SITE = "https://drop.vitehub.dev"
+const FENCED_CODE_BLOCK = /^ {0,3}((`|~)\2{2,})(?!\2)[^\n]*\n[\s\S]*?(?:^ {0,3}\1\2*[ \t]*$|(?![\s\S]))/gm
+const INLINE_CODE_OR_SITE_LINK = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)|(?<!\\)(\[[^\]\n]+\]\()\/(?!\/)/g
 
 export function parseNotes(markdown) {
   const [, head = "", body = ""] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(markdown) ?? []
@@ -17,10 +19,23 @@ export function parseNotes(markdown) {
   return notes
 }
 
+function rewriteProse(prose) {
+  return prose.replace(INLINE_CODE_OR_SITE_LINK, (match, code, label) => (code ? match : `${label}${SITE}/`))
+}
+
+function rewriteSiteLinks(markdown) {
+  let rewritten = ""
+  let offset = 0
+  for (const fence of markdown.matchAll(FENCED_CODE_BLOCK)) {
+    rewritten += rewriteProse(markdown.slice(offset, fence.index)) + fence[0]
+    offset = fence.index + fence[0].length
+  }
+  return rewritten + rewriteProse(markdown.slice(offset))
+}
+
 export function githubBody(notes, body) {
   const commits = body.indexOf(UPPT_CHANGELOG_HEADING)
-  // On GitHub a root-relative link or picture points nowhere, so they point at drop.vitehub.dev, which serves public/.
-  const notesBody = notes.body.replaceAll("](/", `](${SITE}/`)
+  const notesBody = rewriteSiteLinks(notes.body)
   return `## ${notes.title}\n\n${notesBody}\n${commits < 0 ? "" : `\n${body.slice(commits).trimEnd()}\n`}`
 }
 
