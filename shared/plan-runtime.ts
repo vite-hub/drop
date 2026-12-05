@@ -2,6 +2,7 @@ import PICKER from "../skills/prototype/assets/picker.js?raw"
 import THEME from "./theme.css?raw"
 import { CAPTURE } from "./viewport-capture"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
+import { COMMENT_ICON_PATHS } from "./comment-icon"
 import { REPLY_FACES, replyFacesCss } from "./reply-faces"
 import { PRESENCE_CURSOR_STYLE, PRESENCE_CURSORS } from "./presence-cursors"
 import { MAX_INK_POINTS, MAX_INK_STROKES } from "./schemas"
@@ -361,7 +362,7 @@ export const INK = String.raw`const SVG = "http://www.w3.org/2000/svg";
     faceStack(into, people, total, (person) => {
       const chip = document.createElement("span");
       chip.className = "chip"; chip.dataset.initials = initials(person.name); chip.style.background = faceTint(person.name);
-      if (person.image) { const img = document.createElement("img"); img.alt = ""; img.referrerPolicy = "no-referrer"; img.onload = () => { delete chip.dataset.initials; chip.appendChild(img); }; img.src = person.image; }
+      if (person.image) { const img = document.createElement("img"); img.alt = ""; img.referrerPolicy = "no-referrer"; img.onload = () => { delete chip.dataset.initials; chip.style.background = "none"; chip.appendChild(img); }; img.src = person.image; }
       return chip;
     }, (n) => { const more = document.createElement("span"); more.className = "more"; more.dataset.count = "+" + n; return more; });
     return into;
@@ -489,25 +490,25 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     ".cz-dialog{padding-bottom:var(--drop-bottom,0px)}" +
     // A prototype canvas's Hand (EVENT_HOLD): the tools' layer lets the pointer through to the picker, which shows grab.
     "html[data-prototype-hand] drop-comments{pointer-events:none!important}";
-  // comark-comments' speech bubble, in a given color.
-  const bubbleIcon = (color) => "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='" + color.replace("#", "%23") + "' stroke-width='2.2' stroke-linejoin='round'%3E%3Cpath d='M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z'/%3E%3C/svg%3E\")";
-  // A margin comment's bubble is the package's, in the page's own text after its quote, so it takes its room in the
-  // line as a doc's thread does and covers nothing. It's a <drop-bubble> with no text of its own: quotes are found and
-  // elements named (findRange, pathOf) as if it weren't there, and render() takes it out again. A word joiner keeps it
-  // on its quote's line, and the count is generated. The quote takes the package's anchor look (.cr-cm), as a highlight.
+  // A margin comment's bubble sits in the page's own text after its quote, so it takes its room in the line as a doc's
+  // thread does and covers nothing. It's a <drop-bubble> with no text of its own: quotes are found and elements named
+  // (findRange, pathOf) as if it weren't there, and render() takes it out again. The bubble stays inline, so the word
+  // joiner before its pill keeps it on its quote's line; the pill inside is a flex row, so the icon and the faces sit
+  // in its middle whatever the page's font. The count is generated. The quote takes the package's anchor look (.cr-cm),
+  // as a highlight.
+  const BUBBLE_ICON = ${JSON.stringify(`<svg viewBox="0 0 256 256" aria-hidden="true">${COMMENT_ICON_PATHS}</svg>`)};
   const BUBBLES = document.createElement("style");
   BUBBLES.textContent = COMMENTS_CSS +
     'html[data-drop-reading-quote] drop-bubble[data-drop-bubble]{display:none!important}' +
-    'drop-bubble.cr-bub:empty::before,drop-bubble.cr-bub b::before{content:"\\2060"}drop-bubble.cr-bub b{font:inherit;color:inherit}' +
-    'drop-bubble.cr-bub b::before{content:"\\2060" attr(data-n)}drop-bubble.cr-bub b.rf{display:inline-flex;align-items:center;vertical-align:middle}drop-bubble.cr-bub b.rf::before{content:"\\2060"}' +
-    ${JSON.stringify(replyFacesCss("drop-bubble.cr-bub .rf", 14, "var(--foreground)", 7) + "drop-bubble.cr-bub .rf{pointer-events:none}drop-bubble.cr-bub .rf .chip[data-initials]::before{content:attr(data-initials)}drop-bubble.cr-bub .rf .more::before{content:attr(data-count)}")} +
+    'drop-bubble.cr-bub{margin-left:.25em;padding:0;border:0;background:none;vertical-align:baseline}drop-bubble.cr-bub::before{content:"\\2060"}' +
     // Drop's bubble stands out from the page, as its selection bar does: dark on a light theme, white on a dark one.
-    // The package's icon is a grey image, so each theme gets one in the page's own background color.
-    "drop-bubble.cr-bub{--cr-icon:" + bubbleIcon("#fafafa") + ";border-color:var(--foreground);background-color:var(--foreground);color:var(--background);transition:box-shadow .12s}" +
-    ":root.dark drop-bubble.cr-bub{--cr-icon:" + bubbleIcon("#0a0a0a") + "}" +
+    'drop-bubble.cr-bub>.pl{display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 6px 0 5px;box-sizing:border-box;vertical-align:middle;border-radius:10px;background:var(--foreground);color:var(--background);font:600 11px/1 var(--font-sans);font-variant-numeric:tabular-nums;transition:box-shadow .12s}' +
+    'drop-bubble.cr-bub>.pl>svg{width:12px;height:12px;flex:none;fill:none;stroke:currentColor;stroke-width:20;stroke-linecap:round;stroke-linejoin:round}' +
+    'drop-bubble.cr-bub b{font:inherit;color:inherit}drop-bubble.cr-bub b::before{content:attr(data-n)}drop-bubble.cr-bub b.rf{display:flex;align-items:center}drop-bubble.cr-bub b.rf::before{content:none}' +
+    ${JSON.stringify(replyFacesCss("drop-bubble.cr-bub .rf", 14, "var(--foreground)", 7) + "drop-bubble.cr-bub .rf{pointer-events:none}drop-bubble.cr-bub .rf .chip[data-initials]::before{content:attr(data-initials)}drop-bubble.cr-bub .rf .more::before{content:attr(data-count)}")} +
     // A display formula's box is a centered row: a mark at its end keeps its own size, beside the formula.
     ".cmh-display>drop-bubble,.cmh-display>drop-ins{flex:none;align-self:center}" +
-    "drop-bubble.cr-bub:hover,drop-bubble.cr-bub[data-on]{border-color:var(--foreground);color:var(--background);box-shadow:0 0 0 3px color-mix(in oklab,var(--foreground) 18%,transparent)}" +
+    "drop-bubble.cr-bub:hover>.pl,drop-bubble.cr-bub[data-on]>.pl{box-shadow:0 0 0 3px color-mix(in oklab,var(--foreground) 18%,transparent)}" +
     // The package's .cr-cm tint and underline, in ViteHub's comment blue (--vh-comment-mark, from MARKS_CSS in
     // pageStyle), as the areas are, not the package's amber.
     "::highlight(drop-margin){background-color:color-mix(in srgb,var(--vh-comment-mark) 22%,transparent);text-decoration:underline 2px color-mix(in srgb,var(--vh-comment-mark) 80%,transparent);text-underline-offset:.25em}" +
@@ -797,9 +798,13 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const change = m.suggestion == null ? "" : m.suggestion ? ": replace \u201c" + m.quote + "\u201d with \u201c" + m.suggestion + "\u201d" : ": delete \u201c" + m.quote + "\u201d";
     bubble.setAttribute("aria-label", (m.suggestion == null ? "Comment" : "Suggestion") + " by " + (m.author || "someone") + change + (replies ? ", " + replies + (replies === 1 ? " reply" : " replies") : "") + answeredBy(m) + (m.waiting ? ", " + waitingText(m).toLowerCase() : ""));
     // Like the package's: the count only once the thread has more than its first comment.
+    const pill = document.createElement("span");
+    pill.className = "pl";
+    pill.innerHTML = BUBBLE_ICON;
     const faces = answeredFaces(m);
-    if (faces) bubble.appendChild(faces);
-    else if (replies) { const count = document.createElement("b"); count.dataset.n = String(replies + 1); bubble.appendChild(count); }
+    if (faces) pill.appendChild(faces);
+    else if (replies) { const count = document.createElement("b"); count.dataset.n = String(replies + 1); pill.appendChild(count); }
+    bubble.appendChild(pill);
     afterQuote(range).insertNode(bubble);
     bubbles.set(m.id, bubble);
   }
@@ -2225,16 +2230,18 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   if (article) article.addEventListener("drop-links-layout", () => { if (markers.length) render(); });
   // An element that shows or hides without changing size, such as a tooltip that fades, changes a class, a style, or
   // its hidden or open attribute, or ends a transition: pins on elements are placed again then. Drop's own changes
-  // (the root's custom properties, its hosts in the page) don't count.
+  // (the root's custom properties, its hosts and bubbles in the page) don't count: a bubble's hover ends a transition,
+  // and drawing it again under the pointer would start the next one, many times a second.
   let reshowTimer = 0;
   const reshow = () => {
     if (reshowTimer || !markers.some((m) => m.kind !== "text")) return;
     reshowTimer = setTimeout(() => { reshowTimer = 0; render(); }, 100);
   };
+  const ours = (el) => el === document.documentElement || Boolean(el.closest && el.closest("drop-comments, drop-bubble, drop-ins"));
   new MutationObserver((records) => {
-    if (records.some((r) => r.target !== document.documentElement && r.target.localName !== "drop-comments")) reshow();
+    if (records.some((r) => !ours(r.target))) reshow();
   }).observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ["class", "style", "hidden", "open"] });
-  document.addEventListener("transitionend", reshow, true);
+  document.addEventListener("transitionend", (e) => { if (!ours(e.target)) reshow(); }, true);
   document.documentElement.appendChild(host);
   document.head.appendChild(pageStyle);
 

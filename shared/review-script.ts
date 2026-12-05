@@ -2,6 +2,7 @@ import PAGE_PILL from "vite-hub/page/pill.js?raw"
 import DROP_MARK from "./drop-mark.svg?raw"
 import { ELEMENT_NAMING, INK, KEY_SCROLL, PALETTE_KEY } from "./plan-runtime"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
+import { COMMENT_ICON_PATHS } from "./comment-icon"
 import { REPLY_FACES, replyFacesCss } from "./reply-faces"
 import { MARK_COLORS, MARK_TIPS } from "./utils/marker"
 import { REVIEW_HOST_VERSION } from "./review-host"
@@ -172,9 +173,7 @@ drop-review-pill:is([edge=left], [edge=right]) .track { flex-direction: column; 
 
 const svg = (path: string) => `<svg viewBox="0 0 256 256" aria-hidden="true">${path}</svg>`
 const ICONS = {
-  comment: svg(
-    `<path d="M132 36a92 92 0 0 1 0 184H56a16 16 0 0 1-16-16v-76a92 92 0 0 1 92-92z"/><path d="M104 108h60M104 150h28"/>`,
-  ),
+  comment: svg(COMMENT_ICON_PATHS),
   eye: svg(
     `<path d="M24 128s40-72 104-72 104 72 104 72-40 72-104 72S24 128 24 128z"/><circle cx="128" cy="128" r="28"/>`,
   ),
