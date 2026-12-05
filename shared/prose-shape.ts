@@ -206,7 +206,7 @@ export const PROSE_SHAPE_SCRIPT = String.raw`(() => {
   const SKIP = "pre, table, dl, nav, figure, .drop-embed, .drop-questions, [data-drop-added]";
   const BLOCKS = "p, ul, ol, pre, table, blockquote, div, figure, dl";
   const UNMARKED = "code, kbd, math, svg";
-  const blocks = [...article.querySelectorAll("p, li")].filter((block) => !block.closest(SKIP) && !block.querySelector(BLOCKS));
+  const proseBlocks = () => [...article.querySelectorAll("p, li")].filter((block) => !block.closest(SKIP) && !block.querySelector(BLOCKS));
   function prose(block) {
     let text = "";
     const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
@@ -216,7 +216,7 @@ export const PROSE_SHAPE_SCRIPT = String.raw`(() => {
     }
     return text;
   }
-  const fits = shapeFits(blocks.map(prose), shapeText);
+  const fits = shapeFits(proseBlocks().map(prose), shapeText);
   parent.postMessage({ __drop: true, type: "shape-fits", fits }, "*");
   if (!fits) return;
   const KINDS = ${JSON.stringify(KINDS)};
@@ -273,7 +273,7 @@ export const PROSE_SHAPE_SCRIPT = String.raw`(() => {
     clear();
     width = article.clientWidth;
     if (!document.documentElement.classList.contains("drop-shape")) return;
-    for (const block of blocks) shapeBlock(block);
+    for (const block of proseBlocks()) shapeBlock(block);
   }
 
   document.addEventListener("drop:shape", apply);

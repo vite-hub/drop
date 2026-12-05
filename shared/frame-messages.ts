@@ -11,6 +11,13 @@ const RuntimeErrorKind = v.picklist(["error", "rejection", "console", "load"])
 
 export const FrameMessage = v.variant("type", [
   v.object({ type: v.literal("ready") }),
+  v.object({
+    type: v.literal("scroll-at"),
+    id: v.pipe(v.string(), v.maxLength(300)),
+    top: v.pipe(v.number(), v.finite()),
+    fraction: v.pipe(v.number(), v.minValue(0), v.maxValue(1)),
+  }),
+  v.object({ type: v.literal("settled") }),
   v.object({ type: v.literal("navigate"), ...path }),
   v.object({ type: v.literal("host"), ...path }),
   v.object({ type: v.literal("location"), ...path }),
@@ -108,6 +115,11 @@ export const FrameMessage = v.variant("type", [
   }),
   v.object({ type: v.literal("unplaced"), ids: v.array(v.string()) }),
   v.object({ type: v.literal("shape-fits"), fits: v.boolean() }),
+  v.object({
+    type: v.literal("morphed"),
+    changed: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
+    fallback: v.optional(v.literal(true)),
+  }),
   v.object({
     type: v.literal("touch"),
     phase: v.picklist(["start", "move", "end", "cancel"]),

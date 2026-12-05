@@ -1,4 +1,4 @@
-import { DOC_WIDTHS, type DocWidth, planDocument } from "#shared/documents"
+import { DOC_WIDTHS, type DocWidth, imageSource, planDocument } from "#shared/documents"
 import type { FrameMessage } from "#shared/frame-messages"
 import { injectRuntime, withVariantBar } from "#shared/plan-runtime"
 import { answeredBy } from "#shared/reply-faces"
@@ -80,17 +80,18 @@ export function useViewerFrame(options: {
   const mediaScope = computed(() => {
     const path = mediaPath.value
     const pageKey = path === null ? null : (appStaticPageFor(pages.value, path) ?? path)
-    return JSON.stringify([drop.value.id, drop.value.version, pageKey])
+    return JSON.stringify([drop.value.id, pageKey])
   })
   const trashed = computed(() => drop.value.trashedAt !== null)
 
+  let imagePage: { id: string; dark: boolean; data: string } | undefined
   const imageBlob = shallowRef<Blob>()
   const { base64: imageData } = useBase64(imageBlob)
   onMounted(() =>
     watch(
       () => (drop.value.kind === "image" ? drop.value.url : undefined),
       async (url) => {
-        imageBlob.value = undefined
+        if (!url || imagePage?.id !== drop.value.id) imageBlob.value = undefined
         if (!url) return
         const blob =
           (await takePrefetched<Blob>(keys.image(url))) ??
@@ -141,8 +142,15 @@ export function useViewerFrame(options: {
     const source = html != null ? { ...files.value, [path]: html } : files.value
     return injectRuntime(buildProjectDocument(source, path), dark.value, startInset, true)
   }
-  const srcdoc = computed(() => variantBar(frameContent()))
+  const content = computed(() => frameContent())
+  const kept = shallowRef<{ id: string; content: string } | null>(null)
+  const srcdoc = computed<string>((loaded) =>
+    loaded !== undefined && kept.value?.id === drop.value.id && kept.value.content === content.value
+      ? loaded
+      : variantBar(content.value),
+  )
   const url = useRequestURL()
+  const docBody = computed(() => (drop.value.kind === "markdown" ? deferAttachments(drop.value, url) : ""))
   function markdownDocument(markdown: DropDetail) {
     return planDocument(
       "markdown",
@@ -160,8 +168,13 @@ export function useViewerFrame(options: {
     const { kind } = drop.value
     if (!mounted.value || kind === "folder" || kind === "site" || kind === "board" || kind === "link") return ""
     if (kind === "app") return appDocument(page.value)
-    if (kind === "image")
-      return imageData.value ? planDocument("image", imageData.value, dark.value, "", startInset) : ""
+    if (kind === "image") {
+      if (imagePage?.id !== drop.value.id || imagePage.dark !== dark.value) {
+        if (!imageData.value) return ""
+        imagePage = { id: drop.value.id, dark: dark.value, data: imageData.value }
+      }
+      return planDocument("image", imagePage.data, dark.value, "", startInset)
+    }
     if (attached.deferred.value) return markdownDocument(drop.value)
     if (!attached.ready.value) return ""
     return planDocument(
@@ -178,8 +191,16 @@ export function useViewerFrame(options: {
   }
 
   const contentOrigin = computed(() => drop.value.contentOrigin)
+  const hostUrl = () => (contentOrigin.value ? contentOrigin.value + (isApp.value ? location.value : "/") : undefined)
+  const frameSrc = ref(hostUrl())
+  const frameKey = ref(0)
   const docFrames = useDocFrames(
-    () => (contentOrigin.value || !srcdoc.value ? null : { id: drop.value.id, srcdoc: srcdoc.value }),
+    () => {
+      const { id } = drop.value
+      if (contentOrigin.value)
+        return frameSrc.value ? { id, src: frameSrc.value, place: frameSrc.value, rev: frameKey.value } : null
+      return srcdoc.value ? { id, srcdoc: srcdoc.value, ...(isApp.value ? { place: page.value } : {}) } : null
+    },
     () =>
       mounted.value && drop.value.kind === "markdown"
         ? (options.neighbours?.() ?? []).flatMap((next) =>
@@ -190,9 +211,6 @@ export function useViewerFrame(options: {
         : [],
   )
   const frame = computed(() => options.frame.value ?? docFrames.element.value)
-  const hostUrl = () => (contentOrigin.value ? contentOrigin.value + (isApp.value ? location.value : "/") : undefined)
-  const frameSrc = ref(hostUrl())
-  const frameKey = ref(0)
   let frameDocument = ""
   let frameLocation = ""
   let asked = false
@@ -200,6 +218,12 @@ export function useViewerFrame(options: {
     frameSrc.value = hostUrl()
     frameKey.value++
     asked = false
+  }
+  function reloadInPlace() {
+    ready.value = false
+    variants.value = null
+    if (contentOrigin.value) reloadFrame()
+    else docFrames.reload()
   }
   function openPath(path: string) {
     if (!contentOrigin.value) return
@@ -393,6 +417,9 @@ export function useViewerFrame(options: {
       case "unplaced":
         unplaced.value = new Set(message.ids)
         return
+      case "morphed":
+        if (message.fallback) kept.value = null
+        return
       case "shape-fits":
         shapeFits.value = message.fits
         return
@@ -400,6 +427,7 @@ export function useViewerFrame(options: {
         frameTool.value = message.tool
         return
       case "ready":
+        kept.value = null
         embeds.reloaded()
         variants.value = null
         frameTool.value = "browse"
@@ -432,6 +460,26 @@ export function useViewerFrame(options: {
     }
   })
   onMounted(() => contentOrigin.value && send({ type: "hello" }))
+  let shown: { id: string; content: string; body: string } | null = null
+  watch(
+    [content, docBody],
+    ([next, body]) => {
+      const before = shown
+      const { id } = drop.value
+      shown = { id, content: next, body }
+      const morph =
+        before?.id === id &&
+        ready.value &&
+        !contentOrigin.value &&
+        !!body &&
+        !!before.body &&
+        body !== before.body &&
+        next === before.content.replace(before.body, () => body)
+      kept.value = morph ? { id, content: next } : null
+      if (morph) send({ type: "morph", before: before.body, html: body })
+    },
+    { flush: "sync", immediate: true },
+  )
   watch(
     [srcdoc, () => isApp.value && location.value, contentOrigin, () => drop.value.id],
     ([value, at, origin, id], [before, , oldOrigin, oldId]) => {
@@ -544,6 +592,11 @@ export function useViewerFrame(options: {
     [ready, () => ({ ...annotations.overlays }), () => options.comments?.value],
     () => ready.value && send({ type: "view", ...annotations.overlays, ...options.comments?.value }),
   )
+  watch(imageData, (data) => {
+    if (!data || !imagePage || imagePage.id !== drop.value.id || imagePage.data === data || !ready.value) return
+    imagePage.data = data
+    send({ type: "swap-image", src: imageSource(data) })
+  })
   watch(annotations.draftingArea, (now, before) => before && !now && send({ type: "clear-area" }))
   watch(
     () => ready.value && (options.swipe?.value ?? false),
@@ -568,14 +621,17 @@ export function useViewerFrame(options: {
   })
 
   const frameScheme = computed(() => (dark.value && ready.value ? "dark" : "light"))
+  const pageScheme = computed(() => (dark.value ? "dark" : "light"))
 
   return {
     srcdoc,
     docFrames,
+    reloadInPlace,
     contentOrigin,
     frameSrc,
     frameKey,
     frameScheme,
+    pageScheme,
     ready,
     send,
     unplaced,

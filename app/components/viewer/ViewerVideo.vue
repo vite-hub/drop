@@ -61,6 +61,24 @@ onMounted(() => {
   if (element.readyState >= HTMLMediaElement.HAVE_METADATA) go()
   else element.addEventListener("loadedmetadata", go, { once: true })
 })
+watch(
+  () => props.src,
+  () => {
+    const element = video.value
+    if (!element) return
+    const { currentTime, paused } = element
+    element.addEventListener(
+      "loadedmetadata",
+      () => {
+        element.currentTime = Math.min(currentTime, element.duration || currentTime)
+        if (!paused) void element.play().catch(() => {})
+      },
+      { once: true },
+    )
+    element.load()
+  },
+  { flush: "post" },
+)
 let savedAt = 0
 function saveSpot(event: Event) {
   const element = video.value
