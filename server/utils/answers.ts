@@ -27,7 +27,6 @@ const ADDED_COLUMNS = {
   note_session: "text",
   note_sequence: "integer",
   note_issued_at: "integer",
-  picked_label: "text",
 }
 let table: Promise<void> | undefined
 function ensureTable() {
@@ -104,7 +103,7 @@ export async function recordAnswer(link: string, userId: string, answer: QuizAns
       ${note === undefined ? null : now}, ${note === undefined ? null : session},
       ${note === undefined ? null : sequence}, ${note === undefined ? null : issuedAt}
     WHERE EXISTS (SELECT 1 FROM drop_answers WHERE link = ${link} AND question = ${answer.id})
-      OR (SELECT count(DISTINCT question) FROM drop_answers WHERE link = ${link} AND kind <> 'task') < ${MAX_QUIZ_BLOCKS}
+      OR (SELECT count(DISTINCT question) FROM drop_answers WHERE link = ${link}) < ${MAX_QUIZ_BLOCKS}
     ON CONFLICT (link, question, user_id) DO UPDATE SET
       first_choice = CASE WHEN ${first} THEN excluded.first_choice ELSE first_choice END,
       first_correct = CASE WHEN ${first} THEN excluded.first_correct ELSE first_correct END,
@@ -135,7 +134,7 @@ export async function recordAnswer(link: string, userId: string, answer: QuizAns
 const latestAnswer = (kind: QuizKind, row: { choice: string; correct: number | null; note: unknown }): QuizAnswer => ({
   choice: v.parse(Keys, row.choice),
   correct: v.parse(Correct, row.correct),
-  ...(kind === "poll" || kind === "task" ? { note: v.parse(Note, row.note) } : {}),
+  ...(kind === "poll" ? { note: v.parse(Note, row.note) } : {}),
 })
 
 const Keys = v.pipe(v.string(), v.parseJson(), v.array(v.string()))
@@ -156,7 +155,6 @@ const AnswerRow = v.object({
   choice: v.string(),
   correct: v.nullable(v.number()),
   note: v.nullable(v.string()),
-  picked_label: v.nullish(v.string()),
   attempts: v.number(),
   updated_at: v.number(),
 })
@@ -168,12 +166,11 @@ export interface StoredAnswer {
   latest: QuizAnswer
   attempts: number
   answeredAt: number
-  pickedLabel?: string
 }
 
 export async function answersOf(link: string, userId: string): Promise<StoredAnswer[]> {
   const rows = await reading(() =>
-    db.all(sql`SELECT question, kind, first_choice, first_correct, choice, correct, note, picked_label, attempts, updated_at
+    db.all(sql`SELECT question, kind, first_choice, first_correct, choice, correct, note, attempts, updated_at
       FROM drop_answers WHERE link = ${link} AND user_id = ${userId} ORDER BY created_at, question`),
   )
   return rows.map((row) => {
@@ -185,7 +182,6 @@ export async function answersOf(link: string, userId: string): Promise<StoredAns
       latest: latestAnswer(answer.kind, answer),
       attempts: answer.attempts,
       answeredAt: answer.updated_at,
-      ...(answer.picked_label ? { pickedLabel: answer.picked_label } : {}),
     }
   })
 }
@@ -214,7 +210,7 @@ export async function pollNotes(link: string): Promise<Map<string, PollNote[]>> 
   return notes
 }
 
-export type QuizTally = QuizResult & { kind: Exclude<QuizKind, "recall" | "task"> }
+export type QuizTally = QuizResult & { kind: Exclude<QuizKind, "recall"> }
 
 export async function quizResults(
   link: string,
@@ -231,11 +227,11 @@ export async function quizResults(
     db.all<{ question: string; option: string | null; people: number; kind: string | null }>(sql`
       SELECT a.question, o.value AS option, count(*) AS people, NULL AS kind
       FROM drop_answers a, json_each(${counted}) o
-      WHERE a.link = ${link} AND a.kind NOT IN ('recall', 'task')${only}
+      WHERE a.link = ${link} AND a.kind <> 'recall'${only}
       GROUP BY a.question, o.value
       UNION ALL
       SELECT a.question, NULL, count(*), max(a.kind) FROM drop_answers a
-      WHERE a.link = ${link} AND a.kind NOT IN ('recall', 'task') AND ${counted} <> '[]'${only}
+      WHERE a.link = ${link} AND a.kind <> 'recall' AND ${counted} <> '[]'${only}
       GROUP BY a.question`),
   )
   const tallies = new Map<string, { kind: QuizTally["kind"]; counts: Map<string, number>; total: number }>()

@@ -77,13 +77,6 @@ main { width: min(100% - 2rem, var(--drop-column, 52rem) + var(--drop-rail, 0px)
 @media print { .typeset :is(.drop-embed-pin, .drop-embed-area, .drop-embed-caption) { display: none; } .drop-embed-page { break-inside: avoid; width: min(100%, (100vh - 9.5rem) * var(--drop-page-ratio, 1000 / 1414)); margin-inline: auto; } .drop-embed[data-kind="pdf"], .drop-embed-page { border: 0; background: none; } }
 /* An image on its way (DEFERRED_FILES_SCRIPT) keeps a screenshot's room, so the text below doesn't jump as much. */
 .typeset img[data-drop-image] { width: 100%; aspect-ratio: 16 / 10; background: var(--muted); }
-/* A doc published with the retired ::queue reads as a plain list of its tasks (server/utils/markdown-retired.ts). */
-.drop-queue-retired { color: var(--muted-foreground); font-size: .875em; }
-.drop-task { margin: 2em 0 0; padding: 1.25em 0 0; border-top: 1px solid var(--border); }
-.drop-task > :last-child { margin-bottom: 0; }
-.drop-task-id { margin: 0 0 .5em; color: var(--muted-foreground); font: 500 .8125rem/1.25rem ui-monospace, SFMono-Regular, Menlo, monospace; }
-.drop-task-id a { color: inherit; }
-.drop-task-context { color: var(--muted-foreground); font-size: .9em; }
 `
 
 const DEFERRED_FILES_SCRIPT = String.raw`(() => {

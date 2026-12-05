@@ -17,6 +17,25 @@ beforeEach(() => {
 const ada = { ...who, userId: "ada", name: "Ada", email: "ada@example.com", actorName: "Ada" }
 const bob = { ...who, userId: "bob", name: "Bob", email: "bob@example.com", actorName: "Bob" }
 
+test("published queues keep task slot content visible without restoring task answers or authoring", async () => {
+  const { lintMarkdown, renderMarkdownCached } = await import("../../server/utils/markdown-document.ts")
+  const markdown = `::queue\n:::task{#ENG-1}\n#default\n### [The proposal](https://example.com/proposal)\n\nProposal body\n\n#options\n- Merge\n- Close\n\n#context\nDecision context\n:::\n\n:::task\n### Untitled task\n:::\n::\n`
+  const { html } = await renderMarkdownCached("retired.md", async () => markdown)
+  assert.match(html, /Unsupported component: queue/)
+  assert.ok(!html.includes("<template"), "task slot content must not be hidden inside a template")
+  assert.match(html, /<a\b[^>]*href="https:\/\/example.com\/proposal"[^>]*>/)
+  assert.match(html, /<p>Proposal body<\/p>/)
+  assert.match(html, /<li>Merge<\/li>\s*<li>Close<\/li>/)
+  assert.match(html, /Decision context/)
+  assert.match(html, /<h3\b[^>]*>Untitled task/)
+  assert.doesNotMatch(html, /data-quiz-kind=/)
+  assert.ok(
+    (await lintMarkdown(markdown)).some(
+      ({ rule, severity }) => rule === "comark/unknown-component" && severity === "error",
+    ),
+  )
+})
+
 // What comark-quiz renders, as far as Drop reads it: each block's id and kind, and its options' keys.
 const QUIZ_HTML = [
   '<div class="quiz" data-quiz-id="capital" data-quiz-kind="question"><p>Capital of France?</p>',
@@ -60,6 +79,7 @@ function detail(id, version) {
 const status = (expected) => (error) => error.status === expected
 
 test("a database without the answers table gets it on the first read, index and triggers included", async () => {
+  sql.exec("DROP TABLE drop_answers")
   assert.equal(sql.prepare("SELECT 1 FROM sqlite_master WHERE name = 'drop_answers'").get(), undefined)
   assert.deepEqual(await answersOf("doc", "ada"), [])
   assert.deepEqual(
@@ -73,7 +93,7 @@ test("a database without the answers table gets it on the first read, index and 
     sql
       .prepare("PRAGMA table_info(drop_answers)")
       .all()
-      .slice(-12)
+      .slice(-11)
       .map((column) => column.name),
     [
       "first_session",
@@ -87,7 +107,6 @@ test("a database without the answers table gets it on the first read, index and 
       "note_session",
       "note_sequence",
       "note_issued_at",
-      "picked_label",
     ],
   )
 })
@@ -550,59 +569,4 @@ test("a voter's note is kept with their vote, comes back only to them, and an ed
     correct: true,
   })
   assert.equal(sql.prepare("SELECT note FROM drop_answers WHERE link = 'notes-q'").get().note, null)
-})
-
-test("a retired ::queue still opens: tasks render read-only, keep their comment anchor, and take no new answers", async () => {
-  const { renderMarkdownCached } = await import("../../server/utils/markdown-document.ts")
-  const { html } = await renderMarkdownCached(
-    "retired.md",
-    async () =>
-      `::queue\n:::task{#ENG-1 href="https://example.com/a"}\n#default\n### [The proposal](https://example.com/proposal)\nBody\n\n#options\n- Merge\n- Close\n\n#context\nWhy\n:::\n\n:::task\n### Untitled\n:::\n::\n`,
-  )
-  assert.match(html, /<p class="drop-queue-retired">This queue is read-only\./)
-  assert.match(
-    html,
-    /<article class="drop-task" data-quiz-id="ENG-1"><p class="drop-task-id"><a href="https:\/\/example.com\/a">ENG-1<\/a><\/p>/,
-  )
-  assert.match(html, /href="https:\/\/example.com\/proposal"/)
-  assert.match(html, /Body/)
-  assert.match(html, /<div class="drop-task-options">[\s\S]*Merge[\s\S]*Close[\s\S]*<\/div>/)
-  assert.match(html, /<aside class="drop-task-context">[\s\S]*Why[\s\S]*<\/aside>/)
-  assert.match(html, /data-quiz-id="task-2"/)
-  assert.doesNotMatch(html, /data-quiz-kind|Unsupported component/)
-  assert.equal(quizBlocks(html).size, 0)
-
-  await quizDoc("retired", { visibility: "public", access: "view" }, html)
-  state.who = ada
-  await assert.rejects(post("retired", { id: "ENG-1", kind: "task", choice: ["done"], correct: null }), status(400))
-
-  sql
-    .prepare(
-      "INSERT INTO drop_answers (link, question, user_id, kind, first_choice, choice, attempts, created_at, updated_at, picked_label) VALUES ('retired', 'ENG-1', 'ada', 'task', '[\"1\"]', '[\"1\"]', 1, 1, 2, 'Merge')",
-    )
-    .run()
-  const [kept] = await answersOf("retired", "ada")
-  assert.equal(kept.kind, "task")
-  assert.equal(kept.pickedLabel, "Merge")
-  assert.equal((await quizResults("retired")).size, 0, "a decision isn't a vote")
-})
-
-test("publishing a new ::queue fails once, saying where tasks go now; one shown as code still publishes", async () => {
-  const { lintMarkdown } = await import("../../server/utils/markdown-document.ts")
-  const errors = async (source) => (await lintMarkdown(source)).filter(({ severity }) => severity === "error")
-  const queue = `# Review\n\n::queue\n:::task{#a}\n### A\n:::\n\n:::task{#b}\n### B\n:::\n::\n\nAlso :task[inline]{#c}\n`
-  assert.deepEqual(await errors(queue), [
-    {
-      rule: "drop/queue-retired",
-      severity: "error",
-      line: 3,
-      column: 1,
-      message: "::queue was retired.",
-      fix: "Publish each task as its own drop in one folder; people step through them with J and K. The review-folder skill has the steps.",
-    },
-  ])
-  assert.deepEqual(await errors("```md\n::queue\n:::task\n### Shown as code\n:::\n::\n```\n"), [])
-  const formula =
-    "$$\n\\begin{gathered}\n::task::State \\to \\mathrm{done} \\\\\n::\n\\mathrm{job}::State \\to \\mathrm{idle}\n\\end{gathered}\n$$\n"
-  assert.deepEqual(await lintMarkdown(formula), [])
 })
