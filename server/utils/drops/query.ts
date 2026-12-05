@@ -1025,6 +1025,21 @@ async function bodyOf(
   return detail
 }
 
+export async function draftHtml(
+  row: DropRow,
+  draft: { markdown: string; updatedAt: number },
+  origin: string,
+  event?: H3Event,
+) {
+  const { renderMarkdownBody, withDocProperties } = await import("../markdown-document")
+  const { absoluteFavicons } = await import("../favicons")
+  const rendered = await renderMarkdownBody(draft.markdown, `previews/${row.id}.md`, event)
+  return absoluteFavicons(
+    await withDocProperties(rendered.html, { resources: resourcesOf(row), updatedAt: draft.updatedAt }),
+    origin,
+  )
+}
+
 function linkedSourceFolder(row: DropRow, who: Identity | null, days: number) {
   const parent = openableAncestors(row, who, days).at(-1)
   if (parent && parent.id === row.parentId) return { id: parent.id, title: parent.title }

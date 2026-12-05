@@ -112,7 +112,15 @@ export const state = (globalThis.dropTest = {
   failServe: false,
   failCacheDelete: false,
   blob: {
-    list: async () => [null, { blobs: [...objects.keys()].map((pathname) => ({ pathname })) }],
+    list: async ({ prefix = "" } = {}) => [
+      null,
+      {
+        blobs: [...objects]
+          .filter(([pathname]) => pathname.startsWith(prefix))
+          .map(([pathname, file]) => ({ pathname, uploadedAt: file.uploadedAt })),
+        hasMore: false,
+      },
+    ],
     get: async (key) => {
       calls.get++
       return [null, objects.get(key)?.body ?? null]
@@ -149,7 +157,11 @@ export const state = (globalThis.dropTest = {
       return new Response(stream, { status: range ? 206 : 200, headers })
     },
     put: async (key, body, options = {}) => {
-      objects.set(key, { body: new Blob([body], { type: options.contentType ?? "" }), uploadedAt: new Date() })
+      objects.set(key, {
+        body: new Blob([body], { type: options.contentType ?? "" }),
+        uploadedAt: new Date(),
+        customMetadata: options.customMetadata ?? {},
+      })
       return [null, { url: `/f/${key}` }]
     },
     delete: async (keys) => {

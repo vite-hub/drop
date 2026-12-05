@@ -78,7 +78,7 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
     host: "vercel",
     blob: { ...files, driver: "vercel", access: "private" },
     database: d1("vitehub-drop-vercel"),
-    schedule: { cron: { cleanup: "0 0 * * *" } },
+    schedule: { cron: { cleanup: "0 0 * * *", "agent-drafts": "0 0 * * *" } },
     realtime: false,
   },
   netlify: {

@@ -11,6 +11,7 @@ import watchPrompt from "./prompts/watch"
 import acceptSuggestion from "./tools/accept_suggestion"
 import createCodeImage from "./tools/create_code_image"
 import createFolder from "./tools/create_folder"
+import draft from "./tools/draft"
 import editBoard from "./tools/edit_board"
 import listDrops from "./tools/list_drops"
 import listFolders from "./tools/list_folders"
@@ -111,6 +112,7 @@ export function mcpFor(origin: string) {
       auth: oauth.auth,
       tools: [
         publish,
+        draft,
         readDrop,
         readFile,
         reply,
