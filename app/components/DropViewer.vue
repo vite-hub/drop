@@ -478,7 +478,9 @@ const threadSpot = computed(() => {
 })
 const pinThread = computed(() => Boolean(threadSpot.value))
 function hasUnsentDraft() {
-  return popover.value?.type === "new" && Boolean(reviewDraft.body.value.trim() || reviewDraft.images.picks.value.length)
+  return (
+    popover.value?.type === "new" && Boolean(reviewDraft.body.value.trim() || reviewDraft.images.picks.value.length)
+  )
 }
 function dropPinDraft() {
   reviewDraft.body.value = ""

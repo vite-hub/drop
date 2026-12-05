@@ -20,8 +20,8 @@ let left = false
 let excalidraw: Excalidraw | undefined
 let board: Api | undefined
 let editable = false
-let onChange: ((elements: readonly BoardElement[]) => void) | undefined
-let render = () => {}
+let boardChange: ((elements: readonly BoardElement[]) => void) | undefined
+let renderBoard = () => {}
 
 onMounted(async () => {
   const id = props.drop.id
@@ -39,7 +39,7 @@ onMounted(async () => {
     readOnly.value = !data.canEdit
     const elements = restoreSnapshot(ex, data.snapshot.elements)
     root = createRoot(host.value!)
-    render = () =>
+    renderBoard = () =>
       root?.render(
         createElement(
           ex.Excalidraw,
@@ -66,18 +66,18 @@ onMounted(async () => {
             excalidrawAPI: (ready: Api) => {
               board = ready
               if (import.meta.dev) Object.assign(window, { boardApi: ready })
-              ;({ stop, onChange } = sync(ex, ready, data.snapshot.elements, data.canEdit, elements))
+              ;({ stop, onChange: boardChange } = sync(ex, ready, data.snapshot.elements, data.canEdit, elements))
               emit("revision", data.decisionRevision)
               state.value = "ready"
             },
             // SAFETY: Excalidraw's elements are plain objects with the fields BoardElement names.
-            onChange: (changed: readonly unknown[]) => onChange?.(changed as readonly BoardElement[]),
+            onChange: (changed: readonly unknown[]) => boardChange?.(changed as readonly BoardElement[]),
           },
           createElement(ex.MainMenu),
         ),
       )
-    render()
-    watch(() => colorMode.value, render)
+    renderBoard()
+    watch(() => colorMode.value, renderBoard)
   } catch (error) {
     reportClientError("board-load", error, { drop: id })
     state.value = "failed"
@@ -90,7 +90,7 @@ watch(
     const api = board
     if (!ex || !api) return
     stop?.()
-    onChange = undefined
+    boardChange = undefined
     emit("revision", null)
     try {
       const data = await $fetch<BoardSnapshot>(`/api/drops/${props.drop.id}/board`, { query: { v: version } })
@@ -100,8 +100,8 @@ watch(
       readOnly.value = !data.canEdit
       const elements = restoreSnapshot(ex, data.snapshot.elements)
       api.updateScene({ elements, captureUpdate: ex.CaptureUpdateAction.NEVER })
-      ;({ stop, onChange } = sync(ex, api, data.snapshot.elements, data.canEdit, elements, true))
-      if (changed) render()
+      ;({ stop, onChange: boardChange } = sync(ex, api, data.snapshot.elements, data.canEdit, elements, true))
+      if (changed) renderBoard()
       emit("revision", data.decisionRevision)
     } catch (error) {
       reportClientError("board-load", error, { drop: props.drop.id })

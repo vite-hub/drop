@@ -140,14 +140,18 @@ async function upload(context, name, mimeType, buffer, supersedes) {
     headers: { origin: origin.origin },
     multipart: { file: { name, mimeType, buffer }, ...(supersedes ? { supersedes } : {}) },
   })
-  if (!response.ok()) throw new Error(`POST /api/files answered ${response.status()}: ${(await response.text()).slice(0, 200)}`)
+  if (!response.ok())
+    throw new Error(`POST /api/files answered ${response.status()}: ${(await response.text()).slice(0, 200)}`)
   const drop = await response.json()
   if (!supersedes) await api(context, `/api/drops/${drop.id}`, { share: "public_comment" }, "PATCH")
   return drop
 }
 
 function png(width, height, [red, green, blue]) {
-  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: width }, () => [red, green, blue]).flat())])
+  const row = Buffer.concat([
+    Buffer.from([0]),
+    Buffer.from(Array.from({ length: width }, () => [red, green, blue]).flat()),
+  ])
   const chunk = (type, data) => {
     const body = Buffer.concat([Buffer.from(type), data])
     const length = Buffer.alloc(4)
@@ -170,10 +174,16 @@ function png(width, height, [red, green, blue]) {
 
 /** A PDF with `count` pages, each saying `label` and its number. */
 function pdf(count, label) {
-  const objects = ["<< /Type /Catalog /Pages 2 0 R >>", `<< /Type /Pages /Kids [${Array.from({ length: count }, (_, i) => `${4 + i * 2} 0 R`).join(" ")}] /Count ${count} >>`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    `<< /Type /Pages /Kids [${Array.from({ length: count }, (_, i) => `${4 + i * 2} 0 R`).join(" ")}] /Count ${count} >>`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ]
   for (let page = 1; page <= count; page++) {
     const text = `BT /F1 36 Tf 72 700 Td (${label} page ${page}) Tj ET`
-    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${5 + (page - 1) * 2} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`)
+    objects.push(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${5 + (page - 1) * 2} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`,
+    )
     objects.push(`<< /Length ${text.length} >>\nstream\n${text}\nendstream`)
   }
   let out = "%PDF-1.4\n"
@@ -190,7 +200,20 @@ function pdf(count, label) {
 
 async function webm(seconds) {
   const file = `${shots}clip-${seconds}.webm`
-  execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `testsrc=duration=${seconds}:size=320x180:rate=10`, "-c:v", "libvpx", "-b:v", "80k", file])
+  execFileSync("ffmpeg", [
+    "-v",
+    "error",
+    "-y",
+    "-f",
+    "lavfi",
+    "-i",
+    `testsrc=duration=${seconds}:size=320x180:rate=10`,
+    "-c:v",
+    "libvpx",
+    "-b:v",
+    "80k",
+    file,
+  ])
   return readFile(file)
 }
 
@@ -240,17 +263,30 @@ async function colorBox(page, [red, green, blue]) {
       const { data: pixels } = context.getImageData(0, 0, canvas.width, canvas.height)
       let box = null
       for (let at = 0; at < pixels.length; at += 4) {
-        if (Math.abs(pixels[at] - want[0]) + Math.abs(pixels[at + 1] - want[1]) + Math.abs(pixels[at + 2] - want[2]) > 40) continue
+        if (
+          Math.abs(pixels[at] - want[0]) + Math.abs(pixels[at + 1] - want[1]) + Math.abs(pixels[at + 2] - want[2]) >
+          40
+        )
+          continue
         const x = (at / 4) % canvas.width
         const y = Math.floor(at / 4 / canvas.width)
-        box = box ? { left: Math.min(box.left, x), top: Math.min(box.top, y), right: Math.max(box.right, x), bottom: Math.max(box.bottom, y) } : { left: x, top: y, right: x, bottom: y }
+        box = box
+          ? {
+              left: Math.min(box.left, x),
+              top: Math.min(box.top, y),
+              right: Math.max(box.right, x),
+              bottom: Math.max(box.bottom, y),
+            }
+          : { left: x, top: y, right: x, bottom: y }
       }
       return box
     },
     [picture, [red, green, blue]],
   )
 }
-const sameBox = (first, second) => Boolean(first && second) && ["left", "top", "right", "bottom"].every((side) => Math.abs(first[side] - second[side]) <= 2)
+const sameBox = (first, second) =>
+  Boolean(first && second) &&
+  ["left", "top", "right", "bottom"].every((side) => Math.abs(first[side] - second[side]) <= 2)
 
 /** Runs `run` for the public reader and the owner, each on a drop of their own kind, then closes nothing. */
 const both = async (run) => {
@@ -356,9 +392,13 @@ await step("4. Image: v2 swaps the picture in place, keeping the zoom the frame 
   })
   await upload(owner, "swatch.png", "image/png", png(80, 60, [30, 160, 60]), image.id)
   await both(async ({ page, who }) => {
-    const swapped = await until(async () => (await (await frameOf(page))?.evaluate(() => document.querySelector("img").naturalWidth)) === 80)
+    const swapped = await until(
+      async () => (await (await frameOf(page))?.evaluate(() => document.querySelector("img").naturalWidth)) === 80,
+    )
     check(swapped, `${who}: v2's picture shows`)
-    const state = await (await frameOf(page)).evaluate(() => {
+    const state = await (
+      await frameOf(page)
+    ).evaluate(() => {
       const img = document.querySelector("img[data-drop-page-image]")
       return { same: img.__mark === 1, scale: img.style.scale }
     })
@@ -373,9 +413,17 @@ await step("5. Video: v2 keeps the time, and a playing video keeps playing", asy
   const state = (page) =>
     page.evaluate(() => {
       const video = document.querySelector("video")
-      return { src: video.currentSrc, time: video.currentTime, paused: video.paused, ready: video.readyState, duration: video.duration, same: video.__mark === 1 }
+      return {
+        src: video.currentSrc,
+        time: video.currentTime,
+        paused: video.paused,
+        ready: video.readyState,
+        duration: video.duration,
+        same: video.__mark === 1,
+      }
     })
-  const swappedTo = (page, duration) => until(async () => (await state(page)).ready >= 1 && Math.abs((await state(page)).duration - duration) < 0.5)
+  const swappedTo = (page, duration) =>
+    until(async () => (await state(page)).ready >= 1 && Math.abs((await state(page)).duration - duration) < 0.5)
   await both(async ({ page, path, who }) => {
     await open(page, `${path.split("/").slice(0, -1).join("/")}/${clip.id}`)
     await page.locator("video").waitFor({ timeout: WAIT })
@@ -407,7 +455,10 @@ await step("5. Video: v2 keeps the time, and a playing video keeps playing", asy
   await upload(owner, "clip.webm", "video/webm", await webm(32), clip.id)
   check(await swappedTo(writer, 32), "/drops: v3's clip loads")
   const playing = await state(writer)
-  check(!playing.paused && playing.time >= before - 1, `/drops: still playing from about ${before.toFixed(1)} s (at ${playing.time.toFixed(1)} s, paused ${playing.paused})`)
+  check(
+    !playing.paused && playing.time >= before - 1,
+    `/drops: still playing from about ${before.toFixed(1)} s (at ${playing.time.toFixed(1)} s, paused ${playing.paused})`,
+  )
   await shot(writer, "5-video")
 })
 
@@ -415,7 +466,7 @@ await step("6. PDF: v2 keeps the page and the zoom", async (check) => {
   const file = await upload(owner, "plan.pdf", "application/pdf", pdf(3, "First"))
   const pageBox = (page) => page.getByRole("textbox", { name: "Page" })
   const percent = (page) => page.getByRole("button", { name: /^\d+%$/ })
-  await both(async ({ page, path, who }) => {
+  await both(async ({ page, path }) => {
     await open(page, `${path.split("/").slice(0, -1).join("/")}/${file.id}`)
     await pageBox(page).waitFor({ timeout: WAIT })
     await pageBox(page).fill("2")
@@ -431,7 +482,10 @@ await step("6. PDF: v2 keeps the page and the zoom", async (check) => {
     check(await until(async () => (await page.getByText("/ 4").count()) > 0), `${who}: v2's four pages show`)
     await page.waitForTimeout(1000)
     check((await pageBox(page).inputValue()) === "2", `${who}: still on page 2 (${await pageBox(page).inputValue()})`)
-    check((await percent(page).textContent()) === was, `${who}: still zoomed to ${was} (${await percent(page).textContent()})`)
+    check(
+      (await percent(page).textContent()) === was,
+      `${who}: still zoomed to ${was} (${await percent(page).textContent()})`,
+    )
     check(await page.evaluate(() => document.querySelector(".pdf-pane")?.__mark === 1), `${who}: the same PDF pane`)
     checkKept(check, await kept(page), who)
   })
@@ -454,11 +508,20 @@ await step("7. Board: v2 keeps the camera", async (check) => {
     await page.evaluate(() => (document.querySelector(".excalidraw").__mark = 1))
     await mark(page)
   })
-  await upload(owner, "board.excalidraw", "application/json", board(rectangle("a", "a0", 0, "#ff0000"), rectangle("b", "a1", 260, "#0000ff")), drawing.id)
+  await upload(
+    owner,
+    "board.excalidraw",
+    "application/json",
+    board(rectangle("a", "a0", 0, "#ff0000"), rectangle("b", "a1", 260, "#0000ff")),
+    drawing.id,
+  )
   await both(async ({ page, who }) => {
     check(await until(() => colorBox(page, BLUE)), `${who}: v2's second rectangle shows`)
     const after = await colorBox(page, RED)
-    check(sameBox(boxes[who], after), `${who}: the first rectangle stays put ${JSON.stringify(boxes[who])} -> ${JSON.stringify(after)}`)
+    check(
+      sameBox(boxes[who], after),
+      `${who}: the first rectangle stays put ${JSON.stringify(boxes[who])} -> ${JSON.stringify(after)}`,
+    )
     check(await page.evaluate(() => document.querySelector(".excalidraw")?.__mark === 1), `${who}: the same canvas`)
     checkKept(check, await kept(page), who)
     await shot(page, `7-${who.replace(/\W+/g, "-")}`)
