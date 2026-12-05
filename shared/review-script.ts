@@ -552,7 +552,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // The comment on its way to Drop. Its pin shows at once while the composer waits hidden, so a failed send can open
   // it again with the note.
   let sending = null, sendingBox = false;
-  let threads = [], unseen = null, openN = null, hoverN = null, listOnly = null, pinsShown = true, here = "", counted = "";
+  let threads = [], waitingAll = 0, unseen = null, openN = null, hoverN = null, listOnly = null, pinsShown = true, here = "", counted = "";
   let strokes = [], forgetStroke = () => {}, still = null, inkAt = { x: 0, y: 0 };
   const pinFor = new Map(), elementFor = new Map(), imageUrls = new Map(), shownImages = new Set();
   // The tools past the comments are in the More menu, as in Drop's viewer. Its icons are Lucide's, in a 24 box.
@@ -593,7 +593,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function save(value) {
     session = value || null;
     store(session);
-    if (!session) { threads = []; forgetFolder(); leavePresence(); render(); }
+    if (!session) { threads = []; waitingAll = 0; forgetFolder(); leavePresence(); render(); }
   }
 
   function say(text, link) {
@@ -650,7 +650,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     session = null; reads++;
     closeThread(); forgetFolder(); leavePresence();
     elementFor.clear(); hoverN = listOnly = null;
-    threads = []; render();
+    threads = []; waitingAll = 0; render();
     await resume(true);
     if (targetId !== id) return;
     if (session) await refresh();
@@ -679,6 +679,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       listedPage = here;
       listedSession = session;
       threads = Array.isArray(answer.threads) ? answer.threads : [];
+      waitingAll = Number(answer.waiting) || 0;
       unseen = answer.unseen && answer.unseen.count > 0 ? answer.unseen : null;
       // The pending pin belongs to the page it was sent from.
       if (sending && sending.page === here && !threads.some((item) => item.requestId === sending.requestId)) threads.unshift(sending);
@@ -824,8 +825,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function render() {
     const shown = session ? visible() : [];
     pinsButton.hidden = !threads.length;
-    // Copy prompt shows while a thread waits for an answer, as Drop's prompt counts them: an agent's reply ends the wait.
-    promptButton.hidden = !threads.some((item) => item.waiting);
+    // Copy prompt shows while a thread anywhere on the site waits for an answer, as Drop's prompt counts them, not only
+    // this page's: an agent's reply ends the wait.
+    promptButton.hidden = !waitingAll && !threads.some((item) => item.waiting);
     if (!listShown()) list.hidden = true;
     menu.update();
     for (const [n, pin] of pinFor) if (!shown.some((item) => item.n === n && item.element)) { pin.remove(); pinFor.delete(n); }

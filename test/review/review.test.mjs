@@ -1263,6 +1263,12 @@ test("an agent on a pull request finds the review by its preview's address, says
   assert.equal((await json(await count(ole, "/about"))).threads[0].waiting, true)
   const pr13 = "https://pr13-acme.preview.example.com"
   await comment((await token(pr13)).body.token, { body: "Other PR", page: "/pricing" }, { origin: pr13 })
+  const elsewhere = await json(await count(ole, "/contact"))
+  assert.deepEqual(
+    [elsewhere.threads.length, elsewhere.waiting],
+    [0, 2],
+    "Copy prompt counts the preview's other pages, not another preview's",
+  )
 
   // Ada is on the team but doesn't own the review. Her agent works on PR 12 and knows only its preview's address.
   state.who = { ...ada, actorKind: "agent", actorName: "Claude Code" }
@@ -1306,8 +1312,10 @@ test("an agent on a pull request finds the review by its preview's address, says
     /Every open comment has your answer\. Waiting on the reviewer after your reply: #2 on /,
   )
   assert.deepEqual(asked.structuredContent.stillOpen, [{ n: 2, answered: true, page: `${SITE}/about` }])
-  const [answered] = (await json(await count(ole, "/about"))).threads
+  const about = await json(await count(ole, "/about"))
+  const [answered] = about.threads
   assert.deepEqual([answered.resolved, answered.waiting], [false, false], "Copy prompt skips what an agent answered")
+  assert.equal(about.waiting, 0)
   const after = (await call(readDrop, { id: `${SITE}/pricing` })).content[0].text
   assert.match(after, /1 open on 1 page, from Owner; 1 answered by an agent and waiting on the reviewer/)
   assert.deepEqual((await call(updateDrop, { id: `${SITE}/about`, resolves: [2] })).structuredContent.resolved, [2])

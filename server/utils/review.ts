@@ -684,7 +684,6 @@ export async function siteItems(
   site: Pick<DropRow, "id" | "kind" | "parentId" | "version">,
   reader: Reader,
   origin: string,
-  page?: string,
   { open = false } = {},
 ): Promise<SiteReviewItem[]> {
   const [{ threads, attachments }, shots] = await Promise.all([
@@ -697,7 +696,6 @@ export async function siteItems(
   const byId = new Map(shots.map((shot) => [shot.id, shot]))
   const shown = threads
     .filter(({ meta }) => !meta.requestPending)
-    .filter(({ meta }) => !page || meta.page === page || Boolean(meta.page?.startsWith(`${page}#`)))
     .sort((a, b) => b.createdAt - a.createdAt || b.n - a.n)
   const sessions = await replySessionsFor(
     shown.flatMap((thread) => thread.messages.slice(1)),
@@ -755,6 +753,17 @@ export function reviewThreadOf(
   )
 }
 
+export const onPage = (item: Pick<SiteReviewItem, "page">, page: string) =>
+  item.page === page || Boolean(item.page?.startsWith(`${page}#`))
+
+// A review that covers many previews keeps each preview's comments apart, its pages written with their origin.
+export const onPreview = (site: Pick<DropRow, "siteUrl">, origin: string, item: Pick<SiteReviewItem, "page">) =>
+  !site.siteUrl || !isSitePattern(site.siteUrl) || Boolean(item.page?.startsWith(`${origin}/`))
+
+type Waits = Pick<SiteReviewItem, "resolved" | "agent" | "replies">
+const waits = (item: Waits) => !item.resolved && !(item.replies.at(-1) ?? item).agent
+export const waitingIn = (items: Waits[]) => items.filter(waits).length
+
 function reviewThread(item: ReviewItem, others: boolean, signedIn: boolean): ReviewThread {
   const participants = new Map<string, string>()
   const reviewAuthor = (message: ReviewItem | ReviewItem["replies"][number], messageId: string) => {
@@ -773,7 +782,7 @@ function reviewThread(item: ReviewItem, others: boolean, signedIn: boolean): Rev
     author: reviewAuthor(item, item.messageId),
     createdAt: item.createdAt,
     resolved: item.resolved,
-    waiting: !item.resolved && !(item.replies.at(-1) ?? item).agent,
+    waiting: waits(item),
     mine: item.mine,
     canResolve: others || (signedIn && item.mine),
     page: item.page,
