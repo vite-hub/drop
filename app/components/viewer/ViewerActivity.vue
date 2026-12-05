@@ -18,7 +18,10 @@ const list = useTemplateRef<HTMLElement>("list")
 const showFocused = () =>
   nextTick(() => list.value?.querySelector(`[data-version="${props.focus}"]`)?.scrollIntoView({ block: "nearest" }))
 onMounted(() => props.focus && showFocused())
-watch(() => props.focus, (version) => version && showFocused())
+watch(
+  () => props.focus,
+  (version) => version && showFocused(),
+)
 
 const writer = (version: DropVersion) =>
   version.agent ? declaredAgent(version.actorName, version.agent.harness) : { label: version.actorName, via: null }
@@ -63,12 +66,9 @@ const writer = (version: DropVersion) =>
                 v-if="entry.version.agent?.harness?.trim()"
                 class="size-3"
                 kind="agent"
-                :name="writer(entry.version).label"
-              /><span class="min-w-0"
+                :name="writer(entry.version).label" /><span class="min-w-0"
                 >{{ writer(entry.version).label
-                }}<span v-if="writer(entry.version).via" class="text-dimmed">
-                  via {{ writer(entry.version).via }}</span
-                >
+                }}<span v-if="writer(entry.version).via" class="text-dimmed"> via {{ writer(entry.version).via }}</span>
                 · <RelativeTime format="short" :at="entry.version.createdAt" /></span
             ></span>
             <span
@@ -106,8 +106,7 @@ const writer = (version: DropVersion) =>
           <span class="block size-full rounded-full border border-accented" />
         </span>
         <span class="min-w-0 flex-1 text-xs text-muted"
-          ><span class="text-default">{{ describeBurst(entry) }}</span> ·
-          <RelativeTime format="short" :at="entry.at"
+          ><span class="text-default">{{ describeBurst(entry) }}</span> · <RelativeTime format="short" :at="entry.at"
         /></span>
         <UIcon class="mt-0.5 size-4 shrink-0 text-dimmed group-hover:text-highlighted" name="i-mingcute-right-line" />
       </button>

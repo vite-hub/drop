@@ -129,6 +129,7 @@ watch(
   { flush: "sync" },
 )
 const commentsStatus = ref<"open" | "resolved">("open")
+const activityScope = ref<string[] | null>(null)
 const reviewDraft = provideReviewDraft(() => drop.value.id)
 const siteRef = useTemplateRef<{
   canDraw: boolean
@@ -163,6 +164,7 @@ async function showUnsent() {
   showComments()
 }
 function hideComments() {
+  activityScope.value = null
   if (popover.value?.type === "thread") popover.value = null
   commentsOpen.value = false
   tool.value = "browse"
@@ -572,7 +574,7 @@ function toggleCommentArea() {
   showComments()
   return !wasOpen && commentsOpen.value
 }
-onMounted(() => route.query.changes && showDetails())
+onMounted(() => route.query.changes && openActivity(Number(route.query.changes)))
 
 const docWidth = useDocWidth()
 const widths: { value: DocWidth; label: string }[] = [
@@ -1474,9 +1476,16 @@ function openActivity(version?: number) {
   if (published && shownVersion.value?.version !== published.version) showVersion(published)
 }
 async function showThreads(ids: string[]) {
-  const comment = comments.value.find((item) => ids.includes(item.id))
-  if (comment) await focusComment(comment)
-  else showComments()
+  const found = comments.value.filter((item) => ids.includes(item.id))
+  if (found.length < 2) {
+    if (found[0]) await focusComment(found[0])
+    else showComments()
+    return
+  }
+  popover.value = null
+  activityScope.value = found.map((item) => item.id)
+  commentsStatus.value = found.some((item) => !item.resolved) ? "open" : "resolved"
+  showComments()
 }
 defineExpose({ openActivity })
 
@@ -2063,6 +2072,7 @@ const recoveryCount = computed(() => delivery.value.unlisted.length + outbox.hel
 const unlistedHere = computed(() => delivery.value.unlisted.some((entry) => dropOf(entry) === drop.value.id))
 provideDropComments({
   source: () => panelComments.value,
+  scope: () => activityScope.value,
   page: () => (isApp.value ? page.value : undefined),
 })
 const threadComment = computed(() => {
@@ -2397,6 +2407,7 @@ watch(
     tool.value = "browse"
     commentsOpen.value = commentMode.value = false
     commentsStatus.value = "open"
+    activityScope.value = null
     moreOpen.value = detailsPop.value = shareOpen.value = editNoteOpen.value = peek.value = false
     shareInvoker.value = undefined
     sentNotice.value = true
@@ -2782,7 +2793,9 @@ useLatestVersion(drop, {
               :screenshots="screenshots"
               :unsent="delivery.reasonByThread"
               :recovery-count="recoveryCount"
+              :scope-count="activityScope?.length"
               :unlisted-here="unlistedHere"
+              @clear-scope="activityScope = null"
               @focus="focusComment"
             >
               <template #actions>

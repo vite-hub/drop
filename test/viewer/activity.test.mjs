@@ -120,3 +120,39 @@ test("the timeline mixes versions, comments and resolutions newest first, a comm
     ["resolved:1", "comments:2", "version:2", "comments:1", "version:1"],
   )
 })
+
+test("an agent acting through an account is its own actor, in comments, replies and resolutions", () => {
+  const claude = { name: "Claude Code", image: null, via: "Executor" }
+  const entries = buildActivity(
+    [],
+    [
+      comment("a", "Ana", 3, T0, {
+        replies: [{ ...reply("Ana", T0 + 5 * MIN), agent: claude }],
+        resolved: true,
+        resolvedAt: T0 + 6 * MIN,
+        resolvedBy: { ...person("Ana"), agent: claude },
+      }),
+    ],
+  )
+  assert.deepEqual(entries.map((entry) => describeBurst(entry)).toSorted(), [
+    "Ana commented on v3",
+    "Claude Code commented on v3",
+    "Claude Code resolved a thread on v3",
+  ])
+  const [agent] = entries.filter((entry) => entry.person.name === "Claude Code" && entry.type === "comments")
+  const [human] = entries.filter((entry) => entry.person.name === "Ana")
+  assert.notEqual(agent.person.id, human.person.id)
+})
+
+test("a burst across threads lists every thread it touched, for comments and resolutions alike", () => {
+  const who = person("Maxi")
+  const entries = buildActivity(
+    [],
+    [
+      comment("a", "Ana", 2, T0, { resolved: true, resolvedAt: T0 + 40 * MIN, resolvedBy: who }),
+      comment("b", "Ana", 2, T0 + 10 * MIN, { resolved: true, resolvedAt: T0 + 50 * MIN, resolvedBy: who }),
+    ],
+  )
+  assert.deepEqual(entries.find((entry) => entry.type === "comments").threads, ["a", "b"])
+  assert.deepEqual(entries.find((entry) => entry.type === "resolved").threads, ["a", "b"])
+})

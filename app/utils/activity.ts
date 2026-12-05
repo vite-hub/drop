@@ -1,4 +1,4 @@
-import type { DropComment, DropVersion } from "#shared/types"
+import type { CommentAgent, DropComment, DropVersion } from "#shared/types"
 
 export const BURST_GAP = 30 * 60 * 1000
 
@@ -27,16 +27,29 @@ interface Action {
   at: number
 }
 
+const personOf = (id: string, name: string, agent: CommentAgent | null): ActivityPerson =>
+  agent ? { id: `${id}:${agent.name}:${agent.via ?? ""}`, name: agent.name } : { id, name }
+
 function actionsOf(comments: DropComment[]): Action[] {
   return comments.flatMap((comment) => {
     const written: Action[] = [
-      { id: comment.authorId, name: comment.authorName, at: comment.createdAt },
-      ...comment.replies.map((reply) => ({ id: reply.authorId, name: reply.authorName, at: reply.createdAt })),
-    ].map(({ at, ...person }) => ({ type: "comments", person, version: comment.version, thread: comment.id, at }))
-    if (!comment.resolved || !comment.resolvedAt || !comment.resolvedBy) return written
+      { person: personOf(comment.authorId, comment.authorName, comment.agent), at: comment.createdAt },
+      ...comment.replies.map((reply) => ({
+        person: personOf(reply.authorId, reply.authorName, reply.agent),
+        at: reply.createdAt,
+      })),
+    ].map(({ person, at }) => ({ type: "comments", person, version: comment.version, thread: comment.id, at }))
+    const by = comment.resolvedBy
+    if (!comment.resolved || !comment.resolvedAt || !by) return written
     return [
       ...written,
-      { type: "resolved", person: comment.resolvedBy, version: comment.version, thread: comment.id, at: comment.resolvedAt },
+      {
+        type: "resolved",
+        person: personOf(by.id, by.name, by.agent),
+        version: comment.version,
+        thread: comment.id,
+        at: comment.resolvedAt,
+      },
     ]
   })
 }
@@ -71,14 +84,12 @@ function bursts(actions: Action[]): ActivityEntry[] {
 }
 
 export function buildActivity(versions: DropVersion[], comments: DropComment[]): ActivityEntry[] {
-  const published = versions.map(
-    (version): ActivityEntry => ({
-      type: "version",
-      key: `version:${version.version}`,
-      at: version.createdAt,
-      version,
-    }),
-  )
+  const published = versions.map((version): ActivityEntry => ({
+    type: "version",
+    key: `version:${version.version}`,
+    at: version.createdAt,
+    version,
+  }))
   return [...published, ...bursts(actionsOf(comments))].toSorted(
     (a, b) => b.at - a.at || rank(b) - rank(a) || b.key.localeCompare(a.key),
   )
@@ -89,6 +100,7 @@ const rank = (entry: ActivityEntry) => (entry.type === "version" ? 0 : 1)
 export function describeBurst(entry: Extract<ActivityEntry, { type: "comments" | "resolved" }>) {
   const who = entry.person.name
   const on = `on v${entry.version}`
-  if (entry.type === "comments") return entry.count === 1 ? `${who} commented ${on}` : `${who} commented ${entry.count} times ${on}`
+  if (entry.type === "comments")
+    return entry.count === 1 ? `${who} commented ${on}` : `${who} commented ${entry.count} times ${on}`
   return entry.count === 1 ? `${who} resolved a thread ${on}` : `${who} resolved ${entry.count} threads ${on}`
 }

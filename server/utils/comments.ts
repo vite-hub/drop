@@ -151,6 +151,11 @@ export function agentOf(actor: DropActor | undefined, thread?: string): CommentA
   }
 }
 
+export function resolverOf(thread: CommentThread): DropComment["resolvedBy"] {
+  const by = thread.resolvedBy
+  return by ? { id: by.id, name: by.name ?? "Guest", agent: agentOf(thread.resolvedActor) } : null
+}
+
 export type Reader = string | null
 export const readerOf = (who: Identity | null, guest: string | null = null): Reader => who?.userId ?? guest
 
@@ -248,7 +253,7 @@ export function toComment(
     mentions: first?.mentions ?? [],
     resolved: thread.status === "resolved",
     resolvedAt: thread.resolvedAt ?? null,
-    resolvedBy: thread.resolvedBy ? { id: thread.resolvedBy.id, name: thread.resolvedBy.name ?? "Guest" } : null,
+    resolvedBy: resolverOf(thread),
     createdAt: thread.createdAt,
     editedAt: first?.editedAt ?? null,
     version: thread.version,
@@ -530,6 +535,7 @@ export async function setResolved(
         setWhere: sql`${commentResolutionSessions.resolvedAt} <= ${values.resolvedAt}`,
       })
   }
+  return updated
 }
 
 export async function replyTo(

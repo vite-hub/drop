@@ -43,18 +43,22 @@ export function useLatestVersion(
   const follow = () => refreshNuxtData([keys.dropLink(drop.value.link), keys.drop(drop.value.id)])
 
   const busy = computed(options.busy)
+  const { data: me } = useMe()
   let told = ""
-  watch([latest, busy], ([version, waiting]) => {
-    if (version <= drop.value.version) return
-    if (!waiting) return void follow()
-    if (told === `${drop.value.id}@${version}`) return
-    told = `${drop.value.id}@${version}`
+  const say = (version: number, onClick: () => void) => {
+    const key = `${drop.value.id}@${version}`
+    if (told === key) return
+    told = key
     notify.say(`v${version} published`, {
       icon: "i-mingcute-history-line",
-      action: {
-        label: "See changes",
-        onClick: () => void follow().then(() => options.onSeeChanges?.(version)),
-      },
+      action: { label: "See changes", onClick },
     })
+  }
+  watch([latest, busy], async ([version, waiting]) => {
+    if (version <= drop.value.version) return
+    if (waiting) return say(version, () => void follow().then(() => options.onSeeChanges?.(version)))
+    await follow()
+    const published = drop.value.versions.find((item) => item.version === version)
+    if (published && published.actorName !== me.value?.name) say(version, () => options.onSeeChanges?.(version))
   })
 }
