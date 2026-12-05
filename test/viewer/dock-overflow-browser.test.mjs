@@ -98,10 +98,11 @@ const entry = `
   import FolderNav from "ViewerFolderNav"
   import { useViewerPopoverReturn } from "${root}app/composables/useViewerPopoverReturn.ts"
   import { usePasteSend } from "${root}app/composables/usePasteSend.ts"
+  import { useKeyboardOpen } from "${root}app/composables/useKeyboardOpen.ts"
   import { toggleOption, writeAnswer } from "${root}app/utils/decision-answer.ts"
   import { waitsOnReader } from "${root}app/utils/comment-threads.ts"
   import { messageTime, messageTimeTitle } from "${root}app/utils/format.ts"
-  Object.assign(window, Vue, VueUse, { usePasteSend })
+  Object.assign(window, Vue, VueUse, { usePasteSend, useKeyboardOpen })
   window.waitsOnReader = waitsOnReader
   // The thread's clock: 3 Dec 2026, 14:30 in the reader's time zone.
   window.useRelativeNow = () => Vue.ref(new Date(2026, 11, 3, 14, 30).getTime())
@@ -1571,6 +1572,73 @@ test("revealing Zen tools preserves a tooltip while starting a comment", async (
     )
     await page.getByRole("button", { name: "Outside" }).focus()
     assert.equal(await tip.isVisible(), true)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("the pill hides while a phone's keyboard is up, its tabs stay, and it returns when the keyboard closes", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 375, height: 700 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    })
+    await openDock(page, "?decision&general")
+    const pill = page.locator(".review-place")
+    const tabs = page.locator(".review-tabs")
+    await expect.poll(() => pill.isVisible()).toBe(true)
+    // The keyboard takes the lower part of the visual viewport; a smaller window stands in for it.
+    await page.setViewportSize({ width: 375, height: 380 })
+    await expect.poll(() => pill.isVisible()).toBe(false)
+    assert.equal(await tabs.isVisible(), true)
+    assert.equal(await pill.evaluate((element) => element.inert), true)
+    await page.setViewportSize({ width: 375, height: 700 })
+    await expect.poll(() => pill.isVisible()).toBe(true)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("pinching alone leaves the pill alone, and keyboard transitions work while zoomed", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 375, height: 700 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    })
+    await openDock(page, "?decision&general")
+    const pill = page.locator(".review-place")
+    await expect.poll(() => pill.isVisible()).toBe(true)
+    const resize = (scale, height) =>
+      page.evaluate(
+        ({ scale, height }) => {
+          const viewport = window.visualViewport
+          Object.defineProperties(viewport, {
+            scale: { configurable: true, value: scale },
+            width: { configurable: true, value: 375 / scale },
+            height: { configurable: true, value: height / scale },
+          })
+          viewport.dispatchEvent(new Event("resize"))
+        },
+        { scale, height },
+      )
+    await resize(2, 700)
+    assert.equal(await pill.isVisible(), true)
+    await resize(2, 380)
+    await expect.poll(() => pill.isVisible()).toBe(false)
+    await resize(2, 700)
+    await expect.poll(() => pill.isVisible()).toBe(true)
+
+    await resize(1, 380)
+    await expect.poll(() => pill.isVisible()).toBe(false)
+    await resize(2, 380)
+    assert.equal(await pill.isVisible(), false)
+    await resize(2, 700)
+    await expect.poll(() => pill.isVisible()).toBe(true)
+    assert.equal(await pill.evaluate((element) => element.inert), false)
   } finally {
     await browser.close()
   }
