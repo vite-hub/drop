@@ -248,6 +248,7 @@ export function toComment(
     mentions: first?.mentions ?? [],
     resolved: thread.status === "resolved",
     resolvedAt: thread.resolvedAt ?? null,
+    resolvedBy: thread.resolvedBy ? { id: thread.resolvedBy.id, name: thread.resolvedBy.name ?? "Guest" } : null,
     createdAt: thread.createdAt,
     editedAt: first?.editedAt ?? null,
     version: thread.version,

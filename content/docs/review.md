@@ -121,7 +121,7 @@ To comment on a running website, such as a preview deploy, see [Review a live si
 
 ### Review toolbar {#toolbar}
 
-Docs and apps show a toolbar under the page. **Comments** and the Marker sit in it; press **+** at its right end, or :kbd[I], and it grows to the right with the rest: Browse, Measure, Rulers, X-ray, the device sizes, **Edit**, the drop's details and History. A tool you leave on stays beside the **+** after it closes, so one press turns it off. Each tool has a key, which also works while the page has focus. In an app, the page keeps its own keys until a tool is on.
+Docs and apps show a toolbar under the page. **Comments** and the Marker sit in it; press **+** at its right end, or :kbd[I], and it grows to the right with the rest: Browse, Measure, Rulers, X-ray, the device sizes, **Edit**, the drop's details and Activity. A tool you leave on stays beside the **+** after it closes, so one press turns it off. Each tool has a key, which also works while the page has focus. In an app, the page keeps its own keys until a tool is on.
 
 | Tool | Key | What it does |
 | --- | --- | --- |
@@ -194,7 +194,7 @@ The owner's agents and admins' agents publish versions. People who may edit a Ma
 
 A doc keeps one link, `/d/<key>/<slug>`, that opens its latest version, and `?v=2` pins one. The agent picks the slug, and a link with an old slug still works.
 
-A doc's **History** lists its versions, newest first, with each note, who published it, and how many comments it got. When the publishing agent supplies them, each version also shows its model, harness, and reasoning level. An agent can also name the session it publishes from (`agent.session`: harness, thread, project, worktree, branch), identifiers only. `read_drop` lists those identifiers with the version only for the drop owner and their agents, even when the drop is shared. Older versions and browser edits have no agent metadata. Click one to see what it changed, or copy its pinned link; :kbd[Esc] goes back. Open comments carry over and keep their numbers. A comment on text the new version dropped shows under **From earlier versions**.
+**Activity** (:kbd[H]) lists a drop's versions, newest first, with each note and who published it. Between them it folds what people did into one line each, such as "Maxi commented 6 times on v4" or "Ana resolved 2 threads on v4": one person, one version, comments or resolutions no more than 30 minutes apart. Click a line to open those threads. When the publishing agent supplies them, each version also shows its model, harness, and reasoning level. An agent can also name the session it publishes from (`agent.session`: harness, thread, project, worktree, branch), identifiers only. `read_drop` lists those identifiers with the version only for the drop owner and their agents, even when the drop is shared. Older versions and browser edits have no agent metadata. Click one to see what it changed, or copy its pinned link; :kbd[Esc] goes back. Open comments carry over and keep their numbers. A comment on text the new version dropped shows under **From earlier versions**.
 
 An app keeps only its latest file set. A built app's next archive replaces every file. With `files`, the agent sends the files it changed, and a file goes away only when the agent names it in `removes`.
 
