@@ -38,5 +38,6 @@
   "20261203095226_drop_pick_messages": "0033_drop_pick_messages.sql",
   "20261203122110_drop_pick_voters": "0034_drop_pick_voters.sql",
   "20261203162000_drop_pick_message_authors": "0035_drop_pick_message_authors.sql",
-  "20261204100529_comment_sessions": "0036_comment_sessions.sql"
+  "20261204100529_comment_sessions": "0036_comment_sessions.sql",
+  "20261205120000_drop_task_answers": "0037_drop_task_answers.sql"
 }

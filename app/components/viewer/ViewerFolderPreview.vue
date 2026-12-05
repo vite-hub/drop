@@ -1,10 +1,7 @@
 <script setup lang="ts">
 import { RelativeTime } from "vite-hub/ui"
-import { planDocument } from "#shared/documents"
 import { folderGroups } from "#shared/folder-order"
 import { dropPath, linkedDropPath, linkedDropTarget } from "#shared/links"
-import { videoType } from "#shared/plans"
-import { linkSource } from "#shared/resources"
 import type { DropDetail, DropSummary } from "#shared/types"
 
 const props = defineProps<{
@@ -22,36 +19,13 @@ function renamed(title: string | null) {
   emit("rename", title)
 }
 const origin = useRequestURL().origin
-const target = computed(() => (props.child.href ? linkedDropTarget(props.child.href, origin) : null))
-const shownId = computed(() => target.value?.id ?? props.child.id)
-const version = computed(() => target.value?.version)
-const { data: detail } = useApi<DropDetail>(() => `/api/drops/${shownId.value}`, {
-  key: () => keys.drop(shownId.value, version.value),
-  query: computed(() => (version.value === undefined ? {} : { v: version.value })),
+const { data: detail } = useApi<DropDetail>(() => `/api/drops/${props.child.id}`, {
+  key: () => keys.drop(props.child.id),
   server: false,
 })
 const link = useShareUrl(() => props.child)
-const colorMode = useColorMode()
-const dark = computed(() => colorMode.value === "dark")
-const url = computed(() => detail.value?.url)
-const shown = computed(() => (target.value && detail.value) || props.child)
-const video = computed(() => (shown.value.kind === "file" ? videoType(shown.value.filename) : undefined))
-const COMPACT_CSS =
-  "<style>main{width:auto;padding:1rem 1.25rem 2rem}.typeset{font-size:.875rem;--typeset-leading:1.6}</style>"
-const srcdoc = computed(() => {
-  const drop = detail.value
-  if (!drop) return ""
-  if (drop.kind === "markdown" && drop.html)
-    return planDocument("markdown", drop.content ?? "", dark.value, drop.html).replace(
-      "</head>",
-      `${COMPACT_CSS}</head>`,
-    )
-  if (drop.kind === "html" && drop.content) return planDocument("html", drop.content, dark.value)
-  if (drop.kind === "file" && drop.html) return planDocument("file", "", dark.value, drop.html)
-  return ""
-})
 const items = computed(() =>
-  shown.value.kind === "folder" && detail.value?.children
+  detail.value?.children
     ? folderGroups(detail.value.children, detail.value.role).flatMap((group) => group.items)
     : undefined,
 )
@@ -62,11 +36,15 @@ function closeNext() {
 }
 const outside = (item: DropSummary) => (item.href && !linkedDropTarget(item.href, origin) ? item.href : undefined)
 const toOf = (item: DropSummary) =>
-  (item.href && linkedDropPath(item.href, origin, shownId.value)) ||
+  (item.href && linkedDropPath(item.href, origin, props.child.id)) ||
   item.href ||
   (props.publicView ? dropPath(item) : `/drops/${item.id}`)
 const openItem = (item: DropSummary) =>
   outside(item) ? void window.open(item.href, "_blank", "noopener,noreferrer") : void navigateTo(toOf(item))
+const warm = useWarmRows((id) => {
+  const item = items.value?.find((entry) => entry.id === id)
+  if (item && !item.href && item.kind !== "folder") warmDrop(item, { publicView: props.publicView })
+})
 const rows = useTemplateRef("rows")
 const column = useTemplateRef("column")
 const pinned = shallowRef<{ id: string; row: HTMLAnchorElement; height: string; style: Record<string, string> }>()
@@ -107,7 +85,8 @@ function releasePointer(event: Event) {
   if (event.currentTarget === pinned.value?.row) unpinRow()
 }
 function pickItem(event: MouseEvent, item: DropSummary) {
-  if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0 || !event.detail) return
+  if (item.kind !== "folder" || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0 || !event.detail)
+    return
   event.preventDefault()
   if (event.detail > 1 && next.value?.id === item.id) return openItem(item)
   const row = event.currentTarget
@@ -130,26 +109,13 @@ function walk(event: KeyboardEvent) {
   event.preventDefault()
   unpinRow()
   const index = Math.min(list.length - 1, Math.max(0, at + step))
-  next.value = list[index]!
+  const item = list[index]!
+  next.value = item.kind === "folder" ? item : null
   links[index]?.focus()
-  void showNext()
+  if (next.value) void showNext()
 }
 const about = computed(() =>
-  [
-    KIND_LABELS[props.child.kind],
-    props.child.kind === "folder"
-      ? itemCount(props.child.items ?? 0)
-      : props.child.where
-        ? `in ${props.child.where.title}`
-        : props.child.href
-          ? linkSource(props.child.href)
-          : props.child.size
-            ? formatBytes(props.child.size)
-            : null,
-    props.child.owner?.name,
-  ]
-    .filter(Boolean)
-    .join(" · "),
+  [KIND_LABELS.folder, itemCount(props.child.items ?? 0), props.child.owner?.name].filter(Boolean).join(" · "),
 )
 </script>
 
@@ -183,7 +149,17 @@ const about = computed(() =>
       </div>
       <div v-if="items" class="min-h-0 flex-1 overflow-y-auto p-1.5">
         <p v-if="!items.length" class="px-4 py-12 text-center text-sm text-muted">Nothing in this folder yet</p>
-        <ul v-else ref="rows" :aria-label="`In ${title}`" class="flex flex-col gap-px" @keydown="walk">
+        <ul
+          v-else
+          ref="rows"
+          :aria-label="`In ${title}`"
+          class="flex flex-col gap-px"
+          @focusin="warm.focusin"
+          @keydown="walk"
+          @pointerdown="warm.pointerdown"
+          @pointerleave="warm.pointerleave"
+          @pointerover="warm.pointerover"
+        >
           <li
             v-for="item in items"
             :key="item.id"
@@ -222,28 +198,8 @@ const about = computed(() =>
           </li>
         </ul>
       </div>
-      <div v-else class="relative grid min-h-0 flex-1 place-items-center overflow-hidden bg-muted">
-        <img
-          v-if="shown.kind === 'image' && (url || shown.thumbnail)"
-          :alt="child.title"
-          class="max-h-full max-w-full object-contain p-4"
-          :src="url || shown.thumbnail"
-        />
-        <video v-else-if="video && url" class="max-h-full max-w-full" controls preload="metadata">
-          <source :src="url" :type="video" />
-        </video>
-        <iframe
-          v-else-if="srcdoc"
-          class="absolute inset-0 size-full bg-default"
-          sandbox=""
-          :srcdoc
-          :title="child.title"
-        />
-        <div v-else class="px-6 text-center">
-          <ViewerResourceIcon v-if="child.href" class="mx-auto size-10!" :url="child.href" />
-          <UIcon v-else :name="KIND_ICONS[child.kind]" class="size-10 text-dimmed" />
-          <p v-if="detail?.excerpt" class="mt-3 line-clamp-4 text-sm text-muted">{{ detail.excerpt }}</p>
-        </div>
+      <div v-else class="min-h-0 flex-1 space-y-1 p-1.5">
+        <USkeleton v-for="index in 3" :key="index" class="h-7 w-full" />
       </div>
       <div class="shrink-0 space-y-3 border-t border-default p-3">
         <p class="flex min-w-0 items-center gap-1.5 px-1 text-xs text-muted">
@@ -256,33 +212,13 @@ const about = computed(() =>
           /></span>
         </p>
         <div class="flex gap-2">
-          <UButton
-            block
-            class="flex-1"
-            color="neutral"
-            label="Open"
-            :rel="child.href ? 'noopener noreferrer' : undefined"
-            size="sm"
-            :target="child.href ? '_blank' : undefined"
-            :to="to"
-          />
+          <UButton block class="flex-1" color="neutral" label="Open" size="sm" :to="to" />
           <UTooltip text="Copy link">
             <DropCopyButton
               aria-label="Copy link"
               icon="i-mingcute-link-line"
               size="sm"
-              :value="child.href ?? link"
-              variant="outline"
-            />
-          </UTooltip>
-          <UTooltip v-if="url && child.kind !== 'folder'" text="Download">
-            <UButton
-              aria-label="Download"
-              color="neutral"
-              :download="child.filename"
-              :href="url"
-              icon="i-mingcute-download-2-line"
-              size="sm"
+              :value="link"
               variant="outline"
             />
           </UTooltip>

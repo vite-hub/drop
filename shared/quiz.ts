@@ -6,7 +6,7 @@ const MAX_QUIZ_KEY = 64
 const MAX_QUIZ_CHOICES = 20
 const MAX_QUIZ_NOTE = 100_000
 
-export const QUIZ_KINDS = ["question", "poll", "recall", "task"] as const
+export const QUIZ_KINDS = ["question", "poll", "recall"] as const
 export type QuizKind = (typeof QUIZ_KINDS)[number]
 
 export const QuizId = v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_QUIZ_ID))
