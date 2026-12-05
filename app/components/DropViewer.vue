@@ -613,12 +613,12 @@ watch(
   (errors) => (pageErrors.value = errors ?? []),
   { immediate: true },
 )
-const frame = useTemplateRef<HTMLIFrameElement>("frame")
-const { bottom: frameBottom } = useElementBounding(() => (prototypeCanvas.value ? frame.value : null))
-const { docFrames, contentOrigin, frameSrc, frameKey, frameScheme, ready, send, unplaced, openPath, picker, whenHeld } =
+const shownFrame = shallowRef<HTMLIFrameElement | null>(null)
+const { bottom: frameBottom } = useElementBounding(() => (prototypeCanvas.value ? shownFrame.value : null))
+const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced, openPath, picker, whenHeld } =
   useViewerFrame({
     drop,
-    frame,
+    frame: shallowRef(null),
     app,
     pinned,
     inset: ref(0),
@@ -672,6 +672,15 @@ const { docFrames, contentOrigin, frameSrc, frameKey, frameScheme, ready, send, 
     escape: leaveZen,
     errors: pageErrors,
   })
+watch(docFrames.element, (element) => (shownFrame.value = element), { immediate: true })
+watch(
+  [() => drop.value.id, () => drop.value.version],
+  ([id, version], [oldId, oldVersion]) => {
+    const hash = id === oldId && import.meta.client ? canvasViewMoved(location.hash, oldVersion, version) : null
+    if (hash) history.replaceState(history.state, "", hash)
+  },
+  { flush: "sync" },
+)
 const canvasShown = computed(() => prototypeCanvas.value && !editing.value && !lightbox.value && !shownVersion.value)
 function canvasTool(command: "move" | "hand") {
   if (command === "hand") {
@@ -2615,32 +2624,30 @@ watch(
             :on="sizable"
             :bottom="dockClearance ? 16 : undefined"
           >
-            <iframe
-              v-if="contentOrigin"
-              :key="frameKey"
-              ref="frame"
-              class="block min-h-0 w-full flex-1 bg-default"
-              :style="{ colorScheme: frameScheme }"
-              :allow="frameAllow(drop.kind)"
-              :sandbox="CONTENT_SANDBOX"
-              :src="frameSrc"
-              :title="drop.title"
-            />
-            <div v-else class="relative flex min-h-0 w-full flex-1 flex-col">
+            <div class="relative flex min-h-0 w-full flex-1 flex-col">
               <iframe
                 v-for="doc in docFrames.frames.value"
                 :key="doc.key"
                 :ref="(element) => docFrames.bind(doc.key, element)"
-                class="block min-h-0 w-full flex-1 bg-default"
-                :class="doc.key === docFrames.shown.value ? 'relative' : 'absolute inset-0 h-full'"
+                class="block min-h-0 w-full flex-1 bg-default transition-opacity duration-150 motion-reduce:transition-none"
+                :class="[
+                  doc.key === docFrames.shown.value ? 'relative' : 'absolute inset-0 h-full',
+                  { 'pointer-events-none opacity-0': doc.key === docFrames.fading.value },
+                ]"
                 :style="{
-                  colorScheme: doc.key === docFrames.shown.value ? frameScheme : undefined,
+                  colorScheme:
+                    doc.key === docFrames.shown.value
+                      ? frameScheme
+                      : doc.key === docFrames.top.value
+                        ? pageScheme
+                        : undefined,
                   zIndex: doc.key === docFrames.top.value ? 1 : undefined,
                 }"
                 data-allow-mismatch="attribute"
                 :inert="doc.key !== docFrames.shown.value || doc.key !== docFrames.top.value"
                 :allow="frameAllow(drop.kind)"
-                :sandbox="previewSandbox(drop.kind)"
+                :sandbox="doc.src ? CONTENT_SANDBOX : previewSandbox(drop.kind)"
+                :src="doc.src"
                 :srcdoc="doc.srcdoc"
                 :title="drop.title"
                 @load="docFrames.load(doc.key)"

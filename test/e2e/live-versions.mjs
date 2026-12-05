@@ -187,6 +187,75 @@ await step("2. Markdown: an open comment composer holds v3 until it closes", asy
   await shot(page, "2-applied")
 })
 
+/** A tall HTML page of sections with ids, so the new version has an element to scroll back to. */
+const htmlPage = (marker) =>
+  `<!doctype html><html><body style="margin:0;font:16px sans-serif"><p>${marker}</p>${Array.from(
+    { length: 40 },
+    (_, n) => `<section id="part-${n}" style="height:400px">Part ${n}</section>`,
+  ).join("")}</body></html>`
+/** The frame whose page holds `text`. */
+const frameWith = async (page, text) => {
+  for (const frame of page.frames().slice(1))
+    if (await frame.evaluate((wanted) => document.body?.innerText.includes(wanted), text).catch(() => false))
+      return frame
+  return null
+}
+
+await step(
+  "3. HTML: v2 swaps in under the open page, at the same scroll, with a frame always in view",
+  async (check) => {
+    const H1 = "The page's first version."
+    const H2 = "The page's second version."
+    const html = await api(owner, "/api/drops", { filename: "page.html", title: "Live page", content: htmlPage(H1) })
+    await api(owner, `/api/drops/${html.id}`, { share: "public_comment" }, "PATCH")
+    const page = reader
+    await open(page, `/d/${html.id}`)
+    check(await shows(page, H1), "v1 shows")
+    const first = await frameWith(page, H1)
+    assert.ok(first, "v1's frame is on the page")
+    const scrolled = await first.evaluate(() => {
+      scrollTo(0, 2345)
+      return scrollY
+    })
+    await mark(page)
+    await page.evaluate((title) => {
+      window.__fewest = Infinity
+      const count = () => {
+        const shown = [...document.querySelectorAll(`iframe[title="${CSS.escape(title)}"]`)].filter((frame) => {
+          const box = frame.getBoundingClientRect()
+          const style = getComputedStyle(frame)
+          return box.width > 0 && box.height > 0 && style.visibility !== "hidden" && Number(style.opacity) > 0
+        })
+        window.__fewest = Math.min(window.__fewest, shown.length)
+        window.__counting = requestAnimationFrame(count)
+      }
+      count()
+    }, "Live page")
+
+    await api(owner, "/api/drops", {
+      filename: "page.html",
+      title: "Live page",
+      content: htmlPage(H2),
+      supersedes: html.id,
+    })
+    check(await shows(page, H2), "v2 shows without a reload")
+    check(
+      await until(async () => (await page.locator('iframe[title="Live page"]').count()) === 1),
+      "v1's frame is discarded",
+    )
+    const fewest = await page.evaluate(() => {
+      cancelAnimationFrame(window.__counting)
+      return window.__fewest
+    })
+    check(fewest >= 1, `a frame was in view at every animation frame (fewest: ${fewest})`)
+    const second = await frameWith(page, H2)
+    const y = second ? await second.evaluate(() => scrollY) : -1
+    check(Math.abs(y - scrolled) <= 4, `v2 opens where v1 was scrolled (${scrolled}px, now ${y}px)`)
+    checkKept(check, await kept(page), "public link")
+    await shot(page, "3-html")
+  },
+)
+
 if (errors.length) console.log(`Page errors:\n${[...new Set(errors)].map((line) => `  ${line}`).join("\n")}`)
 await browser.close()
 const failed = results.filter((result) => result.failures.length)

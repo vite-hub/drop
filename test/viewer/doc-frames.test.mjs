@@ -76,16 +76,54 @@ test("a spare whose document no longer matches is not shown", () => {
   assert.ok(!frames.frame(spare), "the stale spare is released")
 })
 
-test("the same item with a new document reloads its frame in place", () => {
+test("a new version of the item shown loads in a second frame under the first, which goes once it has loaded", () => {
   const frames = pool()
   frames.show(doc("a"))
-  const key = frames.state.shown
-  frames.load(key)
-  const dark = { id: "a", srcdoc: "<h1 class=dark>a</h1>" }
-  const after = frames.show(dark)
-  assert.equal(after.shown, key)
-  assert.equal(after.leaving, undefined)
-  assert.equal(frames.frame(key).srcdoc, dark.srcdoc)
+  const v1 = frames.state.shown
+  frames.load(v1)
+  const v2 = { id: "a", srcdoc: "<h1>a, version 2</h1>" }
+  const swapping = frames.show(v2)
+  assert.notEqual(swapping.shown, v1, "version 2 gets its own frame")
+  assert.equal(swapping.leaving, v1, "version 1 stays on top, so a frame is always in view")
+  assert.deepEqual(
+    swapping.list.map(({ key }) => key),
+    [v1, swapping.shown],
+  )
+  assert.equal(frames.frame(swapping.shown).srcdoc, v2.srcdoc)
+  frames.load(swapping.shown)
+  const settled = frames.show(v2)
+  assert.equal(settled.leaving, undefined)
+  assert.deepEqual(
+    settled.list.map(({ key }) => key),
+    [swapping.shown],
+    "version 1's frame is discarded",
+  )
+})
+
+test("a version published before the one in view loaded replaces it, and a reload of the same document swaps too", () => {
+  const frames = pool()
+  frames.show(doc("a"))
+  const unloaded = frames.state.shown
+  const v2 = { id: "a", srcdoc: "<h1>a, version 2</h1>" }
+  const after = frames.show(v2)
+  assert.equal(after.leaving, undefined, "a frame that never loaded has nothing to keep on top")
+  assert.ok(!frames.frame(unloaded), "it is released")
+  frames.load(after.shown)
+  const reloaded = frames.show({ ...v2, rev: 1 })
+  assert.equal(reloaded.leaving, after.shown)
+  assert.notEqual(reloaded.shown, after.shown)
+})
+
+test("a frame on the content origin swaps the same way when its address loads again", () => {
+  const frames = pool()
+  const page = { id: "a", src: "https://a.content.test/", rev: 0 }
+  frames.show(page)
+  const first = frames.state.shown
+  frames.load(first)
+  assert.equal(frames.show(page).shown, first, "the same address and revision keeps its frame")
+  const again = frames.show({ ...page, rev: 1 })
+  assert.equal(again.leaving, first)
+  assert.equal(frames.frame(again.shown).src, page.src)
 })
 
 test("at most the two neighbours are kept ready", () => {

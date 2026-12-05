@@ -2292,6 +2292,34 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     mediaSpots = e.data.times && typeof e.data.times === "object" ? e.data.times : {};
     document.querySelectorAll("video, audio").forEach(resumeMedia);
   });
+  // A new version loads hidden in a second frame. Drop reads where this page is scrolled, by the first element with an
+  // id in view, else by fraction, and the new page scrolls there once its styles have loaded, then answers.
+  window.addEventListener("message", (e) => {
+    const m = e.data;
+    if (e.source !== parent || !m || !m.__drop) return;
+    const root = document.scrollingElement || document.documentElement;
+    if (m.type === "scroll-read") {
+      let anchor = null;
+      if (root.scrollTop > 0)
+        for (const el of document.body.querySelectorAll("[id]")) {
+          const box = el.getBoundingClientRect();
+          if (box.bottom <= 0 || box.top >= innerHeight || !box.height || /fixed|sticky/.test(getComputedStyle(el).position)) continue;
+          if (!anchor) anchor = { id: el.id, top: box.top };
+          if (box.top >= 0) { anchor = { id: el.id, top: box.top }; break; }
+        }
+      const span = root.scrollHeight - innerHeight;
+      post({ type: "scroll-at", id: anchor ? anchor.id : "", top: anchor ? anchor.top : 0, fraction: span > 0 ? Math.min(1, root.scrollTop / span) : 0 });
+    }
+    if (m.type !== "settle") return;
+    const at = m.at && typeof m.at.fraction === "number" ? m.at : null;
+    const settle = () => {
+      if (getComputedStyle(document.documentElement).visibility === "hidden") return requestAnimationFrame(settle);
+      const el = at && at.id ? document.getElementById(at.id) : null;
+      if (at) root.scrollTo({ top: el ? root.scrollTop + el.getBoundingClientRect().top - at.top : at.fraction * (root.scrollHeight - innerHeight), behavior: "instant" });
+      requestAnimationFrame(() => post({ type: "settled" }));
+    };
+    settle();
+  });
   post({ type: "ready" });
 })();`
 

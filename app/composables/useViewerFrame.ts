@@ -178,8 +178,16 @@ export function useViewerFrame(options: {
   }
 
   const contentOrigin = computed(() => drop.value.contentOrigin)
+  const hostUrl = () => (contentOrigin.value ? contentOrigin.value + (isApp.value ? location.value : "/") : undefined)
+  const frameSrc = ref(hostUrl())
+  const frameKey = ref(0)
   const docFrames = useDocFrames(
-    () => (contentOrigin.value || !srcdoc.value ? null : { id: drop.value.id, srcdoc: srcdoc.value }),
+    () => {
+      const { id } = drop.value
+      if (contentOrigin.value)
+        return frameSrc.value ? { id, src: frameSrc.value, place: frameSrc.value, rev: frameKey.value } : null
+      return srcdoc.value ? { id, srcdoc: srcdoc.value, ...(isApp.value ? { place: page.value } : {}) } : null
+    },
     () =>
       mounted.value && drop.value.kind === "markdown"
         ? (options.neighbours?.() ?? []).flatMap((next) =>
@@ -190,9 +198,6 @@ export function useViewerFrame(options: {
         : [],
   )
   const frame = computed(() => options.frame.value ?? docFrames.element.value)
-  const hostUrl = () => (contentOrigin.value ? contentOrigin.value + (isApp.value ? location.value : "/") : undefined)
-  const frameSrc = ref(hostUrl())
-  const frameKey = ref(0)
   let frameDocument = ""
   let frameLocation = ""
   let asked = false
@@ -200,6 +205,12 @@ export function useViewerFrame(options: {
     frameSrc.value = hostUrl()
     frameKey.value++
     asked = false
+  }
+  function reloadInPlace() {
+    ready.value = false
+    variants.value = null
+    if (contentOrigin.value) reloadFrame()
+    else docFrames.reload()
   }
   function openPath(path: string) {
     if (!contentOrigin.value) return
@@ -568,14 +579,17 @@ export function useViewerFrame(options: {
   })
 
   const frameScheme = computed(() => (dark.value && ready.value ? "dark" : "light"))
+  const pageScheme = computed(() => (dark.value ? "dark" : "light"))
 
   return {
     srcdoc,
     docFrames,
+    reloadInPlace,
     contentOrigin,
     frameSrc,
     frameKey,
     frameScheme,
+    pageScheme,
     ready,
     send,
     unplaced,
