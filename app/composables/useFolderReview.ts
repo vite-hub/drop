@@ -45,6 +45,38 @@ function warmFile(path: string, load: Load, priority: "low" | "auto") {
   return load(keys.image(path), () => $fetch<Blob>(path, { responseType: "blob", priority }))
 }
 
+type DropRef = Pick<FolderReviewItem, "id" | "link">
+
+function readDrop(
+  item: DropRef,
+  {
+    folder,
+    publicView,
+    load,
+    priority,
+  }: { folder?: string; publicView: boolean; load: Load; priority: "low" | "auto" },
+) {
+  return {
+    link: publicView ? load(keys.dropLink(item.link), () => $fetch(`/api/links/${item.link}`, { priority })) : null,
+    // SAFETY: this key holds what this request returned.
+    detail: load(prefetchedDropKey(keys.drop(item.id), folder), () =>
+      $fetch<DropDetail>(`/api/drops/${item.id}`, { query: { prefetch: 1, in: folder }, priority }),
+    ) as Promise<DropDetail | undefined>,
+    comments: load(keys.comments(item.id), () => $fetch(`/api/drops/${item.id}/comments`, { priority })),
+  }
+}
+
+export function warmDrop(item: DropRef, options: { folder?: string; publicView?: boolean } = {}) {
+  if (!prefetchedSession()() || saveData()) return
+  const { link, detail, comments } = readDrop(item, {
+    folder: options.folder,
+    publicView: options.publicView ?? false,
+    load: (key, read) => prefetch(key, read),
+    priority: "auto",
+  })
+  void Promise.all([...(link ? [link] : []), detail, comments]).catch(() => {})
+}
+
 // SAFETY: TypeScript's DOM types leave out navigator.connection, which Chrome has and Firefox and Safari don't.
 const saveData = () => (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true
 
@@ -120,29 +152,19 @@ export function useFolderReview(
     const folder = item.linked ? folderId : undefined
     const load: Load = queueImages ? readKept : (key, read) => prefetch(key, read, renew)
     const priority = queueImages ? "low" : "auto"
+    const { link, detail, comments } = readDrop(item, { folder, publicView: options.publicView, load, priority })
     const requests = [
-      ...(options.publicView
-        ? [load(keys.dropLink(item.link), () => $fetch(`/api/links/${item.link}`, { priority }))]
-        : []),
-      load(prefetchedDropKey(keys.drop(item.id), folder), async () => {
-        const detail = await $fetch<DropDetail>(`/api/drops/${item.id}`, {
-          query: { prefetch: 1, in: folder },
-          priority,
-        })
-        if (!queueImages && current() && detail.kind === "image" && detail.url) {
-          void warmFile(detail.url, load, priority).catch(() => {})
-        }
-        return detail
-      }).then((detail) => {
-        // SAFETY: this key holds what the loader above returned.
-        const loaded = detail as DropDetail | undefined
+      ...(link ? [link] : []),
+      detail.then((loaded) => {
         if (current()) {
           keepNear(loaded)
           if (loaded) queueImages?.(loaded)
+          if (!queueImages && loaded?.kind === "image" && loaded.url)
+            void warmFile(loaded.url, load, priority).catch(() => {})
         }
-        return detail
+        return loaded
       }),
-      load(keys.comments(item.id), () => $fetch(`/api/drops/${item.id}/comments`, { priority })),
+      comments,
     ]
     return queueImages ? Promise.allSettled(requests) : Promise.all(requests)
   }

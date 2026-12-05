@@ -12,6 +12,7 @@ const setup = new Function(
   transpileModule(
     `
     const { HTMLAnchorElement, items, origin, props, useTemplateRef, shallowRef, nextTick, navigateTo } = context
+    const useWarmRows = () => ({})
     ${handlers}
     return { next, pinned, pickItem, walk, releasePointer }
   `,
@@ -20,7 +21,7 @@ const setup = new Function(
 )
 
 function viewer() {
-  const items = ["first", "second", "third", "fourth"].map((id) => ({ id }))
+  const items = ["first", "second", "third", "fourth"].map((id) => ({ id, kind: "folder" }))
   const viewport = { getBoundingClientRect: () => ({ left: 496, right: 1024, top: 0, bottom: 600 }) }
   class Anchor {
     focus = vi.fn()
@@ -45,9 +46,10 @@ function viewer() {
   })
   const click = (detail, index, input = {}) =>
     preview.pickItem({ detail, button: 0, currentTarget: rows[index], preventDefault() {}, ...input }, items[index])
+  const doc = (index) => (items[index].kind = "markdown")
   const press = (key, index) => preview.walk({ key, target: rows[index], preventDefault() {} })
   const leave = (index) => preview.releasePointer({ currentTarget: rows[index] })
-  return { ...preview, click, press, leave, navigateTo, rows, scrollIntoView }
+  return { ...preview, click, doc, press, leave, navigateTo, rows, scrollIntoView }
 }
 
 test("arrows move and preview from the focused row, not the selected row", () => {
@@ -58,6 +60,25 @@ test("arrows move and preview from the focused row, not the selected row", () =>
   press("ArrowUp", 1)
   assert.equal(next.value.id, "first")
   assert.equal(rows[0].focus.mock.calls.length, 1)
+})
+
+test("a click on a drop that isn't a folder is left to its link, which opens it", () => {
+  const { next, click, doc, navigateTo } = viewer()
+  doc(2)
+  const preventDefault = vi.fn()
+  click(1, 2, { preventDefault })
+  assert.equal(next.value, null)
+  assert.equal(preventDefault.mock.calls.length, 0)
+  assert.equal(navigateTo.mock.calls.length, 0)
+})
+
+test("arrows close the next column on a drop that isn't a folder", () => {
+  const { next, press, doc } = viewer()
+  press("ArrowDown", 0)
+  assert.equal(next.value.id, "second")
+  doc(2)
+  press("ArrowDown", 1)
+  assert.equal(next.value, null)
 })
 
 test("the first click reveals the next column while the clicked row stays in place", async () => {
@@ -120,7 +141,7 @@ test("a clipped preview becomes visible without moving the double-click hit targ
     `)
     await page.addScriptTag({ content: `window.setupPreview = ${setup.toString()}` })
     await page.evaluate(() => {
-      const item = { id: "doc" }
+      const item = { id: "doc", kind: "folder" }
       const row = document.querySelector("a")
       const stack = document.querySelector("section")
       const child = document.createElement("article")
