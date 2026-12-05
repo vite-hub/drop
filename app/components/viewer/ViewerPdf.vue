@@ -52,7 +52,7 @@ async function load(src: string) {
   pages.value = next.numPages
   viewer!.setDocument(next)
   links!.setDocument(next)
-  void old?.destroy()
+  void old?.loadingTask.destroy()
 }
 
 onMounted(async () => {
