@@ -134,21 +134,33 @@ const tab = async (context) => {
 const V1 = "The first version's only paragraph."
 const V2 = "The second version replaced it."
 const V3 = "The third version, held while a comment is written."
-const doc = await publish(owner, "Live plan", V1)
-const reader = await tab(guest)
-const writer = await tab(owner)
-const viewers = [
-  { page: reader, who: "public link", path: `/d/${doc.id}` },
-  { page: writer, who: "/drops", path: `/drops/${doc.id}` },
-]
+async function openReaders(first, { ownerQuery = "", poll = "" } = {}) {
+  const title = "Live plan"
+  const doc = await publish(owner, title, first + poll)
+  const reader = await tab(guest)
+  const writer = await tab(owner)
+  const viewers = [
+    { page: reader, who: "public link", path: `/d/${doc.id}` },
+    { page: writer, who: "/drops", path: `/drops/${doc.id}${ownerQuery}` },
+  ]
+  for (const { page, path } of viewers) await open(page, path)
+  return { reader, writer, viewers, next: (body) => publish(owner, title, body + poll, doc.id) }
+}
+
+async function checkHeld(check, reader, writer, before, after) {
+  check(await shows(reader, after), "the idle public reader shows the new version")
+  await writer.waitForTimeout(HOLD_MS)
+  const text = await frameText(writer)
+  check(text.includes(before) && !text.includes(after), "the writer still reads the previous version")
+}
 
 await step("1. Markdown: both viewers show v2 in place", async (check) => {
-  for (const { page, path, who } of viewers) {
-    await open(page, path)
+  const { viewers, next } = await openReaders(V1)
+  for (const { page, who } of viewers) {
     check(await shows(page, V1), `${who}: v1 shows`)
     await mark(page)
   }
-  await publish(owner, "Live plan", V2, doc.id)
+  await next(V2)
   for (const { page, who } of viewers) {
     check(await shows(page, V2), `${who}: v2 shows without a reload`)
     checkKept(check, await kept(page), who)
@@ -156,22 +168,19 @@ await step("1. Markdown: both viewers show v2 in place", async (check) => {
   }
 })
 
-await step("2. Markdown: an open comment composer holds v3 until it closes", async (check) => {
-  const page = writer
+await step("2. Markdown: an open annotation composer holds a publish until it closes", async (check) => {
+  const { reader, writer: page, next } = await openReaders(V1)
   await mark(page)
   if ((await commentMode(page).getAttribute("aria-pressed")) !== "true") await commentMode(page).click()
   const box = await page.locator("iframe").first().boundingBox()
   assert.ok(box, "the doc's frame is on the page")
   await page.mouse.click(box.x + box.width / 2, box.y + 120)
   await newComment(page).waitFor({ timeout: WAIT })
-  const draft = "Half a thought about the second version"
+  const draft = "Half a thought about the first version"
   await newComment(page).fill(draft)
 
-  await publish(owner, "Live plan", V3, doc.id)
-  check(await shows(reader, V3), "the idle public reader shows v3")
-  await page.waitForTimeout(HOLD_MS)
-  const text = await frameText(page)
-  check(text.includes(V2) && !text.includes(V3), "the writer still reads v2 while the composer is open")
+  await next(V3)
+  await checkHeld(check, reader, page, V1, V3)
   check(
     (await newComment(page)
       .inputValue()
@@ -182,9 +191,54 @@ await step("2. Markdown: an open comment composer holds v3 until it closes", asy
 
   await page.keyboard.press("Escape")
   if ((await commentMode(page).getAttribute("aria-pressed")) === "true") await commentMode(page).click()
-  check(await shows(page, V3), "v3 shows once the composer and comments close")
+  check(await shows(page, V3), "the new version shows once the composer and comments close")
   checkKept(check, await kept(page), "/drops")
   await shot(page, "2-applied")
+})
+
+await step("3. Markdown: a whole-page draft holds a publish until the card closes", async (check) => {
+  const { reader, writer, next } = await openReaders(V1)
+  await commentMode(writer).click()
+  const trigger = writer.getByRole("button", { name: "Comment on the whole page", exact: true })
+  await trigger.click()
+  const field = writer.getByRole("textbox", { name: "Comment on this item" })
+  const draft = "A whole-page draft about the first version"
+  await field.fill(draft)
+
+  await next(V2)
+  await checkHeld(check, reader, writer, V1, V2)
+  check((await field.inputValue()) === draft, "the whole-page draft is untouched")
+  await trigger.click()
+  check(await shows(writer, V2), "the new version shows after closing the whole-page card")
+  await trigger.click()
+  check((await field.inputValue()) === "", "the old draft cannot be sent on the new version")
+})
+
+await step("4. Markdown: a draft answer holds a publish until the question folds", async (check) => {
+  const poll = "\n\n::poll{#layout}\nWhich layout?\n\n- [ ] Tabs\n- [ ] Sidebar\n::"
+  const { reader, writer, next } = await openReaders(V1, { poll })
+  const field = writer.getByRole("textbox", { name: "Your own answer" })
+  const draft = "A different layout for the first version"
+  await field.fill(draft)
+
+  await next(V2)
+  await checkHeld(check, reader, writer, V1, V2)
+  check((await field.inputValue()) === draft, "the draft answer is untouched")
+  await writer.getByRole("button", { name: "Fold", exact: true }).click()
+  check(await shows(writer, V2), "the new version shows after folding the question")
+})
+
+await step("5. Markdown: a dismissed editor stays closed after a publish", async (check) => {
+  const { reader, writer, next } = await openReaders(V1, { ownerQuery: "?edit=1" })
+  const close = writer.getByRole("button", { name: "Close", exact: true })
+  await close.waitFor({ timeout: WAIT })
+  await close.click()
+  await close.waitFor({ state: "hidden", timeout: WAIT })
+
+  await next(V2)
+  check(await shows(reader, V2), "the idle public reader shows v2")
+  check(await shows(writer, V2), "the owner follows v2 without reopening the editor")
+  check(!(await close.isVisible()), "the editor stays closed")
 })
 
 if (errors.length) console.log(`Page errors:\n${[...new Set(errors)].map((line) => `  ${line}`).join("\n")}`)
