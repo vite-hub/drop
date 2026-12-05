@@ -47,7 +47,6 @@ export function arrangeDocFrames(
   return { list, shown: shown?.key, leaving }
 }
 
-/** `prepare` names messages the incoming version gets before it settles, such as the canvas camera to open at. */
 export function useDocFrames(
   current: () => Doc | null,
   spares: () => Doc[],

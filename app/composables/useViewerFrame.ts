@@ -8,7 +8,6 @@ import type { ViewerTool } from "~/composables/useViewerAnnotations"
 import type { Presence } from "~/composables/usePresence"
 import type { FrameBox } from "./useDropFrame"
 import { readMediaSpots, saveMediaSpot } from "../lib/media-resume.client"
-import { canvasViewOn } from "../utils/canvas-view"
 
 type RuntimeReport = {
   kind: Extract<FrameMessage, { type: "runtime-error" }>["kind"]
@@ -145,7 +144,6 @@ export function useViewerFrame(options: {
   }
   const content = computed(() => frameContent())
   const kept = shallowRef<{ id: string; content: string } | null>(null)
-  // The document the frame was built from: a new version that leaves it unchanged, such as an image's, keeps the frame.
   let built: { id: string; content: string } | null = null
   const srcdoc = computed<string>((loaded) => {
     const shown = { id: drop.value.id, content: content.value }
@@ -221,7 +219,7 @@ export function useViewerFrame(options: {
           )
         : [],
     () => {
-      const view = options.variantBar ? canvasViewOn(window.location.hash, drop.value.version) : null
+      const view = options.variantBar ? canvasViewOn(globalThis.location?.hash ?? "", drop.value.version) : null
       return view ? [{ type: "picker", do: "view", hash: view }] : []
     },
   )
