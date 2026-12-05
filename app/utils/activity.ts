@@ -1,6 +1,5 @@
 import type { DropComment, DropVersion } from "#shared/types"
 
-/** Two actions by one person on one version belong to the same burst when they're at most this far apart. */
 export const BURST_GAP = 30 * 60 * 1000
 
 export interface ActivityPerson {
@@ -13,11 +12,9 @@ export type ActivityEntry =
   | {
       type: "comments" | "resolved"
       key: string
-      /** When the burst ended, which is where it sits in the timeline. */
       at: number
       person: ActivityPerson
       version: number
-      /** The threads the burst touched, in the order they were first touched. */
       threads: string[]
       count: number
     }
@@ -44,7 +41,6 @@ function actionsOf(comments: DropComment[]): Action[] {
   })
 }
 
-/** Folds the actions into one entry per person, kind and version for each run with no gap over BURST_GAP. */
 function bursts(actions: Action[]): ActivityEntry[] {
   const groups = new Map<string, Action[]>()
   for (const action of actions) {
@@ -74,7 +70,6 @@ function bursts(actions: Action[]): ActivityEntry[] {
   })
 }
 
-/** One newest-first timeline of the versions, the comments and replies people wrote, and the threads they resolved. */
 export function buildActivity(versions: DropVersion[], comments: DropComment[]): ActivityEntry[] {
   const published = versions.map(
     (version): ActivityEntry => ({
@@ -89,7 +84,6 @@ export function buildActivity(versions: DropVersion[], comments: DropComment[]):
   )
 }
 
-/** On a tie, what was said on a version sits above the version. */
 const rank = (entry: ActivityEntry) => (entry.type === "version" ? 0 : 1)
 
 export function describeBurst(entry: Extract<ActivityEntry, { type: "comments" | "resolved" }>) {
