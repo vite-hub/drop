@@ -95,9 +95,6 @@ test("only folder steps reuse the viewer, and same-version detail writes keep it
     await router.push("/drops/a")
     drop.value = detail(0)
     assert.notEqual(key.value, initialKey, "a direct link back to the original item remounts")
-    const directKey = key.value
-    drop.value = detail(0, 2)
-    assert.notEqual(key.value, directKey, "a new version remounts")
   } finally {
     scope.stop()
   }

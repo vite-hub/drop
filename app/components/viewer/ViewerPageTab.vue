@@ -24,6 +24,7 @@ const state = computed(() => {
   if ((props.commenting || props.questions) && props.canComment) return "hint"
   return count.value ? "count" : "none"
 })
+const composing = computed(() => state.value === "open" && props.canComment)
 const labelled = computed(() => state.value === "hint" || (state.value === "open" && props.canComment))
 const name = computed(() => {
   if (!labelled.value)
@@ -71,7 +72,7 @@ useEventListener("blur", () => document.activeElement instanceof HTMLIFrameEleme
 watch(state, (now) => now === "none" && (expanded.value = false))
 watch(expanded, (now) => now && emit("expand"))
 
-defineExpose({ show, close })
+defineExpose({ show, close, composing })
 </script>
 
 <template>
