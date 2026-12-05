@@ -1,4 +1,4 @@
-import { defineHandler } from "h3"
+import { defineHandler } from "vite-hub/server"
 import { REVIEW_SCRIPT } from "#shared/review-script"
 
 export default defineHandler(

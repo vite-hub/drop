@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
-import { H3Event, toResponse } from "h3"
+import { H3Event, toResponse } from "vite-hub/server"
 import { parseTarGzip } from "nanotar"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { skillArchive, skillDigest } from "vite-hub/skills"

@@ -4,7 +4,7 @@ import { APIError } from "better-auth/api"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { admin } from "better-auth/plugins"
 import { createRequestLogger } from "evlog"
-import { H3, H3Event } from "h3"
+import { H3, H3Event } from "vite-hub/server"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { migrate, queries, reset, roundTrips, sql, state } from "../cost/harness.mjs"
 

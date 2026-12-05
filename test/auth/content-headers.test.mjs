@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test, vi } from "vite-plus/test"
-import { H3, H3Event, HTTPError, HTTPResponse } from "h3"
+import { H3, H3Event, HTTPError, HTTPResponse } from "vite-hub/server"
 import { migrate, state } from "../cost/harness.mjs"
 
 vi.mock("nitro", () => ({ definePlugin: (plugin) => plugin }))

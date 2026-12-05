@@ -123,14 +123,7 @@ drop-review-pill:is([edge=left], [edge=right]) .track { flex-direction: column; 
 .links a:focus-visible { background: rgb(255 255 255 / .08); box-shadow: inset 0 0 0 2px #fafafa; }
 @media (any-pointer: coarse) { .links a { min-height: 44px; } }
 .links .name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.links .detail { min-width: 0; max-width: 40%; overflow: hidden; color: #a3a3a3; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .links svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 18; stroke-linecap: round; stroke-linejoin: round; color: #a3a3a3; }
-.links .out { width: 14px; height: 14px; }
-/* Favicons are drawn for a light tab bar, and many (GitHub, Airtable, Vercel) are a black mark, so each sits on a
-   light plate, as the link icon does when a site has none. The ring grows the plate 2px past the icon. */
-.links img, .links .site { width: 16px; height: 16px; flex: none; border-radius: 2px; background: #fff; box-shadow: 0 0 0 2px #fff; object-fit: contain; }
-.links .site { display: grid; place-items: center; }
-.links .site svg { width: 14px; height: 14px; color: #737373; }
 .paint { position: fixed; inset: 0; cursor: crosshair; touch-action: none; }
 .inked, .ink { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; overflow: visible; pointer-events: none; }
 .ink path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
@@ -190,9 +183,6 @@ const ICONS = {
   ),
   down: svg(`<path d="M128 40v176M56 144l72 72 72-72"/>`),
   up: svg(`<path d="M128 216V40M56 112l72-72 72 72"/>`),
-  link: svg(
-    `<path d="M107 139a53 53 0 0 0 80 6l32-32a53 53 0 0 0-75-75l-18 18"/><path d="M149 117a53 53 0 0 0-80-6l-32 32a53 53 0 0 0 75 75l18-18"/>`,
-  ),
 }
 const COMPOSE = (label: string, placeholder: string, send: string, cancel: boolean) =>
   `<div class="compose"><textarea aria-label="${label}" maxlength="4000" placeholder="${placeholder}"></textarea><div class="files"></div><p class="msg" role="alert" hidden></p>` +
@@ -248,7 +238,6 @@ ${TOOLS}
 <form class="card pop" hidden><p class="target" hidden></p>${COMPOSE("Comment", "What should change here?", "Send", true)}</form>
 <div class="card thread" role="dialog" hidden><div class="head"><span class="title"></span><button class="icon" type="button" data-act="resolve"></button><button class="icon" type="button" data-act="close" aria-label="Close">${ICONS.close}</button></div><div class="items"></div><form class="reply">${COMPOSE("Reply", "Reply", "Reply", false)}</form></div>
 <div class="card list" role="dialog" aria-label="Comments on this page" hidden><div class="head"><span class="title">Comments</span><select data-act="target" aria-label="Where comments go" hidden></select><label class="away-toggle" hidden><input type="checkbox" data-act="outdated"><span></span></label><label><input type="checkbox" data-act="resolved">Resolved</label><a target="_blank" rel="noopener">Open in Drop</a><button class="icon" type="button" data-act="close" aria-label="Close">${ICONS.close}</button></div><div class="items"></div></div>
-<nav class="links" id="related-links" aria-label="Related links" hidden></nav>
 <nav class="links" id="folder-items" aria-label="Items in this folder" hidden></nav>
 <div class="toast" role="status" hidden></div>
 </div>`
@@ -282,8 +271,6 @@ const PAGE_TRANSPORT = String.raw`// Every request to Drop: the token, never coo
     files.forEach((file) => form.append(file.field, file.blob, file.name));
     return fromDrop(path, { method: "POST", body: form });
   }
-  // Without the token, Drop only says whether any drop links here.
-  const hostRelated = (probe) => (probe ? fetch(drop + relatedApi, { credentials: "omit", signal }) : fromDrop(relatedApi));
   const hostPresence = () => fromDrop("/api/review/presence", { method: "POST" });
   const presenceClient = () => import(drop + "/review-presence.js?v=3");
   function store(value) {
@@ -322,6 +309,7 @@ const PAGE_TRANSPORT = String.raw`// Every request to Drop: the token, never coo
   // Drop opens the review from the token, for people it's shared with. The page never learns the review's link.
   const reviewUrl = () => drop + "/review/open#" + encodeURIComponent((session && session.token) || "");
   const linkReview = (a) => { a.href = reviewUrl(); };
+  const openReview = () => { window.open(reviewUrl(), "_blank", "noopener"); };
   // Copy link and Copy prompt go through Drop the same way: a small Drop window copies there and closes. Each request
   // gets a fresh document: an earlier window may still be waiting for a manual copy of another review.
   function dropWindow(query, blocked) {
@@ -377,7 +365,6 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
     const sent = await Promise.all(files.map(async (file) => ({ field: file.field, name: file.name, type: file.blob.type, base64: await base64Of(file.blob) })));
     return answered(hostSend("upload", { path, data, files: sent }));
   }
-  const hostRelated = (probe) => answered(hostSend("related", probe ? { probe: true } : {}));
   const hostPresence = () => answered(hostSend("presence", {}));
   // The extension bundles the Realtime client; without it there are no faces or cursors.
   async function presenceClient() {
@@ -431,6 +418,7 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
     a.href = drop + "/";
     a.onclick = (e) => { e.preventDefault(); void openInDrop("review"); };
   };
+  const openReview = () => openInDrop("review");
   const copyReviewLink = () => openInDrop("copy-link");
   const copyPrompt = () => openInDrop("copy-prompt");`
 
@@ -498,7 +486,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const addEventListener = (type, listener, options) =>
     window.addEventListener(type, listener, Object.assign(typeof options === "object" ? {} : { capture: Boolean(options) }, options, { signal }));
   const every = (run, ms) => { const id = setInterval(run, ms); signal.addEventListener("abort", () => clearInterval(id)); };
-  const api = "/api/review/comments", relatedApi = "/api/review/related";
+  const api = "/api/review/comments";
   const MAX_IMAGES = 4, MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
   ${page ? PAGE_TRANSPORT : EXTENSION_TRANSPORT}
@@ -523,16 +511,15 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const tools = $(".tools"), paint = $(".paint"), inked = $(".inked"), ink = $(".ink", inked);
   const gauge = $(".gauge");
 
-  const links = $(".links");
   const folderSeg = $(".folder"), folderList = $("#folder-items"), spot = $("[data-act=items]", folderSeg);
   const nextButton = $("[data-act=next]", folderSeg), prevButton = $("[data-act=prev]", folderSeg);
   const approveButton = $("[data-act=approve]", folderSeg), approveSep = $(".approve-sep", folderSeg);
 
-  // The comment list, Related links, and the notes open beside the pill, on its edge, at the end of the edge it is nearer to.
+  // The comment list and the notes open beside the pill, on its edge, at the end of the edge it is nearer to.
   function dockCards(place) {
     const side = place.edge === "left" || place.edge === "right";
     const off = (place.collapsed ? 2 : 16) + place.thickness + 8 + "px";
-    for (const card of [list, links, folderList, toast]) {
+    for (const card of [list, folderList, toast]) {
       const style = card.style;
       style.left = style.right = style.top = style.bottom = style.translate = "";
       style[place.edge] = off;
@@ -566,8 +553,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // it again with the note.
   let sending = null, sendingBox = false;
   let threads = [], unseen = null, openN = null, hoverN = null, listOnly = null, pinsShown = true, here = "", counted = "";
-  // Whether a drop links to this site, which puts Related links in ⋯.
-  let relatedLinked = false;
   let strokes = [], forgetStroke = () => {}, still = null, inkAt = { x: 0, y: 0 };
   const pinFor = new Map(), elementFor = new Map(), imageUrls = new Map(), shownImages = new Set();
   // The tools past the comments are in the More menu, as in Drop's viewer. Its icons are Lucide's, in a 24 box.
@@ -577,16 +562,18 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const menu = ViteHubPagePill.mountViteHubPageAccount({
     bar: moreBar,
     pill,
-    // Any item but Related links closes its card, however it's chosen.
     items: () => [
       [
         { id: "mark", label: "Marker", icon: "m9 11-6 6v3h9l3-3M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4", press: () => void markFromMenu() },
         { id: "measure", label: "Measure", icon: "M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0ZM14.5 12.5l2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2", keys: "S", checked: !gauge.hidden, press: () => measure(gauge.hidden) },
+        ...(threads.length ? [{ id: "pins", label: "Hide pins", icon: "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49M14.084 14.158a3 3 0 0 1-4.242-4.242M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143M2 2l20 20", checked: !pinsShown, press: () => pinsButton.click() }] : []),
       ],
       listShown() ? [{ id: "comments", label: "All comments", icon: "M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13", press: toggleList }] : [],
-      relatedLinked ? [{ id: "related", label: "Related links", icon: "M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", press: toggleRelated }] : [],
-      threads.length ? [{ id: "copy", label: "Copy link", icon: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71", press: copyReviewLink }] : [],
-    ].map((group) => group.map((item) => item.id === "related" ? item : { ...item, press: (...args) => { closeRelated(); return item.press(...args); } })),
+      threads.length ? [
+        { id: "copy", label: "Copy link", icon: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71", press: copyReviewLink },
+        { id: "open", label: "Open in Drop", icon: "M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", press: openReview },
+      ] : [],
+    ],
     signal,
   });
   const moreMenu = $("[popover]", moreBar.shadowRoot), moreButton = $("button", moreBar.shadowRoot);
@@ -606,7 +593,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function save(value) {
     session = value || null;
     store(session);
-    if (!session) { threads = []; forgetRelated(); forgetFolder(); leavePresence(); render(); }
+    if (!session) { threads = []; forgetFolder(); leavePresence(); render(); }
   }
 
   function say(text, link) {
@@ -661,7 +648,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (busy || sending) { targetSwitch.value = targetId; return say("Sending your comment…"); }
     targetId = id;
     session = null; reads++;
-    closeThread(); forgetRelated(); forgetFolder(); leavePresence();
+    closeThread(); forgetFolder(); leavePresence();
     elementFor.clear(); hoverN = listOnly = null;
     threads = []; render();
     await resume(true);
@@ -1091,7 +1078,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // behind their toggles. A press on a pin that stands for several lists only those.
   function openList(only) {
     closeThread();
-    closeRelated();
     listOnly = only || null;
     list.hidden = false;
     renderList();
@@ -1126,130 +1112,14 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     }
   }
 
-  // ---- Related links: the drops related to this site, like a pull request's before/after doc, with their links ----
-
-  // Before someone connects, Drop only says whether any drop links here, which puts the item in ⋯. The first press
-  // connects, as Comment does, then lists the drops this person would find in Drop anyway (server/utils/related.ts),
-  // each with a handle that /review/open takes in place of its link, and their links, like the pull request.
-  let relatedLinks = null, relatedAsk = null, relatedOpening = false, relatedIntent = 0;
-  async function probeRelated() {
-    try {
-      const response = await hostRelated(true);
-      relatedLinked = response.ok && (await response.json()).linked === true;
-      menu.update();
-    } catch (e) {}
-  }
-  async function findRelated() {
-    await ensureToken();
-    let answer;
-    try { answer = await (await checked(hostRelated(false))).json(); }
-    catch (error) { throw new Error(session ? "Couldn't reach Drop." : error.message); }
-    // One list: each drop, then the links of its not listed yet.
-    return (answer.groups || []).flatMap((group) => [
-      { url: drop + "/review/open#doc=" + encodeURIComponent(group.open), label: group.title, detail: "Drop", icons: [drop + "/favicon.svg", drop + "/favicon.ico"] },
-      ...group.links,
-    ]);
-  }
-
   const iconFrom = (html) => {
     const holder = document.createElement("template");
     holder.innerHTML = html;
     return holder.content.firstChild;
   };
-  // A row's icon: the first of the link's favicons that loads, asked with no referrer, or a link icon.
-  const linkIcon = () => iconFrom(${JSON.stringify(`<span class="site">${ICONS.link}</span>`)});
-  function relatedIcon(link) {
-    const tries = (link.icons || []).slice();
-    if (!tries.length) return linkIcon();
-    const image = document.createElement("img");
-    image.alt = ""; image.referrerPolicy = "no-referrer"; image.decoding = "async";
-    const next = () => {
-      const url = tries.shift();
-      if (url) image.src = url;
-      else image.replaceWith(linkIcon());
-    };
-    image.addEventListener("error", next);
-    next();
-    return image;
-  }
-  function relatedRow(link) {
-    const item = document.createElement("li"), anchor = document.createElement("a"), name = document.createElement("span");
-    anchor.href = link.url; anchor.target = "_blank"; anchor.rel = "noopener noreferrer";
-    anchor.title = link.label + "\n" + link.url;
-    anchor.setAttribute("aria-label", link.label + (link.detail ? ", " + link.detail : "") + " (opens in a new tab)");
-    name.className = "name"; name.textContent = link.label;
-    anchor.append(relatedIcon(link), name);
-    if (link.detail) {
-      const detail = document.createElement("span");
-      detail.className = "detail"; detail.textContent = link.detail;
-      anchor.appendChild(detail);
-    }
-    const out = iconFrom(${JSON.stringify(ICONS.arrow)});
-    out.setAttribute("class", "out");
-    anchor.appendChild(out);
-    anchor.addEventListener("click", closeRelated);
-    item.appendChild(anchor);
-    return item;
-  }
-
-  function closeRelated() {
-    relatedOpening = false;
-    relatedIntent++;
-    links.hidden = true;
-  }
-  // After the session ends, the next press asks Drop again.
-  function forgetRelated() {
-    relatedLinks = relatedAsk = null;
-    moreBar.removeAttribute("aria-busy");
-    closeRelated();
-  }
-  async function openRelated() {
-    const intent = ++relatedIntent;
-    relatedOpening = true;
-    try {
-      if (!relatedLinks) {
-        // The request starts in the press, before any await, so it may still open the connect popup.
-        if (!relatedAsk) {
-          const ask = findRelated().then((found) => {
-            if (ask === relatedAsk) relatedLinks = found;
-          }).finally(() => {
-            if (ask === relatedAsk) { relatedAsk = null; moreBar.removeAttribute("aria-busy"); }
-          });
-          relatedAsk = ask;
-          moreBar.setAttribute("aria-busy", "true");
-        }
-        await relatedAsk;
-      }
-    } catch (error) {
-      if (intent === relatedIntent) {
-        relatedOpening = false;
-        if (error.message) say(error.message);
-      }
-      return;
-    }
-    // A dismissed request can fill the cache, but cannot cancel a newer tool or take its focus.
-    if (intent !== relatedIntent || !relatedLinks) return;
-    cancel();
-    closeThread();
-    list.hidden = true;
-    const heading = document.createElement("p");
-    heading.textContent = "Related links";
-    const body = document.createElement(relatedLinks.length ? "ul" : "p");
-    if (relatedLinks.length) body.append(...relatedLinks.map(relatedRow));
-    else { body.setAttribute("role", "status"); body.textContent = "No drop related to this site is shared with you."; }
-    links.replaceChildren(heading, body);
-    links.hidden = false;
-    const first = $("a", links);
-    if (first) first.focus({ preventScroll: true });
-  }
-  function toggleRelated() {
-    if (links.hidden && !relatedOpening) void openRelated();
-    else closeRelated();
-  }
-  // A press on the toolbar outside the menu closes it. A press on the page does too, with the thread and the list.
+  // A press on the toolbar outside the folder's list closes it. A press on the page does too, with the thread and the list.
   root.addEventListener("pointerdown", (e) => {
     const path = e.composedPath();
-    if (!path.includes(links) && !path.includes(moreBar)) closeRelated();
     if (!path.includes(folderList) && !path.includes(folderSeg)) closeFolderList();
   }, true);
 
@@ -1342,7 +1212,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     cancel();
     closeThread();
     list.hidden = true;
-    closeRelated();
     renderFolderList();
     folderList.hidden = false;
     spot.setAttribute("aria-expanded", "true");
@@ -1547,14 +1416,12 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     cancel();
     closeThread();
     list.hidden = true;
-    closeRelated();
     warmCapture();
     pill.hidden = true;
     draw.hidden = false;
     layout();
   }
   function cancel() {
-    closeRelated();
     if (!gauge.hidden) measure(false);
     const wasOpen = !draw.hidden || !pop.hidden;
     draw.hidden = true; box.hidden = true; pop.hidden = true; pill.hidden = bar.hidden = false;
@@ -1673,7 +1540,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     cancel();
     closeThread();
     list.hidden = true;
-    closeRelated();
     // The screenshot starts now, with the page as the reviewer marks it; it holds still until Done.
     ${
       page
@@ -1809,12 +1675,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       if (root.activeElement && folderList.contains(root.activeElement)) spot.focus({ preventScroll: true });
       closeFolderList();
     }
-    else if (!links.hidden || relatedOpening) {
-      e.stopPropagation();
-      // The focus goes back to ⋯ when it was in the menu.
-      if (root.activeElement && links.contains(root.activeElement)) moreButton.focus({ preventScroll: true });
-      closeRelated();
-    }
   }, true);
 
   // ---- Measure: an element's size, box, type and colors, and the space from a picked one to another ----
@@ -1943,12 +1803,11 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     startDrawing();
   });
   function toggleList() { if (list.hidden || listOnly) openList(); else list.hidden = true; }
-  // A press anywhere else on the page closes the thread, the list, or Related links, as in Figma.
+  // A press anywhere else on the page closes the thread or the list, as in Figma.
   addEventListener("pointerdown", (e) => {
     if (e.composedPath().includes(host)) return;
     if (!thread.hidden) closeThread();
     list.hidden = true;
-    closeRelated();
     closeFolderList();
   }, true);
   pinsButton.addEventListener("click", () => {
@@ -1958,6 +1817,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     pinsButton.title = pinsShown ? "Hide comments" : "Show comments";
     pinsButton.setAttribute("aria-label", pinsButton.title);
     layout();
+    menu.update();
   });
   showResolved.addEventListener("change", () => { render(); markSeen(); });
   showOutdated.addEventListener("change", () => { renderList(); markSeen(); });
@@ -2356,7 +2216,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   document.documentElement.appendChild(host);
   paintTarget();
   ${page ? "void refresh();" : "render(); void resume().then(refresh);"}
-  void probeRelated();
 })();`
 }
 

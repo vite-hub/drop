@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { DocWidth } from "#shared/documents"
+import type ViewerDecision from "~/components/viewer/ViewerDecision.vue"
 import type ViewerMoreMenu from "~/components/viewer/ViewerMoreMenu.vue"
 import type ViewerPageTab from "~/components/viewer/ViewerPageTab.vue"
 import type { PdfPage } from "~/components/viewer/ViewerPdf.vue"
@@ -324,11 +325,6 @@ watch(shareOpen, (open) => {
   if (commentsOpen.value) closeComments()
 })
 
-useLatestVersion(drop, {
-  enabled: () => publicView && !route.query.v && !older.value && !trashed.value && !editing.value,
-  busy: () => Boolean(commentsOpen.value || selection.value || lightbox.value || shareOpen.value),
-})
-
 const presence = usePresence(drop, {
   at: () => (drop.value.kind === "site" ? null : `v${drop.value.version}${isApp.value ? app.page.value : ""}`),
   enabled: () => !visitor.value && !trashed.value,
@@ -404,9 +400,17 @@ function startEdit() {
   detailsPop.value = false
   void live.open()
 }
-onMounted(() => {
-  if (route.query.edit === "1" && drop.value.canEdit) startEdit()
-})
+onMounted(() =>
+  watch(
+    () => route.query.edit === "1" && drop.value.canEdit,
+    (requested) => {
+      if (!requested) return
+      void setQuery({ edit: undefined })
+      startEdit()
+    },
+    { immediate: true },
+  ),
+)
 
 const pageComments = computed(() =>
   isApp.value
@@ -2334,7 +2338,7 @@ function decisionKey(key: string) {
   void decide(index, toggleOption(shown, currentPicks.value[index] ?? null, number - 1))
   return true
 }
-const decisionRef = ref<{ open: (index: number, option?: number) => void } | null>(null)
+const decisionRef = useTemplateRef<InstanceType<typeof ViewerDecision>>("decisionRef")
 function openQuestion(id: string) {
   const index = decisions.value?.findIndex((decision) => decision.id === id) ?? -1
   if (index < 0) return
@@ -2407,6 +2411,33 @@ watch(
   },
   { flush: "sync" },
 )
+watch(
+  () => drop.value.version,
+  () => {
+    annotations.dismiss()
+    annotations.marks.value = 0
+    annotations.finishing.value = false
+    lightbox.value = null
+    tool.value = "browse"
+  },
+  { flush: "sync" },
+)
+
+useLatestVersion(drop, {
+  enabled: () => !route.query.v && !older.value && !trashed.value && !editing.value,
+  busy: () =>
+    Boolean(
+      live.opening.value ||
+      commentsOpen.value ||
+      pageTab.value?.composing ||
+      deciding.value ||
+      decisionRef.value?.composing ||
+      selection.value ||
+      lightbox.value ||
+      shareOpen.value ||
+      tool.value === "mark",
+    ),
+})
 </script>
 
 <template>
@@ -2712,7 +2743,7 @@ watch(
             />
             <ViewerPageTab
               ref="pageTab"
-              :key="drop.id"
+              :key="`${drop.id}:${drop.version}`"
               :can-comment="canCommentOnPage && !marking"
               :comments="overlays.pins ? wholePage : []"
               :commenting="commentMode"

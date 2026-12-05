@@ -1,5 +1,5 @@
 import { and, inArray, count, desc, eq, isNotNull, sql } from "drizzle-orm"
-import { defineHandler } from "h3"
+import { defineHandler } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { drops, user } from "../../../databases/default/index"
 import { requireAdmin } from "../../../utils/identity"

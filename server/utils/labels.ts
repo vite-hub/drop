@@ -1,5 +1,5 @@
 import { and, eq, inArray, notExists, sql } from "drizzle-orm"
-import { HTTPError } from "h3"
+import { HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { chunkParameters, db } from "vite-hub/database"
 import type { DropLabel } from "#shared/types"

@@ -1,6 +1,6 @@
 // doctor-disable nuxt/middleware/no-route-middleware-api-security -- public on purpose: signed out, it answers null.
 import { inArray } from "drizzle-orm"
-import { defineHandler } from "h3"
+import { defineHandler } from "vite-hub/server"
 import { hostedConsoleUrl, resolvePublicUrl } from "vite-hub/runtime"
 import { db } from "vite-hub/database"
 import { organization } from "../databases/default/index"

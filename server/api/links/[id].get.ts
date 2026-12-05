@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm"
-import { defineValidatedHandler, HTTPError } from "h3"
+import { defineValidatedHandler, HTTPError } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { type DropLink, slugify } from "#shared/links"
 import { LinkQuerySchema } from "#shared/schemas"

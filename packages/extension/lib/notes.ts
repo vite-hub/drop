@@ -158,12 +158,6 @@ export async function reviewSession(
   return started
 }
 
-export async function heldSession(origin: string, target: string, expected?: string) {
-  const { id } = await requireLink(expected)
-  const key = sessionKey(id, origin, target)
-  return live(key) ?? (await opening.get(key)) ?? null
-}
-
 async function open(key: string, origin: string, target: string, create: boolean, id: string) {
   const response = await notes(
     "session",

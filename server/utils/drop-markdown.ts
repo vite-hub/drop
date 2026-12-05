@@ -1,8 +1,8 @@
 import { absoluteFileLinks } from "#shared/embedded-images"
 import type { DropLink } from "#shared/links"
 import type { DropDetail } from "#shared/types"
-import type { H3Event } from "h3"
-import { HTTPError } from "h3"
+import type { H3Event } from "vite-hub/server"
+import { HTTPError } from "vite-hub/server"
 
 async function dropMarkdown(drop: DropDetail, origin: string): Promise<string | null> {
   if (drop.content === undefined) return null

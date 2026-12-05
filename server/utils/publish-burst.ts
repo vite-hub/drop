@@ -1,4 +1,4 @@
-import { type H3Event, HTTPError } from "h3"
+import { type H3Event, HTTPError } from "vite-hub/server"
 import { checkRateLimit } from "vite-hub/rate-limit"
 
 export const PUBLISH_BURST = 30

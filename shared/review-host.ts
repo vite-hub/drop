@@ -24,7 +24,6 @@ export type ReviewHostRequest =
   | (Base & { type: "list"; page: string; refresh?: true })
   | (Base & { type: "call"; path: string; method: "GET" | "POST" | "PATCH"; json?: unknown })
   | (Base & { type: "upload"; path: string; data: unknown; files: HostFile[] })
-  | (Base & { type: "related"; probe?: true })
   | (Base & { type: "open"; what: "copy-link" | "copy-prompt" | "review" })
   | (Base & { type: "capture" })
   | (Base & { type: "presence" })
@@ -35,7 +34,6 @@ export type ReviewHostReply = {
   list: HostResponse
   call: HostResponse
   upload: HostResponse
-  related: HostResponse
   open: { opened: boolean }
   capture: { dataUrl: string }
   presence: HostResponse

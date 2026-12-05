@@ -1,4 +1,4 @@
-import type { H3Event } from "h3"
+import type { H3Event } from "vite-hub/server"
 import * as v from "valibot"
 import { isRealtimeAvailable, notifyRealtimeRoom } from "vite-hub/realtime/server"
 import { siteMatches } from "#shared/review"

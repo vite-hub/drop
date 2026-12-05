@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
-import { H3Event, toResponse } from "h3"
+import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { sql, state, migrate, reset, who } from "../cost/harness.mjs"
 const { dropDetail, findDrop } = await import("../../server/utils/drops.ts")

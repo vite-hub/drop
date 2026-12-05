@@ -100,6 +100,9 @@ function dropImage(index: number, id: string) {
 
 const changed = (index: number) =>
   Boolean(draftOf(index).trim()) || added[index]!.picks.value.length > 0 || Boolean(dropped.get(index)?.length)
+const composing = computed(
+  () => !collapsed.value && (Boolean(editing.value) || props.decisions.some((_, index) => changed(index))),
+)
 const hasOption = (index: number) => Boolean(props.picks[index]?.choices.length)
 const ownOn = (index: number) =>
   !hasOption(index) && Boolean(props.picks[index]?.text || props.picks[index]?.images?.length) && !changed(index)
@@ -443,7 +446,7 @@ function focusAfterMorph() {
     if (box && box === document.activeElement) box.querySelector("button")?.focus({ preventScroll: true })
   }
 }
-defineExpose({ open })
+defineExpose({ open, composing })
 
 let toggled = false
 function toggleRow(index: number) {

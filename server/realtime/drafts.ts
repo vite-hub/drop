@@ -1,4 +1,4 @@
-import type { H3Event } from "h3"
+import type { H3Event } from "vite-hub/server"
 import { blob } from "vite-hub/blob"
 import { defineRealtime } from "vite-hub/realtime"
 import { blobDocument } from "vite-hub/realtime/server"

@@ -1,4 +1,4 @@
-import { defineHandler } from "h3"
+import { defineHandler } from "vite-hub/server"
 import { findThread } from "../../../utils/comments"
 import { findDrop, toSummary } from "../../../utils/drops"
 import { identify } from "../../../utils/identity"

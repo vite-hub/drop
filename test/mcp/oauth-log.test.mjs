@@ -3,7 +3,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { DatabaseSync } from "node:sqlite"
 import { betterAuth } from "better-auth"
 import { getMigrations } from "better-auth/db/migration"
-import { H3Event } from "h3"
+import { H3Event } from "vite-hub/server"
 // The package itself: vitest swaps `vite-hub/auth/mcp` for a stub (test/stubs.ts).
 import { mcpOAuth } from "@vite-hub/auth/mcp"
 import { afterAll, test } from "vite-plus/test"

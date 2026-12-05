@@ -46,7 +46,7 @@ Enable automated publishing for the next version; don't resubmit the same versio
 
 ## Write the notes
 
-`content/releases/X.Y.Z.md` is for people who use Drop, not for people who read its commits:
+`content/releases/X.Y.Z.md` is for people who use Drop, not for people who read its commits. It shows on `/docs/changelog` and opens the GitHub release, so keep it short and let a picture carry the headline:
 
 ```md
 ---
@@ -54,15 +54,21 @@ title: Watch a drop from any agent
 date: 2026-12-11
 ---
 
-- **Any agent can wait for your comments.** Every publish now returns a watch URL the agent polls, so it answers as soon as you comment, with no plugin.
-- **Shape prose**, an experimental option in a Markdown drop's ⋯ menu, lays the text out like code.
+![Before, an agent asked you to come back; after, it answers your comment in seconds](/releases/0.5.0/watch.webp)
 
-Self-hosting: this release migrates the database. Drop backs up a SQLite database first, but not a D1 one.
+- **Any agent can wait for your comments** with the watch URL returned when its publish completes.
+- **Shape prose**, experimental in a Markdown drop's ⋯, lays the text out like code.
+- **Fixes** to pasting and the folded pill.
+
+Self-hosting: this release migrates the database, and backs up only a SQLite one first.
 ```
 
+The illustrated `0.4.0` notes are a site changelog example. The already-published GitHub release stays as it is; illustrated GitHub notes start with the next release.
+
 - **The title** is the one change most people will notice, as a sentence without a full stop. The app shows it as the headline.
-- **The body** is three to six changes, the one that matters most first. Say what someone can do now, or what stopped going wrong, in the words the interface uses. Group small fixes to one area into one line.
-- **Leave out** what nobody sees: `ci`, `test`, `chore` and `refactor` commits, dependency bumps, and internals.
+- **One picture under the title** shows that change: a `::compare` of before and after when something on screen moved, or a `::screenshot` with one or two marks when something new appeared. Write it with comark-ui's annotate blocks, render it, and save a screenshot of the figure as `public/releases/X.Y.Z/<name>.webp` at 2× scale, about 1200 pixels wide. The notes link it as a plain Markdown image, since GitHub renders neither comark blocks nor a root-relative path; the release job points `/` links at drop.vitehub.dev. Its alt text says what the picture shows. A release nobody sees, such as fixes only, needs no picture.
+- **The body** is three to five lines of one sentence each, the one that matters most first. Say what someone can do now, in the words the interface uses. Fold every small fix into one **Fixes** line that names the areas.
+- **Leave out** what nobody sees: `ci`, `test`, `chore` and `refactor` commits, dependency bumps, internals, and how a change works.
 - **Start from the release PR's commit list**, and open a pull request whenever its title doesn't say what changed for a person.
 - **Say when the release migrates the database**: `git diff --stat vPREVIOUS..origin/main -- server/databases/default/migrations` is empty when it doesn't. Drop backs up only a SQLite database before it migrates, so say that a D1 one gets no copy. The self-hosting docs send people to the notes for this.
 - **The date** is the day of the release.

@@ -31,7 +31,7 @@ export const defineCachedFunction = (fn, options) => define(fn, { storage, group
   "nitro/storage": "export const useStorage = () => globalThis.dropTest.storage",
   // Like ViteHub's: a 429 says Retry-After only when the limiter knows it. `burstRetryAfter: undefined` is
   // Cloudflare's binding, which doesn't.
-  "vite-hub/rate-limit": `import { HTTPError } from "h3"
+  "vite-hub/rate-limit": `import { HTTPError } from "vite-hub/server"
 export const checkRateLimit = async (_event, bucket, options) => {
   globalThis.dropTest.bursts.push({ bucket, ...options })
   const counts = globalThis.dropTest.burstCounts

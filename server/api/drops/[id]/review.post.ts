@@ -1,5 +1,5 @@
 import { useLogger } from "evlog/nitro/v3"
-import { defineHandler, HTTPError } from "h3"
+import { defineHandler, HTTPError } from "vite-hub/server"
 import { requireRateLimit } from "vite-hub/rate-limit"
 import { siteMatches } from "#shared/review"
 import { clientAddress } from "../../../utils/client-address"
