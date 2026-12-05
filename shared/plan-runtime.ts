@@ -498,17 +498,17 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   // thread does and covers nothing. It's a <drop-bubble> with no text of its own: quotes are found and elements named
   // (findRange, pathOf) as if it weren't there, and render() takes it out again. The bubble stays inline, so the word
   // joiner before its pill keeps it on its quote's line; the pill inside is a flex row, so the icon and the faces sit
-  // in its middle whatever the page's font. The count is generated. The quote takes the package's anchor look (.cr-cm),
-  // as a highlight.
+  // in its middle whatever the page's font, and a face sits as near the pill's end as its top and bottom. The count is
+  // generated. The quote takes the package's anchor look (.cr-cm), as a highlight.
   const BUBBLE_ICON = ${JSON.stringify(`<svg viewBox="0 0 256 256" aria-hidden="true">${COMMENT_ICON_PATHS}</svg>`)};
   const BUBBLES = document.createElement("style");
   BUBBLES.textContent = COMMENTS_CSS +
     'html[data-drop-reading-quote] drop-bubble[data-drop-bubble]{display:none!important}' +
     'drop-bubble.cr-bub{margin-left:.25em;padding:0;border:0;background:none;vertical-align:baseline}drop-bubble.cr-bub::before{content:"\\2060"}' +
     // Drop's bubble stands out from the page, as its selection bar does: dark on a light theme, white on a dark one.
-    'drop-bubble.cr-bub>.pl{display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 6px 0 5px;box-sizing:border-box;vertical-align:middle;border-radius:10px;background:var(--foreground);color:var(--background);font:600 11px/1 var(--font-sans);font-variant-numeric:tabular-nums;transition:box-shadow .12s}' +
+    'drop-bubble.cr-bub>.pl{display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 3px 0 4px;box-sizing:border-box;vertical-align:middle;border-radius:10px;background:var(--foreground);color:var(--background);font:600 11px/1 var(--font-sans);font-variant-numeric:tabular-nums;transition:box-shadow .12s}' +
     'drop-bubble.cr-bub>.pl>svg{width:12px;height:12px;flex:none;fill:none;stroke:currentColor;stroke-width:20;stroke-linecap:round;stroke-linejoin:round}' +
-    'drop-bubble.cr-bub b{font:inherit;color:inherit}drop-bubble.cr-bub b::before{content:attr(data-n)}drop-bubble.cr-bub b.rf{display:flex;align-items:center}drop-bubble.cr-bub b.rf::before{content:none}' +
+    'drop-bubble.cr-bub b{font:inherit;color:inherit}drop-bubble.cr-bub b::before{content:attr(data-n)}drop-bubble.cr-bub b:not(.rf){padding-right:2px}drop-bubble.cr-bub b.rf{display:flex;align-items:center}drop-bubble.cr-bub b.rf::before{content:none}' +
     ${JSON.stringify(replyFacesCss("drop-bubble.cr-bub .rf", 14, "var(--foreground)", 7) + "drop-bubble.cr-bub .rf{pointer-events:none}drop-bubble.cr-bub .rf .chip[data-initials]::before{content:attr(data-initials)}drop-bubble.cr-bub .rf .more::before{content:attr(data-count)}")} +
     // A display formula's box is a centered row: a mark at its end keeps its own size, beside the formula.
     ".cmh-display>drop-bubble,.cmh-display>drop-ins{flex:none;align-self:center}" +
