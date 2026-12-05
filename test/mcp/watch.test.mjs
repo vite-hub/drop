@@ -94,15 +94,24 @@ async function poll(url) {
 const prompted = async (args) => (await rpc("prompts/get", { name: "watch", arguments: args })).messages[0].content.text
 const watching = async (args) => (await prompted(args)).match(/^Watch URL for [^\n]*: (https:\S+)\n/)[1]
 
+function assertWakeGuidance(text) {
+  assert.match(text, /If your harness can wake you when the process exits/)
+  assert.match(text, /Otherwise, use a helper agent that can poll and wake you with the first 200 response body/)
+  assert.match(text, /Once a wake-up is set up, end your turn without waiting/)
+  assert.match(text, /If neither wake-up is available, tell your user to ask you to check back/)
+}
+
 test("publish and reply give the owner's agent a watch URL with one line on polling it, and nobody else", async () => {
   const doc = await published()
   assert.match(doc.watch.url, /^https:\/\/drop\.example\/api\/watch\?key=[^&]+$/)
   assert.match(doc.watch.how, /^Poll it every 10–20 s .* exits on the first 200/)
+  assertWakeGuidance(doc.watch.how)
   assert.deepEqual(await poll(doc.watch.url), { status: 204, text: "" })
   const thread = await comment(doc.id)
   const answered = await call(reply, { id: doc.id, comment: thread.n, body: "Done" })
   assert.match(answered.structuredContent.watch.url, /\/api\/watch\?key=/)
   assert.match(answered.content[0].text, /\n\nWatch URL: https:\/\/\S+\nPoll it every/)
+  assertWakeGuidance(answered.content[0].text)
   assert.doesNotMatch(answered.content[0].text, /curl|mktemp|seq /)
 
   state.who = { ...agent, actorKind: "browser" }
@@ -116,6 +125,7 @@ test("the watch prompt is short, and there is no watch tool", async () => {
   assert.ok(how.length <= 5, text)
   assert.match(text, /204: nothing yet\. 200: one text line per drop with news\. 410: stop watching/)
   assert.match(text, /Exit that process on the first 200/)
+  assertWakeGuidance(text)
   assert.doesNotMatch(how.join("\n"), /curl|T3|sleep \d/)
   const { tools } = await rpc("tools/list", {})
   assert.ok(!tools.some((tool) => tool.name === "watch"))
