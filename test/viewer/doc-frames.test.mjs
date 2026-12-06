@@ -59,12 +59,23 @@ test("a host shell and early runtime ready cannot displace the outgoing app", as
 
     send(incoming, "document-loaded")
     send(outgoing, "scroll-at", { id: "intro", top: 0, fraction: 0 })
-    await vi.advanceTimersByTimeAsync(10_000)
+    await vi.advanceTimersByTimeAsync(1_000)
     assert.equal(incoming.postMessage.mock.calls[0][0].type, "settle")
     assert.equal(frames.top.value, first, "the outgoing app stays on top until the incoming app settles")
     send(incoming, "settled")
     await vi.advanceTimersByTimeAsync(0)
     assert.equal(frames.top.value, second)
+    assert.equal(frames.frames.value.length, 1)
+
+    app.value = { ...app.value, rev: 3 }
+    await nextTick()
+    const third = frames.shown.value
+    send(bind(third), "document-loaded")
+    send(incoming, "scroll-at", { id: "intro", top: 0, fraction: 0 })
+    await vi.advanceTimersByTimeAsync(1_000)
+    assert.equal(frames.top.value, second, "the outgoing app waits for the incoming one to settle")
+    await vi.advanceTimersByTimeAsync(3_000)
+    assert.equal(frames.top.value, third, "an app that never settles swaps in after the cap")
     assert.equal(frames.frames.value.length, 1)
   } finally {
     scope.stop()

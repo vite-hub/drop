@@ -8,6 +8,8 @@ type ScrollAt = Omit<Extract<FrameMessage, { type: "scroll-at" }>, "type">
 
 const FADE_MS = 150
 const READ_MS = 400
+// A new version that never answers "settled" (a page script that throws or hangs) swaps in anyway after this.
+const SETTLE_MS = 3000
 
 const same = (frame: Doc, doc: Doc) =>
   frame.id === doc.id && frame.srcdoc === doc.srcdoc && frame.src === doc.src && frame.rev === doc.rev
@@ -114,8 +116,8 @@ export function useDocFrames(
     }
     if (!still()) return
     if (sibling) for (const message of prepare()) post(key, message)
-    const settled = await ask(key, { type: "settle", ...(at ? { at } : {}) }, "settled")
-    if (!settled || !still()) return
+    await ask(key, { type: "settle", ...(at ? { at } : {}) }, "settled", SETTLE_MS)
+    if (!still()) return
     if (sibling && motion.value !== "reduce") {
       fading.value = state.value.leaving
       await promiseTimeout(FADE_MS)

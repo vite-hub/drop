@@ -2643,6 +2643,8 @@ useLatestVersion(drop, {
             :bottom="dockClearance ? 16 : undefined"
           >
             <div class="relative flex min-h-0 w-full flex-1 flex-col">
+              <!-- Bind only the attribute a frame uses: Vue hydrates an unset srcdoc by writing "" to it, and the frame
+                   stays on about:srcdoc instead of loading its src. -->
               <iframe
                 v-for="doc in docFrames.frames.value"
                 :key="doc.key"
@@ -2665,8 +2667,7 @@ useLatestVersion(drop, {
                 :inert="doc.key !== docFrames.shown.value || doc.key !== docFrames.top.value"
                 :allow="frameAllow(drop.kind)"
                 :sandbox="doc.src ? CONTENT_SANDBOX : previewSandbox(drop.kind)"
-                :src="doc.src"
-                :srcdoc="doc.srcdoc"
+                v-bind="doc.src ? { src: doc.src } : { srcdoc: doc.srcdoc }"
                 :title="drop.title"
               />
             </div>
