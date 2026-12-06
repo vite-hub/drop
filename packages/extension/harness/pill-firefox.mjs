@@ -120,14 +120,17 @@ try {
       await until(
         () =>
           driver.executeScript(
-            "const b = document.querySelector('drop-review').shadowRoot.querySelector('[data-act=comment]'); return !!b && b.getBoundingClientRect().width > 0",
+            "const b = document.querySelector('drop-review').shadowRoot.querySelector('.actions').shadowRoot.querySelector('[data-action=comments]'); return !!b && b.getBoundingClientRect().width > 0",
           ),
         "the Comment button",
       )
       const styled = await driver.executeScript(() => {
         const root = document.querySelector("drop-review").shadowRoot
         const rules = [...root.styleSheets].reduce((sum, sheet) => sum + sheet.cssRules.length, 0)
-        const bar = root.querySelector("[data-act=comment]").getBoundingClientRect()
+        const bar = root
+          .querySelector(".actions")
+          .shadowRoot.querySelector("[data-action=comments]")
+          .getBoundingClientRect()
         return { rules, height: bar.height, width: bar.width }
       })
       if (styled.rules < 10 || styled.height > 60) throw new Error(`unstyled: ${JSON.stringify(styled)}`)
@@ -140,7 +143,9 @@ try {
     "a comment goes through to the review, with a screenshot",
     async () => {
       await driver.switchTo().window(blank)
-      await (await inside("[data-act=comment]")).click()
+      await (
+        await (await (await inside(".actions")).getShadowRoot()).findElement(By.css("[data-action=comments]"))
+      ).click()
       await driver
         .actions()
         .move({ x: BLOCK.left + BLOCK.width / 2, y: BLOCK.top + BLOCK.height / 2, origin: Origin.VIEWPORT })

@@ -411,6 +411,12 @@ onMounted(() =>
     { immediate: true },
   ),
 )
+// The review pill's Share opens the drop with ?share=1, and the drop opens its share dialog as its own Share does.
+onMounted(() => {
+  if (route.query.share !== "1") return
+  void setQuery({ share: undefined })
+  openShare()
+})
 
 const pageComments = computed(() =>
   isApp.value
