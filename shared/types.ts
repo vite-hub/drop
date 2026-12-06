@@ -213,6 +213,17 @@ export interface DropUnseen {
   by: string
 }
 
+/** Where a task in a folder stands for the reader: the first question no one answered, else the latest answer. */
+export interface FolderRowStatus {
+  /** The version the reader sees now, the linked drop's for a link. */
+  version: number
+  asking?: string
+  /** How many questions wait, counting `asking`. */
+  open?: number
+  pick?: DropPick
+  approval?: DropApproval
+}
+
 export interface FolderReviewItem {
   id: string
   link: string
