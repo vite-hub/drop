@@ -374,6 +374,7 @@ function sync(
   const refreshScene = () => pull().catch((error: unknown) => reportClientError("board-pull", error, { drop: id }))
   let polling = false
   const poll = useIntervalFn(() => {
+    // doctor-disable-next-line nuxt/hydration/no-browser-global-in-universal-code -- sync() starts only once Excalidraw has mounted, and afterGesture never starts on the server
     if (document.hidden || polling) return
     polling = true
     busy = busy.then(refreshScene).finally(() => (polling = false))

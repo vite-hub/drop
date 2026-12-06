@@ -655,7 +655,7 @@ await step("11. Board: v2 keeps the camera", async (check) => {
   const centerX = box.x + box.width / 2
   const centerY = box.y + box.height / 2
   const draw = writer.getByRole("radio", { name: "Draw" })
-  await draw.click()
+  await writer.locator("label", { has: draw }).click()
   assert.ok(await until(() => draw.isChecked()), "the owner picks Draw")
   await writer.mouse.move(centerX, centerY)
   await writer.mouse.down()
