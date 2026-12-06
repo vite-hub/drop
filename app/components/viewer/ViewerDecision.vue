@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { tally } from "#shared/poll-results"
 import { MAX_ANSWER_TEXT } from "#shared/schemas"
-import type { DropDecision, DropPick, DropPickMessage } from "#shared/types"
+import type { DropDecision, DropPick, DropPickMessage, DropThreadResolution } from "#shared/types"
 import type { ImagePick } from "~/composables/useImagePicks"
 
 const props = defineProps<{
   decisions: DropDecision[]
   picks: (DropPick | null)[]
   threads?: DropPickMessage[][]
+  resolutions?: (DropThreadResolution | undefined)[]
+  manage?: boolean
   votes?: (DropPick[] | undefined)[]
   version?: number
   busy?: boolean
@@ -16,6 +18,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   answer: [index: number, value: DecisionAnswer | null, onSaved?: (saved: boolean) => void]
   edit: [index: number, id: string, body: string]
+  resolve: [index: number, resolved: boolean]
 }>()
 const collapsed = defineModel<boolean>("collapsed", { default: false })
 const shown = defineModel<number>("shown", { default: 0 })
@@ -55,6 +58,10 @@ const RECENT = 3
 const now = useRelativeNow()
 const mounted = useMounted()
 const threadOf = (index: number) => props.threads?.[index] ?? []
+const resolutionOf = (index: number) => props.resolutions?.[index]
+const mayResolve = (index: number) =>
+  !props.readonly &&
+  (props.manage || threadOf(index).some((message) => message.mine && !message.id.startsWith("pending-")))
 const unfolded = reactive(new Set<number>())
 const shownThread = (index: number) => (unfolded.has(index) ? threadOf(index) : threadOf(index).slice(-RECENT))
 const earlier = (index: number) => (unfolded.has(index) ? 0 : Math.max(0, threadOf(index).length - RECENT))
@@ -725,6 +732,32 @@ function nextOpen(from: number) {
                           </span>
                         </li>
                       </ol>
+                      <p v-if="threadOf(index).length && (!readonly || resolutionOf(index))" class="resolution">
+                        <span v-if="resolutionOf(index)" class="who">
+                          <UIcon class="size-3" name="i-mingcute-check-line" />
+                          <span
+                            >Resolved<template v-if="resolutionOf(index)!.by">
+                              by {{ resolutionOf(index)!.by }}</template
+                            ><template v-if="mounted">
+                              ·
+                              <time
+                                :datetime="new Date(resolutionOf(index)!.at).toISOString()"
+                                :title="messageTimeTitle(resolutionOf(index)!.at)"
+                                >{{ messageTime(resolutionOf(index)!.at, now) }}</time
+                              ></template
+                            ></span
+                          >
+                        </span>
+                        <button
+                          v-if="mayResolve(index)"
+                          class="earlier"
+                          :disabled="busy"
+                          type="button"
+                          @click="emit('resolve', index, !resolutionOf(index))"
+                        >
+                          {{ resolutionOf(index) ? "Reopen" : "Resolve thread" }}
+                        </button>
+                      </p>
                       <form
                         class="composer"
                         :class="ownOn(index) && 'on'"
@@ -1378,6 +1411,18 @@ textarea::placeholder {
   flex-direction: column;
   gap: 6px;
   margin: 2px 0 6px;
+}
+.resolution {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-height: 20px;
+  margin: -4px 0 2px;
+}
+.resolution .earlier {
+  line-height: 16px;
 }
 .earlier {
   padding: 2px 4px;

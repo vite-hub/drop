@@ -10,7 +10,7 @@ import { requireIdentity } from "../../utils/identity"
 import { logDrop } from "../../utils/logs"
 import { ownWatch, watchLine } from "../../utils/watch"
 import { noticeComments } from "../../utils/presence"
-import { replyToQuestion } from "../../utils/decisions"
+import { checkResolveQuestion, questionOf, replyToQuestion, resolveQuestion } from "../../utils/decisions"
 import { QuizId } from "#shared/quiz"
 import { agentMetadata, WriterAgentInput } from "#shared/agent"
 
@@ -38,7 +38,12 @@ export default defineMcpTool({
       ),
       body: v.pipe(v.string(), v.minLength(1), v.maxLength(4000), v.description("The reply, in plain words.")),
       resolve: v.optional(
-        v.pipe(v.boolean(), v.description("Resolve the comment after replying: you fixed what it asks for.")),
+        v.pipe(
+          v.boolean(),
+          v.description(
+            "Resolve the comment, or the question's thread, after replying: you fixed or settled what it asks for.",
+          ),
+        ),
       ),
       agent: v.optional(WriterAgentInput),
     }),
@@ -55,19 +60,25 @@ export default defineMcpTool({
     if ((n === undefined) === (question === undefined))
       throw new HTTPError({ status: 400, message: "Pass either comment or question. Nothing was sent." })
     if (question !== undefined) {
-      if (resolve)
-        throw new HTTPError({ status: 400, message: "An answer's thread can't be resolved. Nothing was sent." })
+      const decision = questionOf(drop, question)
+      if (resolve) await checkResolveQuestion(drop, who, decision)
       const message = await replyToQuestion(event, drop, who, question, text, declared)
-      logDrop(event, drop, { change: "reply" })
+      if (resolve) await resolveQuestion(event, drop, who, decision, true, declared)
+      logDrop(event, drop, { change: resolve ? "reply-resolve" : "reply" })
       const watch = await ownWatch(event, drop, who, since)
       return {
         content: [
           {
             type: "text" as const,
-            text: `Replied under #${question}. It shows in that question's thread on the drop's page.${watch ? `\n\n${watchLine(watch)}` : ""}`,
+            text: `Replied under #${question}${resolve ? " and resolved its thread" : ""}. It shows in that question's thread on the drop's page.${watch ? `\n\n${watchLine(watch)}` : ""}`,
           },
         ],
-        structuredContent: { question, reply: message, ...(watch ? { watch } : {}) },
+        structuredContent: {
+          question,
+          reply: message,
+          ...(resolve ? { resolved: true } : {}),
+          ...(watch ? { watch } : {}),
+        },
       }
     }
     if (n === undefined) throw new HTTPError({ status: 400, message: "Pass the comment's number." })
