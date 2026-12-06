@@ -593,6 +593,34 @@ test("an open card sits on the pill, and the other tabs stay in view above it, t
   }
 }, 30_000)
 
+test("the tallest Questions card keeps the tabs and last question reachable in a short desktop window", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
+    page.setDefaultTimeout(5000)
+    await openDock(page, "?decision&multipleQuestions&general&variants")
+    await page.getByRole("button", { name: "Taller", exact: true }).click()
+    await page.getByRole("button", { name: "Tallest", exact: true }).click()
+    await page.setViewportSize({ width: 1000, height: 280 })
+    await page.waitForFunction(() => {
+      const scroller = document.querySelector("[data-decision] .scroller")
+      const pill = document.querySelector(".review-toolbar")
+      return scroller.getBoundingClientRect().bottom <= pill.getBoundingClientRect().top
+    })
+    const last = page.getByRole("button", { name: /What comes next\?/ })
+    await page.locator("[data-decision] .scroller").evaluate((scroller) => (scroller.scrollTop = scroller.scrollHeight))
+    const row = await last.boundingBox()
+    const scroller = await page.locator("[data-decision] .scroller").boundingBox()
+    const tab = await page.locator("[data-page-tab-trigger]").boundingBox()
+    assert.ok(tab.y >= 0, "the Page tab stays in view")
+    assert.ok(row.y >= scroller.y && row.y + row.height <= scroller.y + scroller.height, "the full row is visible")
+    await last.click()
+    assert.equal(await last.getAttribute("aria-expanded"), "true")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("wrapped dock tabs round each row's exposed corners and rejoin when widened", async () => {
   const browser = await chromium.launch()
   try {

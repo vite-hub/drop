@@ -17,12 +17,27 @@ const root = useTemplateRef<HTMLElement>("root")
 const panel = useTemplateRef<HTMLElement>("panel")
 const toolbar = useTemplateRef<HTMLElement>("toolbar")
 const tabs = useTemplateRef<HTMLElement>("tabs")
+const place = useTemplateRef<HTMLElement>("place")
 const tabChildren = shallowRef<HTMLElement[]>([])
 const OPEN_CARD = '[data-page-tab][data-state="open"], [data-decision]:not([data-collapsed], [data-full])'
+function fitCard(card: HTMLElement | undefined) {
+  const dock = root.value
+  const container = tabs.value
+  const tools = place.value
+  if (!dock || !container || !tools || !card?.getClientRects().length) return
+  const gap = Number.parseFloat(getComputedStyle(dock).rowGap)
+  const panelHeight = panel.value?.offsetHeight ?? 0
+  const tabsHeight = container.offsetHeight - card.offsetHeight - Number.parseFloat(getComputedStyle(card).marginTop)
+  const room = dock.offsetTop + dock.offsetHeight - tabsHeight - tools.offsetHeight - gap
+  const height = room - (panelHeight ? panelHeight + gap : 0)
+  container.style.setProperty("--review-card-room", `${height}px`)
+}
 function updateTabJoins() {
   const container = tabs.value
   if (!container) return
-  const card = tabChildren.value.find((child) => child.matches(OPEN_CARD))?.getBoundingClientRect()
+  const open = tabChildren.value.find((child) => child.matches(OPEN_CARD))
+  fitCard(open)
+  const card = open?.getBoundingClientRect()
   const onCard = Boolean(card?.height)
   const restEdge = onCard
     ? card!.top - Number.parseFloat(getComputedStyle(container).rowGap)
@@ -63,7 +78,11 @@ function syncTabChildren() {
   updateTabJoins()
 }
 watch(tabs, syncTabChildren, { flush: "post" })
-useResizeObserver(() => [tabs.value, ...tabChildren.value], updateTabJoins, { box: "border-box" })
+useResizeObserver(
+  () => [tabs.value, panel.value, place.value, root.value?.offsetParent, ...tabChildren.value],
+  updateTabJoins,
+  { box: "border-box" },
+)
 useMutationObserver(
   tabs,
   (records) => {
@@ -76,6 +95,7 @@ useMutationObserver(
 )
 const { top, update } = useElementBounding(toolbar)
 const { height: viewportHeight } = useWindowSize()
+watch(viewportHeight, updateTabJoins, { flush: "post" })
 watchEffect(() => {
   if (import.meta.server) return
   const style = document.documentElement.style
@@ -202,11 +222,12 @@ watch(
       </Transition>
       <div
         ref="tabs"
-        class="review-tabs pointer-events-none hidden w-full max-w-2xl flex-wrap-reverse justify-center gap-y-2 has-[>:not([data-state=none])]:flex [&>[data-decision]:not([data-collapsed])]:order-first"
+        class="review-tabs pointer-events-none hidden w-full max-w-2xl shrink-0 flex-wrap-reverse justify-center gap-y-2 has-[>:not([data-state=none])]:flex [&>[data-decision]:not([data-collapsed])]:order-first"
       >
         <slot name="decision" />
       </div>
       <div
+        ref="place"
         class="review-place relative z-[2] grid max-w-full shrink-0 justify-items-center"
         :class="{ 'review-away': keyboard }"
         :style="foldTo"
@@ -264,6 +285,7 @@ watch(
 
 .review-tabs {
   --toolbar-tuck: 8px;
+  --review-card-height: max(0px, calc(var(--review-card-room, 100dvh) - 1rem));
   /* The rows wrap upward, so flex-start is the bottom: every tab, short or tall, rests on the pill,
      or on the open card, which takes the first row so the other tabs stay in view above it. */
   align-items: flex-start;

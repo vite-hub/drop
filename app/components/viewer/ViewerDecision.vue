@@ -941,6 +941,7 @@ function nextOpen(from: number) {
 
 .decision:not(.decision-tab, [data-full]) {
   z-index: 2;
+  max-height: var(--review-card-height, none);
 }
 
 @media (width < 40rem) {

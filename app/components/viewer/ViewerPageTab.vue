@@ -114,7 +114,7 @@ defineExpose({ show, close, composing })
           name="i-mingcute-down-line"
         />
       </button>
-      <div v-show="state === 'open'" class="flex min-h-0 flex-col">
+      <div v-show="state === 'open'" class="flex min-h-0 flex-col overflow-y-auto overscroll-contain">
         <ul
           v-if="count"
           aria-label="Comments on the whole page"
@@ -171,7 +171,7 @@ defineExpose({ show, close, composing })
   z-index: 2;
   width: 100%;
   max-width: 28rem;
-  max-height: min(28rem, 60dvh);
+  max-height: min(28rem, 60dvh, var(--review-card-height, 100dvh));
   border-radius: 12px;
   box-shadow:
     0 4px 6px -1px rgb(0 0 0 / 0.1),
