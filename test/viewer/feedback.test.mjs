@@ -161,7 +161,7 @@ test("the prompt names the comments and leaves their words, anchors and images t
   ])
   assert.equal(
     doc,
-    "Resolve my comments 1 and 2 on \"Plan\" in Drop.\n\nhttps://drop.test/d/abc/plan\n\nCall read_drop for drop abc. If edits remain, publish the next version with previous \"abc\", base set to the version you read, a note on what changed, and resolves for the comments it addresses. Resolve each comment you've done and don't reply to say so: the note or the change is the report. Reply in a thread only when a comment blocks you (a question you can't answer, a task you couldn't do or refused, a choice for me), with the question and what you need, and leave it open.",
+    "Resolve my comments 1 and 2 on \"Plan\" in Drop.\n\nhttps://drop.test/d/abc/plan\n\nCall read_drop for drop abc. If edits remain, publish the next version with previous \"abc\", base set to the version you read, a note on what changed, and resolves for the comments it addresses. Resolve each comment you've done and don't reply to say so: the note or the change is the report. Answer questions that need words rather than edits in their threads; resolve them if your answer settles them. If a comment blocks you (a question you can't answer, a task you couldn't do or refused, a choice for me), reply with what you need and leave it open.",
   )
 })
 
