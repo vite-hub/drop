@@ -979,6 +979,84 @@ await step("16. Two versions published back to back: the doc and an HTML page en
   await shot(page, "16-quick")
 })
 
+await step(
+  "17. Markdown: readers watch an agent's draft take shape in place, can go back, and publishing ends it",
+  async (check) => {
+    const D1 = "The agent's first draft paragraph."
+    const D2 = "The agent's second draft paragraph."
+    const D3 = "Written after the guest went back."
+    const FINAL = "The published second version."
+    const { viewers, reader, writer } = await openReaders(V1)
+    const docId = new URL(writer.url()).pathname.split("/").pop()
+    const draft = (body) =>
+      api(owner, `/api/drops/${docId}/draft`, { base: 1, markdown: `# Live plan\n\n${V1}\n\n${body}\n` }, "PUT")
+    const notice = (page) => page.locator("[data-draft-tab]")
+    for (const { page, who } of viewers) {
+      check(await shows(page, V1), `${who}: v1 shows`)
+      await mark(page)
+      await (await docFrame(page))?.evaluate(() => (window.__mark = 1))
+    }
+
+    await draft(D1)
+    for (const { page, who } of viewers) {
+      check(await shows(page, D1), `${who}: the draft shows without a reload`)
+      check(await until(() => notice(page).isVisible()), `${who}: the notice shows`)
+      const said = await notice(page).innerText()
+      check(
+        /Owner\s+is writing v2/.test(said) && /Back to v1/.test(said),
+        `${who}: the notice names who writes which version (${said})`,
+      )
+      check(
+        (await commentMode(page).getAttribute("aria-pressed")) === null,
+        `${who}: commenting on the page is off while the draft shows`,
+      )
+      const frame = await docFrame(page)
+      check((await frame?.evaluate(() => window.__mark)) === 1, `${who}: the doc's frame kept its document`)
+      check(
+        (await frame?.evaluate(() => document.querySelectorAll(".drop-changed").length)) >= 1,
+        `${who}: the new paragraph is marked`,
+      )
+      checkKept(check, await kept(page), who)
+    }
+    await shot(reader, "17-draft")
+
+    await draft(D2)
+    for (const { page, who } of viewers) {
+      check(await shows(page, D2), `${who}: the next write replaces the draft in place`)
+      check(!(await frameText(page)).includes(D1), `${who}: the earlier draft is gone`)
+    }
+
+    await notice(reader).getByRole("button", { name: "Back to v1" }).click()
+    check(
+      await until(async () => !(await frameText(reader)).includes(D2)),
+      "public link: Back shows the published version",
+    )
+    check(await until(async () => !(await notice(reader).count())), "public link: the notice leaves with the draft")
+    check(
+      (await commentMode(reader).getAttribute("aria-pressed")) !== null,
+      "public link: commenting is back on the published version",
+    )
+    await draft(D3)
+    check(await shows(writer, D3), "/drops: the owner, still watching, sees the next write")
+    await reader.waitForTimeout(HOLD_MS)
+    check(!(await frameText(reader)).includes(D3), "public link: after Back, the next write stays away")
+
+    await publish(owner, "Live plan", FINAL, docId)
+    for (const { page, who } of viewers) {
+      check(await shows(page, FINAL), `${who}: the published version shows`)
+      const text = await frameText(page)
+      check(![D1, D2, D3].some((line) => text.includes(line)), `${who}: no draft text is left`)
+      check(await until(async () => !(await notice(page).count())), `${who}: the notice is gone`)
+      check(
+        (await (await docFrame(page))?.evaluate(() => window.__mark)) === 1,
+        `${who}: the published version took the same frame`,
+      )
+      checkKept(check, await kept(page), who)
+    }
+    await shot(writer, "17-published")
+  },
+)
+
 if (errors.length) console.log(`Page errors:\n${[...new Set(errors)].map((line) => `  ${line}`).join("\n")}`)
 await browser.close()
 const failed = results.filter((result) => result.failures.length)

@@ -233,7 +233,27 @@ const liveLabels = { connecting: "Connecting", connected: "Live", reconnecting: 
 const liveLabel = (status: ConnectionStatusState) =>
   live.publishing.value && status === "connected" ? "Publishing" : liveLabels[status]
 
-const annotationsEnabled = computed(() => !route.query.changes && !trashed.value)
+const readerBusy = () =>
+  Boolean(
+    live.opening.value ||
+    commentsOpen.value ||
+    pageTab.value?.composing ||
+    deciding.value ||
+    decisionRef.value?.composing ||
+    selection.value ||
+    lightbox.value ||
+    shareOpen.value ||
+    tool.value === "mark",
+  )
+const followsLatest = () => !route.query.v && !older.value && !trashed.value && !editing.value
+const latestRoom = useLatestVersion(drop, { enabled: followsLatest, busy: readerBusy, onSeeChanges: openActivity })
+const agentDraft = useAgentDraft(drop, {
+  latest: () => latestRoom.value,
+  enabled: () => followsLatest() && !shownVersion.value && !route.query.changes,
+  busy: readerBusy,
+})
+const writing = agentDraft.shown
+const annotationsEnabled = computed(() => !route.query.changes && !trashed.value && !writing.value)
 const variants = shallowRef<ViewerVariants | null>(null)
 const prototypeCanvas = computed(() => Boolean(variants.value?.canvas))
 let autoShot: File | null = null
@@ -423,7 +443,9 @@ const replaced = (comment: DropComment) => drop.value.kind === "image" && commen
 const onPage = (comment: DropComment) =>
   needsLook(comment) || (popover.value?.type === "thread" && popover.value.id === comment.id)
 const pinned = computed(() =>
-  pageComments.value.filter((comment) => onPage(comment) && !replaced(comment) && comment.kind !== "page"),
+  writing.value
+    ? []
+    : pageComments.value.filter((comment) => onPage(comment) && !replaced(comment) && comment.kind !== "page"),
 )
 
 let listBefore = false
@@ -616,9 +638,12 @@ watch(
   (errors) => (pageErrors.value = errors ?? []),
   { immediate: true },
 )
+const shownDrop = computed(() =>
+  writing.value ? { ...drop.value, content: writing.value.content, html: writing.value.html } : drop.value,
+)
 const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced, openPath, picker, whenHeld } =
   useViewerFrame({
-    drop,
+    drop: shownDrop,
     frame: shallowRef(null),
     app,
     pinned,
@@ -2448,23 +2473,6 @@ watch(
   },
   { flush: "sync" },
 )
-
-useLatestVersion(drop, {
-  enabled: () => !route.query.v && !older.value && !trashed.value && !editing.value,
-  busy: () =>
-    Boolean(
-      live.opening.value ||
-      commentsOpen.value ||
-      pageTab.value?.composing ||
-      deciding.value ||
-      decisionRef.value?.composing ||
-      selection.value ||
-      lightbox.value ||
-      shareOpen.value ||
-      tool.value === "mark",
-    ),
-  onSeeChanges: openActivity,
-})
 </script>
 
 <template>
@@ -2784,6 +2792,7 @@ useLatestVersion(drop, {
               @expand="expandPageTab"
               @open="focusComment"
             />
+            <ViewerDraftTab v-if="writing" :draft="writing" @back="agentDraft.leave" />
             <LazyViewerItemsTab
               v-if="variants && !variants.canvas && !editing && !lightbox && !shownVersion"
               :state="variants"
