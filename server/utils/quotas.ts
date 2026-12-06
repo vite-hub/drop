@@ -144,7 +144,6 @@ export async function withDropQuota<T>(
     if (cost.app.bytes > usage.app.bytes)
       throw new DropQuotaError(quotaFailure("appBytes", cost.app.bytes, usage.app.bytes))
   }
-  // A test server (DROP_TEST_SIGNIN) publishes faster than people do: test/e2e/live-versions.mjs passes 30 a minute.
   const burst = event && !useServerEnv().drop.testSignin && (await publishBurst(event, ownerId, cost.docImage))
   if (burst && !burst.allowed) {
     if (burst.reason === "unavailable")

@@ -61,7 +61,7 @@ jobs:
       - run: pnpm build
 
   # Opens viewers on a Drop built for VPS and publishes new versions under them (test/e2e/live-versions.mjs): once on
-  # Drop's own origin, then with the HTML, app and canvas steps on a content origin, as drop.vitehub.dev serves them.
+  # Drop's own origin, then with the HTML, app and canvas steps on an origin per drop, as drop.vitehub.dev serves them.
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -105,7 +105,7 @@ jobs:
           serve
           node test/e2e/live-versions.mjs
           kill "$server" && wait "$server" || true
-          serve DROP_CONTENT_ORIGIN=http://localhost:3027
+          serve 'DROP_CONTENT_ORIGIN=http://*-drop.localhost:3027'
           STEPS=12,13,14,15,16 node test/e2e/live-versions.mjs
       - if: failure()
         uses: actions/upload-artifact@v4

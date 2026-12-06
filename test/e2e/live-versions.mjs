@@ -6,8 +6,8 @@ import { chromium } from "playwright"
 // DROP_URL=http://127.0.0.1:3027 node test/e2e/live-versions.mjs checks that an open viewer takes a newly published
 // version in place. Run it against a local Drop built for VPS (`DROP_HOST=vps nuxt build`, then
 // `DROP_TEST_SIGNIN=true node .output/server/index.mjs`): `nuxt dev` serves no Realtime sockets, and the viewer hears of
-// a new version through the memory driver's "latest" room. Add `DROP_CONTENT_ORIGIN=http://localhost:3027` to the server
-// to run the HTML, app and canvas steps in frames on a content origin, as drop.vitehub.dev serves them.
+// a new version through the memory driver's "latest" room. Add `DROP_CONTENT_ORIGIN=http://*-drop.localhost:3027` to the
+// server to run the HTML, app and canvas steps in frames on an origin per drop, as drop.vitehub.dev serves them.
 //
 // Each drop is open twice: a guest on its public link (/d/<id>) and its owner on /drops/<id>. Before a publish, `mark`
 // tags the window and the viewer's toolbar; after it, `kept` checks both tags are still there, so the page neither
@@ -736,7 +736,7 @@ await step("13. App: v2 swaps in on the page the reader navigated to, keeping ?p
     name: "Live app",
     files: { "index.html": home, "guide.html": htmlPage(A1) },
   })
-  const { title } = await api(owner, `/api/drops/${app.id}`)
+  const { title, contentGrant } = await api(owner, `/api/drops/${app.id}`)
   const page = await tab(owner)
   await open(page, `/drops/${app.id}`)
   check(await shows(page, "The app's home."), "the app opens on its home page")
@@ -758,8 +758,8 @@ await step("13. App: v2 swaps in on the page the reader navigated to, keeping ?p
   await mark(page)
   await countFrames(page, title)
 
-  const contentHosted = new URL(first.url()).origin !== origin.origin && !first.url().startsWith("about:")
-  if (contentHosted) {
+  // With an origin per drop, the app's pages aren't in the drop's JSON: the frame reads each page on its own origin.
+  if (contentGrant) {
     let reading = false
     const release = Promise.withResolvers()
     const passed = Promise.withResolvers()
