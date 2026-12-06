@@ -952,42 +952,36 @@ test("a folder listing shows each item's pick next to the approval text", async 
   assert.match(text, /; answered 1\. Tabs for "Which layout\?" \(v1, by Owner\)/)
 })
 
-test("folder-decisions lists the folder's answered tasks newest first, once each, and counts the ones still waiting", async () => {
+test("folder-decisions says where each task stands: its open question, else its latest answer", async () => {
   insertDrop("folder", { kind: "folder", blob_key: null, title: "Review" })
   const ask = async (title) =>
     (await call(publish, doc({ markdown: `# ${title}`, decisions: decision, folder: "folder" }))).structuredContent.id
   const first = await ask("First")
   const second = await ask("Second")
   const waitingId = await ask("Waiting")
-  await ask("Also waiting")
-  const link = (id, target) =>
-    insertDrop(id, {
-      kind: "link",
-      blob_key: null,
-      parent_id: "folder",
-      site_url: `https://drop.example/drops/${target}`,
-    })
-  link("again", first)
-  link("twice", waitingId)
-  link("thrice", waitingId)
+  insertDrop("again", {
+    kind: "link",
+    blob_key: null,
+    parent_id: "folder",
+    site_url: `https://drop.example/drops/${first}`,
+  })
+  await put(first, who, { question: "layout", options: [0] })
   await put(first, who, { question: "layout", options: [1] })
   await put(second, who, { question: "layout", options: [], text: "With a rail" })
   state.who = who
   const request = event("/api/drops/folder/folder-decisions")
   request.context.params = { id: "folder" }
-  const { decided, waiting } = await folderDecisionsGet(request)
-  assert.equal(waiting, 2)
-  assert.deepEqual(
-    decided.map(({ drop, picks }) => [
-      drop.title,
-      picks.map((pick) => [pick.question, pick.choices.map((choice) => choice.title), pick.text]),
-    ]),
-    [
-      ["Second", [["Which layout?", [], "With a rail"]]],
-      ["First", [["Which layout?", ["Sidebar"], undefined]]],
-    ],
-  )
-  assert.deepEqual(decided[0].drop.version, 1)
+  const { rows } = await folderDecisionsGet(request)
+  const shown = (id) =>
+    rows[id] && {
+      version: rows[id].version,
+      asking: rows[id].asking,
+      pick: rows[id].pick && [rows[id].pick.choices.map((choice) => choice.title), rows[id].pick.text],
+    }
+  assert.deepEqual(shown(first), { version: 1, asking: undefined, pick: [["Sidebar"], undefined] })
+  assert.deepEqual(shown("again"), shown(first))
+  assert.deepEqual(shown(second), { version: 1, asking: undefined, pick: [[], "With a rail"] })
+  assert.deepEqual(shown(waitingId), { version: 1, asking: "Which layout?", pick: undefined })
   sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'folder'").run()
   state.who = mate
   request.context.params = { id: "folder" }
@@ -1010,7 +1004,7 @@ test("folder decisions resolve more than one statement's worth of answer images"
   const request = event("/api/drops/folder/folder-decisions")
   request.context.params = { id: "folder" }
   const start = queries.length
-  const { decided } = await folderDecisionsGet(request)
+  const { rows } = await folderDecisionsGet(request)
   const lookups = queries.slice(start).filter(({ query }) => query.includes('from "comment_attachments"'))
   assert.equal(
     lookups.reduce((total, { params }) => total + params.length, 0),
@@ -1020,7 +1014,10 @@ test("folder decisions resolve more than one statement's worth of answer images"
     lookups.every(({ params }) => params.length <= 100),
     "each lookup fits in a D1 statement",
   )
-  assert.deepEqual(new Map(decided.map(({ drop, picks }) => [drop.id, picks[0].images.map(({ id }) => id)])), expected)
+  assert.deepEqual(
+    new Map(Object.entries(rows).map(([id, { pick }]) => [id, pick.images.map(({ id }) => id)])),
+    expected,
+  )
 })
 
 test("folder children carry where a linked drop lives, and folder-comments lists them", async () => {

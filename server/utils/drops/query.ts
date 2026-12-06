@@ -501,7 +501,7 @@ export interface ChildReview {
   approval?: DropApproval
   picks?: DropPick[]
   linked?: { id: string; title: string; kind: DropKind; version: number }
-  unanswered?: number
+  asking?: string
 }
 
 export async function childReviews(
@@ -518,7 +518,7 @@ export async function childReviews(
   const { days } = expiryPolicy(event)
   const above = [folder.raw ?? folder, ...(folder.ancestors ?? [])]
   const visible = new Set<string>()
-  const asks = new Map<string, string[]>()
+  const asks = new Map<string, { id: string; question: string }[]>()
   for (const ids of chunkParameters(
     candidates.map((child) => child.id),
     { reserved: 10 },
@@ -534,7 +534,7 @@ export async function childReviews(
       if (drop.decisions?.length)
         asks.set(
           drop.id,
-          drop.decisions.map(({ id }) => id),
+          drop.decisions.map(({ id, question }) => ({ id, question })),
         )
     }
   }
@@ -554,7 +554,7 @@ export async function childReviews(
     if (target.decisions?.length)
       asks.set(
         target.id,
-        target.decisions.map(({ id }) => id),
+        target.decisions.map(({ id, question }) => ({ id, question })),
       )
   const ids = [
     ...new Set([
@@ -578,14 +578,12 @@ export async function childReviews(
     const target = targets.get(links.get(child.id) ?? "")
     const approval = approvals.get(target?.id ?? child.id)
     const picked = picks.get(target?.id ?? child.id)
-    const unanswered = (asks.get(target?.id ?? child.id) ?? []).filter(
-      (id) => !picked?.some((pick) => pick.id === id),
-    ).length
-    if (!target && !approval && !picked && !unanswered) continue
+    const open = (asks.get(target?.id ?? child.id) ?? []).filter(({ id }) => !picked?.some((pick) => pick.id === id))
+    if (!target && !approval && !picked && !open.length) continue
     reviews.set(child.id, {
       ...(approval ? { approval } : {}),
       ...(picked ? { picks: picked } : {}),
-      ...(unanswered ? { unanswered } : {}),
+      ...(open.length ? { asking: open[0]!.question } : {}),
       ...(target ? { linked: { id: target.id, title: target.title, kind: target.kind, version: target.version } } : {}),
     })
   }
