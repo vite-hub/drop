@@ -1335,7 +1335,7 @@ test("collapsed prototype tools stay on one row with full phone touch targets", 
   }
 }, 30_000)
 
-test("the folder's dots sit under the pill, centred and on screen, and leave the pill to its tools", async () => {
+test("the folder's dots sit in the gap under the pill with fully reachable targets", async () => {
   const browser = await chromium.launch()
   try {
     for (const hasTouch of [false, true]) {
@@ -1350,7 +1350,24 @@ test("the folder's dots sit under the pill, centred and on screen, and leave the
         assert.equal(await dock.locator("[data-folder-nav]").count(), 0, `${width}px: the pill keeps to its tools`)
         const pill = await dock.boundingBox()
         const dots = await nav.boundingBox()
-        assert.ok(dots.y >= pill.y + pill.height, `${width}px: the dots sit under the pill`)
+        const gap = hasTouch ? 24 : 16
+        const targets = nav.getByRole("link").or(nav.getByRole("button", { name: "Show folder items" }))
+        assert.equal(await targets.count(), 4)
+        for (const target of await targets.all()) {
+          const hit = await target.evaluate((element) => {
+            const rect = element.getBoundingClientRect()
+            const x = rect.left + rect.width / 2
+            const reaches = (y) => element.contains(document.elementFromPoint(x, y))
+            return { height: rect.height, top: reaches(rect.top + 1), bottom: reaches(rect.bottom - 1) }
+          })
+          assert.deepEqual(hit, { height: gap, top: true, bottom: true }, `${width}px, touch=${hasTouch}: full target`)
+        }
+        const pillBottom = pill.y + pill.height
+        assert.ok(Math.abs(pillBottom - (600 - gap)) < 0.5, `${width}px: the pill leaves a ${gap}px gap`)
+        assert.ok(
+          Math.abs(dots.y + dots.height / 2 - (600 - gap / 2)) < 0.5,
+          `${width}px: the dots sit in the middle of that gap`,
+        )
         assert.ok(dots.x >= 0 && dots.x + dots.width <= width, `${width}px: the dots stay on screen`)
         const centre = (rect) => rect.x + rect.width / 2
         assert.ok(Math.abs(centre(dots) - centre(pill)) < 1, `${width}px: the dots are centred under the pill`)
