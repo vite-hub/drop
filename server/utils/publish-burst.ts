@@ -10,3 +10,13 @@ export async function publishBurst(event: H3Event, ownerId: string, docImage = f
   if (error) throw new HTTPError({ status: 503, statusText: "Rate limiting is unavailable.", cause: error })
   return decision
 }
+
+export async function draftBurst(event: H3Event, dropId: string, userId: string) {
+  const [error, decision] = await checkRateLimit(event, "agent-draft", {
+    key: `${dropId}:${userId}`,
+    limit: PUBLISH_BURST,
+    window: "1m",
+  })
+  if (error) throw new HTTPError({ status: 503, statusText: "Rate limiting is unavailable.", cause: error })
+  return decision
+}

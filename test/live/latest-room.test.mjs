@@ -48,6 +48,11 @@ test("a reader follows the digest of the link's latest room through the editor-f
     assert.equal(latest.value, 0)
     rooms[0].seed("4")
     assert.equal(latest.value, 4)
+    // An agent's draft of v5 marks the digest; the version stays v4 until it's published.
+    rooms[0].seed("4+draft")
+    assert.equal(latest.value, 4)
+    rooms[0].seed("5")
+    assert.equal(latest.value, 5)
 
     link.value = "def"
     await nextTick()
@@ -66,4 +71,14 @@ test("a reader follows the digest of the link's latest room through the editor-f
     scope.stop()
   }
   assert.equal(rooms[2].destroy.mock.calls.length, 1, "leaving the scope leaves the room")
+})
+
+test("the digest reads as a version, with a flag while an agent streams the next one", async () => {
+  const { latestDigest, parseLatestDigest } = await import("../../shared/latest-digest.ts")
+  assert.equal(latestDigest(7, false), "7")
+  assert.equal(latestDigest(7, true), "7+draft")
+  assert.deepEqual(parseLatestDigest("7"), { version: 7, draft: false })
+  assert.deepEqual(parseLatestDigest("7+draft"), { version: 7, draft: true })
+  for (const unknown of [undefined, null, "", "draft", "7+other"])
+    assert.deepEqual(parseLatestDigest(unknown), { version: 0, draft: false })
 })

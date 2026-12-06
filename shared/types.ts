@@ -360,6 +360,17 @@ export interface CommentAgent {
   thread?: string
 }
 
+export interface AgentDraftDetail {
+  rev: number
+  base: number
+  version: number
+  updatedAt: number
+  author: { name: string; image: string | null }
+  agent: CommentAgent | null
+  content: string
+  html: string
+}
+
 export interface CommentAttachment {
   id: string
   filename: string

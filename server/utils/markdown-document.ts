@@ -441,7 +441,7 @@ export async function docQuestionIds(markdown: string) {
   return [...docPollsOf(nodes).values()].map((poll) => poll.id)
 }
 
-async function renderMarkdownBody(
+export async function renderMarkdownBody(
   markdown: string,
   blobKey: string,
   event?: H3Event,
