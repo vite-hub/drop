@@ -152,9 +152,8 @@ const entry = `
         })
       return () => [
         Vue.h(Dock, { open: false, heading: "none", overlay: true }, {
-          ...(folder.shown.value && !counter ? { below: nav } : {}),
+          ...(folder.shown.value ? { below: nav } : {}),
           toolbar: () => [
-            ...(folder.shown.value && counter ? [nav()] : []),
             Vue.h("button", null, "Comments"),
             Vue.h(More, {
               open: moreOpen.value,
@@ -203,7 +202,7 @@ const entry = `
         : null,
     ],
   })
-  app.component("UIcon", { render: () => Vue.h("span", { class: "iconify" }) })
+  app.component("UIcon", { props: ["name"], render: (icon) => Vue.h("span", { class: "iconify", "data-icon": icon.name }) })
   app.component("NuxtLink", {
     props: { to: String },
     setup: (props, { attrs, slots }) => () => Vue.h("a", { ...attrs, href: props.to }, slots.default?.()),
@@ -381,15 +380,16 @@ test("J and K step through the folder's items, a dot opens its item, [ opens the
   }
 }, 30_000)
 
-test("on a computer the pill holds the count and the up and down chevrons, and the count opens the list", async () => {
+test("on a computer the count and the up and down chevrons sit under the pill, and the count opens the list", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion: "reduce" })
     await open(page, "?counter")
-    const dock = page.getByRole("group", { name: "Document tools" })
-    const nav = dock.locator("[data-folder-nav]")
+    const nav = page.locator(".review-below [data-folder-nav]")
     await nav.waitFor()
-    assert.equal(await page.locator(".review-below").count(), 0, "no dots under the pill")
+    assert.equal(await nav.getByRole("link").count(), 0, "no dots")
+    const pill = await page.getByRole("group", { name: "Document tools" }).boundingBox()
+    assert.ok((await nav.boundingBox()).y >= pill.y + pill.height, "the row is under the pill")
     assert.equal(await nav.getAttribute("aria-label"), "Reviews, 1 of 4")
     assert.deepEqual(
       await nav
@@ -450,6 +450,11 @@ test("on a phone a tap on the dots turns them into Previous, the count and Next 
     await nav.getByRole("button", { name: "Next" }).waitFor()
     assert.equal(await page.locator("#at").textContent(), "d0", "the first tap only turns the dots into buttons")
     assert.equal(await nav.getByRole("link").count(), 0)
+    assert.deepEqual(
+      await nav.locator(".folder-arrow-icon").evaluateAll((icons) => icons.map((icon) => icon.dataset.icon)),
+      ["i-mingcute-left-line", "i-mingcute-right-line"],
+      "a phone's chevrons point sideways",
+    )
     const steps = await nav.boundingBox()
     assert.deepEqual([steps.y, steps.height], [dots.y, dots.height], "the buttons keep the dots' row")
     assert.equal(await nav.evaluate((element) => getComputedStyle(element).backgroundColor), "rgba(0, 0, 0, 0)")

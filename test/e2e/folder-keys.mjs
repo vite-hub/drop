@@ -203,8 +203,8 @@ const before = await page.evaluate((bar) => {
 }, BAR)
 check(before.bar, "the bar is on the page")
 
-const nextButton = await page.locator(`${BAR} ${DOTS}`).getByRole("button", { name: "Next", exact: true }).boundingBox()
-assert.ok(nextButton, "the pill's Next chevron is visible")
+const nextButton = await page.locator(DOTS).getByRole("button", { name: "Next", exact: true }).boundingBox()
+assert.ok(nextButton, "the Next chevron under the pill is visible")
 await page.mouse.move(nextButton.x + nextButton.width / 2, nextButton.y + nextButton.height / 2)
 check(
   await page
