@@ -41,18 +41,19 @@ Privacy policy: https://drop.vitehub.dev/docs/extension#privacy
 ### Screenshots
 
 1280×800 PNGs in [`screenshots/`](screenshots/), made by `node harness/store-shots.mjs` from the E2E build
-(`pnpm run build:e2e` first; it uses ports 47830 and 47832, so don't run it beside another harness). Upload in this
-order, five at most:
+(`pnpm run build:e2e` first; it uses port 47830, so don't run it beside another harness). The shots load live sites
+whose pages change, so look over each one before uploading it. Upload in this order, five at most. For Firefox Add-ons,
+see [AMO-LISTING.md](AMO-LISTING.md); the PDF shot is for Chrome only.
 
-| # | File | Shows |
-| --- | --- | --- |
-| 1 | `pill-comment.png` | Writing a comment on a pricing page, sent to the site's review |
-| 2 | `pill-list.png` | The comment list, with the switch for where comments go |
-| 3 | `popup.png` | The toolbar button's window: the site, the hand switches, the account |
-| 4 | `welcome-1-what.png` | The welcome page's first step |
-| 5 | `welcome-4-hand.png` | Choosing where the hand shows |
+| # | File | Shows | Caption |
+| --- | --- | --- | --- |
+| 1 | `wiki-comment.png` | Notes pinned to a Wikipedia article, and one being written | Take notes on any page while you read |
+| 2 | `pdf-mark.png` | The marker on a PDF in the browser's viewer | Mark up PDFs too |
+| 3 | `jira-comment.png` | Triage notes on a Jira bug report | Leave notes on the tools your team already uses |
+| 4 | `github-comment.png` | A docs review on a GitHub README | Review docs and READMEs where they live |
+| 5 | `popup.png` | The toolbar button's window: the site, the hand switches, the account | Choose where Drop shows up |
 
-`welcome-2-where.png` and `welcome-3-connect.png` are spares.
+`wiki-list.png` (the comment list) replaces the PDF shot on Firefox Add-ons. The four `welcome-*.png` shots of the welcome page are spares.
 
 ## Privacy practices
 
