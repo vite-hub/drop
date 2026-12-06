@@ -238,7 +238,11 @@ watch(
             <slot name="handle" />
           </button>
         </UTooltip>
-        <div v-if="$slots.below" v-show="!collapsed" class="mt-1.5 [grid-area:2/1]">
+        <div
+          v-if="$slots.below"
+          v-show="!collapsed"
+          class="absolute inset-x-0 top-full flex h-[max(1rem,env(safe-area-inset-bottom))] items-center justify-center"
+        >
           <slot name="below" />
         </div>
       </div>
