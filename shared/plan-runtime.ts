@@ -2082,6 +2082,17 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     focusTimer = setTimeout(() => { active = null; render(); }, 2200);
   };
   document.addEventListener("drop:anchors-ready", () => { if (pendingFocus) focusMarker(pendingFocus); });
+  let pageLink = "";
+  function linkAnchors() {
+    if (!pageLink) return;
+    document.querySelectorAll("a.cl-anchor").forEach((a) => {
+      const hash = a.dataset.dropHash || a.getAttribute("href") || "";
+      if (!hash.startsWith("#")) return;
+      a.dataset.dropHash = hash;
+      a.href = pageLink + hash;
+    });
+  }
+  document.addEventListener("drop:morphed", () => { linkAnchors(); render(); });
 
   window.addEventListener("message", (e) => {
     const m = e.data;
@@ -2128,13 +2139,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     // Pin style: the composer opened below the fold scrolls the page until it shows.
     // The drop's own link: each heading's # points at it with the section's #id (see the click handler).
     if (m.type === "page-link" && typeof m.href === "string" && /^https?:\/\//.test(m.href)) {
-      const base = m.href.split("#")[0];
-      document.querySelectorAll("a.cl-anchor").forEach((a) => {
-        const hash = a.dataset.dropHash || a.getAttribute("href") || "";
-        if (!hash.startsWith("#")) return;
-        a.dataset.dropHash = hash;
-        a.href = base + hash;
-      });
+      pageLink = m.href.split("#")[0];
+      linkAnchors();
     }
     // A link to a section (Drop's address with #id): the page opens there.
     if (m.type === "heading" && typeof m.id === "string") { const to = document.getElementById(m.id); if (to) to.scrollIntoView({ block: "start" }); }
@@ -2292,8 +2298,54 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     mediaSpots = e.data.times && typeof e.data.times === "object" ? e.data.times : {};
     document.querySelectorAll("video, audio").forEach(resumeMedia);
   });
+  // A new version loads hidden in a second frame. Drop reads where this page is scrolled, by the first element with an
+  // id in view, else by fraction, and the new page scrolls there once its styles have loaded, then answers.
+  window.addEventListener("message", (e) => {
+    const m = e.data;
+    if (e.source !== parent || !m || !m.__drop) return;
+    const root = document.scrollingElement || document.documentElement;
+    if (m.type === "scroll-read") {
+      let anchor = null;
+      if (root.scrollTop > 0)
+        for (const el of document.body.querySelectorAll("[id]")) {
+          const box = el.getBoundingClientRect();
+          if (box.bottom <= 0 || box.top >= innerHeight || !box.height || /fixed|sticky/.test(getComputedStyle(el).position)) continue;
+          if (!anchor) anchor = { id: el.id, top: box.top };
+          if (box.top >= 0) { anchor = { id: el.id, top: box.top }; break; }
+        }
+      const span = root.scrollHeight - innerHeight;
+      post({ type: "scroll-at", id: anchor ? anchor.id : "", top: anchor ? anchor.top : 0, fraction: span > 0 ? Math.min(1, root.scrollTop / span) : 0 });
+    }
+    if (m.type !== "settle") return;
+    const at = m.at && typeof m.at.fraction === "number" ? m.at : null;
+    const settle = () => {
+      if (document.querySelector("style[data-drop-hold]")) return requestAnimationFrame(settle);
+      const el = at && at.id ? document.getElementById(at.id) : null;
+      if (at) root.scrollTo({ top: el ? root.scrollTop + el.getBoundingClientRect().top - at.top : at.fraction * (root.scrollHeight - innerHeight), behavior: "instant" });
+      requestAnimationFrame(() => post({ type: "settled" }));
+    };
+    settle();
+  });
   post({ type: "ready" });
+  const documentLoaded = () => {
+    if (document.querySelector("style[data-drop-hold]")) return requestAnimationFrame(documentLoaded);
+    post({ type: "document-loaded" });
+  };
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => requestAnimationFrame(documentLoaded), { once: true });
+  } else {
+    requestAnimationFrame(documentLoaded);
+  }
 })();`
+
+export const SWAP_IMAGE_SCRIPT = String.raw`(() => {
+  window.addEventListener("message", (e) => {
+    const m = e.data;
+    if (e.source !== parent || !m || !m.__drop || m.type !== "swap-image" || typeof m.src !== "string") return;
+    const img = document.querySelector("img[data-drop-page-image]");
+    if (img) img.src = m.src;
+  });
+})()`
 
 const EVENT_HOLD = String.raw`(() => {
   let hold = null;

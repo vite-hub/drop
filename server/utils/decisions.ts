@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm"
-import { type H3Event, HTTPError } from "h3"
+import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { chunkParameters, db } from "vite-hub/database"
 import type { AgentMetadata } from "#shared/agent"

@@ -1,4 +1,4 @@
-import { defineValidatedHandler } from "h3"
+import { defineValidatedHandler } from "vite-hub/server"
 import { PeeksQuerySchema } from "#shared/schemas"
 import { requireIdentity } from "../../utils/identity"
 import { peeksOf } from "../../utils/drops/peeks"

@@ -2,7 +2,7 @@ import { getOAuthProviderApi, type OAuthOptions, type OAuthRefreshToken, type Sc
 import type { BetterAuthPlugin } from "better-auth"
 import { createAuthMiddleware, isAPIError } from "better-auth/api"
 import type { RequestLogger } from "evlog"
-import type { H3Event } from "h3"
+import type { H3Event } from "vite-hub/server"
 import { authRequest, requestLog } from "./logs"
 
 declare module "h3" {

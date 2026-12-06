@@ -1,6 +1,6 @@
 import { and, count, eq, inArray, isNull, lt, lte, sql, type SQL } from "drizzle-orm"
 import type { BatchItem } from "drizzle-orm/batch"
-import { type H3Event, HTTPError } from "h3"
+import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { db } from "vite-hub/database"
 import { blob } from "vite-hub/blob"
@@ -144,7 +144,7 @@ export async function withDropQuota<T>(
     if (cost.app.bytes > usage.app.bytes)
       throw new DropQuotaError(quotaFailure("appBytes", cost.app.bytes, usage.app.bytes))
   }
-  const burst = event && (await publishBurst(event, ownerId, cost.docImage))
+  const burst = event && !useServerEnv().drop.testSignin && (await publishBurst(event, ownerId, cost.docImage))
   if (burst && !burst.allowed) {
     if (burst.reason === "unavailable")
       throw new HTTPError({ status: 503, statusText: "Rate limiting is unavailable.", cause: burst.cause })

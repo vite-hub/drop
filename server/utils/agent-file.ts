@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer"
 import { and, eq } from "drizzle-orm"
-import { HTTPError } from "h3"
+import { HTTPError } from "vite-hub/server"
 import { lookup } from "mrmime"
 import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { H3 } from "h3"
+import { H3 } from "vite-hub/server"
 import { test } from "vite-plus/test"
 import { legacyViteHubRoutes } from "../../scripts/legacy-vitehub-routes.ts"
 

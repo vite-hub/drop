@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { fileURLToPath } from "node:url"
 import { test } from "vite-plus/test"
-import { H3, H3Event, HTTPError } from "h3"
+import { H3, H3Event, HTTPError } from "vite-hub/server"
 import { loadNuxt } from "nuxt/kit"
 import { migrate, state } from "../cost/harness.mjs"
 const { default: uploadError, UNFINISHED_UPLOAD } = await import("../../server/handlers/upload-error.ts")

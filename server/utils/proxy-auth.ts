@@ -1,6 +1,6 @@
 import { APIError } from "better-auth/api"
 import { and, eq } from "drizzle-orm"
-import { HTTPError } from "h3"
+import { HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { type ForwardAuthRefusalCode, type ForwardedIdentity, forwardAuth } from "vite-hub/auth/forward"
 import { db } from "vite-hub/database"

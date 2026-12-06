@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { beforeEach, test, vi } from "vite-plus/test"
-import { H3Event, toResponse } from "h3"
+import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { insertDrop, migrate, objects, reset, sql, state, threads, who } from "../cost/harness.mjs"
 import { feedbackMarkdown } from "../../shared/feedback.ts"

@@ -1,5 +1,5 @@
 import { getIP } from "better-auth/api"
-import { defineHandler, redirect } from "h3"
+import { defineHandler, redirect } from "vite-hub/server"
 import * as v from "valibot"
 import { requireRateLimit } from "vite-hub/rate-limit"
 import { nextPath, signInVia } from "#shared/sign-in"

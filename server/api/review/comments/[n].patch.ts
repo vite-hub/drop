@@ -1,4 +1,4 @@
-import { HTTPError } from "h3"
+import { HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { CommentPatchSchema } from "#shared/schemas"
 import { findCommentByNumber, readerOf, setResolved, wroteThread } from "../../../utils/comments"

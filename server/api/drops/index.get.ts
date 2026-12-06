@@ -1,4 +1,4 @@
-import { defineValidatedHandler, HTTPError } from "h3"
+import { defineValidatedHandler, HTTPError } from "vite-hub/server"
 import { DropsQuerySchema } from "#shared/schemas"
 import {
   findDropByRef,

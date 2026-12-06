@@ -1,4 +1,4 @@
-import type { H3Event } from "h3"
+import type { H3Event } from "vite-hub/server"
 import { defineRealtime } from "vite-hub/realtime"
 
 export default defineRealtime({
@@ -26,9 +26,13 @@ export default defineRealtime({
   document: {
     kind: "drop-latest",
     async load({ documentId }) {
-      const { findDrop } = await import("../utils/drops")
+      const [{ findDrop }, { readAgentDraft }, { latestDigest }] = await Promise.all([
+        import("../utils/drops"),
+        import("../utils/agent-drafts"),
+        import("#shared/latest-digest"),
+      ])
       const head = await findDrop(documentId)
-      return { body: "", digest: head ? String(head.version) : null }
+      return { body: "", digest: head ? latestDigest(head.version, Boolean(await readAgentDraft(head))) : null }
     },
     save() {
       throw new Error("The latest version of a doc changes by publishing, not through its room.")

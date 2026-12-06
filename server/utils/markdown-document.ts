@@ -1,4 +1,4 @@
-import { type H3Event, HTTPError } from "h3"
+import { type H3Event, HTTPError } from "vite-hub/server"
 import type { Node } from "@comark/html/parse"
 import type { NodeHandler } from "@comark/html/render"
 import { renderHtmlFromDocument } from "@comark/html"
@@ -441,7 +441,7 @@ export async function docQuestionIds(markdown: string) {
   return [...docPollsOf(nodes).values()].map((poll) => poll.id)
 }
 
-async function renderMarkdownBody(
+export async function renderMarkdownBody(
   markdown: string,
   blobKey: string,
   event?: H3Event,

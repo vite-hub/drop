@@ -1,6 +1,6 @@
-import { defineValidatedHandler, HTTPError } from "h3"
+import { defineValidatedHandler, HTTPError } from "vite-hub/server"
 import { CommentPatchSchema } from "#shared/schemas"
-import { findThread, readerOf, setResolved, wroteThread } from "../../../utils/comments"
+import { findThread, readerOf, resolverOf, setResolved, wroteThread } from "../../../utils/comments"
 import { findDrop, permissions } from "../../../utils/drops"
 import { identify } from "../../../utils/identity"
 import { logDrop } from "../../../utils/logs"
@@ -15,8 +15,8 @@ export default defineValidatedHandler({
     if (!thread || !drop || !(permissions(drop, who).manage || wroteThread(thread, readerOf(who))))
       throw new HTTPError({ status: 404, statusText: "No comment with that id." })
     const { resolved } = await event.req.json()
-    await setResolved(thread, resolved, who)
+    const updated = await setResolved(thread, resolved, who)
     logDrop(event, drop, { change: resolved ? "resolve" : "reopen" })
-    return { ok: true }
+    return { ok: true, resolvedAt: updated?.resolvedAt ?? null, resolvedBy: updated ? resolverOf(updated) : null }
   },
 })

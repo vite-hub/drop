@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm"
-import type { H3Event } from "h3"
-import { HTTPError } from "h3"
+import type { H3Event } from "vite-hub/server"
+import { HTTPError } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { requireRateLimit } from "vite-hub/rate-limit"
 import { joinFrontmatter, splitFrontmatter } from "#shared/frontmatter"

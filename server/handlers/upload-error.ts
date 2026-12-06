@@ -1,4 +1,4 @@
-import type { H3Event, HTTPError } from "h3"
+import type { H3Event, HTTPError } from "vite-hub/server"
 
 export const UNFINISHED_UPLOAD =
   "Drop couldn't finish this upload. Try again; if the upload URL no longer works, call publish for a new one."

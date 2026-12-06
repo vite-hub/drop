@@ -1,5 +1,5 @@
 import { and, eq, sql } from "drizzle-orm"
-import type { H3Event } from "h3"
+import type { H3Event } from "vite-hub/server"
 import { isbot } from "isbot"
 import { db } from "vite-hub/database"
 import { useServerEnv } from "vite-hub/env"

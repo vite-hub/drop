@@ -1,4 +1,4 @@
-import { defineValidatedHandler, getValidatedRouterParams, HTTPError } from "h3"
+import { defineValidatedHandler, getValidatedRouterParams, HTTPError } from "vite-hub/server"
 import { useLogger } from "evlog/nitro/v3"
 import * as v from "valibot"
 import { SkillPatchSchema } from "#shared/schemas"

@@ -211,6 +211,7 @@ function emptyComment(id: string): DropComment {
     mentions: [],
     resolved: false,
     resolvedAt: null,
+    resolvedBy: null,
     createdAt: 0,
     editedAt: null,
     version: 0,

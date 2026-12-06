@@ -35,6 +35,7 @@ export interface DropLink {
   slug: string
   version: number
   latest: number
+  latestMine?: true
   from?: number
 }
 

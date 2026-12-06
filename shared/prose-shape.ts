@@ -206,7 +206,7 @@ export const PROSE_SHAPE_SCRIPT = String.raw`(() => {
   const SKIP = "pre, table, dl, nav, figure, .drop-embed, .drop-questions, [data-drop-added]";
   const BLOCKS = "p, ul, ol, pre, table, blockquote, div, figure, dl";
   const UNMARKED = "code, kbd, math, svg";
-  const blocks = [...article.querySelectorAll("p, li")].filter((block) => !block.closest(SKIP) && !block.querySelector(BLOCKS));
+  const proseBlocks = () => [...article.querySelectorAll("p, li")].filter((block) => !block.closest(SKIP) && !block.querySelector(BLOCKS));
   function prose(block) {
     let text = "";
     const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
@@ -216,71 +216,80 @@ export const PROSE_SHAPE_SCRIPT = String.raw`(() => {
     }
     return text;
   }
-  const fits = shapeFits(blocks.map(prose), shapeText);
-  parent.postMessage({ __drop: true, type: "shape-fits", fits }, "*");
-  if (!fits) return;
-  const KINDS = ${JSON.stringify(KINDS)};
-  const style = document.createElement("style");
-  style.textContent = ${JSON.stringify(CSS)};
-  document.head.appendChild(style);
-  const highlights = Object.fromEntries(KINDS.map((kind) => [kind, new Highlight()]));
-  for (const kind of KINDS) CSS.highlights.set("drop-shape-" + kind, highlights[kind]);
-  let width = 0;
-
-  function clear() {
-    const parents = new Set();
-    for (const mark of article.querySelectorAll("drop-break")) { parents.add(mark.parentNode); mark.remove(); }
-    for (const parent of parents) parent.normalize();
-    for (const kind of KINDS) highlights[kind].clear();
+  // A morphed version (doc-morph.ts) can change whether the doc fits, so the check runs again then.
+  let installed = false;
+  function check() {
+    const fits = shapeFits(proseBlocks().map(prose), shapeText);
+    parent.postMessage({ __drop: true, type: "shape-fits", fits }, "*");
+    if (fits && !installed) { installed = true; install(); }
   }
+  document.addEventListener("drop:morphed", check);
+  check();
 
-  function shapeBlock(block) {
-    const nodes = []; let text = "";
-    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
-    while (walker.nextNode()) { const node = walker.currentNode; if (node.data) { nodes.push([node, text.length]); text += node.data; } }
-    if (!text.trim()) return;
-    const em = parseFloat(getComputedStyle(block).fontSize) || 16;
-    const { breaks, marks } = shapeText(text, Math.max(28, Math.min(80, Math.floor(block.clientWidth / (em * 0.56)))));
-    const at = (offset, end) => {
-      for (let i = nodes.length - 1; i >= 0; i--) {
-        const [node, start] = nodes[i];
-        if (end ? start < offset : start <= offset) return [node, offset - start];
+  function install() {
+    const KINDS = ${JSON.stringify(KINDS)};
+    const style = document.createElement("style");
+    style.textContent = ${JSON.stringify(CSS)};
+    document.head.appendChild(style);
+    const highlights = Object.fromEntries(KINDS.map((kind) => [kind, new Highlight()]));
+    for (const kind of KINDS) CSS.highlights.set("drop-shape-" + kind, highlights[kind]);
+    let width = 0;
+
+    function clear() {
+      const parents = new Set();
+      for (const mark of article.querySelectorAll("drop-break")) { parents.add(mark.parentNode); mark.remove(); }
+      for (const parent of parents) parent.normalize();
+      for (const kind of KINDS) highlights[kind].clear();
+    }
+
+    function shapeBlock(block) {
+      const nodes = []; let text = "";
+      const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) { const node = walker.currentNode; if (node.data) { nodes.push([node, text.length]); text += node.data; } }
+      if (!text.trim()) return;
+      const em = parseFloat(getComputedStyle(block).fontSize) || 16;
+      const { breaks, marks } = shapeText(text, Math.max(28, Math.min(80, Math.floor(block.clientWidth / (em * 0.56)))));
+      const at = (offset, end) => {
+        for (let i = nodes.length - 1; i >= 0; i--) {
+          const [node, start] = nodes[i];
+          if (end ? start < offset : start <= offset) return [node, offset - start];
+        }
+      };
+      for (const mark of marks) {
+        const from = at(mark.start, false), to = at(mark.end, true);
+        if (!from || !to || from[0].parentElement.closest(UNMARKED) || to[0].parentElement.closest(UNMARKED)) continue;
+        const range = new Range();
+        range.setStart(from[0], from[1]);
+        range.setEnd(to[0], to[1]);
+        highlights[mark.kind].add(range);
       }
-    };
-    for (const mark of marks) {
-      const from = at(mark.start, false), to = at(mark.end, true);
-      if (!from || !to || from[0].parentElement.closest(UNMARKED) || to[0].parentElement.closest(UNMARKED)) continue;
-      const range = new Range();
-      range.setStart(from[0], from[1]);
-      range.setEnd(to[0], to[1]);
-      highlights[mark.kind].add(range);
+      // Last first, so each split leaves the offsets before it where they were.
+      for (const { at: offset, depth } of breaks.reverse()) {
+        const found = at(offset, false);
+        if (!found) continue;
+        const [node, inside] = found;
+        if (node.parentElement.closest(UNMARKED)) continue;
+        const mark = document.createElement("drop-break");
+        mark.setAttribute("aria-hidden", "true");
+        mark.style.setProperty("--shape-depth", String(depth));
+        const after = inside > 0 ? node.splitText(inside) : node;
+        after.before(mark);
+      }
     }
-    // Last first, so each split leaves the offsets before it where they were.
-    for (const { at: offset, depth } of breaks.reverse()) {
-      const found = at(offset, false);
-      if (!found) continue;
-      const [node, inside] = found;
-      if (node.parentElement.closest(UNMARKED)) continue;
-      const mark = document.createElement("drop-break");
-      mark.setAttribute("aria-hidden", "true");
-      mark.style.setProperty("--shape-depth", String(depth));
-      const after = inside > 0 ? node.splitText(inside) : node;
-      after.before(mark);
+
+    function apply() {
+      clear();
+      width = article.clientWidth;
+      if (!document.documentElement.classList.contains("drop-shape")) return;
+      for (const block of proseBlocks()) shapeBlock(block);
     }
-  }
 
-  function apply() {
-    clear();
-    width = article.clientWidth;
-    if (!document.documentElement.classList.contains("drop-shape")) return;
-    for (const block of blocks) shapeBlock(block);
+    document.addEventListener("drop:shape", apply);
+    let frame = 0;
+    new ResizeObserver(() => {
+      if (frame || article.clientWidth === width || !document.documentElement.classList.contains("drop-shape")) return;
+      frame = requestAnimationFrame(() => { frame = 0; apply(); });
+    }).observe(article);
+    apply();
   }
-
-  document.addEventListener("drop:shape", apply);
-  let frame = 0;
-  new ResizeObserver(() => {
-    if (frame || article.clientWidth === width || !document.documentElement.classList.contains("drop-shape")) return;
-    frame = requestAnimationFrame(() => { frame = 0; apply(); });
-  }).observe(article);
-  apply();
 })()`

@@ -1,4 +1,4 @@
-import { defineHandler, HTTPError, redirect } from "h3"
+import { defineHandler, HTTPError, redirect } from "vite-hub/server"
 import { dropPath } from "#shared/links"
 import { findDrop, permissions, toSummary } from "../../utils/drops"
 import { CALLBACK_PATH, openConnectState, requireGitHubReview, saveGrant } from "../../utils/github-review"

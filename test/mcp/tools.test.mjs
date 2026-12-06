@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readdirSync } from "node:fs"
 import { beforeEach, test, vi } from "vite-plus/test"
-import { H3Event, toResponse } from "h3"
+import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { createTarGzip } from "nanotar"
 import { commentActions, commentsRuntime } from "vite-hub/comments/server"
@@ -1039,6 +1039,10 @@ test("a reply names the harness the agent declared, through the client it signed
   const raw = await commentActions.get({ threadId: resolved.id }, otherReader)
   assert.deepEqual(raw.messages[1].actor, { id: "executor", name: "Claude Code", via: "Executor" })
   assert.deepEqual(raw.resolvedActor, raw.messages[1].actor)
+  const shown = (await commentsGet(route(doc.id))).find((item) => item.id === resolved.id)
+  assert.equal(shown.resolvedBy.id, who.userId)
+  assert.deepEqual([shown.resolvedBy.agent.name, shown.resolvedBy.agent.via], ["Claude Code", "Executor"])
+  assert.ok(!JSON.stringify(shown.resolvedBy).includes(thread), "the resolver carries no session link")
   assert.ok(!JSON.stringify(raw).includes(thread))
   assert.deepEqual(
     { ...sql.prepare("SELECT user_id, url FROM comment_resolution_sessions WHERE thread_id = ?").get(resolved.id) },

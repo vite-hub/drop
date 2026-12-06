@@ -1,4 +1,4 @@
-import { getCookie, type H3Event } from "h3"
+import { getCookie, type H3Event } from "vite-hub/server"
 import { hex, sha256 } from "#shared/utils/bytes"
 
 declare module "h3" {

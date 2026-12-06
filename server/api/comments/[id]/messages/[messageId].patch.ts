@@ -1,4 +1,4 @@
-import { defineValidatedHandler, HTTPError } from "h3"
+import { defineValidatedHandler, HTTPError } from "vite-hub/server"
 import { requireRateLimit } from "vite-hub/rate-limit"
 import { CommentEditSchema } from "#shared/schemas"
 import { editMessage, findMessage, replyWithSession, TOO_MANY_COMMENTS, wroteMessage } from "../../../../utils/comments"

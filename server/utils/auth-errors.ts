@@ -1,6 +1,6 @@
 import { APIError } from "better-auth/api"
 import { defineErrorCatalog } from "evlog"
-import { HTTPError } from "h3"
+import { HTTPError } from "vite-hub/server"
 
 const membershipUnavailable = "GitHub membership verification is unavailable. Try again shortly."
 const reauth = "GitHub sign-in expired or was revoked. Sign in again to Drop."

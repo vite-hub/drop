@@ -325,6 +325,7 @@ export interface DropComment {
   mentions: string[]
   resolved: boolean
   resolvedAt: number | null
+  resolvedBy: { id: string; name: string; agent: CommentAgent | null } | null
   createdAt: number
   editedAt: number | null
   version: number
@@ -357,6 +358,17 @@ export interface CommentAgent {
   image: string | null
   via?: string
   thread?: string
+}
+
+export interface AgentDraftDetail {
+  rev: number
+  base: number
+  version: number
+  updatedAt: number
+  author: { name: string; image: string | null }
+  agent: CommentAgent | null
+  content: string
+  html: string
 }
 
 export interface CommentAttachment {

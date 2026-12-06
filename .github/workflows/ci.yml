@@ -59,3 +59,57 @@ jobs:
       - run: pnpm --filter @vite-hub/drop-extension typecheck
       - run: pnpm --filter @vite-hub/drop-extension test
       - run: pnpm build
+
+  # Opens viewers on a Drop built for VPS and publishes new versions under them (test/e2e/live-versions.mjs): once on
+  # Drop's own origin, then with the HTML, app and canvas steps on an origin per drop, as drop.vitehub.dev serves them.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-resolute
+      options: --user 1001
+    env:
+      DROP_HOST: vps
+      DROP_DATABASE_URL: file:.data/database/drop.db
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.18.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec nuxt build
+      # As the Dockerfile does: Nitro's trace leaves out mdream's platform binding, which pnpm keeps out of the
+      # root node_modules, so publishing Markdown or HTML answered 500 without it.
+      - run: cp -rL "$(dirname "$(readlink -f node_modules/mdream)")/@mdream" .output/server/node_modules/
+      - name: Check Playwright's Chromium
+        timeout-minutes: 5
+        run: pnpm exec playwright install chromium
+      - name: Live versions
+        shell: bash
+        run: |
+          secret() { node -p 'crypto.randomBytes(32).toString("base64")'; }
+          export PORT=3027 DROP_TEST_SIGNIN=true DROP_ADMINS=admin@example.test GITHUB_CLIENT_ID=ci GITHUB_CLIENT_SECRET=ci
+          export BETTER_AUTH_SECRET="$(secret)" VITEHUB_SECRET="$(secret)" DROP_URL=http://127.0.0.1:3027
+          serve() {
+            env "$@" node .output/server/index.mjs > "tmp/server-$#.log" 2>&1 &
+            server=$!
+            node --input-type=module -e 'for (let i = 0; i < 60; i++) { if (await fetch(process.env.DROP_URL + "/api/health").then((r) => r.ok, () => false)) process.exit(0); await new Promise((r) => setTimeout(r, 1000)) } process.exit(1)'
+          }
+          mkdir -p tmp
+          serve
+          node test/e2e/live-versions.mjs
+          kill "$server" && wait "$server" || true
+          serve 'DROP_CONTENT_ORIGIN=http://*-drop.localhost:3027'
+          STEPS=12,13,14,15,16 node test/e2e/live-versions.mjs
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-versions
+          path: tmp/
+          retention-days: 7

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { HTTPError, toResponse } from "h3"
+import { HTTPError, toResponse } from "vite-hub/server"
 import { beforeEach, test } from "vite-plus/test"
 import { event, insertDrop, migrate, reset, state, who } from "../cost/harness.mjs"
 const { default: accessMiddleware } = await import("../../server/middleware/0.drop-access.ts")

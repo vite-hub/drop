@@ -1,4 +1,4 @@
-import { defineValidatedHandler, HTTPError } from "h3"
+import { defineValidatedHandler, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { MAX_FILE_BYTES } from "#shared/schemas"
 import { findDrop, permissions } from "../../../../utils/drops"

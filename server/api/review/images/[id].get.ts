@@ -1,4 +1,4 @@
-import { HTTPError } from "h3"
+import { HTTPError } from "vite-hub/server"
 import { blob } from "vite-hub/blob"
 import { storageFailure } from "../../../utils/drops"
 import { routeId } from "../../../utils/params"

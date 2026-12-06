@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { beforeEach, test, vi } from "vite-plus/test"
-import { H3Event } from "h3"
+import { H3Event } from "vite-hub/server"
 import { sql, state, migrate, reset, insertDrop, insertVersion, who } from "../cost/harness.mjs"
 const { requireBlobAccess } = await import("../../server/utils/content-access.ts")
 const { default: detailHandler } = await import("../../server/api/drops/[id].get.ts")

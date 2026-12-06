@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
-import { H3Event } from "h3"
+import { H3Event } from "vite-hub/server"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { migrate, reset, state } from "../cost/harness.mjs"
 

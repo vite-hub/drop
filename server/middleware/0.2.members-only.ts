@@ -1,4 +1,4 @@
-import { defineHandler } from "h3"
+import { defineHandler } from "vite-hub/server"
 import { HUB_SKILLS_PATH } from "#shared/links"
 import { membersOnly } from "../utils/members"
 
