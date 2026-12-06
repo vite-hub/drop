@@ -25,12 +25,13 @@ let renderBoard = () => {}
 
 onMounted(async () => {
   const id = props.drop.id
+  const version = props.drop.version
   try {
     const [{ createElement }, { createRoot }, ex, data] = await Promise.all([
       import("react"),
       import("react-dom/client"),
       import("@excalidraw/excalidraw"),
-      $fetch<BoardSnapshot>(`/api/drops/${id}/board`, { query: { v: props.drop.version } }),
+      $fetch<BoardSnapshot>(`/api/drops/${id}/board`, { query: { v: version } }),
       import("@excalidraw/excalidraw/index.css"),
     ])
     if (left) return
@@ -69,6 +70,7 @@ onMounted(async () => {
               ;({ stop, onChange: boardChange } = sync(ex, ready, data.snapshot.elements, data.canEdit, elements))
               emit("revision", data.decisionRevision)
               state.value = "ready"
+              if (props.drop.version !== version) void takeVersion(props.drop.version)
             },
             // SAFETY: Excalidraw's elements are plain objects with the fields BoardElement names.
             onChange: (changed: readonly unknown[]) => boardChange?.(changed as readonly BoardElement[]),
@@ -83,37 +85,35 @@ onMounted(async () => {
     state.value = "failed"
   }
 })
-watch(
-  () => props.drop.version,
-  async (version) => {
-    const ex = excalidraw
-    const api = board
-    const surface = host.value
-    if (!ex || !api || !surface) return
-    surface.inert = true
-    stop?.()
-    boardChange = undefined
-    emit("revision", null)
-    try {
-      const data = await $fetch<BoardSnapshot>(`/api/drops/${props.drop.id}/board`, { query: { v: version } })
-      if (left || props.drop.version !== version) return
-      const changed = editable !== data.canEdit
-      editable = data.canEdit
-      readOnly.value = !data.canEdit
-      const elements = restoreSnapshot(ex, data.snapshot.elements)
-      api.updateScene({ elements, captureUpdate: ex.CaptureUpdateAction.NEVER })
-      api.history.clear()
-      ;({ stop, onChange: boardChange } = sync(ex, api, data.snapshot.elements, data.canEdit, elements, true))
-      if (changed) renderBoard()
-      surface.inert = false
-      emit("revision", data.decisionRevision)
-    } catch (error) {
-      if (left || props.drop.version !== version) return
-      reportClientError("board-load", error, { drop: props.drop.id })
-      state.value = "failed"
-    }
-  },
-)
+watch(() => props.drop.version, takeVersion)
+async function takeVersion(version: number) {
+  const ex = excalidraw
+  const api = board
+  const surface = host.value
+  if (!ex || !api || !surface) return
+  surface.inert = true
+  stop?.()
+  boardChange = undefined
+  emit("revision", null)
+  try {
+    const data = await $fetch<BoardSnapshot>(`/api/drops/${props.drop.id}/board`, { query: { v: version } })
+    if (left || props.drop.version !== version) return
+    const changed = editable !== data.canEdit
+    editable = data.canEdit
+    readOnly.value = !data.canEdit
+    const elements = restoreSnapshot(ex, data.snapshot.elements)
+    api.updateScene({ elements, captureUpdate: ex.CaptureUpdateAction.NEVER })
+    api.history.clear()
+    ;({ stop, onChange: boardChange } = sync(ex, api, data.snapshot.elements, data.canEdit, elements, true))
+    if (changed) renderBoard()
+    surface.inert = false
+    emit("revision", data.decisionRevision)
+  } catch (error) {
+    if (left || props.drop.version !== version) return
+    reportClientError("board-load", error, { drop: props.drop.id })
+    state.value = "failed"
+  }
+}
 onBeforeUnmount(() => {
   left = true
   stop?.()

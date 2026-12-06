@@ -28,7 +28,7 @@ export function arrangeDocFrames(
   else if (was && same(was, current)) shown = was.place === current.place ? was : { ...was, place: current.place }
   else {
     shown = state.list.find((frame) => wasSpare(frame) && same(frame, current)) ?? { key: newKey(), ...current }
-    leaving ??= was && loaded(was.key) ? was.key : undefined
+    leaving = was && loaded(was.key) ? was.key : leaving
   }
   if (shown && loaded(shown.key)) leaving = undefined
   const wanted = spares.filter((doc) => doc.id !== current?.id)
@@ -118,6 +118,7 @@ export function useDocFrames(
     await ask(key, { type: "settle", ...(at ? { at } : {}) }, "settled", SETTLE_MS)
     if (!still()) return
     if (sibling && motion.value !== "reduce") {
+      loaded.add(key)
       fading.value = state.value.leaving
       await promiseTimeout(FADE_MS)
       if (!still()) return

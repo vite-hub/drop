@@ -96,8 +96,8 @@ onMounted(async () => {
 watch(
   () => props.src,
   async (src) => {
-    if (!viewer || !loaded.value) return
-    keep = { page: current.value, scale: viewer.currentScaleValue }
+    if (!viewer) return
+    keep = loaded.value ? { page: current.value, scale: viewer.currentScaleValue } : null
     try {
       await load(src)
     } catch (error) {

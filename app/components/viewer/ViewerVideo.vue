@@ -66,6 +66,7 @@ watch(
   () => {
     const element = video.value
     if (!element) return
+    if (element.readyState < HTMLMediaElement.HAVE_METADATA) return element.load()
     const { currentTime, paused } = element
     element.addEventListener(
       "loadedmetadata",

@@ -84,7 +84,7 @@ export function useViewerFrame(options: {
   })
   const trashed = computed(() => drop.value.trashedAt !== null)
 
-  let imagePage: { id: string; dark: boolean; data: string } | undefined
+  let imagePage: { id: string; dark: boolean; data: string; shown: string } | undefined
   const imageBlob = shallowRef<Blob>()
   const { base64: imageData } = useBase64(imageBlob)
   onMounted(() =>
@@ -178,7 +178,7 @@ export function useViewerFrame(options: {
     if (kind === "image") {
       if (imagePage?.id !== drop.value.id || imagePage.dark !== dark.value) {
         if (!imageData.value) return ""
-        imagePage = { id: drop.value.id, dark: dark.value, data: imageData.value }
+        imagePage = { id: drop.value.id, dark: dark.value, data: imageData.value, shown: imageData.value }
       }
       return planDocument("image", imagePage.data, dark.value, "", startInset)
     }
@@ -604,9 +604,11 @@ export function useViewerFrame(options: {
     [ready, () => ({ ...annotations.overlays }), () => options.comments?.value],
     () => ready.value && send({ type: "view", ...annotations.overlays, ...options.comments?.value }),
   )
-  watch(imageData, (data) => {
-    if (!data || !imagePage || imagePage.id !== drop.value.id || imagePage.data === data || !ready.value) return
-    imagePage.data = data
+  watch([imageData, ready], ([data, loaded]) => {
+    if (!imagePage || imagePage.id !== drop.value.id) return
+    if (!loaded) imagePage.shown = imagePage.data
+    if (!data || !loaded || imagePage.shown === data) return
+    imagePage.shown = data
     send({ type: "swap-image", src: imageSource(data) })
   })
   watch(annotations.draftingArea, (now, before) => before && !now && send({ type: "clear-area" }))
