@@ -10,10 +10,11 @@ const MAX_IMAGES = 60
 export const MAX_PDFS = 10
 
 function embeddedPaths(file: RegExp, sources: string[], host: string, attachments: string[]): string[] {
-  const paths = new Set(attachments)
+  const paths = new Set<string>()
   for (const [link, path] of sources.join("\n").matchAll(FILE_LINK)) {
     if (path && file.test(path) && (!link.startsWith("http") || new URL(link).host === host)) paths.add(path)
   }
+  for (const path of attachments) paths.add(path)
   return [...paths].slice(0, MAX_IMAGES)
 }
 
