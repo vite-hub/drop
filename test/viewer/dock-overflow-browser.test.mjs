@@ -250,7 +250,7 @@ const entry = `
               ref: (it) => (window.pill = it), decisions: questions, picks: picks.value, threads, busy: busy.value, onAnswer: answerQuestion,
               ...(mobileModal ? { fullScreenOnPhone: true, collapsed: collapsed.value, "onUpdate:collapsed": value => (collapsed.value = value) } : {}),
             }),
-            params.has("general") ? Vue.h(PageTab, { comments: [], commenting: false, canComment: true, visible: true, questions: true }) : null,
+            params.has("general") ? Vue.h(PageTab, { comments: [], canComment: true, visible: true }) : null,
             params.has("variants") && !canvas.value ? Vue.h(ItemsTab, { state: { canvas: false, zoom: 100, current: shownVariant.value, variants: items }, onCommand: step }) : null,
           ],
           toolbar: () => params.has("variants") ? [
@@ -318,7 +318,6 @@ const entry = `
         ? Vue.h(PageTab, {
             ref: pageTabRef,
             comments: wholePage,
-            commenting: commenting.value,
             canComment: true,
             visible: pageTabVisible.value,
             draftKey: appPage.value,
@@ -2010,7 +2009,7 @@ test("switching app pages keeps each comment draft and its attachments on the or
     await field.press("Escape")
     assert.equal(await trigger.getAttribute("aria-expanded"), "false")
     await trigger.press("Escape")
-    await trigger.waitFor({ state: "hidden" })
+    assert.equal(await trigger.isVisible(), true, "out of comment mode, the page is still one click away")
   } finally {
     await browser.close()
   }
@@ -2036,14 +2035,14 @@ test("a popover closing as Zen folds focuses the handle unless dismissed from ou
   }
 }, 30_000)
 
-test("the tab shows your own unanswered page comments without a count, as nothing waits on you", async () => {
+test("the tab counts your own unanswered page comments without marking them, as nothing waits on you", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
     page.setDefaultTimeout(5000)
     await openDock(page, "?composer=3&idle&mine")
-    const trigger = page.getByRole("button", { name: "3 comments on the whole page, none waiting on you", exact: true })
-    assert.equal((await trigger.innerText()).trim(), "Page")
+    const trigger = page.getByRole("button", { name: "Comment on the whole page, 3 open", exact: true })
+    assert.equal((await trigger.innerText()).replace(/\s+/g, ""), "Page3")
     assert.equal(await trigger.getAttribute("data-waiting"), null)
     await trigger.click()
     const rows = page.getByRole("list", { name: "Comments on the whole page" }).getByRole("listitem")
@@ -2059,11 +2058,17 @@ test("the tab counts the open whole-page comments, lists them above the box, and
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
     page.setDefaultTimeout(5000)
     await openDock(page, "?composer=2&idle")
-    const trigger = page.getByRole("button", { name: "2 comments on the whole page, 2 waiting on you", exact: true })
-    assert.equal((await trigger.innerText()).trim(), "Page · 2")
+    const trigger = page.getByRole("button", {
+      name: "Comment on the whole page, 2 open, 2 waiting on you",
+      exact: true,
+    })
+    assert.equal((await trigger.innerText()).replace(/\s+/g, ""), "Page2")
     assert.equal(await page.getByRole("textbox", { name: "Comment on this item", exact: true }).isVisible(), false)
     await trigger.click()
-    const opened = page.getByRole("button", { name: "Comment on the whole page, 2 open", exact: true })
+    const opened = page.getByRole("button", {
+      name: "Comment on the whole page, 2 open, 2 waiting on you",
+      exact: true,
+    })
     assert.equal(await opened.getAttribute("aria-expanded"), "true")
     const rows = page.getByRole("list", { name: "Comments on the whole page" }).getByRole("listitem")
     assert.deepEqual(

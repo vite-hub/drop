@@ -104,3 +104,30 @@ test("collapsing and reopening comments retains the pending anchor and edited su
   assert.equal(state.popover.value.pending.selector, "main > article > p")
   assert.equal(state.popover.value.pending.quote, "twelve pigeons")
 })
+
+test("a sent pin comment leaves focus alone, so Comments' tooltip doesn't open over the next one", async () => {
+  const watcher = source.match(/watch\(floating, \(open, was\) => \{[\s\S]*?\n\}\)/)[0]
+  const focused = []
+  const state = effectScope().run(() =>
+    new Function(
+      "ref",
+      "watch",
+      "focused",
+      `
+      const commentsOpen = ref(true), popover = ref({ type: 'new' }), floating = ref(true), tool = ref('comment')
+      const selection = ref(null), annotations = { beginFocus() {} }
+      const reviewDock = ref({ focusTrigger: () => focused.push('Comments') })
+      let listBefore = false
+      ${hide}
+      ${close}
+      ${watcher}
+      return { commentsOpen, popover, floating }
+    `,
+    )(ref, watch, focused),
+  )
+  state.popover.value = null
+  state.floating.value = false
+  await nextTick()
+  assert.equal(state.commentsOpen.value, false)
+  assert.deepEqual(focused, [])
+})

@@ -563,7 +563,8 @@ watch(
   },
 )
 watch(floating, (open, was) => {
-  if (!open && was && commentsOpen.value && !popover.value && !listBefore) closeComments()
+  // Not closeComments: focus on Comments would open its tooltip over the page while the next comment is written.
+  if (!open && was && commentsOpen.value && !popover.value && !listBefore) hideComments()
 })
 watch(
   () => (popover.value?.type === "new" && popover.value.pending.kind === "text" ? popover.value.pending : null),
@@ -2858,9 +2859,7 @@ useLatestVersion(drop, {
               :key="`${drop.id}:${drop.version}`"
               :can-comment="canCommentOnPage && !marking"
               :comments="overlays.pins ? wholePage : []"
-              :commenting="commentMode"
               :draft-key="isApp ? page : undefined"
-              :questions="Boolean(decisions)"
               :visible="pageTabShown"
               @draft-change="trackPageDraft"
               @expand="expandPageTab"

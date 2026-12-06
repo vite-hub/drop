@@ -3,10 +3,8 @@ import type { DropComment } from "#shared/types"
 
 const props = defineProps<{
   comments: DropComment[]
-  commenting: boolean
   canComment: boolean
   visible: boolean
-  questions?: boolean
   draftKey?: string
 }>()
 const emit = defineEmits<{ open: [comment: DropComment]; expand: []; draftChange: [id: string, pending: boolean] }>()
@@ -21,7 +19,7 @@ const waiting = computed(() => props.comments.filter(waitsOnReader).length)
 const state = computed(() => {
   if (!props.visible) return "none"
   if (expanded.value && (count.value || props.canComment)) return "open"
-  if ((props.commenting || props.questions) && props.canComment) return "hint"
+  if (props.canComment) return "hint"
   return count.value ? "count" : "none"
 })
 const composing = computed(() => state.value === "open" && props.canComment)
@@ -29,14 +27,8 @@ const labelled = computed(() => state.value === "hint" || (state.value === "open
 const name = computed(() => {
   if (!labelled.value)
     return `${count.value} ${count.value === 1 ? "comment" : "comments"} on the whole page, ${waiting.value || "none"} waiting on you`
-  return count.value ? `${hint}, ${count.value} open` : hint
-})
-const faces = computed(() => {
-  const seen = new Map<string, { name: string; image: string | null }>()
-  for (const comment of props.comments)
-    if (!seen.has(comment.authorId))
-      seen.set(comment.authorId, { name: comment.authorName, image: comment.authorImage })
-  return [...seen.values()].slice(0, 3)
+  if (!count.value) return hint
+  return `${hint}, ${count.value} open${waiting.value ? `, ${waiting.value} waiting on you` : ""}`
 })
 
 async function show() {
@@ -106,23 +98,15 @@ defineExpose({ show, close, composing })
         type="button"
         @click="press"
       >
-        <span v-if="count" aria-hidden="true" class="flex shrink-0 -space-x-1">
-          <UAvatar
-            v-for="face in faces"
-            :key="face.name"
-            :alt="face.name"
-            class="ring-1 ring-(--ui-bg)"
-            :class="state === 'open' ? 'size-[18px] text-[8px]' : 'size-4 text-[7px]'"
-            :src="face.image ?? undefined"
-          />
-        </span>
-        <UIcon v-else aria-hidden="true" class="size-3.5 shrink-0" :name="COMMENT_ICON" />
-        <span class="min-w-0 truncate">
-          <span class="font-medium" :class="state === 'open' && 'text-highlighted'">{{
-            state === "hint" && !count && !questions ? hint : "Page"
-          }}</span>
-          <span v-if="waiting" class="text-highlighted"> · {{ waiting }}</span>
-        </span>
+        <UIcon aria-hidden="true" class="size-3.5 shrink-0" :name="COMMENT_ICON" />
+        <span class="min-w-0 truncate font-medium" :class="state === 'open' && 'text-highlighted'">Page</span>
+        <span
+          v-if="count"
+          aria-hidden="true"
+          class="shrink-0 rounded bg-elevated px-1 text-[10px] leading-[17px]"
+          :class="waiting > 0 && 'font-medium text-highlighted'"
+          >{{ count }}</span
+        >
         <UIcon
           aria-hidden="true"
           class="ml-auto shrink-0"
