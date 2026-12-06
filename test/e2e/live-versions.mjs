@@ -505,41 +505,47 @@ await step("7. Markdown: a comment written and put away survives a new version",
   await page.keyboard.press("Escape")
 })
 
-await step("8. Image: v2 swaps the picture in place, keeping the zoom the frame holds", async (check) => {
-  await freshReaders()
-  const image = await upload(owner, "swatch.png", "image/png", png(64, 48, [220, 30, 30]))
-  const frameOf = async (page) => {
-    for (const frame of page.frames()) if (await frame.$("img[data-drop-page-image]").catch(() => null)) return frame
-    return null
-  }
-  await both(async ({ page, path, who }) => {
-    await open(page, `${path.split("/").slice(0, -1).join("/")}/${image.id}`)
-    check(await until(() => frameOf(page)), `${who}: the image shows`)
-    const frame = await frameOf(page)
-    await frame.evaluate(() => {
-      const img = document.querySelector("img[data-drop-page-image]")
-      img.__mark = 1
-      img.style.scale = "1.5"
+await step(
+  "8. Image: each version swaps the picture into the same frame and element, two at once too",
+  async (check) => {
+    await freshReaders()
+    const image = await upload(owner, "swatch.png", "image/png", png(64, 48, [220, 30, 30]))
+    const frameOf = async (page) => {
+      for (const frame of page.frames()) if (await frame.$("img[data-drop-page-image]").catch(() => null)) return frame
+      return null
+    }
+    const width = async (page) =>
+      (await frameOf(page))?.evaluate(() => document.querySelector("img[data-drop-page-image]").naturalWidth)
+    const same = async (page) =>
+      (await frameOf(page))?.evaluate(
+        () => window.__mark === 1 && document.querySelector("img[data-drop-page-image]").__mark === 1,
+      )
+    await both(async ({ page, path, who }) => {
+      await open(page, `${path.split("/").slice(0, -1).join("/")}/${image.id}`)
+      check(await until(() => frameOf(page)), `${who}: the image shows`)
+      await (
+        await frameOf(page)
+      ).evaluate(() => {
+        window.__mark = 1
+        document.querySelector("img[data-drop-page-image]").__mark = 1
+      })
+      await mark(page)
     })
-    await mark(page)
-  })
-  await upload(owner, "swatch.png", "image/png", png(80, 60, [30, 160, 60]), image.id)
-  await both(async ({ page, who }) => {
-    const swapped = await until(
-      async () => (await (await frameOf(page))?.evaluate(() => document.querySelector("img").naturalWidth)) === 80,
-    )
-    check(swapped, `${who}: v2's picture shows`)
-    const state = await (
-      await frameOf(page)
-    ).evaluate(() => {
-      const img = document.querySelector("img[data-drop-page-image]")
-      return { same: img.__mark === 1, scale: img.style.scale }
+    await upload(owner, "swatch.png", "image/png", png(80, 60, [30, 160, 60]), image.id)
+    await both(async ({ page, who }) => {
+      check(await until(async () => (await width(page)) === 80), `${who}: v2's picture shows`)
+      check(await same(page), `${who}: v2 is in v1's frame and image element`)
     })
-    check(state.same && state.scale === "1.5", `${who}: the same image element, still zoomed`)
-    checkKept(check, await kept(page), who)
-    await shot(page, `8-${who.replace(/\W+/g, "-")}`)
-  })
-})
+    await upload(owner, "swatch.png", "image/png", png(96, 72, [30, 60, 200]), image.id)
+    await upload(owner, "swatch.png", "image/png", png(112, 84, [200, 160, 30]), image.id)
+    await both(async ({ page, who }) => {
+      check(await until(async () => (await width(page)) === 112), `${who}: v4, published right after v3, shows`)
+      check(await same(page), `${who}: v4 is still in v1's frame and image element`)
+      checkKept(check, await kept(page), who)
+      await shot(page, `8-${who.replace(/\W+/g, "-")}`)
+    })
+  },
+)
 
 await step("9. Video: v2 keeps the time, and a playing video keeps playing", async (check) => {
   await freshReaders()
@@ -928,6 +934,66 @@ await step(
     await page.close()
   },
 )
+
+await step("16. Two versions published back to back: the doc and an HTML page end on the second", async (check) => {
+  const { viewers, next } = await openReaders(V1)
+  for (const { page } of viewers) {
+    await mark(page)
+    await (await docFrame(page))?.evaluate(() => (window.__mark = 1))
+  }
+  const B1 = "The doc's second version, published first."
+  const B2 = "The doc's third version, published right after."
+  await next(B1)
+  await next(B2)
+  for (const { page, who } of viewers) {
+    check(await shows(page, B2), `${who}: the third version shows`)
+    check(!(await frameText(page)).includes(B1), `${who}: the second version is gone`)
+    checkKept(check, await kept(page), who)
+    check(
+      (await (await docFrame(page))?.evaluate(() => window.__mark)) === 1,
+      `${who}: the doc's frame kept its document`,
+    )
+  }
+
+  const H1 = "The page's first version."
+  const H2 = "The page's second version, published first."
+  const H3 = "The page's third version, published right after."
+  const html = await api(owner, "/api/drops", { filename: "page.html", title: "Quick page", content: htmlPage(H1) })
+  await api(owner, `/api/drops/${html.id}`, { share: "public_comment" }, "PATCH")
+  const page = reader
+  await open(page, `/d/${html.id}`)
+  check(await shows(page, H1), "v1 shows")
+  const first = await frameWith(page, H1)
+  assert.ok(first, "v1's frame is on the page")
+  const scrolled = await first.evaluate(() => {
+    scrollTo(0, 2345)
+    return scrollY
+  })
+  await mark(page)
+  await countFrames(page, "Quick page")
+  const publishPage = (marker) =>
+    api(owner, "/api/drops", {
+      filename: "page.html",
+      title: "Quick page",
+      content: htmlPage(marker),
+      supersedes: html.id,
+    })
+  await publishPage(H2)
+  await publishPage(H3)
+  check(await shows(page, H3), "v3 shows without a reload")
+  check(
+    await until(async () => (await page.locator('iframe[title="Quick page"]').count()) === 1),
+    "the earlier frames are discarded",
+  )
+  check(!(await frameText(page)).includes(H2), "v2 is gone")
+  const least = await fewest(page)
+  check(least >= 1, `a frame was in view at every animation frame (fewest: ${least})`)
+  const last = await frameWith(page, H3)
+  const y = last ? await last.evaluate(() => scrollY) : -1
+  check(Math.abs(y - scrolled) <= 4, `v3 opens where v1 was scrolled (${scrolled}px, now ${y}px)`)
+  checkKept(check, await kept(page), "public link")
+  await shot(page, "16-quick")
+})
 
 if (errors.length) console.log(`Page errors:\n${[...new Set(errors)].map((line) => `  ${line}`).join("\n")}`)
 await browser.close()

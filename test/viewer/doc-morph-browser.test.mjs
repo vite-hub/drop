@@ -205,3 +205,21 @@ test("a morph while a zoom dialog is open asks for a reload, so the zoom's sourc
     await browser.close()
   }
 })
+
+test("a block added at the top while the reader is at the top shows, instead of landing above the view", async () => {
+  const one = await body("morph-top-v1", V1, 1)
+  const two = await body("morph-top-v2", `An opening paragraph, new in this version.\n\n${V1}`, 1)
+  const browser = await chromium.launch()
+  try {
+    const { page, frame } = await open(browser, one)
+    assert.equal((await morph(page, one, two)).changed, 1)
+    const after = await frame.evaluate(() => ({
+      y: scrollY,
+      top: document.querySelector(".drop-changed").getBoundingClientRect().top,
+    }))
+    assert.equal(after.y, 0, "the page stays at the top")
+    assert.ok(after.top >= 0, `the new block is in view (${after.top}px)`)
+  } finally {
+    await browser.close()
+  }
+})

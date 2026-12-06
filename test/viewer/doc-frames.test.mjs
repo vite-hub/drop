@@ -226,3 +226,15 @@ test("at most the two neighbours are kept ready", () => {
   assert.deepEqual(after.list.map(({ id }) => id).sort(), ["b", "c", "d"])
   assert.equal(frames.show(null).list.length, 0, "no document, no frames")
 })
+
+test("a version that arrives while the one before it fades in replaces that one, not the page it was fading out", () => {
+  const frames = pool()
+  frames.show(doc("a"))
+  const v1 = frames.state.shown
+  frames.load(v1)
+  const v2 = frames.show({ id: "a", srcdoc: "<h1>a, version 2</h1>" }).shown
+  frames.load(v2)
+  const v3 = frames.show({ id: "a", srcdoc: "<h1>a, version 3</h1>" })
+  assert.equal(v3.leaving, v2, "version 2, already in view, stays on top until version 3 loads")
+  assert.ok(!frames.frame(v1), "version 1's frame is released")
+})
