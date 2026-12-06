@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Markdown } from "vite-hub/ui"
 import { tally } from "#shared/poll-results"
 import { MAX_ANSWER_TEXT } from "#shared/schemas"
 import type { DropDecision, DropPick, DropPickMessage, DropThreadResolution } from "#shared/types"
@@ -761,8 +762,8 @@ function nextOpen(from: number) {
                               @input="editing!.body = ($event.target as HTMLTextAreaElement).value"
                               @keydown="onEditKey"
                             />
-                            <span v-else class="bubble">
-                              {{ message.body }}
+                            <div v-else class="bubble">
+                              <Markdown :value="message.body" />
                               <button
                                 v-if="message.mine && !readonly && !message.id.startsWith('pending-')"
                                 aria-label="Edit your message"
@@ -774,7 +775,7 @@ function nextOpen(from: number) {
                               >
                                 <UIcon class="size-3" name="i-mingcute-edit-2-line" />
                               </button>
-                            </span>
+                            </div>
                           </li>
                         </ol>
                         <p v-if="threadOf(index).length && (!readonly || resolutionOf(index))" class="resolution">
@@ -1573,8 +1574,18 @@ textarea::placeholder {
   font-size: 13px;
   line-height: 20px;
   color: var(--ui-text-highlighted);
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+/* A message is Markdown, as in the comment threads, set in the bubble's 13px text and colors. */
+.bubble :deep([data-slot="markdown"]) {
+  --comark-grain: none;
+  --vh-typeset-leading: 20px;
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+}
+.bubble :deep([data-slot="markdown"] > style:first-child + *) {
+  margin-block-start: 0;
 }
 .msg.mine .bubble {
   border-bottom-right-radius: 4px;
