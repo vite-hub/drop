@@ -241,7 +241,7 @@ const readerBusy = () =>
     pageTab.value?.composing ||
     deciding.value ||
     decisionRef.value?.composing ||
-    selection.value ||
+    hasSelection.value ||
     lightbox.value ||
     shareOpen.value ||
     tool.value === "mark",
@@ -285,6 +285,7 @@ const annotations = useViewerAnnotations({
 })
 const {
   selection,
+  hasSelection,
   lightbox,
   popover,
   draftPlace,
@@ -659,6 +660,7 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     shape: proseShape,
     shapeFits,
     annotations,
+    draft: () => Boolean(writing.value),
     clickComments: commentMode,
     threadOverCard: computed(() => Boolean(threadSpot.value?.rail)),
     comments: computed(() => ({
@@ -2187,7 +2189,9 @@ watch(
   { flush: "sync" },
 )
 const decisions = computed(() =>
-  drop.value.decisions?.length && !editing.value && !trashed.value && !older.value ? drop.value.decisions : null,
+  drop.value.decisions?.length && !writing.value && !editing.value && !trashed.value && !older.value
+    ? drop.value.decisions
+    : null,
 )
 const decisionsRevision = computed(() =>
   drop.value.kind === "board" && boardRevision.value !== undefined
@@ -3152,7 +3156,7 @@ watch(
       </section>
     </Transition>
     <div
-      v-if="selection && (!commentsOpen || !popover)"
+      v-if="annotationsEnabled && selection && (!commentsOpen || !popover)"
       ref="selectionBarRef"
       class="fixed z-30 w-max -translate-x-1/2 -translate-y-full"
       :style="selectionBarStyle"

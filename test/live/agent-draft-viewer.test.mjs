@@ -87,6 +87,24 @@ test("the draft digest starts draft mode, each notice refetches once its writes 
   }
 })
 
+test("resync fetches the latest draft even without a new digest or notice", async () => {
+  const { latest, draft, fetch, scope, settle } = setup()
+  try {
+    fetch.mockResolvedValue(draftOf(1))
+    latest.value = { version: 4, draft: true, rev: 1 }
+    await settle()
+    assert.equal(draft.shown.value?.rev, 1)
+
+    fetch.mockResolvedValue(draftOf(2))
+    latest.value = { ...latest.value, resync: 1 }
+    await settle()
+    assert.equal(fetch.mock.calls.length, 2)
+    assert.equal(draft.shown.value?.rev, 2)
+  } finally {
+    scope.stop()
+  }
+})
+
 test("a busy reader keeps what they read until they finish, and a 404 ends draft mode", async () => {
   let next = draftOf(1)
   const { latest, busy, draft, scope, settle } = setup({

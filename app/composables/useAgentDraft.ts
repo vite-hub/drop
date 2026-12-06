@@ -38,7 +38,7 @@ export function useAgentDraft(
     else if (draft.base === version && draft.rev > newest(id, version)) fetched.value = { ...draft, id }
   }
   const fetchSoon = useDebounceFn(load, FETCH_WAIT_MS, { maxWait: FETCH_MAX_WAIT_MS })
-  watch([watching, () => options.latest().rev], ([on]) => on && void fetchSoon())
+  watch([watching, () => options.latest().rev, () => options.latest().resync], ([on]) => on && void fetchSoon())
   watch(
     () => mounted.value && !options.latest().draft && options.latest().version === drop.value.version,
     (ended) => ended && (fetched.value = null),

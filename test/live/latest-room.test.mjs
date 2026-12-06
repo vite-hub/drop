@@ -66,6 +66,15 @@ test("a reader follows the digest of the link's latest room through the editor-f
     rooms[0].notify({ type: "draft", rev: 1 })
     rooms[0].notify({ type: "approval" })
     assert.equal(latest.value.rev, 2, "an older or other notice changes nothing")
+    const before = latest.value
+    rooms[0].seed(undefined)
+    assert.equal(latest.value, before, "disconnect keeps the last snapshot")
+    rooms[0].seed("4+draft")
+    assert.equal(latest.value.resync, (before.resync ?? 0) + 1, "same digest still invalidates the draft on resync")
+    assert.equal(latest.value.rev, 2, "the latest notice remains monotonic")
+    const after = latest.value
+    rooms[0].seed("4+draft")
+    assert.equal(latest.value, after, "unrelated room updates don't re-invalidate the draft")
     rooms[0].seed("5")
     assert.deepEqual(latest.value, { version: 5, draft: false, rev: 0 }, "the next draft counts its writes from 1")
 

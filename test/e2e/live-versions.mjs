@@ -1064,7 +1064,21 @@ await step(
     }
     await shot(reader, "17-draft")
 
+    const writingFrame = await docFrame(writer)
+    await writingFrame.getByText(D1, { exact: true }).evaluate((paragraph) => {
+      const range = document.createRange()
+      range.selectNodeContents(paragraph)
+      window.getSelection().removeAllRanges()
+      window.getSelection().addRange(range)
+      paragraph.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }))
+    })
     await draft(D2)
+    await checkHeld(check, reader, writer, D1, D2)
+    check(
+      (await writingFrame.evaluate(() => window.getSelection().toString())) === D1,
+      "the draft selection stays intact",
+    )
+    await writingFrame.evaluate(() => window.getSelection().removeAllRanges())
     for (const { page, who } of viewers) {
       check(await shows(page, D2), `${who}: the next write replaces the draft in place`)
       check(!(await frameText(page)).includes(D1), `${who}: the earlier draft is gone`)
