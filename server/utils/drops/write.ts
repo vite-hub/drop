@@ -9,6 +9,7 @@ import { newLink, slugify } from "#shared/links"
 import { BOARD_CONTENT_TYPE, BOARD_EXTENSION, emptyBoard, parseBoard, serializeBoard } from "#shared/board"
 import { kindFromFilename, titleFromSource, videoType } from "#shared/plans"
 import { refreshLatest } from "../live-drafts"
+import { clearAgentDraft } from "../agent-drafts"
 import { deleteMarkdownCache } from "../markdown-cache"
 import { appLinkIssues, contentTypeOf } from "#shared/project-bundle"
 import { defaultShare, isPublic, type Share } from "#shared/share"
@@ -314,6 +315,7 @@ export async function createDocDrop(
         actorName: who.actorName,
         agent: who.actorKind === "agent" ? (input.agent ?? null) : null,
         sessionPublisherId: who.actorKind === "agent" && input.agent?.session ? who.userId : null,
+        publisherId: who.userId,
         createdAt: now,
         updatedAt: now,
         placedAt: own?.placedAt ?? (await nextPlacedAt(folder?.id, now)),
@@ -456,7 +458,10 @@ export async function createDocDrop(
         throw error
       }
       if (text && TEXT_KINDS.has(kind)) await adoptAttachments(row, text)
-      if (previous) await refreshLatest(row.id)
+      if (previous) {
+        if (previous.kind === "markdown") await clearAgentDraft(row.id)
+        await refreshLatest(row.id)
+      }
       logDrop(event, row, { change: "publish" })
       return Object.assign(row, { warnings })
     },
@@ -659,6 +664,7 @@ export async function publishApp(
           actorName: who.actorName,
           agent: who.actorKind === "agent" ? (input.agent ?? null) : null,
           sessionPublisherId: who.actorKind === "agent" && input.agent?.session ? who.userId : null,
+          publisherId: who.userId,
           createdAt: row?.createdAt ?? now,
           updatedAt: now,
           placedAt: row?.placedAt ?? (await nextPlacedAt(folder?.id, now)),
@@ -708,6 +714,7 @@ export async function publishApp(
               actorName: next.actorName,
               agent: next.agent,
               sessionPublisherId: next.sessionPublisherId,
+              publisherId: next.publisherId,
               updatedAt: now,
               lastAccessedAt: now,
               publishToken: token,

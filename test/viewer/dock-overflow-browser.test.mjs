@@ -142,7 +142,7 @@ const entry = `
   const menu = [
     [
       { label: "Share…", usageControl: "share", onSelect: pick("share") },
-      { label: "Details and history", kbds: ["H"], onSelect: pick("details") },
+      { label: "Activity", kbds: ["H"], onSelect: pick("details") },
       { label: "Download original", kbds: ["D"], to: "#download" },
       { label: "Lifetime", slot: "value", value: "Forever", disabled: true },
     ],
@@ -1704,7 +1704,7 @@ test("⋯ opens one menu with every action, its shortcut and its value, and clos
       await menu.locator("> [role^=menuitem]").evaluateAll((rows) => rows.map((row) => row.textContent.trim())),
       [
         "Share…",
-        "Details and history H",
+        "Activity H",
         "Download original D",
         "Lifetime Forever",
         "Width WideW",

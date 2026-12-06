@@ -1,5 +1,7 @@
 import { createMcpHandler, createMcpOAuth, type McpHandler, type McpOAuth } from "nitro-mcp-toolkit"
 import { useLogger } from "evlog/nitro/v3"
+import { useRuntimeConfig } from "nitro/runtime-config"
+import { isRealtimeAvailable } from "vite-hub/realtime/server"
 import type { H3Event } from "vite-hub/server"
 import * as v from "valibot"
 import { MCP_INSTRUCTIONS, MCP_SERVER_INFO } from "#shared/mcp"
@@ -11,6 +13,7 @@ import watchPrompt from "./prompts/watch"
 import acceptSuggestion from "./tools/accept_suggestion"
 import createCodeImage from "./tools/create_code_image"
 import createFolder from "./tools/create_folder"
+import draft from "./tools/draft"
 import editBoard from "./tools/edit_board"
 import listDrops from "./tools/list_drops"
 import listFolders from "./tools/list_folders"
@@ -86,6 +89,7 @@ export async function logMcpRequest(event: H3Event) {
 export function mcpFor(origin: string) {
   let server = servers.get(origin)
   if (server) return server
+  const draftsEnabled = isRealtimeAvailable() && String(useRuntimeConfig().agentDraftViewerReady) === "true"
   const oauth = createMcpOAuth({
     resource: `${origin}/mcp`,
     authorizationServers: [`${origin}/api/auth`],
@@ -106,11 +110,14 @@ export function mcpFor(origin: string) {
         { src: `${origin}/favicon.svg`, mimeType: "image/svg+xml", sizes: ["any"] },
         { src: `${origin}/icon.png`, mimeType: "image/png", sizes: ["512x512"] },
       ],
-      instructions: MCP_INSTRUCTIONS,
+      instructions: draftsEnabled
+        ? `${MCP_INSTRUCTIONS} While you write a Markdown doc's next version, call draft every so often with the whole Markdown so far, so its readers watch it take shape; publish removes the draft.`
+        : MCP_INSTRUCTIONS,
       origin: false,
       auth: oauth.auth,
       tools: [
         publish,
+        ...(draftsEnabled ? [draft] : []),
         readDrop,
         readFile,
         reply,
