@@ -109,7 +109,7 @@ function decisionLines(decisions: NonNullable<DropDetail["decisions"]>, version:
         : "One shared answer (decide). Not answered yet."
     const heading = `${decisions.length > 1 ? `### ${index + 1}. ` : ""}#${decision.id}: ${decision.question}`
     const thread = decision.thread?.length
-      ? `\nThread under it, oldest first (answer with reply and question: "${decision.id}"):\n${decision.thread.map((message) => `- ${message.agent ? `${message.agent.name} (agent)` : (message.by ?? "Someone")}, v${message.version}, ${new Date(message.at).toISOString()}${message.editedAt ? ", edited" : ""}: ${JSON.stringify(message.body)}`).join("\n")}`
+      ? `\n${decision.resolved ? `Thread under it, resolved${decision.resolved.by ? ` by ${decision.resolved.by}` : ""} ${new Date(decision.resolved.at).toISOString()}; nothing to answer unless someone writes again. Oldest first` : `Thread under it, oldest first (answer with reply and question: "${decision.id}"; add resolve: true once it's settled)`}:\n${decision.thread.map((message) => `- ${message.agent ? `${message.agent.name} (agent)` : (message.by ?? "Someone")}, v${message.version}, ${new Date(message.at).toISOString()}${message.editedAt ? ", edited" : ""}: ${JSON.stringify(message.body)}`).join("\n")}`
       : ""
     return `${heading}${decision.multiple ? " (more than one option allowed)" : ""}\n${decision.options.map((option, at) => `${at + 1}. ${option.title}${option.image ? ` [picture: ${option.image.alt || option.image.src}]` : ""}${option.recommended ? ` (${option.recommended})` : ""}${option.detail ? ` - ${option.detail}` : ""}`).join("\n")}\n${result}${thread}`
   })
