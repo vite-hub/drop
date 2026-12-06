@@ -237,6 +237,7 @@ export const DOC_HEADER_SCRIPT = String.raw`(() => {
   let markdown = null, asked = false, waiting = [], copiedTimer = 0, noteTimer = 0;
   const intent = () => { if (!asked) { asked = true; post({ type: "doc-intent" }); } };
   const markdownText = () => markdown !== null ? Promise.resolve(markdown) : new Promise((resolve, reject) => { waiting.push({ resolve, reject }); intent(); });
+  document.addEventListener("drop:morphed", () => { markdown = null; asked = false; });
   function gotMarkdown(text) {
     const list = waiting;
     waiting = [];

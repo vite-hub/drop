@@ -65,7 +65,7 @@ const notify = useNotify()
 const { copy, copied } = useCopy()
 const { remove, restore, setPinned } = useDropActions()
 const [DefineDetails, ReuseDetails] = createReusableTemplate()
-const [DefineHistory, ReuseHistory] = createReusableTemplate()
+const [DefineActivity, ReuseActivity] = createReusableTemplate()
 const [DefineComposer, ReuseComposer] = createReusableTemplate()
 const { width: windowWidth, height: windowHeight } = useWindowSize()
 
@@ -103,12 +103,9 @@ const wide = breakpoints.greaterOrEqual("lg")
 const phone = breakpoints.smaller("sm")
 const moreOpen = ref(false)
 const detailsPop = ref(false)
-const hasHistory = computed(() => drop.value.versions.length > 1)
-const hasDetails = computed(() => drop.value.kind !== "markdown" || hasHistory.value)
 function showDetails() {
   if (editing.value) return
-  if (hasDetails.value) detailsPop.value = true
-  else moreOpen.value = true
+  detailsPop.value = true
 }
 watch(
   detailsPop,
@@ -133,6 +130,8 @@ watch(
   { flush: "sync" },
 )
 const commentsStatus = ref<"open" | "resolved">("open")
+const activityScope = ref<string[] | null>(null)
+watch(commentsOpen, (open) => open || (activityScope.value = null))
 const reviewDraft = provideReviewDraft(() => drop.value.id)
 const siteRef = useTemplateRef<{
   canDraw: boolean
@@ -477,6 +476,11 @@ const threadSpot = computed(() => {
   return commentsOpen.value && threadPlace.value?.id === open.id ? threadPlace.value : undefined
 })
 const pinThread = computed(() => Boolean(threadSpot.value))
+function hasUnsentDraft() {
+  return (
+    popover.value?.type === "new" && Boolean(reviewDraft.body.value.trim() || reviewDraft.images.picks.value.length)
+  )
+}
 function dropPinDraft() {
   reviewDraft.body.value = ""
   reviewDraft.images.clear()
@@ -576,7 +580,7 @@ function toggleCommentArea() {
   showComments()
   return !wasOpen && commentsOpen.value
 }
-onMounted(() => route.query.changes && hasHistory.value && showDetails())
+onMounted(() => route.query.changes && openActivity(Number(route.query.changes)))
 
 const docWidth = useDocWidth()
 const widths: { value: DocWidth; label: string }[] = [
@@ -613,12 +617,10 @@ watch(
   (errors) => (pageErrors.value = errors ?? []),
   { immediate: true },
 )
-const frame = useTemplateRef<HTMLIFrameElement>("frame")
-const { bottom: frameBottom } = useElementBounding(() => (prototypeCanvas.value ? frame.value : null))
-const { docFrames, contentOrigin, frameSrc, frameKey, frameScheme, ready, send, unplaced, openPath, picker, whenHeld } =
+const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced, openPath, picker, whenHeld } =
   useViewerFrame({
     drop,
-    frame,
+    frame: shallowRef(null),
     app,
     pinned,
     inset: ref(0),
@@ -672,6 +674,15 @@ const { docFrames, contentOrigin, frameSrc, frameKey, frameScheme, ready, send, 
     escape: leaveZen,
     errors: pageErrors,
   })
+const { bottom: frameBottom } = useElementBounding(() => (prototypeCanvas.value ? docFrames.element.value : null))
+watch(
+  [() => drop.value.id, () => drop.value.version],
+  ([id, version], [oldId, oldVersion]) => {
+    const hash = id === oldId && import.meta.client ? canvasViewMoved(location.hash, oldVersion, version) : null
+    if (hash) history.replaceState(history.state, "", hash)
+  },
+  { flush: "sync" },
+)
 const canvasShown = computed(() => prototypeCanvas.value && !editing.value && !lightbox.value && !shownVersion.value)
 function canvasTool(command: "move" | "hand") {
   if (command === "hand") {
@@ -786,7 +797,7 @@ const viewerShortcuts: Record<string, () => unknown> = {
   },
   h: () => {
     if (canvasShown.value) return canvasTool("hand")
-    usage.key("h", () => hasHistory.value && !editing.value && runShortcut(showDetails))
+    usage.key("h", () => !editing.value && runShortcut(showDetails))
   },
   i: () => usage.key("i", () => !editing.value && runShortcut(() => (moreOpen.value = !moreOpen.value))),
   r: () => usage.key("r", toggleCommentArea),
@@ -1094,16 +1105,12 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
   const d = drop.value
   const pick = usage.menu
   const about: DropdownMenuItem[] = [
-    ...(hasDetails.value
-      ? [
-          {
-            label: d.kind === "markdown" ? "History" : hasHistory.value ? "Details and history" : "Details",
-            icon: hasHistory.value ? "i-mingcute-history-line" : "i-mingcute-document-2-line",
-            kbds: hasHistory.value && !canvasShown.value ? ["H"] : undefined,
-            ...pick("details", showDetails),
-          },
-        ]
-      : []),
+    {
+      label: "Activity",
+      icon: "i-mingcute-history-line",
+      kbds: canvasShown.value ? undefined : ["H"],
+      ...pick("details", showDetails),
+    },
     ...(d.url && d.kind !== "markdown"
       ? [
           {
@@ -1473,6 +1480,27 @@ function changesLink(version: DropVersion) {
   url.searchParams.set("changes", String(version.version))
   return url.href
 }
+
+const activityAt = ref<number>()
+function openActivity(version?: number) {
+  activityAt.value = version
+  showDetails()
+  const published = drop.value.versions.find((item) => item.version === version)
+  if (published && shownVersion.value?.version !== published.version) showVersion(published)
+}
+async function showThreads(ids: string[]) {
+  const found = comments.value.filter((item) => ids.includes(item.id))
+  if (found.length < 2) {
+    if (found[0]) await focusComment(found[0])
+    else showComments()
+    return
+  }
+  popover.value = null
+  activityScope.value = found.map((item) => item.id)
+  commentsStatus.value = found.some((item) => !item.resolved) ? "open" : "resolved"
+  showComments()
+}
+defineExpose({ openActivity })
 
 async function focusComment(comment: DropComment) {
   popover.value = { type: "thread", id: comment.id, x: 0, y: 0 }
@@ -1852,17 +1880,13 @@ function dropPalette() {
           },
         ]
       : []),
-    ...(hasHistory.value
-      ? [
-          {
-            label: "History",
-            suffix: `v${shownVersion.value?.version ?? drop.value.version} · ${timeAgo(shownAt.value, now.value)}`,
-            icon: "i-mingcute-history-line",
-            kbds: canvasShown.value ? undefined : ["H"],
-            onSelect: usage.palette("details", showDetails),
-          },
-        ]
-      : []),
+    {
+      label: "Activity",
+      suffix: `v${shownVersion.value?.version ?? drop.value.version} · ${timeAgo(shownAt.value, now.value)}`,
+      icon: "i-mingcute-history-line",
+      kbds: canvasShown.value ? undefined : ["H"],
+      onSelect: usage.palette("details", showDetails),
+    },
     {
       label: "Details",
       suffix: `dropped ${timeAgo(drop.value.createdAt, now.value)}`,
@@ -2025,7 +2049,7 @@ function showPage(still: PdfPage) {
 const panelComments = computed(() => (lightbox.value ? imageComments.value : comments.value))
 const seenList = computed(() =>
   commentsOpen.value && me.value && !lightbox.value
-    ? `${drop.value.id}:${drop.value.version}:${commentsStatus.value}`
+    ? JSON.stringify([drop.value.id, drop.value.version, commentsStatus.value, activityScope.value?.toSorted()])
     : null,
 )
 let acknowledgedList: string | null = null
@@ -2037,6 +2061,7 @@ watch([seenList, publishedComments], ([list, loaded]) => {
   if (list === acknowledgedList || !loaded.length) return
   acknowledgedList = list
   const messages = loaded.flatMap((comment) => {
+    if (activityScope.value && !activityScope.value.includes(comment.id)) return []
     if (comment.resolved !== (commentsStatus.value === "resolved")) return []
     if (drop.value.kind !== "site" && comment.version > drop.value.version) return []
     return [
@@ -2061,6 +2086,7 @@ const recoveryCount = computed(() => delivery.value.unlisted.length + outbox.hel
 const unlistedHere = computed(() => delivery.value.unlisted.some((entry) => dropOf(entry) === drop.value.id))
 provideDropComments({
   source: () => panelComments.value,
+  scope: () => activityScope.value,
   page: () => (isApp.value ? page.value : undefined),
 })
 const threadComment = computed(() => {
@@ -2261,12 +2287,21 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: (sa
   }
   try {
     if (value === null) {
-      set(optimisticAnswer(made, null, current.isOwner))
-      const { pick, votes, thread } = await $fetch<SeenAnswer>(`/api/drops/${current.id}/decision`, {
+      const cleared = optimisticAnswer(made, null, current.isOwner)
+      set({
+        ...cleared,
+        resolved:
+          !made.resolved || made.decide || current.isOwner
+            ? (made.resolved ?? null)
+            : cleared.thread.length
+              ? { at: made.resolved.at, by: null, agent: null }
+              : null,
+      })
+      const { pick, votes, thread, resolved } = await $fetch<SeenAnswer>(`/api/drops/${current.id}/decision`, {
         method: "DELETE",
         query: { ...query, question: made.id },
       })
-      set({ pick, votes, thread }, true)
+      set({ pick, votes, thread, resolved }, true)
     } else {
       const optimistic = pickFrom(made, value, current.version, me.value?.name ?? null, before)
       if (current.kind === "board") optimistic.at = revision ?? 0
@@ -2284,7 +2319,7 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: (sa
         for (const file of files) body.append("image", file)
       }
       try {
-        const { message, pick, votes, thread, ...saved } = await $fetch<
+        const { message, pick, votes, thread, resolved, ...saved } = await $fetch<
           DropPick & { message?: DropPickMessage } & Partial<SeenAnswer>
         >(`/api/drops/${current.id}/decision`, { method: "PUT", query, body })
         set(
@@ -2293,6 +2328,7 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: (sa
             votes,
             thread: thread ?? (message ? [...threadBefore, message] : threadBefore),
             ...reopened,
+            ...(resolved !== undefined ? { resolved } : {}),
           },
           true,
         )
@@ -2333,7 +2369,7 @@ async function editAnswerMessage(index: number, id: string, body: string) {
         current,
         revision,
         made.id,
-        { pick: saved.pick, votes: saved.votes, thread: saved.thread },
+        { pick: saved.pick, votes: saved.votes, thread: saved.thread, resolved: saved.resolved },
         { optimistic },
       )
   } catch (error) {
@@ -2350,13 +2386,15 @@ async function resolveQuestionThread(index: number, resolved: boolean) {
   deciding.value = true
   const revision = decisionsRevision.value
   const seen = { pick: made.pick, votes: made.votes, thread: made.thread ?? [] }
+  const reveal = made.decide || current.isOwner || Boolean(made.pick)
   const optimistic = setAnswer(current, revision, made.id, {
     ...seen,
-    resolved: resolved ? { at: Date.now(), by: me.value?.name ?? null, agent: null } : null,
+    resolved: resolved ? { at: Date.now(), by: reveal ? (me.value?.name ?? null) : null, agent: null } : null,
   })
   try {
     const saved = await $fetch<{ resolved: DropThreadResolution | null }>(`/api/drops/${current.id}/decision-thread`, {
       method: "PATCH",
+      query: { v: current.version, revision: revision ?? 0 },
       body: { question: made.id, resolved },
     })
     setAnswer(current, revision, made.id, { ...seen, resolved: saved.resolved }, { optimistic })
@@ -2459,7 +2497,7 @@ watch(
 watch(
   () => drop.value.version,
   () => {
-    annotations.dismiss()
+    if (!hasUnsentDraft()) annotations.dismiss()
     annotations.marks.value = 0
     annotations.finishing.value = false
     lightbox.value = null
@@ -2482,6 +2520,7 @@ useLatestVersion(drop, {
       shareOpen.value ||
       tool.value === "mark",
     ),
+  onSeeChanges: openActivity,
 })
 </script>
 
@@ -2489,9 +2528,16 @@ useLatestVersion(drop, {
   <DefineDetails>
     <ViewerOverview :drop="drop" :facts-in-doc="drop.kind === 'markdown'" :show-description="showDescription" />
   </DefineDetails>
-  <DefineHistory>
-    <LazyViewerHistory :comments="comments" :drop="drop" :selected="shownVersion?.version" @open="showVersion" />
-  </DefineHistory>
+  <DefineActivity>
+    <LazyViewerActivity
+      :comments="comments"
+      :drop="drop"
+      :focus="activityAt"
+      :selected="shownVersion?.version"
+      @open="showVersion"
+      @threads="showThreads"
+    />
+  </DefineActivity>
   <DefineComposer>
     <div id="drop-site-composer" v-show="siteRef?.pending" class="flex min-h-0 flex-1 flex-col" />
     <ViewerCommentThread
@@ -2619,20 +2665,20 @@ useLatestVersion(drop, {
           />
           <LazyViewerBoard
             v-else-if="drop.kind === 'board'"
-            :key="`${drop.id}:${drop.version}`"
+            :key="drop.id"
             :drop="drop"
             @revision="applyBoardRevision"
           />
           <LazyViewerLink v-else-if="drop.kind === 'link'" :key="drop.id" :drop="drop" />
           <LazyViewerVideo
             v-else-if="video && drop.url"
-            :key="`${drop.id}@${drop.version}:${drop.url}`"
+            :key="drop.id"
             ref="videoRef"
             :can-comment="drop.canComment && annotationsEnabled && !trashed"
             :comments="frameComments"
             :link="link"
             :src="drop.url"
-            :resume="`${drop.id}@${drop.version}`"
+            :resume="drop.id"
             :start="startTime(textValue(route.query.t))"
             :title="drop.title"
             :type="video"
@@ -2675,35 +2721,31 @@ useLatestVersion(drop, {
             :on="sizable"
             :bottom="dockClearance ? 16 : undefined"
           >
-            <iframe
-              v-if="contentOrigin"
-              :key="frameKey"
-              ref="frame"
-              class="block min-h-0 w-full flex-1 bg-default"
-              :style="{ colorScheme: frameScheme }"
-              :allow="frameAllow(drop.kind)"
-              :sandbox="CONTENT_SANDBOX"
-              :src="frameSrc"
-              :title="drop.title"
-            />
-            <div v-else class="relative flex min-h-0 w-full flex-1 flex-col">
+            <div class="relative flex min-h-0 w-full flex-1 flex-col">
               <iframe
                 v-for="doc in docFrames.frames.value"
                 :key="doc.key"
                 :ref="(element) => docFrames.bind(doc.key, element)"
-                class="block min-h-0 w-full flex-1 bg-default"
-                :class="doc.key === docFrames.shown.value ? 'relative' : 'absolute inset-0 h-full'"
+                class="block min-h-0 w-full flex-1 bg-default transition-opacity duration-150 motion-reduce:transition-none"
+                :class="[
+                  doc.key === docFrames.shown.value ? 'relative' : 'absolute inset-0 h-full',
+                  { 'pointer-events-none opacity-0': doc.key === docFrames.fading.value },
+                ]"
                 :style="{
-                  colorScheme: doc.key === docFrames.shown.value ? frameScheme : undefined,
+                  colorScheme:
+                    doc.key === docFrames.shown.value
+                      ? frameScheme
+                      : doc.key === docFrames.top.value
+                        ? pageScheme
+                        : undefined,
                   zIndex: doc.key === docFrames.top.value ? 1 : undefined,
                 }"
                 data-allow-mismatch="attribute"
                 :inert="doc.key !== docFrames.shown.value || doc.key !== docFrames.top.value"
                 :allow="frameAllow(drop.kind)"
-                :sandbox="previewSandbox(drop.kind)"
-                :srcdoc="doc.srcdoc"
+                :sandbox="doc.src ? CONTENT_SANDBOX : previewSandbox(drop.kind)"
+                v-bind="doc.src ? { src: doc.src } : { srcdoc: doc.srcdoc }"
                 :title="drop.title"
-                @load="docFrames.load(doc.key)"
               />
             </div>
           </ViewerDevice>
@@ -2820,7 +2862,9 @@ useLatestVersion(drop, {
               :screenshots="screenshots"
               :unsent="delivery.reasonByThread"
               :recovery-count="recoveryCount"
+              :scope-count="activityScope?.length"
               :unlisted-here="unlistedHere"
+              @clear-scope="activityScope = null"
               @focus="focusComment"
             >
               <template #actions>
@@ -3040,13 +3084,12 @@ useLatestVersion(drop, {
                 :active="toolOn"
                 :details="drop.kind !== 'markdown'"
                 :handoff="shareOpen || detailsPop || editNoteOpen"
-                :history="hasHistory"
                 :items="moreItems"
                 :reference="reviewDock?.toolbar ?? undefined"
                 @restore-focus="restoreToolFocus()"
               >
                 <template #details><ReuseDetails /></template>
-                <template #history><ReuseHistory /></template>
+                <template #activity><ReuseActivity /></template>
               </ViewerMoreMenu>
               <LazyViewerEditNote
                 v-if="drop.editNote && !drop.canEdit"

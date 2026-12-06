@@ -112,7 +112,15 @@ export const state = (globalThis.dropTest = {
   failServe: false,
   failCacheDelete: false,
   blob: {
-    list: async () => [null, { blobs: [...objects.keys()].map((pathname) => ({ pathname })) }],
+    list: async ({ prefix = "" } = {}) => [
+      null,
+      {
+        blobs: [...objects]
+          .filter(([pathname]) => pathname.startsWith(prefix))
+          .map(([pathname, file]) => ({ pathname, uploadedAt: file.uploadedAt })),
+        hasMore: false,
+      },
+    ],
     get: async (key) => {
       calls.get++
       return [null, objects.get(key)?.body ?? null]

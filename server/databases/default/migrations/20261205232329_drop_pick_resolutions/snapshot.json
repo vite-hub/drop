@@ -3,7 +3,7 @@
   "dialect": "sqlite",
   "id": "78ce312c-b47b-4ab5-893c-fef94eae5087",
   "prevIds": [
-    "2fed5432-d577-4c2a-88e1-3f5b6082a377"
+    "bc30152a-7bbe-42f8-910a-2a3fb64a54d5"
   ],
   "ddl": [
     {
@@ -1719,6 +1719,16 @@
     {
       "table": "drops",
       "name": "session_publisher_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "drops",
+      "name": "publisher_id",
       "type": "text",
       "notNull": false,
       "autoincrement": false,

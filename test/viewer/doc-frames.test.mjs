@@ -1,8 +1,89 @@
 import assert from "node:assert/strict"
-import { test } from "vite-plus/test"
-import { arrangeDocFrames } from "../../app/composables/useDocFrames.ts"
+import { test, vi } from "vite-plus/test"
+import { computed, effectScope, nextTick, onScopeDispose, ref, shallowReactive, shallowRef, watch } from "vue"
+import { arrangeDocFrames, useDocFrames } from "../../app/composables/useDocFrames.ts"
 
 const doc = (id) => ({ id, srcdoc: `<h1>${id}</h1>` })
+
+test("a host shell and early runtime ready cannot displace the outgoing app", async () => {
+  vi.useFakeTimers()
+  const scope = effectScope()
+  const app = ref({ id: "app", src: "https://app.content.test/", rev: 1 })
+  let receive
+  class Frame {
+    contentWindow = { postMessage: vi.fn() }
+  }
+  for (const [name, value] of Object.entries({
+    computed,
+    onScopeDispose,
+    ref,
+    shallowReactive,
+    shallowRef,
+    watch,
+    HTMLIFrameElement: Frame,
+    useEventListener: (_type, callback) => (receive = callback),
+    usePreferredReducedMotion: () => ref("reduce"),
+    useRafFn: (callback) => ({ resume: callback }),
+  }))
+    vi.stubGlobal(name, value)
+  try {
+    const frames = scope.run(() =>
+      useDocFrames(
+        () => app.value,
+        () => [],
+      ),
+    )
+    const first = frames.shown.value
+    const bind = (key) => {
+      const element = new Frame()
+      frames.bind(key, element)
+      return element.contentWindow
+    }
+    const send = (source, type, fields) => receive({ source, data: { __drop: true, type, ...fields } })
+    const outgoing = bind(first)
+    frames.load?.(first)
+    send(outgoing, "document-loaded")
+    app.value = { ...app.value, rev: 2 }
+    await nextTick()
+    const second = frames.shown.value
+    const incoming = bind(second)
+
+    frames.load?.(second)
+    await vi.advanceTimersByTimeAsync(10_000)
+    assert.equal(frames.top.value, first, "a slow page read leaves the outgoing app on top")
+
+    send(incoming, "ready")
+    await vi.advanceTimersByTimeAsync(10_000)
+    assert.equal(frames.top.value, first, "an inline ready still leaves the outgoing app on top")
+    assert.equal(incoming.postMessage.mock.calls.length, 0, "settle must wait for the real document to load")
+
+    send(incoming, "document-loaded")
+    send(outgoing, "scroll-at", { id: "intro", top: 0, fraction: 0 })
+    await vi.advanceTimersByTimeAsync(1_000)
+    assert.equal(incoming.postMessage.mock.calls[0][0].type, "settle")
+    assert.equal(frames.top.value, first, "the outgoing app stays on top until the incoming app settles")
+    send(incoming, "settled")
+    await vi.advanceTimersByTimeAsync(0)
+    assert.equal(frames.top.value, second)
+    assert.equal(frames.frames.value.length, 1)
+
+    app.value = { ...app.value, rev: 3 }
+    await nextTick()
+    const third = frames.shown.value
+    send(bind(third), "document-loaded")
+    send(incoming, "scroll-at", { id: "intro", top: 0, fraction: 0 })
+    await vi.advanceTimersByTimeAsync(1_000)
+    assert.equal(frames.top.value, second, "the outgoing app waits for the incoming one to settle")
+    await vi.advanceTimersByTimeAsync(3_000)
+    assert.equal(frames.top.value, third, "an app that never settles swaps in after the cap")
+    assert.equal(frames.frames.value.length, 1)
+  } finally {
+    scope.stop()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
+})
+
 function pool() {
   let keys = 0
   const loaded = new Set()
@@ -76,16 +157,66 @@ test("a spare whose document no longer matches is not shown", () => {
   assert.ok(!frames.frame(spare), "the stale spare is released")
 })
 
-test("the same item with a new document reloads its frame in place", () => {
+test("a new version of the item shown loads in a second frame under the first, which goes once it has loaded", () => {
   const frames = pool()
   frames.show(doc("a"))
-  const key = frames.state.shown
-  frames.load(key)
-  const dark = { id: "a", srcdoc: "<h1 class=dark>a</h1>" }
-  const after = frames.show(dark)
-  assert.equal(after.shown, key)
-  assert.equal(after.leaving, undefined)
-  assert.equal(frames.frame(key).srcdoc, dark.srcdoc)
+  const v1 = frames.state.shown
+  frames.load(v1)
+  const v2 = { id: "a", srcdoc: "<h1>a, version 2</h1>" }
+  const swapping = frames.show(v2)
+  assert.notEqual(swapping.shown, v1, "version 2 gets its own frame")
+  assert.equal(swapping.leaving, v1, "version 1 stays on top, so a frame is always in view")
+  assert.deepEqual(
+    swapping.list.map(({ key }) => key),
+    [v1, swapping.shown],
+  )
+  assert.equal(frames.frame(swapping.shown).srcdoc, v2.srcdoc)
+  frames.load(swapping.shown)
+  const settled = frames.show(v2)
+  assert.equal(settled.leaving, undefined)
+  assert.deepEqual(
+    settled.list.map(({ key }) => key),
+    [swapping.shown],
+    "version 1's frame is discarded",
+  )
+})
+
+test("a version published before the one in view loaded replaces it, and a reload of the same document swaps too", () => {
+  const frames = pool()
+  frames.show(doc("a"))
+  const unloaded = frames.state.shown
+  const v2 = { id: "a", srcdoc: "<h1>a, version 2</h1>" }
+  const after = frames.show(v2)
+  assert.equal(after.leaving, undefined, "a frame that never loaded has nothing to keep on top")
+  assert.ok(!frames.frame(unloaded), "it is released")
+  frames.load(after.shown)
+  const reloaded = frames.show({ ...v2, rev: 1 })
+  assert.equal(reloaded.leaving, after.shown)
+  assert.notEqual(reloaded.shown, after.shown)
+})
+
+test("a frame on the content origin swaps the same way when its address loads again", () => {
+  const frames = pool()
+  const page = { id: "a", src: "https://a.content.test/", rev: 0 }
+  frames.show(page)
+  const first = frames.state.shown
+  frames.load(first)
+  assert.equal(frames.show(page).shown, first, "the same address and revision keeps its frame")
+  const again = frames.show({ ...page, rev: 1 })
+  assert.equal(again.leaving, first)
+  assert.equal(frames.frame(again.shown).src, page.src)
+})
+
+test("an app frame follows the page its reader navigated to, so a new version scrolls to the same place", () => {
+  const frames = pool()
+  const app = { id: "a", src: "https://a.content.test/", place: "/", rev: 0 }
+  frames.show(app)
+  const first = frames.state.shown
+  frames.load(first)
+  assert.equal(frames.show({ ...app, place: "/guide" }).shown, first, "navigating inside the app keeps its frame")
+  const next = frames.show({ ...app, src: "https://a.content.test/guide", place: "/guide", rev: 1 })
+  assert.equal(frames.frame(next.leaving).place, "/guide", "the leaving frame is on the page it navigated to")
+  assert.equal(frames.frame(next.shown).place, "/guide")
 })
 
 test("at most the two neighbours are kept ready", () => {
@@ -94,4 +225,16 @@ test("at most the two neighbours are kept ready", () => {
   const after = frames.show(doc("b"), [doc("c"), doc("d")])
   assert.deepEqual(after.list.map(({ id }) => id).sort(), ["b", "c", "d"])
   assert.equal(frames.show(null).list.length, 0, "no document, no frames")
+})
+
+test("a version that arrives while the one before it fades in replaces that one, not the page it was fading out", () => {
+  const frames = pool()
+  frames.show(doc("a"))
+  const v1 = frames.state.shown
+  frames.load(v1)
+  const v2 = frames.show({ id: "a", srcdoc: "<h1>a, version 2</h1>" }).shown
+  frames.load(v2)
+  const v3 = frames.show({ id: "a", srcdoc: "<h1>a, version 3</h1>" })
+  assert.equal(v3.leaving, v2, "version 2, already in view, stays on top until version 3 loads")
+  assert.ok(!frames.frame(v1), "version 1's frame is released")
 })

@@ -1,8 +1,9 @@
 import { escapeUTF8 as escapeHtml } from "entities"
 import type { PlanKind } from "./plans"
 import { DOC_HEADER_SCRIPT } from "./doc-header"
+import { DOC_MORPH_SCRIPT } from "./doc-morph"
 import { EMBED_PAGES } from "./frame-messages"
-import { injectRuntime, THEME_CSS } from "./plan-runtime"
+import { injectRuntime, SWAP_IMAGE_SCRIPT, THEME_CSS } from "./plan-runtime"
 import { PROSE_SHAPE_SCRIPT } from "./prose-shape"
 import { TALL_IMAGES_SCRIPT } from "./tall-images"
 import { TYPESET_CSS } from "./typeset"
@@ -464,6 +465,10 @@ const PULL_SCRIPT = String.raw`(() => {
   });
 })()`
 
+export function imageSource(source: string): string {
+  return source.trim().startsWith("<svg") ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(source)}` : source
+}
+
 export function planDocument(
   kind: PlanKind,
   source: string,
@@ -477,11 +482,8 @@ export function planDocument(
 ): string {
   if (kind === "html") return injectRuntime(source, dark, inset, true, viewerOrigin)
   if (kind === "image") {
-    const src = source.trim().startsWith("<svg")
-      ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(source)}`
-      : source
     return injectRuntime(
-      `<!doctype html><html style="overscroll-behavior-x:none"><head></head><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:var(--muted)"><img src="${escapeHtml(src)}" style="max-width:min(100%,960px);box-shadow:0 10px 40px rgb(0 0 0/.15);border-radius:10px" alt=""></body></html>`,
+      `<!doctype html><html style="overscroll-behavior-x:none"><head></head><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:var(--muted)"><img data-drop-page-image src="${escapeHtml(imageSource(source))}" style="max-width:min(100%,960px);box-shadow:0 10px 40px rgb(0 0 0/.15);border-radius:10px" alt=""><script>${SWAP_IMAGE_SCRIPT}</script></body></html>`,
       dark,
     )
   }
@@ -500,7 +502,7 @@ export function planDocument(
   }
   const relay = globalThis.location ? ` data-quiz-relay="${escapeHtml(globalThis.location.origin)}"` : ""
   return injectRuntime(
-    `<!doctype html><html lang="en"${relay}${zen || shape ? ` class="${[zen && "drop-zen", shape && "drop-shape"].filter(Boolean).join(" ")}"` : ""} style="--drop-column: ${DOC_WIDTHS[width]}"><head><meta charset="utf-8"><style>${TYPESET_CSS}${THEME_CSS}${DOCUMENT_EXTRA_CSS}</style></head><body><main><article class="typeset">${html}</article></main><script>${OUTLINE_HEADING_SCRIPT};${PULL_SCRIPT};${TALL_IMAGES_SCRIPT};${DEFERRED_FILES_SCRIPT};${EMBEDS_SCRIPT};${DOC_HEADER_SCRIPT};${PROSE_SHAPE_SCRIPT}</script></body></html>`,
+    `<!doctype html><html lang="en"${relay}${zen || shape ? ` class="${[zen && "drop-zen", shape && "drop-shape"].filter(Boolean).join(" ")}"` : ""} style="--drop-column: ${DOC_WIDTHS[width]}"><head><meta charset="utf-8"><style>${TYPESET_CSS}${THEME_CSS}${DOCUMENT_EXTRA_CSS}</style></head><body><main><article class="typeset">${html}</article></main><script>${OUTLINE_HEADING_SCRIPT};${PULL_SCRIPT};${TALL_IMAGES_SCRIPT};${DEFERRED_FILES_SCRIPT};${EMBEDS_SCRIPT};${DOC_HEADER_SCRIPT};${PROSE_SHAPE_SCRIPT};${DOC_MORPH_SCRIPT}</script></body></html>`,
     dark,
     inset,
   )

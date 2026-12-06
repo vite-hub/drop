@@ -555,13 +555,13 @@ test("questions saved before poll ids take their index as id, so their answers s
 test("each drop is placed where it was last updated, so a folder keeps the order it had", async () => {
   const database = new DatabaseSync(":memory:")
   const all = dropMigrations()
-  const last = all.findIndex((migration) => migration.name === "0038_drop_placed_at.sql")
-  assert.notEqual(last, -1)
+  const placement = all.findIndex((migration) => migration.name === "0038_drop_placed_at.sql")
+  assert.notEqual(placement, -1)
   try {
     database.exec(
       "CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)",
     )
-    for (const migration of all.slice(0, last)) {
+    for (const migration of all.slice(0, placement)) {
       database.exec(migration.sql.replaceAll("--> statement-breakpoint", ""))
       database.prepare("INSERT INTO d1_migrations (name) VALUES (?)").run(migration.name)
     }

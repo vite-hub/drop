@@ -96,11 +96,13 @@ function asked(
   if (decision.decide) return { ...decision, pick: answers.at(-1) ?? null, thread, ...closed }
   const mine = answers.find((pick) => pick.mine) ?? null
   const open = revealed || Boolean(mine)
+  const visible = open ? thread : thread.filter((message) => message.mine)
   return {
     ...decision,
     pick: mine,
-    thread: open ? thread : thread.filter((message) => message.mine),
+    thread: visible,
     ...(open ? { votes: answers, ...closed } : {}),
+    ...(!open && resolved && visible.length ? { resolved: { at: resolved.at, by: null, agent: null } } : {}),
   }
 }
 
@@ -436,7 +438,12 @@ async function imagesOfPick(dropId: string, id: string, voter: string) {
 
 async function answerState(drop: DropRow, who: Identity, decision: DropDecision) {
   const seen = (await decisionsOf(drop, who, false))?.decisions?.find((item) => item.id === decision.id)
-  return { pick: seen?.pick ?? null, thread: seen?.thread ?? [], ...(seen?.votes ? { votes: seen.votes } : {}) }
+  return {
+    pick: seen?.pick ?? null,
+    thread: seen?.thread ?? [],
+    resolved: seen?.resolved ?? null,
+    ...(seen?.votes ? { votes: seen.votes } : {}),
+  }
 }
 
 export async function changePick(

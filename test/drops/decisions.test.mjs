@@ -1167,10 +1167,10 @@ test("each send under a question adds to its thread, the agent replies there, an
   assert.match((await call(reply, { id: made.id, question: "missing", body: "Hm" })).message, /no question #missing/)
 })
 
-function settle(id, person, question, resolved) {
+function settle(id, person, question, resolved, query = "?v=1&revision=0") {
   state.who = person
   const request = new H3Event(
-    new Request(`https://drop.example/api/drops/${id}/decision-thread`, {
+    new Request(`https://drop.example/api/drops/${id}/decision-thread${query}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ question, resolved }),
@@ -1221,6 +1221,20 @@ test("an answer's thread resolves like a comment's: by reply with resolve, by ha
   await assert.rejects(settle(made.id, mate, "layout", true), { status: 403 })
   await put(made.id, mate, { question: "layout", options: [0], text: "Tabs for me", message: true })
   assert.equal((await settle(made.id, mate, "layout", true)).resolved.by, "Mate")
+  await settle(made.id, who, "layout", true)
+  const cleared = await del(made.id, mate, "?question=layout&v=1")
+  assert.equal(cleared.pick, null)
+  assert.equal(cleared.votes, undefined)
+  assert.deepEqual(
+    cleared.thread.map(({ body }) => body),
+    ["Tabs for me"],
+  )
+  assert.deepEqual(cleared.resolved, { at: cleared.resolved.at, by: null, agent: null })
+  assert.deepEqual(await resolutionOf(made.id, mate), cleared.resolved)
+  assert.deepEqual(await settle(made.id, mate, "layout", false), { resolved: null })
+  const settled = await settle(made.id, mate, "layout", true)
+  assert.deepEqual(settled.resolved, { at: settled.resolved.at, by: null, agent: null })
+  assert.deepEqual(await resolutionOf(made.id, mate), settled.resolved)
   await assert.rejects(settle(made.id, who, "missing", true), { status: 404 })
 
   // Nothing is sent when the agent's person neither owns the drop nor wrote under the question.
@@ -1230,6 +1244,28 @@ test("an answer's thread resolves like a comment's: by reply with resolve, by ha
   const refused = await call(reply, { id: theirs.id, question: "layout", body: "Done.", resolve: true })
   assert.match(refused.message, /Only the drop's owner or someone who wrote under #layout resolves it/)
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_pick_messages WHERE drop_id = ?").get(theirs.id).n, 0)
+})
+
+test("thread actions reject stale versions and revisions without changing either poll mode", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  await settle(made.id, who, "layout", true)
+  const shared = poll("layout", "Which layout?", ["Tabs", "Sidebar"], " decide")
+  await call(publish, doc({ previous: made.id, decisions: shared }))
+  const { version, decisionsRevisedAt } = await findDrop(made.id)
+  const query = `?v=${version}&revision=${decisionsRevisedAt ?? 0}`
+  await assert.rejects(settle(made.id, who, "layout", true), { status: 409 })
+  await assert.rejects(settle(made.id, who, "layout", true, `?v=${version}&revision=-1`), { status: 409 })
+  await assert.rejects(settle(made.id, who, "layout", true, ""), { status: 409 })
+  assert.equal(await resolutionOf(made.id), undefined)
+  assert.equal((await settle(made.id, who, "layout", true, query)).resolved.by, "Owner")
+  assert.deepEqual(await settle(made.id, who, "layout", false, query), { resolved: null })
+  assert.deepEqual(
+    sql
+      .prepare("SELECT shared FROM drop_pick_resolutions WHERE drop_id = ?")
+      .all(made.id)
+      .map(({ shared }) => shared),
+    [0],
+  )
 })
 
 test("a person edits or removes their own message, and the answer keeps the latest words left", async () => {

@@ -732,7 +732,7 @@ function nextOpen(from: number) {
                           </span>
                         </li>
                       </ol>
-                      <p v-if="threadOf(index).length && (resolutionOf(index) || mayResolve(index))" class="resolution">
+                      <p v-if="threadOf(index).length && (!readonly || resolutionOf(index))" class="resolution">
                         <span v-if="resolutionOf(index)" class="who">
                           <UIcon class="size-3" name="i-mingcute-check-line" />
                           <span
@@ -1418,7 +1418,11 @@ textarea::placeholder {
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
+  min-height: 20px;
   margin: -4px 0 2px;
+}
+.resolution .earlier {
+  line-height: 16px;
 }
 .earlier {
   padding: 2px 4px;
