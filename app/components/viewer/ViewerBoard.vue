@@ -374,7 +374,7 @@ function sync(
   const refreshScene = () => pull().catch((error: unknown) => reportClientError("board-pull", error, { drop: id }))
   let polling = false
   const poll = useIntervalFn(() => {
-    if (!import.meta.client || document.hidden || polling) return
+    if (document.hidden || polling) return
     polling = true
     busy = busy.then(refreshScene).finally(() => (polling = false))
   }, 3000)
