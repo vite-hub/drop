@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import "pdfjs-dist/web/pdf_viewer.css"
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist"
-import type { EventBus, PDFViewer } from "pdfjs-dist/web/pdf_viewer.mjs"
+import type { EventBus, PDFLinkService, PDFViewer } from "pdfjs-dist/web/pdf_viewer.mjs"
 import type { DropComment } from "#shared/types"
 
 export type PdfPage = {
@@ -38,13 +38,37 @@ const current = ref(1)
 const scale = ref(1)
 const layout = ref(0)
 
+let lib: Awaited<ReturnType<typeof pdfjs>> | null = null
+let links: PDFLinkService | null = null
+let keep: { page: number; scale: string } | null = null
+
+async function load(src: string) {
+  task = lib!.getDocument({ url: src, wasmUrl: PDF_WASM_URL })
+  const opened = task
+  const next = await opened.promise.catch((error: unknown) => {
+    if (lifecycle.signal.aborted || task !== opened) return
+    keep = null
+    failed.value = !pdf
+    reportClientError("pdf", error)
+  })
+  if (lifecycle.signal.aborted || task !== opened) return void opened.destroy()
+  if (!next) return
+  const old = pdf
+  pdf = next
+  failed.value = false
+  pages.value = next.numPages
+  viewer!.setDocument(next)
+  links!.setDocument(next)
+  void old?.loadingTask.destroy()
+}
+
 onMounted(async () => {
   try {
-    const lib = await pdfjs()
+    lib = await pdfjs()
     const { EventBus, PDFLinkService, PDFViewer, LinkTarget } = await import("pdfjs-dist/web/pdf_viewer.mjs")
     if (lifecycle.signal.aborted || !container.value || !viewerElement.value) return
     bus = new EventBus()
-    const links = new PDFLinkService({ eventBus: bus, externalLinkTarget: LinkTarget.BLANK })
+    links = new PDFLinkService({ eventBus: bus, externalLinkTarget: LinkTarget.BLANK })
     const options = {
       container: container.value,
       viewer: viewerElement.value,
@@ -55,7 +79,12 @@ onMounted(async () => {
     viewer = new PDFViewer(options)
     links.setViewer(viewer)
     bus.on("pagesinit", () => {
-      viewer!.currentScaleValue = "auto"
+      viewer!.currentScaleValue = keep?.scale ?? "auto"
+      if (keep) {
+        viewer!.currentPageNumber = Math.min(keep.page, viewer!.pagesCount)
+        current.value = viewer!.currentPageNumber
+      }
+      keep = null
       loaded.value = true
       layout.value++
     })
@@ -64,22 +93,26 @@ onMounted(async () => {
       scale.value = next
       void nextTick(() => layout.value++)
     })
-    task = lib.getDocument({ url: props.src, wasmUrl: PDF_WASM_URL })
-    pdf = await task.promise
-    if (lifecycle.signal.aborted) return
-    pages.value = pdf.numPages
-    viewer.setDocument(pdf)
-    links.setDocument(pdf)
+    await load(props.src)
   } catch (error) {
     if (lifecycle.signal.aborted) return
     failed.value = true
     reportClientError("pdf", error)
   }
 })
+watch(
+  () => props.src,
+  (src) => {
+    if (!viewer) return
+    keep = loaded.value ? { page: current.value, scale: viewer.currentScaleValue } : null
+    return load(src)
+  },
+)
 onBeforeUnmount(() => {
   lifecycle.abort()
   viewer?.setDocument(null)
   viewer = null
+  if (pdf?.loadingTask !== task) void pdf?.loadingTask.destroy()
   pdf = null
   void task?.destroy()
 })

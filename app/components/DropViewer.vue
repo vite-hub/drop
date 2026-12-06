@@ -475,6 +475,11 @@ const threadSpot = computed(() => {
   return commentsOpen.value && threadPlace.value?.id === open.id ? threadPlace.value : undefined
 })
 const pinThread = computed(() => Boolean(threadSpot.value))
+function hasUnsentDraft() {
+  return (
+    popover.value?.type === "new" && Boolean(reviewDraft.body.value.trim() || reviewDraft.images.picks.value.length)
+  )
+}
 function dropPinDraft() {
   reviewDraft.body.value = ""
   reviewDraft.images.clear()
@@ -611,12 +616,10 @@ watch(
   (errors) => (pageErrors.value = errors ?? []),
   { immediate: true },
 )
-const frame = useTemplateRef<HTMLIFrameElement>("frame")
-const { bottom: frameBottom } = useElementBounding(() => (prototypeCanvas.value ? frame.value : null))
-const { docFrames, contentOrigin, frameSrc, frameKey, frameScheme, ready, send, unplaced, openPath, picker, whenHeld } =
+const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced, openPath, picker, whenHeld } =
   useViewerFrame({
     drop,
-    frame,
+    frame: shallowRef(null),
     app,
     pinned,
     inset: ref(0),
@@ -670,6 +673,15 @@ const { docFrames, contentOrigin, frameSrc, frameKey, frameScheme, ready, send, 
     escape: leaveZen,
     errors: pageErrors,
   })
+const { bottom: frameBottom } = useElementBounding(() => (prototypeCanvas.value ? docFrames.element.value : null))
+watch(
+  [() => drop.value.id, () => drop.value.version],
+  ([id, version], [oldId, oldVersion]) => {
+    const hash = id === oldId && import.meta.client ? canvasViewMoved(location.hash, oldVersion, version) : null
+    if (hash) history.replaceState(history.state, "", hash)
+  },
+  { flush: "sync" },
+)
 const canvasShown = computed(() => prototypeCanvas.value && !editing.value && !lightbox.value && !shownVersion.value)
 function canvasTool(command: "move" | "hand") {
   if (command === "hand") {
@@ -2428,7 +2440,7 @@ watch(
 watch(
   () => drop.value.version,
   () => {
-    annotations.dismiss()
+    if (!hasUnsentDraft()) annotations.dismiss()
     annotations.marks.value = 0
     annotations.finishing.value = false
     lightbox.value = null
@@ -2596,20 +2608,20 @@ useLatestVersion(drop, {
           />
           <LazyViewerBoard
             v-else-if="drop.kind === 'board'"
-            :key="`${drop.id}:${drop.version}`"
+            :key="drop.id"
             :drop="drop"
             @revision="applyBoardRevision"
           />
           <LazyViewerLink v-else-if="drop.kind === 'link'" :key="drop.id" :drop="drop" />
           <LazyViewerVideo
             v-else-if="video && drop.url"
-            :key="`${drop.id}@${drop.version}:${drop.url}`"
+            :key="drop.id"
             ref="videoRef"
             :can-comment="drop.canComment && annotationsEnabled && !trashed"
             :comments="frameComments"
             :link="link"
             :src="drop.url"
-            :resume="`${drop.id}@${drop.version}`"
+            :resume="drop.id"
             :start="startTime(textValue(route.query.t))"
             :title="drop.title"
             :type="video"
@@ -2652,35 +2664,31 @@ useLatestVersion(drop, {
             :on="sizable"
             :bottom="dockClearance ? 16 : undefined"
           >
-            <iframe
-              v-if="contentOrigin"
-              :key="frameKey"
-              ref="frame"
-              class="block min-h-0 w-full flex-1 bg-default"
-              :style="{ colorScheme: frameScheme }"
-              :allow="frameAllow(drop.kind)"
-              :sandbox="CONTENT_SANDBOX"
-              :src="frameSrc"
-              :title="drop.title"
-            />
-            <div v-else class="relative flex min-h-0 w-full flex-1 flex-col">
+            <div class="relative flex min-h-0 w-full flex-1 flex-col">
               <iframe
                 v-for="doc in docFrames.frames.value"
                 :key="doc.key"
                 :ref="(element) => docFrames.bind(doc.key, element)"
-                class="block min-h-0 w-full flex-1 bg-default"
-                :class="doc.key === docFrames.shown.value ? 'relative' : 'absolute inset-0 h-full'"
+                class="block min-h-0 w-full flex-1 bg-default transition-opacity duration-150 motion-reduce:transition-none"
+                :class="[
+                  doc.key === docFrames.shown.value ? 'relative' : 'absolute inset-0 h-full',
+                  { 'pointer-events-none opacity-0': doc.key === docFrames.fading.value },
+                ]"
                 :style="{
-                  colorScheme: doc.key === docFrames.shown.value ? frameScheme : undefined,
+                  colorScheme:
+                    doc.key === docFrames.shown.value
+                      ? frameScheme
+                      : doc.key === docFrames.top.value
+                        ? pageScheme
+                        : undefined,
                   zIndex: doc.key === docFrames.top.value ? 1 : undefined,
                 }"
                 data-allow-mismatch="attribute"
                 :inert="doc.key !== docFrames.shown.value || doc.key !== docFrames.top.value"
                 :allow="frameAllow(drop.kind)"
-                :sandbox="previewSandbox(drop.kind)"
-                :srcdoc="doc.srcdoc"
+                :sandbox="doc.src ? CONTENT_SANDBOX : previewSandbox(drop.kind)"
+                v-bind="doc.src ? { src: doc.src } : { srcdoc: doc.srcdoc }"
                 :title="drop.title"
-                @load="docFrames.load(doc.key)"
               />
             </div>
           </ViewerDevice>
