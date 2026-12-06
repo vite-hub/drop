@@ -14,7 +14,7 @@ export async function folderDecisions(folder: DropRow, who: Identity, event: H3E
     if (!review.asking && !pick && !review.approval) continue
     rows[child.id] = {
       version: review.linked?.version ?? child.version,
-      ...(review.asking ? { asking: review.asking } : {}),
+      ...(review.asking ? { asking: review.asking, open: review.open } : {}),
       ...(pick ? { pick } : {}),
       ...(review.approval ? { approval: review.approval } : {}),
     }

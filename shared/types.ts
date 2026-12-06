@@ -218,6 +218,8 @@ export interface FolderRowStatus {
   /** The version the reader sees now, the linked drop's for a link. */
   version: number
   asking?: string
+  /** How many questions wait, counting `asking`. */
+  open?: number
   pick?: DropPick
   approval?: DropApproval
 }

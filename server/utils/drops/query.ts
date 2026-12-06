@@ -502,6 +502,7 @@ export interface ChildReview {
   picks?: DropPick[]
   linked?: { id: string; title: string; kind: DropKind; version: number }
   asking?: string
+  open?: number
 }
 
 export async function childReviews(
@@ -583,7 +584,7 @@ export async function childReviews(
     reviews.set(child.id, {
       ...(approval ? { approval } : {}),
       ...(picked ? { picks: picked } : {}),
-      ...(open.length ? { asking: open[0]!.question } : {}),
+      ...(open.length ? { asking: open[0]!.question, open: open.length } : {}),
       ...(target ? { linked: { id: target.id, title: target.title, kind: target.kind, version: target.version } } : {}),
     })
   }

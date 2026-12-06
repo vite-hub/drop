@@ -976,12 +976,13 @@ test("folder-decisions says where each task stands: its open question, else its 
     rows[id] && {
       version: rows[id].version,
       asking: rows[id].asking,
+      open: rows[id].open,
       pick: rows[id].pick && [rows[id].pick.choices.map((choice) => choice.title), rows[id].pick.text],
     }
-  assert.deepEqual(shown(first), { version: 1, asking: undefined, pick: [["Sidebar"], undefined] })
+  assert.deepEqual(shown(first), { version: 1, asking: undefined, open: undefined, pick: [["Sidebar"], undefined] })
   assert.deepEqual(shown("again"), shown(first))
-  assert.deepEqual(shown(second), { version: 1, asking: undefined, pick: [[], "With a rail"] })
-  assert.deepEqual(shown(waitingId), { version: 1, asking: "Which layout?", pick: undefined })
+  assert.deepEqual(shown(second), { version: 1, asking: undefined, open: undefined, pick: [[], "With a rail"] })
+  assert.deepEqual(shown(waitingId), { version: 1, asking: "Which layout?", open: 1, pick: undefined })
   sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'folder'").run()
   state.who = mate
   request.context.params = { id: "folder" }
