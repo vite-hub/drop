@@ -1,4 +1,4 @@
-import { HTTPError } from "h3"
+import { HTTPError } from "vite-hub/server"
 import { blob } from "vite-hub/blob"
 import { isRealtimeAvailable, refreshRealtimeDocument } from "vite-hub/realtime/server"
 import { draftPath } from "#shared/draft-paths"

@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull } from "drizzle-orm"
-import { type H3Event, HTTPError } from "h3"
+import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { db } from "vite-hub/database"
 import { useServerEnv } from "vite-hub/env"

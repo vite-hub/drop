@@ -1,4 +1,4 @@
-import type { H3Event } from "h3"
+import type { H3Event } from "vite-hub/server"
 import { checkAuthMember } from "vite-hub/auth/server"
 import { useServerEnv } from "vite-hub/env"
 import * as v from "valibot"

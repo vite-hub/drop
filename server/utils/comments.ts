@@ -1,5 +1,5 @@
 import { and, count, desc, eq, gte, inArray, isNull, like, or, type SQL, sql } from "drizzle-orm"
-import { HTTPError } from "h3"
+import { HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import type {
   CommentActor,

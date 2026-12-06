@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "vite-plus/test"
-import { H3Event, toResponse } from "h3"
+import { H3Event, toResponse } from "vite-hub/server"
 import { defineMcpHandler } from "h3-mcp"
 import { defineMcpHandler as modernHandler } from "h3-mcp/modern"
 import { defineMcpHandler as legacyHandler } from "h3-mcp/legacy"

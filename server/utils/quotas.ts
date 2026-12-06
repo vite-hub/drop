@@ -1,6 +1,6 @@
 import { and, count, eq, inArray, isNull, lt, lte, sql, type SQL } from "drizzle-orm"
 import type { BatchItem } from "drizzle-orm/batch"
-import { type H3Event, HTTPError } from "h3"
+import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { db } from "vite-hub/database"
 import { blob } from "vite-hub/blob"

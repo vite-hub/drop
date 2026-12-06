@@ -1,4 +1,4 @@
-import { defineHandler } from "h3"
+import { defineHandler } from "vite-hub/server"
 import { logMcpRequest, mcpFor } from "../mcp"
 import { bearerFrom } from "../utils/identity"
 

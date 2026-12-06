@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm"
 import { useLogger } from "evlog/nitro/v3"
-import { getCookie, type H3Event } from "h3"
+import { getCookie, type H3Event } from "vite-hub/server"
 import * as v from "valibot"
 import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"

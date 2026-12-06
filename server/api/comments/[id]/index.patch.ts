@@ -1,4 +1,4 @@
-import { defineValidatedHandler, HTTPError } from "h3"
+import { defineValidatedHandler, HTTPError } from "vite-hub/server"
 import { CommentPatchSchema } from "#shared/schemas"
 import { findThread, readerOf, resolverOf, setResolved, wroteThread } from "../../../utils/comments"
 import { findDrop, permissions } from "../../../utils/drops"

@@ -1,4 +1,4 @@
-import { defineHandler, HTTPError } from "h3"
+import { defineHandler, HTTPError } from "vite-hub/server"
 import { splitFrontmatter } from "#shared/frontmatter"
 import { findDrop, liveEditable, readText } from "../../../utils/drops"
 import { identify } from "../../../utils/identity"

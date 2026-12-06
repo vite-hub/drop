@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readdirSync } from "node:fs"
 import { beforeEach, test, vi } from "vite-plus/test"
-import { H3Event, toResponse } from "h3"
+import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { createTarGzip } from "nanotar"
 import { commentActions, commentsRuntime } from "vite-hub/comments/server"

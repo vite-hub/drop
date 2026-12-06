@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
-import { H3Event, toResponse } from "h3"
+import { H3Event, toResponse } from "vite-hub/server"
 import { insertDrop, insertVersion, migrate, objects, reset, sql, state, threads, who } from "../cost/harness.mjs"
 const { signReviewToken } = await import("../../server/utils/review.ts")
 const { default: dropCommentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")

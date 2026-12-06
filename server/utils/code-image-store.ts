@@ -1,5 +1,5 @@
 import { useLogger } from "evlog/nitro/v3"
-import { type H3Event, HTTPError } from "h3"
+import { type H3Event, HTTPError } from "vite-hub/server"
 import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"
 import { codeImages } from "../databases/default/index"

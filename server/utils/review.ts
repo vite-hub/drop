@@ -1,7 +1,7 @@
 import type { AgentMetadata } from "#shared/agent"
 import { writtenBy } from "#shared/agents"
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql } from "drizzle-orm"
-import { defineHandler, type H3Event, HTTPError } from "h3"
+import { defineHandler, type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { hex, sha256 } from "#shared/utils/bytes"
 import { textValue } from "#shared/utils/text"

@@ -1,5 +1,5 @@
 import { and, inArray, eq } from "drizzle-orm"
-import { defineValidatedHandler, HTTPError } from "h3"
+import { defineValidatedHandler, HTTPError } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { ReviewSchema } from "#shared/schemas"
 import { drops, user } from "../../../databases/default/index"

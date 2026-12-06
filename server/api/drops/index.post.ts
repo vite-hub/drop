@@ -1,4 +1,4 @@
-import { defineValidatedHandler } from "h3"
+import { defineValidatedHandler } from "vite-hub/server"
 import { NewDocSchema } from "#shared/schemas"
 import { createDocDrop, toSummary } from "../../utils/drops"
 import { requireIdentity } from "../../utils/identity"

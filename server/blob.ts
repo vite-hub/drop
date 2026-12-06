@@ -1,4 +1,4 @@
-import { HTTPError } from "h3"
+import { HTTPError } from "vite-hub/server"
 import type { BlobServeAnonymousAuthorize } from "vite-hub/blob"
 
 function servedKey(pathname: string) {

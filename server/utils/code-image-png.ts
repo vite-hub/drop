@@ -1,5 +1,5 @@
 import { useLogger } from "evlog/nitro/v3"
-import { type H3Event, HTTPError } from "h3"
+import { type H3Event, HTTPError } from "vite-hub/server"
 import { isBrowserAvailable, runBrowserAction } from "vite-hub/browser"
 
 export const PNG_CODE_IMAGES = isBrowserAvailable()

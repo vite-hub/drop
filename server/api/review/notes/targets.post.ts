@@ -1,4 +1,4 @@
-import { defineValidatedHandler } from "h3"
+import { defineValidatedHandler } from "vite-hub/server"
 import { requireRateLimit } from "vite-hub/rate-limit"
 import { NotesTargetsSchema } from "#shared/schemas"
 import { exactOrigin, notesCaller, notesTargets } from "../../../utils/notes"

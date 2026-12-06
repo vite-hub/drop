@@ -1,5 +1,5 @@
 import { desc, sql } from "drizzle-orm"
-import { defineHandler } from "h3"
+import { defineHandler } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { abuseReports } from "../../../databases/default/index"
 import { requireAdmin } from "../../../utils/identity"

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
-import { H3Event } from "h3"
+import { H3Event } from "vite-hub/server"
 import { migrate, reset, state, insertDrop, event } from "./harness.mjs"
 
 const { dropDetail, findDrop } = await import("../../server/utils/drops.ts")

@@ -1,5 +1,5 @@
 import { and, eq, gt, isNotNull, isNull, like, or } from "drizzle-orm"
-import type { H3Event } from "h3"
+import type { H3Event } from "vite-hub/server"
 import type { McpOAuthOptions } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
 import { NOTES_PATH } from "#shared/oauth-consent"

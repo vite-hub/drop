@@ -1,4 +1,4 @@
-import { getValidatedRouterParams, type H3Event } from "h3"
+import { getValidatedRouterParams, type H3Event } from "vite-hub/server"
 import * as v from "valibot"
 
 const NumberParams = v.object({

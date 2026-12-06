@@ -1,4 +1,4 @@
-import { defineHandler, HTTPError } from "h3"
+import { defineHandler, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { findDrop, permissions } from "../../../utils/drops"
 import { REVIEW_EVENTS, requireGitHubReview, sendReview } from "../../../utils/github-review"
