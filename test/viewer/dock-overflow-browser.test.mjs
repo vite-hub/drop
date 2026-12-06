@@ -1352,7 +1352,11 @@ test("the folder's dots sit in the gap under the pill with fully reachable targe
         const dots = await nav.boundingBox()
         const gap = hasTouch ? 24 : 16
         const targets = nav.getByRole("link").or(nav.getByRole("button", { name: "Show folder items" }))
-        assert.equal(await targets.count(), 4)
+        assert.equal(
+          await targets.count(),
+          hasTouch ? 3 : 4,
+          `${width}px, touch=${hasTouch}: a phone gets no list icon`,
+        )
         for (const target of await targets.all()) {
           const hit = await target.evaluate((element) => {
             const rect = element.getBoundingClientRect()
