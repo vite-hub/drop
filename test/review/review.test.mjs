@@ -1253,6 +1253,25 @@ test("read_drop lists a site's comments as page content, and update_drop resolve
   assert.match((await call(updateDrop, { id: "sitelink", resolves: [1] })).message, /No drop/)
 })
 
+test("Copy prompt includes waiting feedback older than the page list", async () => {
+  site()
+  state.who = who
+  const { body } = await token(SITE)
+  await comment(body.token, { body: "Still waiting", page: "/pricing" })
+  sql.exec(`
+    WITH RECURSIVE numbers(n) AS (VALUES(2) UNION ALL SELECT n + 1 FROM numbers WHERE n < 501)
+    INSERT INTO vitehub_comment_threads
+      (id, scope, n, subject_kind, subject_id, anchor, metadata, revision, status, author_id, created_at, updated_at)
+    SELECT 'resolved-' || numbers.n, scope, numbers.n, subject_kind, subject_id, anchor, metadata, revision,
+      'resolved', author_id, created_at + numbers.n, updated_at + numbers.n
+    FROM vitehub_comment_threads CROSS JOIN numbers WHERE vitehub_comment_threads.n = 1
+  `)
+  const elsewhere = await json(await count(body.token, "/contact"))
+  assert.deepEqual([elsewhere.threads.length, elsewhere.waiting], [0, 1])
+  const { prompt } = await openPost(post("/api/review/open", { token: body.token, prompt: true }))
+  assert.match(prompt, /Resolve my comment 1 /)
+})
+
 test("an agent on a pull request finds the review by its preview's address, says what it fixed, and resolves", async () => {
   state.mode = "team"
   site("previews", { site_url: PATTERN, visibility: "team" })
@@ -1263,6 +1282,14 @@ test("an agent on a pull request finds the review by its preview's address, says
   assert.equal((await json(await count(ole, "/about"))).threads[0].waiting, true)
   const pr13 = "https://pr13-acme.preview.example.com"
   await comment((await token(pr13)).body.token, { body: "Other PR", page: "/pricing" }, { origin: pr13 })
+  const elsewhere = await json(await count(ole, "/contact"))
+  assert.deepEqual(
+    [elsewhere.threads.length, elsewhere.waiting],
+    [0, 2],
+    "Copy prompt counts the preview's other pages, not another preview's",
+  )
+  const copy = () => openPost(post("/api/review/open", { token: ole, prompt: true }))
+  assert.match((await copy()).prompt, /Resolve my comments 1 and 2 on /)
 
   // Ada is on the team but doesn't own the review. Her agent works on PR 12 and knows only its preview's address.
   state.who = { ...ada, actorKind: "agent", actorName: "Claude Code" }
@@ -1306,8 +1333,13 @@ test("an agent on a pull request finds the review by its preview's address, says
     /Every open comment has your answer\. Waiting on the reviewer after your reply: #2 on /,
   )
   assert.deepEqual(asked.structuredContent.stillOpen, [{ n: 2, answered: true, page: `${SITE}/about` }])
-  const [answered] = (await json(await count(ole, "/about"))).threads
+  const about = await json(await count(ole, "/about"))
+  const [answered] = about.threads
   assert.deepEqual([answered.resolved, answered.waiting], [false, false], "Copy prompt skips what an agent answered")
+  assert.equal(about.waiting, 0)
+  state.who = who
+  assert.equal((await copy()).prompt, null)
+  state.who = { ...ada, actorKind: "agent", actorName: "Claude Code" }
   const after = (await call(readDrop, { id: `${SITE}/pricing` })).content[0].text
   assert.match(after, /1 open on 1 page, from Owner; 1 answered by an agent and waiting on the reviewer/)
   assert.deepEqual((await call(updateDrop, { id: `${SITE}/about`, resolves: [2] })).structuredContent.resolved, [2])
