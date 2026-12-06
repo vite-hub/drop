@@ -62,7 +62,9 @@ const meta = (item: FolderReviewItem) => item.where?.title ?? KIND_LABELS[item.k
       v-model:open="open"
       :content="{ align: 'center', side: 'top', sideOffset: 8, collisionPadding: 8, onOpenAutoFocus: focusCurrent }"
       :reference="dots ?? undefined"
-      :ui="{ content: 'w-[min(48rem,calc(100vw-1rem))] max-h-[min(36rem,70dvh)] overflow-y-auto overscroll-contain' }"
+      :ui="{
+        content: 'z-[65] max-h-[min(36rem,70dvh)] w-[min(48rem,calc(100vw-1rem))] overflow-y-auto overscroll-contain',
+      }"
     >
       <button
         aria-label="Show folder items"

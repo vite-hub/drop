@@ -6,7 +6,7 @@ import { chromium } from "playwright"
 import { compile } from "tailwindcss"
 import { ModuleKind, transpileModule } from "typescript"
 import { build } from "vite-plus"
-import { test } from "vite-plus/test"
+import { expect, test } from "vite-plus/test"
 import { compileScript, compileStyle, parse } from "vue/compiler-sfc"
 import { parseFrameMessage } from "../../shared/frame-messages.ts"
 import { injectRuntime } from "../../shared/plan-runtime.ts"
@@ -33,6 +33,8 @@ for (const name of ["ViewerReviewDock", "ViewerFolderNav", "ViewerFolderCells", 
   for (const match of descriptor.scriptSetup.content.matchAll(/"([^"]*)"/g)) candidates.push(...match[1].split(/\s+/))
   for (const match of descriptor.template.content.matchAll(/class="([^"]*)"/g))
     candidates.push(...match[1].split(/\s+/))
+  for (const match of descriptor.template.content.matchAll(/:ui="\{\s*content: '([^']*)'/g))
+    candidates.push(...match[1].split(/\s+/))
 }
 modules.set("vite-hub/ui", `export const RelativeTime = { render: () => null }`)
 modules.set(
@@ -56,6 +58,7 @@ styles +=
 const entry = `
   import * as Vue from "vue"
   import * as VueUse from "@vueuse/core"
+  import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from "reka-ui"
   import { createMemoryHistory, createRouter } from "vue-router"
   import Dock from "ViewerReviewDock"
   import FolderNav from "ViewerFolderNav"
@@ -172,12 +175,20 @@ const entry = `
   app.component("ViewerFolderCells", FolderCells)
   app.config.globalProperties.KIND_ICONS = KIND_ICONS
   app.component("UPopover", {
-    props: { open: Boolean },
+    props: { open: Boolean, content: Object, reference: Object, ui: Object },
     emits: ["update:open"],
-    setup: (props, { slots, emit }) => () => [
-      Vue.h("span", { style: "display: contents", onClick: () => emit("update:open", !props.open) }, slots.default?.()),
-      props.open ? Vue.h(Vue.Teleport, { to: "body" }, Vue.h("div", { "data-popover": "" }, slots.content?.())) : null,
-    ],
+    setup: (props, { slots, emit }) => () => Vue.h(PopoverRoot, {
+      open: props.open,
+      "onUpdate:open": (open) => emit("update:open", open),
+    }, () => [
+      Vue.h(PopoverTrigger, { asChild: true }, slots.default),
+      Vue.h(PopoverPortal, null, () => Vue.h(PopoverContent, {
+        ...props.content,
+        reference: props.reference,
+        class: props.ui?.content,
+        "data-popover": "",
+      }, slots.content)),
+    ]),
   })
   app.component("UDropdownMenu", {
     props: { open: Boolean, items: Array },
@@ -205,7 +216,11 @@ const bundle = await build({
     {
       name: "folder-nav-fixture",
       enforce: "pre",
-      resolveId: (id) => (id.endsWith("fixture") ? "\0fixture" : modules.has(id) ? "\0" + id : undefined),
+      resolveId(id) {
+        if (id === "reka-ui")
+          return this.resolve(id, fileURLToPath(import.meta.resolve("@nuxt/ui")), { skipSelf: true })
+        return id.endsWith("fixture") ? "\0fixture" : modules.has(id) ? "\0" + id : undefined
+      },
       load: (id) => (id === "\0fixture" ? entry : modules.get(id.slice(1))),
     },
   ],
@@ -231,7 +246,12 @@ async function open(page, query = "") {
 test("the folder list can be tapped to reach items outside the dot window", async () => {
   const browser = await chromium.launch()
   try {
-    const page = await browser.newPage({ viewport: { width: 375, height: 667 }, hasTouch: true })
+    const page = await browser.newPage({
+      viewport: { width: 375, height: 667 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    })
+    page.setDefaultTimeout(5000)
     await open(page, "?long")
     const dots = page.locator("[data-folder-nav]")
     const trigger = dots.getByRole("button", { name: "Show folder items" })
@@ -240,12 +260,23 @@ test("the folder list can be tapped to reach items outside the dot window", asyn
     await trigger.tap()
     const list = page.getByRole("navigation", { name: "In Reviews" })
     await list.getByRole("link", { name: "Open folder" }).waitFor()
+    const comments = page.getByRole("button", { name: "Comments", exact: true })
+    await expect
+      .poll(
+        () =>
+          comments.evaluate((button) => {
+            const { x, y, width, height } = button.getBoundingClientRect()
+            return Boolean(document.elementFromPoint(x + width / 2, y + height / 2)?.closest("[data-popover]"))
+          }),
+        { message: "The positioned list must receive taps where it covers the dock" },
+      )
+      .toBe(true)
     await list.getByRole("link", { name: "Item 30" }).tap()
     await page.locator("#at", { hasText: "d29" }).waitFor()
   } finally {
     await browser.close()
   }
-})
+}, 30_000)
 
 test("the folder list keeps title space when its container narrows without a viewport resize", async () => {
   const browser = await chromium.launch()
