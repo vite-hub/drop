@@ -167,6 +167,7 @@ const entry = `
           ],
         }),
         Vue.h("output", { id: "at" }, drop.value.id),
+        Vue.h("iframe", { title: "Doc", sandbox: "", srcdoc: "<p>A framed doc</p>" }),
         shareOpen.value ? Vue.h("output", { id: "share" }, "Sharing") : null,
       ]
     },
@@ -443,6 +444,10 @@ test("on a phone a tap on the dots turns them into Previous, the count and Next 
     assert.equal(await nav.getAttribute("aria-label"), "Reviews, 2 of 4")
     await nav.getByRole("button", { name: "Next" }).waitFor()
     await page.locator("#at").tap()
+    await nav.getByRole("link", { name: "Pull request", exact: true }).waitFor()
+    await nav.getByRole("link", { name: "Pull request", exact: true }).tap()
+    await nav.getByRole("button", { name: "Next" }).waitFor()
+    await page.frameLocator("iframe[title=Doc]").locator("p").tap()
     await nav.getByRole("link", { name: "Pull request", exact: true }).waitFor()
   } finally {
     await browser.close()

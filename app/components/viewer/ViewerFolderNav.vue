@@ -30,7 +30,7 @@ const coarse = useMediaQuery("(pointer: coarse)")
 const expanded = ref(false)
 watch(open, (value) => value && (expanded.value = true))
 const dots = useTemplateRef<HTMLElement>("dots")
-onClickOutside(dots, () => (expanded.value = false), { ignore: ["[data-folder-list]"] })
+onClickOutside(dots, () => (expanded.value = false), { ignore: ["[data-folder-list]"], detectIframe: true })
 
 function pick(event: MouseEvent, index: number) {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
