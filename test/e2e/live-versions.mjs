@@ -1,5 +1,4 @@
 import assert from "node:assert/strict"
-import { execFileSync } from "node:child_process"
 import { mkdir, readFile } from "node:fs/promises"
 import { crc32, deflateSync } from "node:zlib"
 import { chromium } from "playwright"
@@ -199,24 +198,9 @@ function pdf(count, label) {
   return Buffer.from(out, "latin1")
 }
 
-async function webm(seconds) {
-  const file = `${shots}clip-${seconds}.webm`
-  execFileSync("ffmpeg", [
-    "-v",
-    "error",
-    "-y",
-    "-f",
-    "lavfi",
-    "-i",
-    `testsrc=duration=${seconds}:size=320x180:rate=10`,
-    "-c:v",
-    "libvpx",
-    "-b:v",
-    "80k",
-    file,
-  ])
-  return readFile(file)
-}
+// Solid-colour clips of 30, 31 and 32 seconds, a few KB each, so the run needs no ffmpeg:
+// `ffmpeg -f lavfi -i color=c=0x3366cc:size=32x32:rate=1:duration=30 -c:v libvpx -b:v 1k -g 10 clip-30.webm`
+const webm = (seconds) => readFile(new URL(`fixtures/clip-${seconds}.webm`, import.meta.url))
 
 const rectangle = (id, index, x, color) => ({
   id,

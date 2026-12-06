@@ -84,6 +84,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec nuxt build
+      # As the Dockerfile does: Nitro's trace leaves out mdream's platform binding, which pnpm keeps out of the
+      # root node_modules, so publishing Markdown or HTML answered 500 without it.
+      - run: cp -rL "$(dirname "$(readlink -f node_modules/mdream)")/@mdream" .output/server/node_modules/
       - name: Check Playwright's Chromium
         timeout-minutes: 5
         run: pnpm exec playwright install chromium
