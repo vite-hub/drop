@@ -22,7 +22,10 @@ const text = (id, value) => sql.prepare("INSERT INTO drop_texts (drop_id, text) 
 
 test("a public drop's card shows its title and first words, and renders once", async () => {
   insertDrop("loan", { visibility: "public", title: "Hipoteca de 80.000 €" })
-  text("loan", "ING y CaixaBank, para devolverla en 2,5 a 3 años.")
+  objects.set("loan.md", {
+    body: new Blob(["# Hipoteca de 80.000 €\n\nING y CaixaBank, para devolverla en 2,5 a 3 años."]),
+    uploadedAt: new Date(),
+  })
 
   const first = await card("loan.png")
   assert.equal(first.headers.get("content-type"), "image/png")
@@ -41,6 +44,27 @@ test("a public drop's card shows its title and first words, and renders once", a
   sql.prepare("UPDATE drops SET title = 'Hipoteca, revisada' WHERE id = 'loan'").run()
   await card("loan.png")
   assert.equal(state.ogRenders.length, 2, "a renamed drop gets a new card")
+})
+
+test("a page's card leads with its first heading, not the title it was published as", async () => {
+  insertDrop("wireframe", {
+    visibility: "public",
+    kind: "html",
+    title: "content/landing/pages/homepage/wireframe.html",
+    filename: "wireframe.html",
+    blob_key: "wireframe.html",
+  })
+  objects.set("wireframe.html", {
+    body: new Blob([
+      "<title>Homepage</title><nav>01 · Nav Handfast Studio</nav><h1>Software made <em>just</em> for you</h1><p>We build it in days &amp; not months.</p>",
+    ]),
+    uploadedAt: new Date(),
+  })
+  await card("wireframe.png")
+  const { html } = state.ogRenders[0]
+  assert.match(html, /<main><h1>Software made just for you<\/h1>/)
+  assert.match(html, /<p>We build it in days &amp; not months\.<\/p>/)
+  assert.doesNotMatch(html, /wireframe\.html/)
 })
 
 test("anything a stranger can't open gets the generic card, the same as a missing drop", async () => {
