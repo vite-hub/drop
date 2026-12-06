@@ -491,6 +491,12 @@ await step("7. Markdown: a comment written and put away survives a new version",
   check(await shows(page, "The fourth version came"), "v4 shows")
   checkKept(check, await kept(page), "/drops")
   await commentMode(page).click()
+  const line = await page
+    .frameLocator('iframe[title="Live plan"]:not([inert])')
+    .getByText("The fourth version came")
+    .boundingBox()
+  assert.ok(line, "v4's paragraph is on the page")
+  await page.mouse.click(line.x + 40, line.y + line.height / 2)
   const back = await newComment(page)
     .inputValue({ timeout: 5000 })
     .catch(() => "")
@@ -641,10 +647,11 @@ await step("11. Board: v2 keeps the camera", async (check) => {
   const snapshot = `**/api/drops/${drawing.id}/board?*`
   let reading = false
   const release = Promise.withResolvers()
+  const passed = Promise.withResolvers()
   const hold = async (route) => {
     reading = true
     await release.promise
-    await route.continue()
+    await route.continue().finally(passed.resolve)
   }
   await writer.route(snapshot, hold, { times: 1 })
   const canvas = writer.locator(".board canvas.interactive").first()
@@ -674,6 +681,7 @@ await step("11. Board: v2 keeps the camera", async (check) => {
     check(!(await writer.evaluate(() => window.__boardPointerDown)), "drawing input cannot reach the outgoing canvas")
   } finally {
     release.resolve()
+    if (reading) await passed.promise
     await writer.unroute(snapshot, hold)
   }
   await both(async ({ page, who }) => {
@@ -886,10 +894,7 @@ await step(
 
     await publish(owner, "Live poll", D1 + poll, doc.id)
     check(
-      await until(
-        async () =>
-          (await page.frameLocator('iframe[title="Live poll"]:not([inert])').getByText("Which layout?").count()) > 0,
-      ),
+      await until(async () => (await page.getByText("Which layout?").count()) > 0),
       "v2's poll shows without a reload",
     )
     check(
