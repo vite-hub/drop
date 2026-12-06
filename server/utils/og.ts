@@ -81,8 +81,6 @@ export const OG_HEIGHT = 630
 
 export function ogCardHtml(card: OgCard, origin: string) {
   const headline = clip(card.headline ?? card.title, 160)
-  // The title names the drop above a headline that says something else, like a path above a landing page's hero.
-  const named = headline.toLowerCase() !== card.title.trim().toLowerCase()
   const size = headline.length <= 40 ? 76 : headline.length <= 90 ? 60 : 48
   const date = new Date(card.date).toLocaleDateString("en", { year: "numeric", month: "short", day: "numeric" })
   const meta = [CARD_KINDS[card.kind], card.version > 1 ? `v${card.version}` : "", date].filter(Boolean)
@@ -96,14 +94,13 @@ body{background:#0a0a0a radial-gradient(#ffffff14 1px,transparent 1px) 0 0/24px 
 .brand img{width:44px;height:44px}
 .brand span{color:#71717a;font-weight:400}
 main{margin-top:auto;margin-bottom:auto;display:flex;flex-direction:column;gap:24px}
-.title{font-size:26px;color:#71717a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:-8px}
 h1{font-size:${size}px;line-height:1.08;font-weight:600;letter-spacing:-.025em;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 p{font-size:28px;line-height:1.4;color:#a1a1aa;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 footer{display:flex;gap:12px;font-size:22px;color:#a1a1aa}
 footer span{border:1px solid #27272a;background:#18181b;border-radius:999px;padding:6px 16px}
 </style></head><body>
 <div class="brand"><img src="${escapeHtml(new URL("/favicon.svg", origin).href)}" alt="">Drop <span>/ ViteHub</span></div>
-<main>${named ? `<div class="title">${escapeHtml(card.title)}</div>` : ""}<h1>${escapeHtml(headline)}</h1>${card.excerpt ? `<p>${escapeHtml(card.excerpt)}</p>` : ""}</main>
+<main><h1>${escapeHtml(headline)}</h1>${card.excerpt ? `<p>${escapeHtml(card.excerpt)}</p>` : ""}</main>
 <footer>${meta.map((item) => `<span>${escapeHtml(item)}</span>`).join("")}</footer>
 </body></html>`
 }

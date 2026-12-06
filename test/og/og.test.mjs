@@ -46,7 +46,7 @@ test("a public drop's card shows its title and first words, and renders once", a
   assert.equal(state.ogRenders.length, 2, "a renamed drop gets a new card")
 })
 
-test("a page's card leads with its first heading, under the title it was published as", async () => {
+test("a page's card leads with its first heading, not the title it was published as", async () => {
   insertDrop("wireframe", {
     visibility: "public",
     kind: "html",
@@ -62,20 +62,9 @@ test("a page's card leads with its first heading, under the title it was publish
   })
   await card("wireframe.png")
   const { html } = state.ogRenders[0]
-  assert.match(
-    html,
-    /<div class="title">content\/landing\/pages\/homepage\/wireframe\.html<\/div><h1>Software made just for you<\/h1>/,
-  )
+  assert.match(html, /<main><h1>Software made just for you<\/h1>/)
   assert.match(html, /<p>We build it in days &amp; not months\.<\/p>/)
-})
-
-test("a doc titled by its heading shows the heading once", () => {
-  const html = ogCardHtml(
-    { title: "Plan", headline: "Plan", kind: "markdown", version: 1, date: 0 },
-    "https://drop.example",
-  )
-  assert.doesNotMatch(html, /class="title"/)
-  assert.match(html, /<h1>Plan<\/h1>/)
+  assert.doesNotMatch(html, /wireframe\.html/)
 })
 
 test("anything a stranger can't open gets the generic card, the same as a missing drop", async () => {
