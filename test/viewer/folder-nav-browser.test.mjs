@@ -136,24 +136,25 @@ const entry = `
       const moreOpen = Vue.ref(false)
       const shareOpen = Vue.ref(false)
       window.addEventListener("keydown", (event) => folder.press(event.key.toLowerCase(), false) && event.preventDefault())
+      const counter = params.has("counter")
+      const nav = () =>
+        Vue.h(FolderNav, {
+          folder: drop.value.folderReview.folder.title,
+          folderTo: folder.to(drop.value.folderReview.folder),
+          items: folder.items.value,
+          at: folder.at.value,
+          to: folder.to,
+          variant: counter ? "counter" : "dots",
+          open: folder.listOpen.value,
+          "onUpdate:open": (value) => (folder.listOpen.value = value),
+          onShow: folder.show,
+          onStep: folder.step,
+        })
       return () => [
         Vue.h(Dock, { open: false, heading: "none", overlay: true }, {
-          ...(folder.shown.value
-            ? {
-                below: () =>
-                  Vue.h(FolderNav, {
-                    folder: drop.value.folderReview.folder.title,
-                    folderTo: folder.to(drop.value.folderReview.folder),
-                    items: folder.items.value,
-                    at: folder.at.value,
-                    to: folder.to,
-                    open: folder.listOpen.value,
-                    "onUpdate:open": (value) => (folder.listOpen.value = value),
-                    onShow: folder.show,
-                  }),
-              }
-            : {}),
+          ...(folder.shown.value && !counter ? { below: nav } : {}),
           toolbar: () => [
+            ...(folder.shown.value && counter ? [nav()] : []),
             Vue.h("button", null, "Comments"),
             Vue.h(More, {
               open: moreOpen.value,
@@ -373,6 +374,76 @@ test("J and K step through the folder's items, a dot opens its item, [ opens the
     assert.equal(await nav.getAttribute("aria-label"), "Reviews, 4 of 4")
     await page.keyboard.press("j")
     assert.equal(await page.locator("#at").textContent(), "d3")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("on a computer the pill holds the count and the up and down chevrons, and the count opens the list", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion: "reduce" })
+    await open(page, "?counter")
+    const dock = page.getByRole("group", { name: "Document tools" })
+    const nav = dock.locator("[data-folder-nav]")
+    await nav.waitFor()
+    assert.equal(await page.locator(".review-below").count(), 0, "no dots under the pill")
+    assert.equal(await nav.getAttribute("aria-label"), "Reviews, 1 of 4")
+    assert.deepEqual(
+      await nav
+        .getByRole("button")
+        .evaluateAll((buttons) => buttons.map((button) => [button.ariaLabel, button.disabled])),
+      [
+        ["Show the folder's items", false],
+        ["Previous", true],
+        ["Next", false],
+      ],
+    )
+    assert.equal((await nav.getByRole("button", { name: "Show the folder's items" }).textContent()).trim(), "1/4")
+    const width = (await nav.boundingBox()).width
+    assert.ok(width <= 90, `the count and chevrons stay compact; got ${width}px`)
+    await nav.getByRole("button", { name: "Next" }).click()
+    await page.locator("#at", { hasText: "d1" }).waitFor()
+    assert.equal((await nav.getByRole("button", { name: /folder's items/ }).textContent()).trim(), "2/4")
+    await nav.getByRole("button", { name: "Previous" }).click()
+    await page.locator("#at", { hasText: "d0" }).waitFor()
+    await nav.getByRole("button", { name: /folder's items/ }).click()
+    const list = page.getByRole("navigation", { name: "In Reviews" })
+    await list.getByRole("link", { name: /Notes/ }).click()
+    await page.locator("#at", { hasText: "d2" }).waitFor()
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("on a phone a tap on the dots grows them into Previous, the count and Next, and a tap elsewhere shrinks them", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 375, height: 667 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    })
+    await open(page)
+    const nav = page.locator("[data-folder-nav]")
+    await nav.getByRole("link", { name: "Notes" }).tap()
+    await nav.getByRole("button", { name: "Next" }).waitFor()
+    assert.equal(await page.locator("#at").textContent(), "d0", "the first tap only grows the dots")
+    assert.equal(await nav.getByRole("link").count(), 0)
+    for (const button of await nav.getByRole("button").all()) {
+      const box = await button.boundingBox()
+      assert.ok(box.width >= 44 && box.height >= 44, `${await button.getAttribute("aria-label")}: 44px target`)
+    }
+    const pill = await page.getByRole("group", { name: "Document tools" }).boundingBox()
+    const steps = await nav.boundingBox()
+    assert.ok(steps.y >= pill.y + pill.height, "the grown dots stay under the pill")
+    assert.ok(steps.y + steps.height <= 667, "and on screen")
+    await nav.getByRole("button", { name: "Next" }).tap()
+    await page.locator("#at", { hasText: "d1" }).waitFor()
+    assert.equal(await nav.getAttribute("aria-label"), "Reviews, 2 of 4")
+    await nav.getByRole("button", { name: "Next" }).waitFor()
+    await page.locator("#at").tap()
+    await nav.getByRole("link", { name: "Pull request", exact: true }).waitFor()
   } finally {
     await browser.close()
   }
