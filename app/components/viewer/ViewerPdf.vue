@@ -45,10 +45,17 @@ let keep: { page: number; scale: string } | null = null
 async function load(src: string) {
   task = lib!.getDocument({ url: src, wasmUrl: PDF_WASM_URL })
   const opened = task
-  const next = await opened.promise
+  const next = await opened.promise.catch((error: unknown) => {
+    if (lifecycle.signal.aborted || task !== opened) return
+    keep = null
+    failed.value = !pdf
+    reportClientError("pdf", error)
+  })
   if (lifecycle.signal.aborted || task !== opened) return void opened.destroy()
+  if (!next) return
   const old = pdf
   pdf = next
+  failed.value = false
   pages.value = next.numPages
   viewer!.setDocument(next)
   links!.setDocument(next)
@@ -95,22 +102,17 @@ onMounted(async () => {
 })
 watch(
   () => props.src,
-  async (src) => {
+  (src) => {
     if (!viewer) return
     keep = loaded.value ? { page: current.value, scale: viewer.currentScaleValue } : null
-    try {
-      await load(src)
-    } catch (error) {
-      if (lifecycle.signal.aborted) return
-      keep = null
-      reportClientError("pdf", error)
-    }
+    return load(src)
   },
 )
 onBeforeUnmount(() => {
   lifecycle.abort()
   viewer?.setDocument(null)
   viewer = null
+  if (pdf?.loadingTask !== task) void pdf?.loadingTask.destroy()
   pdf = null
   void task?.destroy()
 })

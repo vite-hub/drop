@@ -2319,7 +2319,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.type !== "settle") return;
     const at = m.at && typeof m.at.fraction === "number" ? m.at : null;
     const settle = () => {
-      if (getComputedStyle(document.documentElement).visibility === "hidden") return requestAnimationFrame(settle);
+      if (document.querySelector("style[data-drop-hold]")) return requestAnimationFrame(settle);
       const el = at && at.id ? document.getElementById(at.id) : null;
       if (at) root.scrollTo({ top: el ? root.scrollTop + el.getBoundingClientRect().top - at.top : at.fraction * (root.scrollHeight - innerHeight), behavior: "instant" });
       requestAnimationFrame(() => post({ type: "settled" }));
@@ -2331,8 +2331,11 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (document.querySelector("style[data-drop-hold]")) return requestAnimationFrame(documentLoaded);
     post({ type: "document-loaded" });
   };
-  if (document.readyState === "complete") requestAnimationFrame(documentLoaded);
-  else window.addEventListener("load", () => requestAnimationFrame(documentLoaded), { once: true });
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => requestAnimationFrame(documentLoaded), { once: true });
+  } else {
+    requestAnimationFrame(documentLoaded);
+  }
 })();`
 
 export const SWAP_IMAGE_SCRIPT = String.raw`(() => {

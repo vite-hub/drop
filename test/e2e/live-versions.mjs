@@ -622,6 +622,7 @@ await step("11. Board: v2 keeps the camera", async (check) => {
   const RED = [255, 0, 0]
   const BLUE = [0, 0, 255]
   const drawing = await upload(owner, "board.excalidraw", "application/json", board(rectangle("a", "a0", 0, "#ff0000")))
+  const { version } = await api(owner, `/api/drops/${drawing.id}`)
   const boxes = {}
   await both(async ({ page, path, who }) => {
     await open(page, `${path.split("/").slice(0, -1).join("/")}/${drawing.id}`)
@@ -639,15 +640,23 @@ await step("11. Board: v2 keeps the camera", async (check) => {
   const release = Promise.withResolvers()
   const passed = Promise.withResolvers()
   const hold = async (route) => {
+    if (new URL(route.request().url()).searchParams.get("v") === String(version)) return route.continue()
     reading = true
     await release.promise
     await route.continue().finally(passed.resolve)
   }
-  await writer.route(snapshot, hold, { times: 1 })
+  await writer.route(snapshot, hold)
   const canvas = writer.locator(".board canvas.interactive").first()
   await canvas.evaluate((el) => {
     el.addEventListener("pointerdown", () => (window.__boardPointerDown = true))
   })
+  const box = await canvas.boundingBox()
+  assert.ok(box, "the outgoing canvas is visible")
+  const centerX = box.x + box.width / 2
+  const centerY = box.y + box.height / 2
+  await writer.getByRole("radio", { name: "Draw" }).press("Space")
+  await writer.mouse.move(centerX, centerY)
+  await writer.mouse.down()
   try {
     await upload(
       owner,
@@ -656,17 +665,27 @@ await step("11. Board: v2 keeps the camera", async (check) => {
       board(rectangle("a", "a0", 0, "#ff0000"), rectangle("b", "a1", 260, "#0000ff")),
       drawing.id,
     )
+    await writer.waitForTimeout(HOLD_MS)
+    check(!reading, "v2 waits while the owner is drawing")
+    const saved = writer.waitForRequest(
+      (request) =>
+        request.method() === "POST" &&
+        new URL(request.url()).pathname === `/api/drops/${drawing.id}/board` &&
+        request.postDataJSON().elements.some((element) => element.type === "freedraw"),
+    )
+    await writer.mouse.move(centerX + 40, centerY + 40, { steps: 4 })
+    await writer.mouse.up()
+    await saved
     assert.ok(await until(() => reading), "the owner's new snapshot request is held")
-    const box = await canvas.boundingBox()
-    assert.ok(box, "the outgoing canvas is still visible")
     const intercepts = await canvas.evaluate((el, point) => document.elementFromPoint(point.x, point.y) === el, {
-      x: box.x + box.width / 2,
-      y: box.y + box.height / 2,
+      x: centerX,
+      y: centerY,
     })
     check(!intercepts, "the outgoing canvas is not a pointer target")
-    await writer.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await writer.evaluate(() => (window.__boardPointerDown = false))
+    await writer.mouse.move(centerX, centerY)
     await writer.mouse.down()
-    await writer.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 + 40, { steps: 4 })
+    await writer.mouse.move(centerX + 40, centerY + 40, { steps: 4 })
     await writer.mouse.up()
     check(!(await writer.evaluate(() => window.__boardPointerDown)), "drawing input cannot reach the outgoing canvas")
   } finally {
@@ -758,6 +777,20 @@ await step("13. App: v2 swaps in on the page the reader navigated to, keeping ?p
   await mark(page)
   await countFrames(page, title)
 
+  const feed = new URL("/__live-versions-feed", origin).href
+  const replacement = htmlPage(A2)
+    .replace("<html>", '<html style="visibility:hidden">')
+    .replace('<body style="', '<body style="visibility:visible;')
+    .replace("</body>", `<iframe title="Live feed" src="${feed}"></iframe></body>`)
+  const releaseFeed = Promise.withResolvers()
+  let feedStarted = false
+  await page.route(feed, async (route) => {
+    feedStarted = true
+    await releaseFeed.promise
+    await route.fulfill({ contentType: "text/html", body: "Live feed" })
+  })
+  const publishGuide = () => api(owner, "/api/apps", { id: app.id, files: { "guide.html": replacement } })
+
   // With an origin per drop, the app's pages aren't in the drop's JSON: the frame reads each page on its own origin.
   if (contentGrant) {
     let reading = false
@@ -771,7 +804,7 @@ await step("13. App: v2 swaps in on the page the reader navigated to, keeping ?p
     }
     await page.route("**/guide.html", hold)
     try {
-      await api(owner, "/api/apps", { id: app.id, files: { "guide.html": htmlPage(A2) } })
+      await publishGuide()
       check(await until(() => reading), "v2's guide read is held")
       await page.waitForTimeout(7000)
       const element = await first.frameElement().catch(() => null)
@@ -787,7 +820,16 @@ await step("13. App: v2 swaps in on the page the reader navigated to, keeping ?p
       await page.unroute("**/guide.html", hold)
     }
   } else {
-    await api(owner, "/api/apps", { id: app.id, files: { "guide.html": htmlPage(A2) } })
+    await publishGuide()
+  }
+  try {
+    check(await until(() => feedStarted), "the replacement starts reading its embedded feed")
+    check(
+      await until(() => first.isDetached(), 7000),
+      "v2 replaces the outgoing document before its embedded feed answers",
+    )
+  } finally {
+    releaseFeed.resolve()
   }
   check(await shows(page, A2), "v2's guide shows without a reload")
   check(
@@ -899,10 +941,10 @@ await step(
     await mark(page)
     await countFrames(page, "Live poll")
 
-    await publish(owner, "Live poll", D1 + poll, doc.id)
+    await publish(owner, "Live poll", [...parts.slice(0, -1), poll, parts.at(-1)].join("\n\n"), doc.id)
     check(
-      await until(async () => (await page.getByText("Which layout?").count()) > 0),
-      "v2's poll shows without a reload",
+      await until(async () => (await (await docFrame(page))?.locator('[data-question="layout"]').count()) === 1),
+      "v2's poll shows in the document without a reload",
     )
     check(
       await until(async () => (await page.locator('iframe[title="Live poll"]').count()) === 1),
