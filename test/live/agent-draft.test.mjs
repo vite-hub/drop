@@ -1,8 +1,14 @@
 import assert from "node:assert/strict"
-import { beforeEach, test } from "vite-plus/test"
+import { beforeEach, test, vi } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { insertDrop, migrate, objects, reset, sql, state, who } from "../cost/harness.mjs"
+
+vi.mock("nitro/runtime-config", () => ({
+  useRuntimeConfig: () => ({ agentDraftViewerReady: state.agentDraftViewerReady }),
+}))
+
+const { mcpFor } = await import("../../server/mcp/index.ts")
 const { default: draftTool } = await import("../../server/mcp/tools/draft.ts")
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: putDraft } = await import("../../server/api/drops/[id]/draft.put.ts")
@@ -64,6 +70,49 @@ const statusOf = (promise) =>
     (error) => error.status,
   )
 const digest = async () => (await latest.document.load({ documentId: ID })).digest
+
+test.each([
+  { realtime: true, ready: undefined, advertised: false },
+  { realtime: true, ready: "false", advertised: false },
+  { realtime: false, ready: true, advertised: false },
+  { realtime: true, ready: true, advertised: true },
+  { realtime: true, ready: "true", advertised: true },
+])("MCP draft rollout with Realtime=$realtime and viewer ready=$ready", async ({ realtime, ready, advertised }) => {
+  state.realtime = realtime
+  state.agentDraftViewerReady = ready
+  try {
+    const origin = `https://rollout-${realtime}-${typeof ready}-${ready}.example`
+    const { mcp } = mcpFor(origin)
+    assert.equal(
+      mcp.definitions.some(({ name }) => name === "draft"),
+      advertised,
+    )
+    const request = new H3Event(
+      new Request(`${origin}/mcp`, {
+        method: "POST",
+        headers: {
+          authorization: "Bearer token",
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } },
+        }),
+      }),
+    )
+    const response = await mcp(request)
+    const text = await response.text()
+    assert.equal(response.status, 200, text)
+    const { result } = JSON.parse(text.startsWith("{") ? text : text.match(/^data: (.+)$/m)[1])
+    assert.equal(/\bcall draft\b/.test(result.instructions), advertised)
+  } finally {
+    delete state.realtime
+    delete state.agentDraftViewerReady
+  }
+})
 
 test("an agent's draft flips the latest room's digest once, and each write sends a notice with its rev", async () => {
   assert.equal(await digest(), "2")
@@ -215,8 +264,10 @@ test("only the agent's own person sees its session link on the draft", async () 
     agent: { harness: "T3 Code", session: { thread } },
   })
   assert.equal((await route(getDraft, "GET")).agent.thread, thread)
-  state.who = null
-  const seen = await route(getDraft, "GET")
-  assert.equal(seen.agent.thread, undefined)
-  assert.ok(seen.agent.name)
+  for (const viewer of [reader, null]) {
+    state.who = viewer
+    const seen = await route(getDraft, "GET")
+    assert.equal(seen.agent.thread, undefined)
+    assert.ok(seen.agent.name)
+  }
 })

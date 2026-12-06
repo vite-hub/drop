@@ -243,6 +243,7 @@ export default defineNuxtConfig({
   runtimeConfig: {
     release,
     deployment: { host },
+    agentDraftViewerReady: false,
     seoIndex: false,
     clientIpHeader: CLIENT_IP_HEADERS[host] ?? "",
     viewerIpHeader: VIEWER_IP_HEADERS[host] ?? "",
