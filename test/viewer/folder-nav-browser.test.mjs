@@ -418,6 +418,22 @@ test("on a computer the pill holds the count and the up and down chevrons, and t
   }
 }, 30_000)
 
+test("in a narrow window a mouse opens the folder list from the icon after the dots", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 600, height: 700 }, reducedMotion: "reduce" })
+    page.setDefaultTimeout(5000)
+    await open(page, "?long")
+    const nav = page.locator("[data-folder-nav]")
+    await nav.getByRole("link").first().waitFor()
+    await nav.getByRole("button", { name: "Show folder items" }).click()
+    await page.getByRole("navigation", { name: "In Reviews" }).getByRole("link", { name: "Item 30" }).click()
+    await page.locator("#at", { hasText: "d29" }).waitFor()
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("on a phone a tap on the dots turns them into Previous, the count and Next in the same row, and a tap elsewhere turns them back", async () => {
   const browser = await chromium.launch()
   try {

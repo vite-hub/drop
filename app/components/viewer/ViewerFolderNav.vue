@@ -174,6 +174,23 @@ const popover = {
           @click.capture="grow"
         />
       </UTooltip>
+      <UPopover
+        v-if="!coarse"
+        v-model:open="open"
+        :content="popover.content"
+        :reference="dots ?? undefined"
+        :ui="popover.ui"
+      >
+        <button
+          aria-label="Show folder items"
+          class="folder-list-trigger grid shrink-0 place-items-center rounded text-muted hover:text-highlighted focus-visible:outline-2 focus-visible:outline-(--ui-border-inverted)"
+          title="Show folder items"
+          type="button"
+        >
+          <UIcon class="size-3.5" name="i-mingcute-list-check-line" />
+        </button>
+        <template #content><ReuseList /></template>
+      </UPopover>
     </template>
   </div>
 </template>
@@ -199,6 +216,12 @@ const popover = {
 }
 
 .folder-dots {
+  height: 16px;
+}
+
+/* Only a mouse gets the list icon; a phone opens the list from the count its dots turn into. */
+.folder-list-trigger {
+  width: 24px;
   height: 16px;
 }
 
