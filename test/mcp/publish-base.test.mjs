@@ -209,5 +209,6 @@ test("address_feedback refreshes content and base after accepting suggestions an
     /accept_suggestion.*call read_drop again.*returned content.*base.*version returned/,
   )
   assert.match(result.messages[0].content.text, /Answer questions that need words rather than edits in their threads/)
+  assert.match(result.messages[0].content.text, /permission to close it\. Otherwise reply without resolve/)
   assert.match(result.messages[0].content.text, /For blockers, say what you need and leave the thread open/)
 })

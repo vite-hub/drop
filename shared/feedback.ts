@@ -45,7 +45,7 @@ function nextStep(drop: PromptDrop, comments: DropComment[], errorUrl?: string) 
   const readHead = `Call read_drop for drop ${drop.id}.`
   const read = errorUrl ? `Call read_drop with id "${errorUrl}" to inspect the reported version.` : readHead
   const answer =
-    "Resolve each comment you've done and don't reply to say so: the note or the change is the report. Answer questions that need words rather than edits in their threads; resolve them if your answer settles them. If a comment blocks you (a question you can't answer, a task you couldn't do or refused, a choice for me), reply with what you need and leave it open."
+    "Resolve each comment you've done and don't reply to say so: the note or the change is the report. Answer questions that need words rather than edits in their threads; pass resolve: true only if your answer settles the thread and you know you have permission to close it. Otherwise send the answer without resolve. If a comment blocks you (a question you can't answer, a task you couldn't do or refused, a choice for me), reply with what you need and leave it open."
   if (drop.kind === "site")
     return `${read} Fix the site, then resolve each comment you fixed with update_drop resolves. ${answer}`
   if (!drop.isOwner)

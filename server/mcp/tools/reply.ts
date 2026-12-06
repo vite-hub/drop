@@ -18,7 +18,7 @@ export default defineMcpTool({
   name: "reply",
   title: "Reply to a comment or an answer",
   description:
-    "Reply in a comment's thread, by its number from read_drop, when someone asks a question you can answer without an edit, when something important needs their attention, or when you're blocked. If your answer settles the thread, pass resolve: true. For blockers (an unanswered question, a task you couldn't do or refused, or a choice for the owner), say what you need and leave the thread open. Never reply to say \"done\", \"applied\" or \"fixed\": when you did what a comment asks, resolve it (publish with resolves, or update_drop with resolves) and write nothing, because the version's note or the changed text is already the report. To answer what someone wrote under one of the drop's questions, pass question, its id from read_drop's Decisions, instead of comment: the reply shows in that question's thread on the drop's page. Pass agent with your harness and session.thread whenever you know them, so the reply shows who wrote it and links back to your session.",
+    "Reply in a comment's thread, by its number from read_drop, when someone asks a question you can answer without an edit, when something important needs their attention, or when you're blocked. Pass resolve: true only if your answer settles the thread and you have permission to close it. If you can't resolve it or aren't sure, omit resolve and send the answer without closing the thread. For blockers (an unanswered question, a task you couldn't do or refused, or a choice for the owner), say what you need and leave the thread open. Never reply to say \"done\", \"applied\" or \"fixed\": when you did what a comment asks, resolve it (publish with resolves, or update_drop with resolves) and write nothing, because the version's note or the changed text is already the report. To answer what someone wrote under one of the drop's questions, pass question, its id from read_drop's Decisions, instead of comment: the reply shows in that question's thread on the drop's page. Pass agent with your harness and session.thread whenever you know them, so the reply shows who wrote it and links back to your session.",
   inputSchema: toStandardJsonSchema(
     v.object({
       id: v.pipe(
@@ -41,7 +41,7 @@ export default defineMcpTool({
         v.pipe(
           v.boolean(),
           v.description(
-            "Resolve the comment, or the question's thread, after replying, only when the reply settles it. To close a comment you fixed, don't reply: use resolves on publish or update_drop.",
+            "Resolve the comment, or the question's thread, after replying, only when the reply settles it and you have permission to resolve. If you lack permission or are unsure, omit this field and send the reply. To close a comment you fixed, don't reply: use resolves on publish or update_drop.",
           ),
         ),
       ),
