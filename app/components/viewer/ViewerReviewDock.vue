@@ -461,11 +461,6 @@ watch(
     --review-dock-gap: max(1.5rem, env(safe-area-inset-bottom));
   }
 
-  /* Grown into Previous, the count and Next: 54px of buttons with half a rem above and below, clear of the home bar. */
-  .review-dock:has(.review-below :deep([data-folder-expanded])) {
-    --review-dock-gap: calc(54px + max(1rem, 0.5rem + env(safe-area-inset-bottom)));
-  }
-
   .review-toolbar :deep(button) {
     min-width: 44px;
     height: 44px;

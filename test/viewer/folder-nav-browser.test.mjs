@@ -255,10 +255,11 @@ test("the folder list can be tapped to reach items outside the dot window", asyn
     page.setDefaultTimeout(5000)
     await open(page, "?long")
     const dots = page.locator("[data-folder-nav]")
-    const trigger = dots.getByRole("button", { name: "Show folder items" })
-    await trigger.waitFor()
+    await dots.getByRole("link").first().waitFor()
     assert.equal(await dots.getByRole("link").count(), 15)
-    await trigger.tap()
+    assert.equal(await dots.getByRole("button").count(), 0, "a phone shows only the dots")
+    await dots.getByRole("link").first().tap()
+    await dots.getByRole("button", { name: "Show the folder's items" }).tap()
     const list = page.getByRole("navigation", { name: "In Reviews" })
     await list.getByRole("link", { name: "Open folder" }).waitFor()
     const comments = page.getByRole("button", { name: "Comments", exact: true })
@@ -416,7 +417,7 @@ test("on a computer the pill holds the count and the up and down chevrons, and t
   }
 }, 30_000)
 
-test("on a phone a tap on the dots grows them into Previous, the count and Next, and a tap elsewhere shrinks them", async () => {
+test("on a phone a tap on the dots turns them into Previous, the count and Next in the same row, and a tap elsewhere turns them back", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({
@@ -426,18 +427,17 @@ test("on a phone a tap on the dots grows them into Previous, the count and Next,
     })
     await open(page)
     const nav = page.locator("[data-folder-nav]")
+    await nav.getByRole("link", { name: "Notes" }).waitFor()
+    const dots = await nav.boundingBox()
     await nav.getByRole("link", { name: "Notes" }).tap()
     await nav.getByRole("button", { name: "Next" }).waitFor()
-    assert.equal(await page.locator("#at").textContent(), "d0", "the first tap only grows the dots")
+    assert.equal(await page.locator("#at").textContent(), "d0", "the first tap only turns the dots into buttons")
     assert.equal(await nav.getByRole("link").count(), 0)
-    for (const button of await nav.getByRole("button").all()) {
-      const box = await button.boundingBox()
-      assert.ok(box.width >= 44 && box.height >= 44, `${await button.getAttribute("aria-label")}: 44px target`)
-    }
-    const pill = await page.getByRole("group", { name: "Document tools" }).boundingBox()
     const steps = await nav.boundingBox()
-    assert.ok(steps.y >= pill.y + pill.height, "the grown dots stay under the pill")
-    assert.ok(steps.y + steps.height <= 667, "and on screen")
+    assert.deepEqual([steps.y, steps.height], [dots.y, dots.height], "the buttons keep the dots' row")
+    assert.equal(await nav.evaluate((element) => getComputedStyle(element).backgroundColor), "rgba(0, 0, 0, 0)")
+    for (const button of await nav.getByRole("button").all())
+      assert.ok((await button.boundingBox()).width >= 44, `${await button.getAttribute("aria-label")}: 44px wide`)
     await nav.getByRole("button", { name: "Next" }).tap()
     await page.locator("#at", { hasText: "d1" }).waitFor()
     assert.equal(await nav.getAttribute("aria-label"), "Reviews, 2 of 4")

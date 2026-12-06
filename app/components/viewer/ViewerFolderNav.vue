@@ -8,7 +8,6 @@ const props = withDefaults(
     items: FolderReviewItem[]
     at: number
     to: (item: FolderReviewItem) => string
-    /** `counter` sits in the pill on a computer; `dots` sit under it on a phone. */
     variant?: "counter" | "dots"
   }>(),
   { variant: "dots" },
@@ -27,10 +26,9 @@ const shown = computed(() =>
 const more = (index: number) =>
   (index === first.value && index > 0) || (index === first.value + MOST - 1 && index < props.items.length - 1)
 
-// A canvas, a board or a site takes the swipe, so on a touch screen the first tap on the dots grows them into
-// Previous, the count and Next, big enough to press; a tap anywhere else shrinks them back.
 const coarse = useMediaQuery("(pointer: coarse)")
 const expanded = ref(false)
+watch(open, (value) => value && (expanded.value = true))
 const dots = useTemplateRef<HTMLElement>("dots")
 onClickOutside(dots, () => (expanded.value = false), { ignore: ["[data-folder-list]"] })
 
@@ -39,7 +37,6 @@ function pick(event: MouseEvent, index: number) {
   event.preventDefault()
   emit("show", index)
 }
-// Capture runs before the link's own click, so the first tap grows the dots instead of opening the item.
 function grow(event: MouseEvent) {
   if (!coarse.value || expanded.value) return
   event.preventDefault()
@@ -139,7 +136,7 @@ const popover = {
     :aria-label="label"
     aria-keyshortcuts="J K ["
     class="pointer-events-auto flex items-center justify-center"
-    :class="expanded ? 'folder-steps surface-review' : 'folder-dots'"
+    :class="expanded ? 'folder-steps' : 'folder-dots'"
     :data-folder-expanded="expanded || undefined"
     data-folder-nav
     role="group"
@@ -177,17 +174,6 @@ const popover = {
           @click.capture="grow"
         />
       </UTooltip>
-      <UPopover v-model:open="open" :content="popover.content" :reference="dots ?? undefined" :ui="popover.ui">
-        <button
-          aria-label="Show folder items"
-          class="folder-list-trigger grid shrink-0 place-items-center rounded text-muted hover:text-highlighted focus-visible:outline-2 focus-visible:outline-(--ui-border-inverted)"
-          title="Show folder items"
-          type="button"
-        >
-          <UIcon class="size-3.5" name="i-mingcute-list-check-line" />
-        </button>
-        <template #content><ReuseList /></template>
-      </UPopover>
     </template>
   </div>
 </template>
@@ -213,11 +199,6 @@ const popover = {
 }
 
 .folder-dots {
-  height: 16px;
-}
-
-.folder-list-trigger {
-  width: 24px;
   height: 16px;
 }
 
@@ -266,53 +247,43 @@ const popover = {
   outline-offset: 2px;
 }
 
-/* The grown dots: a small pill of their own, at the top of the gap the dock opens for it. */
+/* The grown dots keep their row: no surface and the same height, with wide buttons for a thumb. */
 .folder-steps {
-  align-self: flex-start;
-  margin-top: 0.5rem;
-  gap: 2px;
-  border: 1px solid var(--ui-border);
-  border-radius: 12px;
-  background: var(--review-surface);
-  padding: 4px;
-  color: var(--ui-text-toned);
+  height: 16px;
+  color: var(--ui-text-muted);
   font:
-    500 14px/1 ui-sans-serif,
+    500 13px/1 ui-sans-serif,
     system-ui,
     sans-serif;
 }
 
 .folder-steps button {
   display: inline-flex;
+  height: 100%;
   min-width: 44px;
-  height: 44px;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
   touch-action: manipulation;
 }
 
 .folder-steps .folder-count {
-  padding: 0 8px;
+  padding: 0 4px;
   font-variant-numeric: tabular-nums;
   color: var(--ui-text-highlighted);
 }
 
 .folder-steps button:not(:disabled):active {
-  background: rgb(255 255 255 / 8%);
+  color: var(--ui-text-highlighted);
 }
 
 .folder-steps .folder-arrow-icon {
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
 }
 
 @media (pointer: coarse) {
-  .folder-dots {
-    height: 24px;
-  }
-
-  .folder-list-trigger {
+  .folder-dots,
+  .folder-steps {
     height: 24px;
   }
 
