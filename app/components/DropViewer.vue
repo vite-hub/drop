@@ -2885,7 +2885,7 @@ watch(
               @command="picker"
             />
           </template>
-          <template v-if="folderShown && drop.folderReview" #below>
+          <template v-if="phone && folderShown && drop.folderReview" #below>
             <ViewerFolderNav
               v-model:open="folderListOpen"
               :at="folderAt"
@@ -2894,6 +2894,7 @@ watch(
               :items="folderItems"
               :to="inFolder.to"
               @show="inFolder.show"
+              @step="inFolder.step"
             />
           </template>
           <template #panel>
@@ -2929,6 +2930,20 @@ watch(
             </ViewerComments>
           </template>
           <template #toolbar>
+            <template v-if="!phone && folderShown && drop.folderReview">
+              <ViewerFolderNav
+                v-model:open="folderListOpen"
+                :at="folderAt"
+                :folder="drop.folderReview.folder.title"
+                :folder-to="inFolder.to(drop.folderReview.folder)"
+                :items="folderItems"
+                :to="inFolder.to"
+                variant="counter"
+                @show="inFolder.show"
+                @step="inFolder.step"
+              />
+              <span aria-hidden="true" class="w-1 shrink-0" />
+            </template>
             <template v-if="phone && decisions">
               <UButton
                 :aria-label="answered ? 'Answered, show the question' : 'Answer the question'"
