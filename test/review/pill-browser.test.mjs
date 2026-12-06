@@ -255,7 +255,11 @@ test("Copy prompt shows on a page with no comments while the site has some waiti
   const browser = await chromium.launch()
   try {
     const comments = (route) =>
-      route.fulfill({ contentType: "application/json", headers: CORS, body: JSON.stringify({ threads: [], waiting: 2 }) })
+      route.fulfill({
+        contentType: "application/json",
+        headers: CORS,
+        body: JSON.stringify({ threads: [], waiting: 2 }),
+      })
     const { pill } = await open(browser, "", { api: { "/api/review/comments": comments } })
     await pill.getByRole("button", { name: "Copy prompt" }).waitFor()
   } finally {

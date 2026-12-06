@@ -2,7 +2,7 @@ import { MAX_REVIEW_PAGE } from "#shared/review"
 import { ReviewCommentsQuerySchema } from "#shared/schemas"
 import { defineValidatedHandler } from "vite-hub/server"
 import { readerOf } from "../../utils/comments"
-import { onPage, onPreview, reviewApi, reviewPage, reviewSession, reviewThreads, siteItems, waitingIn } from "../../utils/review"
+import { reviewApi, reviewPage, reviewSession, reviewThreads, siteItems, waitingSiteItems } from "../../utils/review"
 import { unseenOn } from "../../utils/seen"
 
 export default reviewApi(
@@ -11,15 +11,15 @@ export default reviewApi(
     async handler(event) {
       const { site, claims, who, guest } = await reviewSession(event)
       const page = event.url.searchParams.get("page")?.slice(0, MAX_REVIEW_PAGE)
-      const [all, unseen] = await Promise.all([
-        siteItems(site, readerOf(who, guest), event.url.origin),
+      const reader = readerOf(who, guest)
+      const [items, waiting, unseen] = await Promise.all([
+        siteItems(site, reader, event.url.origin, { page: page ? reviewPage(site, claims.o, page) : undefined }),
+        waitingSiteItems(site, reader, event.url.origin, claims.o),
         claims.a ? undefined : unseenOn([site.id], who),
       ])
-      const at = page ? reviewPage(site, claims.o, page) : undefined
-      const items = at ? all.filter((item) => onPage(item, at)) : all
       return {
         open: items.filter((item) => !item.resolved).length,
-        waiting: waitingIn(all.filter((item) => onPreview(site, claims.o, item))),
+        waiting: waiting.length,
         threads: reviewThreads(site, who, items),
         ...(unseen?.has(site.id) ? { unseen: unseen.get(site.id) } : {}),
       }
