@@ -1,4 +1,4 @@
-import { defineValidatedHandler, HTTPError } from "h3"
+import { defineValidatedHandler, HTTPError } from "vite-hub/server"
 import { requireRateLimit } from "vite-hub/rate-limit"
 import * as v from "valibot"
 import { clientAddress } from "../../../../utils/client-address"

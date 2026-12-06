@@ -1,4 +1,4 @@
-import { getEventContext, HTTPError, type H3EventContext } from "h3"
+import { getEventContext, HTTPError, type H3EventContext } from "vite-hub/server"
 import { definePlugin } from "nitro"
 import { useRuntimeConfig } from "nitro/runtime-config"
 import { HUB_SKILLS_PATH } from "#shared/links"

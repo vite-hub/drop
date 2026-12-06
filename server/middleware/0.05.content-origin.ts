@@ -1,4 +1,4 @@
-import { defineHandler } from "h3"
+import { defineHandler } from "vite-hub/server"
 
 export default defineHandler(async (event) => {
   const { FRAME_HOST_HTML, contentHost } = await import("../utils/content-origin")

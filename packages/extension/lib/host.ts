@@ -11,7 +11,6 @@ import { blocked, type Policy } from "./injection"
 import {
   ENDED,
   forgetSession,
-  heldSession,
   indexed,
   lastIndex,
   NOTES_TARGET,
@@ -159,8 +158,6 @@ export async function host(request: ReviewHostRequest, from: HostSender, binding
   if (!matches) {
     if (request.type === "session") return null
     if (request.type === "open") return { opened: false }
-    if (request.type === "related" && request.probe && binding.connection === null)
-      return answer(200, { linked: false })
     return ENDED
   }
   try {
@@ -223,9 +220,6 @@ async function boundHost(
         expected,
       )
     }
-    case "related":
-      if (request.probe && !(await heldSession(origin, target, expected))) return answer(200, { linked: false })
-      return reviewFetch(origin, target, "/api/review/related", { method: "GET" }, expected)
     case "presence":
       if (target === NOTES_TARGET.id) return answer(404, { message: "Notes are private: nobody else is here." })
       return reviewFetch(origin, target, "/api/review/presence", { method: "POST" }, expected)

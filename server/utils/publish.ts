@@ -1,4 +1,4 @@
-import { type H3Event, HTTPError } from "h3"
+import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { AgentInputSchema, agentMetadata } from "#shared/agent"
 import { LIFETIMES, MAX_KEEP_REASON } from "#shared/expiry"

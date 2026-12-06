@@ -1,4 +1,4 @@
-import { defineValidatedHandler } from "h3"
+import { defineValidatedHandler } from "vite-hub/server"
 import { AppSchema } from "#shared/schemas"
 import { dropPageUrl, publishApp } from "../utils/drops"
 import { requireIdentity } from "../utils/identity"

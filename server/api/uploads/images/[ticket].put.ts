@@ -1,5 +1,5 @@
 import { useLogger } from "evlog/nitro/v3"
-import { assertBodySize, defineHandler, getRouterParam, HTTPError } from "h3"
+import { assertBodySize, defineHandler, getRouterParam, HTTPError } from "vite-hub/server"
 import { MAX_FILE_BYTES } from "#shared/schemas"
 import { mcpDrop } from "../../../mcp/format"
 import { readImageUpload, storeDocImage, usedImageUpload } from "../../../utils/doc-images"

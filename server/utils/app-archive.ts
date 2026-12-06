@@ -1,4 +1,4 @@
-import { HTTPError } from "h3"
+import { HTTPError } from "vite-hub/server"
 import { parseTar } from "nanotar"
 import { MAX_APP_BYTES, MAX_APP_FILES, MIB } from "#shared/quotas"
 

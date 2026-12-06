@@ -1,0 +1,1030 @@
+import assert from "node:assert/strict"
+import { mkdir, readFile } from "node:fs/promises"
+import { crc32, deflateSync } from "node:zlib"
+import { chromium } from "playwright"
+
+// DROP_URL=http://127.0.0.1:3027 node test/e2e/live-versions.mjs checks that an open viewer takes a newly published
+// version in place. Run it against a local Drop built for VPS (`DROP_HOST=vps nuxt build`, then
+// `DROP_TEST_SIGNIN=true node .output/server/index.mjs`): `nuxt dev` serves no Realtime sockets, and the viewer hears of
+// a new version through the memory driver's "latest" room. Add `DROP_CONTENT_ORIGIN=http://*-drop.localhost:3027` to the
+// server to run the HTML, app and canvas steps in frames on an origin per drop, as drop.vitehub.dev serves them.
+//
+// Each drop is open twice: a guest on its public link (/d/<id>) and its owner on /drops/<id>. Before a publish, `mark`
+// tags the window and the viewer's toolbar; after it, `kept` checks both tags are still there, so the page neither
+// reloaded nor remounted the viewer. A step per drop kind adds its own state to `mark` and `kept` (the frame, the
+// scroll anchor, an image's zoom, a video's time, a board's camera) and its own checks. STEPS=2 runs only step 2.
+// Screenshots go to tmp/live-versions/. Exit 1 when any step failed.
+const origin = new URL(process.env.DROP_URL ?? "http://127.0.0.1:3027")
+assert.ok(["127.0.0.1", "localhost"].includes(origin.hostname), "Run it against a local Drop: it signs up accounts")
+const shots = new URL("../../tmp/live-versions/", import.meta.url).pathname
+await mkdir(shots, { recursive: true })
+const WAIT = 30_000
+// How long a held version must stay held: longer than the latest room takes to tell an idle viewer (about a second).
+const HOLD_MS = Number(process.env.HOLD_MS ?? 5000)
+const BAR = '[role="group"][aria-label="Document tools"]'
+
+const browser = await chromium.launch()
+const results = []
+const only = process.env.STEPS?.split(",").map((value) => value.trim())
+
+/** Runs one step; a failed check fails the step and the run moves on. */
+async function step(name, run) {
+  if (only && !only.includes(name.split(".")[0])) return
+  const failures = []
+  const check = (ok, what) => {
+    if (!ok) failures.push(what)
+    return ok
+  }
+  try {
+    await run(check)
+  } catch (error) {
+    failures.push(`threw: ${error instanceof Error ? error.message.split("\n")[0] : error}`)
+  }
+  results.push({ name, failures })
+  console.log(`${failures.length ? "FAIL" : "PASS"} ${name}${failures.map((line) => `\n  - ${line}`).join("")}`)
+}
+
+async function api(context, path, body, method = body ? "POST" : "GET") {
+  const response = await context.request.fetch(new URL(path, origin).href, {
+    method,
+    headers: { origin: origin.origin },
+    ...(body ? { data: body } : {}),
+  })
+  const text = await response.text()
+  if (!response.ok()) throw new Error(`${method} ${path} answered ${response.status()}: ${text.slice(0, 200)}`)
+  return text ? JSON.parse(text) : null
+}
+
+/** Publishes a Markdown drop, or its next version with `supersedes`, and shares it on a public link. */
+async function publish(owner, title, body, supersedes) {
+  const drop = await api(owner, "/api/drops", {
+    filename: "plan.md",
+    title,
+    content: `# ${title}\n\n${body}\n`,
+    supersedes,
+  })
+  if (!supersedes) await api(owner, `/api/drops/${drop.id}`, { share: "public_comment" }, "PATCH")
+  return drop
+}
+
+/** The text of every frame under the page: the doc renders in one. */
+async function frameText(page) {
+  const texts = await Promise.all(
+    page
+      .frames()
+      .slice(1)
+      .map((frame) => frame.evaluate(() => document.body?.innerText ?? "").catch(() => "")),
+  )
+  return texts.join("\n")
+}
+
+/** Polls `condition` until it answers or `timeout` passes; a poll that throws counts as "not yet". */
+async function until(condition, timeout = WAIT) {
+  const end = Date.now() + timeout
+  while (Date.now() < end) {
+    const value = await Promise.resolve()
+      .then(condition)
+      .catch(() => false)
+    if (value) return value
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+  return false
+}
+const shows = (page, text, timeout) => until(async () => (await frameText(page)).includes(text), timeout)
+
+async function open(page, path) {
+  await page.goto(new URL(path, origin).href)
+  await page.locator(BAR).first().waitFor({ timeout: WAIT })
+  await page.waitForFunction(() => document.querySelector("#__nuxt")?.__vue_app__?.$nuxt?.isHydrating === false, null, {
+    timeout: WAIT,
+  })
+}
+
+/** Tags what a reload or a remount would replace. Kind steps add their own tags here. */
+const mark = (page) =>
+  page.evaluate((bar) => {
+    window.__mark = 1
+    document.querySelector(bar).__mark = 1
+  }, BAR)
+/** Which tags survived: `window` false means the page reloaded, `viewer` false that the viewer remounted. */
+const kept = (page) =>
+  page.evaluate((bar) => ({ window: window.__mark === 1, viewer: document.querySelector(bar)?.__mark === 1 }), BAR)
+function checkKept(check, state, who) {
+  check(state.window, `${who}: the page didn't reload`)
+  check(state.viewer, `${who}: the viewer stayed mounted (its toolbar is the same element)`)
+}
+
+const shot = (page, name) => page.screenshot({ path: `${shots}${name}.png` })
+const commentMode = (page) => page.getByRole("button", { name: /^Comments/ }).first()
+const newComment = (page) => page.getByRole("region", { name: "New comment" }).getByRole("textbox", { name: "Comment" })
+
+// The owner publishes; a guest, in a context of their own, reads the public link.
+const owner = await browser.newContext({ viewport: { width: 1400, height: 900 } })
+await api(owner, "/api/auth/sign-up/email", {
+  name: "Owner",
+  email: `live-${crypto.randomUUID()}@example.test`,
+  password: "live-versions-password",
+})
+const guest = await browser.newContext({ viewport: { width: 1400, height: 900 } })
+const errors = []
+const tab = async (context) => {
+  const page = await context.newPage()
+  page.on("pageerror", (error) => errors.push(error.message))
+  return page
+}
+
+/** Publishes a file as a drop, or as the next version of `supersedes`, and shares a new drop on a public link. */
+async function upload(context, name, mimeType, buffer, supersedes) {
+  const response = await context.request.fetch(new URL("/api/files", origin).href, {
+    method: "POST",
+    headers: { origin: origin.origin },
+    multipart: { file: { name, mimeType, buffer }, ...(supersedes ? { supersedes } : {}) },
+  })
+  if (!response.ok())
+    throw new Error(`POST /api/files answered ${response.status()}: ${(await response.text()).slice(0, 200)}`)
+  const drop = await response.json()
+  if (!supersedes) await api(context, `/api/drops/${drop.id}`, { share: "public_comment" }, "PATCH")
+  return drop
+}
+
+function png(width, height, [red, green, blue]) {
+  const row = Buffer.concat([
+    Buffer.from([0]),
+    Buffer.from(Array.from({ length: width }, () => [red, green, blue]).flat()),
+  ])
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data])
+    const length = Buffer.alloc(4)
+    length.writeUInt32BE(data.length)
+    const sum = Buffer.alloc(4)
+    sum.writeUInt32BE(crc32(body))
+    return Buffer.concat([length, body, sum])
+  }
+  const head = Buffer.alloc(13)
+  head.writeUInt32BE(width, 0)
+  head.writeUInt32BE(height, 4)
+  head.set([8, 2, 0, 0, 0], 8)
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", head),
+    chunk("IDAT", deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))),
+    chunk("IEND", Buffer.alloc(0)),
+  ])
+}
+
+/** A PDF with `count` pages, each saying `label` and its number. */
+function pdf(count, label) {
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    `<< /Type /Pages /Kids [${Array.from({ length: count }, (_, i) => `${4 + i * 2} 0 R`).join(" ")}] /Count ${count} >>`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ]
+  for (let page = 1; page <= count; page++) {
+    const text = `BT /F1 36 Tf 72 700 Td (${label} page ${page}) Tj ET`
+    objects.push(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${5 + (page - 1) * 2} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`,
+    )
+    objects.push(`<< /Length ${text.length} >>\nstream\n${text}\nendstream`)
+  }
+  let out = "%PDF-1.4\n"
+  const offsets = objects.map((body, i) => {
+    const at = out.length
+    out += `${i + 1} 0 obj\n${body}\nendobj\n`
+    return at
+  })
+  const xref = out.length
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((at) => `${String(at).padStart(10, "0")} 00000 n \n`).join("")}`
+  out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  return Buffer.from(out, "latin1")
+}
+
+// Solid-colour clips of 30, 31 and 32 seconds, a few KB each, so the run needs no ffmpeg:
+// `ffmpeg -f lavfi -i color=c=0x3366cc:size=32x32:rate=1:duration=30 -c:v libvpx -b:v 1k -g 10 clip-30.webm`
+const webm = (seconds) => readFile(new URL(`fixtures/clip-${seconds}.webm`, import.meta.url))
+
+const rectangle = (id, index, x, color) => ({
+  id,
+  index,
+  type: "rectangle",
+  x,
+  y: 0,
+  width: 200,
+  height: 120,
+  angle: 0,
+  strokeColor: color,
+  backgroundColor: color,
+  fillStyle: "solid",
+  strokeWidth: 1,
+  strokeStyle: "solid",
+  roughness: 0,
+  opacity: 100,
+  groupIds: [],
+  frameId: null,
+  roundness: null,
+  seed: 1,
+  version: 1,
+  versionNonce: 1,
+  isDeleted: false,
+  boundElements: null,
+  updated: 1,
+  link: null,
+  locked: false,
+})
+const board = (...elements) => Buffer.from(JSON.stringify({ type: "excalidraw", version: 2, elements }))
+
+/** The bounding box of the pixels near `color` in a screenshot of the page, or null. */
+async function colorBox(page, [red, green, blue]) {
+  const picture = (await page.screenshot()).toString("base64")
+  return page.evaluate(
+    async ([data, want]) => {
+      const image = new Image()
+      image.src = `data:image/png;base64,${data}`
+      await image.decode()
+      const canvas = document.createElement("canvas")
+      canvas.width = image.width
+      canvas.height = image.height
+      const context = canvas.getContext("2d")
+      context.drawImage(image, 0, 0)
+      const { data: pixels } = context.getImageData(0, 0, canvas.width, canvas.height)
+      let box = null
+      for (let at = 0; at < pixels.length; at += 4) {
+        if (
+          Math.abs(pixels[at] - want[0]) + Math.abs(pixels[at + 1] - want[1]) + Math.abs(pixels[at + 2] - want[2]) >
+          40
+        )
+          continue
+        const x = (at / 4) % canvas.width
+        const y = Math.floor(at / 4 / canvas.width)
+        box = box
+          ? {
+              left: Math.min(box.left, x),
+              top: Math.min(box.top, y),
+              right: Math.max(box.right, x),
+              bottom: Math.max(box.bottom, y),
+            }
+          : { left: x, top: y, right: x, bottom: y }
+      }
+      return box
+    },
+    [picture, [red, green, blue]],
+  )
+}
+const sameBox = (first, second) =>
+  Boolean(first && second) &&
+  ["left", "top", "right", "bottom"].every((side) => Math.abs(first[side] - second[side]) <= 2)
+
+// The media steps share one open pair of viewers; `freshReaders` opens a new Markdown drop in both.
+let doc, reader, writer, viewers
+async function freshReaders() {
+  ;({ reader, writer, viewers } = await openReaders(V1))
+  doc = { id: new URL(writer.url()).pathname.split("/").pop() }
+}
+
+/** Runs `run` for the public reader and the owner, each on a drop of their own kind, then closes nothing. */
+const both = async (run) => {
+  for (const viewer of viewers) await run(viewer)
+}
+
+const V1 = "The first version's only paragraph."
+const V2 = "The second version replaced it."
+const V3 = "The third version, held while a comment is written."
+async function openReaders(first, { ownerQuery = "", poll = "" } = {}) {
+  const title = "Live plan"
+  const doc = await publish(owner, title, first + poll)
+  const reader = await tab(guest)
+  const writer = await tab(owner)
+  const viewers = [
+    { page: reader, who: "public link", path: `/d/${doc.id}` },
+    { page: writer, who: "/drops", path: `/drops/${doc.id}${ownerQuery}` },
+  ]
+  for (const { page, path } of viewers) await open(page, path)
+  return { reader, writer, viewers, next: (body) => publish(owner, title, body + poll, doc.id) }
+}
+
+async function checkHeld(check, reader, writer, before, after) {
+  check(await shows(reader, after), "the idle public reader shows the new version")
+  await writer.waitForTimeout(HOLD_MS)
+  const text = await frameText(writer)
+  check(text.includes(before) && !text.includes(after), "the writer still reads the previous version")
+}
+
+await step("1. Markdown: both viewers show v2 in place", async (check) => {
+  const { viewers, next } = await openReaders(V1)
+  for (const { page, who } of viewers) {
+    check(await shows(page, V1), `${who}: v1 shows`)
+    await mark(page)
+  }
+  await next(V2)
+  for (const { page, who } of viewers) {
+    check(await shows(page, V2), `${who}: v2 shows without a reload`)
+    checkKept(check, await kept(page), who)
+    await shot(page, `1-${who.replace(/\W+/g, "-")}`)
+  }
+})
+
+await step("2. Markdown: an open annotation composer holds a publish until it closes", async (check) => {
+  const { reader, writer: page, next } = await openReaders(V1)
+  await mark(page)
+  if ((await commentMode(page).getAttribute("aria-pressed")) !== "true") await commentMode(page).click()
+  const box = await page.locator("iframe").first().boundingBox()
+  assert.ok(box, "the doc's frame is on the page")
+  await page.mouse.click(box.x + box.width / 2, box.y + 120)
+  await newComment(page).waitFor({ timeout: WAIT })
+  const draft = "Half a thought about the first version"
+  await newComment(page).fill(draft)
+
+  await next(V3)
+  await checkHeld(check, reader, page, V1, V3)
+  check(
+    (await newComment(page)
+      .inputValue()
+      .catch(() => "")) === draft,
+    "the draft is untouched",
+  )
+  await shot(page, "2-held")
+
+  await page.keyboard.press("Escape")
+  if ((await commentMode(page).getAttribute("aria-pressed")) === "true") await commentMode(page).click()
+  check(await shows(page, V3), "the new version shows once the composer and comments close")
+  checkKept(check, await kept(page), "/drops")
+  await shot(page, "2-applied")
+})
+
+await step("3. Markdown: a whole-page draft holds a publish until the card closes", async (check) => {
+  const { reader, writer, next } = await openReaders(V1)
+  await commentMode(writer).click()
+  const trigger = writer.getByRole("button", { name: "Comment on the whole page", exact: true })
+  await trigger.click()
+  const field = writer.getByRole("textbox", { name: "Comment on this item" })
+  const draft = "A whole-page draft about the first version"
+  await field.fill(draft)
+
+  await next(V2)
+  await checkHeld(check, reader, writer, V1, V2)
+  check((await field.inputValue()) === draft, "the whole-page draft is untouched")
+  await trigger.click()
+  check(await shows(writer, V2), "the new version shows after closing the whole-page card")
+  await trigger.click()
+  check((await field.inputValue()) === "", "the old draft cannot be sent on the new version")
+})
+
+await step("4. Markdown: a draft answer holds a publish until the question folds", async (check) => {
+  const poll = "\n\n::poll{#layout}\nWhich layout?\n\n- [ ] Tabs\n- [ ] Sidebar\n::"
+  const { reader, writer, next } = await openReaders(V1, { poll })
+  const field = writer.getByRole("textbox", { name: "Your own answer" })
+  const draft = "A different layout for the first version"
+  await field.fill(draft)
+
+  await next(V2)
+  await checkHeld(check, reader, writer, V1, V2)
+  check((await field.inputValue()) === draft, "the draft answer is untouched")
+  await writer.getByRole("button", { name: "Fold", exact: true }).click()
+  check(await shows(writer, V2), "the new version shows after folding the question")
+})
+
+await step("5. Markdown: a dismissed editor stays closed after a publish", async (check) => {
+  const { reader, writer, next } = await openReaders(V1, { ownerQuery: "?edit=1" })
+  const close = writer.getByRole("button", { name: "Close", exact: true })
+  await close.waitFor({ timeout: WAIT })
+  await close.click()
+  await close.waitFor({ state: "hidden", timeout: WAIT })
+
+  await next(V2)
+  check(await shows(reader, V2), "the idle public reader shows v2")
+  check(await shows(writer, V2), "the owner follows v2 without reopening the editor")
+  check(!(await close.isVisible()), "the editor stays closed")
+})
+
+/** The frame the doc renders in, or null. */
+async function docFrame(page) {
+  for (const frame of page.frames().slice(1))
+    if (await frame.evaluate(() => Boolean(document.querySelector("main > article.typeset"))).catch(() => false))
+      return frame
+  return null
+}
+
+/** A tall HTML page of sections with ids, so the new version has an element to scroll back to. */
+const htmlPage = (marker) =>
+  `<!doctype html><html><body style="margin:0;font:16px sans-serif"><p>${marker}</p>${Array.from(
+    { length: 40 },
+    (_, n) => `<section id="part-${n}" style="height:400px">Part ${n}</section>`,
+  ).join("")}</body></html>`
+/** Counts, at every animation frame, how few of the drop's frames are in view; `fewest` stops and reads it. */
+const countFrames = (page, title) =>
+  page.evaluate((title) => {
+    window.__fewest = Infinity
+    const count = () => {
+      const shown = [...document.querySelectorAll(`iframe[title="${CSS.escape(title)}"]`)].filter((frame) => {
+        const box = frame.getBoundingClientRect()
+        const style = getComputedStyle(frame)
+        return box.width > 0 && box.height > 0 && style.visibility !== "hidden" && Number(style.opacity) > 0
+      })
+      window.__fewest = Math.min(window.__fewest, shown.length)
+      window.__counting = requestAnimationFrame(count)
+    }
+    count()
+  }, title)
+const fewest = (page) =>
+  page.evaluate(() => {
+    cancelAnimationFrame(window.__counting)
+    return window.__fewest
+  })
+/** The frame whose page holds `text`. */
+const frameWith = async (page, text) => {
+  for (const frame of page.frames().slice(1))
+    if (await frame.evaluate((wanted) => document.body?.innerText.includes(wanted), text).catch(() => false))
+      return frame
+  return null
+}
+
+await step("6. Markdown: the doc's frame takes v4 in place and marks what changed", async (check) => {
+  const V4 = "The fourth version, patched into the open doc."
+  const { viewers, next } = await openReaders(V1)
+  for (const { page } of viewers) {
+    await mark(page)
+    await (await docFrame(page))?.evaluate(() => (window.__mark = 1))
+  }
+  await next(V4)
+  for (const { page, who } of viewers) {
+    check(await shows(page, V4), `${who}: v4 shows`)
+    checkKept(check, await kept(page), who)
+    const frame = await docFrame(page)
+    check((await frame?.evaluate(() => window.__mark)) === 1, `${who}: the doc's frame kept its document`)
+    check(
+      (await frame?.evaluate(() => document.querySelectorAll(".drop-changed").length)) >= 1,
+      `${who}: the changed paragraph is marked`,
+    )
+    await shot(page, `6-${who.replace(/\W+/g, "-")}`)
+  }
+})
+
+await step("7. Markdown: a comment written and put away survives a new version", async (check) => {
+  await freshReaders()
+  const page = writer
+  await mark(page)
+  if ((await commentMode(page).getAttribute("aria-pressed")) !== "true") await commentMode(page).click()
+  const box = await page.locator("iframe").first().boundingBox()
+  assert.ok(box, "the doc's frame is on the page")
+  await page.mouse.click(box.x + box.width / 2, box.y + 200)
+  await newComment(page).waitFor({ timeout: WAIT })
+  const draft = "Unsent, put away before the fourth version"
+  await newComment(page).fill(draft)
+  await page.keyboard.press("Escape")
+  if ((await commentMode(page).getAttribute("aria-pressed")) === "true") await commentMode(page).click()
+  await publish(owner, "Live plan", "The fourth version came while a draft was put away.", doc.id)
+  check(await shows(page, "The fourth version came"), "v4 shows")
+  checkKept(check, await kept(page), "/drops")
+  await commentMode(page).click()
+  const line = await page
+    .frameLocator('iframe[title="Live plan"]:not([inert])')
+    .getByText("The fourth version came")
+    .boundingBox()
+  assert.ok(line, "v4's paragraph is on the page")
+  await page.mouse.click(line.x + 40, line.y + line.height / 2)
+  const back = await newComment(page)
+    .inputValue({ timeout: 5000 })
+    .catch(() => "")
+  check(back === draft, `the draft is still in the composer (found "${back}")`)
+  await shot(page, "7-draft")
+  await page.keyboard.press("Escape")
+})
+
+await step(
+  "8. Image: each version swaps the picture into the same frame and element, two at once too",
+  async (check) => {
+    await freshReaders()
+    const image = await upload(owner, "swatch.png", "image/png", png(64, 48, [220, 30, 30]))
+    const frameOf = async (page) => {
+      for (const frame of page.frames()) if (await frame.$("img[data-drop-page-image]").catch(() => null)) return frame
+      return null
+    }
+    const width = async (page) =>
+      (await frameOf(page))?.evaluate(() => document.querySelector("img[data-drop-page-image]").naturalWidth)
+    const same = async (page) =>
+      (await frameOf(page))?.evaluate(
+        () => window.__mark === 1 && document.querySelector("img[data-drop-page-image]").__mark === 1,
+      )
+    await both(async ({ page, path, who }) => {
+      await open(page, `${path.split("/").slice(0, -1).join("/")}/${image.id}`)
+      check(await until(() => frameOf(page)), `${who}: the image shows`)
+      await (
+        await frameOf(page)
+      ).evaluate(() => {
+        window.__mark = 1
+        document.querySelector("img[data-drop-page-image]").__mark = 1
+      })
+      await mark(page)
+    })
+    await upload(owner, "swatch.png", "image/png", png(80, 60, [30, 160, 60]), image.id)
+    await both(async ({ page, who }) => {
+      check(await until(async () => (await width(page)) === 80), `${who}: v2's picture shows`)
+      check(await same(page), `${who}: v2 is in v1's frame and image element`)
+    })
+    await upload(owner, "swatch.png", "image/png", png(96, 72, [30, 60, 200]), image.id)
+    await upload(owner, "swatch.png", "image/png", png(112, 84, [200, 160, 30]), image.id)
+    await both(async ({ page, who }) => {
+      check(await until(async () => (await width(page)) === 112), `${who}: v4, published right after v3, shows`)
+      check(await same(page), `${who}: v4 is still in v1's frame and image element`)
+      checkKept(check, await kept(page), who)
+      await shot(page, `8-${who.replace(/\W+/g, "-")}`)
+    })
+  },
+)
+
+await step("9. Video: v2 keeps the time, and a playing video keeps playing", async (check) => {
+  await freshReaders()
+  const clip = await upload(owner, "clip.webm", "video/webm", await webm(30))
+  const state = (page) =>
+    page.evaluate(() => {
+      const video = document.querySelector("video")
+      return {
+        src: video.currentSrc,
+        time: video.currentTime,
+        paused: video.paused,
+        ready: video.readyState,
+        duration: video.duration,
+        same: video.__mark === 1,
+      }
+    })
+  const swappedTo = (page, duration) =>
+    until(async () => (await state(page)).ready >= 1 && Math.abs((await state(page)).duration - duration) < 0.5)
+  await both(async ({ page, path, who }) => {
+    await open(page, `${path.split("/").slice(0, -1).join("/")}/${clip.id}`)
+    await page.locator("video").waitFor({ timeout: WAIT })
+    check(await until(async () => (await state(page)).ready >= 1), `${who}: the clip loads`)
+    await page.evaluate(() => {
+      const video = document.querySelector("video")
+      video.__mark = 1
+      video.pause()
+      video.currentTime = 12
+    })
+    check(await until(async () => Math.abs((await state(page)).time - 12) < 0.5), `${who}: the clip is at 12 s`)
+    await mark(page)
+  })
+  await upload(owner, "clip.webm", "video/webm", await webm(31), clip.id)
+  await both(async ({ page, who }) => {
+    check(await swappedTo(page, 31), `${who}: v2's clip loads`)
+    const now = await state(page)
+    check(now.same, `${who}: the same video element`)
+    check(Math.abs(now.time - 12) < 1, `${who}: still at 12 s, not ${now.time}`)
+    check(now.paused, `${who}: still paused`)
+    checkKept(check, await kept(page), who)
+  })
+  await writer.evaluate(() => {
+    const video = document.querySelector("video")
+    video.muted = true
+    return video.play()
+  })
+  const before = (await state(writer)).time
+  await upload(owner, "clip.webm", "video/webm", await webm(32), clip.id)
+  check(await swappedTo(writer, 32), "/drops: v3's clip loads")
+  const playing = await state(writer)
+  check(
+    !playing.paused && playing.time >= before - 1,
+    `/drops: still playing from about ${before.toFixed(1)} s (at ${playing.time.toFixed(1)} s, paused ${playing.paused})`,
+  )
+  await shot(writer, "9-video")
+})
+
+await step("10. PDF: v2 keeps the page and the zoom", async (check) => {
+  await freshReaders()
+  const file = await upload(owner, "plan.pdf", "application/pdf", pdf(3, "First"))
+  const pageBox = (page) => page.getByRole("textbox", { name: "Page" })
+  const percent = (page) => page.getByRole("button", { name: /^\d+%$/ })
+  await both(async ({ page, path }) => {
+    await open(page, `${path.split("/").slice(0, -1).join("/")}/${file.id}`)
+    await pageBox(page).waitFor({ timeout: WAIT })
+    await pageBox(page).fill("2")
+    await pageBox(page).press("Enter")
+    await page.getByRole("button", { name: "Zoom in" }).click()
+    await page.waitForTimeout(500)
+    await page.evaluate(() => (document.querySelector(".pdf-pane").__mark = 1))
+    await mark(page)
+  })
+  const was = await percent(reader).textContent()
+  await upload(owner, "plan.pdf", "application/pdf", pdf(4, "Second"), file.id)
+  await both(async ({ page, who }) => {
+    check(await until(async () => (await page.getByText("/ 4").count()) > 0), `${who}: v2's four pages show`)
+    await page.waitForTimeout(1000)
+    check((await pageBox(page).inputValue()) === "2", `${who}: still on page 2 (${await pageBox(page).inputValue()})`)
+    check(
+      (await percent(page).textContent()) === was,
+      `${who}: still zoomed to ${was} (${await percent(page).textContent()})`,
+    )
+    check(await page.evaluate(() => document.querySelector(".pdf-pane")?.__mark === 1), `${who}: the same PDF pane`)
+    checkKept(check, await kept(page), who)
+  })
+  await shot(reader, "10-pdf")
+})
+
+await step("11. Board: v2 keeps the camera", async (check) => {
+  await freshReaders()
+  const RED = [255, 0, 0]
+  const BLUE = [0, 0, 255]
+  const drawing = await upload(owner, "board.excalidraw", "application/json", board(rectangle("a", "a0", 0, "#ff0000")))
+  const { version } = await api(owner, `/api/drops/${drawing.id}`)
+  const boxes = {}
+  await both(async ({ page, path, who }) => {
+    await open(page, `${path.split("/").slice(0, -1).join("/")}/${drawing.id}`)
+    check(await until(() => colorBox(page, RED)), `${who}: the board shows its rectangle`)
+    await page.getByRole("button", { name: "Zoom in" }).click()
+    await page.mouse.move(700, 300)
+    await page.mouse.wheel(0, 60)
+    await page.waitForTimeout(600)
+    boxes[who] = await colorBox(page, RED)
+    await page.evaluate(() => (document.querySelector(".excalidraw").__mark = 1))
+    await mark(page)
+  })
+  const snapshot = `**/api/drops/${drawing.id}/board?*`
+  let reading = false
+  const release = Promise.withResolvers()
+  const passed = Promise.withResolvers()
+  const hold = async (route) => {
+    if (new URL(route.request().url()).searchParams.get("v") === String(version)) return route.continue()
+    reading = true
+    await release.promise
+    await route.continue().finally(passed.resolve)
+  }
+  await writer.route(snapshot, hold)
+  const canvas = writer.locator(".board canvas.interactive").first()
+  await canvas.evaluate((el) => {
+    el.addEventListener("pointerdown", () => (window.__boardPointerDown = true))
+  })
+  const box = await canvas.boundingBox()
+  assert.ok(box, "the outgoing canvas is visible")
+  const centerX = box.x + box.width / 2
+  const centerY = box.y + box.height / 2
+  const draw = writer.getByRole("radio", { name: "Draw" })
+  await writer.locator("label", { has: draw }).click()
+  assert.ok(await until(() => draw.isChecked()), "the owner picks Draw")
+  await writer.mouse.move(centerX, centerY)
+  await writer.mouse.down()
+  try {
+    await upload(
+      owner,
+      "board.excalidraw",
+      "application/json",
+      board(rectangle("a", "a0", 0, "#ff0000"), rectangle("b", "a1", 260, "#0000ff")),
+      drawing.id,
+    )
+    await writer.waitForTimeout(HOLD_MS)
+    check(!reading, "v2 waits while the owner is drawing")
+    const saved = writer.waitForRequest(
+      (request) =>
+        request.method() === "POST" &&
+        new URL(request.url()).pathname === `/api/drops/${drawing.id}/board` &&
+        request.postDataJSON().elements.some((element) => element.type === "freedraw"),
+    )
+    await writer.mouse.move(centerX + 40, centerY + 40, { steps: 4 })
+    await writer.mouse.up()
+    await saved
+    assert.ok(await until(() => reading), "the owner's new snapshot request is held")
+    const intercepts = await canvas.evaluate((el, point) => document.elementFromPoint(point.x, point.y) === el, {
+      x: centerX,
+      y: centerY,
+    })
+    check(!intercepts, "the outgoing canvas is not a pointer target")
+    await writer.evaluate(() => (window.__boardPointerDown = false))
+    await writer.mouse.move(centerX, centerY)
+    await writer.mouse.down()
+    await writer.mouse.move(centerX + 40, centerY + 40, { steps: 4 })
+    await writer.mouse.up()
+    check(!(await writer.evaluate(() => window.__boardPointerDown)), "drawing input cannot reach the outgoing canvas")
+  } finally {
+    release.resolve()
+    if (reading) await passed.promise
+    await writer.unroute(snapshot, hold)
+  }
+  await both(async ({ page, who }) => {
+    check(await until(() => colorBox(page, BLUE)), `${who}: v2's second rectangle shows`)
+    const after = await colorBox(page, RED)
+    check(
+      sameBox(boxes[who], after),
+      `${who}: the first rectangle stays put ${JSON.stringify(boxes[who])} -> ${JSON.stringify(after)}`,
+    )
+    check(await page.evaluate(() => document.querySelector(".excalidraw")?.__mark === 1), `${who}: the same canvas`)
+    checkKept(check, await kept(page), who)
+    await shot(page, `11-${who.replace(/\W+/g, "-")}`)
+  })
+})
+
+await step(
+  "12. HTML: v2 swaps in under the open page, at the same scroll, with a frame always in view",
+  async (check) => {
+    const H1 = "The page's first version."
+    const H2 = "The page's second version."
+    const html = await api(owner, "/api/drops", { filename: "page.html", title: "Live page", content: htmlPage(H1) })
+    await api(owner, `/api/drops/${html.id}`, { share: "public_comment" }, "PATCH")
+    await freshReaders()
+    const page = reader
+    await open(page, `/d/${html.id}`)
+    check(await shows(page, H1), "v1 shows")
+    const first = await frameWith(page, H1)
+    assert.ok(first, "v1's frame is on the page")
+    const scrolled = await first.evaluate(() => {
+      scrollTo(0, 2345)
+      return scrollY
+    })
+    await mark(page)
+    await countFrames(page, "Live page")
+
+    await api(owner, "/api/drops", {
+      filename: "page.html",
+      title: "Live page",
+      content: htmlPage(H2),
+      supersedes: html.id,
+    })
+    check(await shows(page, H2), "v2 shows without a reload")
+    check(
+      await until(async () => (await page.locator('iframe[title="Live page"]').count()) === 1),
+      "v1's frame is discarded",
+    )
+    const least = await fewest(page)
+    check(least >= 1, `a frame was in view at every animation frame (fewest: ${least})`)
+    const second = await frameWith(page, H2)
+    const y = second ? await second.evaluate(() => scrollY) : -1
+    check(Math.abs(y - scrolled) <= 4, `v2 opens where v1 was scrolled (${scrolled}px, now ${y}px)`)
+    checkKept(check, await kept(page), "public link")
+    await shot(page, "12-html")
+  },
+)
+
+await step("13. App: v2 swaps in on the page the reader navigated to, keeping ?path= and the scroll", async (check) => {
+  const A1 = "The app's guide, first version."
+  const A2 = "The app's guide, second version."
+  const home = `<!doctype html><html><body><p>The app's home.</p><a href="guide.html">Open the guide</a></body></html>`
+  const app = await api(owner, "/api/apps", {
+    name: "Live app",
+    files: { "index.html": home, "guide.html": htmlPage(A1) },
+  })
+  const { title, contentGrant } = await api(owner, `/api/drops/${app.id}`)
+  const page = await tab(owner)
+  await open(page, `/drops/${app.id}`)
+  check(await shows(page, "The app's home."), "the app opens on its home page")
+  await (await frameWith(page, "The app's home."))?.click("a")
+  check(await shows(page, A1), "the link opens the guide inside the app")
+  const path = await until(() => new URL(page.url()).searchParams.get("path"))
+  check(path, "the address names the guide in ?path=")
+  // On a content origin the link loads the guide in a second frame that swaps in; read v1 once that swap is done.
+  check(
+    await until(async () => (await page.locator(`iframe[title=${JSON.stringify(title)}]`).count()) === 1),
+    "the guide's frame swaps in",
+  )
+  const first = await frameWith(page, A1)
+  assert.ok(first, "the guide's frame is on the page")
+  const scrolled = await first.evaluate(() => {
+    scrollTo(0, 2345)
+    return scrollY
+  })
+  await mark(page)
+  await countFrames(page, title)
+
+  const feed = new URL("/__live-versions-feed", origin).href
+  const replacement = htmlPage(A2)
+    .replace("<html>", '<html style="visibility:hidden">')
+    .replace('<body style="', '<body style="visibility:visible;')
+    .replace("</body>", `<iframe title="Live feed" src="${feed}"></iframe></body>`)
+  const releaseFeed = Promise.withResolvers()
+  let feedStarted = false
+  await page.route(feed, async (route) => {
+    feedStarted = true
+    await releaseFeed.promise
+    await route.fulfill({ contentType: "text/html", body: "Live feed" })
+  })
+  const publishGuide = () => api(owner, "/api/apps", { id: app.id, files: { "guide.html": replacement } })
+
+  // With an origin per drop, the app's pages aren't in the drop's JSON: the frame reads each page on its own origin.
+  if (contentGrant) {
+    let reading = false
+    const release = Promise.withResolvers()
+    const passed = Promise.withResolvers()
+    const hold = async (route) => {
+      if (route.request().headers()["x-drop-read"] !== "page") return route.continue()
+      reading = true
+      await release.promise
+      await route.continue().finally(passed.resolve)
+    }
+    await page.route("**/guide.html", hold)
+    try {
+      await publishGuide()
+      check(await until(() => reading), "v2's guide read is held")
+      await page.waitForTimeout(7000)
+      const element = await first.frameElement().catch(() => null)
+      check(
+        await element?.evaluate(
+          (el) => el.isConnected && getComputedStyle(el).zIndex === "1" && getComputedStyle(el).opacity === "1",
+        ),
+        "v1's guide stays on top while the replacement host is blank",
+      )
+    } finally {
+      release.resolve()
+      if (reading) await passed.promise
+      await page.unroute("**/guide.html", hold)
+    }
+  } else {
+    await publishGuide()
+  }
+  try {
+    check(await until(() => feedStarted), "the replacement starts reading its embedded feed")
+    check(
+      await until(() => first.isDetached(), 7000),
+      "v2 replaces the outgoing document before its embedded feed answers",
+    )
+  } finally {
+    releaseFeed.resolve()
+  }
+  check(await shows(page, A2), "v2's guide shows without a reload")
+  check(
+    await until(async () => (await page.locator(`iframe[title=${JSON.stringify(title)}]`).count()) === 1),
+    "v1's guide is discarded",
+  )
+  check(new URL(page.url()).searchParams.get("path") === path, `?path= still names the guide (${page.url()})`)
+  const least = await fewest(page)
+  check(least >= 1, `a frame was in view at every animation frame (fewest: ${least})`)
+  const second = await frameWith(page, A2)
+  const y = second ? await second.evaluate(() => scrollY) : -1
+  check(Math.abs(y - scrolled) <= 4, `v2 opens where v1 was scrolled (${scrolled}px, now ${y}px)`)
+  checkKept(check, await kept(page), "/drops")
+  await shot(page, "13-app")
+  await page.close()
+})
+
+await step("14. Prototype canvas: v2 opens at the camera v1 was at, set before it shows", async (check) => {
+  const section = (id, text) =>
+    `<section id="${id}" data-variant="${id}"><div style="height:600px;font:32px sans-serif">${text}</div></section>`
+  const prototype = (second) =>
+    `<!doctype html><html><body>${section("first", "The first item.")}${section("second", second)}<script src="https://drop.vitehub.dev/prototype/assets/picker.js"></script></body></html>`
+  const P1 = "The second item, first version."
+  const P2 = "The second item, second version."
+  const drop = await api(owner, "/api/drops", { filename: "canvas.html", title: "Live canvas", content: prototype(P1) })
+  const page = await tab(owner)
+  // Every frame notes the messages Drop sends it, to check the camera came before the frame was shown.
+  await page.addInitScript(() => {
+    if (window === top) return
+    window.__heard = []
+    const listen = () =>
+      addEventListener("message", (event) => {
+        const m = event.data
+        if (m?.__drop) window.__heard.push(m.type === "picker" ? `picker:${m.do}` : m.type)
+      })
+    listen()
+    // A content-origin host writes the page with document.open(), which drops every listener on the window.
+    const { value: openDocument } = Object.getOwnPropertyDescriptor(Document.prototype, "open")
+    Document.prototype.open = function (...args) {
+      const opened = Reflect.apply(openDocument, this, args)
+      listen()
+      return opened
+    }
+  })
+  await open(page, `/drops/${drop.id}`)
+  check(await shows(page, P1), "v1 shows")
+  const viewOn = (version) => {
+    const hash = decodeURIComponent(new URL(page.url()).hash)
+    return hash.endsWith(`,v${version}`) ? hash.slice(0, -`,v${version}`.length) : null
+  }
+  // Set the camera once the frame has reported its canvas: a first report without a view clears a view hash.
+  await page.getByRole("button", { name: /^Zoom, \d+%$/ }).waitFor({ timeout: WAIT })
+  await page.evaluate(() => (location.hash = "#@first,200,150,150z,v1"))
+  check(await until(() => page.getByRole("button", { name: "Zoom, 150%" }).isVisible()), "v1's canvas takes the camera")
+  const before = await until(() => viewOn(1))
+  check(before, `the camera is in the address (${page.url()})`)
+  await mark(page)
+  await countFrames(page, "Live canvas")
+
+  await api(owner, "/api/drops", {
+    filename: "canvas.html",
+    title: "Live canvas",
+    content: prototype(P2),
+    supersedes: drop.id,
+  })
+  check(await shows(page, P2), "v2 shows without a reload")
+  check(
+    await until(async () => (await page.locator('iframe[title="Live canvas"]').count()) === 1),
+    "v1's frame is discarded",
+  )
+  const least = await fewest(page)
+  check(least >= 1, `a frame was in view at every animation frame (fewest: ${least})`)
+  const after = await until(() => viewOn(2), 5000)
+  check(after === before, `v2 keeps v1's camera (${before} -> ${after})`)
+  const heard = await (await frameWith(page, P2))?.evaluate(() => window.__heard ?? null)
+  check(
+    Array.isArray(heard) && heard.includes("picker:view") && heard.indexOf("picker:view") < heard.indexOf("settle"),
+    `the camera reached v2 before it settled (${JSON.stringify(heard)})`,
+  )
+  checkKept(check, await kept(page), "/drops")
+  await shot(page, "14-canvas")
+  await page.close()
+})
+
+await step(
+  "15. Markdown: a version that adds a poll swaps in a new frame smoothly, at the same place",
+  async (check) => {
+    const parts = Array.from({ length: 30 }, (_, n) => `## Part ${n}\n\nPart ${n} of the long doc, before the poll.`)
+    const poll = "\n\n::poll{#layout}\nWhich layout?\n\n- [ ] Tabs\n- [ ] Sidebar\n::"
+    const D1 = parts.join("\n\n")
+    const doc = await publish(owner, "Live poll", D1)
+    const page = await tab(guest)
+    await open(page, `/d/${doc.id}`)
+    check(await shows(page, "Part 29 of the long doc"), "v1 shows")
+    const first = await docFrame(page)
+    assert.ok(first, "the doc's frame is on the page")
+    const read = () =>
+      docFrame(page).then((frame) =>
+        frame?.evaluate(() => document.getElementById("part-20")?.getBoundingClientRect().top ?? null),
+      )
+    await first.evaluate(() =>
+      scrollTo({
+        top: document.getElementById("part-20").getBoundingClientRect().top + scrollY - 100,
+        behavior: "instant",
+      }),
+    )
+    const top = await read()
+    await first.evaluate(() => (window.__mark = 1))
+    await mark(page)
+    await countFrames(page, "Live poll")
+
+    await publish(owner, "Live poll", [...parts.slice(0, -1), poll, parts.at(-1)].join("\n\n"), doc.id)
+    check(
+      await until(async () => (await (await docFrame(page))?.locator('[data-question="layout"]').count()) === 1),
+      "v2's poll shows in the document without a reload",
+    )
+    check(
+      await until(async () => (await page.locator('iframe[title="Live poll"]').count()) === 1),
+      "v1's frame is discarded",
+    )
+    const least = await fewest(page)
+    check(least >= 1, `a frame was in view at every animation frame (fewest: ${least})`)
+    check((await (await docFrame(page))?.evaluate(() => window.__mark)) !== 1, "v2 is a new frame, not a morph")
+    const now = await read()
+    check(top !== null && now !== null && Math.abs(now - top) <= 4, `Part 20 stays put (${top}px, now ${now}px)`)
+    checkKept(check, await kept(page), "public link")
+    await shot(page, "15-poll")
+    await page.close()
+  },
+)
+
+await step("16. Two versions published back to back: the doc and an HTML page end on the second", async (check) => {
+  const { viewers, next } = await openReaders(V1)
+  for (const { page } of viewers) {
+    await mark(page)
+    await (await docFrame(page))?.evaluate(() => (window.__mark = 1))
+  }
+  const B1 = "The doc's second version, published first."
+  const B2 = "The doc's third version, published right after."
+  await next(B1)
+  await next(B2)
+  for (const { page, who } of viewers) {
+    check(await shows(page, B2), `${who}: the third version shows`)
+    check(!(await frameText(page)).includes(B1), `${who}: the second version is gone`)
+    checkKept(check, await kept(page), who)
+    check(
+      (await (await docFrame(page))?.evaluate(() => window.__mark)) === 1,
+      `${who}: the doc's frame kept its document`,
+    )
+  }
+
+  const H1 = "The page's first version."
+  const H2 = "The page's second version, published first."
+  const H3 = "The page's third version, published right after."
+  const html = await api(owner, "/api/drops", { filename: "page.html", title: "Quick page", content: htmlPage(H1) })
+  await api(owner, `/api/drops/${html.id}`, { share: "public_comment" }, "PATCH")
+  const page = reader
+  await open(page, `/d/${html.id}`)
+  check(await shows(page, H1), "v1 shows")
+  const first = await frameWith(page, H1)
+  assert.ok(first, "v1's frame is on the page")
+  const scrolled = await first.evaluate(() => {
+    scrollTo(0, 2345)
+    return scrollY
+  })
+  await mark(page)
+  await countFrames(page, "Quick page")
+  const publishPage = (marker) =>
+    api(owner, "/api/drops", {
+      filename: "page.html",
+      title: "Quick page",
+      content: htmlPage(marker),
+      supersedes: html.id,
+    })
+  await publishPage(H2)
+  await publishPage(H3)
+  check(await shows(page, H3), "v3 shows without a reload")
+  check(
+    await until(async () => (await page.locator('iframe[title="Quick page"]').count()) === 1),
+    "the earlier frames are discarded",
+  )
+  check(!(await frameText(page)).includes(H2), "v2 is gone")
+  const least = await fewest(page)
+  check(least >= 1, `a frame was in view at every animation frame (fewest: ${least})`)
+  const last = await frameWith(page, H3)
+  const y = last ? await last.evaluate(() => scrollY) : -1
+  check(Math.abs(y - scrolled) <= 4, `v3 opens where v1 was scrolled (${scrolled}px, now ${y}px)`)
+  checkKept(check, await kept(page), "public link")
+  await shot(page, "16-quick")
+})
+
+if (errors.length) console.log(`Page errors:\n${[...new Set(errors)].map((line) => `  ${line}`).join("\n")}`)
+await browser.close()
+const failed = results.filter((result) => result.failures.length)
+console.log(`\n${results.length - failed.length} passed, ${failed.length} failed. Screenshots in ${shots}`)
+process.exit(failed.length ? 1 : 0)

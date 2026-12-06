@@ -1,4 +1,4 @@
-import { defineHandler, HTTPError } from "h3"
+import { defineHandler, HTTPError } from "vite-hub/server"
 import { appFilesGrant } from "../../utils/app-files"
 import { contentOrigin, perDropOrigins } from "../../utils/content-origin"
 import {

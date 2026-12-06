@@ -204,7 +204,7 @@ test("a mounted app frame gets the destination's saved playback on same-document
   })
   const clip = { source: `${ORIGIN}/training.webm`, at: 12, duration: 20 }
   try {
-    saveMediaSpot(JSON.stringify(["d1", null, "/training"]), 0, clip.source, clip.at, clip.duration)
+    saveMediaSpot(JSON.stringify(["d1", "/training"]), 0, clip.source, clip.at, clip.duration)
     receive({ type: "host", path: "/" })
     receive({ type: "ready" })
     await settle()

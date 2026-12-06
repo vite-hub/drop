@@ -1,4 +1,4 @@
-import { defineValidatedHandler, HTTPError } from "h3"
+import { defineValidatedHandler, HTTPError } from "vite-hub/server"
 import { requireRateLimit } from "vite-hub/rate-limit"
 import { MAX_QUIZ_BLOCKS, QuizAnswerRequest } from "#shared/quiz"
 import type { QuizSaved } from "#shared/types"

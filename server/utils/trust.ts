@@ -1,5 +1,5 @@
 import { and, eq, exists, inArray } from "drizzle-orm"
-import type { H3Event } from "h3"
+import type { H3Event } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { useServerEnv } from "vite-hub/env"
 import { abuseReports, user } from "../databases/default/index"

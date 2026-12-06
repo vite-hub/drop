@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite"
 import { d1Codecs } from "drizzle-orm/d1/codecs"
 import { drizzle } from "drizzle-orm/sqlite-proxy"
-import { H3Event } from "h3"
+import { H3Event } from "vite-hub/server"
 import { installComments } from "vite-hub/comments/server"
 import { migrations } from "../../scripts/migrations.mjs"
 
@@ -112,7 +112,15 @@ export const state = (globalThis.dropTest = {
   failServe: false,
   failCacheDelete: false,
   blob: {
-    list: async () => [null, { blobs: [...objects.keys()].map((pathname) => ({ pathname })) }],
+    list: async ({ prefix = "" } = {}) => [
+      null,
+      {
+        blobs: [...objects]
+          .filter(([pathname]) => pathname.startsWith(prefix))
+          .map(([pathname, file]) => ({ pathname, uploadedAt: file.uploadedAt })),
+        hasMore: false,
+      },
+    ],
     get: async (key) => {
       calls.get++
       return [null, objects.get(key)?.body ?? null]

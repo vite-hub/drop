@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { toResponse } from "h3"
+import { toResponse } from "vite-hub/server"
 import { beforeEach, test } from "vite-plus/test"
 import { queries, state, migrate, reset, insertDrop, event, who } from "./harness.mjs"
 const { default: mcpRoute } = await import("../../server/routes/mcp.ts")

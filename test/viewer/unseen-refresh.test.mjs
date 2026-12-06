@@ -21,15 +21,41 @@ const build = new Function(
     const drop = computed(() => state.drop.data.value)
     const publishedComments = computed(() => state.comments.data.value)
     const commentsOpen = ref(false), commentsStatus = ref("open"), lightbox = ref(null)
+    const activityScope = ref(null)
     const me = ref({}), hasComments = ref(true), siteReview = undefined
     ${unread}
     ${refresh}
     ${acknowledge}
-    return { commentsOpen, unseen, refreshComments }
+    return { activityScope, commentsOpen, unseen, refreshComments }
     `,
     {},
   ).outputText,
 )
+
+test("receipts follow the Activity scope and acknowledge newly shown threads on Show all", async () => {
+  const { fetch, scope, state, view } = viewer()
+  const thread = (id) => ({ id, messageId: id, version: 1, resolved: false, replies: [{ id: `${id}-reply` }] })
+  const receipts = () =>
+    fetch.mock.calls.filter(([, options]) => options.method === "PUT").map(([, options]) => options.body.messages)
+  try {
+    state.comments.data.value = [thread("a"), thread("b"), thread("c")]
+    view.activityScope.value = ["a", "b"]
+    view.commentsOpen.value = true
+    await nextTick()
+    assert.deepEqual(receipts(), [["a", "a-reply", "b", "b-reply"]])
+
+    view.activityScope.value = ["b", "c"]
+    await nextTick()
+    assert.deepEqual(receipts().at(-1), ["b", "b-reply", "c", "c-reply"])
+
+    view.activityScope.value = null
+    await nextTick()
+    assert.deepEqual(receipts().at(-1), ["a", "a-reply", "b", "b-reply", "c", "c-reply"])
+    assert.equal(receipts().length, 3)
+  } finally {
+    scope.stop()
+  }
+})
 
 function viewer() {
   const displayed = { id: "doc", version: 1, unseen: { count: 2 } }

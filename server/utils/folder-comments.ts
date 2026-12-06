@@ -1,6 +1,6 @@
 import { linkedDropTarget } from "#shared/links"
 import type { DropSummary } from "#shared/types"
-import type { H3Event } from "h3"
+import type { H3Event } from "vite-hub/server"
 import { openCounts, openThreadsFor } from "./comments"
 import { type DropRow, findDropAt, findDrops, listFolder, permissions, toSummary } from "./drops"
 import type { Identity } from "./identity"

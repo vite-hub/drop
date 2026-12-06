@@ -1,7 +1,7 @@
 import type { AgentMetadata } from "#shared/agent"
 import { writtenBy } from "#shared/agents"
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql } from "drizzle-orm"
-import { defineHandler, type H3Event, HTTPError } from "h3"
+import { defineHandler, type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { hex, sha256 } from "#shared/utils/bytes"
 import { textValue } from "#shared/utils/text"
@@ -257,7 +257,7 @@ export const originOf = (page: string) => /^https?:\/\/[^/]+/.exec(page)?.[0] ??
 export const mayResolveSite = (site: DropRow, who: Identity | null, wrote: boolean) =>
   wrote || permissions(site, who).manage || (who !== null && permissions(site, who).comment)
 
-export async function covered(origin: string) {
+async function covered(origin: string) {
   const where = sitesCovering(origin)
   return Boolean(where && (await db.select({ id: drops.id }).from(drops).where(where).limit(1)).length)
 }
@@ -269,9 +269,6 @@ export function openable(site: DropRow, who: Identity | null) {
 
 const DocHandle = v.object({ d: v.string(), e: v.number() })
 const FolderDocHandle = v.object({ ...DocHandle.entries, u: v.string(), f: v.optional(v.string()) })
-
-export const sealDoc = (event: H3Event, doc: Pick<DropRow, "id">, until: number) =>
-  seal(event, "doc", { d: doc.id, e: until } satisfies v.InferOutput<typeof DocHandle>)
 
 export const sealFolderDoc = (event: H3Event, id: string, who: Identity, until: number, inFolder?: string) =>
   seal(event, "folder-doc", {
@@ -481,6 +478,7 @@ export async function createSiteDrop(
       actorName: who.actorName,
       agent: who.actorKind === "agent" ? (input.agent ?? null) : null,
       sessionPublisherId: who.actorKind === "agent" && input.agent?.session ? who.userId : null,
+      publisherId: who.userId,
       createdAt: now,
       updatedAt: now,
       placedAt: await nextPlacedAt(folder?.id, now),

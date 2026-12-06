@@ -12,7 +12,7 @@ const VIEWS = [
   "ViewerEditor",
   "ViewerFolder",
   "ViewerGallery",
-  "ViewerHistory",
+  "ViewerActivity",
   "ViewerLightbox",
   "ViewerMarkTools",
   "ViewerSite",

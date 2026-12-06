@@ -5,7 +5,7 @@ import { requireCaller, withAnonymousAuthorization } from "@vite-hub/auth/server
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { admin } from "better-auth/plugins"
-import { H3 } from "h3"
+import { H3 } from "vite-hub/server"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { defineAuth } from "vite-hub/auth"
 import { migrate, reset, sql, state } from "../cost/harness.mjs"

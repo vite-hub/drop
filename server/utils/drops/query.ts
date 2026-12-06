@@ -13,7 +13,7 @@ import {
   type SQLWrapper,
   sql,
 } from "drizzle-orm"
-import { type H3Event, HTTPError } from "h3"
+import { type H3Event, HTTPError } from "vite-hub/server"
 import { blob } from "vite-hub/blob"
 import { chunkParameters, db } from "vite-hub/database"
 import type {
@@ -1027,6 +1027,20 @@ async function bodyOf(
   }
   detail.excerpt = await dropExcerpt(row, detail.content)
   return detail
+}
+
+export async function draftBody(
+  row: DropRow,
+  draft: { markdown: string; updatedAt: number },
+  origin: string,
+  event?: H3Event,
+) {
+  const [{ renderMarkdownBody, withDocProperties }, { absoluteFavicons }, { attachedImages, linkImages }] =
+    await Promise.all([import("../markdown-document"), import("../favicons"), import("../doc-images")])
+  const { markdown } = await linkImages(draft.markdown, await attachedImages(row, origin))
+  const rendered = await renderMarkdownBody(markdown, `previews/${row.id}.json`, event)
+  const html = await withDocProperties(rendered.html, { resources: resourcesOf(row), updatedAt: draft.updatedAt })
+  return { content: markdown, html: absoluteFavicons(html, origin) }
 }
 
 function linkedSourceFolder(row: DropRow, who: Identity | null, days: number) {

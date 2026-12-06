@@ -1,4 +1,4 @@
-import { defineValidatedHandler, HTTPError } from "h3"
+import { defineValidatedHandler, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { requireIdentity } from "../../utils/identity"
 import { LabelFields, patchLabel, toLabelSummary } from "../../utils/labels"

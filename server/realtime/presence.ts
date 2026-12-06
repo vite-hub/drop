@@ -1,4 +1,4 @@
-import type { H3Event } from "h3"
+import type { H3Event } from "vite-hub/server"
 import { defineRealtime } from "vite-hub/realtime"
 
 export default defineRealtime({

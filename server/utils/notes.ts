@@ -1,5 +1,5 @@
 import { and, eq, gt, isNotNull, isNull, ne, or } from "drizzle-orm"
-import { type H3Event, HTTPError } from "h3"
+import { type H3Event, HTTPError } from "vite-hub/server"
 import { verifyMcpRequest } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
 import { siteAddress, siteMatches } from "#shared/review"

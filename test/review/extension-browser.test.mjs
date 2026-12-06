@@ -39,7 +39,6 @@ async function open(browser) {
         window.sent.push(message)
         if (message.type === "session") return message.clear ? null : { name: "Ada", expiresAt: Date.now() + 3600_000 }
         if (message.type === "list") return json(200, { threads: threads[message.target] || [] })
-        if (message.type === "related") return json(200, { linked: false })
         if (message.type === "presence") return json(404, { message: "No one else sees this review." })
         if (message.type === "capture") return { dataUrl: shot() }
         if (message.type === "call" && message.path === "/api/review/folder")

@@ -1,5 +1,5 @@
 import { and, inArray, isNotNull, lte, sql } from "drizzle-orm"
-import { type H3Event, HTTPError } from "h3"
+import { type H3Event, HTTPError } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { useServerEnv } from "vite-hub/env"
 import { type DropMode, isPublic, liveShare, publicUntilFrom, type Share, shareBlock } from "#shared/share"

@@ -206,12 +206,26 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     const resolvedAt = (comment: DropComment) =>
       resolved ? Math.max(Date.now(), ...comment.replies.map((reply) => reply.createdAt)) : null
     comments.data.value = before.map((comment) =>
-      comment.id === commentId ? { ...comment, resolved, resolvedAt: resolvedAt(comment) } : comment,
+      comment.id === commentId
+        ? { ...comment, resolved, resolvedAt: resolvedAt(comment), resolvedBy: resolved ? comment.resolvedBy : null }
+        : comment,
     )
     const optimistic = comments.data.value
     try {
-      await $fetch(`/api/comments/${commentId}`, { method: "PATCH", body: { resolved } })
-      if (comments.data.value === optimistic) carryPrefetched(before, optimistic)
+      const saved = await $fetch<{ resolvedAt: number | null; resolvedBy: DropComment["resolvedBy"] }>(
+        `/api/comments/${commentId}`,
+        { method: "PATCH", body: { resolved } },
+      )
+      if (comments.data.value === optimistic) {
+        comments.data.value = carryPrefetched(
+          before,
+          optimistic.map((comment) =>
+            comment.id === commentId && resolved
+              ? { ...comment, resolvedAt: saved.resolvedAt, resolvedBy: saved.resolvedBy }
+              : comment,
+          ),
+        )
+      }
       void wrote.trigger()
     } catch (error) {
       comments.data.value = before

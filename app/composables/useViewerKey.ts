@@ -8,7 +8,7 @@ export function useViewerKey(drop: () => DropDetail | null | undefined) {
     const next = drop()
     if (!next) return key
     const folder = next.folderReview?.folder.id
-    const same = last?.id === next.id && last.version === next.version
+    const same = last?.id === next.id && last.kind === next.kind && last.version <= next.version
     const move = currentFolderMove(router)
     const reuse =
       last &&

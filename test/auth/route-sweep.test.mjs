@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { globSync } from "node:fs"
-import { H3 } from "h3"
+import { H3 } from "vite-hub/server"
 import { afterEach, beforeEach, test } from "vite-plus/test"
 import { migrate, reset, state } from "../cost/harness.mjs"
 
@@ -34,8 +34,6 @@ const OPEN = {
   "OPTIONS /api/review/comments/x/replies": "review.js: CORS preflight",
   "GET /api/review/images/x": "review.js: checks its review token",
   "OPTIONS /api/review/images/x": "review.js: CORS preflight",
-  "GET /api/review/related": "review.js: checks its review token",
-  "OPTIONS /api/review/related": "review.js: CORS preflight",
   "GET /api/review/folder": "review.js: checks its review token",
   "OPTIONS /api/review/folder": "review.js: CORS preflight",
   "POST /api/review/folder/refresh": "review.js: checks its review token",

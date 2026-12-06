@@ -1,4 +1,4 @@
-import { assertBodySize, getValidatedRouterParams, type H3Event } from "h3"
+import { assertBodySize, getValidatedRouterParams, type H3Event } from "vite-hub/server"
 import * as v from "valibot"
 
 const Id = v.pipe(v.string(), v.minLength(1), v.maxLength(64))

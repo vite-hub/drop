@@ -1,4 +1,4 @@
-import { defineValidatedHandler, noContent } from "h3"
+import { defineValidatedHandler, noContent } from "vite-hub/server"
 import * as v from "valibot"
 import { RuntimeErrorSchema } from "#shared/schemas"
 import { requireRateLimit } from "vite-hub/rate-limit"
