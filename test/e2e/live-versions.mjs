@@ -754,6 +754,11 @@ await step("13. App: v2 swaps in on the page the reader navigated to, keeping ?p
   check(await shows(page, A1), "the link opens the guide inside the app")
   const path = await until(() => new URL(page.url()).searchParams.get("path"))
   check(path, "the address names the guide in ?path=")
+  // On a content origin the link loads the guide in a second frame that swaps in; read v1 once that swap is done.
+  check(
+    await until(async () => (await page.locator(`iframe[title=${JSON.stringify(title)}]`).count()) === 1),
+    "the guide's frame swaps in",
+  )
   const first = await frameWith(page, A1)
   assert.ok(first, "the guide's frame is on the page")
   const scrolled = await first.evaluate(() => {
@@ -767,12 +772,12 @@ await step("13. App: v2 swaps in on the page the reader navigated to, keeping ?p
   if (contentHosted) {
     let reading = false
     const release = Promise.withResolvers()
+    const passed = Promise.withResolvers()
     const hold = async (route) => {
-      if (route.request().headers()["x-drop-read"] === "page") {
-        reading = true
-        await release.promise
-      }
-      await route.continue()
+      if (route.request().headers()["x-drop-read"] !== "page") return route.continue()
+      reading = true
+      await release.promise
+      await route.continue().finally(passed.resolve)
     }
     await page.route("**/guide.html", hold)
     try {
@@ -788,6 +793,7 @@ await step("13. App: v2 swaps in on the page the reader navigated to, keeping ?p
       )
     } finally {
       release.resolve()
+      if (reading) await passed.promise
       await page.unroute("**/guide.html", hold)
     }
   } else {
@@ -822,10 +828,19 @@ await step("14. Prototype canvas: v2 opens at the camera v1 was at, set before i
   await page.addInitScript(() => {
     if (window === top) return
     window.__heard = []
-    addEventListener("message", (event) => {
-      const m = event.data
-      if (m?.__drop) window.__heard.push(m.type === "picker" ? `picker:${m.do}` : m.type)
-    })
+    const listen = () =>
+      addEventListener("message", (event) => {
+        const m = event.data
+        if (m?.__drop) window.__heard.push(m.type === "picker" ? `picker:${m.do}` : m.type)
+      })
+    listen()
+    // A content-origin host writes the page with document.open(), which drops every listener on the window.
+    const { value: openDocument } = Object.getOwnPropertyDescriptor(Document.prototype, "open")
+    Document.prototype.open = function (...args) {
+      const opened = Reflect.apply(openDocument, this, args)
+      listen()
+      return opened
+    }
   })
   await open(page, `/drops/${drop.id}`)
   check(await shows(page, P1), "v1 shows")
@@ -833,8 +848,10 @@ await step("14. Prototype canvas: v2 opens at the camera v1 was at, set before i
     const hash = decodeURIComponent(new URL(page.url()).hash)
     return hash.endsWith(`,v${version}`) ? hash.slice(0, -`,v${version}`.length) : null
   }
-  await page.waitForTimeout(1000)
+  // Set the camera once the frame has reported its canvas: a first report without a view clears a view hash.
+  await page.getByRole("button", { name: /^Zoom, \d+%$/ }).waitFor({ timeout: WAIT })
   await page.evaluate(() => (location.hash = "#@first,200,150,150z,v1"))
+  check(await until(() => page.getByRole("button", { name: "Zoom, 150%" }).isVisible()), "v1's canvas takes the camera")
   const before = await until(() => viewOn(1))
   check(before, `the camera is in the address (${page.url()})`)
   await mark(page)
