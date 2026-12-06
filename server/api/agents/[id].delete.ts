@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm"
-import { defineHandler, HTTPError } from "h3"
+import { defineHandler, HTTPError } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { oauthAccessToken, oauthConsent, oauthRefreshToken } from "../../databases/default/index"
 import { requireIdentity } from "../../utils/identity"

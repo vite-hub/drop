@@ -1,5 +1,5 @@
 import { useLogger } from "evlog/nitro/v3"
-import { defineHandler, getValidatedRouterParams, type H3Event, redirect } from "h3"
+import { defineHandler, getValidatedRouterParams, type H3Event, redirect } from "vite-hub/server"
 import { useStorage } from "nitro/storage"
 import * as v from "valibot"
 import { requireRateLimit } from "vite-hub/rate-limit"

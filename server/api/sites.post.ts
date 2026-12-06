@@ -1,4 +1,4 @@
-import { defineValidatedHandler } from "h3"
+import { defineValidatedHandler } from "vite-hub/server"
 import { SiteSchema } from "#shared/schemas"
 import { toSummary } from "../utils/drops"
 import { requireFolder } from "../utils/folders"

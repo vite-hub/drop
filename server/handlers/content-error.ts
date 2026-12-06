@@ -1,5 +1,5 @@
 import { useLogger } from "evlog/nitro/v3"
-import { getCookie, type H3Event, type HTTPError } from "h3"
+import { getCookie, type H3Event, type HTTPError } from "vite-hub/server"
 import { escapeUTF8 as escapeHtml } from "entities"
 import { contentUnavailable, contentUnavailableIcon, missingInDrop } from "../../shared/content-unavailable.ts"
 import { RETURNING_COOKIE, TRIED_COOKIE, signInPath, signInRightAway } from "../../shared/sign-in.ts"

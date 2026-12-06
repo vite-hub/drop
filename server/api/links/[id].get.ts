@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm"
-import { defineValidatedHandler, HTTPError } from "h3"
+import { defineValidatedHandler, HTTPError } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { type DropLink, slugify } from "#shared/links"
 import { LinkQuerySchema } from "#shared/schemas"
@@ -28,6 +28,7 @@ export default defineValidatedHandler({
       throw new HTTPError({ status: 404, statusText: "This drop is private, or it was deleted." })
     if (pinned && pinned !== found.version && !older.length)
       throw new HTTPError({ status: 404, statusText: `This doc has no v${pinned}.` })
+    const publisher = found.publisherId ?? found.sessionPublisherId
     event.res.headers.set("Cache-Control", "private, no-store")
     return {
       id: found.id,
@@ -35,6 +36,7 @@ export default defineValidatedHandler({
       slug: found.slug ?? slugify(found.title),
       version: pinned ?? found.version,
       latest: found.version,
+      ...(who && publisher === who.userId && permissions(found, who).view ? { latestMine: true } : {}),
     }
   },
 })

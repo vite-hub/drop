@@ -1,5 +1,5 @@
 import { useLogger } from "evlog/nitro/v3"
-import { defineHandler, HTTPError, requireContentType } from "h3"
+import { defineHandler, HTTPError, requireContentType } from "vite-hub/server"
 import { textValue } from "#shared/utils/text"
 import { createDocDrop, dropPageUrl, findDrop, MAX_FILE_BYTES, permissions } from "../utils/drops"
 import { embedResponse, openedEmbeds } from "../utils/embed-access"

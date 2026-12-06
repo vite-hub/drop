@@ -1,5 +1,5 @@
 import { and, count, desc, eq, inArray, isNull } from "drizzle-orm"
-import type { H3Event } from "h3"
+import type { H3Event } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { isPublic } from "#shared/share"
 import type { PrivateEmbed, UncheckedEmbeds } from "#shared/types"

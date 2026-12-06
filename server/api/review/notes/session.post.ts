@@ -1,4 +1,4 @@
-import { defineValidatedHandler, HTTPError } from "h3"
+import { defineValidatedHandler, HTTPError } from "vite-hub/server"
 import { requireRateLimit } from "vite-hub/rate-limit"
 import { NotesSessionSchema } from "#shared/schemas"
 import { exactOrigin, ensureNotes, findNotes, NOTES_TARGET, notesCaller, targetSite } from "../../../utils/notes"

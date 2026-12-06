@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, isNotNull, isNull, ne, or, type SQL, sql } from "drizzle-orm"
-import type { H3Event } from "h3"
+import type { H3Event } from "vite-hub/server"
 import { chunkParameters, db } from "vite-hub/database"
 import { siteAddressesFor, siteMatches } from "#shared/review"
 import { isPublic } from "#shared/share"

@@ -1,6 +1,6 @@
 import { MAX_REVIEW_PAGE } from "#shared/review"
 import { ReviewCommentsQuerySchema } from "#shared/schemas"
-import { defineValidatedHandler } from "h3"
+import { defineValidatedHandler } from "vite-hub/server"
 import { readerOf } from "../../utils/comments"
 import { onPage, onPreview, reviewApi, reviewPage, reviewSession, reviewThreads, siteItems, waitingIn } from "../../utils/review"
 import { unseenOn } from "../../utils/seen"

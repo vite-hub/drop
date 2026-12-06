@@ -1,5 +1,5 @@
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
-import { HTTPError } from "h3"
+import { HTTPError } from "vite-hub/server"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
 import { addReply, findCommentByNumber, openByPage, setResolved, wroteThread } from "../../utils/comments"

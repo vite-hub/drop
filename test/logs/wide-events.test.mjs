@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { beforeEach, test, vi } from "vite-plus/test"
-import { H3Event } from "h3"
+import { H3Event } from "vite-hub/server"
 import { insertDrop, migrate, reset, sql, state, who } from "../cost/harness.mjs"
 
 // Drop's own identity module, with Better Auth's session lookup answering for the test (test/stubs.ts `authApi`).

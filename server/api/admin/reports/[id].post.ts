@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm"
-import { defineValidatedHandler, HTTPError } from "h3"
+import { defineValidatedHandler, HTTPError } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { ReportActionSchema } from "#shared/schemas"
 import { abuseReports, drops } from "../../../databases/default/index"

@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm"
-import { HTTPError, type H3Event } from "h3"
+import { HTTPError, type H3Event } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { codeImages, user } from "../databases/default/index"
 import { findDropByBlob, permissions } from "./drops"
@@ -13,7 +13,7 @@ const notFound = () => new HTTPError({ status: 404, statusText: "Not found" })
 
 export async function requireBlobAccess(event: H3Event, key: string) {
   event.res.headers.set("Cache-Control", "private, no-store")
-  if (key.startsWith("apps/") || key.startsWith("drafts/")) throw notFound()
+  if (key.startsWith("apps/") || key.startsWith("drafts/") || key.startsWith("previews/")) throw notFound()
   if (key.startsWith("code-images/")) {
     if (isExpiredCodeImage(key, new Date())) throw notFound()
     const [image] = await db

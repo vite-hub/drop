@@ -1,4 +1,4 @@
-import { defineValidatedHandler, HTTPError } from "h3"
+import { defineValidatedHandler, HTTPError } from "vite-hub/server"
 import { DropPatchSchema } from "#shared/schemas"
 import { findDrop } from "../../utils/drops"
 import { updateDrop } from "../../utils/drop-update"

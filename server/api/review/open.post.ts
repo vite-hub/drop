@@ -1,4 +1,4 @@
-import { defineValidatedHandler, HTTPError } from "h3"
+import { defineValidatedHandler, HTTPError } from "vite-hub/server"
 import { ReviewOpenSchema } from "#shared/schemas"
 import { authError } from "../../utils/auth-errors"
 import { dropPageUrl, findDrop } from "../../utils/drops"

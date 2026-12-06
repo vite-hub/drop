@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { blob } from "@vite-hub/blob"
 import { setBlobRuntimeConfig } from "@vite-hub/blob/runtime/state"
-import { H3Event } from "h3"
+import { H3Event } from "vite-hub/server"
 import { beforeEach, test, vi } from "vite-plus/test"
 import { insertDrop, migrate, reset, sql, state, threads, who } from "../cost/harness.mjs"
 

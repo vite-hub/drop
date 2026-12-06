@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks"
 import { type AuditActor, type AuditTarget, createLogger, log, type RequestLogger } from "evlog"
 import { useLogger } from "evlog/nitro/v3"
-import type { H3Event } from "h3"
+import type { H3Event } from "vite-hub/server"
 import type { DropRow } from "./drops/types"
 import type { Identity } from "./identity"
 

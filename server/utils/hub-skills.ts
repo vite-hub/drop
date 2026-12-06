@@ -1,5 +1,5 @@
 import { eq, inArray, sql } from "drizzle-orm"
-import type { H3Event } from "h3"
+import type { H3Event } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { defineSkill, serveSkills, type Skill } from "vite-hub/skills"
 import { HUB_SKILLS_PATH, slugify } from "#shared/links"

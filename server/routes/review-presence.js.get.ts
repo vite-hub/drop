@@ -1,4 +1,4 @@
-import { defineHandler } from "h3"
+import { defineHandler } from "vite-hub/server"
 import { default as PRESENCE_CLIENT } from "@vite-hub/realtime/client/browser.js?raw"
 
 export default defineHandler(

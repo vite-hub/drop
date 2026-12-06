@@ -15,7 +15,11 @@ async function settled<T>(sent: Promise<Sent<T>>) {
   return result.value
 }
 
-function useDropComments(options: { source: () => DropComment[]; page: () => string | undefined }) {
+function useDropComments(options: {
+  source: () => DropComment[]
+  page: () => string | undefined
+  scope?: () => readonly string[] | null
+}) {
   const state = injectDrop()!
   const { data: me } = useMe()
   const rest = createRestTransport()
@@ -65,7 +69,13 @@ function useDropComments(options: { source: () => DropComment[]; page: () => str
     )
 
   const transport: CommentsTransport = {
-    list: async () => options.source().map((comment) => toThread(comment, subject.value)),
+    list: async () => {
+      const scope = options.scope?.()
+      return options
+        .source()
+        .filter((comment) => !scope || scope.includes(comment.id))
+        .map((comment) => toThread(comment, subject.value))
+    },
     get: async (input) => {
       const found = options
         .source()
@@ -116,7 +126,7 @@ function useDropComments(options: { source: () => DropComment[]; page: () => str
 
   const client = createCommentsClient({ transport, user: user.value })
   watch(
-    [options.source, subject],
+    [options.source, () => options.scope?.(), subject],
     () => void client.refresh().catch((error: unknown) => reportClientError("comments-refresh", error)),
     { flush: "post" },
   )

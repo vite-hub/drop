@@ -1,4 +1,4 @@
-import { defineHandler, HTTPError } from "h3"
+import { defineHandler, HTTPError } from "vite-hub/server"
 import { findReply, readerOf, removeReply, wroteMessage } from "../../../../utils/comments"
 import { findDrop, permissions } from "../../../../utils/drops"
 import { identify } from "../../../../utils/identity"

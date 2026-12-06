@@ -1,4 +1,4 @@
-import { getCookie, type H3Event } from "h3"
+import { getCookie, type H3Event } from "vite-hub/server"
 import { ATTEMPT_COOKIE, type SignInVia, signInVia } from "#shared/sign-in"
 import { logClientEvent } from "./logs"
 import { readAuthProxyConfig } from "./proxy-auth-config"

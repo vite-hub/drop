@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks"
 import { and, asc, eq, inArray, isNull, or, type SQL, sql } from "drizzle-orm"
-import { H3Event } from "h3"
+import { H3Event } from "vite-hub/server"
 import type { CommentSubject, CommentsUser, CommentUser } from "vite-hub/comments"
 import { defineComments, defineCommentSubject } from "vite-hub/comments"
 import { commentsSchema } from "vite-hub/comments/database"

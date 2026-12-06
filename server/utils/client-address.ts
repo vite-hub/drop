@@ -1,4 +1,4 @@
-import { getRequestIP, type H3Event } from "h3"
+import { getRequestIP, type H3Event } from "vite-hub/server"
 import { useRuntimeConfig } from "nitro/runtime-config"
 import { forwardedAddress } from "#shared/client-ip"
 

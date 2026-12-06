@@ -1,5 +1,5 @@
 import type { DropApproval, DropLabel, DropPick } from "#shared/types"
-import type { H3Event } from "h3"
+import type { H3Event } from "vite-hub/server"
 import { childReviews, type DropRow, findDrops, listFolder, toSummary } from "./drops"
 import type { Identity } from "./identity"
 

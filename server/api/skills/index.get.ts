@@ -1,4 +1,4 @@
-import { defineHandler } from "h3"
+import { defineHandler } from "vite-hub/server"
 import type { SkillSummary } from "#shared/types"
 import { requireIdentity } from "../../utils/identity"
 import settings from "../../skills"

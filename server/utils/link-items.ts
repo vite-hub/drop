@@ -1,5 +1,5 @@
 import type { AgentMetadata } from "#shared/agent"
-import { type H3Event, HTTPError } from "h3"
+import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { db } from "vite-hub/database"
 import { newLink, slugify } from "#shared/links"
@@ -86,6 +86,7 @@ export async function createLinkDrop(
       actorName: who.actorName,
       agent: who.actorKind === "agent" ? (input.agent ?? null) : null,
       sessionPublisherId: who.actorKind === "agent" && input.agent?.session ? who.userId : null,
+      publisherId: who.userId,
       createdAt: now,
       updatedAt: now,
       placedAt: await nextPlacedAt(input.folder?.id, now),

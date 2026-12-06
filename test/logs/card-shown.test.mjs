@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { H3Event, HTTPError } from "h3"
+import { H3Event, HTTPError } from "vite-hub/server"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { state } from "../cost/harness.mjs"
 
