@@ -44,15 +44,16 @@ export function feedbackPromptTarget(drop: PromptDrop & Pick<DropDetail, "ancest
 function nextStep(drop: PromptDrop, comments: DropComment[], errorUrl?: string) {
   const readHead = `Call read_drop for drop ${drop.id}.`
   const read = errorUrl ? `Call read_drop with id "${errorUrl}" to inspect the reported version.` : readHead
-  const answer = "Where words are the answer, reply in the thread."
+  const answer =
+    "Resolve each comment you've done and don't reply to say so: the note or the change is the report. Reply in a thread only when a comment blocks you (a question you can't answer, a task you couldn't do or refused, a choice for me), with the question and what you need, and leave it open."
   if (drop.kind === "site")
-    return `${read} Fix the site, then reply to each comment with what you changed and resolve: true. If you can't resolve, reply without it.`
+    return `${read} Fix the site, then resolve each comment you fixed with update_drop resolves. ${answer}`
   if (!drop.isOwner)
     return `${read} You can't edit this drop: prepare the changes for me to review, and answer questions with reply.`
   if (drop.kind === "board")
-    return `${read} Change the board with edit_board, then reply with resolve: true on each thread you addressed.`
+    return `${read} Change the board with edit_board, then resolve each thread you addressed with update_drop resolves. ${answer}`
   if (drop.kind === "link")
-    return `${read} Change the address or note with update_drop, then reply with resolve: true on each thread you addressed.`
+    return `${read} Change the address or note with update_drop, then resolve each thread you addressed with update_drop resolves. ${answer}`
   if (drop.kind === "folder") return `${read} Prepare folder changes for me to review, and answer questions with reply.`
   const accept =
     drop.kind === "markdown" && comments.some((comment) => comment.suggestion !== null)

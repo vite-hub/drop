@@ -161,7 +161,7 @@ test("the prompt names the comments and leaves their words, anchors and images t
   ])
   assert.equal(
     doc,
-    'Resolve my comments 1 and 2 on "Plan" in Drop.\n\nhttps://drop.test/d/abc/plan\n\nCall read_drop for drop abc. If edits remain, publish the next version with previous "abc", base set to the version you read, a note on what changed, and resolves for the comments it addresses. Where words are the answer, reply in the thread.',
+    "Resolve my comments 1 and 2 on \"Plan\" in Drop.\n\nhttps://drop.test/d/abc/plan\n\nCall read_drop for drop abc. If edits remain, publish the next version with previous \"abc\", base set to the version you read, a note on what changed, and resolves for the comments it addresses. Resolve each comment you've done and don't reply to say so: the note or the change is the report. Reply in a thread only when a comment blocks you (a question you can't answer, a task you couldn't do or refused, a choice for me), with the question and what you need, and leave it open.",
   )
 })
 
@@ -205,9 +205,12 @@ test("each kind gets its own next step", () => {
   const url = "https://drop.test/d/abc"
   const drop = { id: "abc", title: "Plan" }
   const step = (kind, isOwner = true) => promptMarkdown({ ...drop, kind, isOwner }, url, [thread(1)])
-  assert.match(step("site", false), /Fix the site, then reply to each comment with what you changed and resolve: true/)
-  assert.match(step("board"), /edit_board.*resolve: true/)
-  assert.match(step("link"), /update_drop.*resolve: true/)
+  assert.match(
+    step("site", false),
+    /Fix the site, then resolve each comment you fixed with update_drop resolves\. Resolve each comment you've done and don't reply to say so/,
+  )
+  assert.match(step("board"), /edit_board.*update_drop resolves/)
+  assert.match(step("link"), /update_drop.*update_drop resolves/)
   assert.match(step("folder"), /Prepare folder changes for me to review/)
   for (const kind of ["site", "board", "link", "folder"]) assert.doesNotMatch(step(kind), /previous /)
   for (const kind of ["markdown", "board", "link"]) {

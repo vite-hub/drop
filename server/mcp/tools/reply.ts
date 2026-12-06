@@ -18,7 +18,7 @@ export default defineMcpTool({
   name: "reply",
   title: "Reply to a comment or an answer",
   description:
-    "Reply in a comment's thread, by its number from read_drop: answer a question, say what you changed, or ask what they meant. To answer what someone wrote under one of the drop's questions, pass question, its id from read_drop's Decisions, instead of comment: the reply shows in that question's thread on the drop's page. Fix what a comment asks for in the next version; reply when words are the answer. On a site review, once your fix is on the site, reply with what you changed and resolve: true, so the reviewer reads what changed and the comment's pin leaves the page. Pass agent with your harness and session.thread whenever you know them, so the reply shows who wrote it and links back to your session.",
+    "Reply in a comment's thread, by its number from read_drop, only when the comment blocks you: a question you can't answer, a task you couldn't do or refused, a choice that needs the owner's decision, or something very important. Say the question and what you need from them, in plain words. Never reply to say \"done\", \"applied\" or \"fixed\": when you did what a comment asks, resolve it (publish with resolves, or update_drop with resolves) and write nothing, because the version's note or the changed text is already the report. To answer what someone wrote under one of the drop's questions, pass question, its id from read_drop's Decisions, instead of comment: the reply shows in that question's thread on the drop's page. Pass agent with your harness and session.thread whenever you know them, so the reply shows who wrote it and links back to your session.",
   inputSchema: toStandardJsonSchema(
     v.object({
       id: v.pipe(
@@ -41,7 +41,7 @@ export default defineMcpTool({
         v.pipe(
           v.boolean(),
           v.description(
-            "Resolve the comment, or the question's thread, after replying: you fixed or settled what it asks for.",
+            "Resolve the comment, or the question's thread, after replying, only when the reply settles it. To close a comment you fixed, don't reply: use resolves on publish or update_drop.",
           ),
         ),
       ),
@@ -128,8 +128,8 @@ function stillOpen(open: { n: number; answered: boolean; page: string }[], site:
   const waiting = open.filter((item) => item.answered)
   return [
     owed.length
-      ? `Still open with no answer from you: ${numbers(owed)}. Answer each before you say the review is done.`
-      : "Every open comment has your answer.",
+      ? `Still open with no reply from you: ${numbers(owed)}. Resolve each one you've done with update_drop resolves, and say nothing; reply only on one that blocks you, with what you need.`
+      : "Every open comment has your reply.",
     ...(waiting.length ? [`Waiting on the reviewer after your reply: ${numbers(waiting)}.`] : []),
   ].join(" ")
 }

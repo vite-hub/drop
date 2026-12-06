@@ -28,7 +28,7 @@ async function run(name: string, input: Record<string, unknown>, event: H3Event)
 }
 
 const SITE_REVIEWS =
-  "For comments people left on a site under review, such as a pull request's preview, call read_drop with the page's address, then reply with resolve: true once you've fixed each one."
+  "For comments people left on a site under review, such as a pull request's preview, call read_drop with the page's address, then resolve each one you've fixed with update_drop resolves, without a reply; reply only on one that blocks you."
 
 const describe = (name: string) =>
   `${

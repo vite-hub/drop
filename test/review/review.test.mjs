@@ -1305,7 +1305,7 @@ test("an agent on a pull request finds the review by its preview's address, says
     { page: `${SITE}/about`, open: 1 },
   ])
   const text = page.content[0].text
-  assert.match(text, /2 open on 2 pages, from Owner\. Each one needs an answer/)
+  assert.match(text, /2 open on 2 pages, from Owner\. Before you say the review is done, resolve each one/)
   assert.ok(
     text.indexOf(`### ${SITE}/pricing (1), the page you asked about`) < text.indexOf(`### ${SITE}/about (1)`),
     "the asked page first",
@@ -1325,12 +1325,12 @@ test("an agent on a pull request finds the review by its preview's address, says
     resolve: true,
   })
   assert.equal(done.isError, undefined, done.message)
-  assert.match(done.content[0].text, /Replied to #1 and resolved it\. Still open with no answer from you: #2 on /)
+  assert.match(done.content[0].text, /Replied to #1 and resolved it\. Still open with no reply from you: #2 on /)
   assert.deepEqual(done.structuredContent.stillOpen, [{ n: 2, answered: false, page: `${SITE}/about` }])
   const asked = await call(replyTool, { id: `${SITE}/about`, comment: 2, body: "Which word is wrong?" })
   assert.match(
     asked.content[0].text,
-    /Every open comment has your answer\. Waiting on the reviewer after your reply: #2 on /,
+    /Every open comment has your reply\. Waiting on the reviewer after your reply: #2 on /,
   )
   assert.deepEqual(asked.structuredContent.stillOpen, [{ n: 2, answered: true, page: `${SITE}/about` }])
   const about = await json(await count(ole, "/about"))
