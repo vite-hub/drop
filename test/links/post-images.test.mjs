@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "vite-plus/test"
 import { deferAttachments } from "../../app/composables/useAttachmentData.ts"
 
-const { renderMarkdownCached } = await import("../../server/utils/markdown-document.ts")
+const { renderMarkdownBody, renderMarkdownCached } = await import("../../server/utils/markdown-document.ts")
 
 const origin = "https://drop.vitehub.dev"
 const host = "drop.vitehub.dev"
@@ -32,3 +32,18 @@ test("a private image is deferred inside a ::post and outside it, however many i
   assert.equal(mine.length, 2, "the post's image and the plain one")
   for (const tag of mine) assert.match(tag, /data-drop-image="\/f\/00000069-0000-4000-8000-000000000000\.png"/, tag)
 })
+
+for (const [extension, kind, marker] of [
+  ["png", "image", "data-drop-image"],
+  ["mp4", "video", "data-drop-media"],
+  ["mp3", "audio", "data-drop-media"],
+]) {
+  test(`plain links do not crowd out a private ${kind} embed`, async () => {
+    const references = Array.from({ length: 60 }, (_, index) => `[Reference](/f/${uuid(index)}.${extension})`)
+    const path = `/f/${uuid(60)}.${extension}`
+    const content = [...references, `![Embedded](${path})`].join("\n\n")
+    const { html } = await renderMarkdownBody(content, `linked-${kind}.md`)
+    const deferred = deferAttachments({ content, html, attachments: [{ kind, url: origin + path }] }, { host, origin })
+    assert.ok(deferred.includes(`${marker}="${path}"`), `the embedded ${kind} should be deferred`)
+  })
+}
