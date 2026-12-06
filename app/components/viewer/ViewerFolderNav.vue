@@ -111,7 +111,7 @@ const meta = (item: FolderReviewItem) => item.where?.title ?? KIND_LABELS[item.k
 
 .folder-list-trigger {
   width: 24px;
-  height: 24px;
+  height: 16px;
 }
 
 .folder-dot {
@@ -161,6 +161,10 @@ const meta = (item: FolderReviewItem) => item.where?.title ?? KIND_LABELS[item.k
 
 @media (pointer: coarse) {
   .folder-dots {
+    height: 24px;
+  }
+
+  .folder-list-trigger {
     height: 24px;
   }
 

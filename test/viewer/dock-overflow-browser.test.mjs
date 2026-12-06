@@ -1335,7 +1335,7 @@ test("collapsed prototype tools stay on one row with full phone touch targets", 
   }
 }, 30_000)
 
-test("the folder's dots sit under the pill, centred and on screen, and leave the pill to its tools", async () => {
+test("the folder's dots sit in the gap under the pill, centred and on screen, and leave the pill where it was", async () => {
   const browser = await chromium.launch()
   try {
     for (const hasTouch of [false, true]) {
@@ -1350,7 +1350,9 @@ test("the folder's dots sit under the pill, centred and on screen, and leave the
         assert.equal(await dock.locator("[data-folder-nav]").count(), 0, `${width}px: the pill keeps to its tools`)
         const pill = await dock.boundingBox()
         const dots = await nav.boundingBox()
-        assert.ok(dots.y >= pill.y + pill.height, `${width}px: the dots sit under the pill`)
+        const pillBottom = pill.y + pill.height
+        assert.ok(Math.abs(pillBottom - 584) < 0.5, `${width}px: the pill keeps its 16px gap; it ends at ${pillBottom}`)
+        assert.ok(Math.abs(dots.y + dots.height / 2 - 592) < 0.5, `${width}px: the dots sit in the middle of that gap`)
         assert.ok(dots.x >= 0 && dots.x + dots.width <= width, `${width}px: the dots stay on screen`)
         const centre = (rect) => rect.x + rect.width / 2
         assert.ok(Math.abs(centre(dots) - centre(pill)) < 1, `${width}px: the dots are centred under the pill`)
