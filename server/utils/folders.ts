@@ -131,6 +131,7 @@ export async function createFolder(
       actorName: who.actorName,
       agent: null,
       sessionPublisherId: null,
+      publisherId: null,
       createdAt: now,
       updatedAt: now,
       placedAt: await nextPlacedAt(parent?.id, now),

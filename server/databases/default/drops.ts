@@ -37,6 +37,7 @@ export const drops = sqliteTable(
     actorName: text("actor_name").notNull(),
     agent: text("agent", { mode: "json" }).$type<AgentMetadata>(),
     sessionPublisherId: text("session_publisher_id"),
+    publisherId: text("publisher_id"),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
     placedAt: integer("placed_at").notNull().default(0),

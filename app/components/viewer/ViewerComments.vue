@@ -12,9 +12,10 @@ const props = defineProps<{
   unsent: ReadonlyMap<string, string>
   recoveryCount: number
   unlistedHere: boolean
+  scopeCount?: number
 }>()
 const status = defineModel<"open" | "resolved">("status", { required: true })
-const emit = defineEmits<{ focus: [comment: DropComment] }>()
+const emit = defineEmits<{ focus: [comment: DropComment]; clearScope: [] }>()
 const { comments: state, people, upload, attachmentUrl, can } = injectDropComments()!
 const root = useTemplateRef<HTMLElement>("root")
 defineExpose({
@@ -82,6 +83,20 @@ function select(thread: { id: string }) {
       </span>
       <span class="font-medium">Review</span>
     </button>
+    <div
+      v-if="scopeCount"
+      class="mx-2 mt-2 flex shrink-0 items-center gap-2 rounded-md bg-elevated px-2.5 py-1.5 text-xs text-muted"
+      data-activity-scope
+    >
+      <span class="min-w-0 flex-1 tabular-nums">{{ scopeCount }} threads from Activity</span>
+      <button
+        class="cursor-pointer font-medium text-default outline-none hover:underline focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+        type="button"
+        @click="emit('clearScope')"
+      >
+        Show all
+      </button>
+    </div>
     <CommentPanel
       v-model:status="status"
       :accept="COMMENT_IMAGE_TYPES.join(',')"

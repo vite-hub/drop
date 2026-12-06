@@ -211,8 +211,14 @@ test("an optimistic comment resolution can only be held after the server confirm
   try {
     holdPrefetched(key, state.comments.data.value)
     assert.equal(read(), undefined)
-    pending.resolve()
+    const resolvedBy = { id: "u1", name: "Maxi", agent: null }
+    pending.resolve({ ok: true, resolvedAt: 5, resolvedBy })
     await saving
+    assert.deepEqual(
+      [state.comments.data.value[0].resolvedAt, state.comments.data.value[0].resolvedBy],
+      [5, resolvedBy],
+      "the confirmed resolver and time land without a refetch",
+    )
     holdPrefetched(key, state.comments.data.value)
     assert.equal(read()[0].resolved, true)
   } finally {

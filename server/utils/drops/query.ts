@@ -1025,6 +1025,20 @@ async function bodyOf(
   return detail
 }
 
+export async function draftBody(
+  row: DropRow,
+  draft: { markdown: string; updatedAt: number },
+  origin: string,
+  event?: H3Event,
+) {
+  const [{ renderMarkdownBody, withDocProperties }, { absoluteFavicons }, { attachedImages, linkImages }] =
+    await Promise.all([import("../markdown-document"), import("../favicons"), import("../doc-images")])
+  const { markdown } = await linkImages(draft.markdown, await attachedImages(row, origin))
+  const rendered = await renderMarkdownBody(markdown, `previews/${row.id}.json`, event)
+  const html = await withDocProperties(rendered.html, { resources: resourcesOf(row), updatedAt: draft.updatedAt })
+  return { content: markdown, html: absoluteFavicons(html, origin) }
+}
+
 function linkedSourceFolder(row: DropRow, who: Identity | null, days: number) {
   const parent = openableAncestors(row, who, days).at(-1)
   if (parent && parent.id === row.parentId) return { id: parent.id, title: parent.title }
