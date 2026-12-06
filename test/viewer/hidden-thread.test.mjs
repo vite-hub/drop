@@ -104,3 +104,92 @@ test("collapsing and reopening comments retains the pending anchor and edited su
   assert.equal(state.popover.value.pending.selector, "main > article > p")
   assert.equal(state.popover.value.pending.quote, "twelve pigeons")
 })
+
+test("a sent pin comment leaves focus alone, so Comments' tooltip doesn't open over the next one", async () => {
+  const watcher = source.match(/watch\(floating, \(open, was\) => \{[\s\S]*?\n\}\)/)[0]
+  const focused = []
+  const state = effectScope().run(() =>
+    new Function(
+      "ref",
+      "watch",
+      "focused",
+      `
+      const commentsOpen = ref(true), popover = ref({ type: 'new' }), floating = ref(true), tool = ref('comment')
+      const selection = ref(null), annotations = { beginFocus() {} }
+      const reviewDock = ref({ focusTrigger: () => focused.push('Comments') })
+      let listBefore = false
+      ${hide}
+      ${close}
+      ${watcher}
+      return { commentsOpen, popover, floating }
+    `,
+    )(ref, watch, focused),
+  )
+  state.popover.value = null
+  state.floating.value = false
+  await nextTick()
+  assert.equal(state.commentsOpen.value, false)
+  assert.deepEqual(focused, [])
+})
+
+test("Escape returns focus from a dismissed floating composer without stealing focus elsewhere", async () => {
+  const body = {},
+    textarea = {},
+    other = {}
+  const document = { body, activeElement: textarea }
+  const restore = vi.fn()
+  const escape = new Function(
+    "ref",
+    "nextTick",
+    "document",
+    "Element",
+    "restoreToolFocus",
+    `
+    const popover = ref({ type: 'new' }), floatRef = ref({ contains: (element) => element === textarea })
+    const textarea = document.activeElement
+    const editing = ref(false), shareOpen = ref(false), lightbox = ref(false), detailsPop = ref(false)
+    const inPhoneQuestion = () => false, fromWidget = () => false, inLayer = () => false, leaveZen = () => false
+    const closeChanges = () => {}, annotations = { dismiss() {} }
+    let escape
+    const onKeyStroke = (key, handler) => { if (key === 'Escape') escape = handler }
+    ${source.match(/async function dismissPopover\(\) \{[\s\S]*?\n\}/)?.[0] ?? ""}
+    ${source.match(/onKeyStroke\("Escape", \(event\) => \{[\s\S]*?\n\}\)/)[0]}
+    return { press: () => escape({}), popover }
+    `,
+  )(ref, nextTick, document, Object, restore)
+
+  escape.press()
+  assert.equal(escape.popover.value, null)
+  document.activeElement = body
+  await nextTick()
+  assert.equal(restore.mock.calls.length, 1)
+
+  for (const active of [textarea, other]) {
+    escape.popover.value = { type: "new" }
+    document.activeElement = active
+    escape.press()
+    document.activeElement = other
+    await nextTick()
+    assert.equal(restore.mock.calls.length, 1)
+  }
+})
+
+test("a commentable folder has no Page tab or composer", () => {
+  const availability = new Function(
+    "ref",
+    "computed",
+    `
+    const drop = ref({ kind: 'folder', canComment: true })
+    const annotationsEnabled = ref(true), editing = ref(false), lightbox = ref(false), shownVersion = ref(false)
+    ${source.match(/const hasComments = computed\(.*\)/)[0]}
+    ${source.match(/const canCommentOnPage = computed\([\s\S]*?\n\)/)[0]}
+    ${source.match(/const pageTabShown = computed\([\s\S]*?\n\)/)[0]}
+    return { drop, canCommentOnPage, pageTabShown }
+    `,
+  )(ref, computed)
+  assert.equal(availability.pageTabShown.value, false)
+  assert.equal(availability.canCommentOnPage.value, false)
+  availability.drop.value.kind = "markdown"
+  assert.equal(availability.pageTabShown.value, true)
+  assert.equal(availability.canCommentOnPage.value, true)
+})

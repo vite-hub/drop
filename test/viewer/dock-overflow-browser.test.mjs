@@ -37,6 +37,8 @@ const candidates = [
   "flex-wrap",
   "flex-nowrap",
   "[&_[role=group]]:flex-nowrap",
+  "order-first",
+  "basis-full",
 ]
 let styles = readFileSync(require.resolve("tailwindcss/preflight.css"), "utf8")
 styles += readFileSync(root + "node_modules/@vite-hub/ui/dist/styles.css", "utf8")
@@ -250,7 +252,7 @@ const entry = `
               ref: (it) => (window.pill = it), decisions: questions, picks: picks.value, threads, busy: busy.value, onAnswer: answerQuestion,
               ...(mobileModal ? { fullScreenOnPhone: true, collapsed: collapsed.value, "onUpdate:collapsed": value => (collapsed.value = value) } : {}),
             }),
-            params.has("general") ? Vue.h(PageTab, { comments: [], commenting: false, canComment: true, visible: true, questions: true }) : null,
+            params.has("general") ? Vue.h(PageTab, { comments: [], canComment: true, visible: true }) : null,
             params.has("variants") && !canvas.value ? Vue.h(ItemsTab, { state: { canvas: false, zoom: 100, current: shownVariant.value, variants: items }, onCommand: step }) : null,
           ],
           toolbar: () => params.has("variants") ? [
@@ -318,7 +320,6 @@ const entry = `
         ? Vue.h(PageTab, {
             ref: pageTabRef,
             comments: wholePage,
-            commenting: commenting.value,
             canComment: true,
             visible: pageTabVisible.value,
             draftKey: appPage.value,
@@ -544,6 +545,77 @@ test("a prototype's items step from the row of tabs, beside Question and Page: t
       { x: pill.x + pill.width / 2, y: pill.y + 0.5 },
     )
     assert.ok(onPill, "the pill covers the tabs' bottom border")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("an open card sits on the pill, and the other tabs stay in view above it, tucked behind its top edge", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
+    page.setDefaultTimeout(5000)
+    await openDock(page, "?decision&general&variants")
+    const box = (selector) => page.locator(selector).boundingBox()
+    const covered = (card, tab) =>
+      page.evaluate(({ card, x, y }) => document.elementFromPoint(x, y)?.closest(card) !== null, {
+        card,
+        x: tab.x + tab.width / 2,
+        y: tab.y + tab.height - 2,
+      })
+    const pill = await box(".review-toolbar")
+    let card = await box("[data-decision]")
+    assert.equal(Math.round(pill.y - (card.y + card.height)), 8, "the open question rests on the pill")
+    for (const selector of ["[data-page-tab] .page-tab", "[data-items-tab]"]) {
+      const tab = await box(selector)
+      assert.equal(
+        Math.round(tab.y + tab.height - 1),
+        Math.round(card.y + 8),
+        `${selector} reaches 8px behind the card`,
+      )
+      assert.ok(await covered("[data-decision]", tab), `the card covers ${selector}'s bottom edge`)
+    }
+    await page.locator('[data-decision] [aria-label="Fold"]').click()
+    await page.locator("[data-page-tab-trigger]").click()
+    card = await box("[data-page-tab] .page-card")
+    assert.equal(Math.round(pill.y - (card.y + card.height)), 8, "the open Page card rests on the pill")
+    for (const selector of ["[data-decision][data-collapsed]", "[data-items-tab]"]) {
+      const tab = await box(selector)
+      assert.equal(
+        Math.round(tab.y + tab.height - 1),
+        Math.round(card.y + 8),
+        `${selector} reaches 8px behind the card`,
+      )
+      assert.ok(await covered(".page-card", tab), `the card covers ${selector}'s bottom edge`)
+    }
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("the tallest Questions card keeps the tabs and last question reachable in a short desktop window", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
+    page.setDefaultTimeout(5000)
+    await openDock(page, "?decision&multipleQuestions&general&variants")
+    await page.getByRole("button", { name: "Taller", exact: true }).click()
+    await page.getByRole("button", { name: "Tallest", exact: true }).click()
+    await page.setViewportSize({ width: 1000, height: 280 })
+    await page.waitForFunction(() => {
+      const scroller = document.querySelector("[data-decision] .scroller")
+      const pill = document.querySelector(".review-toolbar")
+      return scroller.getBoundingClientRect().bottom <= pill.getBoundingClientRect().top
+    })
+    const last = page.getByRole("button", { name: /What comes next\?/ })
+    await page.locator("[data-decision] .scroller").evaluate((scroller) => (scroller.scrollTop = scroller.scrollHeight))
+    const row = await last.boundingBox()
+    const scroller = await page.locator("[data-decision] .scroller").boundingBox()
+    const tab = await page.locator("[data-page-tab-trigger]").boundingBox()
+    assert.ok(tab.y >= 0, "the Page tab stays in view")
+    assert.ok(row.y >= scroller.y && row.y + row.height <= scroller.y + scroller.height, "the full row is visible")
+    await last.click()
+    assert.equal(await last.getAttribute("aria-expanded"), "true")
   } finally {
     await browser.close()
   }
@@ -2014,7 +2086,7 @@ test("switching app pages keeps each comment draft and its attachments on the or
     await field.press("Escape")
     assert.equal(await trigger.getAttribute("aria-expanded"), "false")
     await trigger.press("Escape")
-    await trigger.waitFor({ state: "hidden" })
+    assert.equal(await trigger.isVisible(), true, "out of comment mode, the page is still one click away")
   } finally {
     await browser.close()
   }
@@ -2040,14 +2112,14 @@ test("a popover closing as Zen folds focuses the handle unless dismissed from ou
   }
 }, 30_000)
 
-test("the tab shows your own unanswered page comments without a count, as nothing waits on you", async () => {
+test("the tab counts your own unanswered page comments without marking them, as nothing waits on you", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
     page.setDefaultTimeout(5000)
     await openDock(page, "?composer=3&idle&mine")
-    const trigger = page.getByRole("button", { name: "3 comments on the whole page, none waiting on you", exact: true })
-    assert.equal((await trigger.innerText()).trim(), "Page")
+    const trigger = page.getByRole("button", { name: "Comment on the whole page, 3 open", exact: true })
+    assert.equal((await trigger.innerText()).replace(/\s+/g, ""), "Page3")
     assert.equal(await trigger.getAttribute("data-waiting"), null)
     await trigger.click()
     const rows = page.getByRole("list", { name: "Comments on the whole page" }).getByRole("listitem")
@@ -2063,11 +2135,17 @@ test("the tab counts the open whole-page comments, lists them above the box, and
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
     page.setDefaultTimeout(5000)
     await openDock(page, "?composer=2&idle")
-    const trigger = page.getByRole("button", { name: "2 comments on the whole page, 2 waiting on you", exact: true })
-    assert.equal((await trigger.innerText()).trim(), "Page · 2")
+    const trigger = page.getByRole("button", {
+      name: "Comment on the whole page, 2 open, 2 waiting on you",
+      exact: true,
+    })
+    assert.equal((await trigger.innerText()).replace(/\s+/g, ""), "Page2")
     assert.equal(await page.getByRole("textbox", { name: "Comment on this item", exact: true }).isVisible(), false)
     await trigger.click()
-    const opened = page.getByRole("button", { name: "Comment on the whole page, 2 open", exact: true })
+    const opened = page.getByRole("button", {
+      name: "Comment on the whole page, 2 open, 2 waiting on you",
+      exact: true,
+    })
     assert.equal(await opened.getAttribute("aria-expanded"), "true")
     const rows = page.getByRole("list", { name: "Comments on the whole page" }).getByRole("listitem")
     assert.deepEqual(
