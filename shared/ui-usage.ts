@@ -2,6 +2,8 @@ export const UI_CONTROLS = [
   "folder-list",
   "folder-next",
   "folder-previous",
+  "folder-dot",
+  "answer",
   "approve",
   "comments",
   "list",

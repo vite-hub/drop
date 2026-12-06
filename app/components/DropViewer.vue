@@ -830,9 +830,12 @@ const fromWidget = (event: KeyboardEvent) => {
 const typing = (event: KeyboardEvent) =>
   event.target instanceof HTMLElement &&
   (event.target.isContentEditable || /^(input|textarea|select)$/i.test(event.target.tagName))
+const inPhoneQuestion = (event: KeyboardEvent) =>
+  event.target instanceof Element && Boolean(event.target.closest(".phone-question-modal"))
 onKeyStroke(true, (event) => {
   if (event.defaultPrevented || event.isComposing || fromWidget(event) || event.altKey || event.shiftKey) return
   const key = event.key.toLowerCase()
+  if (inPhoneQuestion(event) && (event.ctrlKey || event.metaKey || !/^[1-9]$/.test(key))) return
   if (event.ctrlKey || event.metaKey) {
     if (macOS.value ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return
     if (key === "s") {
@@ -850,7 +853,15 @@ onKeyStroke(true, (event) => {
   viewerShortcuts[key]?.()
 })
 onKeyStroke(["[", "]", "Enter"], (event) => {
-  if (event.defaultPrevented || fromWidget(event) || typing(event) || event.metaKey || event.ctrlKey || event.altKey)
+  if (
+    event.defaultPrevented ||
+    inPhoneQuestion(event) ||
+    fromWidget(event) ||
+    typing(event) ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.altKey
+  )
     return
   if (!marking.value) {
     if (event.key !== "[") return
@@ -872,7 +883,15 @@ const inLayer = (event: KeyboardEvent) =>
   event.target instanceof Element &&
   Boolean(event.target.closest('[role="dialog"], [role="menu"], [role="listbox"], [data-reka-popper-content-wrapper]'))
 onKeyStroke("Escape", (event) => {
-  if (event.defaultPrevented || fromWidget(event) || shareOpen.value || lightbox.value || editing.value) return
+  if (
+    event.defaultPrevented ||
+    inPhoneQuestion(event) ||
+    fromWidget(event) ||
+    shareOpen.value ||
+    lightbox.value ||
+    editing.value
+  )
+    return
   if (event.target instanceof Element && event.target.closest('[role="menu"]')) return
   if (detailsPop.value) {
     detailsPop.value = false
@@ -2183,6 +2202,8 @@ const currentVotes = computed(() => (drop.value.decisions ?? []).map((decision) 
 const currentResolutions = computed(() => (drop.value.decisions ?? []).map((decision) => decision.resolved))
 const decisionCollapsed = ref(false)
 watch(decisionCollapsed, (folded) => !folded && pageTab.value?.close())
+watch(phone, (small) => small && (decisionCollapsed.value = true))
+const answered = computed(() => currentPicks.value.every(Boolean))
 function expandPageTab() {
   if (commentsOpen.value) hideComments()
   decisionCollapsed.value = true
@@ -2191,7 +2212,7 @@ const shownQuestion = ref(0)
 watch(
   () => drop.value.id,
   () => {
-    decisionCollapsed.value = false
+    decisionCollapsed.value = phone.value
     shownQuestion.value = currentPicks.value.indexOf(null)
   },
   { immediate: true },
@@ -2819,6 +2840,7 @@ useLatestVersion(drop, {
               v-model:collapsed="decisionCollapsed"
               v-model:shown="shownQuestion"
               :busy="deciding"
+              full-screen-on-phone
               :decisions="decisions"
               :picks="currentPicks"
               :readonly="!canDecide"
@@ -2848,6 +2870,17 @@ useLatestVersion(drop, {
               v-if="variants && !variants.canvas && !editing && !lightbox && !shownVersion"
               :state="variants"
               @command="picker"
+            />
+          </template>
+          <template v-if="folderShown && drop.folderReview" #below>
+            <ViewerFolderNav
+              v-model:open="folderListOpen"
+              :at="folderAt"
+              :folder="drop.folderReview.folder.title"
+              :folder-to="inFolder.to(drop.folderReview.folder)"
+              :items="folderItems"
+              :to="inFolder.to"
+              @show="inFolder.show"
             />
           </template>
           <template #panel>
@@ -2883,16 +2916,19 @@ useLatestVersion(drop, {
             </ViewerComments>
           </template>
           <template #toolbar>
-            <template v-if="folderShown && drop.folderReview">
-              <ViewerFolderNav
-                v-model:open="folderListOpen"
-                :at="folderAt"
-                :folder="drop.folderReview.folder.title"
-                :folder-to="inFolder.to(drop.folderReview.folder)"
-                :items="folderItems"
-                :to="inFolder.to"
-                @show="inFolder.show"
-                @step="inFolder.step"
+            <template v-if="phone && decisions">
+              <UButton
+                :aria-label="answered ? 'Answered, show the question' : 'Answer the question'"
+                class="shrink-0"
+                color="neutral"
+                :data-review-primary="!answered || undefined"
+                data-usage="answer"
+                :icon="answered ? 'i-mingcute-check-line' : 'i-mingcute-question-line'"
+                :label="answered ? 'Answered' : 'Answer'"
+                size="xs"
+                variant="ghost"
+                aria-haspopup="dialog"
+                @click="decisionRef?.answerFrom($event)"
               />
               <span aria-hidden="true" class="w-1 shrink-0" />
             </template>
