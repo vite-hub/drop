@@ -17,9 +17,9 @@ test("a doc's linked screenshots are inlined, not only its attachments", () => {
   // A pr-evidence doc: screenshots published as their own drops, embedded by their absolute fileUrl.
   const markdown = `![Before](https://drop.quiver.dk/f/${a}.png)\n![After](/f/${b}.webp?raw)`
   assert.deepEqual(embeddedImagePaths([markdown], "drop.quiver.dk", [`/f/${c}.png`]), [
-    `/f/${c}.png`,
     `/f/${a}.png`,
     `/f/${b}.webp`,
+    `/f/${c}.png`,
   ])
 })
 
@@ -71,9 +71,9 @@ test("srcset candidates are deferred and srcset-only images get a placeholder", 
 test("a doc's videos and audio on this Drop are handed in too, and its attachments that play", () => {
   const markdown = `![The flow](https://drop.quiver.dk/f/${a}.mp4){loop muted}\n![](/f/${b}.mp3)\n![](https://drop.vitehub.dev/f/${c}.webm)\n![](/f/${c}.png)`
   assert.deepEqual(embeddedMediaPaths([markdown], "drop.quiver.dk", [`/f/${c}.mov`, `/f/${c}.pdf`]), [
-    `/f/${c}.mov`,
     `/f/${a}.mp4`,
     `/f/${b}.mp3`,
+    `/f/${c}.mov`,
   ])
 })
 
