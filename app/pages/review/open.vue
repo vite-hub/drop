@@ -9,6 +9,7 @@ const ready = useMounted()
 const error = ref("")
 const prompting = doc === null && "prompt" in route.query
 const copying = prompting || (doc === null && "copy" in route.query)
+const sharing = doc === null && "share" in route.query
 const what = prompting ? "prompt" : "review's link"
 const link = ref("")
 const copied = ref(false)
@@ -34,7 +35,8 @@ onMounted(async () => {
   if (!me.value) return
   try {
     const found = await openReview(doc === null ? { token, ...(prompting ? { prompt: true } : {}) } : { doc })
-    if (!copying || !("link" in found) || !found.link) return await navigateTo(found.to, { replace: true })
+    if (!copying || !("link" in found) || !found.link)
+      return await navigateTo(sharing ? `${found.to}?share=1` : found.to, { replace: true })
     if (!prompting) link.value = found.link
     else {
       const text = "prompt" in found ? found.prompt : null

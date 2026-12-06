@@ -411,6 +411,13 @@ onMounted(() =>
     { immediate: true },
   ),
 )
+// The review pill's Share opens the drop with ?share=1. Its owner gets the share dialog, anyone else gets the link copied.
+onMounted(() => {
+  if (route.query.share !== "1") return
+  void setQuery({ share: undefined })
+  if (owner.value) openShare()
+  else copyLink("Link copied")
+})
 
 const pageComments = computed(() =>
   isApp.value

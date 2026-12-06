@@ -214,7 +214,7 @@ test(
       // Close it through the page's own outside-click handler, then reach the comment through the review's list.
       await page.locator("h1").click()
       assert.equal(await page.locator("#details").isVisible(), false)
-      await pickFromMenu(ui, "comments")
+      await pickFromMenu(ui, "list")
       await ui.locator(".row-item").filter({ hasText: "Keep these details" }).click()
       assert.equal(await ui.locator(".thread").getByText("Keep these details", { exact: true }).isVisible(), true)
       await context.close()

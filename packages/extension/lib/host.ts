@@ -100,14 +100,15 @@ const DROP_WINDOW = { "copy-link": "copy", "copy-prompt": "prompt" } as const
 async function openInDrop(
   origin: string,
   target: string,
-  what: "copy-link" | "copy-prompt" | "review",
+  what: "copy-link" | "copy-prompt" | "review" | "share",
   expected: string,
 ) {
   const held = await reviewSession(origin, target, { expected })
   const link = await requireLink(expected)
   if (!held) throw new Error("Connect to Drop first.")
   const hash = `#${encodeURIComponent(held.token)}`
-  if (what === "review") await browser.tabs.create({ url: `${link.drop}/review/open${hash}` })
+  if (what === "review" || what === "share")
+    await browser.tabs.create({ url: `${link.drop}/review/open${what === "share" ? "?share=1" : ""}${hash}` })
   else
     await browser.windows.create({
       url: `${link.drop}/review/open?${DROP_WINDOW[what]}${hash}`,
