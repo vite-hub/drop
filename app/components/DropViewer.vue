@@ -563,7 +563,6 @@ watch(
   },
 )
 watch(floating, (open, was) => {
-  // Not closeComments: focus on Comments would open its tooltip over the page while the next comment is written.
   if (!open && was && commentsOpen.value && !popover.value && !listBefore) hideComments()
 })
 watch(

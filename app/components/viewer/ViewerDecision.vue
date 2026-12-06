@@ -939,6 +939,10 @@ function nextOpen(from: number) {
   border-radius: 8px;
 }
 
+.decision:not(.decision-tab, [data-full]) {
+  z-index: 2;
+}
+
 @media (width < 40rem) {
   .decision[data-phone-screen]:not([data-full]) {
     display: none;

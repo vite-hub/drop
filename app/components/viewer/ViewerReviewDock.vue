@@ -18,9 +18,15 @@ const panel = useTemplateRef<HTMLElement>("panel")
 const toolbar = useTemplateRef<HTMLElement>("toolbar")
 const tabs = useTemplateRef<HTMLElement>("tabs")
 const tabChildren = shallowRef<HTMLElement[]>([])
+const OPEN_CARD = '[data-page-tab][data-state="open"], [data-decision]:not([data-collapsed], [data-full])'
 function updateTabJoins() {
-  const dockEdge = tabs.value?.getBoundingClientRect().bottom
-  if (dockEdge === undefined) return
+  const container = tabs.value
+  if (!container) return
+  const card = tabChildren.value.find((child) => child.matches(OPEN_CARD))?.getBoundingClientRect()
+  const onCard = Boolean(card?.height)
+  const restEdge = onCard
+    ? card!.top - Number.parseFloat(getComputedStyle(container).rowGap)
+    : container.getBoundingClientRect().bottom
   const visible = tabChildren.value.flatMap((child) => {
     const tab = child.matches('[data-page-tab]:is([data-state="hint"], [data-state="count"])')
       ? child.querySelector(".page-tab")
@@ -32,8 +38,8 @@ function updateTabJoins() {
     const lineBottom = box.bottom + Number.parseFloat(getComputedStyle(tab).marginBottom)
     return box.width ? [{ child, box, lineBottom }] : []
   })
-  const toolbarRow = new Set(
-    visible.filter(({ lineBottom }) => Math.abs(lineBottom - dockEdge) < 0.5).map(({ child }) => child),
+  const resting = new Set(
+    visible.filter(({ lineBottom }) => Math.abs(lineBottom - restEdge) < 0.5).map(({ child }) => child),
   )
   const joinedLeft = new Set<Element>()
   const joinedRight = new Set<Element>()
@@ -46,7 +52,8 @@ function updateTabJoins() {
     }
   }
   for (const child of tabChildren.value) {
-    child.toggleAttribute("data-toolbar-row", toolbarRow.has(child))
+    child.toggleAttribute("data-toolbar-row", !onCard && resting.has(child))
+    child.toggleAttribute("data-card-row", onCard && resting.has(child))
     child.toggleAttribute("data-joined-left", joinedLeft.has(child))
     child.toggleAttribute("data-joined-right", joinedRight.has(child))
   }
@@ -195,7 +202,7 @@ watch(
       </Transition>
       <div
         ref="tabs"
-        class="review-tabs pointer-events-none hidden w-full max-w-2xl flex-wrap-reverse justify-center gap-y-2 has-[>:not([data-state=none])]:flex [&>[data-decision]:not([data-collapsed])]:order-last"
+        class="review-tabs pointer-events-none hidden w-full max-w-2xl flex-wrap-reverse justify-center gap-y-2 has-[>:not([data-state=none])]:flex [&>[data-decision]:not([data-collapsed])]:order-first"
       >
         <slot name="decision" />
       </div>
@@ -257,7 +264,8 @@ watch(
 
 .review-tabs {
   --toolbar-tuck: 8px;
-  /* The rows wrap upward, so flex-start is the bottom: every tab, short or tall, rests on the pill. */
+  /* The rows wrap upward, so flex-start is the bottom: every tab, short or tall, rests on the pill,
+     or on the open card, which takes the first row so the other tabs stay in view above it. */
   align-items: flex-start;
 }
 .review-tabs:has(+ .review-place > .review-toolbar.folded) {
@@ -265,6 +273,11 @@ watch(
 }
 .review-tabs > :deep([data-toolbar-row]) {
   --tab-tuck: var(--toolbar-tuck);
+}
+.review-tabs > :deep([data-card-row]) {
+  --tab-tuck: 8px;
+}
+.review-tabs > :deep(:is([data-toolbar-row], [data-card-row])) {
   --tab-overlap: calc(0.5rem + 1px + var(--tab-tuck));
 }
 /* Only tabs that touch share square corners. */

@@ -72,7 +72,7 @@ defineExpose({ show, close, composing })
     v-show="state !== 'none'"
     ref="root"
     class="pointer-events-none flex min-w-0 justify-center"
-    :class="state === 'open' && 'order-last basis-full'"
+    :class="state === 'open' && 'order-first basis-full'"
     data-page-tab
     :data-state="state"
   >
@@ -167,6 +167,8 @@ defineExpose({ show, close, composing })
 }
 
 .page-card {
+  position: relative;
+  z-index: 2;
   width: 100%;
   max-width: 28rem;
   max-height: min(28rem, 60dvh);

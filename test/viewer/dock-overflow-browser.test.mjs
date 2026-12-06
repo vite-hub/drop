@@ -37,6 +37,8 @@ const candidates = [
   "flex-wrap",
   "flex-nowrap",
   "[&_[role=group]]:flex-nowrap",
+  "order-first",
+  "basis-full",
 ]
 let styles = readFileSync(require.resolve("tailwindcss/preflight.css"), "utf8")
 styles += readFileSync(root + "node_modules/@vite-hub/ui/dist/styles.css", "utf8")
@@ -543,6 +545,49 @@ test("a prototype's items step from the row of tabs, beside Question and Page: t
       { x: pill.x + pill.width / 2, y: pill.y + 0.5 },
     )
     assert.ok(onPill, "the pill covers the tabs' bottom border")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("an open card sits on the pill, and the other tabs stay in view above it, tucked behind its top edge", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
+    page.setDefaultTimeout(5000)
+    await openDock(page, "?decision&general&variants")
+    const box = (selector) => page.locator(selector).boundingBox()
+    const covered = (card, tab) =>
+      page.evaluate(({ card, x, y }) => document.elementFromPoint(x, y)?.closest(card) !== null, {
+        card,
+        x: tab.x + tab.width / 2,
+        y: tab.y + tab.height - 2,
+      })
+    const pill = await box(".review-toolbar")
+    let card = await box("[data-decision]")
+    assert.equal(Math.round(pill.y - (card.y + card.height)), 8, "the open question rests on the pill")
+    for (const selector of ["[data-page-tab] .page-tab", "[data-items-tab]"]) {
+      const tab = await box(selector)
+      assert.equal(
+        Math.round(tab.y + tab.height - 1),
+        Math.round(card.y + 8),
+        `${selector} reaches 8px behind the card`,
+      )
+      assert.ok(await covered("[data-decision]", tab), `the card covers ${selector}'s bottom edge`)
+    }
+    await page.locator('[data-decision] [aria-label="Fold"]').click()
+    await page.locator("[data-page-tab-trigger]").click()
+    card = await box("[data-page-tab] .page-card")
+    assert.equal(Math.round(pill.y - (card.y + card.height)), 8, "the open Page card rests on the pill")
+    for (const selector of ["[data-decision][data-collapsed]", "[data-items-tab]"]) {
+      const tab = await box(selector)
+      assert.equal(
+        Math.round(tab.y + tab.height - 1),
+        Math.round(card.y + 8),
+        `${selector} reaches 8px behind the card`,
+      )
+      assert.ok(await covered(".page-card", tab), `the card covers ${selector}'s bottom edge`)
+    }
   } finally {
     await browser.close()
   }
