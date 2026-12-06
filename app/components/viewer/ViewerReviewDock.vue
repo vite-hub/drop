@@ -158,7 +158,7 @@ watch(
     <div
       v-bind="$attrs"
       ref="root"
-      class="review-dock @container/review-dock pointer-events-none inset-x-2 bottom-[max(1rem,env(safe-area-inset-bottom))] flex max-h-[calc(100%-2rem)] flex-col items-center gap-2 sm:inset-x-4"
+      class="review-dock @container/review-dock pointer-events-none inset-x-2 bottom-(--review-dock-gap) flex max-h-[calc(100%-2rem)] flex-col items-center gap-2 sm:inset-x-4"
       :class="overlay ? 'fixed z-[60]' : 'absolute z-30'"
     >
       <Transition
@@ -241,7 +241,7 @@ watch(
         <div
           v-if="$slots.below"
           v-show="!collapsed"
-          class="absolute inset-x-0 top-full flex h-[max(1rem,env(safe-area-inset-bottom))] items-center justify-center"
+          class="review-below absolute inset-x-0 top-full flex h-(--review-dock-gap) items-center justify-center"
         >
           <slot name="below" />
         </div>
@@ -251,6 +251,10 @@ watch(
 </template>
 
 <style scoped>
+.review-dock {
+  --review-dock-gap: max(1rem, env(safe-area-inset-bottom));
+}
+
 .review-tabs {
   --toolbar-tuck: 8px;
   /* The rows wrap upward, so flex-start is the bottom: every tab, short or tall, rests on the pill. */
@@ -453,6 +457,10 @@ watch(
 }
 
 @media (pointer: coarse) {
+  .review-dock:has(.review-below) {
+    --review-dock-gap: max(1.5rem, env(safe-area-inset-bottom));
+  }
+
   .review-toolbar :deep(button) {
     min-width: 44px;
     height: 44px;
@@ -465,7 +473,7 @@ watch(
   }
 
   :root:has(> :is(vitehub-pill, vitehub-tools-off)[edge="bottom"]) .review-dock:has(:deep([data-review-canvas])) {
-    bottom: calc(3rem + max(1rem, env(safe-area-inset-bottom)));
+    bottom: calc(3rem + var(--review-dock-gap));
   }
 
   :root:has(> :is(vitehub-pill, vitehub-tools-off)[edge="bottom"]) .review-place:has(:deep([data-review-canvas])) {
