@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Board, BoardElement, BoardIndexRepair } from "#shared/board"
 import type { DropDetail } from "#shared/types"
+import type { PointerDownState } from "@excalidraw/excalidraw/types"
 
 const props = defineProps<{ drop: DropDetail }>()
 const emit = defineEmits<{ revision: [revision: number | null] }>()
@@ -15,13 +16,23 @@ type Excalidraw = typeof import("@excalidraw/excalidraw")
 type Api = import("@excalidraw/excalidraw/types").ExcalidrawImperativeAPI
 type BoardSnapshot = { snapshot: Board; canEdit: boolean; decisionRevision: number }
 let root: import("react-dom/client").Root | undefined
-let stop: (() => void) | undefined
+let stop: (() => Promise<unknown>) | undefined
+let flushing: Promise<unknown> | undefined
 let left = false
 let excalidraw: Excalidraw | undefined
 let board: Api | undefined
 let editable = false
 let boardChange: ((elements: readonly BoardElement[]) => void) | undefined
 let renderBoard = () => {}
+let gesture: PointerDownState | undefined
+let deferredVersion: number | undefined
+const afterGesture = useTimeoutFn(
+  () => {
+    if (deferredVersion !== undefined) void takeVersion(deferredVersion)
+  },
+  0,
+  { immediate: false },
+)
 
 onMounted(async () => {
   const id = props.drop.id
@@ -72,6 +83,14 @@ onMounted(async () => {
               state.value = "ready"
               if (props.drop.version !== version) void takeVersion(props.drop.version)
             },
+            onPointerDown: (_tool, pointer) => {
+              if (editable) gesture = pointer
+            },
+            onPointerUp: (_tool, pointer) => {
+              if (gesture !== pointer) return
+              gesture = undefined
+              if (deferredVersion !== undefined) afterGesture.start()
+            },
             // SAFETY: Excalidraw's elements are plain objects with the fields BoardElement names.
             onChange: (changed: readonly unknown[]) => boardChange?.(changed as readonly BoardElement[]),
           },
@@ -85,17 +104,27 @@ onMounted(async () => {
     state.value = "failed"
   }
 })
+useEventListener("pointercancel", (event) => gesture?.eventListeners.onUp?.(event))
 watch(() => props.drop.version, takeVersion)
 async function takeVersion(version: number) {
   const ex = excalidraw
   const api = board
   const surface = host.value
-  if (!ex || !api || !surface) return
+  if (left || props.drop.version !== version || !ex || !api || !surface) return
+  if (gesture) {
+    deferredVersion = version
+    return
+  }
+  deferredVersion = undefined
   surface.inert = true
-  stop?.()
+  if (stop) flushing = stop()
+  stop = undefined
   boardChange = undefined
   emit("revision", null)
   try {
+    await flushing
+    if (left || props.drop.version !== version) return
+    flushing = undefined
     const data = await $fetch<BoardSnapshot>(`/api/drops/${props.drop.id}/board`, { query: { v: version } })
     if (left || props.drop.version !== version) return
     const changed = editable !== data.canEdit
@@ -116,7 +145,7 @@ async function takeVersion(version: number) {
 }
 onBeforeUnmount(() => {
   left = true
-  stop?.()
+  void stop?.()
   root?.unmount()
 })
 
@@ -345,7 +374,7 @@ function sync(
   const refreshScene = () => pull().catch((error: unknown) => reportClientError("board-pull", error, { drop: id }))
   let polling = false
   const poll = useIntervalFn(() => {
-    if (document.hidden || polling) return
+    if (!import.meta.client || document.hidden || polling) return
     polling = true
     busy = busy.then(refreshScene).finally(() => (polling = false))
   }, 3000)
@@ -444,7 +473,7 @@ function sync(
       poll.pause()
       imageTimer.stop()
       saveTimer.stop()
-      if (pending.size) void save()
+      return busy.then(save)
     },
   }
 }
