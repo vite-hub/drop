@@ -1,6 +1,6 @@
 import { defineCachedFunction } from "nitro/cache"
 import { decodeHTML } from "entities"
-import type { H3Event } from "h3"
+import type { H3Event } from "vite-hub/server"
 import * as v from "valibot"
 import { pullRequestOf } from "#shared/resources"
 

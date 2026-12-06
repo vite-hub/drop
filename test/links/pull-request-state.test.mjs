@@ -119,7 +119,11 @@ test("a saved quote spanning a PR chip restores its highlight", async () => {
     await page.waitForFunction(() => CSS.highlights.get("drop-margin")?.size || CSS.highlights.get("vh-comment")?.size)
     const restored = await page.evaluate(() => {
       const highlight = [CSS.highlights.get("drop-margin"), CSS.highlights.get("vh-comment")].find((item) => item?.size)
-      return highlight.values().next().value.toString()
+      const selection = getSelection()
+      selection.addRange(highlight.values().next().value)
+      const quote = selection.toString()
+      selection.removeAllRanges()
+      return quote
     })
     assert.equal(restored, quote)
   } finally {
