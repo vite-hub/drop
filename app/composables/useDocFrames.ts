@@ -8,7 +8,6 @@ type ScrollAt = Omit<Extract<FrameMessage, { type: "scroll-at" }>, "type">
 
 const FADE_MS = 150
 const READ_MS = 400
-// A new version that never answers "settled" (a page script that throws or hangs) swaps in anyway after this.
 const SETTLE_MS = 3000
 
 const same = (frame: Doc, doc: Doc) =>
