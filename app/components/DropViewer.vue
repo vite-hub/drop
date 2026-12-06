@@ -28,6 +28,7 @@ import type {
   DropPickMessage,
   DropRuntimeError,
   DropSummary,
+  DropThreadResolution,
   DropVersion,
   RelatedDrop,
   SiteReviewItem,
@@ -2204,6 +2205,7 @@ const currentPicks = computed(() =>
 )
 const currentThreads = computed(() => (drop.value.decisions ?? []).map((decision) => decision.thread ?? []))
 const currentVotes = computed(() => (drop.value.decisions ?? []).map((decision) => decision.votes))
+const currentResolutions = computed(() => (drop.value.decisions ?? []).map((decision) => decision.resolved))
 const decisionCollapsed = ref(false)
 watch(decisionCollapsed, (folded) => !folded && pageTab.value?.close())
 function expandPageTab() {
@@ -2238,7 +2240,12 @@ function nextOpen(from: number) {
     if (!picks[(from + step) % picks.length]) return (from + step) % picks.length
   return -1
 }
-type SeenAnswer = { pick: DropPick | null; votes?: DropPick[]; thread: DropPickMessage[] }
+type SeenAnswer = {
+  pick: DropPick | null
+  votes?: DropPick[]
+  thread: DropPickMessage[]
+  resolved?: DropThreadResolution | null
+}
 
 function setAnswer(
   current: typeof drop.value,
@@ -2257,7 +2264,16 @@ function setAnswer(
     return
   const next = {
     ...shown,
-    decisions: shown.decisions.map((item) => (item.id === id ? { ...item, ...answer, votes: answer.votes } : item)),
+    decisions: shown.decisions.map((item) =>
+      item.id === id
+        ? {
+            ...item,
+            ...answer,
+            votes: answer.votes,
+            resolved: answer.resolved === undefined ? item.resolved : (answer.resolved ?? undefined),
+          }
+        : item,
+    ),
   }
   state.drop.data.value = settled ? carryPrefetched(shown === settled.optimistic ? current : shown, next) : next
   return state.drop.data.value
@@ -2296,16 +2312,29 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: (sa
   }
   try {
     if (value === null) {
-      set(optimisticAnswer(made, null, current.isOwner))
-      const { pick, votes, thread } = await $fetch<SeenAnswer>(`/api/drops/${current.id}/decision`, {
+      const cleared = optimisticAnswer(made, null, current.isOwner)
+      set({
+        ...cleared,
+        resolved:
+          !made.resolved || made.decide || current.isOwner
+            ? (made.resolved ?? null)
+            : cleared.thread.length
+              ? { at: made.resolved.at, by: null, agent: null }
+              : null,
+      })
+      const { pick, votes, thread, resolved } = await $fetch<SeenAnswer>(`/api/drops/${current.id}/decision`, {
         method: "DELETE",
         query: { ...query, question: made.id },
       })
-      set({ pick, votes, thread }, true)
+      set({ pick, votes, thread, resolved }, true)
     } else {
       const optimistic = pickFrom(made, value, current.version, me.value?.name ?? null, before)
       if (current.kind === "board") optimistic.at = revision ?? 0
-      set(optimisticAnswer(made, optimistic, current.isOwner, pending ? [...threadBefore, pending] : threadBefore))
+      const reopened = pending ? { resolved: null } : {}
+      set({
+        ...optimisticAnswer(made, optimistic, current.isOwner, pending ? [...threadBefore, pending] : threadBefore),
+        ...reopened,
+      })
       const { files = [], ...fields } = value
       const data = { question: made.id, ...fields }
       let body: FormData | typeof data = data
@@ -2315,7 +2344,7 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: (sa
         for (const file of files) body.append("image", file)
       }
       try {
-        const { message, pick, votes, thread, ...saved } = await $fetch<
+        const { message, pick, votes, thread, resolved, ...saved } = await $fetch<
           DropPick & { message?: DropPickMessage } & Partial<SeenAnswer>
         >(`/api/drops/${current.id}/decision`, { method: "PUT", query, body })
         set(
@@ -2323,6 +2352,8 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: (sa
             pick: pick === undefined ? saved : pick,
             votes,
             thread: thread ?? (message ? [...threadBefore, message] : threadBefore),
+            ...reopened,
+            ...(resolved !== undefined ? { resolved } : {}),
           },
           true,
         )
@@ -2331,7 +2362,7 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: (sa
       }
     }
   } catch (error) {
-    set({ pick: made.pick, votes: made.votes, thread: threadBefore }, true)
+    set({ pick: made.pick, votes: made.votes, thread: threadBefore, resolved: made.resolved ?? null }, true)
     notify.fail(value === null ? "Couldn't clear your answer" : "Couldn't save your answer", error)
     return onSaved?.(false)
   } finally {
@@ -2363,12 +2394,38 @@ async function editAnswerMessage(index: number, id: string, body: string) {
         current,
         revision,
         made.id,
-        { pick: saved.pick, votes: saved.votes, thread: saved.thread },
+        { pick: saved.pick, votes: saved.votes, thread: saved.thread, resolved: saved.resolved },
         { optimistic },
       )
   } catch (error) {
     setAnswer(current, revision, made.id, { pick: made.pick, votes: made.votes, thread: threadBefore }, { optimistic })
     notify.fail(words ? "Couldn't edit your message" : "Couldn't remove your message", error)
+  } finally {
+    deciding.value = false
+  }
+}
+async function resolveQuestionThread(index: number, resolved: boolean) {
+  const current = drop.value
+  const made = current.decisions?.[index]
+  if (!made || !canDecide.value || deciding.value) return
+  deciding.value = true
+  const revision = decisionsRevision.value
+  const seen = { pick: made.pick, votes: made.votes, thread: made.thread ?? [] }
+  const reveal = made.decide || current.isOwner || Boolean(made.pick)
+  const optimistic = setAnswer(current, revision, made.id, {
+    ...seen,
+    resolved: resolved ? { at: Date.now(), by: reveal ? (me.value?.name ?? null) : null, agent: null } : null,
+  })
+  try {
+    const saved = await $fetch<{ resolved: DropThreadResolution | null }>(`/api/drops/${current.id}/decision-thread`, {
+      method: "PATCH",
+      query: { v: current.version, revision: revision ?? 0 },
+      body: { question: made.id, resolved },
+    })
+    setAnswer(current, revision, made.id, { ...seen, resolved: saved.resolved }, { optimistic })
+  } catch (error) {
+    setAnswer(current, revision, made.id, { ...seen, resolved: made.resolved ?? null }, { optimistic })
+    notify.fail(resolved ? "Couldn't resolve the thread" : "Couldn't reopen the thread", error)
   } finally {
     deciding.value = false
   }
@@ -2773,11 +2830,14 @@ watch(
               :decisions="decisions"
               :picks="currentPicks"
               :readonly="!canDecide"
+              :manage="drop.isOwner"
+              :resolutions="currentResolutions"
               :threads="currentThreads"
               :version="drop.version"
               :votes="currentVotes"
               @answer="decide"
               @edit="editAnswerMessage"
+              @resolve="resolveQuestionThread"
             />
             <ViewerPageTab
               ref="pageTab"

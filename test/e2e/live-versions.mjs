@@ -654,7 +654,9 @@ await step("11. Board: v2 keeps the camera", async (check) => {
   assert.ok(box, "the outgoing canvas is visible")
   const centerX = box.x + box.width / 2
   const centerY = box.y + box.height / 2
-  await writer.getByRole("radio", { name: "Draw" }).press("Space")
+  const draw = writer.getByRole("radio", { name: "Draw" })
+  await writer.locator("label", { has: draw }).click()
+  assert.ok(await until(() => draw.isChecked()), "the owner picks Draw")
   await writer.mouse.move(centerX, centerY)
   await writer.mouse.down()
   try {

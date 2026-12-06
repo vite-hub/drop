@@ -157,6 +157,21 @@ export const dropPickMessages = sqliteTable(
   (table) => [index("drop_pick_messages_question_idx").on(table.dropId, table.questionId, table.at)],
 )
 
+export const dropPickResolutions = sqliteTable(
+  "drop_pick_resolutions",
+  {
+    dropId: text("drop_id")
+      .notNull()
+      .references(() => drops.id, { onDelete: "cascade" }),
+    questionId: text("question_id").notNull(),
+    shared: integer("shared", { mode: "boolean" }).notNull().default(false),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    agent: text("agent", { mode: "json" }).$type<{ id: string; name?: string; via?: string; thread?: string }>(),
+    at: integer("at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.dropId, table.questionId, table.shared] })],
+)
+
 export const dropQueueTasks = sqliteTable(
   "drop_queue_tasks",
   {
@@ -307,6 +322,7 @@ export default defineDatabase({
     dropFiles,
     dropLabels,
     dropPickMessages,
+    dropPickResolutions,
     dropPicks,
     dropPins,
     dropQueueScans,
