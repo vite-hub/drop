@@ -1,6 +1,5 @@
 import { createMcpHandler, createMcpOAuth, type McpHandler, type McpOAuth } from "nitro-mcp-toolkit"
 import { useLogger } from "evlog/nitro/v3"
-import { useRuntimeConfig } from "nitro/runtime-config"
 import { isRealtimeAvailable } from "vite-hub/realtime/server"
 import type { H3Event } from "vite-hub/server"
 import * as v from "valibot"
@@ -89,7 +88,7 @@ export async function logMcpRequest(event: H3Event) {
 export function mcpFor(origin: string) {
   let server = servers.get(origin)
   if (server) return server
-  const draftsEnabled = isRealtimeAvailable() && String(useRuntimeConfig().agentDraftViewerReady) === "true"
+  const draftsEnabled = isRealtimeAvailable()
   const oauth = createMcpOAuth({
     resource: `${origin}/mcp`,
     authorizationServers: [`${origin}/api/auth`],

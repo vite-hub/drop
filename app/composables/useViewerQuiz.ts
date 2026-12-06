@@ -4,7 +4,11 @@ import type { DropDetail, QuizAnswer, QuizResult, QuizSaved } from "#shared/type
 type QuizMessage = Extract<FrameMessage, { type: "comark-quiz:ready" | "comark-quiz:answer" }>
 type SaveOutcome = "applied" | "superseded" | "failed"
 
-export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<string, unknown>) => void) {
+export function useViewerQuiz(
+  drop: Ref<DropDetail>,
+  send: (message: Record<string, unknown>) => void,
+  readOnly = () => false,
+) {
   const notify = useNotify()
   const answers = new Map<string, QuizAnswer>()
   const results = new Map<string, QuizResult>()
@@ -32,6 +36,13 @@ export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<stri
 
   function push() {
     revision.value++
+    if (readOnly()) {
+      send({
+        type: "comark-quiz:state",
+        detail: { answers: {}, results: {}, voting: { open: false, notice: "Voting opens on the published version" } },
+      })
+      return
+    }
     const saved = drop.value.quiz
     const answer = (id: string) => answers.get(id) ?? saved?.answers[id]
     const result = (id: string) => results.get(id) ?? saved?.results[id]
@@ -61,6 +72,7 @@ export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<stri
       },
     })
   }
+  watch(readOnly, push)
 
   function actionTime() {
     issuedAt = Math.max(issuedAt + 1, Math.round((performance.timeOrigin + performance.now()) * 1000))
@@ -126,6 +138,7 @@ export function useViewerQuiz(drop: Ref<DropDetail>, send: (message: Record<stri
   }
 
   function submitAnswer(answer: Extract<QuizMessage, { type: "comark-quiz:answer" }>["detail"], time = actionTime()) {
+    if (readOnly()) return
     if (drop.value.quiz) {
       const saving = save(answer, time)
       if (answer.kind === "poll" && answer.note !== undefined) {

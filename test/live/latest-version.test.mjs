@@ -24,7 +24,7 @@ test.each([
   "publish notice ($waiting busy, $mine own, $lagging lagging, $disposed disposed)",
   async ({ waiting, mine, actorName, lagging, disposed }) => {
     const mounted = ref(false)
-    room.latest = ref(0)
+    room.latest = ref({ version: 0, draft: false, rev: 0 })
     const say = vi.fn()
     const onSeeChanges = vi.fn()
     const drop = ref({ id: "doc", link: "doc", version: 1, versions: [] })
@@ -58,7 +58,7 @@ test.each([
       await nextTick()
       await vi.dynamicImportSettled()
       vi.useFakeTimers()
-      room.latest.value = 2
+      room.latest.value = { version: 2, draft: false, rev: 0 }
       await nextTick()
       await vi.advanceTimersByTimeAsync(0)
       if (lagging) {
