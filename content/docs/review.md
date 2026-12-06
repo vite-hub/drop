@@ -65,7 +65,7 @@ A folder shares and lives like one drop. Sharing it shares everything inside, th
 
 An image in a folder opens with the folder's other images around it. Move between them with the arrows at its sides, the thumbnails in the bar at the bottom, <kbd>←</kbd> and <kbd>→</kbd>, or a swipe on a phone. Anyone who can open the folder sees them, at its share link too.
 
-A drop in a folder is one task of that folder's review. The toolbar starts with **n / N**, its place in the folder's order, and ↓ ↑ to go to the next or previous task, or :kbd[J] and :kbd[K]. Press **n / N** or <kbd>[</kbd> for the list of the folder's tasks, under the folder's name, which opens the folder.
+A drop in a folder is one task of that folder's review. On a computer, **n / N** below the toolbar shows its place in the folder's order. Use the chevrons beside it, or :kbd[J] and :kbd[K], to go to the next or previous task. On a phone, tap the dots below the toolbar to reveal the count and chevrons. Press **n / N** or <kbd>[</kbd> for the list of the folder's tasks, under the folder's name, which opens the folder.
 
 The folder's page lists what was **Decided**: each task someone answered, with the options they picked and the words they wrote, and how many tasks still wait for an answer.
 

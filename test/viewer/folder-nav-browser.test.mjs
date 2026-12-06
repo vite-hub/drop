@@ -151,8 +151,9 @@ const entry = `
           onStep: folder.step,
         })
       return () => [
-        Vue.h(Dock, { open: false, heading: "none", overlay: true }, {
+        Vue.h(Dock, { open: false, heading: "none", overlay: true, folded: params.has("zen") }, {
           ...(folder.shown.value ? { below: nav } : {}),
+          ...(params.has("zen") ? { handle: () => "Drop" } : {}),
           toolbar: () => [
             Vue.h("button", null, "Comments"),
             Vue.h(More, {
@@ -243,6 +244,41 @@ async function open(page, query = "") {
   })
   await page.goto(`https://drop.test/${query}`)
 }
+
+test("Zen peek keeps the folder count reachable from the toolbar", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ reducedMotion: "reduce" })
+    page.setDefaultTimeout(5000)
+    await open(page, "?counter&zen")
+    const handle = page.getByRole("button", { name: "Show tools" })
+    const comments = page.getByRole("button", { name: "Comments", exact: true })
+    const count = page.getByRole("button", { name: "Show the folder's items" })
+    await handle.click()
+    await comments.hover()
+    await count.hover()
+    await count.click()
+    const list = page.getByRole("navigation", { name: "In Reviews" })
+    const openFolder = list.getByRole("link", { name: "Open folder" })
+    await openFolder.hover()
+    await openFolder.focus()
+    assert.equal(await comments.isVisible(), true)
+    await page.keyboard.press("Escape")
+    await list.waitFor({ state: "hidden" })
+    await comments.focus()
+    await count.focus()
+    assert.equal(await count.evaluate((button) => button === document.activeElement), true)
+    await page.locator("#at").click()
+    await handle.waitFor()
+
+    await handle.click()
+    await count.hover()
+    await page.mouse.move(0, 0)
+    await handle.waitFor()
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
 
 test("the folder list can be tapped to reach items outside the dot window", async () => {
   const browser = await chromium.launch()
