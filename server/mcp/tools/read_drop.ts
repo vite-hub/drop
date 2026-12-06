@@ -181,7 +181,7 @@ export default defineMcpTool({
     if (drop.kind === "site") {
       const { list, unavailable } = await unlessUnavailable(
         Promise.all([
-          siteItems(drop, who.userId, event.url.origin, undefined, { open: true }),
+          siteItems(drop, who.userId, event.url.origin, { open: true }),
           resolved ? siteItems(drop, who.userId, event.url.origin) : [],
         ]).then(([open, all]) => {
           const seen = new Set(open.map((item) => item.n))

@@ -685,8 +685,7 @@ export async function siteItems(
   site: Pick<DropRow, "id" | "kind" | "parentId" | "version">,
   reader: Reader,
   origin: string,
-  page?: string,
-  { open = false } = {},
+  { open = false, page }: { open?: boolean; page?: string } = {},
 ): Promise<SiteReviewItem[]> {
   const [{ threads, attachments }, shots] = await Promise.all([
     threadsFor(site, { open }),
@@ -756,6 +755,15 @@ export function reviewThreadOf(
   )
 }
 
+type Waits = Pick<SiteReviewItem, "resolved" | "agent" | "replies">
+const waits = (item: Waits) => !item.resolved && !(item.replies.at(-1) ?? item).agent
+
+export async function waitingSiteItems(site: DropRow, reader: Reader, origin: string, previewOrigin: string) {
+  const items = await siteItems(site, reader, origin, { open: true })
+  const within = site.siteUrl && isSitePattern(site.siteUrl) ? `${previewOrigin}/` : null
+  return items.filter((item) => (!within || item.page?.startsWith(within)) && waits(item))
+}
+
 function reviewThread(item: ReviewItem, others: boolean, signedIn: boolean): ReviewThread {
   const participants = new Map<string, string>()
   const reviewAuthor = (message: ReviewItem | ReviewItem["replies"][number], messageId: string) => {
@@ -774,7 +782,7 @@ function reviewThread(item: ReviewItem, others: boolean, signedIn: boolean): Rev
     author: reviewAuthor(item, item.messageId),
     createdAt: item.createdAt,
     resolved: item.resolved,
-    waiting: !item.resolved && !(item.replies.at(-1) ?? item).agent,
+    waiting: waits(item),
     mine: item.mine,
     canResolve: others || (signedIn && item.mine),
     page: item.page,

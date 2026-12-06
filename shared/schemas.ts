@@ -211,7 +211,7 @@ export const NotesSessionSchema = v.object({
 })
 
 export const ReviewOpenSchema = v.union([
-  v.object({ token: v.pipe(v.string(), v.maxLength(2048)) }),
+  v.object({ token: v.pipe(v.string(), v.maxLength(2048)), prompt: v.optional(v.boolean()) }),
   v.object({ doc: v.pipe(v.string(), v.maxLength(2048)) }),
 ])
 

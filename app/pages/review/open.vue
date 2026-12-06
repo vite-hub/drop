@@ -32,13 +32,12 @@ onMounted(async () => {
   if (!doc && !token)
     return (error.value = `Press Comment on the site first, then ${copying ? "copy" : "open"} the review from there.`)
   if (!me.value) return
-  const reader = me.value.id
   try {
-    const found = await openReview(doc === null ? { token } : { doc })
+    const found = await openReview(doc === null ? { token, ...(prompting ? { prompt: true } : {}) } : { doc })
     if (!copying || !("link" in found) || !found.link) return await navigateTo(found.to, { replace: true })
     if (!prompting) link.value = found.link
     else {
-      const text = await reviewPrompt(found.to.replace(/^\/drops\//, ""), reader)
+      const text = "prompt" in found ? found.prompt : null
       if (!text) return (error.value = "No comment on this review is waiting for an answer.")
       link.value = text
     }

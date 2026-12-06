@@ -238,6 +238,9 @@ watch(
             <slot name="handle" />
           </button>
         </UTooltip>
+        <div v-if="$slots.below" v-show="!collapsed" class="mt-1.5 [grid-area:2/1]">
+          <slot name="below" />
+        </div>
       </div>
     </div>
   </Teleport>
