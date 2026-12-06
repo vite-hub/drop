@@ -525,7 +525,7 @@ export async function renderMarkdownDocument(
 </head>
 <body>
   <main>
-    <article class="typeset typeset-compact">${await withPullRequestStates(body)}</article>
+    <article class="typeset typeset-compact">${await withPullRequestStates(body, event)}</article>
   </main>
   <footer class="document-footer">
     <a href="https://drop.vitehub.dev">Built with drop.vitehub.dev</a>

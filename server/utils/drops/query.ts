@@ -1011,6 +1011,7 @@ async function bodyOf(
             resources: isAttachment(row) ? [] : resourcesOf(row),
             updatedAt: row.createdAt,
           }),
+          event,
         ),
         origin,
       )

@@ -1,5 +1,6 @@
 import { defineCachedFunction } from "nitro/cache"
 import { decodeHTML } from "entities"
+import type { H3Event } from "h3"
 import * as v from "valibot"
 import { pullRequestOf } from "#shared/resources"
 
@@ -39,7 +40,7 @@ const LOOKS: Record<PullState, { label: string; light: string; dark: string; pat
 }
 
 const pullRequestState = defineCachedFunction(
-  async (repo: string, number: number): Promise<PullState | null> => {
+  async (_event: H3Event | undefined, repo: string, number: number): Promise<PullState | null> => {
     try {
       const response = await fetch(`https://api.github.com/repos/${repo}/pulls/${number}`, {
         headers: { Accept: "application/vnd.github+json", "User-Agent": "vitehub-drop" },
@@ -53,13 +54,13 @@ const pullRequestState = defineCachedFunction(
       return null
     }
   },
-  { name: "pull-request-state", maxAge: 300, swr: true, getKey: (repo: string, number: number) => `${repo}#${number}` },
+  { name: "pull-request-state", maxAge: 300, swr: true, getKey: (_event, repo, number) => `${repo}#${number}` },
 )
 
 const icon = (state: PullState) => {
   const { label, light, dark, path } = LOOKS[state]
   const style = `color:light-dark(${light},${dark});width:1em;height:1em;margin:0 .3125em 0 0;border-radius:0;background:none;box-shadow:none;mix-blend-mode:normal;vertical-align:-.125em`
-  return `<svg class="cp-img" data-pr-state="${state}" role="img" viewBox="0 0 16 16" fill="currentColor" style="${style}"><title>${label}</title><path d="${path}"/></svg>`
+  return `<span title="${label}"><svg class="cp-img" data-pr-state="${state}" role="img" aria-label="${label}" viewBox="0 0 16 16" fill="currentColor" style="${style}"><path d="${path}"/></svg></span>`
 }
 
 const CHIP_ICON = /(<a class="cp" href="([^"]*)"[^>]*>)<img class="cp-img" src="[^"]*" alt="">/g
@@ -67,10 +68,12 @@ const CHIP_ICON = /(<a class="cp" href="([^"]*)"[^>]*>)<img class="cp-img" src="
 const pullOf = (href: string) => pullRequestOf(decodeHTML(href))
 const keyOf = (pull: { repo: string; number: number }) => `${pull.repo}#${pull.number}`
 
-export async function withPullRequestStates(html: string) {
+export async function withPullRequestStates(html: string, event?: H3Event) {
   const pulls = [...html.matchAll(CHIP_ICON)].flatMap(([, , href]) => pullOf(href!) ?? [])
   const states = new Map<string, PullState | null>()
-  await Promise.all(pulls.map(async (pull) => states.set(keyOf(pull), await pullRequestState(pull.repo, pull.number))))
+  await Promise.all(
+    pulls.map(async (pull) => states.set(keyOf(pull), await pullRequestState(event, pull.repo, pull.number))),
+  )
   return html.replace(CHIP_ICON, (chip, open: string, href: string) => {
     const pull = pullOf(href)
     const state = pull && states.get(keyOf(pull))
