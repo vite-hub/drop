@@ -21,12 +21,13 @@ beforeEach(() => {
     .run(user.id, user.email)
 })
 
-test("a Console person listed in DROP_ADMINS gets every section; anyone else on the team gets none", async () => {
+test("a Console person listed in DROP_ADMINS gets every section; any other team member gets only Site access with comments", async () => {
+  const member = { sections: ["site"], grants: ["comments-read", "comments-write"] }
   assert.equal(await authorize(signed(user.email)), true)
-  assert.equal(await authorize(signed("member@example.com")), false)
-  assert.equal(await authorize(signed(undefined)), false)
+  assert.deepEqual(await authorize(signed("member@example.com")), member)
+  assert.deepEqual(await authorize(signed(undefined)), member)
   state.admins = "someone-else@example.com"
-  assert.equal(await authorize(signed(user.email)), false)
+  assert.deepEqual(await authorize(signed(user.email)), member)
 })
 
 test("the CLI key gets every section, and agents get none", async () => {
