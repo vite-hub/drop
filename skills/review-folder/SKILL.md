@@ -53,7 +53,7 @@ An answer names the version it was made at. A new version keeps it, and `read_dr
 
 `read_drop` on the folder lists every task with its id. Each `answered … for "<question>"` mark gives the selected options, the person's own words, or both, and the version they answered. On an individual task, look under `Answers to earlier questions` for saved answers to questions no longer listed. Drops with a label show their ID, like `VHUB-58`. A link to a drop names the drop it stands for.
 
-`read_drop` on a task gives its comments. A comment with no place in the doc is about the task as a whole. Answer each with `reply`, in the thread, and keep the answer to what they asked. Write replies as `feedback` says under **How a reply sounds**.
+`read_drop` on a task gives its comments. A comment with no place in the doc is about the task as a whole. Resolve completed edits without replying. Answer questions that need words rather than edits in their threads; if blocked, say what you need and leave the thread open, as `feedback` says under **When to reply**. Keep a reply to what they asked.
 
 Read the folder when the person says they went through it, and before you report on the work it tracks.
 

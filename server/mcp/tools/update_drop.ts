@@ -23,7 +23,7 @@ export default defineMcpTool({
   name: "update_drop",
   title: "Update a drop",
   description:
-    "Change who can open a drop, its title, its link's slug, a folder's description, a link item's address or note, or its lifetime; renew its window; move it into a folder or out of one; put it where you want in its folder with position (top, bottom, before or after another drop), or rank a whole folder in one call with order on the folder; move it to the Trash (restorable for 15 days) or restore it; replace the links it shows at the top; resolve a site's review comments once you've fixed them on the site (reply with resolve does it while saying what changed). A folder's share, lifetime, and Trash apply to everything in it. Only people delete drops for good, and only people describe the team's folders.",
+    "Change who can open a drop, its title, its link's slug, a folder's description, a link item's address or note, or its lifetime; renew its window; move it into a folder or out of one; put it where you want in its folder with position (top, bottom, before or after another drop), or rank a whole folder in one call with order on the folder; move it to the Trash (restorable for 15 days) or restore it; replace the links it shows at the top; resolve review comments once you've done what they ask (a site's once the fix is on the site; a board's or link's once changed), with no reply, since a \"done\" reply is noise. A folder's share, lifetime, and Trash apply to everything in it. Only people delete drops for good, and only people describe the team's folders.",
   annotations: { idempotentHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({
@@ -104,7 +104,7 @@ export default defineMcpTool({
           v.array(v.pipe(v.number(), v.integer())),
           v.maxLength(90),
           v.description(
-            "Numbers of open comments you fixed, from read_drop. For sites, which have no versions: resolve each comment once your fix is on the site, so its pin leaves the page. Docs and apps resolve when you publish the next version.",
+            "Numbers of open comments you did, from read_drop. Resolving is the answer: don't also reply to say it's done. For sites, boards and links, which have no new version to resolve with: resolve each comment once your change is live, so its pin leaves the page. Docs and apps resolve when you publish the next version.",
           ),
         ),
       ),
