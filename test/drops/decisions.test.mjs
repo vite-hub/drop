@@ -1146,7 +1146,7 @@ test("each send under a question adds to its thread, the agent replies there, an
   const text = (await call(readDrop, { id: made.id })).content[0].text
   assert.match(
     text,
-    /Thread under it, oldest first \(answer with reply and question: "layout"; add resolve: true once it's settled\):\n- Owner, v1, [^\n]+"Tabs hide the map"\n- Owner, v1, [^\n]+"Sidebar, then"\n- Claude \(agent\), v1, [^\n]+"Noted: tabs, with the map pinned\."/,
+    /Thread under it, oldest first \(answer with reply and question: "layout" only if someone is waiting on words; add resolve: true once it's settled\):\n- Owner, v1, [^\n]+"Tabs hide the map"\n- Owner, v1, [^\n]+"Sidebar, then"\n- Claude \(agent\), v1, [^\n]+"Noted: tabs, with the map pinned\."/,
   )
   state.who = { ...agent, actorName: "Executor" }
   const session = "t3-thread://v2/env-1/thread-1"

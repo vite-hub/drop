@@ -1305,7 +1305,7 @@ test("an agent on a pull request finds the review by its preview's address, says
     { page: `${SITE}/about`, open: 1 },
   ])
   const text = page.content[0].text
-  assert.match(text, /2 open on 2 pages, from Owner\. Each one needs an answer/)
+  assert.match(text, /2 open on 2 pages, from Owner\. Before you say the review is done, resolve each one/)
   assert.ok(
     text.indexOf(`### ${SITE}/pricing (1), the page you asked about`) < text.indexOf(`### ${SITE}/about (1)`),
     "the asked page first",
@@ -1325,13 +1325,14 @@ test("an agent on a pull request finds the review by its preview's address, says
     resolve: true,
   })
   assert.equal(done.isError, undefined, done.message)
-  assert.match(done.content[0].text, /Replied to #1 and resolved it\. Still open with no answer from you: #2 on /)
+  assert.match(done.content[0].text, /Replied to #1 and resolved it\. Still open without an agent reply last: #2 on /)
   assert.deepEqual(done.structuredContent.stillOpen, [{ n: 2, answered: false, page: `${SITE}/about` }])
+  const acknowledged = await call(replyTool, { id: `${SITE}/about`, comment: 2, body: "On it" })
+  assert.match(acknowledged.content[0].text, /Open with an agent reply last: #2 on /)
+  const afterAcknowledgement = (await call(readDrop, { id: `${SITE}/pricing` })).content[0].text
+  assert.match(afterAcknowledgement, /1 open on 1 page, from Owner; 1 with an agent reply last/)
+  assert.match(afterAcknowledgement, /Resume unfinished work after an acknowledgement/)
   const asked = await call(replyTool, { id: `${SITE}/about`, comment: 2, body: "Which word is wrong?" })
-  assert.match(
-    asked.content[0].text,
-    /Every open comment has your answer\. Waiting on the reviewer after your reply: #2 on /,
-  )
   assert.deepEqual(asked.structuredContent.stillOpen, [{ n: 2, answered: true, page: `${SITE}/about` }])
   const about = await json(await count(ole, "/about"))
   const [answered] = about.threads
@@ -1341,7 +1342,7 @@ test("an agent on a pull request finds the review by its preview's address, says
   assert.equal((await copy()).prompt, null)
   state.who = { ...ada, actorKind: "agent", actorName: "Claude Code" }
   const after = (await call(readDrop, { id: `${SITE}/pricing` })).content[0].text
-  assert.match(after, /1 open on 1 page, from Owner; 1 answered by an agent and waiting on the reviewer/)
+  assert.match(after, /Skip only threads actually waiting on the reviewer/)
   assert.deepEqual((await call(updateDrop, { id: `${SITE}/about`, resolves: [2] })).structuredContent.resolved, [2])
 
   // The reviewer sees both gone from the page, with the agent's words under the first.

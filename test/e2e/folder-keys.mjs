@@ -77,8 +77,12 @@ if (process.env.BROWSER !== "firefox") {
   const phone = await mobile.newPage()
   await phone.goto(new URL(`/d/${alpha.id}`, origin).href)
   await phone.locator(DOTS).getByRole("link", { name: "Bravo", exact: true }).tap({ timeout: WAIT })
+  const next = phone.locator(DOTS).getByRole("button", { name: "Next", exact: true })
+  await next.waitFor({ timeout: WAIT })
+  check(!/bravo/.test(phone.url()), "a tap on the dots grows them into Previous, the count and Next")
+  await next.tap()
   await phone.waitForURL(/bravo/, { timeout: WAIT })
-  check(true, "a single tap on Bravo's cold dot opens Bravo")
+  check(true, "Next on the grown dots opens Bravo")
   await mobile.close()
 }
 
@@ -199,19 +203,19 @@ const before = await page.evaluate((bar) => {
 }, BAR)
 check(before.bar, "the bar is on the page")
 
-const nextDot = await page.locator(DOTS).getByRole("link", { name: "Bravo", exact: true }).boundingBox()
-assert.ok(nextDot, "Bravo's dot is visible")
-await page.mouse.move(nextDot.x + nextDot.width / 2, nextDot.y + nextDot.height / 2)
+const nextButton = await page.locator(`${BAR} ${DOTS}`).getByRole("button", { name: "Next", exact: true }).boundingBox()
+assert.ok(nextButton, "the pill's Next chevron is visible")
+await page.mouse.move(nextButton.x + nextButton.width / 2, nextButton.y + nextButton.height / 2)
 check(
   await page
     .getByRole("tooltip")
-    .filter({ hasText: /Bravo/ })
+    .filter({ hasText: /Next/ })
     .waitFor({ timeout: 3000 })
     .then(
       () => true,
       () => false,
     ),
-  "the first mouse entry opens a dot's tooltip without another move",
+  "the first mouse entry opens Next's tooltip without another move",
 )
 await page.mouse.move(0, 0)
 
