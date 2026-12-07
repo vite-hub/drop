@@ -128,8 +128,9 @@ function pointerLeft(event: PointerEvent) {
   if (!place.value?.querySelector('[aria-expanded="true"]')) peek.value = false
 }
 function focusLeft(event: FocusEvent) {
+  if (!peek.value || event.target === handle.value) return
   const to = event.relatedTarget
-  if (!peek.value || (to instanceof Element && (place.value?.contains(to) || to.closest(POPPER)))) return
+  if (to instanceof Element && (place.value?.contains(to) || to.closest(POPPER))) return
   peek.value = false
 }
 onClickOutside(place, () => (peek.value = false), { ignore: [POPPER], detectIframe: true })
