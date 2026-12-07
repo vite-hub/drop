@@ -989,6 +989,30 @@ test("folder-decisions says where each task stands: its open question, else its 
   await assert.rejects(folderDecisionsGet(request), { status: 404 })
 })
 
+test("folder rows show the head question only for links that open the head", async () => {
+  insertDrop("folder", { kind: "folder", blob_key: null, title: "Review" })
+  const { id } = (await call(publish, doc({ decisions: decision }))).structuredContent
+  for (const [child, query] of [
+    ["pinned", "?v=1"],
+    ["latest", ""],
+  ]) {
+    insertDrop(child, {
+      kind: "link",
+      blob_key: null,
+      parent_id: "folder",
+      site_url: `https://drop.example/drops/${id}${query}`,
+    })
+  }
+  const request = event("/api/drops/folder/folder-decisions")
+  request.context.params = { id: "folder" }
+  assert.equal((await folderDecisionsGet(request)).rows.pinned.asking, "Which layout?")
+  const next = await call(publish, doc({ previous: id, decisions: poll("color", "Which color?", ["Red", "Blue"]) }))
+  assert.equal(next.structuredContent.version, 2)
+  const { rows } = await folderDecisionsGet(request)
+  assert.equal(rows.pinned, undefined)
+  assert.deepEqual(rows.latest, { version: 2, asking: "Which color?", open: 1 })
+})
+
 test("folder decisions resolve more than one statement's worth of answer images", async () => {
   insertDrop("folder", { kind: "folder", blob_key: null, title: "Review" })
   const expected = new Map()

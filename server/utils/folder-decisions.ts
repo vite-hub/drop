@@ -1,4 +1,5 @@
 import type { H3Event } from "vite-hub/server"
+import { linkedDropTarget } from "#shared/links"
 import type { FolderRowStatus } from "#shared/types"
 import { childReviews, type DropRow, listFolder } from "./drops"
 import type { Identity } from "./identity"
@@ -10,6 +11,9 @@ export async function folderDecisions(folder: DropRow, who: Identity, event: H3E
   for (const child of children) {
     const review = reviews.get(child.id)
     if (!review) continue
+    const pinned =
+      child.kind === "link" && child.href ? linkedDropTarget(child.href, event.url.origin)?.version : undefined
+    if (pinned !== undefined && pinned !== review.linked?.version) continue
     const pick = review.picks?.reduce((latest, next) => (next.at > latest.at ? next : latest))
     if (!review.asking && !pick && !review.approval) continue
     rows[child.id] = {

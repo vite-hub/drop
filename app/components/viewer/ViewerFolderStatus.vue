@@ -2,16 +2,21 @@
 import type { DropPick, FolderRowStatus } from "#shared/types"
 
 const props = defineProps<{ status: FolderRowStatus }>()
-const answer = (pick: DropPick) =>
-  [pick.choices.map((choice) => choice.title).join(", "), pick.text && `“${pick.text}”`].filter(Boolean).join(" ")
-const said = computed(() => {
-  const { pick } = props.status
-  return pick && `${pick.mine ? "You" : (pick.by ?? "Someone")}: ${answer(pick)}`
-})
-const older = computed(() => {
-  const { pick, approval, version } = props.status
-  const at = pick?.version ?? approval?.version ?? version
-  return at < version ? at : undefined
+const answer = (pick: DropPick) => {
+  const images = pick.images?.length ?? 0
+  return [
+    pick.choices.map((choice) => choice.title).join(", "),
+    pick.text && `“${pick.text}”`,
+    images && `${images} ${images === 1 ? "image" : "images"}`,
+  ]
+    .filter(Boolean)
+    .join(" ")
+}
+const pickWhen = computed(() => {
+  const { pick, version } = props.status
+  if (!pick) return undefined
+  if (pick.version < version) return `on v${pick.version}`
+  return pick.beforeEdit ? "before an edit" : undefined
 })
 const waits = computed(() =>
   (props.status.open ?? 1) > 1 ? `${props.status.open} questions wait for your answer` : "Waits for your answer",
@@ -30,7 +35,16 @@ const waits = computed(() =>
     :title="status.pick ? `${status.pick.question}\n${answer(status.pick)}` : undefined"
   >
     <UIcon v-if="status.approval" class="size-3.5 shrink-0" name="i-mingcute-check-line" />
-    <span class="truncate">{{ [status.approval && "Approved", said].filter(Boolean).join(" · ") }}</span>
-    <span v-if="older" class="shrink-0 text-dimmed">· on v{{ older }}</span>
+    <span v-if="status.approval" class="shrink-0">
+      Approved<span v-if="status.approval.version < status.version" class="text-dimmed">
+        {{ ` · on v${status.approval.version}` }}
+      </span>
+    </span>
+    <span v-if="status.pick" class="truncate">
+      {{
+        `${status.approval ? " · " : ""}${status.pick.mine ? "You" : (status.pick.by ?? "Someone")}: ${answer(status.pick)}`
+      }}
+    </span>
+    <span v-if="pickWhen" class="shrink-0 text-dimmed">{{ ` · ${pickWhen}` }}</span>
   </span>
 </template>

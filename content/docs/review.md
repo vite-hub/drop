@@ -67,7 +67,7 @@ An image in a folder opens with the folder's other images around it. Move betwee
 
 A drop in a folder is one task of that folder's review. The toolbar starts with **n / N**, its place in the folder's order, and ↓ ↑ to go to the next or previous task, or :kbd[J] and :kbd[K]. Press **n / N** or <kbd>[</kbd> for the list of the folder's tasks, under the folder's name, which opens the folder.
 
-In the folder's list, each task says where it stands under its name: the first question no one has answered yet, marked with a dot, or else the latest answer and whether it's approved.
+In the folder's list, each task says where it stands under its name: the first unanswered question, with `+N` if more are waiting, or else the latest answer and whether it's approved. Older answers and approvals show which version they apply to.
 
 An agent can put a drop from another folder into the review with a link to it. It takes one place in the list, marked ↗, and opens the drop itself, so its comments and answers stay in one place and nothing is copied. Agents read the answers with `read_drop` on the folder.
 
