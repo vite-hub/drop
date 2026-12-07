@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Markdown } from "vite-hub/ui"
+import { QuestionMarkdown } from "~/components/viewer/question-markdown"
 import { tally } from "#shared/poll-results"
 import { MAX_ANSWER_TEXT } from "#shared/schemas"
 import type { DropDecision, DropPick, DropPickMessage, DropThreadResolution } from "#shared/types"
@@ -763,7 +763,7 @@ function nextOpen(from: number) {
                               @keydown="onEditKey"
                             />
                             <div v-else class="bubble">
-                              <Markdown :value="message.body" />
+                              <QuestionMarkdown :body="message.body" />
                               <button
                                 v-if="message.mine && !readonly && !message.id.startsWith('pending-')"
                                 aria-label="Edit your message"
@@ -1576,16 +1576,29 @@ textarea::placeholder {
   color: var(--ui-text-highlighted);
   overflow-wrap: anywhere;
 }
-/* A message is Markdown, as in the comment threads, set in the bubble's 13px text and colors. */
-.bubble :deep([data-slot="markdown"]) {
-  --comark-grain: none;
-  --vh-typeset-leading: 20px;
-  font-size: inherit;
-  line-height: inherit;
-  color: inherit;
+.reply-markdown :deep(* + :is(p, pre, blockquote, ul, ol, h1, h2, h3, h4, h5, h6, hr, table)) {
+  margin-block-start: 0.5em;
 }
-.bubble :deep([data-slot="markdown"] > style:first-child + *) {
-  margin-block-start: 0;
+.reply-markdown :deep(a) {
+  text-decoration: underline;
+}
+.reply-markdown :deep(ul) {
+  list-style: disc;
+  padding-inline-start: 1.5em;
+}
+.reply-markdown :deep(ol) {
+  list-style: decimal;
+  padding-inline-start: 1.5em;
+}
+.reply-markdown :deep(blockquote) {
+  border-inline-start: 2px solid currentColor;
+  padding-inline-start: 0.5em;
+}
+.reply-markdown :deep(pre) {
+  white-space: pre-wrap;
+}
+.reply-markdown :deep(:is(h1, h2, h3, h4, h5, h6)) {
+  font-weight: 600;
 }
 .msg.mine .bubble {
   border-bottom-right-radius: 4px;

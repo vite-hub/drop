@@ -1,0 +1,74 @@
+import { createMarkdownExit } from "markdown-exit"
+import { h, type VNodeChild } from "vue"
+
+const markdown = createMarkdownExit({ html: false, breaks: true, linkify: true }).disable("image")
+markdown.validateLink = (href) => {
+  try {
+    const { protocol } = new URL(href, "https://drop.invalid")
+    return protocol === "http:" || protocol === "https:" || protocol === "mailto:"
+  } catch {
+    return false
+  }
+}
+
+const tags = new Set([
+  "a",
+  "blockquote",
+  "em",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "li",
+  "ol",
+  "p",
+  "s",
+  "strong",
+  "table",
+  "tbody",
+  "td",
+  "th",
+  "thead",
+  "tr",
+  "ul",
+])
+
+type Tokens = ReturnType<typeof markdown.parse>
+
+function renderTokens(tokens: Tokens): VNodeChild[] {
+  const children: VNodeChild[] = []
+  const stack = [children]
+  for (const token of tokens) {
+    const current = stack[stack.length - 1]!
+    if (token.hidden) continue
+    if (token.nesting === 1 && tags.has(token.tag)) {
+      const nested: VNodeChild[] = []
+      const href = token.tag === "a" ? token.attrGet("href") : null
+      const start = token.tag === "ol" ? token.attrGet("start") : null
+      const props = href && markdown.validateLink(href) ? { href } : start ? { start: Number(start) } : null
+      current.push(h(token.tag, props, nested))
+      stack.push(nested)
+    } else if (token.nesting === -1 && tags.has(token.tag)) {
+      stack.pop()
+    } else if (token.type === "inline" && token.children) {
+      current.push(...renderTokens(token.children))
+    } else if (token.type === "softbreak" || token.type === "hardbreak") {
+      current.push(h("br"))
+    } else if (token.type === "code_inline") {
+      current.push(h("code", token.content))
+    } else if (token.type === "code_block" || token.type === "fence") {
+      current.push(h("pre", [h("code", token.content)]))
+    } else if (token.type === "hr") {
+      current.push(h("hr"))
+    } else if (token.content) {
+      current.push(token.content)
+    }
+  }
+  return children
+}
+
+export const QuestionMarkdown = (props: { body: string }) =>
+  h("div", { class: "reply-markdown" }, renderTokens(markdown.parse(props.body)))
+QuestionMarkdown.props = ["body"]
