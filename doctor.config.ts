@@ -44,6 +44,12 @@ export default defineDoctorConfig({
   ],
   suppressions: [
     {
+      ruleId: "nuxt/imports/no-explicit-auto-import",
+      file: "app/components/viewer/question-markdown.ts",
+      reason:
+        "The question reply renderer is also bundled and tested outside Nuxt, where Vue's h is not auto-imported.",
+    },
+    {
       ruleId: "vueuse/prefer-use-timers",
       file: "app/utils/frame-png.ts",
       reason:
