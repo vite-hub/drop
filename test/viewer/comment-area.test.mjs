@@ -53,6 +53,25 @@ function viewer(kind = "markdown", optionsOverride = {}) {
   return { ...options, ...scope.run(() => useViewerAnnotations(options)) }
 }
 
+test("a draft text selection holds the reader without enabling annotation controls", () => {
+  const state = viewer("markdown", { enabled: ref(false) })
+  const frame = { top: 0, left: 0, scale: 1 }
+  const selected = {
+    type: "selection",
+    quote: "Draft text",
+    selector: "p",
+    label: "Paragraph",
+    rect: { top: 0, left: 0, bottom: 10, right: 50 },
+  }
+  state.receive(selected, frame)
+  assert.equal(state.hasSelection.value, true)
+  assert.equal(state.selection.value, null)
+  state.commentOnSelection()
+  assert.equal(state.popover.value, null)
+  state.receive({ type: "selection", clear: true }, frame)
+  assert.equal(state.hasSelection.value, false)
+})
+
 test("entering a prototype canvas clears inspection and blocks toolbar and frame shortcuts", () => {
   const canvas = ref(false)
   const pressed = []

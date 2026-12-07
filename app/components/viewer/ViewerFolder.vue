@@ -3,7 +3,7 @@ import { breakpointsTailwind } from "@vueuse/core"
 import { dropPath, linkedDropPath } from "#shared/links"
 import { folderGroups, type Position, placeInFolder } from "#shared/folder-order"
 import { linkSource } from "#shared/resources"
-import type { DropDetail, DropLabel, DropSummary } from "#shared/types"
+import type { DropDetail, DropLabel, DropSummary, FolderRowStatus } from "#shared/types"
 
 const props = defineProps<{ drop: DropDetail; publicView?: boolean; showDescription?: boolean }>()
 const { createBoard, createDoc, createFolder, newSite, place, rename, remove } = useDropActions()
@@ -59,6 +59,16 @@ const meta = (child: DropSummary) =>
         .join(" · ")
 const isLinked = (child: DropSummary) => Boolean(child.where || linked(child))
 const { data: me } = useMe()
+const { data: statuses } = useApi<{ rows: Record<string, FolderRowStatus> }>(
+  () => `/api/drops/${props.drop.id}/folder-decisions`,
+  {
+    key: () => `folder-decisions:${props.drop.id}`,
+    server: false,
+    immediate: Boolean(me.value),
+    watch: [() => props.drop.children, me],
+  },
+)
+const statusOf = (child: DropSummary) => (me.value ? statuses.value?.rows[child.id] : undefined)
 const palette = Boolean(injectPaletteContext())
 const openPalette = usePaletteOpener()
 const searchable = computed(() => Boolean(me.value) && children.value.length > 0)
@@ -527,7 +537,8 @@ async function newBoard() {
                         <span class="block truncate text-sm font-medium text-highlighted">
                           <span data-name>{{ nameOf(child) }}</span>
                         </span>
-                        <span v-if="child.harness" class="flex min-w-0 items-center gap-1 text-xs">
+                        <ViewerFolderStatus v-if="statusOf(child)" :status="statusOf(child)!" />
+                        <span v-else-if="child.harness" class="flex min-w-0 items-center gap-1 text-xs">
                           <AgentIcon class="size-3" :kind="child.actorKind" :name="child.harness" />
                           <span class="truncate text-muted"
                             >{{ child.harness }}<span class="text-dimmed"> via {{ child.actorName }}</span></span
@@ -540,7 +551,6 @@ async function newBoard() {
               </ul>
             </UContextMenu>
           </div>
-          <ViewerFolderDecisions v-if="me" :folder="drop.id" :children :public-view="publicView" />
           <ViewerFolderComments v-if="me" :folder="drop.id" :public-view="publicView" />
         </template>
       </div>

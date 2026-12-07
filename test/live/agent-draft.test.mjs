@@ -1,12 +1,8 @@
 import assert from "node:assert/strict"
-import { beforeEach, test, vi } from "vite-plus/test"
+import { beforeEach, test } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { insertDrop, migrate, objects, reset, sql, state, who } from "../cost/harness.mjs"
-
-vi.mock("nitro/runtime-config", () => ({
-  useRuntimeConfig: () => ({ agentDraftViewerReady: state.agentDraftViewerReady }),
-}))
 
 const { mcpFor } = await import("../../server/mcp/index.ts")
 const { default: draftTool } = await import("../../server/mcp/tools/draft.ts")
@@ -72,16 +68,12 @@ const statusOf = (promise) =>
 const digest = async () => (await latest.document.load({ documentId: ID })).digest
 
 test.each([
-  { realtime: true, ready: undefined, advertised: false },
-  { realtime: true, ready: "false", advertised: false },
-  { realtime: false, ready: true, advertised: false },
-  { realtime: true, ready: true, advertised: true },
-  { realtime: true, ready: "true", advertised: true },
-])("MCP draft rollout with Realtime=$realtime and viewer ready=$ready", async ({ realtime, ready, advertised }) => {
+  { realtime: false, advertised: false },
+  { realtime: true, advertised: true },
+])("MCP offers draft only with Realtime=$realtime", async ({ realtime, advertised }) => {
   state.realtime = realtime
-  state.agentDraftViewerReady = ready
   try {
-    const origin = `https://rollout-${realtime}-${typeof ready}-${ready}.example`
+    const origin = `https://drafts-${realtime}.example`
     const { mcp } = mcpFor(origin)
     assert.equal(
       mcp.definitions.some(({ name }) => name === "draft"),
@@ -110,7 +102,6 @@ test.each([
     assert.equal(/\bcall draft\b/.test(result.instructions), advertised)
   } finally {
     delete state.realtime
-    delete state.agentDraftViewerReady
   }
 })
 

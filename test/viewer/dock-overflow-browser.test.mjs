@@ -434,7 +434,7 @@ const bundle = await build({
   configFile: false,
   logLevel: "silent",
   define: { "process.env.NODE_ENV": JSON.stringify("production") },
-  resolve: { alias: { "#shared": root + "shared" } },
+  resolve: { alias: { "#shared": root + "shared", "~": root + "app" } },
   plugins: [
     {
       name: "dock-fixture",
