@@ -26,11 +26,9 @@ function fitCard(card: HTMLElement | undefined) {
   const tools = place.value
   if (!dock || !container || !tools || !card?.getClientRects().length) return
   const gap = Number.parseFloat(getComputedStyle(dock).rowGap)
-  const panelHeight = panel.value?.offsetHeight ?? 0
   const tabsHeight = container.offsetHeight - card.offsetHeight - Number.parseFloat(getComputedStyle(card).marginTop)
   const room = dock.offsetTop + dock.offsetHeight - tabsHeight - tools.offsetHeight - gap
-  const height = room - (panelHeight ? panelHeight + gap : 0)
-  container.style.setProperty("--review-card-room", `${height}px`)
+  container.style.setProperty("--review-card-room", `${room}px`)
 }
 function updateTabJoins() {
   const container = tabs.value
@@ -79,7 +77,10 @@ function syncTabChildren() {
 }
 watch(tabs, syncTabChildren, { flush: "post" })
 useResizeObserver(
-  () => [tabs.value, panel.value, place.value, root.value?.offsetParent, ...tabChildren.value],
+  () => {
+    const parent = root.value?.offsetParent
+    return [tabs.value, place.value, parent instanceof HTMLElement ? parent : null, ...tabChildren.value]
+  },
   updateTabJoins,
   { box: "border-box" },
 )
@@ -185,6 +186,7 @@ watch(
     <div
       v-bind="$attrs"
       ref="root"
+      :data-comments-open="open || undefined"
       class="review-dock @container/review-dock pointer-events-none inset-x-2 bottom-(--review-dock-gap) flex max-h-[calc(100%-2rem)] flex-col items-center gap-2 sm:inset-x-4"
       :class="overlay ? 'fixed z-[60]' : 'absolute z-30'"
     >
@@ -281,11 +283,15 @@ watch(
 <style scoped>
 .review-dock {
   --review-dock-gap: max(1rem, env(safe-area-inset-bottom));
+  --review-comments-space: 0px;
+}
+.review-dock[data-comments-open] {
+  --review-comments-space: calc(5rem + 0.5rem);
 }
 
 .review-tabs {
   --toolbar-tuck: 8px;
-  --review-card-height: max(0px, calc(var(--review-card-room, 100dvh) - 1rem));
+  --review-card-height: max(0px, calc(var(--review-card-room, 100dvh) - 1rem - var(--review-comments-space)));
   /* The rows wrap upward, so flex-start is the bottom: every tab, short or tall, rests on the pill,
      or on the open card, which takes the first row so the other tabs stay in view above it. */
   align-items: flex-start;

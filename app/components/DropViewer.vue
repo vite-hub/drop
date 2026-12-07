@@ -544,9 +544,10 @@ const floatStyle = computed(() => {
   }
 })
 const floatRef = useTemplateRef<HTMLElement>("floatRef")
-async function dismissPopover() {
+async function dismissPopover(discardDraft = false) {
   const focusWasInside = floatRef.value?.contains(document.activeElement)
-  popover.value = null
+  if (discardDraft) dropPinDraft()
+  else popover.value = null
   if (!focusWasInside) return
   await nextTick()
   if (document.activeElement === document.body) restoreToolFocus()
@@ -3181,7 +3182,7 @@ useLatestVersion(drop, {
       "
       :style="floatStyle"
     >
-      <ViewerPinComposer v-if="compactFloat" ref="popoverRef" @cancel="dropPinDraft" @submit="submit" />
+      <ViewerPinComposer v-if="compactFloat" ref="popoverRef" @cancel="dismissPopover(true)" @submit="submit" />
       <ReuseComposer v-else />
     </section>
     <Transition

@@ -132,12 +132,13 @@ test("a sent pin comment leaves focus alone, so Comments' tooltip doesn't open o
   assert.deepEqual(focused, [])
 })
 
-test("Escape returns focus from a dismissed floating composer without stealing focus elsewhere", async () => {
+test("Escape returns focus from either floating composer without stealing focus elsewhere", async () => {
   const body = {},
     textarea = {},
     other = {}
   const document = { body, activeElement: textarea }
   const restore = vi.fn()
+  const cancel = source.match(/<ViewerPinComposer[^>]* @cancel="([^"]+)"/)[1]
   const escape = new Function(
     "ref",
     "nextTick",
@@ -150,11 +151,16 @@ test("Escape returns focus from a dismissed floating composer without stealing f
     const editing = ref(false), shareOpen = ref(false), lightbox = ref(false), detailsPop = ref(false)
     const inPhoneQuestion = () => false, fromWidget = () => false, inLayer = () => false, leaveZen = () => false
     const closeChanges = () => {}, annotations = { dismiss() {} }
+    let discarded = false
+    const dropPinDraft = () => { discarded = true; popover.value = null }
     let escape
     const onKeyStroke = (key, handler) => { if (key === 'Escape') escape = handler }
-    ${source.match(/async function dismissPopover\(\) \{[\s\S]*?\n\}/)?.[0] ?? ""}
+    ${source.match(/async function dismissPopover\([^)]*\) \{[\s\S]*?\n\}/)?.[0] ?? ""}
     ${source.match(/onKeyStroke\("Escape", \(event\) => \{[\s\S]*?\n\}\)/)[0]}
-    return { press: () => escape({}), popover }
+    return {
+      press: () => escape({}), popover, get discarded() { return discarded },
+      cancelCompact: () => ${cancel.includes("(") ? cancel : `${cancel}()`}
+    }
     `,
   )(ref, nextTick, document, Object, restore)
 
@@ -163,6 +169,7 @@ test("Escape returns focus from a dismissed floating composer without stealing f
   document.activeElement = body
   await nextTick()
   assert.equal(restore.mock.calls.length, 1)
+  assert.equal(escape.discarded, false)
 
   for (const active of [textarea, other]) {
     escape.popover.value = { type: "new" }
@@ -172,6 +179,15 @@ test("Escape returns focus from a dismissed floating composer without stealing f
     await nextTick()
     assert.equal(restore.mock.calls.length, 1)
   }
+
+  escape.popover.value = { type: "new" }
+  document.activeElement = textarea
+  const cancelled = escape.cancelCompact()
+  assert.equal(escape.popover.value, null)
+  assert.equal(escape.discarded, true)
+  document.activeElement = body
+  await cancelled
+  assert.equal(restore.mock.calls.length, 2)
 })
 
 test("a commentable folder has no Page tab or composer", () => {
