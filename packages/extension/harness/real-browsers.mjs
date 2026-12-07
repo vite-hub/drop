@@ -246,7 +246,6 @@ export async function firefoxBrowser({ binary, localDomains }) {
       }
     },
     async pill(handle, css, { click, type } = {}) {
-      // The pill's actions are drawn in their own shadow root, inside the toolbar's.
       const scope = css.startsWith("[data-action=")
         ? await (await (await root(handle)).findElement(By.css(".actions"))).getShadowRoot()
         : await root(handle)
