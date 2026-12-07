@@ -556,38 +556,34 @@ test("an open card sits on the pill, and the other tabs stay in view above it, t
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
     page.setDefaultTimeout(5000)
     await openDock(page, "?decision&general&variants")
-    const box = (selector) => page.locator(selector).boundingBox()
-    const covered = (card, tab) =>
-      page.evaluate(({ card, x, y }) => document.elementFromPoint(x, y)?.closest(card) !== null, {
-        card,
-        x: tab.x + tab.width / 2,
-        y: tab.y + tab.height - 2,
-      })
-    const pill = await box(".review-toolbar")
-    let card = await box("[data-decision]")
-    assert.equal(Math.round(pill.y - (card.y + card.height)), 8, "the open question rests on the pill")
-    for (const selector of ["[data-page-tab] .page-tab", "[data-items-tab]"]) {
-      const tab = await box(selector)
-      assert.equal(
-        Math.round(tab.y + tab.height - 1),
-        Math.round(card.y + 8),
-        `${selector} reaches 8px behind the card`,
-      )
-      assert.ok(await covered("[data-decision]", tab), `the card covers ${selector}'s bottom edge`)
+    const checkStack = async (cardSelector, otherTab) => {
+      const tabs = [otherTab, "[data-items-tab]"]
+      await expect
+        .poll(() =>
+          page.evaluate(
+            ({ cardSelector, tabs }) => {
+              const card = document.querySelector(cardSelector)
+              if (!card || tabs.some((selector) => !document.querySelector(selector))) return null
+              const cardBox = card.getBoundingClientRect()
+              const pillBox = document.querySelector(".review-toolbar").getBoundingClientRect()
+              return {
+                pillGap: Math.round(pillBox.top - cardBox.bottom),
+                tabs: tabs.map((selector) => {
+                  const tab = document.querySelector(selector).getBoundingClientRect()
+                  const hit = document.elementFromPoint(tab.left + tab.width / 2, tab.bottom - 2)
+                  return { selector, tuck: Math.round(tab.bottom - 1 - cardBox.top), covered: card.contains(hit) }
+                }),
+              }
+            },
+            { cardSelector, tabs },
+          ),
+        )
+        .toEqual({ pillGap: 8, tabs: tabs.map((selector) => ({ selector, tuck: 8, covered: true })) })
     }
+    await checkStack("[data-decision]:not([data-collapsed])", "[data-page-tab] .page-tab")
     await page.locator('[data-decision] [aria-label="Fold"]').click()
     await page.locator("[data-page-tab-trigger]").click()
-    card = await box("[data-page-tab] .page-card")
-    assert.equal(Math.round(pill.y - (card.y + card.height)), 8, "the open Page card rests on the pill")
-    for (const selector of ["[data-decision][data-collapsed]", "[data-items-tab]"]) {
-      const tab = await box(selector)
-      assert.equal(
-        Math.round(tab.y + tab.height - 1),
-        Math.round(card.y + 8),
-        `${selector} reaches 8px behind the card`,
-      )
-      assert.ok(await covered(".page-card", tab), `the card covers ${selector}'s bottom edge`)
-    }
+    await checkStack("[data-page-tab] .page-card", "[data-decision][data-collapsed]")
   } finally {
     await browser.close()
   }

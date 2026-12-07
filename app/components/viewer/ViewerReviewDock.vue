@@ -79,7 +79,7 @@ watch(tabs, syncTabChildren, { flush: "post" })
 useResizeObserver(
   () => {
     const parent = root.value?.offsetParent
-    return [tabs.value, place.value, parent instanceof HTMLElement ? parent : null, ...tabChildren.value]
+    return [tabs.value, place.value, parent && parent instanceof HTMLElement ? parent : null, ...tabChildren.value]
   },
   updateTabJoins,
   { box: "border-box" },
