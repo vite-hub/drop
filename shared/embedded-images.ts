@@ -9,29 +9,52 @@ const PDF_FILE = /\.pdf$/i
 const MAX_IMAGES = 60
 export const MAX_PDFS = 10
 
-function embeddedPaths(file: RegExp, sources: string[], host: string, attachments: string[]): string[] {
-  // What the doc shows comes before its attachments: a doc kept over many versions collects attachments it no longer
-  // uses, and they must not push the images it does show past the cap.
+const ONE_FILE_LINK = new RegExp(`^${FILE_LINK.source}$`, "i")
+const IMAGE_TAG = /<img\b[^>]*>/gi
+const MEDIA_TAG = /<(?:video|audio)\b[^>]*>/gi
+const SRC = /\ssrc\s*=\s*(["'])(.*?)\1/i
+const SRCSET = /\ssrcset\s*=\s*(["'])(.*?)\1/i
+type Sources = { content?: string | null; html?: string | null }
+
+function embeddedPaths(file: RegExp, tags: RegExp, sources: Sources, host: string, attachments: string[]): string[] {
+  const html = sources.html ?? ""
   const paths = new Set<string>()
-  for (const [link, path] of sources.join("\n").matchAll(FILE_LINK)) {
-    if (path && file.test(path) && (!link.startsWith("http") || new URL(link).host === host)) paths.add(path)
+  const localPath = ([link, path]: RegExpMatchArray) => {
+    if (path && file.test(path) && (link.startsWith("/") || URL.parse(link)?.host === host)) return path
+  }
+  for (const [tag] of html.matchAll(tags)) {
+    const src = tag.match(SRC)?.[2]?.match(ONE_FILE_LINK)
+    const path = src && localPath(src)
+    if (path) {
+      paths.add(path)
+    } else if (tags === IMAGE_TAG) {
+      for (const candidate of (tag.match(SRCSET)?.[2] ?? "").matchAll(FILE_LINK)) {
+        const fallback = localPath(candidate)
+        if (!fallback) continue
+        paths.add(fallback)
+        break
+      }
+    }
+  }
+  for (const link of `${sources.content ?? ""}\n${html}`.matchAll(FILE_LINK)) {
+    const path = localPath(link)
+    if (path) paths.add(path)
   }
   for (const path of attachments) paths.add(path)
   return [...paths].slice(0, MAX_IMAGES)
 }
 
-export const embeddedImagePaths = (sources: string[], host: string, attachments: string[] = []) =>
-  embeddedPaths(IMAGE_FILE, sources, host, attachments)
+export const embeddedImagePaths = (sources: Sources, host: string, attachments: string[] = []) =>
+  embeddedPaths(IMAGE_FILE, IMAGE_TAG, sources, host, attachments)
 
-export const embeddedMediaPaths = (sources: string[], host: string, attachments: string[] = []) =>
+export const embeddedMediaPaths = (sources: Sources, host: string, attachments: string[] = []) =>
   embeddedPaths(
     MEDIA_FILE,
+    MEDIA_TAG,
     sources,
     host,
     attachments.filter((path) => MEDIA_FILE.test(path)),
   )
-
-const ONE_FILE_LINK = new RegExp(`^${FILE_LINK.source}$`, "i")
 
 function pdfAttachment(src: string) {
   const suffix = src.replace(/^https?:\/\/[^/\\?#\s"'()<>]+/i, "")
@@ -69,9 +92,9 @@ const PENDING_IMAGE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAA
 
 export function deferImages(html: string, paths: string[]) {
   const wanted = new Set(paths)
-  return html.replace(/<img\b[^>]*>/gi, (tag) => {
-    const src = tag.match(/\ssrc\s*=\s*(["'])(.*?)\1/i)?.[2]
-    const srcset = tag.match(/\ssrcset\s*=\s*(["'])(.*?)\1/i)?.[2]
+  return html.replace(IMAGE_TAG, (tag) => {
+    const src = tag.match(SRC)?.[2]
+    const srcset = tag.match(SRCSET)?.[2]
     const srcPath = src?.match(ONE_FILE_LINK)?.[1]
     const path =
       srcPath && wanted.has(srcPath)
@@ -84,10 +107,7 @@ export function deferImages(html: string, paths: string[]) {
     let deferred = tag.replace(/\s(?:srcset|sizes)\s*=\s*(["']).*?\1/gi, "")
     const own = src && srcPath === path ? src : path
     if (src) {
-      deferred = deferred.replace(
-        /\ssrc\s*=\s*(["']).*?\1/i,
-        ` src="${PENDING_IMAGE}" data-drop-image="${path}" data-drop-src="${own}"`,
-      )
+      deferred = deferred.replace(SRC, ` src="${PENDING_IMAGE}" data-drop-image="${path}" data-drop-src="${own}"`)
     } else {
       deferred = deferred.replace(
         /<img\b/i,
@@ -100,9 +120,9 @@ export function deferImages(html: string, paths: string[]) {
 
 export function deferMedia(html: string, paths: string[]) {
   const wanted = new Set(paths)
-  return html.replace(/<(?:video|audio)\b[^>]*>/gi, (tag) => {
-    const path = tag.match(/\ssrc\s*=\s*(["'])(.*?)\1/i)?.[2]?.match(ONE_FILE_LINK)?.[1]
+  return html.replace(MEDIA_TAG, (tag) => {
+    const path = tag.match(SRC)?.[2]?.match(ONE_FILE_LINK)?.[1]
     if (!path || !wanted.has(path)) return tag
-    return tag.replace(/\ssrc\s*=\s*(["']).*?\1/i, ` data-drop-media="${path}"`)
+    return tag.replace(SRC, ` data-drop-media="${path}"`)
   })
 }
