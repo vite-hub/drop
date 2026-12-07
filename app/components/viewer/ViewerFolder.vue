@@ -354,7 +354,7 @@ async function newBoard() {
   <div ref="root" class="relative flex min-h-0 flex-1">
     <div class="min-w-0 flex-1 overflow-y-auto">
       <div
-        class="@container/folder-list max-w-5xl px-4 py-3 sm:px-6 sm:py-4"
+        class="@container/folder-list max-w-5xl px-4 pt-3 pb-28 sm:px-6 sm:pt-4 sm:pb-20"
         :class="{ 'mx-auto': !previewing }"
         :style="listStyle"
       >
