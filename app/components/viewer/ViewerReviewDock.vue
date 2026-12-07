@@ -15,9 +15,9 @@ useHead({ htmlAttrs: { "data-vitehub-pill": "mark" } })
 const keyboard = useKeyboardOpen()
 const root = useTemplateRef<HTMLElement>("root")
 const panel = useTemplateRef<HTMLElement>("panel")
+const place = useTemplateRef<HTMLElement>("place")
 const toolbar = useTemplateRef<HTMLElement>("toolbar")
 const tabs = useTemplateRef<HTMLElement>("tabs")
-const place = useTemplateRef<HTMLElement>("place")
 const tabChildren = shallowRef<HTMLElement[]>([])
 const OPEN_CARD = '[data-page-tab][data-state="open"], [data-decision]:not([data-collapsed], [data-full])'
 function fitCard(card: HTMLElement | undefined) {
