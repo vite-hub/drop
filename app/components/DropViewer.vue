@@ -2683,6 +2683,7 @@ watch(
           <LazyViewerFolder
             v-else-if="drop.kind === 'folder'"
             :key="drop.id"
+            :dock-clearance="dockClearance"
             :drop="drop"
             :public-view="publicView"
             :show-description="showDescription"

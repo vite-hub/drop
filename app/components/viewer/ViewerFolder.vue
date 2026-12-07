@@ -5,7 +5,12 @@ import { folderGroups, type Position, placeInFolder } from "#shared/folder-order
 import { linkSource } from "#shared/resources"
 import type { DropDetail, DropLabel, DropSummary, FolderRowStatus } from "#shared/types"
 
-const props = defineProps<{ drop: DropDetail; publicView?: boolean; showDescription?: boolean }>()
+const props = defineProps<{
+  dockClearance: boolean
+  drop: DropDetail
+  publicView?: boolean
+  showDescription?: boolean
+}>()
 const { createBoard, createDoc, createFolder, newSite, place, rename, remove } = useDropActions()
 const folderDialog = useFolderDialog()
 const placed = ref(new Map<string, number>())
@@ -351,11 +356,19 @@ async function newBoard() {
 </script>
 
 <template>
-  <div ref="root" class="relative flex min-h-0 flex-1">
-    <div class="min-w-0 flex-1 overflow-y-auto">
+  <div
+    ref="root"
+    class="relative flex min-h-0 flex-1"
+    :class="
+      dockClearance
+        ? '[--folder-dock-clearance:--spacing(28)] sm:[--folder-dock-clearance:--spacing(20)]'
+        : '[--folder-dock-clearance:0px]'
+    "
+  >
+    <div class="min-w-0 flex-1 overflow-y-auto scroll-pb-(--folder-dock-clearance)">
       <div
-        class="@container/folder-list max-w-5xl px-4 pt-3 pb-28 sm:px-6 sm:pt-4 sm:pb-20"
-        :class="{ 'mx-auto': !previewing }"
+        class="@container/folder-list max-w-5xl px-4 pt-3 sm:px-6 sm:pt-4"
+        :class="[previewing ? '' : 'mx-auto', dockClearance ? 'pb-(--folder-dock-clearance)' : 'pb-3 sm:pb-4']"
         :style="listStyle"
       >
         <header class="mb-4">
@@ -567,7 +580,10 @@ async function newBoard() {
         tabindex="0"
         v-bind="preview.handle"
       />
-      <aside aria-label="Preview" class="flex max-w-[calc(100%-16rem)] shrink-0 overflow-x-auto">
+      <aside
+        aria-label="Preview"
+        class="flex max-w-[calc(100%-16rem)] shrink-0 overflow-x-auto pb-(--folder-dock-clearance)"
+      >
         <ViewerFolderPreview
           :key="picked.id"
           :child="picked"
