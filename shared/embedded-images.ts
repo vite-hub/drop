@@ -10,8 +10,8 @@ const MAX_IMAGES = 60
 export const MAX_PDFS = 10
 
 const ONE_FILE_LINK = new RegExp(`^${FILE_LINK.source}$`, "i")
-const IMAGE_TAG = /<img\b[^>]*>/gi
-const MEDIA_TAG = /<(?:video|audio)\b[^>]*>/gi
+const IMAGE_TAG = /<img(?=[\s/>])[^>]*>/gi
+const MEDIA_TAG = /<(?:video|audio)(?=[\s/>])[^>]*>/gi
 const SRC = /\ssrc\s*=\s*(["'])(.*?)\1/i
 const SRCSET = /\ssrcset\s*=\s*(["'])(.*?)\1/i
 type Sources = { content?: string | null; html?: string | null }
@@ -35,13 +35,18 @@ function embeddedPaths(file: RegExp, tags: RegExp, sources: Sources, host: strin
         break
       }
     }
+    if (paths.size === MAX_IMAGES) return [...paths]
+  }
+  for (const path of attachments) {
+    paths.add(path)
+    if (paths.size === MAX_IMAGES) return [...paths]
   }
   for (const link of `${sources.content ?? ""}\n${html}`.matchAll(FILE_LINK)) {
     const path = localPath(link)
     if (path) paths.add(path)
+    if (paths.size === MAX_IMAGES) break
   }
-  for (const path of attachments) paths.add(path)
-  return [...paths].slice(0, MAX_IMAGES)
+  return [...paths]
 }
 
 export const embeddedImagePaths = (sources: Sources, host: string, attachments: string[] = []) =>
