@@ -18,7 +18,7 @@ export default defineMcpTool({
   name: "reply",
   title: "Reply to a comment or an answer",
   description:
-    "Reply in a comment's thread, by its number from read_drop: answer a question, say what you changed, or ask what they meant. To answer what someone wrote under one of the drop's questions, pass question, its id from read_drop's Decisions, instead of comment: the reply shows in that question's thread on the drop's page. Fix what a comment asks for in the next version; reply when words are the answer. On a site review, once your fix is on the site, reply with what you changed and resolve: true, so the reviewer reads what changed and the comment's pin leaves the page. Pass agent with your harness and session.thread whenever you know them, so the reply shows who wrote it and links back to your session.",
+    "Reply in a comment's thread, by its number from read_drop, when someone asks a question you can answer without an edit, when something important needs their attention, or when you're blocked. Pass resolve: true only if your answer settles the thread and you have permission to close it. If you can't resolve it or aren't sure, omit resolve and send the answer without closing the thread. For blockers (an unanswered question, a task you couldn't do or refused, or a choice for the owner), say what you need and leave the thread open. Never reply to say \"done\", \"applied\" or \"fixed\": when you did what a comment asks, resolve it (publish with resolves, or update_drop with resolves) and write nothing, because the version's note or the changed text is already the report. To answer what someone wrote under one of the drop's questions, pass question, its id from read_drop's Decisions, instead of comment: the reply shows in that question's thread on the drop's page. Pass agent with your harness and session.thread whenever you know them, so the reply shows who wrote it and links back to your session.",
   inputSchema: toStandardJsonSchema(
     v.object({
       id: v.pipe(
@@ -41,7 +41,7 @@ export default defineMcpTool({
         v.pipe(
           v.boolean(),
           v.description(
-            "Resolve the comment, or the question's thread, after replying: you fixed or settled what it asks for.",
+            "Resolve the comment, or the question's thread, after replying, only when the reply settles it and you have permission to resolve. If you lack permission or are unsure, omit this field and send the reply. To close a comment you fixed, don't reply: use resolves on publish or update_drop.",
           ),
         ),
       ),
@@ -123,13 +123,13 @@ export default defineMcpTool({
 const UNCOUNTED = "What's still open couldn't be read just now: read the drop again before you say the review is done."
 
 function stillOpen(open: { n: number; answered: boolean; page: string }[], site: boolean) {
+  if (!open.length) return "No open comments."
   const numbers = (list: typeof open) => list.map((item) => `#${item.n}${site ? ` on ${item.page}` : ""}`).join(", ")
-  const owed = open.filter((item) => !item.answered)
-  const waiting = open.filter((item) => item.answered)
+  const noAgentReplyLast = open.filter((item) => !item.answered)
+  const agentReplied = open.filter((item) => item.answered)
   return [
-    owed.length
-      ? `Still open with no answer from you: ${numbers(owed)}. Answer each before you say the review is done.`
-      : "Every open comment has your answer.",
-    ...(waiting.length ? [`Waiting on the reviewer after your reply: ${numbers(waiting)}.`] : []),
+    ...(noAgentReplyLast.length ? [`Still open without an agent reply last: ${numbers(noAgentReplyLast)}.`] : []),
+    ...(agentReplied.length ? [`Open with an agent reply last: ${numbers(agentReplied)}.`] : []),
+    "Resolve completed edits without replying. Answer questions that need words rather than edits, or say what you need if blocked and leave the thread open. Check the replies to see what still needs work.",
   ].join(" ")
 }
