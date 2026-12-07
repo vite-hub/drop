@@ -580,8 +580,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   });
   // The extension's page-facing guard: only a real press runs an action.
   actionsBar.addEventListener("click", (event) => { if (trustedOnly && !event.isTrusted) event.stopImmediatePropagation(); }, true);
-  const focusComments = () => actionsBar.shadowRoot.querySelector("[data-action=comments]")?.focus({ preventScroll: true });
   const moreMenu = $("[popover]", moreBar.shadowRoot), moreButton = $("button", moreBar.shadowRoot);
+  const focusComments = () => ($("[data-action=comments]", actionsBar.shadowRoot) || moreButton).focus({ preventScroll: true });
   moreMenu.popover = "manual";
   const moreOpen = () => moreMenu.matches(":popover-open");
   for (const type of ["click", "auxclick"]) {

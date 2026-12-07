@@ -347,6 +347,24 @@ test("Customize pill moves Share into the menu, and the layout stays after a rel
   }
 })
 
+test("canceling a comment returns focus to More when Comments is in the menu", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, pill } = await open(browser)
+    const more = pill.getByRole("button", { name: "More", exact: true })
+    await more.click()
+    await pill.locator("[data-item=customize]").click()
+    await pill.locator('[data-check="comments"]').uncheck()
+    await page.reload()
+    await pickFromMenu(pill, "comments")
+    await page.locator("drop-review .draw").waitFor()
+    await page.keyboard.press("Escape")
+    await expect.poll(() => more.evaluate((button) => button.matches(":focus"))).toBe(true)
+  } finally {
+    await browser.close()
+  }
+})
+
 test("the folder's Previous and Next stay in the bar and stop at the ends", async () => {
   const browser = await chromium.launch()
   try {
