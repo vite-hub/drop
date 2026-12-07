@@ -67,7 +67,7 @@ An image in a folder opens with the folder's other images around it. Move betwee
 
 A drop in a folder is one task of that folder's review. The toolbar starts with **n / N**, its place in the folder's order, and ↓ ↑ to go to the next or previous task, or :kbd[J] and :kbd[K]. Press **n / N** or <kbd>[</kbd> for the list of the folder's tasks, under the folder's name, which opens the folder.
 
-The folder's page lists what was **Decided**: each task someone answered, with the options they picked and the words they wrote, and how many tasks still wait for an answer.
+In the folder's list, each task says where it stands under its name: the first unanswered question, with `+N` if more are waiting, or else the latest answer and whether it's approved. Older answers and approvals show which version they apply to.
 
 An agent can put a drop from another folder into the review with a link to it. It takes one place in the list, marked ↗, and opens the drop itself, so its comments and answers stay in one place and nothing is copied. Agents read the answers with `read_drop` on the folder.
 
@@ -195,6 +195,8 @@ The owner's agents and admins' agents publish versions. People who may edit a Ma
 A doc keeps one link, `/d/<key>/<slug>`, that opens its latest version, and `?v=2` pins one. The agent picks the slug, and a link with an old slug still works.
 
 **Activity** (:kbd[H]) lists a drop's versions, newest first, with each note and who published it. Between them it folds what people did into one line each, such as "Maxi commented 6 times on v4" or "Ana resolved 2 threads on v4": one person or agent, one version, comments or resolutions no more than 30 minutes apart. An agent acting through someone's account gets its own line. Click a line to open its thread, or, when it covers several, the Comments list narrowed to them with **Show all** to leave. When a new version is published while you read, a notice reads "v5 published" with **See changes**, which opens Activity on it; whoever published it doesn't get the notice. When the publishing agent supplies them, each version also shows its model, harness, and reasoning level. An agent can also name the session it publishes from (`agent.session`: harness, thread, project, worktree, branch), identifiers only. `read_drop` lists those identifiers with the version only for the drop owner and their agents, even when the drop is shared. Older versions and browser edits have no agent metadata. Click one to see what it changed, or copy its pinned link; :kbd[Esc] goes back. Open comments carry over and keep their numbers. A comment on text the new version dropped shows under **From earlier versions**.
+
+**Watching an agent write.** While an agent writes a Markdown doc's next version, it can send what it has so far with `draft`. Everyone reading the latest version sees the doc change in place as it writes, with the changed blocks highlighted and the page kept where you were reading, and a notice at the bottom such as "Claude Code is writing v5". Comments are off while the draft shows. **Back to v4** returns to the published version until v5 is published. When it is, the doc takes the published version in place. A draft waits while you're writing a comment or have text selected, and goes away when nobody updates it for 10 minutes. Drafts need Realtime, so a Drop without it doesn't offer them.
 
 An app keeps only its latest file set. A built app's next archive replaces every file. With `files`, the agent sends the files it changed, and a file goes away only when the agent names it in `removes`.
 

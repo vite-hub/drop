@@ -29,17 +29,15 @@ const readBlob = (path: string) => $fetch<Blob>(path, { responseType: "blob" })
 type Sources = Pick<DropDetail, "content" | "html" | "attachments">
 export const imagePaths = (drop: Sources, host: string) =>
   embeddedImagePaths(
-    drop.html ?? "",
+    drop,
     host,
     (drop.attachments ?? []).filter((file) => file.kind === "image").map((file) => new URL(file.url).pathname),
-    drop.content ?? "",
   )
 const mediaPaths = (drop: Sources, host: string) =>
   embeddedMediaPaths(
-    drop.html ?? "",
+    drop,
     host,
     (drop.attachments ?? []).map((file) => new URL(file.url).pathname),
-    drop.content ?? "",
   )
 
 export function deferAttachments(drop: Sources, { host, origin }: { host: string; origin: string }) {

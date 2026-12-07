@@ -14,49 +14,51 @@ const IMAGE_TAG = /<img(?=[\s/>])[^>]*>/gi
 const MEDIA_TAG = /<(?:video|audio)(?=[\s/>])[^>]*>/gi
 const SRC = /\ssrc\s*=\s*(["'])(.*?)\1/i
 const SRCSET = /\ssrcset\s*=\s*(["'])(.*?)\1/i
+type Sources = { content?: string | null; html?: string | null }
 
-function embeddedPaths(
-  file: RegExp,
-  tags: RegExp,
-  html: string,
-  host: string,
-  attachments: string[],
-  source: string,
-): string[] {
+function embeddedPaths(file: RegExp, tags: RegExp, sources: Sources, host: string, attachments: string[]): string[] {
+  const html = sources.html ?? ""
   const paths = new Set<string>()
-  const add = ([link, path]: RegExpMatchArray) => {
-    if (path && file.test(path) && (link.startsWith("/") || URL.parse(link)?.host === host)) paths.add(path)
+  const localPath = ([link, path]: RegExpMatchArray) => {
+    if (path && file.test(path) && (link.startsWith("/") || URL.parse(link)?.host === host)) return path
   }
   for (const [tag] of html.matchAll(tags)) {
     const src = tag.match(SRC)?.[2]?.match(ONE_FILE_LINK)
-    if (src) add(src)
-    if (tags === IMAGE_TAG) {
-      for (const candidate of (tag.match(SRCSET)?.[2] ?? "").matchAll(FILE_LINK)) add(candidate)
+    const path = src && localPath(src)
+    if (path) {
+      paths.add(path)
+    } else if (tags === IMAGE_TAG) {
+      for (const candidate of (tag.match(SRCSET)?.[2] ?? "").matchAll(FILE_LINK)) {
+        const fallback = localPath(candidate)
+        if (!fallback) continue
+        paths.add(fallback)
+        break
+      }
     }
-    if (paths.size >= MAX_IMAGES) return [...paths].slice(0, MAX_IMAGES)
+    if (paths.size === MAX_IMAGES) return [...paths]
   }
   for (const path of attachments) {
-    if (paths.size === MAX_IMAGES) break
     paths.add(path)
+    if (paths.size === MAX_IMAGES) return [...paths]
   }
-  for (const reference of `${source}\n${html}`.matchAll(FILE_LINK)) {
+  for (const link of `${sources.content ?? ""}\n${html}`.matchAll(FILE_LINK)) {
+    const path = localPath(link)
+    if (path) paths.add(path)
     if (paths.size === MAX_IMAGES) break
-    add(reference)
   }
   return [...paths]
 }
 
-export const embeddedImagePaths = (html: string, host: string, attachments: string[] = [], source = "") =>
-  embeddedPaths(IMAGE_FILE, IMAGE_TAG, html, host, attachments, source)
+export const embeddedImagePaths = (sources: Sources, host: string, attachments: string[] = []) =>
+  embeddedPaths(IMAGE_FILE, IMAGE_TAG, sources, host, attachments)
 
-export const embeddedMediaPaths = (html: string, host: string, attachments: string[] = [], source = "") =>
+export const embeddedMediaPaths = (sources: Sources, host: string, attachments: string[] = []) =>
   embeddedPaths(
     MEDIA_FILE,
     MEDIA_TAG,
-    html,
+    sources,
     host,
     attachments.filter((path) => MEDIA_FILE.test(path)),
-    source,
   )
 
 function pdfAttachment(src: string) {
