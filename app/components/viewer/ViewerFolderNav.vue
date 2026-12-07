@@ -16,7 +16,7 @@ const emit = defineEmits<{ show: [index: number]; step: [by: -1 | 1] }>()
 const open = defineModel<boolean>("open", { default: false })
 
 const [DefineList, ReuseList] = createReusableTemplate()
-const [DefineArrow, ReuseArrow] = createReusableTemplate<{ by: -1 | 1 }>()
+const [DefineArrow, ReuseArrow] = createReusableTemplate<{ by: -1 | 1; sideways?: boolean }>()
 
 const MOST = 15
 const first = computed(() => Math.max(0, Math.min(props.at - Math.floor(MOST / 2), props.items.length - MOST)))
@@ -86,11 +86,11 @@ const popover = {
     </nav>
   </DefineList>
 
-  <DefineArrow v-slot="{ by }">
+  <DefineArrow v-slot="{ by, sideways }">
     <UTooltip
       :text="by > 0 ? 'Next' : 'Previous'"
       :kbds="[by > 0 ? 'J' : 'K']"
-      :content="{ side: 'top', sideOffset: 8 }"
+      :content="{ side: 'right', sideOffset: by > 0 ? 6 : 30 }"
     >
       <button
         :aria-keyshortcuts="by > 0 ? 'J' : 'K'"
@@ -101,7 +101,18 @@ const popover = {
         type="button"
         @click="emit('step', by)"
       >
-        <UIcon class="folder-arrow-icon" :name="by > 0 ? 'i-mingcute-down-line' : 'i-mingcute-up-line'" />
+        <UIcon
+          class="folder-arrow-icon"
+          :name="
+            sideways
+              ? by > 0
+                ? 'i-mingcute-right-line'
+                : 'i-mingcute-left-line'
+              : by > 0
+                ? 'i-mingcute-down-line'
+                : 'i-mingcute-up-line'
+          "
+        />
       </button>
     </UTooltip>
   </DefineArrow>
@@ -110,7 +121,7 @@ const popover = {
     v-if="variant === 'counter'"
     :aria-label="label"
     aria-keyshortcuts="J K ["
-    class="folder-counter flex shrink-0 items-center"
+    class="folder-counter pointer-events-auto flex items-center justify-center"
     data-folder-nav
     role="group"
   >
@@ -142,7 +153,7 @@ const popover = {
     role="group"
   >
     <template v-if="expanded">
-      <ReuseArrow :by="-1" />
+      <ReuseArrow :by="-1" :sideways="true" />
       <UPopover v-model:open="open" :content="popover.content" :ui="popover.ui">
         <button
           :aria-label="`${open ? 'Hide' : 'Show'} the folder's items`"
@@ -154,7 +165,7 @@ const popover = {
         </button>
         <template #content><ReuseList /></template>
       </UPopover>
-      <ReuseArrow :by="1" />
+      <ReuseArrow :by="1" :sideways="true" />
     </template>
     <template v-else>
       <UTooltip
@@ -196,18 +207,48 @@ const popover = {
 </template>
 
 <style scoped>
-/* In the pill: the count and two narrow chevrons, small on purpose, since J and K are the way to move. */
-.folder-counter .folder-count.folder-count {
-  padding: 0 4px 0 6px;
+/* Under the pill on a computer: the count, then two small chevrons, as in Linear, since J and K are the way to move. */
+.folder-counter {
+  height: 16px;
+  gap: 2px;
+  color: var(--ui-text-muted);
+  font:
+    500 13px/1 ui-sans-serif,
+    system-ui,
+    sans-serif;
+}
+
+.folder-counter button {
+  display: inline-flex;
+  height: 100%;
+  min-width: 24px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+}
+
+.folder-counter .folder-count {
+  margin-right: 2px;
+  padding: 0 6px;
   font-variant-numeric: tabular-nums;
   color: var(--ui-text-highlighted);
 }
 
-.folder-counter .folder-arrow.folder-arrow {
-  width: 20px;
-  min-width: 20px;
-  padding: 0;
-  justify-content: center;
+.folder-counter .folder-arrow-icon {
+  width: 14px;
+  height: 14px;
+}
+
+@media (hover: hover) {
+  .folder-counter button:not(:disabled):hover,
+  .folder-counter .folder-count[aria-expanded="true"] {
+    color: var(--ui-text-highlighted);
+    background: var(--ui-bg-elevated);
+  }
+}
+
+.folder-counter button:focus-visible {
+  outline: 2px solid var(--ui-border-inverted);
 }
 
 .folder-arrow:disabled {
@@ -306,8 +347,13 @@ const popover = {
 
 @media (pointer: coarse) {
   .folder-dots,
-  .folder-steps {
+  .folder-steps,
+  .folder-counter {
     height: 24px;
+  }
+
+  .folder-counter button {
+    min-width: 44px;
   }
 
   .folder-dot {
@@ -317,11 +363,6 @@ const popover = {
 
   .folder-dot[aria-current="page"] {
     width: 28px;
-  }
-
-  .folder-counter .folder-count.folder-count,
-  .folder-counter .folder-arrow.folder-arrow {
-    min-width: 44px;
   }
 }
 
