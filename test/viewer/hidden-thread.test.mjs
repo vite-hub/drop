@@ -28,6 +28,7 @@ const build = new Function(
   `
   const commentsOpen = ref(true), popover = ref({ type: 'thread', id: 'area' })
   const overlays = reactive({ pins: false }), tool = ref('comment'), selection = ref(null)
+  const commenting = ref(true)
   const annotations = { beginFocus() {} }, reviewDock = ref(null), pageTab = ref(null)
   const hasComments = ref(true), editing = ref(false), shareOpen = ref(false), detailsPop = ref(null)
   const canMarkArea = ref(true), canUseCommentMode = ref(false), trashed = ref(false), commentMode = ref(false)

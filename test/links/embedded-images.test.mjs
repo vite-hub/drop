@@ -15,8 +15,9 @@ const c = "33333333-3333-4333-8333-333333333333"
 
 test("a doc's linked screenshots are inlined, not only its attachments", () => {
   // A pr-evidence doc: screenshots published as their own drops, embedded by their absolute fileUrl.
-  const markdown = `![Before](https://drop.quiver.dk/f/${a}.png)\n![After](/f/${b}.webp?raw)`
-  assert.deepEqual(embeddedImagePaths({ content: markdown }, "drop.quiver.dk", [`/f/${c}.png`]), [
+  const content = `![Before](https://drop.quiver.dk/f/${a}.png)\n![After](/f/${b}.webp?raw)`
+  const html = `<img src="https://drop.quiver.dk/f/${a}.png"><img src="/f/${b}.webp?raw">`
+  assert.deepEqual(embeddedImagePaths({ content, html }, "drop.quiver.dk", [`/f/${c}.png`]), [
     `/f/${a}.png`,
     `/f/${b}.webp`,
     `/f/${c}.png`,
@@ -36,10 +37,10 @@ test("rendered images, video and audio take slots ahead of plain file links", ()
   const links = ids.flatMap((id) => ["png", "mp4"].map((ext) => `<a href="/f/${id}.${ext}">link</a>`)).join("")
   const variants = ids.map((id, i) => `/f/${id}.png ${100 + i}w`).join(", ")
   const html = `${links}<img srcset="/f/${b}.webp 99w, ${variants}"><img src="/f/${a}.png"><video src="/f/${a}.mp4"></video><audio src="/f/${c}.mp3"></audio>`
-  const images = embeddedImagePaths({ content, html }, "drop.vitehub.dev", [`/f/${a}.png`])
-  const media = embeddedMediaPaths({ content, html }, "drop.vitehub.dev", [`/f/${a}.mp4`])
-  assert.deepEqual(images.slice(0, 2), [`/f/${b}.webp`, `/f/${a}.png`])
-  assert.deepEqual(media.slice(0, 2), [`/f/${a}.mp4`, `/f/${c}.mp3`])
+  const images = embeddedImagePaths({ content, html }, "drop.vitehub.dev", [`/f/${a}.png`, `/f/${c}.png`])
+  const media = embeddedMediaPaths({ content, html }, "drop.vitehub.dev", [`/f/${a}.mp4`, `/f/${b}.mp4`])
+  assert.deepEqual(images.slice(0, 3), [`/f/${b}.webp`, `/f/${a}.png`, `/f/${c}.png`])
+  assert.deepEqual(media.slice(0, 3), [`/f/${a}.mp4`, `/f/${c}.mp3`, `/f/${b}.mp4`])
   assert.equal(images.length, 60)
   assert.equal(media.length, 60)
   assert.match(deferImages(html, images), new RegExp(`data-drop-image="/f/${a}.png"`))
@@ -53,6 +54,8 @@ test("other files and other Drops' images stay links", () => {
 
 test("the same image twice is fetched once, and a long doc stops at 60", () => {
   const ids = Array.from({ length: 70 }, (_, i) => `${String(i).padStart(8, "0")}-0000-4000-8000-000000000000`)
+  const html = ids.map((id) => `<img src="/f/${id}.png">`).join("\n")
+  assert.equal(embeddedImagePaths({ html: html + html }, "drop.quiver.dk").length, 60)
   const markdown = ids.map((id) => `![](/f/${id}.png)`).join("\n")
   assert.equal(embeddedImagePaths({ content: markdown }, "drop.quiver.dk").length, 60)
   assert.deepEqual(embeddedImagePaths({ content: `![](/f/${a}.png)`, html: `<img src="/f/${a}.png">` }, "x"), [
@@ -83,7 +86,10 @@ test("a Markdown doc's images wait in the frame, keyed by path; other images and
 
 test("srcset candidates are deferred and srcset-only images get a placeholder", () => {
   const html = `<img src="/fallback.png" srcset="/f/${a}.png 1x, /f/${b}.webp 2x" sizes="50vw"><img srcset="/f/${b}.webp 1x, /f/${c}.png 2x" sizes="100vw">`
-  const deferred = deferImages(html, [`/f/${a}.png`, `/f/${b}.webp`])
+  const attachment = `/f/${a}.jpg`
+  const paths = embeddedImagePaths({ html }, "drop.quiver.dk", [attachment])
+  assert.deepEqual(paths, [`/f/${a}.png`, `/f/${b}.webp`, attachment, `/f/${c}.png`])
+  const deferred = deferImages(html, paths)
   assert.match(
     deferred,
     new RegExp(
@@ -94,8 +100,9 @@ test("srcset candidates are deferred and srcset-only images get a placeholder", 
 })
 
 test("a doc's videos and audio on this Drop are handed in too, and its attachments that play", () => {
-  const markdown = `![The flow](https://drop.quiver.dk/f/${a}.mp4){loop muted}\n![](/f/${b}.mp3)\n![](https://drop.vitehub.dev/f/${c}.webm)\n![](/f/${c}.png)`
-  assert.deepEqual(embeddedMediaPaths({ content: markdown }, "drop.quiver.dk", [`/f/${c}.mov`, `/f/${c}.pdf`]), [
+  const html = `<video src="https://drop.quiver.dk/f/${a}.mp4" loop muted></video><audio src="/f/${b}.mp3"></audio><video src="https://drop.vitehub.dev/f/${c}.webm"></video><img src="/f/${c}.png">`
+  const content = `![The flow](https://drop.quiver.dk/f/${a}.mp4){loop muted}\n![](/f/${b}.mp3)\n![](https://drop.vitehub.dev/f/${c}.webm)\n![](/f/${c}.png)`
+  assert.deepEqual(embeddedMediaPaths({ content, html }, "drop.quiver.dk", [`/f/${c}.mov`, `/f/${c}.pdf`]), [
     `/f/${a}.mp4`,
     `/f/${b}.mp3`,
     `/f/${c}.mov`,

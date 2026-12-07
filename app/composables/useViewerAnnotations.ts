@@ -62,6 +62,11 @@ export function useViewerAnnotations(options: {
 }) {
   const { drop, editing } = options
   const selection = ref<Selection | null>(null)
+  const hasSelection = ref(false)
+  function clearSelection() {
+    hasSelection.value = false
+    selection.value = null
+  }
   const lightbox = ref<Lightbox | null>(null)
   const popover = ref<ViewerPopover | null>(null)
   const draftPlace = ref<{ rail: boolean; pin?: boolean; rect: Rect } | null>(null)
@@ -208,20 +213,22 @@ export function useViewerAnnotations(options: {
       awaited = null
       focusGeneration++
     }
-    if (message.type === "selection" && commenting.value) {
-      selection.value = message.clear
-        ? null
-        : {
-            quote: message.quote,
-            selector: message.selector,
-            label: message.label,
-            rect: {
-              left: x(message.rect.left),
-              top: y(message.rect.top),
-              right: x(message.rect.right),
-              bottom: y(message.rect.bottom),
-            },
-          }
+    if (message.type === "selection") {
+      hasSelection.value = !message.clear
+      selection.value =
+        message.clear || !commenting.value
+          ? null
+          : {
+              quote: message.quote,
+              selector: message.selector,
+              label: message.label,
+              rect: {
+                left: x(message.rect.left),
+                top: y(message.rect.top),
+                right: x(message.rect.right),
+                bottom: y(message.rect.bottom),
+              },
+            }
     }
     if (message.type === "image") {
       const from = message.rect && {
@@ -331,7 +338,7 @@ export function useViewerAnnotations(options: {
   }
 
   function commentOnSelection(suggest = false) {
-    if (!selection.value) return
+    if (!commenting.value || !selection.value) return
     const { selector, quote, label, rect } = selection.value
     popover.value = {
       type: "new",
@@ -384,6 +391,8 @@ export function useViewerAnnotations(options: {
 
   return {
     selection,
+    hasSelection,
+    clearSelection,
     lightbox,
     popover,
     draftPlace,

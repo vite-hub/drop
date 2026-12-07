@@ -213,6 +213,14 @@ export interface DropUnseen {
   by: string
 }
 
+export interface FolderRowStatus {
+  version: number
+  asking?: string
+  open?: number
+  pick?: DropPick
+  approval?: DropApproval
+}
+
 export interface FolderReviewItem {
   id: string
   link: string

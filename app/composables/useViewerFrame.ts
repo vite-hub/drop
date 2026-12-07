@@ -44,6 +44,7 @@ export function useViewerFrame(options: {
   shape?: Ref<boolean>
   shapeFits?: Ref<boolean>
   annotations: ReturnType<typeof useViewerAnnotations>
+  draft?: () => boolean
   comments?: Ref<{ style: "card" | "pin"; me: { name: string; image: string | null } | null; only: string[] }>
   clickComments?: Ref<boolean>
   threadOverCard?: Ref<boolean>
@@ -286,7 +287,17 @@ export function useViewerFrame(options: {
 
   const reading = new Map<string, string[]>()
 
-  const quiz = useViewerQuiz(drop, (message) => send(message))
+  const isDraft = () => options.draft?.() ?? false
+  const draftFrame = ref(false)
+  watch(isDraft, (draft) => draft && (draftFrame.value = true), { immediate: true, flush: "sync" })
+  watch([isDraft, content], ([draft, html], [wasDraft, before]) => {
+    if (!draft && wasDraft && html === before) draftFrame.value = false
+  })
+  const quiz = useViewerQuiz(
+    drop,
+    (message) => send(message),
+    () => isDraft() || draftFrame.value,
+  )
   const toast = useToast()
   let checkingPng = false
   async function offerPng({ name, image }: Extract<FrameMessage, { type: "download-png" }>) {
@@ -429,6 +440,7 @@ export function useViewerFrame(options: {
         return
       case "morphed":
         if (message.fallback) kept.value = null
+        else if (!isDraft()) draftFrame.value = false
         return
       case "shape-fits":
         shapeFits.value = message.fits
@@ -437,6 +449,7 @@ export function useViewerFrame(options: {
         frameTool.value = message.tool
         return
       case "ready":
+        if (!isDraft()) draftFrame.value = false
         kept.value = null
         embeds.reloaded()
         variants.value = null
@@ -469,6 +482,7 @@ export function useViewerFrame(options: {
         annotations.receive(message, box)
     }
   })
+  watch(frame, () => annotations.clearSelection())
   onMounted(() => contentOrigin.value && send({ type: "hello" }))
   let shown: { id: string; content: string; body: string } | null = null
   watch(

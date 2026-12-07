@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { QuestionMarkdown } from "~/components/viewer/question-markdown"
 import { tally } from "#shared/poll-results"
 import { MAX_ANSWER_TEXT } from "#shared/schemas"
 import type { DropDecision, DropPick, DropPickMessage, DropThreadResolution } from "#shared/types"
@@ -761,8 +762,8 @@ function nextOpen(from: number) {
                               @input="editing!.body = ($event.target as HTMLTextAreaElement).value"
                               @keydown="onEditKey"
                             />
-                            <span v-else class="bubble">
-                              {{ message.body }}
+                            <div v-else class="bubble">
+                              <QuestionMarkdown :body="message.body" />
                               <button
                                 v-if="message.mine && !readonly && !message.id.startsWith('pending-')"
                                 aria-label="Edit your message"
@@ -774,7 +775,7 @@ function nextOpen(from: number) {
                               >
                                 <UIcon class="size-3" name="i-mingcute-edit-2-line" />
                               </button>
-                            </span>
+                            </div>
                           </li>
                         </ol>
                         <p v-if="threadOf(index).length && (!readonly || resolutionOf(index))" class="resolution">
@@ -1573,8 +1574,31 @@ textarea::placeholder {
   font-size: 13px;
   line-height: 20px;
   color: var(--ui-text-highlighted);
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.reply-markdown :deep(* + :is(p, pre, blockquote, ul, ol, h1, h2, h3, h4, h5, h6, hr, table)) {
+  margin-block-start: 0.5em;
+}
+.reply-markdown :deep(a) {
+  text-decoration: underline;
+}
+.reply-markdown :deep(ul) {
+  list-style: disc;
+  padding-inline-start: 1.5em;
+}
+.reply-markdown :deep(ol) {
+  list-style: decimal;
+  padding-inline-start: 1.5em;
+}
+.reply-markdown :deep(blockquote) {
+  border-inline-start: 2px solid currentColor;
+  padding-inline-start: 0.5em;
+}
+.reply-markdown :deep(pre) {
+  white-space: pre-wrap;
+}
+.reply-markdown :deep(:is(h1, h2, h3, h4, h5, h6)) {
+  font-weight: 600;
 }
 .msg.mine .bubble {
   border-bottom-right-radius: 4px;
