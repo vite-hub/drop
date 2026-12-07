@@ -6,10 +6,6 @@ import { eq } from "drizzle-orm"
 import { user as users } from "./databases/default/index"
 import { roleOf, syncRole } from "./utils/identity"
 
-/**
- * What a Console team member who is not a Drop admin gets: Site access to open Drop from the Console with the comment
- * roles, so they read and write the toolbar comments on Drop's pages. No database, users, or other Console sections.
- */
 const MEMBER = { sections: ["site"], grants: ["comments-read", "comments-write"] } as const
 
 export default defineConsoleAuthorize(async (context) => {
