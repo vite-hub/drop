@@ -197,7 +197,7 @@ export const PublishInput = v.object({
       v.array(v.pipe(v.number(), v.integer())),
       v.maxLength(90),
       v.description(
-        "Numbers of the open comments this version addresses, from read_drop on previous. Comments written on earlier versions count too. They're marked resolved.",
+        "Numbers of the open comments this version addresses, from read_drop on previous. Comments written on earlier versions count too. They're marked resolved, which is the answer: don't also reply to say it's done.",
       ),
     ),
   ),
