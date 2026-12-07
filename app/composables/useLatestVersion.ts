@@ -1,6 +1,7 @@
 import type { DropDetail } from "#shared/types"
 import type { DropLink } from "#shared/links"
 import type { EffectScope } from "vue"
+import { type LatestState, NO_LATEST } from "#shared/latest-digest"
 
 export function useLatestVersion(
   drop: Ref<DropDetail>,
@@ -9,7 +10,7 @@ export function useLatestVersion(
   const notify = useNotify()
   const config = useRuntimeConfig()
   const enabled = () => config.public.realtime && toValue(options.enabled)
-  const room = shallowRef<Readonly<Ref<number>>>()
+  const room = shallowRef<Readonly<Ref<LatestState>>>()
   let scope: EffectScope | undefined
   let generation = 0
   const mounted = useMounted()
@@ -39,7 +40,8 @@ export function useLatestVersion(
     generation++
     scope?.stop()
   })
-  const latest = computed(() => room.value?.value ?? 0)
+  const state = computed(() => room.value?.value ?? NO_LATEST)
+  const latest = computed(() => state.value.version)
 
   const follow = () => refreshNuxtData([keys.dropLink(drop.value.link), keys.drop(drop.value.id)])
 
@@ -56,7 +58,8 @@ export function useLatestVersion(
       action: { label: "See changes", onClick },
     })
   }
-  watch([latest, busy, () => drop.value.id], ([announced, waiting, id], _before, onCleanup) => {
+  const waits = () => mounted.value && busy.value
+  watch([latest, waits, () => drop.value.id], ([announced, waiting, id], _before, onCleanup) => {
     if (announced <= drop.value.version) return
     let stale = false
     retryDelay.value = 250
@@ -91,4 +94,5 @@ export function useLatestVersion(
     }
     return resolveNotice()
   })
+  return state
 }
