@@ -3,10 +3,11 @@ import { db } from "vite-hub/database"
 import { hex, sha256 } from "#shared/utils/bytes"
 import { dropTexts } from "../databases/default/index"
 import type { DropKind } from "#shared/types"
-import { SEARCH_KINDS, searchableText } from "./search"
+import { markdownBodyText, SEARCH_KINDS } from "./search"
 import type { DropRow } from "./drops/types"
 import { escapeUTF8 as escapeHtml } from "entities"
 import { splitFrontmatter } from "#shared/frontmatter"
+import { defaultTreeAdapter, parse, type DefaultTreeAdapterTypes } from "parse5"
 
 const EXCERPT_LENGTH = 200
 
@@ -26,7 +27,7 @@ export async function dropExcerpt(row: DropRow, source?: string) {
   else if (row.kind === "site") text = row.siteUrl
   else if (row.kind === "link") text = row.note ?? row.siteUrl
   else if (source !== undefined && (row.kind === "markdown" || row.kind === "html"))
-    text = docLead(row.kind, source).rest
+    return docLead(row.kind, source).excerpt
   else if (SEARCH_KINDS.some((kind) => kind === row.kind)) {
     const [found] = await db
       .select({ text: sql<string>`substr(${dropTexts.text}, 1, ${EXCERPT_LENGTH * 2})` })
@@ -38,21 +39,48 @@ export async function dropExcerpt(row: DropRow, source?: string) {
   return text ? clip(text, EXCERPT_LENGTH) || undefined : undefined
 }
 
-/**
- * A doc's headline, its first <h1> or a Markdown doc's leading `# ` line, and the words after it. A drop's title is
- * whatever its publisher named it, often a file path; the headline is what the doc says first.
- */
-export function docLead(kind: "markdown" | "html", source: string) {
-  if (kind === "html") {
-    const h1 = /<h1\b[^>]*>([\s\S]*?)<\/h1\s*>/i.exec(source)
-    const rest = h1 && searchableText(kind, source.slice(h1.index + h1[0].length))
-    return {
-      headline: h1 ? searchableText(kind, h1[1]!) || undefined : undefined,
-      rest: rest || searchableText(kind, source),
+const NON_CONTENT_TAGS = new Set(["head", "script", "style", "template", "svg", "title", "textarea"])
+
+const plainLine = (text: string) => text.replace(/\s+/g, " ").trim()
+
+function htmlLead(source: string) {
+  type Node = DefaultTreeAdapterTypes.Node
+  const pending: (Node | null)[] = [parse(source)]
+  const rest: string[] = []
+  let heading: string[] | undefined
+  let current = rest
+  while (pending.length) {
+    const node = pending.pop()
+    if (!node) current = rest
+    else if (defaultTreeAdapter.isTextNode(node)) current.push(node.value)
+    else if ("childNodes" in node) {
+      if (defaultTreeAdapter.isElementNode(node)) {
+        if (NON_CONTENT_TAGS.has(node.tagName)) continue
+        if (node.tagName === "h1" && !heading) {
+          rest.length = 0
+          heading = []
+          current = heading
+          pending.push(null)
+        }
+      }
+      for (let index = node.childNodes.length - 1; index >= 0; index--) pending.push(node.childNodes[index]!)
     }
   }
-  const h1 = /^\s*#\s([^\n]*)\n/.exec(splitFrontmatter(source).body)
-  return { headline: h1 ? searchableText(kind, h1[1]!) || undefined : undefined, rest: searchableText(kind, source) }
+  return { headline: heading && plainLine(heading.join(" ")), rest: rest.join(" ") }
+}
+
+function markdownLead(source: string) {
+  const { body } = splitFrontmatter(source.replace(/^\uFEFF/, ""))
+  const heading = /^(?:[ \t]*(?:\r\n?|\n))* {0,3}#(?=[ \t\r\n]|$)([^\r\n]*)(?:\r\n?|\n|$)/.exec(body)
+  return {
+    headline: heading && plainLine(markdownBodyText(heading[1]!.replace(/[ \t]+#+[ \t]*$/, ""))),
+    rest: markdownBodyText(heading ? body.slice(heading[0].length) : body),
+  }
+}
+
+export function docLead(kind: "markdown" | "html", source: string) {
+  const { headline, rest } = kind === "html" ? htmlLead(source) : markdownLead(source)
+  return { headline: headline || undefined, excerpt: clip(rest, EXCERPT_LENGTH) || undefined }
 }
 
 const CARD_KINDS: Record<DropKind, string> = {

@@ -3,7 +3,7 @@ import { beforeEach, test } from "vite-plus/test"
 import { calls, event, insertDrop, migrate, objects, reset, sql, state, who } from "../cost/harness.mjs"
 const { default: ogHandler } = await import("../../server/routes/og/[id].get.ts")
 const { default: detailHandler } = await import("../../server/api/drops/[id].get.ts")
-const { dropExcerpt, ogCardHtml } = await import("../../server/utils/og.ts")
+const { docLead, dropExcerpt, ogCardHtml } = await import("../../server/utils/og.ts")
 const { findDrop } = await import("../../server/utils/drops.ts")
 
 migrate()
@@ -65,6 +65,45 @@ test("a page's card leads with its first heading, not the title it was published
   assert.match(html, /<main><h1>Software made just for you<\/h1>/)
   assert.match(html, /<p>We build it in days &amp; not months\.<\/p>/)
   assert.doesNotMatch(html, /wireframe\.html/)
+})
+
+test("the HTML lead ignores inert headings and keeps later headings in the excerpt", () => {
+  assert.deepEqual(
+    docLead(
+      "html",
+      '<!-- <h1>Old layout</h1> --><template><template></template><h1>Draft</h1></template><textarea><h1>Example</h1></textarea><h1 data-label=">">Current &copy; layout</h1><h1>Release notes</h1><p>Ship Friday.</p>',
+    ),
+    { headline: "Current © layout", excerpt: "Release notes Ship Friday." },
+  )
+  assert.deepEqual(docLead("html", "<nav>Home About</nav><h1>Welcome</h1>"), {
+    headline: "Welcome",
+    excerpt: undefined,
+  })
+  assert.deepEqual(docLead("html", "<h2>Overview</h2><p>All the words.</p>"), {
+    headline: undefined,
+    excerpt: "Overview All the words.",
+  })
+})
+
+test("the Markdown lead accepts a leading ATX H1 at EOF, not code or a later heading", () => {
+  assert.deepEqual(docLead("markdown", "# Roadmap"), { headline: "Roadmap", excerpt: undefined })
+  assert.deepEqual(
+    docLead("markdown", "---\r\ntitle: Page\r\n---\r\n   \r\n  # **Overview** ##\r\n# Release notes\r\nShip Friday."),
+    { headline: "Overview", excerpt: "Release notes Ship Friday." },
+  )
+  assert.equal(docLead("markdown", "    # example shell comment\n").headline, undefined)
+  assert.equal(docLead("markdown", "\t# example shell comment\n").headline, undefined)
+  assert.equal(docLead("markdown", "```sh\n# example shell comment\n```\n# Later").headline, undefined)
+  assert.equal(docLead("markdown", "Intro text\n# Later").headline, undefined)
+})
+
+test("a failed source read falls back to the published title and indexed excerpt", async () => {
+  insertDrop("unavailable", { visibility: "public", title: "Published title" })
+  objects.delete("unavailable.md")
+  text("unavailable", "Indexed excerpt.")
+  const response = await card("unavailable.png")
+  assert.equal(response.headers.get("content-type"), "image/png")
+  assert.match(state.ogRenders[0].html, /<main><h1>Published title<\/h1><p>Indexed excerpt\.<\/p>/)
 })
 
 test("anything a stranger can't open gets the generic card, the same as a missing drop", async () => {

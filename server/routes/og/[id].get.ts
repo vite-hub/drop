@@ -20,11 +20,20 @@ export default defineHandler(async (event) => {
   if (!drop || drop.id !== id || !permissions(drop, null).view) return generic()
 
   const doc = drop.kind === "markdown" || drop.kind === "html" ? drop.kind : undefined
-  const source = doc && drop.blobKey ? await readText(drop.blobKey) : undefined
+  const source =
+    doc && drop.blobKey
+      ? await readText(drop.blobKey).catch((error: unknown) => {
+          useLogger(event).warn("OG card source read failed", {
+            ogImage: { source: "read", failure: error instanceof Error ? error.message : String(error) },
+          })
+          return undefined
+        })
+      : undefined
+  const lead = doc && source !== undefined ? docLead(doc, source) : undefined
   const card = {
     title: drop.title,
-    headline: doc && source !== undefined ? docLead(doc, source).headline : undefined,
-    excerpt: await dropExcerpt(drop, source),
+    headline: lead?.headline,
+    excerpt: lead ? lead.excerpt : await dropExcerpt(drop),
     kind: drop.kind,
     version: drop.version,
     date: drop.createdAt,
