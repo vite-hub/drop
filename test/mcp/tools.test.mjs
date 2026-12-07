@@ -2440,6 +2440,39 @@ test("an uploaded .md file and a person's edited draft get the same check before
   assert.equal((await save()).version, 2)
 })
 
+test("a shared Markdown commenter can answer without resolving", async () => {
+  const doc = (await call(publish, { markdown: "# Plan", note: "Draft", lifetime: "review", share: "public_comment" }))
+    .structuredContent
+  await addThread(await findDrop(doc.id), {
+    fields: {
+      kind: "page",
+      selector: "",
+      ox: 0,
+      oy: 0,
+      ow: 0,
+      oh: 0,
+      quote: null,
+      label: null,
+      page: null,
+      elementX: null,
+      elementY: null,
+    },
+    body: "Why use a queue?",
+    author: { id: who.userId, name: who.name },
+  })
+  state.who = { ...state.who, userId: "reader", name: "Reader", email: "reader@example.com" }
+  const [comment] = (await call(readDrop, { id: doc.id })).structuredContent.comments
+  const input = { id: doc.id, comment: comment.n, body: "It keeps retries off the request path." }
+  assert.deepEqual(await call(reply, { ...input, resolve: true }), {
+    isError: true,
+    message: `[403] Only the drop's owner resolves #${comment.n}. Nothing was sent.`,
+  })
+  assert.equal(threads()[0].messages.length, 1)
+  assert.equal((await call(reply, input)).structuredContent.comment, comment.n)
+  assert.deepEqual([threads()[0].status, threads()[0].messages.length], ["open", 2])
+  assert.match(reply.description, /If you can't resolve it or aren't sure, omit resolve/)
+})
+
 test("reply with resolve: true after the agent already resolved the comment leaves it resolved, past the reply", async () => {
   state.authSecret = "test-secret"
   const route = (id, init) => {
