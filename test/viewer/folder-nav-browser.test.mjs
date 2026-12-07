@@ -151,10 +151,10 @@ const entry = `
           onStep: folder.step,
         })
       return () => [
-        Vue.h(Dock, { open: false, heading: "none", overlay: true }, {
-          ...(folder.shown.value && !counter ? { below: nav } : {}),
+        Vue.h(Dock, { open: false, heading: "none", overlay: true, folded: params.has("zen") }, {
+          ...(folder.shown.value ? { below: nav } : {}),
+          ...(params.has("zen") ? { handle: () => "Drop" } : {}),
           toolbar: () => [
-            ...(folder.shown.value && counter ? [nav()] : []),
             Vue.h("button", null, "Comments"),
             Vue.h(More, {
               open: moreOpen.value,
@@ -203,7 +203,7 @@ const entry = `
         : null,
     ],
   })
-  app.component("UIcon", { render: () => Vue.h("span", { class: "iconify" }) })
+  app.component("UIcon", { props: ["name"], render: (icon) => Vue.h("span", { class: "iconify", "data-icon": icon.name }) })
   app.component("NuxtLink", {
     props: { to: String },
     setup: (props, { attrs, slots }) => () => Vue.h("a", { ...attrs, href: props.to }, slots.default?.()),
@@ -244,6 +244,41 @@ async function open(page, query = "") {
   })
   await page.goto(`https://drop.test/${query}`)
 }
+
+test("Zen peek keeps the folder count reachable from the toolbar", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ reducedMotion: "reduce" })
+    page.setDefaultTimeout(5000)
+    await open(page, "?counter&zen")
+    const handle = page.getByRole("button", { name: "Show tools" })
+    const comments = page.getByRole("button", { name: "Comments", exact: true })
+    const count = page.getByRole("button", { name: "Show the folder's items" })
+    await handle.click()
+    await comments.hover()
+    await count.hover()
+    await count.click()
+    const list = page.getByRole("navigation", { name: "In Reviews" })
+    const openFolder = list.getByRole("link", { name: "Open folder" })
+    await openFolder.hover()
+    await openFolder.focus()
+    assert.equal(await comments.isVisible(), true)
+    await page.keyboard.press("Escape")
+    await list.waitFor({ state: "hidden" })
+    await comments.focus()
+    await count.focus()
+    assert.equal(await count.evaluate((button) => button === document.activeElement), true)
+    await page.locator("#at").click()
+    await handle.waitFor()
+
+    await handle.click()
+    await count.hover()
+    await page.mouse.move(0, 0)
+    await handle.waitFor()
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
 
 test("the folder list can be tapped to reach items outside the dot window", async () => {
   const browser = await chromium.launch()
@@ -381,15 +416,16 @@ test("J and K step through the folder's items, a dot opens its item, [ opens the
   }
 }, 30_000)
 
-test("on a computer the pill holds the count and the up and down chevrons, and the count opens the list", async () => {
+test("on a computer the count and the up and down chevrons sit under the pill, and the count opens the list", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion: "reduce" })
     await open(page, "?counter")
-    const dock = page.getByRole("group", { name: "Document tools" })
-    const nav = dock.locator("[data-folder-nav]")
+    const nav = page.locator(".review-below [data-folder-nav]")
     await nav.waitFor()
-    assert.equal(await page.locator(".review-below").count(), 0, "no dots under the pill")
+    assert.equal(await nav.getByRole("link").count(), 0, "no dots")
+    const pill = await page.getByRole("group", { name: "Document tools" }).boundingBox()
+    assert.ok((await nav.boundingBox()).y >= pill.y + pill.height, "the row is under the pill")
     assert.equal(await nav.getAttribute("aria-label"), "Reviews, 1 of 4")
     assert.deepEqual(
       await nav
@@ -450,6 +486,11 @@ test("on a phone a tap on the dots turns them into Previous, the count and Next 
     await nav.getByRole("button", { name: "Next" }).waitFor()
     assert.equal(await page.locator("#at").textContent(), "d0", "the first tap only turns the dots into buttons")
     assert.equal(await nav.getByRole("link").count(), 0)
+    assert.deepEqual(
+      await nav.locator(".folder-arrow-icon").evaluateAll((icons) => icons.map((icon) => icon.dataset.icon)),
+      ["i-mingcute-left-line", "i-mingcute-right-line"],
+      "a phone's chevrons point sideways",
+    )
     const steps = await nav.boundingBox()
     assert.deepEqual([steps.y, steps.height], [dots.y, dots.height], "the buttons keep the dots' row")
     assert.equal(await nav.evaluate((element) => getComputedStyle(element).backgroundColor), "rgba(0, 0, 0, 0)")

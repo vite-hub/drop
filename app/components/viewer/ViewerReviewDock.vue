@@ -151,15 +151,16 @@ async function showPill(event: MouseEvent) {
 const POPPER = "[data-reka-popper-content-wrapper]"
 function pointerLeft(event: PointerEvent) {
   if (!peek.value || event.pointerType === "touch") return
-  if (toolbar.value?.contains(document.activeElement)) return
-  if (!toolbar.value?.querySelector('[aria-expanded="true"]')) peek.value = false
+  if (place.value?.contains(document.activeElement)) return
+  if (!place.value?.querySelector('[aria-expanded="true"]')) peek.value = false
 }
 function focusLeft(event: FocusEvent) {
+  if (!peek.value || event.target === handle.value) return
   const to = event.relatedTarget
-  if (!peek.value || (to instanceof Element && (toolbar.value?.contains(to) || to.closest(POPPER)))) return
+  if (to instanceof Element && (place.value?.contains(to) || to.closest(POPPER))) return
   peek.value = false
 }
-onClickOutside(toolbar, () => (peek.value = false), { ignore: [handle, POPPER], detectIframe: true })
+onClickOutside(place, () => (peek.value = false), { ignore: [POPPER], detectIframe: true })
 function keepFrameFocus(event: MouseEvent) {
   if (
     document.activeElement instanceof HTMLIFrameElement &&
@@ -234,14 +235,14 @@ watch(
         :class="{ 'review-away': keyboard }"
         :style="foldTo"
         :inert="keyboard"
+        @focusout="focusLeft"
+        @mousedown="keepFrameFocus"
+        @pointerleave="pointerLeft"
       >
         <div
           ref="toolbar"
           role="group"
           aria-label="Document tools"
-          @focusout="focusLeft"
-          @mousedown="keepFrameFocus"
-          @pointerleave="pointerLeft"
           class="review-toolbar pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-0.5 self-end rounded-[12px] border border-default surface-review p-1 [grid-area:1/1]"
           :class="{ folded: collapsed }"
           :inert="collapsed"
@@ -262,7 +263,6 @@ watch(
             :class="{ away: !collapsed }"
             :inert="!collapsed"
             type="button"
-            @mousedown="keepFrameFocus"
             @click="showPill"
           >
             <slot name="handle" />
