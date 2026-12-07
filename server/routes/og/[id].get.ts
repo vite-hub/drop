@@ -13,17 +13,27 @@ const Params = v.object({ id: v.pipe(v.string(), v.regex(/^[\w-]{1,64}\.png$/)) 
 export default defineHandler(async (event) => {
   const params = await getValidatedRouterParams(event, Params).catch(() => null)
   if (!params) return generic()
-  const [{ findDrop, permissions }, { dropExcerpt, OG_HEIGHT, OG_WIDTH, ogCardHtml, ogCardKey }] = await Promise.all([
-    import("../../utils/drops"),
-    import("../../utils/og"),
-  ])
+  const [{ findDrop, permissions, readText }, { docLead, dropExcerpt, OG_HEIGHT, OG_WIDTH, ogCardHtml, ogCardKey }] =
+    await Promise.all([import("../../utils/drops"), import("../../utils/og")])
   const id = params.id.slice(0, -".png".length)
   const drop = await findDrop(id, event)
   if (!drop || drop.id !== id || !permissions(drop, null).view) return generic()
 
+  const doc = drop.kind === "markdown" || drop.kind === "html" ? drop.kind : undefined
+  const source =
+    doc && drop.blobKey
+      ? await readText(drop.blobKey).catch((error: unknown) => {
+          useLogger(event).warn("OG card source read failed", {
+            ogImage: { source: "read", failure: error instanceof Error ? error.message : String(error) },
+          })
+          return undefined
+        })
+      : undefined
+  const lead = doc && source !== undefined ? docLead(doc, source) : undefined
   const card = {
     title: drop.title,
-    excerpt: await dropExcerpt(drop),
+    headline: lead?.headline,
+    excerpt: lead ? lead.excerpt : await dropExcerpt(drop),
     kind: drop.kind,
     version: drop.version,
     date: drop.createdAt,

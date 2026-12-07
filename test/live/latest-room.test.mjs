@@ -13,13 +13,21 @@ afterEach(() => {
 function fakeRoom() {
   let status
   const listeners = new Set()
+  const notices = new Set()
   return {
-    destroy: vi.fn(() => listeners.clear()),
+    destroy: vi.fn(() => {
+      listeners.clear()
+      notices.clear()
+    }),
     onUpdate: (listener) => listeners.add(listener),
+    onNotice: (listener) => notices.add(listener),
     saveStatus: () => status,
     seed(digest) {
       status = digest === undefined ? undefined : { digest, savedAt: null, savedBy: null, error: null, issues: [] }
       for (const listener of listeners) listener()
+    },
+    notify(body) {
+      for (const listener of notices) listener(body)
     },
   }
 }
@@ -40,25 +48,41 @@ test("a reader follows the digest of the link's latest room through the editor-f
   )
   try {
     assert.deepEqual(connect.mock.calls, [["latest", "abc"]])
-    assert.equal(latest.value, 0, "nothing until the room syncs")
+    const none = { version: 0, draft: false, rev: 0 }
+    assert.deepEqual(latest.value, none, "nothing until the room syncs")
     rooms[0].seed("3")
-    assert.equal(latest.value, 3)
-    // Publishing re-seeds the room: the status is gone while the client joins the new seed, then reads the new one.
+    assert.deepEqual(latest.value, { version: 3, draft: false, rev: 0 })
+    // Publishing re-seeds the room: the status is gone while the client joins the new seed, and it keeps the last one.
     rooms[0].seed(undefined)
-    assert.equal(latest.value, 0)
+    assert.equal(latest.value.version, 3)
     rooms[0].seed("4")
-    assert.equal(latest.value, 4)
-    // An agent's draft of v5 marks the digest; the version stays v4 until it's published.
+    assert.equal(latest.value.version, 4)
+    // An agent's draft of v5 marks the digest, and each write's notice raises the rev; the version stays v4.
+    rooms[0].notify({ type: "draft", rev: 1 })
     rooms[0].seed("4+draft")
-    assert.equal(latest.value, 4)
+    assert.deepEqual(latest.value, { version: 4, draft: true, rev: 1 }, "a notice may come before the new seed")
+    rooms[0].notify({ type: "draft", rev: 2 })
+    assert.deepEqual(latest.value, { version: 4, draft: true, rev: 2 })
+    rooms[0].notify({ type: "draft", rev: 1 })
+    rooms[0].notify({ type: "approval" })
+    assert.equal(latest.value.rev, 2, "an older or other notice changes nothing")
+    const before = latest.value
+    rooms[0].seed(undefined)
+    assert.equal(latest.value, before, "disconnect keeps the last snapshot")
+    rooms[0].seed("4+draft")
+    assert.equal(latest.value.resync, (before.resync ?? 0) + 1, "same digest still invalidates the draft on resync")
+    assert.equal(latest.value.rev, 2, "the latest notice remains monotonic")
+    const after = latest.value
+    rooms[0].seed("4+draft")
+    assert.equal(latest.value, after, "unrelated room updates don't re-invalidate the draft")
     rooms[0].seed("5")
-    assert.equal(latest.value, 5)
+    assert.deepEqual(latest.value, { version: 5, draft: false, rev: 0 }, "the next draft counts its writes from 1")
 
     link.value = "def"
     await nextTick()
     assert.equal(rooms[0].destroy.mock.calls.length, 1, "it leaves the old link's room")
     assert.deepEqual(connect.mock.lastCall, ["latest", "def"])
-    assert.equal(latest.value, 0)
+    assert.deepEqual(latest.value, none)
 
     enabled.value = false
     await nextTick()

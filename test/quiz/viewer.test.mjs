@@ -1,7 +1,46 @@
 import assert from "node:assert/strict"
 import { test, vi } from "vite-plus/test"
-import { effectScope, ref, shallowRef, watch } from "vue"
+import { effectScope, nextTick, ref, shallowRef, watch } from "vue"
 import { useViewerQuiz } from "../../app/composables/useViewerQuiz.ts"
+
+test("draft polls are closed and cannot save an answer against the published version", async () => {
+  const scope = effectScope()
+  const fetch = vi.fn().mockResolvedValue({ answer: { choice: ["tacos"], correct: null } })
+  vi.stubGlobal("watch", watch)
+  vi.stubGlobal("shallowRef", shallowRef)
+  vi.stubGlobal("useNotify", () => ({ fail: vi.fn() }))
+  vi.stubGlobal("$fetch", fetch)
+  try {
+    const drop = ref({ id: "quiz", link: "quiz", version: 1, quiz: { answers: {}, results: {} } })
+    const readOnly = ref(true)
+    const send = vi.fn()
+    const viewer = scope.run(() => useViewerQuiz(drop, send, () => readOnly.value))
+    const ready = { type: "comark-quiz:ready", detail: { ids: ["lunch"] } }
+    const vote = { type: "comark-quiz:answer", detail: { id: "lunch", kind: "poll", choice: ["tacos"], correct: null } }
+    viewer.receive(ready)
+    assert.equal(send.mock.lastCall[0].detail.voting.open, false)
+    viewer.receive(vote)
+    assert.equal(fetch.mock.calls.length, 0)
+
+    readOnly.value = false
+    await nextTick()
+    assert.equal(send.mock.lastCall[0].detail.voting.open, true)
+    viewer.receive(vote)
+    assert.equal(fetch.mock.lastCall[1].query.v, 1)
+
+    readOnly.value = true
+    await nextTick()
+    assert.equal(send.mock.lastCall[0].detail.voting.open, false)
+    drop.value.version = 2
+    readOnly.value = false
+    await nextTick()
+    viewer.receive(vote)
+    assert.equal(fetch.mock.lastCall[1].query.v, 2)
+  } finally {
+    scope.stop()
+    vi.unstubAllGlobals()
+  }
+})
 
 test("the viewer saves an answer for the version the reader has open", async () => {
   const scope = effectScope()

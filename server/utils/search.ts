@@ -18,6 +18,13 @@ const ENTITIES = new Map([
   ["nbsp", " "],
 ])
 
+export const markdownBodyText = (body: string) =>
+  body
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/^\s{0,3}(?:#{1,6}|>+|[-*+]|\d+[.)]|`{3,}\w*|~{3,}\w*)\s?/gm, "")
+    .replace(/[*_~`|]+/g, " ")
+
 export function searchableText(kind: string, source: string) {
   let text = source
   if (kind === "board") {
@@ -40,12 +47,7 @@ export function searchableText(kind: string, source: string) {
         return ENTITIES.get(name.toLowerCase()) ?? entity
       })
   } else {
-    text = splitFrontmatter(text)
-      .body.replace(/^\s*#\s[^\n]*\n/, "")
-      .replace(/<!--[\s\S]*?-->/g, " ")
-      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-      .replace(/^\s{0,3}(?:#{1,6}|>+|[-*+]|\d+[.)]|`{3,}\w*|~{3,}\w*)\s?/gm, "")
-      .replace(/[*_~`|]+/g, " ")
+    text = markdownBodyText(splitFrontmatter(text).body.replace(/^\s*#\s[^\n]*\n/, ""))
   }
   text = text.replace(/\s+/g, " ").trim()
   if (text.length <= MAX_SEARCH_TEXT) return text
