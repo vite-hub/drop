@@ -37,6 +37,8 @@ const candidates = [
   "flex-wrap",
   "flex-nowrap",
   "[&_[role=group]]:flex-nowrap",
+  "order-first",
+  "basis-full",
 ]
 let styles = readFileSync(require.resolve("tailwindcss/preflight.css"), "utf8")
 styles += readFileSync(root + "node_modules/@vite-hub/ui/dist/styles.css", "utf8")
@@ -250,7 +252,7 @@ const entry = `
               ref: (it) => (window.pill = it), decisions: questions, picks: picks.value, threads, busy: busy.value, onAnswer: answerQuestion,
               ...(mobileModal ? { fullScreenOnPhone: true, collapsed: collapsed.value, "onUpdate:collapsed": value => (collapsed.value = value) } : {}),
             }),
-            params.has("general") ? Vue.h(PageTab, { comments: [], commenting: false, canComment: true, visible: true, questions: true }) : null,
+            params.has("general") ? Vue.h(PageTab, { comments: [], canComment: true, visible: true }) : null,
             params.has("variants") && !canvas.value ? Vue.h(ItemsTab, { state: { canvas: false, zoom: 100, current: shownVariant.value, variants: items }, onCommand: step }) : null,
           ],
           toolbar: () => params.has("variants") ? [
@@ -318,7 +320,6 @@ const entry = `
         ? Vue.h(PageTab, {
             ref: pageTabRef,
             comments: wholePage,
-            commenting: commenting.value,
             canComment: true,
             visible: pageTabVisible.value,
             draftKey: appPage.value,
@@ -544,6 +545,73 @@ test("a prototype's items step from the row of tabs, beside Question and Page: t
       { x: pill.x + pill.width / 2, y: pill.y + 0.5 },
     )
     assert.ok(onPill, "the pill covers the tabs' bottom border")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("an open card sits on the pill, and the other tabs stay in view above it, tucked behind its top edge", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
+    page.setDefaultTimeout(5000)
+    await openDock(page, "?decision&general&variants")
+    const checkStack = async (cardSelector, otherTab) => {
+      const tabs = [otherTab, "[data-items-tab]"]
+      await expect
+        .poll(() =>
+          page.evaluate(
+            ({ cardSelector, tabs }) => {
+              const card = document.querySelector(cardSelector)
+              if (!card || tabs.some((selector) => !document.querySelector(selector))) return null
+              const cardBox = card.getBoundingClientRect()
+              const pillBox = document.querySelector(".review-toolbar").getBoundingClientRect()
+              return {
+                pillGap: Math.round(pillBox.top - cardBox.bottom),
+                tabs: tabs.map((selector) => {
+                  const tab = document.querySelector(selector).getBoundingClientRect()
+                  const hit = document.elementFromPoint(tab.left + tab.width / 2, tab.bottom - 2)
+                  return { selector, tuck: Math.round(tab.bottom - 1 - cardBox.top), covered: card.contains(hit) }
+                }),
+              }
+            },
+            { cardSelector, tabs },
+          ),
+        )
+        .toEqual({ pillGap: 8, tabs: tabs.map((selector) => ({ selector, tuck: 8, covered: true })) })
+    }
+    await checkStack("[data-decision]:not([data-collapsed])", "[data-page-tab] .page-tab")
+    await page.locator('[data-decision] [aria-label="Fold"]').click()
+    await page.locator("[data-page-tab-trigger]").click()
+    await checkStack("[data-page-tab] .page-card", "[data-decision][data-collapsed]")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("the tallest Questions card keeps the tabs and last question reachable in a short desktop window", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
+    page.setDefaultTimeout(5000)
+    await openDock(page, "?decision&multipleQuestions&general&variants")
+    await page.getByRole("button", { name: "Taller", exact: true }).click()
+    await page.getByRole("button", { name: "Tallest", exact: true }).click()
+    await page.setViewportSize({ width: 1000, height: 280 })
+    await page.waitForFunction(() => {
+      const scroller = document.querySelector("[data-decision] .scroller")
+      const pill = document.querySelector(".review-toolbar")
+      return scroller.getBoundingClientRect().bottom <= pill.getBoundingClientRect().top
+    })
+    const last = page.getByRole("button", { name: /What comes next\?/ })
+    await page.locator("[data-decision] .scroller").evaluate((scroller) => (scroller.scrollTop = scroller.scrollHeight))
+    const row = await last.boundingBox()
+    const scroller = await page.locator("[data-decision] .scroller").boundingBox()
+    const tab = await page.locator("[data-page-tab-trigger]").boundingBox()
+    assert.ok(tab.y >= 0, "the Page tab stays in view")
+    assert.ok(row.y >= scroller.y && row.y + row.height <= scroller.y + scroller.height, "the full row is visible")
+    await last.click()
+    assert.equal(await last.getAttribute("aria-expanded"), "true")
   } finally {
     await browser.close()
   }
@@ -998,66 +1066,73 @@ test("Tab skips the closing Questions card, and focus returns to its tab only if
   }
 }, 30_000)
 
-test("Comments follows the Questions layout during fold, unfold and reversal", async () => {
-  const browser = await chromium.launch()
-  try {
-    const page = await browser.newPage({ viewport: { width: 360, height: 480 }, reducedMotion: "no-preference" })
-    await openDock(page, "?decision&multipleQuestions&comments")
-    const decision = page.locator("[data-decision]")
-    const fold = decision.getByRole("button", { name: "Fold" })
-    const tab = decision.getByRole("button", { name: "Questions: 0 of 2 answered" })
-    const bottom = () => page.locator("#drop-comments").evaluate((box) => box.getBoundingClientRect().bottom)
-    const at = (progress) =>
-      decision.evaluate((box, fraction) => {
-        for (const animation of box.getAnimations({ subtree: true })) {
-          if (!(animation instanceof CSSAnimation || animation instanceof CSSTransition)) {
-            animation.pause()
-            animation.currentTime = fraction * animation.effect.getComputedTiming().endTime
+test.each([360, 1000])(
+  "Comments follows Questions through fold, unfold and reversal (%ipx)",
+  async (width) => {
+    const browser = await chromium.launch()
+    try {
+      const page = await browser.newPage({
+        viewport: { width, height: width === 360 ? 480 : 420 },
+        reducedMotion: "no-preference",
+      })
+      await openDock(page, "?decision&multipleQuestions&comments")
+      const decision = page.locator("[data-decision]")
+      const fold = decision.getByRole("button", { name: "Fold" })
+      const tab = decision.getByRole("button", { name: "Questions: 0 of 2 answered" })
+      const bottom = () => page.locator("#drop-comments").evaluate((box) => box.getBoundingClientRect().bottom)
+      const at = (progress) =>
+        decision.evaluate((box, fraction) => {
+          for (const animation of box.getAnimations({ subtree: true })) {
+            if (!(animation instanceof CSSAnimation || animation instanceof CSSTransition)) {
+              animation.pause()
+              animation.currentTime = fraction * animation.effect.getComputedTiming().endTime
+            }
           }
-        }
-        return document.querySelector("#drop-comments").getBoundingClientRect().bottom
-      }, progress)
-    const near = (first, second) => assert.ok(Math.abs(first - second) <= 1, `${first} ≈ ${second}`)
+          return document.querySelector("#drop-comments").getBoundingClientRect().bottom
+        }, progress)
+      const near = (first, second) => assert.ok(Math.abs(first - second) <= 1, `${first} ≈ ${second}`)
 
-    const expanded = await bottom()
-    await fold.press("Enter")
-    near(await at(0), expanded)
-    const halfway = await at(0.5)
-    const foldEnd = await at(1)
-    assert.ok(expanded < halfway && halfway < foldEnd, "Comments moves before the tab is rendered")
-    await decision.evaluate((box) => {
-      for (const animation of box.getAnimations({ subtree: true })) animation.finish()
-    })
-    await tab.waitFor()
-    await expect.poll(async () => Math.abs((await bottom()) - foldEnd)).toBeLessThanOrEqual(1)
-    const folded = await bottom()
+      const expanded = await bottom()
+      await fold.press("Enter")
+      near(await at(0), expanded)
+      const halfway = await at(0.5)
+      const foldEnd = await at(1)
+      assert.ok(expanded < halfway && halfway < foldEnd, "Comments moves before the tab is rendered")
+      await decision.evaluate((box) => {
+        for (const animation of box.getAnimations({ subtree: true })) animation.finish()
+      })
+      await tab.waitFor()
+      await expect.poll(async () => Math.abs((await bottom()) - foldEnd)).toBeLessThanOrEqual(1)
+      const folded = await bottom()
 
-    await tab.press("Enter")
-    near(await at(0), folded)
-    const unfolding = await at(0.25)
-    assert.ok(expanded < unfolding && unfolding < folded)
-    near(await at(1), expanded)
-    await decision.evaluate((box) => {
-      for (const animation of box.getAnimations({ subtree: true })) animation.finish()
-    })
-    await fold.press("Enter")
-    await at(0.25)
-    await page.evaluate(() => window.pill.open(1))
-    const row = decision.getByRole("button", { name: "2. What comes next?", exact: true })
-    await row.waitFor()
-    assert.equal(await row.getAttribute("aria-expanded"), "true")
-    await page.waitForFunction(
-      () => document.activeElement?.matches('[data-decision] .row[aria-expanded="true"]'),
-      null,
-      {
-        timeout: 5000,
-      },
-    )
-    near(await bottom(), expanded)
-  } finally {
-    await browser.close()
-  }
-}, 30_000)
+      await tab.press("Enter")
+      near(await at(0), folded)
+      const unfolding = await at(0.25)
+      assert.ok(expanded < unfolding && unfolding < folded)
+      near(await at(1), expanded)
+      await decision.evaluate((box) => {
+        for (const animation of box.getAnimations({ subtree: true })) animation.finish()
+      })
+      await fold.press("Enter")
+      await at(0.25)
+      await page.evaluate(() => window.pill.open(1))
+      const row = decision.getByRole("button", { name: "2. What comes next?", exact: true })
+      await row.waitFor()
+      assert.equal(await row.getAttribute("aria-expanded"), "true")
+      await page.waitForFunction(
+        () => document.activeElement?.matches('[data-decision] .row[aria-expanded="true"]'),
+        null,
+        {
+          timeout: 5000,
+        },
+      )
+      near(await bottom(), expanded)
+    } finally {
+      await browser.close()
+    }
+  },
+  30_000,
+)
 
 test("the folding Questions card does not intercept clicks on Comments", async () => {
   const browser = await chromium.launch()
@@ -2014,7 +2089,7 @@ test("switching app pages keeps each comment draft and its attachments on the or
     await field.press("Escape")
     assert.equal(await trigger.getAttribute("aria-expanded"), "false")
     await trigger.press("Escape")
-    await trigger.waitFor({ state: "hidden" })
+    assert.equal(await trigger.isVisible(), true, "out of comment mode, the page is still one click away")
   } finally {
     await browser.close()
   }
@@ -2040,14 +2115,14 @@ test("a popover closing as Zen folds focuses the handle unless dismissed from ou
   }
 }, 30_000)
 
-test("the tab shows your own unanswered page comments without a count, as nothing waits on you", async () => {
+test("the tab counts your own unanswered page comments without marking them, as nothing waits on you", async () => {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
     page.setDefaultTimeout(5000)
     await openDock(page, "?composer=3&idle&mine")
-    const trigger = page.getByRole("button", { name: "3 comments on the whole page, none waiting on you", exact: true })
-    assert.equal((await trigger.innerText()).trim(), "Page")
+    const trigger = page.getByRole("button", { name: "Comment on the whole page, 3 open", exact: true })
+    assert.equal((await trigger.innerText()).replace(/\s+/g, ""), "Page3")
     assert.equal(await trigger.getAttribute("data-waiting"), null)
     await trigger.click()
     const rows = page.getByRole("list", { name: "Comments on the whole page" }).getByRole("listitem")
@@ -2063,11 +2138,17 @@ test("the tab counts the open whole-page comments, lists them above the box, and
     const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" })
     page.setDefaultTimeout(5000)
     await openDock(page, "?composer=2&idle")
-    const trigger = page.getByRole("button", { name: "2 comments on the whole page, 2 waiting on you", exact: true })
-    assert.equal((await trigger.innerText()).trim(), "Page · 2")
+    const trigger = page.getByRole("button", {
+      name: "Comment on the whole page, 2 open, 2 waiting on you",
+      exact: true,
+    })
+    assert.equal((await trigger.innerText()).replace(/\s+/g, ""), "Page2")
     assert.equal(await page.getByRole("textbox", { name: "Comment on this item", exact: true }).isVisible(), false)
     await trigger.click()
-    const opened = page.getByRole("button", { name: "Comment on the whole page, 2 open", exact: true })
+    const opened = page.getByRole("button", {
+      name: "Comment on the whole page, 2 open, 2 waiting on you",
+      exact: true,
+    })
     assert.equal(await opened.getAttribute("aria-expanded"), "true")
     const rows = page.getByRole("list", { name: "Comments on the whole page" }).getByRole("listitem")
     assert.deepEqual(

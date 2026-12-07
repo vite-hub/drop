@@ -1,0 +1,46 @@
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import * as vueUse from "@vueuse/core"
+import { ModuleKind, transpileModule } from "typescript"
+import { test } from "vite-plus/test"
+import * as vue from "vue"
+import { compileScript, parse } from "vue/compiler-sfc"
+import { renderToString } from "vue/server-renderer"
+
+test("the review dock renders on the server without a DOM", async () => {
+  const source = readFileSync(new URL("../../app/components/viewer/ViewerReviewDock.vue", import.meta.url), "utf8")
+  const { descriptor } = parse(source)
+  const { outputText } = transpileModule(
+    compileScript(descriptor, { id: "review-dock", inlineTemplate: true }).content.replaceAll(
+      "import.meta.server",
+      "true",
+    ),
+    { compilerOptions: { module: ModuleKind.CommonJS } },
+  )
+  const bindings = {
+    computed: vue.computed,
+    nextTick: vue.nextTick,
+    onBeforeUnmount: vue.onBeforeUnmount,
+    onMounted: vue.onMounted,
+    shallowRef: vue.shallowRef,
+    useTemplateRef: vue.useTemplateRef,
+    watch: vue.watch,
+    watchEffect: vue.watchEffect,
+    useHead: () => {},
+    useKeyboardOpen: () => vue.ref(false),
+    onClickOutside: vueUse.onClickOutside,
+    useElementBounding: vueUse.useElementBounding,
+    useElementSize: vueUse.useElementSize,
+    useMutationObserver: vueUse.useMutationObserver,
+    useResizeObserver: vueUse.useResizeObserver,
+    useWindowSize: vueUse.useWindowSize,
+  }
+  const component = {}
+  new Function("require", "exports", ...Object.keys(bindings), outputText)(
+    () => vue,
+    component,
+    ...Object.values(bindings),
+  )
+  const app = vue.createSSRApp(component.default, { open: false, heading: "none" })
+  assert.match(await renderToString(app), /aria-label="Document tools"/)
+})

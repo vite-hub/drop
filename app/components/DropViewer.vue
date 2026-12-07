@@ -567,6 +567,14 @@ const floatStyle = computed(() => {
   }
 })
 const floatRef = useTemplateRef<HTMLElement>("floatRef")
+async function dismissPopover(discardDraft = false) {
+  const focusWasInside = floatRef.value?.contains(document.activeElement)
+  if (discardDraft) dropPinDraft()
+  else popover.value = null
+  if (!focusWasInside) return
+  await nextTick()
+  if (document.activeElement === document.body) restoreToolFocus()
+}
 watch(floatShown, async (open) => {
   if (!open) return
   await nextTick()
@@ -586,7 +594,7 @@ watch(
   },
 )
 watch(floating, (open, was) => {
-  if (!open && was && commentsOpen.value && !popover.value && !listBefore) closeComments()
+  if (!open && was && commentsOpen.value && !popover.value && !listBefore) hideComments()
 })
 watch(
   () => (popover.value?.type === "new" && popover.value.pending.kind === "text" ? popover.value.pending : null),
@@ -926,7 +934,7 @@ onKeyStroke("Escape", (event) => {
   }
   if (!inLayer(event) && leaveZen()) return
   closeChanges()
-  if (popover.value) popover.value = null
+  if (popover.value) void dismissPopover()
   else if (commentsOpen.value) closeComments()
   else if (commentMode.value) commentMode.value = false
   annotations.dismiss()
@@ -1416,7 +1424,7 @@ const canMarkArea = computed(
 )
 const canUseCommentMode = computed(() => framed.value && canDrawArea.value && !shownVersion.value)
 const canCommentOnPage = computed(
-  () => drop.value.canComment && annotationsEnabled.value && !editing.value && !lightbox.value,
+  () => hasComments.value && drop.value.canComment && annotationsEnabled.value && !editing.value && !lightbox.value,
 )
 watch(canUseCommentMode, (available) => !available && (commentMode.value = false))
 const inspectable = computed(
@@ -2181,7 +2189,12 @@ const dockOpen = computed(
 const wholePage = computed(() => pageComments.value.filter((comment) => comment.kind === "page" && needsLook(comment)))
 const pageTabShown = computed(
   () =>
-    drop.value.kind !== "board" && annotationsEnabled.value && !editing.value && !lightbox.value && !shownVersion.value,
+    hasComments.value &&
+    drop.value.kind !== "board" &&
+    annotationsEnabled.value &&
+    !editing.value &&
+    !lightbox.value &&
+    !shownVersion.value,
 )
 const hasPageComments = computed(() => pageTabShown.value && wholePage.value.length > 0)
 const pillNeeded = computed(() => reviewing.value || Boolean(variants.value && !lightbox.value && !shownVersion.value))
@@ -2874,9 +2887,7 @@ watch(
               :key="`${drop.id}:${drop.version}`"
               :can-comment="canCommentOnPage && !marking"
               :comments="overlays.pins ? wholePage : []"
-              :commenting="commentMode"
               :draft-key="isApp ? page : undefined"
-              :questions="Boolean(decisions)"
               :visible="pageTabShown"
               @draft-change="trackPageDraft"
               @expand="expandPageTab"
@@ -3175,7 +3186,7 @@ watch(
       "
       :style="floatStyle"
     >
-      <ViewerPinComposer v-if="compactFloat" ref="popoverRef" @cancel="dropPinDraft" @submit="submit" />
+      <ViewerPinComposer v-if="compactFloat" ref="popoverRef" @cancel="dismissPopover(true)" @submit="submit" />
       <ReuseComposer v-else />
     </section>
     <Transition

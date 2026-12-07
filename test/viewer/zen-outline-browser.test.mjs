@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { chromium } from "playwright"
-import { test } from "vite-plus/test"
+import { expect, test } from "vite-plus/test"
 import { previewSandbox } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
 import { TYPESET_CSS } from "../../shared/typeset.ts"
@@ -80,8 +80,8 @@ test(
     try {
       const normal = await open(browser, wide, false, 1320)
       await outline(normal.frame).waitFor({ state: "visible" })
+      await expect.poll(() => railWidth(normal.frame)).toBeGreaterThan(0)
       const reserved = await railWidth(normal.frame)
-      assert.ok(reserved > 0, `the outline reserved ${reserved}px`)
 
       const { page, frame } = await open(browser, wide, true, 1320)
       assert.equal(await outline(frame).count(), 1)
@@ -89,7 +89,7 @@ test(
       assert.equal(await railWidth(frame), 0)
       await zen(page, frame, false)
       await outline(frame).waitFor({ state: "visible", timeout: 5000 })
-      assert.equal(await railWidth(frame), reserved)
+      await expect.poll(() => railWidth(frame)).toBe(reserved)
     } finally {
       await browser.close()
     }
