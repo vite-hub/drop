@@ -2667,7 +2667,10 @@ watch(
         <USelect v-if="pages.length > 1" v-model="page" class="w-40 font-mono" :items="pages" size="xs" />
       </div>
 
-      <div class="relative flex min-h-0 flex-1 flex-col" :class="dockClearance ? 'pb-28 sm:pb-20' : ''">
+      <div
+        class="relative flex min-h-0 flex-1 flex-col"
+        :class="dockClearance && drop.kind !== 'folder' ? 'pb-28 sm:pb-20' : ''"
+      >
         <div ref="card" class="relative flex min-h-0 flex-1 flex-col">
           <LazyViewerEditor
             v-if="editing"
@@ -2680,6 +2683,7 @@ watch(
           <LazyViewerFolder
             v-else-if="drop.kind === 'folder'"
             :key="drop.id"
+            :dock-clearance="dockClearance"
             :drop="drop"
             :public-view="publicView"
             :show-description="showDescription"
