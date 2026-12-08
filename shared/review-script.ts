@@ -53,7 +53,7 @@ const STYLE =
 .avatar { display: inline-grid; place-items: center; width: 22px; height: 22px; flex: none; overflow: hidden; border-radius: 11px; background: var(--primary); color: var(--primary-fg); font: 600 10px/1 ui-sans-serif, system-ui, sans-serif; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 .shots { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.shots a { display: block; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--soft); }
+.shots a { display: block; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--soft); cursor: zoom-in; }
 .shots img { display: block; max-width: 144px; max-height: 108px; }
 .shots .wide img { max-width: 100%; max-height: 180px; }
 .compose { flex: none; padding: 8px; border-top: 1px solid var(--border); }
@@ -65,7 +65,17 @@ textarea[readonly] { background: var(--soft); cursor: progress; }
 .files:empty { display: none; }
 .file { position: relative; width: 52px; height: 52px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--soft); }
 .file img { width: 100%; height: 100%; object-fit: cover; }
-.file button { position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 9px; background: rgb(0 0 0 / .6); color: #fff; cursor: pointer; }
+.file .view { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.file .view:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.zoom { position: fixed; inset: 0; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: var(--fg); overflow: hidden; cursor: zoom-out; }
+.zoom[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.zoom::backdrop { background: none; }
+.zoom-bg { position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 96%, transparent); }
+.zoom-head { position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 8px 0 16px; font: 500 13px/1.4 ui-sans-serif, system-ui, sans-serif; }
+.zoom-head span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zoom-stage { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; min-height: 0; padding: 0 24px 24px; }
+.zoom-stage img { display: block; max-width: 100%; max-height: 100%; border-radius: 6px; object-fit: contain; }
+.file .remove { position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 9px; background: rgb(0 0 0 / .6); color: #fff; cursor: pointer; }
 .file svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 28; stroke-linecap: round; }
 .row { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
 .row .icon { margin-left: -2px; }
@@ -240,6 +250,7 @@ ${TOOLS}
 <div class="card list" role="dialog" aria-label="Comments on this page" hidden><div class="head"><span class="title">Comments</span><select data-act="target" aria-label="Where comments go" hidden></select><label class="away-toggle" hidden><input type="checkbox" data-act="outdated"><span></span></label><label><input type="checkbox" data-act="resolved">Resolved</label><a target="_blank" rel="noopener">Open in Drop</a><button class="icon" type="button" data-act="close" aria-label="Close">${ICONS.close}</button></div><div class="items"></div></div>
 <nav class="links" id="folder-items" aria-label="Items in this folder" hidden></nav>
 <div class="toast" role="status" hidden></div>
+<dialog class="zoom" aria-label="Image"><div class="zoom-bg"></div><div class="zoom-head"><span></span><button class="icon" type="button" aria-label="Close image">${ICONS.close}</button></div><div class="zoom-stage"><img alt=""></div></dialog>
 </div>`
 
 const GAUGE_STYLE =
@@ -943,6 +954,56 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     paintCount();
   }
 
+  // A picture in a comment, or one waiting in a comment box, grows over the page from where it sits, as pictures in a
+  // drop do (comark-zoom), and shrinks back there when it closes.
+  const zoom = $(".zoom"), zoomImage = $(".zoom img"), zoomParts = [$(".zoom-bg"), $(".zoom-head")];
+  const zoomEase = "cubic-bezier(.22, 1, .36, 1)";
+  let zoomedFrom = null, unzooming = false;
+  const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // The box the whole picture fills when it covers the thumbnail, so a cropped thumbnail grows without stretching.
+  function cover(box, width, height) {
+    const scale = Math.max(box.width / width, box.height / height);
+    return { left: box.left + (box.width - width * scale) / 2, top: box.top + (box.height - height * scale) / 2, width: width * scale, height: height * scale };
+  }
+  function travel(from, to) {
+    return { transformOrigin: "0 0", transform: "translate(" + (from.left - to.left) + "px, " + (from.top - to.top) + "px) scale(" + from.width / to.width + ", " + from.height / to.height + ")" };
+  }
+  function zoomIn(thumb, name) {
+    if (zoom.open) return;
+    zoomedFrom = thumb;
+    $("span", zoom).textContent = name || "Image";
+    zoom.setAttribute("aria-label", name || "Image");
+    zoomImage.alt = name || "Image";
+    zoomImage.src = thumb.currentSrc || thumb.src;
+    zoom.showModal();
+    if (calm()) return;
+    zoomImage.style.opacity = "0";
+    zoomImage.decode().catch(() => {}).then(() => {
+      zoomImage.style.opacity = "";
+      const to = zoomImage.getBoundingClientRect(), from = thumb.getBoundingClientRect();
+      if (!zoom.open || !to.width || !from.width) return;
+      zoomImage.animate([travel(cover(from, to.width, to.height), to), { transformOrigin: "0 0", transform: "none" }], { duration: 260, easing: zoomEase });
+      for (const part of zoomParts) part.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
+    });
+  }
+  async function zoomOut() {
+    if (!zoom.open || unzooming) return;
+    unzooming = true;
+    const to = zoomImage.getBoundingClientRect(), from = zoomedFrom?.isConnected ? zoomedFrom.getBoundingClientRect() : null;
+    if (!calm() && from?.width && to.width) {
+      const back = zoomImage.animate([{ transformOrigin: "0 0", transform: "none" }, travel(cover(from, to.width, to.height), to)], { duration: 200, easing: zoomEase, fill: "forwards" });
+      for (const part of zoomParts) part.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: "ease-in", fill: "forwards" });
+      await back.finished.catch(() => {});
+    }
+    zoom.close();
+    for (const running of zoom.getAnimations({ subtree: true })) running.cancel();
+    zoomImage.removeAttribute("src");
+    zoomedFrom = null;
+    unzooming = false;
+  }
+  zoom.addEventListener("click", () => void zoomOut(), { signal });
+  zoom.addEventListener("cancel", (e) => { e.preventDefault(); void zoomOut(); }, { signal });
+
   // Pictures come with the token from /api/review/images, since the page can't send Drop's cookies to /f/.
   function image(id, name, wide) {
     const a = el("a", wide ? "wide" : "");
@@ -952,6 +1013,11 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     shownImages.add(id);
     const known = imageUrls.get(id);
     const show = (url) => { img.src = url; a.href = url; };
+    a.addEventListener("click", (e) => {
+      if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !img.src) return;
+      e.preventDefault();
+      zoomIn(img, name);
+    });
     if (known) known.then(show, () => {});
     else {
       const loading = checked(hostCall("/api/review/images/" + encodeURIComponent(id), "GET")).then((r) => r.blob()).then((b) => URL.createObjectURL(b));
@@ -1273,7 +1339,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       return run();
     }
     if (event.target !== document.documentElement && (event.target !== document.body || document.body.matches(":focus-within"))) return;
-    setTimeout(() => { if (!event.defaultPrevented && !folderSeg.hidden) run(); }, 0);
+    setTimeout(() => { if (!event.defaultPrevented && !folderSeg.hidden && !zoom.open) run(); }, 0);
   }
   addEventListener("keydown", folderKey);
   host.addEventListener("keydown", folderKey);
@@ -1305,10 +1371,13 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       picked.forEach((item, index) => {
         const chip = el("span", "file");
         const img = el("img"); img.src = item.url; img.alt = item.file.name || "Image";
-        const remove = el("button"); remove.type = "button"; remove.setAttribute("aria-label", "Remove image");
+        const view = el("button", "view"); view.type = "button"; view.setAttribute("aria-label", "View " + (item.file.name || "image"));
+        view.addEventListener("click", () => zoomIn(img, item.file.name));
+        view.appendChild(img);
+        const remove = el("button", "remove"); remove.type = "button"; remove.setAttribute("aria-label", "Remove image");
         remove.innerHTML = ${JSON.stringify(ICONS.close)};
         remove.addEventListener("click", () => { URL.revokeObjectURL(item.url); picked.splice(index, 1); paint(); });
-        chip.appendChild(img); chip.appendChild(remove);
+        chip.appendChild(view); chip.appendChild(remove);
         files.appendChild(chip);
       });
     }
@@ -1640,6 +1709,11 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   });
 
   addEventListener("keydown", (e) => {
+    if (zoom.open) {
+      e.stopPropagation();
+      if (e.key === "Escape") { e.preventDefault(); void zoomOut(); }
+      return;
+    }
     if (e.key === "Escape" && !e.isComposing && moreOpen()) {
       e.preventDefault(); e.stopPropagation(); moreMenu.hidePopover(); return;
     }
