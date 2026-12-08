@@ -132,7 +132,6 @@ function write(index: number) {
   const submitted = images.picks.value
   const typed = draftOf(index)
   const said = typed.trim()
-  // New words and new images are a message in the thread; the images go with it, not into the answer.
   const message = Boolean(said || submitted.length)
   const value = writeAnswer(
     props.picks[index] ?? null,
@@ -780,14 +779,17 @@ function nextOpen(from: number) {
                               </span>
                               <button
                                 v-if="message.mine && !readonly && !message.id.startsWith('pending-')"
-                                aria-label="Edit your message"
+                                :aria-label="message.body ? 'Edit your message' : 'Remove your image message'"
                                 class="pen"
                                 :disabled="busy"
-                                title="Edit"
+                                :title="message.body ? 'Edit' : 'Remove'"
                                 type="button"
-                                @click="startEdit(index, message)"
+                                @click="message.body ? startEdit(index, message) : emit('edit', index, message.id, '')"
                               >
-                                <UIcon class="size-3" name="i-mingcute-edit-2-line" />
+                                <UIcon
+                                  class="size-3"
+                                  :name="message.body ? 'i-mingcute-edit-2-line' : 'i-mingcute-close-line'"
+                                />
                               </button>
                             </div>
                           </li>
@@ -1419,7 +1421,7 @@ svg path {
   flex-wrap: wrap;
   gap: 4px;
 }
-* + .msg-images {
+.msg-images:not(:first-child) {
   margin-top: 6px;
 }
 .msg-images img {

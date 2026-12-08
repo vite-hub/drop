@@ -738,13 +738,13 @@ test("a comment and its images stay through option changes, and stand alone once
 })
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13])
-function putImages(id, person, data, names) {
+function putImages(id, person, data, names, query = "") {
   state.who = person
   const form = new FormData()
   form.append("data", JSON.stringify(data))
   for (const name of names) form.append("image", new Blob([PNG], { type: "image/png" }), name)
   const request = new H3Event(
-    new Request(`https://drop.example/api/drops/${id}/decision`, { method: "PUT", body: form }),
+    new Request(`https://drop.example/api/drops/${id}/decision${query}`, { method: "PUT", body: form }),
   )
   request.context.params = { id }
   request.context.log = { set() {}, error() {}, warn() {} }
@@ -825,6 +825,46 @@ test("a message's images stay with it in the thread, and an image alone is a mes
   await patch(made.id, alone.message.id, who, "")
   assert.deepEqual(imageRows(), [typed.message.images[0].id])
   assert.equal((await threadOf(made.id)).length, 1)
+})
+
+const sharedDecision = poll("layout", "Which layout?", ["Tabs", "Sidebar"], " decide")
+
+test("an image-only reply does not answer a fresh shared decision", async () => {
+  const made = (await call(publish, doc({ decisions: sharedDecision }))).structuredContent
+  const posted = await putImages(made.id, who, { question: "layout", options: [], message: true }, ["reply.png"])
+  assert.equal(posted.pick, null)
+  assert.deepEqual(posted.thread, [posted.message])
+  state.who = agent
+  const read = await call(readDrop, { id: made.id })
+  assert.match(read.content[0].text, /Not answered yet/)
+  assert.match(read.content[0].text, new RegExp(posted.message.images[0].id))
+})
+
+test("sending or removing an image-only reply does not renew words from before a board edit", async () => {
+  const made = (
+    await call(publish, {
+      board: { items: [] },
+      title: "Board",
+      note: "First",
+      lifetime: "review",
+      decisions: sharedDecision,
+    })
+  ).structuredContent
+  await put(made.id, who, { question: "layout", options: [], text: "Old answer" }, "?v=1")
+  await writeBoard(await findDrop(made.id), { who, edit: { add: [{ type: "note", id: "new", text: "New" }] } })
+  const row = await findDrop(made.id)
+  const posted = await putImages(
+    made.id,
+    who,
+    { question: "layout", options: [], message: true },
+    ["reply.png"],
+    `?v=1&revision=${row.decisionsRevisedAt}`,
+  )
+  assert.equal(posted.pick.beforeEdit, true)
+  assert.equal(posted.pick.text, "Old answer")
+  const removed = await patch(made.id, posted.message.id, who, "")
+  assert.deepEqual(removed.pick, posted.pick)
+  assert.deepEqual(imageRows(), [])
 })
 
 test("read_drop tells the agent the decision, the pick, and when the pick is older than the version", async () => {

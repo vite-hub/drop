@@ -340,6 +340,11 @@ export async function editAnswerMessage(event: H3Event, drop: DropRow, who: Iden
   else {
     await db.delete(dropPickMessages).where(mine)
     await deleteImages(row.images ?? [])
+    if (!row.body) {
+      await noticeApproval(event, drop)
+      const state = decision ? await answerState(drop, who, decision) : undefined
+      return { message: null, text: state?.pick?.text ?? null, ...state }
+    }
   }
   const [latest] = await db
     .select({ body: dropPickMessages.body })
@@ -441,10 +446,10 @@ const stale = () =>
 
 async function pickBefore(dropId: string, id: string, voter: string) {
   const [row] = await db
-    .select({ text: dropPicks.text, images: dropPicks.images })
+    .select({ text: dropPicks.text, images: dropPicks.images, at: dropPicks.at, version: dropPicks.version })
     .from(dropPicks)
     .where(and(eq(dropPicks.dropId, dropId), eq(dropPicks.questionId, id), eq(dropPicks.voter, voter)))
-  return { text: row?.text ?? undefined, images: row?.images ?? [] }
+  return row
 }
 
 async function answerState(drop: DropRow, who: Identity, decision: DropDecision) {
@@ -504,10 +509,11 @@ export async function changePick(
     throw new HTTPError({ status: 400, statusText: "That option doesn't exist." })
   const said = answer.text?.trim() || undefined
   const before = await pickBefore(drop.id, id, voter)
-  // A message with only images leaves the answer's words as they were.
-  const text = said ?? (answer.message ? before.text : undefined)
+  const previousImages = before?.images ?? []
+  const standing = before && before.at >= revision && (drop.kind !== "board" || before.version === version)
+  const text = said ?? (answer.message && standing ? (before.text ?? undefined) : undefined)
   const kept = [...new Set(answer.images ?? [])]
-  if (kept.some((image) => !before.images.includes(image)))
+  if (kept.some((image) => !previousImages.includes(image)))
     throw new HTTPError({ status: 400, statusText: "That image isn't part of this answer." })
   if ((answer.message ? files.length : kept.length + files.length) > MAX_COMMENT_IMAGES)
     throw new HTTPError({ status: 400, statusText: `An answer takes at most ${MAX_COMMENT_IMAGES} images.` })
@@ -519,9 +525,18 @@ export async function changePick(
     throw new HTTPError({ status: 400, statusText: "Answers on folders take no images." })
   const choices = options.map((option) => choiceAt(decision, option))
   const added = files.length ? (await storeImages(await imageParent(drop), files, who.name)).map((row) => row.id) : []
-  // A message's new images go with it in the thread; the answer keeps only the ones it already had.
   const images = answer.message ? kept : [...kept, ...added]
   const at = Math.max(Date.now(), revision)
+  if (!choices.length && !text && !images.length) {
+    const [matched] = await db.select({ id: drops.id }).from(drops).where(current)
+    if (!matched) {
+      await deleteImages(added)
+      throw stale()
+    }
+    const message = await addMessage(drop, who, decision, "", { at, images: added })
+    await noticeApproval(event, drop)
+    return { message, ...(await answerState(drop, who, decision)) }
+  }
   const saved = await db
     .insert(dropPicks)
     .select(
@@ -558,7 +573,7 @@ export async function changePick(
     await deleteImages(added)
     throw stale()
   }
-  await deleteImages(before.images.filter((image) => !kept.includes(image)))
+  await deleteImages(previousImages.filter((image) => !kept.includes(image)))
   const message =
     answer.message && (said || added.length)
       ? await addMessage(drop, who, decision, said ?? "", { at, images: added })
