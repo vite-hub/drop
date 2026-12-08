@@ -87,6 +87,8 @@ const MentionsSchema = v.optional(v.pipe(v.array(v.pipe(v.string(), v.maxLength(
 const thousandths = v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000))
 
 export const MAX_INK_STROKES = 60
+/** An image's label is its alt text, which agents write long, so the frame and the lightbox clip it to this. */
+export const MAX_COMMENT_LABEL = 200
 export const MAX_INK_POINTS = 6000
 const inkCoordinate = v.pipe(v.number(), v.minValue(-100_000), v.maxValue(100_000))
 
@@ -128,7 +130,7 @@ export const CommentSchema = v.pipe(
     ow: v.optional(thousandths, 0),
     oh: v.optional(thousandths, 0),
     quote: v.optional(v.pipe(v.string(), v.maxLength(2000))),
-    label: v.optional(v.pipe(v.string(), v.maxLength(200))),
+    label: v.optional(v.pipe(v.string(), v.maxLength(MAX_COMMENT_LABEL))),
     page: v.optional(v.pipe(v.string(), v.maxLength(300))),
     suggestion: v.optional(v.pipe(v.string(), v.maxLength(2000))),
     at: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(86_400))),
@@ -175,7 +177,7 @@ export const ReviewCommentSchema = v.pipe(
     as: SenderSchema,
     page: v.pipe(v.string(), v.startsWith("/"), v.maxLength(MAX_REVIEW_PAGE)),
     selector: v.optional(v.pipe(v.string(), v.maxLength(2000)), ""),
-    label: v.optional(v.pipe(v.string(), v.maxLength(200))),
+    label: v.optional(v.pipe(v.string(), v.maxLength(MAX_COMMENT_LABEL))),
     ox: thousandths,
     oy: thousandths,
     ow: thousandths,

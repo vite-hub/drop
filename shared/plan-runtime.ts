@@ -5,7 +5,7 @@ import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
 import { COMMENT_ICON_PATHS } from "./comment-icon"
 import { REPLY_FACES, replyFacesCss } from "./reply-faces"
 import { PRESENCE_CURSOR_STYLE, PRESENCE_CURSORS } from "./presence-cursors"
-import { MAX_INK_POINTS, MAX_INK_STROKES } from "./schemas"
+import { MAX_COMMENT_LABEL, MAX_INK_POINTS, MAX_INK_STROKES } from "./schemas"
 import COMMENTS_CSS from "comark-comments/style.css?raw"
 import MARKS_CSS from "@vite-hub/ui/comment-marks.css?raw"
 import { commentLeaveMs } from "vite-hub/ui/headless"
@@ -667,6 +667,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
     }) || null;
   }
+  const imageLabel = (img) => (img.getAttribute("alt") || "image").slice(0, ${MAX_COMMENT_LABEL});
   const thousandths = (value, start, size) => Math.min(1000, Math.max(0, Math.round(((value - start) / (size || 1)) * 1000)));
   function commentOnShot(shot, left, top, right, bottom) {
     const img = originalOf(shot);
@@ -676,7 +677,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     [top, bottom] = [top, bottom].map((y) => Math.min(r.bottom, Math.max(r.top, y)));
     const ox = thousandths(left, r.left, r.width), oy = thousandths(top, r.top, r.height);
     if (right > left || bottom > top) zoomDraft(left, top, right, bottom); else zoomDraft();
-    post({ type: "area", kind: "image", selector: pathOf(img, article), label: img.getAttribute("alt") || "image", ox, oy, ow: thousandths(right, r.left, r.width) - ox, oh: thousandths(bottom, r.top, r.height) - oy, rect: { left, top, right, bottom } });
+    post({ type: "area", kind: "image", selector: pathOf(img, article), label: imageLabel(img), ox, oy, ow: thousandths(right, r.left, r.width) - ox, oh: thousandths(bottom, r.top, r.height) - oy, rect: { left, top, right, bottom } });
   }
   /**
    * Whether an element still is what a comment from an earlier version pointed at. The selector is a position in the
@@ -684,7 +685,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
    */
   function sameAnchor(el, m) {
     if (!m.label) return true;
-    return m.kind === "image" ? (el.getAttribute("alt") || "image") === m.label : labelOf(el) === m.label;
+    return m.kind === "image" ? imageLabel(el) === m.label : labelOf(el) === m.label;
   }
 
   function elementForMarker(marker) {
