@@ -96,9 +96,11 @@ const prompted = async (args) => (await rpc("prompts/get", { name: "watch", argu
 const watching = async (args) => (await prompted(args)).match(/^Watch URL for [^\n]*: (https:\S+)\n/)[1]
 
 function assertWakeGuidance(text) {
-  assert.match(text, /If your harness can wake you when the process exits/)
-  assert.match(text, /Otherwise, use a helper agent that can poll and wake you with the first 200 response body/)
-  assert.match(text, /Once a wake-up is set up, end your turn without waiting/)
+  assert.match(text, /Start it detached from your harness/)
+  assert.match(text, /never as a background task your turn waits on/)
+  assert.match(text, /by running your harness's command that sends a message to your session/)
+  assert.match(text, /Then end your turn, so your user sees you done while it polls/)
+  assert.match(text, /a helper agent whose only job is the watch waits on the process/)
   assert.match(text, /If neither wake-up is available, tell your user to ask you to check back/)
 }
 
