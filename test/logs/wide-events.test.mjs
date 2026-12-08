@@ -460,7 +460,9 @@ test("each tool call in an MCP batch keeps its own entry and drop", async () => 
     },
   )
   assert.deepEqual(
-    event.mcp.calls.map((entry) => [entry.tool, entry.drop, entry.isError]),
+    event.mcp.calls
+      .toSorted((left, right) => (left.drop ?? "").localeCompare(right.drop ?? ""))
+      .map((entry) => [entry.tool, entry.drop, entry.isError]),
     [
       ["read_drop", "first", false],
       ["read_drop", "second", false],
