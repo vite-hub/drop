@@ -73,7 +73,7 @@ textarea[readonly] { background: var(--soft); cursor: progress; }
 .zoom-bg { position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 96%, transparent); }
 .zoom-head { position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 8px 0 16px; font: 500 13px/1.4 ui-sans-serif, system-ui, sans-serif; }
 .zoom-head span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.zoom-stage { position: relative; display: grid; place-items: center; min-height: 0; padding: 0 24px 24px; }
+.zoom-stage { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; min-height: 0; padding: 0 24px 24px; }
 .zoom-stage img { display: block; max-width: 100%; max-height: 100%; border-radius: 6px; object-fit: contain; }
 .file .remove { position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 9px; background: rgb(0 0 0 / .6); color: #fff; cursor: pointer; }
 .file svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 28; stroke-linecap: round; }
@@ -1339,7 +1339,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       return run();
     }
     if (event.target !== document.documentElement && (event.target !== document.body || document.body.matches(":focus-within"))) return;
-    setTimeout(() => { if (!event.defaultPrevented && !folderSeg.hidden) run(); }, 0);
+    setTimeout(() => { if (!event.defaultPrevented && !folderSeg.hidden && !zoom.open) run(); }, 0);
   }
   addEventListener("keydown", folderKey);
   host.addEventListener("keydown", folderKey);
@@ -1709,8 +1709,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   });
 
   addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && zoom.open) {
-      e.preventDefault(); e.stopPropagation(); void zoomOut(); return;
+    if (zoom.open) {
+      e.stopPropagation();
+      if (e.key === "Escape") { e.preventDefault(); void zoomOut(); }
+      return;
     }
     if (e.key === "Escape" && !e.isComposing && moreOpen()) {
       e.preventDefault(); e.stopPropagation(); moreMenu.hidePopover(); return;
