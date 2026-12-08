@@ -252,50 +252,76 @@ test("shared document, file, and app writes preserve their owner and require the
   }
 })
 
+async function submitReport(target) {
+  const request = new H3Event(
+    new Request("https://drop.example/api/reports", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ target, reason: "spam", details: "Unwanted content" }),
+    }),
+  )
+  await reportDrop(request)
+  return sql.prepare("SELECT * FROM abuse_reports WHERE target = ?").get(target)
+}
+
+function actOnReport(id, action) {
+  const request = new H3Event(
+    new Request(`https://drop.example/api/admin/reports/${id}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action }),
+    }),
+  )
+  request.context.params = { id }
+  return moderateReport(request)
+}
+
 test("a report of an older version sanctions its publisher, never the drop owner by default", async () => {
   const input = { filename: "notes.md", bytes: new TextEncoder().encode("# Notes") }
   const drop = await createDocDrop(mate, { ...input, share: "public_edit" })
   await createDocDrop(who, { ...input, supersedes: drop.id, base: 1 })
   await createDocDrop(mate, { ...input, supersedes: drop.id, base: 2 })
-  async function submit(target) {
-    const request = new H3Event(
-      new Request("https://drop.example/api/reports", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ target, reason: "spam", details: "Unwanted content" }),
-      }),
-    )
-    await reportDrop(request)
-    return sql.prepare("SELECT * FROM abuse_reports WHERE target = ?").get(target)
-  }
-  const report = await submit(`/d/${drop.id}?v=2`)
+  const report = await submitReport(`/d/${drop.id}?v=2`)
   assert.equal(report.owner_id, mate.userId)
   assert.equal(report.publisher_id, who.userId)
-  const archived = await submit(`/f/${(await findDrop(drop.id)).blobKey}`)
+  const archived = await submitReport(`/f/${(await findDrop(drop.id)).blobKey}`)
   assert.equal(archived.publisher_id, mate.userId)
   sql.prepare("UPDATE abuse_reports SET publisher_id = NULL WHERE id = ?").run(archived.id)
   state.who = admin
   const banned = []
   state.auth = { api: { banUser: async ({ body }) => banned.push(body.userId) } }
-  const ban = (id) => {
-    const request = new H3Event(
-      new Request(`https://drop.example/api/admin/reports/${id}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action: "ban" }),
-      }),
-    )
-    request.context.params = { id }
-    return moderateReport(request)
-  }
   try {
-    await ban(report.id)
-    await assert.rejects(ban(archived.id), (error) => error.status === 400)
+    await actOnReport(report.id, "ban")
+    await assert.rejects(actOnReport(archived.id, "ban"), (error) => error.status === 400)
     assert.deepEqual(banned, [who.userId])
     assert.equal((await findDrop(drop.id)).quarantinedAt, null)
   } finally {
     delete state.auth
   }
+})
+
+test("guests can report a replaced app version without attributing it to the new publisher", async () => {
+  const files = { "index.html": "<!doctype html><title>Example</title><p>Hello</p>" }
+  const app = await publishApp(mate, { files, share: "public_edit" })
+  const target = `/d/${app.id}?v=${app.version}`
+  const next = await publishApp(who, { id: app.id, files, base: app.version })
+  state.who = null
+
+  const report = await submitReport(target)
+  assert.equal(report.target, target)
+  assert.equal(report.drop_id, app.id)
+  assert.equal(report.owner_id, mate.userId)
+  assert.equal(report.publisher_id, null)
+  assert.equal((await submitReport(`/d/${app.id}?v=${next.version}`)).publisher_id, who.userId)
+  await assert.rejects(submitReport(`/d/${app.id}?v=${next.version + 1}`), (error) => error.status === 404)
+
+  sql.prepare("UPDATE drops SET share = 'private' WHERE id = ?").run(app.id)
+  await assert.rejects(submitReport(target), (error) => error.status === 404)
+
+  state.who = admin
+  await assert.rejects(actOnReport(report.id, "ban"), (error) => error.status === 400)
+  await actOnReport(report.id, "quarantine")
+  assert.ok((await findDrop(app.id)).quarantinedAt)
 })
 
 test("admins make team folders in the browser; everyone files drops in them, which stay theirs", async () => {
