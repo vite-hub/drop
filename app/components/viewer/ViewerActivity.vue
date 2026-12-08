@@ -24,6 +24,14 @@ watch(
 
 const writer = (version: DropVersion) =>
   version.agent ? declaredAgent(version.actorName, version.agent.harness) : { label: version.actorName, via: null }
+
+const activityId = useId()
+const attributionId = (version: DropVersion) => `${activityId}-attribution-${version.version}`
+const agentId = (version: DropVersion) => `${activityId}-agent-${version.version}`
+const descriptionIds = (version: DropVersion) =>
+  [version.publisher && attributionId(version), agentLabel(version.agent) && agentId(version)]
+    .filter(Boolean)
+    .join(" ") || undefined
 </script>
 
 <template>
@@ -42,7 +50,7 @@ const writer = (version: DropVersion) =>
       <template v-if="entry.type === 'version'">
         <button
           :aria-label="`What changed in v${entry.version.version}`"
-          :aria-describedby="agentLabel(entry.version.agent) ? `version-agent-${entry.version.version}` : undefined"
+          :aria-describedby="descriptionIds(entry.version)"
           :aria-pressed="selected === entry.version.version"
           class="group relative flex w-full cursor-pointer gap-3 rounded-md py-2.5 pr-11 pl-3 text-left text-sm outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) aria-pressed:bg-elevated"
           type="button"
@@ -66,14 +74,18 @@ const writer = (version: DropVersion) =>
                 class="size-3"
                 kind="agent"
                 :name="writer(entry.version).label" /><span class="min-w-0"
-                ><template v-if="entry.version.publisher">{{ entry.version.publisher }} with </template
-                >{{ writer(entry.version).label
-                }}<span v-if="writer(entry.version).via" class="text-dimmed"> via {{ writer(entry.version).via }}</span>
+                ><span :id="entry.version.publisher ? attributionId(entry.version) : undefined"
+                  >{{ entry.version.publisher ? `${entry.version.publisher} with ` : ""
+                  }}{{ writer(entry.version).label
+                  }}<span v-if="writer(entry.version).via" class="text-dimmed">
+                    via {{ writer(entry.version).via }}</span
+                  >
+                </span>
                 · <RelativeTime format="short" :at="entry.version.createdAt" /></span
             ></span>
             <span
               v-if="agentLabel(entry.version.agent)"
-              :id="`version-agent-${entry.version.version}`"
+              :id="agentId(entry.version)"
               class="block text-xs leading-relaxed wrap-anywhere text-muted"
             >
               {{ agentLabel(entry.version.agent) }}

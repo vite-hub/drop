@@ -101,6 +101,19 @@ test("a version keeps who published it once the next one archives it, and old ve
   )
 })
 
+test("a renamed browser publisher keeps their original actor label without a second attribution", async () => {
+  sql.prepare("INSERT INTO user (id, name, email) VALUES ('teammate', 'Ada Chen', 'ada@example.com')").run()
+  insertDrop("doc", { version: 2, actor_name: "Ada", publisher_id: "teammate" })
+  insertVersion("doc", 1, { actor_kind: "agent", actor_name: "Claude Code", publisher_id: "teammate" })
+  assert.deepEqual(
+    (await versionsOf(await findDrop("doc"))).map(({ actorName, publisher }) => ({ actorName, publisher })),
+    [
+      { actorName: "Ada", publisher: undefined },
+      { actorName: "Claude Code", publisher: "Ada Chen" },
+    ],
+  )
+})
+
 test("a warm markdown file and detail render never fetch R2 source", async () => {
   const key = "00000000-0000-4000-8000-000000000001.md"
   insertDrop("doc", { blob_key: key })

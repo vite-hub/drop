@@ -859,11 +859,9 @@ export async function versionsOf(row: DropRow, who: Identity | null = null): Pro
     .orderBy(desc(dropVersions.version))
     .limit(99)
   const items = [head, ...older]
-  const others = [
-    ...new Set(
-      items.flatMap((item) => (item.publisherId && item.publisherId !== row.ownerId ? [item.publisherId] : [])),
-    ),
-  ]
+  const attributedPublisherId = (item: (typeof items)[number]) =>
+    item.actorKind === "agent" && item.publisherId !== row.ownerId ? item.publisherId : null
+  const others = [...new Set(items.map(attributedPublisherId).filter((id) => !!id))]
   const names = new Map(
     others.length
       ? (await db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, others))).map((person) => [
@@ -873,7 +871,8 @@ export async function versionsOf(row: DropRow, who: Identity | null = null): Pro
       : [],
   )
   return items.map((item) => {
-    const publisher = item.publisherId ? names.get(item.publisherId) : undefined
+    const publisherId = attributedPublisherId(item)
+    const publisher = publisherId ? names.get(publisherId) : undefined
     return {
       title: item.title,
       version: item.version,
