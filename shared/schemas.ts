@@ -87,7 +87,6 @@ const MentionsSchema = v.optional(v.pipe(v.array(v.pipe(v.string(), v.maxLength(
 const thousandths = v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1000))
 
 export const MAX_INK_STROKES = 60
-/** An image's label is its alt text, which agents write long, so the frame and the lightbox clip it to this. */
 export const MAX_COMMENT_LABEL = 200
 export const MAX_INK_POINTS = 6000
 const inkCoordinate = v.pipe(v.number(), v.minValue(-100_000), v.maxValue(100_000))
