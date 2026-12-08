@@ -10,6 +10,7 @@ const { default: approve } = await import("../../server/api/drops/[id]/approval.
 const { default: watchPrompt } = await import("../../server/mcp/prompts/watch.ts")
 const { default: createFolder } = await import("../../server/mcp/tools/create_folder.ts")
 const { default: listDrops } = await import("../../server/mcp/tools/list_drops.ts")
+const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
 const { default: watchGet } = await import("../../server/api/watch.get.ts")
 const { addThread } = await import("../../server/utils/comments.ts")
 const { findDrop } = await import("../../server/utils/drops.ts")
@@ -27,7 +28,7 @@ const server = createMcpHandler({
   name: "drop-test",
   version: "1",
   origin: false,
-  tools: [publish, reply, createFolder, listDrops],
+  tools: [publish, reply, createFolder, listDrops, readDrop],
   prompts: [watchPrompt],
 })
 async function rpc(method, params, { failing = false } = {}) {
@@ -117,6 +118,20 @@ test("publish and reply give the owner's agent a watch URL with one line on poll
   state.who = { ...agent, actorKind: "browser" }
   const person = await call(publish, { markdown: "# B", note: "B", lifetime: "review" })
   assert.equal(person.structuredContent.watch, undefined)
+})
+
+test("read_drop gives the owner's agent a watch on that drop, and nobody else", async () => {
+  const doc = await published()
+  const read = await call(readDrop, { id: doc.id })
+  assert.match(read.content[0].text, /\n\nWatch URL: https:\S+\nPoll it/)
+  assert.equal((await poll(read.structuredContent.watch.url)).status, 204)
+  const thread = await comment(doc.id)
+  assert.deepEqual(await poll(read.structuredContent.watch.url), {
+    status: 200,
+    text: `Owner commented (#${thread.n}). Call read_drop ${doc.id}.`,
+  })
+  state.who = { ...agent, actorKind: "browser" }
+  assert.equal((await call(readDrop, { id: doc.id })).structuredContent.watch, undefined)
 })
 
 test("the watch prompt is short, and there is no watch tool", async () => {
