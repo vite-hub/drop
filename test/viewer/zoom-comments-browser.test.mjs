@@ -3,10 +3,14 @@ import { chromium, firefox } from "playwright"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
+import { MAX_COMMENT_LABEL } from "../../shared/schemas.ts"
 import { migrate } from "../cost/harness.mjs"
 import { renderMarkdownCached } from "../../server/utils/markdown-document.ts"
 
 migrate()
+
+// Agents describe screenshots at length, and a comment's label is its image's alt, clipped to what Drop keeps.
+const SETTINGS = `Settings page${", with the billing, members and API key sections".repeat(5)}`
 
 // Comark's zoom is a modal <dialog>, which makes everything outside it inert, Drop's comment layer included. The layer
 // moves into the dialog while it's open, so a pin still lands on the zoomed screenshot, and comes back on close.
@@ -14,7 +18,7 @@ const markdown = `# Zoom
 
 A paragraph to comment on once the zoom is closed.
 
-:::screenshot{src="data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160"><rect width="320" height="160" fill="#2020ed"/></svg>')}" alt="Settings page" title="Settings"}
+:::screenshot{src="data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160"><rect width="320" height="160" fill="#2020ed"/></svg>')}" alt="${SETTINGS}" title="Settings"}
 ::::annotation{x=5 y=5 w=20 h=20}
 A note.
 ::::
@@ -177,10 +181,10 @@ for (const [name, engine] of [
       assert.equal(await hostParent(frame), "dialog", "the layer moves into the zoom's dialog")
 
       await setTool(page, "comment")
-      const zoomed = await frame.locator('.cz-item img[alt="Settings page"]').boundingBox()
+      const zoomed = await frame.locator(`.cz-item img[alt="${SETTINGS}"]`).boundingBox()
       const onShot = await drag(page, zoomed)
       assert.equal(onShot.kind, "image", "the area anchors to the screenshot, not to whatever the dialog covers")
-      assert.equal(onShot.label, "Settings page")
+      assert.equal(onShot.label, SETTINGS.slice(0, MAX_COMMENT_LABEL))
 
       // Marker ink drawn on the zoom stays over the screenshot while the comment is written, in Browse, as it does on
       // the page; the page's own drafts stay hidden behind the zoom.
@@ -233,7 +237,7 @@ for (const [name, engine] of [
       await frame.waitForFunction(() => window.zoomed.at(-1) === "Billing page")
       assert.equal(await inkShown(), false, "not on the next screenshot")
       await page.keyboard.press("ArrowUp")
-      await frame.waitForFunction(() => window.zoomed.at(-1) === "Settings page")
+      await frame.waitForFunction((alt) => window.zoomed.at(-1) === alt, SETTINGS)
       assert.equal(await inkShown(), true, "back on its own screenshot")
 
       await frame.locator("dialog.cz-dialog").press("Escape")
