@@ -1,0 +1,85 @@
+diff --git a/dist/html.mjs b/dist/html.mjs
+index 17f6e39c26c123f635bcd55f9f4d6fa537b89208..2854d01d0ed666d6a6ca28ecdf4f5a6cb3cbc9a7 100644
+--- a/dist/html.mjs
++++ b/dist/html.mjs
+@@ -39,7 +39,7 @@ const rail = async ([, attrs, ...children], state) => {
+ 	const list = (await Promise.all(children.map((child) => state.one(child, state)))).join("");
+ 	const script = started.has(state.context) ? "" : `<script>${railScript}<\/script>`;
+ 	started.add(state.context);
+-	return `${styles(state)}<nav class="cto cto-rail" aria-label="${title}"><p class="cto-title">${title}</p>${list}</nav>${script}`;
++	return `${styles(state)}<nav class="cto cto-rail" aria-label="${title}"><button type="button" class="cto-title" aria-expanded="true">${title}</button>${list}</nav>${script}`;
+ };
+ /**
+ * The HTML renderers for `::toc` and the side outline. Pass them as `components`; they inline the styles, and the side
+diff --git a/dist/styles-Cu48de3K.mjs b/dist/styles-Cu48de3K.mjs
+index 91b9c97e1bfe868af95be194a8a239adbad6df75..d6df76dc714f93fcff5a44fc1575ded887488219 100644
+--- a/dist/styles-Cu48de3K.mjs
++++ b/dist/styles-Cu48de3K.mjs
+@@ -34,6 +34,15 @@ function start() {
+ 	const FOLLOW_BOTTOM = 48;
+ 	const rail = () => document.querySelector(".cto-rail");
+ 	const list = (nav) => nav.querySelector(":scope > ul");
++	const FOLDED = "comark-outline:folded";
++	let folded = false;
++	try {
++		folded = localStorage.getItem(FOLDED) === "1";
++	} catch {}
++	function fold(nav) {
++		nav.toggleAttribute("data-folded", folded);
++		nav.querySelector(":scope > .cto-title")?.setAttribute("aria-expanded", String(!folded));
++	}
+ 	const reserve = (on) => root.toggleAttribute("data-comark-rail", on);
+ 	const length = (value) => {
+ 		const number = parseFloat(value) || 0;
+@@ -115,7 +124,7 @@ function start() {
+ 		});
+ 		links.forEach((link, index) => index === current ? link.setAttribute("aria-current", "location") : link.removeAttribute("aria-current"));
+ 		const link = links[current];
+-		if (link && link !== marked && nav.hasAttribute("data-fits")) {
++		if (link && link !== marked && !folded && nav.hasAttribute("data-fits")) {
+ 			marked = link;
+ 			follow(nav, link);
+ 		}
+@@ -178,6 +187,7 @@ function start() {
+ 			observed = parent;
+ 		}
+ 		if (!nav) return;
++		fold(nav);
+ 		place(nav);
+ 		mark(nav);
+ 		fade(nav);
+@@ -209,6 +219,20 @@ function start() {
+ 		if (parent && event.target instanceof Element && event.target.contains(parent)) update(true);
+ 	}, { signal });
+ 	document.addEventListener("click", (event) => {
++		const title = event.target instanceof Element ? event.target.closest(".cto-rail > .cto-title") : null;
++		const folding = title?.parentElement;
++		if (folding) {
++			folded = !folded;
++			try {
++				if (folded) localStorage.setItem(FOLDED, "1");
++				else localStorage.removeItem(FOLDED);
++			} catch {}
++			fold(folding);
++			marked = null;
++			mark(folding);
++			fade(folding);
++			return;
++		}
+ 		const link = event.target instanceof Element ? event.target.closest(".cto-rail a[href^='#']") : null;
+ 		const scope = link?.closest(".cto-rail")?.parentElement;
+ 		const heading = link && scope ? target(link, scope) : null;
+@@ -407,6 +431,13 @@ const css = `@layer comark{${[
+ 	"@media (prefers-reduced-motion:no-preference){.cto-rail{transition:opacity .15s,visibility .15s}}",
+ 	".cto-rail>ul{min-height:0;padding-bottom:1.5rem;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}",
+ 	".cto-rail>ul[data-more]:not(:has(a:focus-visible)){mask-image:linear-gradient(#000 calc(100% - 3rem),transparent)}",
++	".cto-rail>.cto-title{display:flex;align-items:center;gap:.375rem;width:fit-content;padding:0;border:0;background:none;font:inherit;font-size:.875rem;font-weight:500;text-align:start;cursor:pointer}",
++	'.cto-rail>.cto-title::after{content:"";flex:none;width:.3125rem;height:.3125rem;border:solid var(--_comark-muted);border-width:0 1.5px 1.5px 0;transform:translateY(-.125rem) rotate(45deg)}',
++	".cto-rail>.cto-title:hover::after{border-color:var(--_comark-foreground)}",
++	".cto-rail>.cto-title:focus-visible{border-radius:calc(var(--_comark-radius)/4);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--_comark-ring) 50%,transparent)}",
++	".cto-rail[data-folded]>.cto-title{margin-bottom:0}",
++	".cto-rail[data-folded]>.cto-title::after{transform:rotate(-45deg)}",
++	".cto-rail[data-folded]>ul{display:none}",
+ 	".cto-rail a{display:block;color:var(--_comark-muted);text-wrap:pretty}",
+ 	".cto-rail :is(a:hover,a[aria-current]){color:var(--_comark-foreground)}",
+ 	":root[data-comark-rail]{--comark-rail-width:264px}",

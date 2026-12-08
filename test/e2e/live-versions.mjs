@@ -1129,6 +1129,8 @@ await step("17. Markdown: remove a pasted image-only decision message", async (c
     },
     [...png(4, 4, [220, 30, 30])],
   )
+  // A pasted image waits in the box until the reader sends it.
+  await field.press("Enter")
   const remove = writer.getByRole("button", { name: "Remove your image message" })
   await remove.waitFor({ timeout: WAIT })
   const image = writer.getByRole("img", { name: "reply.png" })
