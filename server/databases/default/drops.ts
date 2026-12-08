@@ -117,6 +117,7 @@ export const dropVersions = sqliteTable(
     actorKind: text("actor_kind", { enum: ACTOR_KINDS }).notNull(),
     actorName: text("actor_name").notNull(),
     agent: text("agent", { mode: "json" }).$type<AgentMetadata>(),
+    publisherId: text("publisher_id"),
     decisions: text("decisions", { mode: "json" }).$type<DropDecision[]>(),
     createdAt: integer("created_at").notNull(),
   },

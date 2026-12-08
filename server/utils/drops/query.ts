@@ -858,15 +858,33 @@ export async function versionsOf(row: DropRow, who: Identity | null = null): Pro
     .where(eq(dropVersions.dropId, row.id))
     .orderBy(desc(dropVersions.version))
     .limit(99)
-  return [head, ...older].map((item) => ({
-    title: item.title,
-    version: item.version,
-    createdAt: item.createdAt,
-    note: item.note,
-    actorName: item.actorName,
-    agent: versionAgent(item.agent, who?.userId === row.ownerId),
-    current: item.version === row.version,
-  }))
+  const items = [head, ...older]
+  const others = [
+    ...new Set(
+      items.flatMap((item) => (item.publisherId && item.publisherId !== row.ownerId ? [item.publisherId] : [])),
+    ),
+  ]
+  const names = new Map(
+    others.length
+      ? (await db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, others))).map((person) => [
+          person.id,
+          person.name,
+        ])
+      : [],
+  )
+  return items.map((item) => {
+    const publisher = item.publisherId ? names.get(item.publisherId) : undefined
+    return {
+      title: item.title,
+      version: item.version,
+      createdAt: item.createdAt,
+      note: item.note,
+      actorName: item.actorName,
+      agent: versionAgent(item.agent, who?.userId === row.ownerId),
+      ...(publisher && publisher !== item.actorName ? { publisher } : {}),
+      current: item.version === row.version,
+    }
+  })
 }
 
 function versionAgent(agent: DropVersion["agent"], isOwner: boolean): DropVersion["agent"] {

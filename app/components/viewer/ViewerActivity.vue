@@ -66,6 +66,7 @@ const writer = (version: DropVersion) =>
                 class="size-3"
                 kind="agent"
                 :name="writer(entry.version).label" /><span class="min-w-0"
+                ><template v-if="entry.version.publisher">{{ entry.version.publisher }} with </template
                 >{{ writer(entry.version).label
                 }}<span v-if="writer(entry.version).via" class="text-dimmed"> via {{ writer(entry.version).via }}</span>
                 · <RelativeTime format="short" :at="entry.version.createdAt" /></span

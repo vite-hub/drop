@@ -94,6 +94,7 @@ export interface DropVersion {
   note: string | null
   actorName: string
   agent: AgentMetadata | null
+  publisher?: string
   current?: boolean
 }
 
