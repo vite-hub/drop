@@ -2,9 +2,9 @@ import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 import { setImmediate } from "node:timers/promises"
 import { pathToFileURL } from "node:url"
-import { beforeEach, test, vi } from "vite-plus/test"
-import { defineCommentsPlugin, viteHubPageSessionHandler } from "vite-hub/comments/runtime"
-import { state, who } from "../cost/harness.mjs"
+import { beforeAll, beforeEach, test, vi } from "vite-plus/test"
+import { createCommentsHandler, defineCommentsPlugin, viteHubPageSessionHandler } from "vite-hub/comments/runtime"
+import { migrate, state, who } from "../cost/harness.mjs"
 
 const { default: comments } = await import("../../server/comments.ts")
 const viteHubPackage = pathToFileURL(createRequire(import.meta.url).resolve("vite-hub/package.json"))
@@ -14,11 +14,13 @@ const page = "/drops/example"
 const route = "/_vitehub/page/tools"
 const cookie = "vitehub_session=1; better-auth.session_token=test-session"
 
+beforeAll(() => migrate())
+
 beforeEach(() => {
   state.who = { ...who, role: "admin" }
 })
 
-function fixture(cacheControl = "private, no-store", failure) {
+function fixture(cacheControl = "private, no-store", failure, credentials = cookie, siteVisitor) {
   const sessionRequests = []
   const app = {
     async fetch(request) {
@@ -36,11 +38,12 @@ function fixture(cacheControl = "private, no-store", failure) {
   }
   defineCommentsPlugin({
     comments,
-    database: async () => undefined,
+    database: async () => state.db,
+    siteVisitor,
     overlay: "/comments.js",
-    pillSegments: [
-      (nitroApp, options) => installConsolePill(nitroApp, { ...options, version: "0.4.0", content: true }),
-    ],
+    pillSegments: siteVisitor
+      ? []
+      : [(nitroApp, options) => installConsolePill(nitroApp, { ...options, version: "0.4.0", content: true })],
   })(app)
   if (failure) {
     const registry = globalThis[Symbol.for("vitehub.page-tools")]
@@ -51,11 +54,13 @@ function fixture(cacheControl = "private, no-store", failure) {
     else registry.accounts.set(app, fail)
   }
   const navigate = () =>
-    app.fetch(new Request(`${origin}${page}?vitehub=comments`, { headers: { accept: "text/html", cookie } }))
+    app.fetch(
+      new Request(`${origin}${page}?vitehub=comments`, { headers: { accept: "text/html", cookie: credentials } }),
+    )
   const session = () =>
     app.fetch(
       new Request(`${origin}${route}?page=${encodeURIComponent(page)}&open=comments`, {
-        headers: { cookie, accept: "application/json", "sec-fetch-site": "same-origin" },
+        headers: { cookie: credentials, accept: "application/json", "sec-fetch-site": "same-origin" },
       }),
     )
   return { navigate, session, sessionRequests }
@@ -115,4 +120,58 @@ test("a stale session cookie does not embed a tools session for a signed-out vis
   assert.match(html, /data-vitehub-page-tools/)
   assert.equal(embeddedSession(html), undefined)
   assert.deepEqual(await (await session()).json(), { tools: [] })
+})
+
+test.each([
+  { roles: ["console", "comments-read", "comments-write"], read: true, comment: true },
+  { roles: ["console", "comments-read"], read: true, comment: false },
+  { roles: ["console"], read: false, comment: false },
+  { roles: null, read: false, comment: false },
+])("the toolbar and Comments API honor verified Site access roles $roles", async ({ roles, read, comment }) => {
+  state.who = null
+  const credentials = "__Host-vitehub-site=test-session"
+  const siteVisitor = async (request) =>
+    roles && request.headers.get("cookie") === credentials
+      ? { id: "console-member", name: "Console Member", kind: "member", roles }
+      : undefined
+  const { session } = fixture(undefined, undefined, credentials, siteVisitor)
+  const { tools } = await (await session()).json()
+  assert.deepEqual(
+    tools.map(({ id }) => id),
+    read ? ["comments"] : [],
+  )
+
+  const api = createCommentsHandler({ comments, realtime: false })
+  const response = await api.fetch(
+    new Request(`${origin}/_vitehub/comments/session?page=${page}`, {
+      headers: { cookie: credentials },
+    }),
+  )
+  assert.equal(response.status, 200)
+  const { data } = await response.json()
+  assert.equal(data.user?.name, roles ? "Console Member" : undefined)
+  assert.deepEqual(data.can, { read, comment, resolve: false, delete: false })
+  const created = await api.fetch(
+    new Request(`${origin}/_vitehub/comments/threads`, {
+      method: "POST",
+      headers: { cookie: credentials, origin, "content-type": "application/json" },
+      body: JSON.stringify({ page, body: "Feedback on Drop's page" }),
+    }),
+  )
+  if (comment) assert.equal(created.ok, true, await created.text())
+  else assert.equal(created.status, 403)
+  const pageThreads = await api.fetch(
+    new Request(`${origin}/_vitehub/comments/threads?page=${page}`, {
+      headers: { cookie: credentials },
+    }),
+  )
+  assert.equal(pageThreads.status, read ? 200 : 403)
+  for (const kind of ["drop", "site"]) {
+    const listed = await api.fetch(
+      new Request(`${origin}/_vitehub/comments/threads?subjectKind=${kind}&subjectId=example`, {
+        headers: { cookie: credentials },
+      }),
+    )
+    assert.equal(listed.status, 403)
+  }
 })
