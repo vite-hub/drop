@@ -351,6 +351,26 @@ for (const [name, type] of [
       },
     )
 
+// A pasted image waits in the box, so the reader can still say what it shows (Drop comment #2 on drop.quiver.dk).
+test("Chromium: a pasted image sends nothing from any box", { timeout: 60_000 }, async () => {
+  const browser = await chromium.launch()
+  try {
+    for (const box of Object.keys(boxes)) {
+      const page = await open(browser, box)
+      await page.locator(boxes[box].field).evaluate((field) => {
+        const clipboardData = new DataTransfer()
+        clipboardData.items.add(new File(["png"], "shot.png", { type: "image/png" }))
+        field.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }))
+      })
+      await page.waitForTimeout(150)
+      assert.deepEqual(await page.evaluate(() => window.sent), [], `the ${box} box sent on a pasted image`)
+      await page.context().close()
+    }
+  } finally {
+    await browser.close()
+  }
+})
+
 test(
   "Chromium: a paste that cannot fit an emoji sends the native deletion of the selection",
   { timeout: 30_000 },

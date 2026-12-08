@@ -73,7 +73,7 @@ function send(submit?: CommentComposerSubmit) {
   emit("submit", text, submit?.files ?? files.value, submit?.mentions ?? mentions.value)
 }
 function pasted(event: ClipboardEvent) {
-  sendAfterPaste(event, { files: () => files.value.length, write: (text) => (body.value = text) }, send)
+  sendAfterPaste(event, { write: (text) => (body.value = text) }, send)
 }
 function escapeSuggestion(event: KeyboardEvent) {
   if (!body.value.trim() && suggestion.value === props.pending?.quote) return emit("cancel")
@@ -137,9 +137,9 @@ function writeReply(field: HTMLTextAreaElement, text: string) {
 }
 function replyPasted(event: ClipboardEvent) {
   const field = event.target
-  if (event.clipboardData?.files.length || !(field instanceof HTMLTextAreaElement)) return
+  if (!(field instanceof HTMLTextAreaElement)) return
   if (field.readOnly || savingPastedReply.value || !field.closest('[data-variant="reply"]')) return
-  sendAfterPaste(event, { files: () => 0, write: (text) => writeReply(field, text) }, async () => {
+  sendAfterPaste(event, { write: (text) => writeReply(field, text) }, async () => {
     await nextTick()
     pastedReply = true
     field.form?.requestSubmit()
