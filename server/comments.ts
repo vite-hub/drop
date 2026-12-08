@@ -199,7 +199,7 @@ export default defineComments({
     return storeCommentFile(file, subject, who)
   },
 
-  async readAttachment(key) {
+  async readAttachment(key, { user }) {
     const pageType = pageImageType(key)
     if (pageType) {
       const [error, file] = await blob.get(key)
@@ -207,6 +207,12 @@ export default defineComments({
     }
     const row = await findDrop(key)
     if (!row?.blobKey || row.kind !== "image") return null
+    const who = identityIn(user)
+    if (!permissions(row, who).view) return null
+    if (row.parentId) {
+      const parent = await findDrop(row.parentId)
+      if (!parent || !permissions(parent, who).view) return null
+    }
     const [error, file] = await blob.get(row.blobKey)
     if (error || !file) return null
     return new Blob([file], { type: row.contentType ?? "application/octet-stream" })
