@@ -135,7 +135,7 @@ const pastePicture = (page, name) =>
     field.dispatchEvent(new ClipboardEvent("paste", { clipboardData: clipboard, cancelable: true, bubbles: true }))
   }, name)
 
-test("pasting an image sends a compact draft and the next comment starts empty", { timeout: 60_000 }, async () => {
+test("a pasted image waits in the draft for ↵, and the next comment starts empty", { timeout: 60_000 }, async () => {
   const browser = await chromium.launch()
   try {
     const page = await open(browser)
@@ -147,8 +147,13 @@ test("pasting an image sends a compact draft and the next comment starts empty",
     await field.focus()
     const group = page.locator('[data-slot="prompt-input-group"]')
     assert.equal(await group.evaluate((element) => getComputedStyle(element).borderTopColor), "rgba(0, 0, 0, 0)")
-    await field.fill("Keep this feedback")
+    // A pasted picture joins the draft and sends nothing, so the reader can still say what it shows (Drop comment #2).
     await pastePicture(page, "original.png")
+    await page.waitForTimeout(100)
+    assert.deepEqual(await page.evaluate(() => submissions), [])
+    assert.deepEqual(await page.evaluate(() => draft.images.files.value.map((file) => file.name)), ["original.png"])
+    await field.fill("Keep this feedback")
+    await field.press("Enter")
     await page.waitForFunction(() => submissions.length === 1)
     assert.deepEqual(await page.evaluate(() => submissions), [{ body: "Keep this feedback", files: ["original.png"] }])
     assert.equal(await field.inputValue(), "")
@@ -157,6 +162,7 @@ test("pasting an image sends a compact draft and the next comment starts empty",
     // Nothing waits on the first: the next comment takes text and pictures and sends too.
     await field.pressSequentially("And the next")
     await pastePicture(page, "next.png")
+    await field.press("Enter")
     await page.waitForFunction(() => submissions.length === 2)
     assert.deepEqual(await page.evaluate(() => submissions.at(-1)), { body: "And the next", files: ["next.png"] })
     assert.equal(await field.inputValue(), "")

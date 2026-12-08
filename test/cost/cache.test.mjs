@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { scripts as outlineScripts } from "comark-outline/html"
 import { resolveCacheKeys } from "ocache"
 import { beforeEach, test } from "vite-plus/test"
 import { createRequire } from "node:module"
@@ -112,6 +113,24 @@ test("cache hits do not read source or render again, and deletion removes the re
   assert.equal((await cachedMarkdown("doc.md", never, never)).source, "source")
   await deleteMarkdownCache("doc.md")
   assert.equal(state.entries.size, 0)
+})
+
+test("a warm render from before the foldable outline gets the new button and script", async () => {
+  const sections = Array.from({ length: 10 }, (_, index) => `## Section ${index + 1}\n\nText.`).join("\n\n")
+  const source = `# Plan\n\n${sections}`
+  state.entries.set(KEY, {
+    integrity: "0.14.6+drop.50",
+    mtime: Date.now(),
+    value: {
+      title: "Plan",
+      html: '<nav class="cto cto-rail"><p class="cto-title">On this page</p></nav>',
+      source,
+    },
+  })
+  const refreshed = await renderMarkdownCached("doc.md", async () => source)
+  assert.match(refreshed.html, /<button[^>]+class="cto-title"[^>]+aria-expanded="true"/)
+  for (const script of outlineScripts) assert.ok(refreshed.html.includes(`<script>${script}</script>`))
+  assert.equal(calls.writes.length, 1)
 })
 
 test.each(["0.12.2+drop.22", "0.12.2+drop.23"])(

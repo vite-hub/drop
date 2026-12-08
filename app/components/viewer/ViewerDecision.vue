@@ -164,14 +164,7 @@ function write(index: number) {
 }
 function pasted(event: ClipboardEvent, index: number) {
   if (props.busy || props.readonly) return
-  sendAfterPaste(
-    event,
-    {
-      files: () => added[index]!.picks.value.length,
-      write: (text) => setDraft(index, text),
-    },
-    () => write(index),
-  )
+  sendAfterPaste(event, { write: (text) => setDraft(index, text) }, () => write(index))
   added[index]!.paste(event)
 }
 function onKey(event: KeyboardEvent, index: number) {

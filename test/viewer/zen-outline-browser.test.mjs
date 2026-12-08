@@ -72,6 +72,27 @@ test("zen hides a doc's outline, and turning it off brings the outline back", { 
   }
 })
 
+test("the outline's title folds its links away and opens them again", { timeout: 30_000 }, async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, frame } = await open(browser, plain)
+    await outline(frame).waitFor({ state: "visible" })
+    const title = outline(frame).locator(":scope > .cto-title")
+    const links = outline(frame).locator(":scope > ul")
+    await title.click()
+    await expect.poll(() => title.getAttribute("aria-expanded")).toBe("false")
+    assert.equal(await links.isVisible(), false)
+    assert.equal(await title.isVisible(), true)
+    await title.click()
+    await links.waitFor({ state: "visible" })
+    assert.equal(await title.getAttribute("aria-expanded"), "true")
+    const asks = await page.evaluate(() => window.posts.filter((m) => m.type.startsWith("draft")).length)
+    assert.equal(asks, 0, "a click on the title opens no comment")
+  } finally {
+    await browser.close()
+  }
+})
+
 test(
   "a wide doc opened in zen restores its outline and reserved column without a resize",
   { timeout: 30_000 },

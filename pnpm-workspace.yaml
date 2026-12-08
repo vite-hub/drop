@@ -50,6 +50,9 @@ overrides:
   vite@*: "catalog:"
 
 patchedDependencies:
+  # Folds the side outline from its title and remembers it (onmax/comark-ui#533). Delete when Drop moves to the release
+  # that has it, which needs Comark 0.10.
+  comark-outline@0.14.6: patches/comark-outline@0.14.6.patch
   # Logs the error behind a JSON-RPC "Internal error"; upstream returns it without a trace.
   # Preserves the full server identity in both protocol eras.
   # Names a refused token `invalid_token` on the 401 challenge (RFC 6750 §3.1), as h3js/mcp@998d52a does; unreleased.

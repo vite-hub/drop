@@ -41,7 +41,7 @@ async function send() {
   }
 }
 function pasted(event: ClipboardEvent) {
-  sendAfterPaste(event, { files: () => images.picks.value.length, write: (text) => (body.value = text) }, send)
+  sendAfterPaste(event, { write: (text) => (body.value = text) }, send)
   images.paste(event)
 }
 function enter(event: KeyboardEvent) {
