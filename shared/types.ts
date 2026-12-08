@@ -187,6 +187,7 @@ export interface DropPick {
 export interface DropPickMessage {
   id: string
   body: string
+  images?: CommentAttachment[]
   by: string | null
   agent: CommentAgent | null
   version: number

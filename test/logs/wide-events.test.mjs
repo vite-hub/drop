@@ -431,6 +431,7 @@ test("an abuse report is an audit, kept when info events are sampled out", async
 })
 
 test("each tool call in an MCP batch keeps its own entry and drop", async () => {
+  state.authSecret = "test-auth-secret"
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
   insertDrop("first", { visibility: "private" })
   insertDrop("second", { visibility: "private" })
@@ -459,7 +460,9 @@ test("each tool call in an MCP batch keeps its own entry and drop", async () => 
     },
   )
   assert.deepEqual(
-    event.mcp.calls.map((entry) => [entry.tool, entry.drop, entry.isError]),
+    event.mcp.calls
+      .toSorted((left, right) => (left.drop ?? "").localeCompare(right.drop ?? ""))
+      .map((entry) => [entry.tool, entry.drop, entry.isError]),
     [
       ["read_drop", "first", false],
       ["read_drop", "second", false],

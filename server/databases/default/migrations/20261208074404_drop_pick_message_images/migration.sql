@@ -1,0 +1,1 @@
+ALTER TABLE `drop_pick_messages` ADD `images` text;

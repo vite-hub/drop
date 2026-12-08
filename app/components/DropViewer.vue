@@ -2332,10 +2332,21 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: (sa
     if (!settled) optimisticDetail = next
   }
   const pending: DropPickMessage | null =
-    value?.message && value.text
+    value?.message && (value.text || value.files?.length)
       ? {
           id: `pending-${Date.now()}`,
-          body: value.text,
+          body: value.text ?? "",
+          ...(value.files?.length
+            ? {
+                images: value.files.map((file, at) => ({
+                  id: `pending-${at}`,
+                  filename: file.name,
+                  contentType: file.type,
+                  size: file.size,
+                  url: URL.createObjectURL(file),
+                })),
+              }
+            : {}),
           by: me.value?.name ?? null,
           agent: null,
           version: current.version,
@@ -2366,11 +2377,20 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: (sa
       })
       set({ pick, votes, thread, resolved }, true)
     } else {
-      const optimistic = pickFrom(made, value, current.version, me.value?.name ?? null, before)
-      if (current.kind === "board") optimistic.at = revision ?? 0
+      const kept = value.message ? { ...value, text: value.text ?? before?.text, files: undefined } : value
+      const optimistic =
+        kept.options.length || kept.text || kept.images?.length || kept.files?.length
+          ? pickFrom(made, kept, current.version, me.value?.name ?? null, before)
+          : null
+      if (optimistic && current.kind === "board") optimistic.at = revision ?? 0
       const reopened = pending ? { resolved: null } : {}
       set({
-        ...optimisticAnswer(made, optimistic, current.isOwner, pending ? [...threadBefore, pending] : threadBefore),
+        ...optimisticAnswer(
+          made,
+          optimistic ?? made.pick,
+          current.isOwner,
+          pending ? [...threadBefore, pending] : threadBefore,
+        ),
         ...reopened,
       })
       const { files = [], ...fields } = value
@@ -2396,7 +2416,8 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: (sa
           true,
         )
       } finally {
-        for (const image of optimistic.images ?? []) if (image.id.startsWith("pending-")) URL.revokeObjectURL(image.url)
+        for (const image of [...(optimistic?.images ?? []), ...(pending?.images ?? [])])
+          if (image.id.startsWith("pending-")) URL.revokeObjectURL(image.url)
       }
     }
   } catch (error) {
@@ -2420,7 +2441,7 @@ async function editAnswerMessage(index: number, id: string, body: string) {
   const thread = words
     ? threadBefore.map((message) => (message.id === id ? { ...message, body: words, editedAt: Date.now() } : message))
     : threadBefore.filter((message) => message.id !== id)
-  const pick = words || made.pick?.choices.length || made.pick?.images?.length ? made.pick : null
+  const pick = !before.body || words || made.pick?.choices.length || made.pick?.images?.length ? made.pick : null
   const optimistic = setAnswer(current, revision, made.id, optimisticAnswer(made, pick, current.isOwner, thread))
   try {
     const saved = await $fetch<Partial<SeenAnswer>>(`/api/drops/${current.id}/decision/${id}`, {

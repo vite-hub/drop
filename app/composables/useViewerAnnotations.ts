@@ -1,6 +1,6 @@
 import { promiseTimeout } from "@vueuse/core"
 import type { FrameMessage } from "#shared/frame-messages"
-import type { CommentInput } from "#shared/schemas"
+import { MAX_COMMENT_LABEL, type CommentInput } from "#shared/schemas"
 import type { DropDetail } from "#shared/types"
 import type { FrameBox } from "~/composables/useDropFrame"
 
@@ -370,7 +370,7 @@ export function useViewerAnnotations(options: {
           ? { kind: "image", selector, ...area, label, at }
           : pdfPage !== undefined
             ? { kind: "image", selector, ...area, label, pdfPage }
-            : { kind: "image", selector, ...area, label: alt || "image" },
+            : { kind: "image", selector, ...area, label: (alt || "image").slice(0, MAX_COMMENT_LABEL) },
       x,
       y,
       ...(shot === undefined ? {} : { shot }),
