@@ -106,7 +106,7 @@ Shortening the window applies to existing drops at once.
 | Setting or page | What it does |
 | --- | --- |
 | `DROP_SHARE_APPROVAL=true` | A member's public links wait until an admin approves that member on `/admin/review`. On a team Drop, a waiting link still reaches the team. Admins skip the wait, and links shared before you turn it on stay shared. |
-| `/report` | Anyone reports a shared link. Admins see reports on `/admin/reports` and dismiss them, quarantine the drop, or ban its owner, which takes down all their drops. Each report logs an audit event; Drop sends no email. |
+| `/report` | Anyone reports a shared link. Admins see reports on `/admin/reports` and can dismiss them or quarantine the reported drop. Separately, they can ban the reported version's publisher when known, which quarantines the drops that account owns. Each report logs an audit event; Drop sends no email. |
 | `DROP_ABUSE_EMAIL` | Adds a public contact address to the abuse page. |
 
 Before you open your Drop to the public, adapt `app/pages/terms.vue`, `acceptable-use.vue`, and `abuse.vue` to your jurisdiction, with a DMCA contact if you need one. Drops and their files are kept out of search engines.

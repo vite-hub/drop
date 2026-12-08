@@ -14,11 +14,14 @@ export const MAX_COMMENT_IMAGES = 4
 export const MAX_ANSWER_TEXT = 100_000
 export const COMMENT_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const
 
+export const PublishBaseSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(1))
+
 export const NewDocSchema = v.object({
   filename: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
   content: v.pipe(v.string(), v.maxLength(MAX_FILE_BYTES, "The file exceeds the 4 MiB limit.")),
   title: v.optional(v.string()),
   supersedes: v.optional(v.string()),
+  base: v.optional(PublishBaseSchema),
 })
 
 export const PositionSchema = v.pipe(
@@ -76,6 +79,7 @@ export const FolderSchema = v.object({
 
 export const AppSchema = v.object({
   id: v.optional(v.string()),
+  base: v.optional(PublishBaseSchema),
   name: v.optional(v.pipe(v.string(), v.maxLength(160))),
   slug: v.optional(v.pipe(v.string(), v.maxLength(MAX_SLUG))),
   files: v.record(v.string(), v.string()),

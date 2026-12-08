@@ -26,7 +26,7 @@ export const drops = sqliteTable(
     size: integer("size").notNull().default(0),
     version: integer("version").notNull().default(1),
     slug: text("slug"),
-    share: text("share", { enum: ["private", "team", "team_edit", "public", "public_comment"] })
+    share: text("share", { enum: ["private", "team", "team_edit", "public", "public_comment", "public_edit"] })
       .notNull()
       .default("private"),
     publicUntil: integer("public_until"),
@@ -117,6 +117,7 @@ export const dropVersions = sqliteTable(
     actorKind: text("actor_kind", { enum: ACTOR_KINDS }).notNull(),
     actorName: text("actor_name").notNull(),
     agent: text("agent", { mode: "json" }).$type<AgentMetadata>(),
+    publisherId: text("publisher_id"),
     decisions: text("decisions", { mode: "json" }).$type<DropDecision[]>(),
     createdAt: integer("created_at").notNull(),
   },

@@ -45,11 +45,12 @@ export function permissions(drop: DropRow, who: Identity | null) {
       trash: false,
     }
   const manage = drop.teamFolder ? admin || (who?.actorKind === "browser" && runsTeam(team, who)) : owner || admin
+  const agentsEdit = grants.some((grant) => grant.share === "public_edit" && levelFor(grant, drop, who) >= 2)
   return {
     owner,
     view: available && (owner || admin || level >= 0),
     comment: live && (owner || admin || level >= 1),
-    edit: live && (owner || admin || (level >= 2 && who?.actorKind === "browser")),
+    edit: live && (owner || admin || (level >= 2 && (who?.actorKind === "browser" || agentsEdit))),
     manage,
     trash: manage || (live && who?.actorKind === "browser" && !drop.teamFolder && inTeamFolder(drop) && level >= 0),
   }

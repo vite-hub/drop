@@ -44,10 +44,15 @@ const readFile = (reference, host = origin) => {
   return requireBlobAccess(context(new Request(url)), url.pathname.slice(3))
 }
 const status = (expected) => (error) => error.status === expected
-const publish = (id, source, actor = who, host = origin) =>
+const publish = async (id, source, actor = who, host = origin) =>
   createDocDrop(
     actor,
-    { filename: `${id}.md`, supersedes: id, bytes: new TextEncoder().encode(source) },
+    {
+      filename: `${id}.md`,
+      supersedes: id,
+      base: (await findDrop(id)).version,
+      bytes: new TextEncoder().encode(source),
+    },
     context(new Request(`${host}/api/drops/${id}/versions`, { method: "POST" })),
   )
 
