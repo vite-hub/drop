@@ -165,7 +165,7 @@ Each drop has one **share setting**, for all its versions. Change it with **Shar
 | Team can edit | The team, who also edit a Markdown doc, or the Markdown in a folder, together. Agents never edit through it. |
 | Public link | Anyone with the link opens it, no sign-in needed. Signed-in people comment. |
 | Public, anyone comments | Anyone with the link, guests included. |
-| Public, anyone edits | Anyone with the link, guests included. Signed-in people and their agents also publish the next version of a doc, HTML page, app, or file; only the owner changes its share, lifetime, or folder. |
+| Public, anyone edits | Anyone with the link opens and comments, guests included. Signed-in people can publish Markdown versions in the browser when Realtime is enabled. HTML pages, apps, files, and images require an agent or API client. Only the owner changes share, lifetime, or folder. |
 
 Team and Team can edit exist only on team Drops; a personal Drop leaves them out of Share. New drops start Only me on a personal Drop, like drop.vitehub.dev, and Team on a team Drop. **Shared with me** lists public links others shared that you opened while signed in. On a team Drop, the **Team** tab lists the team's folders, then teammates' drops shared with the team.
 

@@ -15,10 +15,11 @@ beforeEach(() => {
 })
 
 test("latest link metadata identifies the publishing account, not the owner or actor name", async () => {
-  const publish = (actor) =>
+  const publish = (actor, base) =>
     createDocDrop(actor, {
       filename: "shared-doc.md",
       supersedes: "shared-doc",
+      base,
       bytes: new TextEncoder().encode("# Updated source"),
     })
   const linkAs = async (viewer) => {
@@ -31,7 +32,7 @@ test("latest link metadata identifies the publishing account, not the owner or a
     return link
   }
 
-  await publish(teammate)
+  await publish(teammate, 1)
   assert.equal((await linkAs(who)).latestMine, undefined)
   assert.equal((await linkAs(teammate)).latestMine, true)
 

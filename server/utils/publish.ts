@@ -19,7 +19,7 @@ import {
   MAX_FILE_BYTES,
   permissions,
   publishApp,
-  requireBase,
+  requirePublishBase,
   toSummary,
 } from "./drops"
 import { updateDrop } from "./drop-update"
@@ -344,21 +344,8 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
       status: 403,
       message: `${input.previous} isn't yours, and its owner doesn't let others publish to it. Don't publish a copy: tell the user what you would change, so they comment on it or ask its owner to share it as "${SHARE_LABELS.public_edit}".`,
     })
-  if (previous && can && !can.manage) {
-    const owned = (["share", "lifetime", "keepReason", "folder", "slug", "position"] as const).filter(
-      (key) => input[key] !== undefined,
-    )
-    if (owned.length)
-      throw new HTTPError({
-        status: 403,
-        message: `Only the drop's owner changes ${owned.join(", ")}. Publish the content and a note without them.`,
-      })
-    if (input.base === undefined)
-      throw new HTTPError({
-        status: 400,
-        message: `${input.previous} isn't yours: pass base, the version you read with read_drop, so your version builds on the latest.`,
-      })
-  }
+  if (previous?.head) previous = await findDrop(previous.id, event)
+  if (previous) requirePublishBase(previous, who, input)
   if (input.position && previous && !previous.parentId && !input.folder)
     throw new HTTPError({ status: 400, message: "position puts a drop in its folder, and previous isn't in one." })
   if (previous?.kind === "site" || previous?.kind === "link")
@@ -366,8 +353,6 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
       status: 400,
       message: `previous is a ${previous.kind}, which has no versions. Change it with update_drop.`,
     })
-  if (previous?.head) previous = await findDrop(previous.id, event)
-  if (previous) requireBase(previous, input.base)
   let place = placeNew
   if (previous && input.position) {
     if (input.folder && !permissions(previous, who).manage)
@@ -528,7 +513,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
   const resolved = threads.map((thread) => thread.n)
 
   const fresh = (await findDrop(row.id, event)) ?? row
-  if (previous && input.label) await syncExistingLabel(fresh, input.label)
+  if (previous && input.label && permissions(fresh, who).manage) await syncExistingLabel(fresh, input.label)
   if (resources) await saveResources(fresh, resources)
   const drop = mcpDrop((await withLabels([toSummary(fresh)], [fresh]))[0]!, event.url.origin, fresh)
   const pages = appPaths ? appPageLinks(drop.url, appPaths) : []

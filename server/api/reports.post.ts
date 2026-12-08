@@ -7,7 +7,7 @@ import { ReportSchema } from "#shared/schemas"
 import { reportTarget } from "#shared/trust"
 import { clientAddress } from "../utils/client-address"
 import { abuseReports } from "../databases/default/index"
-import { findDrop, findDropByBlob } from "../utils/drops"
+import { findDropByRef, findDropByBlob } from "../utils/drops"
 import { logAudit } from "../utils/logs"
 
 export default defineValidatedHandler({
@@ -18,8 +18,8 @@ export default defineValidatedHandler({
     const target = reportTarget(body.target)
     if (!target) throw new HTTPError({ status: 400, statusText: "Use a Drop share or file link." })
     const drop = target.startsWith("/d/")
-      ? await findDrop(target.slice(3))
-      : await findDropByBlob(decodeURIComponent(target.slice(3)))
+      ? await findDropByRef(target, event)
+      : await findDropByBlob(decodeURIComponent(target.slice(3)), event)
     if (drop && drop.share === "private")
       throw new HTTPError({ status: 404, statusText: "No public drop with that link." })
     if (!drop) {
@@ -41,6 +41,7 @@ export default defineValidatedHandler({
       target,
       dropId: drop?.id,
       ownerId: drop?.ownerId,
+      publisherId: drop?.publisherId ?? (!drop?.head ? drop?.sessionPublisherId : undefined),
       reason: body.reason,
       details: body.details,
       email: body.email || null,

@@ -3,7 +3,7 @@ import { beforeEach, test } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { sql, state, migrate, reset, who } from "../cost/harness.mjs"
-const { findDrop, listDrops, listFolders, listSharedWithMe, permissions, toSummary } =
+const { createDocDrop, findDrop, listDrops, listFolders, listSharedWithMe, permissions, publishApp, toSummary } =
   await import("../../server/utils/drops.ts")
 const { updateDrop } = await import("../../server/utils/drop-update.ts")
 const { createFolder: makeFolder, requireFolder } = await import("../../server/utils/folders.ts")
@@ -17,6 +17,8 @@ const { default: listFoldersTool } = await import("../../server/mcp/tools/list_f
 const { default: updateTool } = await import("../../server/mcp/tools/update_drop.ts")
 const { default: createFolderTool } = await import("../../server/mcp/tools/create_folder.ts")
 const { DAY_MS } = await import("../../shared/expiry.ts")
+const { default: reportDrop } = await import("../../server/api/reports.post.ts")
+const { default: moderateReport } = await import("../../server/api/admin/reports/[id].post.ts")
 
 migrate()
 const admin = { ...who, userId: "admin", name: "Ada", email: "ada@example.com", role: "admin", actorName: "Ada" }
@@ -211,6 +213,10 @@ test("anyone signed in with a public_edit link publishes the next version, and n
     (await call(publish, { ...next, base: 1, share: "public" })).message,
     /Only the drop's owner changes share/,
   )
+  assert.match(
+    (await call(publish, { ...next, base: 1, label: { name: "Another project" } })).message,
+    /Only the drop's owner changes label/,
+  )
   const published = await call(publish, { ...next, base: 1 })
   assert.ok(!published.isError, published.message)
   assert.equal(published.id, open.id)
@@ -220,6 +226,76 @@ test("anyone signed in with a public_edit link publishes the next version, and n
     (await call(publish, { markdown: "# Mine", note: "x", previous: closed.id, base: 1 })).message,
     /Don't publish a copy/,
   )
+})
+
+test("shared document, file, and app writes preserve their owner and require the current base", async () => {
+  const contents = (filename, source) => ({ filename, bytes: new TextEncoder().encode(source) })
+  const markdown = contents("notes.md", "# Notes")
+  const file = contents("data.csv", "name,count\none,1")
+  const files = { "index.html": "<!doctype html><title>Example</title><p>Hello</p>" }
+  const options = { share: "public_edit", slug: "original" }
+  const notes = await createDocDrop(mate, { ...markdown, ...options })
+  const upload = await createDocDrop(mate, { ...file, ...options })
+  const app = await publishApp(mate, { files, ...options })
+  const updates = [
+    [notes, (extra) => createDocDrop(who, { ...markdown, supersedes: notes.id, ...extra })],
+    [upload, (extra) => createDocDrop(who, { ...file, supersedes: upload.id, ...extra })],
+    [app, (extra) => publishApp(who, { id: app.id, files, ...extra })],
+  ]
+  for (const [original, update] of updates) {
+    await assert.rejects(update({}), (error) => error.status === 400)
+    const next = await update({ base: 1 })
+    assert.equal(next.version, 2)
+    assert.equal(next.ownerId, mate.userId)
+    assert.equal(next.slug, original.slug)
+    await assert.rejects(update({ base: 1 }), (error) => error.status === 409)
+  }
+})
+
+test("a report of an older version sanctions its publisher, never the drop owner by default", async () => {
+  const input = { filename: "notes.md", bytes: new TextEncoder().encode("# Notes") }
+  const drop = await createDocDrop(mate, { ...input, share: "public_edit" })
+  await createDocDrop(who, { ...input, supersedes: drop.id, base: 1 })
+  await createDocDrop(mate, { ...input, supersedes: drop.id, base: 2 })
+  async function submit(target) {
+    const request = new H3Event(
+      new Request("https://drop.example/api/reports", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ target, reason: "spam", details: "Unwanted content" }),
+      }),
+    )
+    await reportDrop(request)
+    return sql.prepare("SELECT * FROM abuse_reports WHERE target = ?").get(target)
+  }
+  const report = await submit(`/d/${drop.id}?v=2`)
+  assert.equal(report.owner_id, mate.userId)
+  assert.equal(report.publisher_id, who.userId)
+  const archived = await submit(`/f/${(await findDrop(drop.id)).blobKey}`)
+  assert.equal(archived.publisher_id, mate.userId)
+  sql.prepare("UPDATE abuse_reports SET publisher_id = NULL WHERE id = ?").run(archived.id)
+  state.who = admin
+  const banned = []
+  state.auth = { api: { banUser: async ({ body }) => banned.push(body.userId) } }
+  const ban = (id) => {
+    const request = new H3Event(
+      new Request(`https://drop.example/api/admin/reports/${id}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "ban" }),
+      }),
+    )
+    request.context.params = { id }
+    return moderateReport(request)
+  }
+  try {
+    await ban(report.id)
+    await assert.rejects(ban(archived.id), (error) => error.status === 400)
+    assert.deepEqual(banned, [who.userId])
+    assert.equal((await findDrop(drop.id)).quarantinedAt, null)
+  } finally {
+    delete state.auth
+  }
 })
 
 test("admins make team folders in the browser; everyone files drops in them, which stay theirs", async () => {

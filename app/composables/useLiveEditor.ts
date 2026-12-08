@@ -178,7 +178,7 @@ export function useLiveEditor(drop: Ref<DropDetail>, options: { publicView: bool
     await openLatest(drop.value.id)
   }
 
-  async function publish(force = false): Promise<void> {
+  async function publish(base?: number): Promise<void> {
     const document = documentId.value
     const draft = document && draftOf(document)
     if (!draft || publishing.value) return
@@ -198,7 +198,7 @@ export function useLiveEditor(drop: Ref<DropDetail>, options: { publicView: bool
       if (!current()) return
       const next = await $fetch<DropSummary & EmbedCheck & { unchanged?: boolean }>(`/api/drops/${draft.id}/versions`, {
         method: "POST",
-        body: { version: draft.version, force },
+        body: { version: draft.version, force: base !== undefined, ...(base === undefined ? {} : { base }) },
       })
       if (next.unchanged) {
         notify.done("Nothing to publish: the draft matches")
@@ -243,7 +243,7 @@ export function useLiveEditor(drop: Ref<DropDetail>, options: { publicView: bool
         destructive: true,
       })
       if (!current()) return
-      if (replace) return await publish(true)
+      if (replace) return await publish(head.version)
       notify.say(`v${head.version} is the latest version. Your draft stays here`, {
         icon: "i-mingcute-history-line",
         action: {

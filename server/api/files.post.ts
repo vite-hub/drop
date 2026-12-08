@@ -36,6 +36,10 @@ export default defineHandler(async (event) => {
     throw new HTTPError({ status: 404, statusText: "You can't edit this drop." })
   const folderRef = attachment ? undefined : textValue(form.get("folder"))
   const folder = folderRef ? await requireFolder(folderRef, who, event) : undefined
+  const rawBase = attachment ? undefined : textValue(form.get("base"))
+  const base = rawBase === undefined ? undefined : Number(rawBase)
+  if (!attachment && form.has("base") && (base === undefined || !Number.isSafeInteger(base) || base < 1))
+    throw new HTTPError({ status: 400, statusText: "base must be a positive version number." })
   const input = { filename: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }
   const drop = await createDocDrop(
     who,
@@ -46,6 +50,7 @@ export default defineHandler(async (event) => {
           title: textValue(form.get("title")),
           slug: textValue(form.get("slug"))?.slice(0, 200),
           supersedes: textValue(form.get("supersedes")),
+          base,
           folder,
         },
     event,

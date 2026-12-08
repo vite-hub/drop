@@ -15,6 +15,7 @@ export default defineValidatedHandler({
         bytes: new TextEncoder().encode(body.content),
         title: body.title,
         supersedes: body.supersedes,
+        base: body.base,
       },
       event,
     )

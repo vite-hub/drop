@@ -49,6 +49,8 @@ test("Team can edit lets teammates edit in the browser, not guests or their agen
 
 test("report paths cannot navigate to another origin or use traversal", () => {
   assert.equal(reportTarget("/d/id"), "/d/id")
+  assert.equal(reportTarget("/d/id/name?v=2"), "/d/id?v=2")
+  assert.equal(reportTarget("/d/id?v=0"), null)
   assert.equal(reportTarget("/f/code-images/image.svg"), "/f/code-images/image.svg")
   assert.equal(reportTarget("/f/%41.svg"), reportTarget("/f/A.svg"))
   assert.equal(reportTarget("/f/code-images%2Fimage.svg"), reportTarget("/f/code-images/image.svg"))
