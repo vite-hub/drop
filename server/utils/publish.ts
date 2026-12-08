@@ -6,7 +6,7 @@ import { MAX_SLUG, slugify } from "#shared/links"
 import { appLinkIssues, appPageLinks, MAX_LISTED_PAGES } from "#shared/project-bundle"
 import { reviewBookmarklet, reviewSnippet } from "#shared/review"
 import { PositionSchema } from "#shared/schemas"
-import { SHARES } from "#shared/share"
+import { SHARE_LABELS, SHARES } from "#shared/share"
 import { BoardInput } from "../mcp/board"
 import { dropLine, folderLife, mcpDrop, pagesSection, SHARE_INPUT } from "../mcp/format"
 import { applyChanges, boardChanges, emptyBoard, serializeBoard } from "#shared/board"
@@ -336,8 +336,29 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
       status: 409,
       message: `${input.previous} is in the Trash. Restore it with update_drop first, or publish a new drop.`,
     })
-  if (input.previous && (!previous || !permissions(previous, who).edit))
+  const can = previous && permissions(previous, who)
+  if (input.previous && (!previous || !can || !can.view))
     throw new HTTPError({ status: 404, message: `No drop you can publish to with id ${input.previous}.` })
+  if (previous && can && !can.edit)
+    throw new HTTPError({
+      status: 403,
+      message: `${input.previous} isn't yours, and its owner doesn't let others publish to it. Don't publish a copy: tell the user what you would change, so they comment on it or ask its owner to share it as "${SHARE_LABELS.public_edit}".`,
+    })
+  if (previous && can && !can.manage) {
+    const owned = (["share", "lifetime", "keepReason", "folder", "slug", "position"] as const).filter(
+      (key) => input[key] !== undefined,
+    )
+    if (owned.length)
+      throw new HTTPError({
+        status: 403,
+        message: `Only the drop's owner changes ${owned.join(", ")}. Publish the content and a note without them.`,
+      })
+    if (input.base === undefined)
+      throw new HTTPError({
+        status: 400,
+        message: `${input.previous} isn't yours: pass base, the version you read with read_drop, so your version builds on the latest.`,
+      })
+  }
   if (input.position && previous && !previous.parentId && !input.folder)
     throw new HTTPError({ status: 400, message: "position puts a drop in its folder, and previous isn't in one." })
   if (previous?.kind === "site" || previous?.kind === "link")

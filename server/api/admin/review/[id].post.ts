@@ -2,6 +2,7 @@ import { and, inArray, eq } from "drizzle-orm"
 import { defineValidatedHandler, HTTPError } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { ReviewSchema } from "#shared/schemas"
+import { PUBLIC_SHARES } from "#shared/share"
 import { drops, user } from "../../../databases/default/index"
 import { requireAdmin } from "../../../utils/identity"
 import { logAudit } from "../../../utils/logs"
@@ -21,7 +22,7 @@ export default defineValidatedHandler({
         db
           .update(drops)
           .set({ shareReview: null })
-          .where(and(eq(drops.ownerId, id), inArray(drops.share, ["public", "public_comment"]))),
+          .where(and(eq(drops.ownerId, id), inArray(drops.share, [...PUBLIC_SHARES]))),
       ])
     } else
       await db

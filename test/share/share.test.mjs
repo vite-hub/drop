@@ -90,10 +90,15 @@ test("one share state resolves what it lets people do, and a closed public link 
     "a team share reaches nobody on a personal Drop",
   )
 
-  assert.deepEqual(sharesFor("personal", null, { kind: "markdown" }), ["private", "public", "public_comment"])
+  assert.deepEqual(sharesFor("personal", null, { kind: "markdown" }), [
+    "private",
+    "public",
+    "public_comment",
+    "public_edit",
+  ])
   assert.deepEqual(
     sharesFor("team", 7, { kind: "html" }),
-    ["private", "team", "public", "public_comment"],
+    ["private", "team", "public", "public_comment", "public_edit"],
     "editing together is for Markdown",
   )
   assert.deepEqual(
@@ -126,6 +131,16 @@ test("one share state resolves what it lets people do, and a closed public link 
   assert.deepEqual([permissions(drop("team"), mate).comment, permissions(drop("team"), mate).edit], [true, false])
   assert.equal(permissions(drop("team_edit"), mate).edit, true)
   assert.equal(permissions(drop("team_edit"), mateAgent).edit, false, "their agents don't edit")
+  assert.deepEqual(
+    [permissions(drop("public_edit"), null).comment, permissions(drop("public_edit"), null).edit],
+    [true, false],
+    "guests only comment on public_edit",
+  )
+  assert.equal(permissions(drop("public_edit"), mateAgent).edit, true, "signed in, people and their agents publish")
+  assert.equal(
+    shareBlock("public_edit", "team", 7, { kind: "folder" }),
+    "Only docs, HTML pages, apps, and files take new versions from anyone with the link.",
+  )
   assert.equal(
     permissions({ ...drop("public"), shareReview: "pending" }, mate).view,
     true,
@@ -174,6 +189,36 @@ test("a public link on a team Drop closes after its days and the drop is Team ag
     (await doc("# Open", { share: "public" })).publicUntil,
     undefined,
     "a personal Drop keeps links open until changed",
+  )
+})
+
+test("anyone signed in with a public_edit link publishes the next version, and nothing the owner decides", async () => {
+  sql.prepare("INSERT INTO user (id, name, email) VALUES ('kiko', 'Kiko', 'kiko@example.com')").run()
+  const kikoAgent = {
+    ...who,
+    userId: "kiko",
+    name: "Kiko",
+    email: "kiko@example.com",
+    actorKind: "agent",
+    actorName: "Claude Code",
+  }
+  const open = await doc("# Roadmap", { share: "public_edit" })
+  const closed = await doc("# Diary", { share: "public" })
+  state.who = kikoAgent
+  const next = { markdown: "# Roadmap\n\nKiko's take", note: "Kiko's take", previous: open.id }
+  assert.match((await call(publish, next)).message, /pass base/)
+  assert.match(
+    (await call(publish, { ...next, base: 1, share: "public" })).message,
+    /Only the drop's owner changes share/,
+  )
+  const published = await call(publish, { ...next, base: 1 })
+  assert.ok(!published.isError, published.message)
+  assert.equal(published.id, open.id)
+  assert.equal(published.version, 2)
+  assert.equal((await findDrop(open.id)).ownerId, "mate", "the drop stays its owner's")
+  assert.match(
+    (await call(publish, { markdown: "# Mine", note: "x", previous: closed.id, base: 1 })).message,
+    /Don't publish a copy/,
   )
 })
 
