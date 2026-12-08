@@ -132,9 +132,11 @@ function write(index: number) {
   const submitted = images.picks.value
   const typed = draftOf(index)
   const said = typed.trim()
+  // New words and new images are a message in the thread; the images go with it, not into the answer.
+  const message = Boolean(said || submitted.length)
   const value = writeAnswer(
     props.picks[index] ?? null,
-    said || props.picks[index]?.text || "",
+    message ? said : props.picks[index]?.text || "",
     savedImages(index).map((image) => image.id),
     submitted.map((pick) => pick.file),
   )
@@ -150,7 +152,7 @@ function write(index: number) {
       box.scrollTop += by
       fades()
     })
-  emit("answer", index, value && said ? { ...value, message: true } : value, (saved) => {
+  emit("answer", index, value && message ? { ...value, message: true } : value, (saved) => {
     sending.delete(index)
     if (!saved) {
       if (said && !draftOf(index)) setDraft(index, typed)
@@ -763,7 +765,19 @@ function nextOpen(from: number) {
                               @keydown="onEditKey"
                             />
                             <div v-else class="bubble">
-                              <QuestionMarkdown :body="message.body" />
+                              <QuestionMarkdown v-if="message.body" :body="message.body" />
+                              <span v-if="message.images?.length" class="msg-images">
+                                <a
+                                  v-for="image in message.images"
+                                  :key="image.id"
+                                  :href="image.url"
+                                  rel="noopener"
+                                  target="_blank"
+                                  :title="image.filename"
+                                >
+                                  <img :alt="image.filename" :src="image.url" />
+                                </a>
+                              </span>
                               <button
                                 v-if="message.mine && !readonly && !message.id.startsWith('pending-')"
                                 aria-label="Edit your message"
@@ -1399,6 +1413,22 @@ svg path {
 .send:focus-visible,
 .thumb-x:focus-visible {
   box-shadow: 0 0 0 2px var(--ui-border-inverted);
+}
+.msg-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+* + .msg-images {
+  margin-top: 6px;
+}
+.msg-images img {
+  display: block;
+  max-width: 100%;
+  max-height: 160px;
+  border-radius: 6px;
+  outline: 1px solid color-mix(in oklab, var(--ui-text-highlighted) 10%, transparent);
+  outline-offset: -1px;
 }
 .thumb {
   position: relative;

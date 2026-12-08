@@ -2332,10 +2332,21 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: (sa
     if (!settled) optimisticDetail = next
   }
   const pending: DropPickMessage | null =
-    value?.message && value.text
+    value?.message && (value.text || value.files?.length)
       ? {
           id: `pending-${Date.now()}`,
-          body: value.text,
+          body: value.text ?? "",
+          ...(value.files?.length
+            ? {
+                images: value.files.map((file, at) => ({
+                  id: `pending-${at}`,
+                  filename: file.name,
+                  contentType: file.type,
+                  size: file.size,
+                  url: URL.createObjectURL(file),
+                })),
+              }
+            : {}),
           by: me.value?.name ?? null,
           agent: null,
           version: current.version,
@@ -2366,7 +2377,9 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: (sa
       })
       set({ pick, votes, thread, resolved }, true)
     } else {
-      const optimistic = pickFrom(made, value, current.version, me.value?.name ?? null, before)
+      // A message's images and words belong to the thread; the answer keeps its own words when it has none.
+      const kept = value.message ? { ...value, text: value.text ?? before?.text, files: undefined } : value
+      const optimistic = pickFrom(made, kept, current.version, me.value?.name ?? null, before)
       if (current.kind === "board") optimistic.at = revision ?? 0
       const reopened = pending ? { resolved: null } : {}
       set({
@@ -2396,7 +2409,8 @@ async function decide(index: number, value: DecisionAnswer | null, onSaved?: (sa
           true,
         )
       } finally {
-        for (const image of optimistic.images ?? []) if (image.id.startsWith("pending-")) URL.revokeObjectURL(image.url)
+        for (const image of [...(optimistic.images ?? []), ...(pending?.images ?? [])])
+          if (image.id.startsWith("pending-")) URL.revokeObjectURL(image.url)
       }
     }
   } catch (error) {

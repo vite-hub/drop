@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { chunkParameters, db } from "vite-hub/database"
@@ -139,11 +139,13 @@ export async function decisionsOf(
 
 type MessageRow = typeof dropPickMessages.$inferSelect & { by: string | null }
 
-const toMessage = (row: MessageRow, who: Identity | null): DropPickMessage => {
+const toMessage = (row: MessageRow, who: Identity | null, files: Files): DropPickMessage => {
   const agent = agentOf(row.agent ?? undefined, who && row.userId === who.userId ? row.agent?.thread : undefined)
+  const images = (row.images ?? []).flatMap((image) => files.get(image) ?? [])
   return {
     id: row.id,
     body: row.body,
+    ...(images.length ? { images } : {}),
     by: who ? (agent?.name ?? row.by) : null,
     agent,
     version: row.version,
@@ -160,10 +162,11 @@ async function threadsOf(dropId: string, who: Identity | null) {
     .leftJoin(user, eq(user.id, dropPickMessages.userId))
     .where(eq(dropPickMessages.dropId, dropId))
     .orderBy(dropPickMessages.at)
+  const files = await answerImagesById(rows.flatMap((row) => row.images ?? []))
   const found = new Map<string, DropPickMessage[]>()
   for (const row of rows) {
     const key = threadKey(row.questionId, row.shared)
-    found.set(key, [...(found.get(key) ?? []), toMessage(row, who)])
+    found.set(key, [...(found.get(key) ?? []), toMessage(row, who, files)])
   }
   return found
 }
@@ -199,6 +202,7 @@ const messageColumns = {
   userId: dropPickMessages.userId,
   agent: dropPickMessages.agent,
   body: dropPickMessages.body,
+  images: dropPickMessages.images,
   version: dropPickMessages.version,
   at: dropPickMessages.at,
   editedAt: dropPickMessages.editedAt,
@@ -209,7 +213,7 @@ async function addMessage(
   who: Identity,
   decision: DropDecision,
   body: string,
-  { at = Date.now(), declared }: { at?: number; declared?: AgentMetadata } = {},
+  { at = Date.now(), declared, images = [] }: { at?: number; declared?: AgentMetadata; images?: string[] } = {},
 ) {
   const actor = actorOf(who, declared)
   const thread = actor && sessionThreadOf(declared)
@@ -221,13 +225,14 @@ async function addMessage(
     userId: who.userId,
     agent: actor ? { ...actor, ...(thread ? { thread } : {}) } : null,
     body,
+    images: images.length ? images : null,
     version: drop.version,
     at,
     editedAt: null,
   }
   await db.insert(dropPickMessages).values(row)
   if (!actor) await reopenQuestion(drop.id, decision)
-  return toMessage({ ...row, by: who.name }, who)
+  return toMessage({ ...row, by: who.name }, who, await answerImagesById(images))
 }
 
 export async function replyToQuestion(
@@ -332,7 +337,10 @@ export async function editAnswerMessage(event: H3Event, drop: DropRow, who: Iden
   const text = body.trim()
   const editedAt = Date.now()
   if (text) await db.update(dropPickMessages).set({ body: text, editedAt }).where(mine)
-  else await db.delete(dropPickMessages).where(mine)
+  else {
+    await db.delete(dropPickMessages).where(mine)
+    await deleteImages(row.images ?? [])
+  }
   const [latest] = await db
     .select({ body: dropPickMessages.body })
     .from(dropPickMessages)
@@ -342,6 +350,7 @@ export async function editAnswerMessage(event: H3Event, drop: DropRow, who: Iden
         eq(dropPickMessages.questionId, row.questionId),
         eq(dropPickMessages.shared, row.shared),
         isNull(dropPickMessages.agent),
+        ne(dropPickMessages.body, ""),
         row.shared ? undefined : eq(dropPickMessages.userId, who.userId),
       ),
     )
@@ -363,7 +372,9 @@ export async function editAnswerMessage(event: H3Event, drop: DropRow, who: Iden
     )
   await noticeApproval(event, drop)
   return {
-    message: text ? toMessage({ ...row, body: text, editedAt, by: who.name }, who) : null,
+    message: text
+      ? toMessage({ ...row, body: text, editedAt, by: who.name }, who, await answerImagesById(row.images ?? []))
+      : null,
     text: latest?.body ?? null,
     ...(decision ? await answerState(drop, who, decision) : {}),
   }
@@ -428,12 +439,12 @@ export type Answer = { options: number[]; text?: string; images?: string[]; mess
 const stale = () =>
   new HTTPError({ status: 409, statusText: "A newer revision is available. Open it before deciding." })
 
-async function imagesOfPick(dropId: string, id: string, voter: string) {
+async function pickBefore(dropId: string, id: string, voter: string) {
   const [row] = await db
-    .select({ images: dropPicks.images })
+    .select({ text: dropPicks.text, images: dropPicks.images })
     .from(dropPicks)
     .where(and(eq(dropPicks.dropId, dropId), eq(dropPicks.questionId, id), eq(dropPicks.voter, voter)))
-  return row?.images ?? []
+  return { text: row?.text ?? undefined, images: row?.images ?? [] }
 }
 
 async function answerState(drop: DropRow, who: Identity, decision: DropDecision) {
@@ -491,12 +502,14 @@ export async function changePick(
   const options = [...new Set(answer.options)].sort((a, b) => a - b)
   if (options.some((option) => !Number.isInteger(option) || !decision.options[option]))
     throw new HTTPError({ status: 400, statusText: "That option doesn't exist." })
-  const text = answer.text?.trim() || undefined
-  const before = await imagesOfPick(drop.id, id, voter)
+  const said = answer.text?.trim() || undefined
+  const before = await pickBefore(drop.id, id, voter)
+  // A message with only images leaves the answer's words as they were.
+  const text = said ?? (answer.message ? before.text : undefined)
   const kept = [...new Set(answer.images ?? [])]
-  if (kept.some((image) => !before.includes(image)))
+  if (kept.some((image) => !before.images.includes(image)))
     throw new HTTPError({ status: 400, statusText: "That image isn't part of this answer." })
-  if (kept.length + files.length > MAX_COMMENT_IMAGES)
+  if ((answer.message ? files.length : kept.length + files.length) > MAX_COMMENT_IMAGES)
     throw new HTTPError({ status: 400, statusText: `An answer takes at most ${MAX_COMMENT_IMAGES} images.` })
   if (!options.length && !text && !kept.length && !files.length)
     throw new HTTPError({ status: 400, statusText: "Pick an option, write an answer, or add an image." })
@@ -506,7 +519,8 @@ export async function changePick(
     throw new HTTPError({ status: 400, statusText: "Answers on folders take no images." })
   const choices = options.map((option) => choiceAt(decision, option))
   const added = files.length ? (await storeImages(await imageParent(drop), files, who.name)).map((row) => row.id) : []
-  const images = [...kept, ...added]
+  // A message's new images go with it in the thread; the answer keeps only the ones it already had.
+  const images = answer.message ? kept : [...kept, ...added]
   const at = Math.max(Date.now(), revision)
   const saved = await db
     .insert(dropPicks)
@@ -544,8 +558,11 @@ export async function changePick(
     await deleteImages(added)
     throw stale()
   }
-  await deleteImages(before.filter((image) => !kept.includes(image)))
-  const message = answer.message && text ? await addMessage(drop, who, decision, text, { at }) : undefined
+  await deleteImages(before.images.filter((image) => !kept.includes(image)))
+  const message =
+    answer.message && (said || added.length)
+      ? await addMessage(drop, who, decision, said ?? "", { at, images: added })
+      : undefined
   await noticeApproval(event, drop)
   const attached = await answerImagesById(images)
   const shown = images.flatMap((image) => attached.get(image) ?? [])

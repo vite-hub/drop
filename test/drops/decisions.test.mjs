@@ -796,6 +796,37 @@ test("an answer takes images next to its option, keeps or drops them, and read_d
   assert.deepEqual(imageRows(), [])
 })
 
+test("a message's images stay with it in the thread, and an image alone is a message that keeps the answer's words", async () => {
+  const made = (await call(publish, doc({ decisions: decision }))).structuredContent
+  const typed = await putImages(made.id, who, { question: "layout", options: [], text: "Fixes", message: true }, [
+    "a.png",
+  ])
+  assert.deepEqual(
+    [typed.text, typed.images, typed.message.body, typed.message.images.length],
+    ["Fixes", undefined, "Fixes", 1],
+  )
+  const alone = await putImages(made.id, who, { question: "layout", options: [], message: true }, ["b.png"])
+  assert.deepEqual([alone.text, alone.message.body, alone.message.images.length], ["Fixes", "", 1])
+  const thread = await threadOf(made.id)
+  assert.deepEqual(
+    thread.map((message) => [message.body, message.images.map((image) => image.id)]),
+    [
+      ["Fixes", [typed.message.images[0].id]],
+      ["", [alone.message.images[0].id]],
+    ],
+  )
+  state.who = agent
+  assert.match(
+    (await call(readDrop, { id: made.id })).content[0].text,
+    /- Owner, v1, [^\n]+"Fixes", with images, to read with read_file by id: \w+ \(https:\/\/drop\.example\/f\//,
+  )
+  state.who = who
+  // Emptying a message with images deletes it and them; the answer keeps the last words.
+  await patch(made.id, alone.message.id, who, "")
+  assert.deepEqual(imageRows(), [typed.message.images[0].id])
+  assert.equal((await threadOf(made.id)).length, 1)
+})
+
 test("read_drop tells the agent the decision, the pick, and when the pick is older than the version", async () => {
   const made = (await call(publish, doc({ decisions: decision }))).structuredContent
   let text = (await call(readDrop, { id: made.id })).content[0].text
