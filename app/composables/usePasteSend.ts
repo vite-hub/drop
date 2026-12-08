@@ -12,7 +12,6 @@ function afterPaste(field: HTMLTextAreaElement, pasted: string) {
   return inserted ? prefix + inserted + suffix : field.value
 }
 
-/** Pasted text sends in the paste. A pasted image only joins the draft, so the reader can still write what it shows. */
 export function usePasteSend() {
   let pending: (() => unknown) | undefined
   const { start } = useTimeoutFn(() => pending?.(), 0, { immediate: false })
