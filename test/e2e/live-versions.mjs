@@ -1116,6 +1116,34 @@ await step(
 )
 
 if (errors.length) console.log(`Page errors:\n${[...new Set(errors)].map((line) => `  ${line}`).join("\n")}`)
+await step("17. Markdown: remove a pasted image-only decision message", async (check) => {
+  const poll = "\n\n::poll{#layout decide}\nWhich layout?\n\n- [ ] Tabs\n- [ ] Sidebar\n::"
+  const { writer } = await openReaders(V1, { poll })
+  const field = writer.getByRole("textbox", { name: "Your own answer" })
+  await field.fill("")
+  await field.evaluate(
+    (element, bytes) => {
+      const clipboardData = new DataTransfer()
+      clipboardData.items.add(new File([Uint8Array.from(bytes)], "reply.png", { type: "image/png" }))
+      element.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }))
+    },
+    [...png(4, 4, [220, 30, 30])],
+  )
+  const remove = writer.getByRole("button", { name: "Remove your image message" })
+  await remove.waitFor({ timeout: WAIT })
+  const image = writer.getByRole("img", { name: "reply.png" })
+  await image.waitFor({ timeout: WAIT })
+  const patched = writer.waitForResponse(
+    (response) => response.request().method() === "PATCH" && new URL(response.url()).pathname.includes("/decision/"),
+  )
+  await remove.click()
+  check((await patched).ok(), "the viewer removes the saved message")
+  await image.waitFor({ state: "detached", timeout: WAIT })
+  await writer.reload()
+  await field.waitFor({ timeout: WAIT })
+  check((await image.count()) === 0, "the image stays removed after reload")
+})
+
 await browser.close()
 const failed = results.filter((result) => result.failures.length)
 console.log(`\n${results.length - failed.length} passed, ${failed.length} failed. Screenshots in ${shots}`)

@@ -150,6 +150,7 @@ export const dropPickMessages = sqliteTable(
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
     agent: text("agent", { mode: "json" }).$type<{ id: string; name?: string; via?: string; thread?: string }>(),
     body: text("body").notNull(),
+    images: text("images", { mode: "json" }).$type<string[]>(),
     version: integer("version").notNull(),
     at: integer("at").notNull(),
     editedAt: integer("edited_at"),

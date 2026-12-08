@@ -16,7 +16,7 @@ const Body = v.object(
     images: v.optional(v.pipe(v.array(v.string()), v.maxLength(MAX_COMMENT_IMAGES))),
     message: v.optional(v.boolean()),
   },
-  "Send { question: the poll's id, options: number[], text?: string, images?: the ids of its images to keep, message?: true when text is new words for the question's thread }, as JSON or as multipart data with new images.",
+  "Send { question: the poll's id, options: number[], text?: string, images?: the ids of its images to keep, message?: true when text and new images are a new message in the question's thread }, as JSON or as multipart data with new images.",
 )
 
 export default defineHandler(async (event) => {

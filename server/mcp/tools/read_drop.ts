@@ -5,7 +5,7 @@ import { HTTPError } from "vite-hub/server"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
 import { isSitePattern, reviewSnippet } from "#shared/review"
-import type { DropDetail, DropPick, DropUnseen, SiteReviewItem } from "#shared/types"
+import type { CommentAttachment, DropDetail, DropPick, DropUnseen, SiteReviewItem } from "#shared/types"
 import { boardOutline } from "#shared/board"
 import { appPageLinks, MAX_LISTED_PAGES } from "#shared/project-bundle"
 import { answersOf, pollNotes, quizBlocks, quizResults } from "../../utils/answers"
@@ -48,12 +48,12 @@ const reviewFields = (review: ChildReview | undefined) => ({
 function answered(pick: DropPick, origin: string) {
   const parts = pick.choices.map((choice) => `${choice.option + 1}. ${choice.title}`)
   if (pick.text) parts.push(`${parts.length ? "with the comment" : "in their own words"}: ${JSON.stringify(pick.text)}`)
-  if (pick.images?.length)
-    parts.push(
-      `with images, to read with read_file by id: ${pick.images.map((file) => `${file.id} (${new URL(file.url, origin).href})`).join(", ")}`,
-    )
+  if (pick.images?.length) parts.push(`with images, to read with read_file by id: ${imageList(pick.images, origin)}`)
   return parts.join(", ")
 }
+
+const imageList = (images: CommentAttachment[], origin: string) =>
+  images.map((file) => `${file.id} (${new URL(file.url, origin).href})`).join(", ")
 
 function reviewMark(child: ReturnType<typeof reviewFields> & { version: number }, origin: string) {
   const version = child.linkedDrop?.version ?? child.version
@@ -109,7 +109,7 @@ function decisionLines(decisions: NonNullable<DropDetail["decisions"]>, version:
         : "One shared answer (decide). Not answered yet."
     const heading = `${decisions.length > 1 ? `### ${index + 1}. ` : ""}#${decision.id}: ${decision.question}`
     const thread = decision.thread?.length
-      ? `\n${decision.resolved ? `Thread under it, resolved${decision.resolved.by ? ` by ${decision.resolved.by}` : ""} ${new Date(decision.resolved.at).toISOString()}; nothing to answer unless someone writes again. Oldest first` : `Thread under it, oldest first (answer with reply and question: "${decision.id}" only if someone is waiting on words; add resolve: true once it's settled)`}:\n${decision.thread.map((message) => `- ${message.agent ? `${message.agent.name} (agent)` : (message.by ?? "Someone")}, v${message.version}, ${new Date(message.at).toISOString()}${message.editedAt ? ", edited" : ""}: ${JSON.stringify(message.body)}`).join("\n")}`
+      ? `\n${decision.resolved ? `Thread under it, resolved${decision.resolved.by ? ` by ${decision.resolved.by}` : ""} ${new Date(decision.resolved.at).toISOString()}; nothing to answer unless someone writes again. Oldest first` : `Thread under it, oldest first (answer with reply and question: "${decision.id}" only if someone is waiting on words; add resolve: true once it's settled)`}:\n${decision.thread.map((message) => `- ${message.agent ? `${message.agent.name} (agent)` : (message.by ?? "Someone")}, v${message.version}, ${new Date(message.at).toISOString()}${message.editedAt ? ", edited" : ""}: ${JSON.stringify(message.body)}${message.images?.length ? `, with images, to read with read_file by id: ${imageList(message.images, origin)}` : ""}`).join("\n")}`
       : ""
     return `${heading}${decision.multiple ? " (more than one option allowed)" : ""}\n${decision.options.map((option, at) => `${at + 1}. ${option.title}${option.image ? ` [picture: ${option.image.alt || option.image.src}]` : ""}${option.recommended ? ` (${option.recommended})` : ""}${option.detail ? ` - ${option.detail}` : ""}`).join("\n")}\n${result}${thread}`
   })
