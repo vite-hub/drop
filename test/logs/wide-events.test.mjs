@@ -431,6 +431,7 @@ test("an abuse report is an audit, kept when info events are sampled out", async
 })
 
 test("each tool call in an MCP batch keeps its own entry and drop", async () => {
+  state.authSecret = "test-auth-secret"
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
   insertDrop("first", { visibility: "private" })
   insertDrop("second", { visibility: "private" })
