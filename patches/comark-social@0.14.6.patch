@@ -1,0 +1,119 @@
+diff --git a/dist/src-R81rwR1n.mjs b/dist/src-R81rwR1n.mjs
+index 9660e7a..20d9c64 100644
+--- a/dist/src-R81rwR1n.mjs
++++ b/dist/src-R81rwR1n.mjs
+@@ -738,6 +738,43 @@ const contentOf = (node) => childrenOf(node).flatMap((child) => isTemplate(child
+ function isPicture(value) {
+ 	return !/^([a-z][a-z\d+.-]*):/i.exec(value)?.[1]?.toLowerCase() || Boolean(webUrl(value)) || value.startsWith("data:image/");
+ }
++const GITHUB_AVATAR = /^@([a-z\d][a-z\d-]{0,38})$/i;
++const ACCOUNT_AVATAR = /^([a-z][a-z\d-]*):([\w.-]+)$/i;
++const MASTODON_AVATAR = /^(mastodon):([\w.-]+@[a-z\d-]+(?:\.[a-z\d-]+)*)$/i;
++/** The picture an `avatar` prop names: an account's (`@login` on GitHub, `provider:name` through unavatar.io), or the address as written. */
++function avatarOf(value) {
++	const login = GITHUB_AVATAR.exec(value)?.[1];
++	if (login) return `https://github.com/${login}.png?size=96`;
++	if (isPicture(value)) return value;
++	const [, provider, name] = ACCOUNT_AVATAR.exec(value) ?? MASTODON_AVATAR.exec(value) ?? [];
++	if (!provider || !name) return void 0;
++	return provider.toLowerCase() === "github" ? `https://github.com/${name}.png?size=96` : `https://unavatar.io/${provider.toLowerCase()}/${encodeURIComponent(name)}`;
++}
++/** A post's or message's pictures as a grid. Several zoom with comark-zoom as one gallery, paged with the zoomed view's arrows and strip like a carousel, so they're marked here, as a `::gallery`'s are, even where `zoom({ images: false })`. */
++function mediaGrid(media) {
++	const gallery = media.length > 1;
++	return [
++		"div",
++		{
++			class: "csl-media",
++			"data-count": String(Math.min(media.length, 4)),
++			...gallery ? { "data-zoom-gallery": "" } : {}
++		},
++		...media.map(([tag, attrs, ...children]) => gallery && tag === "img" && !("data-zoom" in attrs) ? [
++			tag,
++			{
++				...attrs,
++				"data-zoom": "",
++				tabindex: "0"
++			},
++			...children
++		] : [
++			tag,
++			attrs,
++			...children
++		])
++	];
++}
+ /** Reads a written `::post` or `:::post`, and its quoted post, into what the card draws. */
+ function readPost(node, nameOf, data, issues, quoting, thread) {
+ 	const name = nameOf(node);
+@@ -751,11 +788,10 @@ function readPost(node, nameOf, data, issues, quoting, thread) {
+ 		message: `${name}: \`url\` is "${url}", which isn't an http or https address, so the card links nowhere. Write the post's full address, such as https://x.com/jack/status/20.`
+ 	});
+ 	const writtenAvatar = text(attrs.avatar);
+-	const avatarOk = isPicture(writtenAvatar);
+-	const avatar = avatarOk ? writtenAvatar : "";
+-	if (!avatarOk) issues.push({
++	const avatar = avatarOf(writtenAvatar) ?? "";
++	if (writtenAvatar && !avatar) issues.push({
+ 		rule: "comark/social/invalid-url",
+-		message: `${name}: \`avatar\` is "${writtenAvatar}", which isn't a picture's address, so the card shows the author's initial. Write an https address, a path, or a \`data:image/\` URI.`
++		message: `${name}: \`avatar\` is "${writtenAvatar}", which isn't a picture's address or an account, so the card shows the author's initial. Write an https address, a path, a \`data:image/\` URI, \`@login\` for a GitHub account, or \`x:handle\` for an account on any network unavatar.io knows.`
+ 	});
+ 	const written = text(attrs.platform).toLowerCase();
+ 	if (written && !isPlatform(written)) issues.push({
+@@ -1038,14 +1074,7 @@ function drawPost(post, look) {
+ 		{ class: "csl-text" },
+ 		...post.text
+ 	]);
+-	if (post.media.length) children.push([
+-		"div",
+-		{
+-			class: "csl-media",
+-			"data-count": String(Math.min(post.media.length, 4))
+-		},
+-		...post.media
+-	]);
++	if (post.media.length) children.push(mediaGrid(post.media));
+ 	if (post.quote) children.push(drawPost(post.quote, {
+ 		...look,
+ 		quote: true,
+@@ -1237,10 +1266,11 @@ function readMessage(node, name, platform, data, look, issues) {
+ 		rule: "comark/social/missing-sender",
+ 		message: `${name} has no \`from\`, so it shows on the left with no name. Write who sent it, such as \`from="Ada"\`.`
+ 	});
+-	const avatar = text(attrs.avatar);
+-	if (avatar && !isPicture(avatar)) issues.push({
++	const writtenAvatar = text(attrs.avatar);
++	const avatar = writtenAvatar ? avatarOf(writtenAvatar) : void 0;
++	if (writtenAvatar && !avatar) issues.push({
+ 		rule: "comark/social/invalid-url",
+-		message: `${name}: \`avatar\` is "${avatar}", which isn't a picture's address, so the message shows the sender's initial. Write an https address, a path, or a \`data:image/\` URI.`
++		message: `${name}: \`avatar\` is "${writtenAvatar}", which isn't a picture's address or an account, so the message shows the sender's initial. Write an https address, a path, a \`data:image/\` URI, \`@login\` for a GitHub account, or \`x:handle\` for an account on any network unavatar.io knows.`
+ 	});
+ 	const writtenTime = text(attrs.time);
+ 	const time = writtenTime ? sentAt(writtenTime, look) : void 0;
+@@ -1254,7 +1284,7 @@ function readMessage(node, name, platform, data, look, issues) {
+ 	});
+ 	return {
+ 		from,
+-		...avatar && isPicture(avatar) ? { avatar } : {},
++		...avatar ? { avatar } : {},
+ 		...time ? { time } : {},
+ 		text: body.text,
+ 		media: body.media
+@@ -1326,14 +1356,7 @@ function drawConversation(chat, look) {
+ 				{ class: "csl-text" },
+ 				...message.text
+ 			]] : [],
+-			...message.media.length ? [[
+-				"div",
+-				{
+-					class: "csl-media",
+-					"data-count": String(Math.min(message.media.length, 4))
+-				},
+-				...message.media
+-			]] : []
++			...message.media.length ? [mediaGrid(message.media)] : []
+ 		];
+ 		const body = [];
+ 		if (showSenders && start && !mine && message.from) body.push([

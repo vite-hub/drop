@@ -115,6 +115,18 @@ test("cache hits do not read source or render again, and deletion removes the re
   assert.equal(state.entries.size, 0)
 })
 
+test("a warm post render from before gallery zoom is refreshed on the next read", async () => {
+  const source = '::post{author="Ada"}\n![One](https://example.com/1.png)\n![Two](https://example.com/2.png)\n::'
+  state.entries.set(KEY, {
+    integrity: "0.14.6+drop.51",
+    mtime: Date.now(),
+    value: { title: "Untitled document", html: '<div class="csl-media" data-count="2"></div>', source },
+  })
+  const refreshed = await renderMarkdownCached("doc.md", async () => source)
+  assert.match(refreshed.html, /<div class="csl-media" data-count="2" data-zoom-gallery/)
+  assert.equal(calls.writes.length, 1)
+})
+
 test("a warm render from before the foldable outline gets the new button and script", async () => {
   const sections = Array.from({ length: 10 }, (_, index) => `## Section ${index + 1}\n\nText.`).join("\n\n")
   const source = `# Plan\n\n${sections}`

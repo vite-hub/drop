@@ -25,6 +25,33 @@ test("wide tables of IDs scroll on phones, but tables with prose can still becom
   assert.doesNotMatch(prose.html, /<table[^>]*data-drop-scroll-table/)
 })
 
+test("a post's pictures zoom as one gallery, and its avatar can name an account", async () => {
+  const markdown = `::post{platform="x" author="Maxi" handle="_onmax" avatar="x:_onmax"}
+Three pictures.
+
+![One](https://example.com/1.png)
+![Two](https://example.com/2.png)
+![Three](https://example.com/3.png)
+::
+`
+  assert.deepEqual(await lintMarkdown(markdown), [])
+  const { html } = await renderMarkdownCached("post-gallery.md", async () => markdown)
+  assert.match(
+    html,
+    /<div class="csl-media" data-count="3" data-zoom-gallery(?:="")?>\s*<img src="https:\/\/example\.com\/1\.png" alt="One" data-zoom(?:="")? tabindex="0"/,
+  )
+  assert.match(html, /<img class="csl-avatar" src="https:\/\/unavatar\.io\/x\/_onmax"/)
+})
+
+test.each([
+  '::post{author="Kevin" avatar="mastodon:kpwags@hachyderm.io"}\nHello.\n::',
+  ':::conversation\n::message{from="Kevin" avatar="mastodon:kpwags@hachyderm.io"}\nHello.\n::\n:::',
+])("a Mastodon account supplies an avatar: %s", async (markdown) => {
+  assert.deepEqual(await lintMarkdown(markdown), [])
+  const { html } = await renderMarkdownCached("mastodon-avatar.md", async () => markdown)
+  assert.match(html, /<img class="csl-avatar" src="https:\/\/unavatar\.io\/mastodon\/kpwags%40hachyderm\.io"/)
+})
+
 // The examples draw icons from the Iconify API and a diagram on Kroki; answer both here, so the test needs no network.
 const network = globalThis.fetch
 beforeAll(() => {
