@@ -69,18 +69,18 @@ test("turning skills off and on writes the table, and a later read finds the sam
     { name: "pr-evidence", enabled: 0, updated_by: "admin-1" },
     { name: "prototype", enabled: 0, updated_by: null },
   ])
-  await settings.set("slidev", false)
+  await settings.set("data-explorer", false)
   later()
-  assert.deepEqual(await offNames(), ["pr-evidence", "prototype", "slidev"])
+  assert.deepEqual(await offNames(), ["data-explorer", "pr-evidence", "prototype"])
 
   await settings.set("pr-evidence", true)
   await settings.set("prototype", true)
   assert.deepEqual(rows(), [
+    { name: "data-explorer", enabled: 0, updated_by: null },
     { name: "pr-evidence", enabled: 1, updated_by: null },
     { name: "prototype", enabled: 1, updated_by: null },
-    { name: "slidev", enabled: 0, updated_by: null },
   ])
-  await settings.set("slidev", true)
+  await settings.set("data-explorer", true)
   assert.deepEqual(
     rows().map((row) => row.enabled),
     [1, 1, 1],
@@ -132,22 +132,22 @@ test("the admin route turns a skill off and answers 404 for an unknown skill", a
 
 test("another instance's change shows within a minute, and a failed read is not kept", async () => {
   assert.deepEqual(await offNames(), [])
-  sql.exec("UPDATE skill_settings SET enabled = 0 WHERE name = 'slidev'")
+  sql.exec("UPDATE skill_settings SET enabled = 0 WHERE name = 'data-explorer'")
   assert.deepEqual(await offNames(), [])
   later()
-  assert.deepEqual(await offNames(), ["slidev"])
+  assert.deepEqual(await offNames(), ["data-explorer"])
 
   sql.exec("ALTER TABLE skill_settings RENAME TO skill_settings_away")
   try {
     later()
     await assert.rejects(settings.enabled(), (error) => error.code === "SKILL_SETTINGS_UNAVAILABLE")
-    const [error] = await settings.set("slidev", true)
+    const [error] = await settings.set("data-explorer", true)
     assert.equal(error.code, "SKILL_SETTINGS_UNAVAILABLE")
   } finally {
     sql.exec("ALTER TABLE skill_settings_away RENAME TO skill_settings")
   }
-  assert.deepEqual(await offNames(), ["slidev"])
-  await settings.set("slidev", true)
+  assert.deepEqual(await offNames(), ["data-explorer"])
+  await settings.set("data-explorer", true)
   assert.deepEqual(await offNames(), [])
 })
 
@@ -159,11 +159,11 @@ test("concurrent toggles from separate served settings instances preserve both s
   const previouslyOff = rows()
     .filter(({ enabled }) => !enabled)
     .map(({ name }) => name)
-  const expectedOff = [...new Set([...previouslyOff, "prototype", "slidev"])].toSorted()
+  const expectedOff = [...new Set([...previouslyOff, "prototype", "data-explorer"])].toSorted()
   const start = queries.length
   try {
     await roundTrips(async () => {
-      const results = await Promise.all([settings.set("prototype", false), other.set("slidev", false)])
+      const results = await Promise.all([settings.set("prototype", false), other.set("data-explorer", false)])
       for (const [error, result] of results) {
         assert.equal(error, undefined)
         assert.equal(result.enabled, false)
@@ -180,6 +180,6 @@ test("concurrent toggles from separate served settings instances preserve both s
     assert.deepEqual(await offNames(), expectedOff)
   } finally {
     await settings.set("prototype", true)
-    await other.set("slidev", true)
+    await other.set("data-explorer", true)
   }
 })

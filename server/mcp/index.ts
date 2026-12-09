@@ -6,6 +6,7 @@ import * as v from "valibot"
 import { MCP_INSTRUCTIONS, MCP_SERVER_INFO } from "#shared/mcp"
 import { identify } from "../utils/identity"
 import { requestLog } from "../utils/logs"
+import { guideResources } from "../utils/agent-guide"
 import { mcpSkills, skillResources } from "../utils/mcp-skills"
 import addressFeedback from "./prompts/address_feedback"
 import watchPrompt from "./prompts/watch"
@@ -131,7 +132,7 @@ export function mcpFor(origin: string) {
         ...siteCommentTools,
       ],
       prompts: [addressFeedback, watchPrompt],
-      resources: skillResources,
+      resources: [...guideResources, ...skillResources],
       onToolCall: ({ name, result, durationMs, event }) => {
         const log = useLogger(event)
         const failed = "isError" in result && Boolean(result.isError)

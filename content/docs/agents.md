@@ -1,6 +1,6 @@
 ---
 title: Connect an agent
-description: Agents reach Drop over MCP. They sign in through your browser once; there are no keys to paste. Drop's skills come with the server.
+description: Agents reach Drop over MCP. They sign in through your browser once; there are no keys to paste. Drop's MCP server instructions already tell agents how to publish, read feedback and write documents people can review. Drop's skills come with the server.
 ---
 
 ## Add the server {#add-the-server}
@@ -17,7 +17,7 @@ For drop.vitehub.dev, the Drop plugin adds the server and the [skills](#skill) i
 - **Claude Code:** Run `claude plugin marketplace add vite-hub/drop`, then `claude plugin install drop@drop`. In Claude Code, open `/mcp`, select the Drop plugin server, and authenticate in your browser.
 - **Codex:** Run `codex plugin marketplace add vite-hub/drop`, then `codex plugin add drop@drop`. Run `codex mcp login drop` and finish signing in through your browser.
 
-To answer a drop's comments, run `/drop:feedback` in Claude Code, or `$feedback` in Codex, with the drop's link or a prompt you copied from a thread with [**Copy**](/docs/review).
+To answer a drop's comments, open the drop and select [**Copy prompt** in the review toolbar](/docs/review#comments). Paste it into your connected Claude Code or Codex session so the agent can read the drop and address the open threads.
 
 ## How sign-in works {#sign-in}
 
@@ -32,19 +32,11 @@ Clients that discover the issuer directly find it at `/.well-known/oauth-authori
 
 ## Skills {#skill}
 
-Drop's skills come with the server through the MCP Skills extension (`skills/list` and `skill://` resources), so connected clients that support skills load them on their own:
+Drop's MCP server instructions already tell agents how to publish, read feedback and write documents people can review. Drop's skills come with the server through the MCP Skills extension (`skills/list` and `skill://` resources), so connected clients that support skills load them on their own:
 
-- `vitehub-drop` tells agents how to drop docs, publish apps, read feedback, and write documents people can review.
 - `pr-evidence` builds the before and after for a pull request that changes something visible: screenshots with hand-drawn marks and notes, dropped in Drop, and a comment on the pull request that links to it.
-- `review-folder` puts what waits on you into one folder with a drop per task: you step through it with :kbd[J] and :kbd[K], comment on the task you mean, and answer its questions, a pull request with its before/after and diff. Each round is the next version of the same drop, and your agent reads your answers back. See [the folder review](/docs/review#folders).
-- `handoff` sums up the current conversation in a doc and drops it, so another agent, a colleague, or a new session picks the work up from the link.
 - `prototype` builds a UI several genuinely different ways on one page that opens as a canvas: every version side by side at its real size, live, with deployed previews as items beside the sketches, and a flow as rows of screens with arrows from the button you press. People open one full size, comment on the one they mean, and pick one; each round of feedback becomes the next version.
 - `data-explorer` turns a dataset, such as a CSV, an export, or what your agent pulls from PostHog or another tool, into one interactive page: findings, charts, matrices and tables behind tabs, and a sidebar where a click on any name filters the whole page. Publish it to Drop and a rebuild on new data becomes the next version at the same link.
-- `wrapped` turns a year of numbers from your sources, such as GitHub, product analytics, a CRM or a support inbox, into a Wrapped: a phone-shaped story of bold slides, one number each, that ends on a share card. Every number comes from a ledger that says where and how it was read. Publish it to Drop and a rebuild on fresh data becomes the next version at the same link.
-- `code-along` turns code into a page someone works through: a guide in steps beside a file tree, an editor and a live preview that reruns as they type. Use it to learn a codebase or a concept, to try a prototype, or to code something together from a starting point your agent prepares. People comment on any step, and the next version keeps the link.
-- `show-me` explains the current topic with diagrams and short docs in Drop. Agents use it only when you ask for it.
-- `learning` keeps a model of what you know per topic in a `learning` folder, with the answers behind it and when each concept is due for review, so a lesson starts where your knowledge stops. It also quizzes you, in chat or in a doc, to place you on a new topic or review what's due. The first time, it suggests the folders to create.
-- `skill-hub` shares agent skills through a Drop folder: it publishes a skill from your disk into the folder, and installs one from it into the agents you pick. See [Share skills from a folder](#skill-hub).
 
 The **Skills** page lists the skills this Drop serves, each with its source on GitHub. An admin can switch a skill off there so this Drop instance no longer serves it. The same switches are in the ViteHub Console under **Served skills**, and in `vitehub served-skills`. Other server instances see a change within a minute. This does not change the skills bundled in the Git plugin.
 
@@ -56,18 +48,30 @@ npx skills add $ORIGIN
 
 Add `--skill <name>` to install one, such as `--skill pr-evidence`. `npx skills update` brings installed skills up to date.
 
-Agents that discover skills over HTTP find them at `/.well-known/agent-skills/index.json`, which follows [Agent Skills Discovery](https://github.com/cloudflare/agent-skills-discovery-rfc) v0.2.0, and at the older `/.well-known/skills/`. Fetching Drop's home page with `Accept: text/markdown` returns the `vitehub-drop` skill.
+Agents that discover skills over HTTP find them at `/.well-known/agent-skills/index.json`, which follows [Agent Skills Discovery](https://github.com/cloudflare/agent-skills-discovery-rfc) v0.2.0, and at the older `/.well-known/skills/`. Fetching Drop's home page with `Accept: text/markdown` returns the agent start guide.
 
-Agents that start from the web read `/llms.txt`, an index of everything below, and `/agents.md`, a start guide with this Drop's limits and the skill. Every docs page is also Markdown at its path plus `.md`, such as `/docs/agents.md`.
+Agents that start from the web read `/llms.txt`, an index of everything below, and `/agents.md`, a start guide with this Drop's limits and how to publish. Every docs page is also Markdown at its path plus `.md`, such as `/docs/agents.md`.
 
 ### Share skills from a folder {#skill-hub}
 
-A **skill hub** is a folder with one subfolder per skill, laid out as the `skill-hub` skill describes. Ask your agent to publish a skill into it, and anyone who can open the folder installs from it.
+A **skill hub** is a folder with one subfolder per skill, laid out like this. Ask your agent to publish a skill into it, and anyone who can open the folder installs from it.
+
+```text
+skill-hub/                       the hub
+  release-notes/                 one subfolder per skill, named after it
+    SKILL                        doc with the SKILL.md text, frontmatter included
+    references/
+      format                     references/format.md
+    scripts/
+      check.mjs                  a file drop: scripts/check.mjs
+```
+
+A doc becomes `<its path>/<slug>.md`, except the doc with slug `skill`, which becomes `SKILL.md`. A file drop keeps its file name. The skill's `name` in the frontmatter matches its subfolder; the link leaves out a skill whose name doesn't.
 
 | Hub's share | Install | Update |
 | --- | --- | --- |
 | Public link, or Public, anyone comments | `npx skills add <folder link>` | `npx skills update` |
-| Only me, Team, or Team can edit | Ask an agent with the `skill-hub` skill | Ask the agent again |
+| Only me, Team, or Team can edit | Ask your agent to download it over MCP and run the CLI on the copy | Ask the agent again |
 
 A public hub's link works as a skills CLI source. The **Install** button on the hub's page copies the command, and on a skill's folder it adds `--skill <name>` to install only that skill:
 

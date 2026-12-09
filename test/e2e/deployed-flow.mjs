@@ -184,8 +184,12 @@ assert.equal(
   true,
 )
 const [skill] = (await mcp("skills/list")).result.skills
-assert.equal(skill.frontmatter.name, "vitehub-drop")
-assert.match((await mcp("resources/read", { uri: skill.uri })).result.contents[0].text, /^---\nname: vitehub-drop/)
+assert.equal(skill.frontmatter.name, "data-explorer")
+assert.match((await mcp("resources/read", { uri: skill.uri })).result.contents[0].text, /^---\nname: data-explorer/)
+assert.match(
+  (await mcp("resources/read", { uri: "drop://guide/documents" })).result.contents[0].text,
+  /^# Writing files for Drop/,
+)
 
 // SVG comes straight from Shiki, no browser involved.
 const svgResponse = await fetch(new URL("/api/code", origin), {
