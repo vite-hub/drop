@@ -49,3 +49,25 @@ const label = "Save draft";
 ````
 
 Use exactly two fenced blocks in the same language: before, then after. Set `file` to the file's path (or name it on the first fence with `[src/review.ts]`), and set `line` to the positive starting line number shared by the two snippets. For a new file, leave the first fence empty; for a deletion, leave the second empty. Show one file per block and put prose outside it. Do not put unified `diff` or `patch` text inside `::diff`.
+
+## Pull
+
+`````md
+::pull{title="Page the drops list" href="https://github.com/acme/drop/pull/42"}
+:::scope{title="Page the list"}
+The list reads its page size from the query.
+````diff
+diff --git a/server/api/drops.get.ts b/server/api/drops.get.ts
+--- a/server/api/drops.get.ts
++++ b/server/api/drops.get.ts
+@@ -12,3 +12,3 @@ export default defineEventHandler(async (event) => {
+   const user = await requireUser(event)
+-  const limit = 20
++  const limit = Number(getQuery(event).limit ?? 20)
+   return listDrops(user, { limit })
+````
+:::
+::
+`````
+
+`::pull` shows a pull request's whole `git diff`, closed to one line with its counts until a reader opens it. Paste the output of `gh pr diff` into a `diff` fence, here the unified text that `::diff` refuses. Open the fence with one more backtick than the longest run of backticks in the diff. With more than one intent, split by file into `:::scope`s, each with a title of four words or fewer, a line on why its files change, and a fence with only those files' diffs.

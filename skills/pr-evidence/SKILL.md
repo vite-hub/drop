@@ -1,11 +1,17 @@
 ---
 name: pr-evidence
-description: "Builds a pull request's before/after evidence in Drop: screenshots with hand-drawn marks for a UI change, or the changed lines for a code change, then comments its link on the pull request. Use when a pull request changes something visible, the user asks for before/after screenshots or a visual review, or reviewers need to see what changed."
+description: "Builds a pull request's evidence in Drop: a before and after for every change, almost no text, and the pull request's code diff at the very bottom. Then comments its link on the pull request. Use when a pull request changes something visible, the user asks for before/after screenshots, a recording or a visual review, or reviewers need to see what changed."
 ---
 
 # Pull-request evidence
 
-Show reviewers what changed on screen, marked up so they don't have to hunt for it. You write Markdown with comark-ui components; Drop renders it as a page with hand-drawn marks, numbered notes, and arrows. When nothing changes on screen, as in a refactor, the code is the evidence: skip [Capture](#capture) and show it as [a code change](#code-changes).
+Show reviewers what changed, before and after, and nothing else. You write Markdown with comark-ui components; Drop renders it as a page. The page has this shape, top to bottom:
+
+1. one line with the steps to reach the screen;
+2. one board per change: a `##` claim heading and its before and after;
+3. at the very bottom, the pull request's code diff, closed until a reader opens it.
+
+Almost no text: a reader skims the headings and looks at the images. When nothing changes on screen, as in a refactor, the before and after are the code itself: skip [Capture](#capture) and let the boards show the changed lines with `::diff`.
 
 ## Where it lives
 
@@ -30,13 +36,13 @@ When the pull request already has a task in a review folder (one drop per task),
 
 ## Write
 
-The screenshots are the evidence for UI changes, and the reader looks at them, not at the words around them. Every sentence you add is one more the reader skips, so the doc stays nearly wordless: a heading per board, the images, and a note only where the eye would miss the change. For code changes, the diff is the evidence; show the changed lines as described in [Code changes](#code-changes).
+The reader looks at the images, not at the words around them. Every sentence you add is one more the reader skips, so the doc stays nearly wordless: a heading per board, the images, and a note only where the eye would miss the change.
 
-Split the change into boards, one per thing a reviewer should notice. Each board is:
+Split the change into boards, one per thing a reviewer should notice. Every board shows a before and an after:
 
 - a `##` heading that says what the change does, as a claim: "Lead with what actually failed.", not "Error screen". The heading is the board's explanation, and often its only text;
-- a `::compare` of before and after, or one `::screenshot` when a single state shows it;
-- a `::diff`, when the code is the point. See [Code changes](#code-changes).
+- a `::compare` of before and after. For a change in motion, two short recordings, before and after, in the same board. A new screen's before is the screen it replaces;
+- a `::diff` after the compare, only when a few lines are the point of the board. See [Code](#code).
 
 When the change is to copy or a doc, mark it in the text with `:suggestion` and `:comment`, each with its reason as a note, as [the comments reference](references/review.md#comments) shows.
 
@@ -72,15 +78,30 @@ The first thing a reader can act on.
 
 Before writing a mark, read [the annotations reference](references/review.md#annotations) for the syntax Drop renders.
 
-Above the first board, write one line with the steps to reach the screen. Each preview URL goes in its screenshot's `href`, not in the text. What changed since the last version goes in the version's `note`, never in the doc. No tables or paragraphs that describe what the images show, and never a doc that explains a change it doesn't show.
+The one line above the first board has the steps to reach the screen. Each preview URL goes in its screenshot's `href`, not in the text. What changed since the last version goes in the version's `note`, never in the doc. No tables or paragraphs that describe what the images show, and never a doc that explains a change it doesn't show.
 
 The doc shows the change, and nothing the page or the pull request already shows: not its links, its date, its CI or check results. How the work went (the checks you ran, retries, CI counts, who has reviewed) belongs in your report to the user. When you're asked to put that report in the doc, end it with one `## For <name>` section of at most five bullets: the verdict first (ready, or blocked and why), the cause in one sentence, each decision they have to make as a question, and anything you couldn't check. A side question gets its answer in one line there.
 
 Before publishing, read every note and caption once more against its screenshot. Delete any caption that isn't the exception above. If a note is the second on a board or fails the checks above, delete its entire `annotation` block; Drop rejects empty annotations.
 
-### Code changes
+## Code
 
-A `::diff` shows one file's lines before and after, the way a review shows a suggested change. Copy the lines from the pull request's diff, a few around the change, and set `line` to where they start in the file, so a reviewer can find them. One diff shows one file: a change that adds a component and uses it is two diffs, the new file first with an empty before block. When the same change repeats across files, show one of them and name the others in the line above it, like "The same change in Forecast, Alerts, and 11 more pages." That line also says what the change does. The syntax is in [the diff reference](references/review.md#diff).
+The doc ends with the pull request's code diff, after the last board and under a `## Code` heading, so a reviewer who believes the images can stop above it and one who doesn't can open it. Use one `::pull` with the output of `gh pr diff <number>`, split by intent into `:::scope`s of four words or fewer, each with one line on why its files change. A one-intent pull request is one scope. Leave out lockfiles and generated files. The syntax is in [the pull reference](references/review.md#pull).
+
+`::pull` is the only place the whole diff goes. Inside a board, a `::diff` shows one file's lines before and after, a few around the change, with `line` set to where they start. One diff shows one file: a change that adds a component and uses it is two diffs, the new file first with an empty before block. When the same change repeats across files, show one of them and name the others in the line above it, like "The same change in Forecast, Alerts, and 11 more pages." The syntax is in [the diff reference](references/review.md#diff).
+
+```md
+## Code
+
+::pull{title="Lead with the message" href="https://github.com/acme/app/pull/12"}
+:::scope{title="Message first"}
+The heading reads the message, not the type.
+````diff
+<gh pr diff output for these files>
+````
+:::
+::
+```
 
 ## Publish
 
