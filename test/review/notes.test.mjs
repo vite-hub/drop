@@ -25,6 +25,7 @@ const { default: session } = await import("../../server/api/review/notes/session
 const { default: commentsGet } = await import("../../server/api/review/comments.get.ts")
 const { default: commentsPost } = await import("../../server/api/review/comments.post.ts")
 const { default: presencePost } = await import("../../server/api/review/presence.post.ts")
+const { default: promptGet } = await import("../../server/api/review/prompt.get.ts")
 const { default: membersOnly } = await import("../../server/middleware/0.2.members-only.ts")
 const { default: agentsList } = await import("../../server/api/agents/index.get.ts")
 const { default: agentDelete } = await import("../../server/api/agents/[id].delete.ts")
@@ -453,6 +454,46 @@ test("a review token without the extension claim still needs its page's Origin, 
   assert.equal(await presenceOrigin(fromExtension, fromExtension.req, chromeOrigin), false)
   const expires = (await readReviewToken(request("/"), token)).e
   assert.ok(expires > Date.now() + 3_600_000, "A page's own review token keeps its 12 hours")
+})
+
+test("Copy prompt in the extension gets the prompt with its own token, and a page's token never does", async () => {
+  review("site")
+  const { token } = (await openSession({ origin: SITE, target: "site" })).body
+  const prompt = (bearerToken, headers = {}) =>
+    reply(promptGet, request("/api/review/prompt", { headers: { ...headers, authorization: `Bearer ${bearerToken}` } }))
+  assert.deepEqual(await prompt(token).then(({ status, body }) => ({ status, body })), {
+    status: 200,
+    body: { prompt: null },
+  })
+  const form = new FormData()
+  form.append(
+    "data",
+    JSON.stringify({
+      body: "Make the button bigger",
+      page: "/pricing",
+      selector: "main > button",
+      ox: 100,
+      oy: 200,
+      ow: 300,
+      oh: 150,
+      viewport: { width: 1440, height: 900 },
+    }),
+  )
+  const sent = await answer(
+    commentsPost,
+    request("/api/review/comments", { method: "POST", headers: bearer(token), body: form }),
+  )
+  assert.equal(sent.status, 200, await sent.clone().text())
+  const copied = await prompt(token)
+  assert.equal(copied.status, 200)
+  assert.match(copied.body.prompt, /^Resolve my comment 1 on "site" in Drop\.\n\nhttps:\/\/drop\.example\/d\/site\//)
+  assert.equal(copied.headers.get("access-control-allow-origin"), null)
+  const page = (await signReviewToken(request("/"), { d: "site", u: adaId, n: "Ada", o: SITE })).token
+  const refused = await prompt(page, { origin: SITE })
+  assert.equal(refused.status, 403, "the prompt carries the drop's link, which the page never learns")
+  assert.equal(refused.body.prompt, undefined)
+  state.members = "ada@example.com"
+  assert.equal(await membersOnly(request("/api/review/prompt")), undefined)
 })
 
 test("Connected agents names the extension, and disconnecting it ends its notes access at once", async () => {
