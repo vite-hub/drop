@@ -61,20 +61,12 @@ codex mcp login drop
 
 Finish signing in through the browser before using Drop tools. The plugin connects to drop.vitehub.dev; for a Drop you host, add its `/mcp` as step 2 above says.
 
-`/drop:feedback` in Claude Code (`$feedback` in Codex) reads a drop's comments that wait for an answer, and answers them.
-
 ## Install the skills
 
 **data-explorer** turns a CSV, a JSON export or an API into one interactive dashboard page: findings, charts and tables behind tabs, with a filter sidebar. It needs no Drop account, and it's MIT.
 
 ```sh
 npx skills add vite-hub/drop --skill data-explorer
-```
-
-**wrapped** turns a year of numbers from GitHub, product analytics, a CRM or any other source into a Wrapped: a story of bold slides, one number each, where every number comes from a ledger. It needs no Drop account either, and it's MIT.
-
-```sh
-npx skills add vite-hub/drop --skill wrapped
 ```
 
 To pick from all of Drop's skills, leave out `--skill`; the [skills CLI](https://github.com/vercel-labs/skills) asks which skills and which agents:
@@ -107,10 +99,10 @@ pnpm dev          # http://localhost:3000, sign in at /?signin=1
 
 Built with [ViteHub](https://vitehub.dev) (auth, database, blob), [Comark](https://github.com/comarkdown/comark), [Shiki](https://shiki.style), [nitro-mcp-toolkit](https://github.com/nuxt-modules/mcp-toolkit), and [evlog](https://www.evlog.dev).
 
-The hand mark is [Twemoji](https://github.com/twitter/twemoji) via [Iconify](https://iconify.design/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The `handoff` skill is adapted from Matt Pocock's [handoff skill](https://github.com/mattpocock/skills/blob/main/skills/productivity/handoff/SKILL.md), `show-me` from HumanLayer's [show-me skill](https://github.com/humanlayer/skills/blob/main/plugins/show-me/skills/show-me/SKILL.md), both MIT, `prototype` follows the loop of Matt Pocock's [prototype skill](https://github.com/mattpocock/skills/blob/main/skills/engineering/prototype/SKILL.md), and `learning` builds on the mission and evidence-only records of his [teach skill](https://github.com/mattpocock/skills/blob/main/skills/productivity/teach/SKILL.md). The `slidev` skill is Slidev's own ([skills/slidev](https://github.com/slidevjs/slidev/tree/main/skills/slidev), MIT), copied unchanged at `73053ab` by `scripts/sync-slidev-skill.mjs`.
+The hand mark is [Twemoji](https://github.com/twitter/twemoji) via [Iconify](https://iconify.design/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The `prototype` skill follows the loop of Matt Pocock's [prototype skill](https://github.com/mattpocock/skills/blob/main/skills/engineering/prototype/SKILL.md) (MIT).
 
 ## License
 
 Drop's code is public under the [Business Source License 1.1](LICENSE). Running it is free for one or two people, and trying it out is free at any size. A team of 3 or more needs a license, $9 per member a month: see [Pricing](https://drop.vitehub.dev/pricing) or write to hello@onmax.me. Each version becomes Apache-2.0 four years after it's published.
 
-Drop was Apache-2.0 up to commit `832a57a`, and that code stays Apache-2.0. Files that carry their own license, such as the ported Brainless components and the `slidev` skill, keep it.
+Drop was Apache-2.0 up to commit `832a57a`, and that code stays Apache-2.0. Files that carry their own license, such as the ported Brainless components, keep it.

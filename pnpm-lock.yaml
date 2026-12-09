@@ -338,9 +338,6 @@ importers:
       drizzle-kit:
         specifier: 1.0.0-rc.6
         version: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@libsql/client@0.18.0)(bun-types@1.4.4)(postgres@3.4.9)(sql.js@1.15.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7))(oxc-parser@0.158.0)
-      es-module-lexer:
-        specifier: 3.0.5
-        version: 3.0.5
       knip:
         specifier: 6.48.0
         version: 6.48.0

@@ -11,7 +11,7 @@
   "interface": {
     "displayName": "Drop",
     "shortDescription": "Review what your agent makes",
-    "longDescription": "Your agent publishes its plan, page, or app to Drop and sends you a link. You comment on the exact spot, and it reads the comments and publishes the next version. The skills cover pull request evidence, prototypes, data dashboards, handoffs, slides, and lessons.",
+    "longDescription": "Your agent publishes its plan, page, or app to Drop and sends you a link. You comment on the exact spot, and it reads the comments and publishes the next version. The skills cover pull request evidence, prototypes, and data dashboards.",
     "developerName": "ViteHub",
     "category": "Productivity",
     "capabilities": ["Interactive", "Read", "Write"],
