@@ -65,10 +65,6 @@ test("Discovery v0.2.0: a multi-file skill is a tar.gz of the skill directory, S
     files.find((file) => file.name === "assets/picker.js").text,
     await readFile(new URL("prototype/assets/picker.js", root), "utf8"),
   )
-
-  const single = index.skills.find((skill) => skill.name === "handoff")
-  assert.equal(single.type, "skill-md")
-  assert.equal(single.digest, await sha256(new Uint8Array(await (await get(single.url)).arrayBuffer())))
 })
 
 test("each skill file is served on its own as sandboxed text, Markdown as Markdown, and v0.1.0 lists the files", async () => {

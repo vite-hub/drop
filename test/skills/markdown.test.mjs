@@ -45,7 +45,7 @@ afterAll(() => {
   globalThis.fetch = network
 })
 
-const read = (name) => readFile(new URL(`../../skills/vitehub-drop/references/${name}`, import.meta.url), "utf8")
+const read = (name) => readFile(new URL(`../../server/guide/${name}`, import.meta.url), "utf8")
 const reference = await read("markdown.md")
 const blocks = await read("blocks.md")
 // Fenced `md` examples, including ````md fences that wrap a ``` block.

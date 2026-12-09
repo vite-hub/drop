@@ -91,7 +91,7 @@ Excalidraw boards for flows and sketches, commented like everything else.
 - Every version with a note and a diff
 - ⌘K searches names and contents
 - Folders tell agents where things go
-- Skills for review, PR evidence, and handoffs
+- Skills for PR evidence and prototypes
 
 - **Visual:** a "Plans / Billing migration" doc, "Team can edit", "v2 vs v1 +2 −1": "1. Move internal accounts first, the week of Nov 3. 2. Then 10% of teams, then everyone by Nov 24. +3. Freeze plan changes on Nov 2." "-- Invoices may double-send." "+- Invoices may double-send during the switch. Pause the invoice job." "- Annual plans renew on the old price." History panel: "v2 Viewing: Freeze date, and pause the invoice job, Sam Rivera · 5 min. ago · 3 comments"; "v1: First draft from the pricing notes, Sam Rivera · 1 h. ago · 1 comment".
 

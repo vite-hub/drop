@@ -6,8 +6,8 @@ export default defineHandler(async (event) => {
   event.res.headers.append("Vary", "Accept")
 
   if (event.req.headers.get("accept")?.includes("text/markdown")) {
-    const { findSkill } = await import("../utils/skills")
+    const { default: agents } = await import("../routes/agents.md.get")
     event.res.headers.set("Content-Type", "text/markdown; charset=utf-8")
-    return findSkill("vitehub-drop")!.files[0]!.text
+    return agents(event)
   }
 })
