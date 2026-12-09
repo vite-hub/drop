@@ -27,9 +27,30 @@ function fitCard(card: HTMLElement | undefined) {
   if (!dock || !container || !tools || !card?.getClientRects().length) return
   const gap = Number.parseFloat(getComputedStyle(dock).rowGap)
   const tabsHeight = container.offsetHeight - card.offsetHeight - Number.parseFloat(getComputedStyle(card).marginTop)
-  const room = dock.offsetTop + dock.offsetHeight - tabsHeight - tools.offsetHeight - gap
+  const room =
+    dock.offsetTop + dock.offsetHeight - tabsHeight - (keyboard.value ? hiddenAbove : tools.offsetHeight + gap)
   container.style.setProperty("--review-card-room", `${room}px`)
 }
+let hiddenAbove = 0
+watch(keyboard, (up, _, cleanup) => {
+  const viewport = window.visualViewport
+  const dock = root.value
+  if (!up || !viewport || !dock) return
+  const sync = () => {
+    const frame = dock.offsetParent?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight }
+    const covered = frame.bottom - viewport.offsetTop - viewport.height
+    dock.style.setProperty("--review-keyboard-inset", `${Math.max(0, covered)}px`)
+    hiddenAbove = Math.max(0, viewport.offsetTop - frame.top)
+    updateTabJoins()
+  }
+  sync()
+  const stop = useEventListener(viewport, ["resize", "scroll"], sync)
+  cleanup(() => {
+    stop()
+    hiddenAbove = 0
+    dock.style.removeProperty("--review-keyboard-inset")
+  })
+})
 function updateTabJoins() {
   const container = tabs.value
   if (!container) return
@@ -96,7 +117,7 @@ useMutationObserver(
 )
 const { top, update } = useElementBounding(toolbar)
 const { height: viewportHeight } = useWindowSize()
-watch(viewportHeight, updateTabJoins, { flush: "post" })
+watch([viewportHeight, keyboard], updateTabJoins, { flush: "post" })
 watchEffect(() => {
   if (import.meta.server) return
   const style = document.documentElement.style
@@ -188,6 +209,7 @@ watch(
       v-bind="$attrs"
       ref="root"
       :data-comments-open="open || undefined"
+      :data-keyboard="keyboard || undefined"
       class="review-dock @container/review-dock pointer-events-none inset-x-2 bottom-(--review-dock-gap) flex max-h-[calc(100%-2rem)] flex-col items-center gap-2 sm:inset-x-4"
       :class="overlay ? 'fixed z-[60]' : 'absolute z-30'"
     >
@@ -328,8 +350,11 @@ watch(
   margin-left: -1px;
 }
 
-/* Hidden, not removed, so the dock keeps its size and the tabs stay where they were as the keyboard opens. */
+/* With the keyboard up the pill leaves the flow, so an open card rests on the keyboard instead of floating above
+   the pill's empty space, and the screen left above the keyboard goes to the card. */
 .review-away {
+  position: absolute;
+  bottom: 0;
   opacity: 0;
   visibility: hidden;
   transition:
@@ -506,6 +531,13 @@ watch(
     min-width: 44px;
     height: 44px;
   }
+
+  /* After the gap above it, so the keyboard's edge wins over the room the folder's dots take. Safari keeps the layout
+     viewport when its keyboard opens and only shrinks and pans the visual one, so the dock lifts by what the keyboard
+     covers there; where the layout resizes, as on Android, the inset is 0. */
+  .review-dock[data-keyboard] {
+    --review-dock-gap: calc(0.5rem + var(--review-keyboard-inset, 0px));
+  }
 }
 
 @media (width < 40rem) {
@@ -513,7 +545,8 @@ watch(
     inset-inline: 2px;
   }
 
-  :root:has(> :is(vitehub-pill, vitehub-tools-off)[edge="bottom"]) .review-dock:has(:deep([data-review-canvas])) {
+  :root:has(> :is(vitehub-pill, vitehub-tools-off)[edge="bottom"])
+    .review-dock:not([data-keyboard]):has(:deep([data-review-canvas])) {
     bottom: calc(3rem + var(--review-dock-gap));
   }
 

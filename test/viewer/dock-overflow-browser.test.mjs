@@ -1575,6 +1575,26 @@ test("the phone canvas dock reports its top as a bottom ViteHub mark appears, mo
   }
 })
 
+test("with a phone's keyboard up, the canvas dock rests on the keyboard, not above a bottom ViteHub mark's room", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 393, height: 852 }, hasTouch: true })
+    await openDock(page, "?canvas&noMark")
+    await page.getByRole("group", { name: "Document tools" }).getByRole("button", { name: "Zoom, 100%" }).waitFor()
+    await page.evaluate(() => {
+      const mark = document.createElement("vitehub-pill")
+      mark.setAttribute("edge", "bottom")
+      document.documentElement.appendChild(mark)
+    })
+    await page.setViewportSize({ width: 393, height: 420 })
+    await expect.poll(() => page.locator(".review-place").isVisible()).toBe(false)
+    const dock = page.locator(".review-dock")
+    await expect.poll(async () => 420 - (await dock.evaluate((node) => node.getBoundingClientRect().bottom))).toBe(8)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test.each([
   [780, 280, false],
   [780, 280, true],
@@ -1754,6 +1774,97 @@ test("the pill hides while a phone's keyboard is up, its tabs stay, and it retur
   }
 }, 30_000)
 
+test("with a phone's keyboard up, the whole-page card rests on it and takes the room the pill leaves", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 384, height: 780 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    })
+    await openDock(page, "?composer=6")
+    await page.getByRole("button", { name: /^Comment on the whole page/ }).tap()
+    const card = page.locator(".page-card")
+    const field = page.getByRole("textbox", { name: "Comment on this item", exact: true })
+    await field.waitFor()
+    // Chrome on Android resizes the layout viewport for the keyboard (interactive-widget=resizes-content).
+    await page.setViewportSize({ width: 384, height: 381 })
+    await expect.poll(() => page.locator(".review-place").isVisible()).toBe(false)
+    await expect
+      .poll(async () => {
+        const { y, height } = await card.boundingBox()
+        return 381 - y - height
+      })
+      .toBeLessThanOrEqual(8)
+    const box = await card.boundingBox()
+    assert.ok(box.height > 381 * 0.75, `the card takes the screen above the keyboard: ${box.height}px`)
+    const send = await page.getByRole("button", { name: "Send comment" }).boundingBox()
+    assert.ok(send.y + send.height <= 381 && send.y + send.height > 381 - 24, "Send sits just above the keyboard")
+    assert.equal(await field.getAttribute("placeholder"), "Write a comment")
+
+    await page.setViewportSize({ width: 384, height: 780 })
+    await expect.poll(() => page.locator(".review-place").isVisible()).toBe(true)
+    const pill = await page.getByRole("group", { name: "Document tools" }).boundingBox()
+    const rested = await card.boundingBox()
+    assert.ok(rested.y + rested.height <= pill.y, "with the keyboard down the card sits on the pill again")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("with Safari's keyboard up, which shrinks and pans only the visual viewport, the card stays in what's visible", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 384, height: 780 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    })
+    await page.addInitScript(() => {
+      const real = window.visualViewport
+      const visual = new EventTarget()
+      let height
+      let offsetTop = 0
+      for (const key of ["width", "scale", "offsetLeft"]) Object.defineProperty(visual, key, { get: () => real[key] })
+      Object.defineProperty(visual, "height", { get: () => height ?? real.height })
+      Object.defineProperty(visual, "offsetTop", { get: () => offsetTop })
+      Object.defineProperty(window, "visualViewport", { value: visual })
+      window.safariKeyboard = (nextHeight, nextTop = 0) => {
+        ;[height, offsetTop] = [nextHeight, nextTop]
+        visual.dispatchEvent(new Event("resize"))
+        visual.dispatchEvent(new Event("scroll"))
+      }
+    })
+    await openDock(page, "?composer=6")
+    await page.getByRole("button", { name: /^Comment on the whole page/ }).tap()
+    const card = page.locator(".page-card")
+    await page.getByRole("textbox", { name: "Comment on this item", exact: true }).waitFor()
+    const send = page.getByRole("button", { name: "Send comment" })
+
+    for (const top of [0, 200]) {
+      await page.evaluate((offsetTop) => window.safariKeyboard(381, offsetTop), top)
+      await expect
+        .poll(async () => {
+          const { y, height } = await card.boundingBox()
+          return Math.abs(top + 381 - y - height)
+        })
+        .toBeLessThanOrEqual(8)
+      const box = await card.boundingBox()
+      assert.ok(box.y >= top, `the card starts below the visible top ${top}: ${box.y}`)
+      const { y, height } = await send.boundingBox()
+      assert.ok(y + height <= top + 381, `Send sits above the keyboard at ${top + 381}: ${y + height}`)
+    }
+
+    await page.evaluate(() => window.safariKeyboard(undefined))
+    await expect.poll(() => page.locator(".review-place").isVisible()).toBe(true)
+    const pill = await page.getByRole("group", { name: "Document tools" }).boundingBox()
+    const rested = await card.boundingBox()
+    assert.ok(rested.y + rested.height <= pill.y, "with the keyboard down the card sits on the pill again")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("pinching alone leaves the pill alone, and keyboard transitions work while zoomed", async () => {
   const browser = await chromium.launch()
   try {
@@ -1899,7 +2010,7 @@ test("in comment mode the tab behind the pill opens a box: Enter sends a page co
       const field = page.getByRole("textbox", { name: "Comment on this item", exact: true })
       await field.waitFor()
       assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Comment on this item")
-      assert.equal(await field.getAttribute("placeholder"), null)
+      assert.equal(await field.getAttribute("placeholder"), "Write a comment")
       assert.equal(await page.getByRole("button", { name: "Send comment" }).isDisabled(), true)
       const box = await page.locator("[data-page-composer]").boundingBox()
       const pill = await page.getByRole("group", { name: "Document tools" }).boundingBox()
