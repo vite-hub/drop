@@ -1,0 +1,176 @@
+import assert from "node:assert/strict"
+import { chromium } from "playwright"
+import { expect, test } from "vite-plus/test"
+import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
+
+const SITE = "https://site.test"
+const DROP = "https://drop.test"
+const CORS = { "access-control-allow-origin": SITE, "access-control-allow-headers": "authorization, content-type" }
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4z8DwHwyBDABH4gf5xxVeVQAAAABJRU5ErkJggg==",
+  "base64",
+)
+const THREAD = {
+  n: 1,
+  body: "Look",
+  resolved: false,
+  images: [{ id: "shot", filename: "Shot.png" }],
+  author: { name: "Max", participant: "author" },
+  element: { selector: "#a", label: "button" },
+  spot: { x: 100, y: 100 },
+  createdAt: 0,
+  replies: [],
+}
+
+const FOLDER = {
+  folder: { title: "Launch", open: "folder" },
+  at: 1,
+  items: [
+    { title: "Previous", kind: "site", open: "prev" },
+    { title: "Current", kind: "site", open: "current", pr: true, approved: false },
+    { title: "Next", kind: "site", open: "next" },
+  ],
+  approval: null,
+  canApprove: true,
+}
+
+async function open(browser, { folder = null, reducedMotion = "no-preference" } = {}) {
+  const context = await browser.newContext({ viewport: { width: 900, height: 600 }, reducedMotion })
+  await context.addInitScript(
+    ({ drop }) => {
+      const { value: attach } = Object.getOwnPropertyDescriptor(Element.prototype, "attachShadow")
+      Element.prototype.attachShadow = function (init) {
+        return Reflect.apply(attach, this, [{ ...init, mode: "open" }])
+      }
+      sessionStorage.setItem(
+        "drop-review:" + drop,
+        JSON.stringify({ token: "t", expiresAt: Date.now() + 3600_000, name: "Ada" }),
+      )
+    },
+    { drop: DROP },
+  )
+  await context.route("**/*", async (route) => {
+    const url = new URL(route.request().url())
+    if (url.origin === SITE)
+      return route.fulfill({
+        contentType: "text/html; charset=utf-8",
+        body: `<!doctype html><body style="margin:0"><button id="a" style="position:absolute;left:100px;top:100px">A</button>
+          <script src="${DROP}/review.js" defer></script></body>`,
+      })
+    if (url.origin !== DROP) return route.abort()
+    if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS })
+    if (url.pathname === "/api/review/images/shot")
+      return route.fulfill({ contentType: "image/png", headers: CORS, body: PNG })
+    if (url.pathname === "/review/open") return route.fulfill({ body: "Folder item" })
+    return route.fulfill({
+      contentType: "application/json",
+      headers: CORS,
+      body: JSON.stringify(
+        url.pathname === "/api/review/folder"
+          ? (folder ?? { folder: null })
+          : url.pathname === "/api/review/approval"
+            ? { approval: { by: "Ada", at: 0 } }
+            : { threads: [THREAD] },
+      ),
+    })
+  })
+  const page = await context.newPage()
+  await page.goto(SITE + "/")
+  return { page, ui: page.locator("drop-review") }
+}
+
+test("a picture in a message and one in the reply box zoom in place, and closing the zoom keeps the thread open", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser)
+    await ui.locator(".pin:not([hidden])").first().click()
+    const thread = ui.locator(".thread:not([hidden])")
+    const shot = thread.locator(".shots a")
+    await shot.locator("img[src^='blob:']").waitFor()
+    await shot.click()
+    const zoom = ui.locator(".zoom")
+    await ui.locator(".zoom[open]").waitFor()
+    assert.equal(await zoom.locator(".zoom-head span").textContent(), "Shot.png")
+    assert.equal(page.context().pages().length, 1, "the picture does not open a tab")
+    await page.keyboard.press("Escape")
+    await ui.locator(".zoom[open]").waitFor({ state: "detached" })
+    assert.equal(await thread.count(), 1, "Escape closes the zoom, not the thread")
+
+    await thread
+      .locator(".reply input[type=file]")
+      .setInputFiles({ name: "Mine.png", mimeType: "image/png", buffer: PNG })
+    await thread.getByRole("button", { name: "View Mine.png" }).click()
+    await ui.locator(".zoom[open]").waitFor()
+    assert.equal(await zoom.locator(".zoom-head span").textContent(), "Mine.png")
+    await zoom.click()
+    await ui.locator(".zoom[open]").waitFor({ state: "detached" })
+    assert.equal(await thread.locator(".reply .file").count(), 1, "the picture stays in the box")
+  } finally {
+    await browser.close()
+  }
+})
+
+test("the zoom fits the entire portrait attachment at its original aspect ratio", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser, { reducedMotion: "reduce" })
+    await ui.locator(".pin:not([hidden])").first().click()
+    const thread = ui.locator(".thread:not([hidden])")
+    const png = await page.evaluate(() => {
+      const canvas = document.createElement("canvas")
+      canvas.width = 1200
+      canvas.height = 2400
+      return canvas.toDataURL("image/png").split(",")[1]
+    })
+    await thread.locator(".reply input[type=file]").setInputFiles({
+      name: "Portrait.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(png, "base64"),
+    })
+    await thread.getByRole("button", { name: "View Portrait.png" }).click()
+    const image = ui.locator(".zoom[open] img")
+    await image.evaluate((img) => img.decode())
+    const imageBox = await image.boundingBox()
+    const stageBox = await ui.locator(".zoom-stage").boundingBox()
+    assert.ok(imageBox.y >= stageBox.y && imageBox.y + imageBox.height <= stageBox.y + stageBox.height)
+    assert.ok(imageBox.x >= stageBox.x && imageBox.x + imageBox.width <= stageBox.x + stageBox.width)
+    assert.ok(Math.abs(imageBox.width / imageBox.height - 0.5) < 0.001)
+  } finally {
+    await browser.close()
+  }
+})
+
+test("folder shortcuts are inactive during zoom and work again after Escape", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser, { folder: FOLDER })
+    const approve = ui.locator("[data-act=approve]")
+    await approve.waitFor()
+    await ui.locator(".pin:not([hidden])").first().click()
+    const thread = ui.locator(".thread:not([hidden])")
+    await thread.locator(".shots a img[src^='blob:']").click()
+    const zoom = ui.locator(".zoom[open]")
+    await zoom.waitFor()
+    await page.keyboard.press("a")
+    assert.equal(await approve.getAttribute("aria-pressed"), "false")
+    for (const key of ["[", "l", "j", "k"]) await page.keyboard.press(key)
+    assert.equal(await ui.locator("#folder-items").isVisible(), false)
+    assert.equal(page.url(), SITE + "/")
+    assert.equal(page.context().pages().length, 1, "the copy shortcut does not open a window")
+    await page.keyboard.press("Escape")
+    await zoom.waitFor({ state: "detached" })
+    assert.equal(await thread.count(), 1)
+
+    const approved = page.waitForResponse(
+      (response) => response.url().endsWith("/api/review/approval") && response.ok(),
+    )
+    await page.keyboard.press("a")
+    assert.deepEqual((await approved).request().postDataJSON(), { approved: true })
+    await expect.poll(() => approve.getAttribute("aria-label")).toBe("Approved by Ada. Undo")
+    await page.keyboard.press("j")
+    await page.waitForURL(DROP + "/review/open#doc=next")
+  } finally {
+    await browser.close()
+  }
+})

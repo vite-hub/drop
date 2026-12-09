@@ -80,6 +80,14 @@ const comment = async (id, author = { id: "owner", name: "Owner" }, actor) =>
     ...(actor ? { actor } : {}),
   })
 
+async function earlierComment(id) {
+  const thread = await comment(id)
+  sql
+    .prepare("UPDATE vitehub_comment_messages SET created_at = ? WHERE thread_id = ?")
+    .run(Date.now() - 1_000, thread.id)
+  return thread
+}
+
 let next
 /** Polls the URL as an agent's listener does. A 200 ends with the Next URL, kept in `next`. */
 async function poll(url) {
@@ -96,10 +104,12 @@ const prompted = async (args) => (await rpc("prompts/get", { name: "watch", argu
 const watching = async (args) => (await prompted(args)).match(/^Watch URL for [^\n]*: (https:\S+)\n/)[1]
 
 function assertWakeGuidance(text) {
+  assert.match(text, /only if your harness can send a message to the session that started the watch/)
   assert.match(text, /Start it detached from your harness/)
   assert.match(text, /never as a background task your turn waits on/)
   assert.match(text, /by running your harness's command that sends a message to your session/)
   assert.match(text, /Then end your turn, so your user sees you done while it polls/)
+  assert.match(text, /but a helper can message your session/)
   assert.match(text, /a helper agent whose only job is the watch waits on the process/)
   assert.match(text, /If neither wake-up is available, tell your user to ask you to check back/)
 }
@@ -280,8 +290,9 @@ test("a reply on a link item watches the item itself, and the drop it links to",
   const link = (
     await call(publish, { link: { url: `https://drop.example/d/${target.id}` }, note: "Task", lifetime: "review" })
   ).structuredContent
-  const thread = await comment(link.id)
+  const thread = await earlierComment(link.id)
   const answered = (await call(reply, { id: link.id, comment: thread.n, body: "Done" })).structuredContent
+  assert.equal((await poll(answered.watch.url)).status, 204)
   const again = await comment(link.id)
   assert.deepEqual(await poll(answered.watch.url), {
     status: 200,
@@ -316,7 +327,7 @@ test("the Next URL hears a write that commits long after it was stamped", async 
 
 test("the Next URL never reports what the owner did before the watch began", async () => {
   const doc = await published()
-  await comment(doc.id)
+  await earlierComment(doc.id)
   const url = await watching({ drops: doc.id })
   const after = await comment(doc.id)
   assert.equal((await poll(url)).text, `Owner commented (#${after.n}). Call read_drop ${doc.id}.`)

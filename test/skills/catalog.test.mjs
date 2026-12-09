@@ -42,6 +42,13 @@ for (const name of names) {
   })
 }
 
+test("vitehub-drop documents wake-up only for harnesses that can message the original session", async () => {
+  const skill = await readFile(new URL("vitehub-drop/SKILL.md", root), "utf8")
+  assert.match(skill, /t3 thread send "\$T3CODE_THREAD_ID"/)
+  assert.match(skill, /headless run doesn't wake the original session/)
+  assert.doesNotMatch(skill, /claude -p --resume/)
+})
+
 test("pr-evidence serves the renderer's comark-ui skill and all its references", async () => {
   const { findSkill } = await import("../../server/utils/skills.ts")
   const files = findSkill("pr-evidence").files

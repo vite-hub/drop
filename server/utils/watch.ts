@@ -28,7 +28,7 @@ const Key = v.object({
 type Key = v.InferOutput<typeof Key>
 
 const WATCH_WAKE =
-  "Start it detached from your harness (setsid or nohup, or systemd-run --user where there is one), never as a background task your turn waits on, and have it wake you on the first 200 by running your harness's command that sends a message to your session, with the body. Then end your turn, so your user sees you done while it polls. If you can't wake yourself that way, a helper agent whose only job is the watch waits on the process and wakes you with the body; some harnesses kill a helper's processes when it finishes or is archived. If neither wake-up is available, tell your user to ask you to check back; don't promise automatic follow-up."
+  "Use a detached poller only if your harness can send a message to the session that started the watch. Start it detached from your harness (setsid or nohup, or systemd-run --user where there is one), never as a background task your turn waits on, and have it wake you on the first 200 by running your harness's command that sends a message to your session, with the body. Then end your turn, so your user sees you done while it polls. If you can't wake yourself that way but a helper can message your session, a helper agent whose only job is the watch waits on the process and wakes you with the body. Some harnesses kill a helper's processes when it finishes or is archived. If neither wake-up is available, tell your user to ask you to check back; don't promise automatic follow-up."
 
 export const WATCH_HOW_TO = [
   "The URL watches drops you own for what their owner, your user, does: comment, approve, or answer a decision. It lasts 2 hours and is read-only.",

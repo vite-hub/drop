@@ -1,9 +1,10 @@
 import type { DropKind } from "./types"
 
-export type Share = "private" | "team" | "team_edit" | "public" | "public_comment"
+export type Share = "private" | "team" | "team_edit" | "public" | "public_comment" | "public_edit"
 export type DropMode = "personal" | "team"
 
-export const SHARES: Share[] = ["private", "team", "team_edit", "public", "public_comment"]
+export const SHARES: Share[] = ["private", "team", "team_edit", "public", "public_comment", "public_edit"]
+export const PUBLIC_SHARES = ["public", "public_comment", "public_edit"] as const satisfies Share[]
 
 export const SHARE_LABELS: Record<Share, string> = {
   private: "Only me",
@@ -11,6 +12,7 @@ export const SHARE_LABELS: Record<Share, string> = {
   team_edit: "Team can edit",
   public: "Public link",
   public_comment: "Public, anyone comments",
+  public_edit: "Public, anyone edits",
 }
 export const SHARE_HINTS: Record<Share, string> = {
   private: "Only you. Your agents can still read it.",
@@ -18,6 +20,7 @@ export const SHARE_HINTS: Record<Share, string> = {
   team_edit: "The team also edits it with you.",
   public: "Anyone with the link opens it. Sign in to comment.",
   public_comment: "Anyone with the link opens it and comments, no sign-in.",
+  public_edit: "Anyone with the link comments. Signed in, they and their agents publish new versions.",
 }
 export const SHARE_ICONS: Record<Share, string> = {
   private: "i-mingcute-lock-line",
@@ -25,13 +28,24 @@ export const SHARE_ICONS: Record<Share, string> = {
   team_edit: "i-mingcute-group-3-line",
   public: "i-mingcute-world-2-line",
   public_comment: "i-mingcute-world-2-line",
+  public_edit: "i-mingcute-world-2-line",
 }
 
-export const SHARE_RANK: Record<Share, number> = { private: 0, team: 1, team_edit: 2, public: 3, public_comment: 4 }
+export const SHARE_RANK: Record<Share, number> = {
+  private: 0,
+  team: 1,
+  team_edit: 2,
+  public: 3,
+  public_comment: 4,
+  public_edit: 5,
+}
 
-export const isPublic = (share: Share) => share === "public" || share === "public_comment"
+export const isPublic = (share: Share) => PUBLIC_SHARES.some((open) => open === share)
+
+const LINK_EDITABLE = new Set<DropKind>(["markdown", "html", "app", "file", "image"])
 
 export function shareLevel(share: Share, signedIn: boolean): -1 | 0 | 1 | 2 {
+  if (share === "public_edit") return signedIn ? 2 : 1
   if (share === "public_comment") return 1
   if (share === "public") return signedIn ? 1 : 0
   if (!signedIn || share === "private") return -1
@@ -54,7 +68,12 @@ export function shareBlock(
   teams = false,
 ): string | null {
   if (share === "private") return drop.teamFolder ? "A team folder always reaches the team." : null
-  if (isPublic(share)) return publicLinkDays === 0 ? "Public links are off on this Drop." : null
+  if (isPublic(share)) {
+    if (publicLinkDays === 0) return "Public links are off on this Drop."
+    if (share === "public_edit" && !LINK_EDITABLE.has(drop.kind))
+      return "Only docs, HTML pages, apps, and files take new versions from anyone with the link."
+    return null
+  }
   if (mode !== "team")
     return teams ? "Only drops in a team's folders share with a team." : "This Drop is personal, so it has no team."
   if (share === "team_edit" && drop.kind !== "markdown" && drop.kind !== "folder")

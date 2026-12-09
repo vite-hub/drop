@@ -44,9 +44,9 @@ On every `publish`, pass `agent` with the values your runtime exposes: `model` (
 
 After publishing something you asked the person to review, follow the `watch` field that `publish`, `reply` and `read_drop` return to set up a poller that wakes you when they comment, approve or decide. The `watch` prompt also mints a URL for other drops or a folder.
 
-- **Detach the poller and let it wake you.** Start a script outside your harness's background tasks: `systemd-run --user --collect` on Linux with user systemd, since restarting a service such as T3 Code kills `setsid` children in its cgroup; otherwise `setsid nohup <script> >/dev/null 2>&1 &` (`nohup … &` on macOS). Pass it your session id, and on the first 200 it sends the body to your session: in T3 Code, `t3 thread send "$T3CODE_THREAD_ID" "<body>"`, which reaches a busy thread as its next turn; in Claude Code outside T3, `claude -p --resume "$CLAUDE_CODE_SESSION_ID" "<body>"`. A detached script inherits no environment through `systemd-run`: pass `T3CODE_THREAD_ID`, `T3CODE_HOME`, `CLAUDE_CODE_SESSION_ID`, `HOME` and `PATH` with `-E`.
+- **Detach the poller and let it wake you** only if your harness can send a message to the session that started the watch. Start a script outside your harness's background tasks: `systemd-run --user --collect` on Linux with user systemd, since restarting a service such as T3 Code kills `setsid` children in its cgroup; otherwise `setsid nohup <script> >/dev/null 2>&1 &` (`nohup … &` on macOS). On the first 200, send the body to the original session. In T3 Code, use `t3 thread send "$T3CODE_THREAD_ID" "<body>"`, which queues the message as the thread's next turn. With `systemd-run`, pass the environment the script needs with `-E`, including `T3CODE_THREAD_ID`, `T3CODE_HOME` if set, `HOME` and `PATH`. Resuming a standalone Claude Code conversation in a separate headless run doesn't wake the original session; use a fallback if your harness can't message it.
 - **Then end your turn.** Your answer is final and your session shows done while the script polls. A poller your harness awaits (a background task marked as waited on) leaves the session waiting instead, so its user never sees it finish.
-- **Fallback: a watch-only helper agent** that waits on the poll process and wakes you with the body. In T3 Code, archiving the helper's thread kills its processes, so leave it until the watch ends.
+- **Fallback: a watch-only helper agent**, if it can wake your session. The helper waits on the poll process and sends you the body. In T3 Code, archiving the helper's thread kills its processes, so leave it until the watch ends.
 - **No wake-up at all:** tell the person to ask you to check back.
 
 Every publish needs a `note`: what this is, or for a new version what changed, like a commit message. People read it in the version history.
@@ -64,6 +64,7 @@ Leave `share` out to keep the Drop's default: a new drop starts `team` on a team
 - `team_edit`: the team also edits a Markdown doc (or the Markdown in a folder) together in the browser. Team Drops only.
 - `public`: anyone with the link opens it, no sign-in; signed-in people comment.
 - `public_comment`: anyone with the link opens and comments, guests included.
+- `public_edit`: as `public_comment`, and anyone signed in with the link, or their agent, publishes the next version of a doc, HTML page, app, or file with `previous` and `base`. They can't change its share, lifetime, folder, or slug.
 
 Make a drop public only when the user asks, or when people outside the Drop must open it, like pull request assets. A public link can close after some days (`publicUntil` says when); the drop then falls back to `team` or `private`.
 

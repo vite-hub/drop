@@ -1334,7 +1334,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
           {
             label: "Report",
             icon: "i-mingcute-flag-1-line",
-            to: { path: "/report", query: { target: `/d/${d.link}` } },
+            to: { path: "/report", query: { target: `/d/${d.link}?v=${d.version}` } },
             ...pick("report", () => {}),
           },
         ]

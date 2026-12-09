@@ -10,6 +10,7 @@ export const abuseReports = sqliteTable(
     id: text("id").primaryKey(),
     dropId: text("drop_id"),
     ownerId: text("owner_id"),
+    publisherId: text("publisher_id"),
     target: text("target").notNull(),
     reason: text("reason").notNull(),
     details: text("details").notNull(),

@@ -154,10 +154,10 @@ export default defineMcpTool({
       countView(event, drop, who, "beacon"),
     ])
     const detail = await dropDetail(drop, who, event.url.origin, event, "agent")
-    const versions = detail.versions.map(({ version, note, actorName, agent, createdAt }) => ({
+    const versions = detail.versions.map(({ version, note, actorName, agent, publisher, createdAt }) => ({
       version,
       note,
-      by: actorName,
+      by: publisher ? `${publisher} with ${actorName}` : actorName,
       agent,
       at: new Date(createdAt).toISOString(),
     }))
