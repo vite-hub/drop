@@ -90,7 +90,7 @@ If you can open a browser, open the page and check every item renders and the co
 
 ## 4. Publish the first round
 
-Call `list_folders` and use the folder that fits, as `vitehub-drop` says. Publish ONE page with `publish`: `html`, a `title`, a `slug`, `lifetime: "temporary"` unless it goes in a folder, and a `note` that states the question and lists the items. Fix every warning in the answer and publish again with `previous` until there are none. One page holds every item; a doc of links or one drop per item splits the comments and the comparison.
+Call `list_folders` and use the folder that fits, as Drop's MCP instructions say. Publish ONE page with `publish`: `html`, a `title`, a `slug`, `lifetime: "temporary"` unless it goes in a folder, and a `note` that states the question and lists the items. Fix every warning in the answer and publish again with `previous` until there are none. One page holds every item; a doc of links or one drop per item splits the comments and the comparison.
 
 Give the user that link first, then tell reviewers how to answer: the page opens on the canvas; click a name to copy it, double-click it (or press 1–9) to open the item full size and ← → to step, Esc to go back; comment on the parts they like or dislike, and say in a comment which item to keep or what to combine.
 

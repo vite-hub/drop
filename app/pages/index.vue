@@ -72,7 +72,7 @@ const AROUND = [
   { icon: "i-mingcute-history-line", text: "Every version with a note and a diff" },
   { icon: "i-mingcute-search-line", text: "⌘K searches names and contents" },
   { icon: "i-mingcute-folder-line", text: "Folders tell agents where things go" },
-  { icon: "i-mingcute-book-5-line", text: "Skills for review, PR evidence, and handoffs" },
+  { icon: "i-mingcute-book-5-line", text: "Skills for PR evidence and prototypes" },
 ]
 
 const HOSTED = ["Sign in with GitHub", "Free for one or two people", "Drops nobody opens expire, unless you keep them"]

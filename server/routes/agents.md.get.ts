@@ -1,22 +1,25 @@
-import { defineHandler } from "vite-hub/server"
+import { defineHandler, HTTPError } from "vite-hub/server"
 import { planLimits } from "#shared/quotas"
 import { quotaConfig } from "../utils/quotas"
-import dropMd from "../../skills/vitehub-drop/SKILL.md?raw"
+import { MCP_INSTRUCTIONS } from "#shared/mcp"
+import { guideText, isGuide } from "../utils/agent-guide"
 
 const MIB = 1024 * 1024
 
 export default defineHandler((event) => {
   const origin = event.url.origin
+  const guide = event.url.searchParams.get("guide") ?? undefined
+  if (guide !== undefined) {
+    if (!isGuide(guide)) throw new HTTPError({ status: 404, statusText: "No such guide" })
+    event.res.headers.set("Content-Type", "text/markdown; charset=utf-8")
+    event.res.headers.set("Cache-Control", "public, max-age=300")
+    return guideText(guide, (name) => `${origin}/agents.md?guide=${name}`)
+  }
   const config = quotaConfig()
   const limits = planLimits(config.enabled ? config.defaultPlan : "unlimited", config.pro)
   const owner = config.enabled
     ? `- Each account holds ${limits.drops === null ? "any number of drops" : `at most ${limits.drops} drops`} and at most ${Math.round(limits.bytes! / MIB)} MiB, and writes at most ${limits.writes} files a month. Trash doesn't take a drop slot. \`list_drops\` shows usage.`
     : "- This Drop sets no per-account limits."
-  const skill = dropMd
-    .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "")
-    .replace(/^# .+\n/m, "")
-    .replace(/\]\(references\//g, `](${origin}/.well-known/skills/vitehub-drop/references/`)
-    .replaceAll("https://drop.vitehub.dev", origin)
   event.res.headers.set("Content-Type", "text/markdown; charset=utf-8")
   event.res.headers.set("Cache-Control", "public, max-age=300")
   return `# Drop agent instructions
@@ -41,6 +44,17 @@ ${owner}
 - At most 30 publishes a minute. That limit is the only one worth waiting out: the error says how many seconds.
 - Drops start private and expire by their lifetime unless it's \`keep\`.
 
-${skill.trim()}
+## How to use it
+
+${MCP_INSTRUCTIONS}
+
+## Guides
+
+Read a guide before you publish that kind of content, over MCP as \`drop://guide/<name>\` or here as \`${origin}/agents.md?guide=<name>\`:
+
+- \`documents\`: how to write a doc, prompt or \`SKILL.md\` for Drop.
+- \`markdown\`: the Markdown and Comark syntax Drop renders.
+- \`blocks\`: each comark-ui block, with an example.
+- \`board\`: publish, read and edit a whiteboard.
 `
 })
