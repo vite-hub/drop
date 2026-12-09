@@ -36,7 +36,10 @@ Three pictures.
 `
   assert.deepEqual(await lintMarkdown(markdown), [])
   const { html } = await renderMarkdownCached("post-gallery.md", async () => markdown)
-  assert.match(html, /<div class="csl-media" data-count="3" data-zoom-gallery(?:="")?>\s*<img src="https:\/\/example\.com\/1\.png" alt="One" data-zoom(?:="")? tabindex="0"/)
+  assert.match(
+    html,
+    /<div class="csl-media" data-count="3" data-zoom-gallery(?:="")?>\s*<img src="https:\/\/example\.com\/1\.png" alt="One" data-zoom(?:="")? tabindex="0"/,
+  )
   assert.match(html, /<img class="csl-avatar" src="https:\/\/unavatar\.io\/x\/_onmax"/)
 })
 
