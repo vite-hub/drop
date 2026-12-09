@@ -112,7 +112,7 @@ More in [Where agents publish](/docs/agents#folders) and [Folders](/docs/review#
 
 ### Skills for your agent {#skills}
 
-Skills come with the server and teach your agent how to use Drop well: publishing for review, before-and-after evidence for pull requests, UI prototypes, handoffs, and visual explainers. The Skills page lists them, and an admin can switch one off for everyone.
+Skills come with the server and teach your agent how to use Drop well: before-and-after evidence for pull requests and UI prototypes. Publishing for review is in the server's own instructions. The Skills page lists them, and an admin can switch one off for everyone.
 
 ::docs-figure{src="/docs/features/skills.webp" alt="The Skills page listing vitehub-drop, handoff, pr-evidence and prototype, each switched on" :width="1040" :height="700"}
 ::
@@ -134,7 +134,7 @@ A doc runs no scripts, but it can show an HTML drop that does: a demo, an animat
 
 When people with the doc's public link can't open it, Drop warns you as you publish the doc and when you share the doc or its folder: share the embedded drop the same way, or remove the embed. An embedded drop you can't open yourself gets the same warning without its name, whether it is private or deleted. Drop also says when it checked only part of a folder: it reads the 50 most recently updated docs and the first 20 embeds in each.
 
-More in [the Markdown reference](/.well-known/skills/vitehub-drop/references/markdown.md#interactive-drops).
+More in [the Markdown reference](/agents.md?guide=markdown#interactive-drops).
 
 ### Lifetimes and the Trash {#lifetime}
 

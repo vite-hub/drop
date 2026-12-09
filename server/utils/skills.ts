@@ -32,9 +32,7 @@ const prEvidence = defineSkill({
 const localSkills = defineSkills(
   Object.fromEntries(Object.entries(localFiles).filter(([path]) => !path.startsWith("../../skills/pr-evidence/"))),
 )
-const LOCAL_SKILLS = [...localSkills, prEvidence].sort(
-  (a, b) => Number(b.name === "vitehub-drop") - Number(a.name === "vitehub-drop") || a.name.localeCompare(b.name),
-)
+const LOCAL_SKILLS = [...localSkills, prEvidence].sort((a, b) => a.name.localeCompare(b.name))
 
 const COMARK_SKILLS = "https://comark-ui.onmax.me/.well-known/skills/"
 const BUNDLED_SKILLS = comarkSkills
