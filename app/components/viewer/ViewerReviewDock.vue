@@ -545,7 +545,8 @@ watch(
     inset-inline: 2px;
   }
 
-  :root:has(> :is(vitehub-pill, vitehub-tools-off)[edge="bottom"]) .review-dock:has(:deep([data-review-canvas])) {
+  :root:has(> :is(vitehub-pill, vitehub-tools-off)[edge="bottom"])
+    .review-dock:not([data-keyboard]):has(:deep([data-review-canvas])) {
     bottom: calc(3rem + var(--review-dock-gap));
   }
 

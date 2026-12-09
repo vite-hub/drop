@@ -1575,6 +1575,26 @@ test("the phone canvas dock reports its top as a bottom ViteHub mark appears, mo
   }
 })
 
+test("with a phone's keyboard up, the canvas dock rests on the keyboard, not above a bottom ViteHub mark's room", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 393, height: 852 }, hasTouch: true })
+    await openDock(page, "?canvas&noMark")
+    await page.getByRole("group", { name: "Document tools" }).getByRole("button", { name: "Zoom, 100%" }).waitFor()
+    await page.evaluate(() => {
+      const mark = document.createElement("vitehub-pill")
+      mark.setAttribute("edge", "bottom")
+      document.documentElement.appendChild(mark)
+    })
+    await page.setViewportSize({ width: 393, height: 420 })
+    await expect.poll(() => page.locator(".review-place").isVisible()).toBe(false)
+    const dock = page.locator(".review-dock")
+    await expect.poll(async () => 420 - (await dock.evaluate((node) => node.getBoundingClientRect().bottom))).toBe(8)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test.each([
   [780, 280, false],
   [780, 280, true],
