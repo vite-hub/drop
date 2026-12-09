@@ -434,16 +434,20 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
   // Copy prompt copies in the press. A Drop that doesn't give the extension the prompt yet, or a clipboard that says
   // no, gets Drop's window instead.
   async function copyPrompt() {
+    const target = targetId, origin = drop;
+    const current = () => !signal.aborted && targetId === target && drop === origin;
     try {
       const response = await hostCall("/api/review/prompt", "GET");
       if (response.ok) {
         const { prompt } = await response.json();
+        if (!current()) return;
         if (!prompt) return say("No comment is waiting for an answer.");
         await navigator.clipboard.writeText(prompt);
-        return say("Prompt copied.");
+        if (current()) say("Prompt copied.");
+        return;
       }
     } catch (e) {}
-    void openInDrop("copy-prompt");
+    if (current()) void openInDrop("copy-prompt");
   }`
 
 const EXTENSION_CAPTURE = String.raw`${DESCRIBE_PINNED}

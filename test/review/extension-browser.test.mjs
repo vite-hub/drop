@@ -260,7 +260,7 @@ test("a remembered target without a session still lets you pick another review",
   }
 }, 30_000)
 
-test("Copy prompt in the extension copies in the press, and opens Drop's window only when its Drop can't answer", async () => {
+test("Copy prompt in the extension copies in the press, with a window fallback for older Drops or clipboard rejection", async () => {
   const browser = await chromium.launch()
   try {
     const { page, elsewhere, ui } = await open(browser)
@@ -286,7 +286,49 @@ test("Copy prompt in the extension copies in the press, and opens Drop's window 
       (await sent(page, "open")).map((m) => m.what),
       ["copy-prompt"],
     )
+
+    await page.evaluate(() => {
+      window.promptAnswer = { status: 200, type: "application/json", text: JSON.stringify({ prompt: "Resolve #2" }) }
+      navigator.clipboard.writeText = () => Promise.reject(new DOMException("Clipboard denied", "NotAllowedError"))
+    })
+    await copy.click()
+    await page.waitForFunction(() => window.sent.filter((message) => message.type === "open").length === 2)
+    assert.deepEqual(
+      (await sent(page, "open")).map(({ target, what }) => [target, what]),
+      [
+        ["pr-12", "copy-prompt"],
+        ["pr-12", "copy-prompt"],
+      ],
+    )
     assert.deepEqual(elsewhere, [])
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("Copy prompt leaves the new review target alone when a pending request fails", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser)
+    await page.evaluate(() => {
+      window.waiting = 1
+      window.promptAnswer = new Promise((resolve) => {
+        window.finishPrompt = () => resolve({ status: 404, type: "application/json", text: "{}" })
+      })
+    })
+    await inject(page)
+    await ui.getByRole("button", { name: "Copy prompt" }).click()
+    await page.waitForFunction(() => window.sent.some((message) => message.path === "/api/review/prompt"))
+    await pickFromMenu(ui, "comments")
+    await ui.getByRole("combobox", { name: "Where comments go" }).selectOption("notes")
+    await page.waitForFunction(() =>
+      window.sent.some((message) => message.type === "list" && message.target === "notes"),
+    )
+    await page.evaluate(async () => {
+      window.finishPrompt()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    assert.deepEqual(await sent(page, "open"), [])
   } finally {
     await browser.close()
   }
