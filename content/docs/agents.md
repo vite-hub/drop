@@ -17,7 +17,7 @@ For drop.vitehub.dev, the Drop plugin adds the server and the [skills](#skill) i
 - **Claude Code:** Run `claude plugin marketplace add vite-hub/drop`, then `claude plugin install drop@drop`. In Claude Code, open `/mcp`, select the Drop plugin server, and authenticate in your browser.
 - **Codex:** Run `codex plugin marketplace add vite-hub/drop`, then `codex plugin add drop@drop`. Run `codex mcp login drop` and finish signing in through your browser.
 
-To answer a drop's comments, run `/drop:feedback` in Claude Code, or `$feedback` in Codex, with the drop's link or a prompt you copied from a thread with [**Copy**](/docs/review).
+To answer a drop's comments, open the drop and select [**Copy prompt** in the review toolbar](/docs/review#comments). Paste it into your connected Claude Code or Codex session so the agent can read the drop and address the open threads.
 
 ## How sign-in works {#sign-in}
 
