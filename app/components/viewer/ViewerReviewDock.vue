@@ -27,9 +27,30 @@ function fitCard(card: HTMLElement | undefined) {
   if (!dock || !container || !tools || !card?.getClientRects().length) return
   const gap = Number.parseFloat(getComputedStyle(dock).rowGap)
   const tabsHeight = container.offsetHeight - card.offsetHeight - Number.parseFloat(getComputedStyle(card).marginTop)
-  const room = dock.offsetTop + dock.offsetHeight - tabsHeight - (keyboard.value ? 0 : tools.offsetHeight + gap)
+  const room =
+    dock.offsetTop + dock.offsetHeight - tabsHeight - (keyboard.value ? hiddenAbove : tools.offsetHeight + gap)
   container.style.setProperty("--review-card-room", `${room}px`)
 }
+let hiddenAbove = 0
+watch(keyboard, (up, _, cleanup) => {
+  const viewport = window.visualViewport
+  const dock = root.value
+  if (!up || !viewport || !dock) return
+  const sync = () => {
+    const frame = dock.offsetParent?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight }
+    const covered = frame.bottom - viewport.offsetTop - viewport.height
+    dock.style.setProperty("--review-keyboard-inset", `${Math.max(0, covered)}px`)
+    hiddenAbove = Math.max(0, viewport.offsetTop - frame.top)
+    updateTabJoins()
+  }
+  sync()
+  const stop = useEventListener(viewport, ["resize", "scroll"], sync)
+  cleanup(() => {
+    stop()
+    hiddenAbove = 0
+    dock.style.removeProperty("--review-keyboard-inset")
+  })
+})
 function updateTabJoins() {
   const container = tabs.value
   if (!container) return
@@ -511,9 +532,11 @@ watch(
     height: 44px;
   }
 
-  /* After the gap above it, so the keyboard's edge wins over the room the folder's dots take. */
+  /* After the gap above it, so the keyboard's edge wins over the room the folder's dots take. Safari keeps the layout
+     viewport when its keyboard opens and only shrinks and pans the visual one, so the dock lifts by what the keyboard
+     covers there; where the layout resizes, as on Android, the inset is 0. */
   .review-dock[data-keyboard] {
-    --review-dock-gap: 0.5rem;
+    --review-dock-gap: calc(0.5rem + var(--review-keyboard-inset, 0px));
   }
 }
 

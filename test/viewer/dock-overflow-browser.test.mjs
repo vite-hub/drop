@@ -1792,6 +1792,59 @@ test("with a phone's keyboard up, the whole-page card rests on it and takes the 
   }
 }, 30_000)
 
+test("with Safari's keyboard up, which shrinks and pans only the visual viewport, the card stays in what's visible", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 384, height: 780 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    })
+    await page.addInitScript(() => {
+      const real = window.visualViewport
+      const visual = new EventTarget()
+      let height
+      let offsetTop = 0
+      for (const key of ["width", "scale", "offsetLeft"]) Object.defineProperty(visual, key, { get: () => real[key] })
+      Object.defineProperty(visual, "height", { get: () => height ?? real.height })
+      Object.defineProperty(visual, "offsetTop", { get: () => offsetTop })
+      Object.defineProperty(window, "visualViewport", { value: visual })
+      window.safariKeyboard = (nextHeight, nextTop = 0) => {
+        ;[height, offsetTop] = [nextHeight, nextTop]
+        visual.dispatchEvent(new Event("resize"))
+        visual.dispatchEvent(new Event("scroll"))
+      }
+    })
+    await openDock(page, "?composer=6")
+    await page.getByRole("button", { name: /^Comment on the whole page/ }).tap()
+    const card = page.locator(".page-card")
+    await page.getByRole("textbox", { name: "Comment on this item", exact: true }).waitFor()
+    const send = page.getByRole("button", { name: "Send comment" })
+
+    for (const top of [0, 200]) {
+      await page.evaluate((offsetTop) => window.safariKeyboard(381, offsetTop), top)
+      await expect
+        .poll(async () => {
+          const { y, height } = await card.boundingBox()
+          return Math.abs(top + 381 - y - height)
+        })
+        .toBeLessThanOrEqual(8)
+      const box = await card.boundingBox()
+      assert.ok(box.y >= top, `the card starts below the visible top ${top}: ${box.y}`)
+      const { y, height } = await send.boundingBox()
+      assert.ok(y + height <= top + 381, `Send sits above the keyboard at ${top + 381}: ${y + height}`)
+    }
+
+    await page.evaluate(() => window.safariKeyboard(undefined))
+    await expect.poll(() => page.locator(".review-place").isVisible()).toBe(true)
+    const pill = await page.getByRole("group", { name: "Document tools" }).boundingBox()
+    const rested = await card.boundingBox()
+    assert.ok(rested.y + rested.height <= pill.y, "with the keyboard down the card sits on the pill again")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("pinching alone leaves the pill alone, and keyboard transitions work while zoomed", async () => {
   const browser = await chromium.launch()
   try {
