@@ -50,6 +50,9 @@ export function dropOAuth(origin: string): McpOAuthOptions {
       codeExpiresIn: 30 * 60,
       enforcePerClientResources: false,
       resources: [mcp, { identifier: notes, accessTokenTtl: NOTES_TOKEN_SECONDS }],
+      // Workaround: vite-hub/vitehub#6577
+      resourceSeedScope: "process",
+      cachedResources: new Set([mcp, notes]),
       customIdTokenClaims: ({ user, scopes }) => ({
         ...(scopes.includes("profile") ? { name: user.name } : {}),
         ...(scopes.includes("email") ? { email: user.email } : {}),
