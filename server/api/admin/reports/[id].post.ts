@@ -16,13 +16,13 @@ export default defineValidatedHandler({
     if (!report) throw new HTTPError({ status: 404, statusText: "No report with that id." })
     const { action } = await event.req.json()
     if (action === "ban") {
-      if (!report.ownerId || report.ownerId === who.userId)
-        throw new HTTPError({ status: 400, statusText: "This owner cannot be banned." })
+      if (!report.publisherId || report.publisherId === who.userId)
+        throw new HTTPError({ status: 400, statusText: "This publisher cannot be banned." })
       await authFor(event).api.banUser({
         headers: event.req.headers,
-        body: { userId: report.ownerId, banReason: "Abuse report" },
+        body: { userId: report.publisherId, banReason: "Abuse report" },
       })
-      await db.update(drops).set({ quarantinedAt: Date.now() }).where(eq(drops.ownerId, report.ownerId))
+      await db.update(drops).set({ quarantinedAt: Date.now() }).where(eq(drops.ownerId, report.publisherId))
     }
     if (action === "quarantine" && report.dropId) {
       const drop = await findDrop(report.dropId, event)
@@ -34,6 +34,7 @@ export default defineValidatedHandler({
         id,
         drop: report.dropId,
         owner: report.ownerId,
+        publisher: report.publisherId,
       })
     if (report.status === "quarantined" || report.status === "banned") {
       if (action === "dismiss") {

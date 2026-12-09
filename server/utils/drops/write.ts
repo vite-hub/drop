@@ -145,8 +145,34 @@ export function requireBase(latest: Pick<DropRow, "id" | "version">, base: numbe
   if (base !== undefined && base !== latest.version)
     throw new HTTPError({
       status: 409,
+      data: { head: { id: latest.id, version: latest.version } },
       message: `v${latest.version} is the latest version of ${latest.id}, not v${base}, so nothing was published. Call read_drop for ${latest.id} again, carry its changes and comments into your version, and publish with base: ${latest.version}.`,
     })
+}
+
+export function requirePublishBase(
+  latest: DropRow,
+  who: Identity,
+  input: { base?: number } & Partial<
+    Record<"share" | "lifetime" | "keepReason" | "folder" | "slug" | "position" | "label", unknown>
+  >,
+) {
+  if (!permissions(latest, who).manage) {
+    const owned = (["share", "lifetime", "keepReason", "folder", "slug", "position", "label"] as const).filter(
+      (key) => input[key] !== undefined,
+    )
+    if (owned.length)
+      throw new HTTPError({
+        status: 403,
+        message: `Only the drop's owner changes ${owned.join(", ")}. Publish the content and a note without them.`,
+      })
+    if (input.base === undefined)
+      throw new HTTPError({
+        status: 400,
+        message: `${latest.id} isn't yours: pass base, the version you read with read_drop, so your version builds on the latest.`,
+      })
+  }
+  requireBase(latest, input.base)
 }
 
 export async function createDocDrop(
@@ -214,7 +240,8 @@ export async function createDocDrop(
 
   let previous: DropRow | null = null
   if (input.supersedes) {
-    const found = (await findDrop(input.supersedes)) ?? (await findDropByBlob(input.supersedes))
+    const target = (await findDrop(input.supersedes, event)) ?? (await findDropByBlob(input.supersedes, event))
+    const found = target?.head ? await findDrop(target.id, event) : target
     const can = found && permissions(found, who)
     if (found?.expired && can && can.manage)
       throw new HTTPError({
@@ -231,9 +258,10 @@ export async function createDocDrop(
         })
       if (!can.manage && kind !== found.kind)
         throw new HTTPError({ status: 403, statusText: "Only the drop's owner can change what kind of file it is." })
-      previous = found.head ? await findDrop(found.id) : found
-      if (previous) requireBase(previous, input.base)
-    }
+      requirePublishBase(found, who, input)
+      previous = found
+    } else if (input.base !== undefined || can?.view)
+      throw new HTTPError({ status: can?.view ? 403 : 404, statusText: "You can't edit this drop." })
   }
   const own = previous?.raw ?? previous
   const folder = previous ? null : (input.folder ?? null)
@@ -458,7 +486,8 @@ export async function createDocDrop(
           })
         throw error
       }
-      if (text && TEXT_KINDS.has(kind)) await adoptAttachments(row, text)
+      if (text && TEXT_KINDS.has(kind) && (!previous || permissions(previous, who).manage))
+        await adoptAttachments(row, text)
       if (previous) {
         if (previous.kind === "markdown") await clearAgentDraft(row.id)
         await refreshLatest(row.id)
@@ -548,7 +577,7 @@ export async function publishApp(
 
   await drainBlobCleanup()
   const now = Date.now()
-  let row: DropRow | null = input.id ? await findDrop(input.id) : null
+  let row: DropRow | null = input.id ? await findDrop(input.id, event) : null
   if (input.id && (!row || row.kind !== "app")) throw new HTTPError({ status: 404, statusText: "No app with that id." })
   if (row?.expired && permissions(row, who).manage)
     throw new HTTPError({
@@ -556,7 +585,7 @@ export async function publishApp(
       statusText: "That app is in the Trash. Restore it first, or publish a new app.",
     })
   if (row && !permissions(row, who).edit) throw new HTTPError({ status: 403, statusText: "You can't edit this app." })
-  if (row) requireBase(row, input.base)
+  if (row) requirePublishBase(row, who, input)
   const own = row?.raw ?? row
   const folder = row ? null : (input.folder ?? null)
   const parentId = row?.parentId ?? folder?.id ?? null

@@ -59,6 +59,7 @@ Leave `share` out to keep the Drop's default: a new drop starts `team` on a team
 - `team_edit`: the team also edits a Markdown doc (or the Markdown in a folder) together in the browser. Team Drops only.
 - `public`: anyone with the link opens it, no sign-in; signed-in people comment.
 - `public_comment`: anyone with the link opens and comments, guests included.
+- `public_edit`: as `public_comment`, and anyone signed in with the link, or their agent, publishes the next version of a doc, HTML page, app, or file with `previous` and `base`. They can't change its share, lifetime, folder, or slug.
 
 Make a drop public only when the user asks, or when people outside the Drop must open it, like pull request assets. A public link can close after some days (`publicUntil` says when); the drop then falls back to `team` or `private`.
 

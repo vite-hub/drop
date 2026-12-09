@@ -6,7 +6,7 @@ import { MAX_SLUG, slugify } from "#shared/links"
 import { appLinkIssues, appPageLinks, MAX_LISTED_PAGES } from "#shared/project-bundle"
 import { reviewBookmarklet, reviewSnippet } from "#shared/review"
 import { PositionSchema } from "#shared/schemas"
-import { SHARES } from "#shared/share"
+import { SHARE_LABELS, SHARES } from "#shared/share"
 import { BoardInput } from "../mcp/board"
 import { dropLine, folderLife, mcpDrop, pagesSection, SHARE_INPUT } from "../mcp/format"
 import { applyChanges, boardChanges, emptyBoard, serializeBoard } from "#shared/board"
@@ -19,7 +19,7 @@ import {
   MAX_FILE_BYTES,
   permissions,
   publishApp,
-  requireBase,
+  requirePublishBase,
   toSummary,
 } from "./drops"
 import { updateDrop } from "./drop-update"
@@ -336,8 +336,16 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
       status: 409,
       message: `${input.previous} is in the Trash. Restore it with update_drop first, or publish a new drop.`,
     })
-  if (input.previous && (!previous || !permissions(previous, who).edit))
+  const can = previous && permissions(previous, who)
+  if (input.previous && (!previous || !can || !can.view))
     throw new HTTPError({ status: 404, message: `No drop you can publish to with id ${input.previous}.` })
+  if (previous && can && !can.edit)
+    throw new HTTPError({
+      status: 403,
+      message: `${input.previous} isn't yours, and its owner doesn't let others publish to it. Don't publish a copy: tell the user what you would change, so they comment on it or ask its owner to share it as "${SHARE_LABELS.public_edit}".`,
+    })
+  if (previous?.head) previous = await findDrop(previous.id, event)
+  if (previous) requirePublishBase(previous, who, input)
   if (input.position && previous && !previous.parentId && !input.folder)
     throw new HTTPError({ status: 400, message: "position puts a drop in its folder, and previous isn't in one." })
   if (previous?.kind === "site" || previous?.kind === "link")
@@ -345,8 +353,6 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
       status: 400,
       message: `previous is a ${previous.kind}, which has no versions. Change it with update_drop.`,
     })
-  if (previous?.head) previous = await findDrop(previous.id, event)
-  if (previous) requireBase(previous, input.base)
   let place = placeNew
   if (previous && input.position) {
     if (input.folder && !permissions(previous, who).manage)
@@ -507,7 +513,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
   const resolved = threads.map((thread) => thread.n)
 
   const fresh = (await findDrop(row.id, event)) ?? row
-  if (previous && input.label) await syncExistingLabel(fresh, input.label)
+  if (previous && input.label && permissions(fresh, who).manage) await syncExistingLabel(fresh, input.label)
   if (resources) await saveResources(fresh, resources)
   const drop = mcpDrop((await withLabels([toSummary(fresh)], [fresh]))[0]!, event.url.origin, fresh)
   const pages = appPaths ? appPageLinks(drop.url, appPaths) : []

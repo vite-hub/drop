@@ -44,5 +44,5 @@
   "20261205221200_drop_publisher": "0039_drop_publisher.sql",
   "20261205232329_drop_pick_resolutions": "0040_drop_pick_resolutions.sql",
   "20261208074404_drop_pick_message_images": "0041_drop_pick_message_images.sql",
-  "20261208190633_drop_version_publisher": "0042_drop_version_publisher.sql"
+  "20261208221750_report_publishers": "0042_report_publishers.sql"
 }

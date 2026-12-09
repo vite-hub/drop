@@ -10,9 +10,9 @@ const CONFIRMS = {
     confirmLabel: "Quarantine",
   },
   ban: {
-    title: "Ban this drop's owner?",
+    title: "Ban the publisher of this version?",
     description: "Drop stops serving every drop they own.",
-    confirmLabel: "Ban owner",
+    confirmLabel: "Ban publisher",
   },
 }
 async function act(id: string, action: "dismiss" | "quarantine" | "ban") {
@@ -25,7 +25,7 @@ async function act(id: string, action: "dismiss" | "quarantine" | "ban") {
     id="reports"
     title="Reports"
     :count="data?.length"
-    description="Quarantine stops serving a drop, including its older versions. Ban stops all the owner's drops."
+    description="Quarantine stops serving a drop, including its older versions. Ban stops all drops owned by the publisher."
   >
     <template #actions
       ><UButton to="/admin/review" label="Review shares" color="neutral" size="sm" variant="ghost"
@@ -55,10 +55,10 @@ async function act(id: string, action: "dismiss" | "quarantine" | "ban") {
           label="Quarantine drop"
           @click="act(report.id, 'quarantine')"
         /><UButton
-          v-if="report.ownerId"
+          v-if="report.publisherId"
           :disabled="busy"
           color="error"
-          label="Ban owner"
+          label="Ban publisher"
           @click="act(report.id, 'ban')"
         />
       </div>

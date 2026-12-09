@@ -37,4 +37,5 @@ export const SHARED_TITLES: Record<Share, string> = {
   team_edit: "The team can edit it",
   public: "Public link on",
   public_comment: "Public link on, anyone comments",
+  public_edit: "Public link on, anyone edits",
 }

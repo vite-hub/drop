@@ -635,7 +635,7 @@ function teamFolderSql(node: string, who: Identity, event?: H3Event) {
 function reachableSql(node: string, who: Identity, now: number, event?: H3Event) {
   const at = sql.raw(node)
   if (sharePolicy(event).mode === "team") return sql`(${at}.share != 'private')`
-  return sql`(${at}.share IN ('public', 'public_comment') AND ${at}.share_review IS NULL AND (${at}.public_until IS NULL OR ${at}.public_until > ${now})
+  return sql`(${at}.share IN ('public', 'public_comment', 'public_edit') AND ${at}.share_review IS NULL AND (${at}.public_until IS NULL OR ${at}.public_until > ${now})
     AND EXISTS (SELECT 1 FROM drop_visits v WHERE v.user_id = ${who.userId} AND v.drop_id = ${at}.id))`
 }
 
@@ -861,7 +861,7 @@ export async function versionsOf(row: DropRow, who: Identity | null = null): Pro
   const items = [head, ...older]
   const attributedPublisherId = (item: (typeof items)[number]) =>
     item.actorKind === "agent" && item.publisherId !== row.ownerId ? item.publisherId : null
-  const others = [...new Set(items.map(attributedPublisherId).filter((id) => !!id))]
+  const others = [...new Set(items.map(attributedPublisherId).filter((id) => id !== null))]
   const names = new Map(
     others.length
       ? (await db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, others))).map((person) => [

@@ -255,6 +255,25 @@ test("a file sent through ViteHub's upload becomes an image of the drop, out of 
   )
 })
 
+test("page Comments access does not grant read access to a private Drop's attachments", async () => {
+  insertDrop("private", { visibility: "private" })
+  insertDrop("image", { parent_id: "private", kind: "image", content_type: "image/png" })
+  const subject = { kind: "page", id: "/drops" }
+  const visitor = { id: "site-access:member", name: "Console Member", siteRoles: ["comments-read", "comments-write"] }
+  const read = (user) => comments.options.readAttachment("image", { user, thread: { subject } })
+  assert.equal(await comments.can({ user: visitor, action: "read", subject }), true)
+  assert.equal(await read(visitor), null)
+
+  const owner = await read({ id: who.userId, name: who.name, identity: who })
+  assert.equal(owner?.type, "image/png")
+  sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run("private")
+  assert.equal((await read(visitor))?.type, "image/png")
+  sql.prepare("UPDATE drops SET share = 'private' WHERE id = ?").run("private")
+  assert.equal(await read(visitor), null)
+  sql.prepare("UPDATE drops SET share = 'public' WHERE id = ?").run("image")
+  assert.equal(await read(visitor), null, "the image's own share cannot override the parent check")
+})
+
 test("an image sent from the toolbar on Drop's own pages is a blob of its own, for admins only", async (t) => {
   // Use the pinned runtime and filesystem driver so unsupported write options cannot pass a permissive stub.
   const base = await mkdtemp(join(tmpdir(), "drop-page-image-"))

@@ -11,8 +11,14 @@ export function fileReportTarget(key: string) {
 }
 
 export function reportTarget(value: string) {
+  if (value.length > 600) return null
+  const version = value.startsWith("/d/") ? value.match(/\?v=([1-9]\d*)$/)?.[1] : undefined
+  if (version) {
+    if (!Number.isSafeInteger(Number(version))) return null
+    value = value.slice(0, -(version.length + 3))
+  }
   value = value.replace(/^(\/d\/[^/?#]+)\/[^/?#]*$/, "$1")
-  if (!/^\/(?:d\/[^/?#]+|f\/[^?#]+)$/.test(value) || value.length > 600) return null
+  if (!/^\/(?:d\/[^/?#]+|f\/[^?#]+)$/.test(value)) return null
   try {
     const canonical = new URL(value, "https://drop.invalid").pathname
     if (canonical !== value) return null
@@ -21,7 +27,7 @@ export function reportTarget(value: string) {
       if (!key || key.split("/").some((part) => part === "." || part === "..")) return null
       return fileReportTarget(key)
     }
-    return canonical
+    return version ? `${canonical}?v=${version}` : canonical
   } catch {
     return null
   }

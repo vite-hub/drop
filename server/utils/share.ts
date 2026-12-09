@@ -2,7 +2,15 @@ import { and, inArray, isNotNull, lte, sql } from "drizzle-orm"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { useServerEnv } from "vite-hub/env"
-import { type DropMode, isPublic, liveShare, publicUntilFrom, type Share, shareBlock } from "#shared/share"
+import {
+  type DropMode,
+  isPublic,
+  liveShare,
+  PUBLIC_SHARES,
+  publicUntilFrom,
+  type Share,
+  shareBlock,
+} from "#shared/share"
 import type { DropKind } from "#shared/types"
 import { drops } from "../databases/default/index"
 import type { DropRow } from "./drops/types"
@@ -62,11 +70,7 @@ export async function closePublicLinks(at: Date) {
       shareReview: null,
     })
     .where(
-      and(
-        inArray(drops.share, ["public", "public_comment"]),
-        isNotNull(drops.publicUntil),
-        lte(drops.publicUntil, at.getTime()),
-      ),
+      and(inArray(drops.share, [...PUBLIC_SHARES]), isNotNull(drops.publicUntil), lte(drops.publicUntil, at.getTime())),
     )
     .returning({ id: drops.id })
   return { closed: closed.length }

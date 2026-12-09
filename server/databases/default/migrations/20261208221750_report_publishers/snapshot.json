@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "77ce03bd-976f-4f6a-ad57-2df3033fdc54",
+  "id": "af0dbb39-6047-43f5-ad88-988928a6cca6",
   "prevIds": [
     "950a646a-14c2-42b3-ba17-329ddcd651f6"
   ],
@@ -229,6 +229,16 @@
     {
       "table": "abuse_reports",
       "name": "owner_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "abuse_reports",
+      "name": "publisher_id",
       "type": "text",
       "notNull": false,
       "autoincrement": false,

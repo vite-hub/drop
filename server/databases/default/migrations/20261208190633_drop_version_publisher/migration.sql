@@ -1,1 +1,0 @@
-ALTER TABLE `drop_versions` ADD `publisher_id` text;

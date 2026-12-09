@@ -1,6 +1,7 @@
 import { and, inArray, count, desc, eq, isNotNull, sql } from "drizzle-orm"
 import { defineHandler } from "vite-hub/server"
 import { db } from "vite-hub/database"
+import { PUBLIC_SHARES } from "#shared/share"
 import { drops, user } from "../../../databases/default/index"
 import { requireAdmin } from "../../../utils/identity"
 
@@ -10,7 +11,7 @@ export default defineHandler(async (event) => {
   const pending = await db
     .select()
     .from(drops)
-    .where(and(inArray(drops.share, ["public", "public_comment"]), isNotNull(drops.shareReview)))
+    .where(and(inArray(drops.share, [...PUBLIC_SHARES]), isNotNull(drops.shareReview)))
     .orderBy(sql`CASE WHEN ${drops.shareReview} = 'pending' THEN 0 ELSE 1 END`, desc(drops.updatedAt))
     .limit(200)
   const ids = [...new Set(pending.map((drop) => drop.ownerId))]
