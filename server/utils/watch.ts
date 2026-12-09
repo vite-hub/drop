@@ -32,13 +32,13 @@ const WATCH_WAKE =
 
 export const WATCH_HOW_TO = [
   "The URL watches drops you own for what their owner, your user, does: comment, approve, or answer a decision. It lasts 2 hours and is read-only.",
-  "Poll it every 10–20 s from a process you write yourself. 204: nothing yet. 200: one text line per drop with news. 410: stop watching and don't restart. Anything else: keep polling.",
+  "Request it in a loop from a process you write yourself, with &wait=25 added to the URL: the server holds each request up to 25 s until there is news. 204: nothing yet, request again at once. 200: one text line per drop with news. 410: stop watching and don't restart. Anything else: wait 10 s, then request again.",
   "Exit that process on the first 200 and print its body.",
   WATCH_WAKE,
   "Then call read_drop for each drop it names (resolved: true if the comment isn't listed). To keep watching, poll the Next URL the body ends with: it skips what this one reported.",
 ].join("\n")
 
-const WATCH_POLL = `Poll it every 10–20 s from a process you write, which exits on the first 200 and prints it (204: nothing yet; 410: stop watching). ${WATCH_WAKE} Then call read_drop, with resolved: true if the comment isn't listed, and poll the Next URL the body ends with to keep watching.`
+const WATCH_POLL = `Request it in a loop with &wait=25 added (the server holds each request up to 25 s) from a process you write, which exits on the first 200 and prints it (204: nothing yet, request again at once; 410: stop watching; any other status: wait 10 s). ${WATCH_WAKE} Then call read_drop, with resolved: true if the comment isn't listed, and request the Next URL the body ends with, plus &wait=25, to keep watching.`
 
 export async function mintWatch(
   event: H3Event,
