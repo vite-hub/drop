@@ -1754,6 +1754,44 @@ test("the pill hides while a phone's keyboard is up, its tabs stay, and it retur
   }
 }, 30_000)
 
+test("with a phone's keyboard up, the whole-page card rests on it and takes the room the pill leaves", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 384, height: 780 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    })
+    await openDock(page, "?composer=6")
+    await page.getByRole("button", { name: /^Comment on the whole page/ }).tap()
+    const card = page.locator(".page-card")
+    const field = page.getByRole("textbox", { name: "Comment on this item", exact: true })
+    await field.waitFor()
+    // Chrome on Android resizes the layout viewport for the keyboard (interactive-widget=resizes-content).
+    await page.setViewportSize({ width: 384, height: 381 })
+    await expect.poll(() => page.locator(".review-place").isVisible()).toBe(false)
+    await expect
+      .poll(async () => {
+        const { y, height } = await card.boundingBox()
+        return 381 - y - height
+      })
+      .toBeLessThanOrEqual(8)
+    const box = await card.boundingBox()
+    assert.ok(box.height > 381 * 0.75, `the card takes the screen above the keyboard: ${box.height}px`)
+    const send = await page.getByRole("button", { name: "Send comment" }).boundingBox()
+    assert.ok(send.y + send.height <= 381 && send.y + send.height > 381 - 24, "Send sits just above the keyboard")
+    assert.equal(await field.getAttribute("placeholder"), "Write a comment")
+
+    await page.setViewportSize({ width: 384, height: 780 })
+    await expect.poll(() => page.locator(".review-place").isVisible()).toBe(true)
+    const pill = await page.getByRole("group", { name: "Document tools" }).boundingBox()
+    const rested = await card.boundingBox()
+    assert.ok(rested.y + rested.height <= pill.y, "with the keyboard down the card sits on the pill again")
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("pinching alone leaves the pill alone, and keyboard transitions work while zoomed", async () => {
   const browser = await chromium.launch()
   try {
@@ -1899,7 +1937,7 @@ test("in comment mode the tab behind the pill opens a box: Enter sends a page co
       const field = page.getByRole("textbox", { name: "Comment on this item", exact: true })
       await field.waitFor()
       assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Comment on this item")
-      assert.equal(await field.getAttribute("placeholder"), null)
+      assert.equal(await field.getAttribute("placeholder"), "Write a comment")
       assert.equal(await page.getByRole("button", { name: "Send comment" }).isDisabled(), true)
       const box = await page.locator("[data-page-composer]").boundingBox()
       const pill = await page.getByRole("group", { name: "Document tools" }).boundingBox()

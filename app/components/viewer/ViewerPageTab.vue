@@ -181,6 +181,11 @@ defineExpose({ show, close, composing })
   animation: rise 200ms var(--ease-out);
 }
 
+/* While typing on a phone the card is all that's left above the keyboard, so it takes that room. */
+.review-dock[data-keyboard] .page-card {
+  max-height: min(28rem, var(--review-card-height, 100dvh));
+}
+
 @keyframes rise {
   from {
     opacity: 0;

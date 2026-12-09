@@ -27,7 +27,7 @@ function fitCard(card: HTMLElement | undefined) {
   if (!dock || !container || !tools || !card?.getClientRects().length) return
   const gap = Number.parseFloat(getComputedStyle(dock).rowGap)
   const tabsHeight = container.offsetHeight - card.offsetHeight - Number.parseFloat(getComputedStyle(card).marginTop)
-  const room = dock.offsetTop + dock.offsetHeight - tabsHeight - tools.offsetHeight - gap
+  const room = dock.offsetTop + dock.offsetHeight - tabsHeight - (keyboard.value ? 0 : tools.offsetHeight + gap)
   container.style.setProperty("--review-card-room", `${room}px`)
 }
 function updateTabJoins() {
@@ -96,7 +96,7 @@ useMutationObserver(
 )
 const { top, update } = useElementBounding(toolbar)
 const { height: viewportHeight } = useWindowSize()
-watch(viewportHeight, updateTabJoins, { flush: "post" })
+watch([viewportHeight, keyboard], updateTabJoins, { flush: "post" })
 watchEffect(() => {
   if (import.meta.server) return
   const style = document.documentElement.style
@@ -188,6 +188,7 @@ watch(
       v-bind="$attrs"
       ref="root"
       :data-comments-open="open || undefined"
+      :data-keyboard="keyboard || undefined"
       class="review-dock @container/review-dock pointer-events-none inset-x-2 bottom-(--review-dock-gap) flex max-h-[calc(100%-2rem)] flex-col items-center gap-2 sm:inset-x-4"
       :class="overlay ? 'fixed z-[60]' : 'absolute z-30'"
     >
@@ -328,8 +329,11 @@ watch(
   margin-left: -1px;
 }
 
-/* Hidden, not removed, so the dock keeps its size and the tabs stay where they were as the keyboard opens. */
+/* With the keyboard up the pill leaves the flow, so an open card rests on the keyboard instead of floating above
+   the pill's empty space, and the screen left above the keyboard goes to the card. */
 .review-away {
+  position: absolute;
+  bottom: 0;
   opacity: 0;
   visibility: hidden;
   transition:
@@ -505,6 +509,11 @@ watch(
   .review-toolbar :deep(button) {
     min-width: 44px;
     height: 44px;
+  }
+
+  /* After the gap above it, so the keyboard's edge wins over the room the folder's dots take. */
+  .review-dock[data-keyboard] {
+    --review-dock-gap: 0.5rem;
   }
 }
 
