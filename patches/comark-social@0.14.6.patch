@@ -1,19 +1,20 @@
 diff --git a/dist/src-R81rwR1n.mjs b/dist/src-R81rwR1n.mjs
-index 9660e7a..a8c5cff 100644
+index 9660e7a..20d9c64 100644
 --- a/dist/src-R81rwR1n.mjs
 +++ b/dist/src-R81rwR1n.mjs
-@@ -738,6 +738,42 @@ const contentOf = (node) => childrenOf(node).flatMap((child) => isTemplate(child
+@@ -738,6 +738,43 @@ const contentOf = (node) => childrenOf(node).flatMap((child) => isTemplate(child
  function isPicture(value) {
  	return !/^([a-z][a-z\d+.-]*):/i.exec(value)?.[1]?.toLowerCase() || Boolean(webUrl(value)) || value.startsWith("data:image/");
  }
 +const GITHUB_AVATAR = /^@([a-z\d][a-z\d-]{0,38})$/i;
 +const ACCOUNT_AVATAR = /^([a-z][a-z\d-]*):([\w.-]+)$/i;
++const MASTODON_AVATAR = /^(mastodon):([\w.-]+@[a-z\d-]+(?:\.[a-z\d-]+)*)$/i;
 +/** The picture an `avatar` prop names: an account's (`@login` on GitHub, `provider:name` through unavatar.io), or the address as written. */
 +function avatarOf(value) {
 +	const login = GITHUB_AVATAR.exec(value)?.[1];
 +	if (login) return `https://github.com/${login}.png?size=96`;
 +	if (isPicture(value)) return value;
-+	const [, provider, name] = ACCOUNT_AVATAR.exec(value) ?? [];
++	const [, provider, name] = ACCOUNT_AVATAR.exec(value) ?? MASTODON_AVATAR.exec(value) ?? [];
 +	if (!provider || !name) return void 0;
 +	return provider.toLowerCase() === "github" ? `https://github.com/${name}.png?size=96` : `https://unavatar.io/${provider.toLowerCase()}/${encodeURIComponent(name)}`;
 +}
@@ -45,7 +46,7 @@ index 9660e7a..a8c5cff 100644
  /** Reads a written `::post` or `:::post`, and its quoted post, into what the card draws. */
  function readPost(node, nameOf, data, issues, quoting, thread) {
  	const name = nameOf(node);
-@@ -751,11 +787,10 @@ function readPost(node, nameOf, data, issues, quoting, thread) {
+@@ -751,11 +788,10 @@ function readPost(node, nameOf, data, issues, quoting, thread) {
  		message: `${name}: \`url\` is "${url}", which isn't an http or https address, so the card links nowhere. Write the post's full address, such as https://x.com/jack/status/20.`
  	});
  	const writtenAvatar = text(attrs.avatar);
@@ -60,7 +61,7 @@ index 9660e7a..a8c5cff 100644
  	});
  	const written = text(attrs.platform).toLowerCase();
  	if (written && !isPlatform(written)) issues.push({
-@@ -1038,14 +1073,7 @@ function drawPost(post, look) {
+@@ -1038,14 +1074,7 @@ function drawPost(post, look) {
  		{ class: "csl-text" },
  		...post.text
  	]);
@@ -76,7 +77,7 @@ index 9660e7a..a8c5cff 100644
  	if (post.quote) children.push(drawPost(post.quote, {
  		...look,
  		quote: true,
-@@ -1237,10 +1265,11 @@ function readMessage(node, name, platform, data, look, issues) {
+@@ -1237,10 +1266,11 @@ function readMessage(node, name, platform, data, look, issues) {
  		rule: "comark/social/missing-sender",
  		message: `${name} has no \`from\`, so it shows on the left with no name. Write who sent it, such as \`from="Ada"\`.`
  	});
@@ -91,7 +92,7 @@ index 9660e7a..a8c5cff 100644
  	});
  	const writtenTime = text(attrs.time);
  	const time = writtenTime ? sentAt(writtenTime, look) : void 0;
-@@ -1254,7 +1283,7 @@ function readMessage(node, name, platform, data, look, issues) {
+@@ -1254,7 +1284,7 @@ function readMessage(node, name, platform, data, look, issues) {
  	});
  	return {
  		from,
@@ -100,7 +101,7 @@ index 9660e7a..a8c5cff 100644
  		...time ? { time } : {},
  		text: body.text,
  		media: body.media
-@@ -1326,14 +1355,7 @@ function drawConversation(chat, look) {
+@@ -1326,14 +1356,7 @@ function drawConversation(chat, look) {
  				{ class: "csl-text" },
  				...message.text
  			]] : [],

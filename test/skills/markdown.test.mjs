@@ -43,6 +43,15 @@ Three pictures.
   assert.match(html, /<img class="csl-avatar" src="https:\/\/unavatar\.io\/x\/_onmax"/)
 })
 
+test.each([
+  '::post{author="Kevin" avatar="mastodon:kpwags@hachyderm.io"}\nHello.\n::',
+  ':::conversation\n::message{from="Kevin" avatar="mastodon:kpwags@hachyderm.io"}\nHello.\n::\n:::',
+])("a Mastodon account supplies an avatar: %s", async (markdown) => {
+  assert.deepEqual(await lintMarkdown(markdown), [])
+  const { html } = await renderMarkdownCached("mastodon-avatar.md", async () => markdown)
+  assert.match(html, /<img class="csl-avatar" src="https:\/\/unavatar\.io\/mastodon\/kpwags%40hachyderm\.io"/)
+})
+
 // The examples draw icons from the Iconify API and a diagram on Kroki; answer both here, so the test needs no network.
 const network = globalThis.fetch
 beforeAll(() => {
