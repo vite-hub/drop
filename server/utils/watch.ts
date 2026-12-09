@@ -28,17 +28,17 @@ const Key = v.object({
 type Key = v.InferOutput<typeof Key>
 
 const WATCH_WAKE =
-  "If your harness can wake you when the process exits, use that. Otherwise, use a helper agent that can poll and wake you with the first 200 response body. Once a wake-up is set up, end your turn without waiting so your user sees you done. A helper whose only job is the watch waits on the process instead: some harnesses close a helper that finishes, and its process with it. If neither wake-up is available, tell your user to ask you to check back; don't promise automatic follow-up."
+  "Use a detached poller only if your harness can send a message to the session that started the watch. Start it detached from your harness (setsid or nohup, or systemd-run --user where there is one), never as a background task your turn waits on, and have it wake you on the first 200 by running your harness's command that sends a message to your session, with the body. Then end your turn, so your user sees you done while it polls. If you can't wake yourself that way but a helper can message your session, a helper agent whose only job is the watch waits on the process and wakes you with the body. Some harnesses kill a helper's processes when it finishes or is archived. If neither wake-up is available, tell your user to ask you to check back; don't promise automatic follow-up."
 
 export const WATCH_HOW_TO = [
   "The URL watches drops you own for what their owner, your user, does: comment, approve, or answer a decision. It lasts 2 hours and is read-only.",
-  "Poll it every 10–20 s from a background process you write yourself. 204: nothing yet. 200: one text line per drop with news. 410: stop watching and don't restart. Anything else: keep polling.",
+  "Poll it every 10–20 s from a process you write yourself. 204: nothing yet. 200: one text line per drop with news. 410: stop watching and don't restart. Anything else: keep polling.",
   "Exit that process on the first 200 and print its body.",
   WATCH_WAKE,
   "Then call read_drop for each drop it names (resolved: true if the comment isn't listed). To keep watching, poll the Next URL the body ends with: it skips what this one reported.",
 ].join("\n")
 
-const WATCH_POLL = `Poll it every 10–20 s from a background process you write, which exits on the first 200 and prints it (204: nothing yet; 410: stop watching). ${WATCH_WAKE} Then call read_drop, with resolved: true if the comment isn't listed, and poll the Next URL the body ends with to keep watching.`
+const WATCH_POLL = `Poll it every 10–20 s from a process you write, which exits on the first 200 and prints it (204: nothing yet; 410: stop watching). ${WATCH_WAKE} Then call read_drop, with resolved: true if the comment isn't listed, and poll the Next URL the body ends with to keep watching.`
 
 export async function mintWatch(
   event: H3Event,
