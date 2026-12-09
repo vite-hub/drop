@@ -431,7 +431,20 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
   };
   const openReview = () => openInDrop("review");
   const copyReviewLink = () => openInDrop("copy-link");
-  const copyPrompt = () => openInDrop("copy-prompt");`
+  // Copy prompt copies in the press. A Drop that doesn't give the extension the prompt yet, or a clipboard that says
+  // no, gets Drop's window instead.
+  async function copyPrompt() {
+    try {
+      const response = await hostCall("/api/review/prompt", "GET");
+      if (response.ok) {
+        const { prompt } = await response.json();
+        if (!prompt) return say("No comment is waiting for an answer.");
+        await navigator.clipboard.writeText(prompt);
+        return say("Prompt copied.");
+      }
+    } catch (e) {}
+    void openInDrop("copy-prompt");
+  }`
 
 const EXTENSION_CAPTURE = String.raw`${DESCRIBE_PINNED}
   const MAX_BYTES = 4 * 1024 * 1024;

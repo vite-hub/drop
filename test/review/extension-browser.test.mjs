@@ -38,7 +38,11 @@ async function open(browser) {
       async send(message) {
         window.sent.push(message)
         if (message.type === "session") return message.clear ? null : { name: "Ada", expiresAt: Date.now() + 3600_000 }
-        if (message.type === "list") return json(200, { threads: threads[message.target] || [] })
+        if (message.type === "list")
+          return json(200, { threads: threads[message.target] || [], waiting: window.waiting || 0 })
+        if (message.type === "open") return { opened: true }
+        if (message.type === "call" && message.path === "/api/review/prompt")
+          return window.promptAnswer || json(200, { prompt: null })
         if (message.type === "presence") return json(404, { message: "No one else sees this review." })
         if (message.type === "capture") return { dataUrl: shot() }
         if (message.type === "call" && message.path === "/api/review/folder")
@@ -251,6 +255,38 @@ test("a remembered target without a session still lets you pick another review",
       window.sent.some((message) => message.type === "list" && message.target === "pr-12"),
     )
     assert.equal((await sent(page, "upload")).length, 0)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("Copy prompt in the extension copies in the press, and opens Drop's window only when its Drop can't answer", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, elsewhere, ui } = await open(browser)
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: SITE })
+    await page.evaluate(() => {
+      window.waiting = 1
+      window.promptAnswer = { status: 200, type: "application/json", text: JSON.stringify({ prompt: "Resolve #1" }) }
+    })
+    await inject(page)
+    const copy = ui.getByRole("button", { name: "Copy prompt" })
+    await copy.click()
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("Resolve #1")
+    await ui.getByText("Prompt copied.").waitFor()
+    assert.deepEqual(await sent(page, "open"), [])
+
+    // An older Drop has no /api/review/prompt: its window copies, as before.
+    await page.evaluate(() => {
+      window.promptAnswer = { status: 404, type: "application/json", text: "{}" }
+    })
+    await copy.click()
+    await page.waitForFunction(() => window.sent.some((m) => m.type === "open"))
+    assert.deepEqual(
+      (await sent(page, "open")).map((m) => m.what),
+      ["copy-prompt"],
+    )
+    assert.deepEqual(elsewhere, [])
   } finally {
     await browser.close()
   }
