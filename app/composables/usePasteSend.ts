@@ -1,3 +1,5 @@
+import { HAS_LINK } from "#shared/links"
+
 export type PastedDraft = { write: (text: string) => void }
 
 function afterPaste(field: HTMLTextAreaElement, pasted: string) {
@@ -20,7 +22,7 @@ export function usePasteSend() {
     if (!(field instanceof HTMLTextAreaElement) || field.closest("[data-suggestion]")) return
     const data = event.clipboardData
     const pasted = data?.getData("text/plain") ?? ""
-    if (data?.files.length || !pasted.trim()) return
+    if (data?.files.length || !pasted.trim() || HAS_LINK.test(pasted)) return
     const text = afterPaste(field, pasted)
     if (text !== field.value) {
       event.preventDefault()

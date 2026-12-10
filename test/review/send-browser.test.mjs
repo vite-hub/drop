@@ -443,4 +443,24 @@ for (const [name, type] of [
       await browser.close()
     }
   }, 30_000)
+
+  test(`${name}: a pasted link stays in the note and sends nothing`, async () => {
+    const browser = await type.launch(LAUNCH)
+    try {
+      const { page, ui } = await open(browser)
+      await ui.getByRole("button", { name: /^Comments\b/ }).click()
+      await page.mouse.click(120, 60)
+      const note = ui.getByRole("textbox", { name: "Comment" })
+      await note.fill("Write it like ")
+      if (type === chromium) await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+      await page.evaluate(() => navigator.clipboard.writeText("https://paulgraham.com/simply.html"))
+      await note.press("ControlOrMeta+V")
+      await page.waitForTimeout(300)
+      assert.equal(await ui.locator(".pop").isVisible(), true)
+      assert.equal(await ui.getByRole("button", { name: "Sending your comment" }).count(), 0)
+      assert.equal(await note.inputValue(), "Write it like https://paulgraham.com/simply.html")
+    } finally {
+      await browser.close()
+    }
+  }, 30_000)
 }
