@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { beforeEach, test } from "vite-plus/test"
+import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { event, migrate, queries, reset, sql, state, who } from "../cost/harness.mjs"
@@ -23,6 +23,7 @@ beforeEach(() => {
   reset()
   state.who = agent
 })
+afterEach(() => vi.useRealTimers())
 
 const server = createMcpHandler({
   name: "drop-test",
@@ -117,13 +118,14 @@ function assertWakeGuidance(text) {
 test("publish and reply give the owner's agent a watch URL with one line on polling it, and nobody else", async () => {
   const doc = await published()
   assert.match(doc.watch.url, /^https:\/\/drop\.example\/api\/watch\?key=[^&]+$/)
-  assert.match(doc.watch.how, /^Poll it every 10–20 s .* exits on the first 200/)
+  assert.match(doc.watch.how, /^Request it in a loop with &wait=25 .* exits on the first 200/)
+  assert.match(doc.watch.how, /204: nothing yet, wait 15 s before retrying/)
   assertWakeGuidance(doc.watch.how)
   assert.deepEqual(await poll(doc.watch.url), { status: 204, text: "" })
   const thread = await comment(doc.id)
   const answered = await call(reply, { id: doc.id, comment: thread.n, body: "Done" })
   assert.match(answered.structuredContent.watch.url, /\/api\/watch\?key=/)
-  assert.match(answered.content[0].text, /\n\nWatch URL: https:\/\/\S+\nPoll it every/)
+  assert.match(answered.content[0].text, /\n\nWatch URL: https:\/\/\S+\nRequest it in a loop/)
   assertWakeGuidance(answered.content[0].text)
   assert.doesNotMatch(answered.content[0].text, /curl|mktemp|seq /)
 
@@ -135,7 +137,7 @@ test("publish and reply give the owner's agent a watch URL with one line on poll
 test("read_drop gives the owner's agent a watch on that drop, and nobody else", async () => {
   const doc = await published()
   const read = await call(readDrop, { id: doc.id })
-  assert.match(read.content[0].text, /\n\nWatch URL: https:\S+\nPoll it/)
+  assert.match(read.content[0].text, /\n\nWatch URL: https:\S+\nRequest it/)
   assert.equal((await poll(read.structuredContent.watch.url)).status, 204)
   const thread = await comment(doc.id)
   assert.deepEqual(await poll(read.structuredContent.watch.url), {
@@ -150,7 +152,10 @@ test("the watch prompt is short, and there is no watch tool", async () => {
   const text = await prompted({ drops: (await published()).id })
   const how = text.split("\n").slice(1)
   assert.ok(how.length <= 5, text)
-  assert.match(text, /204: nothing yet\. 200: one text line per drop with news\. 410: stop watching/)
+  assert.match(
+    text,
+    /204: nothing yet, wait 15 s before retrying\. 200: one text line per drop with news\. 410: stop watching/,
+  )
   assert.match(text, /Exit that process on the first 200/)
   assertWakeGuidance(text)
   assert.doesNotMatch(how.join("\n"), /curl|T3|sleep \d/)
@@ -236,7 +241,7 @@ test("a folder watch hears drops published into it after the URL was made", asyn
 test("list_drops with a folder gives the owner's agent a folder watch, and nobody else", async () => {
   const folder = (await call(createFolder, { title: "Queue", lifetime: "review" })).structuredContent
   const listed = (await call(listDrops, { folder: folder.id })).structuredContent
-  assert.match((await call(listDrops, { folder: folder.id })).content[0].text, /\nWatch URL: https:\S+\nPoll it/)
+  assert.match((await call(listDrops, { folder: folder.id })).content[0].text, /\nWatch URL: https:\S+\nRequest it/)
   assert.equal((await poll(listed.watch.url)).status, 204)
   const task = await published({ folder: folder.id })
   const thread = await comment(task.id)
@@ -559,4 +564,62 @@ test("an expired or forged key, or nothing left to watch, answers 410 Stop watch
 
   sql.prepare("UPDATE drops SET trashed_at = ? WHERE id = ?").run(Date.now(), doc.id)
   assert.deepEqual(await poll(doc.watch.url), { status: 410, text: "Nothing left to watch. Stop watching." })
+})
+
+test("a watch request with wait holds until the owner acts, and answers at once without it", async () => {
+  const doc = await published()
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+  assert.equal((await poll(doc.watch.url)).status, 204)
+  const held = poll(`${doc.watch.url}&wait=10`)
+  await vi.waitFor(() => assert.ok(vi.getTimerCount() > 0))
+  await comment(doc.id)
+  await vi.advanceTimersToNextTimerAsync()
+  assert.equal((await held).status, 200)
+})
+
+test.each([
+  [25, 2],
+  [100, 3],
+])("an idle folder watch with wait=%s runs at most %s full checks", async (wait, checks) => {
+  const folder = (await call(createFolder, { title: "Review", lifetime: "review" })).structuredContent
+  await published({ folder: folder.id })
+  const url = await watching({ folder: folder.id })
+  const start = queries.length
+  assert.equal((await poll(url)).status, 204)
+  const perCheck = queries.length - start
+
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+  const before = queries.length
+  const started = Date.now()
+  let answer
+  const held = poll(`${url}&wait=${wait}`).then((result) => (answer = result))
+  for (let recheck = 1; recheck < checks; recheck++) {
+    await vi.waitFor(() => assert.ok(vi.getTimerCount() > 0))
+    await vi.advanceTimersToNextTimerAsync()
+  }
+  await vi.waitFor(() => assert.ok(answer || vi.getTimerCount() > 0))
+  assert.equal(answer?.status, 204, "watch should finish after the expected rechecks")
+  await held
+  assert.ok(Date.now() - started >= Math.min(wait, 50) * 1_000)
+  assert.equal(queries.length - before, perCheck * checks)
+})
+
+test("a held watch returns 410 at key expiry without another database check", async () => {
+  const doc = await published()
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+  const exp = Date.now() + 2_000
+  const key = await seal(event("/"), "watch", {
+    u: "owner",
+    d: [doc.id],
+    e: ["comment"],
+    since: Date.now(),
+    exp,
+  })
+  const held = poll(`https://drop.example/api/watch?key=${encodeURIComponent(key)}&wait=50`)
+  await vi.waitFor(() => assert.ok(vi.getTimerCount() > 0))
+  const before = queries.length
+  await vi.advanceTimersToNextTimerAsync()
+  assert.deepEqual(await held, { status: 410, text: "This watch is over. Stop watching." })
+  assert.equal(Date.now(), exp)
+  assert.equal(queries.length, before)
 })

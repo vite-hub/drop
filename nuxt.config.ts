@@ -307,7 +307,7 @@ export default defineNuxtConfig({
   experimental: {
     parallelBuild: false,
     typescriptPlugin: true,
-    checkOutdatedBuildInterval: 2 * 60_000,
+    checkOutdatedBuildInterval: 15 * 60_000,
   },
 
   vue: { compilerOptions: { isCustomElement: (tag) => tag.startsWith("media-") } },
@@ -376,7 +376,7 @@ export default defineNuxtConfig({
     cloudflare: {
       wrangler: {
         name: cloudflareTemplate.name,
-        observability: { enabled: true, head_sampling_rate: 1, logs: { enabled: true, invocation_logs: true } },
+        observability: { enabled: true, head_sampling_rate: 0.1, logs: { enabled: true, invocation_logs: false } },
         placement:
           process.env.CLOUDFLARE_D1_DATABASE_ID === HOSTED_D1 ? { region: "gcp:europe-west8" } : { mode: "smart" },
       },
