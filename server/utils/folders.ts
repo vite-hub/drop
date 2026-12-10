@@ -11,7 +11,7 @@ import type { Identity } from "./identity"
 import { logDrop } from "./logs"
 import { depthOf, heightOf, nextPlacedAt, touchFolder, uniqueSlug } from "./nodes"
 import { requireKeepSlot, withDropQuota } from "./quotas"
-import { modeFor, shareFields, sharePolicy } from "./share"
+import { modeFor, publicUntilAfterLifetime, shareFields, sharePolicy } from "./share"
 import { shareReviewFor } from "./trust"
 import { runsTeam, teamOf, teamsEnabled } from "./teams"
 
@@ -102,7 +102,12 @@ export async function createFolder(
     : input.share
       ? shareFields(
           input.share,
-          { kind: "folder", teamFolder: team, team: Boolean(teamId) || modeFor(parent, event) === "team" },
+          {
+            kind: "folder",
+            teamFolder: team,
+            lifetime: life.lifetime,
+            team: Boolean(teamId) || modeFor(parent, event) === "team",
+          },
           event,
         )
       : { share: team ? ("team" as const) : defaultShare(modeFor(parent, event)), publicUntil: null }
@@ -158,15 +163,21 @@ export async function createFolder(
   })
 }
 
-export async function moveNode(drop: DropRow, target: DropRow | null) {
+export async function moveNode(drop: DropRow, target: DropRow | null, event?: H3Event) {
   if ((target?.id ?? null) === drop.parentId) return
   const now = Date.now()
   const own = drop.raw ?? drop
   const slug = await uniqueSlug(target?.id ?? null, own.slug ?? slugify(own.title), own.id)
   const life = target ? {} : { lifetime: drop.lifetime, keepReason: drop.keepReason, lastAccessedAt: now }
+  const publicUntil = publicUntilAfterLifetime(
+    { ...own, lifetime: drop.lifetime },
+    target?.lifetime ?? drop.lifetime,
+    event,
+    now,
+  )
   await db
     .update(drops)
-    .set({ parentId: target?.id ?? null, slug, placedAt: await nextPlacedAt(target?.id, now), ...life })
+    .set({ parentId: target?.id ?? null, slug, placedAt: await nextPlacedAt(target?.id, now), ...life, publicUntil })
     .where(eq(drops.id, drop.id))
   if (target) await touchFolder(target.id, now)
 }

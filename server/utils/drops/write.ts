@@ -20,7 +20,7 @@ import { background, logDrop } from "../logs"
 import { requireKeepSlot, withDropQuota } from "../quotas"
 import { expiryPolicy } from "../expiry"
 import { nextPlacedAt, touchFolder, uniqueSlug } from "../nodes"
-import { modeFor, shareFields } from "../share"
+import { modeFor, publicUntilAfterLifetime, shareFields } from "../share"
 import { textStatements } from "../search"
 import { docPolls } from "../decision-polls"
 import type { DropDecision, DropKind } from "#shared/types"
@@ -274,12 +274,13 @@ export async function createDocDrop(
   await requireKeepSlot(ownerId, life, own?.lifetime === "keep", !parentId)
   const labelled = previous || attachment ? undefined : await (input.labeler ?? labeler(undefined))(ownerId)
   const mode = modeFor(previous ?? folder, event)
+  const shareLifetime = previous?.parentId ? previous.lifetime : life.lifetime
   const share = attachment
     ? { share: "private" as const, publicUntil: null }
     : input.share !== undefined
-      ? shareFields(input.share, { kind, team: mode === "team" }, event)
+      ? shareFields(input.share, { kind, team: mode === "team", lifetime: shareLifetime }, event)
       : own
-        ? { share: own.share, publicUntil: own.publicUntil }
+        ? { share: own.share, publicUntil: publicUntilAfterLifetime(own, life.lifetime, event) }
         : { share: defaultShare(mode), publicUntil: null }
 
   const markdown = kind === "markdown" && text !== undefined ? await import("../markdown-document") : undefined
@@ -595,11 +596,12 @@ export async function publishApp(
   const labelled = row ? undefined : await (input.labeler ?? labeler(undefined))(ownerId)
   const note = input.note?.trim() || null
   const mode = modeFor(row ?? folder, event)
+  const shareLifetime = row?.parentId ? row.lifetime : life.lifetime
   const share =
     input.share !== undefined
-      ? shareFields(input.share, { kind: "app", team: mode === "team" }, event)
+      ? shareFields(input.share, { kind: "app", team: mode === "team", lifetime: shareLifetime }, event)
       : own
-        ? { share: own.share, publicUntil: own.publicUntil }
+        ? { share: own.share, publicUntil: publicUntilAfterLifetime(own, life.lifetime, event) }
         : { share: defaultShare(mode), publicUntil: null }
   const shareReview = !isPublic(share.share)
     ? null

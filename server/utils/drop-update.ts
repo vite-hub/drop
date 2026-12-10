@@ -16,7 +16,7 @@ import { logDrop } from "./logs"
 import { linkAddress } from "./link-items"
 import { isAttachment, itemCounts, parentNode, resolveNode, rootOf, uniqueSlug } from "./nodes"
 import { requireKeepSlot } from "./quotas"
-import { modeFor, shareFields } from "./share"
+import { modeFor, publicUntilAfterLifetime, shareFields } from "./share"
 import { shareReviewFor } from "./trust"
 
 export type DropChange = v.InferOutput<typeof DropPatchSchema>
@@ -70,7 +70,7 @@ export async function updateDrop(found: DropRow, who: Identity, body: DropChange
   } else if (drop.expired && Object.keys(body).some((key) => key !== "trashed"))
     throw new HTTPError({ status: 409, statusText: "This drop is in the Trash. Restore it first." })
   if (body.folder !== undefined) {
-    await moveNode(drop, target)
+    await moveNode(drop, target, event)
     drop = (await findDrop(drop.id, event)) ?? drop
   }
   if (place || order) {
@@ -88,7 +88,15 @@ export async function updateDrop(found: DropRow, who: Identity, body: DropChange
   const own = drop.raw ?? drop
   const share: { share?: Share; publicUntil?: number | null; shareReview?: "pending" | "rejected" | null } = {}
   if (body.share !== undefined && (body.share !== own.share || isPublic(body.share))) {
-    Object.assign(share, shareFields(body.share, { ...drop, team: modeFor(drop, event) === "team" }, event, now))
+    Object.assign(
+      share,
+      shareFields(
+        body.share,
+        { ...drop, lifetime: body.lifetime ?? drop.lifetime, team: modeFor(drop, event) === "team" },
+        event,
+        now,
+      ),
+    )
     if (isPublic(body.share) !== isPublic(own.share))
       share.shareReview = isPublic(body.share) ? await shareReviewFor(drop.ownerId, event) : null
   }
@@ -105,6 +113,8 @@ export async function updateDrop(found: DropRow, who: Identity, body: DropChange
       : {}
   if (body.lifetime !== undefined)
     await requireKeepSlot(drop.ownerId, { lifetime: body.lifetime }, drop.lifetime === "keep", !drop.parentId)
+  if (body.lifetime !== undefined && body.share === undefined)
+    share.publicUntil = publicUntilAfterLifetime(own, body.lifetime, event, now)
   const slug = body.slug !== undefined ? { slug: await uniqueSlug(drop.parentId, slugify(body.slug), own.id) } : {}
   const change = { ...share, ...life, ...slug, ...title }
   if (Object.keys(change).length)

@@ -81,5 +81,5 @@ export function shareBlock(
   return null
 }
 
-export const publicUntilFrom = (publicLinkDays: number | null, now = Date.now()) =>
-  publicLinkDays ? now + publicLinkDays * 86_400_000 : null
+export const publicUntilFrom = (publicLinkDays: number | null, lifetime: string, now = Date.now()) =>
+  publicLinkDays && lifetime !== "keep" ? now + publicLinkDays * 86_400_000 : null

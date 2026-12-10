@@ -11,6 +11,7 @@ import {
   type Share,
   shareBlock,
 } from "#shared/share"
+import type { Lifetime } from "#shared/expiry"
 import type { DropKind } from "#shared/types"
 import { drops } from "../databases/default/index"
 import type { DropRow } from "./drops/types"
@@ -43,7 +44,7 @@ export const shareNow = (
 
 export function shareFields(
   share: Share,
-  drop: { kind: DropKind; teamFolder?: boolean; team?: boolean },
+  drop: { kind: DropKind; teamFolder?: boolean; team?: boolean; lifetime: Lifetime },
   event?: H3Event,
   now = Date.now(),
 ) {
@@ -52,7 +53,21 @@ export function shareFields(
   const mode: DropMode = policy.mode === "team" || drop.team ? "team" : "personal"
   const blocked = shareBlock(share, mode, publicLinkDays, drop, teamsEnabled(event))
   if (blocked) throw new HTTPError({ status: 400, statusText: `${blocked}${nextStep(share, mode)}` })
-  return { share, publicUntil: isPublic(share) ? publicUntilFrom(publicLinkDays, now) : null }
+  return { share, publicUntil: isPublic(share) ? publicUntilFrom(publicLinkDays, drop.lifetime, now) : null }
+}
+
+export function publicUntilAfterLifetime(
+  own: { share: Share; publicUntil: number | null; lifetime: Lifetime },
+  lifetime: Lifetime,
+  event?: H3Event,
+  now = Date.now(),
+) {
+  if (
+    !isPublic(liveShare(own.share, own.publicUntil, "personal", now)) ||
+    (own.lifetime === "keep") === (lifetime === "keep")
+  )
+    return own.publicUntil
+  return publicUntilFrom(sharePolicy(event).publicLinkDays, lifetime, now)
 }
 
 function nextStep(share: Share, mode: DropMode) {

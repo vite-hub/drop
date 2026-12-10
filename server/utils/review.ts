@@ -452,7 +452,7 @@ export async function createSiteDrop(
   const { share, publicUntil } = input.role
     ? { share: "private" as const, publicUntil: null }
     : input.share
-      ? shareFields(input.share, { kind: "site", team: mode === "team" }, event)
+      ? shareFields(input.share, { kind: "site", team: mode === "team", lifetime: life.lifetime }, event)
       : { share: defaultShare(mode), publicUntil: null }
   return withDropQuota(ownerId, { drops: 1, bytes: 0, writes: 0 }, event, async (quota) => {
     const now = Date.now()

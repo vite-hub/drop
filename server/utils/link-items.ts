@@ -61,7 +61,7 @@ export async function createLinkDrop(
   await requireKeepSlot(ownerId, life, false, !folder)
   const mode = modeFor(folder, event)
   const { share, publicUntil } = input.share
-    ? shareFields(input.share, { kind: "link", team: mode === "team" }, event)
+    ? shareFields(input.share, { kind: "link", team: mode === "team", lifetime: life.lifetime }, event)
     : { share: defaultShare(mode), publicUntil: null }
   const title = await linkTitle(href, input.title)
   return withDropQuota(ownerId, { drops: 1, bytes: 0, writes: 0 }, event, async (quota) => {
