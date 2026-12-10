@@ -12,6 +12,7 @@ Drop reads no files, so a block that points at one (`src` on `::table`, `::tests
 | Links to the next pages | [cards](#cards) |
 | A component's props or a command's options | [fields](#fields) |
 | A project's files | [a file tree](#file-trees) |
+| Several files to read, one at a time beside their tree | [a file browser](#file-browsers) |
 | A suggested code change | [a diff](#diffs) |
 | Branches, merges, and which branch has a fix | [a git graph](#git-graphs) |
 | A file's code, with lines marked or explained | [code titles, marks, and notes](#code-titles-marks-and-notes) |
@@ -152,6 +153,26 @@ package.json
 ````
 
 A `#` comment after a name becomes its note. [comark-file-tree](https://comark-ui.onmax.me/file-tree/)
+
+## File browsers
+
+`````md
+::files{title="Review skill"}
+```md [skills/review/SKILL.md] # the entry point
+# Review
+
+Read the **diff** first, then the tests.
+```
+
+```ts [skills/review/run.ts]
+export function run(diff: string) {
+  return diff.split("\n").filter((line) => line.startsWith("+"));
+}
+```
+::
+`````
+
+Each fence is a file, titled with its path and an optional `# note`. The tree sits beside one file at a time, and a Markdown file shows as prose with its source one click away. `selected="<path>"` opens another file first. [comark-files](https://github.com/onmax/comark-ui/tree/main/packages/files)
 
 ## Diffs
 

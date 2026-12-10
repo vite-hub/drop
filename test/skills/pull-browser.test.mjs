@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
 import { once } from "node:events"
 import { readFileSync } from "node:fs"
 import { createServer } from "node:http"
@@ -109,40 +110,67 @@ test("focusing a comment on scope prose opens its pull without changing the sele
   }
 })
 
-// The browser's script is inline, so the CSP of a direct Markdown file must carry its hash: without it, every file
-// of the scope stays stacked and the page reports a violation.
-test("a pull's file browser starts under the CSP of a direct Markdown file", async () => {
+const files = "::files\n```text [first.txt]\nfirst file\n```\n\n```text [second.txt]\nsecond file\n```\n::"
+
+async function directMarkdown(source) {
   const key = "00000000-0000-4000-8000-000000000002.md"
   const path = `/f/${key}`
   insertDrop("doc", { blob_key: key })
-  objects.set(key, { body: new Blob([pull(["first.txt", "the first change"], ["second.txt", "the second change"])]) })
+  objects.set(key, { body: new Blob([source]) })
   const request = event(path)
   const response = await toResponse(await markdownDocument(request), request)
   assert.equal(response.status, 200)
-  const page = { headers: Object.fromEntries(response.headers), body: await response.text() }
+  return { path, headers: Object.fromEntries(response.headers), body: await response.text() }
+}
+
+test("the ::files runtime hash is in the direct Markdown script policy", async () => {
+  const { headers, body } = await directMarkdown(files)
+  const script = body.match(/<style data-comark-files>[\s\S]*?<\/style><script>([\s\S]+?)<\/script>/)?.[1]
+  assert.ok(script, "the rendered document includes the ::files runtime")
+  const policy = headers["content-security-policy"].match(/script-src[^;]+/)[0]
+  assert.ok(policy.includes(`'sha256-${createHash("sha256").update(script).digest("base64")}'`))
+  assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval/)
+})
+
+// The browser's script is inline, so the CSP of a direct Markdown file must carry its hash: without it, every file
+// of the scope stays stacked and the page reports a violation.
+test.each([
+  {
+    block: "pull",
+    source: pull(["first.txt", "the first change"], ["second.txt", "the second change"]),
+    panel: ".cd-pull-file",
+  },
+  { block: "files", source: files, panel: ".cfs-panel" },
+])("::$block switches visible files under the CSP of a direct Markdown file", async ({ block, source, panel }) => {
+  const { path, headers, body } = await directMarkdown(source)
   const server = createServer((req, res) => {
-    res.writeHead(req.url === path ? 200 : 404, req.url === path ? page.headers : undefined)
-    res.end(req.url === path ? page.body : undefined)
+    res.writeHead(req.url === path ? 200 : 404, req.url === path ? headers : undefined)
+    res.end(req.url === path ? body : undefined)
   })
   server.listen(0, "127.0.0.1")
   await once(server, "listening")
-  const browser = await chromium.launch()
+  let browser
   try {
+    browser = await chromium.launch()
     const tab = await browser.newPage()
     await tab.addInitScript(() => {
       window.cspViolations = []
       document.addEventListener("securitypolicyviolation", (event) => window.cspViolations.push(event.sample))
     })
     await tab.goto(`http://127.0.0.1:${server.address().port}${path}`)
-    await tab.locator("details.cd-pull > summary").click()
-    const second = tab.locator('details.cd-pull-file[data-path="second.txt"]')
+    if (block === "pull") await tab.locator("details.cd-pull > summary").click()
+    const first = tab.locator(`${panel}[data-path="first.txt"]`)
+    const second = tab.locator(`${panel}[data-path="second.txt"]`)
+    await first.waitFor({ state: "visible", timeout: 3000 })
+    await second.waitFor({ state: "attached", timeout: 3000 })
     await second.waitFor({ state: "hidden", timeout: 3000 })
     assert.deepEqual(await tab.evaluate(() => window.cspViolations), [])
     assert.equal(await tab.evaluate(() => document.documentElement.hasAttribute("data-browser-ready")), true)
     await tab.getByRole("link", { name: /second\.txt/ }).click()
-    await second.waitFor({ state: "visible" })
+    await second.waitFor({ state: "visible", timeout: 3000 })
+    await first.waitFor({ state: "hidden", timeout: 3000 })
   } finally {
-    await browser.close()
+    await browser?.close()
     server.close()
   }
 })

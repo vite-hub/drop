@@ -99,12 +99,14 @@ export const renderPlugins = [
 const parse = createMarkdownParser({ plugins: renderPlugins, registerDefaultPlugins: false })
 
 const QUIZ_POLL = "::poll\nA question\n\n- [ ] One\n- [ ] Two\n::\n"
+const FILE_BROWSER = "::files\n```text [example.txt]\nExample\n```\n::\n"
 
 export const RENDERER_SCRIPTS = [
   ...new Set([
     mermaidScript,
     ...scriptsOf(await renderHtmlFromDocument({ nodes: [["zoom-runtime", {}]] }, { components: preset.components })),
     ...scriptsOf(await renderHtmlFromDocument(await parse(QUIZ_POLL), { components: preset.components })),
+    ...scriptsOf(await renderHtmlFromDocument(await parse(FILE_BROWSER), { components: preset.components })),
     ...annotateScripts,
     ...diffScripts,
     ...propertiesScripts,
