@@ -194,6 +194,19 @@ test("a public link on a team Drop closes after its days and the drop is Team ag
   )
 })
 
+test("a public link on a kept drop stays open, and follows the drop when its lifetime changes", async () => {
+  const days = (row) => Math.round((row.public_until - Date.now()) / DAY_MS)
+  const read = (id) => sql.prepare("SELECT share, public_until FROM drops WHERE id = ?").get(id)
+  const kept = await doc("# Pull request screenshots", { share: "public", lifetime: "keep", keepReason: "PR 1" })
+  assert.equal(kept.publicUntil, undefined)
+  assert.equal(read(kept.id).public_until, null)
+
+  await updateDrop(await findDrop(kept.id), state.who, { lifetime: "review" })
+  assert.equal(days(read(kept.id)), 7, "leaving keep starts the window now")
+  await updateDrop(await findDrop(kept.id), state.who, { lifetime: "keep", keepReason: "PR 1" })
+  assert.equal(read(kept.id).public_until, null, "becoming kept clears it")
+})
+
 test("anyone signed in with a public_edit link publishes the next version, and nothing the owner decides", async () => {
   sql.prepare("INSERT INTO user (id, name, email) VALUES ('kiko', 'Kiko', 'kiko@example.com')").run()
   const kikoAgent = {

@@ -169,7 +169,7 @@ Each drop has one **share setting**, for all its versions. Change it with **Shar
 
 Team and Team can edit exist only on team Drops; a personal Drop leaves them out of Share. New drops start Only me on a personal Drop, like drop.vitehub.dev, and Team on a team Drop. **Shared with me** lists public links others shared that you opened while signed in. On a team Drop, the **Team** tab lists the team's folders, then teammates' drops shared with the team.
 
-A public link closes after 7 days on a team Drop and never on a personal one, unless the operator changes it. The drop then falls back to Team, or to Only me on a personal Drop. Picking Public again restarts the window. A drop in a folder takes the widest share on its path.
+A public link closes after 7 days on a team Drop and never on a personal one, unless the operator changes it. A drop kept for good (lifetime keep) never closes its public link. The drop then falls back to Team, or to Only me on a personal Drop. Picking Public again restarts the window. A drop in a folder takes the widest share on its path.
 
 ## Who's here {#presence}
 

@@ -102,7 +102,12 @@ export async function createFolder(
     : input.share
       ? shareFields(
           input.share,
-          { kind: "folder", teamFolder: team, team: Boolean(teamId) || modeFor(parent, event) === "team" },
+          {
+            kind: "folder",
+            teamFolder: team,
+            lifetime: life.lifetime,
+            team: Boolean(teamId) || modeFor(parent, event) === "team",
+          },
           event,
         )
       : { share: team ? ("team" as const) : defaultShare(modeFor(parent, event)), publicUntil: null }
