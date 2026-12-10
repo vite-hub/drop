@@ -8,6 +8,7 @@ import { MARK_COLORS, MARK_TIPS } from "./utils/marker"
 import { REVIEW_HOST_VERSION } from "./review-host"
 import { CAPTURE, DESCRIBE_PINNED } from "./viewport-capture"
 import { PRESENCE_CURSOR_STYLE, PRESENCE_CURSORS } from "./presence-cursors"
+import { HAS_LINK } from "./links"
 
 const STYLE =
   `
@@ -1405,8 +1406,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       const pasted = Array.from((e.clipboardData && e.clipboardData.files) || []).filter((file) => file.type.startsWith("image/"));
       if (pasted.length) { e.preventDefault(); add(pasted); return; }
       // Pasted text sends in the paste, with what was typed around the caret, so the box never shows it (drop#365).
+      // A link waits in the box, as an image does.
       const text = ((e.clipboardData && e.clipboardData.getData("text/plain")) || "").replace(/\r\n?/g, "\n");
-      if (!text.trim() || (trustedOnly && !e.isTrusted)) return;
+      if (!text.trim() || ${HAS_LINK}.test(text) || (trustedOnly && !e.isTrusted)) return;
       const before = note.value, prefix = before.slice(0, note.selectionStart), suffix = before.slice(note.selectionEnd);
       let room = Math.max(0, note.maxLength - prefix.length - suffix.length);
       if (room > 0 && (text.codePointAt(room - 1) || 0) > 0xffff) room--;

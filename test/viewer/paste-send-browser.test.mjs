@@ -371,6 +371,26 @@ test("Chromium: a pasted image sends nothing from any box", { timeout: 60_000 },
   }
 })
 
+// A pasted link waits in the box too, so the reader can say what it's for (Drop toolbar comment #71).
+test("Chromium: a pasted link stays in every box and sends nothing", { timeout: 60_000 }, async () => {
+  const browser = await chromium.launch()
+  try {
+    for (const box of Object.keys(boxes)) {
+      const page = await open(browser, box)
+      const field = page.locator(boxes[box].field)
+      await field.fill("Write it like ")
+      await page.evaluate(() => navigator.clipboard.writeText("https://paulgraham.com/simply.html"))
+      await field.press("Control+V")
+      await page.waitForTimeout(150)
+      assert.deepEqual(await page.evaluate(() => window.sent), [], `the ${box} box sent on a pasted link`)
+      assert.equal(await field.inputValue(), "Write it like https://paulgraham.com/simply.html")
+      await page.context().close()
+    }
+  } finally {
+    await browser.close()
+  }
+})
+
 test(
   "Chromium: a paste that cannot fit an emoji sends the native deletion of the selection",
   { timeout: 30_000 },

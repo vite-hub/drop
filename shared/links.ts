@@ -1,6 +1,7 @@
 const ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz"
 const LINK_LENGTH = 12
 export const MAX_SLUG = 60
+export const HAS_LINK = /\b(?:https?:\/\/|www\.)\S/i
 
 export function newLink() {
   const bytes = crypto.getRandomValues(new Uint8Array(LINK_LENGTH))
