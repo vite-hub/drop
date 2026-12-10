@@ -62,7 +62,11 @@ export function publicUntilAfterLifetime(
   event?: H3Event,
   now = Date.now(),
 ) {
-  if (!isPublic(own.share) || (own.lifetime === "keep") === (lifetime === "keep")) return own.publicUntil
+  if (
+    !isPublic(liveShare(own.share, own.publicUntil, "personal", now)) ||
+    (own.lifetime === "keep") === (lifetime === "keep")
+  )
+    return own.publicUntil
   return publicUntilFrom(sharePolicy(event).publicLinkDays, lifetime, now)
 }
 

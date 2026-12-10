@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
+import { migrations } from "../../scripts/migrations.mjs"
 import { sql, state, migrate, reset, who } from "../cost/harness.mjs"
 const { createDocDrop, findDrop, listDrops, listFolders, listSharedWithMe, permissions, publishApp, toSummary } =
   await import("../../server/utils/drops.ts")
@@ -241,6 +242,56 @@ test("moving a public drop across the keep boundary updates its own deadline", a
   assert.equal(read(), deadline, "moving out preserves the inherited lifetime and deadline")
   await move(nested.id)
   assert.equal(read(), null, "moving into a nested kept folder clears the deadline")
+})
+
+test("moving a drop preserves its expired public grant even when the source folder still grants access", async () => {
+  const source = await makeFolder(mate, { title: "Review", lifetime: "review", share: "public" })
+  const target = await makeFolder(mate, { title: "Evidence", lifetime: "keep", share: "private" })
+  const shared = await doc("# Draft", { folder: source.id, share: "public" })
+  const deadline = Date.now() - 1
+  sql.prepare("UPDATE drops SET public_until = ? WHERE id = ?").run(deadline, shared.id)
+  const before = await findDrop(shared.id)
+  assert.equal(permissions(before, null).view, true, "only the source folder grants guest access")
+
+  await updateDrop(before, mate, { folder: target.id })
+  const moved = await findDrop(shared.id)
+  assert.equal(moved.raw.publicUntil, deadline)
+  assert.equal(permissions(moved, null).view, false)
+  await updateDrop(moved, mate, { share: "public" })
+  assert.equal(permissions(await findDrop(shared.id), null).view, true, "explicit sharing opens a new link")
+})
+
+test("changing a drop to keep without sharing leaves an expired public grant closed", async () => {
+  const shared = await doc("# Draft", { share: "public" })
+  const deadline = Date.now() - 1
+  sql.prepare("UPDATE drops SET public_until = ? WHERE id = ?").run(deadline, shared.id)
+  await updateDrop(await findDrop(shared.id), mate, { lifetime: "keep", keepReason: "PR evidence" })
+  const kept = await findDrop(shared.id)
+  assert.equal(kept.raw.publicUntil, deadline)
+  assert.equal(permissions(kept, null).view, false)
+})
+
+test("the keep migration removes active deadlines without reopening closed links", async () => {
+  const keptFolder = await makeFolder(mate, { title: "Evidence", lifetime: "review" })
+  const reviewFolder = await makeFolder(mate, { title: "Review", lifetime: "keep" })
+  const active = await doc("# Active", { folder: keptFolder.id, share: "public" })
+  const review = await doc("# Review", { folder: reviewFolder.id, share: "public" })
+  const closed = await doc("# Closed", { lifetime: "keep", keepReason: "PR evidence", share: "public" })
+  await updateDrop(await findDrop(keptFolder.id), mate, { lifetime: "keep", keepReason: "PR evidence" })
+  await updateDrop(await findDrop(reviewFolder.id), mate, { lifetime: "review" })
+  const update = sql.prepare("UPDATE drops SET public_until = ? WHERE id = ?")
+  const deadline = Date.now() - 1
+  const future = Date.now() + DAY_MS
+  update.run(future, active.id)
+  update.run(future, review.id)
+  update.run(deadline, closed.id)
+
+  sql.exec(migrations().find(({ name }) => name === "0043_keep_public_links.sql").sql)
+  assert.equal((await findDrop(active.id)).raw.publicUntil, null)
+  assert.equal((await findDrop(review.id)).raw.publicUntil, future, "current folder lifetime controls the backfill")
+  const kept = await findDrop(closed.id)
+  assert.equal(kept.raw.publicUntil, deadline)
+  assert.equal(permissions(kept, null).view, false)
 })
 
 test("anyone signed in with a public_edit link publishes the next version, and nothing the owner decides", async () => {
