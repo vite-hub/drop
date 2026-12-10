@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { chromium } from "playwright"
 import { test } from "vite-plus/test"
 import { previewSandbox } from "../../app/utils/feedback.ts"
@@ -56,6 +57,41 @@ test("focusing a saved comment reveals its line in a folded pull file", async ()
     )
     await line.waitFor({ state: "visible", timeout: 5000 })
     assert.equal(await pulls.last().getAttribute("open"), null)
+  } finally {
+    await browser.close()
+  }
+})
+
+// A comment on a diff line is saved as a selector that ends at its file's id. `pull-0.14.6.html` is the same pull as
+// Drop rendered it with comark-ui 0.14.6, before the file browser, so each line's selector must find the same line now.
+test("pins saved on a pull's lines before the comark-ui upgrade find the same lines", async () => {
+  const fixture = (name) => readFileSync(new URL(`fixtures/${name}`, import.meta.url), "utf8")
+  const { html } = await renderMarkdownCached("pull-old-pins.md", async () => fixture("pull-0.14.6.md"))
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    const rowsOf = (markup) =>
+      page.evaluate((markup) => {
+        document.body.innerHTML = markup
+        const rows = {}
+        for (const file of document.querySelectorAll('details[id^="cd-"][id*="xfile"]')) {
+          file.querySelectorAll(":scope > div > table > tbody > tr").forEach((row, at) => {
+            const selector = `#${file.id} > div > table > tbody > tr:nth-of-type(${at + 1})`
+            const line = document.querySelector(selector)
+            rows[selector] = [line?.dataset.old, line?.dataset.new, line?.textContent]
+          })
+        }
+        return rows
+      }, markup)
+    const before = await rowsOf(fixture("pull-0.14.6.html"))
+    const after = await rowsOf(html)
+    assert.equal(Object.keys(before).length, 27)
+    assert.deepEqual(after, before)
+    assert.deepEqual(before["#cd-1xfile3 > div > table > tbody > tr:nth-of-type(12)"], [
+      undefined,
+      "10",
+      "+export const limit10 = 100",
+    ])
   } finally {
     await browser.close()
   }
