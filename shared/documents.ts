@@ -445,11 +445,10 @@ const OUTLINE_HEADING_SCRIPT = String.raw`document.addEventListener("click", (ev
 
 const PULL_SCRIPT = String.raw`(() => {
   const disclosures = "details.cd-pull, details.cd-pull-file";
+  // Each scope shows one file at a time, inside the pull's and the file's disclosures: comark-diff shows the file
+  // holding the anchor and opens them.
   document.addEventListener("drop:reveal-anchor", (event) => {
-    if (!(event.target instanceof Element)) return;
-    for (let details = event.target.closest(disclosures); details; details = details.parentElement?.closest(disclosures)) {
-      details.open = true;
-    }
+    event.target.dispatchEvent(new Event("comark:reveal", { bubbles: true }));
   });
   const openedForPrint = [];
   addEventListener("beforeprint", () => {

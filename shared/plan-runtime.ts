@@ -1351,7 +1351,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       }
     }
     // A srcdoc document resolves "#id" against Drop's page, so the frame would load Drop and be refused. Scroll here.
-    const link = !img && location.protocol === "about:" && target && target.closest('a[href^="#"]');
+    // A file in the tree of a pull's scope is comark-diff's to show, and it doesn't follow the link.
+    const link = !img && location.protocol === "about:" && target && !target.closest("[data-browser] > nav a[data-file]") && target.closest('a[href^="#"]');
     if (link && !host.contains(link)) {
       e.preventDefault();
       const id = decodeURIComponent(link.getAttribute("href").slice(1));
@@ -2094,6 +2095,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     });
   }
   document.addEventListener("drop:morphed", () => { linkAnchors(); render(); });
+  // A pull's scope shows another file (comark-diff): the pins of the file it hid must not stay where they were.
+  document.addEventListener("comark:select", () => render());
 
   window.addEventListener("message", (e) => {
     const m = e.data;

@@ -377,6 +377,6 @@ test("a pull request renders as one closed block whose file tree jumps to each f
   assert.match(html, /<details class="cd-pull">/)
   const file = html.match(/<details class="cd-pull-file"[^>]* id="([^"]+)" data-path="server\/api\/drops\.get\.ts"/)
   assert.ok(file, "the file keeps its id and path")
-  assert.match(html, new RegExp(`<a class="cd-tree-row" href="#${file[1]}">`))
+  assert.match(html, new RegExp(`<a class="cd-tree-row" href="#${file[1]}" data-file="server/api/drops\\.get\\.ts">`))
   assert.match(html, /<tr class="cd-add" data-new="13">/)
 })

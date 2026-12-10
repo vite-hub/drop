@@ -1,64 +1,110 @@
 import assert from "node:assert/strict"
+import { once } from "node:events"
 import { readFileSync } from "node:fs"
+import { createServer } from "node:http"
 import { chromium } from "playwright"
-import { test } from "vite-plus/test"
+import { toResponse } from "vite-hub/server"
+import { beforeEach, test } from "vite-plus/test"
 import { previewSandbox } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
 import { renderMarkdownCached } from "../../server/utils/markdown-document.ts"
-import { migrate, reset } from "../cost/harness.mjs"
+import { event, insertDrop, migrate, objects, reset } from "../cost/harness.mjs"
+
+const { default: markdownDocument } = await import("../../server/middleware/1.markdown-documents.ts")
 
 migrate()
-reset()
+beforeEach(reset)
 
-const pull = (path, line) => `::pull
+// One `::pull` changing each `[path, line]`: a scope of the pull shows its first file until the reader picks another.
+const pull = (...files) => `::pull
 \`\`\`\`diff
-diff --git a/${path} b/${path}
---- a/${path}
-+++ b/${path}
-@@ -1 +1 @@
--before
-+${line}
+${files.map(([path, line]) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-before\n+${line}`).join("\n")}
 \`\`\`\`
 ::`
 
-test("focusing a saved comment reveals its line in a folded pull file", async () => {
+test("a saved comment's card follows the file its pull shows, and focusing it shows its file", async () => {
   const quote = "the saved comment target"
-  const source = `${pull("first.txt", quote)}\n\n${pull("second.txt", "another change")}`
+  const source = `${pull(["first.txt", "the first change"], ["second.txt", quote])}\n\n${pull(["third.txt", "another change"])}`
   const { html } = await renderMarkdownCached("pull-comment.md", async () => source)
   const browser = await chromium.launch()
   try {
-    const page = await browser.newPage({ viewport: { width: 800, height: 900 } })
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
     const document = planDocument("markdown", source, false, html).replaceAll("&", "&amp;").replaceAll('"', "&quot;")
     await page.route("**/*", (route) => route.abort())
     await page.setContent(
       `<iframe sandbox="${previewSandbox("markdown")}" srcdoc="${document}" style="width:100%;height:800px"></iframe>`,
     )
     const frame = page.frameLocator("iframe")
-    const target = 'details.cd-pull-file[data-path="first.txt"] tr.cd-add'
+    const target = 'details.cd-pull-file[data-path="second.txt"] tr.cd-add'
     const line = frame.locator(target)
-    await line.waitFor({ state: "attached" })
+    const card = frame.locator('drop-comments .rail .g[data-id="c1"] .cr-card')
+    const send = (message) =>
+      page.evaluate((message) => frames[0].postMessage({ __drop: true, ...message }, "*"), message)
+    await frame.locator("html[data-browser-ready]").waitFor({ state: "attached" })
     const pulls = frame.locator("details.cd-pull")
-    const file = line.locator("xpath=ancestor::details[contains(@class, 'cd-pull-file')]")
     assert.equal(await pulls.count(), 2)
-    assert.equal(await pulls.first().getAttribute("open"), null)
-    await file.evaluate((details) => {
-      details.open = false
+    await pulls.first().locator("summary").first().click()
+    assert.equal(await line.locator("xpath=ancestor::details[@data-panel]").getAttribute("data-inactive"), "")
+    await send({
+      type: "markers",
+      markers: [
+        { id: "c1", n: 1, kind: "text", selector: target, quote, author: "Reader", body: "Comment", replies: 0 },
+      ],
     })
-    await page.evaluate(
-      ({ selector, quote }) => {
-        const send = (message) => frames[0].postMessage({ __drop: true, ...message }, "*")
-        send({
-          type: "markers",
-          markers: [{ id: "c1", n: 1, kind: "text", selector, quote, author: "Reader", body: "Comment", replies: 0 }],
-        })
-        send({ type: "focus", id: "c1" })
-      },
-      { selector: target, quote },
-    )
-    await line.waitFor({ state: "visible", timeout: 5000 })
+
+    // Both files are as tall, so only the change of file says to place the cards again.
+    await frame.locator('a[data-file="second.txt"]').click()
+    await card.waitFor({ state: "visible", timeout: 4000 })
+    await frame.locator('a[data-file="first.txt"]').click()
+    await line.waitFor({ state: "hidden", timeout: 4000 })
+    await card.waitFor({ state: "detached", timeout: 4000 })
+
+    // The comment list focuses a comment in a hidden file, of a closed pull: its file shows.
+    await pulls.first().locator("summary").first().click()
+    await send({ type: "focus", id: "c1" })
+    await line.waitFor({ state: "visible", timeout: 4000 })
+    assert.equal(await frame.locator('a[data-file="second.txt"]').getAttribute("aria-current"), "page")
     assert.equal(await pulls.last().getAttribute("open"), null)
   } finally {
     await browser.close()
+  }
+})
+
+// The browser's script is inline, so the CSP of a direct Markdown file must carry its hash: without it, every file
+// of the scope stays stacked and the page reports a violation.
+test("a pull's file browser starts under the CSP of a direct Markdown file", async () => {
+  const key = "00000000-0000-4000-8000-000000000002.md"
+  const path = `/f/${key}`
+  insertDrop("doc", { blob_key: key })
+  objects.set(key, { body: new Blob([pull(["first.txt", "the first change"], ["second.txt", "the second change"])]) })
+  const request = event(path)
+  const response = await toResponse(await markdownDocument(request), request)
+  assert.equal(response.status, 200)
+  const page = { headers: Object.fromEntries(response.headers), body: await response.text() }
+  const server = createServer((req, res) => {
+    res.writeHead(req.url === path ? 200 : 404, req.url === path ? page.headers : undefined)
+    res.end(req.url === path ? page.body : undefined)
+  })
+  server.listen(0, "127.0.0.1")
+  await once(server, "listening")
+  const browser = await chromium.launch()
+  try {
+    const tab = await browser.newPage()
+    await tab.addInitScript(() => {
+      window.cspViolations = []
+      document.addEventListener("securitypolicyviolation", (event) => window.cspViolations.push(event.sample))
+    })
+    await tab.goto(`http://127.0.0.1:${server.address().port}${path}`)
+    await tab.locator("details.cd-pull > summary").click()
+    const second = tab.locator('details.cd-pull-file[data-path="second.txt"]')
+    await second.waitFor({ state: "hidden", timeout: 3000 })
+    assert.deepEqual(await tab.evaluate(() => window.cspViolations), [])
+    assert.equal(await tab.evaluate(() => document.documentElement.hasAttribute("data-browser-ready")), true)
+    await tab.getByRole("link", { name: /second\.txt/ }).click()
+    await second.waitFor({ state: "visible" })
+  } finally {
+    await browser.close()
+    server.close()
   }
 })
 
@@ -97,9 +143,9 @@ test("pins saved on a pull's lines before the comark-ui upgrade find the same li
   }
 })
 
-test("Export as PDF shows folded pull lines and preserves disclosure state", async () => {
+test("Export as PDF shows folded pull lines, and files the browser hides, and preserves disclosure state", async () => {
   const quote = "the change to print"
-  const source = `${pull("first.txt", quote)}\n\n${pull("second.txt", "another change")}`
+  const source = `${pull(["shown.txt", "the file shown"], ["first.txt", quote])}\n\n${pull(["second.txt", "another change"])}`
   const { html } = await renderMarkdownCached("pull-print.md", async () => source)
   const browser = await chromium.launch()
   try {
@@ -119,6 +165,8 @@ test("Export as PDF shows folded pull lines and preserves disclosure state", asy
     })
     assert.equal(await pulls.first().getAttribute("open"), null)
     assert.equal(await line.evaluate((row) => row.checkVisibility()), false)
+    // The browser shows a scope's every file in print; beforeprint runs before the print styles apply.
+    await page.emulateMedia({ media: "print" })
     await line.evaluate((row) => {
       addEventListener("beforeprint", () => {
         row.dataset.printed = row.checkVisibility() ? row.textContent : "hidden"
