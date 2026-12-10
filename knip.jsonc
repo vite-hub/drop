@@ -46,6 +46,8 @@
         "*.ts",
       ],
       "ignoreDependencies": [
+        "beautiful-mermaid",
+        "katex",
         // nuxt/schema re-exports this package from the installed Nuxt 5 nightly.
         "@nuxt/schema-nightly",
         // nuxt.config `css` names these packages; knip doesn't resolve a package's stylesheet entry.

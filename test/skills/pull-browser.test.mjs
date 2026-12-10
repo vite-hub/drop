@@ -16,11 +16,10 @@ migrate()
 beforeEach(reset)
 
 // One `::pull` changing each `[path, line]`: a scope of the pull shows its first file until the reader picks another.
-const pull = (...files) => `::pull
-\`\`\`\`diff
+const diffFence = (...files) => `\`\`\`\`diff
 ${files.map(([path, line]) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-before\n+${line}`).join("\n")}
-\`\`\`\`
-::`
+\`\`\`\``
+const pull = (...files) => `::pull\n${diffFence(...files)}\n::`
 
 test("a saved comment's card follows the file its pull shows, and focusing it shows its file", async () => {
   const quote = "the saved comment target"
@@ -65,6 +64,46 @@ test("a saved comment's card follows the file its pull shows, and focusing it sh
     await line.waitFor({ state: "visible", timeout: 4000 })
     assert.equal(await frame.locator('a[data-file="second.txt"]').getAttribute("aria-current"), "page")
     assert.equal(await pulls.last().getAttribute("open"), null)
+  } finally {
+    await browser.close()
+  }
+})
+
+test("focusing a comment on scope prose opens its pull without changing the selected file", async () => {
+  const quote = "Why these files changed."
+  const diff = diffFence(["first.txt", "the first change"], ["second.txt", "the second change"])
+  const source = `::pull\n:::scope{title="Update files"}\n${quote}\n${diff}\n:::\n::`
+  const { html } = await renderMarkdownCached("pull-scope-comment.md", async () => source)
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    const document = planDocument("markdown", source, false, html).replaceAll("&", "&amp;").replaceAll('"', "&quot;")
+    await page.route("**/*", (route) => route.abort())
+    await page.setContent(`<iframe sandbox="${previewSandbox("markdown")}" srcdoc="${document}"></iframe>`)
+    const frame = page.frameLocator("iframe")
+    const selector = ".cd-scope-summary p"
+    const prose = frame.locator(selector)
+    const selectedFile = frame.locator('a[data-file="first.txt"]')
+    await frame.locator("html[data-browser-ready]").waitFor({ state: "attached" })
+    assert.equal(await prose.textContent(), quote)
+    assert.equal(await prose.isVisible(), false)
+    assert.equal(await selectedFile.getAttribute("aria-current"), "page")
+    await page.evaluate(
+      ({ selector, quote }) => {
+        frames[0].postMessage(
+          {
+            __drop: true,
+            type: "markers",
+            markers: [{ id: "c1", n: 1, kind: "text", selector, quote, author: "Reader", body: "Comment", replies: 0 }],
+          },
+          "*",
+        )
+        frames[0].postMessage({ __drop: true, type: "focus", id: "c1" }, "*")
+      },
+      { selector, quote },
+    )
+    await prose.waitFor({ state: "visible", timeout: 4000 })
+    assert.equal(await selectedFile.getAttribute("aria-current"), "page")
   } finally {
     await browser.close()
   }

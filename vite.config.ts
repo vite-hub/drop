@@ -25,7 +25,6 @@ export default defineConfig({
   fmt: {
     semi: false,
     printWidth: 120,
-    // `test/skills/fixtures/*.html` is markup as an older renderer wrote it, byte for byte.
     ignorePatterns: [
       ...generated,
       "**/*.md",
