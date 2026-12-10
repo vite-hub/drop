@@ -172,7 +172,7 @@ export function run(diff: string) {
 ::
 `````
 
-Each fence is a file, titled with its path and an optional `# note`. The tree sits beside one file at a time, and a Markdown file shows as prose with its source one click away. `selected="<path>"` opens another file first. [comark-files](https://comark-ui.onmax.me/files/)
+Each fence is a file, titled with its path and an optional `# note`. The tree sits beside one file at a time, and a Markdown file shows as prose with its source one click away. `selected="<path>"` opens another file first. [comark-files](https://github.com/onmax/comark-ui/tree/main/packages/files)
 
 ## Diffs
 

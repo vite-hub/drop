@@ -85,7 +85,10 @@ test("every component Drop renders is in the Markdown reference agents read", ()
   assert.deepEqual(missing, [])
 })
 
-const DOC_PAGES = { "comark-mathml": "math" }
+const DOC_LINKS = {
+  "comark-files": "https://github.com/onmax/comark-ui/tree/main/packages/files",
+  "comark-mathml": "https://comark-ui.onmax.me/math/",
+}
 
 test("every comark-ui package Drop renders has a section in the Markdown references", () => {
   const preset = createRequire(import.meta.url)("comark-ui/package.json")
@@ -107,7 +110,7 @@ test("every comark-ui package Drop renders has a section in the Markdown referen
   const missing = packages.filter(
     // comark-mathml is published under that name, since npm refused comark-math, and documented at /math/.
     (name) =>
-      !(reference + blocks).includes(`https://comark-ui.onmax.me/${DOC_PAGES[name] ?? name.replace(/^comark-/, "")}/`),
+      !(reference + blocks).includes(DOC_LINKS[name] ?? `https://comark-ui.onmax.me/${name.replace(/^comark-/, "")}/`),
   )
   assert.deepEqual(missing, [])
 })
