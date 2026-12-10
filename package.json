@@ -72,6 +72,7 @@
     "comark-annotate": "0.15.2",
     "comark-chips": "0.15.2",
     "comark-comments": "0.15.2",
+    "comark-diff": "https://pkg.pr.new/comark-diff@7a03c11",
     "comark-linter": "0.15.2",
     "comark-outline": "0.15.2",
     "comark-properties": "0.15.2",

@@ -49,6 +49,7 @@ overrides:
   '@vite-hub/workflow': https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workflow@aa2b620c0e7b3bc038b1b639be46bf4441936865
   '@vite-hub/workspace': https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workspace@aa2b620c0e7b3bc038b1b639be46bf4441936865
   '@vite-hub/content>comark-ui': 0.15.2
+  comark-diff: https://pkg.pr.new/comark-diff@7a03c11
   better-auth: 1.7.28
   '@better-auth/oauth-provider': 1.7.28
   vite@*: npm:@voidzero-dev/vite-plus-core@8.3.8001
@@ -207,6 +208,9 @@ importers:
       comark-comments:
         specifier: 0.15.2
         version: 0.15.2(@comark/html@0.10.0)(comark@0.10.0)
+      comark-diff:
+        specifier: https://pkg.pr.new/comark-diff@7a03c11
+        version: https://pkg.pr.new/comark-diff@7a03c11(@comark/html@0.10.0)(comark@0.10.0)
       comark-linter:
         specifier: 0.15.2
         version: 0.15.2(5a2a003eb6c12254669877ccbb81f0c6)
@@ -5907,8 +5911,9 @@ packages:
       vue:
         optional: true
 
-  comark-diff@0.15.2:
-    resolution: {integrity: sha512-zEakF3iXv8IRwMiplK3iNX22Gy62HybPva0l/v3xTEuxFBNZtgG6yfbOlc7CePCDklFBdYJG1FFLD0hd0GQIyw==}
+  comark-diff@https://pkg.pr.new/comark-diff@7a03c11:
+    resolution: {integrity: sha512-KLLreU0ruYaXrixQWiMujBSpOWhAa1Ps0VnMT/wElpJ7uel0PKtkx75kNT6SFjOyAmH4rw4NQcJpgcR7J7HJ0g==, tarball: https://pkg.pr.new/comark-diff@7a03c11}
+    version: 0.15.2
     engines: {node: '>=22.12.0'}
     peerDependencies:
       '@comark/html': ^0.10.0
@@ -16847,7 +16852,7 @@ snapshots:
       react: 19.3.1
       vue: 3.5.46(typescript@6.0.3)
 
-  comark-diff@0.15.2(@comark/html@0.10.0)(comark@0.10.0):
+  comark-diff@https://pkg.pr.new/comark-diff@7a03c11(@comark/html@0.10.0)(comark@0.10.0):
     dependencies:
       comark: 0.10.0
     optionalDependencies:
@@ -17096,7 +17101,7 @@ snapshots:
       comark-deflist: 0.15.2(comark@0.10.0)
       comark-details: 0.15.2(@comark/html@0.10.0)(comark@0.10.0)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
       comark-diagrams: 0.15.2(@comark/html@0.10.0)(comark@0.10.0)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
-      comark-diff: 0.15.2(@comark/html@0.10.0)(comark@0.10.0)
+      comark-diff: https://pkg.pr.new/comark-diff@7a03c11(@comark/html@0.10.0)(comark@0.10.0)
       comark-embed: 0.15.2(@comark/html@0.10.0)(comark@0.10.0)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
       comark-fields: 0.15.2(@comark/html@0.10.0)(comark@0.10.0)(react@19.3.1)(vue@3.5.46(typescript@6.0.3))
       comark-figure: 0.15.2(comark@0.10.0)
