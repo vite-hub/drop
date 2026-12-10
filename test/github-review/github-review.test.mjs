@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { H3Event } from "vite-hub/server"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
-import { insertDrop, migrate, reset, sql, state, who } from "../cost/harness.mjs"
+import { insertDrop, migrate, objects, reset, sql, state, who } from "../cost/harness.mjs"
 
 const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
 const { default: reviewPost } = await import("../../server/api/drops/[id]/github-review.post.ts")
@@ -43,12 +43,14 @@ function request(path, { method = "GET", body, params = {} } = {}) {
   return event
 }
 const within = (handler, event) => authRequest.run(event, () => handler(event))
-const comment = (id, body) =>
+const comment = (id, body, selector = "") =>
   within(
     commentsPost,
     request(`/api/drops/${id}/comments`, {
       method: "POST",
-      body: { kind: "page", selector: "", ox: 0, oy: 0, body },
+      body: selector
+        ? { kind: "area", selector, ox: 0, oy: 0, ow: 10, oh: 10, body }
+        : { kind: "page", selector, ox: 0, oy: 0, body },
       params: { id },
     }),
   )
@@ -324,4 +326,82 @@ test("a captured site comment links to its screenshot drop without an uploaded a
   const history = reviewHistory()
   assert.equal((await review("site", { event: "COMMENT" })).comments, 1)
   assert.match(history[0].body, /\[screenshot in Drop\]\(https:\/\/drop\.example\/d\/shot\/capture\)/)
+})
+
+const pullBlock = (href) => `::pull{title="Page the drops list" href="${href}"}
+\`\`\`\`diff
+diff --git a/server/api/drops.get.ts b/server/api/drops.get.ts
+--- a/server/api/drops.get.ts
++++ b/server/api/drops.get.ts
+@@ -12,3 +12,3 @@ export default defineEventHandler(async (event) => {
+   const user = await requireUser(event)
+-  const limit = 20
++  const limit = Number(getQuery(event).limit ?? 20)
+   return listDrops(user, { limit })
+\`\`\`\`
+::
+`
+
+// Rows of each file: the hunk, then the lines with old/new 12, old 13, new 13, old/new 14.
+const row = (pull, n) => `#cd-${pull}xfile1 > div > table > tbody > tr:nth-of-type(${n})`
+
+async function pullDrop() {
+  insertDrop("doc", { title: "Plan", slug: "plan", resources: JSON.stringify([{ url: PR }]) })
+  objects.set("doc.md", { body: new Blob([`${pullBlock(PR)}\n${pullBlock(OTHER_PR)}`]), uploadedAt: new Date() })
+  await connect()
+  await comment("doc", "Read it once", `${row(1, 2)} > td:nth-of-type(2) > p > span`)
+  await comment("doc", "Why 20?", row(1, 3))
+  await comment("doc", "Cap it", row(1, 4))
+  await comment("doc", "About the whole plan")
+  await comment("doc", "On the hunk header", row(1, 1))
+  await comment("doc", "On the other pull request", row(2, 4))
+}
+
+test("comments on diff rows of the reviewed pull request go to GitHub as line comments, the rest in the body", async () => {
+  await pullDrop()
+  const history = []
+  vi.stubGlobal("fetch", async (_url, init = {}) => {
+    if (init.method !== "POST") return Response.json([])
+    history.push(JSON.parse(init.body))
+    return Response.json({ html_url: `${PR}#pullrequestreview-1` })
+  })
+  assert.equal((await review("doc", { event: "COMMENT", message: "Two nits" })).comments, 6)
+  assert.equal(history.length, 1)
+  const [{ body, comments }] = history
+  assert.deepEqual(
+    comments.map(({ body, ...line }) => ({ ...line, text: body.split("\n")[0] })),
+    [
+      { path: "server/api/drops.get.ts", side: "RIGHT", line: 12, text: "Read it once" },
+      { path: "server/api/drops.get.ts", side: "LEFT", line: 13, text: "Why 20?" },
+      { path: "server/api/drops.get.ts", side: "RIGHT", line: 13, text: "Cap it" },
+    ],
+  )
+  assert.match(comments[1].body, /\[comment 2\]\(https:\/\/drop\.example\/d\/[^/]+\/plan\?comment=2\)/)
+  assert.match(body, /^Two nits\n/)
+  for (const text of ["About the whole plan", "On the hunk header", "On the other pull request"])
+    assert.match(body, new RegExp(`> ${text}`))
+  for (const text of ["Read it once", "Why 20", "Cap it"]) assert.doesNotMatch(body, new RegExp(text))
+  assert.match(body, /<!-- drop-review:v1:(?: \S+){6} -->$/)
+})
+
+test("when GitHub refuses the line comments, the review sends every comment in its body", async () => {
+  await pullDrop()
+  const history = []
+  vi.stubGlobal("fetch", async (_url, init = {}) => {
+    if (init.method !== "POST") return Response.json([])
+    const sent = JSON.parse(init.body)
+    history.push(sent)
+    if (sent.comments)
+      return Response.json(
+        { message: "Unprocessable Entity", errors: ["Pull request review thread line must be part of the diff"] },
+        { status: 422 },
+      )
+    return Response.json({ html_url: `${PR}#pullrequestreview-2` })
+  })
+  const sent = await review("doc", { event: "COMMENT" })
+  assert.deepEqual(sent, { url: `${PR}#pullrequestreview-2`, comments: 6 })
+  assert.equal(history.length, 2)
+  assert.equal(history[1].comments, undefined)
+  for (const text of ["Read it once", "Why 20\\?", "Cap it", "About the whole plan", "On the other pull request"])
+    assert.match(history[1].body, new RegExp(`> ${text}`))
 })
