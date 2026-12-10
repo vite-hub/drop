@@ -70,7 +70,7 @@ export async function updateDrop(found: DropRow, who: Identity, body: DropChange
   } else if (drop.expired && Object.keys(body).some((key) => key !== "trashed"))
     throw new HTTPError({ status: 409, statusText: "This drop is in the Trash. Restore it first." })
   if (body.folder !== undefined) {
-    await moveNode(drop, target)
+    await moveNode(drop, target, event)
     drop = (await findDrop(drop.id, event)) ?? drop
   }
   if (place || order) {

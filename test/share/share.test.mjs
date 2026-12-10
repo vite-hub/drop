@@ -207,6 +207,42 @@ test("a public link on a kept drop stays open, and follows the drop when its lif
   assert.equal(read(kept.id).public_until, null, "becoming kept clears it")
 })
 
+test("explicitly sharing an app or file during publish uses the folder's current lifetime", async () => {
+  const folder = await makeFolder(mate, { title: "Evidence", lifetime: "keep" })
+  const files = { "index.html": "<!doctype html><title>Evidence</title>" }
+  const upload = { filename: "evidence.csv", bytes: new TextEncoder().encode("name,value\nsize,1") }
+  const app = await publishApp(mate, { files, folder, share: "public" })
+  const file = await createDocDrop(mate, { ...upload, folder, share: "public" })
+  const read = (id) => sql.prepare("SELECT public_until FROM drops WHERE id = ?").get(id).public_until
+
+  await updateDrop(await findDrop(folder.id), mate, { lifetime: "review" })
+  assert.equal(read(app.id), null, "changing a folder does not rewrite child links")
+  assert.equal(read(file.id), null)
+  await publishApp(mate, { id: app.id, files })
+  assert.equal(read(app.id), null, "publishing without a share change preserves the deadline")
+
+  await publishApp(mate, { id: app.id, files, share: "public" })
+  await createDocDrop(mate, { ...upload, supersedes: file.id, share: "public" })
+  for (const id of [app.id, file.id]) assert.equal(Math.round((read(id) - Date.now()) / DAY_MS), 7)
+})
+
+test("moving a public drop across the keep boundary updates its own deadline", async () => {
+  const folder = await makeFolder(mate, { title: "Review", lifetime: "review" })
+  const kept = await makeFolder(mate, { title: "Evidence", lifetime: "keep" })
+  const nested = await makeFolder(mate, { title: "Nested", folder: kept })
+  const shared = await doc("# Pull request screenshots", { share: "public", lifetime: "keep", keepReason: "PR 1" })
+  const read = () => sql.prepare("SELECT public_until FROM drops WHERE id = ?").get(shared.id).public_until
+  const move = async (target) => updateDrop(await findDrop(shared.id), mate, { folder: target })
+
+  await move(folder.id)
+  const deadline = read()
+  assert.equal(Math.round((deadline - Date.now()) / DAY_MS), 7, "moving into review starts the window")
+  await move(null)
+  assert.equal(read(), deadline, "moving out preserves the inherited lifetime and deadline")
+  await move(nested.id)
+  assert.equal(read(), null, "moving into a nested kept folder clears the deadline")
+})
+
 test("anyone signed in with a public_edit link publishes the next version, and nothing the owner decides", async () => {
   sql.prepare("INSERT INTO user (id, name, email) VALUES ('kiko', 'Kiko', 'kiko@example.com')").run()
   const kikoAgent = {

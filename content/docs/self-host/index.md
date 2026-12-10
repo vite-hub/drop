@@ -42,7 +42,7 @@ A Drop is **personal** by default, like drop.vitehub.dev: drops start Only me, a
 - The sidebar leads with the **Team** tab: the team's folders, then teammates' drops shared with the team.
 - Admins create team folders, with **New › Folder** and the team's folder switch, or **New team folder** on an empty Team tab, and write their descriptions. Everyone adds drops to them. [Team folders](/docs/review#folders) has the rules.
 
-`DROP_PUBLIC_LINK_DAYS` sets how many days a public link stays open. Left empty, it's 7 on a team Drop and no limit on a personal one; `0` turns public links off. A closed link falls back to Team, or to Only me on a personal Drop. This is separate from a drop's lifetime.
+`DROP_PUBLIC_LINK_DAYS` sets how many days a public link stays open. Left empty, it's 7 on a team Drop and no limit on a personal one; `0` turns public links off. A closed link falls back to Team, or to Only me on a personal Drop. Drops with lifetime `keep` have no public-link deadline. Changing a drop from `keep` starts the configured window.
 
 ```sh
 DROP_MODE=team
