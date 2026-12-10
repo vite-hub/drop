@@ -12,8 +12,6 @@ const RECHECK_MS = 25_000
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-// With ?wait=N the request holds up to N seconds (50 at most) until something is new, so a listener makes one request per
-// wait, not one every few seconds. Without it the answer is immediate.
 export default defineHandler(async (event) => {
   const wait = Math.min(Math.max(Number(event.url.searchParams.get("wait")) || 0, 0), MAX_WAIT_S) * 1000
   const started = Date.now()
