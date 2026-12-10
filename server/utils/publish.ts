@@ -40,7 +40,9 @@ import { attachedImages, type DocImage, DocImagesInput, linkImages, planImages, 
 
 const MARKDOWN_FILE = /\.(?:md|markdown)$/i
 const MAX_CHANGELOG = 200
+const MAX_NOTE = 500
 const LONG_CHANGELOG = `Keep changelog to ${MAX_CHANGELOG} characters, like a commit message. The content shows the drop as it is now, not what changed.`
+const ChangelogLength = v.pipe(v.string(), v.maxCodePoints(MAX_CHANGELOG))
 
 export const PublishInput = v.object({
   agent: v.optional(
@@ -174,7 +176,7 @@ export const PublishInput = v.object({
     v.pipe(
       v.string(),
       v.minLength(1),
-      v.maxLength(MAX_CHANGELOG, LONG_CHANGELOG),
+      v.metadata({ maxLength: MAX_CHANGELOG }),
       v.description(
         'Required, except for a link or site. This version\'s line in the history, like a commit message: for a new drop what it is, for a next version what changed and which comments it answers. People read it in Activity, beside a diff against the version before. It is the only place that says what changed: the content never does. Leave out of the content an opening or section on what changed, quotes of the parts you rewrote, words that only make sense next to the last version ("now", "no longer", "updated"), and a version number in the title, unless the person asks for it there or the drop is itself a changelog.',
       ),
@@ -184,7 +186,7 @@ export const PublishInput = v.object({
     v.pipe(
       v.string(),
       v.minLength(1),
-      v.maxLength(500),
+      v.metadata({ maxLength: MAX_NOTE }),
       v.description("For a link or site: what the page is. Every other drop takes changelog."),
     ),
   ),
@@ -260,8 +262,10 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
       status: 400,
       message: "Pass changelog: what this drop is, or what this version changed. A link or site takes note.",
     })
-  if (!input.link && !input.site && changelog.length > MAX_CHANGELOG)
+  if ((input.changelog !== undefined || (!input.link && !input.site)) && !v.is(ChangelogLength, changelog))
     throw new HTTPError({ status: 400, message: LONG_CHANGELOG })
+  if (input.note && input.note.length > MAX_NOTE)
+    throw new HTTPError({ status: 400, message: `Keep note to ${MAX_NOTE} characters.` })
   if (input.base !== undefined && !input.previous)
     throw new HTTPError({ status: 400, message: "base is the version you read of previous: pass previous with it." })
   if (!input.previous && !input.folder && !input.lifetime)
