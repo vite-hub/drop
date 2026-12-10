@@ -4,7 +4,7 @@ A board is a whiteboard (Excalidraw) that people draw on together in Drop. You r
 
 ## Publish a board
 
-Call `publish` with `board`, a `title`, a `note` and a `lifetime` (or a `folder`):
+Call `publish` with `board`, a `title`, a `changelog` and a `lifetime` (or a `folder`):
 
 ```json
 {

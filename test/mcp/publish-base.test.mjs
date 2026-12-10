@@ -212,3 +212,15 @@ test("address_feedback refreshes content and base after accepting suggestions an
   assert.match(result.messages[0].content.text, /permission to close it\. Otherwise reply without resolve/)
   assert.match(result.messages[0].content.text, /For blockers, say what you need and leave the thread open/)
 })
+
+test("changelog is the version's line in the history, at most 200 characters, and note still works for older clients", async () => {
+  const doc = (await call(publish, { markdown: "# Plan\n\nOne", changelog: "First plan", lifetime: "review" }))
+    .structuredContent
+  const long = await call(publish, { previous: doc.id, markdown: "# Plan\n\nTwo", changelog: "x".repeat(201) })
+  assert.match(long.message, /changelog to 200 characters/)
+  assert.match((await call(publish, { previous: doc.id, markdown: "# Plan\n\nTwo" })).message, /Pass changelog/)
+  await call(publish, { previous: doc.id, markdown: "# Plan\n\nTwo", note: "From a cached tool list" })
+  const read = (await call(readDrop, { id: doc.id })).content[0].text
+  assert.match(read, /v2: From a cached tool list/)
+  assert.match(read, /v1: First plan/)
+})

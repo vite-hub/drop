@@ -39,6 +39,8 @@ import { signUpload } from "./uploads"
 import { attachedImages, type DocImage, DocImagesInput, linkImages, planImages, signImageUpload } from "./doc-images"
 
 const MARKDOWN_FILE = /\.(?:md|markdown)$/i
+const MAX_CHANGELOG = 200
+const LONG_CHANGELOG = `Keep changelog to ${MAX_CHANGELOG} characters, like a commit message. The content shows the drop as it is now, not what changed.`
 
 export const PublishInput = v.object({
   agent: v.optional(
@@ -154,7 +156,7 @@ export const PublishInput = v.object({
     v.pipe(
       v.string(),
       v.description(
-        "Id or link of the drop this publishes the next version of. It keeps that drop's sharing, lifetime and link unless you pass them. Its link then opens the new version.",
+        "Id or link of the drop this publishes the next version of. It keeps that drop's sharing, lifetime and link unless you pass them. Its link then opens the new version. The next version is the whole drop as it stands now, written for someone who never saw the last one; what changed goes in changelog.",
       ),
     ),
   ),
@@ -168,11 +170,23 @@ export const PublishInput = v.object({
       ),
     ),
   ),
-  note: v.pipe(
-    v.string(),
-    v.minLength(1),
-    v.maxLength(500),
-    v.description("What this version is or what changed, like a commit message. People see it in the version history."),
+  changelog: v.optional(
+    v.pipe(
+      v.string(),
+      v.minLength(1),
+      v.maxLength(MAX_CHANGELOG, LONG_CHANGELOG),
+      v.description(
+        'Required, except for a link or site. This version\'s line in the history, like a commit message: for a new drop what it is, for a next version what changed and which comments it answers. People read it in Activity, beside a diff against the version before. It is the only place that says what changed: the content never does. Leave out of the content an opening or section on what changed, quotes of the parts you rewrote, words that only make sense next to the last version ("now", "no longer", "updated"), and a version number in the title, unless the person asks for it there or the drop is itself a changelog.',
+      ),
+    ),
+  ),
+  note: v.optional(
+    v.pipe(
+      v.string(),
+      v.minLength(1),
+      v.maxLength(500),
+      v.description("For a link or site: what the page is. Every other drop takes changelog."),
+    ),
   ),
   lifetime: v.optional(
     v.pipe(
@@ -240,6 +254,14 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
       message:
         "images go with a Markdown doc: pass markdown, or file with a .md name, and write each image as ./<name>.",
     })
+  const changelog = input.changelog ?? input.note
+  if (!changelog)
+    throw new HTTPError({
+      status: 400,
+      message: "Pass changelog: what this drop is, or what this version changed. A link or site takes note.",
+    })
+  if (!input.link && !input.site && changelog.length > MAX_CHANGELOG)
+    throw new HTTPError({ status: 400, message: LONG_CHANGELOG })
   if (input.base !== undefined && !input.previous)
     throw new HTTPError({ status: 400, message: "base is the version you read of previous: pass previous with it." })
   if (!input.previous && !input.folder && !input.lifetime)
@@ -280,7 +302,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
         share: input.share,
         lifetime: input.lifetime,
         keepReason: input.keepReason,
-        note: input.note,
+        note: input.note ?? changelog,
         agent,
         decisions,
       },
@@ -311,7 +333,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
         share: input.share,
         lifetime: input.lifetime,
         keepReason: input.keepReason,
-        note: input.note,
+        note: input.note ?? changelog,
         agent,
         decisions,
         labeler: newLabel,
@@ -366,7 +388,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
   }
   let resources = links && addedResources(previous, links)
   const share = input.share ? { share: input.share } : {}
-  const life = { lifetime: input.lifetime, keepReason: input.keepReason, note: input.note, agent, base: input.base }
+  const life = { lifetime: input.lifetime, keepReason: input.keepReason, note: changelog, agent, base: input.base }
 
   let row
   let planned: DocImage[] = []

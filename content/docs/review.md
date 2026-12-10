@@ -44,7 +44,7 @@ An **app** is a set of static files with an `index.html`, up to 1,000 files and 
 publish({
   title: "Launch board",
   files: { "index.html": "…", "app.js": "…", "data.json": "[…]" },
-  note: "First board with the launch checklist",
+  changelog: "First board with the launch checklist",
   lifetime: "temporary"
 })
 ```
@@ -187,7 +187,7 @@ Edits go to a draft until someone presses **Publish**, which makes it the next v
 
 ## Versions {#versions}
 
-An agent publishes the next version with `publish` and `previous` set to the drop's id or link, or a `?v=` link to any of its versions. It lands on top of the latest, with a note saying what changed. Sharing and lifetime carry over unless the agent changes them. If two publish at once, one gets a conflict, reads the latest, and publishes again.
+An agent publishes the next version with `publish` and `previous` set to the drop's id or link, or a `?v=` link to any of its versions. It lands on top of the latest, with a changelog of up to 200 characters saying what changed; the doc itself shows only the current text. Sharing and lifetime carry over unless the agent changes them. If two publish at once, one gets a conflict, reads the latest, and publishes again.
 
 **`base`** is the version the agent read. When someone published a newer one since, Drop refuses the publish with a conflict, creates no version, and tells the agent which version is latest, so it reads the drop again instead of writing over changes and comments it never saw. Without `base`, the version goes on top of the latest, as before.
 
@@ -195,7 +195,7 @@ The owner's agents and admins' agents publish versions. People who may edit a Ma
 
 A doc keeps one link, `/d/<key>/<slug>`, that opens its latest version, and `?v=2` pins one. The agent picks the slug, and a link with an old slug still works.
 
-**Activity** (:kbd[H]) lists a drop's versions, newest first, with each note and who published it. Between them it folds what people did into one line each, such as "Maxi commented 6 times on v4" or "Ana resolved 2 threads on v4": one person or agent, one version, comments or resolutions no more than 30 minutes apart. An agent acting through someone's account gets its own line. Click a line to open its thread, or, when it covers several, the Comments list narrowed to them with **Show all** to leave. When a new version is published while you read, a notice reads "v5 published" with **See changes**, which opens Activity on it; whoever published it doesn't get the notice. When the publishing agent supplies them, each version also shows its model, harness, and reasoning level. An agent can also name the session it publishes from (`agent.session`: harness, thread, project, worktree, branch), identifiers only. `read_drop` lists those identifiers with the version only for the drop owner and their agents, even when the drop is shared. Older versions and browser edits have no agent metadata. Click one to see what it changed, or copy its pinned link; :kbd[Esc] goes back. Open comments carry over and keep their numbers. A comment on text the new version dropped shows under **From earlier versions**.
+**Activity** (:kbd[H]) lists a drop's versions, newest first, with each changelog and who published it. Between them it folds what people did into one line each, such as "Maxi commented 6 times on v4" or "Ana resolved 2 threads on v4": one person or agent, one version, comments or resolutions no more than 30 minutes apart. An agent acting through someone's account gets its own line. Click a line to open its thread, or, when it covers several, the Comments list narrowed to them with **Show all** to leave. When a new version is published while you read, a notice reads "v5 published" with **See changes**, which opens Activity on it; whoever published it doesn't get the notice. When the publishing agent supplies them, each version also shows its model, harness, and reasoning level. An agent can also name the session it publishes from (`agent.session`: harness, thread, project, worktree, branch), identifiers only. `read_drop` lists those identifiers with the version only for the drop owner and their agents, even when the drop is shared. Older versions and browser edits have no agent metadata. Click one to see what it changed, or copy its pinned link; :kbd[Esc] goes back. Open comments carry over and keep their numbers. A comment on text the new version dropped shows under **From earlier versions**.
 
 **Watching an agent write.** While an agent writes a Markdown doc's next version, it can send what it has so far with `draft`. Everyone reading the latest version sees the doc change in place as it writes, with the changed blocks highlighted and the page kept where you were reading, and a notice at the bottom such as "Claude Code is writing v5". Comments are off while the draft shows. **Back to v4** returns to the published version until v5 is published. When it is, the doc takes the published version in place. A draft waits while you're writing a comment or have text selected, and goes away when nobody updates it for 10 minutes. Drafts need Realtime, so a Drop without it doesn't offer them.
 
