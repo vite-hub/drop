@@ -1,6 +1,7 @@
 <script setup lang="ts">
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{
+  hidden?: boolean
   open: boolean
   heading: "row" | "none"
   title?: string
@@ -121,7 +122,8 @@ watch([viewportHeight, keyboard], updateTabJoins, { flush: "post" })
 watchEffect(() => {
   if (import.meta.server) return
   const style = document.documentElement.style
-  if (toolbar.value) style.setProperty("--vitehub-page-bar", `${Math.max(0, viewportHeight.value - top.value)}px`)
+  if (toolbar.value && !props.hidden)
+    style.setProperty("--vitehub-page-bar", `${Math.max(0, viewportHeight.value - top.value)}px`)
   else style.removeProperty("--vitehub-page-bar")
 })
 onBeforeUnmount(() => document.documentElement.style.removeProperty("--vitehub-page-bar"))
@@ -210,6 +212,7 @@ watch(
       ref="root"
       :data-comments-open="open || undefined"
       :data-keyboard="keyboard || undefined"
+      :hidden="hidden"
       class="review-dock @container/review-dock pointer-events-none inset-x-2 bottom-(--review-dock-gap) flex max-h-[calc(100%-2rem)] flex-col items-center gap-2 sm:inset-x-4"
       :class="overlay ? 'fixed z-[60]' : 'absolute z-30'"
     >
@@ -465,7 +468,8 @@ watch(
 }
 
 .review-toolbar :deep([aria-label="Preview tools"] button),
-.review-toolbar :deep([data-marker] button[data-icon]) {
+.review-toolbar :deep([data-marker] button[data-icon]),
+.review-toolbar :deep(button[data-pill-icon]) {
   width: 28px;
   padding: 0;
 }
@@ -507,8 +511,8 @@ watch(
 }
 
 .review-toolbar :deep(button > .iconify) {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
 }
 
 @media (prefers-reduced-motion: reduce) {

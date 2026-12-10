@@ -335,11 +335,16 @@ body {
 
 /*
  * The live editor (ViewerEditor.vue) renders Markdown with the reader's typeset, outside the reader's iframe. It reads
- * the same shadcn tokens as the app (shared/theme.css), and its size matches the iframe's 15px root (THEME_CSS).
+ * the same shadcn tokens as the app (shared/theme.css), and its size matches the iframe's 15px root (THEME_CSS). Like
+ * the reader (shared/document-shell.css), it keeps the system font and paints the grain on the whole surface, not again
+ * behind the text, so entering edit mode doesn't change the page's color or face.
  */
 .drop-doc {
-  --font-heading: var(--font-sans);
-  background: var(--background);
+  --font-heading: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --comark-font: var(--font-heading);
+  --comark-grain: none;
+  background: var(--background) var(--surface-grain);
+  background-size: var(--surface-grain-size);
   color: var(--foreground);
   font-size: 15px;
   line-height: 1.6;
