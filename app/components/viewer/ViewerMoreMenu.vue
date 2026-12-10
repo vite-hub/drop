@@ -35,6 +35,7 @@ defineExpose({ portal })
     :modal="false"
     :portal="portal ?? true"
     :ui="{
+      itemLeadingIcon: 'size-3.75 self-center',
       content:
         'w-60 max-h-[min(36rem,calc(100dvh-5rem))] origin-bottom-right motion-safe:data-[state=open]:animate-[more-in_160ms_var(--ease-out)]',
     }"

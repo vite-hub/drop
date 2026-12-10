@@ -94,7 +94,7 @@ const shows = (page, text, timeout) => until(async () => (await frameText(page))
 
 async function open(page, path) {
   await page.goto(new URL(path, origin).href)
-  await page.locator(BAR).first().waitFor({ timeout: WAIT })
+  await page.locator(BAR).first().waitFor({ state: "attached", timeout: WAIT })
   await page.waitForFunction(() => document.querySelector("#__nuxt")?.__vue_app__?.$nuxt?.isHydrating === false, null, {
     timeout: WAIT,
   })

@@ -20,6 +20,7 @@ import { feedbackMarkdown, feedbackPromptTarget, promptMarkdown, waitingForAnswe
 import { describeTime } from "comark-time"
 import { resourceLabel } from "#shared/resources"
 import { SHARE_ICONS } from "#shared/share"
+import type { UiControl } from "#shared/ui-usage"
 import type { CommandPaletteItem, DropdownMenuItem } from "@nuxt/ui"
 import type {
   DropComment,
@@ -1155,9 +1156,17 @@ const lifetimeItem = computed<DropdownMenuItem[]>(() => {
     },
   ]
 })
-const moreItems = computed<DropdownMenuItem[][]>(() => {
+const pillLayout = usePillLayout()
+const customizeOpen = ref(false)
+/** A ⋯ action; `run` skips the usage count, for the pill's buttons, whose clicks useUiUsage counts on its own. */
+const menuAction = (control: UiControl, select: () => unknown) => ({ ...usage.menu(control, select), run: select })
+/** The ⋯ menu's actions, sorted by the pill layout. */
+const pillActions = computed(() => {
   const d = drop.value
-  const pick = usage.menu
+  const pick = menuAction
+  const share: DropdownMenuItem[] = [
+    { label: "Share", icon: SHARE_ICONS[d.share], ...pick("share", () => openShare()) },
+  ]
   const about: DropdownMenuItem[] = [
     {
       label: "Activity",
@@ -1210,11 +1219,13 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
           {
             label: "Move to folder",
             icon: "i-mingcute-new-folder-line",
+            action: "move",
             onSelect: () => void moveTo({ drop: d }),
+            run: () => void moveTo({ drop: d }),
           },
         ]
       : []),
-    ...lifetimeItem.value,
+    ...lifetimeItem.value.map((item) => ({ ...item, action: "lifetime" })),
   ]
   const view: DropdownMenuItem[] = [
     ...(widens.value
@@ -1362,8 +1373,53 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
         },
       ]
     : []
-  return [about, view, review, experimental, danger].filter((group) => group.length)
+  const actions = Object.entries({ share, about, view, review }).flatMap(([group, items]) =>
+    items.map((item) => ({ id: String(item.action ?? item.usageControl), group, item })),
+  )
+  return { actions: arrangePill(actions, pillLayout.value.order), experimental, danger }
 })
+type PillAction = (typeof pillActions.value.actions)[number]
+const inBar = (action: PillAction) => !MENU_ONLY.includes(action.id) && pillLayout.value.bar.includes(action.id)
+const barActions = computed(() => pillActions.value.actions.filter(inBar))
+const moreItems = computed<DropdownMenuItem[][]>(() => {
+  const { actions, experimental, danger } = pillActions.value
+  const groups: DropdownMenuItem[][] = []
+  let group = ""
+  for (const action of actions) {
+    if (inBar(action)) continue
+    if (action.group !== group) groups.push([])
+    groups.at(-1)?.push(action.item)
+    group = action.group
+  }
+  const customize = {
+    label: "Customize pill…",
+    icon: "i-mingcute-settings-6-line",
+    onSelect: () => (customizeOpen.value = true),
+  }
+  return [...groups, [customize], experimental, danger].filter((items) => items.length)
+})
+const customizeRows = computed(() =>
+  pillActions.value.actions.map(({ id, item }) => ({
+    id,
+    label: String(item.label),
+    icon: item.icon,
+    kbd: item.kbds?.[0] === undefined ? undefined : String(item.kbds[0]),
+  })),
+)
+function pillButton({ id, item }: PillAction) {
+  const named = pillLayout.value.named.includes(id)
+  return {
+    "aria-label": id === "share" ? "Share drop" : item.label,
+    "aria-pressed": item.type === "checkbox" ? Boolean(item.checked) : undefined,
+    ...(id === "share" && { "aria-haspopup": "dialog" as const, "aria-expanded": shareOpen.value }),
+    "data-usage": id,
+    "data-pill-icon": named ? undefined : "",
+    icon: item.icon,
+    label: named ? item.label : undefined,
+    loading: item.loading,
+  }
+}
+const pressPill = ({ id, item }: PillAction, event: MouseEvent) => (id === "share" ? openShare(event) : item.run?.())
 const clipboardMarkdown = computed(() => {
   const { kind, content } = drop.value
   return kind === "markdown" && content !== undefined ? absoluteFileLinks(content, markdownOrigin) : null
@@ -1440,7 +1496,9 @@ const previewViews = computed(() => [
   ...(inspectsPage.value ? (["xray"] as const) : []),
 ])
 const toolOn = computed(() => tool.value === "measure" || tool.value === "mark")
-const pinnedViews = computed(() => previewViews.value.filter((view) => overlays[view]))
+const pinnedViews = computed(() =>
+  previewViews.value.filter((view) => overlays[view] && !barActions.value.some((action) => action.id === view)),
+)
 function finishMark() {
   if (!marking.value || !annotations.marks.value || annotations.finishing.value) return
   annotations.finishing.value = true
@@ -2706,6 +2764,43 @@ watch(
         :class="dockClearance && drop.kind !== 'folder' ? 'pb-28 sm:pb-20' : ''"
       >
         <div ref="card" class="relative flex min-h-0 flex-1 flex-col">
+          <div v-if="editing" class="absolute top-3 right-4 z-10 flex items-center gap-1" data-edit-actions>
+            <AvatarStack
+              v-if="live.people.value.length"
+              class="[&_[data-slot=avatar-stack-item]]:shadow-[0_0_0_2px_var(--vh-avatar-color,var(--ui-border))]"
+              :max="3"
+              :people="live.people.value"
+              :style="{ '--vh-avatar-size': '1.25rem' }"
+              variant="outline"
+            />
+            <span v-if="live.refused.value !== undefined" class="px-2 text-xs text-muted">{{
+              live.refused.value ? "Out of date" : "Can't edit"
+            }}</span>
+            <ConnectionStatus
+              v-else
+              class="px-2 text-xs text-muted data-[status=reconnecting]:text-error"
+              :status="live.status.value"
+            >
+              <ConnectionStatusLabel v-slot="{ state: connection }">{{ liveLabel(connection) }}</ConnectionStatusLabel>
+            </ConnectionStatus>
+            <UButton size="sm" color="neutral" label="Close" variant="ghost" @click="live.leave" />
+            <UButton
+              v-if="live.refused.value"
+              size="sm"
+              color="neutral"
+              :label="`Open v${live.refused.value}`"
+              @click="live.openRefused()"
+            />
+            <UButton
+              v-else
+              size="sm"
+              color="neutral"
+              :disabled="!live.synced.value || live.uploading.value"
+              label="Publish"
+              :loading="live.publishing.value"
+              @click="live.publish()"
+            />
+          </div>
           <LazyViewerEditor
             v-if="editing"
             :drop-id="drop.id"
@@ -2858,6 +2953,7 @@ watch(
         <ViewerReviewDock
           ref="reviewDock"
           :class="{ invisible: siteRef?.capturing }"
+          :hidden="editing"
           :open="dockOpen"
           :overlay="Boolean(lightbox)"
           :settle="whenHeld"
@@ -3005,48 +3101,7 @@ watch(
               />
               <span v-if="prototypeCanvas" aria-hidden="true" class="w-1 shrink-0 max-sm:hidden" />
             </template>
-            <template v-if="editing">
-              <AvatarStack
-                v-if="live.people.value.length"
-                class="ml-1 [&_[data-slot=avatar-stack-item]]:shadow-[0_0_0_2px_var(--vh-avatar-color,var(--ui-border))]"
-                :max="3"
-                :people="live.people.value"
-                :style="{ '--vh-avatar-size': '1.25rem' }"
-                variant="outline"
-              />
-              <span v-if="live.refused.value !== undefined" class="px-2 text-xs text-muted">{{
-                live.refused.value ? "Out of date" : "Can't edit"
-              }}</span>
-              <ConnectionStatus
-                v-else
-                class="px-2 text-xs text-muted data-[status=reconnecting]:text-error"
-                :status="live.status.value"
-              >
-                <ConnectionStatusLabel v-slot="{ state: connection }">{{
-                  liveLabel(connection)
-                }}</ConnectionStatusLabel>
-              </ConnectionStatus>
-              <UButton size="xs" color="neutral" label="Close" variant="ghost" @click="live.leave" />
-              <UButton
-                v-if="live.refused.value"
-                size="xs"
-                data-review-primary
-                color="neutral"
-                :label="`Open v${live.refused.value}`"
-                @click="live.openRefused()"
-              />
-              <UButton
-                v-else
-                size="xs"
-                data-review-primary
-                color="neutral"
-                :disabled="!live.synced.value || live.uploading.value"
-                label="Publish"
-                :loading="live.publishing.value"
-                @click="live.publish()"
-              />
-            </template>
-            <template v-else-if="hasComments && !trashed && marking">
+            <template v-if="hasComments && !trashed && marking">
               <LazyViewerMarkTools
                 :finishing="annotations.finishing.value"
                 :marks="annotations.marks.value"
@@ -3108,7 +3163,7 @@ watch(
               </ViewerCommentsSegment>
             </template>
             <span
-              v-if="editing || (hasComments && !trashed)"
+              v-if="hasComments && !trashed"
               aria-hidden="true"
               class="w-1 shrink-0"
               :class="prototypeCanvas && 'max-sm:hidden'"
@@ -3133,19 +3188,22 @@ watch(
               :review="drop.githubReview"
               :refresh-target="() => state.drop.refresh()"
             />
-            <UButton
-              aria-label="Share drop"
-              aria-haspopup="dialog"
-              :aria-expanded="shareOpen"
-              class="shrink-0"
-              data-usage="share"
-              color="neutral"
-              :icon="SHARE_ICONS[drop.share]"
-              label="Share"
-              size="xs"
-              variant="ghost"
-              @click="openShare"
-            />
+            <UTooltip
+              v-for="action in barActions"
+              :key="action.id"
+              :content="{ side: 'top', sideOffset: 8 }"
+              :kbds="action.item.kbds"
+              :text="action.item.label"
+            >
+              <UButton
+                v-bind="pillButton(action)"
+                class="shrink-0"
+                color="neutral"
+                size="xs"
+                variant="ghost"
+                @click="pressPill(action, $event)"
+              />
+            </UTooltip>
             <ViewerShare
               v-model:open="shareOpen"
               :drop="drop"
@@ -3170,7 +3228,7 @@ watch(
                 v-model:pop="detailsPop"
                 :active="toolOn"
                 :details="drop.kind !== 'markdown'"
-                :handoff="shareOpen || detailsPop || editNoteOpen"
+                :handoff="shareOpen || detailsPop || editNoteOpen || customizeOpen"
                 :items="moreItems"
                 :reference="reviewDock?.toolbar ?? undefined"
                 @restore-focus="restoreToolFocus()"
@@ -3178,6 +3236,13 @@ watch(
                 <template #details><ReuseDetails /></template>
                 <template #activity><ReuseActivity /></template>
               </ViewerMoreMenu>
+              <ViewerPillCustomize
+                v-model:layout="pillLayout"
+                v-model:open="customizeOpen"
+                :actions="customizeRows"
+                :reference="reviewDock?.toolbar ?? undefined"
+                @restore-focus="restoreToolFocus()"
+              />
               <LazyViewerEditNote
                 v-if="drop.editNote && !drop.canEdit"
                 v-model:open="editNoteOpen"

@@ -2,7 +2,6 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { transpileModule } from "typescript"
 import { test } from "vite-plus/test"
-import { parse } from "vue/compiler-sfc"
 
 // The viewer's own folder and frame key handlers, run with plain state in place of the page's.
 const source = readFileSync(new URL("../../app/components/DropViewer.vue", import.meta.url), "utf8")
@@ -44,18 +43,17 @@ test("a digit from the framed page only focuses its option, never picks", () => 
   assert.deepEqual(pressed, ["focus 2"])
 })
 
-test("Share is a button on the pill, editing or not", () => {
-  const { template } = parse(source).descriptor
-  const button = template.content.match(/<UButton\s[^>]*aria-label="Share drop"[^>]*>/)?.[0]
-  assert.ok(button, "a Share button in the toolbar")
-  assert.doesNotMatch(button, /v-if=/)
-  assert.doesNotMatch(source, /label: "Share…", icon/)
-  assert.match(button, /@click="openShare"/)
+test("Share starts on the pill, named, and moves to ⋯ when it's unchecked", async () => {
+  const { PILL_DEFAULT } = await import("../../app/utils/pill-layout.ts")
+  assert.deepEqual(PILL_DEFAULT.bar, ["share"])
+  assert.deepEqual(PILL_DEFAULT.named, ["share"])
+  assert.match(source, /label: "Share", icon: SHARE_ICONS\[d\.share\], \.\.\.pick\("share"/)
+  assert.match(source, /id === "share" \? openShare\(event\)/)
 })
 
 test("each ⋯ action counts under its own usage id and shows its shortcut", async () => {
   const { UI_CONTROLS } = await import("../../shared/ui-usage.ts")
-  const menu = source.match(/const moreItems = computed[\s\S]*?\n\}\)\n/)[0]
+  const menu = source.match(/const pillActions = computed[\s\S]*?\n\}\)\n/)[0]
   const ids = [...new Set([...menu.matchAll(/pick\(\s*"([^"]+)"/g)].map((match) => match[1]))]
   assert.deepEqual(
     ids.toSorted(),
@@ -72,6 +70,7 @@ test("each ⋯ action counts under its own usage id and shows its shortcut", asy
       "report",
       "rulers",
       "shape",
+      "share",
       "trash",
       "width",
       "window",

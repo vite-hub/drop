@@ -465,7 +465,8 @@ watch(
 }
 
 .review-toolbar :deep([aria-label="Preview tools"] button),
-.review-toolbar :deep([data-marker] button[data-icon]) {
+.review-toolbar :deep([data-marker] button[data-icon]),
+.review-toolbar :deep(button[data-pill-icon]) {
   width: 28px;
   padding: 0;
 }
@@ -507,8 +508,8 @@ watch(
 }
 
 .review-toolbar :deep(button > .iconify) {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
 }
 
 @media (prefers-reduced-motion: reduce) {
