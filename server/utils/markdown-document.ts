@@ -10,6 +10,7 @@ import linkify from "@comark/html/plugins/linkify"
 import security from "@comark/html/plugins/security"
 import taskList from "@comark/html/plugins/task-list"
 import { scripts as annotateScripts } from "comark-annotate/html"
+import { scripts as diffScripts } from "comark-diff/html"
 import { lint } from "comark-linter"
 import comarkUi, { mermaidScript } from "comark-ui/html"
 import { escapeUTF8 as escapeHtml } from "entities"
@@ -105,6 +106,7 @@ export const RENDERER_SCRIPTS = [
     ...scriptsOf(await renderHtmlFromDocument({ nodes: [["zoom-runtime", {}]] }, { components: preset.components })),
     ...scriptsOf(await renderHtmlFromDocument(await parse(QUIZ_POLL), { components: preset.components })),
     ...annotateScripts,
+    ...diffScripts,
     ...propertiesScripts,
     ...outlineScripts,
     TALL_IMAGES_SCRIPT,

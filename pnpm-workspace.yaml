@@ -43,19 +43,15 @@ overrides:
   "@vite-hub/workflow": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workflow@aa2b620c0e7b3bc038b1b639be46bf4441936865
   "@vite-hub/workspace": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workspace@aa2b620c0e7b3bc038b1b639be46bf4441936865
   # ViteHub Content renders the docs with Drop's comark-ui, so the app holds one copy.
-  "@vite-hub/content>comark-ui": 0.14.6
+  "@vite-hub/content>comark-ui": 0.15.2
+  # The file browser of `::pull` (onmax/comark-ui#545), until it is released.
+  comark-diff: https://pkg.pr.new/comark-diff@7a03c11
   # Keep ViteHub auth and the app on one Better Auth type surface.
   better-auth: 1.7.28
   "@better-auth/oauth-provider": 1.7.28
   vite@*: "catalog:"
 
 patchedDependencies:
-  # Folds the side outline from its title and remembers it (onmax/comark-ui#533). Delete when Drop moves to the release
-  # that has it, which needs Comark 0.10.
-  comark-outline@0.14.6: patches/comark-outline@0.14.6.patch
-  # A post's pictures zoom as one gallery, paged like a carousel, and `avatar` takes an account: `@login` on GitHub or
-  # `provider:name` through unavatar.io (onmax/comark-ui#538). Delete when Drop moves to the release that has it.
-  comark-social@0.14.6: patches/comark-social@0.14.6.patch
   # Logs the error behind a JSON-RPC "Internal error"; upstream returns it without a trace.
   # Preserves the full server identity in both protocol eras.
   # Names a refused token `invalid_token` on the 401 challenge (RFC 6750 §3.1), as h3js/mcp@998d52a does; unreleased.
@@ -136,57 +132,57 @@ minimumReleaseAgeExclude:
   - "@better-auth/stripe@1.7.28"
   - "@better-auth/telemetry@1.7.28"
   - better-auth@1.7.28
-  - comark-annotate@0.14.6
-  - comark-badge@0.14.6
-  - comark-bundle@0.14.6
-  - comark-cards@0.14.6
-  - comark-carousel@0.14.6
-  - comark-cast@0.14.6
-  - comark-charts@0.14.6
-  - comark-chips@0.14.6
-  - comark-cjk@0.14.6
-  - comark-code-notes@0.14.6
-  - comark-code@0.14.6
-  - comark-colors@0.14.6
-  - comark-comments@0.14.6
-  - comark-critic@0.14.6
-  - comark-deflist@0.14.6
-  - comark-details@0.14.6
-  - comark-diagrams@0.14.6
-  - comark-diff@0.14.6
-  - comark-embed@0.14.6
-  - comark-fields@0.14.6
-  - comark-figure@0.14.6
-  - comark-file-tree@0.14.6
-  - comark-footnotes@0.14.6
-  - comark-git-graph@0.14.6
-  - comark-github@0.14.6
-  - comark-icon@0.14.6
-  - comark-include@0.14.6
-  - comark-keys@0.14.6
-  - comark-links@0.14.6
-  - comark-linter@0.14.6
-  - comark-magic-move@0.14.6
-  - comark-mark@0.14.6
-  - comark-mathml@0.14.6
-  - comark-media@0.14.6
-  - comark-metrics@0.14.6
-  - comark-motion@0.14.6
-  - comark-outline@0.14.6
-  - comark-properties@0.14.6
-  - comark-qr@0.14.6
-  - comark-quiz@0.14.6
-  - comark-reading-time@0.14.6
-  - comark-social@0.14.6
-  - comark-sources@0.14.6
-  - comark-steps@0.14.6
-  - comark-table@0.14.6
-  - comark-tabs@0.14.6
-  - comark-tests@0.14.6
-  - comark-time@0.14.6
-  - comark-ui@0.14.6
-  - comark-xref@0.14.6
-  - comark-zoom@0.14.6
+  - comark-annotate@0.15.2
+  - comark-badge@0.15.2
+  - comark-bundle@0.15.2
+  - comark-cards@0.15.2
+  - comark-carousel@0.15.2
+  - comark-cast@0.15.2
+  - comark-charts@0.15.2
+  - comark-chips@0.15.2
+  - comark-cjk@0.15.2
+  - comark-code-notes@0.15.2
+  - comark-code@0.15.2
+  - comark-colors@0.15.2
+  - comark-comments@0.15.2
+  - comark-critic@0.15.2
+  - comark-deflist@0.15.2
+  - comark-details@0.15.2
+  - comark-diagrams@0.15.2
+  - comark-diff@0.15.2
+  - comark-embed@0.15.2
+  - comark-fields@0.15.2
+  - comark-figure@0.15.2
+  - comark-file-tree@0.15.2
+  - comark-footnotes@0.15.2
+  - comark-git-graph@0.15.2
+  - comark-github@0.15.2
+  - comark-icon@0.15.2
+  - comark-include@0.15.2
+  - comark-keys@0.15.2
+  - comark-links@0.15.2
+  - comark-linter@0.15.2
+  - comark-magic-move@0.15.2
+  - comark-mark@0.15.2
+  - comark-mathml@0.15.2
+  - comark-media@0.15.2
+  - comark-metrics@0.15.2
+  - comark-motion@0.15.2
+  - comark-outline@0.15.2
+  - comark-properties@0.15.2
+  - comark-qr@0.15.2
+  - comark-quiz@0.15.2
+  - comark-reading-time@0.15.2
+  - comark-social@0.15.2
+  - comark-sources@0.15.2
+  - comark-steps@0.15.2
+  - comark-table@0.15.2
+  - comark-tabs@0.15.2
+  - comark-tests@0.15.2
+  - comark-time@0.15.2
+  - comark-ui@0.15.2
+  - comark-xref@0.15.2
+  - comark-zoom@0.15.2
   - "@ui-sdk/core@0.1.0-beta.19"
   - "@ui-sdk/vue@0.1.0-beta.19"
 catalog:

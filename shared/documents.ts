@@ -450,6 +450,7 @@ const PULL_SCRIPT = String.raw`(() => {
     for (let details = event.target.closest(disclosures); details; details = details.parentElement?.closest(disclosures)) {
       details.open = true;
     }
+    event.target.dispatchEvent(new Event("comark:reveal", { bubbles: true }));
   });
   const openedForPrint = [];
   addEventListener("beforeprint", () => {

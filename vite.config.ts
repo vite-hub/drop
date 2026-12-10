@@ -25,7 +25,13 @@ export default defineConfig({
   fmt: {
     semi: false,
     printWidth: 120,
-    ignorePatterns: [...generated, "**/*.md", "server/databases/default/migrations/**", "*.jsonc"],
+    ignorePatterns: [
+      ...generated,
+      "**/*.md",
+      "server/databases/default/migrations/**",
+      "*.jsonc",
+      "test/skills/fixtures/*.html",
+    ],
   },
   lint: {
     plugins: ["eslint", "typescript", "unicorn", "oxc", "vue", "import", "promise", "node"],
