@@ -3,7 +3,7 @@ import { defineSchedule } from "vite-hub/schedule"
 import { background } from "../utils/logs"
 
 export default defineSchedule({
-  cron: "*/15 * * * *",
+  cron: "*/5 * * * *",
   manual: false,
   async handler({ scheduledAt }) {
     if (!isRealtimeAvailable()) return

@@ -25,20 +25,20 @@ const Key = v.object({
   exp: v.number(),
   s: v.optional(v.array(v.string())),
 })
-type Key = v.InferOutput<typeof Key>
+export type WatchKey = v.InferOutput<typeof Key>
 
 const WATCH_WAKE =
   "Use a detached poller only if your harness can send a message to the session that started the watch. Start it detached from your harness (setsid or nohup, or systemd-run --user where there is one), never as a background task your turn waits on, and have it wake you on the first 200 by running your harness's command that sends a message to your session, with the body. Then end your turn, so your user sees you done while it polls. If you can't wake yourself that way but a helper can message your session, a helper agent whose only job is the watch waits on the process and wakes you with the body. Some harnesses kill a helper's processes when it finishes or is archived. If neither wake-up is available, tell your user to ask you to check back; don't promise automatic follow-up."
 
 export const WATCH_HOW_TO = [
   "The URL watches drops you own for what their owner, your user, does: comment, approve, or answer a decision. It lasts 2 hours and is read-only.",
-  "Request it in a loop from a process you write yourself, with &wait=25 added to the URL: the server holds each request up to 25 s until there is news. 204: nothing yet, request again at once. 200: one text line per drop with news. 410: stop watching and don't restart. Anything else: wait 10 s, then request again.",
+  "Request it in a loop from a process you write yourself, with &wait=25 added to the URL: the server holds each request up to 25 s until there is news. 204: nothing yet, wait 15 s before retrying. 200: one text line per drop with news. 410: stop watching and don't restart. Anything else: wait 10 s, then request again.",
   "Exit that process on the first 200 and print its body.",
   WATCH_WAKE,
   "Then call read_drop for each drop it names (resolved: true if the comment isn't listed). To keep watching, poll the Next URL the body ends with: it skips what this one reported.",
 ].join("\n")
 
-const WATCH_POLL = `Request it in a loop with &wait=25 added (the server holds each request up to 25 s) from a process you write, which exits on the first 200 and prints it (204: nothing yet, request again at once; 410: stop watching; any other status: wait 10 s). ${WATCH_WAKE} Then call read_drop, with resolved: true if the comment isn't listed, and request the Next URL the body ends with, plus &wait=25, to keep watching.`
+const WATCH_POLL = `Request it in a loop with &wait=25 added (the server holds each request up to 25 s) from a process you write, which exits on the first 200 and prints it (204: nothing yet, wait 15 s before retrying; 410: stop watching; any other status: wait 10 s). ${WATCH_WAKE} Then call read_drop, with resolved: true if the comment isn't listed, and request the Next URL the body ends with, plus &wait=25, to keep watching.`
 
 export async function mintWatch(
   event: H3Event,
@@ -73,13 +73,13 @@ export async function mintWatch(
   })
 }
 
-async function watchUrl(event: H3Event, key: Key) {
+async function watchUrl(event: H3Event, key: WatchKey) {
   const url = new URL("/api/watch", event.url.origin)
   url.searchParams.set("key", await seal(event, "watch", key))
   return url.href
 }
 
-export function nextWatch(event: H3Event, key: Key, all: Act[]) {
+export function nextWatch(event: H3Event, key: WatchKey, all: Act[]) {
   const tags = new Set(all.map((act) => act.tag))
   const carried = (key.s ?? []).filter((tag) => !tags.has(tag))
   return fitted(
@@ -91,7 +91,13 @@ export function nextWatch(event: H3Event, key: Key, all: Act[]) {
   )
 }
 
-async function fitted(event: H3Event, key: Key, carried: string[], ordered: Act[], dropped: number): Promise<string> {
+async function fitted(
+  event: H3Event,
+  key: WatchKey,
+  carried: string[],
+  ordered: Act[],
+  dropped: number,
+): Promise<string> {
   const past = dropped - carried.length
   const since = past > 0 ? ordered[Math.min(past, ordered.length) - 1]!.at + 1 : key.since
   const s = [...new Set([...carried.slice(dropped), ...ordered.filter((act) => act.at >= since).map((act) => act.tag)])]
@@ -194,7 +200,7 @@ function teammateLinks(parent: DropRow, owner: string, origin: string) {
     .limit(500)
 }
 
-export async function watchedDrops(event: H3Event, key: Key) {
+export async function watchedDrops(event: H3Event, key: WatchKey) {
   const folder = key.f ? await findDrop(key.f, event) : undefined
   const inside = live(folder ?? undefined, key.u) && folder!.kind === "folder" ? folder! : undefined
   const [children, linked] = inside
@@ -234,7 +240,7 @@ async function tagOf(id: string) {
     .replaceAll("/", "_")
 }
 
-export async function ownerActs(drops: DropRow[], key: Key) {
+export async function ownerActs(drops: DropRow[], key: WatchKey) {
   const ids = listOf(drops.map((drop) => drop.id))
   const owner = key.u
   const [comments, approvals, picks] = await Promise.all([

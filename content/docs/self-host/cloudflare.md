@@ -98,4 +98,4 @@ To update, [pull Drop's changes into your repository](/docs/self-host#update) an
 - Code images come as PNG (the default) or SVG. PNG uses Browser Run.
 - Rate limits use Cloudflare's rate limiting binding, namespaced to the Worker's name.
 - An hourly Cron Trigger deletes expired code images.
-- Workers Logs is on, so every request's log line is searchable in the dashboard.
+- Workers Logs samples application logs at 10%, and automatic invocation logs are disabled. A missing dashboard log does not mean the Worker did not receive the request.
