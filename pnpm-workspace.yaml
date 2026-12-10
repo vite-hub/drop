@@ -43,9 +43,7 @@ overrides:
   "@vite-hub/workflow": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workflow@aa2b620c0e7b3bc038b1b639be46bf4441936865
   "@vite-hub/workspace": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workspace@aa2b620c0e7b3bc038b1b639be46bf4441936865
   # ViteHub Content renders the docs with Drop's comark-ui, so the app holds one copy.
-  "@vite-hub/content>comark-ui": 0.15.2
-  # The file browser of `::pull` (onmax/comark-ui#545), until it is released.
-  comark-diff: https://pkg.pr.new/comark-diff@7a03c11
+  "@vite-hub/content>comark-ui": 0.15.3
   # Keep ViteHub auth and the app on one Better Auth type surface.
   better-auth: 1.7.28
   "@better-auth/oauth-provider": 1.7.28
@@ -132,59 +130,60 @@ minimumReleaseAgeExclude:
   - "@better-auth/stripe@1.7.28"
   - "@better-auth/telemetry@1.7.28"
   - better-auth@1.7.28
-  - comark-annotate@0.15.2
-  - comark-badge@0.15.2
-  - comark-bundle@0.15.2
-  - comark-cards@0.15.2
-  - comark-carousel@0.15.2
-  - comark-cast@0.15.2
-  - comark-charts@0.15.2
-  - comark-chips@0.15.2
-  - comark-cjk@0.15.2
-  - comark-code-notes@0.15.2
-  - comark-code@0.15.2
-  - comark-colors@0.15.2
-  - comark-comments@0.15.2
-  - comark-critic@0.15.2
-  - comark-deflist@0.15.2
-  - comark-details@0.15.2
-  - comark-diagrams@0.15.2
-  - comark-diff@0.15.2
-  - comark-embed@0.15.2
-  - comark-fields@0.15.2
-  - comark-figure@0.15.2
-  - comark-file-tree@0.15.2
-  - comark-footnotes@0.15.2
-  - comark-git-graph@0.15.2
-  - comark-github@0.15.2
-  - comark-icon@0.15.2
-  - comark-include@0.15.2
-  - comark-keys@0.15.2
-  - comark-links@0.15.2
-  - comark-linter@0.15.2
-  - comark-magic-move@0.15.2
-  - comark-mark@0.15.2
-  - comark-mathml@0.15.2
-  - comark-media@0.15.2
-  - comark-metrics@0.15.2
-  - comark-motion@0.15.2
-  - comark-outline@0.15.2
-  - comark-properties@0.15.2
-  - comark-qr@0.15.2
-  - comark-quiz@0.15.2
-  - comark-reading-time@0.15.2
-  - comark-social@0.15.2
-  - comark-sources@0.15.2
-  - comark-steps@0.15.2
-  - comark-table@0.15.2
-  - comark-tabs@0.15.2
-  - comark-tests@0.15.2
-  - comark-time@0.15.2
-  - comark-ui@0.15.2
-  - comark-xref@0.15.2
-  - comark-zoom@0.15.2
+  - comark-annotate@0.15.3
+  - comark-badge@0.15.3
+  - comark-bundle@0.15.3
+  - comark-cards@0.15.3
+  - comark-carousel@0.15.3
+  - comark-cast@0.15.3
+  - comark-charts@0.15.3
+  - comark-chips@0.15.3
+  - comark-cjk@0.15.3
+  - comark-code-notes@0.15.3
+  - comark-code@0.15.3
+  - comark-colors@0.15.3
+  - comark-comments@0.15.3
+  - comark-critic@0.15.3
+  - comark-deflist@0.15.3
+  - comark-details@0.15.3
+  - comark-diagrams@0.15.3
+  - comark-diff@0.15.3
+  - comark-embed@0.15.3
+  - comark-fields@0.15.3
+  - comark-figure@0.15.3
+  - comark-file-tree@0.15.3
+  - comark-footnotes@0.15.3
+  - comark-git-graph@0.15.3
+  - comark-github@0.15.3
+  - comark-icon@0.15.3
+  - comark-include@0.15.3
+  - comark-keys@0.15.3
+  - comark-links@0.15.3
+  - comark-linter@0.15.3
+  - comark-magic-move@0.15.3
+  - comark-mark@0.15.3
+  - comark-mathml@0.15.3
+  - comark-media@0.15.3
+  - comark-metrics@0.15.3
+  - comark-motion@0.15.3
+  - comark-outline@0.15.3
+  - comark-properties@0.15.3
+  - comark-qr@0.15.3
+  - comark-quiz@0.15.3
+  - comark-reading-time@0.15.3
+  - comark-social@0.15.3
+  - comark-sources@0.15.3
+  - comark-steps@0.15.3
+  - comark-table@0.15.3
+  - comark-tabs@0.15.3
+  - comark-tests@0.15.3
+  - comark-time@0.15.3
+  - comark-ui@0.15.3
+  - comark-xref@0.15.3
+  - comark-zoom@0.15.3
   - "@ui-sdk/core@0.1.0-beta.19"
   - "@ui-sdk/vue@0.1.0-beta.19"
+  - comark-files@0.15.3
 catalog:
   vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
   vite-plus: 1.8.0
