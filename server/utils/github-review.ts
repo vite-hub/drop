@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNull } from "drizzle-orm"
+import { type DefaultTreeAdapterTypes, parseFragment } from "parse5"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { db } from "vite-hub/database"
@@ -8,7 +9,7 @@ import { pullRequestOf } from "#shared/resources"
 import type { GitHubReviewLink } from "#shared/types"
 import { account, drops } from "../databases/default/index"
 import { threadsFor } from "./comments"
-import { type DropRow, findDrop, findDrops, listFolder, permissions, toSummary } from "./drops"
+import { type DropRow, findDrop, findDrops, listFolder, permissions, readText, toSummary } from "./drops"
 import type { Identity } from "./identity"
 import { resourcesOf } from "./resources"
 import { seal, unseal } from "./review"
@@ -53,6 +54,11 @@ const Review = v.object({
   body: v.optional(v.nullable(v.string())),
 })
 export type GitHubReview = v.InferOutput<typeof Review>
+const Commit = v.object({ sha: v.pipe(v.string(), v.regex(/^[\da-f]{40}$/i)) })
+const PullRevision = v.object({ base: Commit, head: Commit })
+const Comparison = v.object({
+  files: v.array(v.object({ filename: v.string(), patch: v.optional(v.string()) })),
+})
 
 const inSeconds = (seconds: number | undefined, now: number) => (seconds ? new Date(now + seconds * 1000) : undefined)
 
@@ -131,11 +137,28 @@ function pullRequests(token: string) {
       }
       return all
     },
-    async review(repo: string, number: number, input: { event: ReviewEvent; body: string }) {
+    async comparison(repo: string, number: number) {
+      const pull = await call(`/repos/${repo}/pulls/${number}`)
+      if (!pull.ok) return
+      const { base, head } = v.parse(PullRevision, await pull.json())
+      const comparison = await call(`/repos/${repo}/compare/${base.sha}...${head.sha}?per_page=1`)
+      if (!comparison.ok) return
+      const { files } = v.parse(Comparison, await comparison.json())
+      return { head: head.sha, files }
+    },
+    async review(
+      repo: string,
+      number: number,
+      input: { event: ReviewEvent; body: string } & (
+        | { commit_id: string; comments: LineComment[] }
+        | { comments?: never }
+      ),
+    ) {
       const response = await call(`/repos/${repo}/pulls/${number}/reviews`, {
         method: "POST",
         body: JSON.stringify(input),
       })
+      if (response.status === 422 && input.comments?.length) return undefined
       if (!response.ok) throw await githubFailure(response)
       return v.parse(v.object({ html_url: v.string() }), await response.json()).html_url
     },
@@ -304,10 +327,92 @@ export function lastReviewAt(reviews: GitHubReview[], githubId: number) {
   return last
 }
 
+interface DiffLine {
+  path: string
+  side: "LEFT" | "RIGHT"
+  line: number
+}
+type LineComment = DiffLine & { body: string }
+type DiffAnchor = DiffLine & { change: " " | "+" | "-"; text: string }
+
 export interface ReviewItem {
   title: string
   url: string
-  comments: { n: number; url: string; text: string[]; screenshots: string[] }[]
+  comments: { n: number; url: string; text: string[]; screenshots: string[]; line?: DiffAnchor }[]
+}
+
+type Element = DefaultTreeAdapterTypes.Element
+type ParentNode = DefaultTreeAdapterTypes.ParentNode
+
+const DIFF_ROW = /^#(cd-\d+xfile\d+) > div > table > tbody > tr(?::nth-of-type\((\d+)\))?(?: > |$)/
+
+const attrOf = (element: Element, name: string) => element.attrs.find((attr) => attr.name === name)?.value
+const hasClass = (element: Element, name: string) => attrOf(element, "class")?.split(" ").includes(name) ?? false
+const childElements = (node: ParentNode) => node.childNodes.filter((child): child is Element => "tagName" in child)
+const textOf = (node: ParentNode): string =>
+  node.childNodes
+    .map((child) =>
+      "value" in child ? child.value : "childNodes" in child && child.nodeName !== "svg" ? textOf(child) : "",
+    )
+    .join("")
+
+function findElement(node: ParentNode, match: (element: Element) => boolean): Element | undefined {
+  for (const child of childElements(node)) {
+    if (match(child)) return child
+    const found = findElement(child, match)
+    if (found) return found
+  }
+}
+
+function diffLines(html: string, pull: Target) {
+  const files = new Map<string, { path: string; rows: Element[] }>()
+  const visit = (node: ParentNode, ours: boolean) => {
+    for (const child of childElements(node)) {
+      if (child.tagName === "details" && hasClass(child, "cd-pull")) {
+        const ref = findElement(child, (el) => hasClass(el, "cd-pull-ref"))
+        const href = ref && attrOf(ref, "href")
+        const linked = href && URL.canParse(href) ? pullRequestOf(href) : null
+        visit(child, !href || (linked !== null && samePull(linked, pull)))
+      } else if (child.tagName === "details" && hasClass(child, "cd-pull-file")) {
+        const id = attrOf(child, "id")
+        const path = attrOf(child, "data-path")
+        const tbody = findElement(child, (el) => el.tagName === "tbody")
+        if (ours && id && path && tbody) files.set(id, { path, rows: childElements(tbody) })
+      } else visit(child, ours)
+    }
+  }
+  visit(parseFragment(html), false)
+  return (selector: string): DiffAnchor | undefined => {
+    const [, id, nth] = DIFF_ROW.exec(selector) ?? []
+    const file = id ? files.get(id) : undefined
+    const row = file?.rows[Number(nth ?? 1) - 1]
+    if (!file || !row) return
+    const change = hasClass(row, "cd-del") ? "-" : hasClass(row, "cd-add") ? "+" : hasClass(row, "cd-same") ? " " : null
+    if (!change) return
+    const side = change === "-" ? "LEFT" : "RIGHT"
+    const line = Number(attrOf(row, side === "LEFT" ? "data-old" : "data-new"))
+    const source = childElements(row).find((cell) => hasClass(cell, "cd-line"))
+    return source && line > 0 ? { path: file.path, side, line, change, text: textOf(source) } : undefined
+  }
+}
+
+function patchLines(patch: string) {
+  const lines = new Map<string, string>()
+  let old = 0
+  let next = 0
+  for (const row of patch.split("\n")) {
+    if (row.startsWith("@@")) {
+      const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(row)
+      old = Number(hunk?.[1] ?? 0)
+      next = Number(hunk?.[2] ?? 0)
+    } else if (row.startsWith("-")) {
+      if (old > 0) lines.set(`-${old++}`, row.slice(1))
+    } else if (row.startsWith("+") || row.startsWith(" ")) {
+      if (next > 0) lines.set(`${row[0]}${next++}`, row.slice(1))
+      if (row.startsWith(" ") && old > 0) old++
+    }
+  }
+  return lines
 }
 
 const coverageMarker = /(?:^|\n)<!-- drop-review:v1:((?: [\w-]+)*) -->\s*$/
@@ -328,6 +433,7 @@ async function commentsSince(
   rows: DropRow[],
   who: Identity,
   { sent, since }: ReturnType<typeof reviewCoverage>,
+  pull: Pull,
   event: H3Event,
 ) {
   const origin = event.url.origin
@@ -347,6 +453,12 @@ async function commentsSince(
       shotIds.delete(row.id)
       const captures = row.kind === "site" && shotIds.size ? await findDrops([...shotIds], event) : undefined
       const page = `${origin}${dropPath(toSummary(row))}`
+      const lineOf =
+        row.kind === "markdown" &&
+        row.blobKey &&
+        written.some(({ thread }) => thread.version === row.version && DIFF_ROW.test(thread.meta.selector))
+          ? await renderedLines(row.blobKey, pull, event).catch(() => undefined)
+          : undefined
       const comments = written.map(({ thread, messages }) => {
         const shots = messages.flatMap((message) =>
           message.attachments.flatMap((id) => {
@@ -366,7 +478,14 @@ async function commentsSince(
           shots.unshift(`${origin}${dropPath(toSummary(capture))}`)
         const url = new URL(page)
         url.searchParams.set("comment", String(thread.n))
-        return { n: thread.n, url: url.href, text: messages.map((message) => message.body), screenshots: shots }
+        const line = thread.version === row.version ? lineOf?.(thread.meta.selector) : undefined
+        return {
+          n: thread.n,
+          url: url.href,
+          text: messages.map((message) => message.body),
+          screenshots: shots,
+          ...(line ? { line } : {}),
+        }
       })
       return {
         title: row.title,
@@ -379,6 +498,11 @@ async function commentsSince(
   return items.filter((item) => item.comments.length)
 }
 
+async function renderedLines(blobKey: string, pull: Pull, event: H3Event) {
+  const { renderMarkdownCached } = await import("./markdown-document")
+  return diffLines((await renderMarkdownCached(blobKey, () => readText(blobKey), event)).html, pull)
+}
+
 const quoted = (text: string) =>
   text
     .trim()
@@ -386,21 +510,21 @@ const quoted = (text: string) =>
     .map((line) => `> ${line}`.trimEnd())
     .join("\n")
 
+const linksOf = (comment: ReviewItem["comments"][number]) =>
+  [
+    `[comment ${comment.n}](${comment.url})`,
+    ...comment.screenshots.map((url, index) =>
+      comment.screenshots.length > 1 ? `[screenshot ${index + 1} in Drop](${url})` : `[screenshot in Drop](${url})`,
+    ),
+  ].join(" · ")
+
 export function reviewBody(message: string, items: ReviewItem[]) {
   const parts = message.trim() ? [message.trim()] : []
   if (items.length) {
     const groups = items.map((item) => {
-      const comments = item.comments.map((comment) => {
-        const links = [
-          `[comment ${comment.n}](${comment.url})`,
-          ...comment.screenshots.map((url, index) =>
-            comment.screenshots.length > 1
-              ? `[screenshot ${index + 1} in Drop](${url})`
-              : `[screenshot in Drop](${url})`,
-          ),
-        ].join(" · ")
-        return `${comment.text.map(quoted).join("\n>\n")}\n\n${links}`
-      })
+      const comments = item.comments.map(
+        (comment) => `${comment.text.map(quoted).join("\n>\n")}\n\n${linksOf(comment)}`,
+      )
       return `#### [${item.title.replaceAll(/[[\]]/g, "")}](${item.url})\n\n${comments.join("\n\n")}`
     })
     parts.push(`### Comments in Drop\n\n${groups.join("\n\n")}`)
@@ -442,15 +566,42 @@ export async function sendReview(
     github.reviews(pull.repo, pull.number),
     reviewedDrops(event, row, pull, who),
   ])
-  const items = await commentsSince(rows, who, reviewCoverage(reviews, id), event)
+  const items = await commentsSince(rows, who, reviewCoverage(reviews, id), pull, event)
   const body = reviewBody(input.message, items)
   if (!body && input.event !== "APPROVE")
     throw new HTTPError({ status: 400, statusText: "Write a message: you have no new comments in Drop to send." })
   const ids = [...new Set(items.flatMap((item) => item.messageIds))]
   const marker = `<!-- drop-review:v1:${ids.length ? ` ${ids.join(" ")}` : ""} -->`
-  const url = await github.review(pull.repo, pull.number, {
-    event: input.event,
-    body: body ? `${body}\n\n${marker}` : marker,
-  })
+  const marked = (text: string) => (text ? `${text}\n\n${marker}` : marker)
+  const comparison = items.some((item) => item.comments.some((comment) => comment.line))
+    ? await github.comparison(pull.repo, pull.number).catch(() => undefined)
+    : undefined
+  let inline: string | undefined
+  if (comparison) {
+    const patches = new Map(
+      comparison.files.flatMap(({ filename, patch }) => (patch ? [[filename, patchLines(patch)]] : [])),
+    )
+    const comments: LineComment[] = []
+    const unpinned = items
+      .map((item) => ({
+        ...item,
+        comments: item.comments.filter((comment) => {
+          if (!comment.line) return true
+          const { path, side, line, change, text } = comment.line
+          if (patches.get(path)?.get(`${change}${line}`) !== text) return true
+          comments.push({ path, side, line, body: `${comment.text.join("\n\n")}\n\n${linksOf(comment)}` })
+          return false
+        }),
+      }))
+      .filter((item) => item.comments.length)
+    if (comments.length)
+      inline = await github.review(pull.repo, pull.number, {
+        event: input.event,
+        body: marked(reviewBody(input.message, unpinned)),
+        commit_id: comparison.head,
+        comments,
+      })
+  }
+  const url = inline ?? (await github.review(pull.repo, pull.number, { event: input.event, body: marked(body) }))
   return { url, comments: items.reduce((sum, item) => sum + item.comments.length, 0) }
 }
