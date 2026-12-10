@@ -1158,9 +1158,7 @@ const lifetimeItem = computed<DropdownMenuItem[]>(() => {
 })
 const pillLayout = usePillLayout()
 const customizeOpen = ref(false)
-/** A ⋯ action; `run` skips the usage count, for the pill's buttons, whose clicks useUiUsage counts on its own. */
 const menuAction = (control: UiControl, select: () => unknown) => ({ ...usage.menu(control, select), run: select })
-/** The ⋯ menu's actions, sorted by the pill layout. */
 const pillActions = computed(() => {
   const d = drop.value
   const pick = menuAction

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { MENU_ONLY, PILL_DEFAULT, type PillLayout, reorderPill } from "~/utils/pill-layout"
+import type { PillLayout } from "~/utils/pill-layout"
 
 type Row = { id: string; label: string; icon?: string; kbd?: string }
 
@@ -16,47 +16,54 @@ const inBar = computed(() => barable.value.filter((action) => layout.value.bar.i
 const isDefault = computed(() => JSON.stringify(layout.value) === JSON.stringify(PILL_DEFAULT))
 const undo = ref<PillLayout>()
 const said = ref("")
-watch(open, () => (undo.value = undefined))
+const list = useTemplateRef<HTMLUListElement>("list")
+const dragging = shallowRef<{ row: Row; pointerId: number }>()
+watch(open, () => {
+  undo.value = undefined
+  dragging.value = undefined
+})
 
-function toggle(list: "bar" | "named", id: string, on: boolean) {
-  const rest = layout.value[list].filter((other) => other !== id)
-  layout.value = { ...layout.value, [list]: on ? [...rest, id] : rest }
+function toggle(field: "bar" | "named", id: string, on: boolean) {
+  const rest = layout.value[field].filter((other) => other !== id)
+  layout.value = { ...layout.value, [field]: on ? [...rest, id] : rest }
 }
 function move(id: string, to: number) {
   const shown = ids.value.filter((other) => other !== id)
   shown.splice(to, 0, id)
   layout.value = { ...layout.value, order: reorderPill(layout.value.order, shown) }
 }
-const announce = (row: Row) => (said.value = `${row.label}, ${ids.value.indexOf(row.id) + 1} of ${ids.value.length}`)
+const announce = (row: Row, index: number) => (said.value = `${row.label}, ${index + 1} of ${ids.value.length}`)
 
 async function step(row: Row, by: number, event: KeyboardEvent) {
   const to = ids.value.indexOf(row.id) + by
   if (to < 0 || to >= ids.value.length) return
-  const grip = event.currentTarget as HTMLElement
+  const grip = event.currentTarget
   move(row.id, to)
-  announce(row)
+  announce(row, to)
   await nextTick()
-  grip.focus()
+  if (grip instanceof HTMLElement) grip.focus()
 }
 
-const list = useTemplateRef<HTMLElement>("list")
-const dragging = ref<Row>()
 function grab(row: Row, event: PointerEvent) {
-  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
-  dragging.value = row
+  if (!list.value || dragging.value || event.button !== 0) return
+  list.value.setPointerCapture(event.pointerId)
+  dragging.value = { row, pointerId: event.pointerId }
 }
 function drag(event: PointerEvent) {
-  const row = dragging.value
-  if (!row || !list.value) return
+  const active = dragging.value
+  if (!active || active.pointerId !== event.pointerId || !list.value) return
+  const { row } = active
   const to = [...list.value.querySelectorAll<HTMLElement>("[data-pill-row]")].filter((other) => {
     const box = other.getBoundingClientRect()
     return other.dataset.pillRow !== row.id && box.top + box.height / 2 < event.clientY
   }).length
   if (to !== ids.value.indexOf(row.id)) move(row.id, to)
 }
-function release() {
-  if (dragging.value) announce(dragging.value)
+function release(event: PointerEvent) {
+  if (dragging.value?.pointerId !== event.pointerId) return
+  const { row } = dragging.value
   dragging.value = undefined
+  announce(row, ids.value.indexOf(row.id))
 }
 
 function reset() {
@@ -96,12 +103,19 @@ function undoReset() {
           Checked actions show in the bar, the rest in ⋯, in this order. Aa shows the name next to the icon.
         </p>
         <p :id="hintId" class="sr-only">Drag, or press the up and down arrows, to move it.</p>
-        <ul ref="list" class="flex flex-col" @pointercancel="release" @pointermove="drag" @pointerup="release">
+        <ul
+          ref="list"
+          class="flex flex-col"
+          @lostpointercapture="release"
+          @pointercancel="release"
+          @pointermove="drag"
+          @pointerup="release"
+        >
           <li
             v-for="row in actions"
             :key="row.id"
             class="flex h-9 items-center gap-2 rounded-md pr-1 pointer-coarse:h-11"
-            :class="dragging?.id === row.id && 'bg-elevated'"
+            :class="dragging?.row.id === row.id && 'bg-elevated'"
             :data-pill-row="row.id"
           >
             <button

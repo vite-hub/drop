@@ -1,6 +1,6 @@
 import type { DocWidth } from "#shared/documents"
 import type { DeviceFrameSize } from "vite-hub/ui"
-import { PILL_DEFAULT, type PillLayout } from "~/utils/pill-layout"
+import type { PillLayout } from "~/utils/pill-layout"
 
 const year = 60 * 60 * 24 * 365
 
