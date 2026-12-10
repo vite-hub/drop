@@ -17,6 +17,19 @@ Lead with the outcome, recommendation, or instruction. Keep only context that ch
 - Use a table for repeated comparisons and a diagram when relationships are harder to understand in prose.
 - End with an unresolved decision or next action only when one exists.
 
+## A next version
+
+A next version is the whole document as it stands now, for a reader who never saw the last one. Drop keeps the history: the `changelog` you publish with, at most 200 characters, says what changed, and people read it in Activity beside a diff against the version before.
+
+Keep these out of the document:
+
+- An opening or section on what you changed or which comments you answered.
+- Quotes of the parts you rewrote.
+- Words that only make sense next to the last version, such as "now", "no longer" or "updated".
+- The version number in the title.
+
+Write what changed into the document only when the person asks for it there, or when the document is one, such as a changelog or release notes.
+
 ## Agent prompts
 
 A prompt is an executable contract. Spend words only on context and decisions the target agent cannot infer.

@@ -60,6 +60,29 @@ const server = createMcpHandler({
   ],
 })
 async function call(tool, input, protocolVersion = "2025-06-18") {
+  const body = await rpc(
+    "tools/call",
+    {
+      name: tool.name,
+      arguments: input,
+      ...(protocolVersion === "2026-07-28"
+        ? {
+            _meta: {
+              "io.modelcontextprotocol/protocolVersion": protocolVersion,
+              "io.modelcontextprotocol/clientInfo": { name: "file-test", version: "1" },
+              "io.modelcontextprotocol/clientCapabilities": {},
+            },
+          }
+        : {}),
+    },
+    protocolVersion,
+  )
+  if (body.error) return { isError: true, message: body.error.message }
+  const result = body.result
+  return result.isError ? { isError: true, message: result.content.map((block) => block.text).join(" ") } : result
+}
+
+async function rpc(method, params, protocolVersion = "2025-06-18") {
   const request = new H3Event(
     new Request("https://drop.example/mcp", {
       method: "POST",
@@ -67,35 +90,20 @@ async function call(tool, input, protocolVersion = "2025-06-18") {
         "content-type": "application/json",
         accept: "application/json, text/event-stream",
         "mcp-protocol-version": protocolVersion,
-        "mcp-method": "tools/call",
-        "mcp-name": tool.name,
+        "mcp-method": method,
+        ...(params.name ? { "mcp-name": params.name } : {}),
       },
       body: JSON.stringify({
         jsonrpc: "2.0",
         id: 1,
-        method: "tools/call",
-        params: {
-          name: tool.name,
-          arguments: input,
-          ...(protocolVersion === "2026-07-28"
-            ? {
-                _meta: {
-                  "io.modelcontextprotocol/protocolVersion": protocolVersion,
-                  "io.modelcontextprotocol/clientInfo": { name: "file-test", version: "1" },
-                  "io.modelcontextprotocol/clientCapabilities": {},
-                },
-              }
-            : {}),
-        },
+        method,
+        params,
       }),
     }),
   )
   request.context.log = { set() {}, error() {}, warn() {} }
   const text = await (await toResponse(await server(request), request)).text()
-  const body = JSON.parse(text.startsWith("{") ? text : text.match(/^data: (.+)$/m)[1])
-  if (body.error) return { isError: true, message: body.error.message }
-  const result = body.result
-  return result.isError ? { isError: true, message: result.content.map((block) => block.text).join(" ") } : result
+  return JSON.parse(text.startsWith("{") ? text : text.match(/^data: (.+)$/m)[1])
 }
 
 test("an upload streamed with no length is cut off at the limit, not read whole", async () => {
@@ -422,6 +430,26 @@ test("publish asks for one kind of content and a lifetime on new drops", async (
   )
   assert.match((await call(publish, { markdown: "# A", note: "x" })).message, /lifetime/)
   assert.match((await call(publish, { markdown: "# A", note: "x", lifetime: "keep" })).message, /keepReason/)
+})
+
+test("publish counts Unicode code points in changelog and the legacy note fallback", async () => {
+  const boundary = `${"x".repeat(199)}🚀`
+  const input = { markdown: "# Plan", lifetime: "review" }
+  const { result } = await rpc("tools/list", {})
+  const schema = result.tools.find((tool) => tool.name === "publish").inputSchema
+  assert.equal(schema.properties.changelog.maxLength, 200)
+  const errors = []
+  for (const field of ["changelog", "note"]) {
+    const accepted = await call(publish, { ...input, [field]: boundary })
+    assert.ok(accepted.structuredContent?.id, accepted.message)
+    const rejected = await call(publish, { ...input, [field]: `${boundary}x` })
+    assert.equal(rejected.isError, true)
+    assert.match(rejected.message, /Keep changelog to 200 characters/)
+    errors.push(rejected.message)
+  }
+  const legacyLong = await call(publish, { ...input, note: "x".repeat(501) })
+  assert.equal(legacyLong.isError, true)
+  assert.deepEqual(errors, [legacyLong.message, legacyLong.message])
 })
 
 test("an agent publishes a screenshot and a shared doc that embeds it, then the next version resolves comments", async () => {
