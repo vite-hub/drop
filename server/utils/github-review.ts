@@ -54,6 +54,11 @@ const Review = v.object({
   body: v.optional(v.nullable(v.string())),
 })
 export type GitHubReview = v.InferOutput<typeof Review>
+const Commit = v.object({ sha: v.pipe(v.string(), v.regex(/^[\da-f]{40}$/i)) })
+const PullRevision = v.object({ base: Commit, head: Commit })
+const Comparison = v.object({
+  files: v.array(v.object({ filename: v.string(), patch: v.optional(v.string()) })),
+})
 
 const inSeconds = (seconds: number | undefined, now: number) => (seconds ? new Date(now + seconds * 1000) : undefined)
 
@@ -132,7 +137,23 @@ function pullRequests(token: string) {
       }
       return all
     },
-    async review(repo: string, number: number, input: { event: ReviewEvent; body: string; comments?: LineComment[] }) {
+    async comparison(repo: string, number: number) {
+      const pull = await call(`/repos/${repo}/pulls/${number}`)
+      if (!pull.ok) return
+      const { base, head } = v.parse(PullRevision, await pull.json())
+      const comparison = await call(`/repos/${repo}/compare/${base.sha}...${head.sha}?per_page=1`)
+      if (!comparison.ok) return
+      const { files } = v.parse(Comparison, await comparison.json())
+      return { head: head.sha, files }
+    },
+    async review(
+      repo: string,
+      number: number,
+      input: { event: ReviewEvent; body: string } & (
+        | { commit_id: string; comments: LineComment[] }
+        | { comments?: never }
+      ),
+    ) {
       const response = await call(`/repos/${repo}/pulls/${number}/reviews`, {
         method: "POST",
         body: JSON.stringify(input),
@@ -306,17 +327,18 @@ export function lastReviewAt(reviews: GitHubReview[], githubId: number) {
   return last
 }
 
-export interface DiffLine {
+interface DiffLine {
   path: string
   side: "LEFT" | "RIGHT"
   line: number
 }
 type LineComment = DiffLine & { body: string }
+type DiffAnchor = DiffLine & { change: " " | "+" | "-"; text: string }
 
 export interface ReviewItem {
   title: string
   url: string
-  comments: { n: number; url: string; text: string[]; screenshots: string[]; line?: DiffLine }[]
+  comments: { n: number; url: string; text: string[]; screenshots: string[]; line?: DiffAnchor }[]
 }
 
 type Element = DefaultTreeAdapterTypes.Element
@@ -327,6 +349,12 @@ const DIFF_ROW = /^#(cd-\d+xfile\d+) > div > table > tbody > tr(?::nth-of-type\(
 const attrOf = (element: Element, name: string) => element.attrs.find((attr) => attr.name === name)?.value
 const hasClass = (element: Element, name: string) => attrOf(element, "class")?.split(" ").includes(name) ?? false
 const childElements = (node: ParentNode) => node.childNodes.filter((child): child is Element => "tagName" in child)
+const textOf = (node: ParentNode): string =>
+  node.childNodes
+    .map((child) =>
+      "value" in child ? child.value : "childNodes" in child && child.nodeName !== "svg" ? textOf(child) : "",
+    )
+    .join("")
 
 function findElement(node: ParentNode, match: (element: Element) => boolean): Element | undefined {
   for (const child of childElements(node)) {
@@ -354,15 +382,37 @@ function diffLines(html: string, pull: Target) {
     }
   }
   visit(parseFragment(html), false)
-  return (selector: string): DiffLine | undefined => {
+  return (selector: string): DiffAnchor | undefined => {
     const [, id, nth] = DIFF_ROW.exec(selector) ?? []
     const file = id ? files.get(id) : undefined
     const row = file?.rows[Number(nth ?? 1) - 1]
     if (!file || !row) return
-    const side = hasClass(row, "cd-del") ? "LEFT" : hasClass(row, "cd-add") || hasClass(row, "cd-same") ? "RIGHT" : null
+    const change = hasClass(row, "cd-del") ? "-" : hasClass(row, "cd-add") ? "+" : hasClass(row, "cd-same") ? " " : null
+    if (!change) return
+    const side = change === "-" ? "LEFT" : "RIGHT"
     const line = Number(attrOf(row, side === "LEFT" ? "data-old" : "data-new"))
-    return side && line > 0 ? { path: file.path, side, line } : undefined
+    const source = childElements(row).find((cell) => hasClass(cell, "cd-line"))
+    return source && line > 0 ? { path: file.path, side, line, change, text: textOf(source) } : undefined
   }
+}
+
+function patchLines(patch: string) {
+  const lines = new Map<string, string>()
+  let old = 0
+  let next = 0
+  for (const row of patch.split("\n")) {
+    if (row.startsWith("@@")) {
+      const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(row)
+      old = Number(hunk?.[1] ?? 0)
+      next = Number(hunk?.[2] ?? 0)
+    } else if (row.startsWith("-")) {
+      if (old > 0) lines.set(`-${old++}`, row.slice(1))
+    } else if (row.startsWith("+") || row.startsWith(" ")) {
+      if (next > 0) lines.set(`${row[0]}${next++}`, row.slice(1))
+      if (row.startsWith(" ") && old > 0) old++
+    }
+  }
+  return lines
 }
 
 const coverageMarker = /(?:^|\n)<!-- drop-review:v1:((?: [\w-]+)*) -->\s*$/
@@ -407,7 +457,7 @@ async function commentsSince(
         row.kind === "markdown" &&
         row.blobKey &&
         written.some(({ thread }) => thread.version === row.version && DIFF_ROW.test(thread.meta.selector))
-          ? await renderedLines(row.blobKey, pull, event)
+          ? await renderedLines(row.blobKey, pull, event).catch(() => undefined)
           : undefined
       const comments = written.map(({ thread, messages }) => {
         const shots = messages.flatMap((message) =>
@@ -523,21 +573,35 @@ export async function sendReview(
   const ids = [...new Set(items.flatMap((item) => item.messageIds))]
   const marker = `<!-- drop-review:v1:${ids.length ? ` ${ids.join(" ")}` : ""} -->`
   const marked = (text: string) => (text ? `${text}\n\n${marker}` : marker)
-  const comments = items.flatMap((item) =>
-    item.comments.flatMap(({ line, ...comment }) =>
-      line ? [{ ...line, body: `${comment.text.join("\n\n")}\n\n${linksOf(comment)}` }] : [],
-    ),
-  )
-  const unpinned = items
-    .map((item) => ({ ...item, comments: item.comments.filter((comment) => !comment.line) }))
-    .filter((item) => item.comments.length)
-  const inline = comments.length
-    ? await github.review(pull.repo, pull.number, {
+  const comparison = items.some((item) => item.comments.some((comment) => comment.line))
+    ? await github.comparison(pull.repo, pull.number).catch(() => undefined)
+    : undefined
+  let inline: string | undefined
+  if (comparison) {
+    const patches = new Map(
+      comparison.files.flatMap(({ filename, patch }) => (patch ? [[filename, patchLines(patch)]] : [])),
+    )
+    const comments: LineComment[] = []
+    const unpinned = items
+      .map((item) => ({
+        ...item,
+        comments: item.comments.filter((comment) => {
+          if (!comment.line) return true
+          const { path, side, line, change, text } = comment.line
+          if (patches.get(path)?.get(`${change}${line}`) !== text) return true
+          comments.push({ path, side, line, body: `${comment.text.join("\n\n")}\n\n${linksOf(comment)}` })
+          return false
+        }),
+      }))
+      .filter((item) => item.comments.length)
+    if (comments.length)
+      inline = await github.review(pull.repo, pull.number, {
         event: input.event,
         body: marked(reviewBody(input.message, unpinned)),
+        commit_id: comparison.head,
         comments,
       })
-    : undefined
+  }
   const url = inline ?? (await github.review(pull.repo, pull.number, { event: input.event, body: marked(body) }))
   return { url, comments: items.reduce((sum, item) => sum + item.comments.length, 0) }
 }

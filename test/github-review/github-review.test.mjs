@@ -345,6 +345,19 @@ diff --git a/server/api/drops.get.ts b/server/api/drops.get.ts
 // Rows of each file: the hunk, then the lines with old/new 12, old 13, new 13, old/new 14.
 const row = (pull, n) => `#cd-${pull}xfile1 > div > table > tbody > tr:nth-of-type(${n})`
 
+const base = "a".repeat(40)
+const head = "b".repeat(40)
+const patch = pullBlock(PR).split("\n").slice(5, -3).join("\n")
+
+function diffResponse(url, currentPatch = patch) {
+  const { pathname } = new URL(url)
+  if (pathname === "/repos/acme/app/pulls/12") return Response.json({ base: { sha: base }, head: { sha: head } })
+  if (pathname === `/repos/acme/app/compare/${base}...${head}`)
+    return Response.json({ files: [{ filename: "server/api/drops.get.ts", patch: currentPatch }] })
+  assert.equal(pathname, "/repos/acme/app/pulls/12/reviews")
+  return Response.json([])
+}
+
 async function pullDrop() {
   insertDrop("doc", { title: "Plan", slug: "plan", resources: JSON.stringify([{ url: PR }]) })
   objects.set("doc.md", { body: new Blob([`${pullBlock(PR)}\n${pullBlock(OTHER_PR)}`]), uploadedAt: new Date() })
@@ -360,14 +373,15 @@ async function pullDrop() {
 test("comments on diff rows of the reviewed pull request go to GitHub as line comments, the rest in the body", async () => {
   await pullDrop()
   const history = []
-  vi.stubGlobal("fetch", async (_url, init = {}) => {
-    if (init.method !== "POST") return Response.json([])
+  vi.stubGlobal("fetch", async (url, init = {}) => {
+    if (init.method !== "POST") return diffResponse(url)
     history.push(JSON.parse(init.body))
     return Response.json({ html_url: `${PR}#pullrequestreview-1` })
   })
   assert.equal((await review("doc", { event: "COMMENT", message: "Two nits" })).comments, 6)
   assert.equal(history.length, 1)
-  const [{ body, comments }] = history
+  const [{ body, comments, commit_id }] = history
+  assert.equal(commit_id, head)
   assert.deepEqual(
     comments.map(({ body, ...line }) => ({ ...line, text: body.split("\n")[0] })),
     [
@@ -384,11 +398,55 @@ test("comments on diff rows of the reviewed pull request go to GitHub as line co
   assert.match(body, /<!-- drop-review:v1:(?: \S+){6} -->$/)
 })
 
+test("a stale pasted row stays in the review body even when its coordinate is still valid", async () => {
+  await pullDrop()
+  const history = []
+  const currentPatch = patch.replace("+12,3", "+12,4").replace("+  const limit", "+  audit(user)\n+  const limit")
+  vi.stubGlobal("fetch", async (url, init = {}) => {
+    if (init.method !== "POST") return diffResponse(url, currentPatch)
+    history.push(JSON.parse(init.body))
+    return Response.json({ html_url: `${PR}#pullrequestreview-1` })
+  })
+  assert.equal((await review("doc", { event: "COMMENT" })).comments, 6)
+  assert.equal(history.length, 1)
+  assert.match(history[0].body, /> Cap it/)
+  assert.equal(history[0].commit_id, head)
+  assert.equal(history[0].comments.length, 2)
+  assert.match(history[0].body, /<!-- drop-review:v1:(?: \S+){6} -->$/)
+})
+
+test("a missing Markdown source does not prevent review delivery", async () => {
+  await pullDrop()
+  objects.delete("doc.md")
+  const history = reviewHistory()
+  assert.equal((await review("doc", { event: "COMMENT" })).comments, 6)
+  assert.equal(history.length, 1)
+  assert.match(history[0].body, /> Cap it/)
+  assert.match(history[0].body, /<!-- drop-review:v1:(?: \S+){6} -->$/)
+})
+
+test("an unavailable GitHub comparison leaves all comments in the review body", async () => {
+  await pullDrop()
+  const history = []
+  vi.stubGlobal("fetch", async (url, init = {}) => {
+    if (new URL(url).pathname.startsWith("/repos/acme/app/compare/")) return new Response(null, { status: 403 })
+    if (init.method !== "POST") return diffResponse(url)
+    history.push(JSON.parse(init.body))
+    return Response.json({ html_url: `${PR}#pullrequestreview-1` })
+  })
+  assert.equal((await review("doc", { event: "COMMENT" })).comments, 6)
+  assert.equal(history.length, 1)
+  assert.equal(history[0].comments, undefined)
+  assert.equal(history[0].commit_id, undefined)
+  assert.match(history[0].body, /> Cap it/)
+  assert.match(history[0].body, /<!-- drop-review:v1:(?: \S+){6} -->$/)
+})
+
 test("when GitHub refuses the line comments, the review sends every comment in its body", async () => {
   await pullDrop()
   const history = []
-  vi.stubGlobal("fetch", async (_url, init = {}) => {
-    if (init.method !== "POST") return Response.json([])
+  vi.stubGlobal("fetch", async (url, init = {}) => {
+    if (init.method !== "POST") return diffResponse(url)
     const sent = JSON.parse(init.body)
     history.push(sent)
     if (sent.comments)
@@ -402,6 +460,7 @@ test("when GitHub refuses the line comments, the review sends every comment in i
   assert.deepEqual(sent, { url: `${PR}#pullrequestreview-2`, comments: 6 })
   assert.equal(history.length, 2)
   assert.equal(history[1].comments, undefined)
+  assert.equal(history[1].commit_id, undefined)
   for (const text of ["Read it once", "Why 20\\?", "Cap it", "About the whole plan", "On the other pull request"])
     assert.match(history[1].body, new RegExp(`> ${text}`))
 })
