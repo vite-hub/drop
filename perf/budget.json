@@ -1,0 +1,54 @@
+{
+  "_comment": "Ceilings at the cfd56cb6 baseline plus ~1%. Lower them in the PR that makes something smaller; raise one only with a reason in the PR. Check with `pnpm perf:check`.",
+  "workerStartupGraph": {
+    "files": 195,
+    "rawBytes": 12191087,
+    "gzipBytes": 3250464
+  },
+  "workerUpload": {
+    "rawKiB": 35642,
+    "gzipKiB": 8513
+  },
+  "clientRoutes": {
+    "entry": {
+      "jsRawBytes": 850373,
+      "jsGzipBytes": 289658,
+      "cssBytes": 344199,
+      "totalBytes": 1194572,
+      "files": 4
+    },
+    "/": {
+      "jsRawBytes": 1003873,
+      "jsGzipBytes": 339626,
+      "cssBytes": 344199,
+      "totalBytes": 1348072,
+      "files": 31
+    },
+    "/drops": {
+      "jsRawBytes": 1174642,
+      "jsGzipBytes": 393694,
+      "cssBytes": 344199,
+      "totalBytes": 1518841,
+      "files": 33
+    },
+    "/d/[id]/[[slug]]": {
+      "jsRawBytes": 2112277,
+      "jsGzipBytes": 698080,
+      "cssBytes": 528831,
+      "totalBytes": 2641108,
+      "files": 47
+    },
+    "/drops/[id]": {
+      "jsRawBytes": 2103578,
+      "jsGzipBytes": 694254,
+      "cssBytes": 528831,
+      "totalBytes": 2632409,
+      "files": 44
+    }
+  },
+  "buildWarnings": {
+    "ineffectiveDynamicImports": 8
+  },
+  "forbiddenStartupSources": [],
+  "maxServerUtilsIneffectiveImports": 6
+}

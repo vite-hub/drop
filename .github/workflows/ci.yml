@@ -58,7 +58,12 @@ jobs:
       - run: pnpm --filter @vite-hub/drop test
       - run: pnpm --filter @vite-hub/drop-extension typecheck
       - run: pnpm --filter @vite-hub/drop-extension test
-      - run: pnpm build
+      - name: Build
+        # `shell: bash` adds pipefail, so a failed build still fails the step behind `tee`.
+        shell: bash
+        run: pnpm build 2>&1 | tee "$RUNNER_TEMP/build.log"
+      # Bundle size ceilings and build warning counts from perf/budget.json; lower them as the bundles shrink.
+      - run: pnpm perf:check --build-log "$RUNNER_TEMP/build.log"
 
   # Opens viewers on a Drop built for VPS and publishes new versions under them (test/e2e/live-versions.mjs): once on
   # Drop's own origin, then with the HTML, app and canvas steps on an origin per drop, as drop.vitehub.dev serves them.
