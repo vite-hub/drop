@@ -48,7 +48,7 @@ see [AMO-LISTING.md](AMO-LISTING.md); the PDF shot is for Chrome only.
 <!-- shots:start -->
 | # | File | Shows | Caption |
 | --- | --- | --- | --- |
-| 1 | `wiki-comment.png` | Notes pinned to a Wikipedia article, and one being written | Take notes on any page while you read |
+| 1 | `wiki-comment.png` | Notes pinned to a Wikipedia article, with one open and its reply box under the Drop toolbar | Take notes on any page while you read |
 | 2 | `pdf-mark.png` | The marker on a PDF in the browser's viewer | Mark up PDFs too |
 | 3 | `jira-comment.png` | Triage notes on a Jira bug report | Leave notes on the tools your team already uses |
 | 4 | `github-comment.png` | A docs review on a GitHub README | Review docs and READMEs where they live |
