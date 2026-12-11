@@ -1,49 +1,49 @@
 {
-  "_comment": "Ceilings ratcheted after Round 1 (S1 + S2) plus ~1%. Lower them in the PR that makes something smaller; raise one only with a reason in the PR. Check with `pnpm perf:check`.",
+  "_comment": "Ceilings ratcheted after Round 2 (S1, S2, S3, C1, R1) plus ~1%. Lower them in the PR that makes something smaller; raise one only with a reason in the PR. Check with `pnpm perf:check`.",
   "workerStartupGraph": {
     "files": 113,
-    "rawBytes": 4875000,
-    "gzipBytes": 1180000
+    "rawBytes": 4880000,
+    "gzipBytes": 1185000
   },
   "workerUpload": {
-    "rawKiB": 33460,
-    "gzipKiB": 8000
+    "rawKiB": 33490,
+    "gzipKiB": 8010
   },
   "clientRoutes": {
     "entry": {
-      "jsRawBytes": 852500,
-      "jsGzipBytes": 290500,
+      "jsRawBytes": 779100,
+      "jsGzipBytes": 266800,
       "cssBytes": 344199,
-      "totalBytes": 1196800,
+      "totalBytes": 1123300,
       "files": 4
     },
     "/": {
-      "jsRawBytes": 1006100,
-      "jsGzipBytes": 340400,
+      "jsRawBytes": 949800,
+      "jsGzipBytes": 324200,
       "cssBytes": 344199,
-      "totalBytes": 1350300,
-      "files": 31
-    },
-    "/drops": {
-      "jsRawBytes": 1176900,
-      "jsGzipBytes": 394400,
-      "cssBytes": 344199,
-      "totalBytes": 1521100,
+      "totalBytes": 1294000,
       "files": 33
     },
+    "/drops": {
+      "jsRawBytes": 1110700,
+      "jsGzipBytes": 374100,
+      "cssBytes": 344199,
+      "totalBytes": 1454900,
+      "files": 35
+    },
     "/d/[id]/[[slug]]": {
-      "jsRawBytes": 2114700,
-      "jsGzipBytes": 699000,
+      "jsRawBytes": 1866800,
+      "jsGzipBytes": 619200,
       "cssBytes": 528831,
-      "totalBytes": 2643600,
-      "files": 49
+      "totalBytes": 2395700,
+      "files": 52
     },
     "/drops/[id]": {
-      "jsRawBytes": 2106000,
-      "jsGzipBytes": 695200,
+      "jsRawBytes": 1858100,
+      "jsGzipBytes": 615400,
       "cssBytes": 528831,
-      "totalBytes": 2634900,
-      "files": 46
+      "totalBytes": 2387000,
+      "files": 49
     }
   },
   "buildWarnings": {
