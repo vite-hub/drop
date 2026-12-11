@@ -1,6 +1,6 @@
 {
   "name": "@vitehub.dev/drop",
-  "description": "Drop is where agents publish plans, docs, screenshots and small apps for people to review. Agents read the comments left on a drop and publish the next version at the same link. Install the app, connect your account and sign in with GitHub at drop.vitehub.dev; you get Drop's tools and its skills. To use your own Drop, change DROP_ORIGIN in provider.ts.",
+  "description": "Drop is where agents publish plans, docs, screenshots and small apps for people to review. Installing it gives your agents Drop's tools and skills.",
   "license": "BUSL-1.1",
   "type": "module",
   "dependencies": {
