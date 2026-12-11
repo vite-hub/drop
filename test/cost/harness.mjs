@@ -6,10 +6,11 @@ import { installComments } from "vite-hub/comments/server"
 import { migrations } from "../../scripts/migrations.mjs"
 
 export const sql = new DatabaseSync(":memory:")
+/** Every query run, with the round trip (`wave`) it went out in while `roundTrips` counts. */
 export const queries = []
 /** One query, answered the way drizzle's SQLite proxy asks: rows as arrays or objects, one row for `get`. */
 const run = (query, params, method, rowMode = "array") => {
-  queries.push({ query, params })
+  queries.push({ query, params, wave: waves })
   const statement = sql.prepare(query)
   if (method === "run" || !statement.columns().length) {
     statement.run(...params)
@@ -34,7 +35,9 @@ const nextWave = () =>
       resolve()
     }),
   ))
-const waited = async () => {
+// A test that sets `state.holdWrites` to a promise stalls every insert and update until it settles, as a slow D1 would.
+const waited = async (...statements) => {
+  if (state.holdWrites && statements.some((query) => /^\s*(insert|update)\b/i.test(query))) await state.holdWrites
   if (counting) await nextWave()
 }
 /** How many database round trips `request` waited for one after another. */
@@ -53,19 +56,19 @@ export async function roundTrips(request) {
 const db = drizzle(
   {
     async get(query, params, rowMode) {
-      await waited()
+      await waited(query)
       return run(query, params, "get", rowMode)
     },
     async all(query, params, rowMode) {
-      await waited()
+      await waited(query)
       return run(query, params, "all", rowMode)
     },
     async run(query, params) {
-      await waited()
+      await waited(query)
       return run(query, params, "run")
     },
     async batch(batch) {
-      await waited()
+      await waited(...batch.map((item) => item.sql))
       sql.exec("BEGIN")
       try {
         const result = batch.map((item) => run(item.sql, item.params, item.method, item.rowMode))
@@ -83,7 +86,7 @@ const db = drizzle(
 db.all = async (query) => {
   await waited()
   const compiled = db.dialect.sqlToQuery(query)
-  queries.push({ query: compiled.sql, params: compiled.params })
+  queries.push({ query: compiled.sql, params: compiled.params, wave: waves })
   return sql.prepare(compiled.sql).all(...compiled.params)
 }
 /** SQLite's plan for a query `queries` recorded, one step a line. */
@@ -219,8 +222,20 @@ export const threads = () =>
           attachments: JSON.parse(message.attachments),
         })),
     }))
+/** Work the server handed to `event.waitUntil`, which a Worker keeps running after it answers. */
+export const deferred = []
+/** Waits for the work `deferred` holds, as the Worker does after the response. */
+export async function settle() {
+  while (deferred.length) await Promise.all(deferred.splice(0))
+}
+/** An H3 event whose `waitUntil` hands its work to `deferred`, as a Worker's ExecutionContext does. */
+export function deferring(request) {
+  const event = new H3Event(request)
+  event.req.waitUntil = (promise) => deferred.push(promise)
+  return event
+}
 export function event(path, method = "GET") {
-  const request = new H3Event(new Request(`https://drop.example${path}`, { method, headers: { accept: "text/html" } }))
+  const request = deferring(new Request(`https://drop.example${path}`, { method, headers: { accept: "text/html" } }))
   request.context.log = { set() {}, error() {}, warn() {}, getContext: () => ({}) }
   return request
 }
@@ -257,10 +272,12 @@ export function reset() {
   state.failDelete = false
   state.failServe = false
   state.failCacheDelete = false
+  delete state.holdWrites
   state.who = null
   state.draft = null
   objects.clear()
   entries.clear()
+  deferred.length = 0
   queries.length = 0
   calls.get = calls.head = calls.del = calls.serve = 0
   calls.writes.length = 0

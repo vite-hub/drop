@@ -1,7 +1,6 @@
 import assert from "node:assert/strict"
 import { beforeEach, test, vi } from "vite-plus/test"
-import { H3Event } from "vite-hub/server"
-import { sql, state, migrate, reset, insertDrop, insertVersion, who } from "../cost/harness.mjs"
+import { sql, state, migrate, reset, insertDrop, insertVersion, who, deferring, settle } from "../cost/harness.mjs"
 const { requireBlobAccess } = await import("../../server/utils/content-access.ts")
 const { default: detailHandler } = await import("../../server/api/drops/[id].get.ts")
 const { default: visitHandler } = await import("../../server/api/drops/[id]/visit.post.ts")
@@ -31,14 +30,16 @@ const reader = { ...who, userId: "reader", name: "Reader", email: "reader@exampl
 const agent = { ...who, actorKind: "agent", actorName: "Claude Code" }
 
 function request(path, { method = "GET", headers = {}, id } = {}) {
-  const event = new H3Event(new Request(`https://drop.example${path}`, { method, headers }))
+  const event = deferring(new Request(`https://drop.example${path}`, { method, headers }))
   event.context.log = { set() {}, error() {} }
   if (id) event.context.params = { id }
   return event
 }
-const open = (id, as, version) => {
+const open = async (id, as, version) => {
   state.who = as
-  return detailHandler(request(`/api/drops/${id}${version ? `?v=${version}` : ""}`, { id }))
+  const detail = await detailHandler(request(`/api/drops/${id}${version ? `?v=${version}` : ""}`, { id }))
+  await settle()
+  return detail
 }
 const visit = (id, headers) => {
   state.who = null
@@ -162,6 +163,7 @@ test("a raw file counts when opened, not when embedded; a doc's own images never
   assert.deepEqual(await viewsOf("photo"), { person: 0, anonymous: 0, agent: 0 })
   await requireBlobAccess(request("/f/photo.png", { headers: navigation }), "photo.png")
   await requireBlobAccess(request("/f/shot.png", { headers: navigation }), "shot.png")
+  await settle()
   assert.deepEqual(await viewsOf("photo"), { person: 0, anonymous: 1, agent: 0 })
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_views WHERE drop_id = 'shot'").get().n, 0)
 })
