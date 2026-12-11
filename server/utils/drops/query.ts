@@ -62,7 +62,6 @@ import { answerable, quizBlocks, quizOf } from "../answers"
 import { placeQuestions } from "../doc-questions"
 import { viewsOf } from "../views"
 import { unseenOn } from "../seen"
-import { dropExcerpt } from "../og"
 import {
   dropApprovals,
   dropFiles,
@@ -76,7 +75,6 @@ import type { Identity } from "../identity"
 import { logDrop, logError } from "../logs"
 import type { DropRow } from "./types"
 import { permissions, toCrumb, toSummary } from "./access"
-import { liveEditorKeeps } from "../live-editor"
 const TEXT_KINDS = new Set(["markdown", "html"])
 
 type Found = { drop: typeof drops.$inferSelect; owner: typeof user.$inferSelect | null }
@@ -944,7 +942,8 @@ export async function dropDetail(
     ...(row.kind === "image" && row.ancestors?.[0]?.kind === "site" ? { siteScreenshot: true } : {}),
     ...body,
   }
-  if (detail.canEdit && row.kind === "markdown" && !(await liveEditorKeeps(row.blobKey, detail.content ?? ""))) {
+  const liveEditor = detail.canEdit && row.kind === "markdown" ? await import("../live-editor") : null
+  if (liveEditor && !(await liveEditor.liveEditorKeeps(row.blobKey, detail.content ?? ""))) {
     detail.canEdit = false
     detail.editNote = "Saving it from the live editor would change how parts of it read."
   }
@@ -1041,6 +1040,7 @@ async function bodyOf(
     }
     detail.url = new URL(`/f/${row.blobKey}?raw`, origin).href
   }
+  const { dropExcerpt } = await import("../og")
   detail.excerpt = await dropExcerpt(row, detail.content)
   return detail
 }

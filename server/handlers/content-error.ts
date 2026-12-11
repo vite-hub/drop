@@ -7,6 +7,7 @@ import RECOVERY_CSS from "../../shared/content-unavailable.css?raw"
 import THEME_CSS from "../../shared/theme.css?raw"
 import DROP_MARK from "../../shared/drop-mark.svg?raw"
 import { background, logClientEvent } from "../utils/logs.ts"
+import { identify } from "../utils/identity.ts"
 import { isMembershipOutage } from "../utils/members.ts"
 import { readAuthProxyConfig as authProxy } from "../utils/proxy-auth-config.ts"
 
@@ -25,7 +26,6 @@ function fellBack(event: H3Event, step: string, error: unknown) {
 
 async function signedIn(event: H3Event) {
   if (event.context.dropIdentity) return event.context.dropIdentity
-  const { identify } = await import("../utils/identity")
   return identify(event)
 }
 

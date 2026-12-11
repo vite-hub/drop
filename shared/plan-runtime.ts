@@ -1,5 +1,6 @@
 import PICKER from "../skills/prototype/assets/picker.js?raw"
 import THEME from "./theme.css?raw"
+import { prependToHead } from "./html-head"
 import { CAPTURE } from "./viewport-capture"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
 import { COMMENT_ICON_PATHS } from "./comment-icon"
@@ -2430,12 +2431,6 @@ const ERROR_REPORTER = String.raw`(() => {
     return original.apply(this, args);
   };
 })();`
-
-export function prependToHead(html: string, snippet: string): string {
-  if (/<head(\s[^>]*)?>/i.test(html)) return html.replace(/<head(\s[^>]*)?>/i, (match) => match + snippet)
-  const doctype = html.match(/^\s*<!doctype[^>]*>/i)?.[0] ?? ""
-  return doctype + snippet + html.slice(doctype.length)
-}
 
 const DROP_TOKEN =
   /var\(\s*--(?:background|foreground|muted|muted-foreground|card|border|primary|primary-foreground|destructive|code-background|chart-\d|positive|caution|negative)\s*[,)]/

@@ -1,16 +1,14 @@
 import type { H3Event } from "vite-hub/server"
 import { defineRealtime } from "vite-hub/realtime"
+import { identify } from "../utils/identity"
+import { requestLog } from "../utils/logs"
 
 export default defineRealtime({
   async authorize({ event: hostEvent, documentId, mode }) {
     if (documentId === null && mode !== "write") return true
     // SAFETY: on Nitro, ViteHub's host event is the request's H3Event, which findDrop and identify read.
     const event = hostEvent as H3Event
-    const [{ expiredLink, findDrop, permissions, waitingForReview }, { identify }, { requestLog }] = await Promise.all([
-      import("../utils/drops"),
-      import("../utils/identity"),
-      import("../utils/logs"),
-    ])
+    const { expiredLink, findDrop, permissions, waitingForReview } = await import("../utils/drops")
     const refuse = (refused: string) => {
       requestLog(event)?.set({ roomAccess: { refused } })
       return false

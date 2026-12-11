@@ -1,5 +1,6 @@
 import { escapeUTF8 as escapeHtml } from "entities"
-import { OPAQUE_ORIGIN_SHIM, prependToHead } from "./plan-runtime.ts"
+import { prependToHead } from "./html-head.ts"
+import { OPAQUE_ORIGIN_SHIM } from "./plan-runtime.ts"
 
 export const HTML_CONTENT_SECURITY_POLICY =
   "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https: data:; style-src 'unsafe-inline' https:; font-src data: https:; img-src https: data: blob:; connect-src https:; frame-src 'self' about:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"

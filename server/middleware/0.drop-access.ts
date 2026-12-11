@@ -1,5 +1,6 @@
 import { defineHandler, HTTPError, HTTPResponse, redirect } from "vite-hub/server"
 import { AI_FETCHER } from "../utils/ai-fetcher"
+import { identify } from "../utils/identity"
 
 const notFound = () => new HTTPError({ status: 404, statusText: "Not found" })
 
@@ -22,10 +23,7 @@ export default defineHandler(async (event) => {
   const path = markdown ? event.url.pathname.slice(0, -".md".length) : event.url.pathname
   const page = path.match(/^\/d\/([^/]+)(?:\/[^/]*(\/.*)?)?$/)
   if (!page) return
-  const [{ expiredLink, findDrop, permissions, waitingForReview }, { identify }] = await Promise.all([
-    import("../utils/drops"),
-    import("../utils/identity"),
-  ])
+  const { expiredLink, findDrop, permissions, waitingForReview } = await import("../utils/drops")
   const [drop, who] = await Promise.all([findDrop(decoded(page[1]!), event), identify(event)])
   if (waitingForReview(drop, who))
     throw new HTTPError({ status: 403, statusText: "Waiting for review", data: { shareReview: "pending" } })

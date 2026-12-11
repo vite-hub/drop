@@ -1,6 +1,6 @@
 import { decodeHTMLAttribute } from "entities"
 import { lookup } from "mrmime"
-import { prependToHead } from "./plan-runtime.ts"
+import { prependToHead } from "./html-head.ts"
 
 type ProjectFiles = Record<string, string>
 

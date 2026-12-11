@@ -8,8 +8,6 @@ import type { CommentsPluginOptions } from "vite-hub/comments/runtime"
 import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"
 import { member, user as users } from "./databases/default/index"
-import { pageImageType, storeCommentFile, storePageImage } from "./utils/comment-images"
-import { findDrop, permissions } from "./utils/drops"
 import { type Identity, identify, identityOf } from "./utils/identity"
 import { sharePolicy } from "./utils/share"
 import { teamsEnabled } from "./utils/teams"
@@ -46,6 +44,7 @@ async function allowed(subject: CommentSubject | undefined, who: Identity | null
     const admin = who?.role === "admin"
     return { view: admin, comment: admin, manage: admin }
   }
+  const { findDrop, permissions } = await import("./utils/drops")
   const drop = await findDrop(subject.id)
   return drop ? permissions(drop, who) : { view: false, comment: false, manage: false }
 }
@@ -68,7 +67,7 @@ interface Circle {
 
 async function circleOf(subject: CommentSubject | undefined, writer: Identity | null): Promise<Circle | null> {
   if (sharePolicy().mode === "team" || (subject && subject.kind !== "drop" && subject.kind !== "site")) return null
-  const drop = subject ? await findDrop(subject.id) : null
+  const drop = subject ? await import("./utils/drops").then(({ findDrop }) => findDrop(subject.id)) : null
   const onDrop =
     (subject &&
       drop &&
@@ -194,12 +193,17 @@ export default defineComments({
 
   async storeAttachment(file, { user, subject }) {
     const who = identityIn(user)
+    const { storeCommentFile, storePageImage } = await import("./utils/comment-images")
     if (subject?.kind === "page" && (pageGrant(subject, user, "write") || who?.role === "admin"))
       return storePageImage(file)
     return storeCommentFile(file, subject, who)
   },
 
   async readAttachment(key, { user }) {
+    const [{ pageImageType }, { findDrop, permissions }] = await Promise.all([
+      import("./utils/comment-images"),
+      import("./utils/drops"),
+    ])
     const pageType = pageImageType(key)
     if (pageType) {
       const [error, file] = await blob.get(key)
