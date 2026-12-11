@@ -377,7 +377,7 @@ test("a pull request renders as one closed block whose file tree jumps to each f
   const example = examples.find((text) => text.startsWith("::pull"))
   const { html } = await renderMarkdownCached("pull.md", async () => example)
   assert.match(html, /<style data-comark-diff>/)
-  assert.match(html, /<details class="cd-pull">/)
+  assert.match(html, /<details class="cd-pull" data-wide>/)
   const file = html.match(/<details class="cd-pull-file"[^>]* id="([^"]+)" data-path="server\/api\/drops\.get\.ts"/)
   assert.ok(file, "the file keeps its id and path")
   assert.match(html, new RegExp(`<a class="cd-tree-row" href="#${file[1]}" data-file="server/api/drops\\.get\\.ts">`))

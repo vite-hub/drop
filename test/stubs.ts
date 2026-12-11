@@ -106,6 +106,9 @@ const rawCss: Record<string, [string, string]> = {
   "comments-css": ["comark-comments/style.css?raw", "node_modules/comark-comments/dist/style.css"],
   "comment-marks-css": ["@vite-hub/ui/comment-marks.css?raw", "node_modules/@vite-hub/ui/dist/comment-marks.css"],
   "copy-icon-css": ["./copy-icon.css?raw", "shared/copy-icon.css"],
+  "theme-css": ["./theme.css?raw", "shared/theme.css"],
+  "typeset-css": ["./typeset.css?raw", "shared/typeset.css"],
+  "document-shell-css": ["./document-shell.css?raw", "shared/document-shell.css"],
 }
 
 /** Swaps the runtime modules server code imports for test doubles. Tests import the real packages directly. */
