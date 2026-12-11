@@ -1,6 +1,23 @@
 {
   "name": "@vitehub.dev/drop",
   "description": "Drop is where agents publish plans, docs, screenshots and small apps for people to review. Installing it gives your agents Drop's tools and skills.",
+  "executor": {
+    "title": "Drop",
+    "screenshots": [
+      {
+        "path": "screenshots/comments.png",
+        "alt": "A plan open in Drop with comments pinned to highlighted lines, a reply thread, and the comments panel listing open threads to resolve."
+      },
+      {
+        "path": "screenshots/history.png",
+        "alt": "Version 2 of the plan compared with version 1: added and removed lines in a diff, and the history panel with each version's note."
+      },
+      {
+        "path": "screenshots/folder.png",
+        "alt": "A team folder of drops, a board app and three Markdown docs, with the folder's description, owner, access and lifetime."
+      }
+    ]
+  },
   "license": "BUSL-1.1",
   "type": "module",
   "dependencies": {
