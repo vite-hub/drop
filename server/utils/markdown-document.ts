@@ -300,8 +300,6 @@ function boxLonePdfs(nodes: MarkdownNode[], inLink = false): void {
   })
 }
 
-// A pull takes a wide block's room beside the column (data-wide, shared/document-shell.css), so its tree, its code and
-// the cards of comments on it fit side by side. comark-diff doesn't pass attributes on to its <details>.
 const renderPull: NodeHandler = async (node, state) =>
   (await preset.components.pull!(node, state)).replace('<details class="cd-pull"', '<details class="cd-pull" data-wide')
 
