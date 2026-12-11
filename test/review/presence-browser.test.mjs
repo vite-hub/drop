@@ -382,3 +382,41 @@ test("a reviewer the review isn't shared with comments without presence, and nev
     await browser.close()
   }
 })
+
+test("review.js shares the reviewer's selection and tints the others'", { timeout: 30_000 }, async () => {
+  const browser = await chromium.launch()
+  try {
+    const { context, page } = await open(browser)
+    await page.waitForFunction(() => window.__presence)
+    await page.evaluate(() => {
+      const text = document.querySelector("h1").firstChild
+      getSelection().setBaseAndExtent(text, 0, text, 2)
+    })
+    await page.waitForFunction(() => window.__presence.local.selection)
+    assert.deepEqual(await page.evaluate(() => window.__presence.local.selection), {
+      selector: "body > h1",
+      start: 0,
+      end: 2,
+    })
+    await page.evaluate(() => getSelection().removeAllRanges())
+    await page.waitForFunction(() => !window.__presence.local.selection)
+
+    await page.evaluate(
+      (ben) =>
+        window.__presence.set(2, ben, {
+          active: true,
+          at: "https://site.test/",
+          selection: { selector: "body > h1", start: 1, end: 3 },
+        }),
+      BEN,
+    )
+    const tint = page.locator("drop-review .ps i")
+    await tint.waitFor({ state: "attached" })
+    assert.equal(await tint.count(), 1)
+    const box = await tint.boundingBox()
+    assert.ok(box.x > 100 && box.y >= 200 && box.width > 5, `the tint sits on the heading, got ${JSON.stringify(box)}`)
+    await context.close()
+  } finally {
+    await browser.close()
+  }
+})

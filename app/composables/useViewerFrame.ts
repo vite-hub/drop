@@ -457,6 +457,8 @@ export function useViewerFrame(options: {
         return
       case "pointer":
         return options.presence?.point(message.at)
+      case "selected":
+        return options.presence?.select(message.at)
       case "activity":
         return options.presence?.activity()
       case "media-time":

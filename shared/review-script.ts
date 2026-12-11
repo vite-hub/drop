@@ -2095,9 +2095,13 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // included, gets no ticket and comments without it. Pressing the faces hides or shows the cursors.
   const PRESENCE_IDLE_MS = 60000;
   let presence = null, joining = false, lastInput = Date.now(), active = true;
-  let pointerSent = 0, pointerTimer = 0, pointerAt = null, cursorsShown = true;
+  let pointerSent = 0, pointerTimer = 0, pointerAt = null, cursorsShown = true, selected = null;
   try { cursorsShown = localStorage.getItem("drop-review-cursors") !== "off"; } catch (e) {}
-  const cursors = mountCursors(root, (x, y) => document.elementsFromPoint(x, y).find((node) => node !== host && node !== document.documentElement) || null);
+  // The reviewer's selection goes up as it changes, and the others' show as a tint in their color.
+  const cursors = mountCursors(root, (x, y) => document.elementsFromPoint(x, y).find((node) => node !== host && node !== document.documentElement) || null, (at) => {
+    selected = at;
+    if (presence) presence.room.setLocal("selection", at);
+  });
   const herePage = () => location.origin + pageKey();
 
   async function joinPresence() {
@@ -2110,6 +2114,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       const room = client.connectRealtimeRoom("presence", answer.room, { origin: drop, params: { ticket: answer.ticket }, identity: answer.you });
       room.setLocal("active", active);
       room.setLocal("at", herePage());
+      room.setLocal("selection", selected);
       presence = { room, you: answer.you && answer.you.id, expiresAt: Number(answer.expiresAt) || 0, comments: "" };
       room.onUpdate(onPresence);
       room.onNotice((body) => {
@@ -2156,9 +2161,11 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       for (const [clientId, state] of states) {
         // Someone writing a comment points at what they comment on, and their words show before they send them.
         const typing = state.typing && typeof state.typing.text === "string" ? state.typing : null;
-        const person = people.find((p) => p.clientId === clientId), spot = (typing && typing.spot) || state.cursor;
-        if (!person || person.id === me || state.at !== here || !spot || typeof spot.selector !== "string" || !Number.isFinite(spot.x) || !Number.isFinite(spot.y)) continue;
-        shown.push({ key: String(clientId), name: person.name, color: person.color, selector: spot.selector.slice(0, 1000), x: spot.x, y: spot.y, ...(typing ? { typing: typing.text.slice(0, 500) } : {}) });
+        const person = people.find((p) => p.clientId === clientId), found = (typing && typing.spot) || state.cursor;
+        const spot = found && typeof found.selector === "string" && Number.isFinite(found.x) && Number.isFinite(found.y) ? found : null;
+        const s = state.selection, selection = s && typeof s.selector === "string" && Number.isInteger(s.start) && Number.isInteger(s.end) && s.start >= 0 && s.end > s.start ? { selector: s.selector.slice(0, 1000), start: s.start, end: s.end } : null;
+        if (!person || person.id === me || state.at !== here || !(spot || selection)) continue;
+        shown.push({ key: String(clientId), name: person.name, color: person.color, ...(spot ? { selector: spot.selector.slice(0, 1000), x: spot.x, y: spot.y } : {}), ...(typing ? { typing: typing.text.slice(0, 500) } : {}), ...(selection ? { selection } : {}) });
       }
     }
     cursors.set(shown);
@@ -2247,7 +2254,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   every(() => {
     if (session && pageKey() !== here) {
       closeThread(); elementFor.clear(); void refresh();
-      if (presence) { presence.room.setLocal("at", herePage()); presence.room.setLocal("cursor", null); onPresence(); }
+      if (presence) { presence.room.setLocal("at", herePage()); presence.room.setLocal("cursor", null); presence.room.setLocal("selection", null); onPresence(); }
     }
     else schedule();
   }, 1000);

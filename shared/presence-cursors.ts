@@ -1,11 +1,11 @@
-export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under) {
+export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under, onSelect) {
     const STILL_MS = 3000;
     const layer = document.createElement("div");
     layer.className = "pcs";
     layer.setAttribute("aria-hidden", "true");
     // First in the root, so the script's own pins and toolbar paint over cursors.
     root.prepend(layer);
-    const nodes = new Map(), moved = new Map();
+    const nodes = new Map(), moved = new Map(), tints = new Map();
     let list = [], frame = 0, stillTimer = 0;
 
     function anchorAt(x, y) {
@@ -14,6 +14,62 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under) {
       const r = el.getBoundingClientRect();
       return { selector: pathOf(el), x: r.width ? Math.round(((x - r.left) / r.width) * 1000) : 0, y: r.height ? Math.round(((y - r.top) / r.height) * 1000) : 0 };
     }
+    // The text a selection can cover: what the page draws, not its <style> and <script> text.
+    function textIn(el) {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: (node) => (node.parentElement && node.parentElement.closest("style, script") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+      const out = [];
+      while (walker.nextNode()) out.push(walker.currentNode);
+      return out;
+    }
+    // A selection goes up as the element around it and where it starts and ends in that element's text, so the others
+    // find the same words in their copy of the page.
+    function selectionOf(range) {
+      let el = range.commonAncestorContainer;
+      if (el.nodeType !== 1) el = el.parentElement;
+      if (!el || el === document.documentElement) return null;
+      const nodes = textIn(el);
+      const offset = (container, at) => {
+        const point = document.createRange();
+        point.setStart(container, at);
+        let n = 0;
+        for (const node of nodes) {
+          if (node === container) return n + at;
+          if (point.comparePoint(node, node.data.length) > 0) break;
+          n += node.data.length;
+        }
+        return n;
+      };
+      const start = offset(range.startContainer, range.startOffset), end = offset(range.endContainer, range.endOffset);
+      return end > start ? { selector: pathOf(el), start, end } : null;
+    }
+    function rangeOf(selection) {
+      let el = null;
+      try { el = document.querySelector(selection.selector); } catch {}
+      if (!el) return null;
+      const range = document.createRange();
+      let n = 0, started = false;
+      for (const node of textIn(el)) {
+        const length = node.data.length;
+        if (!started && selection.start <= n + length) { range.setStart(node, selection.start - n); started = true; }
+        if (started && selection.end <= n + length) { range.setEnd(node, selection.end - n); return range; }
+        n += length;
+      }
+      return null;
+    }
+    // The reader's own selection, once it settles, whenever it changes.
+    let selectTimer = 0, selected = "null";
+    function shareSelection() {
+      selectTimer = 0;
+      const sel = getSelection();
+      const range = sel && sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : null;
+      const inside = range && (root.contains(range.commonAncestorContainer) || (root.host && root.host.contains(range.commonAncestorContainer)));
+      const at = range && !inside ? selectionOf(range) : null;
+      const key = JSON.stringify(at);
+      if (key === selected) return;
+      selected = key;
+      onSelect(at);
+    }
+    if (onSelect) document.addEventListener("selectionchange", () => { clearTimeout(selectTimer); selectTimer = setTimeout(shareSelection, 150); });
     // White or near-black, whichever reads better on the person's color (WCAG relative luminance).
     function inkOn(color) {
       const m = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(color);
@@ -25,13 +81,41 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under) {
     function place() {
       frame = 0;
       for (const cursor of list) {
+        drawTint(cursor);
         const node = nodes.get(cursor.key);
         let target = null;
+        if (!cursor.selector) { node.classList.add("off"); continue; }
         try { target = document.querySelector(cursor.selector); } catch {}
         if (!target) { node.classList.add("off"); continue; }
         const r = target.getBoundingClientRect(), x = r.left + (cursor.x / 1000) * r.width, y = r.top + (cursor.y / 1000) * r.height;
         node.classList.toggle("off", x < -16 || y < -16 || x > innerWidth + 16 || y > innerHeight + 16);
         node.style.transform = "translate3d(" + x.toFixed(1) + "px," + y.toFixed(1) + "px,0)";
+      }
+    }
+    // Their selection, tinted in their color: one box per line of each text node it covers. A range's own rects would
+    // add the boxes of whole elements inside it.
+    function drawTint(cursor) {
+      const tint = tints.get(cursor.key);
+      if (!tint) return;
+      if (!tint.range || !tint.range.startContainer.isConnected || !tint.range.endContainer.isConnected) tint.range = rangeOf(cursor.selection);
+      tint.node.textContent = "";
+      const range = tint.range;
+      if (!range) return;
+      let el = range.commonAncestorContainer;
+      if (el.nodeType !== 1) el = el.parentElement;
+      let drawn = 0;
+      for (const text of textIn(el)) {
+        if (!range.intersectsNode(text)) continue;
+        const part = document.createRange();
+        part.selectNodeContents(text);
+        if (text === range.startContainer) part.setStart(text, range.startOffset);
+        if (text === range.endContainer) part.setEnd(text, range.endOffset);
+        for (const r of part.getClientRects()) {
+          if (r.width < 1 || r.bottom < 0 || r.top > innerHeight || drawn++ > 300) continue;
+          const box = document.createElement("i");
+          box.style.cssText = "left:" + r.left.toFixed(1) + "px;top:" + r.top.toFixed(1) + "px;width:" + r.width.toFixed(1) + "px;height:" + r.height.toFixed(1) + "px";
+          tint.node.append(box);
+        }
       }
     }
     const schedule = () => { if (!frame) frame = requestAnimationFrame(place); };
@@ -51,7 +135,19 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under) {
     function set(next) {
       const keys = new Set(next.map((cursor) => cursor.key));
       for (const [key, node] of nodes) if (!keys.has(key)) { node.remove(); nodes.delete(key); moved.delete(key); }
+      for (const [key, tint] of tints) if (!keys.has(key)) { tint.node.remove(); tints.delete(key); }
       for (const cursor of next) {
+        const selection = cursor.selection ? JSON.stringify(cursor.selection) : "";
+        let tint = tints.get(cursor.key);
+        if (tint && tint.selection !== selection) { tint.node.remove(); tints.delete(cursor.key); tint = null; }
+        if (selection && !tint) {
+          tint = { selection, range: null, node: document.createElement("div") };
+          tint.node.className = "ps";
+          // Under every cursor, so a pointer is never hidden by someone's selection.
+          layer.prepend(tint.node);
+          tints.set(cursor.key, tint);
+        }
+        if (tint) tint.node.style.setProperty("--pc", cursor.color);
         let node = nodes.get(cursor.key);
         if (!node) {
           node = document.createElement("div");
@@ -81,6 +177,7 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under) {
 
 export const PRESENCE_CURSOR_STYLE =
   ".pcs{position:fixed;inset:0;overflow:hidden;pointer-events:none}" +
+  ".ps i{position:absolute;background:color-mix(in srgb,var(--pc) 28%,transparent);border-radius:2px}" +
   ".pc{position:absolute;left:0;top:0;display:flex;align-items:flex-start;gap:2px;transition:transform 80ms linear,opacity 200ms ease;will-change:transform}" +
   ".pc svg{flex:none;display:block;fill:var(--pc);stroke:#fff;stroke-width:1.25;stroke-linejoin:round;filter:drop-shadow(0 1px 1px rgb(0 0 0/.3))}" +
   ".pc span{margin-top:12px;max-width:160px;padding:2px 6px;border-radius:4px 8px 8px 8px;background:var(--pc);color:var(--pc-ink);font:600 11px/16px ui-sans-serif,system-ui,-apple-system,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 1px 3px rgb(0 0 0/.2);transition:opacity 200ms ease}" +

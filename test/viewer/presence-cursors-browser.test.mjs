@@ -185,3 +185,75 @@ test("a cursor's name fades once it stays still, and comes back when it moves", 
     await browser.close()
   }
 })
+
+const tints = (frame) =>
+  frame.evaluate(() =>
+    [...document.querySelector("drop-comments").shadowRoot.querySelectorAll(".ps i")].map((box) => {
+      const r = box.getBoundingClientRect()
+      return { left: r.left, top: r.top, width: r.width, color: getComputedStyle(box).backgroundColor }
+    }),
+  )
+
+test(
+  "a reader's selection goes up as its words' place, and the others' show tinted in their color",
+  {
+    timeout: 30_000,
+  },
+  async () => {
+    const browser = await chromium.launch()
+    try {
+      const { context, page, frame } = await open(browser)
+      // Alone too: whoever comes in next sees what's selected.
+      await frame.evaluate(() => {
+        const text = document.querySelector("#box").firstChild
+        getSelection().setBaseAndExtent(text, 2, text, 5)
+      })
+      const selected = await page.waitForFunction(() => posts.findLast((m) => m.type === "selected"), null, {
+        timeout: 3000,
+      })
+      const message = await selected.jsonValue()
+      assert.deepEqual(message.at, { selector: "#box", start: 2, end: 5 })
+      assert.deepEqual(parseFrameMessage(message), { type: "selected", at: { selector: "#box", start: 2, end: 5 } })
+      await frame.evaluate(() => getSelection().removeAllRanges())
+      await page.waitForFunction(() => posts.findLast((m) => m.type === "selected")?.at === null, null, {
+        timeout: 3000,
+      })
+      assert.equal(
+        parseFrameMessage({ __drop: true, type: "selected", at: { selector: "#box", start: 5, end: 5 } }),
+        null,
+      )
+
+      // Ben selected "box" and his pointer is out of the page: his words are tinted, with no cursor.
+      const away = { key: BEN.key, name: BEN.name, color: BEN.color }
+      await page.evaluate(
+        (ben) => send({ type: "cursors", cursors: [{ ...ben, selection: { selector: "#box", start: 2, end: 5 } }] }),
+        away,
+      )
+      await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".ps i"))
+      const word = await frame.evaluate(() => {
+        const range = document.createRange()
+        range.setStart(document.querySelector("#box").firstChild, 2)
+        range.setEnd(document.querySelector("#box").firstChild, 5)
+        const r = range.getBoundingClientRect()
+        return { left: r.left, top: r.top, width: r.width }
+      })
+      const [tint, ...extra] = await tints(frame)
+      assert.equal(extra.length, 0)
+      assert.ok(Math.abs(tint.left - word.left) < 1 && Math.abs(tint.top - word.top) < 1, "the tint covers the word")
+      assert.ok(Math.abs(tint.width - word.width) < 1)
+      assert.match(tint.color, /^color\(srgb 0\.88\d* 0\.11\d* 0\.28\d* \/ 0\.28\)$|^rgba\(225, 29, 72, 0\.28\)$/)
+      assert.equal((await cursors(frame))[0].off, true)
+
+      // It scrolls with the page, and goes once he selects nothing.
+      await frame.evaluate(() => scrollTo(0, 40))
+      await page.waitForTimeout(100)
+      assert.ok(Math.abs((await tints(frame))[0].top - (word.top - 40)) < 1)
+      await page.evaluate((ben) => send({ type: "cursors", cursors: [ben] }), away)
+      await page.waitForTimeout(100)
+      assert.deepEqual(await tints(frame), [])
+      await context.close()
+    } finally {
+      await browser.close()
+    }
+  },
+)

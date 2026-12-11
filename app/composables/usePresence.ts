@@ -1,3 +1,4 @@
+import { PresenceSelection } from "#shared/frame-messages"
 import type { DropDetail } from "#shared/types"
 import type { RealtimeRoom } from "vite-hub/realtime/client"
 import * as v from "valibot"
@@ -14,10 +15,11 @@ export interface PresenceCursor {
   key: string
   name: string
   color: string
-  selector: string
-  x: number
-  y: number
+  selector?: string
+  x?: number
+  y?: number
   typing?: string
+  selection?: PresenceSelection
 }
 
 const TYPING_MAX = 500
@@ -31,6 +33,7 @@ const PresenceState = v.object({
   cursor: v.fallback(v.nullish(Spot), undefined),
   comments: v.fallback(v.optional(v.string()), undefined),
   typing: v.fallback(v.nullish(Typing), undefined),
+  selection: v.fallback(v.nullish(PresenceSelection), undefined),
 })
 const stateOf = (state: unknown) => {
   const parsed = v.safeParse(PresenceState, state)
@@ -95,6 +98,7 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
     room.value?.setLocal("at", value)
     room.value?.setLocal("cursor", null)
     room.value?.setLocal("typing", null)
+    room.value?.setLocal("selection", null)
     typed = null
   })
 
@@ -128,15 +132,16 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
     const byClient = new Map(current.people().map((person) => [person.clientId, person]))
     for (const [clientId, raw] of current.states()) {
       const person = byClient.get(clientId)
-      const { at, cursor, typing } = stateOf(raw)
+      const { at, cursor, typing, selection } = stateOf(raw)
       const spot = typing?.spot ?? cursor
-      if (!person || person.id === me.value?.id || (at ?? null) !== here || !spot) continue
+      if (!person || person.id === me.value?.id || (at ?? null) !== here || !(spot || selection)) continue
       list.push({
         key: String(clientId),
         name: person.name,
         color: person.color,
         ...spot,
         ...(typing?.text.trim() ? { typing: typing.text } : {}),
+        ...(selection ? { selection } : {}),
       })
     }
     return list
@@ -146,6 +151,11 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
 
   function point(spot: Spot | null) {
     if (room.value && (sharing.value || spot === null)) room.value.setLocal("cursor", spot)
+  }
+
+  // Sent even while alone, so whoever comes in next sees what's selected.
+  function select(selection: PresenceSelection | null) {
+    room.value?.setLocal("selection", selection)
   }
 
   function type(text: string, spot: Spot | null) {
@@ -173,6 +183,7 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
     sharing,
     showCursors,
     point,
+    select,
     type,
     activity,
     commented,
