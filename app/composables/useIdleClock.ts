@@ -1,6 +1,3 @@
-import { useIntervalFn, useNow } from "@vueuse/core"
-import { watch } from "vue"
-
 export function useIdleClock(active: () => boolean) {
   const { now, pause, resume } = useNow({
     controls: true,
