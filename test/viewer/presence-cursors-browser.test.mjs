@@ -349,3 +349,49 @@ test("a peer's tint is clipped to the reader's nested scrollports", { timeout: 3
     await browser.close()
   }
 })
+
+for (const [position, containingBlock] of [
+  ["fixed", ["transform", "translateZ(0)"]],
+  ["absolute", ["position", "relative"]],
+]) {
+  test(
+    `a peer's ${position} selection escapes an intervening overflow clip but not its containing block's clip`,
+    { timeout: 30_000 },
+    async () => {
+      const browser = await chromium.launch()
+      try {
+        const { context, page, frame } = await open(browser)
+        const word = await frame.evaluate((position) => {
+          document.querySelector("#box").innerHTML = `<div id="shell" style="height:24px;overflow:hidden">
+          <div style="position:${position};top:160px;left:120px"><span id="word">selected</span></div>
+        </div>`
+          const target = document.querySelector("#word")
+          const range = document.createRange()
+          range.selectNodeContents(target)
+          const { left, top } = range.getBoundingClientRect()
+          return { left, top, visible: document.elementFromPoint(left + 4, top + 4) === target }
+        }, position)
+        assert.equal(word.visible, true)
+        await page.evaluate(
+          (ben) => send({ type: "cursors", cursors: [{ ...ben, selection: { selector: "#word", start: 0, end: 8 } }] }),
+          BEN,
+        )
+        await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".ps"))
+        const [tint] = await tints(frame)
+        assert.ok(tint && Math.abs(tint.left - word.left) < 1 && Math.abs(tint.top - word.top) < 1)
+
+        await frame.evaluate(([property, value]) => {
+          document.querySelector("#shell").style.setProperty(property, value)
+        }, containingBlock)
+        await frame.waitForFunction(
+          () => !document.querySelector("drop-comments").shadowRoot.querySelector(".ps i"),
+          null,
+          { timeout: 5000 },
+        )
+        await context.close()
+      } finally {
+        await browser.close()
+      }
+    },
+  )
+}

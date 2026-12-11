@@ -104,11 +104,32 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under, { 
     }
     // Their selection, tinted in their color: one box per line of each text node it covers. A range's own rects would
     // add the boxes of whole elements inside it.
+    function clipParent(el, position) {
+      let parent = el.parentElement;
+      if (position !== "absolute" && position !== "fixed") return parent;
+      const root = document.documentElement;
+      const effects = ["transform", "translate", "rotate", "scale", "perspective", "filter", "backdrop-filter"];
+      for (; parent !== root; parent = parent.parentElement) {
+        const style = getComputedStyle(parent);
+        if (style.display === "contents") continue;
+        if (position === "absolute" && style.position !== "static") break;
+        const hasEffect = effects.some((property) => {
+          const value = style.getPropertyValue(property);
+          return value && value !== "none";
+        });
+        if (hasEffect || /\b(layout|paint|strict|content)\b/.test(style.contain) || style.contentVisibility === "auto") break;
+        if (style.willChange.split(",").map((property) => property.trim()).some((property) => effects.includes(property) || property === "contain")) break;
+      }
+      return parent;
+    }
     function clipFor(el, clips) {
       if (clips.has(el)) return clips.get(el);
-      const clip = el === document.documentElement ? { left: 0, top: 0, right: document.documentElement.clientWidth, bottom: document.documentElement.clientHeight } : { ...clipFor(el.parentElement, clips) };
-      if (el !== document.documentElement) {
-        const { display, overflowX, overflowY } = getComputedStyle(el);
+      let clip;
+      if (el === document.documentElement) {
+        clip = { left: 0, top: 0, right: el.clientWidth, bottom: el.clientHeight };
+      } else {
+        const { display, position, overflowX, overflowY } = getComputedStyle(el);
+        clip = { ...clipFor(clipParent(el, position), clips) };
         if (display !== "inline" && display !== "contents" && (overflowX !== "visible" || overflowY !== "visible")) {
           const rect = el.getBoundingClientRect();
           const scaleX = el.offsetWidth ? rect.width / el.offsetWidth : 1, scaleY = el.offsetHeight ? rect.height / el.offsetHeight : 1;
