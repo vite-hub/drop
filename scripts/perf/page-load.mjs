@@ -74,10 +74,11 @@ After the release, remove steps that no longer catch problems and add a check fo
 
 const DEFAULT_RUNS = 5
 const PORT_RETRIES = 8
-const waitForPort = async (url, child, logs) => {
+const waitForPort = async (url, child, startupError, logs) => {
   const deadline = Date.now() + 90_000
   while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error(`Preview exited early (${child.exitCode}):\n${logs()}`)
+    const failure = startupError() ?? child.exitCode ?? child.signalCode
+    if (failure !== null) throw new Error(`Preview exited early (${failure}):\n${logs()}`)
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(1000) })
       await response.body?.cancel()
@@ -256,6 +257,7 @@ async function main() {
   const baseUrl = `http://127.0.0.1:${port}`
   const log = []
   let child
+  let childClosed
   let browser
   const append = (chunk) => {
     log.push(chunk.toString())
@@ -320,13 +322,21 @@ async function main() {
       )
       child.stdout.on("data", append)
       child.stderr.on("data", append)
+      let spawnError
+      child.on("error", (error) => (spawnError = error.message))
+      childClosed = new Promise((closed) => child.once("close", closed))
       try {
-        await waitForPort(baseUrl, child, () => log.join(""))
+        await waitForPort(
+          baseUrl,
+          child,
+          () => spawnError,
+          () => log.join(""),
+        )
         break
       } catch (error) {
         attempts.push(error.message)
         child.kill("SIGTERM")
-        await new Promise((resolveExit) => child.once("exit", resolveExit))
+        await childClosed
         child = null
         if (attempt === PORT_RETRIES - 1) throw new Error(attempts.join("\n"), { cause: error })
       }
@@ -367,10 +377,10 @@ async function main() {
       if (browser) await browser.close()
     } finally {
       try {
-        if (child && child.exitCode === null) {
+        if (child && child.exitCode === null && child.signalCode === null) {
           child.kill("SIGTERM")
-          await Promise.race([new Promise((resolveExit) => child.once("exit", resolveExit)), delay(5000)])
-          if (child.exitCode === null) child.kill("SIGKILL")
+          await Promise.race([childClosed, delay(5000)])
+          if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL")
         }
       } finally {
         rmSync(tempDir, { recursive: true, force: true })

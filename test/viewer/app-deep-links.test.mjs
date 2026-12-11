@@ -12,6 +12,12 @@ import { saveMediaSpot } from "../../app/lib/media-resume.client.ts"
 const ORIGIN = "https://abc-drop.drop.test"
 const page = (body) => `<!doctype html><html><head></head><body>${body}</body></html>`
 
+const picker = vi.hoisted(() => Promise.withResolvers())
+vi.mock("../../skills/prototype/assets/picker.js?raw", async () => {
+  await picker.promise
+  return { default: "/* loaded picker */" }
+})
+
 /**
  * A viewer on an app drop opened at `query` (a drop link's own query) and `hash`, with the route the viewer writes
  * back to and the messages it sends its frame.
@@ -131,6 +137,39 @@ async function appRouter(query = {}, hash = "") {
   await router.push({ path: "/drops/d1", query, hash })
   return router
 }
+
+test("a plain app answers each nested prototype frame only after the picker is ready", async () => {
+  const index = page('<iframe src="guide.html"></iframe>')
+  const guide = page('<section data-variant="Guide">Nested guide</section>')
+  const { sent, receive, stop } = openApp({}, { served: true, files: { "index.html": index, "guide.html": guide } })
+  try {
+    receive({ type: "host", path: "/" })
+    receive({ type: "page", page: "index.html", html: index })
+    assert.match(sent.at(-1).html, /<iframe/)
+
+    receive({ type: "frame-request", id: "cold", path: "/guide.html" })
+    assert.deepEqual(sent.at(-1), { type: "read", page: "guide.html" })
+    receive({ type: "page", page: "guide.html", html: guide })
+    receive({ type: "frame-request", id: "already-read", path: "/guide.html" })
+    assert.equal(sent.filter((message) => message.id).length, 0, "no reply while the picker chunk is pending")
+
+    picker.resolve()
+    await vi.waitFor(() => assert.equal(sent.filter((message) => message.id).length, 2))
+    const replies = sent.filter((message) => message.id)
+    assert.deepEqual(
+      replies.map((message) => message.id),
+      ["cold", "already-read"],
+    )
+    for (const reply of replies) {
+      assert.equal(reply.type, "document")
+      assert.match(reply.html, /Nested guide/)
+      assert.match(reply.html, /data-drop-picker/)
+    }
+  } finally {
+    picker.resolve()
+    stop()
+  }
+})
 
 test("a drop link's ?path= opens the app's frame at that address, query and hash included", async () => {
   const { app, viewer, sent, receive, stop } = openApp({ path: "/integrations/components?tab=vue#props" })

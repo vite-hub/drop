@@ -28,7 +28,7 @@ export default defineHandler(async (event) => {
     throw new HTTPError({ status: 404, statusText: "This drop is private, or it was deleted." })
   event.res.headers.set("Cache-Control", "private, no-store")
   if (who && event.url.searchParams.get("prefetch") !== "1")
-    afterResponse(
+    await afterResponse(
       event,
       Promise.all([
         recordVisit(event, drop, who, "beacon"),

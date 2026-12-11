@@ -141,11 +141,18 @@ export function useDocEmbeds(
     const shown = shownFor(drop.value.id)
     if (!shown(link)) return
     const { data } = await described(link)
-    if ("kind" in data && data.kind === "html" && awaitsPicker(data.html)) await loadPicker()
     if (!shown(link)) return
-    const shows =
-      "kind" in data && data.kind === "html" ? { ...data, html: embedDocument(data.html, dark.value) } : data
-    send({ type: "embed-data", link, ...shows })
+    if (!("kind" in data) || data.kind !== "html") return send({ type: "embed-data", link, ...data })
+    let html: string
+    try {
+      if (awaitsPicker(data.html)) await loadPicker()
+      html = embedDocument(data.html, dark.value)
+    } catch (error) {
+      reportClientError("doc-embed", error, { drop: link })
+      if (shown(link)) send({ type: "embed-data", link, error: "This drop couldn't load here." })
+      return
+    }
+    if (shown(link)) send({ type: "embed-data", link, ...data, html })
   }
   async function sendPage(link: string, n: number, send: (message: EmbedMessage) => void) {
     const shown = shownFor(drop.value.id)

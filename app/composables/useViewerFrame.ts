@@ -145,14 +145,17 @@ export function useViewerFrame(options: {
   })
   function waitsForPicker(html: string) {
     if (!awaitsPicker(html)) return false
-    startPicker()
+    void startPicker()
     return !pickerLoaded.value
+  }
+  function projectDocument(path: string) {
+    const html = readPages.value.get(path)
+    const source = html != null ? { ...files.value, [path]: html } : files.value
+    return buildProjectDocument(source, path)
   }
   function appDocument(path: string) {
     if (unread(path)) return ""
-    const html = readPages.value.get(path)
-    const source = html != null ? { ...files.value, [path]: html } : files.value
-    const document = buildProjectDocument(source, path)
+    const document = projectDocument(path)
     return waitsForPicker(document) ? "" : injectRuntime(document, dark.value, startInset, true)
   }
   const content = computed(() => frameContent())
@@ -300,6 +303,23 @@ export function useViewerFrame(options: {
   const embeds = useDocEmbeds(drop, attached, dark)
 
   const reading = new Map<string, string[]>()
+  watch([frameKey, frame, () => drop.value.id, () => drop.value.version], () => reading.clear(), {
+    flush: "sync",
+  })
+
+  async function answerFrames(path: string, ids: string[]) {
+    const document = projectDocument(path)
+    if (awaitsPicker(document)) {
+      const { id, version } = drop.value
+      const key = frameKey.value
+      const shown = frame.value
+      if (!(await startPicker())) return
+      if (frame.value !== shown || frameKey.value !== key || drop.value.id !== id || drop.value.version !== version)
+        return
+    }
+    const html = injectRuntime(document, dark.value, startInset, true)
+    for (const id of ids) send({ type: "document", id, html })
+  }
 
   const isDraft = () => options.draft?.() ?? false
   const draftFrame = ref(false)
@@ -388,9 +408,9 @@ export function useViewerFrame(options: {
       case "page": {
         if (!isApp.value || !unread(message.page)) return
         readPages.value = new Map(readPages.value).set(message.page, message.html ?? null)
-        for (const id of reading.get(message.page) ?? [])
-          send({ type: "document", id, html: appDocument(message.page) })
+        const ids = reading.get(message.page)
         reading.delete(message.page)
+        if (ids) void answerFrames(message.page, ids)
         if (message.page !== page.value) return
         frameDocument = srcdoc.value
         return send({ type: "document", html: frameDocument })
@@ -398,7 +418,7 @@ export function useViewerFrame(options: {
       case "frame-request": {
         if (!isApp.value) return
         const target = appPageFor(pages.value, message.path)
-        if (!unread(target)) return send({ type: "document", id: message.id, html: appDocument(target) })
+        if (!unread(target)) return void answerFrames(target, [message.id])
         reading.set(target, [...(reading.get(target) ?? []), message.id])
         return send({ type: "read", page: target })
       }

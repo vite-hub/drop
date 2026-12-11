@@ -12,7 +12,7 @@ export function retryingLoad(
     delays?: number[]
   },
 ) {
-  let busy = false
+  let pending: Promise<boolean> | undefined
   const attempt = async () => {
     for (let tries = 0; ; tries++) {
       try {
@@ -21,19 +21,14 @@ export function retryingLoad(
       } catch (error) {
         failed(error)
         const delay = delays[tries]
-        if (delay === undefined) {
-          busy = false
-          return
-        }
+        if (delay === undefined) return false
         await promiseTimeout(delay)
       }
     }
-    busy = false
     ready()
+    return true
   }
   return function start() {
-    if (busy) return
-    busy = true
-    void attempt()
+    return (pending ??= attempt().finally(() => (pending = undefined)))
   }
 }

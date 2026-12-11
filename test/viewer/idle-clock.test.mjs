@@ -1,9 +1,18 @@
 import assert from "node:assert/strict"
-import { effectScope, nextTick, ref } from "vue"
-import { test, vi } from "vite-plus/test"
+import { useIntervalFn, useNow } from "@vueuse/core"
+import { effectScope, nextTick, ref, watch } from "vue"
+import { afterEach, test, vi } from "vite-plus/test"
 import { useIdleClock } from "../../app/composables/useIdleClock.ts"
 
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
 test("the clock stays still while nothing is pending and ticks again, at once, when something is", async () => {
+  vi.stubGlobal("useNow", useNow)
+  vi.stubGlobal("useIntervalFn", useIntervalFn)
+  vi.stubGlobal("watch", watch)
   vi.useFakeTimers({ now: 1_000 })
   const pending = ref(false)
   const scope = effectScope()

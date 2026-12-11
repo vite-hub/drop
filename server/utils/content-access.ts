@@ -32,7 +32,7 @@ export async function requireBlobAccess(event: H3Event, key: string) {
   const publicView = permissions(drop, null).view
   const who = publicView ? null : caller
   if (!publicView && !permissions(drop, who).view) throw notFound()
-  afterResponse(
+  await afterResponse(
     event,
     Promise.all([recordVisit(event, drop, who, "document"), countView(event, drop, who, "document")]),
     "drop-visit",

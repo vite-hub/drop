@@ -15,6 +15,9 @@ const RENDERED =
   `<figure class="drop-embed" data-drop-src="${ATTACHED}" data-kind="pdf" data-title="CV"></figure>` +
   `<figure class="drop-embed" data-drop-src="${UNLISTED}" data-kind="pdf" data-title="Old CV"></figure>`
 const PRIVATE_HTML = "<!doctype html><html><body>Private source</body></html>"
+vi.mock("../../skills/prototype/assets/picker.js?raw", () => {
+  throw new Error("picker chunk unavailable")
+})
 const PAGE = { src: "data:image/png;base64,iVBORw0KGgo=", width: 1600, height: 2071 }
 const PAGE_LINKS = [{ x: 118, y: 91, w: 327, h: 25, href: "https://example.com/" }]
 let scope
@@ -237,6 +240,17 @@ test("a doc's box answers with a PDF's page count, an image, or a video, and say
       error: `“${DROPS[name].title}” can't show here. Only HTML, PDF, image and video drops can show inside a doc.`,
     })
   assert.deepEqual(answers.private, { error: "This drop is private, expired, or deleted, so it can't show here." })
+})
+
+test("a Markdown prototype embed answers with its fallback when the picker chunk fails", async () => {
+  const { receive, sent } = viewer(
+    "markdown",
+    reader({ kind: "html", title: "Prototype", content: '<section data-variant="One">One</section>' }),
+  )
+  receive({ type: "embeds", links: [LINK] })
+  await vi.waitFor(() =>
+    assert.deepEqual(sent, [{ type: "embed-data", link: LINK, error: "This drop couldn't load here." }]),
+  )
 })
 
 test("a PDF drop's page comes drawn, with its links and its comments on that page as pins, resolved ones marked", async () => {

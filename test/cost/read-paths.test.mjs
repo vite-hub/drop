@@ -141,13 +141,42 @@ test("a raw file a signed-in reader opens answers after reading the drop, writin
   assert.ok(sql.prepare("SELECT last_accessed_at AS at FROM drops WHERE id = 'photo'").get().at > Date.now() - DAY_MS)
 })
 
-test("afterResponse does not throw when the host event lacks waitUntil", async () => {
+test("detail reads await the shared visit when H3 has no request lifetime hook", async () => {
   addMate()
   insertDrop("doc-nowu", { share: "public", last_accessed_at: Date.now() - 2 * DAY_MS })
   state.who = mate
   const request = event("/api/drops/doc-nowu")
   request.context.params = { id: "doc-nowu" }
-  delete request.waitUntil
+  delete request.req.waitUntil
+  assert.equal(typeof request.waitUntil, "function", "H3 still exposes its method")
   const detail = await detailHandler(request)
   assert.equal(detail.id, "doc-nowu")
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_visits WHERE drop_id = 'doc-nowu'").get().n, 1)
+})
+
+test("an in-process detail read gives its writes to the outer page request", async () => {
+  addMate()
+  insertDrop("doc-ssr", { share: "public", last_accessed_at: Date.now() - 2 * DAY_MS })
+  state.who = mate
+  const page = event("/d/doc-ssr")
+  const request = event("/api/drops/doc-ssr")
+  delete request.req.waitUntil
+  request.context.dropPage = page
+  request.context.params = { id: "doc-ssr" }
+  await detailHandler(request)
+  assert.equal(deferred.length, 1, "the outer request owns the visit work")
+  await settle()
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_visits WHERE drop_id = 'doc-ssr'").get().n, 1)
+})
+
+test("a raw file read awaits its view without a request lifetime hook", async () => {
+  addMate()
+  insertDrop("photo-nowu", { kind: "image", blob_key: "photo.png", share: "team" })
+  state.mode = "team"
+  state.who = mate
+  const request = deferring(new Request("https://drop.example/f/photo.png", { headers: navigation }))
+  delete request.req.waitUntil
+  request.context.log = { set() {}, error() {} }
+  await requireBlobAccess(request, "photo.png")
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_viewers WHERE drop_id = 'photo-nowu'").get().n, 1)
 })
