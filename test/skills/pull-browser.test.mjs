@@ -254,9 +254,10 @@ test("Export as PDF shows folded pull lines, and files the browser hides, and pr
 })
 
 // The page's grain runs under the whole pull, its code included, and the pull takes the room beside the text: centered
-// with no comments, and on the left when the comments' margin holds the right.
+// with no comments, and on the left when the comments' margin holds the right, with the doc moved right so the pull and
+// the cards sit as far from either edge, and each card still level with its line.
 test("a pull sits on the page and grows past the text column", async () => {
-  const source = pull(["src/upload.ts", "the first change"], ["src/retry.ts", "the second change"])
+  const source = `# Retry failed uploads\n\n${pull(["src/upload.ts", "the first change"], ["src/retry.ts", "the second change"])}`
   const { html } = await renderMarkdownCached("pull-wide.md", async () => source)
   const browser = await chromium.launch()
   try {
@@ -278,7 +279,8 @@ test("a pull sits on the page and grows past the text column", async () => {
           right: left + article.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
         }
         const box = article.querySelector(".cd-pull").getBoundingClientRect()
-        return { column, pull: { left: box.left, right: box.right } }
+        const title = article.querySelector("h1").getBoundingClientRect().left
+        return { column, title, width: innerWidth, pull: { left: box.left, right: box.right } }
       })
 
     const fills = await frame.locator("details.cd-pull").evaluate((pull) =>
@@ -314,12 +316,14 @@ test("a pull sits on the page and grows past the text column", async () => {
     const card = frame.locator('drop-comments .rail .g[data-id="c1"] .cr-card')
     await card.waitFor({ state: "visible", timeout: 4000 })
     const beside = await layout()
-    const cardLeft = (await card.boundingBox()).x
-    assert.ok(beside.pull.left < beside.column.left - 100 && beside.pull.left >= 0, JSON.stringify(beside))
-    assert.ok(
-      beside.pull.right <= beside.column.right + 1 && beside.pull.right <= cardLeft,
-      JSON.stringify({ beside, cardLeft }),
-    )
+    const cardBox = await card.boundingBox()
+    const lineBox = await frame.locator(selector).boundingBox()
+    const report = JSON.stringify({ beside, cardBox, lineBox })
+    assert.ok(beside.pull.left < beside.column.left - 100 && beside.pull.left >= 24, report)
+    assert.ok(beside.pull.right <= beside.column.right + 1 && beside.pull.right <= cardBox.x, report)
+    assert.ok(Math.abs(beside.pull.left - (beside.width - cardBox.x - cardBox.width)) < 2, report)
+    assert.ok(Math.abs(beside.title - beside.column.left) < 1, report)
+    assert.ok(Math.abs(cardBox.y - lineBox.y) < 16, report)
   } finally {
     await browser.close()
   }

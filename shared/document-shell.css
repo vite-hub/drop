@@ -263,10 +263,21 @@ p.render-error {
   --comark-wide-start: 0px;
   --comark-wide-end: 0px;
 }
-/* A pull's comments sit in the margin on the right, beside its code, so the pull still takes the room on the left of
-   the text, where nothing else is. With the margin open, the column sits half the margin left of the page's middle. */
+/* A pull's comments sit in the margin on the right, beside its code, so the pull takes the room on the left instead:
+   all the page has beside the text and the margin, 1.5rem clear of each edge and of the viewer's panel (--drop-right).
+   The doc then moves right by half what the pull grew, so the pull and the cards sit as far from either edge. It moves
+   with `left`, not a transform, since the cards and pins are placed from the article's box. In the pull's rule 100% is
+   the text's width; in the article's it's the text and the margin's. Where nothing grows, the article stays put. */
 [data-drop-rail="open"] .typeset:not(:has(.cr)) > .cd-pull[data-wide] {
-  --comark-wide-start: calc((100vw - var(--drop-shift, 0px) - 100% - var(--drop-rail)) / 2 - 1.5rem);
+  --comark-wide-start: calc(100vw - var(--drop-right, 0px) - 100% - var(--drop-rail) - 3rem);
+}
+[data-drop-rail="open"] main > .typeset:not(:has(.cr)):has(> .cd-pull[data-wide]) {
+  --drop-pull-grow: max(
+    0px,
+    min(100vw - var(--drop-right, 0px) - 100% - 3rem, var(--comark-wide-max, 72rem) - 100% + var(--drop-rail))
+  );
+  position: relative;
+  left: max(0px, (var(--drop-pull-grow) + var(--drop-shift, 0px) - var(--drop-right, 0px)) / 2);
 }
 /* Workaround: onmax/comark-ui#546. comark-diff's own margin outranks the typeset's wide margin, so the pull grew
    wider without moving left. This is the typeset's margin, from the values its wide rule sets on the pull. Each file
