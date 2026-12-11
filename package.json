@@ -18,6 +18,7 @@
     "doctor": "vite-doctor . --config doctor.config.ts --no-cache --severity warn --max-warnings 0",
     "perf:measure": "node scripts/perf/measure.mjs",
     "perf:check": "node scripts/perf/check.mjs",
+    "perf:page-load": "node scripts/perf/page-load.mjs",
     "test": "vp test",
     "fmt": "vp fmt",
     "check": "vp check",
