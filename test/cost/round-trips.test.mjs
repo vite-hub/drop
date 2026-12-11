@@ -65,10 +65,10 @@ test("a shared doc's page and the APIs it calls wait for few round trips, one af
     comments: await roundTrips(() => get(commentsHandler, LINK)),
     image: await roundTrips(() => requireBlobAccess(event(`/f/${IMAGE}`), IMAGE)),
   }
-  // The page reads the link, then the doc and its comments side by side (pages/d/[id]/[[slug]].vue). Comments reads
-  // the doc, then its threads with their messages, the images beside them.
-  const page = counts.link + Math.max(counts.detail, counts.comments)
-  assert.deepEqual({ ...counts, page }, { link: 1, detail: 2, comments: 2, image: 1, page: 3 })
+  // Without a pinned version the page reads the link, the doc and its comments side by side (pages/d/[id]/[[slug]].vue);
+  // only `?v=` waits for the link first. Comments reads the doc, then its threads with their messages, the images beside them.
+  const page = Math.max(counts.link, counts.detail, counts.comments)
+  assert.deepEqual({ ...counts, page }, { link: 1, detail: 2, comments: 2, image: 1, page: 2 })
 })
 
 test("an image in a folder brings the folder's images without another round trip", async () => {
