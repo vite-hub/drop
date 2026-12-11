@@ -61,6 +61,17 @@ export async function teamsOf(userId: string, event?: H3Event): Promise<Record<s
   return Object.fromEntries(rows.map((row) => [row.team, asRole(row.role)]))
 }
 
+export async function teamsOfPeople(ids: string[], event?: H3Event) {
+  const teams = new Map<string, Record<string, TeamRole>>(ids.map((id) => [id, {}]))
+  if (!ids.length || !teamsEnabled(event)) return teams
+  const rows = await db
+    .select({ user: member.userId, team: member.organizationId, role: member.role })
+    .from(member)
+    .where(inArray(member.userId, ids))
+  for (const row of rows) teams.get(row.user)![row.team] = asRole(row.role)
+  return teams
+}
+
 export function teamOf(node: Pick<DropRow, "teamFolder" | "teamId" | "ancestors">): string | null {
   if (node.teamFolder && node.teamId) return node.teamId
   return node.ancestors?.find((above) => above.teamFolder && above.teamId)?.teamId ?? null
