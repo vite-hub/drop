@@ -1,7 +1,7 @@
 [
   {
     "name": "comments",
-    "alt": "A plan with pinned comments from three teammates; Sam's thread is open with two replies, and the other notes sit in the margin",
+    "alt": "The Billing migration plan with comments pinned to a sentence and to two new prices; Sam Rivera's thread is open with Ana Costa's reply, and notes from Lea Novak and Ben Okafor sit in the margin",
     "caption": "Comment on the exact spot",
     "width": 1280,
     "height": 800,
@@ -10,7 +10,7 @@
   },
   {
     "name": "activity",
-    "alt": "Activity over a doc's changes: v2 compared with v1, one line added under Rollout and one rewritten under Risks",
+    "alt": "A doc's v2 compared with v1: one line added under Rollout and one rewritten under Risks, above the activity list of comments and versions",
     "caption": "See what changed in each version",
     "width": 1280,
     "height": 800,
@@ -19,7 +19,7 @@
   },
   {
     "name": "app",
-    "alt": "An app drop: a launch board with To do, Doing and Done columns, running inside Drop",
+    "alt": "An app drop running inside Drop: the Usage billing launch board with To do, In progress and Done columns",
     "caption": "Apps that run at a link",
     "width": 1280,
     "height": 800,
@@ -28,7 +28,7 @@
   },
   {
     "name": "site",
-    "alt": "A pricing page under review: two notes pinned to the running page, one open with a teammate's reply",
+    "alt": "A pricing page from a pull request preview with two notes pinned to it; one is open with Ben Okafor's comment and Ana Costa's reply",
     "caption": "Review a live site",
     "width": 1280,
     "height": 800,
@@ -37,7 +37,7 @@
   },
   {
     "name": "folder",
-    "alt": "The Plans folder with four drops, its description, and the comments still open on them",
+    "alt": "The Plans folder: its description, four drops (an app and three Markdown docs), and the three comments still open on them",
     "caption": "Folders your agents follow",
     "width": 1280,
     "height": 551,
@@ -78,7 +78,7 @@
   },
   {
     "name": "extension/wiki-comment",
-    "alt": "Notes pinned to a Wikipedia article, with one open and its reply box under the Drop toolbar",
+    "alt": "A Wikipedia article with three reviewer avatars pinned to it; one note is open on a highlighted word, with its reply box, and the Drop toolbar sits at the bottom of the page",
     "caption": "Take notes on any page while you read",
     "width": 1280,
     "height": 800,
@@ -87,7 +87,7 @@
   },
   {
     "name": "extension/pdf-mark",
-    "alt": "The marker on a PDF in the browser's viewer",
+    "alt": "A research paper open in Chrome's PDF viewer with its title circled in pink, and Drop's marker toolbar at the bottom: pens, colors, Cancel and Done",
     "caption": "Mark up PDFs too",
     "width": 1280,
     "height": 800,
@@ -96,7 +96,7 @@
   },
   {
     "name": "extension/jira-comment",
-    "alt": "Triage notes on a Jira bug report",
+    "alt": "A Jira bug report with a note pinned to its Priority field: \"Raise to Medium: support had three more reports this week\", with a reply box",
     "caption": "Leave notes on the tools your team already uses",
     "width": 1280,
     "height": 800,
@@ -105,7 +105,7 @@
   },
   {
     "name": "extension/github-comment",
-    "alt": "A docs review on a GitHub README",
+    "alt": "The vuejs/core README on GitHub with a note pinned to a line: \"Link the migration guide from Vue 2 here\", with a reply box",
     "caption": "Review docs and READMEs where they live",
     "width": 1280,
     "height": 800,
@@ -114,7 +114,7 @@
   },
   {
     "name": "extension/popup",
-    "alt": "The toolbar button's window: the site, the hand switches, the account",
+    "alt": "The extension's toolbar window over a Wikipedia page: switches to show the Drop hand on every page or on this site, and the signed-in Drop account",
     "caption": "Choose where Drop shows up",
     "width": 1280,
     "height": 800,
@@ -123,11 +123,20 @@
   },
   {
     "name": "extension/wiki-list",
-    "alt": "The comment list for a Wikipedia page, all notes in one place",
+    "alt": "The comment list over a Wikipedia article: a folder picker, a Resolved filter, Open in Drop, and three notes from one reader",
     "caption": "See your notes for a page in one place",
     "width": 1280,
     "height": 800,
     "formats": ["png"],
     "store": 6
+  },
+  {
+    "name": "og",
+    "path": "public/og.png",
+    "alt": "Drop's social card: the headline Review what your agents plan, beside a comment thread from the Billing migration plan",
+    "caption": "Review what your agents plan",
+    "width": 1200,
+    "height": 630,
+    "formats": ["png"]
   }
 ]

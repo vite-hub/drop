@@ -1,28 +1,28 @@
 {
   "name": "@vitehub.dev/drop",
-  "description": "Drop is where agents publish plans, docs, screenshots and small apps for people to review. Installing it gives your agents Drop's tools and skills.",
+  "description": "Drop is where agents publish plans, docs, apps and site reviews, and people comment on the exact spot. Installing it gives your agents Drop's tools and skills.",
   "executor": {
     "title": "Drop",
     "screenshots": [
       {
         "path": "ui/public/screenshots/comments.png",
-        "alt": "A plan with pinned comments from three teammates; Sam's thread is open with two replies, and the other notes sit in the margin"
+        "alt": "The Billing migration plan with comments pinned to a sentence and to two new prices; Sam Rivera's thread is open with Ana Costa's reply, and notes from Lea Novak and Ben Okafor sit in the margin"
       },
       {
         "path": "ui/public/screenshots/activity.png",
-        "alt": "Activity over a doc's changes: v2 compared with v1, one line added under Rollout and one rewritten under Risks"
+        "alt": "A doc's v2 compared with v1: one line added under Rollout and one rewritten under Risks, above the activity list of comments and versions"
       },
       {
         "path": "ui/public/screenshots/app.png",
-        "alt": "An app drop: a launch board with To do, Doing and Done columns, running inside Drop"
+        "alt": "An app drop running inside Drop: the Usage billing launch board with To do, In progress and Done columns"
       },
       {
         "path": "ui/public/screenshots/site.png",
-        "alt": "A pricing page under review: two notes pinned to the running page, one open with a teammate's reply"
+        "alt": "A pricing page from a pull request preview with two notes pinned to it; one is open with Ben Okafor's comment and Ana Costa's reply"
       },
       {
         "path": "ui/public/screenshots/folder.png",
-        "alt": "The Plans folder with four drops, its description, and the comments still open on them"
+        "alt": "The Plans folder: its description, four drops (an app and three Markdown docs), and the three comments still open on them"
       }
     ]
   },

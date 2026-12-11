@@ -25,7 +25,7 @@ describe("shot files", () => {
     for (const format of shot.formats) {
       const scale = format === "webp" ? 2 : 1
       test(`${shot.name}.${format} is ${shot.width * scale}x${shot.height * scale}`, async (context) => {
-        const path = `public/shots/${shot.name}.${format}`
+        const path = shot.path ?? `public/shots/${shot.name}.${format}`
         if (shot.planned && !existsSync(join(root, path))) return context.skip()
         const meta = await sharp(read(path)).metadata()
         expect(meta.format).toBe(format)
@@ -36,10 +36,35 @@ describe("shot files", () => {
 
   test("every file in public/shots has a manifest entry", () => {
     const known = new Set(
-      manifest.flatMap((shot) => shot.formats.map((format) => `public/shots/${shot.name}.${format}`)),
+      manifest
+        .filter((shot) => !shot.path)
+        .flatMap((shot) => shot.formats.map((format) => `public/shots/${shot.name}.${format}`)),
     )
     const files = walk("public/shots", () => true)
     expect(files.filter((file) => !known.has(file))).toEqual([])
+  })
+})
+
+describe("social card", () => {
+  const og = manifest.find((shot) => shot.name === "og")
+
+  test("the manifest lists public/og.png at 1200x630", () => {
+    expect(og).toMatchObject({ path: "public/og.png", width: 1200, height: 630, formats: ["png"] })
+    expect(og.alt.length).toBeGreaterThan(20)
+    expect(og.explore ?? og.store).toBeUndefined()
+  })
+
+  test("og.png is 1200x630 at 1x", async () => {
+    const meta = await sharp(read("public/og.png")).metadata()
+    expect([meta.format, meta.width, meta.height]).toEqual(["png", 1200, 630])
+  })
+
+  test("the og script renders the real comments shot and runs last in pnpm shots", () => {
+    expect(existsSync(join(root, "scripts/shots/og.mjs"))).toBe(true)
+    expect(read("scripts/shots/og.html").toString()).toContain("../../public/shots/comments.png")
+    const { scripts } = JSON.parse(read("package.json"))
+    expect(scripts["shots:og"]).toBe("node scripts/shots/og.mjs")
+    expect(scripts.shots.endsWith("&& node scripts/shots/og.mjs")).toBe(true)
   })
 })
 

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="../../shared/theme.css" />
+    <style>
+      @font-face {
+        font-family: "Geist";
+        font-weight: 100 900;
+        src: url("../../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2");
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+
+      html,
+      body {
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+      }
+
+      body {
+        position: relative;
+        background-color: var(--background);
+        background-image: radial-gradient(circle at 1px 1px, oklch(1 0 0 / 7%) 1px, transparent 0);
+        background-size: 24px 24px;
+        color: var(--foreground);
+        font-family: "Geist", sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .copy {
+        position: absolute;
+        top: 72px;
+        left: 72px;
+        width: 480px;
+        height: 486px;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        font-size: 30px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .brand img {
+        width: 44px;
+        height: 44px;
+      }
+
+      .brand span {
+        color: var(--muted-foreground);
+        font-weight: 500;
+      }
+
+      h1 {
+        margin-top: auto;
+        font-size: 72px;
+        line-height: 1;
+        font-weight: 650;
+        letter-spacing: -0.035em;
+      }
+
+      p {
+        margin-top: 28px;
+        font-size: 28px;
+        line-height: 1.3;
+        color: var(--muted-foreground);
+      }
+
+      .shot {
+        position: absolute;
+        top: 72px;
+        left: 600px;
+        width: 564px;
+        height: 620px;
+        overflow: hidden;
+        border-radius: 18px;
+        border: 1px solid var(--border);
+        background: #fff;
+        box-shadow:
+          0 0 0 8px oklch(1 0 0 / 4%),
+          0 30px 80px oklch(0 0 0 / 60%);
+      }
+
+      .shot img {
+        position: absolute;
+        width: 1340px;
+        left: -650px;
+        top: -152px;
+        mask-image: linear-gradient(to right, transparent 640px, #000 720px);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="copy">
+      <div class="brand"><img src="../../public/favicon.svg" alt="" />Drop <span>/ ViteHub</span></div>
+      <h1>Review what your agents plan.</h1>
+      <p>Comment on the exact spot. Your agent drops the next version.</p>
+    </div>
+    <div class="shot"><img src="../../public/shots/comments.png" alt="" /></div>
+  </body>
+</html>

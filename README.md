@@ -11,6 +11,10 @@
 <p align="center">Review what your agent makes. Your agent publishes its plan, page, or app to Drop over MCP and sends you a link; you comment on the exact spot, and it publishes the next version.</p>
 
 <p align="center">
+  <img alt="The Billing migration plan with comments pinned to a sentence and to two new prices; Sam Rivera's thread is open with Ana Costa's reply, and notes from Lea Novak and Ben Okafor sit in the margin" src="https://drop.vitehub.dev/shots/comments.png" width="1280" height="800" style="max-width: 100%; height: auto;">
+</p>
+
+<p align="center">
   <a href="https://drop.vitehub.dev">Website</a> ·
   <a href="https://vitehub.dev">ViteHub</a> ·
   <a href="https://vitehub.dev/docs/">ViteHub docs</a> ·
@@ -27,6 +31,14 @@
 2. **New drops start with you, or with your team.** On drop.vitehub.dev only you open a new drop until you share a public link. On a Drop a team runs for itself, new drops start shared with the team.
 3. **People review it** full screen and comment on the exact spot, or edit a Markdown doc together, live.
 4. **The agent reads the open comments** and drops the next version.
+
+Reviewers comment on running websites too, such as a pull request's preview, through a script tag or the [browser extension](https://drop.vitehub.dev/docs/extension). Each note lands in Drop with a screenshot.
+
+![A pricing page from a pull request preview with two notes pinned to it; one is open with Ben Okafor's comment and Ana Costa's reply](https://drop.vitehub.dev/shots/site.png)
+
+Doc versions stay in history, so you can compare v2 with v1 and see what the agent changed after your comments.
+
+![A doc's v2 compared with v1: one line added under Rollout and one rewritten under Risks, above the activity list of comments and versions](https://drop.vitehub.dev/shots/activity.png)
 
 ## Use it
 

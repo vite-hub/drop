@@ -48,12 +48,12 @@ see [AMO-LISTING.md](AMO-LISTING.md); the PDF shot is for Chrome only.
 <!-- shots:start -->
 | # | File | Shows | Caption |
 | --- | --- | --- | --- |
-| 1 | `wiki-comment.png` | Notes pinned to a Wikipedia article, with one open and its reply box under the Drop toolbar | Take notes on any page while you read |
-| 2 | `pdf-mark.png` | The marker on a PDF in the browser's viewer | Mark up PDFs too |
-| 3 | `jira-comment.png` | Triage notes on a Jira bug report | Leave notes on the tools your team already uses |
-| 4 | `github-comment.png` | A docs review on a GitHub README | Review docs and READMEs where they live |
-| 5 | `popup.png` | The toolbar button's window: the site, the hand switches, the account | Choose where Drop shows up |
-| 6 | `wiki-list.png` | The comment list for a Wikipedia page, all notes in one place | See your notes for a page in one place |
+| 1 | `wiki-comment.png` | A Wikipedia article with three reviewer avatars pinned to it; one note is open on a highlighted word, with its reply box, and the Drop toolbar sits at the bottom of the page | Take notes on any page while you read |
+| 2 | `pdf-mark.png` | A research paper open in Chrome's PDF viewer with its title circled in pink, and Drop's marker toolbar at the bottom: pens, colors, Cancel and Done | Mark up PDFs too |
+| 3 | `jira-comment.png` | A Jira bug report with a note pinned to its Priority field: "Raise to Medium: support had three more reports this week", with a reply box | Leave notes on the tools your team already uses |
+| 4 | `github-comment.png` | The vuejs/core README on GitHub with a note pinned to a line: "Link the migration guide from Vue 2 here", with a reply box | Review docs and READMEs where they live |
+| 5 | `popup.png` | The extension's toolbar window over a Wikipedia page: switches to show the Drop hand on every page or on this site, and the signed-in Drop account | Choose where Drop shows up |
+| 6 | `wiki-list.png` | The comment list over a Wikipedia article: a folder picker, a Resolved filter, Open in Drop, and three notes from one reader | See your notes for a page in one place |
 <!-- shots:end -->
 
 #6, `wiki-list.png` (the comment list), replaces the PDF shot on Firefox Add-ons.
