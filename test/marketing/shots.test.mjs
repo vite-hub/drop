@@ -23,12 +23,13 @@ function walk(dir, keep) {
 describe("shot files", () => {
   for (const shot of manifest) {
     for (const format of shot.formats) {
-      test(`${shot.name}.${format} is ${shot.width}x${shot.height}`, async (context) => {
+      const scale = format === "webp" ? 2 : 1
+      test(`${shot.name}.${format} is ${shot.width * scale}x${shot.height * scale}`, async (context) => {
         const path = `public/shots/${shot.name}.${format}`
         if (shot.planned && !existsSync(join(root, path))) return context.skip()
         const meta = await sharp(read(path)).metadata()
         expect(meta.format).toBe(format)
-        expect([meta.width, meta.height]).toEqual([shot.width, shot.height])
+        expect([meta.width, meta.height]).toEqual([shot.width * scale, shot.height * scale])
       })
     }
   }

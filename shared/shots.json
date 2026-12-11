@@ -1,19 +1,19 @@
 [
   {
     "name": "comments",
-    "alt": "A plan with three pinned comments; one thread is open with two replies, and the Comments panel lists the rest",
+    "alt": "A plan with pinned comments from three teammates; Sam's thread is open with two replies, and the other notes sit in the margin",
     "caption": "Comment on the exact spot",
-    "width": 1040,
-    "height": 760,
+    "width": 1280,
+    "height": 800,
     "formats": ["webp", "png"],
     "explore": 1
   },
   {
     "name": "activity",
-    "alt": "Activity beside a doc: v2 compared with v1, one line added under Rollout and one rewritten under Risks",
+    "alt": "Activity over a doc's changes: v2 compared with v1, one line added under Rollout and one rewritten under Risks",
     "caption": "See what changed in each version",
-    "width": 1040,
-    "height": 470,
+    "width": 1280,
+    "height": 800,
     "formats": ["webp", "png"],
     "explore": 2
   },
@@ -21,27 +21,26 @@
     "name": "app",
     "alt": "An app drop: a launch board with To do, Doing and Done columns, running inside Drop",
     "caption": "Apps that run at a link",
-    "width": 1040,
-    "height": 470,
+    "width": 1280,
+    "height": 800,
     "formats": ["webp", "png"],
     "explore": 3
   },
   {
     "name": "site",
-    "alt": "A live site under review: a note pinned to a box on the running page, with its screenshot in Drop",
+    "alt": "A pricing page under review: two notes pinned to the running page, one open with a teammate's reply",
     "caption": "Review a live site",
-    "width": 1040,
-    "height": 630,
+    "width": 1280,
+    "height": 800,
     "formats": ["webp", "png"],
-    "explore": 4,
-    "planned": true
+    "explore": 4
   },
   {
     "name": "folder",
-    "alt": "The Plans folder with four drops, and its Details panel showing the folder's description",
+    "alt": "The Plans folder with four drops, its description, and the comments still open on them",
     "caption": "Folders your agents follow",
     "width": 1280,
-    "height": 560,
+    "height": 551,
     "formats": ["webp", "png"],
     "explore": 5
   },
@@ -49,32 +48,32 @@
     "name": "agents",
     "alt": "The Agents page: Drop's server URL, setup tabs for Claude Code, Claude, ChatGPT, Codex, Cursor and VS Code, and the command to add it",
     "caption": "Connect any agent with one URL",
-    "width": 1040,
-    "height": 630,
+    "width": 1280,
+    "height": 607,
     "formats": ["webp", "png"]
   },
   {
     "name": "skills",
-    "alt": "The Skills page listing vitehub-drop, handoff, pr-evidence and prototype, each switched on",
+    "alt": "The Skills page listing data-explorer, pr-evidence and prototype, each with a link to read it on GitHub",
     "caption": "Skills for your agent",
-    "width": 1040,
-    "height": 700,
+    "width": 1280,
+    "height": 630,
     "formats": ["webp", "png"]
   },
   {
     "name": "share",
-    "alt": "The Share drop popover with five choices: Only me, Team, Team can edit (picked), Public link, and Public, anyone comments; the drop's link and a copy button below them",
+    "alt": "The Share drop popover with six choices: Only me, Team, Team can edit (picked), Public link, Public, anyone comments, and Public, anyone edits; the drop's link and a copy button below them",
     "caption": "Private until you share it",
-    "width": 736,
-    "height": 720,
+    "width": 368,
+    "height": 416,
     "formats": ["webp", "png"]
   },
   {
     "name": "search",
-    "alt": "The search palette: the word invoice finds the Billing migration doc in Plans, with the matching text",
+    "alt": "The search palette: the word invoice finds a runbook, the Onboarding emails and the Billing migration doc in Plans, with the matching text",
     "caption": "Find any drop with Search",
-    "width": 808,
-    "height": 488,
+    "width": 768,
+    "height": 327,
     "formats": ["webp", "png"]
   },
   {

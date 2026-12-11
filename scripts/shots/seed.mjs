@@ -1,28 +1,60 @@
 import { mkdir, writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
+import { chromium } from "playwright"
 import { origin, PASSWORD, session, statePath } from "./local.mjs"
+import { serveSite, SITE } from "./site.mjs"
+
+const face = ({ bg, skin, hair, shirt, long }) =>
+  `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="${bg}"/>${
+      long ? `<path d="M17 30c0-12 6-18 15-18s15 6 15 18v16H17z" fill="${hair}"/>` : ""
+    }<path d="M8 64c2-12 11-18 24-18s22 6 24 18z" fill="${shirt}"/><rect x="27" y="36" width="10" height="12" rx="4" fill="${skin}"/><circle cx="32" cy="29" r="12" fill="${skin}"/><path d="M19 28c0-9 5-15 13-15s13 6 13 15c-4-6-9-8-13-8s-9 2-13 8z" fill="${hair}"/></svg>`,
+  )}`
 
 const PEOPLE = {
-  ana: { name: "Ana Costa", email: "ana.costa@acme.test" },
-  sam: { name: "Sam Rivera", email: "sam.rivera@acme.test" },
-  ben: { name: "Ben Okafor", email: "ben.okafor@acme.test" },
-  lea: { name: "Lea Novak", email: "lea.novak@acme.test" },
+  ana: {
+    name: "Ana Costa",
+    email: "ana.costa@acme.test",
+    image: face({ bg: "#fde2c8", skin: "#c68a62", hair: "#2b1d16", shirt: "#3b5bdb", long: true }),
+  },
+  sam: {
+    name: "Sam Rivera",
+    email: "sam.rivera@acme.test",
+    image: face({ bg: "#d3f0e0", skin: "#e0ac83", hair: "#5b3a24", shirt: "#0f766e" }),
+  },
+  ben: {
+    name: "Ben Okafor",
+    email: "ben.okafor@acme.test",
+    image: face({ bg: "#dbe4ff", skin: "#7a4b2e", hair: "#141010", shirt: "#c2410c" }),
+  },
+  lea: {
+    name: "Lea Novak",
+    email: "lea.novak@acme.test",
+    image: face({ bg: "#f3d9fa", skin: "#f1c7a6", hair: "#b7791f", shirt: "#334155", long: true }),
+  },
 }
 
 const BILLING_V1 = `# Billing migration
 
-## Goal
-
-Move every account to usage-based billing by December.
+Move every account from seat plans to usage-based billing by December 1, without a single double charge.
 
 ## Rollout
 
 1. Move internal accounts first
 2. Then 10% of teams, then everyone
 
+## Pricing
+
+| Plan | Today | After |
+| --- | --- | --- |
+| Starter | $8 per seat | $0.004 per run |
+| Team | $20 per seat | $0.015 per run |
+| Scale | Custom | Custom |
+
 ## Risks
 
 - Invoices may double-send.
+- Annual plans renew on the old price until their term ends.
 `
 
 const BILLING_V2 = `# Billing migration
@@ -92,10 +124,10 @@ const LAUNCH_BOARD = `<!doctype html>
 </html>
 `
 
-async function person({ name, email }) {
+async function person({ name, email, image }) {
   const { context, api } = await session()
   try {
-    await api("/api/auth/sign-up/email", { name, email, password: PASSWORD })
+    await api("/api/auth/sign-up/email", { name, email, image, password: PASSWORD })
   } catch (error) {
     if (!/answered 4(00|22)/.test(error.message)) throw error
     await api("/api/auth/sign-in/email", { email, password: PASSWORD })
@@ -153,7 +185,7 @@ const doubleCharge = await comment(
 await reply(ana, doubleCharge.id, "Good call. It's under Risks now, I'll pull it up into the goal.")
 await reply(sam, doubleCharge.id, "Perfect, thanks.")
 await comment(ben, v2.id, "$0.015 per run", "Is this before or after the volume discount? Sales will quote it.")
-await comment(lea, v2.id, "Pause the invoice job", "I'll own pausing the job. Who flips it back on?")
+await comment(lea, v2.id, "$0.004 per run", "Do Starter teams keep their 10,000 free runs?")
 
 const threads = await ana.api(`/api/drops/${v2.id}/comments`)
 await ana.api(
@@ -162,8 +194,119 @@ await ana.api(
   "PUT",
 )
 
+const ONBOARDING = `# Onboarding emails
+
+Three emails over the first week, each with one thing to do.
+
+1. **Day 0:** connect your first workspace
+2. **Day 2:** invite a teammate
+3. **Day 6:** set a usage alert before the first invoice
+`
+
+const SEARCH = `# Search rollout
+
+Ship typo-tolerant search to every workspace by the end of the quarter.
+
+## Rollout
+
+1. Staff workspaces this week
+2. 25% of teams, then everyone
+
+## Risks
+
+- Index rebuilds slow down large workspaces for about an hour.
+`
+
+for (const [filename, title, content] of [
+  ["search-rollout.md", "Search rollout", SEARCH],
+  ["onboarding-emails.md", "Onboarding emails", ONBOARDING],
+]) {
+  const made = await ana.api("/api/drops", { filename, title, content })
+  await ana.api(`/api/drops/${made.id}`, { folder: plans.id, share: "team" }, "PATCH")
+}
+
+await ana.api("/api/drops", {
+  filename: "invoice-job-runbook.md",
+  title: "Invoice job runbook",
+  content: `# Invoice job runbook
+
+Pause the invoice job before each billing switch, and turn it back on once usage totals match.
+
+1. Pause the job in the scheduler
+2. Compare usage totals with last month's
+3. Resume it, and watch the first run
+`,
+})
+
 const board = await ana.api("/api/apps", { name: "Launch board", files: { "index.html": LAUNCH_BOARD } })
 await ana.api(`/api/drops/${board.id}`, { folder: plans.id, share: "team" }, "PATCH")
+
+const site = await ana.api("/api/sites", { url: SITE, title: "Acme pricing preview" })
+await ana.api(`/api/drops/${site.id}`, { share: "team" }, "PATCH")
+
+const browser = await chromium.launch()
+const view = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 })
+await serveSite(view.context())
+await view.goto(`${SITE}/pricing?bare`)
+await view.evaluate(() => document.fonts.ready.then(() => null))
+const screenshot = await view.screenshot({ type: "jpeg", quality: 85 })
+const boxOf = (selector) =>
+  view.locator(selector).evaluate((element) => {
+    const r = element.getBoundingClientRect()
+    const [ox, oy, ow, oh] = [r.left / innerWidth, r.top / innerHeight, r.width / innerWidth, r.height / innerHeight]
+    return Object.fromEntries(Object.entries({ ox, oy, ow, oh }).map(([key, value]) => [key, Math.round(value * 1000)]))
+  })
+const areas = { team: await boxOf("#team .price"), toggle: await boxOf(".toggle") }
+await browser.close()
+
+const asReviewer = async (who, path, body) => {
+  const { sites } = await who.api("/api/review/sites", { origin: SITE })
+  const { token } = await who.api("/api/review/token", { origin: SITE, choice: sites[0].choice })
+  const response = await fetch(new URL(path, origin), {
+    method: "POST",
+    headers: { origin: SITE, authorization: `Bearer ${token}` },
+    body,
+  })
+  if (!response.ok) throw new Error(`POST ${path} answered ${response.status}: ${await response.text()}`)
+  return response.json()
+}
+
+async function siteComment(who, selector, area, body) {
+  const form = new FormData()
+  form.append(
+    "data",
+    JSON.stringify({
+      body,
+      page: "/pricing",
+      requestId: crypto.randomUUID(),
+      selector,
+      spot: { x: 0, y: 0 },
+      ...area,
+      viewport: { width: 1280, height: 800 },
+    }),
+  )
+  form.append("screenshot", new Blob([screenshot], { type: "image/jpeg" }), "screenshot")
+  return asReviewer(who, "/api/review/comments", form)
+}
+
+await siteComment(
+  sam,
+  "#team .price",
+  areas.team,
+  "Show what a million runs costs under the price. $0.015 alone doesn't tell a team much.",
+)
+const annualToggle = await siteComment(
+  ben,
+  ".toggle",
+  areas.toggle,
+  "Annual plans keep the old price for now, so hide the 15% until finance signs off.",
+)
+const answer = new FormData()
+answer.append(
+  "data",
+  JSON.stringify({ body: "Agreed. It goes behind a flag until then.", requestId: crypto.randomUUID() }),
+)
+await asReviewer(ana, `/api/review/comments/${annualToggle.n}/replies`, answer)
 
 const state = {
   at: Date.now(),
@@ -171,6 +314,7 @@ const state = {
   folder: plans.id,
   billing: { id: v2.id, thread: doubleCharge.id, comment: doubleCharge.n },
   board: board.id,
+  site: { id: site.id, url: SITE, comment: annualToggle.n },
 }
 await mkdir(dirname(statePath), { recursive: true })
 await writeFile(statePath, `${JSON.stringify(state, null, 2)}\n`)

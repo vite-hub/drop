@@ -6,19 +6,23 @@
     "screenshots": [
       {
         "path": "ui/public/screenshots/comments.png",
-        "alt": "A plan with three pinned comments; one thread is open with two replies, and the Comments panel lists the rest"
+        "alt": "A plan with pinned comments from three teammates; Sam's thread is open with two replies, and the other notes sit in the margin"
       },
       {
         "path": "ui/public/screenshots/activity.png",
-        "alt": "Activity beside a doc: v2 compared with v1, one line added under Rollout and one rewritten under Risks"
+        "alt": "Activity over a doc's changes: v2 compared with v1, one line added under Rollout and one rewritten under Risks"
       },
       {
         "path": "ui/public/screenshots/app.png",
         "alt": "An app drop: a launch board with To do, Doing and Done columns, running inside Drop"
       },
       {
+        "path": "ui/public/screenshots/site.png",
+        "alt": "A pricing page under review: two notes pinned to the running page, one open with a teammate's reply"
+      },
+      {
         "path": "ui/public/screenshots/folder.png",
-        "alt": "The Plans folder with four drops, and its Details panel showing the folder's description"
+        "alt": "The Plans folder with four drops, its description, and the comments still open on them"
       }
     ]
   },

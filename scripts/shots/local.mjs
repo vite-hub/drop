@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises"
 import { request } from "playwright"
 
 export const origin = new URL(process.env.DROP_URL ?? "http://127.0.0.1:4517")
@@ -18,7 +19,7 @@ export async function session() {
       const response = await context.fetch(path, { method, ...(body ? { data: body } : {}) })
       const text = await response.text()
       if (response.status() === 429 && attempt < 10) {
-        await new Promise((resolve) => setTimeout(resolve, 3000))
+        await sleep(3000)
         continue
       }
       if (!response.ok()) throw new Error(`${method} ${path} answered ${response.status()}: ${text.slice(0, 300)}`)
