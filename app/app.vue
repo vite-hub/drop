@@ -4,6 +4,8 @@ import { provideRelativeNow } from "vite-hub/ui"
 
 provideRelativeNow(useRelativeNow())
 useUiUsageEnabled()
+const { entries: unsent, heldIds: held } = useCommentsOutbox()
+const recovery = useCommentsRecovery().open
 
 const origin = useRequestURL().origin
 useSeoMeta({
@@ -32,7 +34,7 @@ useHead({ link: [{ rel: "preload", as: "font", type: "font/woff2", href: geist, 
   <UApp :toaster="{ position: 'bottom-center', progress: false }">
     <QuotaNotice />
     <StatusNote />
-    <CommentsRecovery />
+    <LazyCommentsRecovery v-if="unsent.length || held.length || recovery" />
     <NuxtLayout>
       <NuxtPage />
     </NuxtLayout>

@@ -1,5 +1,6 @@
 import { defineHandler } from "vite-hub/server"
 import { HUB_SKILLS_PATH } from "#shared/links"
+import { requireIdentity } from "../utils/identity"
 import { membersOnly } from "../utils/members"
 
 const PUBLIC_LINK =
@@ -26,7 +27,6 @@ export default defineHandler(async (event) => {
   if (/^\/(?:api|[dfi])(?:\/|$)/.test(path) || VITEHUB_DATA.test(path)) {
     event.res.headers.set("Cache-Control", "private, no-store")
     if (PUBLIC_LINK.test(path) || HUB_SKILLS_PATH.test(path)) return
-    const { requireIdentity } = await import("../utils/identity")
     await requireIdentity(event)
   }
 })

@@ -1,7 +1,17 @@
 import assert from "node:assert/strict"
 import { beforeEach, test, vi } from "vite-plus/test"
-import { H3Event } from "vite-hub/server"
-import { sql, state, migrate, reset, insertDrop, insertVersion, who, objects } from "../cost/harness.mjs"
+import {
+  sql,
+  state,
+  migrate,
+  reset,
+  insertDrop,
+  insertVersion,
+  who,
+  objects,
+  deferring,
+  settle,
+} from "../cost/harness.mjs"
 const { createDocDrop, findDrop, findDropAt, findDropByBlob, permissions, listDrops, publishApp } =
   await import("../../server/utils/drops.ts")
 const { isHumanVisit, recordVisit } = await import("../../server/utils/expiry.ts")
@@ -35,7 +45,7 @@ const lastAccess = (id) => sql.prepare("SELECT last_accessed_at AS at FROM drops
 const exists = (id) => Boolean(sql.prepare("SELECT id FROM drops WHERE id = ?").get(id))
 
 function request(path, { method = "GET", headers = {}, body, id } = {}) {
-  const event = new H3Event(
+  const event = deferring(
     new Request(`https://drop.example${path}`, {
       method,
       headers: { ...headers, ...(body ? { "content-type": "application/json" } : {}) },
@@ -131,6 +141,7 @@ test("a raw file counts when opened directly, not when embedded", async () => {
   )
   assert.equal(lastAccess("file"), visitedDaysAgo(20))
   await requireBlobAccess(request("/f/file.png", { headers: navigation }), "file.png")
+  await settle()
   assert.equal(lastAccess("file"), now)
 })
 

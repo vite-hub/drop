@@ -15,7 +15,7 @@ test("a board save that keeps failing waits twice as long each time, then keeps 
 
 afterEach(() => vi.useRealTimers())
 
-const source = readFileSync(new URL("../../app/components/viewer/ViewerBoard.vue", import.meta.url), "utf8")
+const source = readFileSync(new URL("../../app/components/viewer/ViewerBoard.client.vue", import.meta.url), "utf8")
 const syncSource = source.slice(source.indexOf("function restoreSnapshot("), source.indexOf("</script>"))
 const code = ts.transpileModule(syncSource, { compilerOptions: { target: ts.ScriptTarget.ESNext } }).outputText
 

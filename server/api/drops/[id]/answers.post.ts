@@ -6,7 +6,6 @@ import { answerable, quizBlocks, quizResults, recordAnswer } from "../../../util
 import { expiredLink, findDropAt, permissions, readText, waitingForReview } from "../../../utils/drops"
 import { requireIdentity } from "../../../utils/identity"
 import { logDrop } from "../../../utils/logs"
-import { renderMarkdownCached } from "../../../utils/markdown-document"
 import { routeId } from "../../../utils/params"
 
 export default defineValidatedHandler({
@@ -26,6 +25,7 @@ export default defineValidatedHandler({
     const answer = await event.req.json()
     await requireRateLimit(event, "quiz-answer", { key: `${drop.id}:${who.userId}`, limit: 30, window: "1m" })
     const key = drop.blobKey
+    const { renderMarkdownCached } = await import("../../../utils/markdown-document")
     const { html } = await renderMarkdownCached(key, () => readText(key), event)
     const block = quizBlocks(html).get(answer.id)
     if (

@@ -15,6 +15,7 @@ import { cloudflareTemplate } from "./scripts/cloudflare-template.ts"
 import { deployment, type Host } from "./scripts/deployment.ts"
 import { legacyViteHubRoutes } from "./scripts/legacy-vitehub-routes.ts"
 import { evlogOptions } from "./scripts/logging.ts"
+import { viteHubUiCss } from "./scripts/vite-hub-ui-css.ts"
 
 declare module "nuxt/schema" {
   interface RouteRuleConfigExtensions {
@@ -236,7 +237,9 @@ export default defineNuxtConfig({
     "@fontsource-variable/geist-mono",
     "@fontsource/instrument-serif/latin-400-italic.css",
     "~/assets/css/main.css",
+    "#shared/copy-icon.css",
   ],
+  vite: { plugins: [viteHubUiCss()] },
   devtools: false,
   compatibilityDate: "2026-07-17",
 

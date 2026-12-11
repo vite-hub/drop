@@ -2,7 +2,9 @@ import assert from "node:assert/strict"
 import { chromium } from "playwright"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
-import { injectRuntime } from "../../shared/plan-runtime.ts"
+import { injectRuntime, loadPicker } from "../../shared/plan-runtime.ts"
+
+await loadPicker()
 
 // A tooltip like the demand-outlier prototype's (drop z1ddehrxxznb): hover opens it, a click keeps it open, and it
 // closes when the pointer leaves, when its button loses focus, and on any click outside it. It opens over a row smaller

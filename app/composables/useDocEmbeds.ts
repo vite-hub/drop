@@ -1,7 +1,7 @@
 import type { PDFDocumentProxy } from "pdfjs-dist"
 import { MAX_PDFS } from "#shared/embedded-images"
 import { EMBED_PAGES, type EmbedData, type EmbedMessage, type EmbedPin } from "#shared/frame-messages"
-import { embedDocument } from "#shared/plan-runtime"
+import { awaitsPicker, embedDocument, loadPicker } from "#shared/plan-runtime"
 import { isPdf, videoType } from "#shared/plans"
 import type { DropComment, DropDetail } from "#shared/types"
 
@@ -142,9 +142,17 @@ export function useDocEmbeds(
     if (!shown(link)) return
     const { data } = await described(link)
     if (!shown(link)) return
-    const shows =
-      "kind" in data && data.kind === "html" ? { ...data, html: embedDocument(data.html, dark.value) } : data
-    send({ type: "embed-data", link, ...shows })
+    if (!("kind" in data) || data.kind !== "html") return send({ type: "embed-data", link, ...data })
+    let html: string
+    try {
+      if (awaitsPicker(data.html)) await loadPicker()
+      html = embedDocument(data.html, dark.value)
+    } catch (error) {
+      reportClientError("doc-embed", error, { drop: link })
+      if (shown(link)) send({ type: "embed-data", link, error: "This drop couldn't load here." })
+      return
+    }
+    if (shown(link)) send({ type: "embed-data", link, ...data, html })
   }
   async function sendPage(link: string, n: number, send: (message: EmbedMessage) => void) {
     const shown = shownFor(drop.value.id)

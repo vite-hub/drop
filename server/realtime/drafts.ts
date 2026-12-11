@@ -3,7 +3,8 @@ import { blob } from "vite-hub/blob"
 import { defineRealtime } from "vite-hub/realtime"
 import { blobDocument } from "vite-hub/realtime/server"
 import { draftOf } from "#shared/draft-paths"
-import { liveEditor } from "../utils/live-editor"
+import { identify } from "../utils/identity"
+import { requestLog } from "../utils/logs"
 
 export default defineRealtime({
   async authorize({ event: hostEvent, documentId, user }) {
@@ -11,11 +12,7 @@ export default defineRealtime({
     if (documentId === null) return true
     // SAFETY: on Nitro, ViteHub's host event is the request's H3Event, which findDrop and identify read.
     const event = hostEvent as H3Event
-    const [{ findDrop, liveEditable }, { identify }, { requestLog }] = await Promise.all([
-      import("../utils/drops"),
-      import("../utils/identity"),
-      import("../utils/logs"),
-    ])
+    const { findDrop, liveEditable } = await import("../utils/drops")
     const draft = draftOf(documentId)
     const drop = draft ? await findDrop(draft.id, event) : null
     const refused = !drop
@@ -29,5 +26,5 @@ export default defineRealtime({
     return !refused
   },
   document: blobDocument(blob),
-  editor: liveEditor,
+  editor: async () => (await import("../utils/live-editor")).liveEditor,
 })

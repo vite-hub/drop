@@ -62,7 +62,6 @@ import { answerable, quizBlocks, quizOf } from "../answers"
 import { placeQuestions } from "../doc-questions"
 import { viewsOf } from "../views"
 import { unseenOn } from "../seen"
-import { dropExcerpt } from "../og"
 import {
   dropApprovals,
   dropFiles,
@@ -76,7 +75,6 @@ import type { Identity } from "../identity"
 import { logDrop, logError } from "../logs"
 import type { DropRow } from "./types"
 import { permissions, toCrumb, toSummary } from "./access"
-import { liveEditorKeeps } from "../live-editor"
 const TEXT_KINDS = new Set(["markdown", "html"])
 
 type Found = { drop: typeof drops.$inferSelect; owner: typeof user.$inferSelect | null }
@@ -143,14 +141,18 @@ async function summarize(
     folderIds?: SQL
   } = {},
 ) {
+  const apps = [
+    ...new Set(rows.flatMap((row) => (row.kind === "app" && row.ownerId === options.ownerId ? [row.id] : []))),
+  ]
   const [files, counts, labels] = await Promise.all([
-    options.ownerId && rows.some((row) => row.kind === "app")
-      ? db
+    Promise.all(
+      chunkParameters(apps).map((chunk) =>
+        db
           .select({ dropId: dropFiles.dropId, path: dropFiles.path })
           .from(dropFiles)
-          .innerJoin(drops, eq(drops.id, dropFiles.dropId))
-          .where(eq(drops.ownerId, options.ownerId))
-      : [],
+          .where(inArray(dropFiles.dropId, chunk)),
+      ),
+    ),
     itemCounts(
       rows.some((row) => row.kind === "folder") && options.folderIds
         ? options.folderIds
@@ -158,18 +160,16 @@ async function summarize(
     ),
     labelsOf(rows),
   ])
-  const pathsOf = (id: string) =>
-    files
-      .filter((file) => file.dropId === id)
-      .map((file) => file.path)
-      .sort()
+  const paths = new Map(
+    [...Map.groupBy(files.flat(), (file) => file.dropId)].map(([id, list]) => [id, list.map((f) => f.path).sort()]),
+  )
   const pathOf = (row: DropRow) => {
     const above = row.ancestors ?? []
     const stop = options.below ? above.findIndex((node) => node.id === options.below) : -1
     return (stop === -1 ? above : above.slice(0, stop)).map(toCrumb).reverse()
   }
   return rows.map((row) => ({
-    ...toSummary(row, row.kind === "app" ? pathsOf(row.id) : undefined, days),
+    ...toSummary(row, row.kind === "app" ? (paths.get(row.id) ?? []) : undefined, days),
     ...(labels.has(row.id) ? { label: labels.get(row.id)! } : {}),
     ...(row.kind === "folder" ? { items: counts.get(row.id) ?? 0 } : {}),
     ...(row.kind === "image" && row.blobKey ? { thumbnail: `/f/${row.blobKey}` } : {}),
@@ -805,10 +805,11 @@ export async function searchEverything(
   const { kinds = [], limit = 30 } = options
   const words = searchWords(query)
   if (!words.length && !kinds.length) return []
-  return [
-    ...(await listDrops(who, event, { query, kinds, limit })),
-    ...(await searchShared(who, words, kinds, limit, event)),
-  ]
+  const [own, shared] = await Promise.all([
+    listDrops(who, event, { query, kinds, limit }),
+    searchShared(who, words, kinds, limit, event),
+  ])
+  return [...own, ...shared]
 }
 
 export async function recordSharedVisit(drop: DropRow, who: Identity | null, event?: H3Event) {
@@ -944,7 +945,8 @@ export async function dropDetail(
     ...(row.kind === "image" && row.ancestors?.[0]?.kind === "site" ? { siteScreenshot: true } : {}),
     ...body,
   }
-  if (detail.canEdit && row.kind === "markdown" && !(await liveEditorKeeps(row.blobKey, detail.content ?? ""))) {
+  const liveEditor = detail.canEdit && row.kind === "markdown" ? await import("../live-editor") : null
+  if (liveEditor && !(await liveEditor.liveEditorKeeps(row.blobKey, detail.content ?? ""))) {
     detail.canEdit = false
     detail.editNote = "Saving it from the live editor would change how parts of it read."
   }
@@ -1041,6 +1043,7 @@ async function bodyOf(
     }
     detail.url = new URL(`/f/${row.blobKey}?raw`, origin).href
   }
+  const { dropExcerpt } = await import("../og")
   detail.excerpt = await dropExcerpt(row, detail.content)
   return detail
 }

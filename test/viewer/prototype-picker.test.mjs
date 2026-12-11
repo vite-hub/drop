@@ -3,7 +3,8 @@ import { readFile } from "node:fs/promises"
 import { chromium, firefox } from "playwright"
 import { expect, test } from "vite-plus/test"
 const { parseFrameMessage } = await import("../../shared/frame-messages.ts")
-const { embedDocument, injectRuntime, withVariantBar } = await import("../../shared/plan-runtime.ts")
+const { embedDocument, injectRuntime, loadPicker, withVariantBar } = await import("../../shared/plan-runtime.ts")
+await loadPicker()
 
 const PICKER = await readFile(new URL("../../skills/prototype/assets/picker.js", import.meta.url), "utf8")
 const liveItems = (count) =>

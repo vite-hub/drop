@@ -6,6 +6,7 @@ export const PDF_WASM_URL = "/vendor/pdfjs/wasm/"
 // doctor-disable-next-line nuxt/ssr/no-module-scope-request-state -- pdf.js in the browser only, not a request's data
 let library: Promise<typeof Pdfjs> | undefined
 export function pdfjs() {
+  if (import.meta.server) return Promise.reject(new Error("pdf.js runs in the browser only."))
   library ??= Promise.all([import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?url")]).then(
     ([lib, worker]) => {
       lib.GlobalWorkerOptions.workerSrc = worker.default

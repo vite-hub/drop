@@ -48,6 +48,13 @@ export function logError(event: H3Event | undefined, error: unknown, fields: Rec
   background.error({ ...fields, error: { name: failure.name, message: failure.message, stack: failure.stack } })
 }
 
+export function afterResponse(event: H3Event, work: Promise<unknown>, action: string) {
+  const safe = work.catch((error: unknown) => logError(event, error, { action }))
+  const request = typeof event.req.waitUntil === "function" ? event.req : event.context.dropPage?.req
+  if (typeof request?.waitUntil === "function") void request.waitUntil(safe)
+  else return safe
+}
+
 export const authRequest = new AsyncLocalStorage<H3Event>()
 
 export function logActor(event: H3Event, who: Pick<Identity, "userId" | "role" | "actorKind" | "actorName">) {

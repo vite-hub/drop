@@ -1,0 +1,56 @@
+{
+  "_comment": "Ceilings ratcheted after Round 2 (S1, S2, S3, C1, R1) plus ~1%. Lower them in the PR that makes something smaller; raise one only with a reason in the PR. Check with `pnpm perf:check`. A client route's file count has no ceiling: each lazy chunk raises it while it cuts bytes, so `pnpm perf:measure` reports it only.",
+  "workerStartupGraph": {
+    "files": 113,
+    "rawBytes": 4880000,
+    "gzipBytes": 1185000
+  },
+  "workerUpload": {
+    "rawKiB": 33400,
+    "gzipKiB": 7995
+  },
+  "clientRoutes": {
+    "entry": {
+      "jsRawBytes": 779100,
+      "jsGzipBytes": 266800,
+      "cssBytes": 344199,
+      "totalBytes": 1123300
+    },
+    "/": {
+      "jsRawBytes": 949800,
+      "jsGzipBytes": 324200,
+      "cssBytes": 344199,
+      "totalBytes": 1294000
+    },
+    "/drops": {
+      "jsRawBytes": 1110700,
+      "jsGzipBytes": 374100,
+      "cssBytes": 344199,
+      "totalBytes": 1454900
+    },
+    "/d/[id]/[[slug]]": {
+      "jsRawBytes": 1867100,
+      "jsGzipBytes": 619400,
+      "cssBytes": 439400,
+      "totalBytes": 2306500
+    },
+    "/drops/[id]": {
+      "jsRawBytes": 1858400,
+      "jsGzipBytes": 615500,
+      "cssBytes": 439400,
+      "totalBytes": 2297800
+    }
+  },
+  "buildWarnings": {
+    "ineffectiveDynamicImports": 2
+  },
+  "forbiddenStartupSources": [
+    "comark-ui/dist/html",
+    "@tiptap/",
+    "prosemirror-",
+    "/marked/",
+    "/parse5/",
+    "shared/plan-runtime.ts"
+  ],
+  "maxServerUtilsIneffectiveImports": 0
+}

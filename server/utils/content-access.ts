@@ -4,6 +4,7 @@ import { db } from "vite-hub/database"
 import { codeImages, user } from "../databases/default/index"
 import { findDropByBlob, permissions } from "./drops"
 import { identify } from "./identity"
+import { afterResponse } from "./logs"
 import { isExpiredCodeImage } from "./code-image"
 import { recordVisit } from "./expiry"
 import { rawFileQuarantine } from "./trust"
@@ -31,5 +32,9 @@ export async function requireBlobAccess(event: H3Event, key: string) {
   const publicView = permissions(drop, null).view
   const who = publicView ? null : caller
   if (!publicView && !permissions(drop, who).view) throw notFound()
-  await Promise.all([recordVisit(event, drop, who, "document"), countView(event, drop, who, "document")])
+  await afterResponse(
+    event,
+    Promise.all([recordVisit(event, drop, who, "document"), countView(event, drop, who, "document")]),
+    "drop-visit",
+  )
 }

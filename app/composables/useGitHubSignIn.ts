@@ -2,7 +2,7 @@ import { nextPath } from "#shared/sign-in"
 
 export function useGitHubSignIn() {
   const route = useRoute()
-  const { loggedIn, signIn } = useUserSession(useNuxtApp().$auth)
+  const { loggedIn, signIn } = useUserSession()
 
   const mounted = useMounted()
   const signedIn = computed(() => mounted.value && loggedIn.value)

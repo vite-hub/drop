@@ -3,7 +3,7 @@ import type { DocWidth } from "#shared/documents"
 import type ViewerDecision from "~/components/viewer/ViewerDecision.vue"
 import type ViewerMoreMenu from "~/components/viewer/ViewerMoreMenu.vue"
 import type ViewerPageTab from "~/components/viewer/ViewerPageTab.vue"
-import type { PdfPage } from "~/components/viewer/ViewerPdf.vue"
+import type { PdfPage } from "~/components/viewer/ViewerPdf.client.vue"
 import type ViewerReviewDock from "~/components/viewer/ViewerReviewDock.vue"
 import type { VideoFrame } from "~/components/viewer/ViewerVideo.vue"
 import { breakpointsTailwind } from "@vueuse/core"
@@ -78,8 +78,8 @@ const { data: me } = useMe()
 const showDescription = computed(() => owner.value || (Boolean(me.value) && !publicView))
 const visitor = computed(() => publicView && !me.value)
 const openCount = computed(() => comments.value.filter(needsLook).length)
-const second = useNow({ scheduler: (update) => useIntervalFn(update, 1000) })
 const outbox = useCommentsOutbox()
+const second = useIdleClock(() => outbox.entries.value.length > 0 || outbox.heldIds.value.length > 0)
 const link = useShareUrl(drop)
 const markdownOrigin = useRequestURL().origin
 const now = useRelativeNow()
@@ -340,9 +340,11 @@ function closeLightbox() {
 }
 const popoverRef = useTemplateRef<{ fail: (reason?: string, text?: string) => Promise<void> }>("popoverRef")
 const shareOpen = ref(false)
+const shareLoaded = ref(false)
 const shareInvoker = shallowRef<HTMLElement>()
 watch(shareOpen, (open) => {
   if (!open) return
+  shareLoaded.value = true
   detailsPop.value = false
   if (commentsOpen.value) closeComments()
 })
@@ -3202,7 +3204,8 @@ watch(
                 @click="pressPill(action, $event)"
               />
             </UTooltip>
-            <ViewerShare
+            <LazyViewerShare
+              v-if="shareLoaded"
               v-model:open="shareOpen"
               :drop="drop"
               :invoker="shareInvoker"

@@ -1,5 +1,5 @@
-import PICKER from "../skills/prototype/assets/picker.js?raw"
 import THEME from "./theme.css?raw"
+import { prependToHead } from "./html-head"
 import { CAPTURE } from "./viewport-capture"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
 import { COMMENT_ICON_PATHS } from "./comment-icon"
@@ -2431,12 +2431,6 @@ const ERROR_REPORTER = String.raw`(() => {
   };
 })();`
 
-export function prependToHead(html: string, snippet: string): string {
-  if (/<head(\s[^>]*)?>/i.test(html)) return html.replace(/<head(\s[^>]*)?>/i, (match) => match + snippet)
-  const doctype = html.match(/^\s*<!doctype[^>]*>/i)?.[0] ?? ""
-  return doctype + snippet + html.slice(doctype.length)
-}
-
 const DROP_TOKEN =
   /var\(\s*--(?:background|foreground|muted|muted-foreground|card|border|primary|primary-foreground|destructive|code-background|chart-\d|positive|caution|negative)\s*[,)]/
 const usesDropTheme = (html: string) => DROP_TOKEN.test(html) && !/--background\s*:/.test(html)
@@ -2452,21 +2446,34 @@ function isPastedPicker(source: string): boolean {
       /["'`]drop-prototype(?:-canvas)?:["'`]\s*\+\s*location\.pathname/.test(source))
   )
 }
+let picker: string | undefined
+let pickerLoad: Promise<string> | undefined
+export function loadPicker(): Promise<string> {
+  return (pickerLoad ??= import("../skills/prototype/assets/picker.js?raw").then(
+    (module) => (picker = module.default),
+    (error: unknown) => {
+      pickerLoad = undefined
+      throw error
+    },
+  ))
+}
+export const awaitsPicker = (html: string) => picker === undefined && PROTOTYPE.test(html)
 function withPicker(html: string): string {
   if (!PROTOTYPE.test(html)) return html
+  if (picker === undefined) throw new Error("A prototype's frame needs the picker: await loadPicker() first.")
   const stripped = html.replace(
     /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi,
     (script, attributes: string, source: string) => {
       const src = SCRIPT_SRC.exec(attributes)
-      const picker = src ? PICKER_URL.test(src[1] ?? src[2] ?? src[3] ?? "") : isPastedPicker(source)
-      return picker ? "" : script
+      const copy = src ? PICKER_URL.test(src[1] ?? src[2] ?? src[3] ?? "") : isPastedPicker(source)
+      return copy ? "" : script
     },
   )
   const marked = prependToHead(stripped, "<script>self.__dropPicker = true;</script>")
-  const picker = `<script data-drop-picker>${PICKER.trimEnd()}</script>`
+  const script = `<script data-drop-picker>${picker.trimEnd()}</script>`
   return /<\/body>/i.test(marked)
-    ? marked.replace(/<\/body>(?![\s\S]*<\/body>)/i, () => picker + "</body>")
-    : marked + picker
+    ? marked.replace(/<\/body>(?![\s\S]*<\/body>)/i, () => script + "</body>")
+    : marked + script
 }
 
 export const withVariantBar = (document: string, version?: string) =>

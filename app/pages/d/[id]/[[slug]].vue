@@ -15,11 +15,12 @@ const { data: me } = await useMe()
 const pinned = computed(() => Number(route.query.v) || undefined)
 const presenting = computed(() => route.query.present !== undefined)
 const linkKey = () => keys.dropLink(route.params.id, pinned.value)
-const target = await useApi<DropLink>(() => `/api/links/${route.params.id}`, {
+const target = useApi<DropLink>(() => `/api/links/${route.params.id}`, {
   key: linkKey,
   query: computed(() => (pinned.value ? { v: pinned.value } : {})),
   ...(import.meta.client ? prefetchedOptions(linkKey) : {}),
 })
+await (pinned.value ? target : undefined)
 
 async function settle() {
   const link = target.data.value
@@ -29,8 +30,6 @@ async function settle() {
     { replace: true },
   )
 }
-await settle()
-watch(() => target.data.value, settle)
 
 const { drop, comments } = provideDrop(
   () => target.data.value?.id ?? route.params.id,
@@ -38,7 +37,9 @@ const { drop, comments } = provideDrop(
     target.data.value && target.data.value.version !== target.data.value.latest ? target.data.value.version : undefined,
   true,
 )
-await Promise.all([drop, comments])
+await Promise.all([target, drop, comments])
+await settle()
+watch(() => target.data.value, settle)
 const viewerKey = useViewerKey(() => drop.data.value)
 useSeoMeta({ title: () => drop.data.value?.title ?? "Drop", robots: "noindex, nofollow" })
 const origin = useRequestURL().origin

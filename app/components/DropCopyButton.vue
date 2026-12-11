@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { CopyButton, type CopyValue } from "vite-hub/ui"
-import "#shared/copy-icon.css"
 
 defineOptions({ inheritAttrs: false })
 defineProps<{ value: CopyValue }>()

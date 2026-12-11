@@ -25,24 +25,40 @@ async function prepare(lang: CodeLanguage) {
   }
 }
 
-function decorate(doc: ProseMirrorNode): DecorationSet {
+type Span = { from: number; to: number; style: string }
+
+const spansOf = new WeakMap<ProseMirrorNode, { lang: CodeLanguage; spans: Span[] }>()
+
+function tokenSpans(node: ProseMirrorNode, lang: CodeLanguage, shiki: Highlighter) {
+  const cached = spansOf.get(node)
+  if (cached?.lang === lang) return cached.spans
+  const spans: Span[] = []
+  for (const line of shiki.codeToTokens(node.textContent, { lang, themes: THEMES }).tokens)
+    for (const token of line) {
+      const style = stringifyTokenStyle(token.htmlStyle ?? {})
+      if (style) spans.push({ from: token.offset, to: token.offset + token.content.length, style })
+    }
+  spansOf.set(node, { lang, spans })
+  return spans
+}
+
+export function decorate(doc: ProseMirrorNode): DecorationSet {
   if (!highlighter) return DecorationSet.empty
   const decorations: Decoration[] = []
   doc.descendants((node, pos) => {
     if (node.type.name !== "codeBlock") return
     const lang = codeLanguage(node.attrs.language)
     if (lang && loaded.has(lang))
-      for (const line of highlighter!.codeToTokens(node.textContent, { lang, themes: THEMES }).tokens)
-        for (const token of line) {
-          const style = stringifyTokenStyle(token.htmlStyle ?? {})
-          const from = pos + 1 + token.offset
-          if (style)
-            decorations.push(Decoration.inline(from, from + token.content.length, { class: "shiki-token", style }))
-        }
+      for (const span of tokenSpans(node, lang, highlighter!))
+        decorations.push(
+          Decoration.inline(pos + 1 + span.from, pos + 1 + span.to, { class: "shiki-token", style: span.style }),
+        )
     return false
   })
   return DecorationSet.create(doc, decorations)
 }
+
+export const prepareLanguage = prepare
 
 export const CodeHighlight = Extension.create({
   name: "codeHighlight",

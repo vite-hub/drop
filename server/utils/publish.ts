@@ -26,7 +26,6 @@ import { updateDrop } from "./drop-update"
 import { embedSection, embedWarnings, privateEmbeds } from "./embed-access"
 import { planPlacement, requireFolder } from "./folders"
 import type { Identity } from "./identity"
-import { problemLine } from "./markdown-document"
 import { createSiteDrop } from "./review"
 import { createLinkDrop } from "./link-items"
 import { DecisionsInput, toDecisions } from "./decisions"
@@ -522,7 +521,10 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
       warnings = appLinkIssues({ "doc.html": new TextDecoder().decode(bytes) }, ["doc.html"]).filter(
         (issue) => !issue.startsWith("doc.html links to"),
       )
-    if (row.warnings.length) warnings = row.warnings.map(problemLine)
+    if (row.warnings.length) {
+      const { problemLine } = await import("./markdown-document")
+      warnings = row.warnings.map(problemLine)
+    }
     if (previous && (input.share || input.slug))
       await updateDrop(
         (await findDrop(row.id, event))!,

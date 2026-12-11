@@ -115,7 +115,9 @@ export function useLiveEditor(drop: Ref<DropDetail>, options: { publicView: bool
     opening.value = true
     try {
       const [{ useLiveRoom }, { documentId: id }] = await Promise.all([
-        import("~/composables/live-room"),
+        import.meta.server
+          ? Promise.reject(new Error("The editor opens in the browser."))
+          : import("~/composables/live-room"),
         $fetch<{ documentId: string }>(`/api/drops/${dropId}/edit`, { method: "POST" }),
       ])
       if (!scope.active || drop.value.id !== dropId || drop.value.version !== version) return

@@ -2,7 +2,9 @@ import assert from "node:assert/strict"
 import { chromium } from "playwright"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
-import { injectRuntime, withVariantBar } from "../../shared/plan-runtime.ts"
+import { injectRuntime, loadPicker, withVariantBar } from "../../shared/plan-runtime.ts"
+
+await loadPicker()
 
 // A prototype on Drop's canvas: three items side by side, which the picker moves with transforms as the reader pans.
 const html = `<!doctype html><html><head><meta charset="utf-8"></head><body>

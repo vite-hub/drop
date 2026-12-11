@@ -1,6 +1,6 @@
 import { DOC_WIDTHS, type DocWidth, imageSource, planDocument } from "#shared/documents"
 import type { FrameMessage } from "#shared/frame-messages"
-import { injectRuntime, withVariantBar } from "#shared/plan-runtime"
+import { awaitsPicker, injectRuntime, loadPicker, withVariantBar } from "#shared/plan-runtime"
 import { answeredBy } from "#shared/reply-faces"
 import { appLocation, appPageFor, appStaticPageFor, buildProjectDocument } from "#shared/project-bundle"
 import type { DropComment, DropDetail, DropRuntimeError } from "#shared/types"
@@ -8,6 +8,7 @@ import type { ViewerTool } from "~/composables/useViewerAnnotations"
 import type { Presence } from "~/composables/usePresence"
 import type { FrameBox } from "./useDropFrame"
 import { readMediaSpots, saveMediaSpot } from "../lib/media-resume.client"
+import { retryingLoad } from "../lib/retry-load"
 
 type RuntimeReport = {
   kind: Extract<FrameMessage, { type: "runtime-error" }>["kind"]
@@ -137,11 +138,25 @@ export function useViewerFrame(options: {
     pages.value.includes(path) &&
     files.value[path] === undefined &&
     !readPages.value.has(path)
-  function appDocument(path: string) {
-    if (unread(path)) return ""
+  const pickerLoaded = shallowRef(false)
+  const startPicker = retryingLoad(loadPicker, {
+    ready: () => (pickerLoaded.value = true),
+    failed: (error) => reportClientError("prototype-picker", error, { drop: drop.value.id }),
+  })
+  function waitsForPicker(html: string) {
+    if (!awaitsPicker(html)) return false
+    void startPicker()
+    return !pickerLoaded.value
+  }
+  function projectDocument(path: string) {
     const html = readPages.value.get(path)
     const source = html != null ? { ...files.value, [path]: html } : files.value
-    return injectRuntime(buildProjectDocument(source, path), dark.value, startInset, true)
+    return buildProjectDocument(source, path)
+  }
+  function appDocument(path: string) {
+    if (unread(path)) return ""
+    const document = projectDocument(path)
+    return waitsForPicker(document) ? "" : injectRuntime(document, dark.value, startInset, true)
   }
   const content = computed(() => frameContent())
   const kept = shallowRef<{ id: string; content: string } | null>(null)
@@ -185,9 +200,11 @@ export function useViewerFrame(options: {
     }
     if (attached.deferred.value) return markdownDocument(drop.value)
     if (!attached.ready.value) return ""
+    const source = attached.inline(drop.value.content ?? "")
+    if (kind === "html" && waitsForPicker(source)) return ""
     return planDocument(
       kind,
-      attached.inline(drop.value.content ?? ""),
+      source,
       dark.value,
       attached.inline(drop.value.html ?? ""),
       startInset,
@@ -286,6 +303,23 @@ export function useViewerFrame(options: {
   const embeds = useDocEmbeds(drop, attached, dark)
 
   const reading = new Map<string, string[]>()
+  watch([frameKey, frame, () => drop.value.id, () => drop.value.version], () => reading.clear(), {
+    flush: "sync",
+  })
+
+  async function answerFrames(path: string, ids: string[]) {
+    const document = projectDocument(path)
+    if (awaitsPicker(document)) {
+      const { id, version } = drop.value
+      const key = frameKey.value
+      const shown = frame.value
+      if (!(await startPicker())) return
+      if (frame.value !== shown || frameKey.value !== key || drop.value.id !== id || drop.value.version !== version)
+        return
+    }
+    const html = injectRuntime(document, dark.value, startInset, true)
+    for (const id of ids) send({ type: "document", id, html })
+  }
 
   const isDraft = () => options.draft?.() ?? false
   const draftFrame = ref(false)
@@ -374,9 +408,9 @@ export function useViewerFrame(options: {
       case "page": {
         if (!isApp.value || !unread(message.page)) return
         readPages.value = new Map(readPages.value).set(message.page, message.html ?? null)
-        for (const id of reading.get(message.page) ?? [])
-          send({ type: "document", id, html: appDocument(message.page) })
+        const ids = reading.get(message.page)
         reading.delete(message.page)
+        if (ids) void answerFrames(message.page, ids)
         if (message.page !== page.value) return
         frameDocument = srcdoc.value
         return send({ type: "document", html: frameDocument })
@@ -384,7 +418,7 @@ export function useViewerFrame(options: {
       case "frame-request": {
         if (!isApp.value) return
         const target = appPageFor(pages.value, message.path)
-        if (!unread(target)) return send({ type: "document", id: message.id, html: appDocument(target) })
+        if (!unread(target)) return void answerFrames(target, [message.id])
         reading.set(target, [...(reading.get(target) ?? []), message.id])
         return send({ type: "read", page: target })
       }

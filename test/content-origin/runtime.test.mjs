@@ -12,7 +12,8 @@ const { isHashedAsset, serveAppFile } = await import("../../server/utils/app-fil
 const { publishApp } = await import("../../server/utils/drops.ts")
 const { appLocation, appPageFor, buildProjectDocument, pageAt, pageUrl } =
   await import("../../shared/project-bundle.ts")
-const { injectRuntime, OPAQUE_ORIGIN_SHIM, prependToHead } = await import("../../shared/plan-runtime.ts")
+const { injectRuntime, OPAQUE_ORIGIN_SHIM } = await import("../../shared/plan-runtime.ts")
+const { prependToHead } = await import("../../shared/html-head.ts")
 
 migrate()
 beforeEach(() => {

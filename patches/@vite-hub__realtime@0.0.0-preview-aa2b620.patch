@@ -1,0 +1,34 @@
+diff --git a/dist/server-Dn4DHiqs.js b/dist/server-Dn4DHiqs.js
+index f457cc4cc9065e001ab967ae588ff43436d06b52..c63c7d24d846993fede97b8aa15c88875ce116d8 100644
+--- a/dist/server-Dn4DHiqs.js
++++ b/dist/server-Dn4DHiqs.js
+@@ -4,7 +4,6 @@ import { t as realtimeErrorDiagnostics } from "./error-diagnostics-q54T08Bi.js";
+ import { i as assertRealtimeCheckpoint, n as isRealtimeDocumentConflict, r as assertRealtimeAccess, t as RealtimeDocumentConflict } from "./conflict-DkuFtRQH.js";
+ import { n as realtimeDocumentLayout, t as readRealtimeStatus } from "./layout-BQwRLTH0.js";
+ import { a as keepRealtimeFinalNewline, c as realtimeJsonEqual, d as writeRealtimeStatus, i as diffRealtimeYDoc, l as realtimeStatusFingerprint, n as containsRealtimeState, o as readRealtimeYDoc, r as createRealtimeYDoc, s as realtimeCodecReadsBack, t as checkRealtimeBody, u as writeRealtimeFields } from "./document-DARnXm4-.js";
+-import { r as realtimeMarkdownEditor } from "./editor-DzhKM4Gt.js";
+ import { a as internalRequestHeader, c as localNotifiers, f as roomRequestError, h as workerDurableObjects, i as durableRoomsInstance, l as localRequesters, m as toDurableRequestReply, n as defaultRequestTimeout, o as isDurableSockets, p as routePrefix, r as defaultRequestWait, s as isRealtimeDurableObjectNamespace } from "./request-DB70Dk-W.js";
+ import { i as requestLog, n as realtimeRoomFields, r as realtimeRoomLabel, t as logRealtime } from "./log-NlQi6kow.js";
+ import { getViteHubErrorShape } from "@vite-hub/runtime";
+@@ -695,10 +694,11 @@ function roomScope(definition, user) {
+ 	if (definition.document !== false || definition.scope !== "user") return void 0;
+ 	return user === null ? "anonymous" : `user:${user}`;
+ }
++const defaultEditor = async () => (await import("./editor-DzhKM4Gt.js")).r;
+ async function restoreRealtimeDocument(markdown, baselineDigest, stored) {
+ 	const update = storedUpdate(stored?.update_blob);
+ 	const storedDigest = typeof stored?.baseline_digest === "string" ? stored.baseline_digest : void 0;
+-	if (!update || storedDigest !== baselineDigest) return await createRealtimeYDoc(realtimeMarkdownEditor, { body: markdown });
++	if (!update || storedDigest !== baselineDigest) return await createRealtimeYDoc(await defaultEditor(), { body: markdown });
+ 	const document = new Y.Doc();
+ 	try {
+ 		Y.applyUpdate(document, update);
+@@ -765,7 +765,7 @@ function resolveRealtimeDefinition(definition) {
+ 		name: "maxWait",
+ 		reason: "below-debounce"
+ 	});
+-	const configured = definition.editor ?? realtimeMarkdownEditor;
++	const configured = definition.editor ?? defaultEditor;
+ 	const resolved = {
+ 		adapter,
+ 		definition,

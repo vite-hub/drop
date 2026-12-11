@@ -64,7 +64,6 @@ for (const [name, value] of Object.entries({
   useNotify: () => ({ problem: () => "problem", alert() {}, fail() {} }),
   onMounted: () => {},
   useCommentsOutbox: () => app,
-  useNuxtApp: () => ({ $auth: {} }),
   useUserSession: () => ({ signOut }),
   duringSessionChange,
   carryPrefetched,

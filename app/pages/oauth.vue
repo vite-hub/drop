@@ -5,8 +5,8 @@ import { signInPath } from "#shared/sign-in"
 useSeoMeta({ title: "Connect an agent", robots: "noindex" })
 
 const route = useRoute("oauth")
-const { $auth } = useNuxtApp()
-const { loggedIn, user, signIn, ready: sessionKnown } = useUserSession($auth)
+const auth = useAuthClient()
+const { loggedIn, user, signIn, ready: sessionKnown } = useUserSession()
 const { data: method } = await useSignInMethod()
 const mounted = useMounted()
 const ready = computed(() => mounted.value && sessionKnown.value)
@@ -18,7 +18,7 @@ const { data: client } = useAsyncData(
   keys.oauthClient,
   async () => {
     if (!loggedIn.value || !valid.value) return null
-    const { data, error } = await $auth.oauth2.publicClient({ query: { client_id: clientId.value } })
+    const { data, error } = await auth.oauth2.publicClient({ query: { client_id: clientId.value } })
     if (error) throw new Error(error.message || "Couldn't load this agent. Start the connection again.")
     return data
   },
@@ -61,7 +61,7 @@ async function answer(accept: boolean) {
   pending.value = accept ? "allow" : "deny"
   error.value = ""
   try {
-    const { data, error: failure } = await $auth.oauth2.consent({ accept })
+    const { data, error: failure } = await auth.oauth2.consent({ accept })
     if (failure)
       throw answerError(
         failure.message || "This authorization link is invalid or has expired. Start again from your agent.",
