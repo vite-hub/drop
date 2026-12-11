@@ -5,15 +5,15 @@
     "title": "Drop",
     "screenshots": [
       {
-        "path": "screenshots/comments.png",
+        "path": "ui/public/screenshots/comments.png",
         "alt": "A plan open in Drop with comments pinned to highlighted lines, a reply thread, and the comments panel listing open threads to resolve."
       },
       {
-        "path": "screenshots/history.png",
+        "path": "ui/public/screenshots/history.png",
         "alt": "Version 2 of the plan compared with version 1: added and removed lines in a diff, and the history panel with each version's note."
       },
       {
-        "path": "screenshots/folder.png",
+        "path": "ui/public/screenshots/folder.png",
         "alt": "A team folder of drops, a board app and three Markdown docs, with the folder's description, owner, access and lifetime."
       }
     ]
