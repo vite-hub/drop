@@ -9,12 +9,15 @@ The **Drop extension** puts Drop's review toolbar on any website you open, even 
 
 It's the same toolbar people get on a [live site review](/docs/sites), with a **Comments** button and **Marker** and **Measure** under **More** (⋯). The difference is that you don't need anyone to add a script to the site.
 
+::docs-figure{src="/shots/extension/wiki-comment.png" alt="Notes pinned to a Wikipedia article, and one being written" width="1280" height="800"}
+::
+
 ## Install {#install}
 
 | Browser | Where to get it |
 | --- | --- |
-| Chrome | Chrome Web Store. The listing goes live once the extension is published. |
-| Firefox 128 or newer | Firefox Add-ons. The listing goes live once the extension is published. |
+| Chrome | [Chrome Web Store](https://chromewebstore.google.com/detail/odjfncmfkicfogfdjhpoccoadbmpfhdc) |
+| Firefox 128 or newer | [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/vitehub-drop/) |
 
 Installing opens a **welcome page** that walks you through five steps: what Drop does, which Drop you use, connecting your account, where the hand shows, and trying it on example.com. You can skip connecting and do it later from the toolbar button.
 
