@@ -324,6 +324,13 @@ test("a pull sits on the page and grows past the text column", async () => {
     assert.ok(Math.abs(beside.pull.left - (beside.width - cardBox.x - cardBox.width)) < 2, report)
     assert.ok(Math.abs(beside.title - beside.column.left) < 1, report)
     assert.ok(Math.abs(cardBox.y - lineBox.y) < 16, report)
+
+    await page.emulateMedia({ media: "print" })
+    assert.equal(await frame.locator("html").getAttribute("data-drop-rail"), "open")
+    const printed = await layout()
+    assert.ok(Math.abs(printed.pull.left - printed.column.left) < 1, JSON.stringify(printed))
+    assert.ok(Math.abs(printed.pull.right - printed.column.right) < 1, JSON.stringify(printed))
+    assert.equal(await frame.locator("article.typeset").evaluate((article) => getComputedStyle(article).left), "auto")
   } finally {
     await browser.close()
   }

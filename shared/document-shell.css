@@ -268,22 +268,29 @@ p.render-error {
    The doc then moves right by half what the pull grew, so the pull and the cards sit as far from either edge. It moves
    with `left`, not a transform, since the cards and pins are placed from the article's box. In the pull's rule 100% is
    the text's width; in the article's it's the text and the margin's. Where nothing grows, the article stays put. */
-[data-drop-rail="open"] .typeset:not(:has(.cr)) > .cd-pull[data-wide] {
-  --comark-wide-start: calc(100vw - var(--drop-right, 0px) - 100% - var(--drop-rail) - 3rem);
-}
-[data-drop-rail="open"] main > .typeset:not(:has(.cr)):has(> .cd-pull[data-wide]) {
-  --drop-pull-grow: max(
-    0px,
-    min(100vw - var(--drop-right, 0px) - 100% - 3rem, var(--comark-wide-max, 72rem) - 100% + var(--drop-rail))
-  );
-  position: relative;
-  left: max(0px, (var(--drop-pull-grow) + var(--drop-shift, 0px) - var(--drop-right, 0px)) / 2);
+@media screen {
+  [data-drop-rail="open"] .typeset:not(:has(.cr)) > .cd-pull[data-wide] {
+    --comark-wide-start: calc(100vw - var(--drop-right, 0px) - 100% - var(--drop-rail) - 3rem);
+  }
+  [data-drop-rail="open"] main > .typeset:not(:has(.cr)):has(> .cd-pull[data-wide]) {
+    --drop-pull-grow: max(
+      0px,
+      min(100vw - var(--drop-right, 0px) - 100% - 3rem, var(--comark-wide-max, 72rem) - 100% + var(--drop-rail))
+    );
+    position: relative;
+    left: max(0px, (var(--drop-pull-grow) + var(--drop-shift, 0px) - var(--drop-right, 0px)) / 2);
+  }
 }
 /* Workaround: onmax/comark-ui#546. comark-diff's own margin outranks the typeset's wide margin, so the pull grew
    wider without moving left. This is the typeset's margin, from the values its wide rule sets on the pull. Each file
    also painted a flat page color over Drop's grain, a darker box in dark mode and a whiter one in light. */
 :is(.typeset, .typeset > .cr) > .cd-pull[data-wide] {
   margin-inline: clamp(-1 * var(--_ty-start), (100% - var(--_ty-wide)) / 2, 100% + var(--_ty-end) - var(--_ty-wide)) 0;
+
+  @media print {
+    width: 100%;
+    margin-inline: 0;
+  }
 }
 .typeset .cd-pull-file {
   background: none;
