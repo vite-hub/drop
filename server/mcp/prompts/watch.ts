@@ -2,7 +2,7 @@ import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { defineMcpPrompt } from "nitro-mcp-toolkit"
 import * as v from "valibot"
 import { requireIdentity } from "../../utils/identity"
-import { latestWatchable, MAX_WATCHED, mintWatch, WATCH_EVENTS, WATCH_HOW_TO } from "../../utils/watch"
+import { latestWatchable, MAX_WATCHED, mintWatch, WATCH_EVENTS, WATCH_FROM, WATCH_HOW_TO } from "../../utils/watch"
 
 const list = (text?: string) => {
   const items = text
@@ -16,7 +16,7 @@ export default defineMcpPrompt({
   name: "watch",
   title: "How to watch a drop",
   description:
-    "Hear back when the owner comments, approves or decides. Gives a watch URL for the drops or folder you name, or for your latest drop.",
+    "Hear back when the owner, or someone who can edit the drop, comments, approves or decides. Gives a watch URL for the drops or folder you name, or for your latest drop.",
   inputSchema: toStandardJsonSchema(
     v.object({
       drops: v.optional(
@@ -26,9 +26,17 @@ export default defineMcpPrompt({
       events: v.optional(
         v.pipe(v.string(), v.description(`Comma-separated: ${WATCH_EVENTS.join(", ")}. All by default.`)),
       ),
+      from: v.optional(
+        v.pipe(
+          v.string(),
+          v.description(
+            "Whose acts wake it: owner (your user only), editors (your user and people who can edit the drop, the default), or anyone (everyone who can comment, guests included).",
+          ),
+        ),
+      ),
     }),
   ),
-  handler: async ({ drops, folder, events }, event) => {
+  handler: async ({ drops, folder, events, from }, event) => {
     const who = await requireIdentity(event)
     const named = list(drops)
     const latest = named || folder ? undefined : await latestWatchable(event, who)
@@ -38,6 +46,7 @@ export default defineMcpPrompt({
       drops: named ?? (latest ? [latest.id] : []),
       folder,
       events: v.parse(v.optional(v.array(v.picklist(WATCH_EVENTS))), list(events)),
+      from: v.parse(v.optional(v.picklist(WATCH_FROM)), from?.trim() || undefined),
     })
     const what = latest ? `your latest drop, ${latest.title} (${latest.id})` : "what you named"
     return `Watch URL for ${what}: ${url}\n${WATCH_HOW_TO}`

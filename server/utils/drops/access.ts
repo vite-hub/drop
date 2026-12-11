@@ -24,11 +24,8 @@ export function permissions(drop: DropRow, who: Identity | null) {
     }
   const owner = Boolean(who && who.userId === drop.ownerId)
   const team = teamOf(drop)
-  const held: Share | null = sharePolicy().mode === "team" || team ? "team" : null
-  const grants = (drop.grants ?? (drop.share === "private" ? [] : [{ share: drop.share }])).flatMap((grant) =>
-    drop.shareReview && isPublic(grant.share) ? (held ? [{ share: held }] : []) : [grant],
-  )
-  const level = drop.expired ? -1 : Math.max(-1, ...grants.map((grant) => levelFor(grant, drop, who)))
+  const grants = grantsOf(drop)
+  const level = levelOf(drop, who, grants)
   const available = !drop.ownerBanned
   const live = available && !drop.expired
   if (drop.draftImage)
@@ -56,7 +53,19 @@ export function permissions(drop: DropRow, who: Identity | null) {
   }
 }
 
-function levelFor(grant: Grant, drop: DropRow, who: Identity | null) {
+function grantsOf(drop: DropRow) {
+  const held: Share | null = sharePolicy().mode === "team" || teamOf(drop) ? "team" : null
+  return (drop.grants ?? (drop.share === "private" ? [] : [{ share: drop.share }])).flatMap((grant) =>
+    drop.shareReview && isPublic(grant.share) ? (held ? [{ share: held }] : []) : [grant],
+  )
+}
+
+export const levelOf = (drop: DropRow, who: Reader, grants = grantsOf(drop)) =>
+  drop.expired ? -1 : Math.max(-1, ...grants.map((grant) => levelFor(grant, drop, who)))
+
+type Reader = Pick<Identity, "teams"> | null
+
+function levelFor(grant: Grant, drop: DropRow, who: Reader) {
   if (isPublic(grant.share)) return shareLevel(grant.share, who !== null)
   return shareLevel(grant.share, onTeam(teamOf(drop), who, sharePolicy().mode === "team"))
 }

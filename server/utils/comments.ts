@@ -313,7 +313,7 @@ export async function threadsFor(row: Commented, { open = false } = {}) {
   return { threads: list.shot ? threads.filter((thread) => thread.meta.dropId === row.id) : threads, attachments }
 }
 
-export async function ownerCommentsSince(rows: Commented[], userId: string, since: number) {
+export async function peopleCommentsSince(rows: Commented[], since: number, author?: string) {
   const lists = await Promise.all(rows.map(async (row) => ({ row, list: await commentList(row) })))
   const threads = commentsSchema.vitehubCommentThreads
   const messages = commentsSchema.vitehubCommentMessages
@@ -325,6 +325,7 @@ export async function ownerCommentsSince(rows: Commented[], userId: string, sinc
       n: threads.n,
       metadata: threads.metadata,
       message: messages.id,
+      author: messages.authorId,
       at: messages.createdAt,
     })
     .from(threads)
@@ -333,7 +334,7 @@ export async function ownerCommentsSince(rows: Commented[], userId: string, sinc
       and(
         inArray(threads.subjectKind, ["drop", "site"]),
         inArray(threads.subjectId, sql`(SELECT value FROM json_each(${subjects}))`),
-        eq(messages.authorId, userId),
+        author === undefined ? undefined : eq(messages.authorId, author),
         isNull(messages.actor),
         gte(messages.createdAt, since),
       ),
@@ -346,7 +347,7 @@ export async function ownerCommentsSince(rows: Commented[], userId: string, sinc
           hit.id === list.subject.id &&
           (!list.shot || metaDropId(hit.metadata) === row.id),
       )
-      .map(({ row }) => ({ drop: row.id, n: hit.n, message: hit.message, at: hit.at })),
+      .map(({ row }) => ({ drop: row.id, n: hit.n, message: hit.message, author: hit.author, at: hit.at })),
   )
 }
 

@@ -986,7 +986,10 @@ test("a comment carried to v2 takes replies; the agent answers in the thread and
   const read = await call(readDrop, { id: v2.id })
   assert.equal(listed.agent, null, "the person's own comment")
   assert.deepEqual(listed.replies[0].agent, { name: "Claude", image: "/agents/claude.svg" })
-  assert.match(read.content[0].text, /Why Friday\? \(Owner, on v1\)\n {3}↳ Claude \(Owner\): QA signs off Thursday/)
+  assert.match(
+    read.content[0].text,
+    /Why Friday\? \(Owner, on v1\) \[owner\]\n {3}↳ \[agent\] Claude \(Owner\): QA signs off Thursday/,
+  )
   assert.equal(read.structuredContent.comments[0].replies.length, 1)
 
   // A resolved thread still takes a reply, and stays resolved.
@@ -1043,7 +1046,7 @@ test("a reply names the harness the agent declared, through the client it signed
     agent: { harness: "Claude Code", session: { thread: "javascript:alert(1)" } },
   })
   assert.deepEqual(other.structuredContent.reply.agent, claude, "a thread that isn't http(s) or t3-thread is dropped")
-  assert.match((await call(readDrop, { id: doc.id })).content[0].text, /↳ Claude Code \(Owner\): Friday\./)
+  assert.match((await call(readDrop, { id: doc.id })).content[0].text, /↳ \[agent\] Claude Code \(Owner\): Friday\./)
 
   state.who = { ...who, actorKind: "browser", actorName: who.name }
   assert.deepEqual((await commentsGet(route(doc.id)))[0].replies[0].agent, { ...claude, thread })

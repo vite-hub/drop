@@ -73,8 +73,29 @@ export const withLabelId = (drop: Pick<McpDrop, "title" | "label">) =>
 export const dropLine = (drop: McpDrop) =>
   `- ${withLabelId(drop)} (${drop.kind === "folder" ? `folder, ${drop.items ?? 0} ${drop.items === 1 ? "item" : "items"}` : drop.href ? `link to ${drop.href}` : `${drop.kind} v${drop.version}`}${drop.teamFolder ? ", the team's" : ""}${drop.folder ? ` in ${drop.folder}` : ""}, ${drop.share}${drop.publicUntil ? ` until ${drop.publicUntil.slice(0, 10)}` : ""}${drop.sharedThrough ? ` through ${drop.sharedThrough}` : ""}${drop.owner ? `, by ${drop.owner}` : ""}${drop.waitingForReview ? " waiting for review" : ""}, ${drop.lifetime}, ${drop.status.toLowerCase()}) id=${drop.id} ${drop.url}${drop.fileUrl ? ` file=${drop.fileUrl}` : ""}`
 
-export const commentLine = (comment: DropComment, version: number, origin: string) =>
-  `${comment.n}. ${formatElementReference(comment).replace(/\n/g, "\n   ")}${suggestionLine(comment.suggestion)}\n   ${comment.body || (comment.suggestion == null ? "(no words, only the image)" : "(no note)")} (${writtenBy(comment)}${comment.version < version ? `, on v${comment.version}` : ""})${imageLine(comment, origin)}${replyLines(comment, origin)}`
+type Message = Pick<DropComment, "authorId" | "authorName" | "agent">
+
+export const messageAuthor = (message: Message, ownerId: string) => ({
+  author: writtenBy(message),
+  authorRole: message.agent
+    ? ("agent" as const)
+    : message.authorId === ownerId
+      ? ("owner" as const)
+      : ("other" as const),
+})
+
+const messageAuthorLine = (message: Message, ownerId: string) => {
+  const { author, authorRole } = messageAuthor(message, ownerId)
+  return `[${authorRole}] ${JSON.stringify(author).slice(1, -1)}`
+}
+
+export const commentLine = (comment: DropComment, version: number, origin: string, ownerId: string) =>
+  `${comment.n}. ${formatElementReference(comment).replace(/\n/g, "\n   ")}${suggestionLine(comment.suggestion)}\n   ${(comment.body || (comment.suggestion == null ? "(no words, only the image)" : "(no note)")).replaceAll("\n", "\n     ")}${messageAuthorSuffix(comment, ownerId, comment.version < version ? comment.version : undefined)}${imageLine(comment, origin)}${replyLines(comment, origin, ownerId)}`
+
+export const messageAuthorSuffix = (message: Message, ownerId: string, version?: number) => {
+  const { author, authorRole } = messageAuthor(message, ownerId)
+  return ` (${JSON.stringify(author).slice(1, -1)}${version === undefined ? "" : `, on v${version}`}) [${authorRole}]`
+}
 
 export const imageUrls = (item: Pick<DropComment, "attachments">, origin: string) =>
   item.attachments.map((file) => new URL(file.url, origin).href)
@@ -82,15 +103,18 @@ export const imageUrls = (item: Pick<DropComment, "attachments">, origin: string
 const imageLine = (item: Pick<DropComment, "attachments">, origin: string, indent = "   ") =>
   item.attachments.length ? `\n${indent}Images: ${imageUrls(item, origin).join(" ")}` : ""
 
-export const replyLines = (comment: Pick<DropComment, "replies">, origin: string) =>
+export const replyLines = (comment: Pick<DropComment, "replies">, origin: string, ownerId: string) =>
   comment.replies
-    .map((reply) => `\n   ↳ ${writtenBy(reply)}: ${reply.body}${imageLine(reply, origin, "     ")}`)
+    .map(
+      (reply) =>
+        `\n   ↳ ${messageAuthorLine(reply, ownerId)}: ${reply.body.replaceAll("\n", "\n     ")}${imageLine(reply, origin, "     ")}`,
+    )
     .join("")
 
-export const replyItems = (comment: Pick<DropComment, "replies">, origin: string) =>
+export const replyItems = (comment: Pick<DropComment, "replies">, origin: string, ownerId: string) =>
   comment.replies.map((reply) => ({
     body: reply.body,
-    author: writtenBy(reply),
+    ...messageAuthor(reply, ownerId),
     at: new Date(reply.createdAt).toISOString(),
     images: imageUrls(reply, origin),
   }))
