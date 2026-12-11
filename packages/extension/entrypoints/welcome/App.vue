@@ -283,7 +283,9 @@ function tryIt(url: string) {
               class="size-4 shrink-0 text-dimmed"
             />
           </a>
-          <p class="text-sm text-muted">Or open any page{{ isFirefox ? "" : " or PDF" }} you like and press Drop there.</p>
+          <p class="text-sm text-muted">
+            Or open any page{{ isFirefox ? "" : " or PDF" }} you like and press Drop there.
+          </p>
         </div>
         <div v-if="!connected" class="flex items-center gap-3 rounded-lg bg-elevated p-4 text-sm">
           <UIcon name="i-mingcute-information-line" class="size-5 shrink-0 text-muted" />
