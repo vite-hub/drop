@@ -35,8 +35,14 @@ const STYLE =
 .box { position: fixed; border: 2px solid var(--mark); border-radius: 4px; background: color-mix(in oklab, var(--mark) 16%, transparent); pointer-events: none; }
 .mark { position: fixed; border: 1.5px dashed var(--mark); border-radius: 4px; pointer-events: none; }
 .card { position: fixed; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); box-shadow: 0 8px 28px rgb(0 0 0 / .16); overflow: hidden; }
-.pop { width: 320px; padding: 6px; border-radius: 22px; }
-.thread { width: 340px; max-height: min(480px, calc(100vh - 32px)); }
+/* As Drop's cards: the corner nearest the pin is the tight one. The new-comment bubble is its own frame, an edge drawn
+   as a ring, with the field inside it edgeless. */
+.pop { width: 288px; border: 0; border-radius: 6px 18px 18px 18px; box-shadow: 0 0 0 1px var(--border), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
+.pop.above { border-radius: 18px 18px 18px 6px; }
+.pop:has(textarea:focus-visible) { box-shadow: 0 0 0 1px var(--ring), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
+.pop .field { border: 0; background: none; }
+.thread { width: 340px; max-height: min(480px, calc(100vh - 32px)); border-radius: 6px 16px 16px 16px; }
+.thread.left { border-radius: 16px 6px 16px 16px; }
 .list { width: 360px; max-height: min(520px, calc(100vh - 96px)); }
 .head { display: flex; align-items: center; gap: 4px; height: 40px; flex: none; padding: 0 6px 0 12px; border-bottom: 1px solid var(--border); }
 .head .title { margin-right: auto; font: 500 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .02em; }
@@ -1159,9 +1165,12 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const height = thread.offsetHeight;
     let left, top;
     if (at) {
-      left = at.x + 36 + width <= innerWidth - 8 ? at.x + 36 : at.x - width - 12;
+      const right = at.x + 36 + width <= innerWidth - 8;
+      left = right ? at.x + 36 : at.x - width - 12;
+      thread.classList.toggle("left", !right);
       top = at.y - 28;
     } else {
+      thread.classList.remove("left");
       left = innerWidth - width - 16; top = innerHeight - height - 64;
     }
     thread.style.left = Math.max(8, Math.min(left, innerWidth - width - 8)) + "px";
@@ -1638,9 +1647,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     layout();
   }
   function positionComposer(anchor) {
-    const width = Math.min(320, innerWidth - 16);
+    const width = Math.min(288, innerWidth - 16);
     pop.style.width = width + "px";
     const below = anchor.bottom + 8 + pop.offsetHeight <= innerHeight;
+    pop.classList.toggle("above", !below);
     pop.style.left = Math.max(8, Math.min(anchor.left, innerWidth - width - 8)) + "px";
     pop.style.top = Math.max(8, below ? anchor.bottom + 8 : anchor.top - pop.offsetHeight - 8) + "px";
   }
