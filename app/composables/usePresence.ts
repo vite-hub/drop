@@ -1,3 +1,4 @@
+import { PresenceSelection } from "#shared/frame-messages"
 import type { DropDetail } from "#shared/types"
 import type { RealtimeRoom } from "vite-hub/realtime/client"
 import * as v from "valibot"
@@ -14,10 +15,11 @@ export interface PresenceCursor {
   key: string
   name: string
   color: string
-  selector: string
-  x: number
-  y: number
+  selector?: string
+  x?: number
+  y?: number
   typing?: string
+  selection?: PresenceSelection
 }
 
 const TYPING_MAX = 500
@@ -31,6 +33,7 @@ const PresenceState = v.object({
   cursor: v.fallback(v.nullish(Spot), undefined),
   comments: v.fallback(v.optional(v.string()), undefined),
   typing: v.fallback(v.nullish(Typing), undefined),
+  selection: v.fallback(v.nullish(PresenceSelection), undefined),
 })
 const stateOf = (state: unknown) => {
   const parsed = v.safeParse(PresenceState, state)
@@ -54,6 +57,7 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
   const approvalNotices = ref(0)
   let generation = 0
   let typed: string | null = null
+  let selected: { id: string; at: string | null; selection: PresenceSelection } | null = null
   function leave() {
     generation++
     typed = null
@@ -79,7 +83,9 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
         identity: { id: me.value.id, name: me.value.name, ...(me.value.image ? { image: me.value.image } : {}) },
       })
       joined.setLocal("active", active.value)
-      joined.setLocal("at", options.at())
+      const at = options.at()
+      joined.setLocal("at", at)
+      if (selected?.id === id && selected.at === at) joined.setLocal("selection", selected.selection)
       joined.onUpdate(() => tick.value++)
       joined.onNotice((body) => {
         if (body && typeof body === "object" && "type" in body && body.type === "approval") approvalNotices.value++
@@ -91,12 +97,18 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
   )
   onScopeDispose(leave)
   watch(active, (value) => room.value?.setLocal("active", value))
-  watch(options.at, (value) => {
-    room.value?.setLocal("at", value)
-    room.value?.setLocal("cursor", null)
-    room.value?.setLocal("typing", null)
-    typed = null
-  })
+  watch(
+    [() => drop.value.id, options.at],
+    ([, at]) => {
+      selected = null
+      room.value?.setLocal("selection", null)
+      room.value?.setLocal("cursor", null)
+      room.value?.setLocal("typing", null)
+      room.value?.setLocal("at", at)
+      typed = null
+    },
+    { flush: "sync" },
+  )
 
   const people = computed<PresencePerson[]>(() => {
     void tick.value
@@ -128,15 +140,16 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
     const byClient = new Map(current.people().map((person) => [person.clientId, person]))
     for (const [clientId, raw] of current.states()) {
       const person = byClient.get(clientId)
-      const { at, cursor, typing } = stateOf(raw)
+      const { at, cursor, typing, selection } = stateOf(raw)
       const spot = typing?.spot ?? cursor
-      if (!person || person.id === me.value?.id || (at ?? null) !== here || !spot) continue
+      if (!person || person.id === me.value?.id || (at ?? null) !== here || !(spot || selection)) continue
       list.push({
         key: String(clientId),
         name: person.name,
         color: person.color,
         ...spot,
         ...(typing?.text.trim() ? { typing: typing.text } : {}),
+        ...(selection ? { selection } : {}),
       })
     }
     return list
@@ -146,6 +159,11 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
 
   function point(spot: Spot | null) {
     if (room.value && (sharing.value || spot === null)) room.value.setLocal("cursor", spot)
+  }
+
+  function select(selection: PresenceSelection | null) {
+    selected = selection && { id: drop.value.id, at: options.at(), selection }
+    room.value?.setLocal("selection", selection)
   }
 
   function type(text: string, spot: Spot | null) {
@@ -173,6 +191,7 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
     sharing,
     showCursors,
     point,
+    select,
     type,
     activity,
     commented,

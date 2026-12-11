@@ -9,16 +9,18 @@ const html = `<!doctype html><html><head><style>body { margin: 0; font: 16px/1.5
   #box { margin: 100px 0 0 100px; width: 400px; height: 200px; background: #eee; }
   #tall { height: 2000px; }</style></head><body><div id="box">A box</div><div id="tall"></div></body></html>`
 
-async function open(browser) {
+async function open(browser, { hosted = false } = {}) {
   const escaped = injectRuntime(html, false, 0, true).replaceAll("&", "&amp;").replaceAll('"', "&quot;")
   const context = await browser.newContext({ viewport: { width: 900, height: 700 } })
   await context.route("**/*", (route) => {
     const url = new URL(route.request().url())
+    if (url.hostname === "app.test")
+      return route.fulfill({ contentType: "text/html", body: injectRuntime(html, false, 0, true) })
     if (url.hostname !== "drop.test") return route.abort()
     return route.fulfill({
       contentType: "text/html",
       body: `<style>body{margin:0}iframe{border:0;width:100vw;height:600px;display:block}</style>
-        <iframe sandbox="${PREVIEW_SANDBOX}" srcdoc="${escaped}"></iframe>
+        ${hosted ? '<iframe src="https://app.test/"></iframe>' : `<iframe sandbox="${PREVIEW_SANDBOX}" srcdoc="${escaped}"></iframe>`}
         <script>window.posts = []; addEventListener("message", (e) => { if (e.data?.__drop) window.posts.push(e.data); });
         window.send = (message) => document.querySelector("iframe").contentWindow.postMessage({ __drop: true, ...message }, "*");</script>`,
     })
@@ -185,3 +187,211 @@ test("a cursor's name fades once it stays still, and comes back when it moves", 
     await browser.close()
   }
 })
+
+const tints = (frame) =>
+  frame.evaluate(() =>
+    [...document.querySelector("drop-comments").shadowRoot.querySelectorAll(".ps i")].map((box) => {
+      const r = box.getBoundingClientRect()
+      return { left: r.left, top: r.top, width: r.width, color: getComputedStyle(box).backgroundColor }
+    }),
+  )
+
+test(
+  "a reader's selection goes up as its words' place, and the others' show tinted in their color",
+  {
+    timeout: 30_000,
+  },
+  async () => {
+    const browser = await chromium.launch()
+    try {
+      const { context, page, frame } = await open(browser)
+      // Alone too: whoever comes in next sees what's selected.
+      await frame.evaluate(() => {
+        const text = document.querySelector("#box").firstChild
+        getSelection().setBaseAndExtent(text, 2, text, 5)
+      })
+      const selected = await page.waitForFunction(() => posts.findLast((m) => m.type === "selected"), null, {
+        timeout: 3000,
+      })
+      const message = await selected.jsonValue()
+      assert.deepEqual(message.at, { selector: "#box", start: 2, end: 5 })
+      assert.deepEqual(parseFrameMessage(message), {
+        type: "selected",
+        at: { selector: "#box", start: 2, end: 5 },
+        scope: 0,
+        path: null,
+      })
+      await frame.evaluate(() => getSelection().removeAllRanges())
+      await page.waitForFunction(() => posts.findLast((m) => m.type === "selected")?.at === null, null, {
+        timeout: 3000,
+      })
+      assert.equal(
+        parseFrameMessage({
+          __drop: true,
+          type: "selected",
+          at: { selector: "#box", start: 5, end: 5 },
+          scope: 0,
+          path: null,
+        }),
+        null,
+      )
+
+      // Ben selected "box" and his pointer is out of the page: his words are tinted, with no cursor.
+      const away = { key: BEN.key, name: BEN.name, color: BEN.color }
+      await page.evaluate(
+        (ben) => send({ type: "cursors", cursors: [{ ...ben, selection: { selector: "#box", start: 2, end: 5 } }] }),
+        away,
+      )
+      await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".ps i"))
+      const word = await frame.evaluate(() => {
+        const range = document.createRange()
+        range.setStart(document.querySelector("#box").firstChild, 2)
+        range.setEnd(document.querySelector("#box").firstChild, 5)
+        const r = range.getBoundingClientRect()
+        return { left: r.left, top: r.top, width: r.width }
+      })
+      const [tint, ...extra] = await tints(frame)
+      assert.equal(extra.length, 0)
+      assert.ok(Math.abs(tint.left - word.left) < 1 && Math.abs(tint.top - word.top) < 1, "the tint covers the word")
+      assert.ok(Math.abs(tint.width - word.width) < 1)
+      assert.match(tint.color, /^color\(srgb 0\.88\d* 0\.11\d* 0\.28\d* \/ 0\.28\)$|^rgba\(225, 29, 72, 0\.28\)$/)
+      assert.equal((await cursors(frame))[0].off, true)
+
+      // It scrolls with the page, and goes once he selects nothing.
+      await frame.evaluate(() => scrollTo(0, 40))
+      await page.waitForTimeout(100)
+      assert.ok(Math.abs((await tints(frame))[0].top - (word.top - 40)) < 1)
+      await page.evaluate((ben) => send({ type: "cursors", cursors: [ben] }), away)
+      await page.waitForTimeout(100)
+      assert.deepEqual(await tints(frame), [])
+      await context.close()
+    } finally {
+      await browser.close()
+    }
+  },
+)
+
+test("a retained app frame discards a pending selection from the previous route", { timeout: 30_000 }, async () => {
+  const browser = await chromium.launch()
+  try {
+    const { context, page, frame } = await open(browser, { hosted: true })
+    await frame.evaluate(async () => {
+      const text = document.querySelector("#box").firstChild
+      const changed = new Promise((resolve) => document.addEventListener("selectionchange", resolve, { once: true }))
+      getSelection().setBaseAndExtent(text, 0, text, 1)
+      await changed
+      history.pushState({}, "", "/next")
+    })
+    await page.waitForTimeout(250)
+    assert.deepEqual(await page.evaluate(() => posts.filter((message) => message.type === "selected")), [])
+    await frame.evaluate(() => {
+      window.scopeReceived = new Promise((resolve) => {
+        addEventListener("message", (event) => {
+          if (event.source === parent && event.data?.type === "selection-scope") resolve()
+        })
+      })
+    })
+    await page.evaluate(() => send({ type: "selection-scope", scope: 1 }))
+    await frame.evaluate(() => {
+      return window.scopeReceived
+    })
+    await frame.evaluate(() => {
+      const text = document.querySelector("#box").firstChild
+      getSelection().setBaseAndExtent(text, 2, text, 5)
+    })
+    await page.waitForFunction(() => posts.some((message) => message.type === "selected"))
+    const selected = await page.evaluate(() => posts.find((message) => message.type === "selected"))
+    assert.deepEqual(parseFrameMessage(selected), {
+      type: "selected",
+      at: { selector: "#box", start: 2, end: 5 },
+      scope: 1,
+      path: "/next",
+    })
+    await context.close()
+  } finally {
+    await browser.close()
+  }
+})
+
+test("a peer's tint is clipped to the reader's nested scrollports", { timeout: 30_000 }, async () => {
+  const browser = await chromium.launch()
+  try {
+    const { context, page, frame } = await open(browser)
+    await frame.evaluate(() => {
+      document.querySelector("#box").innerHTML = `<div id="outer" style="width:180px;overflow:hidden">
+        <div id="scroller" style="width:210px;overflow:auto">
+          <div style="width:500px"><span id="word" style="margin-left:350px">selected</span></div>
+        </div></div>`
+    })
+    await page.evaluate(
+      (ben) => send({ type: "cursors", cursors: [{ ...ben, selection: { selector: "#word", start: 0, end: 8 } }] }),
+      BEN,
+    )
+    await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".ps"))
+    assert.deepEqual(await tints(frame), [])
+    const edge = await frame.evaluate(() => {
+      document.querySelector("#scroller").scrollLeft = 190
+      return document.querySelector("#outer").getBoundingClientRect().right
+    })
+    await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".ps i"))
+    const [clipped] = await tints(frame)
+    assert.ok(clipped.width > 0 && Math.abs(clipped.left + clipped.width - edge) < 1)
+    await frame.evaluate(() => {
+      document.querySelector("#scroller").scrollLeft = 260
+    })
+    await frame.waitForFunction(
+      () =>
+        Number.parseFloat(document.querySelector("drop-comments").shadowRoot.querySelector(".ps i")?.style.width) > 30,
+    )
+    assert.ok((await tints(frame))[0].width > clipped.width)
+    await context.close()
+  } finally {
+    await browser.close()
+  }
+})
+
+for (const [position, containingBlock] of [
+  ["fixed", ["transform", "translateZ(0)"]],
+  ["absolute", ["position", "relative"]],
+]) {
+  test(
+    `a peer's ${position} selection escapes an intervening overflow clip but not its containing block's clip`,
+    { timeout: 30_000 },
+    async () => {
+      const browser = await chromium.launch()
+      try {
+        const { context, page, frame } = await open(browser)
+        const word = await frame.evaluate((position) => {
+          document.querySelector("#box").innerHTML = `<div id="shell" style="height:24px;overflow:hidden">
+          <div style="position:${position};top:160px;left:120px"><span id="word">selected</span></div>
+        </div>`
+          const target = document.querySelector("#word")
+          const range = document.createRange()
+          range.selectNodeContents(target)
+          const { left, top } = range.getBoundingClientRect()
+          return { left, top, visible: document.elementFromPoint(left + 4, top + 4) === target }
+        }, position)
+        assert.equal(word.visible, true)
+        await page.evaluate(
+          (ben) => send({ type: "cursors", cursors: [{ ...ben, selection: { selector: "#word", start: 0, end: 8 } }] }),
+          BEN,
+        )
+        await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".ps"))
+        const [tint] = await tints(frame)
+        assert.ok(tint && Math.abs(tint.left - word.left) < 1 && Math.abs(tint.top - word.top) < 1)
+
+        await frame.evaluate(([property, value]) => {
+          document.querySelector("#shell").style.setProperty(property, value)
+        }, containingBlock)
+        await frame.waitForFunction(
+          () => !document.querySelector("drop-comments").shadowRoot.querySelector(".ps i"),
+          null,
+          { timeout: 5000 },
+        )
+        await context.close()
+      } finally {
+        await browser.close()
+      }
+    },
+  )
+}

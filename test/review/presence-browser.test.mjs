@@ -11,28 +11,30 @@ const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers
 // A stand-in for the presence client Drop serves at /review-presence.js: the reviewer is Ada (client 1), and the test
 // adds the others through window.__presence, as their awareness would arrive.
 const CLIENT = `export function connectRealtimeRoom(definition, room, options) {
-  const listeners = new Set(), notices = new Set(), others = new Map(), local = {};
+  const listeners = new Set(), notices = new Set(), others = new Map(), local = {}, updates = [];
+  let status = "connected";
   const me = { id: "ada", name: "Ada", color: "#2563EB", clientId: 1 };
   const emit = () => listeners.forEach((listener) => listener());
   window.__presence = {
-    definition, room, options, local,
+    definition, room, options, local, updates,
     set(clientId, person, state) { others.set(clientId, { person: { ...person, clientId }, state }); emit(); },
     leave(clientId) { others.delete(clientId); emit(); },
     notice(body) { notices.forEach((listener) => listener(body)); },
+    disconnect() { status = "disconnected"; emit(); },
   };
   return {
     clientId: 1,
     people: () => [me, ...[...others.values()].map((other) => other.person)],
     states: () => new Map([...others].map(([id, other]) => [id, other.state])),
-    status: () => "connected",
-    setLocal(field, value) { if (value === null) delete local[field]; else local[field] = value; },
+    status: () => status,
+    setLocal(field, value) { if (value === null) delete local[field]; else local[field] = value; updates.push({ ...local }); },
     onUpdate(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     onNotice(listener) { notices.add(listener); return () => notices.delete(listener); },
     destroy() { window.__presence.destroyed = true; },
   };
 }`
 
-async function open(browser, { presence = true } = {}) {
+async function open(browser, { presence = true, ticketLife = 3600_000 } = {}) {
   const context = await browser.newContext({ viewport: { width: 900, height: 600 } })
   await context.addInitScript(
     ({ drop }) => {
@@ -73,7 +75,7 @@ async function open(browser, { presence = true } = {}) {
               room: "r0",
               ticket: "tk",
               you: { id: "ada", name: "Ada" },
-              expiresAt: Date.now() + 3600_000,
+              expiresAt: Date.now() + ticketLife,
             }),
           })
         : route.fulfill({
@@ -229,7 +231,10 @@ test("review.js shows who else is on the review and their cursors on this page",
   try {
     const { context, page, seen, people } = await open(browser)
     await page.waitForFunction(() => window.__presence)
-    const joined = await page.evaluate(() => ({ ...window.__presence, set: undefined, leave: undefined }))
+    const joined = await page.evaluate(() => {
+      const { definition, room, options, local } = window.__presence
+      return { definition, room, options, local }
+    })
     assert.equal(joined.definition, "presence")
     assert.equal(joined.room, "r0")
     assert.deepEqual(joined.options, { origin: DROP, params: { ticket: "tk" }, identity: { id: "ada", name: "Ada" } })
@@ -382,3 +387,85 @@ test("a reviewer the review isn't shared with comments without presence, and nev
     await browser.close()
   }
 })
+
+test("review.js shares the reviewer's selection and tints the others'", { timeout: 30_000 }, async () => {
+  const browser = await chromium.launch()
+  try {
+    const { context, page } = await open(browser)
+    await page.waitForFunction(() => window.__presence)
+    await page.evaluate(() => {
+      const text = document.querySelector("h1").firstChild
+      getSelection().setBaseAndExtent(text, 0, text, 2)
+    })
+    await page.waitForFunction(() => window.__presence.local.selection)
+    assert.deepEqual(await page.evaluate(() => window.__presence.local.selection), {
+      selector: "body > h1",
+      start: 0,
+      end: 2,
+    })
+    await page.evaluate(() => getSelection().removeAllRanges())
+    await page.waitForFunction(() => !window.__presence.local.selection)
+
+    await page.evaluate(
+      (ben) =>
+        window.__presence.set(2, ben, {
+          active: true,
+          at: "https://site.test/",
+          selection: { selector: "body > h1", start: 1, end: 3 },
+        }),
+      BEN,
+    )
+    const tint = page.locator("drop-review .ps i")
+    await tint.waitFor({ state: "attached" })
+    assert.equal(await tint.count(), 1)
+    const box = await tint.boundingBox()
+    assert.ok(box.x > 100 && box.y >= 200 && box.width > 5, `the tint sits on the heading, got ${JSON.stringify(box)}`)
+    await page.evaluate(() => {
+      const heading = document.querySelector("h1")
+      const renewed = heading.cloneNode(true)
+      renewed.style.marginLeft = "200px"
+      heading.replaceWith(renewed)
+    })
+    await page.waitForFunction(
+      () => document.querySelector("drop-review").shadowRoot.querySelector(".ps i")?.getBoundingClientRect().left > 200,
+    )
+    assert.ok(Math.abs((await tint.boundingBox()).x - box.x - 100) < 1)
+    await context.close()
+  } finally {
+    await browser.close()
+  }
+})
+
+test(
+  "review.js clears outgoing selections before navigating and does not restore them on rejoin",
+  { timeout: 30_000 },
+  async () => {
+    const browser = await chromium.launch()
+    try {
+      const { context, page } = await open(browser, { ticketLife: 30_000 })
+      await page.waitForFunction(() => window.__presence)
+      await page.evaluate(() => {
+        const text = document.querySelector("h1").firstChild
+        getSelection().setBaseAndExtent(text, 0, text, 2)
+      })
+      await page.waitForFunction(() => window.__presence.local.selection)
+      await page.evaluate(async () => {
+        const text = document.querySelector("h1").firstChild
+        const changed = new Promise((resolve) => document.addEventListener("selectionchange", resolve, { once: true }))
+        getSelection().setBaseAndExtent(text, 1, text, 3)
+        await changed
+        history.pushState({}, "", "/next")
+      })
+      await page.waitForFunction(() => window.__presence.local.at.endsWith("/next"))
+      await page.waitForTimeout(250)
+      const updates = await page.evaluate(() => window.__presence.updates)
+      assert.ok(updates.every((update) => !update.at?.endsWith("/next") || !update.selection))
+      await page.evaluate(() => window.__presence.disconnect())
+      await page.waitForFunction(() => !window.__presence.destroyed && window.__presence.local.at.endsWith("/next"))
+      assert.equal(await page.evaluate(() => window.__presence.local.selection), undefined)
+      await context.close()
+    } finally {
+      await browser.close()
+    }
+  },
+)
