@@ -127,7 +127,7 @@ test("the extension's toolbar sends through its host, to the target it names, an
     assert.equal(await ui.locator(".pop").isVisible(), true, "the note is still there")
 
     await ui.getByRole("button", { name: "Send" }).click()
-    await ui.getByText("Sent as #1.").waitFor()
+    await ui.getByRole("button", { name: /^Comment #1 by / }).waitFor()
     const [upload] = await sent(page, "upload")
     assert.equal(upload.target, "pr-12")
     assert.equal(upload.path, "/api/review/comments")
@@ -155,9 +155,10 @@ test("the extension's toolbar sends through its host, to the target it names, an
     )
     assert.ok(!(await sent(page, "session")).slice(0, 1)[0].chosen, "the first session is not a choice")
     await compose(page, ui, "Note to self")
-    assert.equal(await ui.locator(".target").textContent(), "My notes · Private")
+    // Private notes are the default place, so the box doesn't name them.
+    assert.equal(await ui.locator(".target").isHidden(), true)
     await ui.getByRole("button", { name: "Send" }).click()
-    // The first note's "Sent as #1." may still show, so this waits for the second upload itself.
+    // This waits for the second upload itself.
     await page.waitForFunction(() => window.sent.filter((m) => m.type === "upload").length === 2)
     assert.equal((await sent(page, "upload")).at(-1).target, "notes")
     assert.deepEqual(elsewhere, [])
@@ -188,6 +189,7 @@ test("a delayed receipt confirms Send without restoring a thread after sign-out"
     await page.evaluate(() => window.dispatchEvent(new Event("focus")))
     await ui.locator(".pin").waitFor({ state: "detached" })
     await page.evaluate(() => window.releaseReceipt())
+    // Signed out before the receipt, the comment has no pin here: the toast says it went.
     await ui.getByText("Sent as #1.").waitFor()
     assert.equal(await ui.locator(".pin").count(), 0)
     await pickFromMenu(ui, "comments")
@@ -551,7 +553,7 @@ for (const [name, type] of [
       assert.equal(await note.inputValue(), "Should be 10 €")
       await page.waitForFunction(() => window.releaseCapture)
       await page.evaluate(() => window.releaseCapture())
-      await ui.getByText("Sent as #1.").waitFor()
+      await ui.getByRole("button", { name: /^Comment #1 by / }).waitFor()
       assert.deepEqual(
         (await sent(page, "upload")).map((upload) => upload.data.body),
         ["Should be 10 €"],

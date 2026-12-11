@@ -133,7 +133,7 @@ test("a sent comment's pin shows before its screenshot and Drop's answer, and th
     const [post] = drop.posts
     post.reply({ status: 200, body: { n: 3, thread: thread(3, post.data) } })
     await ui.getByRole("button", { name: "Comment #3 by Ada" }).waitFor({ state: "attached" })
-    await ui.getByText("Sent as #3.").waitFor()
+    await ui.getByRole("button", { name: /^Comment #3 by / }).waitFor()
     assert.equal(await sending.count(), 0)
     assert.equal(drop.gets, gets, "the answer's thread draws the pin; no second request")
   } finally {
@@ -156,7 +156,7 @@ test("a sent comment joins an existing pin's group after Drop answers, with both
     assert.equal(await group.isDisabled(), true, "the composer keeps the pending note until Drop answers")
 
     post.reply({ status: 200, body: { n: 2, thread: thread(2, post.data) } })
-    await ui.getByText("Sent as #2.").waitFor()
+    await ui.locator(".pin.many:not(.sending)").waitFor()
     assert.equal(await group.isDisabled(), false)
     assert.equal(await ui.locator(".pin:not([hidden])").count(), 1)
     assert.equal(await group.locator("img").count(), 0)
@@ -196,7 +196,7 @@ test("a tooltip stays open while writing, and its saved comment stays reachable 
     assert.equal(post.data.selector, "#tip")
     drop.threads = [thread(1, post.data)]
     post.reply({ status: 200, body: { n: 1, thread: drop.threads[0] } })
-    await ui.getByText("Sent as #1.").waitFor()
+    await ui.getByRole("button", { name: /^Comment #1 by / }).waitFor()
 
     await page.mouse.click(10, 10)
     assert.equal(await tip.isHidden(), true)
@@ -395,7 +395,7 @@ for (const [name, type] of [
       await page.evaluate(() => window.finishShot())
       while (!drop.posts.length) await page.waitForTimeout(10)
       drop.posts[0].reply({ status: 200, body: { n: 5, thread: thread(5, drop.posts[0].data) } })
-      await ui.getByText("Sent as #5.").waitFor()
+      await ui.getByRole("button", { name: /^Comment #5 by / }).waitFor()
       assert.equal(drop.posts.length, 1)
       assert.equal(drop.posts[0].data.body, "Price: " + DICTATED + "\n\nThanks")
     } finally {
