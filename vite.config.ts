@@ -10,7 +10,6 @@ const generated = [
   ".wrangler/**",
   ".data/**",
   "patches/**",
-  // The Executor Explore app is deployed on its own and has its own dependencies.
   "executor-app/**",
   "public/vendor/**",
   "skills/**/assets/**",

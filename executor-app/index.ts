@@ -4,8 +4,6 @@ import { always } from "apps/operations/approval"
 import { wellKnownSkills } from "apps/skills"
 import { DROP_ORIGIN, provider, target } from "./provider.js"
 
-// Drop's Agent Skills come from its public skill index, so agents read them as skill_<name> tools.
-// v2 doesn't read an MCP server's skill:// resources; this is the same set Drop serves there.
 const SKILLS_URL = `${DROP_ORIGIN}/.well-known/skills/index.json`
 
 export default defineApp(
