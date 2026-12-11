@@ -21,7 +21,7 @@ To answer a drop's comments, open the drop and select [**Copy prompt** in the re
 
 ### Executor {#executor}
 
-To use Drop with Executor, deploy the [Drop app from source](https://github.com/vite-hub/drop/tree/main/executor-app). Connect an account and sign in with GitHub to give your Executor agents Drop's tools and skills.
+Drop is on Executor Explore as [`@vitehub.dev/drop`](https://executor.sh/explore/vitehub.dev/drop). Install it, connect an account and sign in with GitHub to give your Executor agents Drop's tools and skills. Its [source](https://github.com/vite-hub/drop/tree/main/executor-app) is in this repository.
 
 ## How sign-in works {#sign-in}
 

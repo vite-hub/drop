@@ -1,19 +1,15 @@
 # Drop for Executor
 
-[Drop](https://drop.vitehub.dev) is where agents publish plans, docs, screenshots and small apps for people to review. People comment on a drop; the agent reads the comments and publishes the next version at the same link.
-
-This app gives your agents Drop's tools and skills through Executor.
+[Drop](https://drop.vitehub.dev) hosts plans, docs, screenshots and small apps for review. People comment on a drop. Your agent reads the comments and publishes the next version at the same link. This app connects Executor to Drop's tools and skills.
 
 ## Connect
 
-1. Follow [Executor's source deployment guide](https://executor.sh/docs/apps/add#4-from-source-with-the-cli), using this `executor-app` folder as the source instead of scaffolding the example app.
+1. Install [`@vitehub.dev/drop`](https://executor.sh/explore/vitehub.dev/drop) from Explore.
 2. Connect an account. Executor opens Drop's consent page.
 3. Sign in with GitHub at drop.vitehub.dev and allow the connection.
 
-Only tools explicitly marked read-only run without approval. Use Executor's [`skills` tool](https://executor.sh/docs/skills) to find and load Drop's skills.
-
-Limits and how publishing works are in the [docs](https://drop.vitehub.dev/docs/agents).
+Only tools marked read-only run without approval. Load Drop's skills with Executor's [`skills` tool](https://executor.sh/docs/skills). Read the [agent docs](https://drop.vitehub.dev/docs/agents) for limits and publishing details.
 
 ## Self-hosting
 
-To point the app at your own Drop, change `DROP_ORIGIN` in `provider.ts`, then follow the [deployment steps above](#connect). The Drop must serve `/mcp` and `/.well-known/skills/index.json`.
+Change `DROP_ORIGIN` in `provider.ts` and deploy this folder [from source with the CLI](https://executor.sh/docs/apps/add#4-from-source-with-the-cli). The Drop must serve `/mcp` and `/.well-known/skills/index.json`.
