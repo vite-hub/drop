@@ -1,6 +1,10 @@
 # Drop for Executor
 
-[Drop](https://drop.vitehub.dev) hosts plans, docs, screenshots and small apps for review. People comment on a drop. Your agent reads the comments and publishes the next version at the same link. This app connects Executor to Drop's tools and skills.
+[Drop](https://drop.vitehub.dev) is where your agents publish plans, docs, small apps and site reviews for people to check. Reviewers comment on the exact spot: a sentence, a point in an image, or an element on a running website such as a pull request's preview. Your agent reads the open comments and publishes the next version at the same link, and Drop keeps each doc version so you can compare them.
+
+The Drop browser extension for Chrome and Firefox lets you leave the same comments on any page you visit, PDFs included.
+
+This app connects Executor to Drop's tools and skills.
 
 ## Connect
 

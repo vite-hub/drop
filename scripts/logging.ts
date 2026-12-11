@@ -25,7 +25,7 @@ export function evlogOptions(release: { version: string; commit: string }): Evlo
       "/_nuxt/**",
       "/vendor/**",
       "/agents/**",
-      "/docs/features/**",
+      "/shots/**",
       "/favicon.svg",
       "/favicon.ico",
       "/apple-touch-icon.png",
