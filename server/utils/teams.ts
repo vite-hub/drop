@@ -67,7 +67,7 @@ export async function teamsOfPeople(ids: string[], event?: H3Event) {
   const rows = await db
     .select({ user: member.userId, team: member.organizationId, role: member.role })
     .from(member)
-    .where(inArray(member.userId, ids))
+    .where(inArray(member.userId, sql`(SELECT value FROM json_each(${JSON.stringify(ids)}))`))
   for (const row of rows) teams.get(row.user)![row.team] = asRole(row.role)
   return teams
 }

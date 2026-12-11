@@ -12,7 +12,7 @@ const { default: createFolder } = await import("../../server/mcp/tools/create_fo
 const { default: listDrops } = await import("../../server/mcp/tools/list_drops.ts")
 const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
 const { default: watchGet } = await import("../../server/api/watch.get.ts")
-const { addThread } = await import("../../server/utils/comments.ts")
+const { addThread, replyTo } = await import("../../server/utils/comments.ts")
 const { findDrop } = await import("../../server/utils/drops.ts")
 const { seal } = await import("../../server/utils/review.ts")
 
@@ -238,6 +238,49 @@ test("an editor stops waking the watch once the drop stops letting them edit", a
   assert.equal((await poll(doc.watch.url)).status, 200)
 })
 
+test("read_drop distinguishes the owner, a collaborator with the same name, and the owner's agent in a waking thread", async () => {
+  const doc = await published()
+  addMate()
+  shareAs(doc.id, "public_edit")
+  const collab = { ...mate, name: "Owner" }
+  const owner = { id: "owner", name: "Owner" }
+  const thread = await comment(doc.id, collab)
+  const url = await watching({ drops: doc.id })
+  await replyTo(thread, owner, "Owner feedback")
+  await replyTo(thread, collab, "Collaborator feedback")
+  await replyTo(thread, owner, "Agent feedback", { actor: { id: "claude", name: "Claude Code" } })
+  assert.deepEqual(await poll(url), {
+    status: 200,
+    text: `Owner commented (#${thread.n}). An editor commented (#${thread.n}), not your user. Call read_drop ${doc.id}.`,
+  })
+
+  const read = await call(readDrop, { id: doc.id })
+  const [shown] = read.structuredContent.comments
+  assert.equal(shown.authorRole, "other")
+  assert.deepEqual(
+    shown.replies.map(({ authorRole }) => authorRole),
+    ["owner", "other", "agent"],
+  )
+  assert.match(read.content[0].text, /\[owner\].*Owner feedback/)
+  assert.match(read.content[0].text, /\[other\].*Collaborator feedback/)
+  assert.match(read.content[0].text, /\[agent\].*Agent feedback/)
+})
+
+test("a banned account and a Site Access visitor cannot wake an editors watch", async () => {
+  const doc = await published()
+  addMate()
+  shareAs(doc.id, "public_edit")
+  const anyone = await watching({ drops: doc.id, from: "anyone" })
+  const theirs = await comment(doc.id, mate)
+  const visitor = await comment(doc.id, { id: "site-access:visitor", name: "Visitor" })
+  sql.prepare("UPDATE user SET banned = 1 WHERE id = 'mate'").run()
+  assert.equal((await poll(doc.watch.url)).status, 204)
+  assert.deepEqual(await poll(anyone), {
+    status: 200,
+    text: `Others commented (#${theirs.n}, #${visitor.n}), not your user. Call read_drop ${doc.id}.`,
+  })
+})
+
 test("on a team_edit drop, a teammate's comment wakes the watch and someone off the team's doesn't", async () => {
   state.teams = true
   addMate()
@@ -264,6 +307,21 @@ test("on a team_edit drop, a teammate's comment wakes the watch and someone off 
   })
   shareAs(doc.id, "team")
   assert.equal((await poll(url)).status, 204, "on a team share the teammate only comments")
+
+  shareAs(doc.id, "team_edit")
+  const insert = sql.prepare("INSERT INTO user (id, name, email) VALUES (?, ?, ?)")
+  for (let index = 0; index < 100; index++) {
+    const id = `reader-${index}`
+    insert.run(id, id, `${id}@example.com`)
+    await replyTo(theirs, { id, name: id }, "Feedback from outside the team")
+  }
+  const start = queries.length
+  assert.equal((await poll(url)).status, 200)
+  const membership = queries.slice(start).filter(({ query }) => query.includes('from "member"'))
+  assert.deepEqual(
+    membership.map(({ params }) => params.length),
+    [1],
+  )
 })
 
 test("from: owner hears the owner alone, and anyone hears everyone who comments, guests included", async () => {
