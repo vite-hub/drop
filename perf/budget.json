@@ -6,8 +6,8 @@
     "gzipBytes": 1185000
   },
   "workerUpload": {
-    "rawKiB": 33490,
-    "gzipKiB": 8010
+    "rawKiB": 33400,
+    "gzipKiB": 7995
   },
   "clientRoutes": {
     "entry": {
@@ -29,16 +29,16 @@
       "totalBytes": 1454900
     },
     "/d/[id]/[[slug]]": {
-      "jsRawBytes": 1866800,
-      "jsGzipBytes": 619200,
-      "cssBytes": 528831,
-      "totalBytes": 2395700
+      "jsRawBytes": 1867100,
+      "jsGzipBytes": 619400,
+      "cssBytes": 439400,
+      "totalBytes": 2306500
     },
     "/drops/[id]": {
-      "jsRawBytes": 1858100,
-      "jsGzipBytes": 615400,
-      "cssBytes": 528831,
-      "totalBytes": 2387000
+      "jsRawBytes": 1858400,
+      "jsGzipBytes": 615500,
+      "cssBytes": 439400,
+      "totalBytes": 2297800
     }
   },
   "buildWarnings": {
