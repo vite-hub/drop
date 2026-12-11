@@ -2,7 +2,6 @@ import PAGE_PILL from "vite-hub/page/pill.js?raw"
 import DROP_MARK from "./drop-mark.svg?raw"
 import { ELEMENT_NAMING, INK, KEY_SCROLL, PALETTE_KEY } from "./plan-runtime"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
-import { COMMENT_ICON_PATHS } from "./comment-icon"
 import { REPLY_FACES, replyFacesCss } from "./reply-faces"
 import { MARK_COLORS, MARK_TIPS } from "./utils/marker"
 import { REVIEW_HOST_VERSION } from "./review-host"
@@ -28,7 +27,6 @@ const STYLE =
 .btn.on { background: var(--soft); }
 .icon { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
 .icon:hover { color: var(--fg); }
-.count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--soft); font: 500 11px/18px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; }
 .draw { position: fixed; inset: 0; cursor: crosshair; touch-action: none; background: rgb(0 0 0 / .04); }
 .gauge { position: fixed; inset: 0; cursor: default; touch-action: none; }
 .hint { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); box-shadow: 0 4px 16px rgb(0 0 0 / .12); white-space: nowrap; }
@@ -110,18 +108,6 @@ textarea[readonly] { background: var(--soft); cursor: progress; }
 /* The toolbar's segments, in the pill: its buttons, a separator across the flow, and Done as the one filled button. */
 .seg .sep { width: 1px; height: 16px; margin: 0 3px; flex: none; background: var(--vitehub-pill-line); }
 drop-review-pill:is([edge=left], [edge=right]) .seg .sep { width: 16px; height: 1px; margin: 3px 0; }
-/* The comments track, as in Drop's viewer: Comments with its open count and what's new, the eye, and Copy prompt while
-   a comment waits for an answer. */
-.track { display: flex; align-items: center; gap: 2px; border-radius: 8px; background: rgb(255 255 255 / 7%); }
-drop-review-pill:is([edge=left], [edge=right]) .track { flex-direction: column; }
-.track .count, .track .fresh { padding: 0 4px; border-radius: 4px; background: var(--vitehub-pill-hover); font: 500 10px/17px ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
-.track .fresh { background: var(--vitehub-pill-on); color: var(--vitehub-pill-on-text); }
-.track :is(.count, .fresh)[hidden] { display: none; }
-.track .eye { padding: 0; aspect-ratio: 1; justify-content: center; }
-@media (max-width: 380px) {
-  drop-review-pill:is([edge=top], [edge=bottom]) .track .caption { display: none; }
-  drop-review-pill:is([edge=top], [edge=bottom]) .track [data-act=prompt] { justify-content: center; }
-}
 .seg .go { background: var(--vitehub-pill-on); color: var(--vitehub-pill-on-text); }
 .seg .go:disabled { opacity: .5; cursor: default; }
 /* Its menu, in the pill's dark glass, opens beside the pill like the cards. */
@@ -150,20 +136,10 @@ drop-review-pill:is([edge=left], [edge=right]) .track { flex-direction: column; 
 .seg .people:hover { background: var(--vitehub-pill-hover); }
 .people[aria-pressed=false] .face { box-shadow: 0 0 0 1.5px var(--vitehub-pill-line); }
 @media (prefers-reduced-motion: reduce) { .people .face { transition: none; } }
-.folder:has(~ .bar[hidden]) { display: none !important; }
+:is(.folder, .actions):has(~ .bar[hidden]) { display: none !important; }
 .folder .spot { padding: 0 6px; min-width: 5ch; color: var(--vitehub-pill-strong); font-variant-numeric: tabular-nums; }
 .folder .spot .of { margin-left: 3px; color: var(--vitehub-pill-muted); }
 .folder .spot[aria-expanded=true] { background: var(--vitehub-pill-hover); color: var(--vitehub-pill-strong); box-shadow: inset 0 0 0 1px var(--vitehub-pill-line); }
-.folder .step { min-width: 24px; padding: 0; }
-.folder .step:disabled { opacity: .35; cursor: default; }
-.folder .approve { padding: 0; background: var(--vitehub-pill-on); color: var(--vitehub-pill-on-text); }
-.folder .approve[aria-pressed=true] { background: #16a34a; color: #fff; }
-.folder .approve:disabled { cursor: default; }
-@media (hover: hover) {
-  .folder .approve:not(:disabled):hover { background: #e5e5e5; color: #0a0a0a; }
-  .folder .approve[aria-pressed=true]:not(:disabled):hover { background: #15803d; color: #fff; }
-}
-.folder .approve svg { stroke-width: 26; }
 .links .num { min-width: 2ch; color: #a3a3a3; font: 500 11px/18px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; font-variant-numeric: tabular-nums; }
 .links a[aria-current=page] { background: rgb(255 255 255 / .08); color: #fafafa; }
 .links svg.ok { color: #22c55e; stroke-width: 26; }
@@ -175,10 +151,6 @@ drop-review-pill:is([edge=left], [edge=right]) .track { flex-direction: column; 
 
 const svg = (path: string) => `<svg viewBox="0 0 256 256" aria-hidden="true">${path}</svg>`
 const ICONS = {
-  comment: svg(COMMENT_ICON_PATHS),
-  eye: svg(
-    `<path d="M24 128s40-72 104-72 104 72 104 72-40 72-104 72S24 128 24 128z"/><circle cx="128" cy="128" r="28"/>`,
-  ),
   image: svg(
     `<rect x="36" y="52" width="184" height="152" rx="16"/><circle cx="96" cy="108" r="16"/><path d="M36 172l52-52 48 48 32-32 52 52"/>`,
   ),
@@ -189,11 +161,6 @@ const ICONS = {
   pen: svg(`<path d="M180 36l40 40L92 204l-52 12 12-52z"/>`),
   arrow: svg(`<path d="M60 196 192 64"/><path d="M96 64h96v96"/>`),
   text: svg(`<path d="M56 72V56h144v16"/><path d="M128 56v144"/><path d="M100 200h56"/>`),
-  prompt: svg(
-    `<path d="M96 40h64v40H96z"/><path d="M160 60h24a16 16 0 0 1 16 16v132a16 16 0 0 1-16 16H72a16 16 0 0 1-16-16V76a16 16 0 0 1 16-16h24"/><path d="M96 136h64M96 176h40"/>`,
-  ),
-  down: svg(`<path d="M128 40v176M56 144l72 72 72-72"/>`),
-  up: svg(`<path d="M128 216V40M56 112l72-72 72 72"/>`),
 }
 const COMPOSE = (label: string, placeholder: string, send: string, cancel: boolean) =>
   `<div class="compose"><textarea aria-label="${label}" maxlength="4000" placeholder="${placeholder}"></textarea><div class="files"></div><p class="msg" role="alert" hidden></p>` +
@@ -229,11 +196,7 @@ const TOOLS =
 const FOLDER =
   `<div class="seg folder" slot="folder" role="group" aria-label="Folder" hidden>` +
   `<button type="button" class="spot" data-act="items" aria-haspopup="true" aria-expanded="false" aria-controls="folder-items" aria-keyshortcuts="["></button>` +
-  `<button type="button" class="step" data-act="next" aria-keyshortcuts="J" aria-label="Next" title="Next (J)">${ICONS.down}</button>` +
-  `<button type="button" class="step" data-act="prev" aria-keyshortcuts="K" aria-label="Previous" title="Previous (K)">${ICONS.up}</button>` +
-  SEPARATOR +
-  `<button type="button" class="approve" data-act="approve" aria-keyshortcuts="A" aria-pressed="false" hidden>${ICONS.check}</button>` +
-  `<span class="sep approve-sep" aria-hidden="true" hidden></span></div>`
+  `</div>`
 
 const MARKUP = `<div class="ui">
 <div class="pins"></div>
@@ -241,7 +204,8 @@ const MARKUP = `<div class="ui">
 <div class="mark" hidden></div>
 <div class="inked" hidden><svg class="ink"></svg></div>
 ${FOLDER}
-<div class="seg bar" slot="review"><div class="track" role="group" aria-label="Comments"><button type="button" data-act="comment" aria-label="Comments" title="Comment on the page">${ICONS.comment}<span class="caption">Comments</span><span class="count" hidden></span><span class="fresh" hidden></span></button><button type="button" class="eye" data-act="pins" hidden aria-pressed="false" title="Hide comments" aria-label="Hide comments">${ICONS.eye}</button><button type="button" data-act="prompt" aria-label="Copy prompt" hidden title="Copy a prompt for your agent to answer the open comments">${ICONS.prompt}<span class="caption">Copy prompt</span></button></div><button type="button" class="people" data-act="people" hidden aria-pressed="true"></button><span class="more"></span></div>
+<span class="actions" slot="actions"></span>
+<div class="seg bar" slot="review"><button type="button" class="people" data-act="people" hidden aria-pressed="true"></button><span class="more"></span></div>
 <div class="draw" hidden><div class="hint">Click a spot or drag over an area. Esc cancels.</div></div>
 <div class="box" hidden></div>
 <div class="paint" hidden><div class="hint">Draw on what should change. Shift draws straight, Enter when done, Esc cancels.</div></div>
@@ -319,9 +283,11 @@ const PAGE_TRANSPORT = String.raw`// Every request to Drop: the token, never coo
   }
 
   // Drop opens the review from the token, for people it's shared with. The page never learns the review's link.
-  const reviewUrl = () => drop + "/review/open#" + encodeURIComponent((session && session.token) || "");
+  const reviewUrl = (query) => drop + "/review/open" + (query ? "?" + query : "") + "#" + encodeURIComponent((session && session.token) || "");
   const linkReview = (a) => { a.href = reviewUrl(); };
   const openReview = () => { window.open(reviewUrl(), "_blank", "noopener"); };
+  // Share opens the review in Drop with its share dialog open.
+  const shareReview = () => { window.open(reviewUrl("share=1"), "_blank", "noopener"); };
   // Copy link and Copy prompt go through Drop the same way: a small Drop window copies there and closes. Each request
   // gets a fresh document: an earlier window may still be waiting for a manual copy of another review.
   function dropWindow(query, blocked) {
@@ -431,6 +397,7 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
     a.onclick = (e) => { e.preventDefault(); void openInDrop("review"); };
   };
   const openReview = () => openInDrop("review");
+  const shareReview = () => openInDrop("share");
   const copyReviewLink = () => openInDrop("copy-link");
   // Copy prompt copies in the press. A Drop that doesn't give the extension the prompt yet, or a clipboard that says
   // no, gets Drop's window instead.
@@ -534,15 +501,12 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const $ = (selector, from) => (from || root).querySelector(selector);
   const bar = $(".bar"), draw = $(".draw"), box = $(".box"), pop = $(".pop"), toast = $(".toast"), mark = $(".mark");
   const pinLayer = $(".pins"), thread = $(".thread"), list = $(".list"), listItems = $(".items", list);
-  const commentButton = $("[data-act=comment]", bar), pinsButton = $("[data-act=pins]", bar), count = $(".count", bar), freshChip = $(".fresh", bar);
   const peopleButton = $("[data-act=people]", bar);
   const showResolved = $("[data-act=resolved]", list), showOutdated = $("[data-act=outdated]", list), awayToggle = $(".away-toggle", list);
   const tools = $(".tools"), paint = $(".paint"), inked = $(".inked"), ink = $(".ink", inked);
   const gauge = $(".gauge");
 
   const folderSeg = $(".folder"), folderList = $("#folder-items"), spot = $("[data-act=items]", folderSeg);
-  const nextButton = $("[data-act=next]", folderSeg), prevButton = $("[data-act=prev]", folderSeg);
-  const approveButton = $("[data-act=approve]", folderSeg), approveSep = $(".approve-sep", folderSeg);
 
   // The comment list and the notes open beside the pill, on its edge, at the end of the edge it is nearer to.
   function dockCards(place) {
@@ -565,7 +529,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     name: "drop-review-pill",
     label: "Drop review tools",
     mark: document.importNode(dropMark, true),
-    slots: ["folder", "review", "highlight"],
+    slots: ["folder", "actions", "review", "highlight"],
     storage: { collapsed: ${JSON.stringify(page ? "drop-review-collapsed" : "drop-review-extension-collapsed")}, dock: "drop-review-dock" },
     initial: {
       dock: ViteHubPagePill.readViteHubPageDock(startDock),
@@ -575,37 +539,78 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     parent: $(".ui"),
     signal,
   });
-  pill.append(folderSeg, bar, tools);
+  const actionsBar = $(".actions");
+  pill.append(folderSeg, actionsBar, bar, tools);
   ${page ? "" : EXTENSION_UNFOLD}
   let area = null, start = null, busy = false, toastTimer = 0;
   // The comment on its way to Drop. Its pin shows at once while the composer waits hidden, so a failed send can open
   // it again with the note.
   let sending = null, sendingBox = false;
-  let threads = [], waitingAll = 0, unseen = null, openN = null, hoverN = null, listOnly = null, pinsShown = true, here = "", counted = "";
+  let folder = null, folderFor = null, folderReads = 0, approving = null;
+  let threads = [], openCount = 0, commentsTitle = "Comment on the page", waitingAll = 0, unseen = null, openN = null, hoverN = null, listOnly = null, pinsShown = true, here = "", counted = "";
   let strokes = [], forgetStroke = () => {}, still = null, inkAt = { x: 0, y: 0 };
   const pinFor = new Map(), elementFor = new Map(), imageUrls = new Map(), shownImages = new Set();
   // The tools past the comments are in the More menu, as in Drop's viewer. Its icons are Lucide's, in a 24 box.
   // The list shows once the page has threads, and with more than one place to send to it stays reachable for its switch.
   const listShown = () => threads.length > 0 || targets().length > 1;
   const moreBar = $(".more", bar);
-  const menu = ViteHubPagePill.mountViteHubPageAccount({
-    bar: moreBar,
+  // Lucide's icons, in a 24 box.
+  const ICON = {
+    comment: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",
+    prompt: "M9 2h6a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2",
+    share: "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13",
+    up: "m18 15-6-6-6 6",
+    down: "m6 9 6 6 6-6",
+    check: "M20 6 9 17l-5-5",
+  };
+  // Every control of the pill is an action, so the reviewer picks which show in the bar and in what order: Comments with
+  // Copy prompt, Share and the folder's steps start in the bar, the tools in the More menu. Customize pill… is in that menu.
+  const approvalTitle = (item) => {
+    const by = item.approved && folder.approval && folder.approval.by ? " by " + folder.approval.by : "";
+    return folder.canApprove === true ? (item.approved ? "Approved" + by + " · undo (A)" : "Approve (A)") : "Approved" + by;
+  };
+  // The folder's steps are in the bar while the folder spot shows; Approve only on a pull request that can be approved.
+  const folderActions = () => {
+    const item = folderSeg.hidden ? null : folder.items[folder.at];
+    if (!item) return [];
+    const can = folder.canApprove === true;
+    return [
+      { id: "prev", label: "Previous", icon: ICON.up, keys: "K", group: "Folder review", bar: true, disabled: folder.at <= 0, press: () => stepFolder(-1) },
+      { id: "next", label: "Next", icon: ICON.down, keys: "J", group: "Folder review", bar: true, disabled: folder.at >= folder.items.length - 1, press: () => stepFolder(1) },
+      ...(item.pr && (can || item.approved) ? [
+        { id: "approve", label: "Approve", icon: ICON.check, keys: "A", group: "Folder review", bar: true, named: true, pressed: Boolean(item.approved), disabled: !can, title: approvalTitle(item), press: () => void approveItem() },
+      ] : []),
+    ];
+  };
+  const actions = ViteHubPagePill.mountViteHubPageActions({
+    bar: actionsBar,
+    menu: moreBar,
     pill,
-    items: () => [
-      [
-        { id: "mark", label: "Marker", icon: "m9 11-6 6v3h9l3-3M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4", press: () => void markFromMenu() },
-        { id: "measure", label: "Measure", icon: "M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0ZM14.5 12.5l2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2", keys: "S", checked: !gauge.hidden, press: () => measure(gauge.hidden) },
-        ...(threads.length ? [{ id: "pins", label: "Hide pins", icon: "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49M14.084 14.158a3 3 0 0 1-4.242-4.242M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143M2 2l20 20", checked: !pinsShown, press: () => pinsButton.click() }] : []),
-      ],
-      listShown() ? [{ id: "comments", label: "All comments", icon: "M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13", press: toggleList }] : [],
-      threads.length ? [
+    storage: "drop-review-pill-layout",
+    signal,
+    actions: () => [
+      ...folderActions(),
+      { id: "comments", label: "Comments", icon: ICON.comment, group: "Comments", bar: true, named: true, pressed: !draw.hidden || !pop.hidden, count: openCount, title: commentsTitle, press: pressComment },
+      ...(waitingAll || threads.some((item) => item.waiting) ? [
+        // Copy prompt shows while a thread anywhere on the site waits for an answer, as Drop's prompt counts them, not
+        // only this page's: an agent's reply ends the wait.
+        { id: "prompt", label: "Copy prompt", icon: ICON.prompt, group: "Comments", bar: true, named: true, title: "Copy a prompt for your agent to answer the open comments", press: copyPrompt },
+      ] : []),
+      ...(session ? [{ id: "share", label: "Share", icon: ICON.share, bar: true, named: true, title: "Share this review in Drop", press: shareReview }] : []),
+      { id: "mark", label: "Marker", icon: "m9 11-6 6v3h9l3-3M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4", press: () => void markFromMenu() },
+      { id: "measure", label: "Measure", icon: "M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0ZM14.5 12.5l2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2", keys: "S", pressed: !gauge.hidden, press: () => measure(gauge.hidden) },
+      ...(threads.length ? [{ id: "pins", label: "Hide pins", icon: "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49M14.084 14.158a3 3 0 0 1-4.242-4.242M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143M2 2l20 20", pressed: !pinsShown, press: togglePins }] : []),
+      ...(listShown() ? [{ id: "list", label: "All comments", icon: "M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13", press: toggleList }] : []),
+      ...(threads.length ? [
         { id: "copy", label: "Copy link", icon: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71", press: copyReviewLink },
         { id: "open", label: "Open in Drop", icon: "M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", press: openReview },
-      ] : [],
+      ] : []),
     ],
-    signal,
   });
+  // The extension's page-facing guard: only a real press runs an action.
+  actionsBar.addEventListener("click", (event) => { if (trustedOnly && !event.isTrusted) event.stopImmediatePropagation(); }, true);
   const moreMenu = $("[popover]", moreBar.shadowRoot), moreButton = $("button", moreBar.shadowRoot);
+  const focusComments = () => ($("[data-action=comments]", actionsBar.shadowRoot) || moreButton).focus({ preventScroll: true });
   moreMenu.popover = "manual";
   const moreOpen = () => moreMenu.matches(":popover-open");
   for (const type of ["click", "auxclick"]) {
@@ -654,7 +659,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const imageFile = (file) => ({ field: "image", blob: file, name: file.name || "image" });
 
   // Where comments go: the review this session is for, or in the extension, the target picked in the list.
-  const targetChip = $(".target", pop), targetSwitch = $("[data-act=target]", list), promptButton = $("[data-act=prompt]", bar);
+  const targetChip = $(".target", pop), targetSwitch = $("[data-act=target]", list);
   function paintTarget() {
     const name = targetName();
     targetChip.textContent = name;
@@ -853,12 +858,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
 
   function render() {
     const shown = session ? visible() : [];
-    pinsButton.hidden = !threads.length;
-    // Copy prompt shows while a thread anywhere on the site waits for an answer, as Drop's prompt counts them, not only
-    // this page's: an agent's reply ends the wait.
-    promptButton.hidden = !waitingAll && !threads.some((item) => item.waiting);
     if (!listShown()) list.hidden = true;
-    menu.update();
+    actions.update();
     for (const [n, pin] of pinFor) if (!shown.some((item) => item.n === n && item.element)) { pin.remove(); pinFor.delete(n); }
     for (const item of shown) {
       if (!item.element) continue;
@@ -897,13 +898,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const key = open + "/" + outdated + "/" + news;
     if (key === counted) return;
     counted = key;
-    count.textContent = String(open);
-    count.hidden = !open;
-    freshChip.textContent = news + " new";
-    freshChip.hidden = !news;
-    commentButton.title = "Comment on the page" + (open ? ". " + open + " open comment" + (open === 1 ? "" : "s") + " on this page" : "") +
+    openCount = open;
+    commentsTitle = "Comment on the page" + (open ? ". " + open + " open comment" + (open === 1 ? "" : "s") + " on this page" : "") +
       (outdated ? ", " + outdated + " outdated" : "") + (news ? ", " + news + " new on this review since you last looked, latest from " + unseen.by : "");
-    commentButton.setAttribute("aria-label", ["Comments", open ? open + " open" : "", news ? news + " new since you last looked" : ""].filter(Boolean).join(", "));
+    actions.update();
     awayToggle.hidden = !outdated;
     $("span", awayToggle).textContent = outdated + " outdated";
     if (!list.hidden) renderList();
@@ -1211,7 +1209,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
 
   // ---- Folder: a review that sits in a folder is one of its items, in the folder page's order ----
 
-  let folder = null, folderFor = null, folderReads = 0, approving = null;
   const itemUrl = (item) => drop + "/review/open#doc=" + encodeURIComponent(item.open);
   // fresh reads the primary: after a notice, a replica may still hold the old approval.
   async function loadFolder(fresh) {
@@ -1244,20 +1241,12 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function paintFolder() {
     const item = folder && folder.items[folder.at];
     folderSeg.hidden = !item || !session || inDrop;
-    if (folderSeg.hidden) return closeFolderList();
+    if (folderSeg.hidden) { actions.update(); return closeFolderList(); }
     const at = folder.at, total = folder.items.length, shown = !folderList.hidden;
     spot.replaceChildren(String(at + 1), el("span", "of", "/ " + total));
     spot.title = folder.folder.title + " · " + (at + 1) + " of " + total + " · " + (shown ? "Hide" : "Show") + " the list ([)";
     spot.setAttribute("aria-label", folder.folder.title + ", " + (at + 1) + " of " + total + ". " + (shown ? "Hide" : "Show") + " the list");
-    nextButton.disabled = at >= total - 1;
-    prevButton.disabled = at <= 0;
-    const done = Boolean(item.approved), can = folder.canApprove === true;
-    const by = done && folder.approval && folder.approval.by ? " by " + folder.approval.by : "";
-    approveButton.hidden = approveSep.hidden = !item.pr || (!can && !done);
-    approveButton.disabled = !can;
-    approveButton.setAttribute("aria-pressed", String(done));
-    approveButton.title = can ? (done ? "Approved" + by + " · undo (A)" : "Approve (A)") : "Approved" + by;
-    approveButton.setAttribute("aria-label", can ? (done ? "Approved" + by + ". Undo" : "Approve") : "Approved" + by);
+    actions.update();
   }
   function folderRow(item, index) {
     const row = document.createElement("li"), anchor = document.createElement("a");
@@ -1339,9 +1328,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     }
   }
   spot.addEventListener("click", toggleFolderList);
-  nextButton.addEventListener("click", () => stepFolder(1));
-  prevButton.addEventListener("click", () => stepFolder(-1));
-  approveButton.addEventListener("click", (e) => { if (!trustedOnly || e.isTrusted) void approveItem(); });
   // J and K step, [ opens the list, A approves, L copies the review's link: on the bare page or in the toolbar, never
   // while typing or drawing, and after the page had its chance at the key.
   const FOLDER_KEYS = { j: () => stepFolder(1), k: () => stepFolder(-1), "[": toggleFolderList, a: () => void approveItem(), l: () => copyReviewLink() };
@@ -1509,6 +1495,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     warmCapture();
     pill.hidden = true;
     draw.hidden = false;
+    actions.update();
     layout();
   }
   function cancel() {
@@ -1520,7 +1507,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     area = null; start = null; strokes = []; still = null; captureRun++;
     forgetStroke();
     layout();
-    if (wasOpen) $("[data-act=comment]", bar).focus({ preventScroll: true });
+    actions.update();
+    if (wasOpen) focusComments();
   }
 
   draw.addEventListener("pointerdown", (e) => {
@@ -1806,7 +1794,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     gauge.hidden = !on;
     gaugePicked = gaugePoint = null;
     if (moreOpen()) moreMenu.hidePopover();
-    menu.update();
+    actions.update();
     redrawGauge();
     layout();
   }
@@ -1892,11 +1880,11 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     void refresh();
   }
 
-  $("[data-act=comment]", bar).addEventListener("click", async () => {
+  async function pressComment() {
     ${page ? "" : `if (bridge.commentError) return say(bridge.commentError);`}
     ${signInFirst}
     startDrawing();
-  });
+  }
   function toggleList() { if (list.hidden || listOnly) openList(); else list.hidden = true; }
   // A press anywhere else on the page closes the thread or the list, as in Figma.
   addEventListener("pointerdown", (e) => {
@@ -1905,19 +1893,15 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     list.hidden = true;
     closeFolderList();
   }, true);
-  pinsButton.addEventListener("click", () => {
+  // Pressed while the comments are hidden, like any mode the pill has on.
+  function togglePins() {
     pinsShown = !pinsShown;
-    // Pressed while the comments are hidden, like any mode the pill has on.
-    pinsButton.setAttribute("aria-pressed", String(!pinsShown));
-    pinsButton.title = pinsShown ? "Hide comments" : "Show comments";
-    pinsButton.setAttribute("aria-label", pinsButton.title);
     layout();
-    menu.update();
-  });
+    actions.update();
+  }
   showResolved.addEventListener("change", () => { render(); markSeen(); });
   showOutdated.addEventListener("change", () => { renderList(); markSeen(); });
   $("[data-act=close]", list).addEventListener("click", () => { list.hidden = true; });
-  promptButton.addEventListener("click", copyPrompt);
   $("[data-act=close]", thread).addEventListener("click", closeThread);
   $("[data-act=cancel]", pop).addEventListener("click", cancel);
 
@@ -2017,7 +2001,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     pop.hidden = true; box.hidden = true; pill.hidden = bar.hidden = false;
     threads = [sending].concat(threads);
     render();
-    $("[data-act=comment]", bar).focus({ preventScroll: true });
+    actions.update();
+    focusComments();
   }
   function forgetSending() {
     if (!sending) return false;

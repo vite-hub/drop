@@ -266,7 +266,7 @@ const answered = (method, path, status, from = 0) =>
   until(() => seen(method, path, from).find((e) => e.status === status), `${method} ${path} → ${status}`)
 
 async function compose(tab, words) {
-  await browser.pill(tab, "[data-act=comment]", { click: true })
+  await browser.pill(tab, "[data-action=comments]", { click: true })
   await until(() => browser.pillState(tab, (root) => !root.querySelector(".draw")?.hidden), "the drawing layer")
   await browser.clickAt(tab, BLOCK.left + BLOCK.width / 2, BLOCK.top + BLOCK.height / 2)
   await until(() => browser.pillState(tab, (root) => !root.querySelector(".pop")?.hidden), "the comment box")
@@ -282,7 +282,9 @@ async function showPill(tab) {
     () =>
       browser.pillState(
         tab,
-        (root) => (root.querySelector("[data-act=comment]")?.getBoundingClientRect().width ?? 0) > 0,
+        (root) =>
+          (root.querySelector(".actions")?.shadowRoot?.querySelector("[data-action=comments]")?.getBoundingClientRect()
+            .width ?? 0) > 0,
       ),
     "the pill",
   )

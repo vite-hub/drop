@@ -89,12 +89,16 @@ test("cached pins become outdated when their element's words change in place", a
       button.firstChild.data = "Saved"
     })
     await page.waitForFunction(
-      () => document.querySelector("drop-review").shadowRoot.querySelector(".count").textContent === "1",
+      () =>
+        document
+          .querySelector("drop-review")
+          .shadowRoot.querySelector(".actions")
+          .shadowRoot.querySelector("[data-action=comments] .count")?.textContent === "1",
       null,
       { timeout: 3000 },
     )
     assert.deepEqual(await ui.locator(".pin:not([hidden])").allTextContents(), ["AL"])
-    await pickFromMenu(ui, "comments")
+    await pickFromMenu(ui, "list")
     await ui.getByText("4 outdated").click()
     assert.equal(await ui.locator(".list .row-item").count(), 5)
 
@@ -103,7 +107,11 @@ test("cached pins become outdated when their element's words change in place", a
       button.textContent = "Save changes"
     })
     await page.waitForFunction(
-      () => document.querySelector("drop-review").shadowRoot.querySelector(".count").textContent === "3",
+      () =>
+        document
+          .querySelector("drop-review")
+          .shadowRoot.querySelector(".actions")
+          .shadowRoot.querySelector("[data-action=comments] .count")?.textContent === "3",
       null,
       { timeout: 3000 },
     )
@@ -125,8 +133,8 @@ test("pins of comments whose element changed or is gone don't land elsewhere on 
     assert.ok(Math.abs(headingPin.y + headingPin.height - (heading.y + heading.height / 2)) < 2, "found by its words")
 
     // The toolbar counts the three that are still on the page; the list keeps the outdated two behind a toggle.
-    assert.equal(await ui.locator("[data-act=comment] .count").textContent(), "3")
-    await pickFromMenu(ui, "comments")
+    assert.equal(await ui.locator("[data-action=comments] .count").textContent(), "3")
+    await pickFromMenu(ui, "list")
     const rows = ui.locator(".list .row-item")
     assert.equal(await rows.count(), 3)
     const toggle = ui.getByText("2 outdated")

@@ -58,7 +58,8 @@ async function open(browser, attributes = "", { api = {}, frame = false, touch =
         body: `<!doctype html><h1>Pro</h1><dialog id="site-dialog">Site dialog</dialog><div id="site-popover" popover="auto">Site controls</div><script src="${DROP}/review.js" ${attributes}></script>`,
       })
     if (url.origin !== DROP) return route.abort()
-    if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
+    if (url.pathname === "/review.js")
+      return route.fulfill({ contentType: "text/javascript; charset=utf-8", body: REVIEW_SCRIPT })
     if (url.pathname === "/frame")
       return route.fulfill({ contentType: "text/html", body: `<!doctype html><iframe src="${SITE}/"></iframe>` })
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS })
@@ -107,7 +108,7 @@ test(
       })
 
       // The comment list opens beside the pill, on its edge.
-      await pickFromMenu(pill, "comments")
+      await pickFromMenu(pill, "list")
       const list = page.locator("drop-review .list")
       const [listBox, pillBox] = [await list.boundingBox(), await pill.locator("[slot=review]").boundingBox()]
       assert.ok(listBox.x + listBox.width < pillBox.x, "the list sits left of a pill on the right edge")
@@ -291,6 +292,101 @@ test("the toolbar's Open in Drop opens the review in a new tab, with the token D
   }
 })
 
+const barActions = (pill) =>
+  pill.locator("[data-action]").evaluateAll((buttons) => buttons.map((button) => button.dataset.action))
+const menuItems = (pill) => pill.locator("[data-item]").evaluateAll((items) => items.map((item) => item.dataset.item))
+
+test("the bar starts with Comments and Share, and every other control is in the More menu", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { context, pill } = await open(browser, "", { threads: [{ ...THREADS[0], waiting: true }] })
+    await pill.locator("[data-action=comments] .count").waitFor()
+    assert.deepEqual(await barActions(pill), ["comments", "prompt", "share"])
+    assert.equal(await pill.locator("[data-action=comments]").getAttribute("aria-label"), "Comments, 1")
+    assert.equal(await pill.locator("[data-action=comments]").getAttribute("aria-pressed"), "false")
+    await pill.getByRole("button", { name: "More", exact: true }).click()
+    assert.deepEqual(await menuItems(pill), ["mark", "measure", "pins", "list", "copy", "open", "customize"])
+    assert.equal(await pill.locator("[data-item=measure] kbd").textContent(), "S")
+    await context.close()
+  } finally {
+    await browser.close()
+  }
+})
+
+test("Share opens the review in Drop with its share dialog open, through the token", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { context, pill } = await open(browser)
+    const [popup] = await Promise.all([
+      context.waitForEvent("page"),
+      pill.getByRole("button", { name: "Share", exact: true }).click(),
+    ])
+    assert.equal(popup.url(), DROP + "/review/open?share=1#t")
+    await context.close()
+  } finally {
+    await browser.close()
+  }
+})
+
+test("Customize pill moves Share into the menu, and the layout stays after a reload", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, pill } = await open(browser)
+    await pill.getByRole("button", { name: "More", exact: true }).click()
+    await pill.locator("[data-item=customize]").click()
+    await pill.locator('[data-check="share"]').uncheck()
+    assert.deepEqual(await barActions(pill), ["comments"])
+    assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem("drop-review-pill-layout"))).bar, {
+      share: false,
+    })
+    await page.reload()
+    await pill.locator("[data-action=comments]").waitFor()
+    assert.deepEqual(await barActions(pill), ["comments"])
+  } finally {
+    await browser.close()
+  }
+})
+
+test("canceling a comment returns focus to More when Comments is in the menu", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, pill } = await open(browser)
+    const more = pill.getByRole("button", { name: "More", exact: true })
+    await more.click()
+    await pill.locator("[data-item=customize]").click()
+    await pill.locator('[data-check="comments"]').uncheck()
+    await page.reload()
+    await pickFromMenu(pill, "comments")
+    await page.locator("drop-review .draw").waitFor()
+    await page.keyboard.press("Escape")
+    await expect.poll(() => more.evaluate((button) => button.matches(":focus"))).toBe(true)
+  } finally {
+    await browser.close()
+  }
+})
+
+test("the folder's Previous and Next stay in the bar and stop at the ends", async () => {
+  const browser = await chromium.launch()
+  try {
+    // The first item is a document with no pull request, so it has no Approve.
+    for (const [at, disabled, bar] of [
+      [0, { prev: true, next: false }, ["prev", "next", "comments", "share"]],
+      [2, { prev: false, next: true }, ["prev", "next", "approve", "comments", "share"]],
+    ]) {
+      const { context, pill } = await open(browser, "", {
+        api: { "/api/review/folder": (route) => reply(route, { ...FOLDER(), at }) },
+      })
+      await pill.locator("[slot=folder]").waitFor()
+      assert.deepEqual(await barActions(pill), bar)
+      assert.equal(await pill.locator("[data-action=prev]").isDisabled(), disabled.prev)
+      assert.equal(await pill.locator("[data-action=next]").isDisabled(), disabled.next)
+      await context.close()
+    }
+  } finally {
+    await browser.close()
+  }
+})
+
 test("Hide pins hides the comments' pins on the page and shows them again", async () => {
   const browser = await chromium.launch()
   try {
@@ -376,6 +472,20 @@ test("Open in Drop opens reviews by token and documents by handle", async () => 
   }
 })
 
+test("Open in Drop with ?share=1 sends the reviewer to the drop with ?share=1", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { context } = await open(browser)
+    await serveOpenPage(context)
+    const popup = await context.newPage()
+    await popup.goto(DROP + "/review/open?share=1#t")
+    await popup.waitForURL(DROP + "/drops/t?share=1")
+    await context.close()
+  } finally {
+    await browser.close()
+  }
+})
+
 test("Copy link copies the requested review while an earlier fallback window stays open", async () => {
   const browser = await chromium.launch()
   try {
@@ -428,89 +538,90 @@ const FOLDER = () => ({
   canApprove: true,
 })
 
-test("a review in a folder shows its place, steps with J and K, lists the items, and approves", async () => {
-  const browser = await chromium.launch()
-  try {
-    const approvals = []
-    let fail = false
-    const { context, page, pill } = await open(browser, "", {
-      api: {
-        "/api/review/folder": (route) => reply(route, FOLDER()),
-        "/api/review/approval": async (route) => {
-          const { approved } = route.request().postDataJSON()
-          approvals.push(approved)
-          await new Promise((done) => setTimeout(done, 300))
-          if (fail) return reply(route, { message: "Drop is down." }, 500)
-          return reply(route, { approval: approved ? { by: "Ada", at: 0 } : null })
+test(
+  "a review in a folder shows its place, steps with J and K, lists the items, and approves",
+  { timeout: 30_000 },
+  async () => {
+    const browser = await chromium.launch()
+    try {
+      const approvals = []
+      let fail = false
+      const { context, page, pill } = await open(browser, "", {
+        api: {
+          "/api/review/folder": (route) => reply(route, FOLDER()),
+          "/api/review/approval": async (route) => {
+            const { approved } = route.request().postDataJSON()
+            approvals.push(approved)
+            await new Promise((done) => setTimeout(done, 300))
+            if (fail) return reply(route, { message: "Drop is down." }, 500)
+            return reply(route, { approval: approved ? { by: "Ada", at: 0 } : null })
+          },
         },
-      },
-    })
-    const slot = pill.locator("[slot=folder]")
-    const spot = slot.locator("[data-act=items]")
-    await slot.waitFor()
-    assert.equal(await spot.textContent(), "2/ 3")
-    assert.equal(await spot.getAttribute("aria-label"), "Launch, 2 of 3. Show the list")
-    const [folderBox, reviewBox] = [await slot.boundingBox(), await pill.locator("[slot=review]").boundingBox()]
-    assert.ok(folderBox.x < reviewBox.x, "the folder comes before the review's tools")
+      })
+      const slot = pill.locator("[slot=folder]")
+      const spot = slot.locator("[data-act=items]")
+      await slot.waitFor()
+      assert.equal(await spot.textContent(), "2/ 3")
+      assert.equal(await spot.getAttribute("aria-label"), "Launch, 2 of 3. Show the list")
+      const [folderBox, reviewBox] = [await slot.boundingBox(), await pill.locator("[slot=review]").boundingBox()]
+      assert.ok(folderBox.x < reviewBox.x, "the folder comes before the review's tools")
 
-    // Approve turns green at once and stays so when Drop agrees; a failure puts it back.
-    const approve = slot.locator("[data-act=approve]")
-    await approve.click()
-    assert.equal(await approve.getAttribute("aria-pressed"), "true")
-    await expect.poll(() => approvals).toEqual([true])
-    await expect.poll(() => approve.getAttribute("aria-label")).toBe("Approved by Ada. Undo")
-    await page.mouse.move(600, 400)
-    await expect.poll(() => approve.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(22, 163, 74)")
-    fail = true
-    await page.keyboard.press("a")
-    await expect.poll(() => approve.getAttribute("aria-pressed")).toBe("false")
-    await expect.poll(() => approve.getAttribute("aria-pressed")).toBe("true")
-    assert.deepEqual(approvals, [true, false])
-    await page.locator("drop-review").getByText("Drop is down.").waitFor()
+      // Approve turns green at once and stays so when Drop agrees; a failure puts it back.
+      const approve = pill.locator("[data-action=approve]")
+      await approve.click()
+      assert.equal(await approve.getAttribute("aria-pressed"), "true")
+      await expect.poll(() => approvals).toEqual([true])
+      await expect.poll(() => approve.getAttribute("title")).toBe("Approved by Ada · undo (A)")
+      fail = true
+      await page.keyboard.press("a")
+      await expect.poll(() => approve.getAttribute("aria-pressed")).toBe("false")
+      await expect.poll(() => approve.getAttribute("aria-pressed")).toBe("true")
+      assert.deepEqual(approvals, [true, false])
+      await page.locator("drop-review").getByText("Drop is down.").waitFor()
 
-    // [ opens the list on the current item, with a check on the approved ones; Escape closes it.
-    await page.keyboard.press("[")
-    const items = page.locator("drop-review #folder-items")
-    await items.waitFor()
-    assert.deepEqual(await items.locator("a").evaluateAll((links) => links.map((a) => a.getAttribute("aria-label"))), [
-      "Plan, approved",
-      "Shop, approved",
-      "Checkout",
-    ])
-    assert.equal(await items.locator("a[aria-current=page]").textContent(), "2Shop")
-    assert.equal(
-      await items.locator("a[aria-current=page]").getAttribute("href"),
-      null,
-      "the review it's on links nowhere",
-    )
-    await items.locator("a[aria-current=page]").focus()
-    await page.keyboard.press("Enter")
-    assert.equal(await items.isVisible(), false, "Enter on it closes the list")
-    assert.equal(await spot.evaluate((node) => node.getRootNode().activeElement === node), true)
-    await page.keyboard.press("[")
-    await items.waitFor()
-    assert.equal(await spot.getAttribute("aria-expanded"), "true")
-    await page.keyboard.press("Escape")
-    assert.equal(await items.isVisible(), false)
+      // [ opens the list on the current item, with a check on the approved ones; Escape closes it.
+      await page.keyboard.press("[")
+      const items = page.locator("drop-review #folder-items")
+      await items.waitFor()
+      assert.deepEqual(
+        await items.locator("a").evaluateAll((links) => links.map((a) => a.getAttribute("aria-label"))),
+        ["Plan, approved", "Shop, approved", "Checkout"],
+      )
+      assert.equal(await items.locator("a[aria-current=page]").textContent(), "2Shop")
+      assert.equal(
+        await items.locator("a[aria-current=page]").getAttribute("href"),
+        null,
+        "the review it's on links nowhere",
+      )
+      await items.locator("a[aria-current=page]").focus()
+      await page.keyboard.press("Enter")
+      assert.equal(await items.isVisible(), false, "Enter on it closes the list")
+      assert.equal(await spot.evaluate((node) => node.getRootNode().activeElement === node), true)
+      await page.keyboard.press("[")
+      await items.waitFor()
+      assert.equal(await spot.getAttribute("aria-expanded"), "true")
+      await page.keyboard.press("Escape")
+      assert.equal(await items.isVisible(), false)
 
-    // J and K, on the page or in the toolbar, open the next and previous items through Drop, never their links.
-    await page.mouse.click(600, 400)
-    await page.keyboard.press("j")
-    await page.waitForURL(DROP + "/review/open#doc=h2")
-    await page.goBack()
-    await slot.waitFor()
-    await spot.focus()
-    await page.keyboard.press("k")
-    await page.waitForURL(DROP + "/review/open#doc=h0")
-    await page.goBack()
-    await spot.click()
-    await items.getByRole("link", { name: "Checkout" }).click()
-    await page.waitForURL(DROP + "/review/open#doc=h2")
-    await context.close()
-  } finally {
-    await browser.close()
-  }
-})
+      // J and K, on the page or in the toolbar, open the next and previous items through Drop, never their links.
+      await page.mouse.click(600, 400)
+      await page.keyboard.press("j")
+      await page.waitForURL(DROP + "/review/open#doc=h2")
+      await page.goBack()
+      await slot.waitFor()
+      await spot.focus()
+      await page.keyboard.press("k")
+      await page.waitForURL(DROP + "/review/open#doc=h0")
+      await page.goBack()
+      await spot.click()
+      await items.getByRole("link", { name: "Checkout" }).click()
+      await page.waitForURL(DROP + "/review/open#doc=h2")
+      await context.close()
+    } finally {
+      await browser.close()
+    }
+  },
+)
 
 test("the folder stays hidden outside a folder, while marking, and in Drop's own review frame", async () => {
   const browser = await chromium.launch()

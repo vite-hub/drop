@@ -246,7 +246,10 @@ export async function firefoxBrowser({ binary, localDomains }) {
       }
     },
     async pill(handle, css, { click, type } = {}) {
-      const element = await (await root(handle)).findElement(By.css(css))
+      const scope = css.startsWith("[data-action=")
+        ? await (await (await root(handle)).findElement(By.css(".actions"))).getShadowRoot()
+        : await root(handle)
+      const element = await scope.findElement(By.css(css))
       if (type !== undefined) await element.sendKeys(type)
       if (click) await element.click()
     },

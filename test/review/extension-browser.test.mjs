@@ -146,7 +146,7 @@ test("the extension's toolbar sends through its host, to the target it names, an
     )
 
     // The switch, in the list's head, moves the toolbar to another target with its own session and threads.
-    await pickFromMenu(ui, "comments")
+    await pickFromMenu(ui, "list")
     await ui.getByRole("combobox", { name: "Where comments go" }).selectOption("notes")
     await page.waitForFunction(() => window.sent.some((m) => m.type === "list" && m.target === "notes"))
     assert.ok(
@@ -190,7 +190,7 @@ test("a delayed receipt confirms Send without restoring a thread after sign-out"
     await page.evaluate(() => window.releaseReceipt())
     await ui.getByText("Sent as #1.").waitFor()
     assert.equal(await ui.locator(".pin").count(), 0)
-    await pickFromMenu(ui, "comments")
+    await pickFromMenu(ui, "list")
     assert.equal(await ui.getByText("Saved just before disconnect", { exact: true }).count(), 0)
     assert.equal(await ui.locator(".pop textarea").inputValue(), "")
   } finally {
@@ -247,7 +247,7 @@ test("a remembered target without a session still lets you pick another review",
       }
     })
     await inject(page)
-    await pickFromMenu(ui, "comments")
+    await pickFromMenu(ui, "list")
     const picker = ui.getByRole("combobox", { name: "Where comments go" })
     assert.equal(await picker.inputValue(), "notes")
     await picker.selectOption("pr-12")
@@ -348,17 +348,21 @@ test("the extension's folder comes from its host, for the review target only, an
     const slot = ui.locator("[slot=folder]")
     await slot.waitFor()
     assert.equal(await slot.locator("[data-act=items]").textContent(), "1/ 2")
-    assert.equal(await slot.locator("[data-act=prev]").isDisabled(), true)
+    assert.equal(await ui.locator("[data-action=prev]").isDisabled(), true)
 
     // A click or an A the page's script makes approves nothing.
     await page.evaluate(() => {
-      document.querySelector("drop-review").shadowRoot.querySelector("[data-act=approve]").click()
+      document
+        .querySelector("drop-review")
+        .shadowRoot.querySelector(".actions")
+        .shadowRoot.querySelector("[data-action=approve]")
+        .click()
       document.documentElement.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }))
     })
     await page.waitForTimeout(300)
     assert.ok(!(await sent(page, "call")).some((m) => m.path === "/api/review/approval"))
 
-    await slot.getByRole("button", { name: "Approve" }).click()
+    await ui.getByRole("button", { name: "Approve" }).click()
     await page.waitForFunction(() => window.sent.some((m) => m.type === "call" && m.path === "/api/review/approval"))
     const call = (await sent(page, "call")).find((m) => m.path === "/api/review/approval")
     assert.deepEqual(call, {
@@ -369,10 +373,12 @@ test("the extension's folder comes from its host, for the review target only, an
       method: "POST",
       json: { approved: true },
     })
-    await expect.poll(() => slot.locator("[data-act=approve]").getAttribute("aria-label")).toBe("Approved by Ada. Undo")
+    await expect
+      .poll(() => ui.locator("[data-action=approve]").getAttribute("title"))
+      .toBe("Approved by Ada · undo (A)")
 
     // Someone's own notes are never in a folder: the toolbar doesn't ask, and the slot goes.
-    await pickFromMenu(ui, "comments")
+    await pickFromMenu(ui, "list")
     await ui.getByRole("combobox", { name: "Where comments go" }).selectOption("notes")
     await page.waitForFunction(() => window.sent.some((m) => m.type === "list" && m.target === "notes"))
     await slot.waitFor({ state: "hidden" })
@@ -422,7 +428,7 @@ test("two targets with a thread #1 put their pins on different elements", async 
         translate,
       )
     await waitForPin(first)
-    await pickFromMenu(ui, "comments")
+    await pickFromMenu(ui, "list")
     await ui.getByRole("combobox", { name: "Where comments go" }).selectOption("notes")
     await waitForPin(second)
   } finally {
