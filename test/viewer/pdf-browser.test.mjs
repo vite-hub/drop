@@ -9,7 +9,7 @@ import { transpileModule, ModuleKind } from "typescript"
 
 const root = fileURLToPath(new URL("../../node_modules/.cache/pdf-browser/", import.meta.url))
 const pdfPages = fileURLToPath(new URL("../../app/utils/pdf-pages.ts", import.meta.url))
-const source = readFileSync(new URL("../../app/components/viewer/ViewerPdf.vue", import.meta.url), "utf8")
+const source = readFileSync(new URL("../../app/components/viewer/ViewerPdf.client.vue", import.meta.url), "utf8")
 const { descriptor } = parse(source)
 rmSync(root, { force: true, recursive: true })
 mkdirSync(root, { recursive: true })
