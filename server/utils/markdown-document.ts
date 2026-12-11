@@ -303,6 +303,11 @@ function boxLonePdfs(nodes: MarkdownNode[], inLink = false): void {
 const renderPull: NodeHandler = async (node, state) =>
   (await preset.components.pull!(node, state)).replace('<details class="cd-pull"', '<details class="cd-pull" data-wide')
 
+const renderFiles: NodeHandler = async (node, state) => {
+  const html = await preset.components.files!(node, state)
+  return html.includes(" data-wide") ? html : html.replace('<div class="cfs"', '<div class="cfs" data-wide')
+}
+
 const renderMedia: NodeHandler = (node, state) => {
   const [, attrs] = node
   const source = textValue(attrs.src)
@@ -483,6 +488,7 @@ export async function renderMarkdownBody(
         ...preset.components,
         poll: renderPoll,
         pull: renderPull,
+        files: renderFiles,
         alert: renderCallout,
         callout: renderCallout,
         caution: renderCallout,

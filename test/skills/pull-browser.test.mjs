@@ -335,3 +335,120 @@ test("a pull sits on the page and grows past the text column", async () => {
     await browser.close()
   }
 })
+
+test("a file browser sits on the page, flows at full height, and grows past the text column", async () => {
+  const longLines = Array.from({ length: 40 }, (_, index) => `Paragraph ${index + 1} of the prototype copy.`).join(
+    "\n\n",
+  )
+  const source = [
+    "# Landing page steps",
+    "",
+    '::files{title="content/landing/ (Steps 1-7)"}',
+    "````md [pages/homepage/prototype.md] # Step 7",
+    "# Prototype: homepage",
+    "",
+    longLines,
+    "````",
+    "",
+    "```md [research/data/competitor-reviews.md]",
+    "# Competitor reviews",
+    "",
+    "Second file content.",
+    "```",
+    "::",
+  ].join("\n")
+  const { html } = await renderMarkdownCached("files-wide.md", async () => source)
+  assert.match(html, /<div class="cfs" data-wide/)
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 860 } })
+    const document = planDocument("markdown", source, false, html).replaceAll("&", "&amp;").replaceAll('"', "&quot;")
+    await page.route("**/*", (route) => route.abort())
+    await page.setContent(
+      `<style>body{margin:0}</style><iframe sandbox="${previewSandbox("markdown")}" srcdoc="${document}" style="border:0;width:100%;height:860px"></iframe>`,
+    )
+    const frame = page.frameLocator("iframe")
+    await frame.locator("html[data-browser-ready]").waitFor({ state: "attached" })
+
+    const layout = () =>
+      frame.locator("article.typeset").evaluate((article) => {
+        const style = getComputedStyle(article)
+        const left = article.getBoundingClientRect().left + parseFloat(style.paddingLeft)
+        const column = {
+          left,
+          right: left + article.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+        }
+        const cfs = article.querySelector(".cfs")
+        const box = cfs.getBoundingClientRect()
+        const tree = cfs.querySelector(".cfs-tree").getBoundingClientRect()
+        const panel = cfs.querySelector(".cfs-panel:not([data-inactive])").getBoundingClientRect()
+        const title = article.querySelector("h1").getBoundingClientRect().left
+        return {
+          column,
+          title,
+          width: innerWidth,
+          files: { left: box.left, right: box.right, treeWidth: tree.width, panelHeight: panel.height },
+        }
+      })
+
+    const fills = await frame.locator(".cfs").evaluate((cfs) =>
+      [cfs, cfs.querySelector(".cfs-tree"), cfs.querySelector(".cfs-panel:not([data-inactive])")].map((element) => {
+        const { backgroundColor, backgroundImage } = getComputedStyle(element)
+        return `${element.className} ${backgroundColor} ${backgroundImage}`
+      }),
+    )
+    assert.deepEqual(fills, [
+      "cfs rgba(0, 0, 0, 0) none",
+      "cfs-tree rgba(0, 0, 0, 0) none",
+      "cfs-panel rgba(0, 0, 0, 0) none",
+    ])
+
+    const alone = await layout()
+    assert.ok(
+      alone.files.right - alone.files.left > alone.column.right - alone.column.left + 200,
+      JSON.stringify(alone),
+    )
+    assert.ok(Math.abs(alone.files.left + alone.files.right - alone.column.left - alone.column.right) < 2, "centered")
+    assert.ok(alone.files.treeWidth >= 238 && alone.files.treeWidth <= 260, JSON.stringify(alone))
+    assert.ok(alone.files.panelHeight > 900, JSON.stringify(alone))
+
+    const selector = '.cfs-panel[data-path="pages/homepage/prototype.md"] .cfs-prose p'
+    await page.evaluate((selector) => {
+      const marker = {
+        id: "c1",
+        n: 1,
+        kind: "text",
+        selector,
+        quote: "Paragraph 1 of the prototype copy.",
+        author: "Reader",
+        body: "Comment",
+        replies: 0,
+      }
+      frames[0].postMessage({ __drop: true, type: "markers", markers: [marker] }, "*")
+    }, selector)
+    const card = frame.locator('drop-comments .rail .g[data-id="c1"] .cr-card')
+    await card.waitFor({ state: "visible", timeout: 4000 })
+    const beside = await layout()
+    const cardBox = await card.boundingBox()
+    const lineBox = await frame.locator(selector).first().boundingBox()
+    const report = JSON.stringify({ beside, cardBox, lineBox })
+    assert.ok(beside.files.left < beside.column.left - 100 && beside.files.left >= 24, report)
+    assert.ok(beside.files.right <= beside.column.right + 1 && beside.files.right <= cardBox.x, report)
+    assert.ok(Math.abs(beside.files.left - (beside.width - cardBox.x - cardBox.width)) < 2, report)
+    assert.ok(Math.abs(beside.title - beside.column.left) < 1, report)
+    assert.ok(Math.abs(cardBox.y - lineBox.y) < 16, report)
+
+    await page.emulateMedia({ media: "print" })
+    assert.equal(await frame.locator("html").getAttribute("data-drop-rail"), "open")
+    const printed = await layout()
+    assert.ok(Math.abs(printed.files.left - printed.column.left) < 1, JSON.stringify(printed))
+    assert.ok(Math.abs(printed.files.right - printed.column.right) < 1, JSON.stringify(printed))
+    assert.equal(await frame.locator("article.typeset").evaluate((article) => getComputedStyle(article).left), "auto")
+    const printedPanels = await frame
+      .locator(".cfs-panel")
+      .evaluateAll((panels) => panels.map((panel) => getComputedStyle(panel).display !== "none"))
+    assert.deepEqual(printedPanels, [true, true])
+  } finally {
+    await browser.close()
+  }
+})

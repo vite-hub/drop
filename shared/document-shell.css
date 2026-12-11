@@ -263,16 +263,17 @@ p.render-error {
   --comark-wide-start: 0px;
   --comark-wide-end: 0px;
 }
-/* A pull's comments sit in the margin on the right, beside its code, so the pull takes the room on the left instead:
-   all the page has beside the text and the margin, 1.5rem clear of each edge and of the viewer's panel (--drop-right).
-   The doc then moves right by half what the pull grew, so the pull and the cards sit as far from either edge. It moves
-   with `left`, not a transform, since the cards and pins are placed from the article's box. In the pull's rule 100% is
-   the text's width; in the article's it's the text and the margin's. Where nothing grows, the article stays put. */
+/* A pull's or file browser's comments sit in the margin on the right, beside its file, so it takes the room on the
+   left instead: all the page has beside the text and the margin, 1.5rem clear of each edge and of the viewer's panel
+   (--drop-right). The doc then moves right by half what the block grew, so the block and the cards sit as far from
+   either edge. It moves with `left`, not a transform, since the cards and pins are placed from the article's box. In
+   the block's rule 100% is the text's width; in the article's it's the text and the margin's. Where nothing grows, the
+   article stays put. */
 @media screen {
-  [data-drop-rail="open"] .typeset:not(:has(.cr)) > .cd-pull[data-wide] {
+  [data-drop-rail="open"] .typeset:not(:has(.cr)) > :is(.cd-pull, .cfs)[data-wide] {
     --comark-wide-start: calc(100vw - var(--drop-right, 0px) - 100% - var(--drop-rail) - 3rem);
   }
-  [data-drop-rail="open"] main > .typeset:not(:has(.cr)):has(> .cd-pull[data-wide]) {
+  [data-drop-rail="open"] main > .typeset:not(:has(.cr)):has(> :is(.cd-pull, .cfs)[data-wide]) {
     --drop-pull-grow: max(
       0px,
       min(100vw - var(--drop-right, 0px) - 100% - 3rem, var(--comark-wide-max, 72rem) - 100% + var(--drop-rail))
@@ -281,10 +282,10 @@ p.render-error {
     left: max(0px, (var(--drop-pull-grow) + var(--drop-shift, 0px) - var(--drop-right, 0px)) / 2);
   }
 }
-/* Workaround: onmax/comark-ui#546. comark-diff's own margin outranks the typeset's wide margin, so the pull grew
-   wider without moving left. This is the typeset's margin, from the values its wide rule sets on the pull. Each file
-   also painted a flat page color over Drop's grain, a darker box in dark mode and a whiter one in light. */
-:is(.typeset, .typeset > .cr) > .cd-pull[data-wide] {
+/* Workaround: onmax/comark-ui#546 and onmax/comark-ui#548. comark-diff's and comark-files's own margins outrank
+   the typeset's wide margin, so they grew wider without moving left. Each file also painted a flat page color over
+   Drop's grain, and comark-files 0.15.3 boxed the browser inside a 34rem scroll container. */
+:is(.typeset, .typeset > .cr) > :is(.cd-pull, .cfs)[data-wide] {
   margin-inline: clamp(-1 * var(--_ty-start), (100% - var(--_ty-wide)) / 2, 100% + var(--_ty-end) - var(--_ty-wide)) 0;
 
   @media print {
@@ -294,6 +295,105 @@ p.render-error {
 }
 .typeset .cd-pull-file {
   background: none;
+}
+.typeset .cfs {
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.typeset .cfs-title {
+  align-items: baseline;
+  margin: 0 0 0.625rem;
+  padding: 0;
+  border-bottom: 0;
+  background: none;
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+}
+.typeset .cfs-body {
+  gap: 0.75rem;
+  max-height: none;
+}
+.typeset .cfs-tree {
+  padding: 0.375rem;
+  border: 1px solid var(--_comark-border);
+  border-radius: var(--_comark-radius);
+  background: none;
+}
+.typeset .cfs-row {
+  padding: 0.1875rem 0.4375rem;
+}
+.typeset .cfs-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  overflow: visible;
+}
+.typeset .cfs-panel {
+  border: 1px solid var(--_comark-border);
+  border-radius: var(--_comark-radius);
+  background: none;
+}
+.typeset .cfs-panel + .cfs-panel {
+  border-top: 1px solid var(--_comark-border);
+}
+.typeset .cfs-head {
+  padding: 0.5rem 0.875rem;
+  border-radius: calc(var(--_comark-radius) - 1px) calc(var(--_comark-radius) - 1px) 0 0;
+}
+.typeset .cfs-prose {
+  padding: 1.25rem 1.5rem;
+}
+.typeset .cfs-front {
+  margin: 1.25rem 1.5rem 0;
+}
+.typeset .cfs-source {
+  border-radius: 0 0 calc(var(--_comark-radius) - 1px) calc(var(--_comark-radius) - 1px);
+}
+@container (min-width: 42rem) {
+  .typeset .cfs-body {
+    gap: 1.25rem;
+    max-height: none;
+  }
+  .typeset .cfs-tree {
+    position: sticky;
+    top: 1rem;
+    align-self: start;
+    max-height: calc(100svh - 2rem);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+  }
+  .typeset .cfs-main {
+    overflow: visible;
+  }
+  .typeset .cfs-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+}
+@container (min-width: 56rem) {
+  .typeset .cfs [data-browser] {
+    grid-template-columns: minmax(0, 16rem) minmax(0, 1fr);
+  }
+  .typeset .cfs-prose {
+    padding: 1.5rem 2rem;
+  }
+  .typeset .cfs-front {
+    margin: 1.5rem 2rem 0;
+  }
+}
+@media print {
+  :root .typeset .cfs [data-browser] > * > [data-panel][data-inactive] {
+    display: block;
+  }
+  .typeset .cfs-tree,
+  .typeset .cfs-head {
+    position: static;
+    max-height: none;
+  }
 }
 :is(.typeset:has(.cr), [data-drop-rail="open"] .typeset) > .cc {
   --cc-bleed: 0px;
