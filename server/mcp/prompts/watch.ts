@@ -16,7 +16,7 @@ export default defineMcpPrompt({
   name: "watch",
   title: "How to watch a drop",
   description:
-    "Hear back when the owner, or someone who can edit the drop, comments, approves or decides. Gives a watch URL for the drops or folder you name, or for your latest drop.",
+    "Hear back when the owner, or someone who can edit the drop, comments, approves or decides. Keep listening while delegating authorized edits. Gives a watch URL for the drops or folder you name, or for your latest drop.",
   inputSchema: toStandardJsonSchema(
     v.object({
       drops: v.optional(
