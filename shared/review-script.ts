@@ -2097,12 +2097,35 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   let presence = null, joining = false, lastInput = Date.now(), active = true;
   let pointerSent = 0, pointerTimer = 0, pointerAt = null, cursorsShown = true, selected = null;
   try { cursorsShown = localStorage.getItem("drop-review-cursors") !== "off"; } catch (e) {}
-  // The reviewer's selection goes up as it changes, and the others' show as a tint in their color.
-  const cursors = mountCursors(root, (x, y) => document.elementsFromPoint(x, y).find((node) => node !== host && node !== document.documentElement) || null, (at) => {
-    selected = at;
-    if (presence) presence.room.setLocal("selection", at);
-  });
   const herePage = () => location.origin + pageKey();
+  let presencePage = herePage();
+  const cursors = mountCursors(root, (x, y) => document.elementsFromPoint(x, y).find((node) => node !== host && node !== document.documentElement) || null, {
+    signal,
+    selectionScope: herePage,
+    onSelect(at) {
+      syncPresencePage();
+      selected = at;
+      if (presence) presence.room.setLocal("selection", at);
+    },
+  });
+  function syncPresencePage() {
+    const at = herePage();
+    if (presencePage === at) return;
+    presencePage = at;
+    selected = null;
+    cursors.resetSelection();
+    clearTimeout(pointerTimer);
+    pointerTimer = 0;
+    pointerAt = null;
+    if (!presence) return;
+    const { room } = presence;
+    room.setLocal("selection", null);
+    room.setLocal("cursor", null);
+    room.setLocal("at", at);
+    onPresence();
+  }
+  window.navigation?.addEventListener("currententrychange", syncPresencePage, { signal });
+  addEventListener("popstate", syncPresencePage, { signal });
 
   async function joinPresence() {
     if (!session || presence || joining) return;
@@ -2111,6 +2134,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       const answer = await (await checked(hostPresence())).json();
       const client = await presenceClient();
       if (!session || presence || signal.aborted) return;
+      syncPresencePage();
       const room = client.connectRealtimeRoom("presence", answer.room, { origin: drop, params: { ticket: answer.ticket }, identity: answer.you });
       room.setLocal("active", active);
       room.setLocal("at", herePage());
@@ -2252,9 +2276,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   observer.observe(document.documentElement, { childList: true, characterData: true, attributes: true, subtree: true });
   // A single-page app changes the address without a load: each new page has its own threads.
   every(() => {
+    syncPresencePage();
     if (session && pageKey() !== here) {
       closeThread(); elementFor.clear(); void refresh();
-      if (presence) { presence.room.setLocal("at", herePage()); presence.room.setLocal("cursor", null); presence.room.setLocal("selection", null); onPresence(); }
     }
     else schedule();
   }, 1000);

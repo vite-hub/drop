@@ -1,4 +1,4 @@
-export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under, onSelect) {
+export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under, { onSelect, selectionScope = () => null, signal } = {}) {
     const STILL_MS = 3000;
     const layer = document.createElement("div");
     layer.className = "pcs";
@@ -58,8 +58,14 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under, on
     }
     // The reader's own selection, once it settles, whenever it changes.
     let selectTimer = 0, selected = "null";
-    function shareSelection() {
+    function resetSelection() {
+      clearTimeout(selectTimer);
       selectTimer = 0;
+      selected = "null";
+    }
+    function shareSelection(scope) {
+      selectTimer = 0;
+      if (scope !== selectionScope()) return;
       const sel = getSelection();
       const range = sel && sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : null;
       const inside = range && (root.contains(range.commonAncestorContainer) || (root.host && root.host.contains(range.commonAncestorContainer)));
@@ -67,9 +73,13 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under, on
       const key = JSON.stringify(at);
       if (key === selected) return;
       selected = key;
-      onSelect(at);
+      onSelect(at, scope);
     }
-    if (onSelect) document.addEventListener("selectionchange", () => { clearTimeout(selectTimer); selectTimer = setTimeout(shareSelection, 150); });
+    if (onSelect) document.addEventListener("selectionchange", () => {
+      clearTimeout(selectTimer);
+      const scope = selectionScope();
+      selectTimer = setTimeout(() => shareSelection(scope), 150);
+    }, { signal });
     // White or near-black, whichever reads better on the person's color (WCAG relative luminance).
     function inkOn(color) {
       const m = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(color);
@@ -94,33 +104,65 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under, on
     }
     // Their selection, tinted in their color: one box per line of each text node it covers. A range's own rects would
     // add the boxes of whole elements inside it.
+    function clipFor(el, clips) {
+      if (clips.has(el)) return clips.get(el);
+      const clip = el === document.documentElement ? { left: 0, top: 0, right: document.documentElement.clientWidth, bottom: document.documentElement.clientHeight } : { ...clipFor(el.parentElement, clips) };
+      if (el !== document.documentElement) {
+        const { display, overflowX, overflowY } = getComputedStyle(el);
+        if (display !== "inline" && display !== "contents" && (overflowX !== "visible" || overflowY !== "visible")) {
+          const rect = el.getBoundingClientRect();
+          const scaleX = el.offsetWidth ? rect.width / el.offsetWidth : 1, scaleY = el.offsetHeight ? rect.height / el.offsetHeight : 1;
+          const left = rect.left + el.clientLeft * scaleX, top = rect.top + el.clientTop * scaleY;
+          if (overflowX !== "visible") { clip.left = Math.max(clip.left, left); clip.right = Math.min(clip.right, left + el.clientWidth * scaleX); }
+          if (overflowY !== "visible") { clip.top = Math.max(clip.top, top); clip.bottom = Math.min(clip.bottom, top + el.clientHeight * scaleY); }
+        }
+      }
+      clips.set(el, clip);
+      return clip;
+    }
     function drawTint(cursor) {
       const tint = tints.get(cursor.key);
       if (!tint) return;
-      if (!tint.range || !tint.range.startContainer.isConnected || !tint.range.endContainer.isConnected) tint.range = rangeOf(cursor.selection);
+      if (!tint.range) tint.range = rangeOf(cursor.selection);
       tint.node.textContent = "";
       const range = tint.range;
       if (!range) return;
       let el = range.commonAncestorContainer;
       if (el.nodeType !== 1) el = el.parentElement;
+      const clips = new Map();
       let drawn = 0;
       for (const text of textIn(el)) {
         if (!range.intersectsNode(text)) continue;
+        if (getComputedStyle(text.parentElement).visibility !== "visible") continue;
+        const clip = clipFor(text.parentElement, clips);
         const part = document.createRange();
         part.selectNodeContents(text);
         if (text === range.startContainer) part.setStart(text, range.startOffset);
         if (text === range.endContainer) part.setEnd(text, range.endOffset);
         for (const r of part.getClientRects()) {
-          if (r.width < 1 || r.bottom < 0 || r.top > innerHeight || drawn++ > 300) continue;
+          const left = Math.max(r.left, clip.left), top = Math.max(r.top, clip.top);
+          const width = Math.min(r.right, clip.right) - left, height = Math.min(r.bottom, clip.bottom) - top;
+          if (width < 1 || height < 1) continue;
+          if (drawn++ >= 300) return;
           const box = document.createElement("i");
-          box.style.cssText = "left:" + r.left.toFixed(1) + "px;top:" + r.top.toFixed(1) + "px;width:" + r.width.toFixed(1) + "px;height:" + r.height.toFixed(1) + "px";
+          box.style.cssText = "left:" + left.toFixed(1) + "px;top:" + top.toFixed(1) + "px;width:" + width.toFixed(1) + "px;height:" + height.toFixed(1) + "px";
           tint.node.append(box);
         }
       }
     }
     const schedule = () => { if (!frame) frame = requestAnimationFrame(place); };
-    addEventListener("scroll", schedule, { capture: true, passive: true });
-    addEventListener("resize", schedule);
+    addEventListener("scroll", schedule, { capture: true, passive: true, signal });
+    addEventListener("resize", schedule, { signal });
+    const observer = new MutationObserver(() => {
+      for (const tint of tints.values()) tint.range = null;
+      schedule();
+    });
+    signal?.addEventListener("abort", () => {
+      resetSelection();
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      clearTimeout(stillTimer);
+    }, { once: true });
     function markStill() {
       clearTimeout(stillTimer);
       const now = Date.now();
@@ -166,13 +208,15 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under, on
         const at = cursor.selector + " " + cursor.x + " " + cursor.y, was = moved.get(cursor.key);
         if (!was || was.at !== at) moved.set(cursor.key, { at, t: Date.now() });
       }
+      if (tints.size && !signal?.aborted) observer.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true });
+      else observer.disconnect();
       list = next;
       place();
       markStill();
       // A new cursor starts where it is: it fades in, and only glides from its next move on.
       requestAnimationFrame(() => { for (const node of nodes.values()) node.classList.remove("new"); });
     }
-    return { anchorAt, set };
+    return { anchorAt, set, resetSelection };
   }`
 
 export const PRESENCE_CURSOR_STYLE =

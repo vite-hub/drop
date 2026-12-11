@@ -2,7 +2,6 @@ import * as v from "valibot"
 import { MAX_QUIZ_BLOCKS, QuizAnswerInput, QuizId } from "./quiz"
 import { InkSchema } from "./schemas"
 
-/** A reader's selection as their presence shares it: the element around it and where it starts and ends in its text. */
 export const PresenceSelection = v.pipe(
   v.object({
     selector: v.pipe(v.string(), v.maxLength(1000)),
@@ -66,7 +65,12 @@ export const FrameMessage = v.variant("type", [
       }),
     ),
   }),
-  v.object({ type: v.literal("selected"), at: v.nullable(PresenceSelection) }),
+  v.object({
+    type: v.literal("selected"),
+    at: v.nullable(PresenceSelection),
+    scope: v.number(),
+    path: v.nullable(v.string()),
+  }),
   v.object({ type: v.literal("files"), paths: v.pipe(v.array(v.string()), v.maxLength(100)) }),
   v.object({ type: v.literal("embeds"), links: v.pipe(v.array(v.string()), v.maxLength(20)) }),
   v.object({

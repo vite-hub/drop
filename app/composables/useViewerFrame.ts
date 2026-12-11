@@ -370,6 +370,9 @@ export function useViewerFrame(options: {
       path: contentOrigin.value ? mediaPath.value : null,
       times: readMediaSpots(mediaScope.value),
     })
+  let selectionScope = 0
+  const appSelectionPath = () => (isApp.value && contentOrigin.value ? location.value : null)
+  const syncSelectionScope = () => send({ type: "selection-scope", scope: ++selectionScope })
   const { ready, send } = useDropFrame(frame, contentOrigin, docFrames.spareElements, (message, box) => {
     switch (message.type) {
       case "download-png":
@@ -458,7 +461,9 @@ export function useViewerFrame(options: {
       case "pointer":
         return options.presence?.point(message.at)
       case "selected":
-        return options.presence?.select(message.at)
+        if (ready.value && message.scope === selectionScope && (!isApp.value || message.path === appSelectionPath()))
+          options.presence?.select(message.at)
+        return
       case "activity":
         return options.presence?.activity()
       case "media-time":
@@ -485,6 +490,7 @@ export function useViewerFrame(options: {
         frameTool.value = message.tool
         return
       case "ready":
+        syncSelectionScope()
         if (!isDraft()) draftFrame.value = false
         kept.value = null
         embeds.reloaded()
@@ -517,6 +523,9 @@ export function useViewerFrame(options: {
       case "page-click":
         annotations.receive(message, box)
     }
+  })
+  watch([frame, frameKey, () => drop.value.id, () => drop.value.version, appSelectionPath, page], syncSelectionScope, {
+    flush: "post",
   })
   watch(frame, () => annotations.clearSelection())
   onMounted(() => contentOrigin.value && send({ type: "hello" }))

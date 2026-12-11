@@ -22,7 +22,7 @@ vi.mock("../../skills/prototype/assets/picker.js?raw", async () => {
  * A viewer on an app drop opened at `query` (a drop link's own query) and `hash`, with the route the viewer writes
  * back to and the messages it sends its frame.
  */
-function openApp(query, { hash = "", files: given, router, served = false } = {}) {
+function openApp(query, { hash = "", files: given, router, served = false, presence } = {}) {
   const files = given ?? {
     "index.html": page("Home"),
     "integrations/components.html": page("Components"),
@@ -110,6 +110,7 @@ function openApp(query, { hash = "", files: given, router, served = false } = {}
       inset: ref(0),
       bottom: ref(0),
       width: ref("readable"),
+      presence,
       annotations: {
         frameTool: ref("browse"),
         overlays: {},
@@ -373,6 +374,39 @@ test("navigating inside the app keeps the drop link's ?path= in step, without re
     await settle()
     assert.equal(route.query.path, undefined, "the app's start needs no ?path=")
     assert.equal(viewer.frameKey.value, key)
+  } finally {
+    stop()
+  }
+})
+
+test("a retained app frame cannot publish an outgoing route's selection on the new route", async () => {
+  const select = vi.fn()
+  const { viewer, receive, sent, settle, stop } = openApp(
+    {},
+    { presence: { select, cursors: ref([]), sharing: ref(false) } },
+  )
+  const at = { selector: "h1", start: 0, end: 2 }
+  try {
+    receive({ type: "host", path: "/" })
+    receive({ type: "ready" })
+    await settle()
+    const key = viewer.frameKey.value
+    const initial = sent.findLast((message) => message.type === "selection-scope")?.scope
+    receive({ type: "selected", scope: initial, path: "/", at })
+    assert.deepEqual(select.mock.calls, [[at]])
+    select.mockClear()
+
+    receive({ type: "location", path: "/next" })
+    receive({ type: "selected", scope: initial, path: "/", at })
+    await settle()
+    const current = sent.findLast((message) => message.type === "selection-scope")?.scope
+    assert.equal(viewer.frameKey.value, key)
+    assert.notEqual(current, initial)
+    receive({ type: "selected", scope: initial, path: "/next", at })
+    receive({ type: "selected", scope: current, path: "/", at })
+    assert.deepEqual(select.mock.calls, [])
+    receive({ type: "selected", scope: current, path: "/next", at })
+    assert.deepEqual(select.mock.calls, [[at]])
   } finally {
     stop()
   }

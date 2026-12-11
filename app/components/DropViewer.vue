@@ -350,7 +350,11 @@ watch(shareOpen, (open) => {
 })
 
 const presence = usePresence(drop, {
-  at: () => (drop.value.kind === "site" ? null : `v${drop.value.version}${isApp.value ? app.page.value : ""}`),
+  at: () => {
+    if (drop.value.kind === "site") return null
+    const path = isApp.value ? (drop.value.contentOrigin ? app.location.value : app.page.value) : ""
+    return `v${drop.value.version}${path}`
+  },
   enabled: () => !visitor.value && !trashed.value,
 })
 state.onWrote(() => presence.commented())

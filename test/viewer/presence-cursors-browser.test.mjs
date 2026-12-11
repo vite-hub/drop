@@ -9,16 +9,18 @@ const html = `<!doctype html><html><head><style>body { margin: 0; font: 16px/1.5
   #box { margin: 100px 0 0 100px; width: 400px; height: 200px; background: #eee; }
   #tall { height: 2000px; }</style></head><body><div id="box">A box</div><div id="tall"></div></body></html>`
 
-async function open(browser) {
+async function open(browser, { hosted = false } = {}) {
   const escaped = injectRuntime(html, false, 0, true).replaceAll("&", "&amp;").replaceAll('"', "&quot;")
   const context = await browser.newContext({ viewport: { width: 900, height: 700 } })
   await context.route("**/*", (route) => {
     const url = new URL(route.request().url())
+    if (url.hostname === "app.test")
+      return route.fulfill({ contentType: "text/html", body: injectRuntime(html, false, 0, true) })
     if (url.hostname !== "drop.test") return route.abort()
     return route.fulfill({
       contentType: "text/html",
       body: `<style>body{margin:0}iframe{border:0;width:100vw;height:600px;display:block}</style>
-        <iframe sandbox="${PREVIEW_SANDBOX}" srcdoc="${escaped}"></iframe>
+        ${hosted ? '<iframe src="https://app.test/"></iframe>' : `<iframe sandbox="${PREVIEW_SANDBOX}" srcdoc="${escaped}"></iframe>`}
         <script>window.posts = []; addEventListener("message", (e) => { if (e.data?.__drop) window.posts.push(e.data); });
         window.send = (message) => document.querySelector("iframe").contentWindow.postMessage({ __drop: true, ...message }, "*");</script>`,
     })
@@ -213,13 +215,24 @@ test(
       })
       const message = await selected.jsonValue()
       assert.deepEqual(message.at, { selector: "#box", start: 2, end: 5 })
-      assert.deepEqual(parseFrameMessage(message), { type: "selected", at: { selector: "#box", start: 2, end: 5 } })
+      assert.deepEqual(parseFrameMessage(message), {
+        type: "selected",
+        at: { selector: "#box", start: 2, end: 5 },
+        scope: 0,
+        path: null,
+      })
       await frame.evaluate(() => getSelection().removeAllRanges())
       await page.waitForFunction(() => posts.findLast((m) => m.type === "selected")?.at === null, null, {
         timeout: 3000,
       })
       assert.equal(
-        parseFrameMessage({ __drop: true, type: "selected", at: { selector: "#box", start: 5, end: 5 } }),
+        parseFrameMessage({
+          __drop: true,
+          type: "selected",
+          at: { selector: "#box", start: 5, end: 5 },
+          scope: 0,
+          path: null,
+        }),
         null,
       )
 
@@ -257,3 +270,82 @@ test(
     }
   },
 )
+
+test("a retained app frame discards a pending selection from the previous route", { timeout: 30_000 }, async () => {
+  const browser = await chromium.launch()
+  try {
+    const { context, page, frame } = await open(browser, { hosted: true })
+    await frame.evaluate(async () => {
+      const text = document.querySelector("#box").firstChild
+      const changed = new Promise((resolve) => document.addEventListener("selectionchange", resolve, { once: true }))
+      getSelection().setBaseAndExtent(text, 0, text, 1)
+      await changed
+      history.pushState({}, "", "/next")
+    })
+    await page.waitForTimeout(250)
+    assert.deepEqual(await page.evaluate(() => posts.filter((message) => message.type === "selected")), [])
+    await frame.evaluate(() => {
+      window.scopeReceived = new Promise((resolve) => {
+        addEventListener("message", (event) => {
+          if (event.source === parent && event.data?.type === "selection-scope") resolve()
+        })
+      })
+    })
+    await page.evaluate(() => send({ type: "selection-scope", scope: 1 }))
+    await frame.evaluate(() => {
+      return window.scopeReceived
+    })
+    await frame.evaluate(() => {
+      const text = document.querySelector("#box").firstChild
+      getSelection().setBaseAndExtent(text, 2, text, 5)
+    })
+    await page.waitForFunction(() => posts.some((message) => message.type === "selected"))
+    const selected = await page.evaluate(() => posts.find((message) => message.type === "selected"))
+    assert.deepEqual(parseFrameMessage(selected), {
+      type: "selected",
+      at: { selector: "#box", start: 2, end: 5 },
+      scope: 1,
+      path: "/next",
+    })
+    await context.close()
+  } finally {
+    await browser.close()
+  }
+})
+
+test("a peer's tint is clipped to the reader's nested scrollports", { timeout: 30_000 }, async () => {
+  const browser = await chromium.launch()
+  try {
+    const { context, page, frame } = await open(browser)
+    await frame.evaluate(() => {
+      document.querySelector("#box").innerHTML = `<div id="outer" style="width:180px;overflow:hidden">
+        <div id="scroller" style="width:210px;overflow:auto">
+          <div style="width:500px"><span id="word" style="margin-left:350px">selected</span></div>
+        </div></div>`
+    })
+    await page.evaluate(
+      (ben) => send({ type: "cursors", cursors: [{ ...ben, selection: { selector: "#word", start: 0, end: 8 } }] }),
+      BEN,
+    )
+    await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".ps"))
+    assert.deepEqual(await tints(frame), [])
+    const edge = await frame.evaluate(() => {
+      document.querySelector("#scroller").scrollLeft = 190
+      return document.querySelector("#outer").getBoundingClientRect().right
+    })
+    await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".ps i"))
+    const [clipped] = await tints(frame)
+    assert.ok(clipped.width > 0 && Math.abs(clipped.left + clipped.width - edge) < 1)
+    await frame.evaluate(() => {
+      document.querySelector("#scroller").scrollLeft = 260
+    })
+    await frame.waitForFunction(
+      () =>
+        Number.parseFloat(document.querySelector("drop-comments").shadowRoot.querySelector(".ps i")?.style.width) > 30,
+    )
+    assert.ok((await tints(frame))[0].width > clipped.width)
+    await context.close()
+  } finally {
+    await browser.close()
+  }
+})

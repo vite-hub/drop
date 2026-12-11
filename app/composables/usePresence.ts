@@ -57,6 +57,7 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
   const approvalNotices = ref(0)
   let generation = 0
   let typed: string | null = null
+  let selected: { id: string; at: string | null; selection: PresenceSelection } | null = null
   function leave() {
     generation++
     typed = null
@@ -82,7 +83,9 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
         identity: { id: me.value.id, name: me.value.name, ...(me.value.image ? { image: me.value.image } : {}) },
       })
       joined.setLocal("active", active.value)
-      joined.setLocal("at", options.at())
+      const at = options.at()
+      joined.setLocal("at", at)
+      if (selected?.id === id && selected.at === at) joined.setLocal("selection", selected.selection)
       joined.onUpdate(() => tick.value++)
       joined.onNotice((body) => {
         if (body && typeof body === "object" && "type" in body && body.type === "approval") approvalNotices.value++
@@ -94,13 +97,18 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
   )
   onScopeDispose(leave)
   watch(active, (value) => room.value?.setLocal("active", value))
-  watch(options.at, (value) => {
-    room.value?.setLocal("at", value)
-    room.value?.setLocal("cursor", null)
-    room.value?.setLocal("typing", null)
-    room.value?.setLocal("selection", null)
-    typed = null
-  })
+  watch(
+    [() => drop.value.id, options.at],
+    ([, at]) => {
+      selected = null
+      room.value?.setLocal("selection", null)
+      room.value?.setLocal("cursor", null)
+      room.value?.setLocal("typing", null)
+      room.value?.setLocal("at", at)
+      typed = null
+    },
+    { flush: "sync" },
+  )
 
   const people = computed<PresencePerson[]>(() => {
     void tick.value
@@ -153,8 +161,8 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
     if (room.value && (sharing.value || spot === null)) room.value.setLocal("cursor", spot)
   }
 
-  // Sent even while alone, so whoever comes in next sees what's selected.
   function select(selection: PresenceSelection | null) {
+    selected = selection && { id: drop.value.id, at: options.at(), selection }
     room.value?.setLocal("selection", selection)
   }
 
