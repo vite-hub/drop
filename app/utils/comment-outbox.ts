@@ -189,6 +189,7 @@ function emptyComment(id: string): DropComment {
   return {
     id,
     messageId: id,
+    updatedAt: 0,
     n: 0,
     kind: "page",
     selector: "",

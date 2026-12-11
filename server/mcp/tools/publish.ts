@@ -4,7 +4,7 @@ import { requireIdentity } from "../../utils/identity"
 import { publishInput, PublishInput } from "../../utils/publish"
 import { quotaToolResult } from "../../utils/quotas"
 import { findDrop } from "../../utils/drops"
-import { ownWatch, watchLine } from "../../utils/watch"
+import { watchStart, ownWatch, watchLine } from "../../utils/watch"
 
 export default defineMcpTool({
   name: "publish",
@@ -15,10 +15,10 @@ export default defineMcpTool({
   handler: async (input, event) =>
     quotaToolResult(async () => {
       const who = await requireIdentity(event)
-      const since = Date.now()
+      const start = await watchStart()
       const { text, result } = await publishInput(who, input, event)
       const drop = "id" in result ? await findDrop(result.id, event) : undefined
-      const watch = drop && (await ownWatch(event, drop, who, since))
+      const watch = drop && (await ownWatch(event, drop, who, start))
       return {
         content: [
           {

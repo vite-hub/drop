@@ -2,13 +2,13 @@ import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { HTTPError } from "vite-hub/server"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
-import { addReply, findCommentByNumber, openByPage, setResolved, wroteThread } from "../../utils/comments"
+import { addReply, findCommentByNumber, findThread, openByPage, setResolved, wroteThread } from "../../utils/comments"
 import { permissions } from "../../utils/drops"
 import { isSitePattern } from "#shared/review"
 import { findDropOrSite, mayResolveSite, originOf } from "../../utils/review"
 import { requireIdentity } from "../../utils/identity"
 import { logDrop } from "../../utils/logs"
-import { ownWatch, watchLine } from "../../utils/watch"
+import { watchStart, ownWatch, watchLine } from "../../utils/watch"
 import { noticeComments } from "../../utils/presence"
 import { checkResolveQuestion, questionOf, replyToQuestion, resolveQuestion } from "../../utils/decisions"
 import { QuizId } from "#shared/quiz"
@@ -51,7 +51,7 @@ export default defineMcpTool({
   handler: async ({ id, comment: n, question, body, resolve, agent }, event) => {
     const who = await requireIdentity(event)
     const declared = agentMetadata(agent)
-    const since = Date.now()
+    const start = await watchStart()
     const text = body.trim()
     if (!text) throw new HTTPError({ status: 400, message: "Write the reply." })
     const { drop, page } = await findDropOrSite(id, who, event)
@@ -65,7 +65,7 @@ export default defineMcpTool({
       const message = await replyToQuestion(event, drop, who, question, text, declared)
       if (resolve) await resolveQuestion(event, drop, who, decision, true, declared)
       logDrop(event, drop, { change: resolve ? "reply-resolve" : "reply" })
-      const watch = await ownWatch(event, drop, who, since)
+      const watch = await ownWatch(event, drop, who, start)
       return {
         content: [
           {
@@ -89,10 +89,19 @@ export default defineMcpTool({
     if (resolve && !mayResolve)
       throw new HTTPError({ status: 403, message: `Only the drop's owner resolves #${n}. Nothing was sent.` })
     const reply = await addReply(thread, who, text, declared)
-    const resolved = Boolean(resolve)
-    if (resolved) {
-      await setResolved(thread, true, who, declared)
-      await noticeComments(event, drop, [thread])
+    let resolved = false
+    if (resolve) {
+      const current = await findThread(thread.id)
+      const onlyOurReply =
+        current?.updatedAt === reply.createdAt &&
+        current.messages.length === thread.messages.length + 1 &&
+        current.messages.at(-1)?.id === reply.id &&
+        thread.messages.every((message, index) => {
+          const latest = current.messages[index]
+          return latest?.id === message.id && latest.editedAt === message.editedAt && latest.body === message.body
+        })
+      if (onlyOurReply) resolved = Boolean(await setResolved(thread, true, who, declared, reply.createdAt))
+      if (resolved) await noticeComments(event, drop, [thread])
     }
     logDrop(event, drop, { change: resolved ? "reply-resolve" : "reply" })
     const within = page && drop.kind === "site" && isSitePattern(drop.siteUrl!) ? originOf(page) : undefined
@@ -100,8 +109,8 @@ export default defineMcpTool({
       (pages) => [...pages].flatMap(([where, list]) => list.map((item) => ({ ...item, page: where || "/" }))),
       () => null,
     )
-    const replied = `Replied to #${n}${resolved ? " and resolved it" : ""}.`
-    const watch = await ownWatch(event, drop, who, since)
+    const replied = `Replied to #${n}${resolved ? " and resolved it" : ""}.${resolve && !resolved ? " The thread changed. Read it again before resolving. Do not send the answer twice." : ""}`
+    const watch = await ownWatch(event, drop, who, start)
     return {
       content: [
         {

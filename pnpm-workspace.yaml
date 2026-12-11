@@ -50,6 +50,9 @@ overrides:
   vite@*: "catalog:"
 
 patchedDependencies:
+  # Resolve only the revision the agent reviewed.
+  # Workaround: vite-hub/vitehub#6813
+  "@vite-hub/comments@0.0.0-preview-aa2b620": patches/@vite-hub__comments@0.0.0-preview-aa2b620.patch
   # Loads the default Tiptap editor only when a room needs it, so it stays out of the Worker's startup.
   # Workaround: vite-hub/vitehub#6803
   "@vite-hub/realtime@0.0.0-preview-aa2b620": patches/@vite-hub__realtime@0.0.0-preview-aa2b620.patch

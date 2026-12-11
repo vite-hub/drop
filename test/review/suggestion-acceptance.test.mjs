@@ -104,6 +104,19 @@ test("retry after a resolution outage does not reapply a quote that still occurs
   assert.equal(sql.prepare("SELECT count(*) AS n FROM suggestion_acceptances").get().n, 0)
 })
 
+test("a reply during suggestion publication keeps the thread open without losing the new version", async () => {
+  const { doc, comment } = await suggestion()
+  state.holdWrites = async () => {
+    delete state.holdWrites
+    const [error] = await comments.reply(comment.id, { author: { id: who.userId }, body: "Check the total too" })
+    assert.equal(error, undefined)
+  }
+  await assert.rejects(accept(comment.id), { status: 409, statusText: /thread changed/ })
+  assert.equal((await findDrop(doc.id)).version, 2)
+  assert.equal(threads()[0].status, "open")
+  assert.equal(threads()[0].messages.at(-1).body, "Check the total too")
+})
+
 test("failure to record acceptance rolls back the published version and allows a clean retry", async () => {
   const { doc, comment } = await suggestion()
   sql.exec(`CREATE TRIGGER fail_acceptance_receipt BEFORE INSERT ON suggestion_acceptances

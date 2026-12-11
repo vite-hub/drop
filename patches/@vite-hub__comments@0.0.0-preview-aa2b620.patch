@@ -1,0 +1,107 @@
+diff --git a/dist/index.js b/dist/index.js
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -139,10 +139,16 @@
+ 			}
+ 		},
+-		async resolve(threadId, { by, actor }) {
++		async resolve(threadId, { by, actor, ifUpdatedAt }) {
+ 			const current = await runtime();
+ 			if (!current) return notInstalled();
+ 			if (!await current.store.getById(threadId)) return notFound(threadId);
+-			const thread = await current.store.setStatus(threadId, "resolved", by, Date.now(), actor).catch(gone);
+-			if (!thread) return notFound(threadId);
++			let thread;
++			try {
++				thread = await current.store.setStatus(threadId, "resolved", by, Date.now(), actor, ifUpdatedAt);
++			} catch (error) {
++				if (commentsErrors.COMMENTS_THREAD_CHANGED.is(error)) return [error, void 0];
++				gone(error);
++				return notFound(threadId);
++			}
+ 			await threadChanged(current, thread);
+ 			return [void 0, thread];
+diff --git a/dist/install--HecUN5c.js b/dist/install--HecUN5c.js
+--- a/dist/install--HecUN5c.js
++++ b/dist/install--HecUN5c.js
+@@ -1,4 +1,5 @@
+ import { i as installCommentsRuntime } from "./server-CAMs6viR.js";
+ import { r as guestIdPrefix } from "./identity-CT7-UGmS.js";
++import { t as commentsErrors } from "./errors-C5utwZ5H.js";
+ import { t as commentsErrorDiagnostics } from "./errors-DeSEHzRf.js";
+ import { c as commentForge, d as commentsSchema, l as commentMessages, n as commentsSchemaGate, s as commentCounters, u as commentThreads } from "./migrate-cxoJK4JQ.js";
+@@ -403,7 +404,7 @@
+ 			return await find(threadId) === null;
+ 		},
+-		async setStatus(threadId, status, by, now, actor) {
+-			await one(threadId);
+-			await touching(db, threadId, now, status === "resolved" ? {
++		async setStatus(threadId, status, by, now, actor, ifUpdatedAt) {
++			const match = ifUpdatedAt === void 0 ? void 0 : eq(threads.updatedAt, ifUpdatedAt);
++			const [updated] = await touching(db, threadId, now, status === "resolved" ? {
+ 				resolvedBy: JSON.stringify(actor ? {
+ 					...by,
+@@ -415,6 +416,8 @@
+ 				resolvedBy: null,
+ 				status
+-			});
+-			return one(threadId);
++			}, match).returning({ id: threads.id });
++			const thread = await one(threadId);
++			if (!updated) throw commentsErrors.COMMENTS_THREAD_CHANGED();
++			return thread;
+ 		},
+ 		async deleteScope(scope) {
+@@ -568,7 +571,7 @@
+ 			return store.deleteThread(threadId, ownerId);
+ 		},
+-		async setStatus(threadId, status, by, now, actor) {
++		async setStatus(threadId, status, by, now, actor, ifUpdatedAt) {
+ 			await own(threadId);
+-			return shown(await store.setStatus(threadId, status, by, now, actor));
++			return shown(await store.setStatus(threadId, status, by, now, actor, ifUpdatedAt));
+ 		},
+ 		async deleteScope(scope) {
+diff --git a/dist/errors-C5utwZ5H.js b/dist/errors-C5utwZ5H.js
+--- a/dist/errors-C5utwZ5H.js
++++ b/dist/errors-C5utwZ5H.js
+@@ -28,4 +28,8 @@
+ 			fix: "Reopen the thread with `comments.reopen(id)` first."
+ 		},
++		COMMENTS_THREAD_CHANGED: {
++			why: "The thread changed after you read it.",
++			fix: "Read the thread again with `comments.get(id)`. Check the replies before you resolve it with the new `updatedAt`."
++		},
+ 		COMMENTS_CONTENT_MISSING: {
+ 			why: "Inline edits need Content, and the app has no `server/content.ts` with document collections.",
+diff --git a/dist/index-CbXek64X.d.ts b/dist/index-CbXek64X.d.ts
+--- a/dist/index-CbXek64X.d.ts
++++ b/dist/index-CbXek64X.d.ts
+@@ -36,5 +36,6 @@
+     by: CommentUser;
+     actor?: CommentActor;
+-  }): Promise<Result<CommentThread, Codes<"COMMENTS_NOT_INSTALLED" | "COMMENTS_NOT_FOUND">>>;
++    ifUpdatedAt?: number;
++  }): Promise<Result<CommentThread, Codes<"COMMENTS_NOT_INSTALLED" | "COMMENTS_NOT_FOUND" | "COMMENTS_THREAD_CHANGED">>>;
+   /** Opens a resolved thread again. */
+   reopen(threadId: string): Promise<Result<CommentThread, Codes<"COMMENTS_NOT_INSTALLED" | "COMMENTS_NOT_FOUND">>>;
+diff --git a/dist/types-VSVs4jIw.d.ts b/dist/types-VSVs4jIw.d.ts
+--- a/dist/types-VSVs4jIw.d.ts
++++ b/dist/types-VSVs4jIw.d.ts
+@@ -356,4 +356,4 @@
+ }
+ /** Codes of the errors that Comments methods return in the `[error, data]` tuple. */
+-type CommentsErrorCode = "COMMENTS_NOT_INSTALLED" | "COMMENTS_NOT_FOUND" | "COMMENTS_INVALID_INPUT" | "COMMENTS_FORBIDDEN" | "COMMENTS_POLICY_MISSING" | "COMMENTS_RESOLVED" | "COMMENTS_CONTENT_MISSING" | "COMMENTS_FIELD_INVALID" | "COMMENTS_FIELD_NOT_EDITABLE" | "COMMENTS_FIELD_FORBIDDEN" | "COMMENTS_FIELD_CONFLICT" | "COMMENTS_FIELD_LOCKED";
++type CommentsErrorCode = "COMMENTS_NOT_INSTALLED" | "COMMENTS_NOT_FOUND" | "COMMENTS_INVALID_INPUT" | "COMMENTS_FORBIDDEN" | "COMMENTS_POLICY_MISSING" | "COMMENTS_RESOLVED" | "COMMENTS_THREAD_CHANGED" | "COMMENTS_CONTENT_MISSING" | "COMMENTS_FIELD_INVALID" | "COMMENTS_FIELD_NOT_EDITABLE" | "COMMENTS_FIELD_FORBIDDEN" | "COMMENTS_FIELD_CONFLICT" | "COMMENTS_FIELD_LOCKED";
+ export { CommentsStoreAttachmentContext as A, CommentsDefinition as C, CommentsPolicyGate as D, CommentsPeopleSearchContext as E, validateCommentsDefinition as F, commentsRoleAllows as M, defaultPolicy as N, CommentsRateLimit as O, defineCommentSubject as P, CommentsCanMentionContext as S, CommentsPeople as T, CommentMessageEvent as _, CommentsPageContext as a, CommentsAuthorize as b, CreateCommentThreadInput as c, FindCommentThreadInput as d, ListCommentThreadsOptions as f, CommentMentionEvent as g, CommentAction as h, CommentsIdentifyContext as i, CommentsUser as j, CommentsReadAttachmentContext as k, DefineCommentsOptions as l, ReplyOptions as m, CommentsForgeOptions as n, CommentsPageSubject as o, ReplyInput as p, CommentsForgeTarget as r, CommentsRequestEvent as s, CommentsErrorCode as t, EditCommentInput as u, CommentSubjectDefinition as v, CommentsGitHubAccess as w, CommentsAuthorizeContext as x, CommentsAttachmentFile as y };
+\ No newline at end of file
+diff --git a/dist/service-qaMuJ7UX.d.ts b/dist/service-qaMuJ7UX.d.ts
+--- a/dist/service-qaMuJ7UX.d.ts
++++ b/dist/service-qaMuJ7UX.d.ts
+@@ -89,5 +89,5 @@
+   deleteThread: (threadId: string, ownerId?: string) => Promise<boolean>;
+   /** `actor`: the agent that resolves it for `by`. Reopening clears both. */
+-  setStatus: (threadId: string, status: CommentStatus, by: CommentUser, now: number, actor?: CommentActor) => Promise<CommentThread>;
++  setStatus: (threadId: string, status: CommentStatus, by: CommentUser, now: number, actor?: CommentActor, ifUpdatedAt?: number) => Promise<CommentThread>;
+   /** Deletes every thread of a scope with its messages, and returns their ids. Numbers of the scope are never reused. */
+   deleteScope: (scope: string) => Promise<string[]>;

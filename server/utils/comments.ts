@@ -231,6 +231,7 @@ export function toComment(
   return {
     id: thread.id,
     messageId: first?.id ?? thread.id,
+    updatedAt: thread.updatedAt,
     n: thread.n,
     kind: meta.kind,
     selector: meta.selector,
@@ -268,23 +269,15 @@ export function toComment(
   }
 }
 
-async function threadsOf(list: CommentList, version?: number) {
-  const [error, threads] = await comments.list({
-    subject: list.subject,
-    limit: 500,
-    ...(version === undefined ? {} : { revision: { lte: version } }),
-  })
-  if (error) throw commentsFailure(error)
-  return threads.flatMap((thread) => dropThread(thread) ?? [])
-}
+export type ThreadSelection = "recent" | "open" | "all"
 
-async function openThreadsOf(list: CommentList, version?: number) {
+async function threadsOf(list: CommentList, version: number | undefined, selection: ThreadSelection) {
   const all: CommentThread[] = []
   let before: { updatedAt: number; id: string } | undefined
   for (let page = 0; ; page++) {
     const [error, threads] = await comments.list({
       subject: list.subject,
-      status: "open",
+      ...(selection === "open" ? { status: selection } : {}),
       limit: page < 20 ? 500 : 1,
       ...(version === undefined ? {} : { revision: { lte: version } }),
       ...(before ? { before } : {}),
@@ -293,31 +286,42 @@ async function openThreadsOf(list: CommentList, version?: number) {
     if (page === 20 && threads.length) break
     all.push(...threads)
     const last = threads.at(-1)
-    if (threads.length < 500 || !last) return all.flatMap((thread) => dropThread(thread) ?? [])
+    if (selection === "recent" || threads.length < 500 || !last)
+      return all.flatMap((thread) => dropThread(thread) ?? [])
     before = { updatedAt: last.updatedAt, id: last.id }
   }
-  throw new HTTPError({ status: 503, statusText: "More than 10,000 comments are open; not all could be read" })
+  throw new HTTPError({ status: 503, statusText: "More than 10,000 comments match; not all could be read" })
 }
 
 async function imagesOf(list: CommentList): Promise<Attachments> {
   return new Map((await attachmentsUnder(list.parents)).map((file) => [file.id, toAttachment(file)]))
 }
 
-export async function threadsFor(row: Commented, { open = false } = {}) {
+export async function threadsFor(row: Commented, selection: ThreadSelection = "recent") {
   const list = await commentList(row)
   const version = list.subject.kind === "drop" ? row.version : undefined
-  const [threads, attachments] = await Promise.all([
-    open ? openThreadsOf(list, version) : threadsOf(list, version),
-    imagesOf(list),
-  ])
+  const [threads, attachments] = await Promise.all([threadsOf(list, version, selection), imagesOf(list)])
   return { threads: list.shot ? threads.filter((thread) => thread.meta.dropId === row.id) : threads, attachments }
 }
 
-export async function peopleCommentsSince(rows: Commented[], since: number, author?: string) {
+export async function commentTargets(rows: Commented[]) {
   const lists = await Promise.all(rows.map(async (row) => ({ row, list: await commentList(row) })))
+  return {
+    subjects: JSON.stringify([...new Set(lists.map(({ list }) => list.subject.id))]),
+    matches: (kind: string, id: string, metadata: string | null) =>
+      lists
+        .filter(
+          ({ row, list }) =>
+            kind === list.subject.kind && id === list.subject.id && (!list.shot || metaDropId(metadata) === row.id),
+        )
+        .map(({ row }) => row.id),
+  }
+}
+
+export async function peopleCommentsSince(rows: Commented[], since: number, author?: string) {
+  const { subjects, matches } = await commentTargets(rows)
   const threads = commentsSchema.vitehubCommentThreads
   const messages = commentsSchema.vitehubCommentMessages
-  const subjects = JSON.stringify([...new Set(lists.map(({ list }) => list.subject.id))])
   const hits = await db
     .select({
       kind: threads.subjectKind,
@@ -340,14 +344,13 @@ export async function peopleCommentsSince(rows: Commented[], since: number, auth
       ),
     )
   return hits.flatMap((hit) =>
-    lists
-      .filter(
-        ({ row, list }) =>
-          hit.kind === list.subject.kind &&
-          hit.id === list.subject.id &&
-          (!list.shot || metaDropId(hit.metadata) === row.id),
-      )
-      .map(({ row }) => ({ drop: row.id, n: hit.n, message: hit.message, author: hit.author, at: hit.at })),
+    matches(hit.kind, hit.id, hit.metadata).map((drop) => ({
+      drop,
+      n: hit.n,
+      message: hit.message,
+      author: hit.author,
+      at: hit.at,
+    })),
   )
 }
 
@@ -362,7 +365,7 @@ function metaDropId(metadata: string | null) {
 
 export async function openByPage(row: Commented, within?: string) {
   const list = await commentList(row)
-  const threads = await openThreadsOf(list, list.subject.kind === "drop" ? row.version : undefined)
+  const threads = await threadsOf(list, list.subject.kind === "drop" ? row.version : undefined, "open")
   const pages = new Map<string, { n: number; answered: boolean }[]>()
   for (const thread of threads.sort((a, b) => a.n - b.n)) {
     if (list.shot && thread.meta.dropId !== row.id) continue
@@ -376,8 +379,8 @@ export async function openByPage(row: Commented, within?: string) {
 const answeredByAgent = (thread: { messages: { actor?: CommentActor }[] }) =>
   thread.messages.length > 1 && Boolean(thread.messages.at(-1)?.actor)
 
-export async function listComments(row: Commented, reader: Reader) {
-  const { threads, attachments } = await threadsFor(row)
+export async function listComments(row: Commented, reader: Reader, selection: ThreadSelection = "recent") {
+  const { threads, attachments } = await threadsFor(row, selection)
   const [named, sessions] = await Promise.all([
     mentionedIn(threads),
     replySessionsFor(
@@ -500,12 +503,46 @@ export async function findCommentByNumber(row: Commented, n: number, list?: Comm
 const settled = (thread: CommentThread) =>
   thread.status === "resolved" && thread.messages.every((message) => message.createdAt <= (thread.resolvedAt ?? 0))
 
-export async function resolveComments(row: Commented, numbers: number[], who: Identity, declared?: AgentMetadata) {
+const positiveInteger = v.pipe(v.number(), v.integer(), v.minValue(1))
+export const Resolves = v.union([
+  v.pipe(v.array(v.object({ n: positiveInteger, updatedAt: positiveInteger })), v.maxLength(90)),
+  v.pipe(v.array(v.pipe(v.number(), v.integer())), v.maxLength(90)),
+])
+
+export async function resolveComments(
+  row: Commented,
+  items: v.InferOutput<typeof Resolves>,
+  who: Identity,
+  declared?: AgentMetadata,
+) {
   const list = await commentList(row)
-  const threads = await Promise.all([...new Set(numbers)].map((n) => findCommentByNumber(row, n, list)))
-  const open = threads.flatMap((thread) => (thread && !settled(thread) ? [thread] : []))
-  for (const thread of open) await setResolved(thread, true, who, declared)
-  return open.sort((a, b) => a.n - b.n)
+  const numbers = new Set(items.map((item) => (typeof item === "number" ? item : item.n)))
+  const requested = await Promise.all(
+    [...numbers].map(async (n) => ({
+      n,
+      thread: await findCommentByNumber(row, n, list),
+    })),
+  )
+  const threads: DropThread[] = []
+  const changed: number[] = []
+  for (const { n, thread } of requested) {
+    if (items.some((item) => typeof item !== "number" && item.n === n && item.updatedAt !== thread?.updatedAt)) {
+      changed.push(n)
+      continue
+    }
+    if (!thread || settled(thread)) continue
+    if (await setResolved(thread, true, who, declared, thread.updatedAt)) threads.push(thread)
+    else changed.push(n)
+  }
+  return { threads: threads.sort((a, b) => a.n - b.n), changed }
+}
+
+export function changedNotice(changed: number[]) {
+  return changed.length
+    ? "\nSkipped " +
+        changed.map((n) => "#" + n).join(", ") +
+        ". Read the changed threads again with resolved: true before resolving them."
+    : ""
 }
 
 export async function setResolved(
@@ -513,6 +550,7 @@ export async function setResolved(
   resolved: boolean,
   who: Identity | null,
   declared?: AgentMetadata,
+  ifUpdatedAt?: number,
 ) {
   const actor = declared && actorOf(who, declared)
   if (!resolved) {
@@ -521,8 +559,11 @@ export async function setResolved(
   }
   const [error, updated] = await comments.resolve(thread.id, {
     by: authorOf(who, who?.name ?? "Guest"),
+    ifUpdatedAt,
     ...(actor ? { actor } : {}),
   })
+  if (error?.code === "COMMENTS_THREAD_CHANGED" || (ifUpdatedAt !== undefined && error?.code === "COMMENTS_NOT_FOUND"))
+    return
   if (error) throw commentsFailure(error)
   const url = actor && sessionThreadOf(declared)
   if (url && who && updated.resolvedAt !== undefined) {

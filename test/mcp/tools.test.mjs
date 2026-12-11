@@ -988,7 +988,7 @@ test("a comment carried to v2 takes replies; the agent answers in the thread and
   assert.deepEqual(listed.replies[0].agent, { name: "Claude", image: "/agents/claude.svg" })
   assert.match(
     read.content[0].text,
-    /Why Friday\? \(Owner, on v1\) \[owner\]\n {3}↳ \[agent\] Claude \(Owner\): QA signs off Thursday/,
+    /Why Friday\? \(Owner, on v1\) \[owner\] messageId=\S+ updatedAt=\d+\n {3}↳ \[agent\] Claude \(Owner\): QA signs off Thursday/,
   )
   assert.equal(read.structuredContent.comments[0].replies.length, 1)
 

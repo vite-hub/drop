@@ -324,6 +324,7 @@ export interface QuizSaved {
 export interface DropComment {
   id: string
   messageId: string
+  updatedAt: number
   n: number
   kind: "text" | "image" | "area" | "page"
   selector: string
