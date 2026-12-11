@@ -18,7 +18,7 @@ export default defineApp(
         const request = target(account)
         return withApprovals(
           await mcpRouter({ url: request.url, account, cache, headers: request.headers, signal }),
-          (tool) => (toolAnnotations(tool)?.destructiveHint === true ? always() : undefined),
+          (tool) => (toolAnnotations(tool)?.readOnlyHint === true ? undefined : always()),
         )
       },
       { signal },

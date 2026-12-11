@@ -6,11 +6,11 @@ This app gives your agents Drop's tools and skills through Executor.
 
 ## Connect
 
-1. Install `@vitehub.dev/drop` from [Explore](https://executor.sh/explore).
+1. [Deploy this folder as an Executor app](https://executor.sh/docs/apps/deploy).
 2. Connect an account. Executor opens Drop's consent page.
 3. Sign in with GitHub at drop.vitehub.dev and allow the connection.
 
-Tools that delete or change things ask for your approval first. Drop's skills show up as `skill_<name>` tools.
+Only tools explicitly marked read-only run without approval. Use Executor's [`skills` tool](https://executor.sh/docs/skills) to find and load Drop's skills.
 
 Limits and how publishing works are in the [docs](https://drop.vitehub.dev/docs/agents).
 

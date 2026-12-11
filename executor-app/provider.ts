@@ -9,7 +9,7 @@ export const provider = defineProvider({
   name: "Drop",
   hosts: [new URL(DROP_ORIGIN).host],
   auth: {
-    oauth2: oauth2({ discover: MCP_URL }),
+    oauth2: oauth2({ discover: MCP_URL, scopes: ["offline_access"] }),
   },
   health: (check) => mcpHealth(check, target(check.account)),
 })
