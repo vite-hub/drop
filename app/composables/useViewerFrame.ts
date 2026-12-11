@@ -8,6 +8,7 @@ import type { ViewerTool } from "~/composables/useViewerAnnotations"
 import type { Presence } from "~/composables/usePresence"
 import type { FrameBox } from "./useDropFrame"
 import { readMediaSpots, saveMediaSpot } from "../lib/media-resume.client"
+import { retryingLoad } from "../lib/retry-load"
 
 type RuntimeReport = {
   kind: Extract<FrameMessage, { type: "runtime-error" }>["kind"]
@@ -138,9 +139,13 @@ export function useViewerFrame(options: {
     files.value[path] === undefined &&
     !readPages.value.has(path)
   const pickerLoaded = shallowRef(false)
+  const startPicker = retryingLoad(loadPicker, {
+    ready: () => (pickerLoaded.value = true),
+    failed: (error) => reportClientError("prototype-picker", error, { drop: drop.value.id }),
+  })
   function waitsForPicker(html: string) {
     if (!awaitsPicker(html)) return false
-    void loadPicker().then(() => (pickerLoaded.value = true))
+    startPicker()
     return !pickerLoaded.value
   }
   function appDocument(path: string) {
