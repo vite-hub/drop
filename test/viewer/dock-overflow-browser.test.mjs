@@ -9,7 +9,9 @@ import { build } from "vite-plus"
 import { expect, test } from "vite-plus/test"
 import { compileScript, compileStyle, parse } from "vue/compiler-sfc"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
-import { injectRuntime } from "../../shared/plan-runtime.ts"
+import { injectRuntime, loadPicker } from "../../shared/plan-runtime.ts"
+
+await loadPicker()
 
 const frameHtml = injectRuntime(
   `<!doctype html><button id="trigger">Open tooltip</button>
@@ -446,7 +448,12 @@ const bundle = await build({
       load: (id) => (id === "\0fixture" ? entry : components.get(id.slice(1))),
     },
   ],
-  build: { write: false, lib: { entry: "\0fixture", formats: ["es"] } },
+  build: {
+    write: false,
+    lib: { entry: "\0fixture", formats: ["es"] },
+    // ViewerDecision loads its Markdown renderer with import(); the page runs this one script.
+    rolldownOptions: { output: { codeSplitting: false } },
+  },
 })
 const script = (Array.isArray(bundle) ? bundle[0] : bundle).output.find(
   (item) => item.type === "chunk" && item.isEntry,

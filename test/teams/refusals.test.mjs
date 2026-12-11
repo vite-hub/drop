@@ -6,7 +6,7 @@ test("a team action Better Auth refuses keeps its status, so it isn't reported a
   const refused = async () => ({ data: null, error: { status: 403, message: "This invitation is for someone else." } })
   Object.assign(globalThis, {
     answerError,
-    useNuxtApp: () => ({ $auth: { organization: { getInvitation: refused } } }),
+    useAuthClient: () => ({ organization: { getInvitation: refused } }),
   })
   const { useTeams } = await import("../../app/composables/useTeams.ts")
   const error = await useTeams()

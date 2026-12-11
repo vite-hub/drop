@@ -1,18 +1,13 @@
 import assert from "node:assert/strict"
+import { createAuthClient } from "vite-hub/auth/vue"
 import { test } from "vite-plus/test"
+import options from "../../app/auth.client.ts"
 
-// Load the real Nuxt plugin with only Nuxt's registration helper supplied.
-globalThis.defineNuxtPlugin = (plugin) => plugin
-const { default: createPlugin } = await import("../../app/plugins/auth.ts")
-delete globalThis.defineNuxtPlugin
-
-test("each Nuxt app gets its own auth client and session state", () => {
-  const first = createPlugin().provide.auth
-  const second = createPlugin().provide.auth
-  assert.notEqual(first, second)
-  assert.notEqual(first.$store.atoms.session, second.$store.atoms.session)
-  first.$store.atoms.session.set({ data: { user: { id: "first-account" } } })
-  assert.equal(second.$store.atoms.session.get().data?.user, undefined)
+test("the app's Auth client adds the OAuth consent, team and billing plugins", () => {
+  assert.deepEqual(
+    options.plugins.map((plugin) => plugin.id),
+    ["oauth-provider-client", "organization", "stripe-client"],
+  )
 })
 
 async function browser(run) {
@@ -39,7 +34,7 @@ async function browser(run) {
     return Response.json(data)
   }
   try {
-    await run(createPlugin().provide.auth, calls)
+    await run(createAuthClient(options), calls)
   } finally {
     globalThis.fetch = previousFetch
     if (previousWindow === undefined) delete globalThis.window

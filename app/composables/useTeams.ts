@@ -26,42 +26,42 @@ async function addFolder(id: string, folder: { title: string; description?: stri
 }
 
 export function useTeams() {
-  const { $auth } = useNuxtApp()
+  const auth = useAuthClient()
 
   async function create(name: string) {
     const team = await unwrap(
-      $auth.organization.create({ name, slug: slugOf(name), keepCurrentActiveOrganization: true }),
+      auth.organization.create({ name, slug: slugOf(name), keepCurrentActiveOrganization: true }),
     )
     await reload()
     await addFolder(team.id, { title: name, description: `What ${name} shares. Agents publish the team's drops here.` })
     return team
   }
 
-  const full = (id: string) => unwrap($auth.organization.getFullOrganization({ query: { organizationId: id } }))
+  const full = (id: string) => unwrap(auth.organization.getFullOrganization({ query: { organizationId: id } }))
 
   const invite = (id: string, email: string, role: "member" | "admin") =>
-    unwrap($auth.organization.inviteMember({ organizationId: id, email, role }))
+    unwrap(auth.organization.inviteMember({ organizationId: id, email, role }))
 
-  const cancelInvite = (invitationId: string) => unwrap($auth.organization.cancelInvitation({ invitationId }))
+  const cancelInvite = (invitationId: string) => unwrap(auth.organization.cancelInvitation({ invitationId }))
 
-  const invitation = (id: string) => unwrap($auth.organization.getInvitation({ query: { id } }))
+  const invitation = (id: string) => unwrap(auth.organization.getInvitation({ query: { id } }))
 
   async function accept(invitationId: string) {
-    const joined = await unwrap($auth.organization.acceptInvitation({ invitationId }))
+    const joined = await unwrap(auth.organization.acceptInvitation({ invitationId }))
     await reload()
     return joined
   }
 
   async function removeMember(id: string, memberIdOrEmail: string) {
-    await unwrap($auth.organization.removeMember({ organizationId: id, memberIdOrEmail }))
+    await unwrap(auth.organization.removeMember({ organizationId: id, memberIdOrEmail }))
     await reload()
   }
 
   const setRole = (id: string, memberId: string, role: "member" | "admin") =>
-    unwrap($auth.organization.updateMemberRole({ organizationId: id, memberId, role }))
+    unwrap(auth.organization.updateMemberRole({ organizationId: id, memberId, role }))
 
   async function leave(id: string) {
-    await unwrap($auth.organization.leave({ organizationId: id }))
+    await unwrap(auth.organization.leave({ organizationId: id }))
     await reload()
   }
 
@@ -69,7 +69,7 @@ export function useTeams() {
     const team = await full(id)
     const seats = team.members.length
     return unwrap(
-      $auth.subscription.upgrade({
+      auth.subscription.upgrade({
         plan: annual ? "team-annual" : "team",
         referenceId: id,
         customerType: "organization",
@@ -82,7 +82,7 @@ export function useTeams() {
 
   const manageBilling = (id: string) =>
     unwrap(
-      $auth.subscription.billingPortal({
+      auth.subscription.billingPortal({
         referenceId: id,
         customerType: "organization",
         returnUrl: `/teams/${id}`,

@@ -236,6 +236,7 @@ export default defineNuxtConfig({
     "@fontsource-variable/geist-mono",
     "@fontsource/instrument-serif/latin-400-italic.css",
     "~/assets/css/main.css",
+    "#shared/copy-icon.css",
   ],
   devtools: false,
   compatibilityDate: "2026-07-17",

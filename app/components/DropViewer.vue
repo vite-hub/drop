@@ -340,9 +340,11 @@ function closeLightbox() {
 }
 const popoverRef = useTemplateRef<{ fail: (reason?: string, text?: string) => Promise<void> }>("popoverRef")
 const shareOpen = ref(false)
+const shareLoaded = ref(false)
 const shareInvoker = shallowRef<HTMLElement>()
 watch(shareOpen, (open) => {
   if (!open) return
+  shareLoaded.value = true
   detailsPop.value = false
   if (commentsOpen.value) closeComments()
 })
@@ -3202,7 +3204,8 @@ watch(
                 @click="pressPill(action, $event)"
               />
             </UTooltip>
-            <ViewerShare
+            <LazyViewerShare
+              v-if="shareLoaded"
               v-model:open="shareOpen"
               :drop="drop"
               :invoker="shareInvoker"

@@ -1,7 +1,7 @@
 import type { PDFDocumentProxy } from "pdfjs-dist"
 import { MAX_PDFS } from "#shared/embedded-images"
 import { EMBED_PAGES, type EmbedData, type EmbedMessage, type EmbedPin } from "#shared/frame-messages"
-import { embedDocument } from "#shared/plan-runtime"
+import { awaitsPicker, embedDocument, loadPicker } from "#shared/plan-runtime"
 import { isPdf, videoType } from "#shared/plans"
 import type { DropComment, DropDetail } from "#shared/types"
 
@@ -141,6 +141,7 @@ export function useDocEmbeds(
     const shown = shownFor(drop.value.id)
     if (!shown(link)) return
     const { data } = await described(link)
+    if ("kind" in data && data.kind === "html" && awaitsPicker(data.html)) await loadPicker()
     if (!shown(link)) return
     const shows =
       "kind" in data && data.kind === "html" ? { ...data, html: embedDocument(data.html, dark.value) } : data

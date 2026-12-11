@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const { next, signIn } = useGitHubSignIn()
-const { $auth } = useNuxtApp()
+const auth = useAuthClient()
 const creating = ref(false)
 const form = reactive({ name: "", email: "", password: "", error: "", pending: false })
 
@@ -9,7 +9,7 @@ async function submit() {
   form.error = ""
   const { error } = await duringSessionChange(() =>
     creating.value
-      ? $auth.signUp.email({
+      ? auth.signUp.email({
           name: form.name || form.email.split("@")[0]!,
           email: form.email,
           password: form.password,

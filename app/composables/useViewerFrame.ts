@@ -1,6 +1,6 @@
 import { DOC_WIDTHS, type DocWidth, imageSource, planDocument } from "#shared/documents"
 import type { FrameMessage } from "#shared/frame-messages"
-import { injectRuntime, withVariantBar } from "#shared/plan-runtime"
+import { awaitsPicker, injectRuntime, loadPicker, withVariantBar } from "#shared/plan-runtime"
 import { answeredBy } from "#shared/reply-faces"
 import { appLocation, appPageFor, appStaticPageFor, buildProjectDocument } from "#shared/project-bundle"
 import type { DropComment, DropDetail, DropRuntimeError } from "#shared/types"
@@ -137,11 +137,18 @@ export function useViewerFrame(options: {
     pages.value.includes(path) &&
     files.value[path] === undefined &&
     !readPages.value.has(path)
+  const pickerLoaded = shallowRef(false)
+  function waitsForPicker(html: string) {
+    if (!awaitsPicker(html)) return false
+    void loadPicker().then(() => (pickerLoaded.value = true))
+    return !pickerLoaded.value
+  }
   function appDocument(path: string) {
     if (unread(path)) return ""
     const html = readPages.value.get(path)
     const source = html != null ? { ...files.value, [path]: html } : files.value
-    return injectRuntime(buildProjectDocument(source, path), dark.value, startInset, true)
+    const document = buildProjectDocument(source, path)
+    return waitsForPicker(document) ? "" : injectRuntime(document, dark.value, startInset, true)
   }
   const content = computed(() => frameContent())
   const kept = shallowRef<{ id: string; content: string } | null>(null)
@@ -185,9 +192,11 @@ export function useViewerFrame(options: {
     }
     if (attached.deferred.value) return markdownDocument(drop.value)
     if (!attached.ready.value) return ""
+    const source = attached.inline(drop.value.content ?? "")
+    if (kind === "html" && waitsForPicker(source)) return ""
     return planDocument(
       kind,
-      attached.inline(drop.value.content ?? ""),
+      source,
       dark.value,
       attached.inline(drop.value.html ?? ""),
       startInset,

@@ -1,7 +1,7 @@
 import { RETURNING_COOKIE } from "#shared/sign-in"
 
 export function useSignOut() {
-  const { signOut } = useUserSession(useNuxtApp().$auth)
+  const { signOut } = useUserSession()
   const returning = useCookie(RETURNING_COOKIE)
   const outbox = useCommentsOutbox()
   const confirm = useConfirm()

@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { QuestionMarkdown } from "~/components/viewer/question-markdown"
 import { tally } from "#shared/poll-results"
 import { MAX_ANSWER_TEXT } from "#shared/schemas"
 import type { DropDecision, DropPick, DropPickMessage, DropThreadResolution } from "#shared/types"
 import type { ImagePick } from "~/composables/useImagePicks"
+
+const QuestionMarkdown = defineAsyncComponent(() =>
+  import("~/components/viewer/question-markdown").then((module) => module.QuestionMarkdown),
+)
 
 const props = defineProps<{
   decisions: DropDecision[]

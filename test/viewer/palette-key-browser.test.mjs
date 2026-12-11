@@ -3,7 +3,10 @@ import { chromium } from "playwright"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
+import { loadPicker } from "../../shared/plan-runtime.ts"
 import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
+
+await loadPicker()
 
 // ⌘K opens Drop's palette from Drop's window (Nuxt UI's `meta_k`): ⌘ on a Mac, Ctrl elsewhere. Once a page in a frame
 // has the focus, the key goes to the frame, which passes it on.
