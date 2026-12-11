@@ -49,7 +49,9 @@ export function logError(event: H3Event | undefined, error: unknown, fields: Rec
 }
 
 export function afterResponse(event: H3Event, work: Promise<unknown>, action: string) {
-  event.waitUntil(work.catch((error: unknown) => logError(event, error, { action })))
+  const safe = work.catch((error: unknown) => logError(event, error, { action }))
+  if (typeof event.waitUntil === "function") event.waitUntil(safe)
+  else void safe
 }
 
 export const authRequest = new AsyncLocalStorage<H3Event>()

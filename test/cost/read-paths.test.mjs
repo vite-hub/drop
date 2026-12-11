@@ -140,3 +140,14 @@ test("a raw file a signed-in reader opens answers after reading the drop, writin
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_viewers WHERE drop_id = 'photo'").get().n, 1)
   assert.ok(sql.prepare("SELECT last_accessed_at AS at FROM drops WHERE id = 'photo'").get().at > Date.now() - DAY_MS)
 })
+
+test("afterResponse does not throw when the host event lacks waitUntil", async () => {
+  addMate()
+  insertDrop("doc-nowu", { share: "public", last_accessed_at: Date.now() - 2 * DAY_MS })
+  state.who = mate
+  const request = event("/api/drops/doc-nowu")
+  request.context.params = { id: "doc-nowu" }
+  delete request.waitUntil
+  const detail = await detailHandler(request)
+  assert.equal(detail.id, "doc-nowu")
+})
