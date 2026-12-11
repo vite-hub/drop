@@ -49,7 +49,8 @@ const page = (script) => `<!doctype html>
   .hero { text-align: center; padding: 56px 24px 36px; }
   .hero h1 { margin: 0 0 12px; font-size: 44px; line-height: 1.1; letter-spacing: -0.02em; }
   .hero p { margin: 0 auto; max-width: 560px; color: #475569; font-size: 18px; }
-  .toggle { display: inline-flex; margin-top: 24px; padding: 4px; border-radius: 999px; background: #e2e8f0; font-size: 14px; }
+  .end { display: flex; align-items: center; gap: 16px; }
+  .toggle { display: inline-flex; padding: 4px; border-radius: 999px; background: #e2e8f0; font-size: 14px; }
   .toggle span { padding: 6px 16px; border-radius: 999px; }
   .toggle .on { background: #fff; font-weight: 600; box-shadow: 0 1px 2px #0f172a1a; }
   .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; max-width: 1000px; margin: 0 auto; padding: 0 24px 64px; }
@@ -71,13 +72,12 @@ const page = (script) => `<!doctype html>
 <header>
   <div class="logo"><i></i>Acme</div>
   <nav><span>Product</span><b>Pricing</b><span>Docs</span><span>Changelog</span></nav>
-  <span class="cta">Start free</span>
+  <div class="end"><span class="cta">Start free</span><div class="toggle"><span class="on">Monthly</span><span>Annual · save 15%</span></div></div>
 </header>
 <div class="banner">Preview of pull request #482: usage-based pricing</div>
 <section class="hero">
   <h1>Pay for the runs you use</h1>
   <p>No seats. Every plan bills per run, with volume discounts as you grow.</p>
-  <div class="toggle"><span class="on">Monthly</span><span>Annual · save 15%</span></div>
 </section>
 <section class="plans">
 ${PLANS.map(

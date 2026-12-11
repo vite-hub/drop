@@ -1,38 +1,42 @@
 import { mkdir, writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
+import { DatabaseSync } from "node:sqlite"
 import { chromium } from "playwright"
-import { origin, PASSWORD, session, statePath } from "./local.mjs"
+import { FACE_HOST, origin, PASSWORD, session, statePath } from "./local.mjs"
 import { serveSite, SITE } from "./site.mjs"
 
 const face = ({ bg, skin, hair, shirt, long }) =>
-  `data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="${bg}"/>${
-      long ? `<path d="M17 30c0-12 6-18 15-18s15 6 15 18v16H17z" fill="${hair}"/>` : ""
-    }<path d="M8 64c2-12 11-18 24-18s22 6 24 18z" fill="${shirt}"/><rect x="27" y="36" width="10" height="12" rx="4" fill="${skin}"/><circle cx="32" cy="29" r="12" fill="${skin}"/><path d="M19 28c0-9 5-15 13-15s13 6 13 15c-4-6-9-8-13-8s-9 2-13 8z" fill="${hair}"/></svg>`,
-  )}`
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="${bg}"/>${
+    long ? `<path d="M17 30c0-12 6-18 15-18s15 6 15 18v16H17z" fill="${hair}"/>` : ""
+  }<path d="M8 64c2-12 11-18 24-18s22 6 24 18z" fill="${shirt}"/><rect x="27" y="36" width="10" height="12" rx="4" fill="${skin}"/><circle cx="32" cy="29" r="12" fill="${skin}"/><path d="M19 28c0-9 5-15 13-15s13 6 13 15c-4-6-9-8-13-8s-9 2-13 8z" fill="${hair}"/></svg>`
 
-const PEOPLE = {
+const DRAWN = {
   ana: {
     name: "Ana Costa",
     email: "ana.costa@acme.test",
-    image: face({ bg: "#fde2c8", skin: "#c68a62", hair: "#2b1d16", shirt: "#3b5bdb", long: true }),
+    face: { bg: "#fde2c8", skin: "#c68a62", hair: "#2b1d16", shirt: "#3b5bdb", long: true },
   },
   sam: {
     name: "Sam Rivera",
     email: "sam.rivera@acme.test",
-    image: face({ bg: "#d3f0e0", skin: "#e0ac83", hair: "#5b3a24", shirt: "#0f766e" }),
+    face: { bg: "#d3f0e0", skin: "#e0ac83", hair: "#5b3a24", shirt: "#0f766e" },
   },
   ben: {
     name: "Ben Okafor",
     email: "ben.okafor@acme.test",
-    image: face({ bg: "#dbe4ff", skin: "#7a4b2e", hair: "#141010", shirt: "#c2410c" }),
+    face: { bg: "#dbe4ff", skin: "#7a4b2e", hair: "#141010", shirt: "#c2410c" },
   },
   lea: {
     name: "Lea Novak",
     email: "lea.novak@acme.test",
-    image: face({ bg: "#f3d9fa", skin: "#f1c7a6", hair: "#b7791f", shirt: "#334155", long: true }),
+    face: { bg: "#f3d9fa", skin: "#f1c7a6", hair: "#b7791f", shirt: "#334155", long: true },
   },
 }
+
+const PEOPLE = Object.fromEntries(
+  Object.entries(DRAWN).map(([key, { name, email }]) => [key, { name, email, image: `${FACE_HOST}/${key}.svg` }]),
+)
+const faces = Object.fromEntries(Object.entries(DRAWN).map(([key, look]) => [key, face(look.face)]))
 
 const BILLING_V1 = `# Billing migration
 
@@ -105,18 +109,28 @@ const LAUNCH_BOARD = `<!doctype html>
   <h1>Usage billing launch</h1>
   <p class="lede">Dec 1 · owners: Ana, Sam, Ben, Lea</p>
   <div class="board">
-    <section><h2>To do <span>3</span></h2>
+    <section><h2>To do <span>6</span></h2>
       <article><b>FAQ: why did my bill change?</b><span>Ben · due Oct 28</span></article>
       <article><b>Pricing page copy</b><span>Lea · due Nov 4</span></article>
       <article><b>Email to annual plans</b><span>Sam · due Nov 10</span></article>
+      <article><b>Update the billing docs</b><span>Ana · due Nov 12</span></article>
+      <article><b>Train support on usage invoices</b><span>Ben · due Nov 18</span></article>
+      <article><b>Update the status page template</b><span>Lea · due Nov 20</span></article>
     </section>
-    <section><h2>In progress <span>2</span></h2>
+    <section><h2>In progress <span>5</span></h2>
       <article><b>Usage meter in the dashboard</b><span>Ana · 70%</span></article>
       <article><b>Pause the invoice job</b><span>Lea · runbook drafted</span></article>
+      <article><b>Usage alerts before the first invoice</b><span>Sam · 40%</span></article>
+      <article><b>Backfill 90 days of usage</b><span>Ben · running</span></article>
+      <article><b>Refund policy for double charges</b><span>Sam · in review</span></article>
     </section>
-    <section><h2>Done <span>2</span></h2>
+    <section><h2>Done <span>6</span></h2>
       <article><b>Internal accounts on usage billing</b><span>Ana · Oct 14</span></article>
       <article><b>Plan change freeze announced</b><span>Ben · Oct 20</span></article>
+      <article><b>Price per run approved</b><span>Lea · Oct 12</span></article>
+      <article><b>Invoice template reviewed</b><span>Sam · Oct 9</span></article>
+      <article><b>Metering API in production</b><span>Ana · Oct 3</span></article>
+      <article><b>Usage events schema signed off</b><span>Lea · Sep 29</span></article>
     </section>
   </div>
 </main>
@@ -308,9 +322,25 @@ answer.append(
 )
 await asReviewer(ana, `/api/review/comments/${annualToggle.n}/replies`, answer)
 
+const database = new DatabaseSync(new URL("../../.cache/shots/drop.db", import.meta.url).pathname)
+const now = Date.now()
+const owner = database.prepare("select id from user where email = ?").get(PEOPLE.ana.email)
+database
+  .prepare(
+    "insert or replace into oauth_client (id, client_id, name, redirect_uris, created_at, updated_at) values (?, ?, ?, ?, ?, ?)",
+  )
+  .run("claude-code", "claude-code", "Claude Code", JSON.stringify(["http://localhost:33418/callback"]), now, now)
+database
+  .prepare(
+    "insert or replace into oauth_consent (id, client_id, user_id, scopes, created_at, updated_at) values (?, ?, ?, ?, ?, ?)",
+  )
+  .run("claude-code-consent", "claude-code", owner.id, "openid", now - 3 * 3_600_000, now)
+database.close()
+
 const state = {
   at: Date.now(),
   people: PEOPLE,
+  faces,
   folder: plans.id,
   billing: { id: v2.id, thread: doubleCharge.id, comment: doubleCharge.n },
   board: board.id,

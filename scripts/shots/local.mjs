@@ -10,6 +10,7 @@ if (!["127.0.0.1", "localhost"].includes(origin.hostname)) {
 }
 
 export const statePath = new URL("../../.cache/shots/seed.json", import.meta.url).pathname
+export const FACE_HOST = "https://faces.drop-shots.test"
 export const PASSWORD = "drop-shots-password"
 
 export async function session() {

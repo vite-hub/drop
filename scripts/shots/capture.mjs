@@ -1,7 +1,7 @@
 import { mkdir, readFile } from "node:fs/promises"
 import { chromium, request } from "playwright"
 import sharp from "sharp"
-import { origin, PASSWORD, statePath } from "./local.mjs"
+import { FACE_HOST, origin, PASSWORD, statePath } from "./local.mjs"
 import { serveSite, SITE } from "./site.mjs"
 
 const WIDTH = 1280
@@ -69,6 +69,7 @@ const SHOTS = [
     as: "ana",
     url: `/drops/${state.billing.id}`,
     async prepare(page) {
+      await page.addStyleTag({ content: "[data-folder-nav] { display: none !important; }" })
       const frame = await docFrame(page)
       const cards = frame.locator("drop-comments .cr-card")
       await cards.nth(2).waitFor({ timeout: WAIT })
@@ -119,6 +120,7 @@ const SHOTS = [
     as: "ana",
     url: `/drops/${state.board}`,
     async prepare(page) {
+      await page.addStyleTag({ content: "[data-folder-nav] { display: none !important; }" })
       const frame = page.frameLocator("iframe").first()
       await frame.getByRole("heading", { name: "Usage billing launch" }).waitFor({ timeout: WAIT })
     },
@@ -126,7 +128,9 @@ const SHOTS = [
       const frame = page.frameLocator("iframe").first()
       const columns = await frame.locator(".board section").count()
       const cards = await frame.locator(".board article").count()
-      return columns === 3 && cards === 7 ? null : `the board shows ${columns} columns and ${cards} cards, not 3 and 7`
+      return columns === 3 && cards === 17
+        ? null
+        : `the board shows ${columns} columns and ${cards} cards, not 3 and 17`
     },
   },
   {
@@ -152,12 +156,15 @@ const SHOTS = [
     async prepare(page, shot) {
       await page.evaluate(() => document.querySelector("#__nuxt").__vue_app__.$nuxt.$router.push("/agents"))
       await page.getByRole("tab", { name: "Claude Code" }).waitFor({ timeout: WAIT })
-      shot.clip = await down(page, page.getByText("No agents yet"), 64)
+      const row = page.getByRole("button", { name: "Disconnect" })
+      await row.waitFor({ timeout: WAIT })
+      shot.clip = await down(page, row, 102)
     },
     async landmark(page) {
       const tabs = await page.getByRole("tab").allInnerTexts()
       for (const name of ["Claude Code", "Claude", "ChatGPT", "Codex", "Cursor", "VS Code"])
         if (!tabs.includes(name)) return `no ${name} tab (tabs: ${tabs.join(", ")})`
+      if (await page.getByText("No agents yet").count()) return "the Connected list is empty"
       const icon = await page.locator('[data-slot="copy-button-icon"]').first().boundingBox()
       if (icon.width > 16) return `the copy icons render ${icon.width}px wide, unstyled`
       return (await page.getByText(`${HOSTED}/mcp`).first().isVisible()) ? null : "the MCP server URL isn't showing"
@@ -308,6 +315,12 @@ for (const shot of SHOTS) {
   await context.addCookies([
     { name: "drop-sidebar-nav", value: encodeURIComponent(JSON.stringify({ collapsed: true })), url: origin.origin },
   ])
+  await context.route(`${FACE_HOST}/*.svg`, (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: state.faces[new URL(route.request().url()).pathname.slice(1, -4)],
+    }),
+  )
   await shot.before?.(context)
   const page = await context.newPage()
   const errors = []
