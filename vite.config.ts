@@ -10,6 +10,7 @@ const generated = [
   ".wrangler/**",
   ".data/**",
   "patches/**",
+  "executor-app/**",
   "public/vendor/**",
   "skills/**/assets/**",
   "skills/**/scripts/**",
