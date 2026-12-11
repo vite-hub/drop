@@ -8,7 +8,7 @@ import { DROP, startDrop } from "./drop.mjs"
 import { PORT } from "./server.mjs"
 
 const extension = fileURLToPath(new URL("../.output-e2e/chrome-mv3", import.meta.url))
-const shots = fileURLToPath(new URL("../store/screenshots/", import.meta.url))
+const shots = fileURLToPath(new URL("../../../public/shots/extension/", import.meta.url))
 const headless = process.env.DROP_E2E_HEADED !== "1"
 const SIZE = { width: 1280, height: 800 }
 const WIKI = "https://en.wikipedia.org/wiki/Transformer_(deep_learning)"
@@ -111,15 +111,11 @@ try {
   await welcome.setViewportSize(SIZE)
   await welcome.waitForSelector("h1")
 
-  await shot(welcome, "welcome-1-what")
   await button(welcome, "Get started").click()
-  await shot(welcome, "welcome-2-where")
   await button(welcome, "Continue").click()
   await welcome.getByText("Connect to your Drop").waitFor()
-  await shot(welcome, "welcome-3-connect")
   await button(welcome, "Skip for now").click()
   await welcome.getByRole("radio", { name: /Only when I press/ }).waitFor()
-  await shot(welcome, "welcome-4-hand")
 
   async function background(type, payload = {}) {
     const reply = await welcome.evaluate(

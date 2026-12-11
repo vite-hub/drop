@@ -1,0 +1,134 @@
+[
+  {
+    "name": "comments",
+    "alt": "A plan with three pinned comments; one thread is open with two replies, and the Comments panel lists the rest",
+    "caption": "Comment on the exact spot",
+    "width": 1040,
+    "height": 760,
+    "formats": ["webp", "png"],
+    "explore": 1
+  },
+  {
+    "name": "activity",
+    "alt": "Activity beside a doc: v2 compared with v1, one line added under Rollout and one rewritten under Risks",
+    "caption": "See what changed in each version",
+    "width": 1040,
+    "height": 470,
+    "formats": ["webp", "png"],
+    "explore": 2
+  },
+  {
+    "name": "app",
+    "alt": "An app drop: a launch board with To do, Doing and Done columns, running inside Drop",
+    "caption": "Apps that run at a link",
+    "width": 1040,
+    "height": 470,
+    "formats": ["webp", "png"],
+    "explore": 3
+  },
+  {
+    "name": "site",
+    "alt": "A live site under review: a note pinned to a box on the running page, with its screenshot in Drop",
+    "caption": "Review a live site",
+    "width": 1040,
+    "height": 630,
+    "formats": ["webp", "png"],
+    "explore": 4,
+    "planned": true
+  },
+  {
+    "name": "folder",
+    "alt": "The Plans folder with four drops, and its Details panel showing the folder's description",
+    "caption": "Folders your agents follow",
+    "width": 1280,
+    "height": 560,
+    "formats": ["webp", "png"],
+    "explore": 5
+  },
+  {
+    "name": "agents",
+    "alt": "The Agents page: Drop's server URL, setup tabs for Claude Code, Claude, ChatGPT, Codex, Cursor and VS Code, and the command to add it",
+    "caption": "Connect any agent with one URL",
+    "width": 1040,
+    "height": 630,
+    "formats": ["webp", "png"]
+  },
+  {
+    "name": "skills",
+    "alt": "The Skills page listing vitehub-drop, handoff, pr-evidence and prototype, each switched on",
+    "caption": "Skills for your agent",
+    "width": 1040,
+    "height": 700,
+    "formats": ["webp", "png"]
+  },
+  {
+    "name": "share",
+    "alt": "The Share drop popover with five choices: Only me, Team, Team can edit (picked), Public link, and Public, anyone comments; the drop's link and a copy button below them",
+    "caption": "Private until you share it",
+    "width": 736,
+    "height": 720,
+    "formats": ["webp", "png"]
+  },
+  {
+    "name": "search",
+    "alt": "The search palette: the word invoice finds the Billing migration doc in Plans, with the matching text",
+    "caption": "Find any drop with Search",
+    "width": 808,
+    "height": 488,
+    "formats": ["webp", "png"]
+  },
+  {
+    "name": "extension/wiki-comment",
+    "alt": "Notes pinned to a Wikipedia article, and one being written",
+    "caption": "Take notes on any page while you read",
+    "width": 1280,
+    "height": 800,
+    "formats": ["png"],
+    "store": 1
+  },
+  {
+    "name": "extension/pdf-mark",
+    "alt": "The marker on a PDF in the browser's viewer",
+    "caption": "Mark up PDFs too",
+    "width": 1280,
+    "height": 800,
+    "formats": ["png"],
+    "store": 2
+  },
+  {
+    "name": "extension/jira-comment",
+    "alt": "Triage notes on a Jira bug report",
+    "caption": "Leave notes on the tools your team already uses",
+    "width": 1280,
+    "height": 800,
+    "formats": ["png"],
+    "store": 3
+  },
+  {
+    "name": "extension/github-comment",
+    "alt": "A docs review on a GitHub README",
+    "caption": "Review docs and READMEs where they live",
+    "width": 1280,
+    "height": 800,
+    "formats": ["png"],
+    "store": 4
+  },
+  {
+    "name": "extension/popup",
+    "alt": "The toolbar button's window: the site, the hand switches, the account",
+    "caption": "Choose where Drop shows up",
+    "width": 1280,
+    "height": 800,
+    "formats": ["png"],
+    "store": 5
+  },
+  {
+    "name": "extension/wiki-list",
+    "alt": "The comment list for a Wikipedia page, all notes in one place",
+    "caption": "See your notes for a page in one place",
+    "width": 1280,
+    "height": 800,
+    "formats": ["png"],
+    "store": 6
+  }
+]

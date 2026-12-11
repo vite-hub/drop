@@ -356,6 +356,9 @@ importers:
       playwright:
         specifier: 1.65.1
         version: 1.65.1
+      sharp:
+        specifier: 0.35.5
+        version: 0.35.5(@types/node@26.6.10)
       typescript:
         specifier: ^6.0.3
         version: 6.0.3

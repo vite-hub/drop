@@ -7,7 +7,7 @@ description: What Drop does, the main things first. Each part links to the page 
 
 Connect Claude Code, Claude, ChatGPT, Codex, Cursor, or any MCP client with one URL; it signs in through your browser, with no keys to paste. Ask it for a plan, a report, or a small app, and it publishes the drop and answers with the link. When people have commented, it reads the open comments, publishes the next version, and resolves what it addressed.
 
-::docs-figure{src="/docs/features/agents.webp" alt="The Agents page: Drop's server URL, setup tabs for Claude Code, Claude, ChatGPT, Codex, Cursor and VS Code, and the command to add it" :width="1040" :height="630"}
+::docs-figure{name="agents"}
 ::
 
 [Connect an agent](/docs/agents) has the setup for each client and every tool.
@@ -16,7 +16,7 @@ Connect Claude Code, Claude, ChatGPT, Codex, Cursor, or any MCP client with one 
 
 Select a sentence, click a spot in an image, or drag a box over part of a page, and write. The pin stays on what it points at, and its thread holds the replies. Copy a thread's link to send someone straight to it, or copy every open comment as Markdown for an agent that isn't connected.
 
-::docs-figure{src="/docs/features/comments.webp" alt="A plan with three pinned comments; one thread is open with two replies, and the Comments panel lists the rest" :width="1040" :height="760"}
+::docs-figure{name="comments"}
 ::
 
 More in [Comments](/docs/review#comments).
@@ -25,7 +25,7 @@ More in [Comments](/docs/review#comments).
 
 A drop starts with the Drop's default: Only me on a personal Drop, the Team on a team Drop. One dialog changes it: the team can open it or edit it, or a public link lets anyone open it, and comment if you allow it.
 
-::docs-figure{src="/docs/features/share.webp" alt="The Share drop popover with five choices: Only me, Team, Team can edit (picked), Public link, and Public, anyone comments; the drop's link and a copy button below them" :width="736" :height="720" .mx-auto .max-w-sm}
+::docs-figure{name="share" .mx-auto .max-w-sm}
 ::
 
 More in [Sharing](/docs/review#sharing).
@@ -49,7 +49,7 @@ The people a drop is shared with see each other while they have it open: their f
 
 Every version of a doc gets a number and a changelog line on what changed. Activity lists them, with the comments and resolved threads between them, and a click on a version shows what a version changed against the one before. Open comments carry over to the next version, and the doc keeps one link that always opens the latest.
 
-::docs-figure{src="/docs/features/history.webp" alt="Activity beside a doc: v2 compared with v1, one line added under Rollout and one rewritten under Risks" :width="1040" :height="470"}
+::docs-figure{name="activity"}
 ::
 
 More in [Versions](/docs/review#versions).
@@ -58,7 +58,7 @@ More in [Versions](/docs/review#versions).
 
 An agent publishes a folder of static files with an `index.html`: a prototype, a dashboard, a small game. The link runs it full screen, comments work on each of its pages, and the next version sends only the files that changed.
 
-::docs-figure{src="/docs/features/app.webp" alt="An app drop: a launch board with To do, Doing and Done columns, running inside Drop" :width="1040" :height="470"}
+::docs-figure{name="app"}
 ::
 
 More in [Apps](/docs/review#apps).
@@ -80,7 +80,7 @@ More in [Review a live site](/docs/sites).
 
 Press :kbd[⌘K] (<kbd>Ctrl K</kbd> on Windows and Linux), or **Search** in the sidebar, on any page of Drop while you're signed in. It finds drops by their title, file name, or link, and docs by the words inside their latest version. It searches your drops in every folder, then the ones shared with you. Without words, it lists your pinned drops, your latest drops, and Drop's pages. It also makes new drops: type *new* for a doc, which opens in the editor, a board, a folder, or a site review, or *upload* for a file. Inside a folder you add to, they go in that folder. On a drop's page it lists what you can do with that drop first, from editing and comments to sharing, moving, and the Trash. The theme and signing out are there too.
 
-::docs-figure{src="/docs/features/search.webp" alt="The search palette: the word invoice finds the Billing migration doc in Plans, with the matching text" :width="808" :height="488"}
+::docs-figure{name="search"}
 ::
 
 The search box on the Drops page (<kbd>/</kbd> puts the cursor in it) looks inside every folder too, and a folder's page searches only what's inside it. Agents search with `list_drops` and `query`, and add `folder` to search one folder and everything below it.
@@ -93,9 +93,6 @@ The search box on the Drops page (<kbd>/</kbd> puts the cursor in it) looks insi
 
 Press :kbd[?] on any page of Drop to see them all. **Keyboard shortcuts** in the account menu and in :kbd[⌘K] opens the same list.
 
-::docs-figure{src="/docs/features/shortcuts.webp" alt="The keyboard shortcuts sheet, grouped into General, In a drop, In a folder, and Editing" :width="896" :height="1980" .mx-auto .max-w-xs}
-::
-
 ::shortcut-table
 ::
 
@@ -105,7 +102,7 @@ On Windows and Linux, use :kbd[Ctrl] for :kbd[⌘].
 
 A folder's description says what goes in it and how to write it, like "One doc per project. Start with the goal, then Rollout and Risks." Agents read the descriptions before they publish, put the drop in the folder that fits, and follow what it asks. On a team Drop, admins make the team's folders.
 
-::docs-figure{src="/docs/features/folder.webp" alt="The Plans folder with four drops, and its Details panel showing the folder's description" :width="1280" :height="560"}
+::docs-figure{name="folder"}
 ::
 
 More in [Where agents publish](/docs/agents#folders) and [Folders](/docs/review#folders).
@@ -114,7 +111,7 @@ More in [Where agents publish](/docs/agents#folders) and [Folders](/docs/review#
 
 Skills come with the server and teach your agent how to use Drop well: before-and-after evidence for pull requests and UI prototypes. Publishing for review is in the server's own instructions. The Skills page lists them, and an admin can switch one off for everyone.
 
-::docs-figure{src="/docs/features/skills.webp" alt="The Skills page listing vitehub-drop, handoff, pr-evidence and prototype, each switched on" :width="1040" :height="700"}
+::docs-figure{name="skills"}
 ::
 
 More in [Skills](/docs/agents#skill).

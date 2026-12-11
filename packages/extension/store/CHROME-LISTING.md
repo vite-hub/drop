@@ -40,11 +40,12 @@ Privacy policy: https://drop.vitehub.dev/docs/extension#privacy
 
 ### Screenshots
 
-1280×800 PNGs in [`screenshots/`](screenshots/), made by `node harness/store-shots.mjs` from the E2E build
+1280×800 PNGs in [`public/shots/extension/`](../../../public/shots/extension/), listed in `shared/shots.json` (`pnpm shots:sync` rewrites the table), made by `node harness/store-shots.mjs` from the E2E build
 (`pnpm run build:e2e` first; it uses port 47830, so don't run it beside another harness). The shots load live sites
-whose pages change, so look over each one before uploading it. Upload in this order, five at most. For Firefox Add-ons,
+whose pages change, so look over each one before uploading it. Upload #1 to #5 in this order, five at most. For Firefox Add-ons,
 see [AMO-LISTING.md](AMO-LISTING.md); the PDF shot is for Chrome only.
 
+<!-- shots:start -->
 | # | File | Shows | Caption |
 | --- | --- | --- | --- |
 | 1 | `wiki-comment.png` | Notes pinned to a Wikipedia article, and one being written | Take notes on any page while you read |
@@ -52,8 +53,10 @@ see [AMO-LISTING.md](AMO-LISTING.md); the PDF shot is for Chrome only.
 | 3 | `jira-comment.png` | Triage notes on a Jira bug report | Leave notes on the tools your team already uses |
 | 4 | `github-comment.png` | A docs review on a GitHub README | Review docs and READMEs where they live |
 | 5 | `popup.png` | The toolbar button's window: the site, the hand switches, the account | Choose where Drop shows up |
+| 6 | `wiki-list.png` | The comment list for a Wikipedia page, all notes in one place | See your notes for a page in one place |
+<!-- shots:end -->
 
-`wiki-list.png` (the comment list) replaces the PDF shot on Firefox Add-ons. The four `welcome-*.png` shots of the welcome page are spares.
+#6, `wiki-list.png` (the comment list), replaces the PDF shot on Firefox Add-ons.
 
 ## Privacy practices
 

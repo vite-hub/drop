@@ -12,7 +12,7 @@
 | Privacy policy | The text of [PRIVACY.md](PRIVACY.md), without its first paragraph |
 | License | AMO's "Other": name "Business Source License 1.1", text of the repository's `LICENSE` |
 | Notes to reviewer | AMO caps the field at 3,000 characters, so paste a summary of [AMO-REVIEWER-NOTES.md](AMO-REVIEWER-NOTES.md) and its test steps, with a link to the full file |
-| Screenshots | Use the [Chrome upload order and captions](CHROME-LISTING.md#screenshots), but replace #2 with `wiki-list.png` and caption it “See your notes for a page in one place”. Firefox doesn't let Drop run in its built-in PDF viewer. |
+| Screenshots | Use the [Chrome upload order and captions](CHROME-LISTING.md#screenshots), but replace #2 with #6, `wiki-list.png` and caption it “See your notes for a page in one place”. Firefox doesn't let Drop run in its built-in PDF viewer. |
 | Icon | `public/icon/128.png`, uploaded under Images (AMO shows its default icon otherwise) |
 
 ## Description
