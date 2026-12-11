@@ -9,7 +9,7 @@ The **Drop extension** puts Drop's review toolbar on any website you open, even 
 
 It's the same toolbar people get on a [live site review](/docs/sites), with a **Comments** button and **Marker** and **Measure** under **More** (⋯). The difference is that you don't need anyone to add a script to the site.
 
-::docs-figure{src="/shots/extension/wiki-comment.png" alt="Notes pinned to a Wikipedia article, and one being written" width="1280" height="800"}
+::docs-figure{name="extension/wiki-comment"}
 ::
 
 ## Install {#install}

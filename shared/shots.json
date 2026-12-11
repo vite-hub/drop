@@ -79,7 +79,7 @@
   },
   {
     "name": "extension/wiki-comment",
-    "alt": "Notes pinned to a Wikipedia article, and one being written",
+    "alt": "Notes pinned to a Wikipedia article, with one open and its reply box under the Drop toolbar",
     "caption": "Take notes on any page while you read",
     "width": 1280,
     "height": 800,

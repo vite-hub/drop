@@ -14,7 +14,7 @@ const SIZE = { width: 1280, height: 800 }
 const WIKI = "https://en.wikipedia.org/wiki/Transformer_(deep_learning)"
 const PDF = "https://arxiv.org/pdf/1706.03762"
 const JIRA = "https://jira.atlassian.com/browse/JRACLOUD-97846"
-const GITHUB = "https://github.com/vuejs/core"
+const GITHUB = "https://github.com/vuejs/core/blob/main/README.md"
 const REVIEWS = {
   [WIKI]: { id: "review-notes", name: "Research notes", access: "Team" },
   [PDF]: { id: "review-notes", name: "Research notes", access: "Team" },
@@ -23,6 +23,10 @@ const REVIEWS = {
 }
 const STORE_DROP = "https://drop.vitehub.dev"
 const QUIET = "#siteNotice, #centralNotice, .cn-fundraising, .frb, .ambox, .mwe-popups { display: none !important; }"
+const JIRA_QUIET = "#announcement-banner, .aui-banner, [role=banner] .aui-message { display: none !important; }"
+const READER = { name: "Ana Costa", email: "ana.costa@acme.test" }
+const AVATAR = "https://avatars.githubusercontent.com/u/1"
+const FACE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#fde2c8"/><path d="M17 30c0-12 6-18 15-18s15 6 15 18v16H17z" fill="#2b1d16"/><path d="M8 64c2-12 11-18 24-18s22 6 24 18z" fill="#3b5bdb"/><rect x="27" y="36" width="10" height="12" rx="4" fill="#c68a62"/><circle cx="32" cy="29" r="12" fill="#c68a62"/><path d="M19 28c0-9 5-15 13-15s13 6 13 15c-4-6-9-8-13-8s-9 2-13 8z" fill="#2b1d16"/></svg>`
 
 const listen = (server, port) =>
   new Promise((resolve, reject) => {
@@ -32,6 +36,7 @@ const listen = (server, port) =>
 
 mkdirSync(shots, { recursive: true })
 const { fake, local } = await startDrop()
+fake.options.reader = { ...READER, image: AVATAR }
 for (const [url, review] of Object.entries(REVIEWS)) fake.reviews.set(new URL(url).origin, [review])
 const dropServer = await listen(
   createServer((req, res) => local(req, res, new URL(req.url, DROP))),
@@ -52,6 +57,8 @@ const context = await chromium.launchPersistentContext(profile, {
     "--lang=en-US",
   ],
 })
+
+await context.route(`${AVATAR}*`, (route) => route.fulfill({ contentType: "image/svg+xml", body: FACE }))
 
 const written = []
 const button = (page, name) => page.getByRole("button", { name, exact: true })
@@ -149,7 +156,9 @@ try {
   const wiki = await open(WIKI, (page) => page.addStyleTag({ content: QUIET }))
   await send(wiki, "#mw-content-text figure img", "Redraw this diagram for slide 4 of my talk.")
   await send(wiki, '#mw-content-text p a:text-is("attention")', "Section 3.2 of the paper explains this better.")
-  await compose(wiki, "#mw-content-text p b", "Use this definition in the report's intro.")
+  await send(wiki, "#mw-content-text p b", "Use this definition in the report's intro.")
+  await wiki.ui.locator(".pin").nth(2).click()
+  await wiki.ui.locator(".thread:not([hidden])").waitFor()
   await shot(wiki.page, "wiki-comment")
   await wiki.page.keyboard.press("Escape")
   await wiki.page.waitForTimeout(300)
@@ -169,13 +178,16 @@ try {
   await pdf.page.keyboard.press("Escape")
 
   const jira = await open(JIRA, async (page) => {
+    await page.addStyleTag({ content: JIRA_QUIET })
     await page
       .getByRole("button", { name: "Reject all cookies" })
       .click({ timeout: 5_000 })
       .catch(() => {})
   })
   await send(jira, 'h3:text-is("Steps to Reproduce")', "Reproduced on Chrome and Firefox; step 2 is enough.")
-  await compose(jira, "#priority-val", "Raise to Medium: support had three more reports this week.")
+  await send(jira, "#priority-val", "Raise to Medium: support had three more reports this week.")
+  await jira.ui.locator(".pin").nth(1).click()
+  await jira.ui.locator(".thread:not([hidden])").waitFor()
   await shot(jira.page, "jira-comment")
   await jira.page.keyboard.press("Escape")
 
@@ -186,7 +198,9 @@ try {
       .evaluate((node) => scrollTo(0, node.getBoundingClientRect().top + scrollY - 80))
   })
   await send(github, "article.markdown-body h2", "Add the install command here, not only a link.")
-  await compose(github, "article.markdown-body p", "Link the migration guide from Vue 2 here.")
+  await send(github, "article.markdown-body p", "Link the migration guide from Vue 2 here.")
+  await github.ui.locator(".pin").nth(1).click()
+  await github.ui.locator(".thread:not([hidden])").waitFor()
   await shot(github.page, "github-comment")
   await github.page.keyboard.press("Escape")
 
@@ -194,10 +208,13 @@ try {
   await wiki.page.mouse.move(SIZE.width - 40, 40)
   await wiki.page.waitForTimeout(300)
   const page = (await wiki.page.screenshot()).toString("base64")
-  await worker.evaluate(async (drop) => {
-    const { link } = await chrome.storage.local.get("link")
-    await chrome.storage.local.set({ drop, link: { ...link, drop, name: "Ada Example", email: "ada@example.com" } })
-  }, STORE_DROP)
+  await worker.evaluate(
+    async ([drop, reader]) => {
+      const { link } = await chrome.storage.local.get("link")
+      await chrome.storage.local.set({ drop, link: { ...link, drop, ...reader } })
+    },
+    [STORE_DROP, READER],
+  )
   const popup = await context.newPage()
   await popup.setViewportSize({ width: 320, height: 300 })
   await popup.addInitScript((origin) => {

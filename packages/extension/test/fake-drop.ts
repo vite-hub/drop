@@ -16,7 +16,7 @@ export interface Thread {
   n: number
   requestId?: string
   body: string
-  author: { name: string; image: null }
+  author: { name: string; image: string | null }
   createdAt: number
   resolved: boolean
   mine: boolean
@@ -46,8 +46,8 @@ function bearer(request: Request) {
   return request.headers.get("authorization")?.replace(/^Bearer /, "")
 }
 
-function idToken() {
-  return `${part({ alg: "none" })}.${part({ ...READER, sub: "user-1" })}.signature`
+function idToken(reader: { name: string; email: string }) {
+  return `${part({ alg: "none" })}.${part({ name: reader.name, email: reader.email, sub: "user-1" })}.signature`
 }
 
 export function createFakeDrop(drop = DROP) {
@@ -72,6 +72,7 @@ export function createFakeDrop(drop = DROP) {
     refreshGate: undefined as Promise<void> | undefined,
     reviewScript: "",
     presence: true,
+    reader: { ...READER, image: null as string | null },
   }
 
   function issue(clientId: string) {
@@ -86,7 +87,7 @@ export function createFakeDrop(drop = DROP) {
       token_type: "Bearer",
       expires_in: options.accessSeconds,
       scope: "openid profile email offline_access",
-      id_token: idToken(),
+      id_token: idToken(options.reader),
     }
   }
 
@@ -118,7 +119,7 @@ export function createFakeDrop(drop = DROP) {
       expiresAt: Date.now() + options.sessionMs,
       origin,
       title: titleOf(origin, dropId),
-      name: READER.name,
+      name: options.reader.name,
     })
   }
 
@@ -143,7 +144,7 @@ export function createFakeDrop(drop = DROP) {
       n: list.length + 1,
       ...(typeof data.requestId === "string" ? { requestId: data.requestId } : {}),
       body: data.body,
-      author: { name: READER.name, image: null },
+      author: { name: options.reader.name, image: options.reader.image },
       createdAt: Date.now(),
       resolved: false,
       mine: true,
@@ -177,7 +178,7 @@ export function createFakeDrop(drop = DROP) {
       return json({
         room: `room-${current.drop}`,
         ticket: "presence-ticket",
-        you: { id: "user-1", name: READER.name },
+        you: { id: "user-1", name: options.reader.name, image: options.reader.image },
         expiresAt: Date.now() + 60_000,
       })
     if (url.pathname.startsWith("/api/review/images/")) {

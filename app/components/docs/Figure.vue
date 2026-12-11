@@ -4,7 +4,9 @@ import shots from "#shared/shots.json"
 const props = defineProps<{ name?: string; src?: string; alt?: string; width?: number; height?: number }>()
 const shot = computed(() => shots.find((entry) => entry.name === props.name))
 const figure = computed(() => ({
-  src: props.src ?? (shot.value ? `/shots/${shot.value.name}.webp` : undefined),
+  src:
+    props.src ??
+    (shot.value ? `/shots/${shot.value.name}.${shot.value.formats.includes("webp") ? "webp" : "png"}` : undefined),
   alt: props.alt ?? shot.value?.alt,
   width: props.width ?? shot.value?.width,
   height: props.height ?? shot.value?.height,
