@@ -19,7 +19,9 @@ const callMcp = (auth, token) =>
     resource,
   })
 
-test("an MCP token refreshed after the approving browser session expired still opens /mcp", async () => {
+const testScopes = ["openid profile email offline_access", "offline_access"]
+
+test.each(testScopes)("a refreshed token still opens /mcp after its session expires (%s)", async (scope) => {
   const database = new DatabaseSync(":memory:")
   const options = {
     database,
@@ -80,7 +82,7 @@ test("an MCP token refreshed after the approving browser session expired still o
       response_type: "code",
       client_id,
       redirect_uri: redirectUri,
-      scope: "openid profile email offline_access",
+      scope,
       state: "refresh-test",
       code_challenge: createHash("sha256").update(verifier).digest("base64url"),
       code_challenge_method: "S256",
@@ -110,6 +112,7 @@ test("an MCP token refreshed after the approving browser session expired still o
       resource,
     })
     assert.ok(issued.refresh_token)
+    assert.equal(Boolean(issued.id_token), scope.includes("openid"))
     const sessionId = database.prepare("SELECT id FROM session").get().id
     const refreshSessionId = () =>
       database.prepare("SELECT sessionId FROM oauthRefreshToken WHERE revoked IS NULL").get().sessionId

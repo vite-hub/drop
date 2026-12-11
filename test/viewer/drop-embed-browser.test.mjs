@@ -1,5 +1,4 @@
 import assert from "node:assert/strict"
-import { readFile } from "node:fs/promises"
 import { chromium } from "playwright"
 import { beforeEach, test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
@@ -60,9 +59,10 @@ test("a drop's box asks the viewer for its drop and runs it in a sandbox of its 
 
     const frame = await doc.$eval(".drop-embed iframe", (element) => ({
       sandbox: element.getAttribute("sandbox"),
-      height: element.getBoundingClientRect().height,
+      boxHeight: element.parentElement.getBoundingClientRect().height,
+      fillsBox: element.getBoundingClientRect().height === element.parentElement.clientHeight,
     }))
-    assert.deepEqual(frame, { sandbox: "allow-scripts", height: 300 })
+    assert.deepEqual(frame, { sandbox: "allow-scripts", boxHeight: 300, fillsBox: true })
 
     const widget = page.frames().find((candidate) => candidate.parentFrame() === doc)
     await widget.waitForFunction(() => document.getElementById("out").textContent !== "not run")
@@ -153,10 +153,15 @@ test("a PDF, image or video drop and an attached PDF show in the doc's flow, the
           img.getAttribute("height"),
         ]),
         // Drawn at the box's width, at the page's proportions.
-        drawn: Array.from(figure.querySelectorAll("img"), (img) => [
-          Math.round(img.getBoundingClientRect().width - figure.clientWidth),
-          Math.round((img.getBoundingClientRect().height / img.getBoundingClientRect().width) * 1000),
-        ]),
+        drawn: Array.from(figure.querySelectorAll("img"), (img) => {
+          const page = img.parentElement
+          const { width, height } = img.getBoundingClientRect()
+          return {
+            fillsWidth: Math.abs(width - figure.clientWidth) < 1,
+            fillsPage: Math.abs(height - page.clientHeight) < 1,
+            pageRatio: Math.round((page.getBoundingClientRect().height / width) * 1000),
+          }
+        }),
         caption: figure.querySelector("figcaption").textContent,
       })),
       {
@@ -167,8 +172,8 @@ test("a PDF, image or video drop and an attached PDF show in the doc's flow, the
           ["Deck, page 2", "1600", "2071"],
         ],
         drawn: [
-          [0, 1294],
-          [0, 1294],
+          { fillsWidth: true, fillsPage: true, pageRatio: 1294 },
+          { fillsWidth: true, fillsPage: true, pageRatio: 1294 },
         ],
         caption: "Open Deck",
       },
@@ -198,14 +203,7 @@ test("a PDF, image or video drop and an attached PDF show in the doc's flow, the
       rect: [118, 91, 327, 25],
     })
     // Its comments as ViewerPdf draws them: numbered pins with their sharp corner on the spot, areas outlined, resolved
-    // ones greyed, each opening the PDF's drop in the viewer. Drop's colors from disk, since `vp test` leaves THEME_CSS
-    // empty.
-    const theme = await readFile(new URL("../../shared/theme.css", import.meta.url), "utf8")
-    await doc.evaluate((css) => {
-      const style = document.createElement("style")
-      style.textContent = css
-      document.head.prepend(style)
-    }, theme)
+    // ones greyed, each opening the PDF's drop in the viewer.
     const pins = await pdf.evaluate((figure) => {
       const page = figure.querySelector(".drop-embed-page").getBoundingClientRect()
       const at = (r) => [

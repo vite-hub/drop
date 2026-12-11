@@ -19,6 +19,10 @@ For drop.vitehub.dev, the Drop plugin adds the server and the [skills](#skill) i
 
 To answer a drop's comments, open the drop and select [**Copy prompt** in the review toolbar](/docs/review#comments). Paste it into your connected Claude Code or Codex session so the agent can read the drop and address the open threads.
 
+### Executor {#executor}
+
+To use Drop with Executor, deploy the [Drop app from source](https://github.com/vite-hub/drop/tree/main/executor-app). Connect an account and sign in with GitHub to give your Executor agents Drop's tools and skills.
+
 ## How sign-in works {#sign-in}
 
 Drop is an OAuth 2.1 authorization server for its own MCP endpoint. When a client first connects:
