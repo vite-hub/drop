@@ -1,54 +1,61 @@
 {
-  "_comment": "Ceilings at the cfd56cb6 baseline plus ~1%. Lower them in the PR that makes something smaller; raise one only with a reason in the PR. Check with `pnpm perf:check`.",
+  "_comment": "Ceilings ratcheted after Round 1 (S1 + S2) plus ~1%. Lower them in the PR that makes something smaller; raise one only with a reason in the PR. Check with `pnpm perf:check`.",
   "workerStartupGraph": {
-    "files": 195,
-    "rawBytes": 12191087,
-    "gzipBytes": 3250464
+    "files": 113,
+    "rawBytes": 4875000,
+    "gzipBytes": 1180000
   },
   "workerUpload": {
-    "rawKiB": 35642,
-    "gzipKiB": 8513
+    "rawKiB": 33460,
+    "gzipKiB": 8000
   },
   "clientRoutes": {
     "entry": {
-      "jsRawBytes": 850373,
-      "jsGzipBytes": 289658,
+      "jsRawBytes": 852500,
+      "jsGzipBytes": 290500,
       "cssBytes": 344199,
-      "totalBytes": 1194572,
+      "totalBytes": 1196800,
       "files": 4
     },
     "/": {
-      "jsRawBytes": 1003873,
-      "jsGzipBytes": 339626,
+      "jsRawBytes": 1006100,
+      "jsGzipBytes": 340400,
       "cssBytes": 344199,
-      "totalBytes": 1348072,
+      "totalBytes": 1350300,
       "files": 31
     },
     "/drops": {
-      "jsRawBytes": 1174642,
-      "jsGzipBytes": 393694,
+      "jsRawBytes": 1176900,
+      "jsGzipBytes": 394400,
       "cssBytes": 344199,
-      "totalBytes": 1518841,
+      "totalBytes": 1521100,
       "files": 33
     },
     "/d/[id]/[[slug]]": {
-      "jsRawBytes": 2112277,
-      "jsGzipBytes": 698080,
+      "jsRawBytes": 2114700,
+      "jsGzipBytes": 699000,
       "cssBytes": 528831,
-      "totalBytes": 2641108,
-      "files": 47
+      "totalBytes": 2643600,
+      "files": 49
     },
     "/drops/[id]": {
-      "jsRawBytes": 2103578,
-      "jsGzipBytes": 694254,
+      "jsRawBytes": 2106000,
+      "jsGzipBytes": 695200,
       "cssBytes": 528831,
-      "totalBytes": 2632409,
-      "files": 44
+      "totalBytes": 2634900,
+      "files": 46
     }
   },
   "buildWarnings": {
-    "ineffectiveDynamicImports": 8
+    "ineffectiveDynamicImports": 2
   },
-  "forbiddenStartupSources": [],
-  "maxServerUtilsIneffectiveImports": 6
+  "forbiddenStartupSources": [
+    "comark-ui/dist/html",
+    "@tiptap/",
+    "prosemirror-",
+    "/marked/",
+    "/parse5/",
+    "shared/plan-runtime.ts"
+  ],
+  "maxServerUtilsIneffectiveImports": 0
 }
