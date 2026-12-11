@@ -84,7 +84,7 @@ export const messageAuthor = (message: Message, ownerId: string) => ({
       : ("other" as const),
 })
 
-export const messageAuthorLine = (message: Message, ownerId: string) => {
+const messageAuthorLine = (message: Message, ownerId: string) => {
   const { author, authorRole } = messageAuthor(message, ownerId)
   return `[${authorRole}] ${JSON.stringify(author).slice(1, -1)}`
 }
