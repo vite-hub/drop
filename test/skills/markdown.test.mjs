@@ -383,3 +383,12 @@ test("a pull request renders as one closed block whose file tree jumps to each f
   assert.match(html, new RegExp(`<a class="cd-tree-row" href="#${file[1]}" data-file="server/api/drops\\.get\\.ts">`))
   assert.match(html, /<tr class="cd-add" data-new="13">/)
 })
+
+test("a file browser stays wide when its Markdown mentions data-wide", async () => {
+  const { html } = await renderMarkdownCached(
+    "files-wide-marker.md",
+    async () => "::files\n```md [layout.md]\nA data-wide attribute marks a wide block.\n```\n::",
+  )
+  assert.match(html, /<div class="cfs" data-wide/)
+  assert.match(html, /<p>A data-wide attribute marks a wide block\.<\/p>/)
+})

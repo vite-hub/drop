@@ -305,7 +305,9 @@ const renderPull: NodeHandler = async (node, state) =>
 
 const renderFiles: NodeHandler = async (node, state) => {
   const html = await preset.components.files!(node, state)
-  return html.includes(" data-wide") ? html : html.replace('<div class="cfs"', '<div class="cfs" data-wide')
+  return html.replace(/<div class="cfs"([^>]*)>/, (opening, attrs: string) =>
+    /\sdata-wide(?=[\s=]|$)/.test(attrs) ? opening : `<div class="cfs" data-wide${attrs}>`,
+  )
 }
 
 const renderMedia: NodeHandler = (node, state) => {

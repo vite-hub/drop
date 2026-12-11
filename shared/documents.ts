@@ -443,7 +443,7 @@ const OUTLINE_HEADING_SCRIPT = String.raw`document.addEventListener("click", (ev
   if (question) parent.postMessage({ __drop: true, type: "question", id: question.dataset.question }, "*");
 })`
 
-const PULL_SCRIPT = String.raw`(() => {
+const FILE_BROWSER_SCRIPT = String.raw`(() => {
   const disclosures = "details.cd-pull, details.cd-pull-file";
   document.addEventListener("drop:reveal-anchor", (event) => {
     if (!(event.target instanceof Element)) return;
@@ -451,6 +451,12 @@ const PULL_SCRIPT = String.raw`(() => {
       details.open = true;
     }
     event.target.dispatchEvent(new Event("comark:reveal", { bubbles: true }));
+  });
+  window.addEventListener("click", (event) => {
+    if (!event.defaultPrevented || !(event.target instanceof Element)) return;
+    const link = event.target.closest('.typeset .cfs[data-wide] [data-browser] > nav.cfs-tree a[data-file][aria-current="page"]');
+    const panel = link && document.getElementById(link.hash.slice(1));
+    if (panel?.matches(".cfs-panel:not([data-inactive])")) panel.scrollIntoView({ block: "start", inline: "nearest" });
   });
   const openedForPrint = [];
   addEventListener("beforeprint", () => {
@@ -503,7 +509,7 @@ export function planDocument(
   }
   const relay = globalThis.location ? ` data-quiz-relay="${escapeHtml(globalThis.location.origin)}"` : ""
   return injectRuntime(
-    `<!doctype html><html lang="en"${relay}${zen || shape ? ` class="${[zen && "drop-zen", shape && "drop-shape"].filter(Boolean).join(" ")}"` : ""} style="--drop-column: ${DOC_WIDTHS[width]}"><head><meta charset="utf-8"><style>${TYPESET_CSS}${THEME_CSS}${DOCUMENT_EXTRA_CSS}</style></head><body><main><article class="typeset">${html}</article></main><script>${OUTLINE_HEADING_SCRIPT};${PULL_SCRIPT};${TALL_IMAGES_SCRIPT};${DEFERRED_FILES_SCRIPT};${EMBEDS_SCRIPT};${DOC_HEADER_SCRIPT};${PROSE_SHAPE_SCRIPT};${DOC_MORPH_SCRIPT}</script></body></html>`,
+    `<!doctype html><html lang="en"${relay}${zen || shape ? ` class="${[zen && "drop-zen", shape && "drop-shape"].filter(Boolean).join(" ")}"` : ""} style="--drop-column: ${DOC_WIDTHS[width]}"><head><meta charset="utf-8"><style>${TYPESET_CSS}${THEME_CSS}${DOCUMENT_EXTRA_CSS}</style></head><body><main><article class="typeset">${html}</article></main><script>${OUTLINE_HEADING_SCRIPT};${FILE_BROWSER_SCRIPT};${TALL_IMAGES_SCRIPT};${DEFERRED_FILES_SCRIPT};${EMBEDS_SCRIPT};${DOC_HEADER_SCRIPT};${PROSE_SHAPE_SCRIPT};${DOC_MORPH_SCRIPT}</script></body></html>`,
     dark,
     inset,
   )

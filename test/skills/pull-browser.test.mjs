@@ -337,7 +337,7 @@ test("a pull sits on the page and grows past the text column", async () => {
 })
 
 test("a file browser sits on the page, flows at full height, and grows past the text column", async () => {
-  const longLines = Array.from({ length: 40 }, (_, index) => `Paragraph ${index + 1} of the prototype copy.`).join(
+  const longLines = Array.from({ length: 80 }, (_, index) => `Paragraph ${index + 1} of the prototype copy.`).join(
     "\n\n",
   )
   const source = [
@@ -356,6 +356,8 @@ test("a file browser sits on the page, flows at full height, and grows past the 
     "Second file content.",
     "```",
     "::",
+    "",
+    Array.from({ length: 70 }, (_, index) => `Paragraph ${index + 1} after the file browser.`).join("\n\n"),
   ].join("\n")
   const { html } = await renderMarkdownCached("files-wide.md", async () => source)
   assert.match(html, /<div class="cfs" data-wide/)
@@ -448,6 +450,19 @@ test("a file browser sits on the page, flows at full height, and grows past the 
       .locator(".cfs-panel")
       .evaluateAll((panels) => panels.map((panel) => getComputedStyle(panel).display !== "none"))
     assert.deepEqual(printedPanels, [true, true])
+
+    await page.emulateMedia({ media: "screen" })
+    const root = frame.locator("html")
+    await root.evaluate(() => scrollTo(0, 1300))
+    assert.ok((await root.evaluate(() => scrollY)) >= 1300)
+    const second = frame.locator('.cfs-tree a[title="research/data/competitor-reviews.md"]')
+    const linkBox = await second.boundingBox()
+    assert.ok(linkBox && linkBox.y >= 0 && linkBox.y + linkBox.height <= 860, JSON.stringify(linkBox))
+    await second.click()
+    assert.equal(await second.getAttribute("aria-current"), "page")
+    const heading = frame.getByRole("heading", { name: "Competitor reviews" })
+    const headingBox = await heading.boundingBox()
+    assert.ok(headingBox && headingBox.y >= 0 && headingBox.y + headingBox.height <= 860, JSON.stringify(headingBox))
   } finally {
     await browser.close()
   }
