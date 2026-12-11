@@ -252,3 +252,75 @@ test("Export as PDF shows folded pull lines, and files the browser hides, and pr
     await browser.close()
   }
 })
+
+// The page's grain runs under the whole pull, its code included, and the pull takes the room beside the text: centered
+// with no comments, and on the left when the comments' margin holds the right.
+test("a pull sits on the page and grows past the text column", async () => {
+  const source = pull(["src/upload.ts", "the first change"], ["src/retry.ts", "the second change"])
+  const { html } = await renderMarkdownCached("pull-wide.md", async () => source)
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 860 } })
+    const document = planDocument("markdown", source, true, html).replaceAll("&", "&amp;").replaceAll('"', "&quot;")
+    await page.route("**/*", (route) => route.abort())
+    await page.setContent(
+      `<style>body{margin:0}</style><iframe sandbox="${previewSandbox("markdown")}" srcdoc="${document}" style="border:0;width:100%;height:860px"></iframe>`,
+    )
+    const frame = page.frameLocator("iframe")
+    await frame.locator("html[data-browser-ready]").waitFor({ state: "attached" })
+    await frame.locator("details.cd-pull > summary").click()
+    const layout = () =>
+      frame.locator("article.typeset").evaluate((article) => {
+        const style = getComputedStyle(article)
+        const left = article.getBoundingClientRect().left + parseFloat(style.paddingLeft)
+        const column = {
+          left,
+          right: left + article.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+        }
+        const box = article.querySelector(".cd-pull").getBoundingClientRect()
+        return { column, pull: { left: box.left, right: box.right } }
+      })
+
+    const fills = await frame.locator("details.cd-pull").evaluate((pull) =>
+      [pull, ...pull.querySelectorAll(".cd-pull-body, .cd-pull-file:not([data-inactive])")].map((element) => {
+        const { backgroundColor, backgroundImage } = getComputedStyle(element)
+        return `${element.className} ${backgroundColor} ${backgroundImage}`
+      }),
+    )
+    assert.deepEqual(fills, [
+      "cd-pull rgba(0, 0, 0, 0) none",
+      "cd-pull-body rgba(0, 0, 0, 0) none",
+      "cd-pull-file rgba(0, 0, 0, 0) none",
+    ])
+
+    const alone = await layout()
+    assert.ok(alone.pull.right - alone.pull.left > alone.column.right - alone.column.left + 200, JSON.stringify(alone))
+    assert.ok(Math.abs(alone.pull.left + alone.pull.right - alone.column.left - alone.column.right) < 2, "centered")
+
+    const selector = 'details.cd-pull-file[data-path="src/upload.ts"] tr.cd-add'
+    await page.evaluate((selector) => {
+      const marker = {
+        id: "c1",
+        n: 1,
+        kind: "text",
+        selector,
+        quote: "the first change",
+        author: "Reader",
+        body: "Comment",
+        replies: 0,
+      }
+      frames[0].postMessage({ __drop: true, type: "markers", markers: [marker] }, "*")
+    }, selector)
+    const card = frame.locator('drop-comments .rail .g[data-id="c1"] .cr-card')
+    await card.waitFor({ state: "visible", timeout: 4000 })
+    const beside = await layout()
+    const cardLeft = (await card.boundingBox()).x
+    assert.ok(beside.pull.left < beside.column.left - 100 && beside.pull.left >= 0, JSON.stringify(beside))
+    assert.ok(
+      beside.pull.right <= beside.column.right + 1 && beside.pull.right <= cardLeft,
+      JSON.stringify({ beside, cardLeft }),
+    )
+  } finally {
+    await browser.close()
+  }
+})
