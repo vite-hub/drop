@@ -1,15 +1,14 @@
+import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { request } from "playwright"
 
-export const origin = new URL(process.env.DROP_URL ?? "http://127.0.0.1:4517")
-if (!["127.0.0.1", "localhost"].includes(origin.hostname)) {
-  console.error(
-    `DROP_URL must be a local Drop (localhost or 127.0.0.1), not ${origin.href}: the shots sign up demo accounts.`,
-  )
-  process.exit(1)
-}
+const { DROP_URL, DROP_SHOTS_DIR } = process.env
+if (!DROP_URL || !DROP_SHOTS_DIR) throw new Error("Use `pnpm shots` to start a disposable Drop fixture.")
+export const origin = new URL(DROP_URL)
+if (origin.origin !== DROP_URL || origin.hostname !== "127.0.0.1")
+  throw new Error("The shots fixture must use loopback.")
 
-export const statePath = new URL("../../.cache/shots/seed.json", import.meta.url).pathname
+export const statePath = join(DROP_SHOTS_DIR, "seed.json")
 export const FACE_HOST = "https://faces.drop-shots.test"
 export const PASSWORD = "drop-shots-password"
 

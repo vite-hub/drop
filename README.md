@@ -109,6 +109,16 @@ pnpm db:migrate   # once, and after schema changes
 pnpm dev          # http://localhost:3000, sign in at /?signin=1
 ```
 
+To regenerate the Drop marketing screenshots and social card:
+
+```sh
+pnpm exec playwright install chromium
+VITEHUB_HOST=node DROP_DATABASE=sqlite pnpm build
+pnpm shots
+```
+
+`pnpm shots` starts that production build on a free loopback port, enables demo sign-in and team mode for the fixture only, and removes its temporary SQLite database and storage at the end. You don't need a running Drop or OAuth credentials. Failed capture images are saved in `.cache/shots/`.
+
 Built with [ViteHub](https://vitehub.dev) (auth, database, blob), [Comark](https://github.com/comarkdown/comark), [Shiki](https://shiki.style), [nitro-mcp-toolkit](https://github.com/nuxt-modules/mcp-toolkit), and [evlog](https://www.evlog.dev).
 
 The hand mark is [Twemoji](https://github.com/twitter/twemoji) via [Iconify](https://iconify.design/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The `prototype` skill follows the loop of Matt Pocock's [prototype skill](https://github.com/mattpocock/skills/blob/main/skills/engineering/prototype/SKILL.md) (MIT).

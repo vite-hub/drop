@@ -1,7 +1,7 @@
-import { mkdir, writeFile } from "node:fs/promises"
-import { dirname } from "node:path"
+import { writeFile } from "node:fs/promises"
 import { DatabaseSync } from "node:sqlite"
 import { chromium } from "playwright"
+import { ADMIN_EMAIL } from "./fixture.mjs"
 import { FACE_HOST, origin, PASSWORD, session, statePath } from "./local.mjs"
 import { serveSite, SITE } from "./site.mjs"
 
@@ -28,7 +28,7 @@ const DRAWN = {
   },
   lea: {
     name: "Lea Novak",
-    email: "lea.novak@acme.test",
+    email: ADMIN_EMAIL,
     face: { bg: "#f3d9fa", skin: "#f1c7a6", hair: "#b7791f", shirt: "#334155", long: true },
   },
 }
@@ -140,12 +140,7 @@ const LAUNCH_BOARD = `<!doctype html>
 
 async function person({ name, email, image }) {
   const { context, api } = await session()
-  try {
-    await api("/api/auth/sign-up/email", { name, email, image, password: PASSWORD })
-  } catch (error) {
-    if (!/answered 4(00|22)/.test(error.message)) throw error
-    await api("/api/auth/sign-in/email", { email, password: PASSWORD })
-  }
+  await api("/api/auth/sign-up/email", { name, email, image, password: PASSWORD })
   return { context, api }
 }
 
@@ -322,7 +317,7 @@ answer.append(
 )
 await asReviewer(ana, `/api/review/comments/${annualToggle.n}/replies`, answer)
 
-const database = new DatabaseSync(new URL("../../.cache/shots/drop.db", import.meta.url).pathname)
+const database = new DatabaseSync(new URL(process.env.DROP_DATABASE_URL))
 const now = Date.now()
 const owner = database.prepare("select id from user where email = ?").get(PEOPLE.ana.email)
 database
@@ -346,7 +341,6 @@ const state = {
   board: board.id,
   site: { id: site.id, url: SITE, comment: annualToggle.n },
 }
-await mkdir(dirname(statePath), { recursive: true })
 await writeFile(statePath, `${JSON.stringify(state, null, 2)}\n`)
 for (const who of [ana, sam, ben, lea]) await who.context.dispose()
 console.log(`Seeded ${origin.origin}: Plans ${plans.id}, Billing migration ${v2.id}, Launch board ${board.id}`)

@@ -1,9 +1,13 @@
 import { createHash } from "node:crypto"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
 import sharp from "sharp"
 import { describe, expect, test } from "vite-plus/test"
+import { ADMIN_EMAIL, withFixture } from "../../scripts/shots/fixture.mjs"
 
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const read = (path) => readFileSync(join(root, path))
@@ -68,6 +72,49 @@ describe("social card", () => {
   })
 })
 
+test("each shot run gets a fresh database shared with the production fixture process", async () => {
+  const stub = await mkdtemp(join(tmpdir(), "drop-shots-test-"))
+  const entry = join(stub, "server.mjs")
+  try {
+    await writeFile(
+      entry,
+      `
+      import assert from "node:assert/strict"
+      import { DatabaseSync } from "node:sqlite"
+      assert.equal(process.env.NODE_ENV, "production")
+      assert.equal(process.env.NITRO_HOST, "127.0.0.1")
+      assert.equal(process.env.NITRO_PORT, "0")
+      assert.equal(process.env.DROP_TEST_SIGNIN, "true")
+      assert.equal(process.env.DROP_MODE, "team")
+      assert.equal(process.env.DROP_ADMINS, ${JSON.stringify(ADMIN_EMAIL)})
+      const database = new DatabaseSync(new URL(process.env.DROP_DATABASE_URL))
+      database.exec("create table fixture (title text); insert into fixture values ('Billing migration')")
+      database.close()
+      console.log("➜ Listening on: http://127.0.0.1:12345/")
+      setInterval(() => {}, 1000)
+    `,
+    )
+    const directories = []
+    for (let run = 0; run < 2; run++) {
+      await withFixture(entry, (fixture) => {
+        directories.push(fixture.DROP_SHOTS_DIR)
+        expect(fixture.DROP_URL).toBe("http://127.0.0.1:12345")
+        const database = new DatabaseSync(new URL(fixture.DROP_DATABASE_URL))
+        try {
+          expect(database.prepare("select title from fixture").all()).toEqual([{ title: "Billing migration" }])
+          database.exec("insert into fixture values ('Left over from this capture')")
+        } finally {
+          database.close()
+        }
+      })
+      expect(existsSync(directories.at(-1))).toBe(false)
+    }
+    expect(new Set(directories).size).toBe(2)
+  } finally {
+    await rm(stub, { recursive: true, force: true })
+  }
+})
+
 describe("executor listing", () => {
   const explore = manifest.filter((shot) => shot.explore && present(shot)).sort((a, b) => a.explore - b.explore)
 
@@ -92,6 +139,20 @@ describe("executor listing", () => {
     const wanted = explore.map((shot) => `${shot.name}.png`).sort()
     expect(readdirSync(join(root, executorDir)).sort()).toEqual(wanted)
   })
+})
+
+test("the generated Chrome listing table matches the manifest", () => {
+  const table = read("packages/extension/store/CHROME-LISTING.md")
+    .toString()
+    .match(/<!-- shots:start -->\r?\n([\s\S]*?)\r?\n<!-- shots:end -->/)
+  const store = manifest.filter((shot) => shot.store).sort((a, b) => a.store - b.store)
+  expect(table?.[1].split(/\r?\n/)).toEqual([
+    "| # | File | Shows | Caption |",
+    "| --- | --- | --- | --- |",
+    ...store.map(
+      (shot) => `| ${shot.store} | \`${shot.name.replace("extension/", "")}.png\` | ${shot.alt} | ${shot.caption} |`,
+    ),
+  ])
 })
 
 describe("references", () => {

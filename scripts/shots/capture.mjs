@@ -13,7 +13,7 @@ const HOSTED = "https://drop.vitehub.dev"
 
 const state = await readFile(statePath, "utf8")
   .then(JSON.parse)
-  .catch(() => fail(`No seed at ${statePath}. Run \`pnpm shots:seed\` against ${origin.origin} first.`))
+  .catch(() => fail(`No seed at ${statePath}. Run \`pnpm shots\` to seed and capture together.`))
 
 function fail(message) {
   console.error(`shots: ${message}`)
