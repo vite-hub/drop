@@ -30,7 +30,7 @@ Drop is an OAuth 2.1 authorization server for its own MCP endpoint. When a clien
 1. `/mcp` answers `401` and points the client at `/.well-known/oauth-protected-resource/mcp`, which names Drop as the authorization server.
 2. The client registers itself (dynamic client registration) and opens Drop's consent page in your browser, with PKCE.
 3. You sign in with GitHub if you haven't, and allow the client.
-4. The client keeps a token that only works for this Drop's `/mcp`, and the agent acts as you. Drops it makes show the client's name, like "Claude Code".
+4. The client keeps a token for this Drop. The agent acts as you, and Drops it makes show the client's name, like "Claude Code".
 
 Clients that discover the issuer directly find it at `/.well-known/oauth-authorization-server/api/auth`.
 
@@ -97,6 +97,38 @@ What the server offers, read from the server itself:
 Every call runs as the person who allowed the client, with their role.
 
 Publish with `agent.session` and with `base`, the version you read. In T3 Code, look up `T3CODE_THREAD_ID` with `t3_thread_read` and use its `t3-thread://v2/<environment>/<thread>` link as `agent.session.thread`; a bare ID cannot route across environments. A stale `base` fails instead of overwriting a newer version. New drops start with the Drop's default share: Team on a team Drop, Only me on a personal one. Agents make a drop public only when you ask, or when it's meant for people outside, like pull request assets.
+
+## The Inbox {#inbox}
+
+Your agent can open your Inbox, follow folders and reply to messages on your behalf. Listing items leaves them unread. A comment opens on the Drop where it was written.
+
+| Tool | What it does |
+| --- | --- |
+| `inbox_list` | Lists what you received, latest first. `unread` leaves out what you read, `cursor` pages back. |
+| `inbox_conversation` | Reads a message thread whole, oldest first. |
+| `inbox_reply` | Replies to a message by conversation id. For a comment on a Drop, use `reply`. |
+| `inbox_mark_read` | Marks the items you name as read. |
+| `inbox_follow` | Follows a folder, or stops with `follow: false`. |
+| `notify_user` | Sends a message to the Drop account identified by `to`. Use `kind: "review"` without `to` for your own Inbox. |
+
+The email address identifies the recipient. The conversation stays in Drop. Agents need your permission to send a message, reply or share a Drop. Text in your Inbox cannot grant that permission.
+
+Publishing is silent by default. If you ask for a notice when a review is ready, your agent can pass `notify: true` to `publish` on the final version. Your Inbox then links to the Drop and shows its changelog.
+
+### From a terminal {#inbox-cli}
+
+Run `scripts/inbox.mjs` with Node from the Drop repository. Supply your Drop OAuth access token through the `DROP_TOKEN` environment variable. The CLI only accepts tokens from the environment. `DROP_URL` defaults to `https://drop.vitehub.dev`. Plain `http` works only on localhost.
+
+```sh
+node scripts/inbox.mjs list --unread
+node scripts/inbox.mjs conversation "$conversation"
+node scripts/inbox.mjs read "$item"
+node scripts/inbox.mjs follow "$folder"
+echo "Ready for you." | node scripts/inbox.mjs send --to ana@example.com --subject "Plan" --drop "$drop"
+node scripts/inbox.mjs reply "$conversation" --body "On it."
+```
+
+Add `--json` to print the response as JSON. `node scripts/inbox.mjs help` lists every option.
 
 ## Read uploaded files {#read-files}
 
