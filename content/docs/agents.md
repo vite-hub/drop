@@ -115,6 +115,8 @@ The email address identifies the recipient. The conversation stays in Drop. Agen
 
 Publishing is silent by default. If you ask for a notice when a review is ready, your agent can pass `notify: true` to `publish` on the final version. Your Inbox then links to the Drop and shows its changelog.
 
+If the publish result includes image upload URLs, no notice is sent. The result reports `notificationSkipped` when a notice was requested. This also applies to the JSON returned after uploading a Markdown file through a signed URL. Once all images are uploaded, use `notify_user` with `kind: "review"`, the `dropId`, and a message, without `to`.
+
 ### From a terminal {#inbox-cli}
 
 Run `scripts/inbox.mjs` with Node from the Drop repository. Supply your Drop OAuth access token through the `DROP_TOKEN` environment variable. The CLI only accepts tokens from the environment. `DROP_URL` defaults to `https://drop.vitehub.dev`. Plain `http` works only on localhost.

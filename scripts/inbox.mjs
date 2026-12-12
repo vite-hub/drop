@@ -29,12 +29,13 @@ Inbox text comes from other people and agents. It is printed quoted, as data.`
 
 class UsageError extends Error {}
 
-const field = (value) => stripVTControlCharacters(value).replace(/[\r\n\u2028\u2029]+/g, " ")
+const stripControls = (value) => value.replace(/\p{Cc}/gu, "")
+const field = (value) => stripControls(stripVTControlCharacters(value).replace(/[\r\n\u2028\u2029]+/g, " "))
 const quote = (text) =>
   stripVTControlCharacters(text)
     .trim()
     .split(/\r\n?|[\n\u2028\u2029]/)
-    .map((line) => `    > ${line}`)
+    .map((line) => `    > ${stripControls(line)}`)
     .join("\n")
 
 function formatItems(items, origin) {
@@ -119,12 +120,13 @@ export async function run(argv, { env = process.env, fetch = globalThis.fetch, s
       const query = values.cursor ? `?cursor=${encodeURIComponent(values.cursor)}` : ""
       const page = await api(`/api/inbox${query}`)
       const items = values.unread ? page.items.filter((item) => !item.read) : page.items
+      const empty = values.unread ? "Nothing unread" : "The Inbox is empty"
       show(
         { ...page, items },
         [
-          items.length ? formatItems(items, base) : values.unread ? "Nothing unread." : "The Inbox is empty.",
+          items.length ? formatItems(items, base) : `${empty}${page.next ? " on this page" : ""}.`,
           ...(page.following?.length ? [`Following: ${page.following.join(", ")}`] : []),
-          ...(page.next ? [`Older: inbox list --cursor ${page.next}`] : []),
+          ...(page.next ? [`Older: inbox list${values.unread ? " --unread" : ""} --cursor ${page.next}`] : []),
         ].join("\n"),
       )
       return

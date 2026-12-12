@@ -51,6 +51,9 @@ test("list --unread drops what was read, and --json prints the page", async () =
   const text = cli(["list", "--unread"], { reply: { body: page } })
   await text.done
   assert.equal(text.lines[0], "Nothing unread.")
+  const paged = cli(["list", "--unread"], { reply: { body: { ...page, next: "older" } } })
+  await paged.done
+  assert.equal(paged.lines[0], "Nothing unread on this page.\nOlder: inbox list --unread --cursor older")
   const json = cli(["list", "--json"], { reply: { body: page } })
   await json.done
   assert.deepEqual(JSON.parse(json.lines[0]), page)
@@ -134,7 +137,7 @@ test("a refusal prints the server's words and never the token", async () => {
 })
 
 test("a sender cannot erase terminal output or introduce a second header", async () => {
-  const message = { ...item, subject: "Plan\nFake header", body: "\u001b[2JFirst\rSecond" }
+  const message = { ...item, subject: "Plan\b\nFake header", body: "\u001b[2JFirst\b\r\nSec\u0007ond" }
   const { lines, done } = cli(["list"], { reply: { body: { items: [message], following: [] } } })
   await done
   assert.match(lines[0], /Plan Fake header\n/)

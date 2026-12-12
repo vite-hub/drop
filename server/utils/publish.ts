@@ -50,7 +50,7 @@ export const PublishInput = v.object({
     v.pipe(
       v.boolean(),
       v.description(
-        "Set true only when the user requested a completion notice. Sends the finished Drop to their own Inbox for review. Leave off for drafts and progress updates.",
+        'Set true only when the user requested a completion notice. Sends the finished Drop to their own Inbox for review. Leave off for drafts and progress updates. If the result includes image upload URLs, no notice is sent; after uploading every image, call notify_user with kind: "review", the dropId, and a message body, without to.',
       ),
     ),
   ),
@@ -252,6 +252,11 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
   const published = await publishDrop(who, input, event, upload)
   const drop = published.result
   if (!input.notify || !("id" in drop)) return published
+  if ("images" in drop && drop.images?.length) {
+    const warning =
+      'No Inbox notice was sent because image uploads are pending. Call notify_user with kind: "review", this dropId, and a message body (no to) after uploading every image.'
+    return { text: `${published.text}\n\n${warning}`, result: { ...drop, notificationSkipped: warning } }
+  }
   try {
     await sendInbox(event, who, {
       kind: "review",
