@@ -509,7 +509,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   // (findRange, pathOf) as if it weren't there, and render() takes it out again. The bubble stays inline, so the word
   // joiner before its pill keeps it on its quote's line; the pill inside is a flex row, so the icon and the faces sit
   // in its middle whatever the page's font, and a face sits as near the pill's end as its top and bottom. The count is
-  // generated. The quote takes the package's anchor look (.cr-cm), as a highlight.
+  // generated. A CSS highlight marks the quote without adding nodes to it.
   const BUBBLE_ICON = ${JSON.stringify(`<svg viewBox="0 0 256 256" aria-hidden="true">${COMMENT_ICON_PATHS}</svg>`)};
   const BUBBLES = document.createElement("style");
   BUBBLES.textContent = COMMENTS_CSS + ${JSON.stringify(ACTIVITY_CSS)} +
@@ -522,10 +522,9 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     ${JSON.stringify(replyFacesCss("drop-bubble.cr-bub .rf", 14, "var(--foreground)", 7) + "drop-bubble.cr-bub .rf{pointer-events:none}drop-bubble.cr-bub .rf .chip[data-initials]::before{content:attr(data-initials)}drop-bubble.cr-bub .rf .more::before{content:attr(data-count)}")} +
     // A display formula's box is a centered row: a mark at its end keeps its own size, beside the formula.
     ".cmh-display>drop-bubble,.cmh-display>drop-ins{flex:none;align-self:center}" +
-    "drop-bubble.cr-bub:hover>.pl,drop-bubble.cr-bub[data-on]>.pl{box-shadow:0 0 0 3px color-mix(in oklab,var(--foreground) 18%,transparent)}" +
-    // The package's .cr-cm tint and underline, in ViteHub's comment blue (--vh-comment-mark, from MARKS_CSS in
-    // pageStyle), as the areas are, not the package's amber.
-    "::highlight(drop-margin){background-color:color-mix(in srgb,var(--vh-comment-mark) 22%,transparent);text-decoration:underline 2px color-mix(in srgb,var(--vh-comment-mark) 80%,transparent);text-underline-offset:.25em}" +
+    "drop-bubble.cr-bub:hover>.pl,drop-bubble.cr-bub[data-on]>.pl{box-shadow:0 0 0 2px color-mix(in srgb,var(--vh-comment-mark) 25%,transparent)}" +
+    "::highlight(drop-margin){background-color:color-mix(in srgb,var(--vh-comment-mark) 15%,transparent)}" +
+    "::highlight(drop-margin-active){background-color:color-mix(in srgb,var(--vh-comment-mark) 32%,transparent)}" +
     // A suggested edit, in the package's redline (.cr-sg del and ins): the quote struck through in red, as a highlight,
     // and the new words after it in green. They're generated from data-text, so the page gains no text of its own.
     "::highlight(drop-del){color:color-mix(in oklab,var(--destructive) 70%,var(--foreground));background-color:color-mix(in srgb,var(--destructive) 11%,transparent);text-decoration:line-through 1.5px color-mix(in srgb,var(--destructive) 75%,transparent)}" +
@@ -1252,14 +1251,16 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (!highlights) return;
     // Only the comments that draw have ranges (render), so hidden ones lose their marks too.
     const show = (pick) => new Highlight(...textRanges.filter(pick).map((t) => t.range));
-    CSS.highlights.set("drop-margin", show((t) => !on.has(t.id) && t.rail && !t.suggest));
+    const margin = (t) => t.rail && !t.suggest;
+    CSS.highlights.set("drop-margin", show((t) => !on.has(t.id) && margin(t)));
+    CSS.highlights.set("drop-margin-active", show((t) => on.has(t.id) && margin(t)));
     CSS.highlights.set("vh-comment", show((t) => !on.has(t.id) && !t.resolved && !t.rail && !t.suggest));
     // Under the others, so a picked suggestion takes their tint and keeps its strike.
     const struck = show((t) => t.suggest);
     struck.priority = -1;
     CSS.highlights.set("drop-del", struck);
     CSS.highlights.set("vh-comment-resolved", show((t) => !on.has(t.id) && t.resolved));
-    CSS.highlights.set("vh-comment-active", show((t) => on.has(t.id)));
+    CSS.highlights.set("vh-comment-active", show((t) => on.has(t.id) && !margin(t)));
   }
   // Over a margin comment's text, its card and bubble stand out too.
   let pointerFrame = 0;

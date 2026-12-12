@@ -156,7 +156,7 @@ test("open text comments on a wide doc sit beside their text as bubbles and marg
     // Resolved comments, comments from an earlier version, and areas keep their pins.
     assert.deepEqual(wide.pins.toSorted(), ["c6", "c7", "c8"])
     assert.match(wide.bubbles.c2.count, /3"$/)
-    // The quotes in the margin take the package's anchor look, so only the pinned comments keep their outlines.
+    // Only the pinned comments keep their outlines.
     assert.equal(wide.margin, 5)
     assert.equal(wide.outlines, 2)
     for (const [index, card] of wide.cards.entries()) {
@@ -193,9 +193,10 @@ test("open text comments on a wide doc sit beside their text as bubbles and marg
     const hovered = await frame.evaluate(() => ({
       checked: [...document.querySelector("drop-comments").shadowRoot.querySelectorAll(".cr-tg")].map((t) => t.checked),
       bubble: document.querySelector('drop-bubble[data-id="c3"]').hasAttribute("data-on"),
-      active: CSS.highlights.get("vh-comment-active").size,
+      active: CSS.highlights.get("drop-margin-active").size,
     }))
     assert.deepEqual(hovered, { checked: [false, false, true, false, false], bubble: true, active: 1 })
+    assert.deepEqual(await geometry(), before)
     await card.click()
     await page.waitForFunction(() => window.posts.some((m) => m.type === "marker" && m.id === "c3"))
 
@@ -249,7 +250,7 @@ test("leaving the frame clears quote hover while keeping the open thread raised"
           (t) => t.checked,
         ),
         bubbles: [...document.querySelectorAll("drop-bubble[data-on]")].map((b) => b.dataset.id),
-        active: CSS.highlights.get("vh-comment-active").size,
+        active: CSS.highlights.get("drop-margin-active").size,
       }))
     const hover = async () => {
       await page.mouse.move(quote.x, quote.y)
@@ -496,7 +497,7 @@ test("a saved area is a 1px grey line with no fill, firmer while its thread is o
   }
 }, 30_000)
 
-test("the margin's quotes take ViteHub's comment blue, as its areas do, on light and dark docs", async () => {
+test("margin quotes deepen the same blue on hover without an underline on light and dark docs", async () => {
   const browser = await chromium.launch()
   try {
     for (const dark of [false, true]) {
@@ -506,22 +507,26 @@ test("the margin's quotes take ViteHub's comment blue, as its areas do, on light
         const mark = getComputedStyle(document.documentElement).getPropertyValue("--vh-comment-mark").trim()
         const probe = document.body.appendChild(document.createElement("i"))
         const color = (value) => ((probe.style.color = value), getComputedStyle(probe).color)
-        const quote = getComputedStyle(document.querySelector("main > article > p"), "::highlight(drop-margin)")
+        const paragraph = document.querySelector("main > article > p")
+        const quote = getComputedStyle(paragraph, "::highlight(drop-margin)")
+        const active = getComputedStyle(paragraph, "::highlight(drop-margin-active)")
         const result = {
           mark: color(mark),
           // The area's blue, from the shadow host (@vite-hub/ui/comment-marks.css).
           area: color(getComputedStyle(document.querySelector("drop-comments")).getPropertyValue("--vh-comment-mark")),
           fill: quote.backgroundColor,
-          underline: quote.textDecorationColor,
-          wantFill: color(`color-mix(in srgb, ${mark} 22%, transparent)`),
-          wantUnderline: color(`color-mix(in srgb, ${mark} 80%, transparent)`),
+          active: active.backgroundColor,
+          decorations: [quote.textDecorationLine, active.textDecorationLine],
+          wantFill: color(`color-mix(in srgb, ${mark} 15%, transparent)`),
+          wantActive: color(`color-mix(in srgb, ${mark} 32%, transparent)`),
         }
         probe.remove()
         return result
       })
       assert.equal(look.mark, look.area, dark ? "dark" : "light")
       assert.equal(look.fill, look.wantFill)
-      assert.equal(look.underline, look.wantUnderline)
+      assert.equal(look.active, look.wantActive)
+      assert.deepEqual(look.decorations, ["none", "none"])
       await context.close()
     }
   } finally {
