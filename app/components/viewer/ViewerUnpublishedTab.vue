@@ -11,9 +11,9 @@ defineEmits<{ edit: []; publish: [] }>()
   >
     <UIcon aria-hidden="true" class="size-3.5 shrink-0" name="i-mingcute-edit-2-line" />
     <span class="min-w-0 truncate">
-      <span class="font-medium text-toned">Your draft</span> has edits v{{ version }} doesn't show yet
+      <span class="font-medium text-toned">Unpublished edits</span> that v{{ version }} doesn't show yet
     </span>
-    <UButton class="shrink-0" color="neutral" label="Edit draft" size="xs" variant="ghost" @click="$emit('edit')" />
+    <UButton class="shrink-0" color="neutral" label="Keep editing" size="xs" variant="ghost" @click="$emit('edit')" />
     <UButton
       class="shrink-0"
       color="neutral"

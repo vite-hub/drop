@@ -2787,7 +2787,7 @@ watch(
             >
               <ConnectionStatusLabel v-slot="{ state: connection }">{{ liveLabel(connection) }}</ConnectionStatusLabel>
             </ConnectionStatus>
-            <UButton size="sm" color="neutral" label="Save draft" variant="ghost" @click="live.leave" />
+            <UButton size="sm" color="neutral" label="Save" variant="ghost" @click="live.leave" />
             <UButton
               v-if="live.refused.value"
               size="sm"

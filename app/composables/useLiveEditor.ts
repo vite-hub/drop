@@ -170,7 +170,7 @@ export function useLiveEditor(drop: Ref<DropDetail>, options: { publicView: bool
     close()
     if (kept) {
       await refreshNuxtData(keys.drop(drop.value.id))
-      notify.say("Draft saved. Publish it when it's ready", {
+      notify.say("Saved. Publish it when it's ready", {
         icon: "i-mingcute-edit-2-line",
         action: { label: "Keep editing", onClick: () => void open() },
       })
@@ -212,7 +212,7 @@ export function useLiveEditor(drop: Ref<DropDetail>, options: { publicView: bool
         body: { version },
       })
       if (next.unchanged) {
-        notify.done("Nothing to publish: the draft matches")
+        notify.done("Nothing to publish: your edits match this version")
         await refreshNuxtData(keys.drop(id))
         return
       }
