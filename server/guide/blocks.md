@@ -1,6 +1,6 @@
 # Blocks in Drop
 
-Drop renders every block from [comark-ui](https://comark-ui.onmax.me). Pick the block from the table, copy its example, and change the content. Each section links the plugin's page with its full syntax.
+Drop renders every block from [comark-ui](https://comark-ui.onmax.me). Pick the block from the table, copy its example, and change the content. Each section links the plugin's page with its full syntax. Leave optional titles, labels, captions, and notes out unless they tell the reader something the block doesn't already show.
 
 Drop reads no files, so a block that points at one (`src` on `::table`, `::tests`, or `::cast`) shows a problem instead. Paste the data into the block, as the examples here do.
 
@@ -172,7 +172,7 @@ export function run(diff: string) {
 ::
 `````
 
-Each fence is a file, titled with its path and an optional `# note`. The tree sits beside one file at a time, and a Markdown file shows as prose with its source one click away. `selected="<path>"` opens another file first. [comark-files](https://github.com/onmax/comark-ui/tree/main/packages/files)
+Each fence is a file, titled with its path and an optional `# note` when the path alone doesn't say enough. The tree sits beside one file at a time, and a Markdown file shows as prose with its source one click away. `selected="<path>"` opens another file first. [comark-files](https://github.com/onmax/comark-ui/tree/main/packages/files)
 
 ## Diffs
 
