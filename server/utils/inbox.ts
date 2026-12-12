@@ -151,6 +151,7 @@ type Row = {
   folder_id: string | null
   link: string | null
   conversation_id: string | null
+  recipient_name?: string | null
 }
 
 const CURSOR = /^(\d{1,16})\.([cm]:[\w-]{1,128})$/
@@ -189,8 +190,10 @@ function newest(userId: string, after: { at: number; id: string } | null, limit:
         (i.recipient_id <> ${userId} OR i.read_at IS NOT NULL) AS read,
         i.body AS body, i.sender_id AS author_id, u.name AS author_name,
         u.image AS author_image, i.agent AS agent, i.subject AS subject, NULL AS thread_id, NULL AS n,
-        i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id
+        i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id,
+        CASE WHEN i.recipient_id <> ${userId} THEN coalesce(nullif(trim(recipient.name), ''), 'Guest') END AS recipient_name
       FROM inbox_messages i JOIN user u ON u.id = i.sender_id
+      LEFT JOIN user recipient ON recipient.id = i.recipient_id AND i.sender_id = ${userId}
       WHERE i.recipient_id = ${userId} ${includeSent ? sql`OR i.sender_id = ${userId}` : sql``}
     ) x WHERE 1 = 1 ${before("x", after)} ORDER BY x.at DESC, x.id DESC LIMIT ${limit}`)
   return Promise.all([comments, messages])
@@ -226,6 +229,7 @@ function toItem(row: Row, drops: Map<string, DropRow>, who: Identity): InboxItem
     return {
       ...base,
       subject: row.subject || summary(row.body),
+      ...(row.recipient_name ? { recipientName: row.recipient_name } : {}),
       ...(visible ? { drop: dropOf(visible) } : {}),
       ...(row.conversation_id ? { conversationId: row.conversation_id } : {}),
       ...(row.link ? { link: row.link } : {}),
@@ -243,7 +247,12 @@ function toItem(row: Row, drops: Map<string, DropRow>, who: Identity): InboxItem
   }
 }
 
-export async function listInbox(event: H3Event, who: Identity, cursor?: string, includeSent = false): Promise<InboxPage> {
+export async function listInbox(
+  event: H3Event,
+  who: Identity,
+  cursor?: string,
+  includeSent = false,
+): Promise<InboxPage> {
   const followed = await db
     .select({ id: inboxFollows.folderId })
     .from(inboxFollows)

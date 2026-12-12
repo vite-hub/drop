@@ -273,7 +273,10 @@ test("the Inbox lists followed subfolders that inherit sharing from a parent", a
   assert.equal((await follow(ada, "child")).status, 200)
   const page = await inbox(ada)
   assert.deepEqual(page.following, ["child"])
-  assert.deepEqual(page.followedFolders.map(({ id }) => id), ["child"])
+  assert.deepEqual(
+    page.followedFolders.map(({ id }) => id),
+    ["child"],
+  )
 
   sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'parent'").run()
   assert.deepEqual((await inbox(ada)).followedFolders, [])
@@ -394,6 +397,15 @@ test("the web feed can reopen sent conversations without marking the delivery re
   assert.deepEqual((await webInbox(cy)).items, [])
   await markRead(ada, [item.id])
   assert.equal((await webInbox(bob)).items[0].read, false)
+})
+
+test("the web feed identifies the recipient of each sent conversation", async () => {
+  for (const recipient of [bob, cy]) {
+    await send(ada, { to: recipient.email, subject: "Hi", body: "Hello" })
+  }
+  const webInbox = async (as) => (await asking(listGet, request("/api/inbox?includeSent=1"), as)).body
+  assert.deepEqual((await webInbox(ada)).items.map((item) => item.recipientName).sort(), ["Bob", "Cy"])
+  assert.equal((await webInbox(bob)).items[0].recipientName, undefined)
 })
 
 test("messages are checked", async () => {

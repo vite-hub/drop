@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm"
+import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm"
 import { assertBodySize, readValidatedBody, type H3Event } from "vite-hub/server"
 import * as v from "valibot"
 import { commentsSchema } from "vite-hub/comments/database"
@@ -16,6 +16,11 @@ export function readSeenBody(event: H3Event) {
   return readValidatedBody(event, SeenBody)
 }
 
+function fromOthers(who: Identity) {
+  const other = ne(messages.authorId, who.userId)
+  return who.actorKind === "browser" ? or(other, isNotNull(messages.actor)) : other
+}
+
 export async function markSeen(dropId: string, who: Identity, ids: string[]) {
   for (const chunk of chunkParameters([...new Set(ids)], { reserved: 6 })) {
     await db
@@ -29,7 +34,7 @@ export async function markSeen(dropId: string, who: Identity, ids: string[]) {
             and(
               inArray(threads.subjectKind, ["drop", "site"]),
               eq(threads.subjectId, dropId),
-              ne(messages.authorId, who.userId),
+              fromOthers(who),
               inArray(messages.id, chunk),
             ),
           ),
@@ -38,12 +43,16 @@ export async function markSeen(dropId: string, who: Identity, ids: string[]) {
   }
 }
 
-export async function unseenOn(ids: string[], who: Identity | null): Promise<Map<string, DropUnseen>> {
+export async function unseenOn(
+  ids: string[],
+  who: Identity | null,
+  includeMessages = false,
+): Promise<Map<string, DropUnseen>> {
   const found = new Map<string, DropUnseen>()
   if (!who || !ids.length) return found
   for (const chunk of chunkParameters([...new Set(ids)], { reserved: 10 })) {
     const rows = await db
-      .select({ id: threads.subjectId, at: messages.createdAt, by: messages.authorName })
+      .select({ id: threads.subjectId, message: messages.id, at: messages.createdAt, by: messages.authorName })
       .from(messages)
       .innerJoin(threads, eq(threads.id, messages.threadId))
       .leftJoin(dropSeen, and(eq(dropSeen.messageId, messages.id), eq(dropSeen.userId, who.userId)))
@@ -51,14 +60,17 @@ export async function unseenOn(ids: string[], who: Identity | null): Promise<Map
         and(
           inArray(threads.subjectKind, ["drop", "site"]),
           inArray(threads.subjectId, chunk),
-          ne(messages.authorId, who.userId),
+          fromOthers(who),
           isNull(dropSeen.messageId),
         ),
       )
     for (const row of rows) {
       const known = found.get(row.id)
       const latest = !known || row.at > known.at
+      const unread = known?.messages ?? []
+      if (includeMessages) unread.push(row.message)
       found.set(row.id, {
+        ...(includeMessages ? { messages: unread } : {}),
         count: (known?.count ?? 0) + 1,
         at: latest ? row.at : known.at,
         by: latest ? (row.by ?? "Guest") : known.by,

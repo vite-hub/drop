@@ -15,6 +15,7 @@ const {
 }>()
 const emit = defineEmits<{ open: [] }>()
 
+const senderOrRecipient = computed(() => (item.recipientName ? `To ${item.recipientName}` : item.author.name))
 const subject = computed(() => (item.conversationId && item.subject !== item.body ? item.subject : ""))
 const where = computed(() => item.folder?.title ?? item.drop?.title)
 const isUnread = computed(() => unread || !item.read)
@@ -26,8 +27,8 @@ const mention = computed(() => {
 const label = computed(() =>
   [
     isUnread.value ? "Unread" : "",
-    item.author.name,
-    inboxVerb(item),
+    senderOrRecipient.value,
+    item.recipientName ? "" : inboxVerb(item),
     subject.value,
     item.body,
     child ? "" : where.value,
@@ -53,10 +54,15 @@ const label = computed(() =>
       data-unread
     />
     <span class="flex min-w-0 items-center gap-2 text-xs text-muted">
-      <UAvatar :alt="item.author.name" class="size-5 shrink-0 text-[9px]" :src="item.author.image ?? undefined" />
-      <span class="truncate text-sm font-semibold text-highlighted">{{ item.author.name }}</span>
+      <UAvatar
+        v-if="!item.recipientName"
+        :alt="item.author.name"
+        class="size-5 shrink-0 text-[9px]"
+        :src="item.author.image ?? undefined"
+      />
+      <span class="truncate text-sm font-semibold text-highlighted">{{ senderOrRecipient }}</span>
       <span v-if="item.author.agent" class="truncate">via {{ item.author.agent }}</span>
-      <span class="truncate max-sm:hidden">{{ inboxVerb(item) }}</span>
+      <span v-if="!item.recipientName" class="truncate max-sm:hidden">{{ inboxVerb(item) }}</span>
       <RelativeTime class="ml-auto shrink-0 tabular-nums" format="short" :at="item.createdAt" />
     </span>
     <span v-if="subject" class="block truncate text-sm font-medium text-highlighted">

@@ -1019,3 +1019,26 @@ test("a held watch returns 410 at key expiry without another database check", as
   assert.equal(Date.now(), exp)
   assert.equal(queries.length, before)
 })
+
+test("only polling shows a watcher, and only an explicit open thread gets a working signal", async () => {
+  state.who = { ...agent, actorName: "Executor" }
+  const doc = await published({ lifetime: "review", agent: { harness: "Claude Code", session: { thread: "private" } } })
+  const watches = () => state.notices.filter(({ body }) => body.type === "watch").map(({ body }) => body)
+  assert.deepEqual(watches(), [])
+  await poll(doc.watch.url)
+  assert.deepEqual(watches(), [
+    { type: "watch", owner: "Owner", name: "Claude Code", image: "/agents/claude.svg", via: "Executor" },
+  ])
+  const thread = await comment(doc.id)
+  await poll(doc.watch.url)
+  await poll(next)
+  assert.equal(watches().length, 3)
+  assert.deepEqual(watches()[2], watches()[0])
+  await call(readDrop, { id: doc.id, workingOn: 555 })
+  assert.equal(watches().length, 3)
+  await call(readDrop, { id: doc.id, harness: "Claude Code", workingOn: thread.n })
+  assert.deepEqual(watches().at(-1), {
+    ...watches()[0],
+    working: { thread: thread.n, last: thread.messages[0].id },
+  })
+})

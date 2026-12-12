@@ -1,3 +1,4 @@
+import { agentMetadata } from "#shared/agent"
 import { useLogger } from "evlog/nitro/v3"
 import { assertBodySize, defineHandler, getRouterParam, HTTPError } from "vite-hub/server"
 import { MIB } from "#shared/quotas"
@@ -44,6 +45,6 @@ export default defineHandler(async (event) => {
   useLogger(event).set({ drop: { id: "id" in result ? result.id : undefined, size: bytes.byteLength } })
   event.res.headers.set("Cache-Control", "no-store")
   const drop = "id" in result ? await findDrop(result.id, event) : undefined
-  const watch = drop && (await ownWatch(event, drop, upload.who, start))
+  const watch = drop && (await ownWatch(event, drop, upload.who, start, agentMetadata(upload.input.agent)?.harness))
   return watch ? { ...result, watch } : result
 })

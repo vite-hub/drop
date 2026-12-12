@@ -382,6 +382,8 @@ test("a file browser sits on the page, flows at full height, and grows past the 
         }
         const cfs = article.querySelector(".cfs")
         const box = cfs.getBoundingClientRect()
+        const heading = cfs.querySelector(".cfs-heading").getBoundingClientRect()
+        const count = cfs.querySelector(".cfs-count").getBoundingClientRect()
         const tree = cfs.querySelector(".cfs-tree").getBoundingClientRect()
         const panel = cfs.querySelector(".cfs-panel:not([data-inactive])").getBoundingClientRect()
         const title = article.querySelector("h1").getBoundingClientRect().left
@@ -389,7 +391,15 @@ test("a file browser sits on the page, flows at full height, and grows past the 
           column,
           title,
           width: innerWidth,
-          files: { left: box.left, right: box.right, treeWidth: tree.width, panelHeight: panel.height },
+          files: {
+            left: box.left,
+            right: box.right,
+            headingLeft: heading.left,
+            headingRight: heading.right,
+            countLeft: count.left,
+            treeWidth: tree.width,
+            panelHeight: panel.height,
+          },
         }
       })
 
@@ -411,6 +421,11 @@ test("a file browser sits on the page, flows at full height, and grows past the 
       JSON.stringify(alone),
     )
     assert.ok(Math.abs(alone.files.left + alone.files.right - alone.column.left - alone.column.right) < 2, "centered")
+    assert.ok(Math.abs(alone.files.headingLeft - alone.files.left) < 1, JSON.stringify(alone))
+    assert.ok(
+      alone.files.countLeft - alone.files.headingRight >= 6 && alone.files.countLeft - alone.files.headingRight <= 12,
+      JSON.stringify(alone),
+    )
     assert.ok(alone.files.treeWidth >= 238 && alone.files.treeWidth <= 260, JSON.stringify(alone))
     assert.ok(alone.files.panelHeight > 900, JSON.stringify(alone))
 
