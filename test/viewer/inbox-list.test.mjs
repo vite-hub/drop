@@ -126,3 +126,19 @@ test("two portals with the same title show their subdomains, and the older unrea
     ["north.example.org", "south.example.org"],
   )
 })
+
+test("a wildcard drop groups different pages by preview subdomain within its folder", () => {
+  const folder = { id: "f", title: "Previews" }
+  const [group] = inboxGroups(
+    ["north.example.org/orders", "south.example.org/orders", "north.example.org/settings"].map((label) =>
+      item({ folder, drop: { ...drop("wildcard", "Preview"), label } }),
+    ),
+  )
+  assert.deepEqual(
+    inboxSites(group).map((site) => [site.title, site.items.length]),
+    [
+      ["north.example.org", 2],
+      ["south.example.org", 1],
+    ],
+  )
+})

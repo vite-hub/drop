@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { beforeEach, test, vi } from "vite-plus/test"
 import { H3, H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
-import { migrate, objects, reset, sql, state, who } from "../cost/harness.mjs"
+import { insertDrop, migrate, objects, reset, sql, state, who } from "../cost/harness.mjs"
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: imagePut } = await import("../../server/api/uploads/images/[ticket].put.ts")
 const { default: uploadPut } = await import("../../server/api/uploads/[ticket].put.ts")
@@ -309,6 +309,28 @@ for (const signed of [false, true]) {
     assert.equal(children(doc.id).length, 1)
   })
 }
+
+test("a teammate's signed upload can notify them about the pending version", async () => {
+  state.teams = true
+  sql.exec(`
+    INSERT INTO user (id, name, email) VALUES ('mate', 'Mate', 'mate@example.com');
+    INSERT INTO organization (id, name, slug) VALUES ('acme', 'Acme', 'acme');
+    INSERT INTO member (id, organization_id, user_id, role) VALUES ('m1', 'acme', 'owner', 'owner'), ('m2', 'acme', 'mate', 'member');
+  `)
+  const first = (await call({ markdown: "First draft", lifetime: "review", share: "public_edit" })).structuredContent
+  insertDrop("team-folder", { kind: "folder", share: "team", team_folder: 1, team_id: "acme" })
+  sql.prepare("UPDATE drops SET parent_id = 'team-folder' WHERE id = ?").run(first.id)
+  state.shareApproval = true
+  state.who = { ...state.who, userId: "mate", name: "Mate", email: "mate@example.com", teams: { acme: "member" } }
+  const ticket = await call({ file: { name: "plan.md" }, previous: first.id, base: 1, notify: true })
+  assert.equal(ticket.isError, undefined, ticket.message)
+  state.who = null
+  const doc = await put(uploadPut, ticket.structuredContent.uploadUrl, Buffer.from("Second draft"))
+  assert.equal((await findDrop(doc.id)).shareReview, "pending")
+  assert.equal(doc.notificationError, undefined)
+  const [notice] = sql.prepare("SELECT recipient_id, drop_id FROM inbox_messages").all()
+  assert.deepEqual({ ...notice }, { recipient_id: "mate", drop_id: doc.id })
+})
 
 test("rewrites parsed destinations without touching quoted prose, titles or nested code", async () => {
   const markdown = [

@@ -1657,6 +1657,8 @@ async function openLinkedComment() {
   if (Number(route.query.comment) !== n) return
   const comment = comments.value.find((item) => item.n === n)
   if (!comment) return notify.say(`Comment #${n} isn't on this version`, { icon: COMMENT_ICON })
+  activityScope.value = [comment.id]
+  commentsStatus.value = comment.resolved ? "resolved" : "open"
   void focusComment(comment)
 }
 onMounted(openLinkedComment)

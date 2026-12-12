@@ -44,10 +44,11 @@ export function inboxGroups(items: InboxItem[]): InboxGroup[] {
 export function inboxSites(group: InboxGroup) {
   const sites = new Map<string, { id: string; title: string; items: InboxItem[] }>()
   for (const item of group.items) {
-    const id = item.drop?.id ?? ""
+    const label = item.drop?.label?.split(/[/?#]/, 1)[0]
+    const id = `${item.drop?.id ?? ""}:${label ?? ""}`
     const site = sites.get(id) ?? {
       id,
-      title: item.drop?.label ?? item.drop?.title ?? group.folder?.title ?? "",
+      title: label ?? item.drop?.title ?? group.folder?.title ?? "",
       items: [],
     }
     site.items.push(item)
