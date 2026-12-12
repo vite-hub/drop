@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, isNull, like, ne, or, type SQL, sql } from "dri
 import { chunkParameters, db } from "vite-hub/database"
 import { MAX_SLUG } from "#shared/links"
 import { MAX_DEPTH } from "#shared/nodes"
-import { type Share, SHARE_RANK } from "#shared/share"
+import { LINK_EDITABLE, type Share, SHARE_RANK } from "#shared/share"
 import { drops } from "../databases/default/index"
 import type { DropRow } from "./drops"
 import { isExpired } from "./expiry"
@@ -81,8 +81,12 @@ export function resolveNode(row: Row, ancestors: Row[], days: number, now = Date
   const privateNotes = path.some((node) => node.role === "notes")
   const mode =
     sharePolicy().mode === "team" || path.some((node) => node.teamFolder && node.teamId) ? "team" : "personal"
-  const shareAt = (node: Row, index: number) =>
-    privateNotes || (notesFolderAt !== -1 && index >= notesFolderAt) ? "private" : shareNow(node, now, mode)
+  const linkEditable = path.every((node) => LINK_EDITABLE.has(node.kind))
+  const shareAt = (node: Row, index: number): Share => {
+    if (privateNotes || (notesFolderAt !== -1 && index >= notesFolderAt)) return "private"
+    const share = shareNow(node, now, mode)
+    return share === "public_edit" && !linkEditable ? "public_comment" : share
+  }
   const own = shareAt(row, 0)
   if (!ancestors.length)
     return {

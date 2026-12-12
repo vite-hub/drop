@@ -66,6 +66,7 @@ export const levelOf = (drop: DropRow, who: Reader, grants = grantsOf(drop)) =>
 type Reader = Pick<Identity, "teams"> | null
 
 function levelFor(grant: Grant, drop: DropRow, who: Reader) {
+  if (grant.share === "public_edit" && drop.kind === "folder") return 1
   if (isPublic(grant.share)) return shareLevel(grant.share, who !== null)
   return shareLevel(grant.share, onTeam(teamOf(drop), who, sharePolicy().mode === "team"))
 }
