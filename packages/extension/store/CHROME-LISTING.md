@@ -5,7 +5,7 @@
 | Field | Value |
 | --- | --- |
 | Name | Drop |
-| Short description | Comment on HTTPS sites. Click anything on a page and save a note with a screenshot to your Drop. |
+| Short description | The manifest's `description` in `wxt.config.ts`, 132 characters at most: Comment on HTTPS sites: click anything on a page and save a note with a screenshot to a site review or your private notes. It changes with the next upload, not in the dashboard. |
 | Category | Workflow & Planning |
 | Language | English |
 | Homepage | https://drop.vitehub.dev/docs/extension |
@@ -14,11 +14,14 @@
 
 ### Description
 
+The same text as [Firefox's](AMO-LISTING.md#description) in plain text, without the Firefox-only lines. The dashboard locks the listing while a version is in review: ⋯ → Cancelar reseña, edit, Guardar borrador, then Enviar a revisión.
+
 ```text
 Drop puts a review toolbar on any website, even one you don't run.
 
 Press Drop next to the address bar, then click anything on the page and write a note about it. Drop saves the note with a screenshot of what you saw, so you can find it later, share it, and hand it to the people who fix it.
 
+What you can do
 - Comment: click an element and write a note. Each note keeps a screenshot, the page's address and the element you picked.
 - Highlight: draw on the page with a marker, a pen or arrows, and comment on it.
 - Measure: check sizes and gaps between elements.
@@ -35,6 +38,7 @@ The extension asks for no website when you install it. It runs on a page only af
 
 Comments work on HTTPS and local HTTP pages. On other HTTP pages, measure and highlight still work. If the browser needs permission to take a screenshot, press Drop in the browser toolbar and retry it, or send without one.
 
+Guide: https://drop.vitehub.dev/docs/extension
 Privacy policy: https://drop.vitehub.dev/docs/extension#privacy
 ```
 
