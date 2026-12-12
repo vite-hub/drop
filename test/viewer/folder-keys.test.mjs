@@ -69,7 +69,6 @@ test("each ⋯ action counts under its own usage id and shows its shortcut", asy
       "pin",
       "report",
       "rulers",
-      "shape",
       "share",
       "trash",
       "width",
@@ -79,7 +78,8 @@ test("each ⋯ action counts under its own usage id and shows its shortcut", asy
     ].toSorted(),
   )
   for (const id of ids) assert.ok(UI_CONTROLS.includes(id), `${id} is a counted control`)
-  for (const gone of ["home", "style-card", "style-pin"]) assert.ok(!UI_CONTROLS.includes(gone), `${gone} is gone`)
+  for (const gone of ["home", "style-card", "style-pin", "shape"])
+    assert.ok(!UI_CONTROLS.includes(gone), `${gone} is gone`)
   for (const [label, key] of Object.entries({
     "Download original": "D",
     "Copy as Markdown": "M",

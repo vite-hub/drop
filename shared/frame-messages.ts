@@ -131,7 +131,6 @@ export const FrameMessage = v.variant("type", [
     focused: v.optional(v.boolean()),
   }),
   v.object({ type: v.literal("unplaced"), ids: v.array(v.string()) }),
-  v.object({ type: v.literal("shape-fits"), fits: v.boolean() }),
   v.object({
     type: v.literal("morphed"),
     changed: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
