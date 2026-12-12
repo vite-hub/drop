@@ -21,7 +21,7 @@ Drop runs on ViteHub. Before writing auth, migrations, storage, realtime, skills
 
 ## Library ownership
 
-Comark, comark-ui, Drop and ViteHub each own a layer, and a fix belongs in the library that owns it. Before you change shared behavior, read [the library-ownership skill](https://github.com/onmax/comark-ui/blob/main/skills/library-ownership/SKILL.md), or install it with `npx skills add onmax/comark-ui --skill library-ownership`. It says what each library owns, when to fix upstream, and when a sibling pull request is needed.
+When this repository hits a reproducible problem in a library that onmax, vite-hub or words-with-agents owns, fix the library: reproduce the failure without this app, add a regression test there, improve the owner's open pull request if one exists or open one, link both, then pin and verify it here. Keep app-specific code here, and keep fixes for libraries others own (Comark, Nuxt, Nitro, H3) local without contacting them. Read [the library-ownership skill](https://github.com/onmax/comark-ui/blob/main/skills/library-ownership/SKILL.md), or install it with `npx skills add onmax/comark-ui --skill library-ownership`.
 
 ## Migrations
 
@@ -33,4 +33,6 @@ Drop, its image and the browser extension share the version in the root `package
 
 ## Review guidelines
 
-Automated reviewers read this section. Report a library ownership finding only when it is concrete: name the right owner library, quote the evidence from the diff, and name the missing companion pull request, as the [library-ownership skill](https://github.com/onmax/comark-ui/blob/main/skills/library-ownership/SKILL.md) defines them. App-specific code is not a finding.
+Automated reviewers read this section.
+
+- Report a library ownership finding only when the diff fixes a reproducible problem of a library that onmax, vite-hub or words-with-agents owns inside this repository, or leaves that library's change undone. Quote the diff, name the owning library, a failure you can reproduce without this app, and the missing owner PR. Never link a private repository or customer from a public PR. Leave app-specific code, Comark (`comarkdown/*`), Nuxt, Nitro and H3 alone, and suggest nothing for repositories others own. Guide: [library-ownership](https://github.com/onmax/comark-ui/blob/main/skills/library-ownership/SKILL.md).
