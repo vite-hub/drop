@@ -384,7 +384,7 @@ await step("4. Markdown: a draft answer holds a publish until the question folds
 
 await step("5. Markdown: a dismissed editor stays closed after a publish", async (check) => {
   const { reader, writer, next } = await openReaders(V1, { ownerQuery: "?edit=1" })
-  const close = writer.getByRole("button", { name: "Close", exact: true })
+  const close = writer.getByRole("button", { name: "Save draft", exact: true })
   await close.waitFor({ timeout: WAIT })
   await close.click()
   await close.waitFor({ state: "hidden", timeout: WAIT })

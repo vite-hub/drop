@@ -166,18 +166,72 @@ export function useLiveEditor(drop: Ref<DropDetail>, options: { publicView: bool
   async function leave() {
     const kept = room.value?.edited.value && refused.value === undefined
     if (!(await mayClose())) return
+    if (kept) await realtime.value?.save().catch(() => undefined)
     close()
-    if (kept)
-      notify.say("Draft kept, not published yet", {
+    if (kept) {
+      await refreshNuxtData(keys.drop(drop.value.id))
+      notify.say("Draft saved. Publish it when it's ready", {
         icon: "i-mingcute-edit-2-line",
         action: { label: "Keep editing", onClick: () => void open() },
       })
+    }
   }
 
   async function openRefused() {
     if (!(await mayClose())) return
     close()
     await openLatest(drop.value.id)
+  }
+
+  function lintRefused(error: unknown) {
+    const errors = errorData(error, LintFailureSchema)?.problems.filter((problem) => problem.severity === "error")
+    if (!errors?.length) return false
+    notify.alert(
+      errors.length === 1 ? "Couldn't publish: fix this line" : `Couldn't publish: fix ${errors.length} problems`,
+      errors
+        .slice(0, 3)
+        .map((problem) => `Line ${problem.line}: ${problem.message}`)
+        .join(" "),
+    )
+    return true
+  }
+
+  async function announcePublished(next: DropSummary & EmbedCheck) {
+    notify.done(`Published v${next.version}`)
+    notify.privateEmbeds(next)
+    await refreshNuxtData([keys.drops, keys.tree, keys.pinned, keys.usage])
+  }
+
+  async function publishKept() {
+    if (editing.value || publishing.value || !drop.value.unpublishedEdits) return
+    const { id, version } = drop.value
+    publishing.value = true
+    try {
+      const next = await $fetch<DropSummary & EmbedCheck & { unchanged?: boolean }>(`/api/drops/${id}/versions`, {
+        method: "POST",
+        body: { version },
+      })
+      if (next.unchanged) {
+        notify.done("Nothing to publish: the draft matches")
+        await refreshNuxtData(keys.drop(id))
+        return
+      }
+      await announcePublished(next)
+      await openLatest(next.id)
+    } catch (error) {
+      if (lintRefused(error)) return
+      const head = errorData(error, v.object({ head: v.object({ id: v.string(), version: v.number() }) }))?.head
+      if (head) {
+        notify.say(`v${head.version} was published while you were away. Open it to see it`, {
+          icon: "i-mingcute-history-line",
+          action: { label: `Open v${head.version}`, onClick: () => void openLatest(head.id) },
+        })
+        return
+      }
+      notify.fail("Couldn't publish", error)
+    } finally {
+      publishing.value = false
+    }
   }
 
   async function publish(base?: number): Promise<void> {
@@ -212,26 +266,14 @@ export function useLiveEditor(drop: Ref<DropDetail>, options: { publicView: bool
         version: next.version,
         name: me.value?.name ?? "Someone",
       } satisfies Published)
-      notify.done(`Published v${next.version}`)
-      notify.privateEmbeds(next)
-      await refreshNuxtData([keys.drops, keys.tree, keys.pinned, keys.usage])
+      await announcePublished(next)
       await promiseTimeout(300)
       if (!current()) return
       close()
       await openLatest(next.id)
     } catch (error) {
       if (!current()) return
-      const errors = errorData(error, LintFailureSchema)?.problems.filter((problem) => problem.severity === "error")
-      if (errors?.length) {
-        notify.alert(
-          errors.length === 1 ? "Couldn't publish: fix this line" : `Couldn't publish: fix ${errors.length} problems`,
-          errors
-            .slice(0, 3)
-            .map((problem) => `Line ${problem.line}: ${problem.message}`)
-            .join(" "),
-        )
-        return
-      }
+      if (lintRefused(error)) return
       const head = errorData(error, v.object({ head: v.object({ id: v.string(), version: v.number() }) }))?.head
       if (!head) {
         notify.fail("Couldn't publish", error)
@@ -279,5 +321,6 @@ export function useLiveEditor(drop: Ref<DropDetail>, options: { publicView: bool
     leave,
     openRefused,
     publish,
+    publishKept,
   }
 }

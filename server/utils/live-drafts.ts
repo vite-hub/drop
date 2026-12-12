@@ -27,6 +27,14 @@ export async function ensureDraft(drop: Version, body: string) {
 
 export const readDraft = async (drop: Version) => (LIVE_EDITING ? read(draftPath(drop.id, drop.version)) : null)
 
+export async function unpublishedEdits(drop: Version, body: string) {
+  const draft = await readDraft(drop)
+  if (draft === null || draft.trim() === body.trim()) return false
+  const { liveEditor } = await import("./live-editor")
+  const { canonical } = await liveEditor.verify(body)
+  return canonical === undefined || draft.trim() !== canonical.trim()
+}
+
 export async function deleteDrafts(drops: Version[]) {
   if (!drops.length) return
   const paths = drops.map((drop) => draftPath(drop.id, drop.version))

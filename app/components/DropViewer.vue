@@ -2787,7 +2787,7 @@ watch(
             >
               <ConnectionStatusLabel v-slot="{ state: connection }">{{ liveLabel(connection) }}</ConnectionStatusLabel>
             </ConnectionStatus>
-            <UButton size="sm" color="neutral" label="Close" variant="ghost" @click="live.leave" />
+            <UButton size="sm" color="neutral" label="Save draft" variant="ghost" @click="live.leave" />
             <UButton
               v-if="live.refused.value"
               size="sm"
@@ -3015,6 +3015,13 @@ watch(
               @open="focusComment"
             />
             <ViewerDraftTab v-if="writing" :draft="writing" @back="agentDraft.leave" />
+            <ViewerUnpublishedTab
+              v-else-if="drop.unpublishedEdits && drop.canEdit && !editing && !shownVersion"
+              :publishing="live.publishing.value"
+              :version="drop.version"
+              @edit="startEdit"
+              @publish="live.publishKept()"
+            />
             <LazyViewerItemsTab
               v-if="variants && !variants.canvas && !editing && !lightbox && !shownVersion"
               :state="variants"

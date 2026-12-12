@@ -66,3 +66,46 @@ test("the editor requires a reload before editing a newer draft than the viewer 
     vi.unstubAllGlobals()
   }
 })
+
+test("a draft kept when the editor closed publishes from the doc without opening the editor", async () => {
+  const id = "abcdefghijkl"
+  const drop = ref({ id, version: 3, canEdit: true, unpublishedEdits: true })
+  const done = vi.fn()
+  const fail = vi.fn()
+  const refresh = vi.fn(async () => {})
+  const navigate = vi.fn(async () => {})
+  const fetch = vi.fn(async () => ({ id, version: 4 }))
+  for (const [name, value] of Object.entries({
+    computed,
+    effectScope,
+    keys,
+    onScopeDispose,
+    readonly,
+    ref,
+    shallowRef,
+    watch,
+    useTimeoutFn,
+    useConfirm: () => vi.fn(),
+    useNotify: () => ({ alert: vi.fn(), done, fail, say: vi.fn(), privateEmbeds: vi.fn() }),
+    useNuxtData: () => ({ data: shallowRef() }),
+    refreshNuxtData: refresh,
+    navigateTo: navigate,
+    $fetch: fetch,
+  })) {
+    vi.stubGlobal(name, value)
+  }
+  const scope = effectScope()
+  try {
+    const live = scope.run(() => useLiveEditor(drop, { publicView: false }))
+    await live.publishKept()
+    assert.deepEqual(fetch.mock.calls, [[`/api/drops/${id}/versions`, { method: "POST", body: { version: 3 } }]])
+    assert.equal(live.editing.value, false)
+    assert.equal(useLiveRoom.mock.calls.length, 0)
+    assert.deepEqual(done.mock.lastCall, ["Published v4"])
+    assert.deepEqual(navigate.mock.lastCall, [{ path: `/drops/${id}`, query: {} }])
+    assert.equal(fail.mock.calls.length, 0)
+  } finally {
+    scope.stop()
+    vi.unstubAllGlobals()
+  }
+})
