@@ -249,19 +249,18 @@ async function showList(page) {
   await list(page).or(page.getByText("No open comments.")).first().waitFor()
 }
 const item = (page, body) => list(page).getByRole("listitem").filter({ hasText: body })
+const threadMessages = (page) => page.locator("[data-slot='comment-thread-messages']")
 const newComment = (page) => page.getByRole("region", { name: "New comment" }).getByRole("textbox", { name: "Comment" })
 async function frameBox(page) {
   const box = await page.locator("iframe").first().boundingBox()
   assert.ok(box, "the drop's frame is on the page")
   return box
 }
-/** The composer's automatic screenshot of the box, removed so the area carries the pasted image alone. */
+/** The open composer's screenshot, folded away under "Show 1 picture" or not. */
+const composerShot = (page) => page.locator('[data-pin-composer] [aria-label^="Remove screenshot"]')
 async function removeShot(page) {
-  const remove = page.getByRole("region", { name: "New comment" }).getByRole("button", { name: /^Remove screenshot/ })
-  await remove.waitFor({ timeout: 15_000 }).then(
-    () => remove.click(),
-    () => undefined,
-  )
+  await page.locator('[data-pin-composer] [data-slot="comment-image-stack-toggle"]').click()
+  await composerShot(page).click()
 }
 async function pin(page, x, y, body) {
   await startCommenting(page)
@@ -271,10 +270,7 @@ async function pin(page, x, y, body) {
   await page.mouse.up()
   await newComment(page).waitFor()
   // The pin keeps the frame's screenshot of its box, which its row shows.
-  await page
-    .getByRole("region", { name: "New comment" })
-    .getByRole("button", { name: /^Remove screenshot/ })
-    .waitFor({ timeout: 15_000 })
+  await composerShot(page).waitFor({ state: "attached", timeout: 15_000 })
   await newComment(page).fill(body)
   await newComment(page).press("Enter")
 }
@@ -304,7 +300,7 @@ async function pasteImage(page) {
     data.items.add(new File([blob], "pasted.png", { type: "image/png" }))
     textarea.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
   })
-  await page.getByRole("region", { name: "New comment" }).getByText("pasted.png").first().waitFor({ timeout: 5000 })
+  await page.locator('[data-pin-composer] img[alt="pasted.png"]').waitFor({ state: "attached", timeout: 5000 })
 }
 async function selectText(page, words, body) {
   await stopCommenting(page)
@@ -367,7 +363,10 @@ async function reply(page, to, body) {
 const rowImage = (page, body) => item(page, body).locator("img[data-review-thumb]").first()
 async function threadImage(page, body, name) {
   await openThread(page, body)
-  const image = page.getByRole("dialog", { name: "Comment thread" }).locator(`img[alt="${name}"]`).first()
+  const image = page
+    .getByRole("button", { name: `Preview ${name}`, exact: true })
+    .locator("img")
+    .first()
   const src = await image.getAttribute("src", { timeout: 5000 }).catch(() => null)
   await showList(page)
   return src
@@ -476,7 +475,7 @@ await step("1. Offline write: five show at once as waiting, the dock says 5 not 
   for (const body of four)
     check(!/^\s*0(?!\d)/.test((await item(page, body).first().textContent()) ?? ""), `"${body}" has no number 0`)
   await openThread(page, PIN)
-  check(await page.getByText(REPLY).first().isVisible(), "the reply shows in its thread")
+  check(await appears(threadMessages(page).getByText(REPLY)), "the reply shows in its thread")
   check(await marked(page, REPLY, "pending"), "the reply is marked data-pending")
   check(
     !(await page
@@ -500,7 +499,15 @@ await step("1. Offline write: five show at once as waiting, the dock says 5 not 
   const clockButton = page.getByRole("button", { name: "5 not sent" })
   check(await appears(clockButton), 'the dock says "5 not sent"')
   await clockButton.click()
-  check(await appears(item(page, PIN)), "the clock keeps the list open after leaving comment mode")
+  const recovery = page.getByRole("dialog", { name: "Unsent comments" })
+  await recovery.getByText(REPLY).waitFor()
+  check((await recovery.getByRole("listitem").count()) === 5, "the panel includes all four comments and the reply")
+  check((await recovery.locator("li :is(button, a)").count()) === 0, "rows have no controls")
+  check(!(await recovery.innerText()).match(/Waiting to send|screenshot[.]|Drop [a-z0-9]+/), "rows show only text")
+  check(await recovery.getByRole("button", { name: "Send all" }).isVisible(), "one action sends the whole queue")
+  check(await clockButton.isVisible(), "the dock stays available")
+  await page.keyboard.press("Escape")
+  await recovery.waitFor({ state: "hidden" })
   check(landedPosts().length === 0, `no POST landed (${landedPosts().length} did)`)
   const server = await held(owner, drop)
   check(server.comments.length === 0, `the server holds no comment (${server.comments.length})`)
@@ -587,7 +594,9 @@ await step(
       check(/^\s*[1-9]/.test(label ?? text), `"${body}" has its number in the list (${(label ?? text).slice(0, 12)})`)
     }
     await openThread(page, PIN)
-    check((await page.getByText(REPLY).count()) === 1, "the reply shows once in its thread")
+    const replies = threadMessages(page).getByText(REPLY)
+    await replies.first().waitFor()
+    check((await replies.count()) === 1, "the reply shows once in its thread")
     await showList(page)
     const doubles = await Promise.all([PIN, AREA, TEXT, PAGE].map((body) => item(page, body).count()))
     check(
@@ -667,7 +676,7 @@ await step("5a. Refused with 404 (drop trashed): the words stay, Copy and Discar
   await api(owner, `/api/drops/${doomed.id}`, { trashed: true }, "PATCH")
   network = "online"
   await until(() => sent.some((entry) => entry.url.includes(doomed.id) && entry.status === 404), WAIT, "the 404")
-  await page.waitForTimeout(1500)
+  await showList(page)
   check(
     await page
       .getByText(GONE)
@@ -738,7 +747,7 @@ await step("5a. Refused with 404 (drop trashed): the words stay, Copy and Discar
 await step("5b. Recover after leaving a drop that becomes unavailable", async (check) => {
   const revoked = await publish(owner, "Sharing will be revoked")
   const words = "Recover this from the app-wide outbox"
-  const guest = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] })
+  const guest = await browser.newContext()
   try {
     await cut(guest)
     const tab = await guest.newPage()
@@ -754,13 +763,12 @@ await step("5b. Recover after leaving a drop that becomes unavailable", async (c
     await until(() => sent.some((entry) => entry.url.includes(revoked.id) && entry.status === 404), WAIT, "the 404")
     await tab.getByRole("button", { name: /^Unsent comments/ }).click()
     const recovery = tab.getByRole("dialog", { name: "Unsent comments" })
-    await recovery.getByText("This drop no longer takes comments").waitFor()
-    check(await recovery.getByText(words).isVisible(), "the draft is available without the drop viewer")
-    await recovery.getByRole("button", { name: "Copy", exact: true }).click()
-    check((await tab.evaluate(() => navigator.clipboard.readText())).includes(words), "recovery can copy the draft")
-    await recovery.getByRole("button", { name: "Discard", exact: true }).click()
-    await recovery.getByText("No unsent comments.").waitFor()
-    check((await entriesWith(tab, words)).length === 0, "recovery removes the retained entry")
+    await recovery.getByText(words).waitFor()
+    await api(owner, `/api/drops/${revoked.id}`, { share: "public_comment" }, "PATCH")
+    await recovery.getByRole("button", { name: "Send all" }).click()
+    await recovery.waitFor({ state: "hidden" })
+    check((await held(owner, revoked)).bodies.includes(words), "Send all recovers the draft after access returns")
+    check((await entriesWith(tab, words)).length === 0, "only the delivered draft leaves the outbox")
   } finally {
     network = "online"
     await guest.close()
@@ -824,6 +832,10 @@ await step("5d. A refused reply on a numbered thread leads the list", async (che
   await reply(page, PAGE, BAD_REPLY)
   await page.getByText("Keep it shorter.", { exact: true }).waitFor()
   await page.getByRole("button", { name: "1 not sent" }).click()
+  const recovery = page.getByRole("dialog", { name: "Unsent comments" })
+  await recovery.getByText(BAD_REPLY).waitFor()
+  await recovery.getByRole("button", { name: "Collapse unsent comments" }).click()
+  await showList(page)
   const groups = page.locator("[data-slot='comment-panel-group']")
   check((await groups.first().getAttribute("aria-label")) === "Not sent", "the unsent reply's group comes first")
   check(await appears(item(page, PAGE).getByText("Keep it shorter.")), "the row shows the reply's refusal")
@@ -902,23 +914,20 @@ await step(
     // Held for another account, it isn't this drop's to list: the dock's count opens Unsent comments.
     await page.getByRole("button", { name: "1 not sent" }).click()
     const recovery = page.getByRole("dialog", { name: "Unsent comments" })
+    const signIn = recovery.getByRole("link", { name: "Sign in to send" })
+    await signIn.waitFor()
     check((await recovery.getByText(STALE).count()) === 0, "the words are hidden while signed out")
-    check(
-      await recovery
-        .getByText(/Sign in to send/)
-        .first()
-        .isVisible()
-        .catch(() => false),
-      'it says "Sign in to send"',
-    )
     check(
       (await entriesWith(page, STALE)).some((record) => record.text.includes(reviewerId)),
       "the outbox keeps it as the reviewer's",
     )
     await shot(page, "7-held-signed-out")
+    await signIn.click()
+    await page.waitForURL((url) => url.pathname === "/signin")
+    const redirect = new URL(page.url()).searchParams.get("redirect")
+    assert.equal(redirect, new URL(drop.page).pathname)
     await api(context, "/api/auth/sign-in/email", { email: reviewerEmail, password })
-    // Back from signing in, as the sign-in page returns to the drop.
-    await page.reload()
+    await page.goto(new URL(redirect, origin).href)
     const server = await until(
       async () => {
         const now = await held(owner, drop)
@@ -963,7 +972,8 @@ await step("9. Private queued text and image are hidden after session expiry and
     await tab.goto(new URL("/home", origin).href)
     await tab.getByRole("button", { name: "Unsent comments (1)" }).click()
     await recovery.getByText(words).waitFor()
-    check((await recovery.locator("a[download]").count()) === 1, "the author can recover their attachment")
+    check((await entriesWith(tab, words))[0].blobs.length === 1, "the image stays with the draft")
+    check((await recovery.locator("a[download]").count()) === 0, "the panel omits filenames and download links")
   } finally {
     network = "online"
     await author.close()
@@ -1085,8 +1095,6 @@ async function sendTimed(page, body) {
   await newComment(page).press("Enter")
   return page.evaluate(() => window.__closed)
 }
-/** The open composer's screenshot, folded away under "Show 1 picture" or not. */
-const composerShot = (page) => page.locator('[data-pin-composer] [aria-label^="Remove screenshot"]')
 const pendingPins = (page) => page.frameLocator("iframe").first().locator('[data-delivery="pending"]:not(small)')
 const failedPins = (page) => page.frameLocator("iframe").first().locator('[data-delivery="failed"]:not(small)')
 /** Records every "N not sent" or "Unsent comments" the page shows from now until `stop()`. */

@@ -256,6 +256,29 @@ test.each([
   )
 })
 
+test("Send all retries refused and held comments and sends the waiting reply once", async () => {
+  const { state } = open()
+  answer = (_url, body) =>
+    Promise.reject(Object.assign(new Error("Not sent"), { status: body.body === "First" ? 400 : 402 }))
+  await state.addComment(place, "First")
+  await state.addComment(place, "Second")
+  await vi.waitFor(() => assert.equal(app.entries.value[1]?.held, true))
+  const [first, second] = app.entries.value
+  assert.equal(first.status, "failed")
+  await state.addReply(second.id, "Reply")
+  const keys = app.entries.value.map((entry) => entry.requestId)
+
+  answer = (url, body) =>
+    url.endsWith("/replies") ? reply("reply", body.body) : comment(body.body, body.body, body.requestId)
+  await app.retry()
+  await vi.waitFor(() => assert.equal(app.entries.value.length, 0))
+  assert.deepEqual(
+    fetches.slice(2).map(({ body }) => body.requestId),
+    keys,
+  )
+  assert.equal(fetches.at(-1).url, "/api/comments/Second/replies")
+})
+
 test("a reply to a queued site screenshot uses its actual thread ID after replay", async () => {
   const { state } = open("site")
   const shot = new Blob(["screenshot"], { type: "image/png" })
