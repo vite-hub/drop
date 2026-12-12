@@ -208,16 +208,22 @@ describe("welcome", () => {
     expect(wrapper.text()).toContain("The hand now waits in the bottom corner of every page.")
   })
 
-  test("step 5 shows the shortcut and opens example.com", async () => {
+  test("step 5 shows the shortcut and opens a page to try", async () => {
     const { wrapper } = await atConnect()
     await press(wrapper, "Connect")
     await press(wrapper, "Continue")
     await press(wrapper, "Continue")
     expect(wrapper.find("[data-testid=shortcut]").text()).toMatch(/Or press\s+Alt\s*Shift\s*D\s+on any page\./)
     const opened = vi.spyOn(fakeBrowser.tabs, "create")
-    await press(wrapper, "Try it on example.com")
-    expect(opened).toHaveBeenCalledWith({ url: "https://example.com/" })
-    expect(wrapper.find("[role=status]").text()).toBe("Opened example.com in a new tab")
+    const pages = wrapper.findAll("[data-testid=try-pages] a")
+    expect(pages.map((page) => page.attributes("href"))).toEqual([
+      "https://arxiv.org/pdf/1706.03762",
+      "https://en.wikipedia.org/wiki/Large_language_model",
+      "https://github.com/vuejs/core",
+    ])
+    await pages[1]!.trigger("click")
+    expect(opened).toHaveBeenCalledWith({ url: "https://en.wikipedia.org/wiki/Large_language_model" })
+    expect(wrapper.find("[role=status]").text()).toBe("Opened in a new tab")
   })
 
   test("Back keeps the Drop that step 2 found", async () => {

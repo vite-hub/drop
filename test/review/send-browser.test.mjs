@@ -28,10 +28,10 @@ const CORS = {
 }
 
 /** A fake Drop that holds each POST until the test answers it with `reply(status, body)`. */
-async function open(browser, source = html) {
+async function open(browser, source = html, options = {}) {
   // With `holdGets` on, each GET waits in `held` until the test calls its `release(threads)`.
   const drop = { gets: 0, pages: [], posts: [], replies: [], threads: [], holdGets: false, held: [] }
-  const context = await browser.newContext({ viewport: { width: 900, height: 600 } })
+  const context = await browser.newContext({ viewport: { width: 900, height: 600 }, ...options })
   await context.addInitScript(
     ({ drop }) => {
       const { value: attach } = Object.getOwnPropertyDescriptor(Element.prototype, "attachShadow")
@@ -133,7 +133,7 @@ test("a sent comment's pin shows before its screenshot and Drop's answer, and th
     const [post] = drop.posts
     post.reply({ status: 200, body: { n: 3, thread: thread(3, post.data) } })
     await ui.getByRole("button", { name: "Comment #3 by Ada" }).waitFor({ state: "attached" })
-    await ui.getByText("Sent as #3.").waitFor()
+    await ui.getByRole("button", { name: /^Comment #3 by / }).waitFor()
     assert.equal(await sending.count(), 0)
     assert.equal(drop.gets, gets, "the answer's thread draws the pin; no second request")
   } finally {
@@ -156,12 +156,73 @@ test("a sent comment joins an existing pin's group after Drop answers, with both
     assert.equal(await group.isDisabled(), true, "the composer keeps the pending note until Drop answers")
 
     post.reply({ status: 200, body: { n: 2, thread: thread(2, post.data) } })
-    await ui.getByText("Sent as #2.").waitFor()
+    await ui.locator(".pin.many:not(.sending)").waitFor()
     assert.equal(await group.isDisabled(), false)
     assert.equal(await ui.locator(".pin:not([hidden])").count(), 1)
     assert.equal(await group.locator("img").count(), 0)
     await group.click()
     assert.deepEqual(await ui.locator(".list .row-item .text").allTextContents(), ["Earlier note", "Should be 10 €"])
+  } finally {
+    await browser.close()
+  }
+}, 20_000)
+
+test("the composer keeps keyboard focus and Send in view and can be canceled by touch", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { drop, page, ui } = await open(browser, html, { hasTouch: true })
+    await page.emulateMedia({ forcedColors: "active" })
+    await ui.getByRole("button", { name: /^Comments\b/ }).click()
+    await page.mouse.click(120, 500)
+    const note = ui.getByRole("textbox", { name: "Comment" })
+    await page.keyboard.press("Shift+Tab")
+    await page.keyboard.press("Tab")
+    assert.ok(await note.evaluate((node) => node.matches(":focus-visible")))
+    assert.equal(await note.evaluate((node) => getComputedStyle(node).outlineStyle), "solid")
+    const draft = Array(10).fill("A line of text").join("\n")
+    await note.fill(draft)
+    await page.waitForFunction(() => {
+      const root = document.querySelector("drop-review").shadowRoot
+      return root.querySelector(".pop .send").getBoundingClientRect().bottom <= innerHeight
+    })
+    assert.equal(await note.inputValue(), draft)
+    assert.ok(await note.evaluate((node) => node.matches(":focus")))
+    await ui.getByRole("button", { name: "Cancel comment" }).tap()
+    assert.ok(await note.isHidden())
+    assert.equal(drop.posts.length, 0)
+  } finally {
+    await browser.close()
+  }
+}, 20_000)
+
+test("a saved pin confirms Send only when visible, and thread actions support arrow keys", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { drop, page, ui } = await open(browser)
+    async function save(n) {
+      await comment(page, ui, `Note ${n}`)
+      await page.evaluate(() => window.finishShot())
+      while (drop.posts.length < n) await page.waitForTimeout(10)
+      const post = drop.posts[n - 1]
+      const saved = thread(n, post.data)
+      drop.threads.push(saved)
+      post.reply({ status: 200, body: { n, thread: saved } })
+      await ui.locator(".pop").waitFor({ state: "hidden" })
+    }
+    await save(1)
+    await ui.getByRole("button", { name: /^Comment #1 by / }).click()
+    assert.ok(await ui.getByText("Sent as #1.").isHidden())
+    const more = ui.getByRole("button", { name: "More actions" })
+    await more.press("Enter")
+    const openDrop = ui.getByRole("menuitem", { name: "Open in Drop" })
+    await page.keyboard.press("ArrowDown")
+    assert.ok(await openDrop.evaluate((node) => node.matches(":focus")))
+    await page.keyboard.press("Escape")
+    assert.ok(await more.evaluate((node) => node.matches(":focus")))
+    await ui.locator(".thread").getByRole("button", { name: "Close" }).click()
+    await ui.getByRole("button", { name: "Hide comments" }).click()
+    await save(2)
+    await ui.getByText("Sent as #2.").waitFor()
   } finally {
     await browser.close()
   }
@@ -196,7 +257,7 @@ test("a tooltip stays open while writing, and its saved comment stays reachable 
     assert.equal(post.data.selector, "#tip")
     drop.threads = [thread(1, post.data)]
     post.reply({ status: 200, body: { n: 1, thread: drop.threads[0] } })
-    await ui.getByText("Sent as #1.").waitFor()
+    await ui.getByRole("button", { name: /^Comment #1 by / }).waitFor()
 
     await page.mouse.click(10, 10)
     assert.equal(await tip.isHidden(), true)
@@ -395,7 +456,7 @@ for (const [name, type] of [
       await page.evaluate(() => window.finishShot())
       while (!drop.posts.length) await page.waitForTimeout(10)
       drop.posts[0].reply({ status: 200, body: { n: 5, thread: thread(5, drop.posts[0].data) } })
-      await ui.getByText("Sent as #5.").waitFor()
+      await ui.getByRole("button", { name: /^Comment #5 by / }).waitFor()
       assert.equal(drop.posts.length, 1)
       assert.equal(drop.posts[0].data.body, "Price: " + DICTATED + "\n\nThanks")
     } finally {

@@ -120,7 +120,7 @@ test("a comment on an open slideover keeps its words when the slideover keeps fo
     assert.equal(await note.inputValue(), "Reason is cut off")
     assert.equal(await page.locator("#reason").inputValue(), "")
     await ui.getByRole("button", { name: "Send" }).click()
-    await ui.getByText("Sent as #1.").waitFor()
+    await ui.getByRole("button", { name: /^Comment #1 by / }).waitFor()
     assert.match(posts[0], /Reason is cut off/)
     assert.equal(await page.locator("#slideover").isVisible(), true)
     // The slideover still keeps focus for itself afterwards.
@@ -159,7 +159,7 @@ test("a reviewed-site popover stays open while writing and its comment is reacha
     await ui.getByRole("textbox", { name: "Comment", exact: true }).fill("Check this detail")
     assert.equal(await page.locator("#popover").isVisible(), true)
     await ui.getByRole("button", { name: "Send" }).click()
-    await ui.getByText("Sent as #1.").waitFor()
+    await ui.getByRole("button", { name: /^Comment #1 by / }).waitFor()
     assert.match(posts[0], /#detail/)
     assert.equal(await page.locator("#popover").isVisible(), true)
     await ui.locator(".pin:not([hidden])").waitFor()
