@@ -86,27 +86,32 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
         <ViewerInvitePeople v-if="drop.canInvite" :key="drop.id" :drop-id="drop.id" />
         <ViewerCommentRequest v-if="drop.commentRequest" class="-mx-2 -my-1" />
         <div>
-          <div class="flex items-center justify-between gap-2">
-            <UiSelect
-              v-if="drop.isOwner"
-              aria-label="Who can open it"
-              class="-ml-2 min-w-0 ps-2 pe-8 font-medium md:text-sm pointer-coarse:h-11"
-              :content="{ align: 'start' }"
-              :disabled="saving"
-              :items="choices"
-              :model-value="own"
-              size="sm"
-              :ui="{
-                content: 'w-[min(21rem,calc(100vw-2rem))]',
-                itemLeadingIcon: 'hidden',
-                itemLabel: 'text-sm font-medium',
-                itemDescription: 'text-xs whitespace-normal',
-                trailingIcon: 'text-muted',
-              }"
-              variant="ghost"
-              @update:model-value="pick"
-            />
-            <span v-else class="text-sm font-medium text-highlighted">{{ SHARE_LABELS[drop.share] }}</span>
+          <div class="flex items-center gap-2">
+            <div class="flex min-w-0 flex-1 flex-col items-start">
+              <UiSelect
+                v-if="drop.isOwner"
+                aria-label="Who can open it"
+                class="-ml-2 h-auto max-w-full py-0.5 ps-2 pe-7 text-start font-medium before:absolute before:inset-x-0 before:-inset-y-1 *:whitespace-normal pointer-coarse:before:-inset-y-2.5"
+                :content="{ align: 'start' }"
+                :disabled="saving"
+                :items="choices"
+                :model-value="own"
+                size="sm"
+                :ui="{
+                  content: 'w-[min(21rem,calc(100vw-2rem))]',
+                  itemLeadingIcon: 'hidden',
+                  itemLabel: 'text-sm font-medium',
+                  itemDescription: 'text-xs whitespace-normal',
+                  trailingIcon: 'text-muted',
+                }"
+                variant="ghost"
+                @update:model-value="pick"
+              />
+              <span v-else class="text-sm font-medium text-highlighted">{{ SHARE_LABELS[drop.share] }}</span>
+              <p v-if="!drop.sharedFrom" class="text-xs text-muted">
+                {{ shared ? SHARE_HINTS[drop.share] : "Sharing this link doesn’t grant access." }}
+              </p>
+            </div>
             <UiButton
               aria-live="polite"
               class="min-w-22 shrink-0 justify-center pointer-coarse:h-11"
@@ -117,9 +122,6 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
               @click="copy(url)"
             />
           </div>
-          <p v-if="!drop.sharedFrom" class="mt-1 text-xs text-muted">
-            {{ shared ? SHARE_HINTS[drop.share] : "Sharing this link doesn’t grant access." }}
-          </p>
           <p v-if="expiry" aria-live="polite" class="mt-1 text-xs text-muted">
             {{ expiry }}
             <button
