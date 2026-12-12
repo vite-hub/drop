@@ -135,6 +135,29 @@ Save sits below the fold on a laptop screen.
 
 `::screenshot` marks areas of an image, and `::compare` puts two screenshots side by side as before and after. `src` takes an `https://` URL or the `fileUrl` of an image published with `file`. Before you write marks or a comparison, read the full syntax in [the annotation reference](https://drop.vitehub.dev/.well-known/skills/pr-evidence/references/annotations.md). When the syntax is wrong, `publish` fails and lists every problem. [comark-annotate](https://comark-ui.onmax.me/annotate/)
 
+## Drafts
+
+A draft is a person's notes for a part of the doc that isn't written yet. It shows tinted and in italics, with a Draft label and a brace, and a **Copy prompt** button that copies `Address draft #d1 in <the doc's link>`. The person pastes that line into a chat with any agent.
+
+```md
+::draft{#d1 author="Fran"}
+Something small near the beach, not a big hotel. Needs parking.
+
+#reply
+A guesthouse in a village outside the main town, with its own parking.
+::
+```
+
+When a prompt asks you to address a draft:
+
+- **Read the latest version** with `read_drop` and find `::draft{#d1}`.
+- **Never change the notes.** They are the person's words: don't reword, shorten, fix, move, or delete them, and leave every other draft as it is.
+- **Write your paragraph in the `#reply` slot** of that draft, after the notes, and set `agent` to your name: `::draft{#d1 author="Fran" agent="Claude"}`. Replace an earlier reply; don't add a second one.
+- **Write from the notes only.** Keep every point they make and add none they don't. Where they ask a question or leave something open, keep it open.
+- **Publish the next version** with `previous` and `base`, and say in the changelog which draft you addressed.
+
+`id` names the draft in the prompt: letters, digits, `-` and `_`, up to 40. `author` names who wrote the notes.
+
 ## Interactive drops
 
 A doc runs no scripts. To show something that does, publish it as its own `html` drop first, then embed that drop's link in the doc:

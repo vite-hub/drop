@@ -63,7 +63,7 @@ function scriptsOf(html: string): string[] {
 }
 
 export const COMPONENT_TAGS =
-  "alert annotation callout caution compare important info note screenshot tip warning".split(" ")
+  "alert annotation callout caution compare draft important info note screenshot tip warning".split(" ")
 const LEGACY_TAGS = ["drop", "template"]
 const ALLOWED_TAGS = [...preset.tags, ...Object.keys(preset.components), ...COMPONENT_TAGS, ...LEGACY_TAGS]
 
@@ -254,6 +254,36 @@ function supersedesHref(input: unknown): string | undefined {
 const renderCallout: NodeHandler = async ([tag, attrs, ...children], { render }) => {
   const kind = textValue(attrs.type) ?? tag
   return `<aside class="callout" data-kind="${escapeHtml(kind)}">${await render(children)}</aside>`
+}
+
+const DRAFT_ID = /^[\w-]{1,40}$/
+const DRAFT_BRACE =
+  '<svg aria-hidden="true" class="drop-draft-brace" viewBox="0 0 16 100" preserveAspectRatio="none"><path d="M14 1 Q7 1 7 7 L7 44 Q7 50 2 50 Q7 50 7 56 L7 93 Q7 99 14 99" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>'
+const DRAFT_COPY_ICON =
+  '<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5"/></svg>'
+const DRAFT_SPARK =
+  '<svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0l1.6 5.2L15 7l-5.4 1.8L8 14l-1.6-5.2L1 7l5.4-1.8z"/></svg>'
+
+const isReplySlot = (node: Node) => Array.isArray(node) && node[0] === "template" && textValue(node[1].name) === "reply"
+
+const renderDraft: NodeHandler = async ([, attrs, ...children], { render }) => {
+  const id = textValue(attrs.id)?.trim() ?? ""
+  if (!DRAFT_ID.test(id))
+    return `<aside class="callout" data-kind="warning"><p><code>::draft</code> needs an id, so a prompt can point at it: <code>::draft{#d1}</code>.</p></aside>`
+  const slot = children.find(isReplySlot)
+  const notes = await render(children.filter((child) => !isReplySlot(child)))
+  const [, , ...replyNodes] = Array.isArray(slot) ? slot : []
+  const reply = replyNodes.length ? (await render(replyNodes)).trim() : ""
+  const author = textValue(attrs.author)?.trim()
+  const agent = textValue(attrs.agent)?.trim()
+  const head = `${DRAFT_SPARK}Written from the draft${agent ? `<span>· ${escapeHtml(agent)}</span>` : ""}`
+  return (
+    `<section class="drop-draft" id="draft-${escapeHtml(id)}" data-draft="${escapeHtml(id)}">` +
+    `<span class="drop-draft-tag"${author ? ` title="Notes by ${escapeHtml(author)}"` : ""}>Draft</span>${DRAFT_BRACE}` +
+    `<div class="drop-draft-body"><div class="drop-draft-notes">${notes}</div>` +
+    (reply ? `<div class="drop-draft-reply"><p class="drop-draft-reply-head">${head}</p>${reply}</div>` : "") +
+    `</div><button type="button" class="drop-draft-copy" data-draft-prompt="${escapeHtml(id)}">${DRAFT_COPY_ICON}<span>Copy prompt</span></button></section>`
+  )
 }
 
 const EMBED_HEIGHT = { min: 120, max: 1600, default: 480 }
@@ -496,6 +526,7 @@ export async function renderMarkdownBody(
         alert: renderCallout,
         callout: renderCallout,
         caution: renderCallout,
+        draft: renderDraft,
         drop: renderDropEmbed,
         embed: renderEmbed,
         important: renderCallout,

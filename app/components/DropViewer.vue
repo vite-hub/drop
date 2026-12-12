@@ -684,6 +684,7 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     unreadMessages,
     neighbours: () => inFolder.neighbours.value,
     question: (id) => openQuestion(id),
+    draftPrompt: (id) => void copy(`Address draft #${id} in ${link.value}`, { announce: "Prompt copied" }),
     heading: (id, copySection) => {
       const here = new URL(route.fullPath, link.value)
       here.hash = id

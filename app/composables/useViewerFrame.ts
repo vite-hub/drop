@@ -58,6 +58,7 @@ export function useViewerFrame(options: {
   neighbours?: () => readonly DropDetail[]
   heading?: (id: string, copy: boolean) => void
   question?: (id: string) => void
+  draftPrompt?: (id: string) => void
   docAction?: (action: "markdown" | "download" | "pdf") => void
   docIntent?: (what: "markdown" | "folder") => void
   docCopied?: (ok: boolean, error?: string) => void
@@ -428,6 +429,9 @@ export function useViewerFrame(options: {
         return
       case "question":
         if (drop.value.kind === "markdown") options.question?.(message.id)
+        return
+      case "draft-prompt":
+        if (drop.value.kind === "markdown") options.draftPrompt?.(message.id)
         return
       case "doc-action":
         if (drop.value.kind === "markdown") options.docAction?.(message.action)
