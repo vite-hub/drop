@@ -359,6 +359,14 @@ export default defineNuxtConfig({
   },
 
   nitro: {
+    ...(host === "cloudflare" && {
+      rolldownConfig: {
+        output: {
+          codeSplitting: { minSize: 32_000 },
+          minify: { codegen: { removeWhitespace: false }, mangle: { keepNames: true } },
+        },
+      },
+    }),
     ...(databaseOnlyHealth && {
       handlers: [
         {

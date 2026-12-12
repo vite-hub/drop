@@ -1,5 +1,5 @@
 import { HTTPError } from "vite-hub/server"
-import type { BlobServeAnonymousAuthorize } from "vite-hub/blob"
+import type { BlobServeAnonymousAuthorize } from "vite-hub/blob/types"
 
 function servedKey(pathname: string) {
   let key = pathname

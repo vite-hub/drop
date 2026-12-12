@@ -12,8 +12,7 @@ const modules: Record<string, string> = {
     "export const identify = async () => globalThis.dropTest.who; export const requireIdentity = async () => { if (!globalThis.dropTest.who) throw Object.assign(new Error('Sign in'), { status: 401 }); return globalThis.dropTest.who }; export const requireAdmin = async () => { const who = globalThis.dropTest.who; if (who?.role !== 'admin' || who.actorKind !== 'browser') throw Object.assign(new Error('Only admins'), { status: 403 }); return who }; export const roleOf = person => (globalThis.dropTest.admins ?? '').split(',').includes(person.email) ? 'admin' : 'member'; export const syncRole = async id => { await globalThis.dropTest.syncRole?.(id) }; export const authFor = () => globalThis.dropTest.auth; export const sessionOf = async event => { const { headers, response } = await authFor().api.getSession({ headers: event.req.headers, returnHeaders: true }); const cookies = headers.getSetCookie(); if (cookies.length) (event.context.dropSessionCookies ??= []).push(...cookies); return response }; export const identityOf = async id => globalThis.dropTest.identities?.[id] ?? null; export const bearerFrom = headers => headers.get('authorization')?.match(/^Bearer\\s+(\\S+)$/i)?.[1] ?? null",
   "code-image-png":
     "export const PNG_CODE_IMAGES = false; export const renderCodePng = async () => new Blob(['png']); export const renderOgPng = async (_event, page) => { globalThis.dropTest.ogRenders.push(page); return globalThis.dropTest.ogBrowser ? new Blob(['card']) : null }",
-  "live-drafts":
-    "export const LIVE_EDITING = false; export const ensureDraft = async drop => `drafts/${drop.id}/v${drop.version}.md`; export const readDraft = async () => globalThis.dropTest.draft ?? null; export const deleteDrafts = async () => {}; export const refreshLatest = async id => { globalThis.dropTest.refreshedLinks.push(id) }",
+  "live-drafts": `export const LIVE_EDITING = false; export const ensureDraft = async drop => \`drafts/\${drop.id}/v\${drop.version}.md\`; export const readDraft = async () => globalThis.dropTest.draft ?? null; export const deleteDrafts = async () => {}; export { notifyLatestDraft, refreshLatest } from ${JSON.stringify(`${root}server/utils/live-drafts.ts`)}`,
 }
 // Server modules Drop reads from Nitro and ViteHub at runtime, backed by test/cost/harness.mjs's `globalThis.dropTest`.
 const stubs: Record<string, string> = {
@@ -39,12 +38,18 @@ export const checkRateLimit = async (_event, bucket, options) => {
   const count = counts ? (counts.get(key) ?? 0) + 1 : 0
   counts?.set(key, count)
   const retryAfter = "burstRetryAfter" in globalThis.dropTest ? globalThis.dropTest.burstRetryAfter : 42
-  return [undefined, globalThis.dropTest.failBurst || count > options.limit ? { allowed: false, reason: "limited", retryAfter, limit: options.limit, windowMs: 60000 } : { allowed: true, limit: options.limit, windowMs: 60000 }]
+  if (globalThis.dropTest.failBurst === "unavailable") return [{ code: "RATE_LIMIT_UNAVAILABLE" }, undefined]
+  const countsData = { limit: options.limit, windowMs: 60000 }
+  if (globalThis.dropTest.failBurst || count > options.limit)
+    return [{ code: "RATE_LIMIT_LIMITED", data: { ...countsData, retryAfter } }, undefined]
+  return [undefined, countsData]
 }
 export const requireRateLimit = async (...args) => {
-  const [, decision] = await checkRateLimit(...args)
-  if (decision.allowed) return
-  throw new HTTPError({ status: 429, statusText: "Too Many Requests", message: args[2].message ?? "Rate limit exceeded.", headers: decision.retryAfter === undefined ? undefined : { "Retry-After": String(decision.retryAfter) } })
+  const [error, decision] = await checkRateLimit(...args)
+  if (!error) return decision
+  if (error.code === "RATE_LIMIT_UNAVAILABLE") throw new HTTPError({ status: 503, data: { code: error.code } })
+  const { retryAfter } = error.data
+  throw new HTTPError({ status: 429, statusText: "Too Many Requests", message: args[2].message ?? "Rate limit exceeded.", headers: retryAfter === undefined ? undefined : { "Retry-After": String(retryAfter) } })
 }`,
   "vite-hub/schedule": "export const defineSchedule = value => value",
   // The hourly cleanup's MCP client sweep needs the app's Auth, which tests don't build; it only counts the calls.
@@ -60,8 +65,8 @@ export const checkAuthMember = async (userId) => {
   const [row] = await globalThis.dropTest.db.all(sql\`SELECT email FROM user WHERE id = \${userId}\`)
   return row && listed.includes(row.email.toLowerCase()) ? [undefined, undefined] : [{ code: "AUTH_NOT_MEMBER" }, undefined]
 }
-// requireCaller: JWT-shaped bearers use \`dropTest.mcpCaller\` or \`dropTest.mcpRefusal\`; otherwise use the browser session.
-export const requireCaller = async (event) => {
+// checkCaller: JWT-shaped bearers use \`dropTest.mcpCaller\` or \`dropTest.mcpRefusal\`; otherwise use the browser session.
+export const checkCaller = async (event) => {
   const headers = event.req.headers
   if (/^Bearer\\s+[\\w-]+\\.[\\w-]+\\.[\\w-]+$/i.test(headers.get("authorization") ?? "")) {
     const caller = globalThis.dropTest.mcpCaller
@@ -78,8 +83,26 @@ export const useAuth = () => {
   return { api: globalThis.dropTest.authApi }
 }
 export default () => new Response(null, { status: 404 })`,
-  "vite-hub/realtime/server":
-    "export const isRealtimeAvailable = () => globalThis.dropTest?.realtime !== false; export const refreshRealtimeDocument = async () => true; export const blobDocument = () => ({ kind: 'blob' }); export const notifyRealtimeRoom = async (definition, room, body) => { globalThis.dropTest.notices.push({ definition, room, body }) }",
+  "vite-hub/realtime/server": `export const isRealtimeAvailable = () => globalThis.dropTest?.realtime !== false
+export const blobDocument = () => ({ kind: 'blob' })
+const deliveryError = () => {
+  if (!isRealtimeAvailable()) return { code: 'REALTIME_UNAVAILABLE' }
+  if (globalThis.dropTest.failRealtimeDelivery) return { code: 'REALTIME_ROOM_UNREACHABLE' }
+}
+export const useRealtime = definition => ({
+  room: room => ({
+    refresh: async () => {
+      globalThis.dropTest.refreshedLinks.push(room)
+      const error = deliveryError()
+      return error ? [error, undefined] : [undefined, { reseeded: true }]
+    },
+    notify: async body => {
+      globalThis.dropTest.notices.push({ definition, room, body })
+      const error = deliveryError()
+      return error ? [error, undefined] : [undefined, { delivered: 1 }]
+    }
+  })
+})`,
   "vite-hub/env": `const optionalSecret = (value) => value ? { unseal: () => value } : undefined;
     export const deriveSecret = async (purpose) => \`test-secret:\${purpose}\`;
     export const useServerEnv = () => {

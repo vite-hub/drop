@@ -444,8 +444,13 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   const leave = shadow.appendChild(Object.assign(document.createElement("div"), { className: "leave" }));
 
   // Live cursors: the people in the drop's presence room point here too. Drop says when this reader shares their pointer
-  // ("cursors" with share), and it goes up at most every 50 ms, as the element under it and the spot inside it.
-  const cursors = mountCursors(shadow, elementAt);
+  // ("cursors" with share), and it goes up at most every 50 ms, as the element under it and the spot inside it. The
+  // reader's selection goes up too, and the others' show as a tint in their color.
+  let selectionScope = 0;
+  const cursors = mountCursors(shadow, elementAt, {
+    selectionScope: () => self.origin === "null" ? null : location.pathname + location.search + location.hash,
+    onSelect: (at, path) => post({ type: "selected", at, scope: selectionScope, path }),
+  });
   // Input in this frame never bubbles to Drop's idle timer. Keep it active even while alone or hiding cursors.
   let activitySent = -Infinity;
   function presenceActivity() {
@@ -2108,12 +2113,15 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.type === "tool" && /^(browse|comment|measure|mark)$/.test(m.tool)) { pointComments = m.pointComments === true; clickComments = m.clickComments === true; if (m.pen) setPen(m.pen); setTool(m.tool); post({ type: "tool", tool }); }
     if (m.type === "pen") setPen(m);
     if (m.type === "swipe") { swipeOn = m.on === true; if (!swipeOn) stopSwipe(); }
+    if (m.type === "selection-scope" && m.scope !== selectionScope) { selectionScope = m.scope; cursors.resetSelection(); }
     // Other people's cursors on this page, from Drop's presence room, and whether this reader shares theirs.
     if (m.type === "cursors" && Array.isArray(m.cursors)) {
       const was = sharePointer;
       sharePointer = m.share === true;
       if (was && !sharePointer) presenceLeave();
-      cursors.set(m.cursors.filter((c) => c && typeof c.key === "string" && typeof c.name === "string" && typeof c.color === "string" && typeof c.selector === "string" && Number.isFinite(c.x) && Number.isFinite(c.y)).slice(0, 50));
+      const spot = (c) => typeof c.selector === "string" && Number.isFinite(c.x) && Number.isFinite(c.y);
+      const selection = (s) => s && typeof s.selector === "string" && Number.isInteger(s.start) && Number.isInteger(s.end) && s.start >= 0 && s.end > s.start;
+      cursors.set(m.cursors.filter((c) => c && typeof c.key === "string" && typeof c.name === "string" && typeof c.color === "string" && (spot(c) || selection(c.selection))).slice(0, 50));
     }
     if (m.type === "mark" && m.do === "undo") undoMark();
     if (m.type === "mark" && m.do === "done") finishMark();

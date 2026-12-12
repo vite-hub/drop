@@ -2252,8 +2252,9 @@ test("read_drop leaves a doc's inline figure bytes out of its text and names eac
   const text = read.content[0].text
   assert.ok(markdown.length > 2_500_000)
   assert.ok(text.length < 200_000, `${text.length} characters`)
-  // Only the prose and a short placeholder per figure are left.
-  assert.ok(text.length < prose.length * 104 + 104 * 80 + 2000, `${text.length} characters`)
+  // The content retains only the prose and a short placeholder per figure, apart from the tool's guidance.
+  const content = text.slice(text.indexOf("## Content\n"))
+  assert.ok(content.length < prose.length * 104 + 104 * 80 + 2000, `${content.length} content characters`)
   assert.doesNotMatch(text, /base64,[A-Za-z0-9+/]{1024}/)
   assert.match(
     text,

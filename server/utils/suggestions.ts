@@ -67,12 +67,8 @@ export async function acceptSuggestion(
   return finish(next)
 
   async function finish(version: DropRow) {
-    if (!(await setResolved(thread, true, who, undefined, thread.updatedAt)))
-      throw new HTTPError({
-        status: 409,
-        statusText: "The suggestion was published, but the thread changed. Read the replies before resolving it.",
-      })
-    return version
+    const resolved = Boolean(await setResolved(thread, true, who, undefined, thread.updatedAt))
+    return { version, resolved }
   }
 }
 
@@ -89,10 +85,10 @@ export async function undoSuggestion(
     return drop
   }
   if (
-    thread.status !== "resolved" ||
+    (!accepted && thread.status !== "resolved") ||
     drop.note !== acceptedNote(thread) ||
     drop.version < 2 ||
-    (accepted && accepted.version !== drop.version)
+    (accepted && (accepted.version !== drop.version || accepted.undoneVersion !== null))
   )
     throw new HTTPError({ status: 409, statusText: "This suggestion's version isn't the latest anymore." })
   await requireRateLimit(event, "drop-version", { key: `${drop.id}:${who.userId}`, limit: 20, window: "1m" })
@@ -110,6 +106,6 @@ export async function undoSuggestion(
     },
     event,
   )
-  await setResolved(thread, false, who)
+  if (thread.status === "resolved") await setResolved(thread, false, who)
   return next
 }

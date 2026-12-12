@@ -48,7 +48,7 @@ test("hourly cleanup releases only stale pending reservations and logs each rele
   reservation("boundary", cutoff)
   reservation("fresh", cutoff + 1)
   reservation("committed", cutoff - 1, { committed: true, drops: 0, bytes: 0, writes: 7 })
-  await cleanup.handler({ scheduledAt: new Date(now) })
+  await cleanup.run({ scheduledAt: new Date(now) })
   assert.deepEqual(
     sql
       .prepare("SELECT id FROM quota_reservations ORDER BY id")
@@ -88,7 +88,7 @@ test("hourly cleanup releases only stale pending reservations and logs each rele
       },
     ],
   )
-  await cleanup.handler({ scheduledAt: new Date(now) })
+  await cleanup.run({ scheduledAt: new Date(now) })
   assert.equal(runs[1].steps.quotaReservations.released, 0, "Retries do not log reservations already released")
   assert.equal(runs[1].steps.quotaReservations.reservations, undefined)
   reservation("replacement", now, { target: "app" })
@@ -100,7 +100,7 @@ test("reservation cleanup runs even when subsequent blob cleanup fails", async (
     .prepare("INSERT INTO code_images (blob_key,owner_id,size,expires_at) VALUES ('expired','owner',10,?)")
     .run(now - 1)
   state.failDelete = true
-  await assert.rejects(cleanup.handler({ scheduledAt: new Date(now) }), /injected blob delete failure/)
+  await assert.rejects(cleanup.run({ scheduledAt: new Date(now) }), /injected blob delete failure/)
   assert.equal(sql.prepare("SELECT count(*) AS n FROM quota_reservations").get().n, 0)
   assert.equal(runs[0].steps.quotaReservations.released, 1)
   assert.deepEqual(runs[0].failed, ["codeImages"])

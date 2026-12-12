@@ -206,7 +206,7 @@ test("a folder's lifetime and Trash apply to everything below it: trash, restore
 
   await call(updateTool, { id: review.id, trash: true })
   vi.advanceTimersByTime(16 * DAY_MS)
-  await cleanup.handler({ scheduledAt: new Date(Date.now()) })
+  await cleanup.run({ scheduledAt: new Date(Date.now()) })
   for (const id of [review.id, inner.id, shot.id, plan.id, head, embedded.id]) assert.equal(exists(id), false, id)
   assert.equal(objects.size, 0, "every blob below the folder is gone")
 })

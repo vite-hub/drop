@@ -92,7 +92,7 @@ const messageAuthorLine = (message: Message, ownerId: string) => {
 export const commentLine = (comment: DropComment, version: number, origin: string, ownerId: string) =>
   `${comment.n}. ${formatElementReference(comment).replace(/\n/g, "\n   ")}${suggestionLine(comment.suggestion)}\n   ${(comment.body || (comment.suggestion == null ? "(no words, only the image)" : "(no note)")).replaceAll("\n", "\n     ")}${messageAuthorSuffix(comment, ownerId, comment.version < version ? comment.version : undefined)}${imageLine(comment, origin)}${replyLines(comment, origin, ownerId)}`
 
-export const messageAuthorSuffix = (message: DropComment, ownerId: string, version?: number) => {
+export const messageAuthorSuffix = (message: Message, ownerId: string, version?: number) => {
   const { author, authorRole } = messageAuthor(message, ownerId)
   return ` (${JSON.stringify(author).slice(1, -1)}${version === undefined ? "" : `, on v${version}`}) [${authorRole}] ${messageRevision(message.messageId, message.editedAt)} updatedAt=${message.updatedAt}`
 }

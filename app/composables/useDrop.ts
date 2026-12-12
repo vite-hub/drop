@@ -330,9 +330,13 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
 
   async function acceptSuggestion(commentId: string) {
     try {
-      const next = await $fetch<DropSummary>(`/api/comments/${commentId}/accept`, { method: "POST" })
+      const next = await $fetch<DropSummary & { resolved: boolean }>(`/api/comments/${commentId}/accept`, {
+        method: "POST",
+      })
       await reloadVersion()
-      notify.say(`Published v${next.version}`, { action: { label: "Undo", onClick: () => void undo(commentId) } })
+      notify.say(`Published v${next.version}${next.resolved ? "" : "; the thread changed and stayed open"}`, {
+        action: { label: "Undo", onClick: () => void undo(commentId) },
+      })
       return true
     } catch (error) {
       await Promise.allSettled([
