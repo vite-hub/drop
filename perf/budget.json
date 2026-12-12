@@ -31,13 +31,13 @@
     "/d/[id]/[[slug]]": {
       "jsRawBytes": 1867100,
       "jsGzipBytes": 619400,
-      "cssBytes": 441000,
+      "cssBytes": 442000,
       "totalBytes": 2306500
     },
     "/drops/[id]": {
       "jsRawBytes": 1858400,
       "jsGzipBytes": 615500,
-      "cssBytes": 441000,
+      "cssBytes": 442000,
       "totalBytes": 2297800
     }
   },
