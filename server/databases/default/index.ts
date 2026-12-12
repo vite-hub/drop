@@ -141,6 +141,78 @@ export const watchEvents = sqliteTable(
   ],
 )
 
+export const inboxFollows = sqliteTable(
+  "inbox_follows",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    folderId: text("folder_id")
+      .notNull()
+      .references(() => drops.id, { onDelete: "cascade" }),
+    at: integer("at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.folderId] }),
+    index("inbox_follows_folder_idx").on(table.folderId),
+  ],
+)
+
+export const inboxDeliveries = sqliteTable(
+  "inbox_deliveries",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    messageId: text("message_id")
+      .notNull()
+      .references(() => commentsSchema.vitehubCommentMessages.id, { onDelete: "cascade" }),
+    dropId: text("drop_id")
+      .notNull()
+      .references(() => drops.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["mention", "reply", "comment"] }).notNull(),
+    folderId: text("folder_id").references(() => drops.id, { onDelete: "cascade" }),
+    at: integer("at").notNull(),
+    readAt: integer("read_at"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.messageId] }),
+    index("inbox_deliveries_user_at_idx").on(table.userId, table.at),
+    index("inbox_deliveries_user_drop_idx").on(table.userId, table.dropId, table.at),
+    index("inbox_deliveries_message_idx").on(table.messageId),
+    index("inbox_deliveries_drop_idx").on(table.dropId),
+    index("inbox_deliveries_folder_idx").on(table.folderId),
+  ],
+)
+
+export const inboxMessages = sqliteTable(
+  "inbox_messages",
+  {
+    id: text("id").primaryKey(),
+    conversationId: text("conversation_id").notNull(),
+    senderId: text("sender_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    recipientId: text("recipient_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["message", "share", "review"] }).notNull(),
+    subject: text("subject").notNull(),
+    body: text("body").notNull(),
+    dropId: text("drop_id").references(() => drops.id, { onDelete: "set null" }),
+    link: text("link"),
+    agent: text("agent"),
+    createdAt: integer("created_at").notNull(),
+    readAt: integer("read_at"),
+  },
+  (table) => [
+    index("inbox_messages_recipient_idx").on(table.recipientId, table.createdAt),
+    index("inbox_messages_conversation_idx").on(table.conversationId, table.createdAt),
+    index("inbox_messages_sender_idx").on(table.senderId),
+    index("inbox_messages_drop_idx").on(table.dropId),
+  ],
+)
+
 export const dropApprovals = sqliteTable("drop_approvals", {
   dropId: text("drop_id")
     .primaryKey()
@@ -351,6 +423,9 @@ export default defineDatabase({
     commentReplySessions,
     commentResolutionSessions,
     watchEvents,
+    inboxDeliveries,
+    inboxFollows,
+    inboxMessages,
     dropApprovals,
     dropFiles,
     dropLabels,

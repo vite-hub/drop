@@ -26,7 +26,7 @@ export default defineValidatedHandler({
       who.actorKind !== "browser" ||
       drop.kind !== "markdown" ||
       !drop.blobKey ||
-      !permissions(drop, who).edit
+      !permissions(drop, who, "live-draft").edit
     )
       throw new HTTPError({ status: 404, statusText: "You can't edit this drop." })
     await requireRateLimit(event, "drop-version", { key: `${drop.id}:${who.userId}`, limit: 20, window: "1m" })
