@@ -19,6 +19,10 @@ Drop runs on ViteHub. Before writing auth, migrations, storage, realtime, skills
 - **Before pushing**, run `pnpm run doctor`, which includes ViteHub's rules. Plain `pnpm doctor` is pnpm's own install check.
 - **Drop's MCP server is not ViteHub's.** `server/mcp/tools/**` and `server/mcp/prompts/**` use `defineMcpTool` and `defineMcpPrompt` from `nitro-mcp-toolkit`, and `server/mcp/index.ts` registers each one by hand. ViteHub's `vite-hub/mcp` docs use the same folder names, but their tools don't work here.
 
+## Library ownership
+
+Comark, comark-ui, Drop and ViteHub each own a layer, and a fix belongs in the library that owns it. Before you change shared behavior, read [the library-ownership skill](https://github.com/onmax/comark-ui/blob/main/skills/library-ownership/SKILL.md), or install it with `npx skills add onmax/comark-ui --skill library-ownership`. It says what each library owns, when to fix upstream, and when a sibling pull request is needed.
+
 ## Migrations
 
 - **A migration that copies rows into another table carries the source row's author** (`user_id`, `owner_id`, `author_id`, `created_by`, `agent`), never a literal `NULL`. Its test seeds a row with an author and asserts the copy has it. Applied migrations are never edited.
@@ -26,3 +30,7 @@ Drop runs on ViteHub. Before writing auth, migrations, storage, realtime, skills
 ## Releases
 
 Drop, its image and the browser extension share the version in the root `package.json`, and only the release PR that uppt opens changes it. Read [RELEASING.md](RELEASING.md) before you release, write a release's notes, or touch `release.yml`, `image.yml` or `extension.yml`. Pushing to `main` deploys drop.vitehub.dev and releases nothing else.
+
+## Review guidelines
+
+Automated reviewers read this section. Report a library ownership finding only when it is concrete: name the right owner library, quote the evidence from the diff, and name the missing companion pull request, as the [library-ownership skill](https://github.com/onmax/comark-ui/blob/main/skills/library-ownership/SKILL.md) defines them. App-specific code is not a finding.
