@@ -16,8 +16,6 @@ const SECTIONS =
   `${poll("declines", "Three declines?")}\n${poll("copy", "Show the bank's reason?")}\n` +
   `## Shipping\n\n${filler(60)}` +
   `## Open questions\n\nThese are about the plan as a whole.\n\n${poll("ship", "Ship on Monday?")}`
-const NO_QUESTIONS_SECTION = `# Checkout\n\n## Shipping\n\n${filler(40)}${filler(40)}${filler(40)}${poll("ship", "Ship on Monday?")}`
-
 async function open(source) {
   const { html } = await renderMarkdownCached(`question-context-${source.length}.md`, async () => source)
   const ids = [...source.matchAll(/::poll\{#([\w-]+)\}\n(.+)/g)].map(([, id, question]) => ({ id, question }))
@@ -83,17 +81,31 @@ test("opening a question marks the part of the doc it asks about and scrolls the
   }
 }, 30_000)
 
-test("a question about the whole drop scrolls to the top and marks nothing", async () => {
-  const { browser, page, ask } = await open(NO_QUESTIONS_SECTION)
-  try {
-    await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
-    const ship = await ask("ship")
-    assert.equal(ship.mark, undefined)
-    assert.equal(ship.scrollY, 0)
-  } finally {
-    await browser.close()
-  }
-}, 30_000)
+test.each([
+  ["several paragraphs", `${filler(10)}${filler(10)}${filler(10)}`],
+  ["a multiline paragraph", filler(20)],
+  ["a list", "- Pack the orders\n- Print the labels\n- Book a pickup\n\n"],
+])(
+  "a whole-drop question after %s scrolls to the top and marks nothing",
+  async (_label, content) => {
+    const { browser, page, ask } = await open(
+      `# Checkout\n\n${filler(50)}## Shipping\n\n${content}${poll("ship", "Ship on Monday?")}`,
+    )
+    try {
+      const start = await page.evaluate(() => {
+        scrollTo(0, document.body.scrollHeight)
+        return scrollY
+      })
+      assert.ok(start > 0, "the doc starts scrolled down")
+      const ship = await ask("ship")
+      assert.equal(ship.mark, undefined)
+      assert.equal(ship.scrollY, 0)
+    } finally {
+      await browser.close()
+    }
+  },
+  30_000,
+)
 
 test("a question that is already marked in view doesn't scroll, and one opened without scrolling stays put", async () => {
   const { browser, page, ask } = await open(SECTIONS)

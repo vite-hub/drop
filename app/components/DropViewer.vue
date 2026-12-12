@@ -2571,10 +2571,12 @@ const decisionRef = useTemplateRef<InstanceType<typeof ViewerDecision>>("decisio
 let openedInDoc: string | null = null
 function openQuestion(id: string) {
   const index = decisions.value?.findIndex((decision) => decision.id === id) ?? -1
-  if (index < 0) return
-  if (pillFolded.value) peek.value = true
+  const pill = decisionRef.value
+  if (index < 0 || !pill) return
   openedInDoc = id
-  void nextTick(() => decisionRef.value?.open(index))
+  if (pillFolded.value) peek.value = true
+  pill.open(index)
+  void nextTick(() => (openedInDoc = null))
 }
 const contextQuestion = computed(() =>
   drop.value.kind !== "markdown" || !decisions.value || decisionCollapsed.value || (pillFolded.value && !peek.value)
@@ -2584,7 +2586,6 @@ const contextQuestion = computed(() =>
 watch([contextQuestion, () => `${drop.value.id}:${drop.value.version}`], ([id, shown], [, before]) => {
   if (!ready.value) return
   const scroll = Boolean(id) && shown === before && id !== openedInDoc
-  openedInDoc = null
   send({ type: "question-context", id, scroll })
 })
 watch(ready, (loaded) => loaded && send({ type: "question-context", id: contextQuestion.value, scroll: false }))

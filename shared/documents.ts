@@ -461,6 +461,11 @@ const QUESTION_CONTEXT_SCRIPT = String.raw`(() => {
   const HEADING = "h1, h2, h3, h4, h5, h6, .cl-heading";
   const article = () => document.querySelector("article.typeset");
   const shown = (el) => !el.matches("style, script, template, hr, .cto-rail") && el.getClientRects().length > 0;
+  function isIntro(block) {
+    if (!block.matches("p") || !block.textContent.trim() || block.querySelector("img, svg, picture, video, audio, iframe")) return false;
+    const lineHeight = parseFloat(getComputedStyle(block).lineHeight);
+    return block.getBoundingClientRect().height <= lineHeight + 1;
+  }
   function partBefore(el, inclusive) {
     const found = [];
     for (let at = el, first = inclusive; at && at !== article(); at = at.parentElement, first = false) {
@@ -485,7 +490,9 @@ const QUESTION_CONTEXT_SCRIPT = String.raw`(() => {
     const last = [...root.querySelectorAll("h1, h2, h3, h4, h5, h6")].at(-1);
     const host = (last?.closest(".cl-heading") ?? last)?.parentElement ?? root;
     const blocks = host.lastElementChild ? partBefore(host.lastElementChild, true) : [];
-    return { blocks: blocks.length && blocks.length <= 2 && blocks[0].matches(HEADING) ? blocks : [] };
+    const [heading, intro] = blocks;
+    const ownHeading = heading?.matches(HEADING) && (blocks.length === 1 || (blocks.length === 2 && isIntro(intro)));
+    return { blocks: ownHeading ? blocks : [] };
   }
   let open = null;
   let mark = null;
