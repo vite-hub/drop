@@ -45,7 +45,8 @@ export default defineConfig({
   manifest: ({ browser }) => ({
     name: NAME,
     version: BETA ?? packageVersion(),
-    description: "Comment on HTTPS sites: click anything on a page and save a note with a screenshot to a site review or your private notes.",
+    description:
+      "Comment on HTTPS sites: click anything on a page and save a note with a screenshot to a site review or your private notes.",
     permissions: ["activeTab", "scripting", "storage", "identity", "contextMenus"],
     optional_host_permissions: ["<all_urls>"],
     ...(E2E ? { host_permissions: ["<all_urls>"] } : {}),
