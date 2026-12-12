@@ -409,14 +409,26 @@ test("messages arrive at the addressed account and failed delivery is reported",
 
 test("the web feed can reopen sent conversations without marking the delivery read", async () => {
   const { body: sent } = await send(ada, { to: bob.email, body: "Hello Bob" })
-  const webInbox = async (as) => (await asking(listGet, request("/api/inbox?includeSent=1"), as)).body
-  const [item] = (await webInbox(ada)).items
+  const [item] = await feed(ada)
   assert.equal(item.conversationId, sent.conversationId)
   assert.equal(item.read, true)
+  assert.equal(item.recipientName, "Bob")
   assert.equal((await conversation(ada, item.conversationId)).body.items[0].body, "Hello Bob")
-  assert.deepEqual((await webInbox(cy)).items, [])
+  assert.deepEqual(await feed(cy), [])
+  assert.deepEqual(await feed(ada, "done"), [])
   await markRead(ada, [item.id])
-  assert.equal((await webInbox(bob)).items[0].read, false)
+  assert.equal((await feed(bob))[0].read, false)
+  await finish(bob, [item.id])
+  assert.deepEqual(await feed(bob), [])
+  assert.deepEqual(
+    (await feed(bob, "done")).map(({ id }) => id),
+    [item.id],
+  )
+  assert.deepEqual(
+    (await feed(ada)).map(({ id }) => id),
+    [item.id],
+  )
+  assert.deepEqual(await feed(ada, "done"), [])
 })
 
 test("the web feed identifies the recipient of each sent conversation", async () => {

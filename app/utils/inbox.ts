@@ -69,6 +69,11 @@ export function inboxThread(items: InboxItem[], item: InboxItem) {
 
 export type InboxView = "messages" | "folders" | "done"
 
+export function inboxDropTarget(items: InboxItem[], selected: InboxItem | undefined, threadId?: string) {
+  if (!threadId) return selected?.threadId ? undefined : selected
+  return selected?.threadId === threadId ? selected : items.find((item) => item.threadId === threadId)
+}
+
 export function inboxQuery(item: InboxItem): Record<string, string> {
   if ((item.kind === "message" || item.conversationId) && !(item.kind === "review" && item.drop))
     return { conversation: item.conversationId ?? item.id, item: item.id }

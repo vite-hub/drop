@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "vite-plus/test"
-import { followable, inboxGroups, inboxQuery, inboxSites, inboxThread } from "../../app/utils/inbox.ts"
+import { followable, inboxDropTarget, inboxGroups, inboxQuery, inboxSites, inboxThread } from "../../app/utils/inbox.ts"
 
 const author = { id: "dani", name: "Dani" }
 let serial = 0
@@ -15,6 +15,21 @@ const item = (extra = {}) => ({
   ...extra,
 })
 const drop = (id, title = id, url = `/d/${id}/${title}`) => ({ id, title, url })
+
+test("drop completion follows the active thread rather than the original Inbox row", () => {
+  const first = item({ threadId: "first" })
+  const otherDelivery = item({ threadId: "first" })
+  const second = item({ threadId: "second" })
+  const review = item({ kind: "review" })
+  const loaded = [otherDelivery, first, second, review]
+  assert.equal(inboxDropTarget(loaded, first, "first"), first)
+  assert.equal(inboxDropTarget(loaded, first, "second"), second)
+  assert.equal(inboxDropTarget([first, review], first, "second"), undefined)
+  assert.equal(inboxDropTarget(loaded, first), undefined)
+  assert.equal(inboxDropTarget(loaded, review), review)
+  assert.equal(inboxDropTarget(loaded, review, "second"), second)
+  assert.equal(inboxDropTarget(loaded, review, "unlisted"), undefined)
+})
 
 test("comments on one drop collect into one entry, placed where the newest one is", () => {
   const items = [

@@ -57,6 +57,10 @@ const backLabel = computed(() => (view.value === "folders" ? "Back to folders" :
 
 const markLabel = computed(() => (next.value ? "Mark loaded items as read" : "Mark all as read"))
 const selected = computed(() => items.value.find((item) => item.id === itemId.value))
+const conversationTarget = computed(() => {
+  const id = conversationId.value
+  return id ? items.value.find((item) => item.conversationId === id && !item.recipientName) : undefined
+})
 watch(
   () => selected.value?.id,
   () => {
@@ -192,8 +196,14 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
     </UDashboardPanel>
 
     <div v-if="showDetail" class="relative flex min-h-0 min-w-0 flex-1">
-      <InboxDrop v-if="dropId" :id="dropId" :key="`${dropId}@${version ?? ''}`" :version="version">
-        <InboxDone v-if="selected" :item="selected" :restore="done" :finish="list.setDone" />
+      <InboxDrop
+        v-if="dropId"
+        :id="dropId"
+        :key="`${dropId}@${version ?? ''}`"
+        :version="version"
+        v-slot="{ threadId }"
+      >
+        <InboxDone :item="inboxDropTarget(items, selected, threadId)" :restore="done" :finish="list.setDone" />
         <UTooltip :text="showList ? 'Full screen' : backLabel">
           <UButton
             :aria-label="showList ? 'Full screen' : backLabel"
@@ -220,7 +230,7 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
           />
           <InboxCompose v-if="composing" @sent="sent" />
           <InboxConversation v-else-if="conversationId" :id="conversationId" :key="conversationId" @drop="openDrop">
-            <InboxDone v-if="selected" :item="selected" :restore="done" :finish="list.setDone" />
+            <InboxDone :item="conversationTarget" :restore="done" :finish="list.setDone" />
           </InboxConversation>
           <div v-else class="m-auto max-w-xs px-6 text-center">
             <UIcon name="i-mingcute-inbox-line" class="size-6 text-dimmed" />

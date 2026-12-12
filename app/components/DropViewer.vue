@@ -3187,7 +3187,7 @@ watch(
                 @click="pressPill(action, $event)"
               />
             </UTooltip>
-            <slot v-if="inInbox" name="inbox-tools" />
+            <slot v-if="inInbox" name="inbox-tools" :thread-id="commentsOpen ? threadComment?.id : undefined" />
             <InboxPopover
               v-else-if="me && !editing && !marking"
               :drop-id="drop.id"

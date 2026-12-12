@@ -13,6 +13,7 @@ const {
   unread?: boolean
   restore?: boolean
   finish?: (item: InboxItem) => Promise<boolean>
+  finishItem?: InboxItem
   child?: boolean
 }>()
 const emit = defineEmits<{ open: [] }>()
@@ -92,6 +93,6 @@ const label = computed(() =>
         <span class="truncate">{{ where }}</span>
       </span>
     </button>
-    <InboxDone v-if="finish" :item="item" :restore="restore" :finish="finish" />
+    <InboxDone v-if="finish" :item="finishItem ?? item" :restore="restore" :finish="finish" />
   </div>
 </template>

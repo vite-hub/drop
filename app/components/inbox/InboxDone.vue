@@ -6,12 +6,13 @@ const {
   restore = false,
   finish,
 } = defineProps<{
-  item: InboxItem
+  item?: InboxItem
   restore?: boolean
   finish: (item: InboxItem) => Promise<boolean>
 }>()
 
 async function toggle(event: MouseEvent) {
+  if (!item || item.recipientName) return
   const origin = event.currentTarget instanceof Element ? event.currentTarget.getBoundingClientRect() : null
   const saved = await finish(item)
   if (!saved || restore || !origin || matchMedia("(prefers-reduced-motion: reduce)").matches) return
@@ -41,7 +42,7 @@ async function toggle(event: MouseEvent) {
 
 <template>
   <UButton
-    v-if="!item.recipientName"
+    v-if="item && !item.recipientName"
     class="shrink-0"
     color="neutral"
     :icon="restore ? 'i-mingcute-back-line' : 'i-mingcute-check-line'"

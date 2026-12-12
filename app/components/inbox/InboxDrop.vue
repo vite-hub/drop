@@ -14,11 +14,11 @@ const here = useHerePath()
 
 <template>
   <DropViewer v-if="drop.data.value" :key="viewerKey">
-    <template #inbox-tools><slot /></template>
+    <template #inbox-tools="tools"><slot v-bind="tools" /></template>
   </DropViewer>
   <UDashboardPanel v-else id="inbox-missing">
     <template #body>
-      <slot />
+      <slot :thread-id="undefined" />
       <ContentUnavailable
         v-if="drop.error.value"
         :status="drop.error.value.status"

@@ -38,6 +38,7 @@ const title = (group: InboxGroup) =>
         <div class="flex items-center gap-0.5">
           <InboxRow
             :finish="group.head.conversationId ? finish : undefined"
+            :finish-item="group.items.find((item) => !item.recipientName)"
             :restore="restore"
             class="min-w-0 flex-1"
             :item="group.head"
