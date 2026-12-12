@@ -33,7 +33,7 @@ async function open(browser) {
       drop: "https://drop.example.com",
       targets: [
         { id: "pr-12", name: "PR 12 review", access: "Team" },
-        { id: "notes", name: "My notes", access: "Private" },
+        { id: "notes", name: "My notes", access: "private" },
       ],
       async send(message) {
         window.sent.push(message)

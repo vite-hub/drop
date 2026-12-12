@@ -37,7 +37,7 @@ const STYLE =
 .card { position: fixed; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); box-shadow: 0 8px 28px rgb(0 0 0 / .16); overflow: hidden; }
 /* As Drop's cards: the corner nearest the pin is the tight one. The new-comment bubble is its own frame, an edge drawn
    as a ring, with the field inside it edgeless. */
-.pop { width: 288px; border: 0; border-radius: 6px 18px 18px 18px; box-shadow: 0 0 0 1px var(--border), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
+.pop { width: 288px; max-height: calc(100dvh - 16px); overflow-y: auto; border: 0; border-radius: 6px 18px 18px 18px; box-shadow: 0 0 0 1px var(--border), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
 .pop.above { border-radius: 18px 18px 18px 6px; }
 .pop:has(textarea:focus-visible) { box-shadow: 0 0 0 1px var(--ring), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
 .pop .field { border: 0; background: none; }
@@ -69,6 +69,9 @@ const STYLE =
 .field { display: flex; align-items: flex-end; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 18px; background: var(--bg); }
 .field:focus-within { border-color: var(--ring); }
 .field textarea:focus-visible { outline: none; }
+@media (forced-colors: active) {
+  .field textarea:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
+}
 .field .icon { flex: none; width: 28px; height: 28px; border-radius: 14px; }
 textarea { display: block; flex: 1; min-width: 0; height: 28px; max-height: 160px; resize: none; padding: 5px 4px; border: 0; background: none; color: var(--fg); font: inherit; line-height: 18px; outline: none; }
 textarea[readonly] { cursor: progress; opacity: .7; }
@@ -98,6 +101,7 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .actions { width: 180px; padding: 4px; border-radius: 10px; }
 .actions button { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
 .actions button:is(:hover, :focus-visible) { background: var(--soft); outline: none; }
+@media (forced-colors: active) { .actions button:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; } }
 .actions svg { width: 15px; height: 15px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .capture-note { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
 .head select { min-width: 0; max-width: 160px; margin-right: auto; text-overflow: ellipsis; height: 26px; padding: 0 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-size: 12px; }
@@ -214,11 +218,14 @@ const ICONS = {
   plus: svg(`<path d="M40 128h176M128 40v176"/>`),
   more: svg(`<circle cx="60" cy="128" r="6"/><circle cx="128" cy="128" r="6"/><circle cx="196" cy="128" r="6"/>`),
 }
-const COMPOSE = (label: string, placeholder: string, send: string) =>
+const COMPOSE = (label: string, placeholder: string, send: string, cancel = false) =>
   `<div class="compose"><div class="files"></div><div class="field">` +
   `<button class="icon" type="button" data-act="attach" title="Add images (or paste them)" aria-label="Add images">${ICONS.plus}</button>` +
   `<textarea rows="1" aria-label="${label}" maxlength="4000" placeholder="${placeholder}"></textarea>` +
   `<button class="send" type="submit" aria-label="${send}" aria-keyshortcuts="Enter">${ICONS.up}</button>` +
+  (cancel
+    ? `<button class="icon" type="button" data-act="cancel" title="Cancel comment (Esc)" aria-label="Cancel comment">${ICONS.close}</button>`
+    : "") +
   `</div><p class="msg" role="alert" hidden></p><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden></div>`
 
 const SEPARATOR = `<span class="sep" aria-hidden="true"></span>`
@@ -265,7 +272,7 @@ ${FOLDER}
 <div class="box" hidden></div>
 <div class="paint" hidden><div class="hint">Draw on what should change. Shift draws straight, Enter when done, Esc cancels.</div></div>
 ${TOOLS}
-<form class="card pop" hidden><p class="target" hidden></p>${COMPOSE("Comment", "Comment, ↵ to send", "Send")}</form>
+<form class="card pop" hidden><p class="target" hidden></p>${COMPOSE("Comment", "Comment, ↵ to send", "Send", true)}</form>
 <div class="card thread" role="dialog" hidden><div class="head"><span class="title"></span><button class="icon" type="button" data-act="thread-more" aria-label="More actions" title="More actions" aria-haspopup="menu" aria-controls="thread-actions" aria-expanded="false">${ICONS.more}</button><button class="icon" type="button" data-act="resolve"></button><button class="icon" type="button" data-act="close" aria-label="Close">${ICONS.close}</button></div><div class="items"></div><form class="reply">${COMPOSE("Reply", "Reply", "Reply")}</form></div>
 <div class="card list" role="dialog" aria-label="Comments on this page" hidden><div class="head"><span class="title">Comments</span><select data-act="target" aria-label="Where comments go" hidden></select><label class="away-toggle" hidden><input type="checkbox" data-act="outdated"><span></span></label><label><input type="checkbox" data-act="resolved">Resolved</label><a target="_blank" rel="noopener">Open in Drop</a><button class="icon" type="button" data-act="close" aria-label="Close">${ICONS.close}</button></div><div class="items"></div></div>
 <div class="card actions" id="thread-actions" role="menu" aria-label="More actions" hidden><button type="button" role="menuitem" data-act="copy-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>Copy link</button><button type="button" role="menuitem" data-act="open-drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>Open in Drop</button></div>
@@ -680,7 +687,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     targetChip.title = name ? "Your comment goes to " + name : "";
     const all = targets(), picked = all.find((target) => target.id === targetId);
     // Only a shared review is worth naming above the box: private notes are where comments go by default.
-    targetChip.hidden = !name || all.length < 2 || !picked || picked.access === "Private";
+    targetChip.hidden = !name || all.length < 2 || !picked || picked.id === "notes";
     targetSwitch.hidden = all.length < 2;
     if (targetSwitch.hidden) return;
     targetSwitch.replaceChildren(...all.map((target) => {
@@ -1106,20 +1113,42 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
   // The thread's ⋯ menu, as in Drop: the review's link and Drop itself.
   const threadActions = $(".actions"), threadMore = $("[data-act=thread-more]", thread);
-  function showThreadActions(open) {
+  const actionButtons = Array.from(threadActions.querySelectorAll("button"));
+  for (const button of actionButtons) button.tabIndex = -1;
+  function showThreadActions(open, index = 0) {
     threadActions.hidden = !open;
     threadMore.setAttribute("aria-expanded", String(open));
     if (!open) return;
     const at = threadMore.getBoundingClientRect();
     threadActions.style.left = Math.max(8, Math.min(at.right - threadActions.offsetWidth, innerWidth - threadActions.offsetWidth - 8)) + "px";
     threadActions.style.top = Math.min(at.bottom + 4, innerHeight - threadActions.offsetHeight - 8) + "px";
-    $("button", threadActions).focus({ preventScroll: true });
+    actionButtons[index].focus({ preventScroll: true });
   }
   threadMore.addEventListener("click", () => showThreadActions(threadActions.hidden));
+  threadMore.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    showThreadActions(true, event.key === "ArrowDown" ? 0 : actionButtons.length - 1);
+  });
+  threadActions.addEventListener("keydown", (event) => {
+    if (event.key === "Tab") {
+      showThreadActions(false);
+      threadMore.focus({ preventScroll: true });
+      return;
+    }
+    const index = actionButtons.indexOf(root.activeElement), length = actionButtons.length;
+    const next = event.key === "ArrowDown" ? (index + 1) % length :
+      event.key === "ArrowUp" ? (index + length - 1) % length :
+      event.key === "Home" ? 0 : event.key === "End" ? length - 1 : -1;
+    if (next < 0) return;
+    event.preventDefault();
+    actionButtons[next].focus({ preventScroll: true });
+  });
   threadActions.addEventListener("click", (e) => {
     const act = e.target.closest("button")?.dataset.act;
     if (!act) return;
     showThreadActions(false);
+    threadMore.focus({ preventScroll: true });
     if (act === "copy-link") void copyReviewLink();
     else void openReview();
   });
@@ -1496,6 +1525,12 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
   const newBox = composer(pop), replyBox = composer($(".reply", thread));
   const send = $("[type=submit]", pop), replySend = $("[type=submit]", thread);
+  const cancelComment = $("[data-act=cancel]", pop);
+  cancelComment.addEventListener("click", () => { if (!busy) cancel(); });
+  const placeDraft = () => { if (area && !pop.hidden) positionComposer(area.anchor); };
+  const draftSize = new ResizeObserver(placeDraft);
+  draftSize.observe(pop);
+  addEventListener("resize", placeDraft, { passive: true });
   ${
     page
       ? ""
@@ -1649,10 +1684,12 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function positionComposer(anchor) {
     const width = Math.min(288, innerWidth - 16);
     pop.style.width = width + "px";
-    const below = anchor.bottom + 8 + pop.offsetHeight <= innerHeight;
+    const height = pop.offsetHeight;
+    const bottom = innerHeight - height - 8;
+    const below = anchor.bottom + 8 <= bottom;
     pop.classList.toggle("above", !below);
     pop.style.left = Math.max(8, Math.min(anchor.left, innerWidth - width - 8)) + "px";
-    pop.style.top = Math.max(8, below ? anchor.bottom + 8 : anchor.top - pop.offsetHeight - 8) + "px";
+    pop.style.top = Math.max(8, Math.min(bottom, below ? anchor.bottom + 8 : anchor.top - height - 8)) + "px";
   }
 
   // ---- Highlighting: a marker, a pen, and arrows on a screenshot of the page ----
@@ -2100,7 +2137,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!newBox.sendable()) return;
     const body = newBox.note.value.trim();
     if (!body || busy || !area) return;
-    busy = true; send.disabled = true; newBox.note.readOnly = true; nameButton(send, "Sending…"); newBox.show("");
+    busy = true; send.disabled = cancelComment.disabled = true; newBox.note.readOnly = true; nameButton(send, "Sending…"); newBox.show("");
     try {
       ${
         page
@@ -2137,16 +2174,18 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       commented();
       newBox.reset();
       cancel();
-      // The pin says it was sent. Only a comment that went without its screenshot, or isn't on this page, gets a toast.
-      if (!saved || !(shot || ${page})) say("Sent as #" + answer.n + (shot || ${page} ? ". " : " without a screenshot. To include one next time, open Drop from the toolbar button. "), true);
       // A resend that found the earlier submission answers its number only.
       render();
+      const pin = saved && pinFor.get(saved.n);
+      const bounds = pin && !pinLayer.hidden && !pin.hidden && pin.getBoundingClientRect();
+      const visiblePin = bounds && bounds.right > 0 && bounds.left < innerWidth && bounds.bottom > 0 && bounds.top < innerHeight;
+      if (!visiblePin || !(shot || ${page})) say("Sent as #" + answer.n + (shot || ${page} ? ". " : " without a screenshot. To include one next time, open Drop from the toolbar button. "), true);
       if (!saved) void refresh();
     } catch (error) {
       unsend();
       newBox.show((error && error.message) || "Couldn't reach Drop.");
     } finally {
-      busy = false; send.disabled = false; newBox.note.readOnly = false; nameButton(send, ${page ? '"Send"' : 'area?.noScreenshot ? "Send without screenshot" : "Send"'});
+      busy = false; send.disabled = cancelComment.disabled = false; newBox.note.readOnly = false; nameButton(send, ${page ? '"Send"' : 'area?.noScreenshot ? "Send without screenshot" : "Send"'});
     }
   });
 
@@ -2391,6 +2430,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // above go with the signal; the rest goes here, and a new copy of the script can start after.
   signal.addEventListener("abort", () => {
     observer.disconnect();
+    draftSize.disconnect();
     leavePresence();
     cursors.set([]);
     captureRun++;

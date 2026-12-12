@@ -85,7 +85,7 @@ async function compose({ page, ui }, at, words) {
 async function send(site, at, words) {
   await compose(site, at, words)
   await site.ui.getByRole("button", { name: "Send" }).click()
-  await site.ui.getByText(/Sent as #\d+\./).waitFor()
+  await site.ui.locator(".pop").waitFor({ state: "hidden" })
   await site.ui.getByText(/^Sent as #/).waitFor({ state: "hidden", timeout: 20_000 })
 }
 
