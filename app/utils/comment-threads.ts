@@ -1,3 +1,4 @@
+import { lastMessage } from "#shared/feedback"
 import type { CommentActor, CommentMessage, CommentSubject, CommentThread, CommentUser } from "vite-hub/comments/client"
 import type { CommentAgent, CommentAttachment, CommentReply, DropComment, DropDetail } from "#shared/types"
 
@@ -62,12 +63,12 @@ export function toThread(comment: DropComment, subject: CommentSubject): Comment
   }
 }
 
-export function needsLook({ resolved, resolvedAt, replies }: DropComment) {
-  return !resolved || (resolvedAt !== null && replies.some((reply) => !reply.agent && reply.createdAt > resolvedAt))
+export function needsLook(comment: DropComment) {
+  return !comment.resolved
 }
 
 export function waitsOnReader(comment: DropComment) {
-  const last = comment.replies.at(-1) ?? comment
+  const last = lastMessage(comment)
   return needsLook(comment) && !(last.mine && !last.agent)
 }
 

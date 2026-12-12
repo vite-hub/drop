@@ -3,7 +3,7 @@ import { promptMarkdown, waitingForAnswer } from "#shared/feedback"
 import { ReviewOpenSchema } from "#shared/schemas"
 import { authError } from "../../utils/auth-errors"
 import { readerOf } from "../../utils/comments"
-import { dropPageUrl, findDrop, permissions } from "../../utils/drops"
+import { dropPageUrl, findDrop } from "../../utils/drops"
 import { identify } from "../../utils/identity"
 import { openable, openDoc, readReviewToken, waitingSiteItems } from "../../utils/review"
 
@@ -40,9 +40,7 @@ export default defineValidatedHandler({
     return {
       to: `/drops/${site.id}`,
       link,
-      prompt: waiting.length
-        ? promptMarkdown({ ...site, isOwner: permissions(site, who).manage }, link, waiting)
-        : null,
+      prompt: waiting.length ? promptMarkdown(site, link, waiting) : null,
     }
   },
 })

@@ -85,7 +85,15 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
       void wrote.trigger()
     },
     replied(_requestId, threadId, reply) {
-      setReplies(threadId, (replies) => [...replies.filter((item) => item.id !== reply.id), reply])
+      updateComment(threadId, (comment) => {
+        const reopens = comment.resolved && !reply.agent && reply.createdAt > (comment.resolvedAt ?? 0)
+        const replies = [...comment.replies.filter((item) => item.id !== reply.id), reply]
+        return {
+          ...comment,
+          ...(reopens ? { resolved: false, resolvedAt: null, resolvedBy: null } : {}),
+          replies: replies.sort((a, b) => a.createdAt - b.createdAt),
+        }
+      })
       void wrote.trigger()
     },
     refresh: () => Promise.all([comments.refresh(), refreshNuxtData(keys.review(toValue(id)))]),
@@ -245,10 +253,9 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     }
   }
 
-  const setReplies = (commentId: string, change: (replies: CommentReply[]) => CommentReply[]) =>
-    updateSavedComments((before) =>
-      before.map((comment) => (comment.id === commentId ? { ...comment, replies: change(comment.replies) } : comment)),
-    )
+  function updateComment(commentId: string, change: (comment: DropComment) => DropComment) {
+    updateSavedComments((before) => before.map((comment) => (comment.id === commentId ? change(comment) : comment)))
+  }
 
   async function addReply(
     commentId: string,
@@ -318,7 +325,10 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     if (requestId) return discard(requestId, "Couldn't delete the reply")
     try {
       await $fetch(`/api/comments/${commentId}/replies/${replyId}`, { method: "DELETE" })
-      setReplies(commentId, (replies) => replies.filter((reply) => reply.id !== replyId))
+      updateComment(commentId, (comment) => ({
+        ...comment,
+        replies: comment.replies.filter((reply) => reply.id !== replyId),
+      }))
       void wrote.trigger()
     } catch (error) {
       notify.fail("Couldn't delete the reply", error)

@@ -301,6 +301,27 @@ test("a comment sent with no network returns at once, shows waiting, and lands o
   assert.equal(wrote.mock.calls.length, 1)
 })
 
+test("a saved follow-up reopens the viewer thread unless it was resolved again", async () => {
+  const { state } = open()
+  const closed = { ...comment("c1", "Check the chart"), resolved: true, resolvedAt: 2, resolvedBy: ada }
+  state.comments.data.value = [closed]
+  answer = () => ({ ...reply("r1", "Still broken"), createdAt: 3 })
+  await state.addReply("c1", "Still broken")
+  await vi.waitFor(() => assert.equal(state.comments.data.value[0].replies.length, 1))
+  const [reopened] = state.comments.data.value
+  assert.deepEqual([reopened.resolved, reopened.resolvedAt, reopened.resolvedBy], [false, null, null])
+
+  state.comments.data.value = [{ ...closed, resolvedAt: 5, replies: [{ ...reply("r2", "Fixed"), createdAt: 4 }] }]
+  await state.addReply("c1", "Still broken")
+  await vi.waitFor(() => assert.equal(state.comments.data.value[0].replies.length, 2))
+  const [later] = state.comments.data.value
+  assert.equal(later.resolved, true)
+  assert.deepEqual(
+    later.replies.map((item) => item.id),
+    ["r1", "r2"],
+  )
+})
+
 test("a reply to a waiting comment waits for it, then lands under it", { timeout: 10_000 }, async () => {
   let tries = 0
   answer = (url, body) => {

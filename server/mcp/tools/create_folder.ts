@@ -15,7 +15,7 @@ export default defineMcpTool({
   name: "create_folder",
   title: "Create a folder",
   description:
-    "Create a folder of the user's own to keep drops that belong together, such as the screenshots and notes of one review. Check list_folders first: the team's folders, which only admins make in the browser, may already have a place for it. Publish into it with publish folder; list_drops with folder searches only inside it. Sharing the folder shares everything in it, and everything in it lives as long as the folder.",
+    "Create a personal folder when none in list_folders fits. Sharing, lifetime and Trash apply to its contents. Only admins create team folders in the browser.",
   inputSchema: toStandardJsonSchema(
     v.object({
       title: v.pipe(v.string(), v.minLength(1), v.maxLength(160)),

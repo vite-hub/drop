@@ -1,6 +1,6 @@
 import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
-import { AgentInputSchema, agentMetadata } from "#shared/agent"
+import { WriterAgentInput, agentMetadata } from "#shared/agent"
 import { LIFETIMES, MAX_KEEP_REASON } from "#shared/expiry"
 import { MAX_SLUG, slugify } from "#shared/links"
 import { appLinkIssues, appPageLinks, MAX_LISTED_PAGES } from "#shared/project-bundle"
@@ -54,14 +54,7 @@ export const PublishInput = v.object({
       ),
     ),
   ),
-  agent: v.optional(
-    v.pipe(
-      AgentInputSchema,
-      v.description(
-        "Your model, harness, and reasoning level for this publish, as { model, harness, reasoningLevel, session }; a plain string is read as the model. session names where you run, as short identifiers: { harness, thread, project, repository, worktree, branch }. Report known values from your runtime; omit unknown fields. Supplied separately on every version, never inherited.",
-      ),
-    ),
-  ),
+  agent: v.optional(WriterAgentInput),
   markdown: v.optional(
     v.pipe(
       v.string(),
@@ -217,14 +210,7 @@ export const PublishInput = v.object({
     ),
   ),
   share: v.optional(v.pipe(v.picklist(SHARES), v.description(SHARE_INPUT))),
-  resolves: v.optional(
-    v.pipe(
-      Resolves,
-      v.description(
-        "Pass { n, updatedAt } from read_drop for each thread this version addresses. A changed thread stays pending in changed. Bare numbers still work without a review timestamp. Comments written on earlier versions count too. They're marked resolved, which is the answer: don't also reply to say it's done.",
-      ),
-    ),
-  ),
+  resolves: v.optional(Resolves),
   resources: v.optional(
     v.pipe(
       ResourcesInput,

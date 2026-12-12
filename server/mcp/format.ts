@@ -8,7 +8,7 @@ import { dropPageUrl, type DropRow } from "../utils/drops"
 import { writtenBy } from "#shared/agents"
 
 export const SHARE_INPUT =
-  "Who can open it: private (only the user), team (everyone on the team opens and comments: everyone signed in to a team Drop, or a team's members in its folders), team_edit (the team also edits a Markdown doc, or the Markdown in a folder, together in the browser), public (anyone with the link opens it, signed-in people comment), public_comment (anyone with the link comments too, guests included), or public_edit (as public_comment, and anyone signed in with the link, or their agent, publishes the next version of a doc, HTML page, app, or file). On a team Drop a public link closes after a few days and it's back to team, unless the drop's lifetime is keep, which leaves it open. Leave it out to keep the current share; a new drop starts as this Drop's default: team on a team Drop or in a team's folders, private otherwise, and inside a folder it shares at least as wide as the folder. Make it public only when the user asks or it's clearly meant for people outside, such as a pull request asset."
+  "private for the owner, team for team comments, team_edit for collaborative Markdown in the browser. public lets anyone read and signed-in people comment. public_comment adds guests. public_edit also lets signed-in readers and their agents publish doc, HTML, app or file revisions. Team public links revert to team after a few days unless kept. Omit to preserve sharing. New drops default to team on team hosts and in team folders, otherwise private. A folder sets the minimum."
 
 const mcpLabel = ({ id, definitionId, key, number, name, color, description }: DropLabel) => ({
   id,

@@ -502,14 +502,16 @@ export async function findCommentByNumber(row: Commented, n: number, list?: Comm
   return own && (!where.shot || own.meta.dropId === row.id) ? own : null
 }
 
-const settled = (thread: CommentThread) =>
-  thread.status === "resolved" && thread.messages.every((message) => message.createdAt <= (thread.resolvedAt ?? 0))
-
 const positiveInteger = v.pipe(v.number(), v.integer(), v.minValue(1))
-export const Resolves = v.union([
-  v.pipe(v.array(v.object({ n: positiveInteger, updatedAt: positiveInteger })), v.maxLength(90)),
-  v.pipe(v.array(v.pipe(v.number(), v.integer())), v.maxLength(90)),
-])
+export const Resolves = v.pipe(
+  v.union([
+    v.pipe(v.array(v.object({ n: positiveInteger, updatedAt: positiveInteger })), v.maxLength(90)),
+    v.pipe(v.array(v.pipe(v.number(), v.integer())), v.maxLength(90)),
+  ]),
+  v.description(
+    "Close addressed comments with { n, updatedAt } from read_drop. Threads changed since that read stay open and appear in changed. Bare numbers skip the timestamp check.",
+  ),
+)
 
 export async function resolveComments(
   row: Commented,
@@ -532,7 +534,7 @@ export async function resolveComments(
       changed.push(n)
       continue
     }
-    if (!thread || settled(thread)) continue
+    if (!thread || thread.status === "resolved") continue
     if (await setResolved(thread, true, who, declared, thread.updatedAt)) threads.push(thread)
     else changed.push(n)
   }

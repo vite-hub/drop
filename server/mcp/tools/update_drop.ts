@@ -23,7 +23,7 @@ export default defineMcpTool({
   name: "update_drop",
   title: "Update a drop",
   description:
-    "Change who can open a drop, its title, its link's slug, a folder's description, a link item's address or note, or its lifetime; renew its window; move it into a folder or out of one; put it where you want in its folder with position (top, bottom, before or after another drop), or rank a whole folder in one call with order on the folder; move it to the Trash (restorable for 15 days) or restore it; replace the links it shows at the top; resolve review comments once you've done what they ask (a site's once the fix is on the site; a board's or link's once changed), with no reply, since a \"done\" reply is noise. A folder's share, lifetime, and Trash apply to everything in it. Only people delete drops for good, and only people describe the team's folders.",
+    "Change sharing, title, slug, lifetime, folder, position, order or resource links. Edit a link's address or note. Move to Trash for 15 days or restore. Folder sharing, lifetime and Trash apply to all its contents. Only people delete permanently or describe team folders. Use resolves to close completed comments on sites, boards and links.",
   annotations: { idempotentHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({
@@ -99,14 +99,7 @@ export default defineMcpTool({
           ),
         ),
       ),
-      resolves: v.optional(
-        v.pipe(
-          Resolves,
-          v.description(
-            "Pass { n, updatedAt } from read_drop for each thread you addressed. A changed thread stays pending in changed. Bare numbers still work without a review timestamp. Resolving is the answer: don't also reply to say it's done. For sites, boards and links, which have no new version to resolve with: resolve each comment once your change is live, so its pin leaves the page. Docs and apps resolve when you publish the next version.",
-          ),
-        ),
-      ),
+      resolves: v.optional(Resolves),
       agent: v.optional(WriterAgentInput),
     }),
   ),
