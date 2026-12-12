@@ -26,7 +26,7 @@ body { margin: 0; background: var(--background); color: var(--foreground); trans
 /* The app's grain (shared/theme.css) on the doc too, so the frame doesn't read as a flat sheet inside the page. The
    root carries it where a short doc's body ends. */
 html, body { background-image: var(--surface-grain); background-size: var(--surface-grain-size); }
-main { width: min(100% - 2rem, var(--drop-column, 52rem) + var(--drop-rail, 0px)); margin: 0 auto; padding: 3.5rem 1.5rem 6rem; }
+main { width: min(100% - 2rem, var(--drop-column, 52rem) + var(--drop-rail, 0px)); margin: 0 auto; padding: 3.5rem 1.5rem calc(6rem + var(--drop-question-room, 0px)); }
 @media (max-width: 36rem) { main { width: min(100% - 1.25rem, var(--drop-column, 52rem)); } }
 .typeset :is(h2, h3) { scroll-margin-top: 1.5rem; }
 /* A question asked in the middle of a doc (server/utils/doc-questions.ts): one row per question, with its words, that
@@ -46,6 +46,15 @@ main { width: min(100% - 2rem, var(--drop-column, 52rem) + var(--drop-rail, 0px)
 @media (hover: hover) and (prefers-reduced-motion: no-preference) { .drop-questions button:hover .drop-question-go svg { translate: 2px 0; } }
 .drop-questions button:active { background: color-mix(in oklab, var(--muted), var(--foreground) 5%); }
 .drop-questions button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+/* The part of the doc the open question asks about (QUESTION_CONTEXT_SCRIPT), like a highlighter over it: the tint
+   multiplies on a light page and screens on a dark one, so the words under it keep their color. */
+.drop-question-context { position: absolute; z-index: 1; pointer-events: none; border-radius: calc(var(--radius) + 2px);
+  background: oklch(0.97 0.06 98); box-shadow: inset 3px 0 0 oklch(0.86 0.15 92); mix-blend-mode: multiply; }
+:root.dark .drop-question-context { background: oklch(0.27 0.05 95); box-shadow: inset 3px 0 0 oklch(0.6 0.13 92); mix-blend-mode: screen; }
+@media (prefers-reduced-motion: no-preference) { .drop-question-context { transition: top .2s ease-out, height .2s ease-out; } }
+@media print { .drop-question-context { display: none; } }
+.drop-questions button[data-current] .drop-question-n { color: var(--foreground); }
+.drop-questions button[data-current] .drop-question-n::before { content: "● "; color: oklch(0.8 0.16 90); }
 /* \`::drop\` (EMBEDS_SCRIPT): another drop's box, a link until the viewer fills it with the drop in a frame. */
 .drop-embed { display: grid; place-items: center; height: var(--drop-embed-height, 480px); margin: 1.5rem 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--muted); overflow: hidden; }
 .drop-embed iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--background); }
@@ -443,6 +452,97 @@ const OUTLINE_HEADING_SCRIPT = String.raw`document.addEventListener("click", (ev
   if (question) parent.postMessage({ __drop: true, type: "question", id: question.dataset.question }, "*");
 })`
 
+const QUESTION_CONTEXT_SCRIPT = String.raw`(() => {
+  // The part of the doc a question asks about, marked while the question is open in the viewer's questions pill. A
+  // poll in the middle of the doc asks about what comes before it: back to the heading that opens its section, or to
+  // the questions before it. A poll at the end asks about the whole drop: its part is the heading it sits under when
+  // that heading holds nothing but the questions and a line of intro, and the top of the doc otherwise.
+  // comark wraps a section's heading with its # link in .cl-heading.
+  const HEADING = "h1, h2, h3, h4, h5, h6, .cl-heading";
+  const article = () => document.querySelector("article.typeset");
+  const shown = (el) => !el.matches("style, script, template, hr, .cto-rail") && el.getClientRects().length > 0;
+  function partBefore(el, inclusive) {
+    const found = [];
+    for (let at = el, first = inclusive; at && at !== article(); at = at.parentElement, first = false) {
+      for (let prev = first ? at : at.previousElementSibling; prev; prev = prev.previousElementSibling) {
+        if (prev.matches(".drop-questions, hr")) return found;
+        if (!shown(prev)) continue;
+        found.unshift(prev);
+        if (prev.matches(HEADING)) return found;
+      }
+    }
+    return found;
+  }
+  function partOf(id) {
+    const root = article();
+    if (!root) return null;
+    const button = [...root.querySelectorAll(".drop-questions [data-question]")].find((b) => b.dataset.question === id);
+    if (button) {
+      const nav = button.closest(".drop-questions");
+      const blocks = partBefore(nav, false);
+      return { blocks: blocks.length ? [...blocks, nav] : [], button };
+    }
+    const last = [...root.querySelectorAll("h1, h2, h3, h4, h5, h6")].at(-1);
+    const host = (last?.closest(".cl-heading") ?? last)?.parentElement ?? root;
+    const blocks = host.lastElementChild ? partBefore(host.lastElementChild, true) : [];
+    return { blocks: blocks.length && blocks.length <= 2 && blocks[0].matches(HEADING) ? blocks : [] };
+  }
+  let open = null;
+  let mark = null;
+  function place() {
+    const part = open && partOf(open);
+    document.querySelectorAll(".drop-questions [data-current]").forEach((b) => b.removeAttribute("data-current"));
+    if (part?.button) part.button.setAttribute("data-current", "");
+    if (!part?.blocks.length) { mark?.remove(); mark = null; return part; }
+    const root = article().getBoundingClientRect();
+    let top = Infinity, bottom = -Infinity, left = root.left, right = root.right;
+    for (const block of part.blocks) {
+      const box = block.getBoundingClientRect();
+      top = Math.min(top, box.top); bottom = Math.max(bottom, box.bottom);
+      left = Math.min(left, box.left); right = Math.max(right, box.right);
+    }
+    if (!mark) {
+      mark = document.createElement("div");
+      mark.className = "drop-question-context";
+      mark.setAttribute("aria-hidden", "true");
+    }
+    if (!mark.isConnected) document.documentElement.appendChild(mark);
+    const padX = 12, padY = 8;
+    Object.assign(mark.style, {
+      top: top + scrollY - padY + "px",
+      left: left + scrollX - padX + "px",
+      width: right - left + 2 * padX + "px",
+      height: bottom - top + 2 * padY + "px",
+    });
+    return { ...part, top: top - padY, bottom: bottom + padY };
+  }
+  // A part near the end of the doc gets room below it to scroll up clear of the questions pill.
+  const room = (px) => document.documentElement.style.setProperty("--drop-question-room", Math.max(0, Math.ceil(px)) + "px");
+  function show(id, scroll) {
+    open = id;
+    if (!id) room(0);
+    const part = place();
+    if (!scroll || !part) return;
+    const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    if (!part.blocks.length) return scrollTo({ top: 0, behavior });
+    if (part.top >= 0 && part.bottom <= innerHeight * 0.5) return;
+    const top = Math.max(0, part.top + scrollY - innerHeight * 0.12);
+    const html = document.documentElement;
+    const now = parseFloat(getComputedStyle(html).getPropertyValue("--drop-question-room")) || 0;
+    room(now + top + innerHeight - html.scrollHeight);
+    scrollTo({ top, behavior });
+  }
+  addEventListener("message", (e) => {
+    const m = e.data;
+    if (!m || !m.__drop || e.source !== parent || m.type !== "question-context") return;
+    show(typeof m.id === "string" ? m.id : null, m.scroll === true);
+  });
+  document.addEventListener("drop:morphed", () => open && place());
+  addEventListener("resize", () => open && place());
+  const watched = article();
+  if (watched) new ResizeObserver(() => open && place()).observe(watched);
+})()`
+
 const FILE_BROWSER_SCRIPT = String.raw`(() => {
   const disclosures = "details.cd-pull, details.cd-pull-file";
   document.addEventListener("drop:reveal-anchor", (event) => {
@@ -509,7 +609,7 @@ export function planDocument(
   }
   const relay = globalThis.location ? ` data-quiz-relay="${escapeHtml(globalThis.location.origin)}"` : ""
   return injectRuntime(
-    `<!doctype html><html lang="en"${relay}${zen || shape ? ` class="${[zen && "drop-zen", shape && "drop-shape"].filter(Boolean).join(" ")}"` : ""} style="--drop-column: ${DOC_WIDTHS[width]}"><head><meta charset="utf-8"><style>${TYPESET_CSS}${THEME_CSS}${DOCUMENT_EXTRA_CSS}</style></head><body><main><article class="typeset">${html}</article></main><script>${OUTLINE_HEADING_SCRIPT};${FILE_BROWSER_SCRIPT};${TALL_IMAGES_SCRIPT};${DEFERRED_FILES_SCRIPT};${EMBEDS_SCRIPT};${DOC_HEADER_SCRIPT};${PROSE_SHAPE_SCRIPT};${DOC_MORPH_SCRIPT}</script></body></html>`,
+    `<!doctype html><html lang="en"${relay}${zen || shape ? ` class="${[zen && "drop-zen", shape && "drop-shape"].filter(Boolean).join(" ")}"` : ""} style="--drop-column: ${DOC_WIDTHS[width]}"><head><meta charset="utf-8"><style>${TYPESET_CSS}${THEME_CSS}${DOCUMENT_EXTRA_CSS}</style></head><body><main><article class="typeset">${html}</article></main><script>${OUTLINE_HEADING_SCRIPT};${QUESTION_CONTEXT_SCRIPT};${FILE_BROWSER_SCRIPT};${TALL_IMAGES_SCRIPT};${DEFERRED_FILES_SCRIPT};${EMBEDS_SCRIPT};${DOC_HEADER_SCRIPT};${PROSE_SHAPE_SCRIPT};${DOC_MORPH_SCRIPT}</script></body></html>`,
     dark,
     inset,
   )

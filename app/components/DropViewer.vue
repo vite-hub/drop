@@ -2568,12 +2568,26 @@ function decisionKey(key: string) {
   return true
 }
 const decisionRef = useTemplateRef<InstanceType<typeof ViewerDecision>>("decisionRef")
+let openedInDoc: string | null = null
 function openQuestion(id: string) {
   const index = decisions.value?.findIndex((decision) => decision.id === id) ?? -1
   if (index < 0) return
   if (pillFolded.value) peek.value = true
+  openedInDoc = id
   void nextTick(() => decisionRef.value?.open(index))
 }
+const contextQuestion = computed(() =>
+  drop.value.kind !== "markdown" || !decisions.value || decisionCollapsed.value || (pillFolded.value && !peek.value)
+    ? null
+    : (shownDecision.value?.id ?? null),
+)
+watch([contextQuestion, () => `${drop.value.id}:${drop.value.version}`], ([id, shown], [, before]) => {
+  if (!ready.value) return
+  const scroll = Boolean(id) && shown === before && id !== openedInDoc
+  openedInDoc = null
+  send({ type: "question-context", id, scroll })
+})
+watch(ready, (loaded) => loaded && send({ type: "question-context", id: contextQuestion.value, scroll: false }))
 function focusOption(key: string) {
   const shown = shownDecision.value
   const number = Number(key)
