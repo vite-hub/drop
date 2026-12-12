@@ -178,7 +178,12 @@ function sitesCovering(origin: string) {
     : null
 }
 
-export async function sitesFor(origin: string, who: Identity | null, event?: H3Event) {
+export async function sitesFor(
+  origin: string,
+  who: Identity | null,
+  event?: H3Event,
+  access: "view" | "comment" = "comment",
+) {
   const where = sitesCovering(origin)
   if (!where) return []
   const limit = 50
@@ -231,7 +236,7 @@ export async function sitesFor(origin: string, who: Identity | null, event?: H3E
         owner,
         event,
       )
-      if (permissions(site, who).comment) found.push({ site, owner: owner?.name ?? "" })
+      if (permissions(site, who)[access]) found.push({ site, owner: owner?.name ?? "" })
       if (found.length === limit) return found
     }
     if (candidates.length < pageSize) break
@@ -240,7 +245,7 @@ export async function sitesFor(origin: string, who: Identity | null, event?: H3E
   return found
 }
 
-async function siteForPage(address: string, who: Identity, event?: H3Event) {
+async function siteForPage(address: string, who: Identity, event: H3Event, access: "view" | "comment") {
   let url: URL
   try {
     url = new URL(address.trim())
@@ -248,14 +253,19 @@ async function siteForPage(address: string, who: Identity, event?: H3Event) {
     return null
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") return null
-  const [found] = await sitesFor(url.origin, who, event)
+  const [found] = await sitesFor(url.origin, who, event, access)
   return found ? { site: found.site, page: reviewPage(found.site, url.origin, url.pathname) } : null
 }
 
-export async function findDropOrSite(ref: string, who: Identity, event: H3Event) {
+export async function findDropOrSite(
+  ref: string,
+  who: Identity,
+  event: H3Event,
+  access: "view" | "comment" = "comment",
+) {
   const drop = await findDropByRef(ref, event)
   if (drop) return { drop, page: null }
-  const found = await siteForPage(ref, who, event)
+  const found = await siteForPage(ref, who, event, access)
   return { drop: found?.site ?? null, page: found?.page ?? null }
 }
 

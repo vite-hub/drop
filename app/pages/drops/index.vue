@@ -22,7 +22,9 @@ const team = computed(() => me.value?.mode === "team")
 const { data: trash } = useTrash()
 const { data: pinned, status: pinnedStatus, error: pinnedError, refresh: refreshPinned } = usePinned()
 const { data: shared } = useSharedWithMe()
-const withMe = computed(() => (team.value ? shared.value : shared.value.filter((drop) => !drop.team)))
+const withMe = computed(() =>
+  team.value ? shared.value : shared.value.filter((drop) => !drop.team || drop.personallyShared),
+)
 const getStartedHidden = useGetStartedHidden()
 
 const route = useRoute("drops")

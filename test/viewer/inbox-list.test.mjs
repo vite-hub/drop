@@ -1,6 +1,14 @@
 import assert from "node:assert/strict"
 import { test } from "vite-plus/test"
-import { followable, inboxGroups, inboxQuery, inboxSites, inboxThread, inboxVerb } from "../../app/utils/inbox.ts"
+import {
+  conversationNeedsRefresh,
+  followable,
+  inboxGroups,
+  inboxQuery,
+  inboxSites,
+  inboxThread,
+  inboxVerb,
+} from "../../app/utils/inbox.ts"
 
 const author = { id: "dani", name: "Dani" }
 let serial = 0
@@ -61,6 +69,18 @@ test("messages group by conversation, whatever they attach", () => {
     inboxGroups(items).map((group) => group.items.length),
     [2, 1],
   )
+})
+
+test("an access decision refreshes the conversation even with a newer reply", () => {
+  const invite = item({ kind: "invitation", access: { role: "view", state: "pending", actionable: false } })
+  const reply = item({ kind: "message" })
+  const loaded = [invite, reply]
+  assert.equal(conversationNeedsRefresh(loaded, [reply, { ...invite, read: true }]), false)
+  assert.equal(
+    conversationNeedsRefresh(loaded, [reply, { ...invite, access: { ...invite.access, state: "accepted" } }]),
+    true,
+  )
+  assert.equal(conversationNeedsRefresh(loaded, [item({ kind: "message" }), reply, invite]), true)
 })
 
 test("opening an item reads its thread and conversation, and nothing else", () => {

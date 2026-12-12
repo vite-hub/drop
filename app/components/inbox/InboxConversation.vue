@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RelativeTime } from "vite-hub/ui"
 import { INBOX_MAX_BODY, type InboxItem } from "#shared/inbox"
+import { conversationNeedsRefresh } from "~/utils/inbox"
 
 const { id } = defineProps<{ id: string }>()
 const emit = defineEmits<{ drop: [id: string] }>()
@@ -15,12 +16,12 @@ const thread = useApi<{ items: InboxItem[] }>("/api/inbox/conversation", {
   default: () => ({ items: [] }),
 })
 const items = computed(() => thread.data.value.items)
-const latest = computed(() => inbox.value.find((item) => item.conversationId === id)?.id)
+const feed = computed(() => inbox.value.filter((item) => item.conversationId === id))
 watch(
-  [items, latest],
-  ([list, newest], [, previous]) => {
+  [items, feed],
+  ([list, visible], [, previous]) => {
     if (!list.length) return
-    if (newest && newest !== previous && !list.some((item) => item.id === newest)) {
+    if (visible !== previous && conversationNeedsRefresh(list, visible)) {
       void thread.refresh()
       return
     }

@@ -1841,6 +1841,22 @@ test("read_drop reports site approval in text and structured results by ID and p
   }
 })
 
+test("a private site view invitation resolves the preview URL without opening a review session", async () => {
+  site("site", { share: "private", site_url: PATTERN })
+  const preview = `${SITE}/pricing`
+  sql.exec(`INSERT INTO inbox_messages (id, conversation_id, sender_id, recipient_id, kind, access_role,
+    access_state, subject, body, drop_id, created_at)
+    VALUES ('invite', 'invite', 'owner', 'ada', 'invitation', 'view', 'pending', '', '', 'site', 1)`)
+  state.who = ada
+  assert.equal((await call(readDrop, { id: preview })).isError, true)
+  sql.exec("UPDATE inbox_messages SET access_state = 'accepted' WHERE id = 'invite'")
+  assert.equal((await call(readDrop, { id: "site" })).structuredContent.siteUrl, PATTERN)
+  assert.equal((await call(readDrop, { id: preview })).structuredContent.page, preview)
+  assert.equal((await sites()).body.sites.length, 0)
+  sql.exec("UPDATE inbox_messages SET access_state = 'revoked' WHERE id = 'invite'")
+  assert.equal((await call(readDrop, { id: preview })).isError, true)
+})
+
 test("a review outside a folder, and someone's own notes, have no folder in the toolbar", async () => {
   state.mode = "team"
   site()

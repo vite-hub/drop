@@ -28,7 +28,9 @@ const teams = computed(() => me.value?.teams ?? null)
 const { total: dropCount } = useSidebarDrops()
 const { data: shared } = useSharedWithMe()
 const inbox = useInbox()
-const withMe = computed(() => (team.value ? shared.value : shared.value.filter((drop) => !drop.team)))
+const withMe = computed(() =>
+  team.value ? shared.value : shared.value.filter((drop) => !drop.team || drop.personallyShared),
+)
 const admin = computed(() => me.value?.role === "admin")
 const workspace = computed(() => [
   {

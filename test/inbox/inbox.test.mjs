@@ -706,6 +706,22 @@ test("an invitation covers the document and its images, never adjacent drops, dr
   assert.deepEqual((await inbox(ada)).items, [])
 })
 
+test("a direct share from a team folder is identified separately from team membership", async () => {
+  sql.exec("INSERT INTO organization (id, name, slug) VALUES ('acme', 'Acme', 'acme')")
+  folder("dir", { share: "team", team_folder: 1, team_id: "acme" })
+  for (const id of ["doc", "other"]) insertDrop(id, { parent_id: "dir", share: "private" })
+  const invite = await access(owner, "invite", { dropId: "doc", to: ada.email })
+  assert.equal((await access(ada, "accept", { itemId: invite.body.itemId })).status, 200)
+  assert.deepEqual(
+    (await listSharedWithMe(ada)).map(({ id, team, personallyShared }) => ({ id, team, personallyShared })),
+    [{ id: "doc", team: "acme", personallyShared: true }],
+  )
+  assert.equal((await rights(ada, "dir")).view, false)
+  assert.equal((await rights(ada, "other")).view, false)
+  assert.equal((await access(owner, "revoke", { dropId: "doc", userId: "ada" })).status, 200)
+  assert.deepEqual(await listSharedWithMe(ada), [])
+})
+
 test("cancelled or expired invitations cannot be redeemed from a stale conversation", async () => {
   insertDrop("doc", { share: "private" })
   const input = { dropId: "doc", to: ada.email }

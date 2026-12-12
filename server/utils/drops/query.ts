@@ -669,27 +669,35 @@ export async function listSharedWithMe(who: Identity, event?: H3Event): Promise<
     .limit(200)
   const { days } = expiryPolicy(event)
   const ancestors = await ancestorsOf(rows.map((row) => row.drop))
+  const personalMode = sharePolicy(event).mode === "personal"
   const listed = new Set(rows.map((row) => row.drop.id))
   const owners = new Map(rows.map((row) => [row.drop.id, { name: row.ownerName, image: row.ownerImage }]))
+  const personal = new Set<string>()
   const nodes = rows
-    .map((row) => ({
-      ...resolveNode(row.drop, ancestors.get(row.drop.id) ?? [], days, now),
-      invitations: row.invitations,
-    }))
+    .map((row) => {
+      const node = {
+        ...resolveNode(row.drop, ancestors.get(row.drop.id) ?? [], days, now),
+        invitations: row.invitations,
+      }
+      if (invitationFor(node, who.userId)) personal.add(node.id)
+      return node
+    })
     .filter(
       (node) =>
         !node.expired &&
         !node.quarantinedAt &&
         permissions(node, who).view &&
-        !node.ancestors!.some(
-          (above) =>
-            listed.has(above.id) || (modeFor(node, event) === "team" && shareNow(above, now, "team") !== "private"),
-        ),
+        ((personalMode && personal.has(node.id)) ||
+          !node.ancestors!.some(
+            (above) =>
+              listed.has(above.id) || (modeFor(node, event) === "team" && shareNow(above, now, "team") !== "private"),
+          )),
     )
     .sort((a, b) => Number(b.teamFolder) - Number(a.teamFolder))
   return (await summarize(nodes, days, {})).map((summary) => ({
     ...summary,
     ...(summary.teamFolder ? {} : { owner: owners.get(summary.id)! }),
+    ...(personal.has(summary.id) ? { personallyShared: true } : {}),
   }))
 }
 

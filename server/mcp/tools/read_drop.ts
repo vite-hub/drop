@@ -160,7 +160,7 @@ export default defineMcpTool({
   handler: async ({ id, resolved, harness, workingOn }, event) => {
     event.res.headers.set("Cache-Control", "private, no-store")
     const who = await requireIdentity(event)
-    const { drop, page } = await findDropOrSite(id, who, event)
+    const { drop, page } = await findDropOrSite(id, who, event, "view")
     if (!drop || !permissions(drop, who).view) throw new HTTPError({ status: 404, message: `No drop with id ${id}.` })
     const [watch] = await Promise.all([
       ownWatch(event, drop, who, undefined, harness),
