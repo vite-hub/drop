@@ -50,6 +50,7 @@ export function createLedger() {
     const settle = (set) => Object.assign(delivery, set, { updatedAt: now })
     if (!endpoint || endpoint.disabledAt !== null)
       return settle({ state: "cancelled", lastError: "the endpoint is removed or disabled" })
+    delivery.state = "sending"
     const decision = await authorize(phase, endpoint, delivery)
     if (decision.action === "cancel")
       return settle({ state: "cancelled", lastError: `not authorized: ${decision.reason}` })
@@ -155,13 +156,25 @@ export function createLedger() {
     const endpoint = ledger.endpoints.get(endpointId)
     if (endpoint?.owner !== owner) return [undefined, null]
     const list = ledger.deliveries.filter((item) => item.webhook === `@${endpointId}`).reverse()
-    return [undefined, { endpoint: view(endpoint), deliveries: list.slice(0, limit).map(listing) }]
+    return [undefined, { endpoint: view(endpoint), deliveries: list.slice(0, Math.min(500, limit)).map(listing) }]
   }
+  ledger.listWebhookDeliveries = async ({ webhook, state, before, limit = 100 }) => [
+    undefined,
+    ledger.deliveries
+      .filter((item) => item.webhook === webhook && item.state === state)
+      .filter(
+        (item) =>
+          !before || item.createdAt < before.createdAt || (item.createdAt === before.createdAt && item.id < before.id),
+      )
+      .sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id))
+      .slice(0, Math.min(500, limit))
+      .map(listing),
+  ]
   ledger.listPendingWebhookDeliveries = async ({ webhook, limit = 100 } = {}) => [
     undefined,
     ledger.deliveries
       .filter((item) => item.state === "pending" && (!webhook || item.webhook === webhook))
-      .slice(0, limit)
+      .slice(0, Math.min(500, limit))
       .map(listing),
   ]
   ledger.getWebhookDelivery = async (id) => {

@@ -631,7 +631,7 @@ export async function setTeamPolicy(event: H3Event, who: Identity, teamId: strin
     .where(and(eq(webhooks.ownerKind, "team"), eq(webhooks.ownerId, teamId), eq(webhooks.state, "active")))
   for (const row of active) {
     const reason = await revoked(row, owner, policy, event)
-    if (reason) await pauseFor(row, reason)
+    if (reason) await pauseForDelivery(row, reason)
   }
   return policy
 }
@@ -711,9 +711,12 @@ export async function matchingWebhooks(activity: ActivityEvent) {
           : and(eq(webhooks.ownerKind, "team"), eq(webhooks.ownerId, activity.teamId)),
       ),
     )
-  return rows
-    .filter((row) => row.endpointId && sends(row, activity))
-    .map((row) => ({ id: row.id, managerId: row.managerId, endpointId: row.endpointId! }))
+  return rows.flatMap((row) => {
+    const { id, managerId, endpointId, activatedAt } = row
+    return endpointId && activatedAt !== null && sends(row, activity)
+      ? [{ id, managerId, endpointId, activatedAt }]
+      : []
+  })
 }
 
 function exportable(row: Pick<Row, "scopeKind" | "scopeId">, owner: Owner, drop: DropRow | undefined) {
@@ -730,23 +733,31 @@ async function revoked(row: Row, owner: Owner, policy: WebhookTeamPolicy | undef
   return null
 }
 
-async function pauseFor(row: Row, reason: WebhookPausedReason) {
+export async function pauseForDelivery(
+  row: Pick<Row, "id" | "managerId" | "endpointId" | "activatedAt">,
+  reason: WebhookPausedReason,
+) {
   const [paused] = await db
     .update(webhooks)
     .set({ state: "paused", pausedReason: reason, updatedAt: Date.now() })
-    .where(and(eq(webhooks.id, row.id), eq(webhooks.state, "active")))
-    .returning({ id: webhooks.id })
-  if (!paused) return
+    .where(
+      and(
+        eq(webhooks.id, row.id),
+        eq(webhooks.state, "active"),
+        eq(webhooks.managerId, row.managerId),
+        sql`${webhooks.endpointId} IS ${row.endpointId}`,
+        sql`${webhooks.activatedAt} IS ${row.activatedAt}`,
+      ),
+    )
+    .returning({ id: webhooks.id, ownerKind: webhooks.ownerKind, ownerId: webhooks.ownerId })
+  if (!paused) return false
   const gap = await retireEndpoint(row, "disable")
-  await audit(undefined, null, row, "paused", { reason, ...gap })
-}
-
-export async function pauseForDelivery(id: string, reason: "gone" | "failures" | "backlog") {
-  const [row] = await db.select().from(webhooks).where(eq(webhooks.id, id)).limit(1)
-  if (row) await pauseFor(row, reason)
+  await audit(undefined, null, paused, "paused", { reason, ...gap })
+  return true
 }
 
 interface WebhookDelivery {
+  activatedAt: number
   webhookId: string
   revision: number
   managerId: string
@@ -763,16 +774,17 @@ export async function authorizeDelivery(
   event?: H3Event,
 ): Promise<WebhookDelivery | null> {
   const [row] = await db.select().from(webhooks).where(eq(webhooks.id, id)).limit(1)
-  if (!row || row.state !== "active" || row.cursor === null) return null
+  if (!row || row.state !== "active" || row.cursor === null || row.activatedAt === null) return null
   if (!sends(row, activity)) return null
   const owner = ownerOf(row)
   const reason = await revoked(row, owner, owner.kind === "team" ? await teamPolicy(owner.id) : undefined, event)
   if (reason) {
-    await pauseFor(row, reason)
+    await pauseForDelivery(row, reason)
     return null
   }
   if (!exportable(row, owner, (await findDrop(activity.dropId, event)) ?? undefined)) return null
   return {
+    activatedAt: row.activatedAt,
     webhookId: row.id,
     revision: row.revision,
     managerId: row.managerId,

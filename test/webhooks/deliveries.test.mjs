@@ -1,6 +1,13 @@
 import assert from "node:assert/strict"
 import { createHmac } from "node:crypto"
-import { beforeEach, test } from "vite-plus/test"
+import { beforeEach, test, vi } from "vite-plus/test"
+import { createDrizzleWebhookStore, webhooksTables } from "vite-hub/webhooks/database"
+import {
+  cancelWebhookDelivery,
+  installWebhooks,
+  listPendingWebhookDeliveries,
+  listWebhookDeliveries,
+} from "vite-hub/webhooks/runtime"
 import { deferred, event, insertDrop, migrate, reset, settle, sql, state, who } from "../cost/harness.mjs"
 import { createLedger, eventIdOf } from "./ledger.mjs"
 
@@ -68,6 +75,12 @@ function receiver(...answers) {
 // The wake after a write, repeated by the schedule: each activity is one event, so it never sends twice.
 const wake = () => publishActivity()
 
+async function verify(id) {
+  const setup = receiver()
+  await hooks.testWebhook(request(), state.who, id, setup.fetcher)
+  await hooks.verifyWebhookCode(request(), state.who, id, JSON.parse(setup.calls[0].body).code)
+}
+
 async function active({ url = "https://hooks.example/drop", ...overrides } = {}) {
   const webhook = await hooks.createWebhook(request(), state.who, {
     owner: { kind: "user" },
@@ -77,9 +90,7 @@ async function active({ url = "https://hooks.example/drop", ...overrides } = {})
     scope: { kind: "all" },
     ...overrides,
   })
-  const setup = receiver()
-  await hooks.testWebhook(request(), state.who, webhook.id, setup.fetcher)
-  await hooks.verifyWebhookCode(request(), state.who, webhook.id, JSON.parse(setup.calls[0].body).code)
+  await verify(webhook.id)
   const { secret } = await hooks.startWebhook(request(), state.who, webhook.id, "draft")
   return { id: webhook.id, secret }
 }
@@ -367,6 +378,87 @@ test("410 pauses at once, and ten failed deliveries in a row pause too", async (
   assert.deepEqual([webhookRow(failing.id).state, webhookRow(failing.id).paused_reason], ["paused", "failures"])
 })
 
+for (const { reason, failures } of [
+  { reason: "gone", failures: [410] },
+  { reason: "failures", failures: Array(10).fill(400) },
+]) {
+  test(`resuming after ${reason} keeps the history and starts a fresh failure count`, async () => {
+    insertDrop("doc")
+    const clock = vi.spyOn(Date, "now").mockReturnValue(signedInAt)
+    const hook = await active()
+    const endpoint = endpointOf(hook.id)
+    const target = receiver(...failures)
+    target.listen()
+    for (let i = 0; i < failures.length; i++) await comment("doc")
+    await wake()
+    assert.equal(await repairWebhooks(), 1)
+    assert.equal(webhookRow(hook.id).paused_reason, reason)
+    clock.mockReturnValue(signedInAt + MINUTE)
+    await hooks.startWebhook(request(), state.who, hook.id, "paused")
+    assert.equal(endpointOf(hook.id), endpoint)
+    assert.equal(await repairWebhooks(), 0)
+    await comment("doc")
+    await wake()
+    assert.equal(target.calls.length, failures.length + 1)
+    const history = await deliveries.listDeliveries(request(), state.who, hook.id)
+    assert.equal(history.deliveries.length, failures.length + 1)
+    assert.equal(history.deliveries[0].status, "sent")
+  })
+}
+
+for (const path of ["repair", "delivery"]) {
+  test(`a stale ${path} health check cannot pause or send through a new activation`, async () => {
+    insertDrop("doc")
+    const clock = vi.spyOn(Date, "now").mockReturnValue(signedInAt)
+    const hook = await active()
+    const target = receiver(410)
+    target.listen()
+    await comment("doc")
+    await wake()
+    if (path === "delivery") await comment("doc")
+    state.holdWrites = async () => {
+      delete state.holdWrites
+      if (path === "repair") {
+        await hooks.pauseWebhook(request(), state.who, hook.id)
+        clock.mockReturnValue(signedInAt + MINUTE)
+      } else {
+        await hooks.editWebhook(request(), state.who, hook.id, { url: "https://other.example/new" })
+        await verify(hook.id)
+      }
+      await hooks.startWebhook(request(), state.who, hook.id, "paused")
+    }
+    if (path === "repair") assert.equal(await repairWebhooks(), 0)
+    else await wake()
+    assert.equal(target.calls.length, 1)
+    assert.equal(webhookRow(hook.id).state, "active")
+    assert.equal(state.ledger.endpoints.get(endpointOf(hook.id)).disabledAt, null)
+  })
+}
+
+test("a send that fails across a pause and resume stops retrying but remains replayable", async () => {
+  insertDrop("doc")
+  const clock = vi.spyOn(Date, "now").mockReturnValue(signedInAt)
+  const hook = await active()
+  const target = receiver(503)
+  state.ledger.fetcher = async (url, init) => {
+    await hooks.pauseWebhook(request(), state.who, hook.id)
+    clock.mockReturnValue(signedInAt + MINUTE)
+    await hooks.startWebhook(request(), state.who, hook.id, "paused")
+    return target.fetcher(url, init)
+  }
+  await comment("doc")
+  await wake()
+  const [delivery] = rows(hook.id)
+  assert.equal(delivery.state, "pending")
+  target.listen()
+  await state.ledger.sweep(delivery.dueAt)
+  assert.equal(delivery.state, "cancelled")
+  assert.equal(target.calls.length, 1)
+  await deliveries.replayDelivery(request(), state.who, hook.id, delivery.id)
+  assert.equal(target.calls.length, 2)
+  assert.equal(rows(hook.id)[1].state, "sent")
+})
+
 test("a destination gets 30 requests a minute, and the rest wait their turn", async () => {
   insertDrop("doc")
   const hook = await active()
@@ -382,10 +474,29 @@ test("a destination gets 30 requests a minute, and the rest wait their turn", as
   assert.equal(target.calls.length, 31)
 })
 
+test("the 1,000th pending delivery pauses the webhook across real ViteHub pages with tied timestamps", async () => {
+  const hook = await active()
+  const webhook = `@${endpointOf(hook.id)}`
+  for (const statement of webhooksTables) sql.exec(statement)
+  const store = createDrizzleWebhookStore(state.db)
+  installWebhooks({ webhooks: {}, store })
+  Object.assign(state.ledger, { listWebhookDeliveries, listPendingWebhookDeliveries, cancelWebhookDelivery })
+  const now = Date.now()
+  const seed = (id) =>
+    store.record({ id, webhook, key: id, event: "drop.comment.created", body: "{}", dueAt: now, now })
+  for (let i = 0; i < 999; i++) await seed(`seed_${i}`)
+  assert.equal(await repairWebhooks(), 0)
+  await seed("last")
+  assert.equal(await repairWebhooks(), 1)
+  assert.equal(webhookRow(hook.id).paused_reason, "backlog")
+  assert.deepEqual(await store.pending({ webhook }), [])
+})
+
 test("a full queue or a day-old backlog pauses the webhook and records the gap", async () => {
   insertDrop("doc")
   const hook = await active()
-  const now = Date.now()
+  const now = Date.now() + 1000
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now)
   state.ledger.seedPending(endpointOf(hook.id), 1000, now)
   const target = receiver()
   target.listen()
@@ -397,7 +508,8 @@ test("a full queue or a day-old backlog pauses the webhook and records the gap",
   assert.equal(target.calls.length, 0)
 
   const late = await active({ url: "https://other.example/late" })
-  state.ledger.seedPending(endpointOf(late.id), 1, now - 25 * 3_600_000)
+  state.ledger.seedPending(endpointOf(late.id), 1, now)
+  clock.mockReturnValue(now + 25 * 3_600_000)
   await repairWebhooks()
   assert.deepEqual([webhookRow(late.id).state, webhookRow(late.id).paused_reason], ["paused", "backlog"])
 })

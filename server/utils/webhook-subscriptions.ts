@@ -3,7 +3,8 @@ import * as v from "valibot"
 import { db } from "vite-hub/database"
 import { listMemberDeliveries } from "vite-hub/webhooks"
 import type { MemberAuthorization, MemberAuthorizeRequest } from "vite-hub/webhooks"
-import { listPendingWebhookDeliveries } from "vite-hub/webhooks/runtime"
+import type { ListWebhookDeliveriesOptions } from "vite-hub/webhooks/database"
+import { listWebhookDeliveries } from "vite-hub/webhooks/runtime"
 import { webhookSends, webhooks } from "../databases/default/index"
 import { WEBHOOK_EVENTS, WEBHOOK_LIMITS } from "#shared/webhooks"
 import type { ActivityEvent } from "#shared/webhooks"
@@ -24,7 +25,7 @@ const Activity = v.object({
   folderIds: v.array(v.string()),
   messageId: v.optional(v.string()),
 })
-const Envelope = v.object({ id: v.string(), data: Activity })
+const Envelope = v.object({ id: v.string(), occurredAt: v.number(), data: Activity })
 
 async function reserveSend(webhookId: string, now: number) {
   const since = now - MINUTE
@@ -55,6 +56,8 @@ export async function authorizeMemberRequest(request: MemberAuthorizeRequest): P
   const delivery = await authorizeDelivery(id, envelope.output.data)
   if (!delivery || delivery.endpointId !== request.endpoint.id || delivery.managerId !== request.endpoint.owner)
     return cancel("this webhook can't send that activity anymore")
+  if (request.delivery?.key && envelope.output.occurredAt < delivery.activatedAt)
+    return cancel("the activity predates the latest activation")
   if (!(await reserveSend(id, Date.now()))) return { action: "defer", delayMs: MINUTE }
   return {
     action: "allow",
@@ -64,43 +67,55 @@ export async function authorizeMemberRequest(request: MemberAuthorizeRequest): P
   }
 }
 
-async function pauseUnhealthy(webhookId: string, endpointId: string, now = Date.now()) {
-  const [error, pending] = await listPendingWebhookDeliveries({
-    webhook: ledgerName(endpointId),
-    limit: WEBHOOK_LIMITS.queued,
-  })
-  if (error) throw error
-  if (
-    pending.length >= WEBHOOK_LIMITS.queued ||
-    pending.some((item) => item.createdAt < now - WEBHOOK_LIMITS.backlogMs)
-  ) {
-    await pauseForDelivery(webhookId, "backlog")
-    return "backlog" as const
+type Activation = Awaited<ReturnType<typeof matchingWebhooks>>[number]
+
+async function hasBacklog({ endpointId, activatedAt }: Activation) {
+  const cutoff = Date.now() - WEBHOOK_LIMITS.backlogMs
+  let before: ListWebhookDeliveriesOptions["before"]
+  let count = 0
+  while (count < WEBHOOK_LIMITS.queued) {
+    const limit = Math.min(500, WEBHOOK_LIMITS.queued - count)
+    const [error, pending] = await listWebhookDeliveries({
+      webhook: ledgerName(endpointId),
+      state: "pending",
+      limit,
+      before,
+    })
+    if (error) throw error
+    for (const item of pending) {
+      if (item.createdAt < activatedAt) return false
+      if (item.createdAt < cutoff) return true
+    }
+    if (pending.length < limit) return false
+    count += pending.length
+    const { id, createdAt } = pending[pending.length - 1]!
+    before = { id, createdAt }
   }
-  return null
+  return true
 }
 
-async function settledHealth(owner: string, endpointId: string) {
-  const [error, ledger] = await listMemberDeliveries(owner, { endpointId, limit: WEBHOOK_LIMITS.failuresToPause })
+async function settledHealth({ managerId, endpointId, activatedAt }: Activation) {
+  const [error, ledger] = await listMemberDeliveries(managerId, { endpointId, limit: WEBHOOK_LIMITS.failuresToPause })
   if (error || !ledger) return null
-  const settled = ledger.deliveries.filter((item) => item.state === "sent" || item.state === "dead")
+  const settled = ledger.deliveries.filter(
+    (item) => item.createdAt >= activatedAt && (item.state === "sent" || item.state === "dead"),
+  )
   if (settled[0]?.state === "dead" && settled[0].lastStatus === 410) return "gone" as const
   if (settled.length === WEBHOOK_LIMITS.failuresToPause && settled.every((item) => item.state === "dead"))
     return "failures" as const
   return null
 }
 
-async function checkHealth(webhook: { id: string; managerId: string; endpointId: string }) {
-  const reason =
-    (await pauseUnhealthy(webhook.id, webhook.endpointId)) ??
-    (await settledHealth(webhook.managerId, webhook.endpointId))
-  if (reason && reason !== "backlog") await pauseForDelivery(webhook.id, reason)
-  return reason
+async function checkHealth(webhook: Activation) {
+  const reason = (await hasBacklog(webhook)) ? "backlog" : await settledHealth(webhook)
+  if (!reason) return "healthy"
+  return (await pauseForDelivery(webhook, reason)) ? "paused" : "stale"
 }
 
 async function endpointsFor(activity: ActivityEvent) {
   const ids: string[] = []
-  for (const match of await matchingWebhooks(activity)) if (!(await checkHealth(match))) ids.push(match.endpointId)
+  for (const match of await matchingWebhooks(activity))
+    if ((await checkHealth(match)) === "healthy") ids.push(match.endpointId)
   return ids
 }
 
@@ -111,10 +126,18 @@ export async function endpointsOf(data: unknown) {
 
 export async function repairWebhooks() {
   const active = await db
-    .select({ id: webhooks.id, managerId: webhooks.managerId, endpointId: webhooks.endpointId })
+    .select({
+      id: webhooks.id,
+      managerId: webhooks.managerId,
+      endpointId: webhooks.endpointId,
+      activatedAt: webhooks.activatedAt,
+    })
     .from(webhooks)
     .where(eq(webhooks.state, "active"))
   let paused = 0
-  for (const row of active) if (row.endpointId && (await checkHealth({ ...row, endpointId: row.endpointId }))) paused++
+  for (const { id, managerId, endpointId, activatedAt } of active) {
+    if (!endpointId || activatedAt === null) continue
+    if ((await checkHealth({ id, managerId, endpointId, activatedAt })) === "paused") paused++
+  }
   return paused
 }

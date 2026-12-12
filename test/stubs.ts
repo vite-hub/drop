@@ -66,6 +66,7 @@ export const getMemberEndpoint = (...args) => l().getMemberEndpoint(...args)
 export const listMemberDeliveries = (...args) => l().listMemberDeliveries(...args)`,
   "vite-hub/webhooks/runtime": `const l = () => globalThis.dropTest.ledger
 export const installedWebhooks = l
+export const listWebhookDeliveries = (...args) => l().listWebhookDeliveries(...args)
 export const listPendingWebhookDeliveries = (...args) => l().listPendingWebhookDeliveries(...args)
 export const getWebhookDelivery = (...args) => l().getWebhookDelivery(...args)
 export const cancelWebhookDelivery = (...args) => l().cancelWebhookDelivery(...args)

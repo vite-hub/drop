@@ -301,7 +301,12 @@ test("a wider rule sends only what happens after it's confirmed", async () => {
   assert.deepEqual(await hooks.matchingWebhooks(before), [], "the wider scope doesn't reach back")
   const after = await approved("other", { version: 2 })
   assert.deepEqual(await hooks.matchingWebhooks(after), [
-    { id: webhook.id, managerId: "owner", endpointId: row(webhook.id).endpoint_id },
+    {
+      id: webhook.id,
+      managerId: "owner",
+      endpointId: row(webhook.id).endpoint_id,
+      activatedAt: row(webhook.id).activated_at,
+    },
   ])
   await hooks.editWebhook(request(), state.who, webhook.id, { scope: { kind: "drop", id: "doc" } })
   assert.equal(await hooks.authorizeDelivery(webhook.id, after), null, "a narrower rule drops what fell outside")
@@ -354,7 +359,12 @@ test("a delivery carries ids only, and personal webhooks never send a team's act
   })
   assert.equal(delivery.url, "https://hooks.example/drop")
   assert.deepEqual(await hooks.matchingWebhooks(activity), [
-    { id: webhook.id, managerId: "owner", endpointId: row(webhook.id).endpoint_id },
+    {
+      id: webhook.id,
+      managerId: "owner",
+      endpointId: row(webhook.id).endpoint_id,
+      activatedAt: row(webhook.id).activated_at,
+    },
   ])
   const teamActivity = await approved("team-doc")
   assert.deepEqual([teamActivity.teamId, teamActivity.folderIds], ["acme", ["acme-folder"]])
