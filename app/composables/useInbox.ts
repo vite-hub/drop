@@ -1,0 +1,103 @@
+import { INBOX_MAX_IDS, type InboxItem, type InboxPage, type InboxSend } from "#shared/inbox"
+
+export function useInbox() {
+  const notify = useNotify()
+  const { data: me } = useMe()
+  const page = useApi<InboxPage>("/api/inbox", {
+    key: keys.inbox,
+    server: false,
+    lazy: true,
+    immediate: Boolean(me.value),
+    default: () => ({ items: [], following: [] }),
+  })
+  const older = useState<{ items: InboxItem[]; next?: string } | null>(`inbox-older:${me.value?.id}`, () => null)
+  const loadingMore = ref(false)
+
+  const items = computed(() => {
+    const seen = new Set(page.data.value.items.map((item) => item.id))
+    return [...page.data.value.items, ...(older.value?.items ?? []).filter((item) => !seen.has(item.id))]
+  })
+  const following = computed(() => new Set(page.data.value.following))
+  const next = computed(() => (older.value ? older.value.next : page.data.value.next))
+  const unread = computed(() => inboxGroups(items.value).filter((group) => group.unread).length)
+
+  async function refresh() {
+    const count = items.value.length
+    await page.refresh()
+    if (page.error.value) return
+    older.value = null
+    while (next.value && items.value.length < count && !loadingMore.value) {
+      if (!(await more())) break
+    }
+  }
+
+  async function more() {
+    if (!next.value || loadingMore.value) return
+    loadingMore.value = true
+    try {
+      const result = await $fetch<InboxPage>("/api/inbox", { query: { cursor: next.value } })
+      older.value = { items: [...(older.value?.items ?? []), ...result.items], next: result.next }
+      return true
+    } catch (error) {
+      notify.fail("Couldn't load more", error)
+    } finally {
+      loadingMore.value = false
+    }
+  }
+
+  function setRead(ids: Set<string>, read: boolean) {
+    const mark = (item: InboxItem) => (ids.has(item.id) ? { ...item, read } : item)
+    page.data.value = { ...page.data.value, items: page.data.value.items.map(mark) }
+    if (older.value) older.value = { ...older.value, items: older.value.items.map(mark) }
+  }
+
+  async function markRead(selected: InboxItem[]) {
+    const unreadIds = selected.filter((item) => !item.read).map((item) => item.id)
+    while (unreadIds.length) {
+      const batch = unreadIds.splice(0, INBOX_MAX_IDS)
+      const pending = new Set(batch)
+      setRead(pending, true)
+      try {
+        await $fetch("/api/inbox/read", { method: "PUT", body: { ids: batch } })
+      } catch (error) {
+        setRead(pending, false)
+        notify.fail("Couldn't mark as read", error)
+        return
+      }
+    }
+  }
+
+  async function follow(folderId: string, on: boolean) {
+    const before = page.data.value
+    const rest = before.following.filter((id) => id !== folderId)
+    page.data.value = { ...before, following: on ? [...rest, folderId] : rest }
+    try {
+      await $fetch("/api/inbox/follow", { method: "PUT", body: { folderId, follow: on } })
+      if (!on) await refresh()
+    } catch (error) {
+      page.data.value = { ...page.data.value, following: before.following }
+      notify.fail(on ? "Couldn't follow the folder" : "Couldn't unfollow the folder", error)
+    }
+  }
+
+  async function send(input: InboxSend) {
+    const sent = await $fetch<{ id: string; conversationId?: string }>("/api/inbox", { method: "POST", body: input })
+    await refresh()
+    return sent
+  }
+
+  return {
+    items,
+    following,
+    next,
+    unread,
+    status: page.status,
+    error: page.error,
+    loadingMore,
+    refresh,
+    more,
+    markRead,
+    follow,
+    send,
+  }
+}

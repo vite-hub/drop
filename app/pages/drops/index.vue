@@ -329,7 +329,10 @@ async function newTeamFolder() {
               v-else-if="place === 'with-me' && !withMe.length"
               class="rounded-lg border border-dashed border-default px-6 py-16 text-center"
             >
-              <UIcon :name="team ? 'i-mingcute-group-2-line' : 'i-mingcute-inbox-line'" class="size-6 text-dimmed" />
+              <UIcon
+                :name="team ? 'i-mingcute-group-2-line' : 'i-mingcute-folder-open-line'"
+                class="size-6 text-dimmed"
+              />
               <p class="mt-3 font-medium text-highlighted">
                 {{ team ? "No team folders yet" : "Nothing shared with you yet" }}
               </p>

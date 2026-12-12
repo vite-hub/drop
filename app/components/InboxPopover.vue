@@ -1,26 +1,43 @@
 <script setup lang="ts">
+import type { InboxItem } from "#shared/inbox"
+
 defineProps<{ reference?: HTMLElement }>()
-const { releaseTitle, version, to, unread, markRead } = useReleaseNotice()
+const route = useRoute()
+const { data: me } = useMe()
+const { releaseTitle, unread: releaseUnread } = useReleaseNotice()
+const { items, unread, refresh } = useInbox()
+
+const recent = computed(() => inboxGroups(items.value).slice(0, 4))
+const shown = computed(
+  () => Boolean(me.value) && route.path !== "/inbox" && Boolean(releaseTitle || items.value.length),
+)
+const anyUnread = computed(() => releaseUnread.value || unread.value > 0)
+
+function open(item: InboxItem, close: () => void) {
+  close()
+  void navigateTo({ path: "/inbox", query: inboxQuery(item) })
+}
 </script>
 
 <template>
   <UPopover
-    v-if="releaseTitle"
+    v-if="shown"
     :reference="reference"
+    @update:open="(open) => open && refresh()"
     :content="{ side: reference ? 'top' : 'bottom', sideOffset: 10 }"
     :ui="{ content: 'w-80 max-w-[calc(100vw-1rem)] rounded-[12px] p-1.5' }"
   >
-    <template #default="{ open }">
-      <UTooltip text="Inbox" :disabled="open" :content="{ side: 'top', sideOffset: 8 }">
+    <template #default="{ open: opened }">
+      <UTooltip text="Inbox" :disabled="opened" :content="{ side: 'top', sideOffset: 8 }">
         <UButton
-          :aria-label="unread ? 'Inbox, unread notification' : 'Inbox'"
+          :aria-label="anyUnread ? 'Inbox, unread notification' : 'Inbox'"
           class="relative size-7 shrink-0 justify-center"
           color="neutral"
           icon="i-mingcute-inbox-line"
           size="xs"
           variant="ghost"
         >
-          <template v-if="unread" #trailing>
+          <template v-if="anyUnread" #trailing>
             <span
               class="absolute top-1/2 left-1/2 size-1.5 translate-x-1 -translate-y-2.5 rounded-full bg-info ring-1 ring-(--ui-bg)"
             />
@@ -31,19 +48,20 @@ const { releaseTitle, version, to, unread, markRead } = useReleaseNotice()
     <template #content="{ close }">
       <div class="flex h-8 items-center justify-between pl-2.5">
         <h2 class="text-sm font-medium text-highlighted">Inbox</h2>
-        <UButton v-if="unread" color="neutral" size="xs" variant="ghost" label="Mark as read" @click="markRead" />
       </div>
+      <InboxRelease @open="close" />
+      <ul v-if="recent.length" class="flex flex-col">
+        <li v-for="group in recent" :key="group.key">
+          <InboxRow :item="group.head" :unread="group.unread > 0" @open="open(group.head, close)" />
+        </li>
+      </ul>
       <NuxtLink
-        :to="to"
-        class="flex items-start gap-2.5 rounded-lg p-2.5 text-sm hover:bg-elevated focus-visible:ring-2 focus-visible:ring-inverted"
+        class="mt-1 flex h-8 items-center justify-between rounded-lg px-2.5 text-sm text-muted outline-none hover:bg-elevated hover:text-highlighted focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+        to="/inbox"
         @click="close"
       >
-        <UIcon name="i-mingcute-gift-line" class="mt-0.5 size-4 shrink-0 text-muted" />
-        <span>
-          <span :class="unread ? 'font-semibold text-highlighted' : 'text-toned'">Drop v{{ version }} is out</span>
-          <span class="mt-0.5 block text-xs text-muted">{{ releaseTitle }}</span>
-        </span>
-        <span v-if="unread" class="mt-1.5 ml-auto size-1.5 shrink-0 rounded-full bg-info" />
+        Open Inbox
+        <UIcon class="size-4" name="i-mingcute-arrow-right-line" />
       </NuxtLink>
     </template>
   </UPopover>

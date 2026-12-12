@@ -1,0 +1,101 @@
+<script setup lang="ts">
+import type { InboxItem } from "#shared/inbox"
+
+const { items, selected } = defineProps<{ items: InboxItem[]; selected?: string }>()
+const emit = defineEmits<{ open: [item: InboxItem] }>()
+
+const groups = computed(() => inboxGroups(items))
+const open = ref(new Set<string>())
+function fold(key: string) {
+  const next = new Set(open.value)
+  if (!next.delete(key)) next.add(key)
+  open.value = next
+}
+const count = (n: number) => `${n} ${n === 1 ? "update" : "updates"}`
+const contains = (group: InboxGroup) => group.items.some((item) => item.id === selected)
+const title = (group: InboxGroup) =>
+  group.folder?.title ?? (group.head.conversationId ? group.head.subject : group.head.drop?.title)
+</script>
+
+<template>
+  <ul class="flex flex-col gap-0.5">
+    <li v-for="group in groups" :key="group.key">
+      <template v-if="group.items.length === 1">
+        <InboxRow :item="group.head" :selected="group.head.id === selected" @open="emit('open', group.head)" />
+      </template>
+      <template v-else-if="!open.has(group.key)">
+        <div class="flex items-center gap-0.5">
+          <InboxRow
+            class="min-w-0 flex-1"
+            :item="group.head"
+            :unread="group.unread > 0"
+            :selected="contains(group)"
+            @open="emit('open', group.head)"
+          />
+          <button
+            :aria-expanded="false"
+            :aria-label="`Show ${count(group.items.length)} in ${title(group)}`"
+            class="mr-1 flex h-7 shrink-0 cursor-pointer items-center gap-0.5 rounded-md px-1.5 text-xs text-muted tabular-nums outline-none hover:bg-accented hover:text-highlighted focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+            type="button"
+            @click="fold(group.key)"
+          >
+            {{ group.items.length }}
+            <UIcon class="size-3.5" name="i-mingcute-down-line" />
+          </button>
+        </div>
+      </template>
+      <template v-else>
+        <button
+          :aria-controls="`inbox-group-${group.key}`"
+          :aria-expanded="true"
+          :aria-label="`Hide ${count(group.items.length)} in ${title(group)}`"
+          class="relative flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg py-2.5 pr-3 pl-6 text-left text-sm outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+          type="button"
+          @click="fold(group.key)"
+        >
+          <span
+            v-if="group.unread"
+            aria-hidden="true"
+            class="absolute top-1/2 left-2.5 size-1.5 -translate-y-1/2 rounded-full bg-info"
+          />
+          <UIcon
+            class="size-4 shrink-0 text-muted"
+            :name="group.folder ? 'i-mingcute-folder-line' : 'i-mingcute-document-2-line'"
+          />
+          <span class="truncate font-medium text-highlighted">{{ title(group) }}</span>
+          <span class="ml-auto flex shrink-0 items-center gap-0.5 text-xs text-muted tabular-nums">
+            {{ group.items.length }}
+            <UIcon class="size-3.5" name="i-mingcute-up-line" />
+          </span>
+        </button>
+        <div :id="`inbox-group-${group.key}`" class="ml-3 border-l border-default pl-1">
+          <template v-if="group.folder">
+            <section v-for="site in inboxSites(group)" :key="site.id">
+              <h3 class="flex items-center gap-1.5 px-5 pt-2 pb-0.5 text-xs font-medium text-muted">
+                <UIcon class="size-3.5" name="i-mingcute-world-2-line" />
+                <span class="truncate">{{ site.title }}</span>
+              </h3>
+              <InboxRow
+                v-for="item in site.items"
+                :key="item.id"
+                child
+                :item="item"
+                :selected="item.id === selected"
+                @open="emit('open', item)"
+              />
+            </section>
+          </template>
+          <InboxRow
+            v-for="item in group.items"
+            v-else
+            :key="item.id"
+            child
+            :item="item"
+            :selected="item.id === selected"
+            @open="emit('open', item)"
+          />
+        </div>
+      </template>
+    </li>
+  </ul>
+</template>

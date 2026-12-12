@@ -5,6 +5,8 @@ export const keys = {
   tree: "tree",
   sharedWithMe: "shared-with-me",
   pinned: "pinned",
+  inbox: "inbox",
+  conversation: (id: string) => `inbox-conversation:${id}`,
   trash: "trash",
   usage: "usage",
   folders: "folders",
