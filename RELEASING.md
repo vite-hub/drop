@@ -46,28 +46,33 @@ Enable automated publishing for the next version; don't resubmit the same versio
 
 ## Write the notes
 
-`content/releases/X.Y.Z.md` is for people who use Drop, not for people who read its commits. It shows on `/docs/changelog` and opens the GitHub release, so keep it short and let a picture carry the headline:
+`content/releases/X.Y.Z.md` appears on `/docs/changelog` and opens the GitHub release. Lead with the change most people will use. See [0.5.1](content/releases/0.5.1.md) for a release with two pictures.
 
 ```md
 ---
-title: Watch a drop from any agent
+title: Choose the actions on your review pill
 date: 2026-12-11
 ---
 
-![Before, an agent asked you to come back; after, it answers your comment in seconds](/releases/0.5.0/watch.webp)
+Open **⋯ → Customize pill…** and check **Activity** to keep it on the bar.
 
-- **Any agent can wait for your comments** with the watch URL returned when its publish completes.
-- **Shape prose**, experimental in a Markdown drop's ⋯, lays the text out like code.
-- **Fixes** to pasting and the folded pill.
+![Activity checked in Customize pill and visible beside Share](/releases/0.5.1/customize-pill.webp)
 
-Self-hosting: this release migrates the database, and backs up only a SQLite one first.
+### Review one file at a time
+
+Pick a file in the tree to read its diff.
+
+![The file tree next to the selected file's changes](/releases/0.5.1/file-tree.webp)
+
+- **Fixes** to pasting links in comments.
+
+**Self-hosting.** This release migrates the database. Drop backs up SQLite first. If you use D1, make a backup before upgrading.
 ```
 
-The illustrated `0.4.0` notes are a site changelog example. The already-published GitHub release stays as it is; illustrated GitHub notes start with the next release.
-
 - **The title** is the one change most people will notice, as a sentence without a full stop. The app shows it as the headline.
-- **One picture under the title** shows that change: a `::compare` of before and after when something on screen moved, or a `::screenshot` with one or two marks when something new appeared. Write it with comark-ui's annotate blocks, render it, and save a screenshot of the figure as `public/releases/X.Y.Z/<name>.webp` at 2× scale, about 1200 pixels wide. The notes link it as a plain Markdown image, since GitHub renders neither comark blocks nor a root-relative path; the release job points `/` links at drop.vitehub.dev. Its alt text says what the picture shows. A release nobody sees, such as fixes only, needs no picture.
-- **The body** is three to five lines of one sentence each, the one that matters most first. Say what someone can do now, in the words the interface uses. Fold every small fix into one **Fixes** line that names the areas.
+- **Choose the pictures separately for each change.** Start with the one that best shows what someone can do now. Show a useful result with realistic data and crop to the relevant controls. Check that the change is clear at phone width. Skip a picture if the sentence already says it all.
+- **Put each picture next to its change.** Usually one or two pictures are enough. Use a third only for a distinct change that needs it. Three is the limit for the whole release, and a fixes-only release can have none. Give the next illustrated change a short heading. Keep smaller changes and fixes in a short list at the end.
+- **Capture the result** with comark-ui's `::screenshot`. Use `::compare` only when seeing the old screen helps. Render the figure and save it at 2× scale, about 1200 pixels wide, as `public/releases/X.Y.Z/<name>.webp`. Link it as a plain Markdown image with descriptive alt text. The release job points every `/` link at drop.vitehub.dev for GitHub.
 - **Leave out** what nobody sees: `ci`, `test`, `chore` and `refactor` commits, dependency bumps, internals, and how a change works.
 - **Start from the release PR's commit list**, and open a pull request whenever its title doesn't say what changed for a person.
 - **Say when the release migrates the database**: `git diff --stat vPREVIOUS..origin/main -- server/databases/default/migrations` is empty when it doesn't. Drop backs up only a SQLite database before it migrates, so say that a D1 one gets no copy. The self-hosting docs send people to the notes for this.

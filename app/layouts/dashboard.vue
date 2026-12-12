@@ -2,19 +2,21 @@
 import { promiseTimeout } from "@vueuse/core"
 import { RETURNING_COOKIE } from "#shared/sign-in"
 
+const props = defineProps<{ docs?: boolean }>()
 const route = useRoute()
 const open = ref(false)
 const at = (path: string) => route.path === path || route.path.startsWith(`${path}/`)
 const close = () => (open.value = false)
 const { version } = useRuntimeConfig().public
-const collapsed = useSidebarCollapsed()
-const { hidden, toggle } = useSidebarHidden()
+const collapsed = props.docs ? ref(false) : useSidebarCollapsed()
+const { hidden: sidebarHidden, toggle } = useSidebarHidden()
+const hidden = computed(() => !props.docs && sidebarHidden.value)
 const onLink = useOpenedOnLink()
 watch(
   () => route.name,
   (name) => name !== "d-id-slug" && (onLink.value = false),
 )
-defineShortcuts({ meta_b: toggle })
+if (!props.docs) defineShortcuts({ meta_b: toggle })
 providePaletteContext()
 
 const onDrops = computed(() => route.path === "/drops" && route.query.tab !== "with-me")
@@ -62,15 +64,14 @@ const workspace = computed(() => [
     : []),
 ])
 
-const inDocs = computed(() => at("/docs") || DOCS_PAGES.some((page) => isActivePath(route.path, page.to)))
-const pane = ref<"main" | "docs">(inDocs.value ? "docs" : "main")
+const pane = ref<"main" | "docs">(props.docs ? "docs" : "main")
 const slide = ref<"forward" | "back">("forward")
 const SLIDE_MS = 220
 const motion = usePreferredReducedMotion()
 async function openDocs() {
   slide.value = "forward"
   pane.value = "docs"
-  if (inDocs.value) return
+  if (props.docs) return
   await promiseTimeout(motion.value === "reduce" ? 0 : SLIDE_MS)
   if (pane.value === "docs") await navigateTo("/docs")
 }
@@ -84,10 +85,10 @@ function leaveDocs() {
 <template>
   <UDashboardGroup unit="rem" storage="cookie" storage-key="drop">
     <UDashboardSidebar
-      id="nav"
+      :id="docs ? 'docs' : 'nav'"
       v-model:open="open"
       v-model:collapsed="collapsed"
-      collapsible
+      :collapsible="!docs"
       :default-size="15"
       :min-size="12"
       :max-size="20"
@@ -114,7 +115,7 @@ function leaveDocs() {
             >v{{ version }}</NuxtLink
           >
         </UTooltip>
-        <UTooltip :kbds="['meta', 'b']" text="Hide sidebar">
+        <UTooltip v-if="!docs" :kbds="['meta', 'b']" text="Hide sidebar">
           <UDashboardSidebarCollapse class="-mr-2 ml-auto" size="sm" />
         </UTooltip>
       </template>
@@ -201,7 +202,7 @@ function leaveDocs() {
               <SidebarItem v-for="link in workspace" :key="link.to" v-bind="link" @navigate="close" />
               <SidebarItem
                 active-icon="i-mingcute-book-6-fill"
-                :active="inDocs"
+                :active="!!docs"
                 icon="i-mingcute-book-6-line"
                 label="Docs"
                 trailing-icon="i-mingcute-right-line"
@@ -213,7 +214,7 @@ function leaveDocs() {
           </div>
 
           <div v-else key="docs" class="sidebar-pane-docs relative z-10 flex min-h-0 w-full min-w-0 bg-muted">
-            <nav aria-label="Docs" class="flex min-h-0 w-full min-w-0 flex-col gap-0.5 overflow-y-auto px-2 pb-2">
+            <div class="w-full overflow-y-auto px-2 pb-2">
               <SidebarItem
                 active-icon="i-mingcute-arrow-left-line"
                 :active="false"
@@ -221,9 +222,8 @@ function leaveDocs() {
                 label="Back"
                 @navigate="leaveDocs"
               />
-              <p class="label-mono mt-2 flex h-8 shrink-0 items-center px-2">Docs</p>
-              <DocsTree @navigate="close" />
-            </nav>
+              <DocsNav class="mt-4" @navigate="close" />
+            </div>
           </div>
         </Transition>
       </div>
