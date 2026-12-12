@@ -104,8 +104,8 @@ export function quotaFailure(unit: QuotaUnit, used: number, limit: number, retry
       : `${used}/${limit}`
   const resetAt = unit === "writes" ? nextMonthStart().toISOString() : undefined
   const fix = {
-    drops: "Trash drops you no longer need, or ask the user.",
-    bytes: "Trash large drops you no longer need, or ask the user.",
+    drops: "Review old drops with the owner before moving any to Trash.",
+    bytes: "Try a smaller upload. Files in Trash still count toward storage until permanently deleted.",
     writes: `It resets on ${resetAt?.slice(0, 10)}.`,
     kept: "Pick review or temporary instead, or ask the user which kept drop can go.",
     appFiles: "Publish fewer files: leave source maps and unused assets out of the build.",
@@ -136,7 +136,9 @@ export function usageNearLimit(usage: Usage): boolean {
 export function quotaToolFailure(body: QuotaFailure) {
   const next = body.retryable
     ? `Wait ${body.retryAfterSeconds ?? 60} seconds, then make the same call once more.`
-    : "Ask the user what to do. Do not retry or delete their work; list_drops shows plan usage."
+    : body.quota.unit === "bytes" || body.quota.unit === "drops"
+      ? "Run cleanup_report to review storage. Ask the user which ids to move to Trash. Do not retry or delete their work."
+      : "Ask the user what to do. Do not retry or delete their work. list_drops shows plan usage."
   return {
     isError: true as const,
     content: [{ type: "text" as const, text: `${body.message} ${next}` }],

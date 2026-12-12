@@ -2,6 +2,7 @@ import { defineSkill, defineSkills, type Skill } from "vite-hub/skills"
 import comarkUiSkill from "comark-ui/skills/comark-ui/SKILL.md?raw"
 import { skills as comarkSkills } from "comark-ui/skills"
 import prEvidenceMd from "../../skills/pr-evidence/SKILL.md?raw"
+import compressScreenshot from "../../skills/pr-evidence/scripts/compress-screenshot.py?raw"
 import prEvidenceReview from "../../skills/pr-evidence/references/review.md?raw"
 
 const localFiles = import.meta.glob<string>("../../skills/**", {
@@ -16,6 +17,7 @@ const comarkUiReferences = import.meta.glob<string>(
 )
 const prEvidence = defineSkill({
   "SKILL.md": prEvidenceMd,
+  "scripts/compress-screenshot.py": compressScreenshot,
   "references/review.md": prEvidenceReview,
   "references/annotations.md": comarkUiSkill
     .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n+/, "")

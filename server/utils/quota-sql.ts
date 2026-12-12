@@ -14,10 +14,21 @@ export function bindQuotaSQL(query: string, values: unknown[]): SQL {
 
 export const appFileChunks = (rows: (typeof dropFiles.$inferInsert)[]) => chunkParameters(rows, { per: dropFiles })
 
-const usageCTE = `WITH RECURSIVE scope AS (SELECT ? AS owner, ? AS month, ? AS cutoff), trashed(id) AS (
+const trashed = `trashed(id) AS (
   SELECT id FROM drops WHERE owner_id = (SELECT owner FROM scope) AND trashed_at IS NOT NULL
   UNION SELECT d.id FROM drops d JOIN trashed t ON d.parent_id = t.id
-), usage AS (
+)`
+
+export const trashUsageSQL = `WITH RECURSIVE scope AS (SELECT ? AS owner), ${trashed}, retained AS (
+  SELECT id, size, trashed_at, kind FROM drops WHERE owner_id = (SELECT owner FROM scope) AND id IN (SELECT id FROM trashed)
+)
+SELECT min(trashed_at) AS oldest,
+  coalesce(sum(CASE WHEN kind != 'app' THEN size END), 0)
+    + (SELECT coalesce(sum(size), 0) FROM drop_versions WHERE drop_id IN (SELECT id FROM retained) AND kind != 'app')
+    + (SELECT coalesce(sum(size), 0) FROM drop_files WHERE drop_id IN (SELECT id FROM retained)) AS bytes
+FROM retained`
+
+const usageCTE = `WITH RECURSIVE scope AS (SELECT ? AS owner, ? AS month, ? AS cutoff), ${trashed}, usage AS (
   SELECT
     (SELECT count(*) FROM drops d WHERE owner_id = (SELECT owner FROM scope) AND kind != 'folder' AND d.id NOT IN (SELECT id FROM trashed)
       AND (parent_id IS NULL OR EXISTS (SELECT 1 FROM drops f WHERE f.id = d.parent_id AND f.kind = 'folder')))

@@ -9,8 +9,10 @@ import { requestLog } from "../utils/logs"
 import { guideResources } from "../utils/agent-guide"
 import { mcpSkills, skillResources } from "../utils/mcp-skills"
 import addressFeedback from "./prompts/address_feedback"
+import cleanUpDrops from "./prompts/clean_up_drops"
 import watchPrompt from "./prompts/watch"
 import acceptSuggestion from "./tools/accept_suggestion"
+import cleanupReport from "./tools/cleanup_report"
 import createCodeImage from "./tools/create_code_image"
 import createFolder from "./tools/create_folder"
 import draft from "./tools/draft"
@@ -123,6 +125,7 @@ export function mcpFor(origin: string) {
         reply,
         acceptSuggestion,
         listDrops,
+        cleanupReport,
         listFolders,
         updateDrop,
         createFolder,
@@ -131,7 +134,7 @@ export function mcpFor(origin: string) {
         viewBoard,
         ...siteCommentTools,
       ],
-      prompts: [addressFeedback, watchPrompt],
+      prompts: [addressFeedback, cleanUpDrops, watchPrompt],
       resources: [...guideResources, ...skillResources],
       onToolCall: ({ name, result, durationMs, event }) => {
         const log = useLogger(event)

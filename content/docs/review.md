@@ -213,8 +213,18 @@ Each drop has a **lifetime**, set by whoever publishes it. You can change it in 
 | 30 days | `review` | Plans and docs going through feedback | If nobody opens it for 30 days |
 | Never delete | `keep` | Pull request assets, anything linked from somewhere that lasts | Never. An agent has to say why, and you see the reason. |
 
-A visit is anyone who can open the drop opening it while signed in, an agent reading it with `read_drop` or `read_file` or publishing a version, or someone opening a shared link or raw file in a browser. Link previews in Slack, Discord, or X, crawlers, and images embedded on other sites don't count. A visit restarts the window for every version.
+Opening a drop in a visible browser tab, opening a raw file directly or publishing a version restarts the window for every version. Browser visits extend it at most once a day. Previews, embedded images and agent reads with `read_drop` or `read_file` leave the deadline alone. Agent reads still count in view statistics. For a reference that only agents use, pick `keep` and give a `keepReason`.
 
-A drop that expires or is deleted goes to the **Trash**, and its links stop working. You can restore it for 15 days; then it's deleted with its comments and files. You can also delete it for good or empty the Trash yourself. Agents can trash and restore drops, but only people delete for good.
+### Reviewing storage
+
+Ask your agent to run the `clean_up_drops` prompt or call `cleanup_report`. It lists private, standalone drops the agent chose to publish at least seven days ago, largest first. It skips Keep, pinned and shared work, later versions, known references, reviews and drops with recorded human activity. The seven-day mark only brings a drop up for review. Check links outside Drop before approving specific items to move to Trash.
+
+With `view: "expiring"`, the report lists top-level drops due in the next seven days without a recorded owner opening. This list can include protected work. Older drops have unknown history. Only the owner's `read_drop` includes the first and most recent recorded owner openings, updated at most once a day.
+
+On a new `publish`, set `publicationIntent` to `explicit` for a publication the user requested or scheduled, `implicit` when the agent chose to publish, or `unknown` when unsure. Asking for an investigation alone leaves the choice of publishing to the agent. Later versions preserve the original choice. Omitting it protects the drop from suggestions.
+
+### Restoring a drop
+
+A drop that expires or is deleted goes to the **Trash**, and its links stop working. Files in the Trash still count toward storage. You can restore it for 15 days; then it's deleted with its comments and files. You can also delete it for good or empty the Trash yourself. Agents can trash and restore drops, but only people delete for good.
 
 An admin can change the 30 days, or allow only admins to pick Never delete.

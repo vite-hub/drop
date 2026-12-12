@@ -1,7 +1,7 @@
 import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { AgentInputSchema, agentMetadata } from "#shared/agent"
-import { LIFETIMES, MAX_KEEP_REASON } from "#shared/expiry"
+import { LIFETIMES, MAX_KEEP_REASON, PUBLICATION_INTENTS } from "#shared/expiry"
 import { MAX_SLUG, slugify } from "#shared/links"
 import { appLinkIssues, appPageLinks, MAX_LISTED_PAGES } from "#shared/project-bundle"
 import { reviewBookmarklet, reviewSnippet } from "#shared/review"
@@ -44,6 +44,14 @@ const LONG_CHANGELOG = `Keep changelog to ${MAX_CHANGELOG} characters, like a co
 const ChangelogLength = v.pipe(v.string(), v.maxCodePoints(MAX_CHANGELOG))
 
 export const PublishInput = v.object({
+  publicationIntent: v.optional(
+    v.pipe(
+      v.picklist(PUBLICATION_INTENTS),
+      v.description(
+        "For a new drop, explicit if the user requested this publication or scheduled this delivery, implicit if you chose to publish the work to Drop, unknown if unsure. Asking for the work alone does not request publication. Later versions keep the original intent.",
+      ),
+    ),
+  ),
   agent: v.optional(
     v.pipe(
       AgentInputSchema,
@@ -106,7 +114,7 @@ export const PublishInput = v.object({
         ),
       }),
       v.description(
-        "Any other file up to 4 MiB: a screenshot, a PDF, or a doc saved as .md or .html, which publishes like markdown or html. Images get pin and area comments. Embed its fileUrl in a doc to make it part of that doc. Without base64 you get an uploadUrl: upload the file with `curl -T <path> '<uploadUrl>'`, which creates the drop and prints it with its fileUrl. For a .md with images, it also prints each image's uploadUrl.",
+        "Any other file up to 4 MiB: a screenshot, a PDF, or a doc saved as .md or .html, which publishes like markdown or html. For a generated screenshot, try local lossless compression before naming the file. Images get pin and area comments. Embed its fileUrl in a doc to make it part of that doc. Without base64 you get an uploadUrl: upload the file with `curl -T <path> '<uploadUrl>'`, which creates the drop and prints it with its fileUrl. For a .md with images, it also prints each image's uploadUrl.",
       ),
     ),
   ),
@@ -304,6 +312,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
         slug: input.slug,
         folder,
         share: input.share,
+        publicationIntent: input.publicationIntent,
         lifetime: input.lifetime,
         keepReason: input.keepReason,
         note: input.note ?? changelog,
@@ -335,6 +344,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
         slug: input.slug,
         folder,
         share: input.share,
+        publicationIntent: input.publicationIntent,
         lifetime: input.lifetime,
         keepReason: input.keepReason,
         note: input.note ?? changelog,
@@ -392,7 +402,14 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
   }
   let resources = links && addedResources(previous, links)
   const share = input.share ? { share: input.share } : {}
-  const life = { lifetime: input.lifetime, keepReason: input.keepReason, note: changelog, agent, base: input.base }
+  const life = {
+    publicationIntent: input.publicationIntent,
+    lifetime: input.lifetime,
+    keepReason: input.keepReason,
+    note: changelog,
+    agent,
+    base: input.base,
+  }
 
   let row
   let planned: DocImage[] = []
