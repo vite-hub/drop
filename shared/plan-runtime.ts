@@ -693,12 +693,37 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     return m.kind === "image" ? imageLabel(el) === m.label : labelOf(el) === m.label;
   }
 
-  function elementForMarker(marker) {
+  function legacyAreaRisk() {
+    let candidates, meetsMinimum;
+    return (anchor, earlier) => {
+      candidates ??= Array.from(article.querySelectorAll("p, li")).filter((block) =>
+        !block.closest("pre, table, dl, nav, figure, .drop-embed, .drop-questions, [data-drop-added]") &&
+        !block.querySelector("p, ul, ol, pre, table, blockquote, div, figure, dl")
+      );
+      if (!candidates.some((block) => block.contains(anchor) || anchor.contains(block))) return false;
+      if (earlier) return true;
+      if (meetsMinimum !== undefined) return meetsMinimum;
+      let words = 0, longBlock = false;
+      for (const block of candidates) {
+        let text = "";
+        const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const node = walker.currentNode;
+          text += node.parentElement.closest("code, kbd, math, svg") ? " " : node.data;
+        }
+        words += (text.match(/\p{L}+/gu) || []).length;
+        longBlock ||= text.trim().length >= 200;
+        if (words >= 40 && longBlock) break;
+      }
+      meetsMinimum = words >= 40 && longBlock;
+      return meetsMinimum;
+    };
+  }
+
+  function elementForMarker(marker, shapeRisk = legacyAreaRisk()) {
     if (!marker) return null;
     const exact = query(marker.selector);
-    if (article && exact && marker.kind === "area" && marker.areaLayout !== "plain" && (
-      exact.contains(article) || (article.contains(exact) && (exact.closest("p, li") || exact.querySelector("p, li")))
-    )) return null;
+    if (article && exact && marker.kind === "area" && marker.areaLayout !== "plain" && shapeRisk(exact, marker.earlier)) return null;
     const wrapper = "div:is([data-wide], [data-fit]):has(> table)";
     const legacy = article && /^(.*\barticle) > table(?::nth-of-type\((\d+)\))?( > .+)?$/.exec(marker.selector || "");
     if (!legacy || query(legacy[1]) !== article || !article.querySelector(":scope > " + wrapper)) {
@@ -966,10 +991,11 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     // Every anchor is measured before anything draws: a read after a write lays the page out again, once per comment
     // on each frame of a canvas pan.
     const places = [];
+    const shapeRisk = legacyAreaRisk();
     for (const m of markers) {
       if (m.kind === "image" || m.kind === "area") {
         // Placed from the anchor's current box, so areas and pins follow reflow.
-        const el = elementForMarker(m);
+        const el = elementForMarker(m, shapeRisk);
         if (!el) { unplaced.push(m.id); continue; }
         if (!shown.includes(m)) continue;
         resized.observe(el);

@@ -85,10 +85,41 @@ async function open(browser, width, list = markers, shown = view, content = html
   return { context, page, frame }
 }
 
+const shapeEligibleProse = `<p>The deploy finished at 14:02, but the worker didn't start, because its binding was missing from the new config; however, nobody noticed until 3.5% of requests failed (most of them from the EU region, which still runs the old build).</p><p>We will fix it.</p>`
+
+test("legacy areas still cover text that Shape prose could not change", async () => {
+  const browser = await chromium.launch()
+  try {
+    const paragraph = '<p id="prose">Hello <span id="word">world.</span></p>'
+    for (const content of [paragraph, `<figure>${paragraph}</figure>${shapeEligibleProse}`]) {
+      const { context, page, frame } = await open(browser, 900, [], view, content)
+      const word = await frame.locator("#word").boundingBox()
+      const block = await frame.locator("#prose").boundingBox()
+      const area = text("c1", null, {
+        kind: "area",
+        selector: "#prose",
+        ox: Math.round(((word.x - block.x) / block.width) * 1000),
+        oy: Math.round(((word.y - block.y) / block.height) * 1000),
+        ow: Math.round((word.width / block.width) * 1000),
+        oh: Math.round((word.height / block.height) * 1000),
+      })
+      await page.evaluate((marker) => toFrame({ type: "markers", markers: [marker] }), area)
+      const overlay = frame.locator('[data-slot="comment-mark-area"][data-for="c1"]')
+      await overlay.waitFor({ timeout: 2000 })
+      const box = await overlay.boundingBox()
+      assert.ok(box.x <= word.x + word.width / 2 && box.x + box.width >= word.x + word.width / 2)
+      assert.ok(box.y <= word.y + word.height / 2 && box.y + box.height >= word.y + word.height / 2)
+      await context.close()
+    }
+  } finally {
+    await browser.close()
+  }
+})
+
 test("areas saved in shaped prose are unplaced instead of drawn over other words", async () => {
   const browser = await chromium.launch()
   try {
-    const prose = '<p id="prose">Ship it (after the final check) <span id="word">today.</span></p>'
+    const prose = `<p id="prose">Ship it (after the final check) <span id="word">today.</span></p>${shapeEligibleProse}`
     const shaped = prose.replace("(after", "<br> (after").replace("<span", "<br><span")
     const legacy = await open(browser, 900, [], view, shaped)
     const plain = await open(browser, 900, [], view, prose)
