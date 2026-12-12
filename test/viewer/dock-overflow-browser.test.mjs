@@ -2094,14 +2094,14 @@ test("Comments focuses the page field without the Page tab and keeps unsent text
     const card = page.getByRole("region", { name: "Comments on the whole page" })
     assert.equal(await card.evaluate((node) => getComputedStyle(node).borderRadius), "18px")
     for (const [scheme, edge] of [
-      ["dark", "255, 255, 255"],
-      ["light", "0, 0, 0"],
+      ["dark", "rgba(255, 255, 255, 0.16)"],
+      ["light", "rgba(0, 0, 0, 0.12)"],
     ]) {
       const shadow = await card.evaluate((node, value) => {
         document.documentElement.style.colorScheme = value
         return getComputedStyle(node).boxShadow
       }, scheme)
-      assert.ok(shadow.includes(`rgba(${edge}, 0.22)`), shadow)
+      assert.ok(shadow.includes(edge), shadow)
     }
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Comment on this item")
     assert.equal(await page.locator("[data-page-tab-trigger]").isVisible(), false)

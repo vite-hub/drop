@@ -186,6 +186,7 @@ defineExpose({ focus, close, composing })
 }
 
 .page-card {
+  --comment-focus-edge: light-dark(rgb(0 0 0 / 12%), rgb(255 255 255 / 16%));
   position: relative;
   z-index: 2;
   width: 100%;
