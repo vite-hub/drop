@@ -352,8 +352,7 @@ await step("2. Markdown: an open annotation composer holds a publish until it cl
 
 await step("3. Markdown: a whole-page draft holds a publish until the card closes", async (check) => {
   const { reader, writer, next } = await openReaders(V1)
-  await commentMode(writer).click()
-  const trigger = writer.getByRole("button", { name: "Comment on the whole page", exact: true })
+  const trigger = commentMode(writer)
   await trigger.click()
   const field = writer.getByRole("textbox", { name: "Comment on this item" })
   const draft = "A whole-page draft about the first version"
@@ -1266,7 +1265,42 @@ await step("19. A shared folder delivers site comments only to followers who can
   await follower.close()
 })
 
-await step("20. Open one Inbox thread without reading its neighbour, then switch in the same viewer", async (check) => {
+const layoutPoll = "\n\n::poll{#layout}\nWhich layout?\n\n- [ ] Tabs\n- [ ] Sidebar\n::"
+await step("20. Markdown: Answer leaves comment mode on a phone", async (check) => {
+  const doc = await publish(owner, "Phone question", V1 + layoutPoll)
+  const page = await tab(owner)
+  await page.setViewportSize({ width: 375, height: 667 })
+  await open(page, `/drops/${doc.id}`)
+
+  await commentMode(page).click({ timeout: WAIT })
+  const field = page.getByRole("textbox", { name: "Comment on this item" })
+  const draft = "An unsent page comment"
+  await field.fill(draft, { timeout: WAIT })
+  const answer = page.getByRole("button", { name: "Answer the question" })
+  await answer.click({ timeout: WAIT })
+  const dialog = page.getByRole("dialog", { name: "Question", exact: true })
+  await dialog.getByRole("button", { name: "Close", exact: true }).click({ timeout: WAIT })
+  await dialog.waitFor({ state: "hidden", timeout: WAIT })
+  check(await until(() => answer.evaluate((element) => element === document.activeElement)), "focus returns to Answer")
+  await commentMode(page).click({ timeout: WAIT })
+  check((await field.inputValue({ timeout: WAIT })) === draft, "the page comment draft is retained")
+  await page.close()
+})
+
+await step("21. Markdown: number shortcuts still work on an answered single question", async (check) => {
+  const doc = await publish(owner, "Answered question", V1 + layoutPoll)
+  await api(owner, `/api/drops/${doc.id}/decision`, { question: "layout", options: [1] }, "PUT")
+  const page = await tab(owner)
+  await open(page, `/drops/${doc.id}`)
+  const sidebar = page.getByRole("button", { name: /Sidebar/, pressed: true })
+  await sidebar.waitFor({ timeout: WAIT })
+  await page.locator("body").press("1")
+  const tabs = page.getByRole("button", { name: /Tabs/, pressed: true })
+  check(await until(() => tabs.isVisible()), "1 selects the first option even when the question already has an answer")
+  await page.close()
+})
+
+await step("22. Open one Inbox thread without reading its neighbour, then switch in the same viewer", async (check) => {
   const member = await browser.newContext({ viewport: { width: 1400, height: 900 } })
   const { user } = await api(member, "/api/auth/sign-up/email", {
     name: "Alex",

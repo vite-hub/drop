@@ -142,3 +142,25 @@ test("a wildcard drop groups different pages by preview subdomain within its fol
     ],
   )
 })
+
+test("overlapping site reviews share a host section but keep their own Drop links", () => {
+  const folder = { id: "f", title: "Previews" }
+  const wildcard = item({ folder, drop: { ...drop("wildcard"), label: "north.example.org/orders" } })
+  const exact = item({ folder, drop: { ...drop("exact"), label: "north.example.org" } })
+  const [group] = inboxGroups([wildcard, exact])
+  const sites = inboxSites(group)
+  assert.deepEqual(
+    sites.map((site) => site.title),
+    ["north.example.org"],
+  )
+  assert.deepEqual(
+    sites[0].items.map((entry) => inboxQuery(entry).drop),
+    ["wildcard", "exact"],
+  )
+})
+
+test("different drops with the same project label stay separate", () => {
+  const folder = { id: "f", title: "Project" }
+  const [group] = inboxGroups(["first", "second"].map((id) => item({ folder, drop: { ...drop(id), label: "PROJ-1" } })))
+  assert.equal(inboxSites(group).length, 2)
+})
