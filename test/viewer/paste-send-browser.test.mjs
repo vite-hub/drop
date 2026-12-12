@@ -284,6 +284,10 @@ async function open(browser, box, flag) {
 async function pasteAndWatch(page, box) {
   const { field, composer, around } = boxes[box]
   await page.locator(field).focus()
+  if (box === "pin") {
+    const { x, y, height } = await page.locator(field).boundingBox()
+    await page.mouse.click(x - 2, y + height / 2)
+  }
   await page.evaluate((text) => navigator.clipboard.writeText(text), DICTATED)
   await page.evaluate(
     ({ composer, around, field }) => {
