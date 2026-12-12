@@ -49,5 +49,8 @@
   "20261211221345_watch_events": "0044_watch_events.sql",
   "20261212134046_inbox": "0045_inbox.sql",
   "20261212145049_activity_facts": "0046_activity_facts.sql",
-  "20261212174655_inbox_done": "0047_inbox_done.sql"
+  "20261212174655_inbox_done": "0047_inbox_done.sql",
+  "20261212224800_webhooks": "0048_webhooks.sql",
+  "20261212224900_webhook_sends": "0049_webhook_sends.sql",
+  "20261212225000_activity_cursor": "0050_activity_cursor.sql"
 }

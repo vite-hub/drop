@@ -6,6 +6,7 @@ import type { Plugin } from "vite-plus"
 
 const root = fileURLToPath(new URL("../", import.meta.url))
 const ocache = createRequire(import.meta.resolve("nitro/package.json")).resolve("ocache")
+const viteHubEnv = fileURLToPath(import.meta.resolve("vite-hub/env"))
 // Drop modules swapped by their file name, wherever they're imported from.
 const modules: Record<string, string> = {
   identity:
@@ -52,6 +53,23 @@ export const requireRateLimit = async (...args) => {
   throw new HTTPError({ status: 429, statusText: "Too Many Requests", message: args[2].message ?? "Rate limit exceeded.", headers: retryAfter === undefined ? undefined : { "Retry-After": String(retryAfter) } })
 }`,
   "vite-hub/schedule": "export const defineSchedule = value => value",
+  // ViteHub Events and Webhooks' member ledger, as test/webhooks/ledger.mjs builds it: `dropTest.ledger`.
+  "vite-hub/events": "export const emit = (...args) => globalThis.dropTest.ledger.emit(...args)",
+  "vite-hub/webhooks": `const l = () => globalThis.dropTest.ledger
+export const memberEndpointHosts = ["relay.t3.codes"]
+export const configureMemberSubscriptions = (...args) => l().configureMemberSubscriptions(...args)
+export const createMemberEndpoint = (...args) => l().createMemberEndpoint(...args)
+export const removeMemberEndpoint = (...args) => l().removeMemberEndpoint(...args)
+export const disableMemberEndpoint = (...args) => l().disableMemberEndpoint(...args)
+export const enableMemberEndpoint = (...args) => l().enableMemberEndpoint(...args)
+export const getMemberEndpoint = (...args) => l().getMemberEndpoint(...args)
+export const listMemberDeliveries = (...args) => l().listMemberDeliveries(...args)`,
+  "vite-hub/webhooks/runtime": `const l = () => globalThis.dropTest.ledger
+export const installedWebhooks = l
+export const listPendingWebhookDeliveries = (...args) => l().listPendingWebhookDeliveries(...args)
+export const getWebhookDelivery = (...args) => l().getWebhookDelivery(...args)
+export const cancelWebhookDelivery = (...args) => l().cancelWebhookDelivery(...args)
+export const redeliverWebhookDelivery = (...args) => l().redeliverWebhookDelivery(...args)`,
   // The hourly cleanup's MCP client sweep needs the app's Auth, which tests don't build; it only counts the calls.
   // verifyMcpRequest is the real one: the notes routes pass the Auth that a test builds.
   "vite-hub/auth/mcp":
@@ -104,11 +122,12 @@ export const useRealtime = definition => ({
   })
 })`,
   "vite-hub/env": `const optionalSecret = (value) => value ? { unseal: () => value } : undefined;
+    export { signWebhook } from ${JSON.stringify(viteHubEnv)};
     export const deriveSecret = async (purpose) => \`test-secret:\${purpose}\`;
     export const useServerEnv = () => {
       const t = globalThis.dropTest;
       const billing = t.billing === true ? { stripeSecretKey: 'sk_test', stripeWebhookSecret: 'whsec_test', priceId: 'price_team' } : t.billing || {};
-      return { drop: { shareApproval: t.shareApproval, contentOrigin: t.contentOrigin ?? '', githubReview: { clientId: optionalSecret(t.githubClientId), clientSecret: optionalSecret(t.githubClientSecret) }, expiryDays: t.expiryDays, customExpiry: t.customExpiry, mode: t.mode ?? 'personal', publicLinkDays: t.publicLinkDays ?? '', authProxy: t.authProxy ?? false, authProxyCookie: t.authProxyCookie ?? '', testSignin: false, admins: { unseal: () => t.admins ?? '' }, members: optionalSecret(t.members), quotas: { enabled: t.quotasEnabled, plan: 'free', proDrops: undefined, proBytes: 1073741824, proWrites: 10000, freeKept: t.freeKept ?? 10 }, teams: t.teams ?? false, usageCounts: t.usageCounts ?? true, billing: { stripeSecretKey: optionalSecret(billing.stripeSecretKey), stripeWebhookSecret: optionalSecret(billing.stripeWebhookSecret), priceId: billing.priceId ?? '', annualPriceId: '', freeMembers: 3, managedPayments: true } }, ...(t.authSecret ? { auth: { secret: { unseal: () => t.authSecret } } } : {}) };
+      return { drop: { shareApproval: t.shareApproval, contentOrigin: t.contentOrigin ?? '', githubReview: { clientId: optionalSecret(t.githubClientId), clientSecret: optionalSecret(t.githubClientSecret) }, expiryDays: t.expiryDays, customExpiry: t.customExpiry, mode: t.mode ?? 'personal', publicLinkDays: t.publicLinkDays ?? '', authProxy: t.authProxy ?? false, authProxyCookie: t.authProxyCookie ?? '', testSignin: false, admins: { unseal: () => t.admins ?? '' }, members: optionalSecret(t.members), quotas: { enabled: t.quotasEnabled, plan: 'free', proDrops: undefined, proBytes: 1073741824, proWrites: 10000, freeKept: t.freeKept ?? 10 }, teams: t.teams ?? false, usageCounts: t.usageCounts ?? true, webhookHosts: t.webhookHosts ?? '', billing: { stripeSecretKey: optionalSecret(billing.stripeSecretKey), stripeWebhookSecret: optionalSecret(billing.stripeWebhookSecret), priceId: billing.priceId ?? '', annualPriceId: '', freeMembers: 3, managedPayments: true } }, ...(t.authSecret ? { auth: { secret: { unseal: () => t.authSecret } } } : {}) };
     };`,
 }
 // The client and viewer IP headers nuxt.config sets for the host, VPS unless a test sets `dropTest.clientIpHeader` or

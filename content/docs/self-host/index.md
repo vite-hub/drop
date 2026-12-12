@@ -81,6 +81,22 @@ With billing on, a team past its free members needs the Team plan: one seat per 
 
 Billing turns on once teams are on and the key, the webhook secret, and the price are all set.
 
+## Send activity to webhooks {#webhooks}
+
+Webhooks are off by default. To enable them, set `DROP_WEBHOOK_HOSTS` at build time and at runtime to a comma-separated list of trusted HTTPS hostnames, such as `hooks.example.com, chat.example.com`. Drop checks the exact host and refuses redirects. To stop sending, clear the runtime list.
+
+Set `VITEHUB_WEBHOOKS_KEY` as a server secret. Use the existing key if you have one. Otherwise, generate it once with `openssl rand -base64 32`. Keep it across deployments so ViteHub can open the encrypted URLs and signing secrets.
+
+Open **Developers** to create a draft, send a verification code to your server and choose which documents and events to include. Drop sends IDs and timestamps. It checks access to the document and the current team policy before each delivery, including replays.
+
+A write wakes the publisher. It saves its position after publishing events, so it can resume after a restart. The recovery schedule runs every minute on supported hosts. Drop keeps the source activity for 24 hours. An outage longer than that can lose unpublished events.
+
+Automatic retries use ViteHub Queue. Choose the setup for your host.
+
+- On **Cloudflare**, create the `vitehub-webhooks` queue before deploying with `vitehub provision` or `wrangler queues create vitehub-webhooks`. The build adds the producer and consumer to `wrangler.json`.
+- On **Node**, keep `.vitehub/data/queue` on a persistent volume and run one server process.
+- On **Vercel, Netlify and Deno**, replay failed deliveries from the webhook's history. Drop ships without the Vercel and Netlify Queue SDKs, and ViteHub has no Deno Queue driver. The recovery schedule runs daily on Vercel. Deno relies on writes to wake the publisher.
+
 ## Give apps their own domain {#content-origin}
 
 Apps and HTML docs run their own scripts, so by default Drop shows them in a sandbox with no origin, away from Drop and the reader's session. The sandbox also blocks `localStorage`, cookies, and URL changes. Drop swaps in temporary storage, but an app that routes by its URL breaks.

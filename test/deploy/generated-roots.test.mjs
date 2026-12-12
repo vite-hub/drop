@@ -9,6 +9,7 @@ import { test } from "vite-plus/test"
 const require = createRequire(import.meta.resolve("vite-hub"))
 const { hubRateLimit } = await import(pathToFileURL(require.resolve("@vite-hub/rate-limit/vite")))
 const { hubAuth } = await import(pathToFileURL(require.resolve("@vite-hub/auth/vite")))
+const { hubWebhooks } = await import(pathToFileURL(require.resolve("@vite-hub/webhooks/vite")))
 const { hubContent } = await import(pathToFileURL(require.resolve("@vite-hub/content/vite")))
 
 async function fixture(run) {
@@ -78,3 +79,26 @@ test("Content contributes no operations when the project has no definition", () 
     await plugin.configResolved(config)
     assert.deepEqual(await plugin.vitehub.operations(), [])
   }))
+
+// The registry that Webhooks installs at startup has a `wake` only when the build has Queue: without it a failed
+// member delivery is `failed`, never retried. Drop's own plugin turns member endpoints on, as in nuxt.config.ts.
+for (const queue of [true, false]) {
+  test(`Webhooks installs ${queue ? "a wake for retries" : "no wake"} when the build has ${queue ? "" : "no "}Queue`, () =>
+    fixture(async (root) => {
+      const plugin = hubWebhooks({ database: true, queue })
+      const drop = {
+        name: "drop-webhooks",
+        vitehub: { webhooks: { memberEndpoints: true, events: true, reason: "test" } },
+      }
+      const config = { root, plugins: [plugin, drop], nitro: {}, build: {} }
+      await plugin.config.handler(config, { command: "build", mode: "production" })
+      const registry = await readFile(join(root, ".vitehub/nitro/webhooks/registry.mjs"), "utf8")
+      assert.equal(/\bwake:/.test(registry), queue)
+      const context = { root, plugins: [plugin, drop] }
+      const queues = await plugin.vitehub.queues(context)
+      assert.deepEqual(
+        queues.map((item) => item.name),
+        queue ? ["vitehub-webhooks"] : [],
+      )
+    }))
+}

@@ -1,21 +1,7 @@
-import { and, asc, desc, gt, isNotNull } from "drizzle-orm"
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, type SQL } from "drizzle-orm"
 import { db } from "vite-hub/database"
+import type { ActivityEvent, WebhookEvent } from "#shared/webhooks"
 import { watchEvents } from "../databases/default/index"
-
-type ActivityType = NonNullable<(typeof watchEvents.$inferSelect)["type"]>
-
-export interface Activity {
-  seq: number
-  id: string
-  type: ActivityType
-  occurredAt: number
-  dropId: string
-  version?: number
-  ownerId: string
-  teamId: string | null
-  folderIds: string[]
-  messageId?: string
-}
 
 const ACTIVITY_PAGE = 500
 
@@ -24,7 +10,7 @@ export async function activityStart() {
   return last?.seq ?? 0
 }
 
-export async function listActivity(afterSeq: number, limit = ACTIVITY_PAGE): Promise<Activity[]> {
+async function readActivity(where: SQL | undefined, limit: number): Promise<ActivityEvent[]> {
   const rows = await db
     .select({
       seq: watchEvents.seq,
@@ -39,9 +25,9 @@ export async function listActivity(afterSeq: number, limit = ACTIVITY_PAGE): Pro
       messageId: watchEvents.messageId,
     })
     .from(watchEvents)
-    .where(and(gt(watchEvents.seq, afterSeq), isNotNull(watchEvents.type), isNotNull(watchEvents.ownerId)))
+    .where(and(isNotNull(watchEvents.type), isNotNull(watchEvents.ownerId), where))
     .orderBy(asc(watchEvents.seq))
-    .limit(Math.min(Math.max(Math.floor(limit), 1), ACTIVITY_PAGE))
+    .limit(limit)
   return rows.map(({ type, occurredAt, dropId, version, ownerId, folderIds, messageId, ...row }) => ({
     ...row,
     type: type!,
@@ -52,4 +38,26 @@ export async function listActivity(afterSeq: number, limit = ACTIVITY_PAGE): Pro
     folderIds: folderIds ?? [],
     ...(messageId ? { messageId } : {}),
   }))
+}
+
+export function listActivity(afterSeq: number, limit = ACTIVITY_PAGE) {
+  return readActivity(gt(watchEvents.seq, afterSeq), Math.min(Math.max(Math.floor(limit), 1), ACTIVITY_PAGE))
+}
+
+export function ownerActivitySince(
+  owner: { kind: "user" | "team"; id: string },
+  types: readonly WebhookEvent[],
+  since: number,
+  limit: number,
+) {
+  return readActivity(
+    and(
+      owner.kind === "team"
+        ? eq(watchEvents.teamId, owner.id)
+        : and(isNull(watchEvents.teamId), eq(watchEvents.ownerId, owner.id)),
+      inArray(watchEvents.type, [...types]),
+      gte(watchEvents.occurredAt, since),
+    ),
+    limit,
+  )
 }
