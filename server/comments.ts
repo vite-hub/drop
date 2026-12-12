@@ -7,12 +7,13 @@ import { commentsSchema } from "vite-hub/comments/database"
 import type { CommentsPluginOptions } from "vite-hub/comments/runtime"
 import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"
+import { consoleReaders } from "./console-authorize"
 import { member, user as users } from "./databases/default/index"
 import { type Identity, identify, identityOf } from "./utils/identity"
 import { sharePolicy } from "./utils/share"
 import { teamsEnabled } from "./utils/teams"
 
-type DropCommentsUser = CommentsUser & { identity?: Identity; siteRoles?: string[] }
+type DropCommentsUser = CommentsUser & { identity?: Identity; siteRoles?: string[]; consoleReader?: true }
 
 const identityIn = (user: DropCommentsUser | null): Identity | null => (user?.guest ? null : (user?.identity ?? null))
 
@@ -123,6 +124,8 @@ export default defineComments({
 
   async identify({ event }) {
     const request = event instanceof H3Event ? event : new H3Event(event["~standard"].req, event.context)
+    const reader = consoleReaders.get(request.req)
+    if (reader) return { ...reader, consoleReader: true }
     const who = await identify(request)
     const visitor = who?.role === "admin" ? undefined : await siteVisitor(request.req)
     const profile = who ? { ...who, id: who.userId } : visitor && { ...visitor, id: `site-access:${visitor.id}` }
@@ -138,7 +141,11 @@ export default defineComments({
 
   async authorize({ user, action, thread, subject, console: admitted }) {
     const on = subject ?? thread?.subject
-    if (admitted === true && on?.kind !== "drop" && on?.kind !== "site") return true
+    if (admitted) {
+      if (user?.consoleReader) return action === "read" && on?.kind === "page"
+      if (on?.kind !== "drop" && on?.kind !== "site") return true
+      if (!identityIn(user)) return false
+    }
     if (pageGrant(on, user, action)) return true
     const who = identityIn(user)
     const can = await allowed(on, who)

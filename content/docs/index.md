@@ -61,7 +61,9 @@ Operators set `DROP_QUOTAS=true` to turn quotas on and `DROP_DEFAULT_PLAN` to `f
 
 ## Roles {#roles}
 
-Everyone who signs in joins as a Member. The people whose verified emails the operator lists in `DROP_ADMINS` are Admins, whichever way they sign in. Admins open **Console**, the only admin sidebar link, to manage accounts and sessions in the [ViteHub Console](https://console.vitehub.dev) and to look through what this Drop runs on: the files in Blob, the keys in KV, the database's tables, Env, Schedules, and Rate Limits. Only Admins can use the Console with this Drop. Roles come from `DROP_ADMINS` and cannot be changed in the Console. **Review shares** and **Reports** are available through Search.
+Everyone who signs in joins as a Member. The people whose verified emails the operator lists in `DROP_ADMINS` are Admins, whichever way they sign in. Admins open **Console**, the only admin sidebar link, to manage accounts and sessions in the [ViteHub Console](https://console.vitehub.dev) and to look through what this Drop runs on: the files in Blob, the keys in KV, the database's tables, Env, Schedules, and Rate Limits. Only `DROP_ADMINS` grants the Drop Admin role. **Review shares** and **Reports** are available through Search.
+
+The linked ViteHub team has separate access. Team members with access to this app can use **Site access** to comment on pages. In **Comments**, they can read page threads from every author, including the page paths. **Mine** filters by who started the thread. Members cannot moderate threads in the inbox. Comments on individual drops and hosted sites follow their own sharing rules.
 
 ::roles-table
 ::
