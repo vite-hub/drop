@@ -1189,13 +1189,13 @@ await step("19. A shared folder delivers site comments only to followers who can
   const folder = await api(owner, "/api/folders", { title: "Portals" })
   const share = (share) => api(owner, `/api/drops/${folder.id}`, { share }, "PATCH")
   await share("public_comment")
-  const site = async (title) => {
-    const url = `https://${title}-${crypto.randomUUID()}.example.test`
-    const { id } = await api(owner, "/api/sites", { url, title, folder: folder.id })
+  const host = `preview-${crypto.randomUUID()}.example.test`
+  const { id } = await api(owner, "/api/sites", { url: `https://*.${host}`, title: "Previews", folder: folder.id })
+  const preview = async (subdomain) => {
+    const url = `https://${subdomain}.${host}`
     const { sites } = await api(owner, "/api/review/sites", { origin: url })
     const { token } = await api(owner, "/api/review/token", { origin: url, choice: sites[0].choice })
     return {
-      id,
       async comment(body) {
         const data = {
           body,
@@ -1219,8 +1219,8 @@ await step("19. A shared folder delivers site comments only to followers who can
       },
     }
   }
-  const north = await site("north")
-  const south = await site("south")
+  const north = await preview("north")
+  const south = await preview("south")
   const inbox = () => api(follower, "/api/inbox")
   const follow = (follow) => api(follower, "/api/inbox/follow", { folderId: folder.id, follow }, "PUT")
   await north.comment("Unwatched")
@@ -1228,26 +1228,41 @@ await step("19. A shared folder delivers site comments only to followers who can
   await north.comment("Check the delivery date")
   await south.comment("Add the tracking number")
   await north.comment("Make the label larger")
+  assert.ok(await until(async () => (await inbox()).items.length === 3), "all three comments are delivered")
   const { items } = await inbox()
-  assert.deepEqual(
-    items.map((item) => item.drop.id),
-    [north.id, south.id, north.id],
+  const delivery = items.find((item) => item.body === "Add the tracking number")
+  assert.ok(delivery)
+  assert.equal(delivery.drop.label, `south.${host}/orders`)
+  check(
+    items.every((item) => item.drop.id === id && item.folder.id === folder.id && !item.read),
+    "all three arrive unread on the same Drop in the same folder",
   )
   check(
-    items.every((item) => item.folder.id === folder.id && !item.read),
-    "all three arrive in the same folder",
+    items.filter((item) => item !== delivery).every((item) => item.drop.label === `north.${host}/orders`),
+    "north has its own preview label",
   )
-  await api(follower, "/api/inbox/read", { ids: [items[1].id] }, "PUT")
+  const page = await follower.newPage()
+  const seen = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === `/api/drops/${id}/seen` && response.request().method() === "PUT",
+    { timeout: WAIT },
+  )
+  await Promise.all([open(page, delivery.drop.url), seen])
+  assert.ok((await seen).ok())
+  await page.getByText(delivery.body, { exact: true }).first().waitFor({ timeout: WAIT })
+  const readIds = async () => (await inbox()).items.filter((item) => item.read).map((item) => item.id)
+  assert.deepEqual(await readIds(), [delivery.id])
+  await page.close()
+
+  await share("private")
+  assert.deepEqual((await inbox()).items, [])
+  await share("public_comment")
   assert.deepEqual(
-    (await inbox()).items.map((item) => item.read),
-    [false, true, false],
+    (await inbox()).items.map((item) => item.id),
+    items.map((item) => item.id),
   )
   await follow(false)
   await south.comment("No longer following")
   check(!(await inbox()).items.some((item) => item.body === "No longer following"), "unfollowing stops delivery")
-  await follow(true)
-  await share("private")
-  assert.deepEqual((await inbox()).items, [])
   await follower.close()
 })
 

@@ -154,30 +154,40 @@ test(
       const { context, page } = await open(browser)
       await page.waitForFunction(() => window.__presence)
       const saved = []
-      await page.route(DROP + "/api/review/comments*", async (route) => {
-        const request = route.request()
-        if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS })
-        let body = { threads: saved }
-        if (request.method() === "POST") {
-          const form = await new Response(request.postDataBuffer(), {
-            headers: { "content-type": request.headers()["content-type"] },
-          }).formData()
-          const data = JSON.parse(form.get("data"))
-          saved.push({
-            n: 1,
-            body: data.body,
-            element: { selector: data.selector, label: data.label },
-            spot: data.spot,
-            author: { name: "Ada" },
-            resolved: false,
-            replies: [],
-            images: [],
-            createdAt: Date.now(),
-          })
-          body = { n: 1, thread: saved[0] }
-        }
-        return route.fulfill({ contentType: "application/json", headers: CORS, body: JSON.stringify(body) })
+      let unread = false
+      await page.route(DROP + "/api/review/seen", async (route) => {
+        if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS })
+        if (route.request().postDataJSON().messages.includes("reply")) unread = false
+        return route.fulfill({ headers: CORS, json: { unseen: unread ? { count: 1, messages: ["reply"] } : null } })
       })
+      await page.route(
+        (url) => url.origin === DROP && url.pathname.startsWith("/api/review/comments"),
+        async (route) => {
+          const request = route.request()
+          if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS })
+          let body = { threads: saved, unseen: unread ? { count: 1, messages: ["reply"] } : null }
+          if (request.method() === "POST" && !request.url().includes("/refresh")) {
+            const form = await new Response(request.postDataBuffer(), {
+              headers: { "content-type": request.headers()["content-type"] },
+            }).formData()
+            const data = JSON.parse(form.get("data"))
+            saved.push({
+              n: 1,
+              messageId: "root",
+              body: data.body,
+              element: { selector: data.selector, label: data.label },
+              spot: data.spot,
+              author: { name: "Ada" },
+              resolved: false,
+              replies: [],
+              images: [],
+              createdAt: Date.now(),
+            })
+            body = { n: 1, thread: saved[0] }
+          }
+          return route.fulfill({ contentType: "application/json", headers: CORS, body: JSON.stringify(body) })
+        },
+      )
       await page.evaluate(() => {
         // A page-owned menu, dismissed by a click outside it, like a portal-mounted application popover.
         document.body.insertAdjacentHTML(
@@ -203,6 +213,12 @@ test(
       const box = await page.locator("#detail-note").boundingBox()
       await page.mouse.click(box.x + 20, box.y + 10)
       await ui.getByRole("textbox", { name: "Comment", exact: true }).fill("Keep these details")
+      const typing = await page.evaluate(() => window.__presence.local.typing)
+      assert.equal(typing.spot.selector, "#detail-note")
+      assert.equal(
+        JSON.stringify(await page.evaluate(() => window.__presence.updates)).includes("Keep these details"),
+        false,
+      )
       assert.equal(await page.locator("#details").isVisible(), true)
       await ui.getByRole("button", { name: "Send", exact: true }).click()
       await ui.getByRole("button", { name: "Comment #1 by Ada", exact: true }).waitFor()
@@ -211,7 +227,55 @@ test(
         "string",
         "saving the comment from the POST response still notifies other reviewers",
       )
+      assert.equal(await page.evaluate(() => window.__presence.local.typing), undefined)
       assert.equal(saved[0].element.selector, "#detail-note")
+      const agent = { type: "watch", owner: "Ada", via: "Executor", name: "Codex", image: "/agents/codex.svg" }
+      await page.evaluate((agent) => window.__presence.notice(agent), agent)
+      const watcher = ui.locator(".people .face.agent")
+      assert.match(await watcher.getAttribute("title"), /Codex.*Executor.*Ada.*Watching/)
+      assert.equal(await ui.locator(".pin .drop-dots").count(), 0)
+      await page.evaluate(
+        (agent) => window.__presence.notice({ ...agent, working: { thread: 1, last: "root" } }),
+        agent,
+      )
+      await ui.locator(".pin .drop-dots").waitFor()
+      const cursorToggle = ui.locator("[data-act=people]")
+      const cursors = await cursorToggle.getAttribute("aria-pressed")
+      await cursorToggle.focus()
+      await page.keyboard.press("Tab")
+      const working = ui.getByRole("button", { name: /Codex.*Working.*Open comment #1/ })
+      await working.and(ui.locator(":focus")).waitFor()
+      await page.keyboard.press("Enter")
+      await ui.locator(".thread .drop-activity").waitFor()
+      assert.equal(await cursorToggle.getAttribute("aria-pressed"), cursors)
+      assert.equal(await ui.locator(".thread .drop-activity").textContent(), "Working")
+      await ui.locator(".reply textarea").fill("draft reply")
+      assert.deepEqual(await page.evaluate(() => window.__presence.local.typing), { thread: 1 })
+      await ui.locator(".reply textarea").fill("")
+      assert.equal(await page.evaluate(() => window.__presence.local.typing), undefined)
+      await page.keyboard.press("Escape")
+      saved[0].replies.push({
+        id: "reply",
+        body: "Done",
+        images: [],
+        author: { name: "Ada", agent: "Codex" },
+        createdAt: Date.now(),
+      })
+      unread = true
+      await page.evaluate(() => window.__presence.notice({ type: "comments" }))
+      await ui.locator(".pin .drop-unread").waitFor()
+      assert.equal(await ui.locator(".pin .drop-dots").count(), 0)
+      await Promise.all([
+        page.waitForResponse(
+          (response) => response.url().endsWith("/api/review/seen") && response.request().method() === "POST",
+        ),
+        pickFromMenu(ui, "comments"),
+      ])
+      assert.equal(unread, true, "the list previews the root but not the unread reply")
+      await ui.locator(".row-item").filter({ hasText: "Keep these details" }).click()
+      await ui.locator(".pin .drop-unread").waitFor({ state: "detached" })
+      assert.equal(unread, false)
+      await page.keyboard.press("Escape")
       assert.equal(await page.locator("#details").isVisible(), true)
       // Close it through the page's own outside-click handler, then reach the comment through the review's list.
       await page.locator("h1").click()
@@ -304,7 +368,7 @@ test("review.js shows who else is on the review and their cursors on this page",
     await people.click()
     await cursor.waitFor()
 
-    // Ben writes a comment on the heading: his cursor sits on what he comments on, with his words before he sends them.
+    // A reviewer on an older client can still send text. Never display it.
     await page.evaluate(
       (ben) =>
         window.__presence.set(2, ben, {
@@ -315,9 +379,11 @@ test("review.js shows who else is on the review and their cursors on this page",
         }),
       BEN,
     )
-    const words = page.locator("drop-review .pc em")
+    const words = page.locator("drop-review .pc.typing")
     await words.waitFor()
-    assert.equal(await words.textContent(), "Too quiet,\nmake it bigger")
+    assert.match(await words.textContent(), /Typing/)
+    assert.equal(await words.locator(".drop-dots i").count(), 3)
+    assert.doesNotMatch(await words.textContent(), /Too quiet/)
     await page.waitForTimeout(150)
     const writing = await cursor.evaluate((node) => new DOMMatrix(getComputedStyle(node).transform))
     assert.ok(

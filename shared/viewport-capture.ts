@@ -97,18 +97,27 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
         const frame = sliced ? await sandbox() : null;
         sliced = Boolean(frame);
         // The elements whose clones are still open, outermost first: the filter sees each one as its clone starts.
-        const open = [];
+        const open = [], parents = [];
+        // A still image needs the computed values, not the motion or scroll rules. SVG symbols can inherit variables through <use>.
+        const properties = Array.from(getComputedStyle(document.documentElement)).filter((name) => !/^(--|animation-|transition-|view-transition-|scroll-|overscroll-)/.test(name));
         let cut = false, slice = performance.now();
         const filter = (node) => {
           // Drop's comment layer (pins, bubbles, suggested insertions) stays out, so a comment's picture shows only the page.
           if (node === skip || (node.nodeType === 1 && /^drop-(comments|bubble|ins)$/.test(node.localName))) return false;
-          if (node.nodeType === 1) open.push(node);
+          if (pins.empty.has(node.parentElement)) return false;
+          if (node.nodeType === 1) {
+            context.includeStyleProperties = node instanceof SVGElement ? null : properties;
+            parents.push(context.currentNodeStyle);
+            open.push(node);
+          }
           return true;
         };
         const each = async (cloned) => {
           if (stale && stale()) throw new Error("No longer needed");
           pins.apply(cloned);
           const done = open.pop();
+          // Otherwise modern-screenshot treats the last sibling's styles as inherited by the next one.
+          context.currentNodeStyle = parents.pop();
           if (!sliced || away || performance.now() - slice < SLICE_MS) return;
           await new Promise((resolve) => setTimeout(resolve, 0));
           slice = performance.now();
@@ -116,8 +125,12 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
         };
         const context = await createContext(document.documentElement, {
           width: pins.width, height: pins.height, backgroundColor: pins.background, scale, timeout: LOAD_WAIT_MS,
-          filter, features: { restoreScrollPosition: true }, onCloneEachNode: each, onCloneNode: back,
-          onCreateForeignObjectSvg: (svg) => { context.drawImageCount = Math.min(context.drawImageCount, MAX_REDRAWS); shareStyles(svg); },
+          filter, includeStyleProperties: properties, features: { restoreScrollPosition: true }, onCloneEachNode: each, onCloneNode: back,
+          onCreateForeignObjectSvg: (svg) => {
+            context.drawImageCount = Math.min(context.drawImageCount, MAX_REDRAWS);
+            shareStyles(svg);
+            return painted();
+          },
           autoDestruct: true,
         });
         context.timeout = 15000;
@@ -171,14 +184,33 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
     }
     return null;
   }
+  // Positioned scroll containers clip absolute descendants and prevent margin collapse. A filter can project the clipped pixels outside.
+  function clipped(el, style) {
+    if (!(el instanceof HTMLElement) || el === document.body || style.position !== "relative"
+      || !/^(block|grid|flex)$/.test(style.display) || !/^(auto|hidden|scroll)$/.test(style.overflow)) return false;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height || (r.bottom > -64 && r.right > -64 && r.top < innerHeight + 64 && r.left < innerWidth + 64)) return false;
+    for (let box = el; box; box = box.parentElement) {
+      if (getComputedStyle(box).filter !== "none") return false;
+    }
+    return true;
+  }
   function pinsNow(skip) {
     const attr = "data-drop-pin-" + (++pinRun);
     const found = [];
+    const empty = new Set();
     const walker = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_ELEMENT);
     for (let el = walker.nextNode(); el; el = walker.nextNode()) {
       if (el === skip) continue;
       const style = getComputedStyle(el);
-      if (style.position !== "fixed" && style.position !== "sticky") continue;
+      const pinned = style.position === "fixed" || style.position === "sticky";
+      if (clipped(el, style)) empty.add(el);
+      // Fixed boxes escape the clip. A visible SVG can also reference a definition inside it.
+      if (empty.size && (pinned || el.shadowRoot || (el instanceof SVGElement && el.id)
+        || getComputedStyle(el, "::before").position === "fixed" || getComputedStyle(el, "::after").position === "fixed")) {
+        for (let parent = el; parent; parent = parent.parentElement) empty.delete(parent);
+      }
+      if (!pinned) continue;
       const r = el.getBoundingClientRect();
       // A zero-size wrapper can paint outside its box through children, a shadow root, or pseudo-elements. Ranges
       // miss the latter two, so keep these wrappers even when their own box is outside the viewport.
@@ -228,6 +260,7 @@ export const CAPTURE = String.raw`const MAX_BYTES = 4 * 1024 * 1024, LOAD_WAIT_M
     // The canvas takes the root's background, or the body's: in the clone, the body's covers only its own box.
     const paint = (el) => { const color = el ? getComputedStyle(el).backgroundColor : ""; return color && color !== "transparent" && !/^rgba\(.*,\s*0\)$/.test(color) ? color : null; };
     return {
+      empty,
       width: innerWidth,
       height: innerHeight,
       background: paint(document.documentElement) || paint(document.body) || "#ffffff",

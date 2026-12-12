@@ -87,8 +87,8 @@ const page = {
   elementY: null,
 }
 let clock = 1_000_000
-async function say(id, as, body = "Look at this", mentions = []) {
-  const thread = await addThread(await findDrop(id), { fields: page, body, author: author(as), mentions })
+async function say(id, as, body = "Look at this", mentions = [], fields = page) {
+  const thread = await addThread(await findDrop(id), { fields, body, author: author(as), mentions })
   await comments.flush()
   return thread
 }
@@ -192,6 +192,26 @@ test("a mention added by editing a comment delivers it then", async () => {
   assert.equal(page.items[0].read, false)
 })
 
+test("adding a mention back refreshes the same item even if it was already seen", async () => {
+  shared("doc")
+  await known("doc", ada)
+  const thread = await say("doc", owner, "Look, @Ada", ["ada"])
+  const [message] = thread.messages
+  const [original] = (await inbox(ada)).items
+  await markRead(ada, [original.id])
+  sql.prepare("INSERT INTO drop_seen (user_id, message_id) VALUES ('ada', ?)").run(message.id)
+  await editMessage(message, "Look", [])
+  await comments.flush()
+  const current = await findThread(thread.id)
+  await editMessage(current.messages[0], "Look again, @Ada", ["ada"])
+  await comments.flush()
+  const { items } = await inbox(ada)
+  assert.equal(items.length, 1)
+  assert.equal(items[0].id, original.id)
+  assert.ok(items[0].createdAt > original.createdAt)
+  assert.equal(items[0].read, false)
+})
+
 test("people who can't open the drop get nothing, and lose what they had when access is revoked", async () => {
   shared("doc")
   await known("doc", ada, bob)
@@ -264,7 +284,25 @@ test("a folder keeps each thread addressable when several comments arrive on the
     ["mention"],
   )
   sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'b'").run()
-  assert.deepEqual(await inbox(ada), { items: [], following: [] })
+  assert.deepEqual(await inbox(ada), { items: [], following: [], followedFolders: [] })
+})
+
+test("the Inbox lists followed subfolders that inherit sharing from a parent", async () => {
+  folder("parent")
+  folder("child", { parent_id: "parent", share: "private" })
+  assert.equal((await follow(ada, "child")).status, 200)
+  const page = await inbox(ada)
+  assert.deepEqual(page.following, ["child"])
+  assert.deepEqual(
+    page.followedFolders.map(({ id }) => id),
+    ["child"],
+  )
+
+  sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'parent'").run()
+  assert.deepEqual((await inbox(ada)).followedFolders, [])
+  sql.prepare("UPDATE drops SET share = 'public_comment' WHERE id = 'parent'").run()
+  assert.equal((await follow(ada, "child", false)).status, 200)
+  assert.deepEqual((await inbox(ada)).followedFolders, [])
 })
 
 test("everyone following a busy folder receives a comment once", async () => {
@@ -291,7 +329,7 @@ test("unfollowing removes the folder's items, and following again doesn't bring 
   assert.equal((await inbox(ada)).items.length, 1)
   assert.equal((await inbox(ada)).items[0].folder.id, "dir")
   assert.deepEqual((await follow(ada, "dir", false)).body, { ok: true })
-  assert.deepEqual(await inbox(ada), { items: [], following: [] })
+  assert.deepEqual(await inbox(ada), { items: [], following: [], followedFolders: [] })
   await new Promise((resolve) => setTimeout(resolve, 5))
   await follow(ada, "dir")
   assert.deepEqual((await inbox(ada)).items, [])
@@ -367,6 +405,27 @@ test("messages arrive at the addressed account and failed delivery is reported",
   assert.deepEqual((await inbox(ada)).items, [])
   await markRead(bob, [item.id])
   assert.equal((await inbox(bob)).items[0].read, true)
+})
+
+test("the web feed can reopen sent conversations without marking the delivery read", async () => {
+  const { body: sent } = await send(ada, { to: bob.email, body: "Hello Bob" })
+  const webInbox = async (as) => (await asking(listGet, request("/api/inbox?includeSent=1"), as)).body
+  const [item] = (await webInbox(ada)).items
+  assert.equal(item.conversationId, sent.conversationId)
+  assert.equal(item.read, true)
+  assert.equal((await conversation(ada, item.conversationId)).body.items[0].body, "Hello Bob")
+  assert.deepEqual((await webInbox(cy)).items, [])
+  await markRead(ada, [item.id])
+  assert.equal((await webInbox(bob)).items[0].read, false)
+})
+
+test("the web feed identifies the recipient of each sent conversation", async () => {
+  for (const recipient of [bob, cy]) {
+    await send(ada, { to: recipient.email, subject: "Hi", body: "Hello" })
+  }
+  const webInbox = async (as) => (await asking(listGet, request("/api/inbox?includeSent=1"), as)).body
+  assert.deepEqual((await webInbox(ada)).items.map((item) => item.recipientName).sort(), ["Bob", "Cy"])
+  assert.equal((await webInbox(bob)).items[0].recipientName, undefined)
 })
 
 test("messages are checked", async () => {
@@ -543,6 +602,9 @@ test("a private invitation, a comment request and removal change only one person
   assert.equal(item.drop, undefined)
   assert.equal(item.author.id, owner.userId)
   assert.equal(item.kind, "invitation")
+  const [sent] = (await asking(listGet, request("/api/inbox?includeSent=1"), owner)).body.items
+  assert.equal(sent.recipientName, "Ada")
+  assert.equal(sent.access.actionable, false)
   assert.equal(item.access.actionable, true)
   assert.match(item.body, /view.*Design brief/)
   assert.equal((await access(bob, "accept", { itemId: item.id })).status, 404)
@@ -654,4 +716,30 @@ test("cancelled or expired invitations cannot be redeemed from a stale conversat
   sql.exec("UPDATE drops SET trashed_at = 1 WHERE id = 'doc'")
   assert.equal((await access(ada, "accept", { itemId: second.body.itemId })).status, 404)
   assert.equal((await rights(ada)).view, false)
+})
+
+test("activity on one wildcard site distinguishes the concrete preview pages", async () => {
+  folder("dir")
+  shared("web", {
+    kind: "link",
+    filename: "web",
+    blob_key: null,
+    parent_id: "dir",
+    site_url: "https://*.preview.example.com",
+  })
+  await follow(ada, "dir")
+  const north = await say("web", owner, "North", [], { ...page, page: "https://north.preview.example.com/orders" })
+  const south = await say("web", owner, "South", [], { ...page, page: "https://south.preview.example.com/orders" })
+  const { items } = await inbox(ada)
+  const byBody = new Map(items.map((item) => [item.body, item]))
+  for (const [body, thread] of [
+    ["North", north],
+    ["South", south],
+  ]) {
+    const item = byBody.get(body)
+    assert.equal(item.drop.id, "web")
+    assert.equal(item.drop.label, `${body.toLowerCase()}.preview.example.com/orders`)
+    assert.equal(item.threadId, thread.id)
+    assert.match(item.drop.url, new RegExp(`\\?comment=${thread.n}$`))
+  }
 })

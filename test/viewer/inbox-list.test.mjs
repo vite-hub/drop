@@ -134,3 +134,19 @@ test("invitations and requests always open the detail panel, including when the 
     assert.deepEqual(inboxQuery(notice), { conversation: "cv", item: notice.id })
   }
 })
+
+test("a wildcard drop groups different pages by preview subdomain within its folder", () => {
+  const folder = { id: "f", title: "Previews" }
+  const [group] = inboxGroups(
+    ["north.example.org/orders", "south.example.org/orders", "north.example.org/settings"].map((label) =>
+      item({ folder, drop: { ...drop("wildcard", "Preview"), label } }),
+    ),
+  )
+  assert.deepEqual(
+    inboxSites(group).map((site) => [site.title, site.items.length]),
+    [
+      ["north.example.org", 2],
+      ["south.example.org", 1],
+    ],
+  )
+})

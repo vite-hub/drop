@@ -8,6 +8,7 @@ import type ViewerReviewDock from "~/components/viewer/ViewerReviewDock.vue"
 import type { VideoFrame } from "~/components/viewer/ViewerVideo.vue"
 import { breakpointsTailwind } from "@vueuse/core"
 import type { ViewerVariants } from "~/composables/useViewerFrame"
+import type { PresencePerson } from "~/composables/usePresence"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
 import { absoluteFileLinks } from "#shared/embedded-images"
 import { expiryLabel } from "#shared/expiry"
@@ -123,11 +124,13 @@ const recovery = useCommentsRecovery()
 const commentsOpen = ref(false)
 const unseen = ref(drop.value.unseen?.count ?? 0)
 let unseenRequest = 0
+const unreadMessages = ref(new Set(drop.value.unseen?.messages))
 watch(
   () => state.drop.data.value,
   (detail) => {
     unseenRequest++
     unseen.value = detail?.unseen?.count ?? 0
+    unreadMessages.value = new Set(detail?.unseen?.messages)
   },
   { flush: "sync" },
 )
@@ -351,6 +354,7 @@ watch(shareOpen, (open) => {
 })
 
 const presence = usePresence(drop, {
+  comments: () => comments.value,
   at: () => {
     if (drop.value.kind === "site") return null
     const path = isApp.value ? (drop.value.contentOrigin ? app.location.value : app.page.value) : ""
@@ -364,8 +368,13 @@ async function refreshUnseen() {
   if (!detail || !me.value || !hasComments.value) return
   const { id, version } = detail
   const request = ++unseenRequest
-  const unread = await $fetch<{ count: number }>(`/api/drops/${id}/seen`, { query: { v: version } }).catch(() => null)
-  if (unread && unseenRequest === request) unseen.value = unread.count
+  const unread = await $fetch<{ count: number; messages: string[] }>(`/api/drops/${id}/seen`, {
+    query: { v: version },
+  }).catch(() => null)
+  if (unread && unseenRequest === request) {
+    unseen.value = unread.count
+    unreadMessages.value = new Set(unread.messages)
+  }
 }
 function refreshComments() {
   void state.comments.refresh()
@@ -383,43 +392,30 @@ watch(presence.approvalNotices, () => {
   if (drop.value.decisions?.length && !deciding.value) void state.drop.refresh()
 })
 
-const typingSpot = computed(() => {
-  const open = popover.value
-  const anchor =
-    open?.type === "new"
-      ? open.pending
-      : open?.type === "thread"
-        ? comments.value.find((comment) => comment.id === open.id)
-        : undefined
-  return anchor?.selector ? { selector: anchor.selector, x: anchor.ox, y: anchor.oy } : null
-})
-const typingField = shallowRef<HTMLTextAreaElement | null>(null)
-const typingText = ref("")
-const sendTyping = useThrottleFn(() => presence.type(typingText.value, typingSpot.value), 120, true)
+function stopTyping() {
+  presence.type(null)
+}
 useEventListener(
   "input",
   (event: Event) => {
     const field = event.target
     if (!(field instanceof HTMLTextAreaElement) || !field.closest("[data-slot='comment-composer']")) return
-    typingField.value = field
-    typingText.value = field.value
+    const open = popover.value
+    if (!field.value.trim()) return stopTyping()
+    if (open?.type === "thread") {
+      const comment = comments.value.find((item) => item.id === open.id)
+      if (comment) presence.type({ thread: comment.n })
+    } else if (open?.type === "new" && open.pending.selector) {
+      const { selector, ox, oy } = open.pending
+      presence.type({ spot: { selector, x: ox, y: oy } })
+    }
   },
   { capture: true },
 )
-useEventListener(
-  "focusout",
-  (event: FocusEvent) => {
-    if (event.target === typingField.value && !typingField.value?.value.trim()) typingText.value = ""
-  },
-  { capture: true },
-)
-watch([typingText, typingSpot], () => void sendTyping())
-watch(
-  () => (popover.value?.type === "thread" ? popover.value.id : (popover.value?.type ?? null)),
-  () => (typingText.value = typingField.value?.isConnected ? typingField.value.value : ""),
-  { flush: "post" },
-)
-state.onWrote(() => (typingText.value = ""))
+useEventListener("focusout", stopTyping)
+useEventListener("blur", stopTyping)
+watch(popover, stopTyping)
+state.onWrote(stopTyping)
 
 function startEdit() {
   if (lightbox.value) return
@@ -686,6 +682,7 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     touch: (message, box) => cardSwipe.touch(message, box),
     shortcut: frameShortcut,
     presence,
+    unreadMessages,
     neighbours: () => inFolder.neighbours.value,
     question: (id) => openQuestion(id),
     heading: (id, copySection) => {
@@ -1602,6 +1599,13 @@ async function showThreads(ids: string[]) {
 }
 defineExpose({ openActivity })
 
+function focusPerson({ typing: target }: PresencePerson) {
+  if (!target) return
+  if ("spot" in target) return send({ type: "focus-draft", selector: target.spot.selector })
+  const comment = comments.value.find((item) => item.n === target.thread)
+  if (comment) void focusComment(comment)
+}
+
 async function focusComment(comment: DropComment) {
   popover.value = { type: "thread", id: comment.id, x: 0, y: 0 }
   showComments()
@@ -1653,6 +1657,8 @@ async function openLinkedComment() {
   if (Number(route.query.comment) !== n) return
   const comment = comments.value.find((item) => item.n === n)
   if (!comment) return notify.say(`Comment #${n} isn't on this version`, { icon: COMMENT_ICON })
+  activityScope.value = [comment.id]
+  commentsStatus.value = comment.resolved ? "resolved" : "open"
   void focusComment(comment)
 }
 onMounted(openLinkedComment)
@@ -2139,8 +2145,11 @@ function showPage(still: PdfPage) {
 }
 const panelComments = computed(() => (lightbox.value ? imageComments.value : comments.value))
 const seenList = computed(() => {
-  if (!commentsOpen.value || !me.value || lightbox.value || popover.value?.type === "new") return null
+  if (!me.value || popover.value?.type === "new") return null
   const selected = popover.value?.type === "thread" ? popover.value.id : null
+  if (lightbox.value) {
+    if (!selected || !pinThread.value || !imageComments.value.some((comment) => comment.id === selected)) return null
+  } else if (!commentsOpen.value) return null
   return publishedComments.value.flatMap((comment) => {
     if (selected ? comment.id !== selected : activityScope.value && !activityScope.value.includes(comment.id)) return []
     if (!selected && comment.resolved !== (commentsStatus.value === "resolved")) return []
@@ -2598,8 +2607,7 @@ watch(
     advance.stop()
     spotWait.stop()
     dockedThread.value = accepting.value = null
-    typingField.value = null
-    typingText.value = ""
+    stopTyping()
     variants.value = null
     pageErrors.value = drop.value.errors ?? []
     pageDrafts.clear()
@@ -2642,6 +2650,7 @@ watch(
       :key="popover.type === 'thread' ? popover.id : 'new'"
       ref="popoverRef"
       :comment="threadComment"
+      :activity="threadComment && presence.threads.value.get(threadComment.n)"
       :unplaced="drop.kind === 'markdown' && Boolean(threadComment && unplaced.has(threadComment.id))"
       :screenshot="threadComment ? screenshots.get(threadComment.id) : undefined"
       :pending="popover.type === 'new' ? popover.pending : undefined"
@@ -3146,6 +3155,7 @@ watch(
               <ViewerPresence
                 v-model:show-cursors="presence.showCursors.value"
                 :people="presence.people.value"
+                @focus="focusPerson"
                 :site="drop.kind === 'site'"
               />
               <span aria-hidden="true" class="w-1 shrink-0" />

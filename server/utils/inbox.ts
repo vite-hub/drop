@@ -17,7 +17,7 @@ import {
   type InboxSend,
 } from "#shared/inbox"
 import { dropPath } from "#shared/links"
-import { siteHost } from "#shared/review"
+import { isSitePattern, siteCovers, siteHost } from "#shared/review"
 import { dropSeen, inboxDeliveries, inboxFollows, inboxMessages, user as users } from "../databases/default/index"
 import { actorOf, dropThread } from "./comments"
 import { type DropRow, findDrop, findDrops, permissions, toSummary } from "./drops"
@@ -111,25 +111,32 @@ export async function deliverComment(thread: CommentThread, message: CommentMess
     const { kind, folderId } = found.get(userId)!
     rows.push({ userId, messageId: message.id, dropId: drop.id, kind, folderId, at })
   }
-  if (only && rows.length)
-    await db.delete(dropSeen).where(
-      and(
-        eq(dropSeen.messageId, message.id),
-        inArray(
-          dropSeen.userId,
-          rows.map((row) => row.userId),
-        ),
-      ),
-    )
-  for (const values of chunkParameters(rows, { per: 6 }))
-    await db
+  for (const values of chunkParameters(rows, { per: 6 })) {
+    const delivery = db
       .insert(inboxDeliveries)
       .values(values)
       .onConflictDoUpdate({
         target: [inboxDeliveries.userId, inboxDeliveries.messageId],
         set: { kind: sql`excluded.kind`, folderId: sql`excluded.folder_id`, at: sql`excluded.at`, readAt: null },
-        setWhere: sql`${rankOf("excluded.kind")} > ${rankOf("inbox_deliveries.kind")}`,
+        setWhere: sql`${rankOf("excluded.kind")} > ${rankOf("inbox_deliveries.kind")}
+          OR (excluded.kind = 'mention' AND inbox_deliveries.kind = 'mention' AND excluded.at > inbox_deliveries.at)`,
       })
+    if (!only) {
+      await delivery
+      continue
+    }
+    const refreshed = await delivery.returning({ userId: inboxDeliveries.userId })
+    if (refreshed.length)
+      await db.delete(dropSeen).where(
+        and(
+          eq(dropSeen.messageId, message.id),
+          inArray(
+            dropSeen.userId,
+            refreshed.map(({ userId }) => userId),
+          ),
+        ),
+      )
+  }
 }
 
 type Row = {
@@ -146,12 +153,14 @@ type Row = {
   subject: string | null
   thread_id: string | null
   n: number | null
+  page: string | null
   folder_id: string | null
   link: string | null
   conversation_id: string | null
   recipient_id: string
   access_role: AccessRole | null
   access_state: AccessState | null
+  recipient_name?: string | null
 }
 
 const CURSOR = /^(\d{1,16})\.([cm]:[\w-]{1,128})$/
@@ -170,9 +179,9 @@ const before = (alias: string, after: { at: number; id: string } | null) =>
 
 const commentColumns = sql`m.body AS body, m.author_id AS author_id, m.author_name AS author_name,
   m.author_image AS author_image, coalesce(json_extract(m.actor, '$.name'), json_extract(m.actor, '$.id')) AS agent, NULL AS subject, t.id AS thread_id, t.n AS n,
-  NULL AS link, NULL AS conversation_id`
+  json_extract(t.metadata, '$.page') AS page, NULL AS link, NULL AS conversation_id`
 
-function newest(userId: string, after: { at: number; id: string } | null, limit: number) {
+function newest(userId: string, after: { at: number; id: string } | null, limit: number, includeSent: boolean) {
   const comments = db.all<Row>(sql`
     SELECT * FROM (
       SELECT 'c:' || d.message_id AS id, d.kind AS kind, d.at AS at, d.drop_id AS drop_id,
@@ -187,18 +196,24 @@ function newest(userId: string, after: { at: number; id: string } | null, limit:
   const messages = db.all<Row>(sql`
     SELECT * FROM (
       SELECT 'm:' || i.id AS id, i.kind AS kind, i.created_at AS at, i.drop_id AS drop_id,
-        (i.read_at IS NOT NULL) AS read, i.body AS body, i.sender_id AS author_id, u.name AS author_name,
+        (i.recipient_id <> ${userId} OR i.read_at IS NOT NULL) AS read,
+        i.body AS body, i.sender_id AS author_id, u.name AS author_name,
         u.image AS author_image, i.agent AS agent, i.subject AS subject, NULL AS thread_id, NULL AS n,
-        i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id, i.access_role, i.access_state, i.recipient_id
+        i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id, NULL AS page,
+        i.access_role, i.access_state, i.recipient_id,
+        CASE WHEN i.recipient_id <> ${userId} THEN coalesce(nullif(trim(recipient.name), ''), 'Guest') END AS recipient_name
       FROM inbox_messages i JOIN user u ON u.id = i.sender_id
-      WHERE i.recipient_id = ${userId}
+      LEFT JOIN user recipient ON recipient.id = i.recipient_id AND i.sender_id = ${userId}
+      WHERE i.recipient_id = ${userId} ${includeSent ? sql`OR i.sender_id = ${userId}` : sql``}
     ) x WHERE 1 = 1 ${before("x", after)} ORDER BY x.at DESC, x.id DESC LIMIT ${limit}`)
   return Promise.all([comments, messages])
 }
 
-function dropOf(drop: DropRow, n?: number | null) {
+function dropOf(drop: DropRow, n?: number | null, page?: string | null) {
   const label = drop.siteUrl
-    ? siteHost(drop.siteUrl)
+    ? siteHost(
+        isSitePattern(drop.siteUrl) && typeof page === "string" && siteCovers(drop.siteUrl, page) ? page : drop.siteUrl,
+      )
     : drop.labelKey && drop.labelNumber != null
       ? labelId(drop.labelKey, drop.labelNumber)
       : null
@@ -221,7 +236,15 @@ function toItem(row: Row, drops: Map<string, DropRow>, who: Identity): InboxItem
     image: row.author_image,
     agent: row.agent,
   }
-  const base = { id: row.id, kind: row.kind, createdAt: row.at, read: Boolean(row.read), author, body: row.body }
+  const base = {
+    id: row.id,
+    kind: row.kind,
+    createdAt: row.at,
+    read: Boolean(row.read),
+    author,
+    body: row.body,
+    ...(row.recipient_name ? { recipientName: row.recipient_name } : {}),
+  }
   if (row.access_role && row.access_state) {
     const owner = row.kind === "invitation" ? row.author_id : row.recipient_id
     if (!drop || !canInvite(drop) || owner !== drop.ownerId) return null
@@ -251,14 +274,19 @@ function toItem(row: Row, drops: Map<string, DropRow>, who: Identity): InboxItem
   return {
     ...base,
     subject: visible.title,
-    drop: dropOf(visible, row.n),
+    drop: dropOf(visible, row.n, row.page),
     ...(folder ? { folder: { id: folder.id, title: folder.title } } : {}),
     ...(row.thread_id ? { threadId: row.thread_id } : {}),
     ...(row.n ? { comment: row.n } : {}),
   }
 }
 
-export async function listInbox(event: H3Event, who: Identity, cursor?: string): Promise<InboxPage> {
+export async function listInbox(
+  event: H3Event,
+  who: Identity,
+  cursor?: string,
+  includeSent = false,
+): Promise<InboxPage> {
   const followed = await db
     .select({ id: inboxFollows.folderId })
     .from(inboxFollows)
@@ -267,12 +295,18 @@ export async function listInbox(event: H3Event, who: Identity, cursor?: string):
     .then((rows) => rows.map((row) => row.id))
   const items: InboxItem[] = []
   const known = await findDrops(followed, event)
-  const following = followed.filter((id) => readable(known.get(id), who))
+  const followedFolders = followed.flatMap((id) => {
+    const folder = known.get(id)
+    return readable(folder, who) && folder.kind === "folder"
+      ? [{ id, title: folder.title, updatedAt: folder.updatedAt }]
+      : []
+  })
+  const following = followedFolders.map(({ id }) => id)
   const fetched = INBOX_PAGE * 2
   let from = cursorFrom(cursor)
   let drained = false
   for (let round = 0; round < 4 && !drained && items.length <= INBOX_PAGE; round++) {
-    const sources = await newest(who.userId, from, fetched)
+    const sources = await newest(who.userId, from, fetched, includeSent)
     const merged = sources.flat().sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1))
     drained = merged.length <= fetched && sources.every((rows) => rows.length < fetched)
     const rows = merged.slice(0, fetched)
@@ -288,7 +322,7 @@ export async function listInbox(event: H3Event, who: Identity, cursor?: string):
   const page = items.slice(0, INBOX_PAGE)
   const last = page.at(-1)
   const next = items.length > INBOX_PAGE && last ? { at: last.createdAt, id: last.id } : drained ? null : from
-  return { items: page, following, ...(next ? { next: `${next.at}.${next.id}` } : {}) }
+  return { items: page, following, followedFolders, ...(next ? { next: `${next.at}.${next.id}` } : {}) }
 }
 
 const ReadIds = v.pipe(
