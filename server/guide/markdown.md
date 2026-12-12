@@ -137,7 +137,7 @@ Save sits below the fold on a laptop screen.
 
 ## Drafts
 
-A draft is a person's notes for a part of the doc that isn't written yet. It shows tinted and in italics, with a Draft label and a brace, and a **Copy prompt** button that copies `Address draft #d1 in <the doc's link>`. The person pastes that line into a chat with any agent.
+A draft is a person's notes for a part of the doc that isn't written yet. It shows tinted and in italics, with a Draft label and a **Copy prompt** button that copies `Address draft #d1 in <the doc's link>`. The person pastes that line into a chat with any agent.
 
 ```md
 ::draft{#d1 author="Fran"}

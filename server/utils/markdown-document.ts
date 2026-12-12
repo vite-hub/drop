@@ -257,8 +257,6 @@ const renderCallout: NodeHandler = async ([tag, attrs, ...children], { render })
 }
 
 const DRAFT_ID = /^[\w-]{1,40}$/
-const DRAFT_BRACE =
-  '<svg aria-hidden="true" class="drop-draft-brace" viewBox="0 0 16 100" preserveAspectRatio="none"><path d="M14 1 Q7 1 7 7 L7 44 Q7 50 2 50 Q7 50 7 56 L7 93 Q7 99 14 99" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>'
 const DRAFT_COPY_ICON =
   '<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5"/></svg>'
 const DRAFT_SPARK =
@@ -279,7 +277,7 @@ const renderDraft: NodeHandler = async ([, attrs, ...children], { render }) => {
   const head = `${DRAFT_SPARK}Written from the draft${agent ? `<span>· ${escapeHtml(agent)}</span>` : ""}`
   return (
     `<section class="drop-draft" id="draft-${escapeHtml(id)}" data-draft="${escapeHtml(id)}">` +
-    `<span class="drop-draft-tag"${author ? ` title="Notes by ${escapeHtml(author)}"` : ""}>Draft</span>${DRAFT_BRACE}` +
+    `<span class="drop-draft-tag"${author ? ` title="Notes by ${escapeHtml(author)}"` : ""}>Draft</span>` +
     `<div class="drop-draft-body"><div class="drop-draft-notes">${notes}</div>` +
     (reply ? `<div class="drop-draft-reply"><p class="drop-draft-reply-head">${head}</p>${reply}</div>` : "") +
     `</div><button type="button" class="drop-draft-copy" data-draft-prompt="${escapeHtml(id)}">${DRAFT_COPY_ICON}<span>Copy prompt</span></button></section>`
