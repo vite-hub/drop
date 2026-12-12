@@ -420,12 +420,22 @@ watch(
 )
 state.onWrote(() => (typingText.value = ""))
 
+function preloadEditor() {
+  if (import.meta.server || !drop.value.canEdit) return
+  void Promise.all([import("~/composables/live-room"), import("~/components/viewer/ViewerEditor.client.vue")]).catch(
+    (error: unknown) => reportClientError("editor-preload", error),
+  )
+}
+watch(moreOpen, (open) => {
+  if (open && showEditTool.value) preloadEditor()
+})
 function startEdit() {
   if (lightbox.value) return
   closeComments()
   popover.value = null
   closeChanges()
   detailsPop.value = false
+  preloadEditor()
   void live.open()
 }
 onMounted(() =>
@@ -1416,6 +1426,7 @@ function pillButton({ id, item }: PillAction) {
     "aria-label": id === "share" ? "Share drop" : item.label,
     "aria-pressed": item.type === "checkbox" ? Boolean(item.checked) : undefined,
     ...(id === "share" && { "aria-haspopup": "dialog" as const, "aria-expanded": shareOpen.value }),
+    ...(id === "edit" && { onPointerenter: preloadEditor, onFocus: preloadEditor }),
     "data-usage": id,
     "data-pill-icon": named ? undefined : "",
     icon: item.icon,
