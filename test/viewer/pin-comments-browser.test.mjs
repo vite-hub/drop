@@ -68,7 +68,20 @@ async function open(browser, width, list = markers, shown = view, content = html
               e.source.postMessage({ __drop: true, ...${JSON.stringify(shown)} }, "*");
               e.source.postMessage({ __drop: true, type: "markers", markers: ${JSON.stringify(list)} }, "*");
             });
-            window.toFrame = (message) => document.querySelector("iframe").contentWindow.postMessage({ __drop: true, ...message }, "*");</script>`,
+            window.toFrame = (message) => {
+              const frame = document.querySelector("iframe").contentWindow;
+              frame.postMessage({ __drop: true, ...message }, "*");
+              if (message.type !== "markers" || !message.markers.some((marker) => marker.kind === "area")) return;
+              return new Promise((resolve) => {
+                function settled(event) {
+                  if (event.source !== frame || !event.data?.__drop || event.data.type !== "settled") return;
+                  removeEventListener("message", settled);
+                  resolve();
+                }
+                addEventListener("message", settled);
+                frame.postMessage({ __drop: true, type: "settle" }, "*");
+              });
+            };</script>`,
           })
         : route.abort(),
   )
