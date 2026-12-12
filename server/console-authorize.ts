@@ -6,14 +6,22 @@ import { eq } from "drizzle-orm"
 import { user as users } from "./databases/default/index"
 import { roleOf, syncRole } from "./utils/identity"
 
-const MEMBER = { sections: ["site"], grants: ["comments-read", "comments-write"] } as const
+const MEMBER = { sections: ["site", "comments:read"], grants: ["comments-read", "comments-write"] } as const
+
+export const consoleReaders = new WeakMap<Request, { id: string; name: string }>()
 
 export default defineConsoleAuthorize(async (context) => {
   if (contentHost(new H3Event(context.request))) return new Response(null, { status: 404 })
   switch (context.via) {
     case "console": {
       const email = context.user.email
-      if (!email || roleOf({ email, emailVerified: true }) !== "admin") return MEMBER
+      if (!email || roleOf({ email, emailVerified: true }) !== "admin") {
+        consoleReaders.set(context.request, {
+          id: `site-access:${context.user.id}`,
+          name: context.user.name || "Member",
+        })
+        return MEMBER
+      }
       const [person] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1)
       if (person) await syncRole(person.id)
       return true
