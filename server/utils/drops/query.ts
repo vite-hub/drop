@@ -927,7 +927,7 @@ export async function dropDetail(
       reviewable ? folderReviewOf(row, who, days, { origin, in: inFolder }) : undefined,
       labelsOf([row]),
       row.head ? undefined : decisionsOf(row, who, appText === "agent" && row.version > 1),
-      row.kind === "folder" || isAttachment(row) ? undefined : unseenOn([row.id], who),
+      row.kind === "folder" || isAttachment(row) ? undefined : unseenOn([row.id], who, who?.actorKind === "browser"),
       isAttachment(row)
         ? undefined
         : import("../github-review").then((module) => module.githubReviewOf(row, who, event)),
