@@ -3207,7 +3207,7 @@ watch(
               />
             </UTooltip>
             <slot v-if="inInbox" name="inbox-tools" :thread-id="commentsOpen ? threadComment?.id : undefined" />
-            <InboxPopover
+            <LazyInboxPopover
               v-else-if="me && !editing && !marking"
               :drop-id="drop.id"
               :thread-id="popover?.type === 'thread' ? popover.id : undefined"
