@@ -11,6 +11,7 @@ import { shareNow, sharePolicy } from "./share"
 type Row = typeof drops.$inferSelect
 export interface Grant {
   share: Share
+  publishOnly?: true
 }
 
 const MAX_WALK = MAX_DEPTH + 2
@@ -81,11 +82,13 @@ export function resolveNode(row: Row, ancestors: Row[], days: number, now = Date
   const privateNotes = path.some((node) => node.role === "notes")
   const mode =
     sharePolicy().mode === "team" || path.some((node) => node.teamFolder && node.teamId) ? "team" : "personal"
-  const linkEditable = path.every((node) => LINK_EDITABLE.has(node.kind))
+  const folderEntry = ancestors.every((node) => node.kind === "folder")
   const shareAt = (node: Row, index: number): Share => {
     if (privateNotes || (notesFolderAt !== -1 && index >= notesFolderAt)) return "private"
     const share = shareNow(node, now, mode)
-    return share === "public_edit" && !linkEditable ? "public_comment" : share
+    return share === "public_edit" && (!LINK_EDITABLE.has(row.kind) || (index > 0 && !folderEntry))
+      ? "public_comment"
+      : share
   }
   const own = shareAt(row, 0)
   if (!ancestors.length)
@@ -123,7 +126,9 @@ export function resolveNode(row: Row, ancestors: Row[], days: number, now = Date
     ...fields,
     raw: row,
     ancestors,
-    grants: shares.flatMap((share) => (share === "private" ? [] : [{ share }])),
+    grants: shares.flatMap<Grant>((share, index) =>
+      share === "private" ? [] : [{ share, ...(index > 0 && share === "public_edit" ? { publishOnly: true } : {}) }],
+    ),
     ...(widest !== row ? { sharedFrom: { id: widest.id, title: widest.title } } : {}),
     expired: Boolean(fields.trashedAt) || isExpired(fields, now, days),
   }

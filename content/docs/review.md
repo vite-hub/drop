@@ -63,7 +63,7 @@ A **folder** groups drops that belong together, like the screenshots of one chan
 
 A folder shares and lives like one drop. Sharing it shares everything inside, though a drop inside can still be shared wider. Everything in it goes to the Trash and comes back with it. Folders don't count toward your plan; the drops in them do.
 
-Choose **Public, anyone edits** in **Share** to let signed-in people and their agents publish new versions of docs, HTML pages, apps, files, and images in the folder and its subfolders. Guests can comment. Boards, site reviews, and links stay comment-only. Changing the folder back to **Public, anyone comments** removes the edit access it granted.
+Choose **Public, anyone edits** in **Share** to let signed-in people and their agents publish new versions of docs, HTML pages, apps, files, and images in the folder and its subfolders. The folder link doesn't grant access to live Markdown editing or let others replace comment attachments. Guests can comment. Boards, site reviews, and links stay comment-only. Changing the folder back to **Public, anyone comments** removes the edit access it granted.
 
 An image in a folder opens with the folder's other images around it. Move between them with the arrows at its sides, the thumbnails in the bar at the bottom, <kbd>←</kbd> and <kbd>→</kbd>, or a swipe on a phone. Anyone who can open the folder sees them, at its share link too.
 
