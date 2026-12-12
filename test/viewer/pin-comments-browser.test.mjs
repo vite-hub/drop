@@ -85,6 +85,51 @@ async function open(browser, width, list = markers, shown = view, content = html
   return { context, page, frame }
 }
 
+test("areas saved in shaped prose are unplaced instead of drawn over other words", async () => {
+  const browser = await chromium.launch()
+  try {
+    const prose = '<p id="prose">Ship it (after the final check) <span id="word">today.</span></p>'
+    const shaped = prose.replace("(after", "<br> (after").replace("<span", "<br><span")
+    const legacy = await open(browser, 900, [], view, shaped)
+    const plain = await open(browser, 900, [], view, prose)
+    async function draw({ frame, page }) {
+      await page.evaluate(() => toFrame({ type: "tool", tool: "comment" }))
+      await frame.waitForFunction(() => document.querySelector("drop-comments")?.shadowRoot.querySelector(".draw"))
+      const { x, y, width, height } = await frame.locator("#word").boundingBox()
+      await page.mouse.move(x + 1, y + 1)
+      await page.mouse.down()
+      await page.mouse.move(x + width + 2, y + height - 1, { steps: 4 })
+      await page.mouse.up()
+      return (await page.waitForFunction(() => posts.find((message) => message.type === "area"))).jsonValue()
+    }
+    const oldArea = await draw(legacy)
+    const newArea = await draw(plain)
+    assert.equal(oldArea.selector, "#prose")
+    assert.equal(newArea.selector, "#prose")
+    assert.equal(newArea.areaLayout, "plain")
+    const word = await plain.frame.locator("#word").boundingBox()
+    const block = await plain.frame.locator("#prose").boundingBox()
+    assert.ok(block.x + (block.width * (oldArea.ox + oldArea.ow)) / 1000 < word.x)
+    const list = [
+      text("c1", null, { ...oldArea, kind: "area", areaLayout: undefined }),
+      text("c2", null, { ...oldArea, kind: "area", areaLayout: undefined, earlier: true }),
+      text("c3", null, { ...newArea, kind: "area" }),
+    ]
+    await plain.page.evaluate((markers) => toFrame({ type: "markers", markers }), list)
+    await plain.page.waitForFunction(() =>
+      posts.some((message) => message.type === "unplaced" && message.ids.join() === "c1,c2"),
+    )
+    const boxFor = (id) => plain.frame.locator(`[data-slot="comment-mark-area"][data-for="${id}"]`)
+    assert.equal(await boxFor("c1").count(), 0)
+    assert.equal(await boxFor("c2").count(), 0)
+    const box = await boxFor("c3").boundingBox()
+    assert.ok(box.x <= word.x + word.width / 2 && box.x + box.width >= word.x + word.width / 2)
+    assert.ok(box.y <= word.y + word.height / 2 && box.y + box.height >= word.y + word.height / 2)
+  } finally {
+    await browser.close()
+  }
+})
+
 const drawn = (frame) =>
   frame.evaluate(() => {
     const root = document.querySelector("drop-comments").shadowRoot

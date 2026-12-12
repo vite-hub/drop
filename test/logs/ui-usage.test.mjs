@@ -65,6 +65,16 @@ test("a batch adds to the day's shown and pressed rows, with no ids", async () =
   ])
 })
 
+test("an older tab's Shape prose counts do not discard the rest of the batch", async () => {
+  const zen = batch.counts.at(-1)
+  const shape = { ...zen, control: "shape" }
+  assert.equal((await post({ event: "ui.usage", counts: [shape, zen] })).status, 204)
+  assert.deepEqual(rows(), [{ ...zen, day: today, release }])
+  assert.deepEqual(logged[0].client.counts, [zen])
+  assert.equal((await post({ event: "ui.usage", counts: [shape] })).status, 204)
+  assert.equal(logged.length, 1)
+})
+
 test("a batch over D1's 100 parameters is split and still lands whole", async () => {
   const counts = ["shown", "click", "key", "palette"].flatMap((via) =>
     ["browse", "comment"].flatMap((mode) =>

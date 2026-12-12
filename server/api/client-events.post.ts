@@ -15,7 +15,10 @@ export default defineValidatedHandler({
     if (body.event === "ui.usage") {
       if (!useServerEnv(event).drop.usageCounts) return noContent()
       await requireRateLimit(event, "ui-usage", { key: clientAddress(event), limit: 30, window: "1m" })
-      await countUsage(body.counts)
+      const counts = body.counts.filter((entry) => entry.control !== "shape")
+      if (!counts.length) return noContent()
+      await countUsage(counts)
+      body.counts = counts
     } else await requireRateLimit(event, "client-event", { key: clientAddress(event), limit: 30, window: "1m" })
     useLogger(event).info(`Client: ${body.event}`, { action: "client-event", client: body })
     return noContent()

@@ -108,6 +108,7 @@ export const FrameMessage = v.variant("type", [
   v.object({
     type: v.literal("area"),
     kind: v.optional(v.picklist(["area", "image"])),
+    areaLayout: v.optional(v.literal("plain")),
     selector: v.string(),
     label: v.string(),
     ox: v.number(),
