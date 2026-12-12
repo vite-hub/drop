@@ -108,6 +108,7 @@ export const FrameMessage = v.variant("type", [
   v.object({
     type: v.literal("area"),
     kind: v.optional(v.picklist(["area", "image"])),
+    areaLayout: v.optional(v.literal("plain")),
     selector: v.string(),
     label: v.string(),
     ox: v.number(),
@@ -131,7 +132,6 @@ export const FrameMessage = v.variant("type", [
     focused: v.optional(v.boolean()),
   }),
   v.object({ type: v.literal("unplaced"), ids: v.array(v.string()) }),
-  v.object({ type: v.literal("shape-fits"), fits: v.boolean() }),
   v.object({
     type: v.literal("morphed"),
     changed: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),

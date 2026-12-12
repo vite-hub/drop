@@ -375,6 +375,7 @@ function pendingComment(entry: CommentsOutboxEntry, target: Target, view: Outbox
     ...base,
     ...words,
     kind: place.kind,
+    areaLayout: place.areaLayout,
     selector: place.selector,
     ox: place.ox,
     oy: place.oy,

@@ -266,12 +266,13 @@ export function useViewerAnnotations(options: {
       const marked = tool.value === "mark"
       if (marked) tool.value = "browse"
       if (commenting.value) {
-        const { kind = "area", selector, label, ox, oy, ow, oh, quote, ink } = message
+        const { kind = "area", areaLayout, selector, label, ox, oy, ow, oh, quote, ink } = message
         draftPlace.value = null
         popover.value = {
           type: "new",
           pending: {
             kind,
+            areaLayout,
             selector,
             label,
             ox,

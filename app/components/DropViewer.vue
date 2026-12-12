@@ -633,11 +633,8 @@ function nextWidth() {
 }
 const zen = useZen()
 const zenOn = computed(() => zen.value && !phone.value)
-const proseShape = useProseShape()
-const shapeFits = ref(false)
 const peek = ref(false)
 const toggleZen = () => (zen.value = !zen.value)
-const toggleShape = () => (proseShape.value = !proseShape.value)
 watch(zen, (on) => on && (moreOpen.value = false))
 
 const gallery = useGallery(drop, publicView)
@@ -672,8 +669,6 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     }),
     width: docWidth,
     zen: zenOn,
-    shape: proseShape,
-    shapeFits,
     annotations,
     draft: () => Boolean(writing.value),
     clickComments: commentMode,
@@ -1365,28 +1360,16 @@ const pillActions = computed(() => {
         ]
       : []),
   ]
-  const experimental: DropdownMenuItem[] = shapeFits.value
-    ? [
-        { type: "label" as const, label: "Experimental" },
-        {
-          type: "checkbox" as const,
-          label: "Shape prose",
-          icon: "i-mingcute-align-left-line",
-          checked: proseShape.value,
-          ...pick("shape", toggleShape),
-        },
-      ]
-    : []
   const actions = Object.entries({ share, about, view, review }).flatMap(([group, items]) =>
     items.map((item) => ({ id: String(item.action ?? item.usageControl), group, item })),
   )
-  return { actions: arrangePill(actions, pillLayout.value.order), experimental, danger }
+  return { actions: arrangePill(actions, pillLayout.value.order), danger }
 })
 type PillAction = (typeof pillActions.value.actions)[number]
 const inBar = (action: PillAction) => !MENU_ONLY.includes(action.id) && pillLayout.value.bar.includes(action.id)
 const barActions = computed(() => pillActions.value.actions.filter(inBar))
 const moreItems = computed<DropdownMenuItem[][]>(() => {
-  const { actions, experimental, danger } = pillActions.value
+  const { actions, danger } = pillActions.value
   const groups: DropdownMenuItem[][] = []
   let group = ""
   for (const action of actions) {
@@ -1400,7 +1383,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
     icon: "i-mingcute-settings-6-line",
     onSelect: () => (customizeOpen.value = true),
   }
-  return [...groups, [customize], experimental, danger].filter((items) => items.length)
+  return [...groups, [customize], danger].filter((items) => items.length)
 })
 const customizeRows = computed(() =>
   pillActions.value.actions.map(({ id, item }) => ({
@@ -1964,18 +1947,6 @@ function dropPalette() {
             onSelect: usage.palette("zen", toggleZen),
           },
         ]),
-    ...(shapeFits.value
-      ? [
-          {
-            label: "Shape prose",
-            description: "One clause per line, with joining words, negations, numbers and names colored",
-            suffix: "Experimental",
-            icon: "i-mingcute-align-left-line",
-            active: proseShape.value,
-            onSelect: usage.palette("shape", toggleShape),
-          },
-        ]
-      : []),
     ...(widens.value
       ? widths.map((width) => ({
           label: width.label,
@@ -2674,6 +2645,7 @@ watch(
       :key="popover.type === 'thread' ? popover.id : 'new'"
       ref="popoverRef"
       :comment="threadComment"
+      :unplaced="drop.kind === 'markdown' && Boolean(threadComment && unplaced.has(threadComment.id))"
       :screenshot="threadComment ? screenshots.get(threadComment.id) : undefined"
       :pending="popover.type === 'new' ? popover.pending : undefined"
       :draft="popover.type === 'new' ? popover.body : undefined"
