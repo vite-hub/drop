@@ -1,3 +1,4 @@
+import ACTIVITY_CSS from "./comment-activity.css?raw"
 import THEME from "./theme.css?raw"
 import { prependToHead } from "./html-head"
 import { CAPTURE } from "./viewport-capture"
@@ -359,19 +360,22 @@ export const INK = String.raw`const SVG = "http://www.w3.org/2000/svg";
   ${REPLY_FACES}
   /** The faces of those who answered, where the count goes: m.repliers are the ones to draw, m.answered how many there are. */
   function answeredFaces(m) {
-    const people = Array.isArray(m.repliers) ? m.repliers : [], total = m.answered || people.length;
+    const replies = Array.isArray(m.repliers) ? m.repliers : [];
+    const busy = m.activity && !replies.some((p) => p.name === m.activity.name);
+    const people = busy ? [m.activity, ...replies] : replies, total = (m.answered || replies.length) + (busy ? 1 : 0);
     if (!people.length) return null;
     const into = document.createElement("b");
     into.className = "rf"; into.setAttribute("aria-hidden", "true");
     faceStack(into, people, total, (person) => {
       const chip = document.createElement("span");
+      if (person.name === m.activity?.name) chip.dataset.busy = "";
       chip.className = "chip"; chip.dataset.initials = initials(person.name); chip.style.background = faceTint(person.name);
       if (person.image) { const img = document.createElement("img"); img.alt = ""; img.referrerPolicy = "no-referrer"; img.onload = () => { delete chip.dataset.initials; chip.style.background = "none"; chip.appendChild(img); }; img.src = person.image; }
       return chip;
     }, (n) => { const more = document.createElement("span"); more.className = "more"; more.dataset.count = "+" + n; return more; });
     return into;
   }
-  const answeredBy = (m) => (Array.isArray(m.repliers) && m.repliers.length ? ", answered by " + m.repliers.map((person) => person.name).join(", ") + (m.answered > m.repliers.length ? " and " + (m.answered - m.repliers.length) + " more" : "") : "");`
+  const answeredBy = (m) => (m.unread ? ", unread reply" : "") + (m.activity ? ", " + m.activity.name + " " + m.activity.label : "") + (Array.isArray(m.repliers) && m.repliers.length ? ", answered by " + m.repliers.map((person) => person.name).join(", ") + (m.answered > m.repliers.length ? " and " + (m.answered - m.repliers.length) + " more" : "") : "");`
 
 const ANNOTATOR_SCRIPT = String.raw`(() => {
   const AUTHORED = __AUTHORED__, THEMED = __THEMED__, DARK = __DARK__;
@@ -433,6 +437,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     '.rail{position:absolute;height:0}.rail .g>.cr-bub{display:none}.rail .g>.cr-card{position:absolute;margin:0}.rail .cr-card{float:none;clear:none;cursor:pointer}' +
     '.rail .g:has(.cr-tg:checked)>*{z-index:1}.rail .g[data-covered]>.cr-card{visibility:hidden}.rail .cr-av{overflow:hidden}.rail .cr-av img{display:block;width:100%;height:100%;object-fit:cover}' +
     '.rail .cr-entry{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}' +
+    '.rail .cr-entry:has(.drop-activity)>span:last-child{display:block;margin-top:3px}' +
     '.rail .cr-card small{display:block;margin-top:.25rem;color:var(--_comark-muted);font-size:.75rem}.rail .cr-card small[data-delivery="failed"]{color:var(--destructive,#dc2626)}' +
     '</style>';
   // While Comark's zoom holds this layer (see onZoom), the page's own marks, which sit at page coordinates, stay hidden
@@ -507,11 +512,11 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   // generated. The quote takes the package's anchor look (.cr-cm), as a highlight.
   const BUBBLE_ICON = ${JSON.stringify(`<svg viewBox="0 0 256 256" aria-hidden="true">${COMMENT_ICON_PATHS}</svg>`)};
   const BUBBLES = document.createElement("style");
-  BUBBLES.textContent = COMMENTS_CSS +
+  BUBBLES.textContent = COMMENTS_CSS + ${JSON.stringify(ACTIVITY_CSS)} +
     'html[data-drop-reading-quote] drop-bubble[data-drop-bubble]{display:none!important}' +
-    'drop-bubble.cr-bub{margin-left:.25em;padding:0;border:0;background:none;vertical-align:baseline}drop-bubble.cr-bub::before{content:"\\2060"}' +
+    'drop-bubble.cr-bub{margin-left:.25em;padding:0;border:0;background:none;vertical-align:baseline;line-height:0}drop-bubble.cr-bub::before{content:"\\2060"}' +
     // Drop's bubble stands out from the page, as its selection bar does: dark on a light theme, white on a dark one.
-    'drop-bubble.cr-bub>.pl{display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 3px 0 4px;box-sizing:border-box;vertical-align:middle;border-radius:10px;background:var(--foreground);color:var(--background);font:600 11px/1 var(--font-sans);font-variant-numeric:tabular-nums;transition:box-shadow .12s}' +
+    'drop-bubble.cr-bub>.pl{position:relative;display:inline-flex;margin-block:-10px;min-width:36px;justify-content:center;align-items:center;gap:3px;height:20px;padding:0 3px 0 4px;box-sizing:border-box;vertical-align:middle;border-radius:10px;background:var(--foreground);color:var(--background);font:600 11px/1 var(--font-sans);font-variant-numeric:tabular-nums;transition:box-shadow .12s}' +
     'drop-bubble.cr-bub>.pl>svg{width:12px;height:12px;flex:none;fill:none;stroke:currentColor;stroke-width:20;stroke-linecap:round;stroke-linejoin:round}' +
     'drop-bubble.cr-bub b{font:inherit;color:inherit}drop-bubble.cr-bub b::before{content:attr(data-n)}drop-bubble.cr-bub b:not(.rf){padding-right:2px}drop-bubble.cr-bub b.rf{display:flex;align-items:center}drop-bubble.cr-bub b.rf::before{content:none}' +
     ${JSON.stringify(replyFacesCss("drop-bubble.cr-bub .rf", 14, "var(--foreground)", 7) + "drop-bubble.cr-bub .rf{pointer-events:none}drop-bubble.cr-bub .rf .chip[data-initials]::before{content:attr(data-initials)}drop-bubble.cr-bub .rf .more::before{content:attr(data-count)}")} +
@@ -797,6 +802,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const ins = document.createElement("drop-ins");
     ins.className = "cr-sg"; ins.dataset.id = m.id; ins.dataset.text = m.suggestion; ins.title = "Suggested: " + m.suggestion;
     ins.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const r = ins.getBoundingClientRect(); post({ type: "marker", id: m.id, clientX: r.right, clientY: r.top }); };
+    if (!view.pins && !view.only.has(m.id)) ins.style.visibility = "hidden";
     afterQuote(range).insertNode(ins);
     inserts.push(ins);
   }
@@ -814,7 +820,9 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const faces = answeredFaces(m);
     if (faces) pill.appendChild(faces);
     else if (replies) { const count = document.createElement("b"); count.dataset.n = String(replies + 1); pill.appendChild(count); }
+    activityBadge(pill, m.activity, m.unread);
     bubble.appendChild(pill);
+    if (!view.pins && !view.only.has(m.id)) { bubble.style.visibility = "hidden"; bubble.inert = true; }
     afterQuote(range).insertNode(bubble);
     bubbles.set(m.id, bubble);
   }
@@ -835,7 +843,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   let pinsPrimed = false, draftPinShown = false, quietUntil = 0;
   /** The right edge of the doc's text, and room for a pin beside it: a narrow page pads the column to make that room. */
   function gutter() {
-    const root = document.documentElement, want = pinMode() && (drafting() || shownMarkers().some((m) => m.kind === "text"));
+    const root = document.documentElement, want = pinMode() && (drafting() || markers.some((m) => m.kind === "text"));
     if (!want) { root.removeAttribute("data-drop-pins"); return 0; }
     root.removeAttribute("data-drop-pins");
     let r = article.getBoundingClientRect(), pad = parseFloat(getComputedStyle(article).paddingRight) || 0;
@@ -879,6 +887,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.waiting) waitingBadge(dot, m);
     else if (faces) dot.appendChild(faces);
     else if (replies) { const count = document.createElement("b"); count.textContent = String(replies + 1); count.setAttribute("aria-hidden", "true"); dot.appendChild(count); }
+    activityBadge(dot, m.activity, m.unread);
     dot.setAttribute("aria-label", "Comment by " + (m.author || "someone") + (m.waiting ? ", " + waitingText(m).toLowerCase() : replies ? ", " + (replies + 1) + " comments" : "") + answeredBy(m));
     dot.setAttribute("aria-expanded", String(m.id === opened));
     if (m.id === opened) dot.dataset.active = "true";
@@ -894,7 +903,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   // an image, is centered on it.
   const PIN = 28;
   function placePin(m, x, y, into, away) {
-    const round = m.kind !== "text", look = [round, m.resolved, m.id === active, away, m.waiting, JSON.stringify(m.repliers || [])].join();
+    const round = m.kind !== "text", look = [round, m.resolved, m.id === active, away, m.waiting, m.unread, JSON.stringify(m.activity), JSON.stringify(m.repliers || [])].join();
     const left = round ? x - PIN / 2 : x, top = round ? y - PIN / 2 : y - PIN;
     // A comment still in the outbox has no number yet.
     const title = (m.author || "Comment") + " · " + (m.waiting ? waitingText(m) : "#" + m.n) + (away ? " · on something that opens here" : "") + answeredBy(m);
@@ -917,6 +926,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const faces = answeredFaces(m);
     if (m.waiting) waitingBadge(dot, m);
     else if (faces) dot.appendChild(faces);
+    activityBadge(dot, m.activity, m.unread);
     dot.title = title;
     dot.dataset.image = m.image || "";
     dot.style.left = left + "px"; dot.style.top = top + "px"; dot.dataset.id = m.id;
@@ -928,9 +938,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   const shownMarkers = () => (view.pins ? markers : markers.filter((m) => view.only.has(m.id)));
   function render() {
     lastPins = new Map(Array.from(marks.querySelectorAll(':scope > [data-slot="comment-mark-pin"][data-id]:not(.gp)'), (dot) => [dot.dataset.id, dot]));
-    // Hidden comments (the toolbar's eye) give the doc its margin back, so the column centers again. Shown before
-    // drawing, so the margin's cards measure their size when the eye turns them back on. While hidden, the layer still
-    // shows the comments Drop names (view.only) and the reader's draft pin.
+    // Keep the margin and inline space when the eye hides comments, so the reader stays on the same line.
     const shown = shownMarkers();
     marks.style.display = view.pins || shown.length || drafting() ? "" : "none";
     const layer = zoom && zoomLayer(), zoomMarks = layer && layer.querySelector(".marks");
@@ -947,16 +955,16 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const ranges = new Map(markers.filter((m) => m.kind === "text" && m.quote).map((m) => [m.id, findRange(m.selector, m.quote)]));
     // Under a zoom the page's comments don't draw, so the column stays as it was.
     const pins = pinMode() && !zoom;
-    const wide = zoom ? document.documentElement.getAttribute("data-drop-rail") === "open" : !pins && setRail(view.pins && (drafting() || markers.some((m) => inRail(m) && ranges.get(m.id))));
+    const wide = zoom ? document.documentElement.getAttribute("data-drop-rail") === "open" : !pins && setRail(drafting() || markers.some((m) => inRail(m) && ranges.get(m.id)));
     if (pins) setRail(false);
     const gutterX = pins ? gutter() : 0;
     textRanges = [];
-    if (wide && view.pins && !zoom) {
+    if (wide && !zoom) {
       if (!BUBBLES.isConnected) document.head.appendChild(BUBBLES);
       for (const m of markers) if (inRail(m) && ranges.get(m.id)) insertBubble(m, ranges.get(m.id));
     }
     // After the bubbles: each is inserted at its quote's end, so the new words land between the quote and its bubble.
-    const redlined = !zoom ? shown.filter((m) => suggests(m) && ranges.get(m.id)) : [];
+    const redlined = !zoom ? markers.filter((m) => suggests(m) && ranges.get(m.id)) : [];
     for (const m of redlined) insertSuggestion(m, ranges.get(m.id));
     // The strike's style is in BUBBLES too: a deletion with no margin open still needs it.
     if (redlined.length && !BUBBLES.isConnected) document.head.appendChild(BUBBLES);
@@ -1204,6 +1212,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       name.textContent = m.author || "Comment";
       // A suggestion sent without a note says what it suggests; the redline in the text shows the words.
       body.textContent = m.body || (m.suggestion == null ? "" : m.suggestion ? "Suggested an edit" : "Suggested deleting this");
+      activityBadge(card, null, m.unread);
+      activityBadge(name, m.activity, false, true);
       entry.append(avatar, name, body);
       card.appendChild(entry);
       if (m.waiting) { const wait = document.createElement("small"); wait.dataset.delivery = m.waiting === "failed" ? "failed" : "pending"; wait.textContent = waitingText(m); card.appendChild(wait); }
@@ -2159,6 +2169,11 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.type === "scroll-by" && typeof m.y === "number") scrollBy({ top: m.y, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     if (m.type === "scroll-key") keyScroll(m.key, m.shift === true);
     if (m.type === "focus") focusMarker(m);
+    if (m.type === "focus-draft") {
+      let el;
+      try { el = document.querySelector(m.selector); } catch { return; }
+      if (el) el.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
   });
   // Escape under a tool unpicks the measured element, else goes to Drop, which closes what's open or puts the tool down.
   // Caught first, so Comark's zoom under the layer stays open.

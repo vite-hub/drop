@@ -65,7 +65,7 @@ export default defineMcpTool({
       const message = await replyToQuestion(event, drop, who, question, text, declared)
       if (resolve) await resolveQuestion(event, drop, who, decision, true, declared)
       logDrop(event, drop, { change: resolve ? "reply-resolve" : "reply" })
-      const watch = await ownWatch(event, drop, who, start)
+      const watch = await ownWatch(event, drop, who, start, declared?.harness)
       return {
         content: [
           {
@@ -110,7 +110,7 @@ export default defineMcpTool({
       () => null,
     )
     const replied = `Replied to #${n}${resolved ? " and resolved it" : ""}.${resolve && !resolved ? " The thread changed. Read it again before resolving. Do not send the answer twice." : ""}`
-    const watch = await ownWatch(event, drop, who, start)
+    const watch = await ownWatch(event, drop, who, start, declared?.harness)
     return {
       content: [
         {

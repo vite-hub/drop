@@ -56,6 +56,7 @@ export function useViewerFrame(options: {
   touch?: (message: Extract<FrameMessage, { type: "touch" }>, box: FrameBox) => void
   shortcut?: (key: string, tool?: ViewerTool) => boolean
   presence?: Presence
+  unreadMessages?: Ref<Set<string>>
   neighbours?: () => readonly DropDetail[]
   heading?: (id: string, copy: boolean) => void
   question?: (id: string) => void
@@ -567,7 +568,13 @@ export function useViewerFrame(options: {
       if (origin || oldOrigin) reloadFrame()
     },
   )
-  watch([ready, options.pinned], () => {
+  function activityFor(n: number) {
+    const person = options.presence?.threads.value.get(n)
+    if (!person) return
+    const image = person.image && URL.parse(person.image, window.location.origin)
+    return { ...person, image: image && image.protocol === "https:" ? image.href : null }
+  }
+  watch([ready, options.pinned, () => options.presence?.threads.value, () => options.unreadMessages?.value], () => {
     if (ready.value)
       send({
         type: "markers",
@@ -614,6 +621,8 @@ export function useViewerFrame(options: {
             body,
             replies: replies.length,
             ...answeredBy({ authorId, agent, replies }, window.location.origin),
+            activity: activityFor(n),
+            unread: replies.some((reply) => options.unreadMessages?.value.has(reply.id)),
             ...(delivery ? { waiting: delivery.status } : {}),
           }),
         ),

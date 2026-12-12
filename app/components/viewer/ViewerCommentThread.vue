@@ -11,6 +11,7 @@ const props = defineProps<{
   screenshot?: SiteReviewItem["screenshot"]
   pending?: PendingComment
   comment?: DropComment
+  activity?: { name: string; label: string; image?: string }
   canAccept?: boolean
   accepting?: boolean
   version?: number
@@ -302,6 +303,14 @@ const edit = (messageId: string, text: string, ids: string[]) =>
           <span v-if="agentOf(message.id)?.via">via {{ agentOf(message.id)?.via }}</span>
           <AgentThreadLink :thread="agentOf(message.id)?.thread" />
         </p>
+        <span
+          v-if="activity && message.id === comment.messageId"
+          class="inline-flex items-center gap-1"
+          :title="activity.name"
+        >
+          <UAvatar :alt="activity.name" :src="activity.image" size="3xs" />
+          <ViewerTyping :label="activity.label" />
+        </span>
       </template>
       <template #anchor>
         <div class="space-y-2 px-3 pt-3 empty:hidden">

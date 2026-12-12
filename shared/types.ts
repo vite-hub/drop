@@ -210,6 +210,7 @@ export interface DropApproval {
 }
 
 export interface DropUnseen {
+  messages?: string[]
   count: number
   at: number
   by: string

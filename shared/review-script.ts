@@ -116,6 +116,8 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .away { color: var(--muted); font-size: 12px; }
 .pins { position: fixed; inset: 0; pointer-events: none; }
 .pin { position: fixed; left: 0; top: 0; display: grid; place-items: center; width: 28px; height: 28px; margin: -28px 0 0 0; padding: 0; overflow: hidden; border: 0; border-radius: 14px 14px 14px 3px; background: var(--primary); color: var(--primary-fg); font: 600 11px/1 ui-sans-serif, system-ui, sans-serif; cursor: pointer; pointer-events: auto; box-shadow: 0 1px 4px rgb(0 0 0 / .3), 0 0 0 2px var(--bg); transition: scale 120ms; transform-origin: bottom left; }
+.pin:has(.drop-dots, .drop-unread) { overflow: visible; }
+.pin > img { border-radius: inherit; }
 .pin img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 .pin:hover, .pin.open { scale: 1.12; }
 .pin.done { opacity: .6; filter: grayscale(1); }
@@ -162,9 +164,10 @@ drop-review-pill:is([edge=left], [edge=right]) .track { flex-direction: column; 
 .ink .mk { stroke-opacity: .4; stroke-linecap: butt; }
 /* Who else is on the review now (the people button): their faces, ringed in their cursor's color. */
 .seg .people { gap: 0; padding: 0 6px; }
-.people .face { display: grid; place-items: center; width: 20px; height: 20px; margin-left: -4px; overflow: hidden; border-radius: 50%; background: var(--vitehub-pill-hover); color: inherit; font: 600 9px/1 ui-sans-serif, system-ui, sans-serif; box-shadow: 0 0 0 1.5px var(--face, transparent); transition: opacity 200ms ease, filter 200ms ease; }
+.people .face { position: relative; display: grid; place-items: center; width: 20px; height: 20px; margin-left: 2px; overflow: visible; border-radius: 50%; background: var(--vitehub-pill-hover); color: inherit; font: 600 9px/1 ui-sans-serif, system-ui, sans-serif; box-shadow: 0 0 0 1.5px var(--face, transparent); transition: opacity 200ms ease, filter 200ms ease; }
 .people .face:first-child { margin-left: 0; }
-.people .face img { width: 100%; height: 100%; object-fit: cover; }
+.people .face.agent { box-shadow: none; }
+.people .face img { border-radius: 50%; width: 100%; height: 100%; object-fit: cover; }
 .people .more { margin-left: 4px; font: 500 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
 /* Not a mode the pill has on: pressed only says the cursors show, which the faces' rings already say. */
 .seg .people[aria-pressed] { background: none; color: inherit; }
@@ -739,7 +742,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       unseen = answer.unseen && answer.unseen.count > 0 ? answer.unseen : null;
       // The pending pin belongs to the page it was sent from.
       if (sending && sending.page === here && !threads.some((item) => item.requestId === sending.requestId)) threads.unshift(sending);
+      if (presence) onPresence();
       render();
+      const opened = threads.find((item) => item.n === openN);
+      if (opened && unreadReply(opened)) markSeen(opened);
       void joinPresence();
       void loadFolder();
     } catch (e) {}
@@ -756,12 +762,13 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     return url?.protocol === "https:" ? url.href : null;
   }
   function avatar(person, into) {
-    into.textContent = initials(person.name);
+    const fallback = document.createTextNode(initials(person.name));
+    into.replaceChildren(fallback);
     const src = imageOf(person);
     if (!src) return into;
     const img = document.createElement("img");
     img.alt = ""; img.referrerPolicy = "no-referrer";
-    img.onload = () => { into.textContent = ""; into.appendChild(img); };
+    img.onload = () => fallback.replaceWith(img);
     img.src = src;
     return into;
   }
@@ -771,11 +778,19 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // Once someone besides the author has answered, the pin shows who, as a stack of their faces: three, or two and the
   // count of the rest, like the people button. An agent answering through the author's account counts, as itself.
   const participantKey = (person) => person.participant || person.name;
+  const busyThreads = new Map();
+  const unreadReply = (item) => item.replies.some((reply) => unseen?.messages?.includes(reply.id));
   function repliers(item) {
     const seen = new Set([participantKey(item.author)]), people = [];
     for (const { author } of item.replies) {
       const key = participantKey(author);
-      if (!seen.has(key)) { seen.add(key); people.push(author.agent ? { ...author, name: author.agent } : author); }
+      if (!seen.has(key)) { seen.add(key); people.push({ ...author, name: author.agent || author.name }); }
+    }
+    const busy = busyThreads.get(item.n);
+    if (busy) {
+      const known = people.find((person) => person.name === busy.name);
+      if (known) known.label = busy.label;
+      else people.unshift(busy);
     }
     return people;
   }
@@ -788,6 +803,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     pin.style.background = pin.style.color = "";
     faceStack(pin, people, people.length, (person) => {
       const chip = avatar(person, el("span", "chip"));
+      if (person.label) chip.dataset.busy = "";
       chip.style.background = faceTint(person.name);
       return chip;
     }, (n) => el("span", "more", "+" + n));
@@ -977,8 +993,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       pin.classList.toggle("open", items.some((shown) => shown.n === openN));
       for (const shown of rest) pinFor.get(shown.n).hidden = true;
       const answered = many ? [] : single;
-      const content = JSON.stringify([many, first.author.name, first.author.image, answered.map((person) => [participantKey(person), person.name, person.image])]);
-      pin.title = many ? items.length + " comments here" : pin.dataset.title;
+      const activity = items.map((item) => busyThreads.get(item.n)).find(Boolean);
+      const unread = items.some(unreadReply);
+      const content = JSON.stringify([many, activity, unread, first.author.name, first.author.image, answered.map((person) => [participantKey(person), person.name, person.image])]);
+      pin.title = activity ? activity.name + " \u00b7 " + activity.label + "\u2026" : many ? items.length + " comments here" : pin.dataset.title;
       if (pin.dataset.content === content) continue;
       pin.dataset.content = content;
       pin.dataset.many = many;
@@ -991,7 +1009,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
         if (answered.length) pin.style.setProperty("--pin-width", width + "px");
         if (answered.length) stack(pin, answered); else face(pin, first.author);
       }
-      pin.setAttribute("aria-label", many ? pin.title : pin.dataset.label + (answered.length ? ", answered by " + answered.map((person) => person.name).join(", ") : ""));
+      activityBadge(pin, activity, unread);
+      const replies = answered.filter((person) => person !== activity);
+      pin.setAttribute("aria-label", many ? pin.title : pin.dataset.label + (unread ? ", unread reply" : "") + (activity ? ", " + pin.title : "") + (replies.length ? ", answered by " + replies.map((person) => person.name).join(", ") : ""));
     }
     mark.hidden = !at;
     if (at) place(mark, { left: at.rect.left - 3, top: at.rect.top - 3, width: at.rect.width + 6, height: at.rect.height + 6 });
@@ -1100,6 +1120,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     openN = n;
     thread.hidden = false;
     renderThread(item);
+    if (unseen?.messages?.includes(item.messageId) || unreadReply(item)) markSeen(item);
     layout();
     $("textarea", thread).focus({ preventScroll: true });
   }
@@ -1177,6 +1198,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     items.textContent = "";
     shownImages.clear();
     const first = entry(item.author, item.createdAt, item.body, item.images);
+    activityBadge($(".meta", first), busyThreads.get(item.n), false, true);
     const placed = pointOf(item);
     const gone = away(item) ? "Outdated: the page no longer has " : "Was on ";
     if (!placed && item.element && item.element.label) first.insertBefore(el("p", "where", gone + item.element.label), first.children[1]);
@@ -1214,10 +1236,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
 
   let seenWrites = Promise.resolve();
-  function markSeen() {
+  function markSeen(opened) {
     const active = session;
-    if (!active || active !== listedSession || listedPage !== pageKey() || targetId === "notes" || list.hidden) return;
-    const messages = shownList().flatMap((item) => [item.messageId, ...item.replies.map((reply) => reply.id)]).filter(Boolean);
+    if (!active || active !== listedSession || listedPage !== pageKey() || targetId === "notes" || (!opened && list.hidden)) return;
+    const messages = (opened ? [opened] : shownList()).flatMap((item) => [item.messageId, ...item.replies.map((reply) => reply.id)]).filter(Boolean);
     if (!messages.length) return;
     seenWrites = seenWrites.then(async () => {
       if (session !== active) return;
@@ -1455,6 +1477,13 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       if (note.value && note.scrollHeight > note.clientHeight) note.style.height = note.scrollHeight + "px";
     };
     note.addEventListener("input", fit);
+    note.addEventListener("input", () => {
+      if (!note.value.trim()) return stopTyping();
+      if (form === pop && area) sendTyping({ spot: { selector: area.selector, ...area.spot } });
+      else if (openN !== null) sendTyping({ thread: openN });
+    });
+    note.addEventListener("blur", stopTyping);
+    form.addEventListener("submit", stopTyping);
     // In the extension only the reviewer's own press or ⌘Enter sends: a click a script makes does nothing.
     let armed = false;
     if (trustedOnly) submit.addEventListener("click", (e) => { if (e.isTrusted) armed = true; else e.preventDefault(); });
@@ -2199,7 +2228,29 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   let pointerSent = 0, pointerTimer = 0, pointerAt = null, cursorsShown = true, selected = null;
   try { cursorsShown = localStorage.getItem("drop-review-cursors") !== "off"; } catch (e) {}
   const herePage = () => location.origin + pageKey();
-  let presencePage = herePage();
+  let presencePage = herePage(), typingTimer = 0;
+  function stopTyping() {
+    clearTimeout(typingTimer);
+    if (presence && typingTimer) presence.room.setLocal("typing", null);
+    typingTimer = 0;
+  }
+  function sendTyping(target) {
+    if (!presence) return;
+    if (!typingTimer) presence.room.setLocal("typing", target);
+    clearTimeout(typingTimer);
+    typingTimer = setTimeout(stopTyping, 4000);
+  }
+  addEventListener("blur", stopTyping);
+  const watchers = new Map();
+  every(() => {
+    const now = Date.now();
+    let changed = false;
+    for (const [id, agent] of watchers) {
+      if (agent.until <= now) { watchers.delete(id); changed = true; }
+      else if (agent.working && agent.working.until <= now) { agent.working = null; changed = true; }
+    }
+    if (changed) onPresence();
+  }, 5000);
   const cursors = mountCursors(root, (x, y) => document.elementsFromPoint(x, y).find((node) => node !== host && node !== document.documentElement) || null, {
     signal,
     selectionScope: herePage,
@@ -2213,6 +2264,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const at = herePage();
     if (presencePage === at) return;
     presencePage = at;
+    stopTyping();
     selected = null;
     cursors.resetSelection();
     clearTimeout(pointerTimer);
@@ -2243,6 +2295,14 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       presence = { room, you: answer.you && answer.you.id, expiresAt: Number(answer.expiresAt) || 0, comments: "" };
       room.onUpdate(onPresence);
       room.onNotice((body) => {
+        if (body && body.type === "watch") {
+          if (room !== presence?.room) return;
+          const id = JSON.stringify([body.owner, body.name, body.via]);
+          const working = body.working ? { ...body.working, until: Date.now() + 90000 } : watchers.get(id)?.working;
+          watchers.set(id, { ...body, id, agent: true, working, until: Date.now() + 60000 });
+          onPresence();
+          return;
+        }
         if (body && body.type === "approval") { folderFor = null; void loadFolder(true); return; }
         primaryComments = true;
         void refresh();
@@ -2255,10 +2315,14 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
   function leavePresence() {
     if (!presence) return;
+    stopTyping();
+    watchers.clear();
+    busyThreads.clear();
     presence.room.destroy();
     presence = null;
     cursors.set([]);
     peopleButton.hidden = true;
+    facesKey = "";
   }
   // A dropped socket comes back on its own while its ticket holds; after that, a new ticket.
   function onPresence() {
@@ -2272,27 +2336,38 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const states = current.room.states();
     const people = current.room.people();
     const me = current.you;
-    const others = new Map();
+    const others = new Map(), here = herePage(), shown = [];
     for (const person of people) {
       if (person.id === me) continue;
-      // Someone whose every tab is hidden or idle isn't here: no grayed faces for people who already left.
       const state = states.get(person.clientId) || {};
-      if (state.active === false || others.has(person.id)) continue;
-      others.set(person.id, person);
+      if (state.active === false) continue;
+      const typing = state.at === here && state.typing;
+      const draft = typing && typing.spot;
+      const target = typing && Number.isInteger(typing.thread) ? { thread: typing.thread } : draft && typeof draft.selector === "string" ? { selector: draft.selector } : null;
+      if (!others.has(person.id) || target) others.set(person.id, { ...person, target });
+      if (state.at !== here || (!cursorsShown && !draft)) continue;
+      const found = draft || state.cursor;
+      const spot = found && typeof found.selector === "string" && Number.isFinite(found.x) && Number.isFinite(found.y) ? found : null;
+      const s = cursorsShown && state.selection, selection = s && typeof s.selector === "string" && Number.isInteger(s.start) && Number.isInteger(s.end) && s.start >= 0 && s.end > s.start ? { selector: s.selector.slice(0, 1000), start: s.start, end: s.end } : null;
+      if (!spot && !selection) continue;
+      shown.push({ key: String(person.clientId), name: person.name, color: person.color, ...(spot ? { selector: spot.selector.slice(0, 1000), x: spot.x, y: spot.y } : {}), ...(draft ? { typing: true, image: imageOf(person) } : {}), ...(selection ? { selection } : {}) });
+    }
+    for (const agent of watchers.values()) {
+      const item = agent.working && threads.find((t) => t.n === agent.working.thread && !t.resolved);
+      const target = item && (item.replies.at(-1)?.id ?? item.messageId) === agent.working.last ? { thread: item.n } : null;
+      others.set(agent.id, { ...agent, target });
+    }
+    const before = JSON.stringify([...busyThreads]);
+    busyThreads.clear();
+    for (const person of others.values()) if (person.target?.thread) {
+      busyThreads.set(person.target.thread, { name: person.name, image: imageOf(person), label: person.agent ? "Working" : "Typing" });
+    }
+    if (before !== JSON.stringify([...busyThreads])) {
+      const opened = threads.find((item) => item.n === openN);
+      if (opened) renderThread(opened);
+      schedule();
     }
     renderPeople([...others.values()]);
-    const here = herePage(), shown = [];
-    if (cursorsShown) {
-      for (const [clientId, state] of states) {
-        // Someone writing a comment points at what they comment on, and their words show before they send them.
-        const typing = state.typing && typeof state.typing.text === "string" ? state.typing : null;
-        const person = people.find((p) => p.clientId === clientId), found = (typing && typing.spot) || state.cursor;
-        const spot = found && typeof found.selector === "string" && Number.isFinite(found.x) && Number.isFinite(found.y) ? found : null;
-        const s = state.selection, selection = s && typeof s.selector === "string" && Number.isInteger(s.start) && Number.isInteger(s.end) && s.start >= 0 && s.end > s.start ? { selector: s.selector.slice(0, 1000), start: s.start, end: s.end } : null;
-        if (!person || person.id === me || state.at !== here || !(spot || selection)) continue;
-        shown.push({ key: String(clientId), name: person.name, color: person.color, ...(spot ? { selector: spot.selector.slice(0, 1000), x: spot.x, y: spot.y } : {}), ...(typing ? { typing: typing.text.slice(0, 500) } : {}), ...(selection ? { selection } : {}) });
-      }
-    }
     cursors.set(shown);
     // Someone wrote a comment, here or in Drop: this page's threads load now, not at the next poll.
     const change = [...states.values()].map((state) => (typeof state.comments === "string" ? state.comments : "")).join();
@@ -2301,17 +2376,37 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       void refresh();
     }
   }
+  let facesKey = "";
   function renderPeople(people) {
+    const key = JSON.stringify([cursorsShown, people]);
+    if (key === facesKey) return;
+    facesKey = key;
     peopleButton.hidden = !people.length;
     if (!people.length) { peopleButton.textContent = ""; return; }
-    const names = people.map((person) => person.name).join(", ");
+    const describe = (person) => [person.name, person.via && "via " + person.via, person.owner, person.target ? (person.agent ? "Working" : "Typing") : person.agent && "Watching"].filter(Boolean).join(" \u00b7 ");
+    const names = people.map(describe).join(", ");
     peopleButton.title = names + ". " + (cursorsShown ? "Hide cursors" : "Show cursors");
     peopleButton.setAttribute("aria-label", "Here now: " + peopleButton.title);
     peopleButton.setAttribute("aria-pressed", String(cursorsShown));
     peopleButton.textContent = "";
     for (const person of people.slice(0, people.length > 3 ? 2 : 3)) {
       const face = avatar(person, el("span", "face"));
-      face.style.setProperty("--face", person.color);
+      face.title = describe(person);
+      if (person.agent) face.classList.add("agent");
+      else face.style.setProperty("--face", person.color);
+      if (person.target) {
+        face.appendChild(activityDots(true));
+        face.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const item = threads.find((t) => t.n === person.target.thread);
+          if (item) {
+            elementOf(item)?.scrollIntoView({ block: "center", behavior: "smooth" });
+            openThread(item.n);
+          } else if (person.target.selector) {
+            try { document.querySelector(person.target.selector)?.scrollIntoView({ block: "center", behavior: "smooth" }); } catch {}
+          }
+        });
+      }
       peopleButton.appendChild(face);
     }
     if (people.length > 3) peopleButton.appendChild(el("span", "more", "+" + (people.length - 2)));
@@ -2357,6 +2452,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const now = document.visibilityState === "visible" && Date.now() - lastInput < PRESENCE_IDLE_MS;
     if (now === active) return;
     active = now;
+    if (!active) stopTyping();
     if (presence) presence.room.setLocal("active", active);
   }
   every(checkActive, 5000);

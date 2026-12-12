@@ -120,12 +120,32 @@ test("open text comments on a wide doc sit beside their text as bubbles and marg
   const browser = await chromium.launch()
   try {
     const { page, frame } = await open(browser, 1440)
-    // The doc as the frame parsed it, before any comment drew.
-    const original = await frame.evaluate((html) => {
-      const parsed = document.createElement("template")
-      parsed.innerHTML = html
-      return parsed.innerHTML
-    }, html)
+    const geometry = () =>
+      frame.evaluate(() => {
+        const boxes = []
+        const walker = document.createTreeWalker(document.querySelector("article"), NodeFilter.SHOW_TEXT)
+        const range = document.createRange()
+        while (walker.nextNode()) {
+          range.selectNodeContents(walker.currentNode)
+          for (const rect of range.getClientRects()) boxes.push([rect.x, rect.y, rect.width, rect.height])
+        }
+        return { boxes, scrollY }
+      })
+    const before = await geometry()
+    const working = { name: "Claude Code", label: "Working" }
+    const change = (activity) =>
+      page.evaluate(
+        (markers) =>
+          document.querySelector("iframe").contentWindow.postMessage({ __drop: true, type: "markers", markers }, "*"),
+        markers.map((m) => (m.id === "c1" ? { ...m, activity } : m)),
+      )
+    await change(working)
+    const dots = frame.locator('drop-bubble[data-id="c1"] .chip .drop-dots')
+    await dots.waitFor()
+    assert.deepEqual(await geometry(), before)
+    await change(null)
+    await dots.waitFor({ state: "detached" })
+    assert.deepEqual(await geometry(), before)
     const wide = await drawn(frame)
     assert.equal(wide.rail, "open")
     assert.equal(wide.scroll, 0)
@@ -151,19 +171,17 @@ test("open text comments on a wide doc sit beside their text as bubbles and marg
       if (index) assert.ok(card.top >= wide.cards[index - 1].bottom + 7)
     }
 
-    // Hiding the comments with the toolbar's eye takes the bubbles out and the margin away, so the doc is as it was and
-    // centered again; showing them again finds every quote and lays the cards out as before.
     const view = (pins) =>
       page.evaluate(
         (pins) => document.querySelector("iframe").contentWindow.postMessage({ __drop: true, type: "view", pins }, "*"),
         pins,
       )
     await view(false)
-    await frame.waitForFunction(() => !document.querySelector("drop-bubble"))
-    assert.equal(await frame.evaluate(() => document.querySelector("article").innerHTML), original)
-    assert.equal(await frame.evaluate(() => document.documentElement.getAttribute("data-drop-rail")), null)
+    await frame.locator("drop-bubble").first().waitFor({ state: "hidden" })
+    assert.deepEqual(await geometry(), before)
     await view(true)
-    await frame.waitForFunction(() => document.querySelectorAll("drop-bubble").length === 5)
+    await frame.locator("drop-bubble").first().waitFor()
+    assert.deepEqual(await geometry(), before)
     assert.deepEqual(
       (await drawn(frame)).cards.map((card) => card.top),
       wide.cards.map((card) => card.top),
@@ -535,11 +553,11 @@ test("with comments hidden, an area Drop still shows draws alone, and pops out w
         }
       })
     await say({ type: "view", pins: false, only: ["c8"] })
-    await frame.waitForFunction(() => document.documentElement.getAttribute("data-drop-rail") === null)
-    assert.deepEqual(await layer(), { pins: ["c8"], areas: ["c8"], rail: null, leaving: 0 })
+    await frame.locator("drop-bubble").first().waitFor({ state: "hidden" })
+    assert.deepEqual(await layer(), { pins: ["c8"], areas: ["c8"], rail: "open", leaving: 0 })
     await say({ type: "view", pins: false, only: [] })
     await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".leave > *"))
-    assert.deepEqual(await layer(), { pins: [], areas: [], rail: null, leaving: 2 })
+    assert.deepEqual(await layer(), { pins: [], areas: [], rail: "open", leaving: 2 })
     await frame.waitForFunction(() => !document.querySelector("drop-comments").shadowRoot.querySelector(".leave > *"))
   } finally {
     await browser.close()

@@ -8,7 +8,7 @@ const source = readFileSync(new URL("../../app/components/DropViewer.vue", impor
 const refresh = source.match(
   /(?:async function refreshUnseen\(\) \{[\s\S]*?\n\}\n)?function refreshComments\(\) \{[\s\S]*?\n\}/,
 )[0]
-const acknowledge = source.match(/const seenList = computed\([\s\S]*?\n\}\)\n/)[0]
+const acknowledge = source.match(/const seenList = computed\([\s\S]*?\nwatch\(seenList,[\s\S]*?\n\}\)\n/)[0]
 const unread = source.match(/^const unseen = .*$(?:\nlet unseenRequest[\s\S]*?\n\))?/m)[0]
 const build = new Function(
   "computed",
@@ -21,12 +21,12 @@ const build = new Function(
     const drop = computed(() => state.drop.data.value)
     const publishedComments = computed(() => state.comments.data.value)
     const commentsOpen = ref(false), commentsStatus = ref("open"), lightbox = ref(null)
-    const activityScope = ref(null)
+    const activityScope = ref(null), popover = ref(null)
     const me = ref({}), hasComments = ref(true), siteReview = undefined
     ${unread}
     ${refresh}
     ${acknowledge}
-    return { activityScope, commentsOpen, unseen, refreshComments }
+    return { activityScope, commentsOpen, popover, unseen, refreshComments }
     `,
     {},
   ).outputText,
@@ -91,3 +91,28 @@ test.each(["comment refresh", "acknowledgement"])(
     }
   },
 )
+
+test("opening a pin reads only that thread and follows new replies while it stays open", async () => {
+  const { fetch, scope, state, view } = viewer()
+  try {
+    state.comments.data.value = ["a", "b"].map((id) => ({
+      id,
+      messageId: id,
+      version: 1,
+      mine: true,
+      resolved: false,
+      replies: [{ id: id + "1" }],
+    }))
+    view.popover.value = { type: "thread", id: "b" }
+    view.commentsOpen.value = true
+    await nextTick()
+    state.comments.data.value[1].replies.push({ id: "b2", mine: true, agent: { name: "Claude Code" } })
+    await nextTick()
+    assert.deepEqual(
+      fetch.mock.calls.filter(([, options]) => options.method === "PUT").map(([, options]) => options.body.messages),
+      [["b1"], ["b1", "b2"]],
+    )
+  } finally {
+    scope.stop()
+  }
+})
