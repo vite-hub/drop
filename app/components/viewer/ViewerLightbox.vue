@@ -127,7 +127,7 @@ const shownDraft = computed(() => drag.value?.area ?? props.draft)
     tabindex="-1"
   >
     <div ref="header" class="flex h-12 shrink-0 items-center gap-2 bg-muted px-3">
-      <UButton aria-label="Close image" color="neutral" icon="i-mingcute-close-line" variant="ghost" @click="close" />
+      <UiButton aria-label="Close image" icon="i-mingcute-close-line" variant="ghost" @click="close" />
       <span class="truncate text-sm text-muted">{{ alt || "Image" }}</span>
     </div>
     <div class="relative grid min-h-0 flex-1 place-items-center overflow-auto px-6 pb-6">

@@ -236,9 +236,8 @@ watch(
             class="flex h-11 shrink-0 items-center gap-1 border-b border-default pr-1.5 pl-4"
           >
             <span class="min-w-0 flex-1 truncate text-sm font-medium">{{ title }}</span>
-            <UButton
+            <UiButton
               aria-label="Collapse comments"
-              color="neutral"
               icon="i-mingcute-down-line"
               size="sm"
               variant="ghost"
@@ -274,7 +273,7 @@ watch(
         >
           <slot name="toolbar" />
         </div>
-        <UTooltip
+        <UiTooltip
           v-if="$slots.handle"
           :disabled="!collapsed"
           text="Show tools"
@@ -292,7 +291,7 @@ watch(
           >
             <slot name="handle" />
           </button>
-        </UTooltip>
+        </UiTooltip>
         <div
           v-if="$slots.below"
           v-show="!collapsed"

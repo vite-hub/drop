@@ -42,24 +42,23 @@ const detail = computed(() => {
       type="button"
       @click="emit('toggle')"
     >
-      <UIcon :name="open ? 'i-mingcute-folder-open-line' : 'i-mingcute-folder-line'" class="size-4.5" />
+      <Icon :name="open ? 'i-mingcute-folder-open-line' : 'i-mingcute-folder-line'" class="size-4.5" />
     </button>
     <span
       v-else
       class="grid size-9 shrink-0 place-items-center rounded-lg bg-elevated text-muted ring-1 ring-inset ring-default"
     >
-      <UIcon :name="KIND_ICONS[drop.kind]" class="size-4.5" />
+      <Icon :name="KIND_ICONS[drop.kind]" class="size-4.5" />
     </span>
     <div class="min-w-0">
       <NuxtLink class="flex min-w-0 items-center gap-2 after:absolute after:inset-0" :to="`/drops/${drop.id}`">
         <span class="truncate font-medium text-highlighted">{{ drop.title }}</span>
-        <UBadge
+        <UiBadge
           v-if="drop.version > 1"
           class="hidden sm:inline-flex"
           color="neutral"
           icon="i-mingcute-history-line"
           :label="`v${drop.version}`"
-          size="sm"
           variant="outline"
         />
         <ExpiryBadge v-if="!drop.parentId && !trashed" class="shrink-0" :drop="drop" />
@@ -84,7 +83,7 @@ const detail = computed(() => {
         class="flex min-w-0 items-center gap-1.5 text-sm text-highlighted"
         :title="drop.owner.name"
       >
-        <UAvatar :alt="drop.owner.name" class="size-3.5 text-[8px]" :src="drop.owner.image ?? undefined" />
+        <UiAvatar :alt="drop.owner.name" class="size-3.5 text-[8px]" :src="drop.owner.image ?? undefined" />
         <span class="truncate">{{ drop.owner.name }}</span>
       </span>
       <span
@@ -106,23 +105,22 @@ const detail = computed(() => {
       }}</span>
     </div>
     <span v-else-if="!changeable" class="hidden items-center gap-1.5 text-sm text-muted md:flex">
-      <UIcon :name="SHARE_ICONS[drop.share]" class="size-3.5" />{{ drop.teamFolder ? "The team's" : status }}
+      <Icon :name="SHARE_ICONS[drop.share]" class="size-3.5" />{{ drop.teamFolder ? "The team's" : status }}
     </span>
     <span
       v-else-if="drop.sharedFrom"
       class="hidden min-w-0 items-center gap-1.5 text-sm text-muted md:flex"
       :title="`Shared through ${drop.sharedFrom.title}`"
     >
-      <UIcon :name="SHARE_ICONS[drop.share]" class="size-3.5 shrink-0" /><span class="truncate"
+      <Icon :name="SHARE_ICONS[drop.share]" class="size-3.5 shrink-0" /><span class="truncate"
         >Via {{ drop.sharedFrom.title }}</span
       >
     </span>
-    <USelect
+    <UiSelect
       v-else
       aria-label="Who can open it"
       class="relative z-10 hidden w-full text-sm md:inline-flex"
       :class="shared ? 'text-highlighted' : 'text-muted'"
-      color="neutral"
       :icon="SHARE_ICONS[drop.share]"
       :items="choices"
       :model-value="drop.share"
@@ -131,17 +129,10 @@ const detail = computed(() => {
       @update:model-value="pick"
     >
       <template #default>{{ status }}</template>
-    </USelect>
+    </UiSelect>
     <div v-if="trashed" class="relative z-10 flex items-center gap-1">
-      <UButton
-        color="neutral"
-        icon="i-mingcute-back-line"
-        label="Restore"
-        size="sm"
-        variant="outline"
-        @click="emit('restore')"
-      />
-      <UButton
+      <UiButton icon="i-mingcute-back-line" label="Restore" size="sm" variant="outline" @click="emit('restore')" />
+      <UiButton
         :aria-label="`Delete ${drop.title} for good`"
         color="error"
         icon="i-mingcute-delete-2-line"
@@ -152,13 +143,7 @@ const detail = computed(() => {
     </div>
     <div v-else class="relative z-10 flex items-center gap-0.5">
       <DeferredMenu v-if="linkChoices" :items="linkChoices" :content="{ align: 'end' }">
-        <UButton
-          aria-label="Copy link"
-          class="hidden sm:inline-flex"
-          color="neutral"
-          icon="i-mingcute-link-line"
-          variant="ghost"
-        />
+        <UiButton aria-label="Copy link" class="hidden sm:inline-flex" icon="i-mingcute-link-line" variant="ghost" />
       </DeferredMenu>
       <DropCopyButton
         v-else
@@ -168,12 +153,7 @@ const detail = computed(() => {
         :value="link"
       />
       <DeferredMenu :items="menu" :content="{ align: 'end' }">
-        <UButton
-          :aria-label="`Actions for ${drop.title}`"
-          color="neutral"
-          icon="i-mingcute-more-1-fill"
-          variant="ghost"
-        />
+        <UiButton :aria-label="`Actions for ${drop.title}`" icon="i-mingcute-more-1-fill" variant="ghost" />
       </DeferredMenu>
     </div>
   </li>

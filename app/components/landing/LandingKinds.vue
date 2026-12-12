@@ -109,7 +109,7 @@ const COLUMNS = [3, 2, 1]
 
             <template v-else-if="kind.key === 'pr'">
               <p class="flex items-center gap-1 text-[10px] text-muted">
-                <UIcon name="i-simple-icons-github" class="size-3" /> PR #412
+                <Icon name="i-simple-icons-github" class="size-3" /> PR #412
               </p>
               <div class="mt-2 grid grid-cols-2 gap-1.5">
                 <div v-for="side in ['Before', 'After']" :key="side">
@@ -151,13 +151,13 @@ const COLUMNS = [3, 2, 1]
                 >
                   Cart
                 </div>
-                <UIcon name="i-mingcute-arrow-right-line" class="mt-7 size-4 shrink-0 text-dimmed" />
+                <Icon name="i-mingcute-arrow-right-line" class="mt-7 size-4 shrink-0 text-dimmed" />
                 <div
                   class="mt-4 size-16 shrink-0 rotate-2 rounded-sm bg-sky-200 p-1.5 text-[9px] text-sky-950 shadow-sm"
                 >
                   Checkout
                 </div>
-                <UIcon name="i-mingcute-arrow-right-line" class="mt-7 size-4 shrink-0 text-dimmed" />
+                <Icon name="i-mingcute-arrow-right-line" class="mt-7 size-4 shrink-0 text-dimmed" />
                 <div
                   class="size-16 shrink-0 -rotate-1 rounded-sm bg-emerald-200 p-1.5 text-[9px] text-emerald-950 shadow-sm"
                 >
@@ -179,7 +179,7 @@ const COLUMNS = [3, 2, 1]
         <div class="flex flex-1 flex-col px-3 pt-4 pb-3">
           <span class="flex items-center justify-between gap-2 font-medium text-highlighted"
             >{{ kind.name
-            }}<UIcon
+            }}<Icon
               name="i-mingcute-arrow-right-up-line"
               class="size-4 text-muted opacity-0 transition-opacity group-hover:opacity-100"
           /></span>

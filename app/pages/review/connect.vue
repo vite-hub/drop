@@ -99,9 +99,9 @@ const signInTo = computed(() => ({ path: "/signin", query: { redirect: route.ful
 
       <div class="rounded-xl border border-default bg-default p-6">
         <template v-if="!ready || state === 'loading'">
-          <USkeleton class="h-6 w-2/3" />
-          <USkeleton class="mt-3 h-4 w-full" />
-          <USkeleton class="mt-6 h-9 w-full" />
+          <UiSkeleton class="h-6 w-2/3" />
+          <UiSkeleton class="mt-3 h-4 w-full" />
+          <UiSkeleton class="mt-6 h-9 w-full" />
         </template>
 
         <template v-else-if="state === 'guest'">
@@ -112,8 +112,8 @@ const signInTo = computed(() => ({ path: "/signin", query: { redirect: route.ful
             Your comments go to Drop with a screenshot of what you see on
             <span class="font-mono text-highlighted">{{ host }}</span>.
           </p>
-          <UFormField class="mt-6" label="Your name" hint="Optional">
-            <UInput
+          <UiFormField class="mt-6" label="Your name" hint="Optional">
+            <UiInput
               v-model="name"
               autocomplete="name"
               class="w-full"
@@ -121,12 +121,11 @@ const signInTo = computed(() => ({ path: "/signin", query: { redirect: route.ful
               placeholder="Guest"
               @keydown.enter="sites.length === 1 && connect(sites[0]!)"
             />
-          </UFormField>
-          <UButton
+          </UiFormField>
+          <UiButton
             v-if="sites.length === 1"
             block
             class="mt-4"
-            color="neutral"
             label="Continue as a guest"
             :loading="pending !== null"
             @click="connect(sites[0]!)"
@@ -135,10 +134,9 @@ const signInTo = computed(() => ({ path: "/signin", query: { redirect: route.ful
             <p class="mt-6 text-sm font-medium text-highlighted">Pick the review</p>
             <ReviewSiteList class="mt-2" :pending="pending" :sites="sites" @pick="connect" />
           </template>
-          <UButton
+          <UiButton
             block
             class="mt-2"
-            color="neutral"
             icon="i-simple-icons-github"
             label="Sign in with GitHub"
             :to="signInTo"
@@ -161,14 +159,7 @@ const signInTo = computed(() => ({ path: "/signin", query: { redirect: route.ful
             Reviews of <span class="font-mono text-highlighted">{{ host }}</span> take comments from people they're
             shared with. Sign in, or ask the site's owner for a link that lets anyone comment.
           </p>
-          <UButton
-            block
-            class="mt-6"
-            color="neutral"
-            icon="i-simple-icons-github"
-            label="Sign in with GitHub"
-            :to="signInTo"
-          />
+          <UiButton block class="mt-6" icon="i-simple-icons-github" label="Sign in with GitHub" :to="signInTo" />
         </template>
 
         <template v-else-if="state === 'none'">
@@ -177,19 +168,12 @@ const signInTo = computed(() => ({ path: "/signin", query: { redirect: route.ful
             No review of <span class="font-mono text-highlighted">{{ host }}</span> is shared with you yet. Start one
             and your comments go to it, in your Site reviews folder.
           </p>
-          <UButton
-            block
-            class="mt-6"
-            color="neutral"
-            label="Start a review"
-            :loading="pending === 'start'"
-            @click="start"
-          />
+          <UiButton block class="mt-6" label="Start a review" :loading="pending === 'start'" @click="start" />
         </template>
 
         <template v-else-if="state === 'done'">
           <div class="flex items-center gap-3">
-            <UIcon name="i-mingcute-check-circle-line" class="size-6 shrink-0 text-muted" />
+            <Icon name="i-mingcute-check-circle-line" class="size-6 shrink-0 text-muted" />
             <h1 class="text-lg font-semibold tracking-tight text-highlighted">Connected</h1>
           </div>
           <p class="mt-2 text-sm leading-relaxed text-muted">
@@ -214,8 +198,8 @@ const signInTo = computed(() => ({ path: "/signin", query: { redirect: route.ful
       </div>
       <p v-if="extension.prompt.value" class="mt-4 text-center text-sm text-pretty text-muted" data-extension-prompt>
         Skip this window next time:
-        <ULink class="text-highlighted underline underline-offset-2" :to="extension.link.value" target="_blank"
-          >install the Drop extension</ULink
+        <NuxtLink class="text-highlighted underline underline-offset-2" :to="extension.link.value" target="_blank"
+          >install the Drop extension</NuxtLink
         >.
       </p>
     </div>

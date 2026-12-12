@@ -98,7 +98,7 @@ defineExpose({ show, close, composing })
         type="button"
         @click="press"
       >
-        <UIcon aria-hidden="true" class="size-3.5 shrink-0" :name="COMMENT_ICON" />
+        <Icon aria-hidden="true" class="size-3.5 shrink-0" :name="COMMENT_ICON" />
         <span class="min-w-0 truncate font-medium" :class="state === 'open' && 'text-highlighted'">Page</span>
         <span
           v-if="count"
@@ -107,7 +107,7 @@ defineExpose({ show, close, composing })
           :class="waiting > 0 && 'font-medium text-highlighted'"
           >{{ count }}</span
         >
-        <UIcon
+        <Icon
           aria-hidden="true"
           class="ml-auto shrink-0"
           :class="state === 'open' ? 'size-4' : 'size-3.5 rotate-180'"
@@ -127,7 +127,7 @@ defineExpose({ show, close, composing })
               type="button"
               @click="open(comment)"
             >
-              <UAvatar
+              <UiAvatar
                 :alt="comment.authorName"
                 class="mt-0.5 size-5 shrink-0 text-[9px]"
                 :src="comment.authorImage ?? undefined"

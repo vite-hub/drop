@@ -1,10 +1,19 @@
 <script setup lang="ts">
+import {
+  ComboboxRoot,
+  ComboboxAnchor,
+  ComboboxInput,
+  ComboboxPortal,
+  ComboboxContent,
+  ComboboxItem,
+  ComboboxEmpty,
+} from "reka-ui"
+import { floatingPanel } from "~/utils/controls"
 import type { AccessPerson, AccessRole } from "#shared/inbox"
 
 const props = defineProps<{ dropId: string }>()
 const notify = useNotify()
 const inputId = useId()
-const inputKey = ref(0)
 const term = ref("")
 const selected = shallowRef<AccessPerson>()
 const role = ref<AccessRole>("view")
@@ -53,7 +62,6 @@ async function invite() {
     selected.value = undefined
     role.value = "view"
     term.value = ""
-    inputKey.value++
     notice.value = result.delivered
       ? `Invited ${result.recipient.name}`
       : `${result.recipient.name} already has an invitation`
@@ -87,12 +95,11 @@ async function revoke(person: AccessPerson) {
   <div class="space-y-2 border-b border-default pb-3">
     <form class="flex flex-wrap items-center justify-between gap-2" @submit.prevent="invite">
       <div v-if="selected" class="flex min-w-0 basis-full items-center gap-2 rounded-md bg-elevated py-1 pr-1 pl-2">
-        <UAvatar :alt="selected.name" :src="selected.image ?? undefined" size="2xs" />
+        <UiAvatar :alt="selected.name" :src="selected.image ?? undefined" size="2xs" />
         <span class="min-w-0 text-sm wrap-anywhere">{{ selected.name }}</span>
-        <UButton
+        <UiButton
           aria-label="Change recipient"
           class="ml-auto shrink-0"
-          color="neutral"
           :disabled="busy"
           icon="i-mingcute-close-line"
           size="xs"
@@ -102,55 +109,67 @@ async function revoke(person: AccessPerson) {
       </div>
       <template v-else>
         <label :for="inputId" class="sr-only">Invite by name or account email</label>
-        <UInputMenu
-          :id="inputId"
-          :key="inputKey"
+        <ComboboxRoot
           v-model="selected"
-          v-model:search-term="term"
           class="min-w-0 flex-1"
           :class="{ 'basis-full': email }"
-          color="neutral"
           :disabled="busy"
           ignore-filter
-          :items="suggestions"
-          label-key="name"
-          :loading="searching === 'pending'"
-          :maxlength="254"
-          placeholder="Name or account email"
+          open-on-click
           :reset-search-term-on-blur="false"
-          :spellcheck="false"
-          :trailing="false"
-          :ui="{
-            base: 'h-9 text-base focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inverted md:text-sm pointer-coarse:h-11',
-          }"
         >
-          <template #item="{ item }">
-            <UAvatar :alt="item.name" :src="item.image ?? undefined" size="2xs" />
-            <span class="min-w-0 truncate">{{ item.name }}</span>
-            <span
-              v-if="item.id && suggestions.some((other) => other.name === item.name && other.id !== item.id)"
-              class="ml-auto font-mono text-xs text-muted"
-              >{{ item.id }}</span
+          <ComboboxAnchor
+            ><ComboboxInput
+              :id="inputId"
+              v-model="term"
+              placeholder="Name or account email"
+              autocomplete="off"
+              :spellcheck="false"
+              :maxlength="254"
+              class="ui-field h-9 w-full px-3 pointer-coarse:h-11"
+          /></ComboboxAnchor>
+          <ComboboxPortal
+            ><ComboboxContent
+              position="popper"
+              :side-offset="5"
+              :collision-padding="8"
+              :class="floatingPanel"
+              class="max-h-60 w-(--reka-combobox-trigger-width) overflow-auto p-1 text-sm"
             >
-          </template>
-          <template #empty>Enter their full Drop email address</template>
-        </UInputMenu>
+              <ComboboxItem
+                v-for="item in suggestions"
+                :key="item.id"
+                :value="item"
+                class="flex cursor-pointer items-center gap-2 rounded-md p-2 outline-none data-highlighted:bg-elevated"
+              >
+                <UiAvatar :alt="item.name" :src="item.image ?? undefined" size="2xs" />
+                <span class="min-w-0 truncate">{{ item.name }}</span>
+                <span
+                  v-if="item.id && suggestions.some((other) => other.name === item.name && other.id !== item.id)"
+                  class="ml-auto font-mono text-xs text-muted"
+                  >{{ item.id }}</span
+                >
+              </ComboboxItem>
+              <ComboboxEmpty class="p-2 text-muted">{{
+                searching === "pending" ? "Searching…" : "Enter their full Drop email address"
+              }}</ComboboxEmpty>
+            </ComboboxContent></ComboboxPortal
+          >
+        </ComboboxRoot>
       </template>
-      <USelect
+      <UiSelect
         v-if="selected || email"
         v-model="role"
         aria-label="Invitation permission"
         class="-ml-2 ps-2 pe-8 md:text-sm pointer-coarse:h-11"
-        color="neutral"
         :disabled="busy"
         :items="roles"
         size="sm"
         :ui="{ trailingIcon: 'text-muted' }"
         variant="ghost"
       />
-      <UButton
+      <UiButton
         class="pointer-coarse:h-11"
-        color="neutral"
         :disabled="!selected && !email"
         label="Invite"
         :loading="busy"
@@ -159,18 +178,17 @@ async function revoke(person: AccessPerson) {
     </form>
     <p v-if="notice" class="px-1 text-xs text-muted" role="status">{{ notice }}</p>
     <p v-if="status === 'error'" class="px-1 text-xs text-error" role="alert">
-      Couldn't load invitations. <UButton label="Try again" size="xs" variant="link" @click="refresh()" />
+      Couldn't load invitations. <UiButton label="Try again" size="xs" variant="link" @click="refresh()" />
     </p>
     <ul v-if="access.people.length" aria-label="Personal access" class="max-h-36 overflow-y-auto">
       <li v-for="person in access.people" :key="person.id" class="flex items-center gap-2 py-1 pl-1">
-        <UAvatar :alt="person.name" :src="person.image ?? undefined" size="2xs" />
+        <UiAvatar :alt="person.name" :src="person.image ?? undefined" size="2xs" />
         <span class="min-w-0 flex-1 truncate text-sm">{{ person.name }}</span>
         <span class="text-xs text-muted"
           >{{ person.pending ? "Invited · " : "" }}{{ person.role === "comment" ? "Comment" : "View" }}</span
         >
-        <UButton
+        <UiButton
           :aria-label="person.pending ? `Cancel invitation for ${person.name}` : `Remove access for ${person.name}`"
-          color="neutral"
           :disabled="busy"
           :label="person.pending ? 'Cancel' : 'Remove'"
           size="xs"

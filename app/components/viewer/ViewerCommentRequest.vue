@@ -22,14 +22,6 @@ async function request() {
   <div v-if="drop.data.value?.commentRequest" class="flex items-center justify-between gap-2 p-2 text-xs text-muted">
     <span>View only</span>
     <span v-if="drop.data.value.commentRequest === 'pending'" role="status">Request sent</span>
-    <UButton
-      v-else
-      color="neutral"
-      label="Request to comment"
-      :loading="sending"
-      size="sm"
-      variant="outline"
-      @click="request"
-    />
+    <UiButton v-else label="Request to comment" :loading="sending" size="sm" variant="outline" @click="request" />
   </div>
 </template>

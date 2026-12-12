@@ -18,7 +18,7 @@ const emit = defineEmits<{ toggle: []; pins: []; unsent: [] }>()
     role="group"
     aria-label="Comments"
   >
-    <UTooltip
+    <UiTooltip
       :text="on ? 'Stop commenting' : canUseMode ? 'Comment on the page' : 'Show comments'"
       :kbds="['C']"
       :content="{ side: 'top', sideOffset: 8 }"
@@ -40,7 +40,7 @@ const emit = defineEmits<{ toggle: []; pins: []; unsent: [] }>()
         type="button"
         @click="emit('toggle')"
       >
-        <UIcon :name="COMMENT_ICON" class="size-3.5" />
+        <Icon :name="COMMENT_ICON" class="size-3.5" />
         <span data-review-label>Comments</span>
         <span
           v-if="count"
@@ -57,8 +57,8 @@ const emit = defineEmits<{ toggle: []; pins: []; unsent: [] }>()
           >{{ unseen }} new</span
         >
       </button>
-    </UTooltip>
-    <UTooltip v-if="waiting" text="Show what wasn't sent" :content="{ side: 'top', sideOffset: 8 }">
+    </UiTooltip>
+    <UiTooltip v-if="waiting" text="Show what wasn't sent" :content="{ side: 'top', sideOffset: 8 }">
       <button
         :aria-label="`${waiting} not sent`"
         aria-controls="drop-comments"
@@ -67,11 +67,11 @@ const emit = defineEmits<{ toggle: []; pins: []; unsent: [] }>()
         type="button"
         @click="emit('unsent')"
       >
-        <UIcon name="i-mingcute-time-line" class="size-3.5" />{{ waiting }}
+        <Icon name="i-mingcute-time-line" class="size-3.5" />{{ waiting }}
       </button>
-    </UTooltip>
+    </UiTooltip>
     <span class="sr-only" role="status">{{ waiting ? `${waiting} not sent` : "" }}</span>
-    <UTooltip v-if="pins" text="Hide comments" :content="{ side: 'top', sideOffset: 8 }">
+    <UiTooltip v-if="pins" text="Hide comments" :content="{ side: 'top', sideOffset: 8 }">
       <button
         aria-label="Hide comments"
         :aria-pressed="!pinsShown"
@@ -80,9 +80,9 @@ const emit = defineEmits<{ toggle: []; pins: []; unsent: [] }>()
         type="button"
         @click="emit('pins')"
       >
-        <UIcon :name="pinsShown ? 'i-mingcute-eye-line' : 'i-mingcute-eye-close-line'" class="size-3.5" />
+        <Icon :name="pinsShown ? 'i-mingcute-eye-line' : 'i-mingcute-eye-close-line'" class="size-3.5" />
       </button>
-    </UTooltip>
+    </UiTooltip>
     <slot name="tools" />
   </div>
 </template>

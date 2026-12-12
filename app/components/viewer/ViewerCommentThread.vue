@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { CommentComposer, type CommentComposerSubmit, CommentThread } from "vite-hub/ui"
 import type { CommentCan } from "vite-hub/ui/headless"
-import type { DropdownMenuItem } from "@nuxt/ui"
+import type { DropdownMenuItem } from "~/utils/controls"
 import { COMMENT_IMAGE_TYPES, type CommentInput } from "#shared/schemas"
 import type { DropComment, SiteReviewItem } from "#shared/types"
 
@@ -187,7 +187,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
               ? "Selected image area"
               : "Selected area"
         }}</span>
-        <UButton color="neutral" label="Remove selection" size="sm" variant="ghost" @click="emit('cancel')" />
+        <UiButton label="Remove selection" size="sm" variant="ghost" @click="emit('cancel')" />
       </div>
       <p
         v-if="pending.quote && !suggesting"
@@ -228,7 +228,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
               <span class="sr-only">Replace </span><del class="redline-del px-1">{{ pending.quote }}</del>
             </p>
             <div class="flex items-end gap-1">
-              <UTextarea
+              <UiTextarea
                 v-model="suggestion"
                 aria-label="Suggested text"
                 class="min-w-0 flex-1"
@@ -241,9 +241,8 @@ const edit = (messageId: string, text: string, ids: string[]) =>
                 @keydown.enter.exact.prevent="send()"
                 @keydown.esc.stop="escapeSuggestion"
               />
-              <UButton
+              <UiButton
                 aria-label="Send suggestion"
-                color="neutral"
                 :disabled="suggestion === pending.quote && !body.trim()"
                 icon="i-mingcute-arrow-up-line"
                 size="sm"
@@ -278,12 +277,11 @@ const edit = (messageId: string, text: string, ids: string[]) =>
       @paste.capture="replyPasted"
     >
       <template #actions>
-        <UTooltip
+        <UiTooltip
           v-if="canAccept && !comment.delivery && comment.suggestion !== null && !comment.resolved"
           text="Publish a new version with this change"
         >
-          <UButton
-            color="neutral"
+          <UiButton
             icon="i-mingcute-check-line"
             label="Accept"
             :loading="accepting"
@@ -291,10 +289,10 @@ const edit = (messageId: string, text: string, ids: string[]) =>
             variant="soft"
             @click="emit('accept', comment.id)"
           />
-        </UTooltip>
-        <UDropdownMenu v-if="menu.length" :content="{ align: 'end' }" :items="menu">
-          <UButton aria-label="More actions" color="neutral" icon="i-mingcute-more-1-fill" size="xs" variant="ghost" />
-        </UDropdownMenu>
+        </UiTooltip>
+        <UiDropdownMenu v-if="menu.length" :content="{ align: 'end' }" :items="menu">
+          <UiButton aria-label="More actions" icon="i-mingcute-more-1-fill" size="xs" variant="ghost" />
+        </UiDropdownMenu>
       </template>
       <template #footer="{ message }">
         <p
@@ -309,7 +307,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
           class="inline-flex items-center gap-1"
           :title="activity.name"
         >
-          <UAvatar :alt="activity.name" :src="activity.image" size="3xs" />
+          <UiAvatar :alt="activity.name" :src="activity.image" size="3xs" />
           <ViewerTyping :label="activity.label" />
         </span>
       </template>
@@ -322,7 +320,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
           </p>
           <p v-if="unplaced" class="text-xs text-muted">This comment’s anchor can’t be placed on the document.</p>
           <p v-if="comment.kind === 'page'" class="flex items-center gap-1.5 text-xs text-muted">
-            <UIcon :name="COMMENT_ICON" class="size-3.5" />Page
+            <Icon :name="COMMENT_ICON" class="size-3.5" />Page
           </p>
           <ViewerSuggestion
             v-else-if="comment.quote && comment.suggestion !== null"

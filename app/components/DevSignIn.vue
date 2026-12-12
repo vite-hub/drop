@@ -31,8 +31,8 @@ async function submit() {
     @submit.prevent="submit"
   >
     <p class="label-mono">Dev sign-in</p>
-    <UInput v-if="creating" v-model="form.name" aria-label="Name" autocomplete="name" placeholder="Name" size="sm" />
-    <UInput
+    <UiInput v-if="creating" v-model="form.name" aria-label="Name" autocomplete="name" placeholder="Name" size="sm" />
+    <UiInput
       v-model="form.email"
       aria-label="Email"
       autocomplete="email"
@@ -41,7 +41,7 @@ async function submit() {
       type="email"
       required
     />
-    <UInput
+    <UiInput
       v-model="form.password"
       aria-label="Password"
       :autocomplete="creating ? 'new-password' : 'current-password'"
@@ -51,9 +51,8 @@ async function submit() {
       type="password"
       required
     />
-    <UButton
+    <UiButton
       block
-      color="neutral"
       variant="outline"
       size="sm"
       :label="creating ? 'Create account' : 'Sign in'"

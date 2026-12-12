@@ -203,17 +203,17 @@ const entry = `
   })
   Object.assign(app.config.globalProperties, { messageTime, messageTimeTitle })
   const passthrough = { setup: (_, { slots }) => () => slots.default?.() }
-  app.component("UTooltip", passthrough)
-  app.component("UModal", passthrough)
-  app.component("UButton", {
+  app.component("UiTooltip", passthrough)
+  app.component("UiModal", passthrough)
+  app.component("UiButton", {
     inheritAttrs: false,
     props: ["loading", "disabled", "icon", "size", "color", "variant", "square", "label", "ui"],
     setup: (props, { attrs, slots }) => () =>
       Vue.h("button", { type: "button", ...attrs, disabled: props.disabled || props.loading, style: "width: 28px; height: 28px" }, slots.default?.() ?? props.label),
   })
-  app.component("UIcon", { render: () => Vue.h("span", { class: "iconify" }) })
+  app.component("Icon", { render: () => Vue.h("span", { class: "iconify" }) })
   app.component("ViewerImagePicks", { render: () => null })
-  app.component("UDropdownMenu", passthrough)
+  app.component("UiDropdownMenu", passthrough)
   app.mount("#app")
 `
 const bundle = await build({

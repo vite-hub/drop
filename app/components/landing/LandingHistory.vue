@@ -28,16 +28,16 @@ const VERSIONS = [
     class="overflow-hidden rounded-xl border border-default bg-default text-highlighted shadow-xl shadow-black/5 select-none"
   >
     <div class="flex h-10 items-center gap-2 border-b border-default px-4 text-[13px]">
-      <UIcon name="i-mingcute-arrow-left-line" class="size-4 text-muted" />
-      <span class="text-muted">Plans</span><UIcon name="i-mingcute-right-line" class="size-3 text-dimmed" />
+      <Icon name="i-mingcute-arrow-left-line" class="size-4 text-muted" />
+      <span class="text-muted">Plans</span><Icon name="i-mingcute-right-line" class="size-3 text-dimmed" />
       <span class="font-medium">Billing migration</span>
       <span class="ml-auto flex items-center gap-3 text-muted">
-        <UIcon :name="COMMENT_ICON" class="size-4" />
+        <Icon :name="COMMENT_ICON" class="size-4" />
         <span class="grid size-6 place-items-center rounded-md bg-elevated text-highlighted"
-          ><UIcon name="i-mingcute-history-line" class="size-4"
+          ><Icon name="i-mingcute-history-line" class="size-4"
         /></span>
         <span class="flex items-center gap-1 text-xs text-highlighted"
-          ><UIcon name="i-mingcute-group-2-line" class="size-3.5" /> Team can edit</span
+          ><Icon name="i-mingcute-group-2-line" class="size-3.5" /> Team can edit</span
         >
       </span>
     </div>

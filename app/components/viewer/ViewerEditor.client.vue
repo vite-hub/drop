@@ -1,15 +1,13 @@
 <script setup lang="ts">
-import type { EditorEmojiMenuItem } from "@nuxt/ui"
+import type { EmojiItem } from "@tiptap/extension-emoji"
 import type { Editor } from "@tiptap/vue-3"
-import { MarkdownEditor } from "vite-hub/ui/markdown-editor"
-import { chooseFiles, uploadKey, uploadPlugin, type UploadOptions } from "comark-ui/editor"
+import { uploadKey, uploadPlugin, type UploadOptions } from "comark-ui/editor"
 import * as v from "valibot"
 import { DOC_WIDTHS, type DocWidth } from "#shared/documents"
 import { EDITOR_IMAGE_PICK, editorImageExtension } from "#shared/editor-images"
 
 const props = defineProps<{ editor?: Editor; synced: boolean; publishing: boolean; dropId: string; width: DocWidth }>()
 const notify = useNotify()
-const prompt = usePrompt()
 
 const { people: members } = usePeople()
 const people = computed(() =>
@@ -19,11 +17,14 @@ const people = computed(() =>
   }),
 )
 
-const emojis = shallowRef<EditorEmojiMenuItem[]>([])
+const emojis = shallowRef<EmojiItem[]>([])
 onMounted(async () => {
   emojis.value = (await import("@tiptap/extension-emoji")).gitHubEmojis.filter((emoji) => emoji.emoji)
 })
 
+const emojiItems = computed(() =>
+  emojis.value.map((item) => ({ label: item.name, emoji: item.emoji, keywords: [...item.tags, ...item.shortcodes] })),
+)
 const editorIds = new WeakMap<Editor, number>()
 let lastEditorId = 0
 const editorKey = computed(() => {
@@ -73,23 +74,7 @@ watch(
   { immediate: true },
 )
 
-provide(viewerEditorControls, {
-  canUpload,
-  chooseImage: (editor) => canUpload(editor) && chooseFiles(editor.view, imageUpload(editor)),
-  async editLink(editor) {
-    const previous: string | undefined = editor.getAttributes("link").href
-    const href = await prompt({
-      title: previous ? "Edit link" : "Insert link",
-      label: "URL",
-      initial: previous ?? "",
-      confirmLabel: previous ? "Save" : "Insert",
-      schema: previous ? v.pipe(v.string(), v.trim()) : undefined,
-    })
-    if (href === null || editor.isDestroyed || !editor.isEditable) return
-    const chain = editor.chain().focus().extendMarkRange("link")
-    void (href.trim() ? chain.setLink({ href: href.trim() }) : chain.unsetLink()).run()
-  },
-})
+const options = computed(() => props.editor && imageUpload(props.editor))
 </script>
 
 <template>
@@ -97,17 +82,25 @@ provide(viewerEditorControls, {
     <main class="relative mx-auto px-6 pt-14 pb-24" :style="{ maxWidth: DOC_WIDTHS[width] }">
       <div v-if="!editor || !synced" aria-live="polite" class="space-y-4">
         <p class="sr-only">Loading the doc</p>
-        <USkeleton class="h-8 w-2/3" />
-        <USkeleton class="h-4 w-full" />
-        <USkeleton class="h-4 w-11/12" />
-        <USkeleton class="h-4 w-4/5" />
+        <UiSkeleton class="h-8 w-2/3" />
+        <UiSkeleton class="h-4 w-full" />
+        <UiSkeleton class="h-4 w-11/12" />
+        <UiSkeleton class="h-4 w-4/5" />
       </div>
-      <MarkdownEditor v-if="editor" v-show="synced" :key="editorKey" class="typeset comark-typeset" :editor="editor" />
+      <ViewerEditorContent
+        v-if="editor && options"
+        :upload="canUpload(editor) ? options.upload : undefined"
+        :accept="options.accept!"
+        v-show="synced"
+        :key="editorKey"
+        class="typeset comark-typeset"
+        :editor="editor"
+      />
       <ViewerCodeLanguages v-if="editor && synced" :editor="editor" />
     </main>
     <template v-if="editor">
-      <UEditorEmojiMenu :editor="editor" :items="emojis" :limit="24" />
-      <ViewerMentionMenu :editor="editor" :people="people" />
+      <ViewerMentionMenu :key="'emoji' + editorKey" char=":" :editor="editor" :items="emojiItems" :limit="24" />
+      <ViewerMentionMenu :key="'people' + editorKey" char="@" :limit="8" :editor="editor" :items="people" />
     </template>
   </div>
 </template>

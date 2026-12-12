@@ -30,7 +30,7 @@ const NuxtLink = resolveComponent("NuxtLink")
       :type="to ? undefined : 'button'"
       @click="emit('navigate')"
     >
-      <UIcon :name="active ? activeIcon : icon" class="size-4 shrink-0" />
+      <Icon :name="active ? activeIcon : icon" class="size-4 shrink-0" />
       <span class="truncate">{{ label }}</span>
       <span
         v-if="count"
@@ -39,7 +39,7 @@ const NuxtLink = resolveComponent("NuxtLink")
         ><span :aria-hidden="countLabel ? true : undefined">{{ count }}</span
         ><span v-if="countLabel" class="sr-only">, {{ countLabel }}</span></span
       >
-      <UIcon v-if="trailingIcon" :name="trailingIcon" class="ml-auto size-3.5 shrink-0 text-dimmed" />
+      <Icon v-if="trailingIcon" :name="trailingIcon" class="ml-auto size-3.5 shrink-0 text-dimmed" />
     </component>
     <div v-if="$slots.default" class="absolute inset-y-0 right-1 flex items-center"><slot /></div>
   </div>

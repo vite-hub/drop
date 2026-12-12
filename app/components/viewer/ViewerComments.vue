@@ -77,7 +77,7 @@ function select(thread: { id: string }) {
       type="button"
       @click="recovery = true"
     >
-      <UIcon name="i-mingcute-time-line" class="size-3.5 shrink-0" />
+      <Icon name="i-mingcute-time-line" class="size-3.5 shrink-0" />
       <span class="min-w-0 flex-1 tabular-nums">
         {{ recoveryCount }} not sent {{ unlistedHere ? "and not shown here" : "outside this drop" }}
       </span>
@@ -114,7 +114,7 @@ function select(thread: { id: string }) {
       <template #list-actions><slot name="actions" /></template>
       <template #group-header="{ group: label, threads }">
         <span v-if="label === NOT_SENT" class="inline-flex items-center gap-1 text-(--warning) tabular-nums">
-          <UIcon name="i-mingcute-time-line" class="size-3.5" />{{ label }} · {{ threads.length }}
+          <Icon name="i-mingcute-time-line" class="size-3.5" />{{ label }} · {{ threads.length }}
         </span>
         <template v-else>{{ label }}</template>
       </template>

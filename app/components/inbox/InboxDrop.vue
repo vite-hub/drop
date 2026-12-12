@@ -16,7 +16,7 @@ const here = useHerePath()
   <DropViewer v-if="drop.data.value" :key="viewerKey">
     <template #inbox-tools><slot /></template>
   </DropViewer>
-  <UDashboardPanel v-else id="inbox-missing">
+  <WorkspacePanel v-else id="inbox-missing">
     <template #body>
       <slot />
       <ContentUnavailable
@@ -27,5 +27,5 @@ const here = useHerePath()
       />
       <p v-else class="m-auto text-sm text-muted">Loading…</p>
     </template>
-  </UDashboardPanel>
+  </WorkspacePanel>
 </template>

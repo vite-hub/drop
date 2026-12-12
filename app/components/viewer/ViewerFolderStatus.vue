@@ -34,7 +34,7 @@ const waits = computed(() =>
     data-answered
     :title="status.pick ? `${status.pick.question}\n${answer(status.pick)}` : undefined"
   >
-    <UIcon v-if="status.approval" class="size-3.5 shrink-0" name="i-mingcute-check-line" />
+    <Icon v-if="status.approval" class="size-3.5 shrink-0" name="i-mingcute-check-line" />
     <span v-if="status.approval" class="shrink-0">
       Approved<span v-if="status.approval.version < status.version" class="text-dimmed">
         {{ ` · on v${status.approval.version}` }}

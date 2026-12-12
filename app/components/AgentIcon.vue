@@ -9,7 +9,7 @@ const fallback = computed(
 </script>
 
 <template>
-  <UIcon v-if="logo?.icon" :name="logo.icon" class="shrink-0" :style="logo.color ? { color: logo.color } : undefined" />
+  <Icon v-if="logo?.icon" :name="logo.icon" class="shrink-0" :style="logo.color ? { color: logo.color } : undefined" />
   <img v-else-if="logo" alt="" class="inline-block shrink-0 rounded-full" :src="logo.logo" />
-  <UIcon v-else :name="fallback" class="shrink-0 text-muted" />
+  <Icon v-else :name="fallback" class="shrink-0 text-muted" />
 </template>

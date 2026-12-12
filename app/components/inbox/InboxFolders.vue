@@ -33,7 +33,7 @@ const folders = computed(() => {
         type="button"
         @click="emit('open', folder.id)"
       >
-        <UIcon class="size-4 shrink-0 text-muted" name="i-mingcute-folder-line" />
+        <Icon class="size-4 shrink-0 text-muted" name="i-mingcute-folder-line" />
         <span class="min-w-0">
           <span class="block truncate font-medium text-highlighted">{{ folder.title }}</span>
           <span class="block truncate text-xs text-muted">

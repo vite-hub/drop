@@ -65,16 +65,15 @@ defineExpose({ focus: () => field.value?.focus({ preventScroll: true }) })
       {{ error || images.problem.value }}
     </p>
     <div class="flex items-end gap-1 p-1">
-      <UTooltip text="Image, or paste one" :content="{ side: 'top', sideOffset: 8 }">
-        <UButton
+      <UiTooltip text="Image, or paste one" :content="{ side: 'top', sideOffset: 8 }">
+        <UiButton
           aria-label="Image, or paste one"
-          color="neutral"
           icon="i-mingcute-pic-line"
           size="sm"
           variant="ghost"
           @click="images.open"
         />
-      </UTooltip>
+      </UiTooltip>
       <textarea
         ref="field"
         v-model="body"
@@ -87,10 +86,9 @@ defineExpose({ focus: () => field.value?.focus({ preventScroll: true }) })
         @keydown.enter="enter"
         @paste="pasted"
       />
-      <UButton
+      <UiButton
         aria-label="Send comment"
         class="pointer-coarse:size-9 pointer-coarse:justify-center"
-        color="neutral"
         :disabled="empty"
         icon="i-mingcute-arrow-up-line"
         size="sm"

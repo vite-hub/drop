@@ -15,7 +15,7 @@ const active = (to: string) => isActivePath(route.path, to)
             :class="active(link.to) ? 'bg-elevated font-medium text-highlighted' : 'text-muted hover:text-highlighted'"
             :aria-current="active(link.to) ? 'page' : undefined"
           >
-            <UIcon v-if="link.icon" :name="link.icon" class="size-3.5 shrink-0" />{{ link.label }}
+            <Icon v-if="link.icon" :name="link.icon" class="size-3.5 shrink-0" />{{ link.label }}
           </NuxtLink>
         </li>
       </ul>

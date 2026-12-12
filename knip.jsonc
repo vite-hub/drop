@@ -90,7 +90,7 @@
         "test/**/*.ts",
       ],
       "ignoreDependencies": [
-        // assets/main.css imports these stylesheets, and @nuxt/ui/vite reads the icon collection by name.
+        // assets/main.css imports these stylesheets, and the icon bundle includes the local collection.
         "@fontsource-variable/geist",
         "@fontsource-variable/geist-mono",
         "@iconify-json/mingcute",

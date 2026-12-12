@@ -1,3 +1,4 @@
+import tailwindcss from "@tailwindcss/vite"
 import { existsSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { readForgeBuild } from "@vite-hub/forge/build/node"
@@ -146,19 +147,7 @@ const DROP_PAGE: RouteRule = {
 const SIGNED_IN: RouteRule = { appMiddleware: { auth: true }, appLayout: "dashboard" }
 
 export default defineNuxtConfig({
-  modules: [
-    "@nuxt/ui",
-    function lazyTooltips(_, nuxt) {
-      nuxt.hook("components:extend", (components) => {
-        const tooltip = components.find((component) => component.pascalName === "UTooltip")
-        if (tooltip) tooltip.filePath = fileURLToPath(new URL("./app/tooltip/Tooltip.ts", import.meta.url))
-      })
-    },
-    "@vueuse/nuxt",
-    "vite-hub/nuxt",
-    "vite-doctor/nuxt",
-    "nuxt-security",
-  ],
+  modules: ["@nuxt/icon", "@nuxtjs/color-mode", "@vueuse/nuxt", "vite-hub/nuxt", "vite-doctor/nuxt", "nuxt-security"],
 
   vitehub: {
     ...VITEHUB[host],
@@ -242,7 +231,7 @@ export default defineNuxtConfig({
     "~/assets/css/main.css",
     "#shared/copy-icon.css",
   ],
-  vite: { plugins: [viteHubUiCss()] },
+  vite: { plugins: [tailwindcss(), viteHubUiCss()] },
   devtools: false,
   compatibilityDate: "2026-07-17",
 
@@ -348,14 +337,10 @@ export default defineNuxtConfig({
     },
   },
 
-  colorMode: { disableTransition: true },
-
-  ui: {
-    colorMode: true,
-    fonts: false,
-  },
+  colorMode: { disableTransition: true, classSuffix: "" },
 
   icon: {
+    mode: "svg",
     provider: "none",
     clientBundle: {
       scan: { globInclude: ["**/*.{vue,md}", "app.config.ts", "app/**/*.ts", "shared/**/*.ts"] },

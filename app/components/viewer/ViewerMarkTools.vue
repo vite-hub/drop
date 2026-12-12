@@ -16,7 +16,7 @@ const colorName = (name: string) => name[0]!.toUpperCase() + name.slice(1)
 
 <template>
   <div aria-label="Marker" class="flex items-center gap-0.5" data-marker role="group">
-    <UTooltip v-for="(tip, id) in MARK_TIPS" :key="id" :content="{ side: 'top', sideOffset: 8 }">
+    <UiTooltip v-for="(tip, id) in MARK_TIPS" :key="id" :content="{ side: 'top', sideOffset: 8 }">
       <button
         :aria-keyshortcuts="tip.key"
         :aria-label="tip.label"
@@ -26,12 +26,12 @@ const colorName = (name: string) => name[0]!.toUpperCase() + name.slice(1)
         type="button"
         @click="emit('tip', id)"
       >
-        <UIcon aria-hidden="true" :name="tip.icon" />
+        <Icon aria-hidden="true" :name="tip.icon" />
       </button>
       <template #content> {{ tip.label }}<span class="ml-1.5 opacity-60">{{ tip.key }}</span> </template>
-    </UTooltip>
+    </UiTooltip>
     <span aria-hidden="true" class="w-1 shrink-0" />
-    <UTooltip v-for="size in sizes" :key="size.index" :content="{ side: 'top', sideOffset: 8 }">
+    <UiTooltip v-for="size in sizes" :key="size.index" :content="{ side: 'top', sideOffset: 8 }">
       <button
         :aria-label="`Size ${size.index + 1} of ${sizes.length}, ${size.px} pixels`"
         :aria-pressed="pen.sizes[pen.tip] === size.index"
@@ -53,7 +53,7 @@ const colorName = (name: string) => name[0]!.toUpperCase() + name.slice(1)
         />
       </button>
       <template #content> {{ size.px }}px<span class="ml-1.5 opacity-60">[ ]</span> </template>
-    </UTooltip>
+    </UiTooltip>
     <span aria-hidden="true" class="w-1 shrink-0" />
     <button
       v-for="(hex, name) in MARK_COLORS"
@@ -69,7 +69,7 @@ const colorName = (name: string) => name[0]!.toUpperCase() + name.slice(1)
       <span aria-hidden="true" class="block size-3.5 rounded-full ring-1 ring-black/10" :style="{ background: hex }" />
     </button>
     <span aria-hidden="true" class="w-1 shrink-0" />
-    <UTooltip :content="{ side: 'top', sideOffset: 8 }" :kbds="['meta', 'z']" text="Undo">
+    <UiTooltip :content="{ side: 'top', sideOffset: 8 }" :kbds="['meta', 'z']" text="Undo">
       <button
         aria-keyshortcuts="Meta+Z Control+Z"
         aria-label="Undo"
@@ -79,13 +79,12 @@ const colorName = (name: string) => name[0]!.toUpperCase() + name.slice(1)
         type="button"
         @click="emit('undo')"
       >
-        <UIcon aria-hidden="true" name="i-mingcute-back-2-line" />
+        <Icon aria-hidden="true" name="i-mingcute-back-2-line" />
       </button>
-    </UTooltip>
-    <UButton color="neutral" label="Cancel" size="xs" variant="ghost" @click="emit('cancel')" />
-    <UButton
+    </UiTooltip>
+    <UiButton label="Cancel" size="xs" variant="ghost" @click="emit('cancel')" />
+    <UiButton
       aria-keyshortcuts="Enter"
-      color="neutral"
       data-review-primary
       :disabled="!marks"
       label="Done"

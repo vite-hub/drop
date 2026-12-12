@@ -6,18 +6,43 @@ const SiteModal = defineAsyncComponent(() => import("~/components/SiteModal.vue"
 const FolderModal = defineAsyncComponent(() => import("~/components/FolderModal.vue"))
 const MoveModal = defineAsyncComponent(() => import("~/components/MoveModal.vue"))
 
-function useDialog<T extends Component>(component: T) {
-  const overlay = useOverlay()
-  const create = () => overlay.create(component, { destroyOnClose: true })
-  const active = new Set<ReturnType<typeof create>>()
+interface Dialog {
+  key: symbol
+  component: Component
+  props: object
+  close: (result?: unknown) => void
+}
+const stack: InjectionKey<ShallowRef<Dialog[]>> = Symbol("dialogs")
+export function provideDialogs() {
+  const dialogs = shallowRef<Dialog[]>([])
+  provide(stack, dialogs)
+  return dialogs
+}
+
+function useDialog<T extends Component & (new () => { $props: { onClose?: (value: never) => void } })>(component: T) {
+  type Props = InstanceType<T>["$props"]
+  type Result = Parameters<NonNullable<Props["onClose"]>>[0]
+  const dialogs = inject(stack)!
+  const active = new Set<Dialog>()
   onScopeDispose(() => {
-    for (const modal of active) modal.close()
+    for (const dialog of active) dialog.close()
   })
-  return (props: NonNullable<Parameters<ReturnType<typeof create>["open"]>[0]>) => {
-    const modal = create()
-    active.add(modal)
-    return modal.open(props).result.finally(() => active.delete(modal))
-  }
+  return (props: Omit<Props, "onClose">) =>
+    new Promise<Result | undefined>((resolve) => {
+      const dialog: Dialog = {
+        key: Symbol(),
+        component,
+        props,
+        close(result) {
+          active.delete(dialog)
+          dialogs.value = dialogs.value.filter((d) => d !== dialog)
+          // SAFETY: the dialog receives its own component's close event, or no result on scope disposal.
+          resolve(result as Result | undefined)
+        },
+      }
+      active.add(dialog)
+      dialogs.value = [...dialogs.value, dialog]
+    })
 }
 
 export function useConfirm() {

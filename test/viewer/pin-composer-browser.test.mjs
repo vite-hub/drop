@@ -98,16 +98,16 @@ writeFileSync(
       picks.value = []
     },
   }) : null })
-  app.component("UButton", {
+  app.component("UiButton", {
     inheritAttrs: false,
     props: ["loading", "disabled", "icon", "size", "color", "variant", "square", "label"],
     setup: (props, { attrs, slots }) => () =>
       Vue.h("button", { ...attrs, disabled: props.disabled || props.loading }, slots.default?.() ?? props.label ?? "Send"),
   })
-  app.component("UIcon", { render: () => Vue.h("span") })
-  // Attachment thumbnails use UModal. Keep this Nuxt UI shell local, like UButton and UIcon, so the
+  app.component("Icon", { render: () => Vue.h("span") })
+  // Attachment thumbnails use UiModal. Keep this dialog shell local, like UiButton and Icon, so the
   // standalone Vite fixture does not try to load an uncompiled Nuxt SFC after a picture is attached.
-  app.component("UModal", { setup: (_, { slots }) => () => slots.default?.() })
+  app.component("UiModal", { setup: (_, { slots }) => () => slots.default?.() })
   app.mount("#app")`,
 )
 

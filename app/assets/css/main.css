@@ -1,7 +1,6 @@
 /* comark-ui's typeset sits between Tailwind's base, which it styles over, and the utilities, which win over it. */
 @layer theme, base, comark, components, utilities;
 @import "tailwindcss";
-@import "@nuxt/ui";
 /* The reader's typography, for the live editor (.drop-doc below). Only the .typeset rules: never shared/document-shell.css. */
 @import "comark-ui/typeset.css";
 @import "../../../shared/typeset.css";
@@ -41,10 +40,10 @@
   --ui-border-accented: rgb(255 255 255 / 18%);
   --ui-border-inverted: #fafafa;
   --ui-primary: #fafafa;
-  /* Nuxt UI's dark-mode status colors, for Send's Not delivered and Limit reached on the dark pill. */
-  --ui-success: var(--ui-color-success-400);
-  --ui-warning: var(--ui-color-warning-400);
-  --ui-error: var(--ui-color-error-400);
+  /* Dark-mode status colors, for Send's Not delivered and Limit reached on the dark pill. */
+  --ui-success: var(--color-green-400);
+  --ui-warning: var(--color-amber-400);
+  --ui-error: var(--color-red-400);
   color: var(--ui-text);
   background-color: var(--review-surface);
   box-shadow: 0 8px 24px rgb(0 0 0 / 25%);

@@ -63,7 +63,7 @@ const descriptionIds = (version: DropVersion) =>
           <span class="min-w-0 flex-1 space-y-0.5">
             <span class="flex items-center gap-2">
               <span class="font-mono text-xs text-muted">v{{ entry.version.version }}</span>
-              <UBadge v-if="entry.version.current" color="neutral" label="Viewing" size="sm" variant="soft" />
+              <UiBadge v-if="entry.version.current" color="neutral" label="Viewing" variant="soft" />
             </span>
             <span v-if="entry.version.note || entry.version.version === oldest" class="block text-highlighted">{{
               entry.version.note ?? "First version"
@@ -91,12 +91,12 @@ const descriptionIds = (version: DropVersion) =>
               {{ agentLabel(entry.version.agent) }}
             </span>
           </span>
-          <UIcon class="mt-1 size-4 shrink-0 text-dimmed group-hover:text-highlighted" name="i-mingcute-right-line" />
+          <Icon class="mt-1 size-4 shrink-0 text-dimmed group-hover:text-highlighted" name="i-mingcute-right-line" />
         </button>
         <p v-if="entry.version.agent?.session?.thread" class="-mt-2 pb-2 pl-[34px] text-xs text-muted">
           <AgentThreadLink :thread="entry.version.agent.session.thread" />
         </p>
-        <UTooltip :text="`Copy link to v${entry.version.version}`">
+        <UiTooltip :text="`Copy link to v${entry.version.version}`">
           <DropCopyButton
             :aria-label="`Copy link to v${entry.version.version}`"
             class="absolute top-1.5 right-1.5 motion-safe:transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:focus-visible:opacity-100"
@@ -104,7 +104,7 @@ const descriptionIds = (version: DropVersion) =>
             size="xs"
             :value="versionLink(entry.version)"
           />
-        </UTooltip>
+        </UiTooltip>
       </template>
       <button
         v-else
@@ -120,7 +120,7 @@ const descriptionIds = (version: DropVersion) =>
         <span class="min-w-0 flex-1 text-xs text-muted"
           ><span class="text-default">{{ describeBurst(entry) }}</span> · <RelativeTime format="short" :at="entry.at"
         /></span>
-        <UIcon class="mt-0.5 size-4 shrink-0 text-dimmed group-hover:text-highlighted" name="i-mingcute-right-line" />
+        <Icon class="mt-0.5 size-4 shrink-0 text-dimmed group-hover:text-highlighted" name="i-mingcute-right-line" />
       </button>
     </li>
   </ol>

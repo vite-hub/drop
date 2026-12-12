@@ -22,7 +22,7 @@ const pageLink = computed(() => {
   >
     <ViewerScreenshotImage class="max-h-40" :comment="comment" :url="screenshot.url" />
   </NuxtLink>
-  <ULink v-if="pageLink" :href="pageLink" external target="_blank" class="text-xs text-muted hover:text-highlighted"
-    >Open reviewed page</ULink
+  <NuxtLink v-if="pageLink" :href="pageLink" external target="_blank" class="text-xs text-muted hover:text-highlighted"
+    >Open reviewed page</NuxtLink
   >
 </template>

@@ -55,7 +55,7 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
 </script>
 
 <template>
-  <UPopover
+  <UiPopover
     v-model:open="open"
     :content="{
       align: 'center',
@@ -74,10 +74,9 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
       <div class="flex flex-col gap-3 p-4">
         <div class="flex items-center justify-between gap-2">
           <h2 :id="headingId" class="text-sm font-medium text-highlighted">Share drop</h2>
-          <UButton
+          <UiButton
             aria-label="Close sharing"
             class="-mr-1 hover:bg-inverted/8 active:bg-inverted/12"
-            color="neutral"
             icon="i-mingcute-close-line"
             size="xs"
             variant="ghost"
@@ -88,11 +87,10 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
         <ViewerCommentRequest v-if="drop.commentRequest" class="-mx-2 -my-1" />
         <div>
           <div class="flex items-center justify-between gap-2">
-            <USelect
+            <UiSelect
               v-if="drop.isOwner"
               aria-label="Who can open it"
               class="-ml-2 min-w-0 ps-2 pe-8 font-medium md:text-sm pointer-coarse:h-11"
-              color="neutral"
               :content="{ align: 'start' }"
               :disabled="saving"
               :items="choices"
@@ -109,10 +107,9 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
               @update:model-value="pick"
             />
             <span v-else class="text-sm font-medium text-highlighted">{{ SHARE_LABELS[drop.share] }}</span>
-            <UButton
+            <UiButton
               aria-live="polite"
               class="min-w-22 shrink-0 justify-center pointer-coarse:h-11"
-              color="neutral"
               :disabled="drop.isOwner && !shared && !drop.canInvite"
               :label="copied() ? 'Copied' : 'Copy link'"
               size="sm"
@@ -141,7 +138,7 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
           widely.
         </p>
         <div v-if="drop.shareReview" class="flex items-start gap-2.5 rounded-lg bg-elevated p-2.5">
-          <UIcon name="i-mingcute-time-line" class="mt-px size-4 shrink-0 text-muted" />
+          <Icon name="i-mingcute-time-line" class="mt-px size-4 shrink-0 text-muted" />
           <div class="min-w-0 text-xs">
             <p class="font-medium text-highlighted">
               {{ drop.shareReview === "pending" ? "Waiting for review" : "Share rejected" }}
@@ -153,5 +150,5 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
         </div>
       </div>
     </template>
-  </UPopover>
+  </UiPopover>
 </template>

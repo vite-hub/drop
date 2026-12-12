@@ -75,7 +75,7 @@ async function save() {
         <span
           class="grid size-10 shrink-0 place-items-center rounded-lg bg-elevated text-muted ring-1 ring-default ring-inset"
         >
-          <UIcon :name="drop.teamFolder ? 'i-mingcute-group-2-line' : KIND_ICONS[drop.kind]" class="size-5" />
+          <Icon :name="drop.teamFolder ? 'i-mingcute-group-2-line' : KIND_ICONS[drop.kind]" class="size-5" />
         </span>
         <div class="min-w-0">
           <p class="truncate text-sm font-medium text-highlighted" :title="name">{{ name }}</p>
@@ -89,11 +89,11 @@ async function save() {
           <span class="shrink-0 text-muted">via {{ drop.harness ? drop.actorName : VIA_LABELS[drop.actorKind] }}</span>
         </li>
         <li class="flex items-center gap-2 text-muted">
-          <UIcon name="i-mingcute-time-line" class="size-4 shrink-0" />
+          <Icon name="i-mingcute-time-line" class="size-4 shrink-0" />
           <span>Updated <RelativeTime class="text-highlighted" :at="drop.updatedAt" /></span>
         </li>
         <li v-if="folder" class="flex min-w-0 items-center gap-2 text-muted">
-          <UIcon name="i-mingcute-folder-line" class="size-4 shrink-0" />
+          <Icon name="i-mingcute-folder-line" class="size-4 shrink-0" />
           <span class="truncate" :title="folder">In <span class="text-highlighted">{{ folder }}</span></span>
         </li>
       </ul>
@@ -106,10 +106,9 @@ async function save() {
     >
       <div class="flex items-center justify-between gap-3">
         <h3 class="text-xs font-medium text-muted">Description</h3>
-        <UButton
+        <UiButton
           v-if="describable && !editing"
           class="-my-1"
-          color="neutral"
           :label="drop.note ? 'Edit' : 'Add'"
           size="xs"
           variant="ghost"
@@ -117,7 +116,7 @@ async function save() {
         />
       </div>
       <form v-if="editing" class="mt-2 space-y-2" @submit.prevent="save">
-        <UTextarea
+        <UiTextarea
           v-model="draft"
           aria-label="Description"
           autofocus
@@ -131,8 +130,8 @@ async function save() {
           @keydown.esc.stop="editing = false"
         />
         <div class="flex justify-end gap-2">
-          <UButton color="neutral" label="Cancel" size="sm" variant="ghost" @click="editing = false" />
-          <UButton color="neutral" label="Save" :loading="saving" size="sm" type="submit" />
+          <UiButton label="Cancel" size="sm" variant="ghost" @click="editing = false" />
+          <UiButton label="Save" :loading="saving" size="sm" type="submit" />
         </div>
       </form>
       <p v-else-if="drop.note" class="mt-1.5 whitespace-pre-line text-pretty text-highlighted">{{ drop.note }}</p>
@@ -144,21 +143,21 @@ async function save() {
     <section v-if="views && !factsInDoc" aria-labelledby="details-views" class="@container space-y-2.5 p-4">
       <h3 id="details-views" class="text-xs font-medium text-muted">Views</h3>
       <dl class="grid grid-cols-2 gap-x-2 gap-y-3 @[22rem]:grid-cols-4">
-        <UTooltip :text="views.tip">
+        <UiTooltip :text="views.tip">
           <div class="flex flex-col-reverse">
             <dt class="text-xs text-muted">Total</dt>
             <dd class="text-lg font-medium text-highlighted tabular-nums">{{ views.total }}</dd>
           </div>
-        </UTooltip>
-        <UTooltip v-for="part in views.by" :key="part.label" :text="part.tip">
+        </UiTooltip>
+        <UiTooltip v-for="part in views.by" :key="part.label" :text="part.tip">
           <div class="flex flex-col-reverse">
             <dt class="flex items-center gap-1 text-xs text-muted">
-              <UIcon :name="part.icon" class="size-3.5 shrink-0" />
+              <Icon :name="part.icon" class="size-3.5 shrink-0" />
               <span class="truncate">{{ part.label }}</span>
             </dt>
             <dd class="text-lg font-medium text-highlighted tabular-nums">{{ part.n }}</dd>
           </div>
-        </UTooltip>
+        </UiTooltip>
       </dl>
     </section>
 

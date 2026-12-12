@@ -19,20 +19,13 @@ const face = computed(() => props.draft.agent?.image ?? props.draft.author.image
       <span class="absolute inset-0 rounded-full bg-primary motion-safe:animate-ping" />
       <span class="relative size-1.5 rounded-full bg-primary" />
     </span>
-    <UAvatar :alt="writer" class="size-4 shrink-0 text-[7px]" :src="face" />
+    <UiAvatar :alt="writer" class="size-4 shrink-0 text-[7px]" :src="face" />
     <span class="min-w-0 truncate">
       <span class="font-medium text-toned">{{ writer }}</span> is writing v{{ draft.version
       }}<template v-if="draft.agent?.via"> · via {{ draft.agent.via }}</template>
     </span>
     <AgentThreadLink class="shrink-0" :thread="draft.agent?.thread" />
-    <UButton
-      class="shrink-0"
-      color="neutral"
-      :label="`Back to v${draft.base}`"
-      size="xs"
-      variant="ghost"
-      @click="$emit('back')"
-    />
+    <UiButton class="shrink-0" :label="`Back to v${draft.base}`" size="xs" variant="ghost" @click="$emit('back')" />
   </div>
 </template>
 

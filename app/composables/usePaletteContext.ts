@@ -1,4 +1,4 @@
-import type { CommandPaletteItem } from "@nuxt/ui"
+import type { CommandPaletteItem } from "~/utils/controls"
 import type { DropSummary } from "#shared/types"
 import type { InjectionKey, ShallowRef } from "vue"
 
@@ -37,11 +37,13 @@ export function usePaletteOffer<K extends keyof PaletteContext>(key: K, value: (
 
 export const usePaletteTerm = () => useState("palette-term", () => "")
 
+export const usePaletteOpen = () => useState("palette-open", () => false)
+
 export function usePaletteOpener() {
   const term = usePaletteTerm()
-  const nuxtApp = useNuxtApp()
+  const open = usePaletteOpen()
   return (value = "") => {
     term.value = value
-    void nuxtApp.callHook("dashboard:search:toggle")
+    open.value = !open.value
   }
 }
