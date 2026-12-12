@@ -8,11 +8,18 @@ const draft = injectReviewDraft()!
 const { user, users } = injectDropComments()!
 const { body, mentions } = draft
 const files = draft.images.files
+const composer = useTemplateRef<{ focus: () => void }>("composer")
 const lookup = async (query: string) => draft.rememberPeople(await users(query))
 const error = ref<string>()
 watch(draft.body, () => (error.value = undefined))
 function send(sent: CommentComposerSubmit) {
   emit("submit", sent.body, sent.files, sent.mentions)
+}
+function focusPadding(event: MouseEvent) {
+  if (event.defaultPrevented || !(event.target instanceof Element)) return
+  if (event.target.closest("textarea, button, input, a")) return
+  event.preventDefault()
+  composer.value?.focus()
 }
 function pasted(event: ClipboardEvent) {
   sendAfterPaste(event, { write: (text) => (body.value = text) }, () =>
@@ -28,8 +35,9 @@ defineExpose({
 </script>
 
 <template>
-  <div data-comment-editor data-pin-composer @paste.capture="pasted">
+  <div data-comment-editor data-pin-composer @mousedown.left="focusPadding" @paste.capture="pasted">
     <CommentComposer
+      ref="composer"
       v-model="body"
       v-model:files="files"
       v-model:mentions="mentions"
