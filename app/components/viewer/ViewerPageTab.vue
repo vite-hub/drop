@@ -5,6 +5,7 @@ const props = defineProps<{
   comments: DropComment[]
   canComment: boolean
   visible: boolean
+  mode?: boolean
   draftKey?: string
 }>()
 const emit = defineEmits<{ open: [comment: DropComment]; expand: []; draftChange: [id: string, pending: boolean] }>()
@@ -18,6 +19,7 @@ const count = computed(() => props.comments.length)
 const waiting = computed(() => props.comments.filter(waitsOnReader).length)
 const state = computed(() => {
   if (!props.visible) return "none"
+  if (props.mode && props.canComment) return "open"
   if (expanded.value && (count.value || props.canComment)) return "open"
   if (props.canComment) return "hint"
   return count.value ? "count" : "none"
@@ -31,11 +33,14 @@ const name = computed(() => {
   return `${hint}, ${count.value} open${waiting.value ? `, ${waiting.value} waiting on you` : ""}`
 })
 
+function focus() {
+  composer.value?.focus()
+}
 async function show() {
   if (!props.visible) return
   expanded.value = true
   await nextTick()
-  composer.value?.focus()
+  focus()
 }
 function close(refocus: "auto" | "always" | "never" = "auto") {
   if (!expanded.value) return
@@ -50,7 +55,7 @@ function press() {
   expanded.value = true
 }
 function escape(event: KeyboardEvent) {
-  if (state.value !== "open") return
+  if (props.mode || state.value !== "open") return
   event.stopPropagation()
   event.preventDefault()
   close("always")
@@ -64,7 +69,16 @@ useEventListener("blur", () => document.activeElement instanceof HTMLIFrameEleme
 watch(state, (now) => now === "none" && (expanded.value = false))
 watch(expanded, (now) => now && emit("expand"))
 
-defineExpose({ show, close, composing })
+watch(
+  () => props.mode && composing.value,
+  (active) => {
+    if (!active) return
+    expanded.value = false
+    void nextTick(focus)
+  },
+)
+
+defineExpose({ focus, close, composing })
 </script>
 
 <template>
@@ -84,6 +98,7 @@ defineExpose({ show, close, composing })
       @keydown.esc="escape"
     >
       <button
+        v-if="!mode"
         ref="trigger"
         :aria-expanded="state === 'open'"
         :aria-label="name"
@@ -116,7 +131,7 @@ defineExpose({ show, close, composing })
       </button>
       <div v-show="state === 'open'" class="flex min-h-0 flex-col overflow-y-auto overscroll-contain">
         <ul
-          v-if="count"
+          v-if="count && !mode"
           aria-label="Comments on the whole page"
           class="min-h-0 overflow-y-auto overscroll-contain border-t border-default"
         >
@@ -142,7 +157,7 @@ defineExpose({ show, close, composing })
             </button>
           </li>
         </ul>
-        <div v-show="canComment" class="shrink-0 border-t border-default">
+        <div v-show="canComment" class="shrink-0" :class="!mode && 'border-t border-default'">
           <KeepAlive>
             <ViewerPageComposer
               :key="draftKey"

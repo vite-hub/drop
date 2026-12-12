@@ -19,6 +19,7 @@ const props = defineProps<{
   busy?: boolean
   readonly?: boolean
   fullScreenOnPhone?: boolean
+  hidden?: boolean
 }>()
 const emit = defineEmits<{
   answer: [index: number, value: DecisionAnswer | null, onSaved?: (saved: boolean) => void]
@@ -535,6 +536,7 @@ function nextOpen(from: number) {
 <template>
   <DefineDecision>
     <section
+      v-show="!hidden"
       ref="root"
       :aria-label="several ? 'Questions' : 'Question'"
       tabindex="-1"
@@ -922,7 +924,7 @@ function nextOpen(from: number) {
   </DefineDecision>
   <UModal
     v-if="onPhone"
-    :open="full"
+    :open="full && !hidden"
     :title="several ? 'Questions' : 'Question'"
     fullscreen
     :transition="false"

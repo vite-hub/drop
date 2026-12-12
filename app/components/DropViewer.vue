@@ -197,6 +197,7 @@ function toggleCommentMode() {
 }
 watch(commentMode, (on) => {
   if (on) {
+    if (commentsOpen.value) hideComments()
     shareOpen.value = false
     tool.value = "browse"
   } else if (commentsOpen.value) closeComments()
@@ -209,11 +210,11 @@ function trackPageDraft(id: string, pending: boolean) {
 }
 async function commentOnPage() {
   popover.value = null
-  if (canUseCommentMode.value && canCommentOnPage.value) {
+  if (canUseCommentMode.value) {
     if (commentsOpen.value) hideComments()
     commentMode.value = true
     await nextTick()
-    return pageTab.value?.show()
+    return pageTab.value?.focus()
   }
   showComments()
   await nextTick()
@@ -420,12 +421,22 @@ watch(
 )
 state.onWrote(() => (typingText.value = ""))
 
+function preloadEditor() {
+  if (import.meta.server || !drop.value.canEdit) return
+  void Promise.all([import("~/composables/live-room"), import("~/components/viewer/ViewerEditor.client.vue")]).catch(
+    (error: unknown) => reportClientError("editor-preload", error),
+  )
+}
+watch(moreOpen, (open) => {
+  if (open && showEditTool.value) preloadEditor()
+})
 function startEdit() {
   if (lightbox.value) return
   closeComments()
   popover.value = null
   closeChanges()
   detailsPop.value = false
+  preloadEditor()
   void live.open()
 }
 onMounted(() =>
@@ -1416,6 +1427,7 @@ function pillButton({ id, item }: PillAction) {
     "aria-label": id === "share" ? "Share drop" : item.label,
     "aria-pressed": item.type === "checkbox" ? Boolean(item.checked) : undefined,
     ...(id === "share" && { "aria-haspopup": "dialog" as const, "aria-expanded": shareOpen.value }),
+    ...(id === "edit" && { onPointerenter: preloadEditor, onFocus: preloadEditor }),
     "data-usage": id,
     "data-pill-icon": named ? undefined : "",
     icon: item.icon,
@@ -2554,11 +2566,11 @@ async function resolveQuestionThread(index: number, resolved: boolean) {
 const canDecide = computed(
   () => drop.value.canComment && Boolean(me.value) && (drop.value.kind !== "board" || boardReadyToDecide.value),
 )
-const shownDecision = computed(() =>
-  decisions.value?.length === 1
-    ? decisions.value[0]
-    : decisions.value?.[Math.min(shownQuestion.value, decisions.value.length - 1)],
-)
+const shownDecision = computed(() => {
+  const questions = decisions.value
+  if (commentMode.value || !questions) return
+  return questions.length === 1 ? questions[0] : questions[Math.min(shownQuestion.value, questions.length - 1)]
+})
 function decisionKey(key: string) {
   const shown = shownDecision.value
   const number = /^[1-9]$/.test(key) ? Number(key) : 0
@@ -2568,9 +2580,14 @@ function decisionKey(key: string) {
   return true
 }
 const decisionRef = useTemplateRef<InstanceType<typeof ViewerDecision>>("decisionRef")
+function answerQuestion(event: MouseEvent) {
+  commentMode.value = false
+  decisionRef.value?.answerFrom(event)
+}
 function openQuestion(id: string) {
   const index = decisions.value?.findIndex((decision) => decision.id === id) ?? -1
   if (index < 0) return
+  commentMode.value = false
   if (pillFolded.value) peek.value = true
   void nextTick(() => decisionRef.value?.open(index))
 }
@@ -2990,6 +3007,7 @@ watch(
               v-model:collapsed="decisionCollapsed"
               v-model:shown="shownQuestion"
               :busy="deciding"
+              :hidden="commentMode"
               full-screen-on-phone
               :decisions="decisions"
               :picks="currentPicks"
@@ -3006,10 +3024,11 @@ watch(
             <ViewerPageTab
               ref="pageTab"
               :key="`${drop.id}:${drop.version}`"
-              :can-comment="canCommentOnPage && !marking"
+              :can-comment="canCommentOnPage && !marking && (!canUseCommentMode || commentMode)"
+              :mode="commentMode"
               :comments="overlays.pins ? wholePage : []"
               :draft-key="isApp ? page : undefined"
-              :visible="pageTabShown"
+              :visible="pageTabShown && (!commentMode || (!commentsOpen && !popover))"
               @draft-change="trackPageDraft"
               @expand="expandPageTab"
               @open="focusComment"
@@ -3079,7 +3098,7 @@ watch(
                 size="xs"
                 variant="ghost"
                 aria-haspopup="dialog"
-                @click="decisionRef?.answerFrom($event)"
+                @click="answerQuestion"
               />
               <span aria-hidden="true" class="w-1 shrink-0" />
             </template>
