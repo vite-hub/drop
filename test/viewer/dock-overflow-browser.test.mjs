@@ -165,6 +165,7 @@ const entry = `
       const open = Vue.ref(false)
       const params = new URL(location.href).searchParams
       const withPrompt = params.has("prompt")
+      const commenting = Vue.ref(!withPrompt && !params.has("idle"))
       const zen = params.has("zen")
       const button = label => Vue.h("button", null, label)
       if (params.has("decision")) {
@@ -251,13 +252,14 @@ const entry = `
           panel: () => Vue.h("p", "An open comment"),
           decision: () => [
             Vue.h(Decision, {
+              hidden: withPrompt && commenting.value,
               ref: (it) => (window.pill = it), decisions: questions, picks: picks.value, threads, busy: busy.value, onAnswer: answerQuestion,
               ...(mobileModal ? { fullScreenOnPhone: true, collapsed: collapsed.value, "onUpdate:collapsed": value => (collapsed.value = value) } : {}),
             }),
-            params.has("general") ? Vue.h(PageTab, { comments: [], canComment: true, visible: true }) : null,
+            params.has("general") ? Vue.h(PageTab, { comments: [], canComment: !withPrompt || commenting.value, mode: withPrompt && commenting.value, visible: true }) : null,
             params.has("variants") && !canvas.value ? Vue.h(ItemsTab, { state: { canvas: false, zoom: 100, current: shownVariant.value, variants: items }, onCommand: step }) : null,
           ],
-          toolbar: () => params.has("variants") ? [
+          toolbar: () => withPrompt ? Vue.h("button", { onClick: () => { commenting.value = !commenting.value } }, "Comments") : params.has("variants") ? [
             Vue.h(Variants, { state: { canvas: canvas.value, zoom: 100, current: shownVariant.value, variants: items }, version: 1, onCommand: step }),
             button("Comments"),
           ] : mobileModal ? [Vue.h("button", { onClick: event => window.pill.answerFrom(event) }, "Answer"), button("Comments")] : button("Tools"),
@@ -310,7 +312,6 @@ const entry = `
       }))
       window.opened = []
       const pageTabVisible = Vue.ref(true)
-      const commenting = Vue.ref(!withPrompt && !params.has("idle"))
       const drafts = new Set()
       window.setPageTabVisible = visible => { pageTabVisible.value = visible }
       window.draftCount = () => drafts.size
@@ -322,7 +323,8 @@ const entry = `
         ? Vue.h(PageTab, {
             ref: pageTabRef,
             comments: wholePage,
-            canComment: true,
+            canComment: !withPrompt || commenting.value,
+            mode: withPrompt && commenting.value,
             visible: pageTabVisible.value,
             draftKey: appPage.value,
             onDraftChange: (id, pending) => { if (pending) drafts.add(id); else drafts.delete(id) },
@@ -464,7 +466,7 @@ test("opening another question's row preserves each written draft", async () => 
   try {
     const page = await browser.newPage({ reducedMotion: "reduce" })
     page.setDefaultTimeout(5000)
-    await openDock(page, "?decision&multipleQuestions")
+    await openDock(page, "?decision&multipleQuestions&general&prompt")
     const input = page.locator(".panel[data-open] textarea")
     const row = (name) => page.getByRole("button", { name, exact: true })
     assert.equal(await page.locator(".panel[data-open]").count(), 1, "one question is open at a time")
@@ -472,6 +474,11 @@ test("opening another question's row preserves each written draft", async () => 
     await row("2. What comes next?").click()
     assert.equal(await input.inputValue(), "")
     await input.fill("Second draft")
+    await row("Comments").click()
+    await page.getByRole("textbox", { name: "Comment on this item" }).waitFor()
+    assert.equal(await page.getByRole("region", { name: "Questions" }).isVisible(), false)
+    await row("Comments").click()
+    assert.equal(await input.inputValue(), "Second draft")
     await row("1. Which approach should we take?").click()
     assert.equal(await input.inputValue(), "First draft")
     await row("2. What comes next?").click()
@@ -2064,6 +2071,38 @@ test("in comment mode the tab behind the pill opens a box: Enter sends a page co
   }
 }, 30_000)
 
+test("Comments focuses the page field without the Page tab and keeps unsent text across toggles", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ reducedMotion: "reduce" })
+    page.setDefaultTimeout(5000)
+    await openDock(page, "?prompt&composer=1")
+    const comments = page.getByRole("button", { name: /^Comments/ })
+    const field = page.getByRole("textbox", { name: "Comment on this item" })
+    await comments.click()
+    await field.waitFor()
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Comment on this item")
+    assert.equal(await page.locator("[data-page-tab-trigger]").isVisible(), false)
+    assert.equal(await page.getByRole("list", { name: "Comments on the whole page" }).isVisible(), false)
+    await field.fill("Keep this")
+    await page.mouse.click(10, 10)
+    assert.equal(await field.isVisible(), true)
+    await comments.click()
+    await field.waitFor({ state: "hidden" })
+    await comments.click()
+    await field.waitFor()
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Comment on this item")
+    assert.equal(await field.inputValue(), "Keep this")
+    await field.press("Enter")
+    assert.deepEqual(await page.evaluate(() => window.sent), [{ kind: "page", body: "Keep this", files: 0 }])
+    assert.equal(await field.isVisible(), true)
+    await field.press("Escape")
+    await page.getByRole("button", { name: /^1 comment on the whole page/ }).waitFor()
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
 test("the comment mode toggle replaces separate Whole page and Stop commenting buttons", async () => {
   const browser = await chromium.launch()
   try {
@@ -2122,7 +2161,8 @@ test("switching between All comments and Whole page leaves one card open and kee
 
     await trigger.press("Enter")
     await list.waitFor({ state: "hidden" })
-    await field.and(page.locator(":focus")).waitFor()
+    await field.waitFor()
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Comment on this item")
     assert.equal(await field.inputValue(), "Unsent\npage draft")
   } finally {
     await browser.close()

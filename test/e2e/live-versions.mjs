@@ -352,8 +352,7 @@ await step("2. Markdown: an open annotation composer holds a publish until it cl
 
 await step("3. Markdown: a whole-page draft holds a publish until the card closes", async (check) => {
   const { reader, writer, next } = await openReaders(V1)
-  await commentMode(writer).click()
-  const trigger = writer.getByRole("button", { name: "Comment on the whole page", exact: true })
+  const trigger = commentMode(writer)
   await trigger.click()
   const field = writer.getByRole("textbox", { name: "Comment on this item" })
   const draft = "A whole-page draft about the first version"

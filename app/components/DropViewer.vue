@@ -197,6 +197,7 @@ function toggleCommentMode() {
 }
 watch(commentMode, (on) => {
   if (on) {
+    if (commentsOpen.value) hideComments()
     shareOpen.value = false
     tool.value = "browse"
   } else if (commentsOpen.value) closeComments()
@@ -209,11 +210,11 @@ function trackPageDraft(id: string, pending: boolean) {
 }
 async function commentOnPage() {
   popover.value = null
-  if (canUseCommentMode.value && canCommentOnPage.value) {
+  if (canUseCommentMode.value) {
     if (commentsOpen.value) hideComments()
     commentMode.value = true
     await nextTick()
-    return pageTab.value?.show()
+    return pageTab.value?.focus()
   }
   showComments()
   await nextTick()
@@ -2565,11 +2566,10 @@ async function resolveQuestionThread(index: number, resolved: boolean) {
 const canDecide = computed(
   () => drop.value.canComment && Boolean(me.value) && (drop.value.kind !== "board" || boardReadyToDecide.value),
 )
-const shownDecision = computed(() =>
-  decisions.value?.length === 1
-    ? decisions.value[0]
-    : decisions.value?.[Math.min(shownQuestion.value, decisions.value.length - 1)],
-)
+const shownDecision = computed(() => {
+  if (commentMode.value || !decisions.value) return
+  return decisions.value[Math.min(shownQuestion.value, decisions.value.length - 1)]
+})
 function decisionKey(key: string) {
   const shown = shownDecision.value
   const number = /^[1-9]$/.test(key) ? Number(key) : 0
@@ -2582,6 +2582,7 @@ const decisionRef = useTemplateRef<InstanceType<typeof ViewerDecision>>("decisio
 function openQuestion(id: string) {
   const index = decisions.value?.findIndex((decision) => decision.id === id) ?? -1
   if (index < 0) return
+  commentMode.value = false
   if (pillFolded.value) peek.value = true
   void nextTick(() => decisionRef.value?.open(index))
 }
@@ -3001,6 +3002,7 @@ watch(
               v-model:collapsed="decisionCollapsed"
               v-model:shown="shownQuestion"
               :busy="deciding"
+              :hidden="commentMode"
               full-screen-on-phone
               :decisions="decisions"
               :picks="currentPicks"
@@ -3017,10 +3019,11 @@ watch(
             <ViewerPageTab
               ref="pageTab"
               :key="`${drop.id}:${drop.version}`"
-              :can-comment="canCommentOnPage && !marking"
+              :can-comment="canCommentOnPage && !marking && (!canUseCommentMode || commentMode)"
+              :mode="commentMode"
               :comments="overlays.pins ? wholePage : []"
               :draft-key="isApp ? page : undefined"
-              :visible="pageTabShown"
+              :visible="pageTabShown && (!commentMode || (!commentsOpen && !popover))"
               @draft-change="trackPageDraft"
               @expand="expandPageTab"
               @open="focusComment"
