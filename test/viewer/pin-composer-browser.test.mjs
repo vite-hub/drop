@@ -74,7 +74,7 @@ writeFileSync(
   window.injectDrop = () => ({})
   window.useConfirm = () => async () => false
   window.guest = false
-  window.injectDropComments = () => ({ people: Vue.ref([]), user: window.guest ? undefined : { id: "me", name: "Me" }, users: async () => window.guest ? [] : [{ id: "ana", name: "Ana Ruiz" }] })
+  window.injectDropComments = () => ({ people: Vue.ref([]), user: window.guest ? undefined : { id: "me", name: "Me" }, users: async () => window.guest ? [] : [{ id: "ana", name: "Ana Ruiz" }, { id: "reviewer", name: "F.P. Silva" }] })
   window.submissions = []
   window.cancellations = 0
   window.unhandledEscapes = 0
@@ -192,6 +192,14 @@ test(
         Object.assign(el.style, { width: "288px", maxHeight: "300px", overflowY: "auto" })
       })
       const field = page.locator("textarea")
+      await field.fill("@fp")
+      await page.getByRole("option", { name: "F.P. Silva" }).waitFor()
+      await field.press("Enter")
+      assert.equal(await field.inputValue(), "@F.P. Silva ")
+      assert.deepEqual(await page.evaluate(() => submissions), [])
+      await field.press("Enter")
+      assert.deepEqual(await page.evaluate(() => submissions.at(-1).mentions), ["reviewer"])
+
       await field.fill("@An")
       const option = page.getByRole("option").filter({ hasText: "Ana Ruiz" })
       await option.waitFor()
@@ -296,6 +304,7 @@ test(
         const field = page.locator("textarea")
         await field.focus()
         await field.pressSequentially("@An")
+        await page.getByText("Sign in to mention someone.").waitFor()
         assert.equal(await field.inputValue(), "@An")
         assert.equal(await page.evaluate(() => draft.body.value), "@An")
         await page.close()

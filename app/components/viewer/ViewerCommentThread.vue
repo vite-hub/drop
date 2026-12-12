@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CommentComposer, type CommentComposerSubmit, CommentThread } from "vite-hub/ui"
-import type { CommentCan } from "vite-hub/ui/headless"
+import { type CommentCan, commentPlaceholder } from "vite-hub/ui/headless"
 import type { DropdownMenuItem } from "@nuxt/ui"
 import { COMMENT_IMAGE_TYPES, type CommentInput } from "#shared/schemas"
 import type { DropComment, SiteReviewItem } from "#shared/types"
@@ -205,13 +205,12 @@ const edit = (messageId: string, text: string, ids: string[]) =>
         layout="row"
         size="sm"
         :placeholder="
-          files.length || suggesting
-            ? 'Add a note (optional)'
-            : pending.quote
-              ? 'Add a comment'
-              : pending.ow
-                ? 'Comment on this area'
-                : 'Comment on this spot'
+          commentPlaceholder({
+            files: files.length,
+            suggesting,
+            quote: Boolean(pending.quote),
+            area: Boolean(pending.ow),
+          })
         "
         :user="user"
         :users="lookup"
@@ -220,6 +219,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
         @paste.capture="pasted"
         @submit="send"
       >
+        <template v-if="!user" #mention-empty>Sign in to mention someone.</template>
         <template v-if="suggesting" #extra>
           <div data-suggestion class="space-y-1 pt-0.5">
             <p class="line-clamp-3 text-sm leading-relaxed">
@@ -275,6 +275,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
       @close="emit('cancel')"
       @paste.capture="replyPasted"
     >
+      <template v-if="!user" #mention-empty>Sign in to mention someone.</template>
       <template #actions>
         <UTooltip
           v-if="canAccept && !comment.delivery && comment.suggestion !== null && !comment.resolved"

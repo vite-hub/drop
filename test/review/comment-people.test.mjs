@@ -161,6 +161,24 @@ test("@ finds people by name without accents or case, and a % or _ in the query 
   assert.deepEqual(await search("", 3), ["percent", "deco", "bo"], "no query lists people by name")
 })
 
+test("compact initials find a participant and preserve their name and id on send", async () => {
+  insertDrop("shared")
+  insertDrop("private", { visibility: "private" })
+  const name = "F. P. Silva"
+  sql.prepare("UPDATE user SET name = ? WHERE id = 'bo'").run(name)
+  state.identities.bo = { ...bo, name }
+  state.who = who
+  assert.deepEqual(await listPeople("shared", "fp"), [])
+  state.who = state.identities.bo
+  await comment("shared", { ...page, body: "Hi" })
+  state.who = who
+  assert.deepEqual(await listPeople("private", "fp"), [])
+  assert.deepEqual(await listPeople("shared", "fp"), [{ id: "bo", name }])
+  assert.deepEqual(await listPeople("shared", "p."), [{ id: "bo", name }])
+  const sent = await comment("shared", { ...page, body: `@${name} look`, mentions: ["bo"] })
+  assert.deepEqual(sent.mentions, ["bo"])
+})
+
 test("a mention is an id the text names, of someone on the drop who may read it", async () => {
   insertDrop("private", { visibility: "private" })
   insertDrop("shared")
