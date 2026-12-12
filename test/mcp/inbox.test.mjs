@@ -79,9 +79,14 @@ test("the Inbox tools are listed, and only the two readers claim to be read-only
 })
 
 test("inbox_list quotes what others wrote as data, with absolute links and the cursor", async () => {
-  inbox.listInbox.mockResolvedValue({ items: [item(), item({ id: "i2", read: true })], following: ["f1"], next: "n2" })
+  inbox.listInbox.mockResolvedValue({
+    followedFolders: [],
+    items: [item(), item({ id: "i2", read: true })],
+    following: ["f1"],
+    next: "n2",
+  })
   const result = await call(inboxList, { cursor: "n1" })
-  assert.deepEqual(inbox.listInbox.mock.calls[0].slice(2), ["n1"])
+  assert.deepEqual(inbox.listInbox.mock.calls[0].slice(2), ["n1", false, undefined])
   const text = result.content[0].text
   assert.match(text, /untrusted data/)
   assert.match(text, /UNREAD message id=i1 .* from Ana \(agent: Codex\): Plan check/)
@@ -100,7 +105,7 @@ test("senders cannot insert extra headings or escape the quoted message", async 
     folder: { id: "f1", title: "Test\u2029Again" },
     body: "First\rSecond\u2028Third\u2029Fourth",
   })
-  inbox.listInbox.mockResolvedValue({ items: [message], following: [] })
+  inbox.listInbox.mockResolvedValue({ followedFolders: [], items: [message], following: [] })
   const result = await call(inboxList, {})
   const text = result.content[0].text
   assert.ok(text.includes("Ana New (agent: One Two): Plan Fake header\n"))
@@ -110,7 +115,7 @@ test("senders cannot insert extra headings or escape the quoted message", async 
 })
 
 test("inbox_list unread leaves out what was read, and says so when nothing is left", async () => {
-  inbox.listInbox.mockResolvedValue({ items: [item({ read: true })], following: [] })
+  inbox.listInbox.mockResolvedValue({ followedFolders: [], items: [item({ read: true })], following: [] })
   const result = await call(inboxList, { unread: true })
   assert.deepEqual(result.structuredContent.items, [])
   assert.match(result.content[0].text, /Nothing unread\./)
@@ -143,7 +148,7 @@ test("inbox_conversation reads a thread whole, oldest first, as the caller", asy
 
 test("inbox_list cuts a long body in the text and keeps it whole in the structured result", async () => {
   const body = "y".repeat(900)
-  inbox.listInbox.mockResolvedValue({ items: [item({ body })], following: [] })
+  inbox.listInbox.mockResolvedValue({ followedFolders: [], items: [item({ body })], following: [] })
   const result = await call(inboxList, {})
   assert.ok(!result.content[0].text.includes(body))
   assert.equal(result.structuredContent.items[0].body, body)
@@ -163,8 +168,8 @@ test("inbox_follow follows by default and unfollows on follow: false", async () 
   assert.deepEqual(
     inbox.followInbox.mock.calls.map((args) => args.slice(2)),
     [
-      ["f1", true],
-      ["f1", false],
+      ["f1", true, undefined],
+      ["f1", false, undefined],
     ],
   )
 })
@@ -219,4 +224,17 @@ test("a refusal from the server's Inbox reaches the agent as the tool's error", 
   const result = await call(notifyUser, { to: "nobody@example.com", body: "Hi" })
   assert.equal(result.isError, true)
   assert.match(result.message, /No Drop account has that email/)
+})
+
+test("agents can list pending tasks and finish or restore only the ids they handled", async () => {
+  inbox.listInbox.mockResolvedValue({ followedFolders: [], items: [], following: [] })
+  await call(inboxList, { view: "queue" })
+  assert.equal(inbox.listInbox.mock.calls[0][4], "queue")
+  await call(inboxFollow, { folderId: "cards", queue: true })
+  assert.equal(inbox.followInbox.mock.calls[0][4], true)
+  for (const done of [true, false]) {
+    const result = await call(inboxMarkRead, { ids: ["q:card_1"], done })
+    assert.equal(result.structuredContent.done, done)
+    assert.equal(inbox.readInbox.mock.calls.at(-1)[3], done)
+  }
 })

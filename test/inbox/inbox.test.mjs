@@ -108,7 +108,7 @@ test("the migration adds the tables, and deleting a drop, a message or an accoun
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'inbox_%' ORDER BY name")
     .all()
     .map((row) => row.name)
-  assert.deepEqual(tables, ["inbox_deliveries", "inbox_follows", "inbox_messages"])
+  assert.deepEqual(tables, ["inbox_deliveries", "inbox_follows", "inbox_messages", "inbox_task_receipts"])
   const indexes = sql.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name LIKE 'inbox_%'").all()
   assert.ok(indexes.length >= 8)
 
@@ -120,7 +120,9 @@ test("the migration adds the tables, and deleting a drop, a message or an accoun
       "INSERT INTO inbox_messages (id, conversation_id, sender_id, recipient_id, kind, subject, body, drop_id, created_at) VALUES ('m1', 'cv', 'ada', 'bob', 'share', 's', 'b', 'doc', 1)",
     )
     .run()
+  sql.prepare("INSERT INTO inbox_task_receipts (user_id, drop_id, version) VALUES ('ada', 'doc', 1)").run()
   sql.prepare("DELETE FROM drops WHERE id = 'doc'").run()
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM inbox_task_receipts").get().n, 0)
   assert.equal(sql.prepare("SELECT drop_id FROM inbox_messages WHERE id = 'm1'").get().drop_id, null)
   sql.prepare("DELETE FROM drops WHERE id = 'dir'").run()
   assert.equal(sql.prepare("SELECT count(*) AS n FROM inbox_follows").get().n, 0)
@@ -561,7 +563,8 @@ test("a finished review updates a single notice and marks it unread again", asyn
   await send(agent, { ...review, body: "Final pass" })
   const { items } = await inbox(owner)
   assert.equal(items.length, 1)
-  assert.equal(items[0].id, first.id)
+  assert.notEqual(items[0].id, first.id)
+  assert.equal(items[0].conversationId, first.conversationId)
   assert.equal(items[0].body, "Final pass")
   assert.equal(items[0].read, false)
 })
@@ -713,6 +716,71 @@ test("only the recipient can finish a message and a refreshed review is pending 
   await finish(owner, [first.id])
   assert.deepEqual(await feed(owner), [])
   await send(agent, { ...review, body: "Final pass" })
+  assert.equal((await finish(owner, [first.id])).status, 409)
+  await markRead(owner, [first.id])
   assert.equal((await feed(owner))[0].read, false)
   assert.deepEqual(await feed(owner, "done"), [])
+})
+
+const queue = (as, folderId) =>
+  asking(followPut, request("/api/inbox/follow", { method: "PUT", body: { folderId, follow: true, queue: true } }), as)
+
+test("only the owner's direct cards enter a queue, in folder order, until deferred or trashed", async () => {
+  folder("dir")
+  folder("later", { parent_id: "dir" })
+  shared("buried", { parent_id: "later" })
+  shared("old", { parent_id: "dir", placed_at: 20 })
+  shared("new", { parent_id: "dir", updated_at: 10 })
+  assert.equal((await queue(ada, "dir")).status, 404)
+  assert.equal((await queue(owner, "dir")).status, 200)
+  await follow(owner, "dir")
+  assert.deepEqual(
+    (await feed(owner)).map((item) => item.drop.id),
+    ["old", "new"],
+  )
+  assert.deepEqual(await feed(ada), [])
+  sql.prepare("UPDATE drops SET parent_id = 'later' WHERE id = 'old'").run()
+  sql.prepare("UPDATE drops SET trashed_at = 1 WHERE id = 'new'").run()
+  assert.deepEqual(await feed(owner), [])
+  sql.prepare("UPDATE drops SET parent_id = 'dir' WHERE id = 'old'").run()
+  assert.equal((await feed(owner))[0].drop.id, "old")
+  await follow(owner, "dir", false)
+  assert.deepEqual(await feed(owner), [])
+})
+
+test("private queue receipts belong to the version the agent handled", async () => {
+  folder("dir", { share: "private" })
+  await queue(owner, "dir")
+  insertDrop("task", { parent_id: "dir", share: "private" })
+  const agent = person("owner", { actorKind: "agent", actorName: "Codex" })
+  const [task] = await feed(owner)
+  assert.equal(task?.kind, "task")
+  await markRead(owner, [task.id])
+  assert.equal((await feed(owner))[0].read, true)
+  await finish(ada, [task.id])
+  assert.equal((await feed(owner)).length, 1)
+  await finish(agent, [task.id])
+  assert.deepEqual(await feed(owner), [])
+  assert.equal((await feed(owner, "done"))[0].doneBy, "Codex")
+  await finish(owner, [task.id], false)
+  assert.equal((await feed(owner)).length, 1)
+  await finish(agent, [task.id])
+  sql.prepare("UPDATE drops SET version = 2 WHERE id = 'task'").run()
+  assert.equal((await finish(agent, [task.id])).status, 409)
+  assert.equal((await feed(owner))[0].read, false)
+  assert.equal((await findDrop("task")).share, "private")
+})
+
+test("queue pages keep their order and only contain tasks", async () => {
+  folder("dir")
+  await queue(owner, "dir")
+  await send(ada, { to: owner.email, body: "A message" })
+  for (let i = 0; i < 32; i++) shared("task" + i, { parent_id: "dir", placed_at: 100 + i })
+  const first = (await asking(listGet, request("/api/inbox?view=queue"), owner)).body
+  assert.equal(first.items[0]?.drop?.id, "task31")
+  const second = (await asking(listGet, request("/api/inbox?view=queue&cursor=" + first.next), owner)).body
+  assert.deepEqual(
+    second.items.map((item) => item.drop.id),
+    ["task1", "task0"],
+  )
 })

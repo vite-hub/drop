@@ -179,3 +179,11 @@ test("different drops with the same project label stay separate", () => {
   const [group] = inboxGroups(["first", "second"].map((id) => item({ folder, drop: { ...drop(id), label: "PROJ-1" } })))
   assert.equal(inboxSites(group).length, 2)
 })
+
+test("each queued document has its own row beside comments from the same folder", () => {
+  const folder = { id: "q", title: "Work" }
+  const tasks = ["a", "b"].map((id) => item({ folder, kind: "task", drop: drop(id) }))
+  const rows = inboxGroups([...tasks, item({ folder, drop: drop("a") })])
+  assert.equal(rows.length, 3)
+  assert.deepEqual(inboxQuery(rows[1].head), { item: tasks[1].id, drop: "b" })
+})

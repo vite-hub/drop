@@ -6,10 +6,12 @@ const DEFAULT_URL = "https://drop.vitehub.dev"
 const HELP = `Usage: node scripts/inbox.mjs <command> [options]
 
 Commands:
-  list [--unread] [--cursor <next>]       The Inbox, latest first
+  list [--view pending|done|queue] [--unread] [--cursor <next>]
   conversation <id>                       A message thread, oldest first
   read <item-id...>                       Mark Inbox items read
-  follow <folder-id>                      Follow a folder
+  done <item-id...>                       Finish personal Inbox items
+  restore <item-id...>                    Put items back in the Inbox
+  follow <folder-id> [--queue]            Follow comments or queue the folder’s documents
   unfollow <folder-id>                    Stop following it
   send --to <email> [--subject <text>] [--drop <id>] [--link <url>] [--kind message|share|review]
                                           Message a person with a Drop account (the body is --body or stdin)
@@ -45,6 +47,7 @@ function formatItems(items, origin) {
       const where = [
         item.drop ? `drop=${item.drop.id} ${new URL(item.drop.url, origin).href}` : "",
         item.folder ? `folder=${item.folder.id} "${item.folder.title}"` : "",
+        item.doneBy ? `done by ${item.doneBy}` : "",
         item.comment ? `comment=#${item.comment}` : "",
         item.conversationId ? `conversation=${item.conversationId}` : "",
         item.link ? `link=${item.link}` : "",
@@ -75,6 +78,8 @@ export async function run(argv, { env = process.env, fetch = globalThis.fetch, s
     allowPositionals: true,
     options: {
       json: { type: "boolean" },
+      view: { type: "string" },
+      queue: { type: "boolean" },
       unread: { type: "boolean" },
       cursor: { type: "string" },
       to: { type: "string" },
@@ -117,7 +122,13 @@ export async function run(argv, { env = process.env, fetch = globalThis.fetch, s
 
   switch (command) {
     case "list": {
-      const query = values.cursor ? `?cursor=${encodeURIComponent(values.cursor)}` : ""
+      if (values.view && !["pending", "done", "queue"].includes(values.view))
+        throw new UsageError("Choose pending, done or queue.")
+      const params = [
+        values.view && `view=${values.view}`,
+        values.cursor && `cursor=${encodeURIComponent(values.cursor)}`,
+      ].filter(Boolean)
+      const query = params.length ? `?${params.join("&")}` : ""
       const page = await api(`/api/inbox${query}`)
       const items = values.unread ? page.items.filter((item) => !item.read) : page.items
       const empty = values.unread ? "Nothing unread" : "The Inbox is empty"
@@ -126,7 +137,11 @@ export async function run(argv, { env = process.env, fetch = globalThis.fetch, s
         [
           items.length ? formatItems(items, base) : `${empty}${page.next ? " on this page" : ""}.`,
           ...(page.following?.length ? [`Following: ${page.following.join(", ")}`] : []),
-          ...(page.next ? [`Older: inbox list${values.unread ? " --unread" : ""} --cursor ${page.next}`] : []),
+          ...(page.next
+            ? [
+                `Older: inbox list${values.view ? ` --view ${values.view}` : ""}${values.unread ? " --unread" : ""} --cursor ${page.next}`,
+              ]
+            : []),
         ].join("\n"),
       )
       return
@@ -136,11 +151,16 @@ export async function run(argv, { env = process.env, fetch = globalThis.fetch, s
       show(data, data.items.length ? formatItems(data.items, base) : "No messages in this conversation.")
       return
     }
+    case "restore":
+    case "done":
     case "read": {
-      if (!args.length) throw new UsageError("Usage: inbox read <item-id...>")
+      if (!args.length) throw new UsageError(`Usage: inbox ${command} <item-id...>`)
       const ids = [...new Set(args)]
-      const data = await api("/api/inbox/read", { method: "PUT", body: JSON.stringify({ ids }) })
-      show(data, `Marked ${ids.length} read.`)
+      const data = await api("/api/inbox/read", {
+        method: "PUT",
+        body: JSON.stringify({ ids, done: command === "read" ? undefined : command === "done" }),
+      })
+      show(data, `Marked ${ids.length} ${command === "restore" ? "pending" : command}.`)
       return
     }
     case "follow":
@@ -148,7 +168,7 @@ export async function run(argv, { env = process.env, fetch = globalThis.fetch, s
       const folderId = one("folder-id")
       const data = await api("/api/inbox/follow", {
         method: "PUT",
-        body: JSON.stringify({ folderId, follow: command === "follow" }),
+        body: JSON.stringify({ folderId, follow: command === "follow", queue: values.queue }),
       })
       show(data, `${command === "follow" ? "Following" : "Unfollowed"} ${folderId}.`)
       return
