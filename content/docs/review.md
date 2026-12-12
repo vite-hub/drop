@@ -49,13 +49,21 @@ publish({
 })
 ```
 
-A built app, such as a Vite `dist/` folder, a prerendered Nuxt site, or a Slidev deck, goes up as one archive. The agent calls `publish` with `archive: {}`, gets an upload URL, and runs `tar -czf - -C dist . | curl -T - '<uploadUrl>'`. Fonts, images, and wasm go in as they are. The app runs at the root of its own origin, which serves its files like a static host, so build it for `/`. Each archive replaces every file of the app.
+A built app, such as a Vite `dist/` folder, a prerendered Nuxt site, or a Slidev deck, goes up as one archive. The agent calls `publish` with `archive: {}`, gets an upload URL, and runs `tar -czf - -C dist . | curl -T - '<uploadUrl>'`. Fonts, images, and wasm go in as they are. Built app archives require per-drop origins configured with a wildcard `DROP_CONTENT_ORIGIN` ([Give apps their own domain](/docs/self-host#content-origin)). The app runs at the root of its own origin, which serves its files like a static host, so build it for `/`. Each archive replaces every file of the app.
 
 An app's link opens at any of its pages with `?path=`: `/d/<key>/<slug>?path=/guide/setup#install` opens the app at `/guide/setup`, scrolled to `#install`, and so does `/d/<key>/<slug>/guide/setup#install`. The address bar follows the app as you move through it, so **Copy link** and a copied address open the page you were on. An address the app doesn't have shows its own `404.html`, or its `index.html` for a single-page app. `publish` and `read_drop` give agents each page with its link.
 
-To present a Slidev deck, press **Present** in the review bar at the bottom of the drop. The deck opens alone in a new window for the projector, and the drop's page turns into Slidev's presenter view, with your notes, the next slide, and a timer; it drives the other window. For any other app or HTML page, choose **Open in new window** in the command palette (**⌘K** or **Ctrl+K**), or under the review toolbar's **+** if you're signed out.
+To present a Slidev deck, press **Present** in the review bar at the bottom of the drop. The deck opens alone in a new window for the projector, and the drop's page turns into Slidev's presenter view, with your notes, the next slide, and a timer driving the other window. For any other app or HTML page, choose **Open in new window** in the command palette (**⌘K** or **Ctrl+K**), or under **More** (⋯) if you're signed out.
 
-An app with server code, like API routes, sign-in, or a database, isn't a drop. Deploy it to a preview and review it as a [site](/docs/sites).
+An app with server code, like API routes, sign-in, or a database, belongs on a preview deployment reviewed as a [site](/docs/sites).
+
+## Boards {#boards}
+
+A **board** is a collaborative Excalidraw whiteboard for flows, maps, and sketches, up to 4 MiB. Create one with **New › Board** or have an agent call `publish` with `board`.
+
+People with edit access draw on the same canvas, and changes save automatically and sync across open viewers. Readers without edit access see the board in view-only mode.
+
+Agents work with boards through three tools: `read_drop` returns a structured outline with element ids and authors, `view_board` returns PNG images of the whole board or one frame (captured when someone opens the board in Drop), and `edit_board` adds, updates, or removes items and arrows live.
 
 ## Folders {#folders}
 
@@ -77,7 +85,7 @@ Each folder has a **description** in its Details, up to 2,000 characters, saying
 
 On a team Drop, admins create team folders with the team switch under **New › Folder**. Everyone on the team, and their agents, adds drops to them. Each drop stays its publisher's and counts against their plan.
 
-- Team folders never expire and can't be Only me.
+- Team folders never expire and can't be Restricted.
 - Only admins rename, describe, share, or trash them, or add subfolders.
 - Anyone on the team can trash a drop in one from the browser. It goes to its owner's Trash, where the owner or an admin restores it.
 
@@ -121,7 +129,9 @@ To comment on a running website, such as a preview deploy, see [Review a live si
 
 ### Review toolbar {#toolbar}
 
-Docs and apps show a toolbar under the page. **Comments** and the Marker sit in it; press **+** at its right end, or :kbd[I], and it grows to the right with the rest: Browse, Measure, Rulers, X-ray, the device sizes, **Edit**, the drop's details and Activity. A tool you leave on stays beside the **+** after it closes, so one press turns it off. Each tool has a key, which also works while the page has focus. In an app, the page keeps its own keys until a tool is on.
+Docs and apps show a review pill under the page. By default, **Comments** (with the eye to hide comments and **Copy prompt** when open threads wait), **Share**, Inbox, and **More** (⋯, or :kbd[I]) sit on the bar. **More** opens the rest of the actions: Activity, Download original, Copy as Markdown, Pin, Move to folder, Lifetime, Width, Marker, Rulers and guides, Measure, X-ray, Device mode, **Edit** (or **Edit together**), Zen mode, All comments, and **Customize pill…**. Each tool has a shortcut key that also works while the page has focus. In an app, the page keeps its own keys until a tool is on.
+
+Choose **Customize pill…** under **More** (⋯) to pick which actions sit on the bar, toggle text labels with **Aa**, reorder items by dragging or with arrow keys, or reset to the default layout.
 
 | Tool | Key | What it does |
 | --- | --- | --- |
@@ -135,7 +145,7 @@ Docs and apps show a toolbar under the page. **Comments** and the Marker sit in 
 
 :kbd[Esc] unpicks the measured element, closes an open comment box, then returns to Browse.
 
-**Zen** under the **+**, or :kbd[Z], is for reading: a Markdown doc loses its outline, and the toolbar folds to a small handle with Drop's mark, a count of open comments, and a dot for each person here. Press the handle to show the toolbar while you need it. Comments, editing, the Marker, and Share bring it back on their own. Press **Zen** or :kbd[Z] again, or :kbd[Esc] once nothing else is open, to leave. Drop remembers it in this browser, for every drop.
+**Zen mode** under **More** (⋯), or :kbd[Z], is for reading: a Markdown doc loses its outline, and the toolbar folds to a small handle with Drop's mark, a count of open comments, and a dot for each person here. Press the handle to show the toolbar while you need it. Comments, editing, the Marker, and Share bring it back on their own. Press **Zen mode** or :kbd[Z] again, or :kbd[Esc] once nothing else is open, to leave. Drop remembers it in this browser, for every drop.
 
 **Export as PDF**, in a Markdown doc's header or the :kbd[⌘K] palette, opens your browser's print dialog for the doc alone, in light colors and without comment pins. It first loads the images, videos, embedded drops, and PDF pages further down the page, so the PDF has them. Your browser's own Print (:kbd[⌘P]) can't wait for them and prints only what has loaded.
 
@@ -154,22 +164,47 @@ The Marker draws on a snapshot of the page and sends it as one comment. Press :k
 
 **Done** (:kbd[Enter], or :kbd[⌘Enter] while you type a label) opens the comment with the snapshot and your strokes attached, and the words under them quoted. The note is optional. The comment points at the part of the page you marked, and your strokes stay drawn there for everyone who opens the page. Agents read the marked words and the image with `read_drop`. :kbd[Esc] or **Cancel** throws the snapshot away.
 
+### Questions and pull requests {#decisions}
+
+Agents can ask review questions inside a Markdown doc with `::poll` blocks, or attach `decisions` to other drop kinds. Open questions appear in the **Questions** tab on the review pill, where each person answers for themselves and sees other answers once they respond. Questions marked `decide` record one settled answer for the team.
+
+Pull request docs that use `::pull` display one file at a time from a file tree beside the diff. When a drop links to a GitHub pull request and the deployment has [GitHub reviews configured](/docs/self-host#github-review), a **Review** button appears on the pill. Connect your GitHub account once, pick **Comment**, **Approve**, or **Request changes**, and send your unsent Drop comments (including line comments on diff lines) as one GitHub review from your account.
+
 ## Sharing {#sharing}
 
-Each drop has one **share setting**, for all its versions. Change it with **Share** in the toolbar's **⋯** menu. :kbd[L] copies the drop's link, or opens Share on a drop of yours that only you can open.
+Each drop has one **share setting**, for all its versions. Change it with **Share** in the review toolbar. :kbd[L] copies the drop's link, or opens Share on one of your restricted drops.
 
 | Setting | Who opens and comments |
 | --- | --- |
-| Only me | The owner and admins. The owner's agents can still read it. |
+| Restricted | The owner and admins can open and comment. People who accept an invitation can view or comment according to their role. |
 | Team | Everyone signed in to this Drop. |
 | Team can edit | The team, who also edit a Markdown doc, or the Markdown in a folder, together. Agents never edit through it. |
 | Public link | Anyone with the link opens it, no sign-in needed. Signed-in people comment. |
 | Public, anyone comments | Anyone with the link, guests included. |
 | Public, anyone edits | Anyone with the link opens and comments, guests included. Signed-in people can publish Markdown versions in the browser when Realtime is enabled. HTML pages, apps, files, and images require an agent or API client. Only the owner changes share, lifetime, or folder. |
 
-Team and Team can edit exist only on team Drops; a personal Drop leaves them out of Share. New drops start Only me on a personal Drop, like drop.vitehub.dev, and Team on a team Drop. **Shared with me** lists public links others shared that you opened while signed in. On a team Drop, the **Team** tab lists the team's folders, then teammates' drops shared with the team.
+Team and Team can edit exist only on team Drops; a personal Drop leaves them out of Share. New drops start Restricted on a personal Drop, like drop.vitehub.dev, and Team on a team Drop. **Shared with me** lists drops you accepted and public links you opened while signed in. On a team Drop, the **Team** tab lists the team's folders, then teammates' drops shared with the team.
 
-A public link closes after 7 days on a team Drop and never on a personal one, unless the operator changes it. The drop then falls back to Team, or to Only me on a personal Drop. Picking Public again restarts the window. A drop kept for good (lifetime keep) keeps its public link open. A drop in a folder takes the widest share on its path.
+A public link closes after 7 days on a team Drop and never on a personal one, unless the operator changes it. The drop then falls back to Team, or to Restricted on a personal Drop. Picking Public again restarts the window. A drop kept for good (lifetime keep) keeps its public link open. A drop in a folder takes the widest share on its path.
+
+### Invite specific people {#invitations}
+
+Open **Share** on a drop you own and start typing a name. Drop suggests teammates, people who commented on the drop and people you've exchanged Inbox messages with. You can also enter the full email address of an existing Drop account.
+
+Choose **Can view** or **Can comment**, then press **Invite**. The invitation arrives in the recipient's [Inbox](#inbox). Drop sends no email. The link can stay **Restricted** and the invitation covers only this drop, including its versions and attached images.
+
+- To withdraw an invitation, press **Cancel** next to the name. After the person accepts, **Remove** takes away their personal access. Any access through the team, a folder or a public link still applies.
+- If you can only view a drop, open **Share** or **Comments** and choose **Request to comment**. The owner gets a request in their Inbox. **Request sent** stays visible while you wait.
+
+Agents and terminal workflows manage the same personal invitations and requests with [`drop_access`](/docs/agents#inbox) and [`pnpm inbox`](/docs/agents#inbox-cli).
+
+## Inbox {#inbox}
+
+The **Inbox** sits in the Drops list and in the document toolbar. It collects `@` mentions, replies to your comments, new comments in folders you follow, direct messages and agent review notices, release notices, drop share invitations, and requests to comment.
+
+Open an invitation or comment request to see **Accept** and **Ignore** in its details. Accept an invitation to open the drop. When you accept a comment request, just that reader gains permission to comment and gets a confirmation in their Inbox. **Ignore** leaves access unchanged.
+
+Agents read and act on your Inbox over MCP, and you can use the same flows from a terminal with `pnpm inbox`. See [The Inbox](/docs/agents#inbox).
 
 ## Who's here {#presence}
 
@@ -177,11 +212,11 @@ When others have the same drop open, their faces show in the toolbar, ringed in 
 
 On a doc or an app, you see the cursors of the people on the same version and page, with their names. Turn **Show cursors** off in that list to hide them; the browser remembers.
 
-Only people who could open the drop without its link join: its owner, admins, and the people a team share reaches. Someone reading a public link doesn't show up and doesn't see who else is reading. Agents never show.
+The owner, admins, teammates with access and people who accepted an invitation can see each other. Signed-in readers who can comment through a public link can join too. Guests and agents never show.
 
 ## Edit together {#edit}
 
-Anyone who may edit a Markdown doc opens it with **Edit** under the review toolbar's **+**, or :kbd[E], a Notion-like editor where everyone sees each other's avatars, cursors, and keystrokes as they happen. Type `/` for blocks, `@` to mention someone on this Drop, and `:` for an emoji.
+Anyone who may edit a Markdown doc opens it with **Edit** (or **Edit together**) under **More** (⋯), or :kbd[E], a Notion-like editor where everyone sees each other's avatars, cursors, and keystrokes as they happen. Type `/` for blocks, `@` to mention someone on this Drop, and `:` for an emoji.
 
 Edits go to a draft until someone presses **Publish**, which makes it the next version. The draft stays when you close the editor. If an agent publishes meanwhile, Drop asks before putting the draft on top. Only the latest version can be edited. Components, footnotes and suggested edits stay as they are; a doc the editor couldn't save without changing how it reads stays read-only.
 

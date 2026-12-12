@@ -15,8 +15,8 @@ const {
 }>()
 const emit = defineEmits<{ open: [] }>()
 
-const subject = computed(() => (item.conversationId && item.subject !== item.body ? item.subject : ""))
-const where = computed(() => item.folder?.title ?? item.drop?.title)
+const subject = computed(() => (!item.access && item.conversationId && item.subject !== item.body ? item.subject : ""))
+const where = computed(() => (item.access ? undefined : (item.folder?.title ?? item.drop?.title)))
 const isUnread = computed(() => unread || !item.read)
 const { data: me } = useMe()
 const mention = computed(() => {

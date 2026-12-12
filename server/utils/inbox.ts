@@ -9,6 +9,8 @@ import {
   INBOX_MAX_IDS,
   INBOX_MAX_SUBJECT,
   INBOX_PAGE,
+  type AccessRole,
+  type AccessState,
   type InboxItem,
   type InboxKind,
   type InboxPage,
@@ -20,6 +22,7 @@ import { dropSeen, inboxDeliveries, inboxFollows, inboxMessages, user as users }
 import { actorOf, dropThread } from "./comments"
 import { type DropRow, findDrop, findDrops, permissions, toSummary } from "./drops"
 import { type Identity, identityOf, roleOf } from "./identity"
+import { canInvite, privateNote } from "./drops/invitations"
 import { labelId } from "./labels"
 import { isMember, membersOnly } from "./members"
 import { teamsOfPeople } from "./teams"
@@ -28,11 +31,6 @@ const rankOf = (column: string) => sql.raw(`(CASE ${column} WHEN 'mention' THEN 
 
 const unknownFolder = () => new HTTPError({ status: 404, statusText: "No folder you can follow with that id." })
 const unknownConversation = () => new HTTPError({ status: 404, statusText: "No conversation like that." })
-
-const privateNote = (drop: Pick<DropRow, "role" | "ancestors">) =>
-  drop.role === "notes" ||
-  drop.role === "notes-folder" ||
-  Boolean(drop.ancestors?.some((node) => node.role === "notes" || node.role === "notes-folder"))
 
 const readable = (drop: DropRow | undefined, who: Identity | null): drop is DropRow =>
   Boolean(drop && !drop.expired && !privateNote(drop) && permissions(drop, who).view)
@@ -151,6 +149,9 @@ type Row = {
   folder_id: string | null
   link: string | null
   conversation_id: string | null
+  recipient_id: string
+  access_role: AccessRole | null
+  access_state: AccessState | null
 }
 
 const CURSOR = /^(\d{1,16})\.([cm]:[\w-]{1,128})$/
@@ -188,7 +189,7 @@ function newest(userId: string, after: { at: number; id: string } | null, limit:
       SELECT 'm:' || i.id AS id, i.kind AS kind, i.created_at AS at, i.drop_id AS drop_id,
         (i.read_at IS NOT NULL) AS read, i.body AS body, i.sender_id AS author_id, u.name AS author_name,
         u.image AS author_image, i.agent AS agent, i.subject AS subject, NULL AS thread_id, NULL AS n,
-        i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id
+        i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id, i.access_role, i.access_state, i.recipient_id
       FROM inbox_messages i JOIN user u ON u.id = i.sender_id
       WHERE i.recipient_id = ${userId}
     ) x WHERE 1 = 1 ${before("x", after)} ORDER BY x.at DESC, x.id DESC LIMIT ${limit}`)
@@ -221,6 +222,21 @@ function toItem(row: Row, drops: Map<string, DropRow>, who: Identity): InboxItem
     agent: row.agent,
   }
   const base = { id: row.id, kind: row.kind, createdAt: row.at, read: Boolean(row.read), author, body: row.body }
+  if (row.access_role && row.access_state) {
+    const owner = row.kind === "invitation" ? row.author_id : row.recipient_id
+    if (!drop || !canInvite(drop) || owner !== drop.ownerId) return null
+    return {
+      ...base,
+      subject: row.subject!,
+      conversationId: row.conversation_id!,
+      access: {
+        role: row.access_role,
+        state: row.access_state,
+        actionable: row.access_state === "pending" && row.recipient_id === who.userId,
+      },
+      ...(visible ? { drop: dropOf(visible) } : {}),
+    }
+  }
   if (row.id.startsWith("m:"))
     return {
       ...base,
@@ -366,7 +382,23 @@ const SendSchema = v.object({
   kind: v.optional(v.picklist(["message", "share", "review"])),
 })
 
-export const TOO_MANY_MESSAGES = "Too many messages in a minute. Wait a moment and send again."
+const TOO_MANY_MESSAGES = "Too many messages in a minute. Wait a moment and send again."
+
+export function limitInbox(event: H3Event, who: Identity, recipient?: Identity) {
+  if (!recipient)
+    return requireRateLimit(event, "inbox-send", {
+      key: who.userId,
+      limit: 20,
+      window: "1m",
+      message: TOO_MANY_MESSAGES,
+    })
+  return requireRateLimit(event, "inbox-send-to", {
+    key: `${who.userId}:${recipient.userId}`,
+    limit: 6,
+    window: "1m",
+    message: TOO_MANY_MESSAGES,
+  })
+}
 
 function checked(input: InboxSend) {
   const parsed = v.safeParse(SendSchema, input)
@@ -405,10 +437,7 @@ export async function sendInbox(event: H3Event, who: Identity, raw: InboxSend) {
     throw new HTTPError({ status: 400, statusText: "Say who the message is for." })
   if (kind === "share" && !input.dropId && !input.link)
     throw new HTTPError({ status: 400, statusText: "Name the drop or link to share." })
-  const [drop] = await Promise.all([
-    input.dropId ? findDrop(input.dropId, event) : null,
-    requireRateLimit(event, "inbox-send", { key: who.userId, limit: 20, window: "1m", message: TOO_MANY_MESSAGES }),
-  ])
+  const [drop] = await Promise.all([input.dropId ? findDrop(input.dropId, event) : null, limitInbox(event, who)])
   if (input.dropId && !readable(drop ?? undefined, who))
     throw new HTTPError({ status: 404, statusText: "No drop you can open with that id." })
   const recipientId = await counterpart(who, input)
@@ -420,12 +449,7 @@ export async function sendInbox(event: H3Event, who: Identity, raw: InboxSend) {
       status: 404,
       statusText: "Could not deliver the message. Check the email address and access to the Drop.",
     })
-  await requireRateLimit(event, "inbox-send-to", {
-    key: `${who.userId}:${recipient.userId}`,
-    limit: 6,
-    window: "1m",
-    message: TOO_MANY_MESSAGES,
-  })
+  await limitInbox(event, who, recipient)
   const agent = who.actorKind === "agent" ? (actorOf(who)?.name ?? who.actorName) : null
   const review = kind === "review" && recipient.userId === who.userId && !input.conversationId
   const id = review && drop ? `review_${who.userId}_${drop.id}` : crypto.randomUUID()
@@ -466,7 +490,7 @@ export async function inboxConversation(event: H3Event, who: Identity, id: strin
     SELECT 'm:' || i.id AS id, i.kind AS kind, i.created_at AS at, i.drop_id AS drop_id,
       (i.sender_id = ${who.userId} OR i.read_at IS NOT NULL) AS read, i.body AS body, i.sender_id AS author_id,
       u.name AS author_name, u.image AS author_image, i.agent AS agent, i.subject AS subject, NULL AS thread_id,
-      NULL AS n, i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id
+      NULL AS n, i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id, i.access_role, i.access_state, i.recipient_id
     FROM inbox_messages i JOIN user u ON u.id = i.sender_id
     WHERE i.conversation_id = ${id} AND (i.sender_id = ${who.userId} OR i.recipient_id = ${who.userId})
     ORDER BY i.created_at, i.id`)

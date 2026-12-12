@@ -11,7 +11,7 @@ export default defineMcpTool({
   name: "notify_user",
   title: "Send a message to someone's Inbox",
   description:
-    "Send an in-app message on the user's behalf. Use only when requested, with an email address the user supplied. Drop identifies the recipient by email and shows both the sender and agent. Attach a Drop with dropId. A review without to goes to the user's own Inbox, only if they asked for a completion notice. Never send unsolicited progress updates. Read replies with inbox_conversation.",
+    "Send an in-app message on the user's behalf. Use only when requested, with an email address the user supplied. Drop identifies the recipient by email and shows both the sender and agent. Attach a drop the recipient can already open with dropId. Use drop_access to invite someone to a private drop. A review without to goes to the user's own Inbox, only if they asked for a completion notice. Never send unsolicited progress updates. Read replies with inbox_conversation.",
   inputSchema: toStandardJsonSchema(
     v.object({
       to: v.optional(

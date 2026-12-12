@@ -1303,6 +1303,51 @@ await step("20. Open one Inbox thread without reading its neighbour, then switch
   await member.close()
 })
 
+await step("21. Invite a reader privately and approve comments in the Inbox detail", async (check) => {
+  const member = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  const email = `reader-${crypto.randomUUID()}@example.test`
+  await api(member, "/api/auth/sign-up/email", { name: "Alex Reader", email, password: "live-versions-password" })
+  const doc = await api(owner, "/api/drops", {
+    filename: "brief.md",
+    title: "Private brief",
+    content: "# Private brief\n\nFor review.",
+  })
+  await api(owner, "/api/inbox", { to: email, body: "Ready to review?" })
+  const writer = await tab(owner)
+  const reader = await tab(member)
+  const path = `/drops/${doc.id}`
+  const share = (page) => page.locator(BAR).getByRole("button", { name: "Share drop" }).click()
+  const accept = async (page, match) => {
+    await page.goto(new URL("/inbox", origin).href)
+    const row = page.getByRole("button", { name: match })
+    await row.waitFor()
+    assert.equal(await row.locator("button").count(), 0)
+    assert.equal(await page.getByRole("button", { name: "Accept", exact: true }).count(), 0)
+    await row.click()
+    const detail = page.getByRole("list", { name: "Messages" })
+    await detail.getByRole("button", { name: "Ignore" }).waitFor()
+    await detail.getByRole("button", { name: "Accept" }).click()
+    await detail.getByText("Accepted", { exact: true }).waitFor()
+  }
+  await open(writer, path)
+  await share(writer)
+  await writer.getByPlaceholder("Name or account email").fill("Alex")
+  await writer.getByRole("option", { name: /Alex Reader/ }).click()
+  await writer.getByRole("button", { name: "Invite", exact: true }).click()
+  await writer.getByText("Invited Alex Reader", { exact: true }).waitFor()
+  await accept(reader, /invited.*Private brief/i)
+  await open(reader, path)
+  check(!(await api(member, `/api${path}`)).canComment, "the reader starts with view-only access")
+  await share(reader)
+  await reader.getByRole("button", { name: "Request to comment" }).click()
+  await reader.getByRole("dialog", { name: "Share drop" }).getByText("Request sent", { exact: true }).waitFor()
+  await accept(writer, /asked to comment.*Private brief/i)
+  const approved = await api(member, `/api${path}`)
+  check(approved.canComment && !approved.canEdit && approved.share === "private", "only comments were granted")
+  await writer.close()
+  await member.close()
+})
+
 await browser.close()
 const failed = results.filter((result) => result.failures.length)
 console.log(`\n${results.length - failed.length} passed, ${failed.length} failed. Screenshots in ${shots}`)

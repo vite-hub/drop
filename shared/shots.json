@@ -62,10 +62,10 @@
   },
   {
     "name": "share",
-    "alt": "The Share drop popover with six choices: Only me, Team, Team can edit (picked), Public link, Public, anyone comments, and Public, anyone edits; the drop's link and a copy button below them",
-    "caption": "Private until you share it",
+    "alt": "Share drop with a name or account email field, Can view and Invite above the link settings. Team can edit is selected.",
+    "caption": "Invite someone to view or comment",
     "width": 368,
-    "height": 416,
+    "height": 541,
     "formats": ["webp", "png"]
   },
   {

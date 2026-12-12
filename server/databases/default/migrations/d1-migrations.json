@@ -47,5 +47,6 @@
   "20261208221750_report_publishers": "0042_report_publishers.sql",
   "20261210090000_keep_public_links": "0043_keep_public_links.sql",
   "20261211221345_watch_events": "0044_watch_events.sql",
-  "20261212134046_inbox": "0045_inbox.sql"
+  "20261212134046_inbox": "0045_inbox.sql",
+  "20261212151016_drop_invitations": "0046_drop_invitations.sql"
 }

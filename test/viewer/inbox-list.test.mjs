@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "vite-plus/test"
-import { followable, inboxGroups, inboxQuery, inboxSites, inboxThread } from "../../app/utils/inbox.ts"
+import { followable, inboxGroups, inboxQuery, inboxSites, inboxThread, inboxVerb } from "../../app/utils/inbox.ts"
 
 const author = { id: "dani", name: "Dani" }
 let serial = 0
@@ -125,4 +125,12 @@ test("two portals with the same title show their subdomains, and the older unrea
     inboxSites(group).map((site) => site.title),
     ["north.example.org", "south.example.org"],
   )
+})
+
+test("invitations and requests always open the detail panel, including when the drop is readable", () => {
+  for (const kind of ["invitation", "comment_request"]) {
+    const notice = item({ kind, conversationId: "cv", drop: drop("a"), access: { actionable: true } })
+    assert.equal(inboxVerb(notice), kind === "invitation" ? "invited you" : "asked to comment")
+    assert.deepEqual(inboxQuery(notice), { conversation: "cv", item: notice.id })
+  }
 })

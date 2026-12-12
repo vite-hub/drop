@@ -23,7 +23,7 @@ More in [Comments](/docs/review#comments).
 
 ## Private until you share it {#sharing}
 
-A drop starts with the Drop's default: Only me on a personal Drop, the Team on a team Drop. One dialog changes it: the team can open it or edit it, or a public link lets anyone open it, and comment if you allow it.
+New drops start **Restricted** on a personal Drop and **Team** on a team Drop. Open **Share** to invite someone by name or account email, let the team open or edit the drop, or share a public link. Invitations and requests to comment land in the [Inbox](/docs/review#inbox).
 
 ::docs-figure{name="share" .mx-auto .max-w-sm}
 ::
@@ -43,7 +43,7 @@ More in [Edit together](/docs/review#edit).
 
 ## See who's here {#presence}
 
-The people a drop is shared with see each other while they have it open: their faces in the toolbar, dimmed while away, and their cursors on the doc, the app, or the reviewed site. A public link's readers stay out of it. More in [Who's here](/docs/review#presence) and, for sites, [See who's here](/docs/sites#presence).
+People who accept an invitation can see who else is there. Faces in the toolbar dim while someone is away. Cursors show where people are on the doc, the app or the reviewed site. More in [Who's here](/docs/review#presence) and, for sites, [See who's here](/docs/sites#presence).
 
 ## Activity {#versions}
 
@@ -87,7 +87,7 @@ The search box on the Drops page (<kbd>/</kbd> puts the cursor in it) looks insi
 
 ### Pinned {#pinned}
 
-**Pinned** is where the Drops page opens: the drops you keep coming back to, yours or anyone's you can open, most recently pinned first. Pin a drop from its :kbd[+], from :kbd[⌘K] while it's open, or from a card's menu, and unpin it the same way. Pins are yours alone; nobody else sees them. Without words, :kbd[⌘K] lists your pins first. A pinned drop that goes to the Trash or stops being shared with you leaves the list, and comes back if it's restored or shared again. Pick **Recent** or **Folders** instead and the page opens there next time.
+**Pinned** is where the Drops page opens: the drops you keep coming back to, yours or anyone's you can open, most recently pinned first. Pin a drop from **More** (⋯), from :kbd[⌘K] while it's open, or from a card's menu, and unpin it the same way. Pins are yours alone, and nobody else sees them. Without words, :kbd[⌘K] lists your pins first. A pinned drop that goes to the Trash or stops being shared with you leaves the list, and comes back if it's restored or shared again. Pick **Recent** or **Folders** instead and the page opens there next time.
 
 ### Keyboard shortcuts {#shortcuts}
 
@@ -97,6 +97,18 @@ Press :kbd[?] on any page of Drop to see them all. **Keyboard shortcuts** in the
 ::
 
 On Windows and Linux, use :kbd[Ctrl] for :kbd[⌘].
+
+### Inbox {#inbox}
+
+The **Inbox** collects mentions, replies to your comments, new comments from folders you follow, direct messages, release notices, drop invitations, and requests to comment. Invitations and comment requests stay inside Drop with **Accept** and **Ignore** actions in their details. Agents and terminal scripts reach the same Inbox over MCP and `pnpm inbox`.
+
+More in [Inbox](/docs/review#inbox) and [The Inbox for agents](/docs/agents#inbox).
+
+### Boards {#boards}
+
+A **board** is a collaborative Excalidraw whiteboard for diagrams, flows, and rough sketches. Changes save and sync automatically across everyone with edit access. Agents publish boards, read their outline with `read_drop`, inspect rendered PNGs with `view_board`, and patch elements live with `edit_board`.
+
+More in [Boards](/docs/review#boards).
 
 ### Folders agents follow {#folders}
 

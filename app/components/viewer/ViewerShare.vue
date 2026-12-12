@@ -18,11 +18,11 @@ const now = useRelativeNow()
 const forTeam = computed(() => me.value?.mode === "team" || Boolean(props.drop.team))
 
 const linkNote = computed(() => {
-  if (props.drop.isOwner && !shared.value) return ""
+  if (!shared.value) return props.drop.canInvite ? "Invited people sign in to open this link." : ""
   if (!isPublic(props.drop.share)) return "Teammates sign in to open it."
   if (!props.drop.publicUntil) return "It stays open until you change it."
   const left = daysUntil(props.drop.publicUntil, now.value)
-  const after = forTeam.value ? "the team" : "only you"
+  const after = forTeam.value ? "the team" : "restricted access"
   return `Back to ${after} in ${left} ${left === 1 ? "day" : "days"}.${props.drop.isOwner ? " Pick it again to renew." : ""}`
 })
 
@@ -83,6 +83,9 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
             @click="open = false"
           />
         </div>
+        <ViewerInvitePeople v-if="drop.canInvite" :key="drop.id" :drop-id="drop.id" />
+        <ViewerCommentRequest v-if="drop.commentRequest" />
+        <h3 v-if="drop.canInvite" class="px-1 text-xs font-medium text-muted">Link access</h3>
         <p v-if="drop.sharedFrom" class="flex items-start gap-2 px-1 text-xs text-muted">
           <UIcon name="i-mingcute-folder-line" class="mt-px size-4 shrink-0" />
           <span
@@ -129,13 +132,13 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
           <div class="flex items-center gap-1 rounded-md border border-default bg-muted py-1 pr-1 pl-3">
             <span
               class="min-w-0 flex-1 truncate font-mono text-xs"
-              :class="{ 'text-dimmed': drop.isOwner && !shared }"
+              :class="{ 'text-dimmed': drop.isOwner && !shared && !drop.canInvite }"
               >{{ url }}</span
             >
             <DropCopyButton
               aria-label="Copy link"
               class="hover:bg-inverted/8 active:bg-inverted/12"
-              :disabled="drop.isOwner && !shared"
+              :disabled="drop.isOwner && !shared && !drop.canInvite"
               size="sm"
               :value="url"
             />

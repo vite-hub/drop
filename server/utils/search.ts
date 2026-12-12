@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm"
 import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"
+import { invitations } from "./drops/invitations"
 import { drops, dropTexts, dropVersions } from "../databases/default/index"
 import { boardText, parseBoard } from "#shared/board"
 import { splitFrontmatter } from "#shared/frontmatter"
@@ -122,13 +123,21 @@ function cleanSnippet(snippet: string | null) {
 
 export async function searchDrops(where: SQL | undefined, words: string[], limit: number) {
   const rows = await db
-    .select({ drop: drops, snippet: snippetOf(words), named: namedMatch(words).mapWith(Number).as("named_match") })
+    .select({
+      drop: drops,
+      invitations,
+      snippet: snippetOf(words),
+      named: namedMatch(words).mapWith(Number).as("named_match"),
+    })
     .from(drops)
     .leftJoin(dropTexts, eq(dropTexts.dropId, drops.id))
     .where(and(where, ...matching(words)))
     .orderBy(sql`named_match DESC`, sql`${drops.updatedAt} DESC`)
     .limit(limit)
-  return rows.map((row) => ({ drop: row.drop, snippet: cleanSnippet(row.snippet) }))
+  return rows.map((row) => ({
+    drop: { ...row.drop, invitations: row.invitations },
+    snippet: cleanSnippet(row.snippet),
+  }))
 }
 
 export function textStatements(row: { id: string; kind: string }, source: string | undefined) {

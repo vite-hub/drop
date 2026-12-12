@@ -14,6 +14,8 @@ const VERBS: Record<InboxItem["kind"], string> = {
   comment: "commented",
   message: "wrote to you",
   share: "shared a drop",
+  invitation: "invited you",
+  comment_request: "asked to comment",
   review: "sent a review",
 }
 

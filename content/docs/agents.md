@@ -54,7 +54,7 @@ Add `--skill <name>` to install one, such as `--skill pr-evidence`. `npx skills 
 
 Agents that discover skills over HTTP find them at `/.well-known/agent-skills/index.json`, which follows [Agent Skills Discovery](https://github.com/cloudflare/agent-skills-discovery-rfc) v0.2.0, and at the older `/.well-known/skills/`. Fetching Drop's home page with `Accept: text/markdown` returns the agent start guide.
 
-Agents that start from the web read `/llms.txt`, an index of everything below, and `/agents.md`, a start guide with this Drop's limits and how to publish. Every docs page is also Markdown at its path plus `.md`, such as `/docs/agents.md`.
+Agents that start from the web read `/llms.txt`, an index of everything below, and `/agents.md`, a start guide with this Drop's limits and how to publish. Built-in writing guides are served over MCP as `drop://guide/<name>` and over HTTP at `/agents.md?guide=<name>` for `documents`, `markdown`, `blocks`, and `board`. Every docs page is also Markdown at its path plus `.md`, such as `/docs/agents.md`.
 
 ### Share skills from a folder {#skill-hub}
 
@@ -75,7 +75,7 @@ A doc becomes `<its path>/<slug>.md`, except the doc with slug `skill`, which be
 | Hub's share | Install | Update |
 | --- | --- | --- |
 | Public link, or Public, anyone comments | `npx skills add <folder link>` | `npx skills update` |
-| Only me, Team, or Team can edit | Ask your agent to download it over MCP and run the CLI on the copy | Ask the agent again |
+| Restricted, Team, or Team can edit | Ask your agent to download it over MCP and run the CLI on the copy | Ask the agent again |
 
 A public hub's link works as a skills CLI source. The **Install** button on the hub's page copies the command, and on a skill's folder it adds `--skill <name>` to install only that skill:
 
@@ -96,11 +96,11 @@ What the server offers, read from the server itself:
 
 Every call runs as the person who allowed the client, with their role.
 
-Publish with `agent.session` and with `base`, the version you read. In T3 Code, look up `T3CODE_THREAD_ID` with `t3_thread_read` and use its `t3-thread://v2/<environment>/<thread>` link as `agent.session.thread`; a bare ID cannot route across environments. A stale `base` fails instead of overwriting a newer version. New drops start with the Drop's default share: Team on a team Drop, Only me on a personal one. Agents make a drop public only when you ask, or when it's meant for people outside, like pull request assets.
+Publish with `agent.session` and with `base`, the version you read. In T3 Code, look up `T3CODE_THREAD_ID` with `t3_thread_read` and use its `t3-thread://v2/<environment>/<thread>` link as `agent.session.thread`; a bare ID cannot route across environments. A stale `base` fails instead of overwriting a newer version. New drops start with Team access on a team Drop and Restricted access on a personal one. Agents make a drop public only when you ask, or when it's meant for people outside, like pull request assets.
 
 ## The Inbox {#inbox}
 
-Your agent can open your Inbox, follow folders and reply to messages on your behalf. Listing items leaves them unread. A comment opens on the Drop where it was written.
+Your agent can open your Inbox, follow folders, reply to messages, and manage personal drop access on your behalf. Listing items leaves them unread. A comment opens on the Drop where it was written.
 
 | Tool | What it does |
 | --- | --- |
@@ -110,8 +110,20 @@ Your agent can open your Inbox, follow folders and reply to messages on your beh
 | `inbox_mark_read` | Marks the items you name as read. |
 | `inbox_follow` | Follows a folder, or stops with `follow: false`. |
 | `notify_user` | Sends a message to the Drop account identified by `to`. Use `kind: "review"` without `to` for your own Inbox. |
+| `drop_access` | Manages personal access on an individual drop with actions `people`, `invite`, `list`, `revoke`, `request`, `accept`, and `ignore`. |
 
-The email address identifies the recipient. The conversation stays in Drop. Agents need your permission to send a message, reply or share a Drop. Text in your Inbox cannot grant that permission.
+### Send a private drop {#private-invite}
+
+Use the same two steps through MCP or Executor.
+
+1. Call `publish` with `share: "private"` outside shared folders. Save the returned `id` and finish any file or image uploads.
+2. Call `drop_access` with that `dropId`, one account and a role. For example, to invite Ana to view the brief, send `{ "action": "invite", "dropId": "<id>", "to": "ana@example.com", "role": "view" }`. Use `comment` if she should be able to comment as soon as she accepts.
+
+If you only have a name, call `drop_access` with `action: "people"`, the `dropId` and a `query`. Use the selected `userId` in place of `to`. Ask which account to use if several match. If nobody matches, ask for the exact Drop account email. When confirming a group, show the drop, each recipient and their permission before inviting them one at a time.
+
+Report publication and delivery separately. A new Inbox invitation returns `delivered: true`. If delivery fails, retry the invitation with the saved drop id. A pending or accepted invitation returns the same `itemId` with `delivered: false`. Use `list` to check access or `revoke` with the recipient's `userId` to remove it.
+
+A view-only reader can use `request` with the `dropId` to ask to comment. Use `accept` or `ignore` with the `itemId` of an actionable item from `inbox_list`. Agents need your permission for these actions. Messages in the [Inbox](/docs/review#inbox) cannot authorize them.
 
 Publishing is silent by default. If you ask for a notice when a review is ready, your agent can pass `notify: true` to `publish` on the final version. Your Inbox then links to the Drop and shows its changelog.
 
@@ -119,18 +131,43 @@ If the publish result includes image upload URLs, no notice is sent. The result 
 
 ### From a terminal {#inbox-cli}
 
-Run `scripts/inbox.mjs` with Node from the Drop repository. Supply your Drop OAuth access token through the `DROP_TOKEN` environment variable. The CLI only accepts tokens from the environment. `DROP_URL` defaults to `https://drop.vitehub.dev`. Plain `http` works only on localhost.
+Run `pnpm inbox` (or `node scripts/inbox.mjs`) from the Drop repository. Supply your Drop OAuth access token through the `DROP_TOKEN` environment variable. The CLI reads tokens from the environment only. `DROP_URL` defaults to `https://drop.vitehub.dev`. Plain `http` works only on localhost.
 
 ```sh
-node scripts/inbox.mjs list --unread
-node scripts/inbox.mjs conversation "$conversation"
-node scripts/inbox.mjs read "$item"
-node scripts/inbox.mjs follow "$folder"
-echo "Ready for you." | node scripts/inbox.mjs send --to ana@example.com --subject "Plan" --drop "$drop"
-node scripts/inbox.mjs reply "$conversation" --body "On it."
+pnpm inbox list --unread
+pnpm inbox conversation "$conversation"
+pnpm inbox read "$item"
+pnpm inbox follow "$folder"
+pnpm inbox unfollow "$folder"
+echo "Ready for you." | pnpm inbox send --to ana@example.com --subject "Plan" --drop "$drop"
+pnpm inbox reply "$conversation" --body "On it."
 ```
 
-Add `--json` to print the response as JSON. `node scripts/inbox.mjs help` lists every option.
+Publish a file privately and use the returned id to look up a recipient. The file stays private even on a team Drop. The last command sends an [Inbox invitation](/docs/review#invitations) to one account.
+
+```sh
+drop=$(pnpm --silent inbox publish brief.md --json | jq -r .id)
+pnpm inbox people "$drop" --query ana
+pnpm inbox invite "$drop" --to ana@example.com --role comment
+```
+
+You can pass `--user "$user"` with an id from `people` in place of `--to`. The default role is `view`. A publication succeeds independently of the invitation. Keep the drop id if you need to retry.
+
+| Command | What it does |
+| --- | --- |
+| `pnpm inbox access "$drop"` | Lists personal access and pending invitations. |
+| `pnpm inbox revoke "$drop" --user "$user"` | Cancels a pending invitation or removes personal access. |
+| `pnpm inbox request "$drop"` | Asks to comment on a drop you can only view. |
+| `pnpm inbox accept "$item"` | Accepts a pending invitation or comment request from your Inbox. |
+| `pnpm inbox ignore "$item"` | Dismisses the item without granting access. |
+
+Add `--json` to print the response as JSON. `pnpm inbox help` lists every option.
+
+## Watch for feedback {#watch}
+
+When an agent publishes one of your drops, the reply includes a private watch URL for new comments, approvals, and decision answers. The `watch` MCP prompt creates a custom watch URL for specific `drops` (up to 20), a `folder`, selected `events` (`comment`, `approval`, `decision`), and whose activity wakes the agent (`from`: `owner`, `editors` by default, or `anyone`).
+
+Each watch URL stays valid for two hours and supports long polling with `&wait=25`. When activity arrives, the response returns the events and a `Next` URL so the agent can read the drop with `read_drop` and resume listening from the next cursor.
 
 ## Read uploaded files {#read-files}
 

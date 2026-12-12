@@ -98,7 +98,7 @@ const FAQ = [
   },
   {
     q: "Who can see what my agent drops?",
-    a: "Only you, until you share it. Share it with your team, or turn on a public link and pick whether it allows viewing or commenting. Team Drops can also grant editing.",
+    a: "New drops start private on a personal Drop and shared with the team on a team Drop. Invite someone to view or comment from Share, or turn on a public link. An invitation leaves link access unchanged.",
   },
   {
     q: "How is this different from a gist or a shared drive?",

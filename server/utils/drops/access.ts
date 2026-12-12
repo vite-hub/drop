@@ -10,6 +10,7 @@ import { type Grant, inTeamFolder } from "../nodes"
 import { expiryPolicy } from "../expiry"
 import { shareNow, sharePolicy } from "../share"
 import { onTeam, runsTeam, teamOf } from "../teams"
+import { invitationFor } from "./invitations"
 import type { DropRow } from "./types"
 export function permissions(drop: DropRow, who: Identity | null) {
   const admin = Boolean(who && who.role === "admin")
@@ -26,6 +27,7 @@ export function permissions(drop: DropRow, who: Identity | null) {
   const team = teamOf(drop)
   const grants = grantsOf(drop)
   const level = levelOf(drop, who, grants)
+  const personal = who && invitationFor(drop, who.userId)
   const available = !drop.ownerBanned
   const live = available && !drop.expired
   if (drop.draftImage)
@@ -45,8 +47,8 @@ export function permissions(drop: DropRow, who: Identity | null) {
   const agentsEdit = grants.some((grant) => grant.share === "public_edit" && levelFor(grant, drop, who) >= 2)
   return {
     owner,
-    view: available && (owner || admin || level >= 0),
-    comment: live && (owner || admin || level >= 1),
+    view: available && (owner || admin || level >= 0 || Boolean(personal)),
+    comment: live && (owner || admin || level >= 1 || personal?.role === "comment"),
     edit: live && (owner || admin || (level >= 2 && (who?.actorKind === "browser" || agentsEdit))),
     manage,
     trash: manage || (live && who?.actorKind === "browser" && !drop.teamFolder && inTeamFolder(drop) && level >= 0),
@@ -71,6 +73,7 @@ function levelFor(grant: Grant, drop: DropRow, who: Reader) {
 }
 
 export const reaches = (drop: DropRow, who: Identity | null) =>
+  Boolean(who && invitationFor(drop, who.userId)) ||
   (drop.grants ?? [{ share: drop.share }]).some((grant: Grant) => levelFor(grant, drop, who) >= 0)
 
 export const expiredLink = (drop: DropRow | null, who: Identity | null) =>
