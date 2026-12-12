@@ -126,6 +126,7 @@ const baseline = new Set([
 const PREFIX = "\0drop-stub:"
 // By stub name, which has no `?raw` for Vite to see: the import, and the file relative to the workspace root.
 const rawCss: Record<string, [string, string]> = {
+  "comment-activity-css": ["./comment-activity.css?raw", "shared/comment-activity.css"],
   "comments-css": ["comark-comments/style.css?raw", "node_modules/comark-comments/dist/style.css"],
   "comment-marks-css": ["@vite-hub/ui/comment-marks.css?raw", "node_modules/@vite-hub/ui/dist/comment-marks.css"],
   "copy-icon-css": ["./copy-icon.css?raw", "shared/copy-icon.css"],

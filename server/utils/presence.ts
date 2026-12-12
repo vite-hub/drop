@@ -2,7 +2,8 @@ import type { H3Event } from "vite-hub/server"
 import * as v from "valibot"
 import { isRealtimeAvailable, useRealtime } from "vite-hub/realtime/server"
 import { siteMatches } from "#shared/review"
-import type { DropThread } from "./comments"
+import { actorOf, agentOf, type DropThread } from "./comments"
+import type { DropComment } from "#shared/types"
 import { type DropRow, findDrop, permissions } from "./drops"
 import { type Identity, identify } from "./identity"
 import { logError } from "./logs"
@@ -14,19 +15,54 @@ export const PRESENCE = isRealtimeAvailable()
 export const presenceRoom = (event: H3Event | undefined, drop: Pick<DropRow, "id">) =>
   keyedName(event, "presence", drop.id)
 
-async function notifyPresence(event: H3Event | undefined, id: string, type: "approval" | "comments") {
+export function watcher(who: Identity, harness?: string) {
+  const agent = agentOf(actorOf(who, { harness }))
+  return agent && { owner: who.name, ...agent }
+}
+
+type Watcher = NonNullable<ReturnType<typeof watcher>>
+
+export async function noticeWatch(
+  event: H3Event,
+  id: string,
+  agent: Watcher,
+  working?: { thread: number; last: string },
+) {
+  if (PRESENCE) await notifyPresence(event, id, { type: "watch", ...agent, ...(working ? { working } : {}) })
+}
+
+export async function noticeWorking(
+  event: H3Event,
+  drop: DropRow,
+  who: Identity,
+  harness: string | undefined,
+  n: number,
+  comments: DropComment[],
+) {
+  const agent = watcher(who, harness)
+  const comment = comments.find((item) => item.n === n && !item.resolved)
+  if (agent && drop.ownerId === who.userId && comment) {
+    await noticeWatch(event, drop.id, agent, { thread: n, last: comment.replies.at(-1)?.id ?? comment.messageId })
+  }
+}
+
+async function notifyPresence(
+  event: H3Event | undefined,
+  id: string,
+  body: { type: "approval" | "comments" } | ({ type: "watch" } & Watcher),
+) {
   try {
     const room = await presenceRoom(event, { id })
-    const [error] = await useRealtime("presence").room(room).notify({ type })
+    const [error] = await useRealtime("presence").room(room).notify(body)
     if (error) throw error
   } catch (error) {
-    logError(event, error, { [type]: { notice: "failed" } })
+    logError(event, error, { [body.type]: { notice: "failed" } })
   }
 }
 
 export async function noticeApproval(event: H3Event, drop: Pick<DropRow, "id">) {
   if (!PRESENCE) return
-  await notifyPresence(event, drop.id, "approval")
+  await notifyPresence(event, drop.id, { type: "approval" })
 }
 
 export async function noticeComments(event: H3Event | undefined, drop: Pick<DropRow, "id">, threads: DropThread[]) {
@@ -38,7 +74,7 @@ export async function noticeComments(event: H3Event | undefined, drop: Pick<Drop
       ids.add(thread.meta.dropId)
     }
   }
-  await Promise.all([...ids].map((id) => notifyPresence(event, id, "comments")))
+  await Promise.all([...ids].map((id) => notifyPresence(event, id, { type: "comments" })))
 }
 
 export const presenceOpen = (drop: DropRow, who: Identity | null) =>

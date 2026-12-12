@@ -21,8 +21,8 @@ beforeEach(() => {
     .run(user.id, user.email)
 })
 
-test("a Console person listed in DROP_ADMINS gets every section; any other team member gets only Site access with comments", async () => {
-  const member = { sections: ["site"], grants: ["comments-read", "comments-write"] }
+test("a Console person listed in DROP_ADMINS gets every section; any other team member gets Site access and Comments", async () => {
+  const member = { sections: ["site", "comments:read"], grants: ["comments-read", "comments-write"] }
   assert.equal(await authorize(signed(user.email)), true)
   assert.deepEqual(await authorize(signed("member@example.com")), member)
   assert.deepEqual(await authorize(signed(undefined)), member)

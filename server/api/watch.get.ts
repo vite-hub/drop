@@ -1,4 +1,5 @@
 import { defineHandler, type H3Event } from "vite-hub/server"
+import { noticeWatch } from "../utils/presence"
 import { describeActs, nextWatch, watchActs, watchedDrops, watchKey, type WatchKey } from "../utils/watch"
 
 const answer = (status: number, text: string | null) =>
@@ -34,6 +35,13 @@ async function check(event: H3Event, key: WatchKey) {
     .catch(() => undefined)
   if (found === undefined) return answer(503, null)
   if (found === null) return answer(410, "Nothing left to watch. Stop watching.")
+  const agent = key.agent
+  if (agent) {
+    const rooms = new Set([...key.d, key.f, ...found.acts.fresh.map((act) => act.drop)])
+    await Promise.all(
+      found.drops.filter((drop) => rooms.has(drop.id)).map((drop) => noticeWatch(event, drop.id, agent)),
+    )
+  }
   if (!found.acts.fresh.length) return answer(204, null)
   const next = await nextWatch(event, key, found.acts.all)
   return answer(200, [...describeActs(found.drops, found.acts.fresh), `Next: ${next}`].join("\n"))

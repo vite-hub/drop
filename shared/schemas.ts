@@ -127,6 +127,7 @@ const SenderSchema = v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(1
 export const CommentSchema = v.pipe(
   v.object({
     kind: v.picklist(["text", "image", "area", "page"]),
+    areaLayout: v.optional(v.literal("plain")),
     selector: v.pipe(v.string(), v.maxLength(2000)),
     ox: thousandths,
     oy: thousandths,
@@ -322,7 +323,7 @@ export const ClientEventSchema = v.variant("event", [
         v.strictObject({
           kind: v.picklist(DROP_KINDS),
           mode: v.picklist(UI_MODES),
-          control: v.picklist(UI_CONTROLS),
+          control: v.picklist([...UI_CONTROLS, "shape"]),
           via: v.picklist(UI_VIAS),
           count: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(10_000)),
         }),
