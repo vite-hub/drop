@@ -1145,16 +1145,50 @@ await step("17. Markdown: remove a pasted image-only decision message", async (c
   check((await image.count()) === 0, "the image stays removed after reload")
 })
 
+await step("18. The Inbox and What’s new share the release’s read state", async (check) => {
+  const { version } = await api(owner, "/api/health")
+  const previous = { name: "drop-seen-version", value: "0.0.0", url: origin.href }
+  const seen = async () => (await owner.cookies()).find((cookie) => cookie.name === previous.name)?.value
+  await owner.addCookies([previous])
+  const { reader, writer } = await openReaders(V1)
+  const inbox = (page) => page.locator(BAR).getByRole("button", { name: /^Inbox/ })
+  check(!(await inbox(reader).count()), "guests have no Inbox")
+  if (!check(await inbox(writer).isVisible(), "the signed-in reader can open Inbox from the pill")) return
+  const whatsNew = writer.getByRole("link", { name: /What's new v/ })
+  await whatsNew.waitFor()
+  await inbox(writer).click()
+  const notice = writer.getByRole("link", { name: `Drop v${version} is out` })
+  await notice.waitFor()
+  check((await seen()) === previous.value, "opening Inbox leaves the notice unread")
+  await notice.click()
+  await writer.waitForURL(new URL(`/docs/changelog#v${version}`, origin).href)
+  await writer.locator(`section[id="v${version}"]`).waitFor()
+  check(await until(async () => (await seen()) === version), "opening the release marks it read")
+
+  const path = new URL(reader.url()).pathname
+  await owner.addCookies([previous])
+  await open(writer, path)
+  await inbox(writer).click()
+  await writer.getByRole("button", { name: "Mark as read" }).click()
+  check(await until(async () => (await seen()) === version), "Mark as read clears the notice")
+  check(new URL(writer.url()).pathname === path, "marking read keeps the document open")
+  await open(writer, path)
+  check(!(await whatsNew.count()), "the sidebar notice stays gone after reload")
+  await inbox(writer).click()
+  check(await until(() => notice.isVisible()), "the release is still available in Inbox")
+})
+
 const layoutPoll = "\n\n::poll{#layout}\nWhich layout?\n\n- [ ] Tabs\n- [ ] Sidebar\n::"
-await step("18. Markdown: Answer leaves comment mode on a phone", async (check) => {
+await step("19. Markdown: Answer leaves comment mode on a phone", async (check) => {
   const doc = await publish(owner, "Phone question", V1 + layoutPoll)
   const page = await tab(owner)
   await page.setViewportSize({ width: 375, height: 667 })
   await open(page, `/drops/${doc.id}`)
 
   await commentMode(page).click({ timeout: WAIT })
+  const field = page.getByRole("textbox", { name: "Comment on this item" })
   const draft = "An unsent page comment"
-  await newComment(page).fill(draft, { timeout: WAIT })
+  await field.fill(draft, { timeout: WAIT })
   const answer = page.getByRole("button", { name: "Answer the question" })
   await answer.click({ timeout: WAIT })
   const dialog = page.getByRole("dialog", { name: "Question", exact: true })
@@ -1162,11 +1196,11 @@ await step("18. Markdown: Answer leaves comment mode on a phone", async (check) 
   await dialog.waitFor({ state: "hidden", timeout: WAIT })
   check(await until(() => answer.evaluate((element) => element === document.activeElement)), "focus returns to Answer")
   await commentMode(page).click({ timeout: WAIT })
-  check((await newComment(page).inputValue({ timeout: WAIT })) === draft, "the page comment draft is retained")
+  check((await field.inputValue({ timeout: WAIT })) === draft, "the page comment draft is retained")
   await page.close()
 })
 
-await step("19. Markdown: number shortcuts still work on an answered single question", async (check) => {
+await step("20. Markdown: number shortcuts still work on an answered single question", async (check) => {
   const doc = await publish(owner, "Answered question", V1 + layoutPoll)
   await api(owner, `/api/drops/${doc.id}/decision`, { question: "layout", options: [1] }, "PUT")
   const page = await tab(owner)
