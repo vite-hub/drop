@@ -195,6 +195,14 @@ function newest(
 ) {
   const filter = view ? sql`AND x.done = ${view === "done" ? 1 : 0}` : sql``
   const messageFilter = view === "pending" ? sql`AND x.done IS NOT 1` : filter
+  const pendingConversation =
+    view === "pending"
+      ? sql`AND coalesce((
+        SELECT min(coalesce(incoming.done, incoming.kind = 'share' AND incoming.read_at IS NOT NULL))
+        FROM inbox_messages incoming
+        WHERE incoming.conversation_id = i.conversation_id AND incoming.recipient_id = ${userId}
+      ), 0) = 0`
+      : sql``
   const comments = db.all<Row>(sql`
     SELECT * FROM (
       SELECT 'c:' || d.message_id AS id, d.kind AS kind, d.at AS at, d.drop_id AS drop_id,
@@ -219,7 +227,7 @@ function newest(
         CASE WHEN i.recipient_id <> ${userId} THEN coalesce(nullif(trim(recipient.name), ''), 'Guest') END AS recipient_name
       FROM inbox_messages i JOIN user u ON u.id = i.sender_id
       LEFT JOIN user recipient ON recipient.id = i.recipient_id AND i.sender_id = ${userId}
-      WHERE i.recipient_id = ${userId} ${includeSent ? sql`OR i.sender_id = ${userId}` : sql``}
+      WHERE i.recipient_id = ${userId} ${includeSent ? sql`OR (i.sender_id = ${userId} ${pendingConversation})` : sql``}
     ) x WHERE 1 = 1 ${messageFilter} ${before("x", after)} ORDER BY x.at DESC, x.id DESC LIMIT ${limit}`)
   return Promise.all([comments, messages])
 }
