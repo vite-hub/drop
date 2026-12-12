@@ -93,7 +93,11 @@ defineExpose({ focus, close, composing })
     <section
       aria-label="Comments on the whole page"
       class="pointer-events-auto flex min-w-0 flex-col overflow-hidden bg-default"
-      :class="state === 'open' ? 'page-card' : 'page-tab'"
+      :class="
+        state === 'open'
+          ? ['page-card', mode ? 'rounded-[18px] surface-comment' : 'rounded-xl shadow-md ring ring-default']
+          : 'page-tab'
+      "
       :inert="state === 'none'"
       @keydown.esc="escape"
     >
@@ -187,11 +191,6 @@ defineExpose({ focus, close, composing })
   width: 100%;
   max-width: 28rem;
   max-height: min(28rem, 60dvh, var(--review-card-height, 100dvh));
-  border-radius: 12px;
-  box-shadow:
-    0 4px 6px -1px rgb(0 0 0 / 0.1),
-    0 2px 4px -2px rgb(0 0 0 / 0.1),
-    0 0 0 1px var(--ui-border);
   transform-origin: bottom;
   animation: rise 200ms var(--ease-out);
 }

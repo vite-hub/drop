@@ -41,6 +41,8 @@ const candidates = [
   "[&_[role=group]]:flex-nowrap",
   "order-first",
   "basis-full",
+  "rounded-[18px]",
+  "surface-comment",
 ]
 let styles = readFileSync(require.resolve("tailwindcss/preflight.css"), "utf8")
 styles += readFileSync(root + "node_modules/@vite-hub/ui/dist/styles.css", "utf8")
@@ -81,8 +83,11 @@ styles +=
   --ui-bg:#fff;--ui-bg-elevated:#f5f5f5;--ui-bg-inverted:#171717;--ui-text-inverted:#fff;--ui-text-highlighted:#171717;
   --ui-text-toned:#525252;--ui-text-muted:#737373;--ui-text-dimmed:#a3a3a3;--ui-border:#e5e5e5;--ui-border-accented:#d4d4d4;--ui-border-inverted:#171717}
   body{font-family:var(--font-sans)}`
+const surfaces = readFileSync(root + "app/assets/css/main.css", "utf8").match(
+  /^@utility surface-(?:comment|review) \{[\s\S]*?^\}/gm,
+)
 const utilities = await compile(
-  "@theme { --spacing: .25rem; --breakpoint-sm: 40rem; --container-3xl: 48rem; } @tailwind utilities;",
+  `@theme { --spacing: .25rem; --breakpoint-sm: 40rem; --container-3xl: 48rem; } ${surfaces.join("\n")} @tailwind utilities;`,
 )
 styles += utilities.build([...candidates, "absolute", "z-30", "fixed", "z-[60]"])
 
@@ -1816,7 +1821,7 @@ test("with a phone's keyboard up, the whole-page card rests on it and takes the 
     assert.ok(box.height > 381 * 0.75, `the card takes the screen above the keyboard: ${box.height}px`)
     const send = await page.getByRole("button", { name: "Send comment" }).boundingBox()
     assert.ok(send.y + send.height <= 381 && send.y + send.height > 381 - 24, "Send sits just above the keyboard")
-    assert.equal(await field.getAttribute("placeholder"), "Write a comment")
+    assert.equal(await field.getAttribute("placeholder"), "Add a comment")
 
     await page.setViewportSize({ width: 384, height: 780 })
     await expect.poll(() => page.locator(".review-place").isVisible()).toBe(true)
@@ -2026,7 +2031,7 @@ test("in comment mode the tab behind the pill opens a box: Enter sends a page co
       const field = page.getByRole("textbox", { name: "Comment on this item", exact: true })
       await field.waitFor()
       assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Comment on this item")
-      assert.equal(await field.getAttribute("placeholder"), "Write a comment")
+      assert.equal(await field.getAttribute("placeholder"), "Add a comment")
       assert.equal(await page.getByRole("button", { name: "Send comment" }).isDisabled(), true)
       const box = await page.locator("[data-page-composer]").boundingBox()
       const pill = await page.getByRole("group", { name: "Document tools" }).boundingBox()
@@ -2081,6 +2086,23 @@ test("Comments focuses the page field without the Page tab and keeps unsent text
     const field = page.getByRole("textbox", { name: "Comment on this item" })
     await comments.click()
     await field.waitFor()
+    const active = await comments.evaluate((button) => {
+      const { backgroundColor, outlineStyle } = getComputedStyle(button)
+      return { backgroundColor, outlineStyle }
+    })
+    assert.deepEqual(active, { backgroundColor: "rgba(255, 255, 255, 0.14)", outlineStyle: "none" })
+    const card = page.getByRole("region", { name: "Comments on the whole page" })
+    assert.equal(await card.evaluate((node) => getComputedStyle(node).borderRadius), "18px")
+    for (const [scheme, edge] of [
+      ["dark", "255, 255, 255"],
+      ["light", "0, 0, 0"],
+    ]) {
+      const shadow = await card.evaluate((node, value) => {
+        document.documentElement.style.colorScheme = value
+        return getComputedStyle(node).boxShadow
+      }, scheme)
+      assert.ok(shadow.includes(`rgba(${edge}, 0.22)`), shadow)
+    }
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Comment on this item")
     assert.equal(await page.locator("[data-page-tab-trigger]").isVisible(), false)
     assert.equal(await page.getByRole("list", { name: "Comments on the whole page" }).isVisible(), false)
@@ -2098,6 +2120,8 @@ test("Comments focuses the page field without the Page tab and keeps unsent text
     assert.equal(await field.isVisible(), true)
     await field.press("Escape")
     await page.getByRole("button", { name: /^1 comment on the whole page/ }).waitFor()
+    await comments.focus()
+    assert.equal(await comments.evaluate((button) => getComputedStyle(button).outlineWidth), "1px")
   } finally {
     await browser.close()
   }
