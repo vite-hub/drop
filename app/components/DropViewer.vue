@@ -2567,8 +2567,9 @@ const canDecide = computed(
   () => drop.value.canComment && Boolean(me.value) && (drop.value.kind !== "board" || boardReadyToDecide.value),
 )
 const shownDecision = computed(() => {
-  if (commentMode.value || !decisions.value) return
-  return decisions.value[Math.min(shownQuestion.value, decisions.value.length - 1)]
+  const questions = decisions.value
+  if (commentMode.value || !questions) return
+  return questions.length === 1 ? questions[0] : questions[Math.min(shownQuestion.value, questions.length - 1)]
 })
 function decisionKey(key: string) {
   const shown = shownDecision.value
@@ -2579,6 +2580,10 @@ function decisionKey(key: string) {
   return true
 }
 const decisionRef = useTemplateRef<InstanceType<typeof ViewerDecision>>("decisionRef")
+function answerQuestion(event: MouseEvent) {
+  commentMode.value = false
+  decisionRef.value?.answerFrom(event)
+}
 function openQuestion(id: string) {
   const index = decisions.value?.findIndex((decision) => decision.id === id) ?? -1
   if (index < 0) return
@@ -3093,7 +3098,7 @@ watch(
                 size="xs"
                 variant="ghost"
                 aria-haspopup="dialog"
-                @click="decisionRef?.answerFrom($event)"
+                @click="answerQuestion"
               />
               <span aria-hidden="true" class="w-1 shrink-0" />
             </template>

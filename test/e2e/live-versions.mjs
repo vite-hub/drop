@@ -1145,6 +1145,40 @@ await step("17. Markdown: remove a pasted image-only decision message", async (c
   check((await image.count()) === 0, "the image stays removed after reload")
 })
 
+const layoutPoll = "\n\n::poll{#layout}\nWhich layout?\n\n- [ ] Tabs\n- [ ] Sidebar\n::"
+await step("18. Markdown: Answer leaves comment mode on a phone", async (check) => {
+  const doc = await publish(owner, "Phone question", V1 + layoutPoll)
+  const page = await tab(owner)
+  await page.setViewportSize({ width: 375, height: 667 })
+  await open(page, `/drops/${doc.id}`)
+
+  await commentMode(page).click({ timeout: WAIT })
+  const draft = "An unsent page comment"
+  await newComment(page).fill(draft, { timeout: WAIT })
+  const answer = page.getByRole("button", { name: "Answer the question" })
+  await answer.click({ timeout: WAIT })
+  const dialog = page.getByRole("dialog", { name: "Question", exact: true })
+  await dialog.getByRole("button", { name: "Close", exact: true }).click({ timeout: WAIT })
+  await dialog.waitFor({ state: "hidden", timeout: WAIT })
+  check(await until(() => answer.evaluate((element) => element === document.activeElement)), "focus returns to Answer")
+  await commentMode(page).click({ timeout: WAIT })
+  check((await newComment(page).inputValue({ timeout: WAIT })) === draft, "the page comment draft is retained")
+  await page.close()
+})
+
+await step("19. Markdown: number shortcuts still work on an answered single question", async (check) => {
+  const doc = await publish(owner, "Answered question", V1 + layoutPoll)
+  await api(owner, `/api/drops/${doc.id}/decision`, { question: "layout", options: [1] }, "PUT")
+  const page = await tab(owner)
+  await open(page, `/drops/${doc.id}`)
+  const sidebar = page.getByRole("button", { name: /Sidebar/, pressed: true })
+  await sidebar.waitFor({ timeout: WAIT })
+  await page.locator("body").press("1")
+  const tabs = page.getByRole("button", { name: /Tabs/, pressed: true })
+  check(await until(() => tabs.isVisible()), "1 selects the first option even when the question already has an answer")
+  await page.close()
+})
+
 await browser.close()
 const failed = results.filter((result) => result.failures.length)
 console.log(`\n${results.length - failed.length} passed, ${failed.length} failed. Screenshots in ${shots}`)
