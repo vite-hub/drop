@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { blob } from "@vite-hub/blob"
 import { setBlobRuntimeConfig } from "@vite-hub/blob/runtime/state"
+import { createCommentsHandler } from "vite-hub/comments/runtime"
 import { commentsOperations, commentsRuntime } from "vite-hub/comments/server"
 import { H3Event } from "vite-hub/server"
 import { beforeEach, test, vi } from "vite-plus/test"
@@ -235,7 +236,7 @@ test("the Console inbox lists everyone's page threads without disclosing drops s
   const { store } = await commentsRuntime()
   for (const [threadId, kind, id, author] of [
     ["one", "page", "/pricing", { userId: "site-access:reader", name: "Reader" }],
-    ["two", "page", "/about", bo],
+    ["two", "page", "/about", who],
     ["secret", "drop", "private", who],
     ["link", "drop", "shared", bo],
     ["site", "site", "shared", who],
@@ -253,20 +254,66 @@ test("the Console inbox lists everyone's page threads without disclosing drops s
       scope: kind === "page" ? "site" : `${kind}:${id}`,
     })
   }
+  const pageTools = Symbol.for("vitehub.page-tools")
+  vi.stubGlobal(pageTools, {
+    siteVisitor: async (req) =>
+      req.headers.get("cookie") === "site=reader"
+        ? { id: "reader", name: "Reader", kind: "member", roles: ["comments-read", "comments-write"] }
+        : undefined,
+  })
+  let dualSession
+  try {
+    state.who = bo
+    const api = createCommentsHandler({ comments, realtime: false })
+    const posted = await api.fetch(
+      new Request("https://drop.example/_vitehub/comments/threads", {
+        method: "POST",
+        headers: { cookie: "site=reader", origin: "https://drop.example", "content-type": "application/json" },
+        body: JSON.stringify({ page: "/pricing", body: "Posted with both sessions" }),
+      }),
+    )
+    assert.equal(posted.status, 200, await posted.clone().text())
+    const { data } = await posted.json()
+    dualSession = data
+    assert.equal(dualSession.author.id, bo.userId)
+  } finally {
+    state.who = null
+    vi.unstubAllGlobals()
+  }
   const { default: authorize } = await import("../../server/console-authorize.ts")
-  const event = request("/_vitehub/rpc", { method: "POST" })
-  const user = { id: "reader", email: "reader@example.com" }
-  const access = await authorize({ via: "console", key: "TEST", user, request: event.req })
-  const call = (name, input) =>
-    commentsOperations
-      .find((op) => op.name === name)
-      .run(input, { access, event, request: event.req, surface: "console", user })
-  assert.deepEqual((await call("comments.list", {})).map(({ id }) => id).sort(), ["one", "two"])
+  const inbox = async (user) => {
+    const event = request("/_vitehub/rpc", { method: "POST" })
+    const access = await authorize({ via: "console", key: "TEST", user, request: event.req })
+    return (name, input) =>
+      commentsOperations
+        .find((op) => op.name === name)
+        .run(input, { access, event, request: event.req, surface: "console", user })
+  }
+  const call = await inbox({ id: "reader", email: bo.email, emailVerified: true })
+  assert.deepEqual(
+    (await call("comments.list", {})).map(({ id }) => id),
+    [dualSession.id, "two", "one"],
+  )
   assert.deepEqual(
     (await call("comments.list", { mine: true })).map(({ id }) => id),
+    [dualSession.id, "one"],
+  )
+  assert.deepEqual(
+    (
+      await call("comments.list", {
+        mine: true,
+        limit: 1,
+        before: { id: dualSession.id, updatedAt: dualSession.updatedAt },
+      })
+    ).map(({ id }) => id),
     ["one"],
   )
-  assert.equal((await call("comments.threads", {})).threads.length, 2)
+  const unverified = await inbox({ id: "reader", email: bo.email })
+  assert.deepEqual(
+    (await unverified("comments.list", { mine: true })).map(({ id }) => id),
+    ["one"],
+  )
+  assert.equal((await call("comments.threads", {})).threads.length, 3)
   assert.deepEqual(await call("comments.list", { subject: { kind: "drop", id: "shared" } }), [])
   assert.equal(await call("comments.get", { threadId: "link" }), null)
   await assert.rejects(call("comments.resolve", { threadId: "two" }), { status: 403 })
