@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   DialogRoot,
+  DialogTrigger,
   DialogPortal,
   DialogContent,
   DialogOverlay,
@@ -28,8 +29,9 @@ function focusDialog(event: Event) {
 }
 </script>
 <template>
-  <DialogRoot v-model:open="open"
-    ><DialogPortal>
+  <DialogRoot v-model:open="open">
+    <DialogTrigger v-if="$slots.default" as-child><slot /></DialogTrigger>
+    <DialogPortal>
       <DialogOverlay :class="twMerge('fixed inset-0 z-50 bg-elevated/75', ui?.overlay)" />
       <DialogContent
         @open-auto-focus="focusDialog"

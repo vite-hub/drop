@@ -46,14 +46,15 @@ const items = computed(() =>
     title="Unsent comments"
     description="Recover comments and replies even when the original page is unavailable. Discard only removes this browser’s copy."
   >
-    <UiButton
-      v-if="count && !docked"
-      class="fixed bottom-3 left-3 z-40 shadow-sm"
-      icon="i-mingcute-time-line"
-      :label="`Unsent comments (${count})`"
-      size="sm"
-      variant="outline"
-    />
+    <template v-if="count && !docked" #default>
+      <UiButton
+        class="fixed bottom-3 left-3 z-40 shadow-sm"
+        icon="i-mingcute-time-line"
+        :label="`Unsent comments (${count})`"
+        size="sm"
+        variant="outline"
+      />
+    </template>
     <template #body>
       <p v-if="!count" class="text-muted">No unsent comments.</p>
       <ul v-else class="divide-y divide-default">

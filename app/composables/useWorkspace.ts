@@ -6,15 +6,17 @@ export function defineShortcuts(shortcuts: Partial<Record<"/" | "escape" | "meta
     const mod = usesCommandKey() ? event.metaKey : event.ctrlKey
     if (!mod && (event.ctrlKey || event.metaKey)) return
     const key = event.key.toLowerCase()
+    const shortcut = mod ? "meta_" + key : key
     const actions: Record<string, (() => unknown) | undefined> = shortcuts
-    const action = actions[mod ? "meta_" + key : key]
+    const action = actions[shortcut]
     if (!action) return
     const origin = event.composedPath()[0]
     if (
       origin instanceof HTMLElement &&
       (origin.getRootNode() !== document ||
-        origin.isContentEditable ||
-        origin.closest("input,textarea,select,[role=dialog],[role=menu],[role=listbox]"))
+        (shortcut !== "meta_k" &&
+          (origin.isContentEditable ||
+            origin.closest("input,textarea,select,[role=dialog],[role=menu],[role=listbox]"))))
     )
       return
     event.preventDefault()
