@@ -357,6 +357,7 @@ function problemsHtml(issues: string[]) {
   )
 }
 
+const HIGHLIGHT_LIMIT_RULE = "comark/shiki/source-too-long"
 const RETRIED_RULE = /\/(?:download-failed|server-unreachable)$/
 
 type DocumentMeta = Awaited<ReturnType<typeof parseMarkdown>>["meta"]
@@ -365,8 +366,8 @@ const Issues = v.fallback(v.array(v.string()), [])
 const IssueRules = v.fallback(v.record(v.string(), v.string()), {})
 
 function issuesOf(meta: DocumentMeta) {
-  const all = v.parse(Issues, meta.issues)
   const rules = v.parse(IssueRules, meta.issueRules)
+  const all = v.parse(Issues, meta.issues).filter((issue) => rules[issue] !== HIGHLIGHT_LIMIT_RULE)
   return { all, retry: all.some((issue) => RETRIED_RULE.test(rules[issue] ?? "")) }
 }
 
@@ -395,6 +396,7 @@ export async function lintMarkdown(markdown: string, event?: H3Event): Promise<M
       logError(event, cause, { action: "markdown_lint", rule, message })
       return []
     }
+    if (rule === HIGHLIGHT_LIMIT_RULE) return []
     if (
       rule === "comark/quiz/unknown-prop" &&
       DECIDE_WARNING.test(message) &&
