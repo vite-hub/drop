@@ -41,6 +41,8 @@ const candidates = [
   "[&_[role=group]]:flex-nowrap",
   "order-first",
   "basis-full",
+  "rounded-[18px]",
+  "surface-comment",
 ]
 let styles = readFileSync(require.resolve("tailwindcss/preflight.css"), "utf8")
 styles += readFileSync(root + "node_modules/@vite-hub/ui/dist/styles.css", "utf8")
@@ -81,8 +83,11 @@ styles +=
   --ui-bg:#fff;--ui-bg-elevated:#f5f5f5;--ui-bg-inverted:#171717;--ui-text-inverted:#fff;--ui-text-highlighted:#171717;
   --ui-text-toned:#525252;--ui-text-muted:#737373;--ui-text-dimmed:#a3a3a3;--ui-border:#e5e5e5;--ui-border-accented:#d4d4d4;--ui-border-inverted:#171717}
   body{font-family:var(--font-sans)}`
+const surfaces = readFileSync(root + "app/assets/css/main.css", "utf8").match(
+  /^@utility surface-(?:comment|review) \{[\s\S]*?^\}/gm,
+)
 const utilities = await compile(
-  "@theme { --spacing: .25rem; --breakpoint-sm: 40rem; --container-3xl: 48rem; } @tailwind utilities;",
+  `@theme { --spacing: .25rem; --breakpoint-sm: 40rem; --container-3xl: 48rem; } ${surfaces.join("\n")} @tailwind utilities;`,
 )
 styles += utilities.build([...candidates, "absolute", "z-30", "fixed", "z-[60]"])
 
@@ -165,6 +170,7 @@ const entry = `
       const open = Vue.ref(false)
       const params = new URL(location.href).searchParams
       const withPrompt = params.has("prompt")
+      const commenting = Vue.ref(!withPrompt && !params.has("idle"))
       const zen = params.has("zen")
       const button = label => Vue.h("button", null, label)
       if (params.has("decision")) {
@@ -251,13 +257,14 @@ const entry = `
           panel: () => Vue.h("p", "An open comment"),
           decision: () => [
             Vue.h(Decision, {
+              hidden: withPrompt && commenting.value,
               ref: (it) => (window.pill = it), decisions: questions, picks: picks.value, threads, busy: busy.value, onAnswer: answerQuestion,
               ...(mobileModal ? { fullScreenOnPhone: true, collapsed: collapsed.value, "onUpdate:collapsed": value => (collapsed.value = value) } : {}),
             }),
-            params.has("general") ? Vue.h(PageTab, { comments: [], canComment: true, visible: true }) : null,
+            params.has("general") ? Vue.h(PageTab, { comments: [], canComment: !withPrompt || commenting.value, mode: withPrompt && commenting.value, visible: true }) : null,
             params.has("variants") && !canvas.value ? Vue.h(ItemsTab, { state: { canvas: false, zoom: 100, current: shownVariant.value, variants: items }, onCommand: step }) : null,
           ],
-          toolbar: () => params.has("variants") ? [
+          toolbar: () => withPrompt ? Vue.h("button", { onClick: () => { commenting.value = !commenting.value } }, "Comments") : params.has("variants") ? [
             Vue.h(Variants, { state: { canvas: canvas.value, zoom: 100, current: shownVariant.value, variants: items }, version: 1, onCommand: step }),
             button("Comments"),
           ] : mobileModal ? [Vue.h("button", { onClick: event => window.pill.answerFrom(event) }, "Answer"), button("Comments")] : button("Tools"),
@@ -310,7 +317,6 @@ const entry = `
       }))
       window.opened = []
       const pageTabVisible = Vue.ref(true)
-      const commenting = Vue.ref(!withPrompt && !params.has("idle"))
       const drafts = new Set()
       window.setPageTabVisible = visible => { pageTabVisible.value = visible }
       window.draftCount = () => drafts.size
@@ -322,7 +328,8 @@ const entry = `
         ? Vue.h(PageTab, {
             ref: pageTabRef,
             comments: wholePage,
-            canComment: true,
+            canComment: !withPrompt || commenting.value,
+            mode: withPrompt && commenting.value,
             visible: pageTabVisible.value,
             draftKey: appPage.value,
             onDraftChange: (id, pending) => { if (pending) drafts.add(id); else drafts.delete(id) },
@@ -464,7 +471,7 @@ test("opening another question's row preserves each written draft", async () => 
   try {
     const page = await browser.newPage({ reducedMotion: "reduce" })
     page.setDefaultTimeout(5000)
-    await openDock(page, "?decision&multipleQuestions")
+    await openDock(page, "?decision&multipleQuestions&general&prompt")
     const input = page.locator(".panel[data-open] textarea")
     const row = (name) => page.getByRole("button", { name, exact: true })
     assert.equal(await page.locator(".panel[data-open]").count(), 1, "one question is open at a time")
@@ -472,6 +479,11 @@ test("opening another question's row preserves each written draft", async () => 
     await row("2. What comes next?").click()
     assert.equal(await input.inputValue(), "")
     await input.fill("Second draft")
+    await row("Comments").click()
+    await page.getByRole("textbox", { name: "Comment on this item" }).waitFor()
+    assert.equal(await page.getByRole("region", { name: "Questions" }).isVisible(), false)
+    await row("Comments").click()
+    assert.equal(await input.inputValue(), "Second draft")
     await row("1. Which approach should we take?").click()
     assert.equal(await input.inputValue(), "First draft")
     await row("2. What comes next?").click()
@@ -1809,7 +1821,7 @@ test("with a phone's keyboard up, the whole-page card rests on it and takes the 
     assert.ok(box.height > 381 * 0.75, `the card takes the screen above the keyboard: ${box.height}px`)
     const send = await page.getByRole("button", { name: "Send comment" }).boundingBox()
     assert.ok(send.y + send.height <= 381 && send.y + send.height > 381 - 24, "Send sits just above the keyboard")
-    assert.equal(await field.getAttribute("placeholder"), "Write a comment")
+    assert.equal(await field.getAttribute("placeholder"), "Add a comment")
 
     await page.setViewportSize({ width: 384, height: 780 })
     await expect.poll(() => page.locator(".review-place").isVisible()).toBe(true)
@@ -2019,7 +2031,7 @@ test("in comment mode the tab behind the pill opens a box: Enter sends a page co
       const field = page.getByRole("textbox", { name: "Comment on this item", exact: true })
       await field.waitFor()
       assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Comment on this item")
-      assert.equal(await field.getAttribute("placeholder"), "Write a comment")
+      assert.equal(await field.getAttribute("placeholder"), "Add a comment")
       assert.equal(await page.getByRole("button", { name: "Send comment" }).isDisabled(), true)
       const box = await page.locator("[data-page-composer]").boundingBox()
       const pill = await page.getByRole("group", { name: "Document tools" }).boundingBox()
@@ -2059,6 +2071,57 @@ test("in comment mode the tab behind the pill opens a box: Enter sends a page co
       assert.equal(await page.evaluate(() => window.sent.length), 1)
       await page.close()
     }
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("Comments focuses the page field without the Page tab and keeps unsent text across toggles", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ reducedMotion: "reduce" })
+    page.setDefaultTimeout(5000)
+    await openDock(page, "?prompt&composer=1")
+    const comments = page.getByRole("button", { name: /^Comments/ })
+    const field = page.getByRole("textbox", { name: "Comment on this item" })
+    await comments.click()
+    await field.waitFor()
+    const active = await comments.evaluate((button) => {
+      const { backgroundColor, outlineStyle } = getComputedStyle(button)
+      return { backgroundColor, outlineStyle }
+    })
+    assert.deepEqual(active, { backgroundColor: "rgba(255, 255, 255, 0.14)", outlineStyle: "none" })
+    const card = page.getByRole("region", { name: "Comments on the whole page" })
+    assert.equal(await card.evaluate((node) => getComputedStyle(node).borderRadius), "18px")
+    for (const [scheme, edge] of [
+      ["dark", "rgba(255, 255, 255, 0.16)"],
+      ["light", "rgba(0, 0, 0, 0.12)"],
+    ]) {
+      const shadow = await card.evaluate((node, value) => {
+        document.documentElement.style.colorScheme = value
+        return getComputedStyle(node).boxShadow
+      }, scheme)
+      assert.ok(shadow.includes(edge), shadow)
+    }
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Comment on this item")
+    assert.equal(await page.locator("[data-page-tab-trigger]").isVisible(), false)
+    assert.equal(await page.getByRole("list", { name: "Comments on the whole page" }).isVisible(), false)
+    await field.fill("Keep this")
+    await page.mouse.click(10, 10)
+    assert.equal(await field.isVisible(), true)
+    await comments.click()
+    await field.waitFor({ state: "hidden" })
+    await comments.click()
+    await field.waitFor()
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Comment on this item")
+    assert.equal(await field.inputValue(), "Keep this")
+    await field.press("Enter")
+    assert.deepEqual(await page.evaluate(() => window.sent), [{ kind: "page", body: "Keep this", files: 0 }])
+    assert.equal(await field.isVisible(), true)
+    await field.press("Escape")
+    await page.getByRole("button", { name: /^1 comment on the whole page/ }).waitFor()
+    await comments.focus()
+    assert.equal(await comments.evaluate((button) => getComputedStyle(button).outlineWidth), "1px")
   } finally {
     await browser.close()
   }
@@ -2122,7 +2185,8 @@ test("switching between All comments and Whole page leaves one card open and kee
 
     await trigger.press("Enter")
     await list.waitFor({ state: "hidden" })
-    await field.and(page.locator(":focus")).waitFor()
+    await field.waitFor()
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Comment on this item")
     assert.equal(await field.inputValue(), "Unsent\npage draft")
   } finally {
     await browser.close()
