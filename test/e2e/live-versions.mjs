@@ -1146,6 +1146,39 @@ await step("17. Markdown: remove a pasted image-only decision message", async (c
   check((await image.count()) === 0, "the image stays removed after reload")
 })
 
+await step("18. The Inbox and What’s new share the release’s read state", async (check) => {
+  const { version } = await api(owner, "/api/health")
+  const previous = { name: "drop-seen-version", value: "0.0.0", url: origin.href }
+  const seen = async () => (await owner.cookies()).find((cookie) => cookie.name === previous.name)?.value
+  await owner.addCookies([previous])
+  const { reader, writer } = await openReaders(V1)
+  const inbox = (page) => page.locator(BAR).getByRole("button", { name: /^Inbox/ })
+  check(!(await inbox(reader).count()), "guests have no Inbox")
+  if (!check(await inbox(writer).isVisible(), "the signed-in reader can open Inbox from the pill")) return
+  const whatsNew = writer.getByRole("link", { name: /What's new v/ })
+  await whatsNew.waitFor()
+  await inbox(writer).click()
+  const notice = writer.getByRole("link", { name: `Drop v${version} is out` })
+  await notice.waitFor()
+  check((await seen()) === previous.value, "opening Inbox leaves the notice unread")
+  await notice.click()
+  await writer.waitForURL(new URL(`/docs/changelog#v${version}`, origin).href)
+  await writer.locator(`section[id="v${version}"]`).waitFor()
+  check(await until(async () => (await seen()) === version), "opening the release marks it read")
+
+  const path = new URL(reader.url()).pathname
+  await owner.addCookies([previous])
+  await open(writer, path)
+  await inbox(writer).click()
+  await writer.getByRole("button", { name: "Mark as read" }).click()
+  check(await until(async () => (await seen()) === version), "Mark as read clears the notice")
+  check(new URL(writer.url()).pathname === path, "marking read keeps the document open")
+  await open(writer, path)
+  check(!(await whatsNew.count()), "the sidebar notice stays gone after reload")
+  await inbox(writer).click()
+  check(await until(() => notice.isVisible()), "the release is still available in Inbox")
+})
+
 await browser.close()
 const failed = results.filter((result) => result.failures.length)
 console.log(`\n${results.length - failed.length} passed, ${failed.length} failed. Screenshots in ${shots}`)
