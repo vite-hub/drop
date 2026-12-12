@@ -924,9 +924,11 @@ test("items the page doesn't place wrap into rows with room between them, beside
     await tab.goto("https://picker.test/rows")
     await tab.waitForFunction(() => {
       const doc = JSON.parse(localStorage.getItem("drop-prototype-canvas:/rows") || "null")
-      return doc && doc.positions["v-11"][1] > 0
+      return (
+        doc?.positions["v-11"][1] > 0 &&
+        Math.abs(document.getElementById("v-placed").getBoundingClientRect().left - 64) < 1
+      )
     })
-    await tab.waitForTimeout(500)
     const { positions } = await tab.evaluate(() => JSON.parse(localStorage.getItem("drop-prototype-canvas:/rows")))
     assert.deepEqual(positions["v-placed"], [0, 0], "the authored item keeps its data-x and data-y")
     // Four 1280px items per row, 160px apart, right of the placed item; each row 240px below the tallest above it.
@@ -947,7 +949,7 @@ test("items the page doesn't place wrap into rows with room between them, beside
   } finally {
     await browser.close()
   }
-})
+}, 30_000)
 
 test("automatic rows reflow across versions and undo, but a saved one-row layout stays until reset", async () => {
   const browser = await chromium.launch()

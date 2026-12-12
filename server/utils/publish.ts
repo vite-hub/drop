@@ -26,6 +26,8 @@ import { updateDrop } from "./drop-update"
 import { embedSection, embedWarnings, privateEmbeds } from "./embed-access"
 import { planPlacement, requireFolder } from "./folders"
 import type { Identity } from "./identity"
+import { sendInbox } from "./inbox"
+import { logError } from "./logs"
 import { createSiteDrop } from "./review"
 import { createLinkDrop } from "./link-items"
 import { DecisionsInput, toDecisions } from "./decisions"
@@ -44,6 +46,14 @@ const LONG_CHANGELOG = `Keep changelog to ${MAX_CHANGELOG} characters, like a co
 const ChangelogLength = v.pipe(v.string(), v.maxCodePoints(MAX_CHANGELOG))
 
 export const PublishInput = v.object({
+  notify: v.optional(
+    v.pipe(
+      v.boolean(),
+      v.description(
+        'Set true only when the user requested a completion notice. Sends the finished Drop to their own Inbox for review. Leave off for drafts and progress updates. If the result includes image upload URLs, no notice is sent; after uploading every image, call notify_user with kind: "review", the dropId, and a message body, without to.',
+      ),
+    ),
+  ),
   agent: v.optional(
     v.pipe(
       AgentInputSchema,
@@ -239,6 +249,29 @@ export const PublishInput = v.object({
 export type PublishInput = v.InferOutput<typeof PublishInput>
 
 export async function publishInput(who: Identity, input: PublishInput, event: H3Event, upload?: Uint8Array) {
+  const published = await publishDrop(who, input, event, upload)
+  const drop = published.result
+  if (!input.notify || !("id" in drop)) return published
+  if ("images" in drop && Array.isArray(drop.images) && drop.images.length) {
+    const warning =
+      'No Inbox notice was sent because image uploads are pending. Call notify_user with kind: "review", this dropId, and a message body (no to) after uploading every image.'
+    return { text: `${published.text}\n\n${warning}`, result: { ...drop, notificationSkipped: warning } }
+  }
+  try {
+    await sendInbox(event, who, {
+      kind: "review",
+      dropId: drop.id,
+      body: input.changelog ?? input.note!,
+    })
+  } catch (error) {
+    logError(event, error, { action: "notify-publish", drop: { id: drop.id } })
+    const warning = "The Drop was published, but its Inbox notice failed. Do not publish it again."
+    return { text: `${published.text}\n${warning}`, result: { ...drop, notificationError: warning } }
+  }
+  return published
+}
+
+async function publishDrop(who: Identity, input: PublishInput, event: H3Event, upload?: Uint8Array) {
   const agent = agentMetadata(input.agent)
   const given = (["markdown", "html", "files", "archive", "file", "site", "board", "link"] as const).filter(
     (key) => input[key] !== undefined,

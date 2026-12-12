@@ -68,7 +68,20 @@ async function open(browser, width, list = markers, shown = view, content = html
               e.source.postMessage({ __drop: true, ...${JSON.stringify(shown)} }, "*");
               e.source.postMessage({ __drop: true, type: "markers", markers: ${JSON.stringify(list)} }, "*");
             });
-            window.toFrame = (message) => document.querySelector("iframe").contentWindow.postMessage({ __drop: true, ...message }, "*");</script>`,
+            window.toFrame = (message) => {
+              const frame = document.querySelector("iframe").contentWindow;
+              frame.postMessage({ __drop: true, ...message }, "*");
+              if (message.type !== "markers" || !message.markers.some((marker) => marker.kind === "area")) return;
+              return new Promise((resolve) => {
+                function settled(event) {
+                  if (event.source !== frame || !event.data?.__drop || event.data.type !== "settled") return;
+                  removeEventListener("message", settled);
+                  resolve();
+                }
+                addEventListener("message", settled);
+                frame.postMessage({ __drop: true, type: "settle" }, "*");
+              });
+            };</script>`,
           })
         : route.abort(),
   )
@@ -104,11 +117,19 @@ test("legacy areas still cover text that Shape prose could not change", async ()
         oh: Math.round((word.height / block.height) * 1000),
       })
       await page.evaluate((marker) => toFrame({ type: "markers", markers: [marker] }), area)
-      const overlay = frame.locator('[data-slot="comment-mark-area"][data-for="c1"]')
-      await overlay.waitFor({ timeout: 2000 })
-      const box = await overlay.boundingBox()
-      assert.ok(box.x <= word.x + word.width / 2 && box.x + box.width >= word.x + word.width / 2)
-      assert.ok(box.y <= word.y + word.height / 2 && box.y + box.height >= word.y + word.height / 2)
+      await frame.waitForFunction(
+        () => {
+          const root = document.querySelector("drop-comments")?.shadowRoot
+          const box = root?.querySelector('[data-slot="comment-mark-area"][data-for="c1"]')?.getBoundingClientRect()
+          if (!box?.width || !box.height) return false
+          const target = document.querySelector("#word").getBoundingClientRect()
+          const x = target.x + target.width / 2
+          const y = target.y + target.height / 2
+          return box.left <= x && box.right >= x && box.top <= y && box.bottom >= y
+        },
+        undefined,
+        { timeout: 2000 },
+      )
       await context.close()
     }
   } finally {
@@ -150,10 +171,16 @@ test("areas saved in shaped prose are unplaced instead of drawn over other words
     await plain.page.waitForFunction(() =>
       posts.some((message) => message.type === "unplaced" && message.ids.join() === "c1,c2"),
     )
-    const boxFor = (id) => plain.frame.locator(`[data-slot="comment-mark-area"][data-for="${id}"]`)
-    assert.equal(await boxFor("c1").count(), 0)
-    assert.equal(await boxFor("c2").count(), 0)
-    const box = await boxFor("c3").boundingBox()
+    const areas = await plain.frame.evaluate(() => {
+      const root = document.querySelector("drop-comments").shadowRoot
+      return Array.from(root.querySelectorAll('[data-slot="comment-mark-area"][data-for]'), (area) => ({
+        id: area.dataset.for,
+        box: area.getBoundingClientRect().toJSON(),
+      }))
+    })
+    assert.equal(areas.length, 1)
+    assert.equal(areas[0].id, "c3")
+    const [{ box }] = areas
     assert.ok(box.x <= word.x + word.width / 2 && box.x + box.width >= word.x + word.width / 2)
     assert.ok(box.y <= word.y + word.height / 2 && box.y + box.height >= word.y + word.height / 2)
   } finally {
