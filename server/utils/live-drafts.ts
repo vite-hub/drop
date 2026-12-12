@@ -34,7 +34,16 @@ export async function deleteDrafts(drops: Version[]) {
   if (error) background.warn({ action: "draft-cleanup", drafts: paths.join(","), error: String(error) })
 }
 
-export async function refreshLatest(id: string) {
-  const [error] = await useRealtime("latest").room(id).refresh()
-  if (error) throw error
+async function deliverLatest(id: string, notice?: { type: "draft"; rev: number }) {
+  const action = notice ? "latest-notify" : "latest-refresh"
+  try {
+    const room = useRealtime("latest").room(id)
+    const [error] = await (notice ? room.notify(notice) : room.refresh())
+    if (error && error.code !== "REALTIME_UNAVAILABLE") background.warn({ action, drop: id, error: error.code })
+  } catch (error) {
+    background.warn({ action, drop: id, error: String(error) })
+  }
 }
+
+export const refreshLatest = (id: string) => deliverLatest(id)
+export const notifyLatestDraft = (id: string, rev: number) => deliverLatest(id, { type: "draft", rev })

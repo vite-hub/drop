@@ -1,12 +1,12 @@
 import * as v from "valibot"
 import { blob } from "vite-hub/blob"
-import { isRealtimeAvailable, useRealtime } from "vite-hub/realtime/server"
+import { isRealtimeAvailable } from "vite-hub/realtime/server"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import { actorOf, agentOf, sessionThreadOf } from "./comments"
 import { findDrop, findDropByRef, permissions, requireBase } from "./drops"
 import type { DropRow } from "./drops/types"
 import type { Identity } from "./identity"
-import { refreshLatest } from "./live-drafts"
+import { notifyLatestDraft, refreshLatest } from "./live-drafts"
 import { background } from "./logs"
 import { draftBurst, PUBLISH_BURST } from "./publish-burst"
 import { agentMetadata, WriterAgentInput } from "#shared/agent"
@@ -107,8 +107,7 @@ export async function writeAgentDraft(
   })
   if (error) throw error
   if (!before) await refreshLatest(drop.id)
-  const [noticeError] = await useRealtime("latest").room(drop.id).notify({ type: "draft", rev: draft.rev })
-  if (noticeError) throw noticeError
+  await notifyLatestDraft(drop.id, draft.rev)
   return { id: drop.id, rev: draft.rev, base: draft.base, started: !before }
 }
 

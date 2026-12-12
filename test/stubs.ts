@@ -12,8 +12,7 @@ const modules: Record<string, string> = {
     "export const identify = async () => globalThis.dropTest.who; export const requireIdentity = async () => { if (!globalThis.dropTest.who) throw Object.assign(new Error('Sign in'), { status: 401 }); return globalThis.dropTest.who }; export const requireAdmin = async () => { const who = globalThis.dropTest.who; if (who?.role !== 'admin' || who.actorKind !== 'browser') throw Object.assign(new Error('Only admins'), { status: 403 }); return who }; export const roleOf = person => (globalThis.dropTest.admins ?? '').split(',').includes(person.email) ? 'admin' : 'member'; export const syncRole = async id => { await globalThis.dropTest.syncRole?.(id) }; export const authFor = () => globalThis.dropTest.auth; export const sessionOf = async event => { const { headers, response } = await authFor().api.getSession({ headers: event.req.headers, returnHeaders: true }); const cookies = headers.getSetCookie(); if (cookies.length) (event.context.dropSessionCookies ??= []).push(...cookies); return response }; export const identityOf = async id => globalThis.dropTest.identities?.[id] ?? null; export const bearerFrom = headers => headers.get('authorization')?.match(/^Bearer\\s+(\\S+)$/i)?.[1] ?? null",
   "code-image-png":
     "export const PNG_CODE_IMAGES = false; export const renderCodePng = async () => new Blob(['png']); export const renderOgPng = async (_event, page) => { globalThis.dropTest.ogRenders.push(page); return globalThis.dropTest.ogBrowser ? new Blob(['card']) : null }",
-  "live-drafts":
-    "export const LIVE_EDITING = false; export const ensureDraft = async drop => `drafts/${drop.id}/v${drop.version}.md`; export const readDraft = async () => globalThis.dropTest.draft ?? null; export const deleteDrafts = async () => {}; export const refreshLatest = async id => { globalThis.dropTest.refreshedLinks.push(id) }",
+  "live-drafts": `export const LIVE_EDITING = false; export const ensureDraft = async drop => \`drafts/\${drop.id}/v\${drop.version}.md\`; export const readDraft = async () => globalThis.dropTest.draft ?? null; export const deleteDrafts = async () => {}; export { notifyLatestDraft, refreshLatest } from ${JSON.stringify(`${root}server/utils/live-drafts.ts`)}`,
 }
 // Server modules Drop reads from Nitro and ViteHub at runtime, backed by test/cost/harness.mjs's `globalThis.dropTest`.
 const stubs: Record<string, string> = {
@@ -86,12 +85,21 @@ export const useAuth = () => {
 export default () => new Response(null, { status: 404 })`,
   "vite-hub/realtime/server": `export const isRealtimeAvailable = () => globalThis.dropTest?.realtime !== false
 export const blobDocument = () => ({ kind: 'blob' })
+const deliveryError = () => {
+  if (!isRealtimeAvailable()) return { code: 'REALTIME_UNAVAILABLE' }
+  if (globalThis.dropTest.failRealtimeDelivery) return { code: 'REALTIME_ROOM_UNREACHABLE' }
+}
 export const useRealtime = definition => ({
   room: room => ({
-    refresh: async () => [undefined, { reseeded: true }],
+    refresh: async () => {
+      globalThis.dropTest.refreshedLinks.push(room)
+      const error = deliveryError()
+      return error ? [error, undefined] : [undefined, { reseeded: true }]
+    },
     notify: async body => {
       globalThis.dropTest.notices.push({ definition, room, body })
-      return [undefined, { delivered: 1 }]
+      const error = deliveryError()
+      return error ? [error, undefined] : [undefined, { delivered: 1 }]
     }
   })
 })`,
