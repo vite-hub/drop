@@ -1495,8 +1495,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       if (!text.trim() || ${HAS_LINK}.test(text) || (trustedOnly && !e.isTrusted)) return;
       const before = note.value, next = pastedNote(note, text);
       const sendNow = () => { if (!note.readOnly) { armed = true; form.requestSubmit(); } };
+      const room = note.maxLength - before.length + note.selectionEnd - note.selectionStart;
       // Nothing fits: the browser's own paste only deletes the selection, and that is what sends.
-      if (next === before) return void setTimeout(() => { if (note.value !== before) sendNow(); }, 0);
+      if (next === before && note.maxLength >= 0 && room < (text.codePointAt(0) > 0xffff ? 2 : 1))
+        return void setTimeout(() => { if (note.value !== before) sendNow(); }, 0);
       e.preventDefault();
       note.value = next;
       sendNow();

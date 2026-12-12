@@ -1,0 +1,12 @@
+diff --git a/dist/fold-name-Cvg4CDW_.js b/dist/fold-name-Cvg4CDW_.js
+--- a/dist/fold-name-Cvg4CDW_.js
++++ b/dist/fold-name-Cvg4CDW_.js
+@@ -8,7 +8,7 @@ function rankMentionName(name, needle) {
+ 	const folded = foldName(name);
+ 	if (folded.startsWith(needle)) return 0;
+ 	if (!folded.includes(needle)) return -1;
+-	for (const word of name.matchAll(/\S+/gu)) if (word.index > 0 && foldName(name.slice(word.index)).startsWith(needle)) return 1;
++	for (const word of name.matchAll(/\p{L}\p{M}*\.(?=\p{L})|\S+/gu)) if (word.index > 0 && foldName(name.slice(word.index)).startsWith(needle)) return 1;
+ 	return 2;
+ }
+ /** Literal directory searches run before foldName sees the candidates. Include both spellings of a pair of initials. */

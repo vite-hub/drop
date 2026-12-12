@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { blob } from "@vite-hub/blob"
 import { setBlobRuntimeConfig } from "@vite-hub/blob/runtime/state"
+import { foldName, rankMentionName } from "@vite-hub/comments/client"
 import { H3Event } from "vite-hub/server"
 import { beforeEach, test, vi } from "vite-plus/test"
 import { insertDrop, migrate, reset, sql, state, threads, who } from "../cost/harness.mjs"
@@ -174,8 +175,13 @@ test("compact initials find a participant and preserve their name and id on send
   state.who = who
   assert.deepEqual(await listPeople("private", "fp"), [])
   assert.deepEqual(await listPeople("shared", "fp"), [{ id: "bo", name }])
-  assert.deepEqual(await listPeople("shared", "p."), [{ id: "bo", name }])
-  const sent = await comment("shared", { ...page, body: `@${name} look`, mentions: ["bo"] })
+  const compact = "F.P. Silva"
+  sql.prepare("UPDATE user SET name = ? WHERE id = 'bo'").run(compact)
+  state.identities.bo = { ...bo, name: compact }
+  assert.equal(rankMentionName(name, foldName("p.")), 1)
+  assert.equal(rankMentionName(compact, foldName("p.")), 1)
+  assert.deepEqual(await listPeople("shared", "p."), [{ id: "bo", name: compact }])
+  const sent = await comment("shared", { ...page, body: `@${compact} look`, mentions: ["bo"] })
   assert.deepEqual(sent.mentions, ["bo"])
 })
 
