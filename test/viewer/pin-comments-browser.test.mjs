@@ -58,7 +58,7 @@ async function open(browser, width, list = markers, shown = view, content = html
         })
       : new URL(route.request().url()).hostname === "drop.test"
         ? route.fulfill({
-            contentType: "text/html",
+            contentType: "text/html; charset=utf-8",
             body: `<style>body{margin:0}iframe{border:0;width:100vw;height:100vh}</style>
             <iframe sandbox="${PREVIEW_SANDBOX}" srcdoc="${escaped}"></iframe>
             <script>window.posts = []; addEventListener("message", (e) => {
