@@ -172,7 +172,7 @@ Pull request docs that use `::pull` display one file at a time from a file tree 
 
 ## Sharing {#sharing}
 
-Each drop has one **share setting**, for all its versions. Change it with **Share** in the review toolbar. :kbd[L] copies the drop's link, or opens Share on one of your restricted drops.
+The link access setting applies to every version of a drop. Open **Share** in the review toolbar and choose who can use it from the menu next to **Copy link**. Copying a restricted link leaves access unchanged. :kbd[L] copies the drop's link, or opens Share on one of your restricted drops.
 
 | Setting | Who opens and comments |
 | --- | --- |
@@ -185,13 +185,13 @@ Each drop has one **share setting**, for all its versions. Change it with **Shar
 
 Team and Team can edit exist only on team Drops; a personal Drop leaves them out of Share. New drops start Restricted on a personal Drop, like drop.vitehub.dev, and Team on a team Drop. **Shared with me** lists drops you accepted and public links you opened while signed in. On a team Drop, the **Team** tab lists the team's folders, then teammates' drops shared with the team.
 
-A public link closes after 7 days on a team Drop and never on a personal one, unless the operator changes it. The drop then falls back to Team, or to Restricted on a personal Drop. Picking Public again restarts the window. A drop kept for good (lifetime keep) keeps its public link open. A drop in a folder takes the widest share on its path.
+A public link closes after 7 days on a team Drop and never on a personal one, unless the operator changes it. The drop then falls back to Team, or to Restricted on a personal Drop. Choose **Renew** next to the remaining time to restart the window. A drop kept for good (lifetime keep) keeps its public link open. A drop in a folder takes the widest share on its path.
 
 ### Invite specific people {#invitations}
 
 Open **Share** on a drop you own and start typing a name. Drop suggests teammates, people who commented on the drop and people you've exchanged Inbox messages with. You can also enter the full email address of an existing Drop account.
 
-Choose **Can view** or **Can comment**, then press **Invite**. The invitation arrives in the recipient's [Inbox](#inbox). Drop sends no email. The link can stay **Restricted** and the invitation covers only this drop, including its versions and attached images.
+Once you select a person or enter their email, choose **Can view** or **Can comment** and press **Invite**. The invitation arrives in the recipient's [Inbox](#inbox). Drop sends no email. The link can stay **Restricted** and the invitation covers only this drop, including its versions and attached images.
 
 - To withdraw an invitation, press **Cancel** next to the name. After the person accepts, **Remove** takes away their personal access. Any access through the team, a folder or a public link still applies.
 - If you can only view a drop, open **Share** or **Comments** and choose **Request to comment**. The owner gets a request in their Inbox. **Request sent** stays visible while you wait.

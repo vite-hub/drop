@@ -62,10 +62,10 @@
   },
   {
     "name": "share",
-    "alt": "Share drop with a name or account email field, Can view and Invite above the link settings. Team can edit is selected.",
+    "alt": "Share drop with a name or account email field and Invite above the Team can edit menu and Copy link.",
     "caption": "Invite someone to view or comment",
     "width": 368,
-    "height": 541,
+    "height": 185,
     "formats": ["webp", "png"]
   },
   {

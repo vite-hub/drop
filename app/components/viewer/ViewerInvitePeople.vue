@@ -3,6 +3,8 @@ import type { AccessPerson, AccessRole } from "#shared/inbox"
 
 const props = defineProps<{ dropId: string }>()
 const notify = useNotify()
+const inputId = useId()
+const inputKey = ref(0)
 const term = ref("")
 const selected = shallowRef<AccessPerson>()
 const role = ref<AccessRole>("view")
@@ -49,7 +51,9 @@ async function invite() {
       body: { action: "invite", dropId: props.dropId, role: role.value, ...to },
     })
     selected.value = undefined
+    role.value = "view"
     term.value = ""
+    inputKey.value++
     notice.value = result.delivered
       ? `Invited ${result.recipient.name}`
       : `${result.recipient.name} already has an invitation`
@@ -81,13 +85,13 @@ async function revoke(person: AccessPerson) {
 
 <template>
   <div class="space-y-2 border-b border-default pb-3">
-    <form class="space-y-2" @submit.prevent="invite">
-      <div v-if="selected" class="flex items-center gap-2 rounded-md bg-elevated py-1 pr-1 pl-2">
+    <form class="flex flex-wrap items-center justify-between gap-2" @submit.prevent="invite">
+      <div v-if="selected" class="flex min-w-0 basis-full items-center gap-2 rounded-md bg-elevated py-1 pr-1 pl-2">
         <UAvatar :alt="selected.name" :src="selected.image ?? undefined" size="2xs" />
-        <span class="truncate text-sm">{{ selected.name }}</span>
+        <span class="min-w-0 text-sm wrap-anywhere">{{ selected.name }}</span>
         <UButton
           aria-label="Change recipient"
-          class="ml-auto"
+          class="ml-auto shrink-0"
           color="neutral"
           :disabled="busy"
           icon="i-mingcute-close-line"
@@ -96,52 +100,62 @@ async function revoke(person: AccessPerson) {
           @click="selected = undefined"
         />
       </div>
-      <UInputMenu
-        v-else
-        v-model="selected"
-        v-model:search-term="term"
-        aria-label="Invite by name or account email"
-        class="w-full"
-        :disabled="busy"
-        icon="i-mingcute-user-add-line"
-        ignore-filter
-        :items="suggestions"
-        label-key="name"
-        :loading="searching === 'pending'"
-        :maxlength="254"
-        placeholder="Name or account email"
-        :reset-search-term-on-blur="false"
-      >
-        <template #item="{ item }">
-          <UAvatar :alt="item.name" :src="item.image ?? undefined" size="2xs" />
-          <span class="min-w-0 truncate">{{ item.name }}</span>
-          <span
-            v-if="item.id && suggestions.some((other) => other.name === item.name && other.id !== item.id)"
-            class="ml-auto font-mono text-xs text-muted"
-            >{{ item.id }}</span
-          >
-        </template>
-        <template #empty>Enter their full Drop email address</template>
-      </UInputMenu>
-      <div class="flex items-center justify-between gap-2">
-        <USelect
-          v-model="role"
-          aria-label="Invitation permission"
-          color="neutral"
+      <template v-else>
+        <label :for="inputId" class="sr-only">Invite by name or account email</label>
+        <UInputMenu
+          :id="inputId"
+          :key="inputKey"
+          v-model="selected"
+          v-model:search-term="term"
+          class="min-w-0 flex-1"
+          :class="{ 'basis-full': email }"
+          color="success"
           :disabled="busy"
-          :items="roles"
-          size="sm"
-          variant="ghost"
-        />
-        <UButton
-          color="neutral"
-          :disabled="!selected && !email"
-          label="Invite"
-          :loading="busy"
-          size="sm"
-          type="submit"
-        />
-      </div>
+          ignore-filter
+          :items="suggestions"
+          label-key="name"
+          :loading="searching === 'pending'"
+          :maxlength="254"
+          placeholder="Name or account email"
+          :reset-search-term-on-blur="false"
+          :spellcheck="false"
+          :trailing="false"
+          :ui="{
+            base: 'h-9 text-base focus-visible:outline-green-600/20 focus-visible:ring-green-600 md:text-sm pointer-coarse:h-11',
+          }"
+        >
+          <template #item="{ item }">
+            <UAvatar :alt="item.name" :src="item.image ?? undefined" size="2xs" />
+            <span class="min-w-0 truncate">{{ item.name }}</span>
+            <span
+              v-if="item.id && suggestions.some((other) => other.name === item.name && other.id !== item.id)"
+              class="ml-auto font-mono text-xs text-muted"
+              >{{ item.id }}</span
+            >
+          </template>
+          <template #empty>Enter their full Drop email address</template>
+        </UInputMenu>
+      </template>
+      <USelect
+        v-if="selected || email"
+        v-model="role"
+        aria-label="Invitation permission"
+        class="-ml-2 ps-2 pe-8 md:text-sm pointer-coarse:h-11"
+        color="neutral"
+        :disabled="busy"
+        :items="roles"
+        size="sm"
+        :ui="{ trailingIcon: 'text-muted' }"
+        variant="ghost"
+      />
+      <UButton
+        class="bg-green-700 text-white hover:bg-green-800 disabled:bg-green-100 disabled:text-green-800 disabled:opacity-100 pointer-coarse:h-11 dark:disabled:bg-green-950 dark:disabled:text-green-300"
+        color="success"
+        :disabled="!selected && !email"
+        label="Invite"
+        :loading="busy"
+        type="submit"
+      />
     </form>
     <p v-if="notice" class="px-1 text-xs text-muted" role="status">{{ notice }}</p>
     <p v-if="status === 'error'" class="px-1 text-xs text-error" role="alert">

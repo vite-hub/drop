@@ -193,11 +193,11 @@ const SHOTS = [
     },
     async landmark(page) {
       const dialog = page.getByRole("dialog", { name: "Share drop" })
-      const picked = await dialog.getByRole("radio", { checked: true }).getAttribute("value")
-      if (picked !== "team_edit") return `the Share popover has ${picked} picked, not Team can edit`
-      return (await dialog.getByText(`${HOSTED}/d/${state.billing.id}`).count())
-        ? null
-        : "the drop's link isn't showing"
+      const access = dialog.getByRole("combobox", { name: "Who can open it" })
+      if ((await access.innerText()) !== "Team can edit") return "the Share popover lost its team access setting"
+      if (!(await dialog.getByPlaceholder("Name or account email").isVisible()))
+        return "the invitation field is missing"
+      return (await dialog.getByRole("button", { name: "Copy link" }).isVisible()) ? null : "the copy button is missing"
     },
   },
   {
