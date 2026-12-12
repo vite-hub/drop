@@ -384,6 +384,27 @@ test("a pull request renders as one closed block whose file tree jumps to each f
   assert.match(html, /<tr class="cd-add" data-new="13">/)
 })
 
+test("a pull keeps code past the highlighting limit without reporting a Markdown problem", async () => {
+  const line = "const value = 2 // " + "x".repeat(200_000)
+  const markdown = [
+    "::pull",
+    "```diff",
+    "diff --git a/data.ts b/data.ts",
+    "--- a/data.ts",
+    "+++ b/data.ts",
+    "@@ -1 +1 @@",
+    "-const before = 1",
+    "+" + line,
+    "```",
+    "::",
+  ].join("\n")
+  const { html } = await renderMarkdownCached("large-pull.md", async () => markdown)
+  assert.ok(html.includes('data-path="data.ts"'))
+  assert.ok(html.includes(line))
+  assert.ok(!html.includes("render-error"))
+  assert.deepEqual(await lintMarkdown(markdown), [])
+})
+
 test("a file browser stays wide when its Markdown mentions data-wide", async () => {
   const { html } = await renderMarkdownCached(
     "files-wide-marker.md",

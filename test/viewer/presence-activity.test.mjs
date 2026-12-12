@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { afterEach, test, vi } from "vite-plus/test"
 import { computed, effectScope, nextTick, onScopeDispose, ref, shallowRef, watch } from "vue"
-import { useIdle } from "@vueuse/core"
+import { useIdle, useIntervalFn, useTimeoutFn } from "@vueuse/core"
 import { usePresence } from "../../app/composables/usePresence.ts"
 
 const { connect } = vi.hoisted(() => ({ connect: vi.fn() }))
@@ -27,6 +27,8 @@ function openPresence(fetch = async () => ({ room: "doc-room" })) {
     ref,
     shallowRef,
     watch,
+    useIntervalFn,
+    useTimeoutFn,
     useRuntimeConfig: () => ({ public: { realtime: true } }),
     useMe: () => ({ data: ref({ id: "ada", name: "Ada" }) }),
     useMounted: () => ref(true),
@@ -39,8 +41,11 @@ function openPresence(fetch = async () => ({ room: "doc-room" })) {
 
   const scope = effectScope()
   const at = ref("v1")
-  const presence = scope.run(() => usePresence(ref({ id: "doc" }), { at: () => at.value, enabled: () => true }))
-  return { scope, at, presence, room, visibility }
+  const comments = ref([])
+  const presence = scope.run(() =>
+    usePresence(ref({ id: "doc" }), { at: () => at.value, enabled: () => true, comments: () => comments.value }),
+  )
+  return { scope, at, presence, room, visibility, comments }
 }
 
 test("frame input wakes a reviewer and restarts the idle deadline, while a hidden tab stays away", async () => {
@@ -96,6 +101,55 @@ test("a selection made before joining reaches the room and clears before switchi
         ["at", "v2"],
       ],
     )
+  } finally {
+    scope.stop()
+  }
+})
+
+test("typing shares only the anchor, expires, and never forwards a legacy draft", async () => {
+  vi.useFakeTimers()
+  const { scope, presence, room, at } = openPresence()
+  try {
+    await vi.dynamicImportSettled()
+    const spot = { selector: "h1", x: 50, y: 80 }
+    room.people = () => [{ id: "ben", name: "Ben", clientId: 2, color: "red" }]
+    room.states = () => new Map([[2, { at: "v1", typing: { spot, text: "private" } }]])
+    room.onUpdate.mock.calls[0][0]()
+    presence.type({ spot })
+    assert.deepEqual(room.setLocal.mock.lastCall, ["typing", { spot }])
+    assert.equal(JSON.stringify([presence.people.value, presence.cursors.value]).includes("private"), false)
+    await vi.advanceTimersByTimeAsync(5000)
+    assert.deepEqual(room.setLocal.mock.lastCall, ["typing", null])
+    presence.type({ thread: 7 })
+    assert.deepEqual(room.setLocal.mock.lastCall, ["typing", { thread: 7 }])
+    at.value = "v2"
+    assert.equal(room.setLocal.mock.calls.findLast(([name]) => name === "typing")[1], null)
+  } finally {
+    scope.stop()
+    vi.useRealTimers()
+  }
+})
+
+test("polling keeps the agent visible without restarting work after a reply", async () => {
+  vi.useFakeTimers()
+  const { scope, presence, room, comments } = openPresence()
+  try {
+    await vi.dynamicImportSettled()
+    const notice = room.onNotice.mock.calls[0][0]
+    const agent = { type: "watch", owner: "Ada", name: "Codex", image: "/agents/codex.svg", via: "Executor" }
+    comments.value = [{ n: 1, messageId: "m", replies: [] }]
+    notice(agent)
+    assert.equal(presence.people.value[0].agent.owner, "Ada")
+    assert.equal(presence.threads.value.size, 0)
+    assert.equal(presence.notices.value, 0)
+    notice({ ...agent, working: { thread: 1, last: "m" } })
+    notice(agent)
+    assert.equal(presence.threads.value.get(1).label, "Working")
+    comments.value[0].replies.push({ id: "answer" })
+    assert.equal(presence.threads.value.size, 0)
+    assert.equal(presence.people.value.length, 1)
+    await vi.advanceTimersByTimeAsync(60_000)
+    assert.equal(presence.people.value.length, 0)
   } finally {
     scope.stop()
   }

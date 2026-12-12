@@ -928,7 +928,7 @@ export async function dropDetail(
       reviewable ? folderReviewOf(row, who, days, { origin, in: inFolder }) : undefined,
       labelsOf([row]),
       row.head ? undefined : decisionsOf(row, who, appText === "agent" && row.version > 1),
-      row.kind === "folder" || isAttachment(row) ? undefined : unseenOn([row.id], who),
+      row.kind === "folder" || isAttachment(row) ? undefined : unseenOn([row.id], who, who?.actorKind === "browser"),
       isAttachment(row)
         ? undefined
         : import("../github-review").then((module) => module.githubReviewOf(row, who, event)),
@@ -951,8 +951,15 @@ export async function dropDetail(
     detail.canEdit = false
     detail.editNote = "Saving it from the live editor would change how parts of it read."
   }
-  if (detail.canEdit && (await unpublishedEdits(row, splitFrontmatter(detail.content ?? "").body)))
-    detail.unpublishedEdits = true
+  if (detail.canEdit) {
+    try {
+      if (await unpublishedEdits(row, splitFrontmatter(detail.content ?? "").body)) {
+        detail.unpublishedEdits = true
+      }
+    } catch (error) {
+      logError(event, error, { action: "unpublished-edits-lookup", drop: row.id, version: row.version })
+    }
+  }
   if (attachments) detail.attachments = attachments
   if (row.kind === "site" && row.siteUrl) detail.siteUrl = row.siteUrl
   if (views) detail.views = views

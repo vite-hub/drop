@@ -11,5 +11,6 @@ export default defineHandler(async (event) => {
   if (!drop || waitingForReview(drop, who) || expiredLink(drop, who) || !permissions(drop, who).view)
     throw new HTTPError({ status: 404, statusText: "This drop is private, or it was deleted." })
   event.res.headers.set("Cache-Control", "private, no-store")
-  return { count: (await unseenOn([drop.id], who)).get(drop.id)?.count ?? 0 }
+  const unseen = (await unseenOn([drop.id], who, true)).get(drop.id)
+  return { count: unseen?.count ?? 0, messages: unseen?.messages ?? [] }
 })

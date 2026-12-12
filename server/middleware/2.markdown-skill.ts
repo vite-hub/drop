@@ -5,7 +5,8 @@ export default defineHandler(async (event) => {
 
   event.res.headers.append("Vary", "Accept")
 
-  if (event.req.headers.get("accept")?.includes("text/markdown")) {
+  const { acceptsMarkdown } = await import("vite-hub/content/markdown")
+  if (acceptsMarkdown(event.req.headers.get("accept"))) {
     const { default: agents } = await import("../routes/agents.md.get")
     event.res.headers.set("Content-Type", "text/markdown; charset=utf-8")
     return agents(event)

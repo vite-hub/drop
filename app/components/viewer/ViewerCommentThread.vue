@@ -11,6 +11,8 @@ const props = defineProps<{
   screenshot?: SiteReviewItem["screenshot"]
   pending?: PendingComment
   comment?: DropComment
+  activity?: { name: string; label: string; image?: string }
+  unplaced?: boolean
   canAccept?: boolean
   accepting?: boolean
   version?: number
@@ -302,6 +304,14 @@ const edit = (messageId: string, text: string, ids: string[]) =>
           <span v-if="agentOf(message.id)?.via">via {{ agentOf(message.id)?.via }}</span>
           <AgentThreadLink :thread="agentOf(message.id)?.thread" />
         </p>
+        <span
+          v-if="activity && message.id === comment.messageId"
+          class="inline-flex items-center gap-1"
+          :title="activity.name"
+        >
+          <UAvatar :alt="activity.name" :src="activity.image" size="3xs" />
+          <ViewerTyping :label="activity.label" />
+        </span>
       </template>
       <template #anchor>
         <div class="space-y-2 px-3 pt-3 empty:hidden">
@@ -310,6 +320,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
             <NuxtLink class="underline hover:text-highlighted" :to="versionTo(earlier)">v{{ earlier.version }}</NuxtLink
             >. What it points at may have changed since.
           </p>
+          <p v-if="unplaced" class="text-xs text-muted">This comment’s anchor can’t be placed on the document.</p>
           <p v-if="comment.kind === 'page'" class="flex items-center gap-1.5 text-xs text-muted">
             <UIcon :name="COMMENT_ICON" class="size-3.5" />Page
           </p>

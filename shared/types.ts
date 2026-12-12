@@ -210,6 +210,7 @@ export interface DropApproval {
 }
 
 export interface DropUnseen {
+  messages?: string[]
   count: number
   at: number
   by: string
@@ -328,6 +329,7 @@ export interface DropComment {
   updatedAt: number
   n: number
   kind: "text" | "image" | "area" | "page"
+  areaLayout?: "plain"
   selector: string
   ox: number
   oy: number

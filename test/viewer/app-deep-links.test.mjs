@@ -383,7 +383,7 @@ test("a retained app frame cannot publish an outgoing route's selection on the n
   const select = vi.fn()
   const { viewer, receive, sent, settle, stop } = openApp(
     {},
-    { presence: { select, cursors: ref([]), sharing: ref(false) } },
+    { presence: { select, cursors: ref([]), sharing: ref(false), threads: ref(new Map()) } },
   )
   const at = { selector: "h1", start: 0, end: 2 }
   try {
