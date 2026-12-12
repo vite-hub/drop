@@ -19,13 +19,13 @@ const items = computed(() => thread.data.value.items)
 const feed = computed(() => inbox.value.filter((item) => item.conversationId === id))
 watch(
   [items, feed],
-  ([list, visible], [, previous]) => {
+  ([list, visible], [previousList, previousFeed]) => {
     if (!list.length) return
-    if (visible !== previous && conversationNeedsRefresh(list, visible)) {
+    if (visible !== previousFeed && conversationNeedsRefresh(list, visible)) {
       void thread.refresh()
       return
     }
-    void markRead(list)
+    if (list !== previousList) void markRead(list)
   },
   { immediate: true },
 )

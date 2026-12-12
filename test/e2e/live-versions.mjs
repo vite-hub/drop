@@ -1338,11 +1338,18 @@ await step("21. Invite a reader privately and approve comments in the Inbox deta
     await row.waitFor()
     assert.equal(await row.locator("button").count(), 0)
     assert.equal(await page.getByRole("button", { name: "Accept", exact: true }).count(), 0)
+    let reads = 0
+    const record = (request) => {
+      if (request.url().endsWith("/api/inbox/read")) reads++
+    }
+    page.on("request", record)
     await row.click()
     const detail = page.getByRole("list", { name: "Messages" })
     await detail.getByRole("button", { name: "Ignore" }).waitFor()
     await detail.getByRole("button", { name: "Accept" }).click()
     await detail.getByText("Accepted", { exact: true }).waitFor()
+    page.off("request", record)
+    check(reads === 1, "opening a conversation marks its invitation or request read once")
   }
   await open(writer, path)
   await share(writer)
