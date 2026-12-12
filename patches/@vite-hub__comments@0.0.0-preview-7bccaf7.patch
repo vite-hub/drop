@@ -10,3 +10,27 @@ diff --git a/dist/fold-name-Cvg4CDW_.js b/dist/fold-name-Cvg4CDW_.js
  	return 2;
  }
  /** Literal directory searches run before foldName sees the candidates. Include both spellings of a pair of initials. */
+diff --git a/dist/install-N4LKOH7f.js b/dist/install-N4LKOH7f.js
+--- a/dist/install-N4LKOH7f.js
++++ b/dist/install-N4LKOH7f.js
+@@ -301,7 +301,7 @@
+ 				...query.scope === void 0 ? [] : [eq(threads.scope, query.scope)],
+ 				...query.status ? [eq(threads.status, query.status)] : [],
+ 				...query.revision ? [lte(threads.revision, query.revision.lte)] : [],
+-				...query.mine ? [query.userId ? eq(threads.authorId, query.userId) : sql`1 = 0`] : [],
++				...query.mine ? [query.authorIds?.length ? inArray(threads.authorId, query.authorIds) : query.userId ? eq(threads.authorId, query.userId) : sql`1 = 0`] : [],
+ 				...query.mentions ? [query.userId ? sql`exists (select 1 from ${messages} where ${messages.threadId} = ${threads.id} and ${listIncludes(messages.mentions, query.userId)})` : sql`1 = 0`] : [],
+ 				...before ? [or(lt(threads.updatedAt, before.updatedAt), and(eq(threads.updatedAt, before.updatedAt), lt(threads.id, before.id)))] : []
+ 			];
+diff --git a/dist/operations-x8906tGE.js b/dist/operations-x8906tGE.js
+--- a/dist/operations-x8906tGE.js
++++ b/dist/operations-x8906tGE.js
+@@ -793,7 +793,7 @@
+ 			...input,
+ 			limit,
+ 			...before ? { before } : {},
+-			...who.user ? { userId: who.user.id } : {}
++			...who.user ? { userId: who.user.id, authorIds: who.user.authorIds } : {}
+ 		});
+ 		const allowed = await mapLimit(threads, authorizeConcurrency, (thread) => permitted(who, "read", { thread }).catch(() => false));
+ 		for (const [index, thread] of threads.entries()) {

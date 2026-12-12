@@ -282,9 +282,10 @@ p.render-error {
     left: max(0px, (var(--drop-pull-grow) + var(--drop-shift, 0px) - var(--drop-right, 0px)) / 2);
   }
 }
-/* Workaround: onmax/comark-ui#546 and onmax/comark-ui#548. comark-diff's and comark-files's own margins outrank
-   the typeset's wide margin, so they grew wider without moving left. Each file also painted a flat page color over
-   Drop's grain, and comark-files 0.15.3 boxed the browser inside a 34rem scroll container. */
+/* Workaround: onmax/comark-ui#546, onmax/comark-ui#548, and onmax/comark-ui#551. comark-diff's and comark-files's own
+   margins outrank the typeset's wide margin, so they grew wider without moving left. Each file also painted a flat page
+   color over Drop's grain, and comark-files 0.15.3 boxed the browser inside a 34rem scroll container and pushed the
+   file count to the far right of wide blocks. */
 :is(.typeset, .typeset > .cr) > :is(.cd-pull, .cfs)[data-wide] {
   margin-inline: clamp(-1 * var(--_ty-start), (100% - var(--_ty-wide)) / 2, 100% + var(--_ty-end) - var(--_ty-wide)) 0;
 
@@ -303,6 +304,8 @@ p.render-error {
   background: none;
 }
 .typeset .cfs-title {
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
   align-items: baseline;
   margin: 0 0 0.625rem;
   padding: 0;
@@ -310,6 +313,9 @@ p.render-error {
   background: none;
   font-size: 0.9375rem;
   line-height: 1.5rem;
+}
+.typeset .cfs-heading {
+  flex: initial;
 }
 .typeset .cfs-body {
   gap: 0.75rem;

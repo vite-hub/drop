@@ -1,3 +1,5 @@
+import ACTIVITY_CSS from "./comment-activity.css?raw"
+
 export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under, { onSelect, selectionScope = () => null, signal } = {}) {
     const STILL_MS = 3000;
     const layer = document.createElement("div");
@@ -215,17 +217,26 @@ export const PRESENCE_CURSORS = String.raw`function mountCursors(root, under, { 
         if (!node) {
           node = document.createElement("div");
           node.className = "pc new";
-          node.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16"><path d="M1.5 1.5 14 6.6 8.3 8.3 6.6 14z"/></svg><span></span><em></em>';
+          node.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16"><path d="M1.5 1.5 14 6.6 8.3 8.3 6.6 14z"/></svg><span></span>';
           layer.append(node);
           nodes.set(cursor.key, node);
         }
         node.style.setProperty("--pc", cursor.color);
         node.style.setProperty("--pc-ink", inkOn(cursor.color));
-        node.children[1].textContent = cursor.name;
-        // What they're writing in a comment, before they send it: the end of it, so the newest words show.
-        const typing = typeof cursor.typing === "string" ? cursor.typing.trim() : "";
-        node.classList.toggle("typing", Boolean(typing));
-        node.lastChild.textContent = typing.length > 200 ? "\u2026" + typing.slice(-200) : typing;
+        const label = node.children[1];
+        const typing = cursor.typing === true;
+        if (typing && !node.classList.contains("typing")) {
+          const face = document.createElement("b");
+          face.textContent = cursor.name.slice(0, 1);
+          if (cursor.image) {
+            const img = document.createElement("img");
+            img.alt = ""; img.referrerPolicy = "no-referrer";
+            img.onload = () => face.replaceChildren(img);
+            img.src = cursor.image;
+          }
+          label.replaceChildren(face, "Typing", activityDots(false));
+        } else if (!typing) label.textContent = cursor.name;
+        node.classList.toggle("typing", typing);
         const at = cursor.selector + " " + cursor.x + " " + cursor.y, was = moved.get(cursor.key);
         if (!was || was.at !== at) moved.set(cursor.key, { at, t: Date.now() });
       }
@@ -245,9 +256,9 @@ export const PRESENCE_CURSOR_STYLE =
   ".ps i{position:absolute;background:color-mix(in srgb,var(--pc) 28%,transparent);border-radius:2px}" +
   ".pc{position:absolute;left:0;top:0;display:flex;align-items:flex-start;gap:2px;transition:transform 80ms linear,opacity 200ms ease;will-change:transform}" +
   ".pc svg{flex:none;display:block;fill:var(--pc);stroke:#fff;stroke-width:1.25;stroke-linejoin:round;filter:drop-shadow(0 1px 1px rgb(0 0 0/.3))}" +
-  ".pc span{margin-top:12px;max-width:160px;padding:2px 6px;border-radius:4px 8px 8px 8px;background:var(--pc);color:var(--pc-ink);font:600 11px/16px ui-sans-serif,system-ui,-apple-system,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 1px 3px rgb(0 0 0/.2);transition:opacity 200ms ease}" +
-  ".pc em{position:absolute;left:18px;top:31px;width:max-content;max-width:240px;padding:4px 8px;border:1.5px solid var(--pc);border-radius:2px 8px 8px 8px;background:#fff;color:#0a0a0a;font:400 12px/16px ui-sans-serif,system-ui,-apple-system,sans-serif;font-style:normal;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 1px 3px rgb(0 0 0/.2)}" +
-  ".pc em::after{content:'';display:inline-block;width:1px;height:13px;margin-left:1px;vertical-align:-2px;background:currentColor;animation:pcb 1s steps(1) infinite}" +
-  "@keyframes pcb{50%{opacity:0}}" +
-  ".pc:not(.typing) em{display:none}.pc.still:not(.typing) span{opacity:0}.pc.off{opacity:0}.pc.new{transition:opacity 200ms ease;opacity:0}" +
-  "@media (prefers-reduced-motion:reduce){.pc{transition:opacity 200ms ease}.pc em::after{animation:none}}"
+  ".pc>span{margin-top:12px;max-width:160px;padding:2px 6px;border-radius:4px 8px 8px 8px;background:var(--pc);color:var(--pc-ink);font:600 11px/16px ui-sans-serif,system-ui,-apple-system,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 1px 3px rgb(0 0 0/.2);transition:opacity 200ms ease}" +
+  ".pc.typing svg{display:none}.pc.typing>span{display:inline-flex;align-items:center;gap:4px;padding:3px 7px 3px 3px;margin:4px;border-radius:20px;background:#fff;color:#27272a;box-shadow:0 1px 5px #0003}" +
+  ".pc.typing .drop-dots{margin-left:-2px}.pc.typing b{display:grid;place-items:center;overflow:hidden;border-radius:50%;width:16px;height:16px;background:var(--pc);color:var(--pc-ink)}.pc.typing img{width:100%;height:100%;object-fit:cover}" +
+  ".pc.still:not(.typing) span{opacity:0}.pc.off{opacity:0}.pc.new{transition:opacity 200ms ease;opacity:0}" +
+  "@media (prefers-reduced-motion:reduce){.pc{transition:opacity 200ms ease}}" +
+  ACTIVITY_CSS

@@ -113,11 +113,20 @@ test("the badge read returns the current count without acknowledging the loaded 
     request.context.params = { id }
     return readSeen(request)
   }
-  assert.deepEqual(await badge("doc"), { count: 1 })
-  assert.deepEqual(await badge("doc"), { count: 1 })
+  assert.deepEqual(await badge("doc"), { count: 1, messages: [first] })
+  assert.deepEqual(await badge("doc"), { count: 1, messages: [first] })
   await markSeen("doc", who, [first])
-  assert.deepEqual(await badge("doc"), { count: 0 })
+  assert.deepEqual(await badge("doc"), { count: 0, messages: [] })
   insertDrop("secret", { owner_id: "owner", visibility: "private" })
   state.who = mate
   await assert.rejects(badge("secret"), { status: 404 })
+})
+
+test("an agent's reply is new for its human until they open it", async () => {
+  comment("doc", who, 10, [[who, 20]])
+  sql.prepare("UPDATE vitehub_comment_messages SET actor = ? WHERE id = 't1-1'").run(JSON.stringify({ id: "codex" }))
+  assert.deepEqual((await unseenOn(["doc"], who, true)).get("doc").messages, ["t1-1"])
+  assert.equal((await unseenOn(["doc"], { ...who, actorKind: "agent" })).size, 0)
+  await markSeen("doc", who, ["t1-1"])
+  assert.equal((await unseenOn(["doc"], who)).size, 0)
 })

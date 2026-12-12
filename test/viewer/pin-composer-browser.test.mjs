@@ -87,7 +87,12 @@ writeFileSync(
     const user = Vue.computed(() => window.guest ? undefined : { id: "me", name: "Me" })
     const people = Vue.ref([])
     const users = async () => window.guest ? [] : [{ id: "ana", name: "Ana Ruiz" }, { id: "reviewer", name: "F.P. Silva" }]
-    const comments = { user, people, users, threads: Vue.ref([]), counts: Vue.ref({ open: 0, resolved: 0 }), status: Vue.ref("ready") }
+    const comments = {
+      user, people, users,
+      subject: Vue.ref({ kind: "drop", id: "shared" }),
+      client: { transport: { supportsAttachments: false } },
+      threads: Vue.ref([]), counts: Vue.ref({ open: 0, resolved: 0 }), status: Vue.ref("ready"),
+    }
     return { comments, people, user, users }
   }
   window.submissions = []

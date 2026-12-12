@@ -51,6 +51,7 @@ overrides:
   vite@*: "catalog:"
 
 patchedDependencies:
+  # Workaround: vite-hub/vitehub#6836 — keep compact dotted initials searchable in this composer preview.
   "@vite-hub/comments@0.0.0-preview-7bccaf7": patches/@vite-hub__comments@0.0.0-preview-7bccaf7.patch
   # Logs the error behind a JSON-RPC "Internal error"; upstream returns it without a trace.
   # Preserves the full server identity in both protocol eras.

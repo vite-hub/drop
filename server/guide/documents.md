@@ -12,6 +12,7 @@ Lead with the outcome, recommendation, or instruction. Keep only context that ch
 - Verify proposed fixes as hypotheses. Lead with evidence that changes the premise.
 - Preserve reasons, constraints, evidence, and meaningful trade-offs.
 - Remove research chronology, repeated summaries, generic setup, and work invented to make a proposed solution look necessary.
+- Leave optional titles, labels, captions, and notes out unless they tell the reader something the block doesn't already show.
 - Prefer short sections with concrete names.
 - Aim for one screen of prose. Write more only when omitted evidence could change the decision.
 - Use a table for repeated comparisons and a diagram when relationships are harder to understand in prose.

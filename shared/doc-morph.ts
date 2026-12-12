@@ -42,7 +42,7 @@ export const DOC_MORPH_SCRIPT = String.raw`(() => {
     return pairs;
   }
   function morph(before, html) {
-    if (document.documentElement.classList.contains("drop-shape") || document.querySelector("dialog[open]")) return null;
+    if (document.querySelector("dialog[open]")) return null;
     const live = [...article.children], old = parse(before), next = parse(html);
     if (live.length !== old.length || live.some((block, i) => block.localName !== old[i].localName)) return null;
     const pairs = kept(old.map(keyOf), next.map(keyOf));
