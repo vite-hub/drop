@@ -172,6 +172,10 @@ export function useLiveEditor(
   async function leave() {
     const document = documentId.value
     if (!document || saving.value || publishing.value) return
+    if (uploading.value) {
+      notify.say("Wait for images to finish uploading before saving")
+      return
+    }
     const current = () => scope.active && documentId.value === document
     saving.value = true
     try {
@@ -181,10 +185,6 @@ export function useLiveEditor(
       }
       if (!room.value?.edited.value || refused.value !== undefined) {
         close()
-        return
-      }
-      if (uploading.value) {
-        notify.say("Wait for images to finish uploading before saving")
         return
       }
       const activeEditor = editor.value

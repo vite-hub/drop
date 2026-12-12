@@ -8,13 +8,14 @@ import { keys } from "../../app/utils/keys.ts"
 const { useLiveRoom } = vi.hoisted(() => ({ useLiveRoom: vi.fn() }))
 vi.mock("~/composables/live-room", () => ({ useLiveRoom }))
 
-test("Save keeps the editor open after a Realtime error and refreshes the active detail on retry", async () => {
+test("Save waits for the first image upload and keeps the editor open until Realtime saves", async () => {
   const id = "abcdefghijkl"
   const drop = ref({ id, version: 3, canEdit: true })
   const failure = new Error("Realtime save failed")
   const save = vi.fn().mockResolvedValueOnce([failure, undefined]).mockResolvedValue([undefined, {}])
   const destroy = vi.fn()
   const edited = ref(false)
+  const uploading = ref(false)
   const say = vi.fn()
   const fail = vi.fn()
   const refresh = vi.fn(async () => {})
@@ -22,7 +23,7 @@ test("Save keeps the editor open after a Realtime error and refreshes the active
     edited,
     unsaved: ref(false),
     editor: shallowRef({ destroy, state: { doc: {} } }),
-    uploading: ref(false),
+    uploading,
     realtime: { status: ref("connected"), provider: shallowRef(), readOnlyReason: ref(), save },
   })
   for (const [name, value] of Object.entries({
@@ -48,6 +49,15 @@ test("Save keeps the editor open after a Realtime error and refreshes the active
   try {
     const live = scope.run(() => useLiveEditor(drop, { publicView: false, refreshDetail: refresh }))
     await live.open()
+    uploading.value = true
+    await live.leave()
+    assert.equal(live.editing.value, true)
+    assert.equal(destroy.mock.calls.length, 0)
+    assert.equal(save.mock.calls.length, 0)
+    assert.deepEqual(say.mock.lastCall, ["Wait for images to finish uploading before saving"])
+    say.mockClear()
+
+    uploading.value = false
     edited.value = true
     await live.leave()
     assert.equal(live.editing.value, true)
