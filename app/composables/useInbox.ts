@@ -3,12 +3,14 @@ import { INBOX_MAX_IDS, type InboxItem, type InboxPage, type InboxSend } from "#
 export function useInbox() {
   const notify = useNotify()
   const { data: me } = useMe()
+  const query = { includeSent: "1" }
   const page = useApi<InboxPage>("/api/inbox", {
     key: keys.inbox,
+    query,
     server: false,
     lazy: true,
     immediate: Boolean(me.value),
-    default: () => ({ items: [], following: [] }),
+    default: () => ({ items: [], following: [], followedFolders: [] }),
   })
   const older = useState<{ items: InboxItem[]; next?: string } | null>(`inbox-older:${me.value?.id}`, () => null)
   const loadingMore = ref(false)
@@ -18,6 +20,7 @@ export function useInbox() {
     return [...page.data.value.items, ...(older.value?.items ?? []).filter((item) => !seen.has(item.id))]
   })
   const following = computed(() => new Set(page.data.value.following))
+  const followedFolders = computed(() => page.data.value.followedFolders)
   const next = computed(() => (older.value ? older.value.next : page.data.value.next))
   const unread = computed(() => inboxGroups(items.value).filter((group) => group.unread).length)
 
@@ -35,7 +38,7 @@ export function useInbox() {
     if (!next.value || loadingMore.value) return
     loadingMore.value = true
     try {
-      const result = await $fetch<InboxPage>("/api/inbox", { query: { cursor: next.value } })
+      const result = await $fetch<InboxPage>("/api/inbox", { query: { ...query, cursor: next.value } })
       older.value = { items: [...(older.value?.items ?? []), ...result.items], next: result.next }
       return true
     } catch (error) {
@@ -73,7 +76,7 @@ export function useInbox() {
     page.data.value = { ...before, following: on ? [...rest, folderId] : rest }
     try {
       await $fetch("/api/inbox/follow", { method: "PUT", body: { folderId, follow: on } })
-      if (!on) await refresh()
+      await refresh()
     } catch (error) {
       page.data.value = { ...page.data.value, following: before.following }
       notify.fail(on ? "Couldn't follow the folder" : "Couldn't unfollow the folder", error)
@@ -89,6 +92,7 @@ export function useInbox() {
   return {
     items,
     following,
+    followedFolders,
     next,
     unread,
     status: page.status,

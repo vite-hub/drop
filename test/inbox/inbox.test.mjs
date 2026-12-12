@@ -264,7 +264,22 @@ test("a folder keeps each thread addressable when several comments arrive on the
     ["mention"],
   )
   sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'b'").run()
-  assert.deepEqual(await inbox(ada), { items: [], following: [] })
+  assert.deepEqual(await inbox(ada), { items: [], following: [], followedFolders: [] })
+})
+
+test("the Inbox lists followed subfolders that inherit sharing from a parent", async () => {
+  folder("parent")
+  folder("child", { parent_id: "parent", share: "private" })
+  assert.equal((await follow(ada, "child")).status, 200)
+  const page = await inbox(ada)
+  assert.deepEqual(page.following, ["child"])
+  assert.deepEqual(page.followedFolders.map(({ id }) => id), ["child"])
+
+  sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'parent'").run()
+  assert.deepEqual((await inbox(ada)).followedFolders, [])
+  sql.prepare("UPDATE drops SET share = 'public_comment' WHERE id = 'parent'").run()
+  assert.equal((await follow(ada, "child", false)).status, 200)
+  assert.deepEqual((await inbox(ada)).followedFolders, [])
 })
 
 test("everyone following a busy folder receives a comment once", async () => {
@@ -291,7 +306,7 @@ test("unfollowing removes the folder's items, and following again doesn't bring 
   assert.equal((await inbox(ada)).items.length, 1)
   assert.equal((await inbox(ada)).items[0].folder.id, "dir")
   assert.deepEqual((await follow(ada, "dir", false)).body, { ok: true })
-  assert.deepEqual(await inbox(ada), { items: [], following: [] })
+  assert.deepEqual(await inbox(ada), { items: [], following: [], followedFolders: [] })
   await new Promise((resolve) => setTimeout(resolve, 5))
   await follow(ada, "dir")
   assert.deepEqual((await inbox(ada)).items, [])
@@ -367,6 +382,18 @@ test("messages arrive at the addressed account and failed delivery is reported",
   assert.deepEqual((await inbox(ada)).items, [])
   await markRead(bob, [item.id])
   assert.equal((await inbox(bob)).items[0].read, true)
+})
+
+test("the web feed can reopen sent conversations without marking the delivery read", async () => {
+  const { body: sent } = await send(ada, { to: bob.email, body: "Hello Bob" })
+  const webInbox = async (as) => (await asking(listGet, request("/api/inbox?includeSent=1"), as)).body
+  const [item] = (await webInbox(ada)).items
+  assert.equal(item.conversationId, sent.conversationId)
+  assert.equal(item.read, true)
+  assert.equal((await conversation(ada, item.conversationId)).body.items[0].body, "Hello Bob")
+  assert.deepEqual((await webInbox(cy)).items, [])
+  await markRead(ada, [item.id])
+  assert.equal((await webInbox(bob)).items[0].read, false)
 })
 
 test("messages are checked", async () => {

@@ -2139,8 +2139,11 @@ function showPage(still: PdfPage) {
 }
 const panelComments = computed(() => (lightbox.value ? imageComments.value : comments.value))
 const seenList = computed(() => {
-  if (!commentsOpen.value || !me.value || lightbox.value || popover.value?.type === "new") return null
+  if (!me.value || popover.value?.type === "new") return null
   const selected = popover.value?.type === "thread" ? popover.value.id : null
+  if (lightbox.value) {
+    if (!selected || !pinThread.value || !imageComments.value.some((comment) => comment.id === selected)) return null
+  } else if (!commentsOpen.value) return null
   return publishedComments.value.flatMap((comment) => {
     if (selected ? comment.id !== selected : activityScope.value && !activityScope.value.includes(comment.id)) return []
     if (!selected && comment.resolved !== (commentsStatus.value === "resolved")) return []

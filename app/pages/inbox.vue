@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { breakpointsTailwind } from "@vueuse/core"
 import type { InboxItem } from "#shared/inbox"
-import type { DropSummary } from "#shared/types"
 import type { InboxView } from "~/utils/inbox"
 
 useSeoMeta({ title: "Inbox", robots: "noindex, nofollow" })
@@ -26,8 +25,7 @@ const showDetail = computed(() => wide.value || detail.value)
 const setQuery = useSetQuery()
 const go = (query: Record<string, string>) => navigateTo({ path: "/inbox", query })
 const open = (item: InboxItem) => go({ ...(view.value === "folders" ? { view: view.value } : {}), ...inboxQuery(item) })
-const openFolder = (folder: DropSummary) =>
-  go({ view: "folders", drop: folder.id, ...(full.value ? { full: "1" } : {}) })
+const openFolder = (id: string) => go({ view: "folders", drop: id, ...(full.value ? { full: "1" } : {}) })
 const openDrop = (id: string) => go({ drop: id, ...(view.value === "folders" ? { view: view.value } : {}) })
 const showView = (value: InboxView) => setQuery({ view: value === "folders" ? value : undefined })
 const compose = () => go({ compose: "1" })

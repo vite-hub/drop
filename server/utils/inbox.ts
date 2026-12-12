@@ -171,7 +171,7 @@ const commentColumns = sql`m.body AS body, m.author_id AS author_id, m.author_na
   m.author_image AS author_image, coalesce(json_extract(m.actor, '$.name'), json_extract(m.actor, '$.id')) AS agent, NULL AS subject, t.id AS thread_id, t.n AS n,
   NULL AS link, NULL AS conversation_id`
 
-function newest(userId: string, after: { at: number; id: string } | null, limit: number) {
+function newest(userId: string, after: { at: number; id: string } | null, limit: number, includeSent: boolean) {
   const comments = db.all<Row>(sql`
     SELECT * FROM (
       SELECT 'c:' || d.message_id AS id, d.kind AS kind, d.at AS at, d.drop_id AS drop_id,
@@ -186,11 +186,12 @@ function newest(userId: string, after: { at: number; id: string } | null, limit:
   const messages = db.all<Row>(sql`
     SELECT * FROM (
       SELECT 'm:' || i.id AS id, i.kind AS kind, i.created_at AS at, i.drop_id AS drop_id,
-        (i.read_at IS NOT NULL) AS read, i.body AS body, i.sender_id AS author_id, u.name AS author_name,
+        (i.recipient_id <> ${userId} OR i.read_at IS NOT NULL) AS read,
+        i.body AS body, i.sender_id AS author_id, u.name AS author_name,
         u.image AS author_image, i.agent AS agent, i.subject AS subject, NULL AS thread_id, NULL AS n,
         i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id
       FROM inbox_messages i JOIN user u ON u.id = i.sender_id
-      WHERE i.recipient_id = ${userId}
+      WHERE i.recipient_id = ${userId} ${includeSent ? sql`OR i.sender_id = ${userId}` : sql``}
     ) x WHERE 1 = 1 ${before("x", after)} ORDER BY x.at DESC, x.id DESC LIMIT ${limit}`)
   return Promise.all([comments, messages])
 }
@@ -242,7 +243,7 @@ function toItem(row: Row, drops: Map<string, DropRow>, who: Identity): InboxItem
   }
 }
 
-export async function listInbox(event: H3Event, who: Identity, cursor?: string): Promise<InboxPage> {
+export async function listInbox(event: H3Event, who: Identity, cursor?: string, includeSent = false): Promise<InboxPage> {
   const followed = await db
     .select({ id: inboxFollows.folderId })
     .from(inboxFollows)
@@ -251,12 +252,18 @@ export async function listInbox(event: H3Event, who: Identity, cursor?: string):
     .then((rows) => rows.map((row) => row.id))
   const items: InboxItem[] = []
   const known = await findDrops(followed, event)
-  const following = followed.filter((id) => readable(known.get(id), who))
+  const followedFolders = followed.flatMap((id) => {
+    const folder = known.get(id)
+    return readable(folder, who) && folder.kind === "folder"
+      ? [{ id, title: folder.title, updatedAt: folder.updatedAt }]
+      : []
+  })
+  const following = followedFolders.map(({ id }) => id)
   const fetched = INBOX_PAGE * 2
   let from = cursorFrom(cursor)
   let drained = false
   for (let round = 0; round < 4 && !drained && items.length <= INBOX_PAGE; round++) {
-    const sources = await newest(who.userId, from, fetched)
+    const sources = await newest(who.userId, from, fetched, includeSent)
     const merged = sources.flat().sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1))
     drained = merged.length <= fetched && sources.every((rows) => rows.length < fetched)
     const rows = merged.slice(0, fetched)
@@ -272,7 +279,7 @@ export async function listInbox(event: H3Event, who: Identity, cursor?: string):
   const page = items.slice(0, INBOX_PAGE)
   const last = page.at(-1)
   const next = items.length > INBOX_PAGE && last ? { at: last.createdAt, id: last.id } : drained ? null : from
-  return { items: page, following, ...(next ? { next: `${next.at}.${next.id}` } : {}) }
+  return { items: page, following, followedFolders, ...(next ? { next: `${next.at}.${next.id}` } : {}) }
 }
 
 const ReadIds = v.pipe(

@@ -16,7 +16,9 @@ export type InboxItem = {
   link?: string
 }
 
-export type InboxPage = { items: InboxItem[]; following: string[]; next?: string }
+export type InboxFolder = { id: string; title: string; updatedAt: number }
+
+export type InboxPage = { items: InboxItem[]; following: string[]; followedFolders: InboxFolder[]; next?: string }
 
 export type InboxSend = {
   to?: string

@@ -1,19 +1,22 @@
 <script setup lang="ts">
+import type { InboxFolder } from "#shared/inbox"
 import type { DropSummary } from "#shared/types"
 
 const { selected } = defineProps<{ selected?: string }>()
-const emit = defineEmits<{ open: [folder: DropSummary] }>()
+const emit = defineEmits<{ open: [id: string] }>()
 
-const { following } = useInbox()
+const { following, followedFolders } = useInbox()
 const { data: mine } = useDrops()
 const { data: shared } = useSharedWithMe()
 const folders = computed(() => {
-  const seen = new Set<string>()
-  return [...shared.value, ...mine.value]
-    .filter((drop) => followable(drop) && !seen.has(drop.id) && seen.add(drop.id))
-    .toSorted(
-      (a, b) => Number(following.value.has(b.id)) - Number(following.value.has(a.id)) || b.updatedAt - a.updatedAt,
-    )
+  const byId = new Map<string, InboxFolder & Pick<DropSummary, "owner">>()
+  for (const drop of [...shared.value, ...mine.value])
+    if (followable(drop) && !byId.has(drop.id)) byId.set(drop.id, drop)
+  for (const folder of followedFolders.value)
+    if (following.value.has(folder.id) && !byId.has(folder.id)) byId.set(folder.id, folder)
+  return [...byId.values()].toSorted(
+    (a, b) => Number(following.value.has(b.id)) - Number(following.value.has(a.id)) || b.updatedAt - a.updatedAt,
+  )
 })
 </script>
 
@@ -28,7 +31,7 @@ const folders = computed(() => {
         class="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
         :class="selected === folder.id ? 'bg-accented/70' : 'hover:bg-elevated'"
         type="button"
-        @click="emit('open', folder)"
+        @click="emit('open', folder.id)"
       >
         <UIcon class="size-4 shrink-0 text-muted" name="i-mingcute-folder-line" />
         <span class="min-w-0">
