@@ -119,7 +119,13 @@ export async function deliverComment(thread: CommentThread, message: CommentMess
       .values(values)
       .onConflictDoUpdate({
         target: [inboxDeliveries.userId, inboxDeliveries.messageId],
-        set: { kind: sql`excluded.kind`, folderId: sql`excluded.folder_id`, at: sql`excluded.at`, readAt: null },
+        set: {
+          kind: sql`excluded.kind`,
+          folderId: sql`excluded.folder_id`,
+          at: sql`excluded.at`,
+          readAt: null,
+          done: null,
+        },
         setWhere: sql`${rankOf("excluded.kind")} > ${rankOf("inbox_deliveries.kind")}
           OR (excluded.kind = 'mention' AND inbox_deliveries.kind = 'mention' AND excluded.at > inbox_deliveries.at)`,
       })
@@ -180,22 +186,32 @@ const commentColumns = sql`m.body AS body, m.author_id AS author_id, m.author_na
   m.author_image AS author_image, coalesce(json_extract(m.actor, '$.name'), json_extract(m.actor, '$.id')) AS agent, NULL AS subject, t.id AS thread_id, t.n AS n,
   json_extract(t.metadata, '$.page') AS page, NULL AS link, NULL AS conversation_id`
 
-function newest(userId: string, after: { at: number; id: string } | null, limit: number, includeSent: boolean) {
+function newest(
+  userId: string,
+  after: { at: number; id: string } | null,
+  limit: number,
+  includeSent: boolean,
+  view?: "pending" | "done",
+) {
+  const filter = view ? sql`AND x.done = ${view === "done" ? 1 : 0}` : sql``
   const comments = db.all<Row>(sql`
     SELECT * FROM (
       SELECT 'c:' || d.message_id AS id, d.kind AS kind, d.at AS at, d.drop_id AS drop_id,
         (d.read_at IS NOT NULL OR s.message_id IS NOT NULL) AS read, ${commentColumns},
+        coalesce(d.done, (t.status = 'resolved' AND t.resolved_at >= d.at)
+          OR (d.kind = 'comment' AND (d.read_at IS NOT NULL OR s.message_id IS NOT NULL))) AS done,
         d.folder_id AS folder_id
       FROM inbox_deliveries d
       JOIN vitehub_comment_messages m ON m.id = d.message_id
       JOIN vitehub_comment_threads t ON t.id = m.thread_id
       LEFT JOIN drop_seen s ON s.message_id = d.message_id AND s.user_id = d.user_id
       WHERE d.user_id = ${userId}
-    ) x WHERE 1 = 1 ${before("x", after)} ORDER BY x.at DESC, x.id DESC LIMIT ${limit}`)
+    ) x WHERE 1 = 1 ${filter} ${before("x", after)} ORDER BY x.at DESC, x.id DESC LIMIT ${limit}`)
   const messages = db.all<Row>(sql`
     SELECT * FROM (
       SELECT 'm:' || i.id AS id, i.kind AS kind, i.created_at AS at, i.drop_id AS drop_id,
         (i.recipient_id <> ${userId} OR i.read_at IS NOT NULL) AS read,
+        (i.recipient_id <> ${userId} OR coalesce(i.done, i.kind = 'share' AND i.read_at IS NOT NULL)) AS done,
         i.body AS body, i.sender_id AS author_id, u.name AS author_name,
         u.image AS author_image, i.agent AS agent, i.subject AS subject, NULL AS thread_id, NULL AS n,
         i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id, NULL AS page,
@@ -203,7 +219,7 @@ function newest(userId: string, after: { at: number; id: string } | null, limit:
       FROM inbox_messages i JOIN user u ON u.id = i.sender_id
       LEFT JOIN user recipient ON recipient.id = i.recipient_id AND i.sender_id = ${userId}
       WHERE i.recipient_id = ${userId} ${includeSent ? sql`OR i.sender_id = ${userId}` : sql``}
-    ) x WHERE 1 = 1 ${before("x", after)} ORDER BY x.at DESC, x.id DESC LIMIT ${limit}`)
+    ) x WHERE 1 = 1 ${filter} ${before("x", after)} ORDER BY x.at DESC, x.id DESC LIMIT ${limit}`)
   return Promise.all([comments, messages])
 }
 
@@ -262,6 +278,7 @@ export async function listInbox(
   who: Identity,
   cursor?: string,
   includeSent = false,
+  view?: "pending" | "done",
 ): Promise<InboxPage> {
   const followed = await db
     .select({ id: inboxFollows.folderId })
@@ -282,7 +299,7 @@ export async function listInbox(
   let from = cursorFrom(cursor)
   let drained = false
   for (let round = 0; round < 4 && !drained && items.length <= INBOX_PAGE; round++) {
-    const sources = await newest(who.userId, from, fetched, includeSent)
+    const sources = await newest(who.userId, from, fetched, includeSent, view)
     const merged = sources.flat().sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1))
     drained = merged.length <= fetched && sources.every((rows) => rows.length < fetched)
     const rows = merged.slice(0, fetched)
@@ -306,7 +323,7 @@ const ReadIds = v.pipe(
   v.maxLength(INBOX_MAX_IDS, `Mark up to ${INBOX_MAX_IDS} items at a time.`),
 )
 
-export async function readInbox(_event: H3Event, who: Identity, ids: string[]) {
+export async function readInbox(_event: H3Event, who: Identity, ids: string[], done?: boolean) {
   const parsed = v.safeParse(ReadIds, ids)
   if (!parsed.success)
     throw new HTTPError({ status: 400, statusText: parsed.issues[0]?.message ?? "Name items to mark." })
@@ -316,34 +333,34 @@ export async function readInbox(_event: H3Event, who: Identity, ids: string[]) {
   ]
   const comments = part("c:")
   const messages = part("m:")
-  const done: Promise<unknown>[] = []
+  const updates: Promise<unknown>[] = []
   if (comments.length)
-    done.push(
+    updates.push(
       db
         .update(inboxDeliveries)
-        .set({ readAt: now })
+        .set({ readAt: now, done })
         .where(
           and(
             eq(inboxDeliveries.userId, who.userId),
-            sql`${inboxDeliveries.readAt} IS NULL`,
+            done === undefined ? sql`${inboxDeliveries.readAt} IS NULL` : undefined,
             sql`${inboxDeliveries.messageId} IN (SELECT value FROM json_each(${JSON.stringify(comments)}))`,
           ),
         ),
     )
   if (messages.length)
-    done.push(
+    updates.push(
       db
         .update(inboxMessages)
-        .set({ readAt: now })
+        .set({ readAt: now, done })
         .where(
           and(
             eq(inboxMessages.recipientId, who.userId),
-            sql`${inboxMessages.readAt} IS NULL`,
+            done === undefined ? sql`${inboxMessages.readAt} IS NULL` : undefined,
             sql`${inboxMessages.id} IN (SELECT value FROM json_each(${JSON.stringify(messages)}))`,
           ),
         ),
     )
-  await Promise.all(done)
+  await Promise.all(updates)
   return { ok: true as const }
 }
 
@@ -481,6 +498,7 @@ export async function sendInbox(event: H3Event, who: Identity, raw: InboxSend) {
         agent,
         createdAt: message.createdAt,
         readAt: null,
+        done: null,
       },
     })
   return { id, conversationId }

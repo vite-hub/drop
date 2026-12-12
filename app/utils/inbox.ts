@@ -67,7 +67,7 @@ export function inboxThread(items: InboxItem[], item: InboxItem) {
   )
 }
 
-export type InboxView = "messages" | "folders"
+export type InboxView = "messages" | "folders" | "done"
 
 export function inboxQuery(item: InboxItem): Record<string, string> {
   if ((item.kind === "message" || item.conversationId) && !(item.kind === "review" && item.drop))

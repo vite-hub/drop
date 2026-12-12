@@ -3188,7 +3188,12 @@ watch(
               />
             </UTooltip>
             <slot v-if="inInbox" name="inbox-tools" />
-            <InboxPopover v-else-if="me && !editing && !marking" :reference="reviewDock?.toolbar ?? undefined" />
+            <InboxPopover
+              v-else-if="me && !editing && !marking"
+              :drop-id="drop.id"
+              :thread-id="popover?.type === 'thread' ? popover.id : undefined"
+              :reference="reviewDock?.toolbar ?? undefined"
+            />
             <LazyViewerShare
               v-if="shareLoaded"
               v-model:open="shareOpen"

@@ -168,6 +168,7 @@ export const inboxDeliveries = sqliteTable(
     folderId: text("folder_id").references(() => drops.id, { onDelete: "cascade" }),
     at: integer("at").notNull(),
     readAt: integer("read_at"),
+    done: integer("done", { mode: "boolean" }),
   },
   (table) => [
     primaryKey({ columns: [table.userId, table.messageId] }),
@@ -198,6 +199,7 @@ export const inboxMessages = sqliteTable(
     agent: text("agent"),
     createdAt: integer("created_at").notNull(),
     readAt: integer("read_at"),
+    done: integer("done", { mode: "boolean" }),
   },
   (table) => [
     index("inbox_messages_recipient_idx").on(table.recipientId, table.createdAt),
