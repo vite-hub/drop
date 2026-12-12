@@ -1,0 +1,1660 @@
+diff --git a/dist/errors-C5utwZ5H.js b/dist/errors-C5utwZ5H.js
+index 2a96650..08d0376 100644
+--- a/dist/errors-C5utwZ5H.js
++++ b/dist/errors-C5utwZ5H.js
+@@ -27,6 +27,10 @@ const commentsErrors = /*#__PURE__*/ defineErrors({
+ 			why: "The thread is resolved, so it takes no new replies.",
+ 			fix: "Reopen the thread with `comments.reopen(id)` first."
+ 		},
++		COMMENTS_THREAD_CHANGED: {
++			why: "The thread changed after you read it.",
++			fix: "Read the thread again with `comments.get(id)`. Check the replies before you resolve it with the new `updatedAt`."
++		},
+ 		COMMENTS_CONTENT_MISSING: {
+ 			why: "Inline edits need Content, and the app has no `server/content.ts` with document collections.",
+ 			fix: "Define collections with `defineContent()` in `server/content.ts`, and mark rendered fields with `contentField()`."
+diff --git a/dist/index-CbXek64X.d.ts b/dist/index-CbXek64X.d.ts
+index 8dc6b34..4e06811 100644
+--- a/dist/index-CbXek64X.d.ts
++++ b/dist/index-CbXek64X.d.ts
+@@ -35,7 +35,8 @@ interface Comments {
+   resolve(threadId: string, options: {
+     by: CommentUser;
+     actor?: CommentActor;
+-  }): Promise<Result<CommentThread, Codes<"COMMENTS_NOT_INSTALLED" | "COMMENTS_NOT_FOUND">>>;
++    ifUpdatedAt?: number;
++  }): Promise<Result<CommentThread, Codes<"COMMENTS_NOT_INSTALLED" | "COMMENTS_NOT_FOUND" | "COMMENTS_THREAD_CHANGED">>>;
+   /** Opens a resolved thread again. */
+   reopen(threadId: string): Promise<Result<CommentThread, Codes<"COMMENTS_NOT_INSTALLED" | "COMMENTS_NOT_FOUND">>>;
+   /** Deletes a thread and all its messages. */
+diff --git a/dist/index.js b/dist/index.js
+index 5d9f435..8225d9b 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -138,12 +138,18 @@ function defineComments(options = {}) {
+ 				return [resultError(error, threadId), void 0];
+ 			}
+ 		},
+-		async resolve(threadId, { by, actor }) {
++		async resolve(threadId, { by, actor, ifUpdatedAt }) {
+ 			const current = await runtime();
+ 			if (!current) return notInstalled();
+ 			if (!await current.store.getById(threadId)) return notFound(threadId);
+-			const thread = await current.store.setStatus(threadId, "resolved", by, Date.now(), actor).catch(gone);
+-			if (!thread) return notFound(threadId);
++			let thread;
++			try {
++				thread = await current.store.setStatus(threadId, "resolved", by, Date.now(), actor, ifUpdatedAt);
++			} catch (error) {
++				if (commentsErrors.COMMENTS_THREAD_CHANGED.is(error)) return [error, void 0];
++				gone(error);
++				return notFound(threadId);
++			}
+ 			await threadChanged(current, thread);
+ 			return [void 0, thread];
+ 		},
+diff --git a/dist/install-XXLh3TnK.js b/dist/install-XXLh3TnK.js
+index 9596196..fdf8f3c 100644
+--- a/dist/install-XXLh3TnK.js
++++ b/dist/install-XXLh3TnK.js
+@@ -1,5 +1,6 @@
+ import { i as installCommentsRuntime } from "./server-Gfi8wKAT.js";
+ import { r as guestIdPrefix } from "./identity-CT7-UGmS.js";
++import { t as commentsErrors } from "./errors-C5utwZ5H.js";
+ import { t as commentsErrorDiagnostics } from "./errors-Bd6NNSLn.js";
+ import { a as commentForge, c as commentsSchema, i as commentCounters, o as commentMessages, s as commentThreads, t as commentsSchemaGate } from "./migrate-DZfi1mnY.js";
+ import { t as logFailure } from "./request-log-DllKQXj7.js";
+@@ -415,9 +416,9 @@ function createCommentsStore(database, tables = {
+ 			]);
+ 			return await find(threadId) === null;
+ 		},
+-		async setStatus(threadId, status, by, now, actor) {
+-			await one(threadId);
+-			await touching(db, threadId, now, status === "resolved" ? {
++		async setStatus(threadId, status, by, now, actor, ifUpdatedAt) {
++			const match = ifUpdatedAt === void 0 ? void 0 : eq(threads.updatedAt, ifUpdatedAt);
++			const [updated] = await touching(db, threadId, now, status === "resolved" ? {
+ 				resolvedBy: JSON.stringify(actor ? {
+ 					...by,
+ 					actor
+@@ -427,8 +428,10 @@ function createCommentsStore(database, tables = {
+ 				resolvedAt: null,
+ 				resolvedBy: null,
+ 				status
+-			});
+-			return one(threadId);
++			}, match).returning({ id: threads.id });
++			const thread = await one(threadId);
++			if (!updated) throw commentsErrors.COMMENTS_THREAD_CHANGED();
++			return thread;
+ 		},
+ 		async deleteScope(scope) {
+ 			const remove = (target) => [target.delete(messages).where(inArray(messages.threadId, target.select({ id: threads.id }).from(threads).where(eq(threads.scope, scope)))), target.delete(threads).where(eq(threads.scope, scope)).returning({ id: threads.id })];
+@@ -580,9 +583,9 @@ function tenantCommentsStore(store, options) {
+ 			if (!owned(thread)) return false;
+ 			return store.deleteThread(threadId, ownerId);
+ 		},
+-		async setStatus(threadId, status, by, now, actor) {
++		async setStatus(threadId, status, by, now, actor, ifUpdatedAt) {
+ 			await own(threadId);
+-			return shown(await store.setStatus(threadId, status, by, now, actor));
++			return shown(await store.setStatus(threadId, status, by, now, actor, ifUpdatedAt));
+ 		},
+ 		async deleteScope(scope) {
+ 			return scope === tenantScope ? store.deleteScope(tenant) : [];
+diff --git a/new/dist/install-XXLh3TnK.js.orig b/dist/install-XXLh3TnK.js.orig
+new file mode 100644
+index 0000000..9596196
+--- /dev/null
++++ b/dist/install-XXLh3TnK.js.orig
+@@ -0,0 +1,1359 @@
++import { i as installCommentsRuntime } from "./server-Gfi8wKAT.js";
++import { r as guestIdPrefix } from "./identity-CT7-UGmS.js";
++import { t as commentsErrorDiagnostics } from "./errors-Bd6NNSLn.js";
++import { a as commentForge, c as commentsSchema, i as commentCounters, o as commentMessages, s as commentThreads, t as commentsSchemaGate } from "./migrate-DZfi1mnY.js";
++import { t as logFailure } from "./request-log-DllKQXj7.js";
++import { i as getActiveCloudflareBinding, n as recentGitHubToken } from "./tokens-JOZsIvYP.js";
++import { t as describeCommentContext } from "./context-DbkBjITZ.js";
++import { a as runtimes, t as pendingKey } from "./installed-a0KYcrte.js";
++import { PgTable } from "drizzle-orm/pg-core";
++import { getStandardContext } from "@vite-hub/runtime/internal/h3";
++import * as v from "valibot";
++import { and, asc, desc, eq, getTableName, gt, inArray, is, isNotNull, isNull, like, lt, lte, or, sql } from "drizzle-orm";
++import { forgeEnv, githubAppCredentials, githubInstallationFor, githubInstallationRouting, readForgeEnv, readGitHubAppPrivateKey } from "@vite-hub/forge";
++// \0rolldown/runtime.js
++var __defProp = Object.defineProperty;
++var __exportAll = (all, no_symbols) => {
++	let target = {};
++	for (var name in all) __defProp(target, name, {
++		get: all[name],
++		enumerable: true
++	});
++	if (!no_symbols) __defProp(target, Symbol.toStringTag, { value: "Module" });
++	return target;
++};
++// src/operations-core/store.ts
++const chunkSize = 80;
++const allocationAttempts = 12;
++const candidateLimit = 200;
++function chunks(items) {
++	const result = [];
++	for (let index = 0; index < items.length; index += chunkSize) result.push(items.slice(index, index + chunkSize));
++	return result;
++}
++function parseJson(value, fallback) {
++	if (!value) return fallback;
++	try {
++		return JSON.parse(value);
++	} catch {
++		return fallback;
++	}
++}
++function user(id, name, image) {
++	return {
++		id,
++		...name ? { name } : {},
++		...image ? { image } : {},
++		...id.startsWith("guest:") ? { guest: true } : {}
++	};
++}
++function messageOf(row) {
++	const actor = parseJson(row.actor, void 0);
++	return {
++		attachments: parseJson(row.attachments, []),
++		author: user(row.authorId, row.authorName, row.authorImage),
++		body: row.body,
++		createdAt: row.createdAt,
++		id: row.id,
++		mentions: parseJson(row.mentions, []),
++		threadId: row.threadId,
++		...actor ? { actor } : {},
++		...row.editedAt === null ? {} : { editedAt: row.editedAt }
++	};
++}
++function groupMessages(byThread, rows) {
++	for (const row of rows) {
++		const message = messageOf(row);
++		const group = byThread.get(row.threadId);
++		if (group) group.push(message);
++		else byThread.set(row.threadId, [message]);
++	}
++}
++function resolver(json) {
++	const found = parseJson(json, void 0);
++	if (!found) return {};
++	const { actor, ...by } = found;
++	return {
++		resolvedBy: by,
++		...actor ? { resolvedActor: actor } : {}
++	};
++}
++function threadOf(row, messages) {
++	const actor = parseJson(row.actor, void 0);
++	const metadata = parseJson(row.metadata, void 0);
++	const context = parseJson(row.context, void 0);
++	return {
++		anchor: parseJson(row.anchor, { kind: "page" }),
++		author: user(row.authorId, row.authorName, row.authorImage),
++		createdAt: row.createdAt,
++		id: row.id,
++		messages,
++		n: row.n,
++		scope: row.scope,
++		status: row.status,
++		subject: {
++			id: row.subjectId,
++			kind: row.subjectKind
++		},
++		updatedAt: row.updatedAt,
++		...actor ? { actor } : {},
++		...resolver(row.resolvedBy),
++		...row.resolvedAt === null ? {} : { resolvedAt: row.resolvedAt },
++		...metadata ? { metadata } : {},
++		...context ? { context } : {},
++		...row.revision === null ? {} : { revision: row.revision },
++		...row.requestId === null ? {} : { requestId: row.requestId }
++	};
++}
++const uniqueCodes = /* @__PURE__ */ new Set([
++	"23505",
++	"SQLITE_CONSTRAINT_PRIMARYKEY",
++	"SQLITE_CONSTRAINT_UNIQUE"
++]);
++const uniqueMessage = /UNIQUE constraint failed|duplicate key value violates unique constraint/i;
++function isUniqueViolation(error) {
++	for (let current = error, depth = 0; current && depth < 5; depth++) {
++		const code = Reflect.get(Object(current), "code");
++		if (typeof code === "string" && uniqueCodes.has(code)) return true;
++		const cause = Reflect.get(Object(current), "cause");
++		if (!cause) return uniqueMessage.test(String(Reflect.get(Object(current), "message") ?? ""));
++		current = cause;
++	}
++	return false;
++}
++function createCommentsStore(database, tables = {
++	commentCounters,
++	commentMessages,
++	commentThreads
++}) {
++	const { commentCounters: counters, commentMessages: messages, commentThreads: threads } = tables;
++	const db = database;
++	const postgres = is(messages, PgTable);
++	function contains(text, value) {
++		return postgres ? sql`strpos(${text}, ${value}) > 0` : sql`instr(${text}, ${value}) > 0`;
++	}
++	function containsQuotedString(column, value) {
++		return contains(column, JSON.stringify(value));
++	}
++	function listIncludes(column, value) {
++		return postgres ? sql`${column}::jsonb @> jsonb_build_array(${value}::text)` : sql`exists (select 1 from json_each(${column}) where json_each.value = ${value})`;
++	}
++	async function attach(rows) {
++		const ids = rows.map((row) => row.id);
++		const byThread = /* @__PURE__ */ new Map();
++		for (const part of chunks(ids)) groupMessages(byThread, await db.select().from(messages).where(inArray(messages.threadId, part)).orderBy(asc(messages.createdAt), asc(messages.id)));
++		return rows.map((row) => threadOf(row, byThread.get(row.id) ?? []));
++	}
++	/**
++	* The threads that match, newest activity first, with their messages. On libSQL and D1 one batch reads both, so a
++	* read costs one round trip: both statements select the same threads, because the order ends on the unique id and a
++	* batch reads one snapshot.
++	*/
++	async function read(where, limit) {
++		const order = [desc(threads.updatedAt), desc(threads.id)];
++		const batch = Reflect.get(Object(db), "batch");
++		if (typeof batch !== "function") return attach(await db.select().from(threads).where(where).orderBy(...order).limit(limit));
++		const [rows, messageRows] = await Reflect.apply(batch, db, [[db.select().from(threads).where(where).orderBy(...order).limit(limit), db.select().from(messages).where(inArray(messages.threadId, db.select({ id: threads.id }).from(threads).where(where).orderBy(...order).limit(limit))).orderBy(asc(messages.createdAt), asc(messages.id))]]);
++		const byThread = /* @__PURE__ */ new Map();
++		groupMessages(byThread, messageRows);
++		return rows.map((row) => threadOf(row, byThread.get(row.id) ?? []));
++	}
++	async function find(id) {
++		return (await read(eq(threads.id, id), 1))[0] ?? null;
++	}
++	async function one(id) {
++		const found = await find(id);
++		if (!found) throw commentsErrorDiagnostics.COMMENTS_R0002({ id });
++		return found;
++	}
++	const driver = db;
++	/**
++	* Whether the driver can run several writes as one unit: `batch()` on libSQL and D1, a transaction on Postgres. Read
++	* on use: a D1 Database connects only when a request brings its binding.
++	*/
++	const groups = () => typeof driver.batch === "function" || typeof driver.transaction === "function";
++	/**
++	* Runs the writes together where the driver can. Otherwise they run in order, and the caller orders them so that a
++	* failure leaves nothing visible.
++	*/
++	async function together(build, before) {
++		if (typeof driver.batch === "function") {
++			await before?.(db);
++			return driver.batch(build(db));
++		}
++		async function run(target) {
++			await before?.(target);
++			const results = [];
++			for (const statement of build(target)) results.push(await statement);
++			return results;
++		}
++		return typeof driver.transaction === "function" ? driver.transaction(run) : run(db);
++	}
++	const newer = (now) => sql`case when ${threads.updatedAt} >= ${now} then ${threads.updatedAt} + 1 else ${now} end`;
++	function touching(target, id, now, values = {}, only) {
++		const updatedAt = newer(now);
++		return target.update(threads).set({
++			...values,
++			updatedAt,
++			...values.status === "resolved" ? { resolvedAt: updatedAt } : {}
++		}).where(and(eq(threads.id, id), only));
++	}
++	function messageRow(threadId, input) {
++		return {
++			actor: input.actor ? JSON.stringify(input.actor) : null,
++			attachments: JSON.stringify(input.attachments),
++			authorId: input.author.id,
++			authorImage: input.author.image ?? null,
++			authorName: input.author.name ?? null,
++			body: input.body,
++			createdAt: input.now,
++			editedAt: null,
++			id: input.id,
++			mentions: JSON.stringify(input.mentions),
++			threadId
++		};
++	}
++	async function startCounter(scope, target = db) {
++		const [existing] = await target.select({ next: counters.next }).from(counters).where(eq(counters.scope, scope)).limit(1);
++		if (existing) return;
++		const [top] = await target.select({ highest: sql`coalesce(max(${threads.n}), 0)` }).from(threads).where(eq(threads.scope, scope));
++		await target.insert(counters).values({
++			next: Number(top?.highest ?? 0) + 1,
++			scope
++		}).onConflictDoNothing();
++	}
++	/** The next number of a scope. The counter only goes up, so a deleted thread never gives its number away. */
++	async function claimNumber(scope) {
++		await startCounter(scope);
++		const [claimed] = await db.update(counters).set({ next: sql`${counters.next} + 1` }).where(eq(counters.scope, scope)).returning({ next: counters.next });
++		if (!claimed) throw commentsErrorDiagnostics.COMMENTS_R0011();
++		return Number(claimed.next) - 1;
++	}
++	function candidateAuthors(where) {
++		return db.select({
++			createdAt: messages.createdAt,
++			messageId: messages.id,
++			id: messages.authorId,
++			image: messages.authorImage,
++			name: messages.authorName,
++			threadId: messages.threadId
++		}).from(messages).innerJoin(threads, eq(threads.id, messages.threadId)).where(and(where, sql`${messages.authorId} not like ${`${guestIdPrefix}%`}`)).orderBy(desc(messages.createdAt), desc(messages.id));
++	}
++	function candidateThreadAccess(canRead) {
++		const prefetched = /* @__PURE__ */ new Map();
++		const decided = /* @__PURE__ */ new Map();
++		let batchSize = 1;
++		let batching = true;
++		async function loadAhead(rows, index, seen) {
++			const { threadId } = rows[index];
++			const ids = /* @__PURE__ */ new Set([threadId]);
++			for (let ahead = index + 1; ahead < rows.length && ids.size < batchSize; ahead++) {
++				const row = rows[ahead];
++				if (!seen.has(row.id) && !decided.has(row.threadId) && !prefetched.has(row.threadId)) ids.add(row.threadId);
++			}
++			if (batching) batchSize = Math.min(batchSize * 2, chunkSize);
++			if (ids.size > 1) {
++				const found = await read(inArray(threads.id, [...ids]), ids.size).catch(() => {
++					batching = false;
++					batchSize = 1;
++				});
++				if (found) {
++					for (const id of ids) if (id !== threadId) prefetched.set(id, found.find((thread) => thread.id === id) ?? null);
++					return found.find((thread) => thread.id === threadId) ?? null;
++				}
++			}
++			return await find(threadId);
++		}
++		async function decide(rows, index, seen) {
++			const { threadId } = rows[index];
++			if (!prefetched.has(threadId)) {
++				const thread = await loadAhead(rows, index, seen);
++				return thread ? await canRead(thread) : false;
++			}
++			const snapshot = prefetched.get(threadId);
++			prefetched.delete(threadId);
++			if (!snapshot || !await canRead(snapshot)) return false;
++			const current = await find(threadId);
++			return current ? await canRead(current) : false;
++		}
++		return function readable(rows, index, seen) {
++			const { threadId } = rows[index];
++			let allowed = decided.get(threadId);
++			if (!allowed) {
++				allowed = decide(rows, index, seen);
++				decided.set(threadId, allowed);
++			}
++			return allowed;
++		};
++	}
++	return {
++		async list(query) {
++			const subject = query.subject ?? (query.page === void 0 ? void 0 : {
++				id: query.page,
++				kind: "page"
++			});
++			const before = query.before;
++			const where = [
++				...subject ? [eq(threads.subjectKind, subject.kind), eq(threads.subjectId, subject.id)] : [],
++				...query.subjectKind === void 0 ? [] : [eq(threads.subjectKind, query.subjectKind)],
++				...query.scope === void 0 ? [] : [eq(threads.scope, query.scope)],
++				...query.status ? [eq(threads.status, query.status)] : [],
++				...query.revision ? [lte(threads.revision, query.revision.lte)] : [],
++				...query.mine ? [query.userId ? eq(threads.authorId, query.userId) : sql`1 = 0`] : [],
++				...query.mentions ? [query.userId ? sql`exists (select 1 from ${messages} where ${messages.threadId} = ${threads.id} and ${listIncludes(messages.mentions, query.userId)})` : sql`1 = 0`] : [],
++				...before ? [or(lt(threads.updatedAt, before.updatedAt), and(eq(threads.updatedAt, before.updatedAt), lt(threads.id, before.id)))] : []
++			];
++			const limit = Math.min(Math.max(Math.trunc(query.limit ?? 200), 1), 500);
++			return read(where.length ? and(...where) : void 0, limit);
++		},
++		getById: find,
++		async getByNumber(scope, n) {
++			return (await read(and(eq(threads.scope, scope), eq(threads.n, n)), 1))[0] ?? null;
++		},
++		async getByRequestId(scope, requestId) {
++			return (await read(and(eq(threads.scope, scope), eq(threads.requestId, requestId)), 1))[0] ?? null;
++		},
++		async getByMessage(messageId) {
++			const [row] = await db.select({ threadId: messages.threadId }).from(messages).where(eq(messages.id, messageId)).limit(1);
++			return row ? find(row.threadId) : null;
++		},
++		async getByAttachment(key, cursor) {
++			const rows = await db.select({
++				id: messages.id,
++				threadId: messages.threadId,
++				attachments: messages.attachments
++			}).from(messages).where(and(containsQuotedString(messages.attachments, key), cursor === void 0 ? void 0 : gt(messages.id, cursor))).orderBy(asc(messages.id)).limit(candidateLimit);
++			const ids = [...new Set(rows.filter((row) => parseJson(row.attachments, []).includes(key)).map((row) => row.threadId))];
++			return {
++				threads: (await Promise.all(ids.map((id) => find(id)))).filter((thread) => thread !== null),
++				...rows.length === candidateLimit ? { cursor: rows.at(-1).id } : {}
++			};
++		},
++		async createThread(input) {
++			const requested = async () => input.requestId === void 0 ? void 0 : (await read(and(eq(threads.scope, input.scope), eq(threads.requestId, input.requestId)), 1))[0];
++			const earlier = await requested();
++			if (earlier) return earlier;
++			const grouped = groups();
++			const next = sql`coalesce((select max(${threads.n}) + 2 from ${threads}
++        where ${threads.scope} = ${input.scope} and ${threads.n} >= ${counters.next}), ${counters.next} + 1)`;
++			for (let attempt = 0; attempt < allocationAttempts; attempt++) {
++				const n = grouped ? sql`(select ${counters.next} - 1 from ${counters} where ${counters.scope} = ${input.scope})` : await claimNumber(input.scope);
++				const thread = {
++					actor: input.actor ? JSON.stringify(input.actor) : null,
++					anchor: JSON.stringify(input.anchor),
++					authorId: input.author.id,
++					authorImage: input.author.image ?? null,
++					authorName: input.author.name ?? null,
++					createdAt: input.now,
++					id: input.threadId,
++					n,
++					resolvedAt: null,
++					resolvedBy: null,
++					scope: input.scope,
++					status: "open",
++					subjectId: input.subject.id,
++					subjectKind: input.subject.kind,
++					metadata: input.metadata ? JSON.stringify(input.metadata) : null,
++					context: input.context ? JSON.stringify(input.context) : null,
++					revision: input.revision ?? null,
++					requestId: input.requestId ?? null,
++					updatedAt: input.now
++				};
++				try {
++					await together((target) => [
++						...grouped ? [target.update(counters).set({ next }).where(eq(counters.scope, input.scope))] : [],
++						target.insert(messages).values(messageRow(input.threadId, input)),
++						target.insert(threads).values(thread)
++					], grouped ? (target) => startCounter(input.scope, target) : void 0);
++				} catch (error) {
++					if (!grouped) await db.delete(messages).where(eq(messages.id, input.id)).catch(() => void 0);
++					if (!isUniqueViolation(error)) throw error;
++					const winner = await requested();
++					if (winner) return winner;
++					continue;
++				}
++				return one(input.threadId);
++			}
++			throw commentsErrorDiagnostics.COMMENTS_R0011();
++		},
++		async addMessage(threadId, input, { allowResolved = false } = {}) {
++			const before = await one(threadId);
++			if (before.messages.some((message) => message.id === input.id)) throw commentsErrorDiagnostics.COMMENTS_R0022();
++			if (before.status === "resolved" && !allowResolved) throw commentsErrorDiagnostics.COMMENTS_R0016();
++			const [, inserted] = await together((target) => [touching(target, threadId, input.now, {}, allowResolved ? void 0 : eq(threads.status, "open")), target.insert(messages).select(sql`select
++          ${input.id}, ${threadId}, ${input.body}, ${input.author.id}, ${input.author.name ?? null}, ${input.author.image ?? null},
++          ${input.actor ? JSON.stringify(input.actor) : null}, ${JSON.stringify(input.mentions)}, ${JSON.stringify(input.attachments)},
++          ${threads.updatedAt}, null
++          from ${threads} where ${threads.id} = ${threadId}${allowResolved ? sql`` : sql` and ${threads.status} = 'open'`}`).returning({ id: messages.id })]).catch((error) => {
++				throw isUniqueViolation(error) ? commentsErrorDiagnostics.COMMENTS_R0022() : error;
++			});
++			const after = await one(threadId);
++			if (!after.messages.some((message) => message.id === input.id)) throw commentsErrorDiagnostics.COMMENTS_R0016();
++			if (!inserted.length) throw commentsErrorDiagnostics.COMMENTS_R0022();
++			return after;
++		},
++		async editMessage(threadId, messageId, input) {
++			if (!(await one(threadId)).messages.some((message) => message.id === messageId)) throw commentsErrorDiagnostics.COMMENTS_R0003({ messageId });
++			await together((target) => [touching(target, threadId, input.now, {}, sql`exists (select 1 from ${messages} where ${messages.id} = ${messageId} and ${messages.threadId} = ${threadId})`), target.update(messages).set({
++				body: input.body,
++				editedAt: input.now,
++				mentions: JSON.stringify(input.mentions)
++			}).where(and(eq(messages.id, messageId), eq(messages.threadId, threadId)))]);
++			const after = await one(threadId);
++			if (!after.messages.some((message) => message.id === messageId)) throw commentsErrorDiagnostics.COMMENTS_R0003({ messageId });
++			return after;
++		},
++		async deleteMessage(threadId, messageId, now) {
++			await together((target) => [touching(target, threadId, now), target.delete(messages).where(and(eq(messages.id, messageId), eq(messages.threadId, threadId)))]);
++			return one(threadId);
++		},
++		async deleteThread(threadId, ownerId) {
++			await together((target) => [
++				target.update(threads).set({ id: threadId }).where(eq(threads.id, threadId)),
++				target.delete(threads).where(and(eq(threads.id, threadId), ownerId === void 0 ? void 0 : sql`not exists (select 1 from ${messages} where ${messages.threadId} = ${threadId} and ${messages.authorId} <> ${ownerId})`)),
++				target.delete(messages).where(and(eq(messages.threadId, threadId), sql`not exists (select 1 from ${threads} where ${threads.id} = ${threadId})`))
++			]);
++			return await find(threadId) === null;
++		},
++		async setStatus(threadId, status, by, now, actor) {
++			await one(threadId);
++			await touching(db, threadId, now, status === "resolved" ? {
++				resolvedBy: JSON.stringify(actor ? {
++					...by,
++					actor
++				} : by),
++				status
++			} : {
++				resolvedAt: null,
++				resolvedBy: null,
++				status
++			});
++			return one(threadId);
++		},
++		async deleteScope(scope) {
++			const remove = (target) => [target.delete(messages).where(inArray(messages.threadId, target.select({ id: threads.id }).from(threads).where(eq(threads.scope, scope)))), target.delete(threads).where(eq(threads.scope, scope)).returning({ id: threads.id })];
++			let removed = [];
++			if (typeof driver.batch === "function") removed = (await driver.batch([...remove(db)]))[1];
++			else if (typeof driver.transaction === "function") await driver.transaction(async (target) => {
++				removed = await target.delete(threads).where(eq(threads.scope, scope)).returning({ id: threads.id });
++				for (const part of chunks(removed.map((row) => row.id))) await target.delete(messages).where(inArray(messages.threadId, part));
++			});
++			else {
++				removed = await db.delete(threads).where(eq(threads.scope, scope)).returning({ id: threads.id });
++				for (const part of chunks(removed.map((row) => row.id))) await db.delete(messages).where(inArray(messages.threadId, part));
++			}
++			return removed.map((row) => row.id);
++		},
++		async deleteUser(userId) {
++			const written = await db.selectDistinct({ id: messages.threadId }).from(messages).where(eq(messages.authorId, userId));
++			const started = await db.select({ id: threads.id }).from(threads).where(and(eq(threads.authorId, userId), or(isNotNull(threads.authorName), isNotNull(threads.authorImage))));
++			const resolved = (await db.select({
++				id: threads.id,
++				resolvedBy: threads.resolvedBy
++			}).from(threads).where(containsQuotedString(threads.resolvedBy, userId))).flatMap(({ id, resolvedBy }) => resolvedBy !== null && parseJson(resolvedBy, void 0)?.id === userId ? [{
++				id,
++				resolvedBy
++			}] : []);
++			const touched = [...new Set([
++				...written,
++				...started,
++				...resolved
++			].map((row) => row.id))].sort();
++			if (!touched.length) return [];
++			const now = Date.now();
++			const parts = chunks(touched);
++			await together((target) => [
++				...parts.map((part) => target.update(threads).set({ id: sql`${threads.id}` }).where(inArray(threads.id, part))),
++				...parts.map((part) => target.delete(messages).where(and(eq(messages.authorId, userId), inArray(messages.threadId, part)))),
++				...parts.map((part) => target.delete(threads).where(and(inArray(threads.id, part), sql`not exists (select 1 from ${messages} where ${messages.threadId} = ${threads.id})`))),
++				...parts.map((part) => target.update(threads).set({
++					authorName: null,
++					authorImage: null
++				}).where(and(eq(threads.authorId, userId), inArray(threads.id, part)))),
++				...resolved.map((row) => target.update(threads).set({ resolvedBy: null }).where(and(eq(threads.id, row.id), eq(threads.resolvedBy, row.resolvedBy)))),
++				...parts.map((part) => target.update(threads).set({ updatedAt: newer(now) }).where(inArray(threads.id, part)))
++			]);
++			return touched;
++		},
++		async knownUsersByIds(ids, canRead) {
++			const seen = /* @__PURE__ */ new Map();
++			const readable = candidateThreadAccess(canRead);
++			for (const part of chunks([...new Set(ids)])) {
++				const rows = await candidateAuthors(inArray(messages.authorId, part));
++				for (const [index, row] of rows.entries()) {
++					if (seen.has(row.id)) continue;
++					if (await readable(rows, index, seen)) seen.set(row.id, user(row.id, row.name, row.image));
++				}
++			}
++			return [...seen.values()];
++		},
++		async knownUsers(query, limit, canRead) {
++			const matching = contains(sql`lower(coalesce(${messages.authorName}, ${messages.authorId}))`, query.toLowerCase());
++			const seen = /* @__PURE__ */ new Map();
++			const readable = candidateThreadAccess(canRead);
++			let before;
++			while (seen.size < limit) {
++				const rows = await candidateAuthors(and(matching, before ? or(lt(messages.createdAt, before.createdAt), and(eq(messages.createdAt, before.createdAt), lt(messages.id, before.messageId))) : void 0)).limit(candidateLimit);
++				for (const [index, row] of rows.entries()) {
++					if (seen.has(row.id)) continue;
++					if (await readable(rows, index, seen)) seen.set(row.id, user(row.id, row.name, row.image));
++					if (seen.size >= limit) break;
++				}
++				if (rows.length < candidateLimit) break;
++				before = rows.at(-1);
++			}
++			return [...seen.values()];
++		}
++	};
++}
++// src/operations-core/tenant-store.ts
++/**
++* A store that keeps the threads of one tenant in tables that several tenants share. It stores `scope` as the tenant
++* and gives the threads back with the scope of Comments, so thread numbers count per tenant. Each call by id first reads
++* the stored scope of the thread: ids are unique and a scope never changes, so a thread of another tenant is not found.
++*/
++function tenantCommentsStore(store, options) {
++	const { tenant } = options;
++	const tenantScope = options.scope ?? "site";
++	const owned = (thread) => thread?.scope === tenant;
++	const shown = (thread) => ({
++		...thread,
++		scope: tenantScope
++	});
++	const visible = (thread) => thread && owned(thread) ? shown(thread) : null;
++	async function own(threadId) {
++		if (!owned(await store.getById(threadId))) throw commentsErrorDiagnostics.COMMENTS_R0002({ id: threadId });
++	}
++	const canReadOwned = (canRead) => async (thread) => owned(thread) && await canRead(shown(thread));
++	return {
++		async list(query) {
++			if (query.scope !== void 0 && query.scope !== tenantScope) return [];
++			return (await store.list({
++				...query,
++				scope: tenant
++			})).map(shown);
++		},
++		async getById(id) {
++			return visible(await store.getById(id));
++		},
++		async getByNumber(scope, n) {
++			return scope === tenantScope ? visible(await store.getByNumber(tenant, n)) : null;
++		},
++		async getByRequestId(scope, requestId) {
++			return scope === tenantScope ? visible(await store.getByRequestId(tenant, requestId)) : null;
++		},
++		async getByMessage(messageId) {
++			return visible(await store.getByMessage(messageId));
++		},
++		async getByAttachment(key, cursor) {
++			const found = await store.getByAttachment(key, cursor);
++			return {
++				...found,
++				threads: found.threads.filter(owned).map(shown)
++			};
++		},
++		async createThread(input) {
++			if (input.scope !== tenantScope) throw commentsErrorDiagnostics.COMMENTS_TENANT_SCOPE_INVALID({
++				scope: input.scope,
++				tenantScope
++			});
++			return shown(await store.createThread({
++				...input,
++				scope: tenant
++			}));
++		},
++		async addMessage(threadId, input, addOptions) {
++			await own(threadId);
++			return shown(await store.addMessage(threadId, input, addOptions));
++		},
++		async editMessage(threadId, messageId, input) {
++			await own(threadId);
++			return shown(await store.editMessage(threadId, messageId, input));
++		},
++		async deleteMessage(threadId, messageId, now) {
++			await own(threadId);
++			return shown(await store.deleteMessage(threadId, messageId, now));
++		},
++		async deleteThread(threadId, ownerId) {
++			const thread = await store.getById(threadId);
++			if (!thread) return true;
++			if (!owned(thread)) return false;
++			return store.deleteThread(threadId, ownerId);
++		},
++		async setStatus(threadId, status, by, now, actor) {
++			await own(threadId);
++			return shown(await store.setStatus(threadId, status, by, now, actor));
++		},
++		async deleteScope(scope) {
++			return scope === tenantScope ? store.deleteScope(tenant) : [];
++		},
++		async deleteUser() {
++			throw commentsErrorDiagnostics.COMMENTS_TENANT_DELETE_USER();
++		},
++		async knownUsers(query, limit, canRead) {
++			return store.knownUsers(query, limit, canReadOwned(canRead));
++		},
++		async knownUsersByIds(ids, canRead) {
++			return store.knownUsersByIds(ids, canReadOwned(canRead));
++		}
++	};
++}
++// src/forge/github.ts
++/** The HTTP status of a GitHub failure of the pull request sync, or `undefined` for another error. */
++function gitHubFailureStatus(error) {
++	if (!(error instanceof Error)) return void 0;
++	const code = Reflect.get(error, "code");
++	const status = Reflect.get(error, "status");
++	return (code === "COMMENTS_GITHUB_SYNC_FAILED" || code === "COMMENTS_GITHUB_CREDENTIALS_MISSING") && typeof status === "number" ? status : void 0;
++}
++const commentResponse = v.object({
++	id: v.number(),
++	node_id: v.string(),
++	html_url: v.string()
++});
++const commentListResponse = v.array(v.object({
++	...commentResponse.entries,
++	body: v.string()
++}));
++const pullsResponse = v.array(v.object({ number: v.number() }));
++function serverEnv(name) {
++	return getActiveCloudflareBinding(name) ?? globalThis.process?.env?.[name];
++}
++function createGitHubClient(options = {}) {
++	const apiUrl = (options.apiUrl ?? "https://api.github.com").replace(/\/+$/, "");
++	const fetcher = options.fetch ?? globalThis.fetch;
++	const pullRequests = /* @__PURE__ */ new Map();
++	async function request(token, method, path, body) {
++		const response = await fetcher(`${apiUrl}${path}`, {
++			method,
++			headers: {
++				"accept": "application/vnd.github+json",
++				"authorization": `Bearer ${token}`,
++				"user-agent": "vitehub-comments",
++				"x-github-api-version": "2022-11-28",
++				...body === void 0 ? {} : { "content-type": "application/json" }
++			},
++			...body === void 0 ? {} : { body: JSON.stringify(body) }
++		});
++		if (!response.ok) {
++			const data = await response.json().catch(() => void 0);
++			const message = data && typeof data === "object" && "message" in data && typeof data.message === "string" ? data.message : response.statusText;
++			throw Object.assign(commentsErrorDiagnostics.COMMENTS_GITHUB_SYNC_FAILED({
++				reason: message,
++				request: `${method} ${path.split("?")[0]}`,
++				status: response.status
++			}), { status: response.status });
++		}
++		return response.status === 204 ? void 0 : await response.json();
++	}
++	async function graphql(token, query, variables) {
++		const graphqlUrl = apiUrl.endsWith("/api/v3") ? `${apiUrl.slice(0, -2)}graphql` : `${apiUrl}/graphql`;
++		const response = await fetcher(graphqlUrl, {
++			method: "POST",
++			headers: {
++				"authorization": `Bearer ${token}`,
++				"content-type": "application/json",
++				"user-agent": "vitehub-comments"
++			},
++			body: JSON.stringify({
++				query,
++				variables
++			})
++		});
++		const data = await response.json().catch(() => void 0);
++		const errors = data && typeof data === "object" && "errors" in data && Array.isArray(data.errors) ? data.errors : [];
++		if (!response.ok || errors.length) {
++			const message = errors[0] && typeof errors[0] === "object" && "message" in errors[0] ? String(errors[0].message) : response.statusText;
++			throw Object.assign(commentsErrorDiagnostics.COMMENTS_GITHUB_SYNC_FAILED({
++				reason: message,
++				request: "GraphQL",
++				status: response.status
++			}), { status: response.status });
++		}
++	}
++	return {
++		async appToken(repository) {
++			const env = (name) => serverEnv(name);
++			const appId = readForgeEnv(forgeEnv.github.appId, env);
++			const privateKey = appId ? await readGitHubAppPrivateKey(readForgeEnv(forgeEnv.github.privateKey, env), readForgeEnv(forgeEnv.github.privateKeyPath, env)) : void 0;
++			if (appId && privateKey) {
++				const app = githubAppCredentials({
++					appId,
++					privateKey,
++					baseUrl: apiUrl,
++					...options.fetch ? { fetch: options.fetch } : {},
++					userAgent: "vitehub-comments"
++				});
++				const routing = githubInstallationRouting({
++					installationId: readForgeEnv(forgeEnv.github.installationId, env),
++					appOwner: readForgeEnv(forgeEnv.github.appOwner, env),
++					appInstallations: readForgeEnv(forgeEnv.github.appInstallations, env)
++				});
++				const installation = githubInstallationFor(routing, repository) ?? await app.installation(repository);
++				return (await app.installationToken(installation)).token;
++			}
++			const token = readForgeEnv(forgeEnv.github.token, env);
++			if (token) return token;
++			throw Object.assign(commentsErrorDiagnostics.COMMENTS_GITHUB_CREDENTIALS_MISSING(), { status: 401 });
++		},
++		async findPullRequest(repository, branch) {
++			const key = `${repository}\0${branch}`;
++			const cached = pullRequests.get(key);
++			if (cached && cached.until > Date.now()) return cached.number;
++			const token = await this.appToken(repository);
++			const owner = repository.split("/")[0];
++			const number = v.parse(pullsResponse, await request(token, "GET", `/repos/${repository}/pulls?state=open&per_page=1&head=${encodeURIComponent(`${owner}:${branch}`)}`))[0]?.number;
++			pullRequests.set(key, {
++				number,
++				until: Date.now() + (number ? 5 : 1) * 6e4
++			});
++			return number;
++		},
++		async findComment(token, repository, pullRequest, marker) {
++			for (let page = 1;; page++) {
++				const comments = v.parse(commentListResponse, await request(token, "GET", `/repos/${repository}/issues/${pullRequest}/comments?per_page=100&page=${page}`));
++				const found = comments.find((comment) => comment.body.trimEnd().endsWith(marker));
++				if (found) return {
++					id: String(found.id),
++					nodeId: found.node_id,
++					url: found.html_url,
++					body: found.body
++				};
++				if (comments.length < 100) return;
++			}
++		},
++		async createComment(token, repository, pullRequest, body) {
++			const comment = v.parse(commentResponse, await request(token, "POST", `/repos/${repository}/issues/${pullRequest}/comments`, { body }));
++			return {
++				id: String(comment.id),
++				nodeId: comment.node_id,
++				url: comment.html_url
++			};
++		},
++		async updateComment(token, repository, id, body) {
++			await request(token, "PATCH", `/repos/${repository}/issues/comments/${id}`, { body });
++		},
++		async deleteComment(token, repository, id) {
++			try {
++				await request(token, "DELETE", `/repos/${repository}/issues/comments/${id}`);
++			} catch (error) {
++				if (gitHubFailureStatus(error) !== 404) throw error;
++			}
++		},
++		async minimize(token, nodeId, minimized) {
++			await graphql(token, minimized ? "mutation($id: ID!) { minimizeComment(input: { subjectId: $id, classifier: RESOLVED }) { clientMutationId } }" : "mutation($id: ID!) { unminimizeComment(input: { subjectId: $id }) { clientMutationId } }", { id: nodeId });
++		}
++	};
++}
++// src/forge/render.ts
++/** The `<!-- -->` marker that ends every comment the sync posts, so people and tools can tell them apart. */
++const forgeMarker = "vitehub-comments";
++const summaryMarker = `<!-- ${forgeMarker} summary -->`;
++function commentMarker(threadId, commentId) {
++	return `<!-- ${forgeMarker} thread=${threadId} comment=${commentId} -->`;
++}
++/**
++* Text that GitHub must not link: `@name` notifies a GitHub user, and `#3` links issue 3. Comment mentions and thread
++* numbers belong to the app, so a word joiner breaks both without changing how they read.
++*/
++function unlinked(text) {
++	return text.replace(/@(?=[\w-])/g, "@⁠").replace(/#(?=\d)/g, "#⁠");
++}
++function number(thread) {
++	return `#\u2060${thread.n}`;
++}
++function quote(text) {
++	return text.split("\n").map((line) => `> ${line}`).join("\n");
++}
++function plainText(text) {
++	return unlinked(text).replace(/&/g, "&amp;").replace(/[\\`*_{}[\]<>#+=!:|~-]/g, "\\$&").replace(/\b(www)\./gi, "$1\\.").replace(/^(\s*\d+)([.)])(?=\s)/gm, "$1\\$2").replace(/^[ \t]/gm, (char) => char === "	" ? "&#9;" : "&#32;");
++}
++function cell(text) {
++	return plainText(text).replace(/\s+/g, " ").trim();
++}
++function code(text) {
++	return `\`${text.replace(/\s+/g, " ").replace(/\|/g, "\\|").replace(/`/g, "'").trim()}\``;
++}
++function headline(body) {
++	const first = body.trim().split(/(?<=[.!?])\s/, 1)[0] ?? "";
++	return first.length > 100 ? `${first.slice(0, 99).trimEnd()}…` : first;
++}
++function authorName(comment) {
++	return unlinked(`${comment.author.name ?? comment.author.id}${comment.author.guest ? " (guest)" : ""}`);
++}
++function pageOf(thread) {
++	return thread.subject.id;
++}
++/** The page of a thread in comment mode, with its thread open: the Console's **Open on page** link. */
++function previewUrl(thread) {
++	if (!thread.context?.url) return;
++	try {
++		const url = new URL(thread.context.url);
++		url.hash = "";
++		url.searchParams.set("comment", String(thread.n));
++		return url.href;
++	} catch {
++		return;
++	}
++}
++function pageLink(thread) {
++	const url = previewUrl(thread);
++	return url ? `[\`${pageOf(thread)}\`](${url})` : `\`${pageOf(thread)}\``;
++}
++function where(thread) {
++	const element = thread.context?.element;
++	const name = element?.name ? ` “${cell(element.name).slice(0, 60)}”` : "";
++	return `**${number(thread)}** on ${pageLink(thread)}${element ? ` · \`${element.tag}\`${name}` : ""}`;
++}
++function details(thread) {
++	const fields = describeCommentContext(thread.context ?? null);
++	if (!fields.length) return "";
++	return [
++		"<details><summary>What they were looking at</summary>",
++		"",
++		"| | |",
++		"| --- | --- |",
++		...fields.map(({ label, value }) => {
++			return `| ${label} | ${label === "URL" ? cell(value) : label === "Files" ? value.split(", ").map(code).join("<br>") : code(value)} |`;
++		}),
++		"",
++		"</details>"
++	].join("\n");
++}
++/**
++* The pull request comment of one comment. `author` posts with the person's own token, so the text is theirs; `app`
++* posts for them, so it names them and quotes them.
++*/
++function renderComment(thread, comment, postedAs) {
++	const first = thread.messages[0]?.id === comment.id;
++	const body = plainText(comment.body);
++	const lines = [];
++	if (postedAs === "app") lines.push(first ? `**${plainText(authorName(comment))}** commented on the preview:` : `**${plainText(authorName(comment))}** replied on ${number(thread)}:`, "", quote(body));
++	else lines.push(body);
++	lines.push("");
++	if (first) {
++		lines.push(where(thread));
++		const context = details(thread);
++		if (context) lines.push("", context);
++	} else lines.push(`<sub>Reply on ${number(thread)} · ${pageLink(thread)}</sub>`);
++	lines.push("", commentMarker(thread.id, comment.id));
++	return lines.join("\n");
++}
++/** The summary comment of a pull request: every thread posted to it, by number, with its state. */
++function renderSummary(input) {
++	const threads = [...input.threads].sort((a, b) => a.thread.n - b.thread.n);
++	const open = threads.filter(({ thread }) => thread.status === "open").length;
++	const site = threads.map(({ thread }) => thread.context?.url).find(Boolean);
++	let origin;
++	try {
++		origin = site ? new URL(site) : void 0;
++	} catch {}
++	const rows = threads.map(({ thread, url, failed }) => {
++		const first = thread.messages[0];
++		const text = cell(unlinked(headline(first?.body ?? "")));
++		const comment = url ? `[${text}](${url})` : text;
++		const shown = thread.status === "resolved" ? `~~${comment}~~` : comment;
++		const preview = previewUrl(thread);
++		const label = preview ? `[${number(thread)}](${preview})` : number(thread);
++		const state = thread.status === "resolved" ? "Resolved" : failed ? "Open, not posted yet" : "Open";
++		return `| ${label} | ${shown}<br><sub>${code(pageOf(thread))} · ${cell(first ? authorName(first) : unlinked(thread.author.name ?? thread.author.id))}</sub> | ${state} |`;
++	});
++	return [
++		`### ${input.title}`,
++		"",
++		`**${open} open**, ${threads.length - open} resolved${origin ? ` on [${origin.host}](${origin.origin})` : ""}.`,
++		"",
++		"| # | Comment | State |",
++		"| --- | --- | --- |",
++		...rows,
++		"",
++		"<sub>ViteHub Comments keeps this comment up to date. Each thread is also its own comment below; reply on the page to keep the thread together.</sub>",
++		"",
++		summaryMarker
++	].join("\n");
++}
++// src/forge/sync.ts
++const claimTimeout = 6e4;
++function digest(text) {
++	let a = 2166136261;
++	let b = 1523705862;
++	for (let index = 0; index < text.length; index++) {
++		const code = text.charCodeAt(index);
++		a = Math.imul(a ^ code, 16777619) >>> 0;
++		b = Math.imul(b ^ code, 2671213388) >>> 0;
++	}
++	return `${a.toString(16).padStart(8, "0")}${b.toString(16).padStart(8, "0")}`;
++}
++function message(error) {
++	return (error instanceof Error ? error.message : String(error)).slice(0, 500);
++}
++/**
++* Logs a pull request sync failure that the sync survives. The sync runs after the answer, so the failure gets an
++* evlog event of its own: `{ comments: { hook: "forgeSync", step, thread } }`.
++*/
++function logSyncFailure(step, message, error, fallback, options = {}) {
++	logFailure({
++		field: "comments",
++		fields: {
++			hook: "forgeSync",
++			step,
++			...options.thread ? { thread: options.thread } : {}
++		},
++		message,
++		error,
++		...options.waitUntil ? { waitUntil: options.waitUntil } : {}
++	}, fallback);
++}
++function linkOf(thread, byId) {
++	const rows = thread.messages.map((comment) => byId.get(comment.id));
++	const first = rows[0];
++	const target = first ?? rows.find((row) => row !== void 0);
++	if (!target) return null;
++	const error = rows.find((row) => row?.error)?.error;
++	return {
++		repository: target.repository,
++		pullRequest: target.pullRequest,
++		state: error ? "failed" : rows.some((row) => !row?.remoteId) ? "pending" : "posted",
++		...first?.url ? { url: first.url } : {},
++		...error ? { error } : {},
++		...first?.postedAs ? { postedAs: first.postedAs } : {}
++	};
++}
++function authorizationFailed(error) {
++	const status = gitHubFailureStatus(error);
++	return status === 401 || status === 403 || status === 404;
++}
++function serial() {
++	const tails = /* @__PURE__ */ new Map();
++	return (key, task) => {
++		const run = (tails.get(key) ?? Promise.resolve()).catch(() => {}).then(task);
++		tails.set(key, run);
++		run.catch(() => {}).finally(() => {
++			if (tails.get(key) === run) tails.delete(key);
++		});
++		return run;
++	};
++}
++function createForgeSync(options, input) {
++	const { database } = input;
++	const logOptions = (thread) => ({
++		...thread ? { thread } : {},
++		...input.waitUntil ? { waitUntil: input.waitUntil } : {}
++	});
++	const links = input.table ?? commentForge;
++	const store = {
++		get: async (id) => await input.store.getById(id) ?? void 0,
++		threadOf: async (messageId) => (await input.store.getByMessage(messageId))?.id
++	};
++	const github = input.github ?? createGitHubClient({
++		...options.apiUrl ? { apiUrl: options.apiUrl } : {},
++		...options.fetch ? { fetch: options.fetch } : {}
++	});
++	const title = options.title ?? "Preview comments";
++	const inOrder = serial();
++	async function rowsOfThread(threadId) {
++		return await database.select().from(links).where(eq(links.threadId, threadId));
++	}
++	async function row(id) {
++		const [found] = await database.select().from(links).where(eq(links.id, id)).limit(1);
++		return found;
++	}
++	async function save(id, values) {
++		await database.update(links).set({
++			...values,
++			updatedAt: Date.now()
++		}).where(eq(links.id, id));
++	}
++	/** Pending writes are fenced by the claim's timestamp, including retries within the same millisecond. */
++	async function savePending(id, claimedAt, values) {
++		await database.update(links).set(values).where(and(eq(links.id, id), isNull(links.remoteId), eq(links.updatedAt, claimedAt)));
++	}
++	/** Claims a create. An expired owner may still finish; recordPosted reconciles its response. */
++	async function claim(id, existing, values) {
++		const now = Math.max(Date.now(), (existing?.updatedAt ?? 0) + 1);
++		if (!existing) return (await database.insert(links).values({
++			id,
++			...values,
++			minimized: false,
++			updatedAt: now
++		}).onConflictDoNothing().returning({ id: links.id })).length ? now : void 0;
++		if (existing.remoteId || !existing.error && existing.updatedAt > Date.now() - claimTimeout) return;
++		return (await database.update(links).set({
++			error: null,
++			updatedAt: now
++		}).where(and(eq(links.id, id), isNull(links.remoteId), eq(links.updatedAt, existing.updatedAt))).returning({ id: links.id })).length ? now : void 0;
++	}
++	/** Retain the remote identity before removing its link, so a failed DELETE can be retried without the thread. */
++	async function deletePosted(at, remoteId, token, existing) {
++		const id = `cleanup:${at.repository}#${remoteId}`;
++		await database.insert(links).values({
++			id,
++			threadId: null,
++			repository: at.repository,
++			pullRequest: at.pullRequest,
++			remoteId,
++			updatedAt: Date.now()
++		}).onConflictDoNothing();
++		if (existing && existing.id !== id) await database.delete(links).where(and(eq(links.id, existing.id), eq(links.remoteId, remoteId)));
++		await github.deleteComment(await token(), at.repository, remoteId);
++		await database.delete(links).where(eq(links.id, id));
++	}
++	/**
++	* The first saved remote identity wins, even if its POST outlived its lease. A late creator cannot overwrite
++	* the winner, and queues deletion of its own extra comment before trying it. Cleanup survives a failed DELETE,
++	* even when the original thread and link have already been removed.
++	*/
++	async function recordPosted(id, at, posted, body, token, postedAs) {
++		const [saved] = await database.update(links).set({
++			remoteId: posted.id,
++			nodeId: posted.nodeId,
++			url: posted.url,
++			digest: digest(body),
++			error: null,
++			updatedAt: Date.now(),
++			...postedAs ? { postedAs } : {}
++		}).where(and(eq(links.id, id), isNull(links.remoteId))).returning();
++		if (saved) return saved;
++		const current = await row(id);
++		if (current?.remoteId !== posted.id) await deletePosted(at, posted.id, token);
++		return current;
++	}
++	/** Cleanup rows are independent of thread membership, so even a deleted thread can retry its remote deletions. */
++	async function retryCleanup() {
++		const pending = await database.select().from(links).where(like(links.id, "cleanup:%"));
++		for (const existing of pending) try {
++			await removeLink(existing, () => github.appToken(existing.repository));
++		} catch (error) {
++			await save(existing.id, { error: message(error) });
++			logSyncFailure("delete-comment", "Comments could not delete a pull request comment", error, () => console.warn("[vitehub] Comments could not delete a pull request comment:", error), logOptions());
++		}
++	}
++	/** A claimed row may have reached GitHub before its creator died or lost the response. Never blindly repost it. */
++	async function recover(existing, token) {
++		const marker = existing.threadId === null ? summaryMarker : commentMarker(existing.threadId, existing.id);
++		const posted = await github.findComment(await token(), existing.repository, existing.pullRequest, marker);
++		if (!posted) return;
++		return await recordPosted(existing.id, existing, posted, posted.body, token);
++	}
++	async function removeLink(existing, token) {
++		let current = await row(existing.id);
++		if (!current) return;
++		if (!current.remoteId) {
++			const claimedAt = await claim(current.id, current, current);
++			if (claimedAt === void 0) return;
++			try {
++				await recover(current, token);
++			} catch (error) {
++				await savePending(current.id, claimedAt, { error: message(error) });
++				throw error;
++			}
++			if ((await database.delete(links).where(and(eq(links.id, current.id), isNull(links.remoteId))).returning({ id: links.id })).length) return;
++			current = await row(current.id);
++		}
++		if (current?.remoteId) await deletePosted(current, current.remoteId, token, current);
++	}
++	async function target(thread) {
++		const build = thread.context?.build;
++		const repository = options.repository ?? build?.repository;
++		if (!repository) return;
++		let pullRequest = options.pullRequest ? await options.pullRequest(thread) : build?.pullRequest;
++		if (!options.pullRequest && pullRequest === void 0 && build?.branch) pullRequest = await github.findPullRequest(repository, build.branch);
++		return pullRequest ? {
++			repository,
++			pullRequest
++		} : void 0;
++	}
++	/** The person's own GitHub token: `token(author)`, else the token of their GitHub sign-in to Comments. */
++	async function authorToken(comment) {
++		if (comment.author.guest) return;
++		if (!options.token) return recentGitHubToken(comment.author.id);
++		try {
++			return await options.token(comment.author) || void 0;
++		} catch (error) {
++			logSyncFailure("author-token", "Comments could not get the forge token of an author", error, () => console.warn(`[vitehub] Comments forge token for ${comment.author.id} failed:`, error), logOptions());
++			return;
++		}
++	}
++	async function syncComment(thread, comment, existing, at, appToken) {
++		if (existing?.remoteId) {
++			const body = renderComment(thread, comment, existing.postedAs ?? "app");
++			const hash = digest(body);
++			try {
++				if (existing.digest !== hash) {
++					const own = existing.postedAs === "author" ? await authorToken(comment) : void 0;
++					try {
++						await github.updateComment(own ?? await appToken(), at.repository, existing.remoteId, body);
++					} catch (error) {
++						if (!own || !authorizationFailed(error)) throw error;
++						await github.updateComment(await appToken(), at.repository, existing.remoteId, body);
++					}
++					await save(comment.id, {
++						digest: hash,
++						error: null
++					});
++				} else if (existing.error) await save(comment.id, { error: null });
++			} catch (error) {
++				await save(comment.id, { error: message(error) });
++				return;
++			}
++			const latest = await store.get(thread.id);
++			const edited = latest?.messages.find((item) => item.id === comment.id);
++			if (latest && edited && renderComment(latest, edited, existing.postedAs ?? "app") !== body) await syncComment(latest, edited, await row(comment.id), at, appToken);
++			return;
++		}
++		const claimedAt = await claim(comment.id, existing, {
++			threadId: thread.id,
++			...at
++		});
++		if (claimedAt === void 0) return;
++		try {
++			const recovered = existing ? await recover(existing, appToken) : void 0;
++			if (recovered?.remoteId) {
++				await syncComment(thread, comment, recovered, at, appToken);
++				return;
++			}
++			const own = await authorToken(comment);
++			let postedAs = own ? "author" : "app";
++			let body = renderComment(thread, comment, postedAs);
++			let token = own ?? await appToken();
++			let posted;
++			try {
++				await savePending(comment.id, claimedAt, { postedAs });
++				posted = await github.createComment(token, at.repository, at.pullRequest, body);
++			} catch (error) {
++				if (!own || !authorizationFailed(error)) throw error;
++				postedAs = "app";
++				body = renderComment(thread, comment, postedAs);
++				token = await appToken();
++				await savePending(comment.id, claimedAt, { postedAs });
++				posted = await github.createComment(token, at.repository, at.pullRequest, body);
++			}
++			const saved = await recordPosted(comment.id, at, posted, body, async () => token, postedAs);
++			const latest = await store.get(thread.id);
++			const edited = latest?.messages.find((item) => item.id === comment.id);
++			if (saved?.remoteId && latest && edited) await syncComment(latest, edited, saved, at, appToken);
++		} catch (error) {
++			await savePending(comment.id, claimedAt, { error: message(error) });
++		}
++	}
++	async function summaryBody(at, extraId) {
++		const rows = await database.select().from(links).where(and(eq(links.repository, at.repository), eq(links.pullRequest, at.pullRequest), isNotNull(links.threadId)));
++		const ids = new Set(rows.map((item) => item.threadId));
++		if (extraId) ids.add(extraId);
++		const threads = (await Promise.all([...ids].map((threadId) => store.get(threadId)))).filter((thread) => thread !== void 0);
++		if (!threads.length) return;
++		const byId = new Map(rows.map((item) => [item.id, item]));
++		return renderSummary({
++			title,
++			threads: threads.map((thread) => {
++				const link = linkOf(thread, byId);
++				return {
++					thread,
++					...link?.url ? { url: link.url } : {},
++					failed: link?.state !== "posted"
++				};
++			})
++		});
++	}
++	async function syncSummary(at, extra) {
++		await inOrder(`summary:${at.repository}#${at.pullRequest}`, async () => {
++			const id = `summary:${at.repository}#${at.pullRequest}`;
++			let appToken;
++			const token = async () => appToken ??= await github.appToken(at.repository);
++			while (true) {
++				const existing = await row(id);
++				const body = await summaryBody(at, extra?.id);
++				if (body === void 0) {
++					if (existing) await removeLink(existing, token);
++					return;
++				}
++				const hash = digest(body);
++				if (existing?.remoteId) {
++					if (existing.digest === hash) return;
++					try {
++						await github.updateComment(await token(), at.repository, existing.remoteId, body);
++						await save(id, {
++							digest: hash,
++							error: null
++						});
++					} catch (error) {
++						await save(id, { error: message(error) });
++						throw error;
++					}
++					continue;
++				}
++				const claimedAt = await claim(id, existing, {
++					threadId: null,
++					...at
++				});
++				if (claimedAt === void 0) return;
++				try {
++					if ((existing ? await recover(existing, token) : void 0)?.remoteId) continue;
++					if (!await recordPosted(id, at, await github.createComment(await token(), at.repository, at.pullRequest, body), body, token, "app")) return;
++				} catch (error) {
++					await savePending(id, claimedAt, { error: message(error) });
++					throw error;
++				}
++			}
++		});
++	}
++	async function syncThread(threadId) {
++		await retryCleanup();
++		let thread = await store.get(threadId);
++		const rows = await rowsOfThread(threadId);
++		const at = rows[0] ? {
++			repository: rows[0].repository,
++			pullRequest: rows[0].pullRequest
++		} : thread ? await target(thread) : void 0;
++		if (!at) return;
++		let appToken;
++		const token = async () => appToken ??= await github.appToken(at.repository);
++		let delay = 10;
++		try {
++			while (thread && !(await row(`summary:${at.repository}#${at.pullRequest}`))?.remoteId) {
++				await syncSummary(at, thread);
++				if ((await row(`summary:${at.repository}#${at.pullRequest}`))?.remoteId) break;
++				thread = await store.get(threadId);
++				if (!thread) break;
++				await new Promise((resolve) => setTimeout(resolve, delay));
++				delay = Math.min(delay * 2, 1e3);
++			}
++		} catch (error) {
++			const first = (await store.get(threadId))?.messages[0];
++			if (first) await database.insert(links).values({
++				id: first.id,
++				threadId,
++				...at,
++				error: message(error),
++				updatedAt: Date.now()
++			}).onConflictDoNothing();
++			logSyncFailure("summary", "Comments could not post the pull request summary", error, () => console.warn("[vitehub] Comments could not post the pull request summary:", error), logOptions(threadId));
++			return;
++		}
++		thread = await store.get(threadId);
++		const live = new Set(thread?.messages.map((comment) => comment.id) ?? []);
++		for (const gone of rows.filter((item) => !live.has(item.id))) await removeLink(gone, token);
++		if (thread) {
++			for (const comment of thread.messages) {
++				if (await store.threadOf(comment.id) !== threadId) continue;
++				await syncComment(thread, comment, rows.find((item) => item.id === comment.id), at, token);
++			}
++			while (true) {
++				const latest = await store.get(threadId);
++				if (!latest) break;
++				const first = await row(latest.messages[0]?.id ?? "");
++				const resolved = latest.status === "resolved";
++				if (!first?.nodeId || first.minimized === resolved) break;
++				try {
++					await github.minimize(await token(), first.nodeId, resolved);
++					await save(first.id, { minimized: resolved });
++				} catch (error) {
++					await save(first.id, { error: message(error) });
++					logSyncFailure(resolved ? "hide-comment" : "show-comment", `Comments could not ${resolved ? "hide" : "show"} a pull request comment`, error, () => console.warn(`[vitehub] Comments could not ${resolved ? "hide" : "show"} the comment of thread ${thread.id}:`, error), logOptions(thread.id));
++					break;
++				}
++			}
++		}
++		const latest = await store.get(threadId);
++		const remaining = new Set(latest?.messages.map((comment) => comment.id) ?? []);
++		for (const gone of (await rowsOfThread(threadId)).filter((item) => !remaining.has(item.id))) await removeLink(gone, token);
++		await syncSummary(at);
++	}
++	return {
++		async sync(threadId) {
++			await inOrder(`thread:${threadId}`, () => syncThread(threadId));
++		},
++		async attach(threads) {
++			if (!threads.length) return threads;
++			const rows = await database.select().from(links).where(inArray(links.threadId, threads.map((thread) => thread.id)));
++			const byId = new Map(rows.map((item) => [item.id, item]));
++			return threads.map((thread) => {
++				return {
++					...thread,
++					forge: linkOf(thread, byId)
++				};
++			});
++		}
++	};
++}
++// src/install.ts
++var install_exports = /* @__PURE__ */ __exportAll({ installComments: () => installComments });
++function gated(store, ready) {
++	const wrapped = {};
++	for (const key of Object.keys(store)) {
++		const method = store[key];
++		wrapped[key] = async (...args) => {
++			await ready();
++			return method(...args);
++		};
++	}
++	return wrapped;
++}
++/**
++* Connects a Comments definition to its Database, for the server API, the overlay API, and the comment operations.
++* The generated Nitro plugin calls it on the first Comments call; call it yourself only in tests or outside ViteHub.
++*/
++function installComments(comments, install) {
++	const tables = install.tables ?? {
++		commentCounters: commentsSchema.vitehubCommentCounters,
++		commentMessages: commentsSchema.vitehubCommentMessages,
++		commentThreads: commentsSchema.vitehubCommentThreads
++	};
++	const owner = install.tenant ? "app" : install.schema ?? "app";
++	const shared = createCommentsStore(install.database, tables);
++	const store = gated(install.tenant ? tenantCommentsStore(shared, install.tenant) : shared, commentsSchemaGate(install.database, owner, {
++		dialect: install.dialect ?? "sqlite",
++		...owner === "app" ? { table: getTableName(tables.commentThreads) } : {}
++	}));
++	const pending = Reflect.get(comments, pendingKey);
++	const track = (task) => {
++		if (!pending) return;
++		const tracked = task.catch(() => void 0).finally(() => pending.delete(tracked));
++		pending.add(tracked);
++	};
++	const { identify } = comments.options;
++	const runtime = {
++		background: track,
++		definition: comments.options,
++		...identify ? { identify: async (event) => {
++			const requestEvent = event;
++			getStandardContext(requestEvent);
++			return await identify({ event: requestEvent }) ?? null;
++		} } : {},
++		...install.development === void 0 ? {} : { development: install.development },
++		store,
++		...install.users ? { users: install.users } : {},
++		...install.attachments ? { attachments: install.attachments } : {},
++		...install.rateLimit ? { rateLimit: install.rateLimit } : {}
++	};
++	const realtime = install.realtime;
++	if (realtime) runtime.changed = async (thread) => (await realtime()).notifyCommentsChange(thread);
++	let sync;
++	if (comments.options.forge) {
++		const forge = createForgeSync(comments.options.forge, {
++			database: install.database,
++			store,
++			waitUntil: track,
++			...install.tables?.commentForge ? { table: install.tables.commentForge } : {}
++		});
++		sync = forge.sync;
++		runtime.forge = {
++			attach: forge.attach,
++			changed(threadId) {
++				track(forge.sync(threadId).catch((error) => {
++					logSyncFailure("sync", "Comments could not sync a thread to its pull request", error, () => console.error(`[vitehub] Comments could not sync thread ${threadId} to its pull request:`, error), {
++						thread: threadId,
++						waitUntil: track
++					});
++				}));
++			}
++		};
++	}
++	runtimes.set(comments, {
++		runtime,
++		...sync ? { sync } : {}
++	});
++	if (!install.tenant) installCommentsRuntime(runtime);
++	return runtime;
++}
++export { install_exports as n, createCommentsStore as r, installComments as t };
+diff --git a/dist/service-D8xIdEw9.d.ts b/dist/service-D8xIdEw9.d.ts
+index 89d3757..7c02000 100644
+--- a/dist/service-D8xIdEw9.d.ts
++++ b/dist/service-D8xIdEw9.d.ts
+@@ -86,7 +86,7 @@ interface CommentsStore {
+   /** With `ownerId`, delete only if every message still belongs to that owner at mutation time. */
+   deleteThread: (threadId: string, ownerId?: string) => Promise<boolean>;
+   /** `actor`: the agent that resolves it for `by`. Reopening clears both. */
+-  setStatus: (threadId: string, status: CommentStatus, by: CommentUser, now: number, actor?: CommentActor) => Promise<CommentThread>;
++  setStatus: (threadId: string, status: CommentStatus, by: CommentUser, now: number, actor?: CommentActor, ifUpdatedAt?: number) => Promise<CommentThread>;
+   /** Deletes every thread of a scope with its messages, and returns their ids. Numbers of the scope are never reused. */
+   deleteScope: (scope: string) => Promise<string[]>;
+   /**
+diff --git a/new/dist/service-D8xIdEw9.d.ts.orig b/dist/service-D8xIdEw9.d.ts.orig
+new file mode 100644
+index 0000000..89d3757
+--- /dev/null
++++ b/dist/service-D8xIdEw9.d.ts.orig
+@@ -0,0 +1,159 @@
++import { C as CommentsDefinition, T as CommentsPeople, j as CommentsUser } from "./types-VSVs4jIw.js";
++import { a as commentThreads, i as commentMessages, n as commentCounters } from "./database-DUs3c2al.js";
++import { D as CommentUser, S as CommentStatus, T as CommentThread, b as CommentMetadata, n as CommentActor, r as CommentAnchor, s as CommentContext, v as CommentListQuery, w as CommentSubject } from "./types-BmzTyGt-.js";
++import "valibot";
++import { LibSQLDatabase } from "drizzle-orm/libsql";
++/**
++ * The part of `checkRateLimit()` from `vite-hub/rate-limit` that a public write calls. A refused request returns an
++ * error with the code `RATE_LIMIT_LIMITED` and `retryAfter` in its `data`.
++ */
++type SharedRateLimit = (request: Request, name: string, options: {
++  key: string;
++  limit: number;
++  window: `${number}${"ms" | "s" | "m" | "h" | "d"}`;
++}) => Promise<[unknown, object | undefined]>;
++/**
++ * The Drizzle database that the store uses. The store calls `select`, `insert`, `update`, and `delete` (with
++ * `onConflictDoNothing()` and `returning()`), which SQLite, libSQL, D1, and Postgres Drizzle databases all offer, and
++ * groups writes with `batch()` or `transaction()` when the driver has one. The Postgres tables have the same property
++ * names, so one set of queries serves every driver.
++ */
++type CommentsDatabase = LibSQLDatabase;
++/** The tables to query: the ones of the Database schema, so Postgres uses its own. */
++interface CommentsTables {
++  commentThreads: typeof commentThreads;
++  commentMessages: typeof commentMessages;
++  commentCounters: typeof commentCounters;
++}
++interface NewMessage {
++  actor?: CommentActor;
++  attachments: string[];
++  author: CommentUser;
++  body: string;
++  id: string;
++  mentions: string[];
++  now: number;
++}
++interface NewThread extends NewMessage {
++  anchor: CommentAnchor;
++  scope: string;
++  subject: CommentSubject;
++  threadId: string;
++  metadata?: CommentMetadata;
++  context?: CommentContext;
++  revision?: number;
++  /** The retry key. A second thread with the same key in the same scope is never inserted. */
++  requestId?: string;
++}
++/** What `list` filters by. `userId` is the signed-in user, for `mine` and `mentions`. */
++type StoreListQuery = CommentListQuery & {
++  userId?: string;
++  scope?: string;
++};
++interface CommentsStore {
++  /** Newest first: by `updatedAt`, then `id`. `before` continues after the last thread of an earlier page. */
++  list: (query: StoreListQuery) => Promise<CommentThread[]>;
++  getById: (id: string) => Promise<CommentThread | null>;
++  getByNumber: (scope: string, n: number) => Promise<CommentThread | null>;
++  /** The thread that a `createThread` with this `requestId` stored in the scope. */
++  getByRequestId: (scope: string, requestId: string) => Promise<CommentThread | null>;
++  /** The thread that holds a message. */
++  getByMessage: (messageId: string) => Promise<CommentThread | null>;
++  /** Threads listing `key` in a page of matching messages. `cursor` continues after those candidates. */
++  getByAttachment: (key: string, cursor?: string) => Promise<{
++    threads: CommentThread[];
++    cursor?: string;
++  }>;
++  /**
++   * Inserts the thread and its first message together, with the next number of its scope. Several creators at once each
++   * get their own number, and a number is never handed out twice. With `requestId`, a thread of the scope that already
++   * has that key comes back instead, and nothing is inserted.
++   */
++  createThread: (input: NewThread) => Promise<CommentThread>;
++  /**
++   * Adds a message. A resolved thread takes it only with `allowResolved`; otherwise it fails with `COMMENTS_R0016`,
++   * checked in the same statement as the insert. A message id that is already stored fails with `COMMENTS_R0022`.
++   */
++  addMessage: (threadId: string, input: NewMessage, options?: {
++    allowResolved?: boolean;
++  }) => Promise<CommentThread>;
++  editMessage: (threadId: string, messageId: string, input: {
++    body: string;
++    mentions: string[];
++    now: number;
++  }) => Promise<CommentThread>;
++  deleteMessage: (threadId: string, messageId: string, now: number) => Promise<CommentThread>;
++  /** With `ownerId`, delete only if every message still belongs to that owner at mutation time. */
++  deleteThread: (threadId: string, ownerId?: string) => Promise<boolean>;
++  /** `actor`: the agent that resolves it for `by`. Reopening clears both. */
++  setStatus: (threadId: string, status: CommentStatus, by: CommentUser, now: number, actor?: CommentActor) => Promise<CommentThread>;
++  /** Deletes every thread of a scope with its messages, and returns their ids. Numbers of the scope are never reused. */
++  deleteScope: (scope: string) => Promise<string[]>;
++  /**
++   * Deletes the messages of one person. A thread with no message left goes too. A thread that they started keeps the
++   * replies of other people, without the person's name and image, and a thread that they resolved forgets who resolved
++   * it. Returns the ids of the threads that changed or went.
++   */
++  deleteUser: (userId: string) => Promise<string[]>;
++  /**
++   * The people that wrote in a thread, for a store without an Auth adapter. Only authors of threads that `canRead`
++   * accepts count, and a message without a thread never shows.
++   */
++  knownUsers: (query: string, limit: number, canRead: (thread: CommentThread) => Promise<boolean>) => Promise<CommentUser[]>;
++  knownUsersByIds: (ids: readonly string[], canRead: (thread: CommentThread) => Promise<boolean>) => Promise<CommentUser[]>;
++}
++declare function createCommentsStore(database: CommentsDatabase, tables?: CommentsTables): CommentsStore;
++/** Longest message, in characters. */
++declare const maximumCommentBodyLength = 10000;
++/** The parts of a Blob store that attachments use: `blob` of `@vite-hub/blob`. */
++interface CommentsAttachmentStore {
++  put: (pathname: string, body: Uint8Array, options: {
++    contentType: string;
++  }) => Promise<readonly [unknown, unknown]>;
++  get?: (pathname: string) => Promise<readonly [unknown, Blob | null | undefined]>;
++}
++/** A file to answer, with the headers that keep a browser from running it. */
++interface CommentsAttachmentBody {
++  key: string;
++  name: string;
++  /** The stored media type when Comments attaches that type, else `application/octet-stream`. */
++  type: string;
++  size: number;
++  /** Whether a browser may show it in the page: images other than SVG. */
++  inline: boolean;
++  data: Blob;
++}
++/** The pull request sync of `defineComments({ forge })`. */
++interface CommentsForgeHooks {
++  /** Starts the sync of a thread after a change. */
++  changed: (threadId: string) => void;
++  /** The threads with their `forge` link. */
++  attach: (threads: CommentThread[]) => Promise<CommentThread[]>;
++}
++/** Everything that the comment operations, the server API, and the overlay API share. */
++interface CommentsRuntime {
++  definition: CommentsDefinition;
++  /**
++   * The app's `identify`, given the server event of a call. With it, the comment operations ask it for the user, as
++   * the overlay API does, instead of taking the Console's user.
++   */
++  identify?: (event: unknown) => Promise<CommentsUser | null>;
++  store: CommentsStore;
++  /** The Auth adapter. `people` wins over it. Without both, `@` finds the authors that the store knows. */
++  users?: CommentsPeople;
++  /** Vite's serve command, for the default guest policy. */
++  development?: boolean;
++  /** The Blob store for attachments, when the app has one and no `storeAttachment`. */
++  attachments?: CommentsAttachmentStore;
++  forge?: CommentsForgeHooks;
++  /**
++   * `checkRateLimit` of ViteHub Rate Limit, when it counts in a KV store that every server process shares. Guest writes
++   * then count under the Rate Limit name `comments`. Without it, they count in the memory of this process.
++   */
++  rateLimit?: SharedRateLimit;
++  /** Work that runs after the answer, such as `onMention`. `flush()` of the server API waits for it. */
++  background?: (task: Promise<unknown>) => void;
++  /** Tells the open pages of a thread that it changed, such as through a Realtime notice to its page room. */
++  changed?: (thread: CommentThread) => Promise<void>;
++}
++export { maximumCommentBodyLength as a, CommentsTables as c, CommentsRuntime as i, createCommentsStore as l, CommentsAttachmentStore as n, CommentsDatabase as o, CommentsForgeHooks as r, CommentsStore as s, CommentsAttachmentBody as t, SharedRateLimit as u };
+\ No newline at end of file
+diff --git a/dist/types-VSVs4jIw.d.ts b/dist/types-VSVs4jIw.d.ts
+index 2f6fc7e..dbf55df 100644
+--- a/dist/types-VSVs4jIw.d.ts
++++ b/dist/types-VSVs4jIw.d.ts
+@@ -355,5 +355,5 @@ interface ReplyOptions {
+   allowResolved?: boolean;
+ }
+ /** Codes of the errors that Comments methods return in the `[error, data]` tuple. */
+-type CommentsErrorCode = "COMMENTS_NOT_INSTALLED" | "COMMENTS_NOT_FOUND" | "COMMENTS_INVALID_INPUT" | "COMMENTS_FORBIDDEN" | "COMMENTS_POLICY_MISSING" | "COMMENTS_RESOLVED" | "COMMENTS_CONTENT_MISSING" | "COMMENTS_FIELD_INVALID" | "COMMENTS_FIELD_NOT_EDITABLE" | "COMMENTS_FIELD_FORBIDDEN" | "COMMENTS_FIELD_CONFLICT" | "COMMENTS_FIELD_LOCKED";
++type CommentsErrorCode = "COMMENTS_NOT_INSTALLED" | "COMMENTS_NOT_FOUND" | "COMMENTS_INVALID_INPUT" | "COMMENTS_FORBIDDEN" | "COMMENTS_POLICY_MISSING" | "COMMENTS_RESOLVED" | "COMMENTS_THREAD_CHANGED" | "COMMENTS_CONTENT_MISSING" | "COMMENTS_FIELD_INVALID" | "COMMENTS_FIELD_NOT_EDITABLE" | "COMMENTS_FIELD_FORBIDDEN" | "COMMENTS_FIELD_CONFLICT" | "COMMENTS_FIELD_LOCKED";
+ export { CommentsStoreAttachmentContext as A, CommentsDefinition as C, CommentsPolicyGate as D, CommentsPeopleSearchContext as E, validateCommentsDefinition as F, commentsRoleAllows as M, defaultPolicy as N, CommentsRateLimit as O, defineCommentSubject as P, CommentsCanMentionContext as S, CommentsPeople as T, CommentMessageEvent as _, CommentsPageContext as a, CommentsAuthorize as b, CreateCommentThreadInput as c, FindCommentThreadInput as d, ListCommentThreadsOptions as f, CommentMentionEvent as g, CommentAction as h, CommentsIdentifyContext as i, CommentsUser as j, CommentsReadAttachmentContext as k, DefineCommentsOptions as l, ReplyOptions as m, CommentsForgeOptions as n, CommentsPageSubject as o, ReplyInput as p, CommentsForgeTarget as r, CommentsRequestEvent as s, CommentsErrorCode as t, EditCommentInput as u, CommentSubjectDefinition as v, CommentsGitHubAccess as w, CommentsAuthorizeContext as x, CommentsAttachmentFile as y };
+\ No newline at end of file

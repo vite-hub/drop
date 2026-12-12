@@ -16,7 +16,7 @@ export default defineMcpPrompt({
   name: "watch",
   title: "How to watch a drop",
   description:
-    "Hear back when the owner, or someone who can edit the drop, comments, approves or decides. Gives a watch URL for the drops or folder you name, or for your latest drop.",
+    "Hear back when the owner, or someone who can edit the drop, comments, approves or decides. Keep listening while delegating authorized edits. Gives a watch URL for the drops or folder you name, or for your latest drop.",
   inputSchema: toStandardJsonSchema(
     v.object({
       drops: v.optional(
@@ -48,7 +48,7 @@ export default defineMcpPrompt({
       events: v.parse(v.optional(v.array(v.picklist(WATCH_EVENTS))), list(events)),
       from: v.parse(v.optional(v.picklist(WATCH_FROM)), from?.trim() || undefined),
     })
-    const what = latest ? `your latest drop, ${latest.title} (${latest.id})` : "what you named"
+    const what = latest ? `your latest drop (${latest.id})` : "what you named"
     return `Watch URL for ${what}: ${url}\n${WATCH_HOW_TO}`
   },
 })

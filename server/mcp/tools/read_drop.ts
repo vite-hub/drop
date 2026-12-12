@@ -146,11 +146,10 @@ export default defineMcpTool({
   handler: async ({ id, resolved }, event) => {
     event.res.headers.set("Cache-Control", "private, no-store")
     const who = await requireIdentity(event)
-    const since = Date.now()
     const { drop, page } = await findDropOrSite(id, who, event)
     if (!drop || !permissions(drop, who).view) throw new HTTPError({ status: 404, message: `No drop with id ${id}.` })
     const [watch] = await Promise.all([
-      ownWatch(event, drop, who, since),
+      ownWatch(event, drop, who),
       recordVisit(event, drop, who, "beacon"),
       countView(event, drop, who, "beacon"),
     ])
@@ -187,13 +186,7 @@ export default defineMcpTool({
       : ""
     if (drop.kind === "site") {
       const { list, unavailable } = await unlessUnavailable(
-        Promise.all([
-          siteItems(drop, who.userId, event.url.origin, { open: true }),
-          resolved ? siteItems(drop, who.userId, event.url.origin) : [],
-        ]).then(([open, all]) => {
-          const seen = new Set(open.map((item) => item.n))
-          return [...open, ...all.filter((item) => item.resolved && !seen.has(item.n))]
-        }),
+        siteItems(drop, who.userId, event.url.origin, { selection: resolved ? "all" : "open" }),
       )
       const preview = page && isSitePattern(drop.siteUrl!) ? originOf(page) : null
       const items = list
@@ -231,6 +224,9 @@ export default defineMcpTool({
           ...(toolbar ? { toolbarThreads: toolbar.pages } : {}),
           comments: items.map((item) => ({
             n: item.n,
+            messageId: item.messageId,
+            editedAt: item.editedAt,
+            updatedAt: item.updatedAt,
             body: item.body,
             ...messageAuthor(item, drop.ownerId),
             page: item.page,
@@ -258,8 +254,9 @@ export default defineMcpTool({
             permissions(drop, who).owner ? pollNotes(link) : undefined,
           ]).then(([results, mine, notes]) => mcpAnswers(results, mine, quizBlocks(detail.html ?? "").keys(), notes))
         : null
-    const { list: comments, unavailable } = await unlessUnavailable(listComments(drop, who.userId))
-    const shown = comments.filter((comment) => resolved || !comment.resolved)
+    const { list: shown, unavailable } = await unlessUnavailable(
+      listComments(drop, who.userId, resolved ? "all" : "open"),
+    )
     const reviews = detail.children
       ? await childReviews(drop, detail.children, who, event.url.origin, event)
       : undefined
@@ -325,6 +322,9 @@ export default defineMcpTool({
         ...(toolbar ? { toolbarThreads: toolbar.pages } : {}),
         comments: shown.map((comment) => ({
           n: comment.n,
+          messageId: comment.messageId,
+          editedAt: comment.editedAt,
+          updatedAt: comment.updatedAt,
           kind: comment.kind,
           target: formatElementReference(comment),
           ...(comment.suggestion === null ? {} : { suggestion: comment.suggestion }),

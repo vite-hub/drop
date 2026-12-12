@@ -8,5 +8,6 @@ import { acceptSuggestion } from "../../../utils/suggestions"
 export default defineHandler(async (event) => {
   const thread = await findThread(await routeId(event))
   const drop = thread ? await findDrop(thread.meta.dropId) : null
-  return toSummary(await acceptSuggestion(drop, thread, await identify(event), event))
+  const { version, resolved } = await acceptSuggestion(drop, thread, await identify(event), event)
+  return { ...toSummary(version), resolved }
 })

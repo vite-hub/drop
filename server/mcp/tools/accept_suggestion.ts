@@ -31,11 +31,15 @@ export default defineMcpTool({
     if (!drop) throw new HTTPError({ status: 404, message: `No drop with id ${id} you can edit.` })
     const comment = await findCommentByNumber(drop, n)
     if (!comment) throw new HTTPError({ status: 404, message: `No comment #${n} on this drop.` })
-    const next = mcpDrop(toSummary(await acceptSuggestion(drop, comment, who, event)), event.url.origin)
+    const { version, resolved } = await acceptSuggestion(drop, comment, who, event)
+    const next = mcpDrop(toSummary(version), event.url.origin)
     await noticeComments(event, drop, [comment])
+    const status = resolved ? "" : "\nThe thread changed and stayed open. Read the replies before resolving it."
     return {
-      content: [{ type: "text" as const, text: `Accepted suggestion #${n} as v${next.version}:\n${dropLine(next)}` }],
-      structuredContent: next,
+      content: [
+        { type: "text" as const, text: `Accepted suggestion #${n} as v${next.version}:\n${dropLine(next)}${status}` },
+      ],
+      structuredContent: { ...next, resolved },
     }
   },
 })

@@ -37,7 +37,8 @@ const nextWave = () =>
   ))
 // A test that sets `state.holdWrites` to a promise stalls every insert and update until it settles, as a slow D1 would.
 const waited = async (...statements) => {
-  if (state.holdWrites && statements.some((query) => /^\s*(insert|update)\b/i.test(query))) await state.holdWrites
+  if (state.holdWrites && statements.some((query) => /^\s*(insert|update)\b/i.test(query)))
+    await (typeof state.holdWrites === "function" ? state.holdWrites() : state.holdWrites)
   if (counting) await nextWave()
 }
 /** How many database round trips `request` waited for one after another. */

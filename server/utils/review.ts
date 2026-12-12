@@ -30,6 +30,7 @@ import {
   addThread,
   authorOf,
   type DropThread,
+  type ThreadSelection,
   findThread,
   type Reader,
   readerOf,
@@ -685,10 +686,10 @@ export async function siteItems(
   site: Pick<DropRow, "id" | "kind" | "parentId" | "version">,
   reader: Reader,
   origin: string,
-  { open = false, page }: { open?: boolean; page?: string } = {},
+  { selection, page }: { selection?: ThreadSelection; page?: string } = {},
 ): Promise<SiteReviewItem[]> {
   const [{ threads, attachments }, shots] = await Promise.all([
-    threadsFor(site, { open }),
+    threadsFor(site, selection),
     db
       .select({ id: drops.id, slug: drops.slug, blobKey: drops.blobKey })
       .from(drops)
@@ -759,7 +760,7 @@ type Waits = Pick<SiteReviewItem, "resolved" | "agent" | "replies">
 const waits = (item: Waits) => !item.resolved && !(item.replies.at(-1) ?? item).agent
 
 export async function waitingSiteItems(site: DropRow, reader: Reader, origin: string, previewOrigin: string) {
-  const items = await siteItems(site, reader, origin, { open: true })
+  const items = await siteItems(site, reader, origin, { selection: "open" })
   const within = site.siteUrl && isSitePattern(site.siteUrl) ? `${previewOrigin}/` : null
   return items.filter((item) => (!within || item.page?.startsWith(within)) && waits(item))
 }

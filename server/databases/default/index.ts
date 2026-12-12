@@ -110,6 +110,31 @@ export const commentResolutionSessions = sqliteTable("comment_resolution_session
   url: text("url").notNull(),
 })
 
+export const watchEvents = sqliteTable(
+  "watch_events",
+  {
+    seq: integer("seq").primaryKey({ autoIncrement: true }),
+    id: text("id")
+      .notNull()
+      .default(sql`(lower(hex(randomblob(12))))`),
+    recordedAt: integer("recorded_at")
+      .notNull()
+      .default(sql`(unixepoch())`),
+    kind: text("kind", { enum: ["comment", "decision", "approval"] }).notNull(),
+    messageId: text("message_id").references(() => commentsSchema.vitehubCommentMessages.id, { onDelete: "cascade" }),
+    dropId: text("drop_id").references(() => drops.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+    version: integer("version"),
+    shared: integer("shared", { mode: "boolean" }),
+  },
+  (table) => [
+    index("watch_events_recorded").on(table.recordedAt),
+    index("watch_events_message").on(table.messageId),
+    index("watch_events_drop").on(table.dropId),
+    index("watch_events_user").on(table.userId),
+  ],
+)
+
 export const dropApprovals = sqliteTable("drop_approvals", {
   dropId: text("drop_id")
     .primaryKey()
@@ -319,6 +344,7 @@ export default defineDatabase({
     commentCleanup,
     commentReplySessions,
     commentResolutionSessions,
+    watchEvents,
     dropApprovals,
     dropFiles,
     dropLabels,

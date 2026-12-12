@@ -10,7 +10,7 @@ import { SHARE_LABELS, SHARES } from "#shared/share"
 import { BoardInput } from "../mcp/board"
 import { dropLine, folderLife, mcpDrop, pagesSection, SHARE_INPUT } from "../mcp/format"
 import { applyChanges, boardChanges, emptyBoard, serializeBoard } from "#shared/board"
-import { resolveComments } from "./comments"
+import { changedNotice, resolveComments, Resolves } from "./comments"
 import { noticeComments } from "./presence"
 import {
   createDocDrop,
@@ -209,10 +209,9 @@ export const PublishInput = v.object({
   share: v.optional(v.pipe(v.picklist(SHARES), v.description(SHARE_INPUT))),
   resolves: v.optional(
     v.pipe(
-      v.array(v.pipe(v.number(), v.integer())),
-      v.maxLength(90),
+      Resolves,
       v.description(
-        "Numbers of the open comments this version addresses, from read_drop on previous. Comments written on earlier versions count too. They're marked resolved, which is the answer: don't also reply to say it's done.",
+        "Pass { n, updatedAt } from read_drop for each thread this version addresses. A changed thread stays pending in changed. Bare numbers still work without a review timestamp. Comments written on earlier versions count too. They're marked resolved, which is the answer: don't also reply to say it's done.",
       ),
     ),
   ),
@@ -265,6 +264,8 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
     throw new HTTPError({ status: 400, message: LONG_CHANGELOG })
   if (input.note && input.note.length > MAX_NOTE)
     throw new HTTPError({ status: 400, message: `Keep note to ${MAX_NOTE} characters.` })
+  if (input.base === undefined && typeof input.resolves?.[0] === "object")
+    throw new HTTPError({ status: 400, message: "Pass previous and base with the threads you reviewed." })
   if (input.base !== undefined && !input.previous)
     throw new HTTPError({ status: 400, message: "base is the version you read of previous: pass previous with it." })
   if (!input.previous && !input.folder && !input.lifetime)
@@ -536,7 +537,10 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
   if (previous && input.folder) await updateDrop((await findDrop(row.id, event))!, who, { folder: input.folder }, event)
   await place?.(row.id)
 
-  const threads = previous && input.resolves?.length ? await resolveComments(previous, input.resolves, who) : []
+  const { threads, changed } =
+    previous && input.resolves?.length
+      ? await resolveComments(previous, input.resolves, who)
+      : { threads: [], changed: [] }
   if (previous && threads.length) await noticeComments(event, previous, threads)
   const resolved = threads.map((thread) => thread.n)
 
@@ -552,6 +556,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
     ...(images.length ? { images } : {}),
     ...(pages.length ? { pages: pages.slice(0, MAX_LISTED_PAGES) } : {}),
     ...(resolved.length ? { resolved } : {}),
+    ...(changed.length ? { changed } : {}),
     ...(warnings.length || embeds.length ? { warnings: [...warnings, ...embeds] } : {}),
   }
   const lead =
@@ -563,7 +568,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
       ? `\n\n${lead} Fix them and publish again with previous:\n${warnings.map((warning) => `- ${warning}`).join("\n")}`
       : "") + embedSection(embeds)
   return {
-    text: `Published${drop.version > 1 ? ` v${drop.version}` : ""}${resolved.length ? `, resolved ${resolved.map((n) => `#${n}`).join(", ")}` : ""}:\n${dropLine(drop)}${folderLife(drop, input.lifetime)}${pages.length > 1 ? `\n\n${pagesSection(pages)}` : ""}${images.length ? `\n\n${imagesSection(images)}` : ""}${check}`,
+    text: `Published${drop.version > 1 ? ` v${drop.version}` : ""}${resolved.length ? `, resolved ${resolved.map((n) => `#${n}`).join(", ")}` : ""}:\n${dropLine(drop)}${folderLife(drop, input.lifetime)}${pages.length > 1 ? `\n\n${pagesSection(pages)}` : ""}${images.length ? `\n\n${imagesSection(images)}` : ""}${check}${changedNotice(changed)}`,
     result,
   }
 }

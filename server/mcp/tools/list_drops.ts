@@ -8,7 +8,7 @@ import { findDropByRef, listDrops, listFolder, listSharedWithMe, permissions } f
 import { requireIdentity } from "../../utils/identity"
 import { getUsage } from "../../utils/quotas"
 import { searchWords } from "../../utils/search"
-import { ownWatch, watchLine } from "../../utils/watch"
+import { ownWatch, watchLine, watchStart } from "../../utils/watch"
 import { dropLine, mcpDrop } from "../format"
 
 const quota = (name: string, used: number, max: number | null, unit = (n: number) => String(n)) =>
@@ -55,11 +55,11 @@ export default defineMcpTool({
   ),
   handler: async ({ query, folder, kind, shared, trash, sharedWithMe, limit }, event) => {
     const who = await requireIdentity(event)
-    const since = Date.now()
     const words = searchWords(query)
     const inside = folder ? await findDropByRef(folder, event) : null
     if (folder && (!inside || inside.kind !== "folder" || !permissions(inside, who).view))
       throw new HTTPError({ status: 404, message: `No folder with id ${folder}.` })
+    const start = inside && who.actorKind === "agent" && who.userId === inside.ownerId ? await watchStart() : undefined
     const list = inside
       ? listFolder(inside, event, { query, who })
       : sharedWithMe
@@ -68,7 +68,7 @@ export default defineMcpTool({
     const [all, usage, watch] = await Promise.all([
       list,
       getUsage(who.userId),
-      inside ? ownWatch(event, inside, who, since) : undefined,
+      inside ? ownWatch(event, inside, who, start) : undefined,
     ])
     const matched = all.filter(
       (drop) =>

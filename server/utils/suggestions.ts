@@ -48,10 +48,7 @@ export async function acceptSuggestion(
     throw new HTTPError({ status: 409, statusText: "This suggestion is already resolved." })
   await requireRateLimit(event, "drop-version", { key: `${drop.id}:${who.userId}`, limit: 20, window: "1m" })
   const accepted = await acceptanceOf(drop, thread)
-  if (accepted && accepted.undoneVersion === null) {
-    await setResolved(thread, true, who)
-    return drop
-  }
+  if (accepted && accepted.undoneVersion === null) return finish(drop)
   const { frontmatter, body } = splitFrontmatter(await readText(blobKey))
   const applied = applySuggestion(body, quote, suggestion, thread.meta.label)
   if ("error" in applied) throw new HTTPError({ status: 409, statusText: applied.error })
@@ -67,8 +64,12 @@ export async function acceptSuggestion(
     },
     event,
   )
-  await setResolved(thread, true, who)
-  return next
+  return finish(next)
+
+  async function finish(version: DropRow) {
+    const resolved = Boolean(await setResolved(thread, true, who, undefined, thread.updatedAt))
+    return { version, resolved }
+  }
 }
 
 export async function undoSuggestion(
@@ -84,10 +85,10 @@ export async function undoSuggestion(
     return drop
   }
   if (
-    thread.status !== "resolved" ||
+    (!accepted && thread.status !== "resolved") ||
     drop.note !== acceptedNote(thread) ||
     drop.version < 2 ||
-    (accepted && accepted.version !== drop.version)
+    (accepted && (accepted.version !== drop.version || accepted.undoneVersion !== null))
   )
     throw new HTTPError({ status: 409, statusText: "This suggestion's version isn't the latest anymore." })
   await requireRateLimit(event, "drop-version", { key: `${drop.id}:${who.userId}`, limit: 20, window: "1m" })
@@ -105,6 +106,6 @@ export async function undoSuggestion(
     },
     event,
   )
-  await setResolved(thread, false, who)
+  if (thread.status === "resolved") await setResolved(thread, false, who)
   return next
 }

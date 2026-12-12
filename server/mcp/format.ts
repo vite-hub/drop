@@ -92,10 +92,17 @@ const messageAuthorLine = (message: Message, ownerId: string) => {
 export const commentLine = (comment: DropComment, version: number, origin: string, ownerId: string) =>
   `${comment.n}. ${formatElementReference(comment).replace(/\n/g, "\n   ")}${suggestionLine(comment.suggestion)}\n   ${(comment.body || (comment.suggestion == null ? "(no words, only the image)" : "(no note)")).replaceAll("\n", "\n     ")}${messageAuthorSuffix(comment, ownerId, comment.version < version ? comment.version : undefined)}${imageLine(comment, origin)}${replyLines(comment, origin, ownerId)}`
 
-export const messageAuthorSuffix = (message: Message, ownerId: string, version?: number) => {
+export const messageAuthorSuffix = (
+  message: Message & Pick<DropComment, "messageId" | "editedAt" | "updatedAt">,
+  ownerId: string,
+  version?: number,
+) => {
   const { author, authorRole } = messageAuthor(message, ownerId)
-  return ` (${JSON.stringify(author).slice(1, -1)}${version === undefined ? "" : `, on v${version}`}) [${authorRole}]`
+  return ` (${JSON.stringify(author).slice(1, -1)}${version === undefined ? "" : `, on v${version}`}) [${authorRole}] ${messageRevision(message.messageId, message.editedAt)} updatedAt=${message.updatedAt}`
 }
+
+const messageRevision = (id: string, editedAt: number | null) =>
+  `messageId=${id}${editedAt === null ? "" : ` editedAt=${editedAt}`}`
 
 export const imageUrls = (item: Pick<DropComment, "attachments">, origin: string) =>
   item.attachments.map((file) => new URL(file.url, origin).href)
@@ -107,12 +114,14 @@ export const replyLines = (comment: Pick<DropComment, "replies">, origin: string
   comment.replies
     .map(
       (reply) =>
-        `\n   ↳ ${messageAuthorLine(reply, ownerId)}: ${reply.body.replaceAll("\n", "\n     ")}${imageLine(reply, origin, "     ")}`,
+        `\n   ↳ ${messageAuthorLine(reply, ownerId)}: ${reply.body.replaceAll("\n", "\n     ")} ${messageRevision(reply.id, reply.editedAt)}${imageLine(reply, origin, "     ")}`,
     )
     .join("")
 
 export const replyItems = (comment: Pick<DropComment, "replies">, origin: string, ownerId: string) =>
   comment.replies.map((reply) => ({
+    messageId: reply.id,
+    editedAt: reply.editedAt,
     body: reply.body,
     ...messageAuthor(reply, ownerId),
     at: new Date(reply.createdAt).toISOString(),

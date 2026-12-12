@@ -1,8 +1,15 @@
+import { lt } from "drizzle-orm"
+import { db } from "vite-hub/database"
+import { watchEvents } from "../databases/default/index"
 import { defineSchedule } from "vite-hub/schedule"
 import { background } from "../utils/logs"
 import { cleanupCodeImages, cleanupQuotaReservations } from "../utils/quotas"
 
 const STEPS = {
+  watchEvents: async (at) => {
+    await db.delete(watchEvents).where(lt(watchEvents.recordedAt, Math.floor(at.getTime() / 1000) - 86400))
+    return {}
+  },
   quotaReservations: cleanupQuotaReservations,
   codeImages: cleanupCodeImages,
   drops: async (at, note) =>

@@ -5,7 +5,7 @@ import * as v from "valibot"
 import { agentMetadata, WriterAgentInput } from "#shared/agent"
 import { LIFETIMES, MAX_KEEP_REASON } from "#shared/expiry"
 import { MAX_SLUG, slugify } from "#shared/links"
-import { resolveComments } from "../../utils/comments"
+import { changedNotice, resolveComments, Resolves } from "../../utils/comments"
 import { permissions, toSummary } from "../../utils/drops"
 import { findDropOrSite, mayResolveSite } from "../../utils/review"
 import { OrderSchema, PositionSchema } from "#shared/schemas"
@@ -101,10 +101,9 @@ export default defineMcpTool({
       ),
       resolves: v.optional(
         v.pipe(
-          v.array(v.pipe(v.number(), v.integer())),
-          v.maxLength(90),
+          Resolves,
           v.description(
-            "Numbers of open comments you did, from read_drop. Resolving is the answer: don't also reply to say it's done. For sites, boards and links, which have no new version to resolve with: resolve each comment once your change is live, so its pin leaves the page. Docs and apps resolve when you publish the next version.",
+            "Pass { n, updatedAt } from read_drop for each thread you addressed. A changed thread stays pending in changed. Bare numbers still work without a review timestamp. Resolving is the answer: don't also reply to say it's done. For sites, boards and links, which have no new version to resolve with: resolve each comment once your change is live, so its pin leaves the page. Docs and apps resolve when you publish the next version.",
           ),
         ),
       ),
@@ -135,7 +134,9 @@ export default defineMcpTool({
     const changed = Object.keys(change).length ? await updateDrop(drop, who, change, event) : null
     const updated = mcpDrop(changed ?? toSummary(drop), event.url.origin, drop)
     if (links) await saveResources(drop, links)
-    const threads = resolves?.length ? await resolveComments(drop, resolves, who, agentMetadata(agent)) : []
+    const { threads, changed: skipped } = resolves?.length
+      ? await resolveComments(drop, resolves, who, agentMetadata(agent))
+      : { threads: [], changed: [] }
     if (threads.length) await noticeComments(event, drop, threads)
     const resolved = threads.map((thread) => thread.n)
     const warnings = embedWarnings({
@@ -143,12 +144,17 @@ export default defineMcpTool({
       unchecked: changed?.uncheckedEmbeds ?? null,
       failed: changed?.embedCheckFailed,
     })
-    const result = { ...updated, ...(resolved.length ? { resolved } : {}), ...(warnings.length ? { warnings } : {}) }
+    const result = {
+      ...updated,
+      ...(resolved.length ? { resolved } : {}),
+      ...(skipped.length ? { changed: skipped } : {}),
+      ...(warnings.length ? { warnings } : {}),
+    }
     return {
       content: [
         {
           type: "text" as const,
-          text: `Updated${links ? `, ${links.length ? `${links.length} ${links.length === 1 ? "link" : "links"}` : "no links"} at the top` : ""}${resolved.length ? `, resolved ${resolved.map((n) => `#${n}`).join(", ")}` : ""}:\n${dropLine(updated)}${embedSection(warnings)}`,
+          text: `Updated${links ? `, ${links.length ? `${links.length} ${links.length === 1 ? "link" : "links"}` : "no links"} at the top` : ""}${resolved.length ? `, resolved ${resolved.map((n) => `#${n}`).join(", ")}` : ""}:\n${dropLine(updated)}${embedSection(warnings)}${changedNotice(skipped)}`,
         },
       ],
       structuredContent: result,
