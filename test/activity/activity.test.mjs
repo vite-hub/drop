@@ -42,12 +42,12 @@ const approve = (drop, version, at = Date.now(), user = "mate") =>
       "INSERT INTO drop_approvals (drop_id, user_id, version, at) VALUES (?, ?, ?, ?) ON CONFLICT (drop_id) DO UPDATE SET user_id = excluded.user_id, version = excluded.version, at = excluded.at",
     )
     .run(drop, user, version, at)
-const pick = (drop, choices, { voter = "", at = Date.now(), text = null } = {}) =>
+const pick = (drop, choices, { voter = "", at = Date.now(), text = null, images = null } = {}) =>
   sql
     .prepare(
-      "INSERT INTO drop_picks (drop_id, question_id, voter, user_id, choices, text, question, version, at) VALUES (?, 'q', ?, 'mate', ?, ?, 'Which?', 1, ?) ON CONFLICT (drop_id, question_id, voter) DO UPDATE SET choices = excluded.choices, text = excluded.text, at = excluded.at",
+      "INSERT INTO drop_picks (drop_id, question_id, voter, user_id, choices, text, images, question, version, at) VALUES (?, 'q', ?, 'mate', ?, ?, ?, 'Which?', 1, ?) ON CONFLICT (drop_id, question_id, voter) DO UPDATE SET choices = excluded.choices, text = excluded.text, images = excluded.images, at = excluded.at",
     )
-    .run(drop, voter, JSON.stringify(choices), text, at)
+    .run(drop, voter, JSON.stringify(choices), text, images && JSON.stringify(images), at)
 const watchRows = () =>
   sql
     .prepare("SELECT kind FROM watch_events ORDER BY seq")
@@ -143,6 +143,36 @@ test("only a change to the shared answer is a decision; votes, debate and touch-
   assert.equal(watchRows().length, 8)
 })
 
+test("shared image changes and clears are recorded once, without adding clears to watch", async () => {
+  folder("shelf")
+  insertDrop("doc", { parent_id: "shelf" })
+  pick("doc", [], { at: 10, images: ["first", "second"] })
+  pick("doc", [], { at: 20, images: ["first"] })
+  pick("doc", [], { at: 30, images: ["first"] })
+  pick("doc", ["a"], { voter: "mate", at: 40 })
+  const clear = sql.prepare("DELETE FROM drop_picks WHERE drop_id = 'doc' AND voter = ?")
+  const clearedAt = Date.now()
+  clear.run("")
+  clear.run("")
+  clear.run("mate")
+  sql.exec("UPDATE drops SET parent_id = NULL WHERE id = 'doc'")
+
+  const facts = await since()
+  assert.deepEqual(
+    facts.map(({ type }) => type),
+    ["decision.changed", "decision.changed", "decision.changed"],
+  )
+  assert.deepEqual(
+    facts.slice(0, 2).map(({ occurredAt }) => occurredAt),
+    [10, 20],
+  )
+  assert.ok(facts[2].occurredAt >= clearedAt && facts[2].occurredAt <= Date.now())
+  assert.equal(facts[2].dropId, "doc")
+  assert.equal(facts[2].ownerId, "owner")
+  assert.deepEqual(facts[2].folderIds, ["shelf"])
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM watch_events WHERE drop_id = 'doc'").get().n, 4)
+})
+
 test("private notes stay out of activity", async () => {
   folder("notes-folder", { role: "notes-folder" })
   insertDrop("note", { parent_id: "notes-folder", role: "notes", kind: "site", site_url: "https://example.com" })
@@ -171,6 +201,35 @@ test("moves and team folders change what happens next, never what already happen
       { ownerId: "owner", teamId: null, folderIds: ["mine"] },
       { ownerId: "owner", teamId: "acme", folderIds: ["nested", "team"] },
       { ownerId: "mate", teamId: null, folderIds: [] },
+    ],
+  )
+})
+
+test("activity stops at the same owner and team-folder boundaries as drop ancestry", async () => {
+  folder("team", { team_folder: 1, team_id: "acme" })
+  folder("replaced", { parent_id: "team", owner_id: "mate", team_folder: 1, team_id: "acme" })
+  insertDrop("doc", { parent_id: "replaced" })
+  folder("team-child", { parent_id: "replaced", owner_id: "mate", team_folder: 1, team_id: "acme" })
+  insertDrop("team-doc", { parent_id: "team-child" })
+  await comment("doc")
+  sql.exec("UPDATE drops SET kind = 'markdown', team_folder = 0, team_id = NULL WHERE id = 'replaced'")
+  await comment("doc")
+  approve("team-doc", 1)
+
+  assert.deepEqual(
+    (await findDrop("doc")).ancestors.map(({ id }) => id),
+    [],
+  )
+  assert.deepEqual(
+    (await findDrop("team-doc")).ancestors.map(({ id }) => id),
+    ["team-child"],
+  )
+  assert.deepEqual(
+    (await since()).map(({ teamId, folderIds }) => ({ teamId, folderIds })),
+    [
+      { teamId: "acme", folderIds: ["replaced", "team"] },
+      { teamId: null, folderIds: [] },
+      { teamId: "acme", folderIds: ["team-child"] },
     ],
   )
 })
