@@ -161,6 +161,39 @@ test("areas saved in shaped prose are unplaced instead of drawn over other words
   }
 })
 
+test("an edited list item cannot restore an earlier area with an unknown layout", async () => {
+  const browser = await chromium.launch()
+  try {
+    const prose = "Ship it (after the final check) today, then monitor the rollout."
+    const content = `<ul><li id="item">${prose}<pre><code>status</code></pre></li></ul>${shapeEligibleProse}`
+    const { page, frame } = await open(browser, 900, [], view, content)
+    const area = {
+      kind: "area",
+      selector: "#item",
+      label: `li "${prose.slice(0, 40)}…"`,
+      ox: 50,
+      oy: 100,
+      ow: 200,
+      oh: 200,
+    }
+    const list = [
+      text("c1", null, { ...area, earlier: true }),
+      text("c2", null, { ...area, earlier: true, areaLayout: "plain" }),
+      text("c3", null, area),
+    ]
+    await page.evaluate((markers) => toFrame({ type: "markers", markers }), list)
+    await page.waitForFunction(() =>
+      posts.some((message) => message.type === "unplaced" && message.ids.join() === "c1"),
+    )
+    const boxFor = (id) => frame.locator(`[data-slot="comment-mark-area"][data-for="${id}"]`)
+    assert.equal(await boxFor("c1").count(), 0)
+    assert.equal(await boxFor("c2").count(), 1)
+    assert.equal(await boxFor("c3").count(), 1)
+  } finally {
+    await browser.close()
+  }
+})
+
 const drawn = (frame) =>
   frame.evaluate(() => {
     const root = document.querySelector("drop-comments").shadowRoot

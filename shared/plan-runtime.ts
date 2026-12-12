@@ -695,13 +695,12 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
 
   function legacyAreaRisk() {
     let candidates, meetsMinimum;
-    return (anchor, earlier) => {
+    return (anchor) => {
       candidates ??= Array.from(article.querySelectorAll("p, li")).filter((block) =>
         !block.closest("pre, table, dl, nav, figure, .drop-embed, .drop-questions, [data-drop-added]") &&
         !block.querySelector("p, ul, ol, pre, table, blockquote, div, figure, dl")
       );
       if (!candidates.some((block) => block.contains(anchor) || anchor.contains(block))) return false;
-      if (earlier) return true;
       if (meetsMinimum !== undefined) return meetsMinimum;
       let words = 0, longBlock = false;
       for (const block of candidates) {
@@ -723,7 +722,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   function elementForMarker(marker, shapeRisk = legacyAreaRisk()) {
     if (!marker) return null;
     const exact = query(marker.selector);
-    if (article && exact && marker.kind === "area" && marker.areaLayout !== "plain" && shapeRisk(exact, marker.earlier)) return null;
+    if (article && marker.kind === "area" && marker.areaLayout !== "plain" && (marker.earlier || (exact && shapeRisk(exact)))) return null;
     const wrapper = "div:is([data-wide], [data-fit]):has(> table)";
     const legacy = article && /^(.*\barticle) > table(?::nth-of-type\((\d+)\))?( > .+)?$/.exec(marker.selector || "");
     if (!legacy || query(legacy[1]) !== article || !article.querySelector(":scope > " + wrapper)) {
