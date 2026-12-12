@@ -163,7 +163,7 @@ export function useLiveEditor(
       description:
         refused.value === undefined
           ? "You're offline, so they're still only in this tab. Closing the editor now loses them."
-          : "This draft can't save anymore, so they're only in this tab. Closing the editor now loses them.",
+          : "These edits can't save anymore, so they're only in this tab. Closing the editor now loses them.",
       confirmLabel: "Close and lose them",
       destructive: true,
     })
@@ -296,7 +296,7 @@ export function useLiveEditor(
         body: { version: draft.version, force: base !== undefined, ...(base === undefined ? {} : { base }) },
       })
       if (next.unchanged) {
-        notify.done("Nothing to publish: the draft matches")
+        notify.done("Nothing to publish: your edits match this version")
         return
       }
       const awareness = realtime.value?.provider.value?.awareness
@@ -321,13 +321,13 @@ export function useLiveEditor(
       publishing.value = false
       const replace = await confirm({
         title: `v${head.version} was published while you were editing`,
-        description: `Publishing now puts your draft on top of v${head.version}, replacing its changes.`,
+        description: `Publishing now puts your edits on top of v${head.version}, replacing its changes.`,
         confirmLabel: "Publish anyway",
         destructive: true,
       })
       if (!current()) return
       if (replace) return await publish(head.version)
-      notify.say(`v${head.version} is the latest version. Your draft stays here`, {
+      notify.say(`v${head.version} is the latest version. Your edits stay here`, {
         icon: "i-mingcute-history-line",
         action: {
           label: `Open v${head.version}`,

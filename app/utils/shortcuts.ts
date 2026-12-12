@@ -47,7 +47,7 @@ export const SHORTCUT_GROUPS: { title: string; where: string; shortcuts: Shortcu
   {
     title: "Editing",
     where: "The live editor",
-    shortcuts: [{ keys: ["meta", "s"], label: "Publish the draft as the next version" }],
+    shortcuts: [{ keys: ["meta", "s"], label: "Publish your edits as the next version" }],
   },
 ]
 

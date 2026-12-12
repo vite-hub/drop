@@ -1701,7 +1701,7 @@ function dropPalette() {
           label: title,
           items: [
             {
-              label: "Publish the draft",
+              label: "Publish your edits",
               icon: "i-mingcute-upload-line",
               kbds: ["meta", "s"],
               onSelect: () => void live.publish(),
