@@ -15,7 +15,7 @@ import {
   type InboxSend,
 } from "#shared/inbox"
 import { dropPath } from "#shared/links"
-import { siteHost } from "#shared/review"
+import { isSitePattern, siteCovers, siteHost } from "#shared/review"
 import { dropSeen, inboxDeliveries, inboxFollows, inboxMessages, user as users } from "../databases/default/index"
 import { actorOf, dropThread } from "./comments"
 import { type DropRow, findDrop, findDrops, permissions, toSummary } from "./drops"
@@ -113,25 +113,32 @@ export async function deliverComment(thread: CommentThread, message: CommentMess
     const { kind, folderId } = found.get(userId)!
     rows.push({ userId, messageId: message.id, dropId: drop.id, kind, folderId, at })
   }
-  if (only && rows.length)
-    await db.delete(dropSeen).where(
-      and(
-        eq(dropSeen.messageId, message.id),
-        inArray(
-          dropSeen.userId,
-          rows.map((row) => row.userId),
-        ),
-      ),
-    )
-  for (const values of chunkParameters(rows, { per: 6 }))
-    await db
+  for (const values of chunkParameters(rows, { per: 6 })) {
+    const delivery = db
       .insert(inboxDeliveries)
       .values(values)
       .onConflictDoUpdate({
         target: [inboxDeliveries.userId, inboxDeliveries.messageId],
         set: { kind: sql`excluded.kind`, folderId: sql`excluded.folder_id`, at: sql`excluded.at`, readAt: null },
-        setWhere: sql`${rankOf("excluded.kind")} > ${rankOf("inbox_deliveries.kind")}`,
+        setWhere: sql`${rankOf("excluded.kind")} > ${rankOf("inbox_deliveries.kind")}
+          OR (excluded.kind = 'mention' AND inbox_deliveries.kind = 'mention' AND excluded.at > inbox_deliveries.at)`,
       })
+    if (!only) {
+      await delivery
+      continue
+    }
+    const refreshed = await delivery.returning({ userId: inboxDeliveries.userId })
+    if (refreshed.length)
+      await db.delete(dropSeen).where(
+        and(
+          eq(dropSeen.messageId, message.id),
+          inArray(
+            dropSeen.userId,
+            refreshed.map(({ userId }) => userId),
+          ),
+        ),
+      )
+  }
 }
 
 type Row = {
@@ -148,6 +155,7 @@ type Row = {
   subject: string | null
   thread_id: string | null
   n: number | null
+  page: string | null
   folder_id: string | null
   link: string | null
   conversation_id: string | null
@@ -169,7 +177,7 @@ const before = (alias: string, after: { at: number; id: string } | null) =>
 
 const commentColumns = sql`m.body AS body, m.author_id AS author_id, m.author_name AS author_name,
   m.author_image AS author_image, coalesce(json_extract(m.actor, '$.name'), json_extract(m.actor, '$.id')) AS agent, NULL AS subject, t.id AS thread_id, t.n AS n,
-  NULL AS link, NULL AS conversation_id`
+  json_extract(t.metadata, '$.page') AS page, NULL AS link, NULL AS conversation_id`
 
 function newest(userId: string, after: { at: number; id: string } | null, limit: number) {
   const comments = db.all<Row>(sql`
@@ -188,16 +196,18 @@ function newest(userId: string, after: { at: number; id: string } | null, limit:
       SELECT 'm:' || i.id AS id, i.kind AS kind, i.created_at AS at, i.drop_id AS drop_id,
         (i.read_at IS NOT NULL) AS read, i.body AS body, i.sender_id AS author_id, u.name AS author_name,
         u.image AS author_image, i.agent AS agent, i.subject AS subject, NULL AS thread_id, NULL AS n,
-        i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id
+        i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id, NULL AS page
       FROM inbox_messages i JOIN user u ON u.id = i.sender_id
       WHERE i.recipient_id = ${userId}
     ) x WHERE 1 = 1 ${before("x", after)} ORDER BY x.at DESC, x.id DESC LIMIT ${limit}`)
   return Promise.all([comments, messages])
 }
 
-function dropOf(drop: DropRow, n?: number | null) {
+function dropOf(drop: DropRow, n?: number | null, page?: string | null) {
   const label = drop.siteUrl
-    ? siteHost(drop.siteUrl)
+    ? siteHost(
+        isSitePattern(drop.siteUrl) && typeof page === "string" && siteCovers(drop.siteUrl, page) ? page : drop.siteUrl,
+      )
     : drop.labelKey && drop.labelNumber != null
       ? labelId(drop.labelKey, drop.labelNumber)
       : null
@@ -235,7 +245,7 @@ function toItem(row: Row, drops: Map<string, DropRow>, who: Identity): InboxItem
   return {
     ...base,
     subject: visible.title,
-    drop: dropOf(visible, row.n),
+    drop: dropOf(visible, row.n, row.page),
     ...(folder ? { folder: { id: folder.id, title: folder.title } } : {}),
     ...(row.thread_id ? { threadId: row.thread_id } : {}),
     ...(row.n ? { comment: row.n } : {}),
@@ -366,7 +376,7 @@ const SendSchema = v.object({
   kind: v.optional(v.picklist(["message", "share", "review"])),
 })
 
-export const TOO_MANY_MESSAGES = "Too many messages in a minute. Wait a moment and send again."
+const TOO_MANY_MESSAGES = "Too many messages in a minute. Wait a moment and send again."
 
 function checked(input: InboxSend) {
   const parsed = v.safeParse(SendSchema, input)

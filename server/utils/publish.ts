@@ -252,7 +252,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
   const published = await publishDrop(who, input, event, upload)
   const drop = published.result
   if (!input.notify || !("id" in drop)) return published
-  if ("images" in drop && drop.images?.length) {
+  if ("images" in drop && Array.isArray(drop.images) && drop.images.length) {
     const warning =
       'No Inbox notice was sent because image uploads are pending. Call notify_user with kind: "review", this dropId, and a message body (no to) after uploading every image.'
     return { text: `${published.text}\n\n${warning}`, result: { ...drop, notificationSkipped: warning } }

@@ -87,8 +87,8 @@ const page = {
   elementY: null,
 }
 let clock = 1_000_000
-async function say(id, as, body = "Look at this", mentions = []) {
-  const thread = await addThread(await findDrop(id), { fields: page, body, author: author(as), mentions })
+async function say(id, as, body = "Look at this", mentions = [], fields = page) {
+  const thread = await addThread(await findDrop(id), { fields, body, author: author(as), mentions })
   await comments.flush()
   return thread
 }
@@ -190,6 +190,26 @@ test("a mention added by editing a comment delivers it then", async () => {
   assert.deepEqual(kinds(page), [["mention", "owner"]])
   assert.ok(page.items[0].createdAt >= edited)
   assert.equal(page.items[0].read, false)
+})
+
+test("adding a mention back refreshes the same item even if it was already seen", async () => {
+  shared("doc")
+  await known("doc", ada)
+  const thread = await say("doc", owner, "Look, @Ada", ["ada"])
+  const [message] = thread.messages
+  const [original] = (await inbox(ada)).items
+  await markRead(ada, [original.id])
+  sql.prepare("INSERT INTO drop_seen (user_id, message_id) VALUES ('ada', ?)").run(message.id)
+  await editMessage(message, "Look", [])
+  await comments.flush()
+  const current = await findThread(thread.id)
+  await editMessage(current.messages[0], "Look again, @Ada", ["ada"])
+  await comments.flush()
+  const { items } = await inbox(ada)
+  assert.equal(items.length, 1)
+  assert.equal(items[0].id, original.id)
+  assert.ok(items[0].createdAt > original.createdAt)
+  assert.equal(items[0].read, false)
 })
 
 test("people who can't open the drop get nothing, and lose what they had when access is revoked", async () => {
@@ -519,4 +539,30 @@ test("a comment on a site reaches its mention and a reply reaches its author", a
   const thread = await say("web", ada, "Site thing")
   await answerThread(thread, bob, "Reply")
   assert.deepEqual(kinds(await inbox(ada)), [["reply", "bob"]])
+})
+
+test("activity on one wildcard site distinguishes the concrete preview pages", async () => {
+  folder("dir")
+  shared("web", {
+    kind: "link",
+    filename: "web",
+    blob_key: null,
+    parent_id: "dir",
+    site_url: "https://*.preview.example.com",
+  })
+  await follow(ada, "dir")
+  const north = await say("web", owner, "North", [], { ...page, page: "https://north.preview.example.com/orders" })
+  const south = await say("web", owner, "South", [], { ...page, page: "https://south.preview.example.com/orders" })
+  const { items } = await inbox(ada)
+  const byBody = new Map(items.map((item) => [item.body, item]))
+  for (const [body, thread] of [
+    ["North", north],
+    ["South", south],
+  ]) {
+    const item = byBody.get(body)
+    assert.equal(item.drop.id, "web")
+    assert.equal(item.drop.label, `${body.toLowerCase()}.preview.example.com/orders`)
+    assert.equal(item.threadId, thread.id)
+    assert.match(item.drop.url, new RegExp(`\\?comment=${thread.n}$`))
+  }
 })
