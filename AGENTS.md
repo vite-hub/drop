@@ -21,7 +21,7 @@ Drop runs on ViteHub. Before writing auth, migrations, storage, realtime, skills
 
 ## Library ownership
 
-When this repository hits a reproducible problem in a library that onmax, vite-hub or words-with-agents owns, fix the library: reproduce the failure without this app, add a regression test there, improve the owner's open pull request if one exists or open one, link both, then pin and verify it here. Keep app-specific code here, and keep fixes for libraries others own (Comark, Nuxt, Nitro, H3) local without contacting them. Read [the library-ownership skill](https://github.com/onmax/comark-ui/blob/main/skills/library-ownership/SKILL.md), or install it with `npx skills add onmax/comark-ui --skill library-ownership`.
+Use an existing library API first. When a bug reproduces outside this app in a library primarily authored by onmax, add a regression test and fix it in the library. Improve an existing owner PR or open one, then pin and verify the consumer. Link the changes where visibility allows. Install [library-ownership](https://github.com/onmax/comark-ui/blob/main/skills/library-ownership/SKILL.md) with `npx skills add onmax/comark-ui --skill library-ownership`.
 
 ## Migrations
 
@@ -35,4 +35,4 @@ Drop, its image and the browser extension share the version in the root `package
 
 Automated reviewers read this section.
 
-- Report a library ownership finding only when the diff fixes a reproducible problem of a library that onmax, vite-hub or words-with-agents owns inside this repository, or leaves that library's change undone. Quote the diff, name the owning library, a failure you can reproduce without this app, and the missing owner PR. Never link a private repository or customer from a public PR. Leave app-specific code, Comark (`comarkdown/*`), Nuxt, Nitro and H3 alone, and suggest nothing for repositories others own. Guide: [library-ownership](https://github.com/onmax/comark-ui/blob/main/skills/library-ownership/SKILL.md).
+- When shared behavior changes, consult [library-ownership](https://github.com/onmax/comark-ui/blob/main/skills/library-ownership/SKILL.md) on comark-ui’s main branch if available. Only flag a misplaced fix or missing companion change for a library primarily authored by onmax in `onmax`, `vite-hub` or `words-with-agents`. Cite the diff, the failure you reproduced without the app, the owner and the missing change. Skip app-specific behavior, forks and third parties, including Comark core, Nuxt, Nitro and H3. Keep private details and links out of public reviews.
