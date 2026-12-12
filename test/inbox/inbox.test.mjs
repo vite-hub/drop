@@ -690,6 +690,11 @@ test("Done is personal, resolving the thread clears it for everyone and a reply 
   await setResolved(thread, true, owner)
   assert.deepEqual(await feed(ada), [])
   assert.deepEqual(await feed(bob), [])
+  const [unreadMention] = (await inbox(bob)).items
+  assert.equal(unreadMention.threadId, thread.id)
+  assert.equal(unreadMention.read, false)
+  assert.equal((await feed(bob, "done"))[0].id, unreadMention.id)
+  assert.equal((await inbox(ada)).items[0].read, true)
   await answerThread(await findThread(thread.id), bob, "@Ada again", ["ada"])
   assert.deepEqual(
     (await feed(ada)).map((item) => item.body),

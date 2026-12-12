@@ -3,7 +3,7 @@
   "dialect": "sqlite",
   "id": "2ff35b45-408d-4713-af59-3f155c12a77a",
   "prevIds": [
-    "d0493590-9e82-458c-ad13-f7895c27ce3f"
+    "0bd9063d-b3f5-47cb-b67a-bd3faf3063b9"
   ],
   "ddl": [
     {
@@ -4843,6 +4843,66 @@
       "entityType": "columns"
     },
     {
+      "table": "watch_events",
+      "name": "type",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "watch_events",
+      "name": "occurred_at",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "watch_events",
+      "name": "activity_drop_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "watch_events",
+      "name": "owner_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "watch_events",
+      "name": "team_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "watch_events",
+      "name": "folder_ids",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
       "table": "abuse_reports",
       "name": "abuse_reports_status_idx",
       "columns": [
@@ -6776,6 +6836,15 @@
       "entityType": "pks"
     },
     {
+      "table": "inbox_messages",
+      "name": "inbox_messages_pk",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
       "table": "review_submissions",
       "name": "review_submissions_scope_request_id_pk",
       "columns": [
@@ -6919,15 +6988,6 @@
     {
       "table": "drops",
       "name": "drops_pk",
-      "columns": [
-        "id"
-      ],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
-      "table": "inbox_messages",
-      "name": "inbox_messages_pk",
       "columns": [
         "id"
       ],

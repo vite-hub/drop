@@ -61,6 +61,7 @@ function open(item: InboxItem, close: () => void) {
         <li v-for="group in recent" :key="group.key">
           <InboxRow
             :finish="group.items.length === 1 || group.head.conversationId ? setDone : undefined"
+            :finish-item="group.items.find((item) => !item.recipientName)"
             :item="group.head"
             :unread="group.unread > 0"
             @open="open(group.head, close)"
