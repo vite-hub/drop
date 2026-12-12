@@ -163,10 +163,16 @@ test("areas saved in shaped prose are unplaced instead of drawn over other words
     await plain.page.waitForFunction(() =>
       posts.some((message) => message.type === "unplaced" && message.ids.join() === "c1,c2"),
     )
-    const boxFor = (id) => plain.frame.locator(`[data-slot="comment-mark-area"][data-for="${id}"]`)
-    assert.equal(await boxFor("c1").count(), 0)
-    assert.equal(await boxFor("c2").count(), 0)
-    const box = await boxFor("c3").boundingBox()
+    const areas = await plain.frame.evaluate(() => {
+      const root = document.querySelector("drop-comments").shadowRoot
+      return Array.from(root.querySelectorAll('[data-slot="comment-mark-area"][data-for]'), (area) => ({
+        id: area.dataset.for,
+        box: area.getBoundingClientRect().toJSON(),
+      }))
+    })
+    assert.equal(areas.length, 1)
+    assert.equal(areas[0].id, "c3")
+    const [{ box }] = areas
     assert.ok(box.x <= word.x + word.width / 2 && box.x + box.width >= word.x + word.width / 2)
     assert.ok(box.y <= word.y + word.height / 2 && box.y + box.height >= word.y + word.height / 2)
   } finally {

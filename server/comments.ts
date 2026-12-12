@@ -186,15 +186,25 @@ export default defineComments({
     return inCircle(await circleOf(on, identityIn(user) ?? (await identityOf(user.id))), mentioned.id)
   },
 
-  onMention() {},
+  async onMention({ thread, message, users: mentioned }) {
+    if (!message.editedAt) return
+    const { deliverComment } = await import("./utils/inbox")
+    await deliverComment(
+      thread,
+      message,
+      mentioned.map((one) => one.id),
+    )
+  },
 
-  async onComment({ thread }) {
-    const [{ dropThread }, { noticeComments }] = await Promise.all([
+  async onComment({ thread, message, waitUntil }) {
+    const [{ dropThread }, { noticeComments }, { deliverComment }] = await Promise.all([
       import("./utils/comments"),
       import("./utils/presence"),
+      import("./utils/inbox"),
     ])
     const written = dropThread(thread)
     if (!written) return
+    waitUntil(deliverComment(thread, message))
     await noticeComments(undefined, { id: written.subject.id }, [written])
   },
 

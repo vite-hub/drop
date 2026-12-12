@@ -1178,8 +1178,95 @@ await step("18. The Inbox and What’s new share the release’s read state", as
   check(await until(() => notice.isVisible()), "the release is still available in Inbox")
 })
 
+await step("19. A shared folder delivers site comments only to followers who can still see it", async (check) => {
+  const follower = await browser.newContext()
+  await api(follower, "/api/auth/sign-up/email", {
+    name: "Follower",
+    email: `follow-${crypto.randomUUID()}@example.test`,
+    password: "live-versions-password",
+  })
+  const folder = await api(owner, "/api/folders", { title: "Portals" })
+  const share = (share) => api(owner, `/api/drops/${folder.id}`, { share }, "PATCH")
+  await share("public_comment")
+  const host = `preview-${crypto.randomUUID()}.example.test`
+  const { id } = await api(owner, "/api/sites", { url: `https://*.${host}`, title: "Previews", folder: folder.id })
+  const preview = async (subdomain) => {
+    const url = `https://${subdomain}.${host}`
+    const { sites } = await api(owner, "/api/review/sites", { origin: url })
+    const { token } = await api(owner, "/api/review/token", { origin: url, choice: sites[0].choice })
+    return {
+      async comment(body) {
+        const data = {
+          body,
+          page: "/orders",
+          selector: "main > button",
+          ox: 100,
+          oy: 200,
+          ow: 300,
+          oh: 150,
+          viewport: { width: 1440, height: 900 },
+          requestId: crypto.randomUUID(),
+        }
+        const form = new FormData()
+        form.set("data", JSON.stringify(data))
+        const response = await fetch(new URL("/api/review/comments", origin).href, {
+          method: "POST",
+          headers: { origin: url, authorization: `Bearer ${token}` },
+          body: form,
+        })
+        assert.ok(response.ok, await response.text())
+      },
+    }
+  }
+  const north = await preview("north")
+  const south = await preview("south")
+  const inbox = () => api(follower, "/api/inbox")
+  const follow = (follow) => api(follower, "/api/inbox/follow", { folderId: folder.id, follow }, "PUT")
+  await north.comment("Unwatched")
+  await follow(true)
+  await north.comment("Check the delivery date")
+  await south.comment("Add the tracking number")
+  await north.comment("Make the label larger")
+  assert.ok(await until(async () => (await inbox()).items.length === 3), "all three comments are delivered")
+  const { items } = await inbox()
+  const delivery = items.find((item) => item.body === "Add the tracking number")
+  assert.ok(delivery)
+  assert.equal(delivery.drop.label, `south.${host}/orders`)
+  check(
+    items.every((item) => item.drop.id === id && item.folder.id === folder.id && !item.read),
+    "all three arrive unread on the same Drop in the same folder",
+  )
+  check(
+    items.filter((item) => item !== delivery).every((item) => item.drop.label === `north.${host}/orders`),
+    "north has its own preview label",
+  )
+  const page = await follower.newPage()
+  const seen = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === `/api/drops/${id}/seen` && response.request().method() === "PUT",
+    { timeout: WAIT },
+  )
+  await Promise.all([open(page, delivery.drop.url), seen])
+  assert.ok((await seen).ok())
+  await page.getByText(delivery.body, { exact: true }).first().waitFor({ timeout: WAIT })
+  const readIds = async () => (await inbox()).items.filter((item) => item.read).map((item) => item.id)
+  assert.deepEqual(await readIds(), [delivery.id])
+  await page.close()
+
+  await share("private")
+  assert.deepEqual((await inbox()).items, [])
+  await share("public_comment")
+  assert.deepEqual(
+    (await inbox()).items.map((item) => item.id),
+    items.map((item) => item.id),
+  )
+  await follow(false)
+  await south.comment("No longer following")
+  check(!(await inbox()).items.some((item) => item.body === "No longer following"), "unfollowing stops delivery")
+  await follower.close()
+})
+
 const layoutPoll = "\n\n::poll{#layout}\nWhich layout?\n\n- [ ] Tabs\n- [ ] Sidebar\n::"
-await step("19. Markdown: Answer leaves comment mode on a phone", async (check) => {
+await step("20. Markdown: Answer leaves comment mode on a phone", async (check) => {
   const doc = await publish(owner, "Phone question", V1 + layoutPoll)
   const page = await tab(owner)
   await page.setViewportSize({ width: 375, height: 667 })
@@ -1200,7 +1287,7 @@ await step("19. Markdown: Answer leaves comment mode on a phone", async (check) 
   await page.close()
 })
 
-await step("20. Markdown: number shortcuts still work on an answered single question", async (check) => {
+await step("21. Markdown: number shortcuts still work on an answered single question", async (check) => {
   const doc = await publish(owner, "Answered question", V1 + layoutPoll)
   await api(owner, `/api/drops/${doc.id}/decision`, { question: "layout", options: [1] }, "PUT")
   const page = await tab(owner)
