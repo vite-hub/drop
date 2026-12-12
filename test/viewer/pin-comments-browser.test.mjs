@@ -85,6 +85,115 @@ async function open(browser, width, list = markers, shown = view, content = html
   return { context, page, frame }
 }
 
+const shapeEligibleProse = `<p>The deploy finished at 14:02, but the worker didn't start, because its binding was missing from the new config; however, nobody noticed until 3.5% of requests failed (most of them from the EU region, which still runs the old build).</p><p>We will fix it.</p>`
+
+test("legacy areas still cover text that Shape prose could not change", async () => {
+  const browser = await chromium.launch()
+  try {
+    const paragraph = '<p id="prose">Hello <span id="word">world.</span></p>'
+    for (const content of [paragraph, `<figure>${paragraph}</figure>${shapeEligibleProse}`]) {
+      const { context, page, frame } = await open(browser, 900, [], view, content)
+      const word = await frame.locator("#word").boundingBox()
+      const block = await frame.locator("#prose").boundingBox()
+      const area = text("c1", null, {
+        kind: "area",
+        selector: "#prose",
+        ox: Math.round(((word.x - block.x) / block.width) * 1000),
+        oy: Math.round(((word.y - block.y) / block.height) * 1000),
+        ow: Math.round((word.width / block.width) * 1000),
+        oh: Math.round((word.height / block.height) * 1000),
+      })
+      await page.evaluate((marker) => toFrame({ type: "markers", markers: [marker] }), area)
+      const overlay = frame.locator('[data-slot="comment-mark-area"][data-for="c1"]')
+      await overlay.waitFor({ timeout: 2000 })
+      const box = await overlay.boundingBox()
+      assert.ok(box.x <= word.x + word.width / 2 && box.x + box.width >= word.x + word.width / 2)
+      assert.ok(box.y <= word.y + word.height / 2 && box.y + box.height >= word.y + word.height / 2)
+      await context.close()
+    }
+  } finally {
+    await browser.close()
+  }
+})
+
+test("areas saved in shaped prose are unplaced instead of drawn over other words", async () => {
+  const browser = await chromium.launch()
+  try {
+    const prose = `<p id="prose">Ship it (after the final check) <span id="word">today.</span></p>${shapeEligibleProse}`
+    const shaped = prose.replace("(after", "<br> (after").replace("<span", "<br><span")
+    const legacy = await open(browser, 900, [], view, shaped)
+    const plain = await open(browser, 900, [], view, prose)
+    async function draw({ frame, page }) {
+      await page.evaluate(() => toFrame({ type: "tool", tool: "comment" }))
+      await frame.waitForFunction(() => document.querySelector("drop-comments")?.shadowRoot.querySelector(".draw"))
+      const { x, y, width, height } = await frame.locator("#word").boundingBox()
+      await page.mouse.move(x + 1, y + 1)
+      await page.mouse.down()
+      await page.mouse.move(x + width + 2, y + height - 1, { steps: 4 })
+      await page.mouse.up()
+      return (await page.waitForFunction(() => posts.find((message) => message.type === "area"))).jsonValue()
+    }
+    const oldArea = await draw(legacy)
+    const newArea = await draw(plain)
+    assert.equal(oldArea.selector, "#prose")
+    assert.equal(newArea.selector, "#prose")
+    assert.equal(newArea.areaLayout, "plain")
+    const word = await plain.frame.locator("#word").boundingBox()
+    const block = await plain.frame.locator("#prose").boundingBox()
+    assert.ok(block.x + (block.width * (oldArea.ox + oldArea.ow)) / 1000 < word.x)
+    const list = [
+      text("c1", null, { ...oldArea, kind: "area", areaLayout: undefined }),
+      text("c2", null, { ...oldArea, kind: "area", areaLayout: undefined, earlier: true }),
+      text("c3", null, { ...newArea, kind: "area" }),
+    ]
+    await plain.page.evaluate((markers) => toFrame({ type: "markers", markers }), list)
+    await plain.page.waitForFunction(() =>
+      posts.some((message) => message.type === "unplaced" && message.ids.join() === "c1,c2"),
+    )
+    const boxFor = (id) => plain.frame.locator(`[data-slot="comment-mark-area"][data-for="${id}"]`)
+    assert.equal(await boxFor("c1").count(), 0)
+    assert.equal(await boxFor("c2").count(), 0)
+    const box = await boxFor("c3").boundingBox()
+    assert.ok(box.x <= word.x + word.width / 2 && box.x + box.width >= word.x + word.width / 2)
+    assert.ok(box.y <= word.y + word.height / 2 && box.y + box.height >= word.y + word.height / 2)
+  } finally {
+    await browser.close()
+  }
+})
+
+test("an edited list item cannot restore an earlier area with an unknown layout", async () => {
+  const browser = await chromium.launch()
+  try {
+    const prose = "Ship it (after the final check) today, then monitor the rollout."
+    const content = `<ul><li id="item">${prose}<pre><code>status</code></pre></li></ul>${shapeEligibleProse}`
+    const { page, frame } = await open(browser, 900, [], view, content)
+    const area = {
+      kind: "area",
+      selector: "#item",
+      label: `li "${prose.slice(0, 40)}…"`,
+      ox: 50,
+      oy: 100,
+      ow: 200,
+      oh: 200,
+    }
+    const list = [
+      text("c1", null, { ...area, earlier: true }),
+      text("c2", null, { ...area, earlier: true, areaLayout: "plain" }),
+      text("c3", null, area),
+    ]
+    await page.evaluate((markers) => toFrame({ type: "markers", markers }), list)
+    await page.waitForFunction(() =>
+      posts.some((message) => message.type === "unplaced" && message.ids.join() === "c1"),
+    )
+    const boxFor = (id) => frame.locator(`[data-slot="comment-mark-area"][data-for="${id}"]`)
+    assert.equal(await boxFor("c1").count(), 0)
+    assert.equal(await boxFor("c2").count(), 1)
+    assert.equal(await boxFor("c3").count(), 1)
+  } finally {
+    await browser.close()
+  }
+})
+
 const drawn = (frame) =>
   frame.evaluate(() => {
     const root = document.querySelector("drop-comments").shadowRoot

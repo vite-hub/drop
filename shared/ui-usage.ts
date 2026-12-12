@@ -23,7 +23,6 @@ export const UI_CONTROLS = [
   "width",
   "edit",
   "zen",
-  "shape",
   "pin",
   "markdown",
   "download",

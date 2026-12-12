@@ -61,6 +61,7 @@ async function commentList(row: Commented): Promise<CommentList> {
 const CommentMeta = v.object({
   dropId: v.string(),
   kind: v.picklist(["text", "image", "area", "page"]),
+  areaLayout: v.optional(v.literal("plain")),
   selector: v.string(),
   ox: v.number(),
   oy: v.number(),
@@ -234,6 +235,7 @@ export function toComment(
     updatedAt: thread.updatedAt,
     n: thread.n,
     kind: meta.kind,
+    areaLayout: meta.areaLayout,
     selector: meta.selector,
     ox: meta.ox,
     oy: meta.oy,
