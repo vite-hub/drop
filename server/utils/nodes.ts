@@ -86,7 +86,9 @@ export function resolveNode(row: Row, ancestors: Row[], days: number, now = Date
   const shareAt = (node: Row, index: number): Share => {
     if (privateNotes || (notesFolderAt !== -1 && index >= notesFolderAt)) return "private"
     const share = shareNow(node, now, mode)
-    return share === "public_edit" && (!LINK_EDITABLE.has(row.kind) || (index > 0 && !folderEntry))
+    const draftImageOfDocument = row.draftImage && index === 1 && node.kind === "markdown"
+    return share === "public_edit" &&
+      (!LINK_EDITABLE.has(row.kind) || (index > 0 && !folderEntry && !draftImageOfDocument))
       ? "public_comment"
       : share
   }
@@ -127,7 +129,9 @@ export function resolveNode(row: Row, ancestors: Row[], days: number, now = Date
     raw: row,
     ancestors,
     grants: shares.flatMap<Grant>((share, index) =>
-      share === "private" ? [] : [{ share, ...(index > 0 && share === "public_edit" ? { publishOnly: true } : {}) }],
+      share === "private"
+        ? []
+        : [{ share, ...(index > 0 && folderEntry && share === "public_edit" ? { publishOnly: true } : {}) }],
     ),
     ...(widest !== row ? { sharedFrom: { id: widest.id, title: widest.title } } : {}),
     expired: Boolean(fields.trashedAt) || isExpired(fields, now, days),
