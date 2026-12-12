@@ -109,7 +109,7 @@ async function revoke(person: AccessPerson) {
           v-model:search-term="term"
           class="min-w-0 flex-1"
           :class="{ 'basis-full': email }"
-          color="success"
+          color="neutral"
           :disabled="busy"
           ignore-filter
           :items="suggestions"
@@ -121,7 +121,7 @@ async function revoke(person: AccessPerson) {
           :spellcheck="false"
           :trailing="false"
           :ui="{
-            base: 'h-9 text-base focus-visible:outline-green-600/20 focus-visible:ring-green-600 md:text-sm pointer-coarse:h-11',
+            base: 'h-9 text-base focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inverted md:text-sm pointer-coarse:h-11',
           }"
         >
           <template #item="{ item }">
@@ -149,8 +149,8 @@ async function revoke(person: AccessPerson) {
         variant="ghost"
       />
       <UButton
-        class="bg-green-700 text-white hover:bg-green-800 disabled:bg-green-100 disabled:text-green-800 disabled:opacity-100 pointer-coarse:h-11 dark:disabled:bg-green-950 dark:disabled:text-green-300"
-        color="success"
+        class="pointer-coarse:h-11"
+        color="neutral"
         :disabled="!selected && !email"
         label="Invite"
         :loading="busy"
