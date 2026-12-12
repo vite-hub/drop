@@ -287,6 +287,29 @@ test("a Markdown file uploaded with curl gets its images' upload URLs in the rep
   assert.equal(children(doc.id).length, 1)
 })
 
+for (const signed of [false, true]) {
+  test(`publish with pending images skips its Inbox notice (${signed ? "signed file" : "inline Markdown"})`, async () => {
+    const markdown = "![](./A.png)"
+    const published = await call({
+      ...(signed ? { file: { name: "plan.md" } } : { markdown }),
+      images: [{ name: "A.png" }],
+      lifetime: "review",
+      notify: true,
+    })
+    assert.equal(published.isError, undefined, published.message)
+    const doc = signed
+      ? await put(uploadPut, published.structuredContent.uploadUrl, Buffer.from(markdown))
+      : published.structuredContent
+
+    assert.equal(doc.images.length, 1)
+    assert.equal(sql.prepare("SELECT count(*) AS total FROM inbox_messages").get().total, 0)
+    assert.match(doc.notificationSkipped, /No Inbox notice was sent.*notify_user.*after uploading/i)
+    if (!signed) assert.ok(published.content[0].text.includes(doc.notificationSkipped))
+    await upload(doc.images[0].uploadUrl)
+    assert.equal(children(doc.id).length, 1)
+  })
+}
+
 test("rewrites parsed destinations without touching quoted prose, titles or nested code", async () => {
   const markdown = [
     'The old location was "./old.png".',

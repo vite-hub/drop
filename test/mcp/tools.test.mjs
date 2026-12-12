@@ -23,6 +23,7 @@ const { default: commentsPost } = await import("../../server/api/drops/[id]/comm
 const { default: commentDelete } = await import("../../server/api/comments/[id]/index.delete.ts")
 const { default: replyPost } = await import("../../server/api/comments/[id]/replies.post.ts")
 const { addThread } = await import("../../server/utils/comments.ts")
+const { listInbox } = await import("../../server/utils/inbox.ts")
 const { default: comments } = await import("../../server/comments.ts")
 const { deleteDrop, findDrop } = await import("../../server/utils/drops.ts")
 const { default: uploadPut } = await import("../../server/api/uploads/[ticket].put.ts")
@@ -430,6 +431,28 @@ test("publish asks for one kind of content and a lifetime on new drops", async (
   )
   assert.match((await call(publish, { markdown: "# A", note: "x" })).message, /lifetime/)
   assert.match((await call(publish, { markdown: "# A", note: "x", lifetime: "keep" })).message, /keepReason/)
+})
+
+test("publish only notifies the caller when asked and only after the new version is saved", async () => {
+  const inbox = async () => (await listInbox(event("/api/inbox"), state.who)).items
+  const initial = await call(publish, { markdown: "# Plan", changelog: "Outline", lifetime: "review" })
+  const { id, version } = initial.structuredContent
+  assert.deepEqual(await inbox(), [])
+  const input = {
+    previous: id,
+    base: version,
+    markdown: "# Plan\n\nReady.",
+    changelog: "Check the dates",
+    notify: true,
+  }
+  const next = await call(publish, input)
+  assert.equal(next.structuredContent.version, version + 1)
+  assert.equal((await call(publish, input)).isError, true)
+  const items = await inbox()
+  assert.equal(items.length, 1)
+  assert.equal(items[0].kind, "review")
+  assert.equal(items[0].body, input.changelog)
+  assert.equal(items[0].drop.id, id)
 })
 
 test("publish counts Unicode code points in changelog and the legacy note fallback", async () => {
