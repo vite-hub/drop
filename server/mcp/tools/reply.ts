@@ -8,7 +8,8 @@ import { isSitePattern } from "#shared/review"
 import { findDropOrSite, mayResolveSite, originOf } from "../../utils/review"
 import { requireIdentity } from "../../utils/identity"
 import { logDrop } from "../../utils/logs"
-import { watchStart, ownWatch, watchLine } from "../../utils/watch"
+import { activityStart } from "../../utils/activity"
+import { ownWatch, watchLine } from "../../utils/watch"
 import { noticeComments } from "../../utils/presence"
 import { checkResolveQuestion, questionOf, replyToQuestion, resolveQuestion } from "../../utils/decisions"
 import { QuizId } from "#shared/quiz"
@@ -51,7 +52,7 @@ export default defineMcpTool({
   handler: async ({ id, comment: n, question, body, resolve, agent }, event) => {
     const who = await requireIdentity(event)
     const declared = agentMetadata(agent)
-    const start = await watchStart()
+    const start = await activityStart()
     const text = body.trim()
     if (!text) throw new HTTPError({ status: 400, message: "Write the reply." })
     const { drop, page } = await findDropOrSite(id, who, event)
@@ -65,7 +66,7 @@ export default defineMcpTool({
       const message = await replyToQuestion(event, drop, who, question, text, declared)
       if (resolve) await resolveQuestion(event, drop, who, decision, true, declared)
       logDrop(event, drop, { change: resolve ? "reply-resolve" : "reply" })
-      const watch = await ownWatch(event, drop, who, start)
+      const watch = await ownWatch(event, drop, who, start, declared?.harness)
       return {
         content: [
           {
@@ -110,7 +111,7 @@ export default defineMcpTool({
       () => null,
     )
     const replied = `Replied to #${n}${resolved ? " and resolved it" : ""}.${resolve && !resolved ? " The thread changed. Read it again before resolving. Do not send the answer twice." : ""}`
-    const watch = await ownWatch(event, drop, who, start)
+    const watch = await ownWatch(event, drop, who, start, declared?.harness)
     return {
       content: [
         {

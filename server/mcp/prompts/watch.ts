@@ -19,6 +19,13 @@ export default defineMcpPrompt({
     "Hear back when the owner, or someone who can edit the drop, comments, approves or decides. Keep listening while delegating authorized edits. Gives a watch URL for the drops or folder you name, or for your latest drop.",
   inputSchema: toStandardJsonSchema(
     v.object({
+      harness: v.optional(
+        v.pipe(
+          v.string(),
+          v.maxLength(80),
+          v.description("Your agent name, e.g. Claude Code or Codex, shown to reviewers while watching."),
+        ),
+      ),
       drops: v.optional(
         v.pipe(v.string(), v.description(`Comma-separated ids or links of your drops, up to ${MAX_WATCHED}.`)),
       ),
@@ -36,7 +43,7 @@ export default defineMcpPrompt({
       ),
     }),
   ),
-  handler: async ({ drops, folder, events, from }, event) => {
+  handler: async ({ drops, folder, events, from, harness }, event) => {
     const who = await requireIdentity(event)
     const named = list(drops)
     const latest = named || folder ? undefined : await latestWatchable(event, who)
@@ -45,6 +52,7 @@ export default defineMcpPrompt({
     const url = await mintWatch(event, who, {
       drops: named ?? (latest ? [latest.id] : []),
       folder,
+      harness,
       events: v.parse(v.optional(v.array(v.picklist(WATCH_EVENTS))), list(events)),
       from: v.parse(v.optional(v.picklist(WATCH_FROM)), from?.trim() || undefined),
     })

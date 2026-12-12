@@ -3,16 +3,18 @@ import { and, asc, eq, inArray, isNull, or, type SQL, sql } from "drizzle-orm"
 import { H3Event } from "vite-hub/server"
 import type { CommentAction, CommentSubject, CommentsUser, CommentUser } from "vite-hub/comments"
 import { commentsRoleAllows, defineComments, defineCommentSubject } from "vite-hub/comments"
+import { foldName, rankMentionName } from "vite-hub/comments/client"
 import { commentsSchema } from "vite-hub/comments/database"
 import type { CommentsPluginOptions } from "vite-hub/comments/runtime"
 import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"
+import { consoleReaders } from "./console-authorize"
 import { member, user as users } from "./databases/default/index"
 import { type Identity, identify, identityOf } from "./utils/identity"
 import { sharePolicy } from "./utils/share"
 import { teamsEnabled } from "./utils/teams"
 
-type DropCommentsUser = CommentsUser & { identity?: Identity; siteRoles?: string[] }
+type DropCommentsUser = CommentsUser & { identity?: Identity; siteRoles?: string[]; consoleReader?: true }
 
 const identityIn = (user: DropCommentsUser | null): Identity | null => (user?.guest ? null : (user?.identity ?? null))
 
@@ -100,14 +102,6 @@ async function inCircle(circle: Circle | null, id: string) {
   return Boolean(found)
 }
 
-const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
-
-function rank(name: string, needle: string) {
-  if (name.startsWith(needle)) return 0
-  if (name.split(/\s+/u).some((word) => word.startsWith(needle))) return 1
-  return name.includes(needle) ? 2 : -1
-}
-
 export async function peopleByIds(ids: readonly string[]): Promise<CommentUser[]> {
   if (!ids.length) return []
   const rows = await db
@@ -123,6 +117,8 @@ export default defineComments({
 
   async identify({ event }) {
     const request = event instanceof H3Event ? event : new H3Event(event["~standard"].req, event.context)
+    const reader = consoleReaders.get(request.req)
+    if (reader) return { ...reader, consoleReader: true }
     const who = await identify(request)
     const visitor = who?.role === "admin" ? undefined : await siteVisitor(request.req)
     const profile = who ? { ...who, id: who.userId } : visitor && { ...visitor, id: `site-access:${visitor.id}` }
@@ -138,7 +134,11 @@ export default defineComments({
 
   async authorize({ user, action, thread, subject, console: admitted }) {
     const on = subject ?? thread?.subject
-    if (admitted === true && on?.kind !== "drop" && on?.kind !== "site") return true
+    if (admitted) {
+      if (user?.consoleReader) return action === "read" && on?.kind === "page"
+      if (on?.kind !== "drop" && on?.kind !== "site") return true
+      if (!identityIn(user)) return false
+    }
     if (pageGrant(on, user, action)) return true
     const who = identityIn(user)
     const can = await allowed(on, who)
@@ -157,10 +157,10 @@ export default defineComments({
         .from(users)
         .where(and(notBanned, scope))
         .orderBy(asc(users.name), asc(users.id))
-      const needle = fold(query.slice(0, 40)).trim()
+      const needle = foldName(query.slice(0, 40)).trim()
       if (!needle) return (await everyone.limit(limit)).map(person)
       return (await everyone)
-        .map((row) => ({ row, tier: rank(fold(row.name), needle) }))
+        .map((row) => ({ row, tier: rankMentionName(row.name, needle) }))
         .filter(({ tier }) => tier >= 0)
         .sort((a, b) => a.tier - b.tier)
         .slice(0, limit)
@@ -179,15 +179,25 @@ export default defineComments({
     return inCircle(await circleOf(on, identityIn(user) ?? (await identityOf(user.id))), mentioned.id)
   },
 
-  onMention() {},
+  async onMention({ thread, message, users: mentioned }) {
+    if (!message.editedAt) return
+    const { deliverComment } = await import("./utils/inbox")
+    await deliverComment(
+      thread,
+      message,
+      mentioned.map((one) => one.id),
+    )
+  },
 
-  async onComment({ thread }) {
-    const [{ dropThread }, { noticeComments }] = await Promise.all([
+  async onComment({ thread, message, waitUntil }) {
+    const [{ dropThread }, { noticeComments }, { deliverComment }] = await Promise.all([
       import("./utils/comments"),
       import("./utils/presence"),
+      import("./utils/inbox"),
     ])
     const written = dropThread(thread)
     if (!written) return
+    waitUntil(deliverComment(thread, message))
     await noticeComments(undefined, { id: written.subject.id }, [written])
   },
 

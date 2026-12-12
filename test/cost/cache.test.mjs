@@ -65,8 +65,7 @@ test("expired memory/filesystem entries refetch and rerender rather than serving
 })
 
 test("renders from an older release of Drop's renderer are refreshed on the next read", async () => {
-  // Before the comments preset, and from an older comark-ui.
-  for (const integrity of ["13", "0.7.6+drop.18"]) {
+  for (const integrity of ["13", "0.7.6+drop.18", "0.15.3+drop.55"]) {
     state.entries.set(KEY, {
       integrity,
       mtime: Date.now(),

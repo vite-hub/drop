@@ -1,5 +1,5 @@
 import { PresenceSelection } from "#shared/frame-messages"
-import type { DropDetail } from "#shared/types"
+import type { DropComment, DropDetail } from "#shared/types"
 import type { RealtimeRoom } from "vite-hub/realtime/client"
 import * as v from "valibot"
 
@@ -9,6 +9,8 @@ export interface PresencePerson {
   image?: string
   color: string
   at: string | null
+  typing?: Typing | null
+  agent?: { owner: string; via?: string }
 }
 
 export interface PresenceCursor {
@@ -18,15 +20,24 @@ export interface PresenceCursor {
   selector?: string
   x?: number
   y?: number
-  typing?: string
+  typing?: boolean
+  image?: string
   selection?: PresenceSelection
 }
 
-const TYPING_MAX = 500
-
 const Spot = v.object({ selector: v.pipe(v.string(), v.maxLength(1000)), x: v.number(), y: v.number() })
 type Spot = v.InferOutput<typeof Spot>
-const Typing = v.object({ text: v.pipe(v.string(), v.maxLength(TYPING_MAX)), spot: v.nullable(Spot) })
+const Typing = v.union([v.object({ thread: v.number() }), v.object({ spot: Spot })])
+type Typing = v.InferOutput<typeof Typing>
+const WatchNotice = v.object({
+  type: v.literal("watch"),
+  owner: v.string(),
+  name: v.string(),
+  via: v.optional(v.string()),
+  image: v.nullable(v.string()),
+  working: v.optional(v.object({ thread: v.number(), last: v.string() })),
+})
+
 const PresenceState = v.object({
   active: v.fallback(v.optional(v.boolean()), undefined),
   at: v.fallback(v.nullish(v.string()), undefined),
@@ -42,7 +53,10 @@ const stateOf = (state: unknown) => {
 
 const IDLE_MS = 60_000
 
-export function usePresence(drop: Ref<DropDetail>, options: { at: () => string | null; enabled: () => boolean }) {
+export function usePresence(
+  drop: Ref<DropDetail>,
+  options: { at: () => string | null; enabled: () => boolean; comments: () => DropComment[] },
+) {
   const config = useRuntimeConfig()
   const { data: me } = useMe()
   const mounted = useMounted()
@@ -55,11 +69,45 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
   const tick = ref(0)
   const notices = ref(0)
   const approvalNotices = ref(0)
+  const agents = new Map<
+    string,
+    { person: PresencePerson; until: number; work?: { thread: number; last: string; until: number } }
+  >()
+  const expiry = useIntervalFn(
+    () => {
+      const now = Date.now()
+      for (const [id, agent] of agents) {
+        if (agent.until <= now) agents.delete(id)
+        else if (agent.work && agent.work.until <= now) agent.work = undefined
+        else continue
+        tick.value++
+      }
+      if (!agents.size) expiry.pause()
+    },
+    5000,
+    { immediate: false },
+  )
+
+  function watching({ owner, name, via, image, working }: v.InferOutput<typeof WatchNotice>) {
+    const id = JSON.stringify([owner, name, via])
+    const work = working ? { ...working, until: Date.now() + 90_000 } : agents.get(id)?.work
+    agents.set(id, {
+      person: { id, name, image: image ?? undefined, agent: { owner, via }, color: "#737373", at: null },
+      until: Date.now() + 60_000,
+      work,
+    })
+    if (!expiry.isActive.value) expiry.resume()
+    tick.value++
+  }
   let generation = 0
   let typed: string | null = null
+  const typingTimer = useTimeoutFn(() => type(null), 4000, { immediate: false })
   let selected: { id: string; at: string | null; selection: PresenceSelection } | null = null
   function leave() {
     generation++
+    agents.clear()
+    expiry.pause()
+    typingTimer.stop()
     typed = null
     room.value?.destroy()
     room.value = undefined
@@ -88,6 +136,9 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
       if (selected?.id === id && selected.at === at) joined.setLocal("selection", selected.selection)
       joined.onUpdate(() => tick.value++)
       joined.onNotice((body) => {
+        if (current !== generation) return
+        const notice = v.safeParse(WatchNotice, body)
+        if (notice.success) return watching(notice.output)
         if (body && typeof body === "object" && "type" in body && body.type === "approval") approvalNotices.value++
         else notices.value++
       })
@@ -96,16 +147,18 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
     { immediate: true },
   )
   onScopeDispose(leave)
-  watch(active, (value) => room.value?.setLocal("active", value))
+  watch(active, (value) => {
+    if (!value) type(null)
+    room.value?.setLocal("active", value)
+  })
   watch(
     [() => drop.value.id, options.at],
     ([, at]) => {
       selected = null
       room.value?.setLocal("selection", null)
       room.value?.setLocal("cursor", null)
-      room.value?.setLocal("typing", null)
+      type(null)
       room.value?.setLocal("at", at)
-      typed = null
     },
     { flush: "sync" },
   )
@@ -119,14 +172,22 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
     for (const person of current.people()) {
       if (person.clientId === current.clientId || person.id === me.value?.id) continue
       const state = stateOf(states.get(person.clientId))
-      if (state.active === false || byId.has(person.id)) continue
+      if (state.active === false) continue
+      const typing = (state.at ?? null) === options.at() ? state.typing : null
+      if (byId.has(person.id) && !typing) continue
       byId.set(person.id, {
         id: person.id,
         name: person.name,
         ...(person.image ? { image: person.image } : {}),
         color: person.color,
         at: state.at ?? null,
+        typing,
       })
+    }
+    for (const { person, work } of agents.values()) {
+      const comment = work && options.comments().find((item) => item.n === work.thread && !item.resolved)
+      const working = work && comment && (comment.replies.at(-1)?.id ?? comment.messageId) === work.last
+      byId.set(person.id, { ...person, typing: working ? { thread: comment.n } : null })
     }
     return [...byId.values()]
   })
@@ -134,28 +195,38 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
   const cursors = computed<PresenceCursor[]>(() => {
     void tick.value
     const current = room.value
-    if (!current || !showCursors.value) return []
+    if (!current) return []
     const here = options.at()
     const list: PresenceCursor[] = []
     const byClient = new Map(current.people().map((person) => [person.clientId, person]))
     for (const [clientId, raw] of current.states()) {
       const person = byClient.get(clientId)
-      const { at, cursor, typing, selection } = stateOf(raw)
-      const spot = typing?.spot ?? cursor
+      const { at, cursor, typing, selection, active: online } = stateOf(raw)
+      const draft = typing && "spot" in typing && online !== false ? typing.spot : null
+      if (!draft && !showCursors.value) continue
+      const spot = draft ?? cursor
       if (!person || person.id === me.value?.id || (at ?? null) !== here || !(spot || selection)) continue
       list.push({
         key: String(clientId),
         name: person.name,
         color: person.color,
         ...spot,
-        ...(typing?.text.trim() ? { typing: typing.text } : {}),
-        ...(selection ? { selection } : {}),
+        ...(draft ? { typing: true, image: person.image } : {}),
+        ...(selection && showCursors.value ? { selection } : {}),
       })
     }
     return list
   })
 
-  const sharing = computed(() => people.value.length > 0)
+  const sharing = computed(() => people.value.some((person) => !person.agent))
+  const threads = computed((previous?: Map<number, { name: string; image?: string; label: string }>) => {
+    const entries = new Map<number, { name: string; image?: string; label: string }>()
+    for (const { name, image, typing, agent } of people.value) {
+      if (!typing || !("thread" in typing)) continue
+      entries.set(typing.thread, { name, image, label: agent ? "Working" : "Typing" })
+    }
+    return previous && JSON.stringify([...previous]) === JSON.stringify([...entries]) ? previous : entries
+  })
 
   function point(spot: Spot | null) {
     if (room.value && (sharing.value || spot === null)) room.value.setLocal("cursor", spot)
@@ -166,12 +237,14 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
     room.value?.setLocal("selection", selection)
   }
 
-  function type(text: string, spot: Spot | null) {
-    const draft = text.trim() ? { text: text.slice(0, TYPING_MAX), spot } : null
-    const key = draft && JSON.stringify(draft)
-    if (!room.value || key === typed || (!sharing.value && draft)) return
+  function type(target: Typing | null) {
+    if (!room.value) return
+    if (target) typingTimer.start()
+    else typingTimer.stop()
+    const key = target && JSON.stringify(target)
+    if (key === typed) return
     typed = key
-    room.value.setLocal("typing", draft)
+    room.value.setLocal("typing", target)
   }
 
   function commented() {
@@ -187,6 +260,7 @@ export function usePresence(drop: Ref<DropDetail>, options: { at: () => string |
 
   return {
     people,
+    threads,
     cursors,
     sharing,
     showCursors,

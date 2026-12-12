@@ -4,6 +4,9 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { blob } from "@vite-hub/blob"
 import { setBlobRuntimeConfig } from "@vite-hub/blob/runtime/state"
+import { foldName, rankMentionName } from "@vite-hub/comments/client"
+import { createCommentsHandler } from "vite-hub/comments/runtime"
+import { commentsOperations, commentsRuntime } from "vite-hub/comments/server"
 import { H3Event } from "vite-hub/server"
 import { beforeEach, test, vi } from "vite-plus/test"
 import { insertDrop, migrate, reset, sql, state, threads, who } from "../cost/harness.mjs"
@@ -161,6 +164,29 @@ test("@ finds people by name without accents or case, and a % or _ in the query 
   assert.deepEqual(await search("", 3), ["percent", "deco", "bo"], "no query lists people by name")
 })
 
+test("compact initials find a participant and preserve their name and id on send", async () => {
+  insertDrop("shared")
+  insertDrop("private", { visibility: "private" })
+  const name = "F. P. Silva"
+  sql.prepare("UPDATE user SET name = ? WHERE id = 'bo'").run(name)
+  state.identities.bo = { ...bo, name }
+  state.who = who
+  assert.deepEqual(await listPeople("shared", "fp"), [])
+  state.who = state.identities.bo
+  await comment("shared", { ...page, body: "Hi" })
+  state.who = who
+  assert.deepEqual(await listPeople("private", "fp"), [])
+  assert.deepEqual(await listPeople("shared", "fp"), [{ id: "bo", name }])
+  const compact = "F.P. Silva"
+  sql.prepare("UPDATE user SET name = ? WHERE id = 'bo'").run(compact)
+  state.identities.bo = { ...bo, name: compact }
+  assert.equal(rankMentionName(name, foldName("p.")), 1)
+  assert.equal(rankMentionName(compact, foldName("p.")), 1)
+  assert.deepEqual(await listPeople("shared", "p."), [{ id: "bo", name: compact }])
+  const sent = await comment("shared", { ...page, body: `@${compact} look`, mentions: ["bo"] })
+  assert.deepEqual(sent.mentions, ["bo"])
+})
+
 test("a mention is an id the text names, of someone on the drop who may read it", async () => {
   insertDrop("private", { visibility: "private" })
   insertDrop("shared")
@@ -215,12 +241,108 @@ test("ViteHub's surfaces follow Drop's sharing: drop threads by the drop, Drop's
   assert.equal(await can(as(bo), "read", drop("private")), false)
   assert.equal(await can(as(bo), "read", drop("shared")), true)
   assert.equal(await can(null, "read", drop("shared")), true, "a public link reads without an account")
+  assert.equal(await comments.can({ user: null, action: "read", subject: drop("shared"), console: true }), false)
+  assert.equal(
+    await comments.can({ user: null, action: "read", subject: { kind: "page", id: "/about" }, console: true }),
+    true,
+  )
   assert.equal(await can(null, "write", drop("shared")), false, "a view link takes no guest comments")
   assert.equal(await can(as(who), "delete", drop("private")), true)
   assert.equal(await can(as(bo), "delete", drop("shared")), false, "only managers delete other people's words")
   assert.equal(await can(as(bo), "read", { kind: "page", id: "/drops" }), false)
   assert.equal(await can(as(admin), "read", { kind: "page", id: "/drops" }), true)
   assert.equal(await can({ id: "guest:1", name: "Guest", guest: true }, "write", drop("shared")), false)
+})
+
+test("the Console inbox lists everyone's page threads without disclosing drops shared by link", async () => {
+  insertDrop("private", { visibility: "private" })
+  insertDrop("shared", { access: "view" })
+  const { store } = await commentsRuntime()
+  for (const [threadId, kind, id, author] of [
+    ["one", "page", "/pricing", { userId: "site-access:reader", name: "Reader" }],
+    ["two", "page", "/about", who],
+    ["secret", "drop", "private", who],
+    ["link", "drop", "shared", bo],
+    ["site", "site", "shared", who],
+  ]) {
+    await store.createThread({
+      threadId,
+      id: threadId + "-message",
+      body: threadId,
+      attachments: [],
+      mentions: [],
+      now: 1,
+      author: { id: author.userId, name: author.name },
+      anchor: { kind: "page" },
+      subject: { kind, id },
+      scope: kind === "page" ? "site" : `${kind}:${id}`,
+    })
+  }
+  const pageTools = Symbol.for("vitehub.page-tools")
+  vi.stubGlobal(pageTools, {
+    siteVisitor: async (req) =>
+      req.headers.get("cookie") === "site=reader"
+        ? { id: "reader", name: "Reader", kind: "member", roles: ["comments-read", "comments-write"] }
+        : undefined,
+  })
+  let dualSession
+  try {
+    state.who = bo
+    const api = createCommentsHandler({ comments, realtime: false })
+    const posted = await api.fetch(
+      new Request("https://drop.example/_vitehub/comments/threads", {
+        method: "POST",
+        headers: { cookie: "site=reader", origin: "https://drop.example", "content-type": "application/json" },
+        body: JSON.stringify({ page: "/pricing", body: "Posted with both sessions" }),
+      }),
+    )
+    assert.equal(posted.status, 200, await posted.clone().text())
+    const { data } = await posted.json()
+    dualSession = data
+    assert.equal(dualSession.author.id, bo.userId)
+  } finally {
+    state.who = null
+    vi.unstubAllGlobals()
+  }
+  const { default: authorize } = await import("../../server/console-authorize.ts")
+  const inbox = async (user) => {
+    const event = request("/_vitehub/rpc", { method: "POST" })
+    const access = await authorize({ via: "console", key: "TEST", user, request: event.req })
+    return (name, input) =>
+      commentsOperations
+        .find((op) => op.name === name)
+        .run(input, { access, event, request: event.req, surface: "console", user })
+  }
+  const call = await inbox({ id: "reader", email: bo.email, emailVerified: true })
+  assert.deepEqual(
+    (await call("comments.list", {})).map(({ id }) => id),
+    [dualSession.id, "two", "one"],
+  )
+  assert.deepEqual(
+    (await call("comments.list", { mine: true })).map(({ id }) => id),
+    [dualSession.id, "one"],
+  )
+  assert.deepEqual(
+    (
+      await call("comments.list", {
+        mine: true,
+        limit: 1,
+        before: { id: dualSession.id, updatedAt: dualSession.updatedAt },
+      })
+    ).map(({ id }) => id),
+    ["one"],
+  )
+  const unverified = await inbox({ id: "reader", email: bo.email })
+  assert.deepEqual(
+    (await unverified("comments.list", { mine: true })).map(({ id }) => id),
+    ["one"],
+  )
+  assert.equal((await call("comments.threads", {})).threads.length, 3)
+  assert.deepEqual(await call("comments.list", { subject: { kind: "drop", id: "shared" } }), [])
+  assert.equal(await call("comments.get", { threadId: "link" }), null)
+  await assert.rejects(call("comments.resolve", { threadId: "two" }), { status: 403 })
+  await assert.rejects(call("comments.users", { query: "Bo", threadId: "one" }), { status: 403 })
+  assert.equal((await call("comments.session", { subject: { kind: "page", id: "/pricing" } })).canWrite, false)
 })
 
 test("a file sent through ViteHub's upload becomes an image of the drop, out of its lists, and reads back", async () => {

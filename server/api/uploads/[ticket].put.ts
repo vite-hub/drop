@@ -1,3 +1,4 @@
+import { agentMetadata } from "#shared/agent"
 import { useLogger } from "evlog/nitro/v3"
 import { assertBodySize, defineHandler, getRouterParam, HTTPError } from "vite-hub/server"
 import { MIB } from "#shared/quotas"
@@ -7,7 +8,8 @@ import { logActor } from "../../utils/logs"
 import { publishInput } from "../../utils/publish"
 import { invalidUpload, publishUploadOnce, readUpload } from "../../utils/uploads"
 import { findDrop } from "../../utils/drops"
-import { watchStart, ownWatch } from "../../utils/watch"
+import { activityStart } from "../../utils/activity"
+import { ownWatch } from "../../utils/watch"
 
 export default defineHandler(async (event) => {
   const upload = await readUpload(event, getRouterParam(event, "ticket")!)
@@ -15,7 +17,7 @@ export default defineHandler(async (event) => {
     await event.req.body?.cancel().catch(() => {})
     throw invalidUpload()
   }
-  const start = await watchStart()
+  const start = await activityStart()
   const [limit, what] = upload.input.archive ? [MAX_ARCHIVE_BYTES, "archive"] : [MAX_FILE_BYTES, "file"]
   const tooLarge = () =>
     new HTTPError({ status: 413, statusText: `The ${what} exceeds the ${Math.round(limit / MIB)} MiB limit.` })
@@ -44,6 +46,6 @@ export default defineHandler(async (event) => {
   useLogger(event).set({ drop: { id: "id" in result ? result.id : undefined, size: bytes.byteLength } })
   event.res.headers.set("Cache-Control", "no-store")
   const drop = "id" in result ? await findDrop(result.id, event) : undefined
-  const watch = drop && (await ownWatch(event, drop, upload.who, start))
+  const watch = drop && (await ownWatch(event, drop, upload.who, start, agentMetadata(upload.input.agent)?.harness))
   return watch ? { ...result, watch } : result
 })

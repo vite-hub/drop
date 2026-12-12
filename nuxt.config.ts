@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { readForgeBuild } from "@vite-hub/forge/build/node"
 import evlog from "evlog/nitro/v3"
@@ -15,6 +15,7 @@ import { cloudflareTemplate } from "./scripts/cloudflare-template.ts"
 import { deployment, type Host } from "./scripts/deployment.ts"
 import { legacyViteHubRoutes } from "./scripts/legacy-vitehub-routes.ts"
 import { evlogOptions } from "./scripts/logging.ts"
+import { parseNotes } from "./scripts/release-notes.mjs"
 import { viteHubUiCss } from "./scripts/vite-hub-ui-css.ts"
 
 declare module "nuxt/schema" {
@@ -32,6 +33,8 @@ const databaseOnlyHealth = host === "vps" || host === "deno"
 const healthRoute = "/api/health"
 
 const version: string = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version
+const notes = new URL(`./content/releases/${version}.md`, import.meta.url)
+const releaseTitle = existsSync(notes) ? parseNotes(readFileSync(notes, "utf8")).title : ""
 const release = {
   version,
   commit: (await readForgeBuild(fileURLToPath(new URL(".", import.meta.url)))).commit ?? "",
@@ -249,7 +252,7 @@ export default defineNuxtConfig({
     seoIndex: false,
     clientIpHeader: CLIENT_IP_HEADERS[host] ?? "",
     viewerIpHeader: VIEWER_IP_HEADERS[host] ?? "",
-    public: { realtime: liveEditing, version },
+    public: { realtime: liveEditing, version, releaseTitle },
   },
 
   security: {

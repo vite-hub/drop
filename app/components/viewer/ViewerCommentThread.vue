@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CommentComposer, type CommentComposerSubmit, CommentThread } from "vite-hub/ui"
-import type { CommentCan } from "vite-hub/ui/headless"
+import { type CommentCan, commentPlaceholder } from "vite-hub/ui/headless"
 import type { DropdownMenuItem } from "@nuxt/ui"
 import { COMMENT_IMAGE_TYPES, type CommentInput } from "#shared/schemas"
 import type { DropComment, SiteReviewItem } from "#shared/types"
@@ -11,6 +11,8 @@ const props = defineProps<{
   screenshot?: SiteReviewItem["screenshot"]
   pending?: PendingComment
   comment?: DropComment
+  activity?: { name: string; label: string; image?: string }
+  unplaced?: boolean
   canAccept?: boolean
   accepting?: boolean
   version?: number
@@ -205,13 +207,12 @@ const edit = (messageId: string, text: string, ids: string[]) =>
         layout="row"
         size="sm"
         :placeholder="
-          files.length || suggesting
-            ? 'Add a note (optional)'
-            : pending.quote
-              ? 'Add a comment'
-              : pending.ow
-                ? 'Comment on this area'
-                : 'Comment on this spot'
+          commentPlaceholder({
+            files: files.length,
+            suggesting,
+            quote: Boolean(pending.quote),
+            area: Boolean(pending.ow),
+          })
         "
         :user="user"
         :users="lookup"
@@ -220,6 +221,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
         @paste.capture="pasted"
         @submit="send"
       >
+        <template v-if="!user" #mention-empty>Sign in to mention someone.</template>
         <template v-if="suggesting" #extra>
           <div data-suggestion class="space-y-1 pt-0.5">
             <p class="line-clamp-3 text-sm leading-relaxed">
@@ -275,6 +277,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
       @close="emit('cancel')"
       @paste.capture="replyPasted"
     >
+      <template v-if="!user" #mention-empty>Sign in to mention someone.</template>
       <template #actions>
         <UTooltip
           v-if="canAccept && !comment.delivery && comment.suggestion !== null && !comment.resolved"
@@ -302,6 +305,14 @@ const edit = (messageId: string, text: string, ids: string[]) =>
           <span v-if="agentOf(message.id)?.via">via {{ agentOf(message.id)?.via }}</span>
           <AgentThreadLink :thread="agentOf(message.id)?.thread" />
         </p>
+        <span
+          v-if="activity && message.id === comment.messageId"
+          class="inline-flex items-center gap-1"
+          :title="activity.name"
+        >
+          <UAvatar :alt="activity.name" :src="activity.image" size="3xs" />
+          <ViewerTyping :label="activity.label" />
+        </span>
       </template>
       <template #anchor>
         <div class="space-y-2 px-3 pt-3 empty:hidden">
@@ -310,6 +321,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
             <NuxtLink class="underline hover:text-highlighted" :to="versionTo(earlier)">v{{ earlier.version }}</NuxtLink
             >. What it points at may have changed since.
           </p>
+          <p v-if="unplaced" class="text-xs text-muted">This comment’s anchor can’t be placed on the document.</p>
           <p v-if="comment.kind === 'page'" class="flex items-center gap-1.5 text-xs text-muted">
             <UIcon :name="COMMENT_ICON" class="size-3.5" />Page
           </p>
