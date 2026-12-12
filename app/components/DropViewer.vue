@@ -63,6 +63,7 @@ const siteReview =
 const screenshots = computed(() => new Map((siteReview?.data.value ?? []).map((item) => [item.id, item.screenshot])))
 
 const route = useRoute()
+const inInbox = computed(() => route.path === "/inbox")
 const notify = useNotify()
 const { copy, copied } = useCopy()
 const { remove, restore, setPinned } = useDropActions()
@@ -1658,19 +1659,22 @@ async function focusComment(comment: DropComment) {
   send({ type: "focus", id: comment.id, open: false })
 }
 
-onMounted(async () => {
+async function openLinkedComment() {
   const n = Number(route.query.comment)
-  if (!n || !hasComments.value) return
+  if (!n || !hasComments.value || threadComment.value?.n === n) return
   if (["markdown", "image", "html", "app"].includes(drop.value.kind))
     await until(ready)
       .toBe(true, { timeout: 10000 })
       .catch(() => {})
+  if (Number(route.query.comment) !== n) return
   const comment = comments.value.find((item) => item.n === n)
   if (!comment) return notify.say(`Comment #${n} isn't on this version`, { icon: COMMENT_ICON })
   activityScope.value = [comment.id]
   commentsStatus.value = comment.resolved ? "resolved" : "open"
   void focusComment(comment)
-})
+}
+onMounted(openLinkedComment)
+watch(() => inInbox.value && route.query.comment, openLinkedComment)
 
 async function deleteDrop() {
   if (await remove(drop.value)) await navigateTo("/drops")
@@ -2153,8 +2157,11 @@ function showPage(still: PdfPage) {
 }
 const panelComments = computed(() => (lightbox.value ? imageComments.value : comments.value))
 const seenList = computed(() => {
-  if (!commentsOpen.value || !me.value || lightbox.value || popover.value?.type === "new") return null
+  if (!me.value || popover.value?.type === "new") return null
   const selected = popover.value?.type === "thread" ? popover.value.id : null
+  if (lightbox.value) {
+    if (!selected || !pinThread.value || !imageComments.value.some((comment) => comment.id === selected)) return null
+  } else if (!commentsOpen.value) return null
   return publishedComments.value.flatMap((comment) => {
     if (selected ? comment.id !== selected : activityScope.value && !activityScope.value.includes(comment.id)) return []
     if (!selected && comment.resolved !== (commentsStatus.value === "resolved")) return []
@@ -3199,7 +3206,13 @@ watch(
                 @click="pressPill(action, $event)"
               />
             </UTooltip>
-            <InboxPopover v-if="me && !editing && !marking" :reference="reviewDock?.toolbar ?? undefined" />
+            <slot v-if="inInbox" name="inbox-tools" :thread-id="commentsOpen ? threadComment?.id : undefined" />
+            <LazyInboxPopover
+              v-else-if="me && !editing && !marking"
+              :drop-id="drop.id"
+              :thread-id="popover?.type === 'thread' ? popover.id : undefined"
+              :reference="reviewDock?.toolbar ?? undefined"
+            />
             <LazyViewerShare
               v-if="shareLoaded"
               v-model:open="shareOpen"

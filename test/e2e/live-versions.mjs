@@ -1175,7 +1175,8 @@ await step("18. The Inbox and What’s new share the release’s read state", as
   await open(writer, path)
   check(!(await whatsNew.count()), "the sidebar notice stays gone after reload")
   await inbox(writer).click()
-  check(await until(() => notice.isVisible()), "the release is still available in Inbox")
+  await writer.getByRole("link", { name: "Open Inbox" }).waitFor()
+  check(!(await notice.count()), "the read release stays out of Inbox")
 })
 
 await step("19. A shared folder delivers site comments only to followers who can still see it", async (check) => {
@@ -1298,6 +1299,71 @@ await step("21. Markdown: number shortcuts still work on an answered single ques
   const tabs = page.getByRole("button", { name: /Tabs/, pressed: true })
   check(await until(() => tabs.isVisible()), "1 selects the first option even when the question already has an answer")
   await page.close()
+})
+
+await step("22. Open one Inbox thread without reading its neighbour, then switch in the same viewer", async (check) => {
+  const member = await browser.newContext({ viewport: { width: 1400, height: 900 } })
+  const { user } = await api(member, "/api/auth/sign-up/email", {
+    name: "Alex",
+    email: `alex-${crypto.randomUUID()}@example.test`,
+    password: "live-versions-password",
+  })
+  const doc = await publish(member, "Weekend in Ordesa", "Bus tickets.\n\nBook a table.")
+  const comment = (context, quote, body, mentions = []) =>
+    api(context, `/api/drops/${doc.id}/comments`, {
+      kind: "text",
+      selector: "p",
+      ox: 0,
+      oy: 0,
+      quote,
+      body,
+      mentions,
+      requestId: crypto.randomUUID(),
+    })
+  const first = await comment(member, "Bus tickets.", "Have you bought the tickets?")
+  await api(owner, `/api/comments/${first.id}/replies`, {
+    body: "I have both tickets.",
+    requestId: crypto.randomUUID(),
+  })
+  await comment(owner, "Book a table.", "@Alex Table for two?", [user.id])
+  const page = await tab(member)
+  const button = (name) => page.getByRole("button", { name })
+  const inbox = async () => (await api(member, "/api/inbox")).items.map((item) => item.read)
+  await open(page, `/drops/${doc.id}`)
+  await page
+    .locator(BAR)
+    .getByRole("button", { name: /^Inbox/ })
+    .click()
+  await button(/Table for two/).click()
+  await page.locator(BAR).getByRole("button", { name: "Full screen" }).waitFor()
+  await page.getByText("@Alex Table for two?", { exact: true }).last().waitFor()
+  await button(/Show 2 updates/).click()
+  check(await until(async () => (await inbox())[0]), "opening the mention reads it")
+  assert.deepEqual(await inbox(), [true, false])
+  await mark(page)
+  await button(/both tickets/).click()
+  await page.getByText("Have you bought the tickets?", { exact: true }).waitFor()
+  checkKept(check, await kept(page), "switching threads")
+  check(await until(async () => (await inbox()).every(Boolean)), "both are now read")
+  await button("Full screen").click()
+  await button("Back to Inbox").click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await button("Back to Inbox").click()
+  await button(/Show 2 updates/).click()
+  await button(/both tickets/).click()
+  const finish = page.locator(BAR).getByRole("button", { name: "Done", exact: true })
+  await finish.click()
+  await finish.waitFor({ state: "hidden" })
+  await button("Back to Inbox").click()
+  await button(/Table for two/).waitFor()
+  check(!(await button(/both tickets/).count()), "Done only removes the selected thread")
+  await page.getByRole("radio", { name: "Done" }).click()
+  await button(/both tickets/).waitFor()
+  await button("Restore").click()
+  await page.getByText("Nothing marked as done yet.").waitFor()
+  await page.getByRole("radio", { name: "Inbox" }).click()
+  await button(/Show 2 updates/).waitFor()
+  await member.close()
 })
 
 await browser.close()
