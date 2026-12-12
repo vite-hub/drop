@@ -217,7 +217,10 @@ test("ViteHub's surfaces follow Drop's sharing: drop threads by the drop, Drop's
   assert.equal(await can(as(bo), "read", drop("shared")), true)
   assert.equal(await can(null, "read", drop("shared")), true, "a public link reads without an account")
   assert.equal(await comments.can({ user: null, action: "read", subject: drop("shared"), console: true }), false)
-  assert.equal(await comments.can({ user: null, action: "read", subject: { kind: "page", id: "/about" }, console: true }), true)
+  assert.equal(
+    await comments.can({ user: null, action: "read", subject: { kind: "page", id: "/about" }, console: true }),
+    true,
+  )
   assert.equal(await can(null, "write", drop("shared")), false, "a view link takes no guest comments")
   assert.equal(await can(as(who), "delete", drop("private")), true)
   assert.equal(await can(as(bo), "delete", drop("shared")), false, "only managers delete other people's words")
