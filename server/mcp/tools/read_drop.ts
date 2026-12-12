@@ -15,6 +15,7 @@ import { listComments, toolbarThreadsOn } from "../../utils/comments"
 import { type ChildReview, childReviews, dropDetail, permissions } from "../../utils/drops"
 import { recordVisit } from "../../utils/expiry"
 import { type Identity, requireIdentity } from "../../utils/identity"
+import { noticeWorking } from "../../utils/presence"
 import { ownWatch, watchLine } from "../../utils/watch"
 import { findDropOrSite, originOf, siteItems } from "../../utils/review"
 import { countView } from "../../utils/views"
@@ -140,16 +141,29 @@ export default defineMcpTool({
           "Drop id, its link, or the address of a page under site review, such as a pull request's preview: that reads the site drop covering it, with that page's comments first.",
         ),
       ),
+      harness: v.optional(
+        v.pipe(v.string(), v.maxLength(80), v.description("Your agent name, e.g. Claude Code or Codex.")),
+      ),
+      workingOn: v.optional(
+        v.pipe(
+          v.number(),
+          v.integer(),
+          v.minValue(1),
+          v.description(
+            "Open comment number you are actively handling. Shows Working to reviewers. Omit when just reading.",
+          ),
+        ),
+      ),
       resolved: v.optional(v.pipe(v.boolean(), v.description("Include resolved comments too.")), false),
     }),
   ),
-  handler: async ({ id, resolved }, event) => {
+  handler: async ({ id, resolved, harness, workingOn }, event) => {
     event.res.headers.set("Cache-Control", "private, no-store")
     const who = await requireIdentity(event)
     const { drop, page } = await findDropOrSite(id, who, event)
     if (!drop || !permissions(drop, who).view) throw new HTTPError({ status: 404, message: `No drop with id ${id}.` })
     const [watch] = await Promise.all([
-      ownWatch(event, drop, who),
+      ownWatch(event, drop, who, undefined, harness),
       recordVisit(event, drop, who, "beacon"),
       countView(event, drop, who, "beacon"),
     ])
@@ -192,6 +206,7 @@ export default defineMcpTool({
       const items = list
         .filter((item) => (resolved || !item.resolved) && (!preview || Boolean(item.page?.startsWith(preview))))
         .sort((a, b) => a.n - b.n)
+      if (workingOn) await noticeWorking(event, drop, who, harness, workingOn, items)
       const groups = byPage(items, page)
       const script = reviewSnippet(event.url.origin)
       const text = [
@@ -257,6 +272,7 @@ export default defineMcpTool({
     const { list: shown, unavailable } = await unlessUnavailable(
       listComments(drop, who.userId, resolved ? "all" : "open"),
     )
+    if (workingOn) await noticeWorking(event, drop, who, harness, workingOn, shown)
     const reviews = detail.children
       ? await childReviews(drop, detail.children, who, event.url.origin, event)
       : undefined

@@ -37,7 +37,7 @@ const text = (id, quote, extra = {}) => ({
   ...extra,
 })
 const markers = [
-  text("c1", "one set of numbers"),
+  text("c1", "one set of numbers", { replies: 1, repliers: [{ name: "Ben" }] }),
   // The dense paragraph: four comments whose cards stack down from their lines.
   text("c2", "behind the new API", { replies: 2 }),
   text("c3", "comment #12 stays #12"),
@@ -120,12 +120,32 @@ test("open text comments on a wide doc sit beside their text as bubbles and marg
   const browser = await chromium.launch()
   try {
     const { page, frame } = await open(browser, 1440)
-    // The doc as the frame parsed it, before any comment drew.
-    const original = await frame.evaluate((html) => {
-      const parsed = document.createElement("template")
-      parsed.innerHTML = html
-      return parsed.innerHTML
-    }, html)
+    const geometry = () =>
+      frame.evaluate(() => {
+        const boxes = []
+        const walker = document.createTreeWalker(document.querySelector("article"), NodeFilter.SHOW_TEXT)
+        const range = document.createRange()
+        while (walker.nextNode()) {
+          range.selectNodeContents(walker.currentNode)
+          for (const rect of range.getClientRects()) boxes.push([rect.x, rect.y, rect.width, rect.height])
+        }
+        return { boxes, scrollY }
+      })
+    const before = await geometry()
+    const working = { name: "Claude Code", label: "Working" }
+    const change = (activity) =>
+      page.evaluate(
+        (markers) =>
+          document.querySelector("iframe").contentWindow.postMessage({ __drop: true, type: "markers", markers }, "*"),
+        markers.map((m) => (m.id === "c1" ? { ...m, activity } : m)),
+      )
+    await change(working)
+    const dots = frame.locator('drop-bubble[data-id="c1"] .drop-dots')
+    await dots.waitFor()
+    assert.deepEqual(await geometry(), before)
+    await change(null)
+    await dots.waitFor({ state: "detached" })
+    assert.deepEqual(await geometry(), before)
     const wide = await drawn(frame)
     assert.equal(wide.rail, "open")
     assert.equal(wide.scroll, 0)
@@ -136,7 +156,7 @@ test("open text comments on a wide doc sit beside their text as bubbles and marg
     // Resolved comments, comments from an earlier version, and areas keep their pins.
     assert.deepEqual(wide.pins.toSorted(), ["c6", "c7", "c8"])
     assert.match(wide.bubbles.c2.count, /3"$/)
-    // The quotes in the margin take the package's anchor look, so only the pinned comments keep their outlines.
+    // Only the pinned comments keep their outlines.
     assert.equal(wide.margin, 5)
     assert.equal(wide.outlines, 2)
     for (const [index, card] of wide.cards.entries()) {
@@ -151,19 +171,17 @@ test("open text comments on a wide doc sit beside their text as bubbles and marg
       if (index) assert.ok(card.top >= wide.cards[index - 1].bottom + 7)
     }
 
-    // Hiding the comments with the toolbar's eye takes the bubbles out and the margin away, so the doc is as it was and
-    // centered again; showing them again finds every quote and lays the cards out as before.
     const view = (pins) =>
       page.evaluate(
         (pins) => document.querySelector("iframe").contentWindow.postMessage({ __drop: true, type: "view", pins }, "*"),
         pins,
       )
     await view(false)
-    await frame.waitForFunction(() => !document.querySelector("drop-bubble"))
-    assert.equal(await frame.evaluate(() => document.querySelector("article").innerHTML), original)
-    assert.equal(await frame.evaluate(() => document.documentElement.getAttribute("data-drop-rail")), null)
+    await frame.locator("drop-bubble").first().waitFor({ state: "hidden" })
+    assert.deepEqual(await geometry(), before)
     await view(true)
-    await frame.waitForFunction(() => document.querySelectorAll("drop-bubble").length === 5)
+    await frame.locator("drop-bubble").first().waitFor()
+    assert.deepEqual(await geometry(), before)
     assert.deepEqual(
       (await drawn(frame)).cards.map((card) => card.top),
       wide.cards.map((card) => card.top),
@@ -175,9 +193,10 @@ test("open text comments on a wide doc sit beside their text as bubbles and marg
     const hovered = await frame.evaluate(() => ({
       checked: [...document.querySelector("drop-comments").shadowRoot.querySelectorAll(".cr-tg")].map((t) => t.checked),
       bubble: document.querySelector('drop-bubble[data-id="c3"]').hasAttribute("data-on"),
-      active: CSS.highlights.get("vh-comment-active").size,
+      active: CSS.highlights.get("drop-margin-active").size,
     }))
     assert.deepEqual(hovered, { checked: [false, false, true, false, false], bubble: true, active: 1 })
+    assert.deepEqual(await geometry(), before)
     await card.click()
     await page.waitForFunction(() => window.posts.some((m) => m.type === "marker" && m.id === "c3"))
 
@@ -231,7 +250,7 @@ test("leaving the frame clears quote hover while keeping the open thread raised"
           (t) => t.checked,
         ),
         bubbles: [...document.querySelectorAll("drop-bubble[data-on]")].map((b) => b.dataset.id),
-        active: CSS.highlights.get("vh-comment-active").size,
+        active: CSS.highlights.get("drop-margin-active").size,
       }))
     const hover = async () => {
       await page.mouse.move(quote.x, quote.y)
@@ -478,7 +497,7 @@ test("a saved area is a 1px grey line with no fill, firmer while its thread is o
   }
 }, 30_000)
 
-test("the margin's quotes take ViteHub's comment blue, as its areas do, on light and dark docs", async () => {
+test("margin quotes deepen the same blue on hover without an underline on light and dark docs", async () => {
   const browser = await chromium.launch()
   try {
     for (const dark of [false, true]) {
@@ -488,22 +507,26 @@ test("the margin's quotes take ViteHub's comment blue, as its areas do, on light
         const mark = getComputedStyle(document.documentElement).getPropertyValue("--vh-comment-mark").trim()
         const probe = document.body.appendChild(document.createElement("i"))
         const color = (value) => ((probe.style.color = value), getComputedStyle(probe).color)
-        const quote = getComputedStyle(document.querySelector("main > article > p"), "::highlight(drop-margin)")
+        const paragraph = document.querySelector("main > article > p")
+        const quote = getComputedStyle(paragraph, "::highlight(drop-margin)")
+        const active = getComputedStyle(paragraph, "::highlight(drop-margin-active)")
         const result = {
           mark: color(mark),
           // The area's blue, from the shadow host (@vite-hub/ui/comment-marks.css).
           area: color(getComputedStyle(document.querySelector("drop-comments")).getPropertyValue("--vh-comment-mark")),
           fill: quote.backgroundColor,
-          underline: quote.textDecorationColor,
-          wantFill: color(`color-mix(in srgb, ${mark} 22%, transparent)`),
-          wantUnderline: color(`color-mix(in srgb, ${mark} 80%, transparent)`),
+          active: active.backgroundColor,
+          decorations: [quote.textDecorationLine, active.textDecorationLine],
+          wantFill: color(`color-mix(in srgb, ${mark} 15%, transparent)`),
+          wantActive: color(`color-mix(in srgb, ${mark} 32%, transparent)`),
         }
         probe.remove()
         return result
       })
       assert.equal(look.mark, look.area, dark ? "dark" : "light")
       assert.equal(look.fill, look.wantFill)
-      assert.equal(look.underline, look.wantUnderline)
+      assert.equal(look.active, look.wantActive)
+      assert.deepEqual(look.decorations, ["none", "none"])
       await context.close()
     }
   } finally {
@@ -535,11 +558,11 @@ test("with comments hidden, an area Drop still shows draws alone, and pops out w
         }
       })
     await say({ type: "view", pins: false, only: ["c8"] })
-    await frame.waitForFunction(() => document.documentElement.getAttribute("data-drop-rail") === null)
-    assert.deepEqual(await layer(), { pins: ["c8"], areas: ["c8"], rail: null, leaving: 0 })
+    await frame.locator("drop-bubble").first().waitFor({ state: "hidden" })
+    assert.deepEqual(await layer(), { pins: ["c8"], areas: ["c8"], rail: "open", leaving: 0 })
     await say({ type: "view", pins: false, only: [] })
     await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".leave > *"))
-    assert.deepEqual(await layer(), { pins: [], areas: [], rail: null, leaving: 2 })
+    assert.deepEqual(await layer(), { pins: [], areas: [], rail: "open", leaving: 2 })
     await frame.waitForFunction(() => !document.querySelector("drop-comments").shadowRoot.querySelector(".leave > *"))
   } finally {
     await browser.close()

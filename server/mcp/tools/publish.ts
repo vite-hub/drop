@@ -1,3 +1,4 @@
+import { agentMetadata } from "#shared/agent"
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import { requireIdentity } from "../../utils/identity"
@@ -18,7 +19,7 @@ export default defineMcpTool({
       const start = await watchStart()
       const { text, result } = await publishInput(who, input, event)
       const drop = "id" in result ? await findDrop(result.id, event) : undefined
-      const watch = drop && (await ownWatch(event, drop, who, start))
+      const watch = drop && (await ownWatch(event, drop, who, start, agentMetadata(input.agent)?.harness))
       return {
         content: [
           {
