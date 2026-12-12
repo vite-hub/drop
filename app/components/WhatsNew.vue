@@ -1,19 +1,12 @@
 <script setup lang="ts">
-const { version } = useRuntimeConfig().public
-const seen = useSeenVersion()
-if (!seen.value) seen.value = version
-
-const { data: notes } = await useAsyncData("whats-new", () => useContent("releases").get(`/${version}`), {
-  immediate: seen.value !== version,
-})
+const { version, releaseTitle, to, unread } = useReleaseNotice()
 </script>
 
 <template>
-  <UTooltip v-if="notes && seen !== version" :text="String(notes.data.title)">
+  <UTooltip v-if="unread" :text="releaseTitle">
     <NuxtLink
       class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm font-medium text-highlighted transition-colors outline-none hover:bg-accented/60 focus-visible:ring-2 focus-visible:ring-(--ring)"
-      to="/docs/changelog"
-      @click="seen = version"
+      :to="to"
     >
       <span class="relative shrink-0">
         <UIcon name="i-mingcute-gift-line" class="block size-4" />

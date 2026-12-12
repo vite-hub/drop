@@ -33,8 +33,15 @@ export const useDeviceSize = () =>
 export const useGetStartedHidden = () =>
   useCookie<boolean>("drop-get-started-hidden", { default: () => false, maxAge: year, sameSite: "lax" })
 
-export const useSeenVersion = () =>
-  useCookie<string | undefined>("drop-seen-version", { maxAge: year, sameSite: "lax" })
+export function useReleaseNotice() {
+  const { version, releaseTitle } = useRuntimeConfig().public
+  const seen = useCookie("drop-seen-version", { default: () => version, maxAge: year, sameSite: "lax" })
+  const unread = computed(() => !!releaseTitle && version.localeCompare(seen.value, "en", { numeric: true }) > 0)
+  function markRead() {
+    if (unread.value) seen.value = version
+  }
+  return { version, releaseTitle, to: `/docs/changelog#v${version}`, unread, markRead }
+}
 
 export const useSidebarCollapsed = () =>
   useState<boolean>(

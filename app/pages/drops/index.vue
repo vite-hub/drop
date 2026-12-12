@@ -271,6 +271,7 @@ async function newTeamFolder() {
                   </button>
                 </UTooltip>
               </div>
+              <InboxPopover />
             </div>
 
             <p v-if="place === 'trash'" class="-mt-2 mb-6 text-sm text-muted">

@@ -3180,6 +3180,7 @@ watch(
                 @click="pressPill(action, $event)"
               />
             </UTooltip>
+            <InboxPopover v-if="me && !editing && !marking" :reference="reviewDock?.toolbar ?? undefined" />
             <LazyViewerShare
               v-if="shareLoaded"
               v-model:open="shareOpen"
