@@ -23,11 +23,11 @@ const STEPS = {
 export default defineSchedule({
   cron: "0 * * * *",
   manual: false,
-  async handler({ scheduledAt, id, runId = id }) {
+  async run({ scheduledAt, id: runId }) {
     const run = background.logger({
       action: "cleanup",
       scheduledAt: scheduledAt.toISOString(),
-      ...(runId && { runId }),
+      runId,
     })
     const errors: unknown[] = []
     const failed: string[] = []

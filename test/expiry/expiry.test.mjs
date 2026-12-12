@@ -325,7 +325,7 @@ test("hourly cleanup moves expired drops to the Trash and deletes them 15 days l
   insertDrop("temp", { lifetime: "temporary", last_accessed_at: visitedDaysAgo(20) })
   insertDrop("kept", { last_accessed_at: visitedDaysAgo(400), lifetime: "keep" })
   insertDrop("fresh", { last_accessed_at: visitedDaysAgo(1) })
-  await cleanup.handler({ scheduledAt: new Date(now) })
+  await cleanup.run({ scheduledAt: new Date(now) })
   assert.deepEqual(["gone", "shot", "trash", "deleted", "temp", "kept", "fresh"].filter(exists), [
     "trash",
     "temp",
@@ -413,7 +413,7 @@ test("DROP_EXPIRY_DAYS=0 keeps every drop and hides expiry", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now })
   state.expiryDays = 0
   insertDrop("ancient", { last_accessed_at: visitedDaysAgo(400) })
-  await cleanup.handler({ scheduledAt: new Date(now) })
+  await cleanup.run({ scheduledAt: new Date(now) })
   assert.ok(exists("ancient"))
   const [summary] = await listDrops(who)
   assert.equal(summary.expiresAt, null)

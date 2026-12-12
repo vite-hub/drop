@@ -432,12 +432,12 @@ test("cleanup releases image quota only after deleting its blob and retains OAut
   assert.ok((await getUsage(who.userId)).bytes.used > 0)
   const scheduledAt = new Date(Date.now() + 60 * 60 * 1000)
   state.failDelete = true
-  await assert.rejects(cleanup.handler({ scheduledAt }), /injected blob delete/)
+  await assert.rejects(cleanup.run({ scheduledAt }), /injected blob delete/)
   assert.ok((await getUsage(who.userId)).bytes.used > 0)
   assert.ok(sql.prepare("SELECT blob_key FROM code_images WHERE blob_key = ?").get(key))
   state.failDelete = false
   const sweeps = state.mcpCleanups ?? 0
-  await cleanup.handler({ scheduledAt })
+  await cleanup.run({ scheduledAt })
   assert.equal(state.mcpCleanups, sweeps + 1, "the cleanup deletes unused MCP clients")
   assert.equal((await getUsage(who.userId)).bytes.used, 0)
   assert.equal((await getUsage(who.userId)).writes.used, 1)

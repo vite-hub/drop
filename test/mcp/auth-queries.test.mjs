@@ -106,7 +106,7 @@ test("an MCP request after the first reads no OAuth resource rows", async () => 
       read.push(query)
       return prepare(query)
     }
-    // Drop's check on /mcp (server/utils/identity.ts → requireCaller), with Better Auth built for the request.
+    // Drop's check on /mcp (server/utils/identity.ts → checkCaller), with Better Auth built for the request.
     const mcpRequest = async () => {
       read.length = 0
       const [error] = await verifyAppAccessToken(access_token, origin, new URL(mcp), betterAuth(options))

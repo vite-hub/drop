@@ -836,8 +836,7 @@ test("a failed Comments batch rolls back its request claim so a retry can save i
   }
   const saved = await comment(body.token, data)
   assert.equal(saved.status, 200)
-  // The one-model primitive reserves a number before the write batch, so a failed batch can leave a gap.
-  assert.equal((await json(saved)).n, 2)
+  assert.equal((await json(saved)).n, 1)
   assert.equal(threads().length, 1)
 })
 

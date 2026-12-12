@@ -22,7 +22,7 @@ const UNUSED_CLASS = /^vh-(?:ws|workspace|primitive)(?:-|$)/
 const UNUSED_IMPORT = /@import\s+"(?:comark-chat\/style\.css|@xterm\/xterm\/css\/xterm\.css)"[^;]*;/g
 
 const parts = (selector: string) => [
-  ...[...selector.matchAll(/\[data-slot="([^"]+)"\]/g)].map((match) => UNUSED_SLOT.test(match[1]!)),
+  ...[...selector.matchAll(/\[data-slot=([\w-]+)\]/g)].map((match) => UNUSED_SLOT.test(match[1]!)),
   ...[...selector.matchAll(/\.(vh-[\w-]+)/g)].map((match) => UNUSED_CLASS.test(match[1]!)),
 ]
 function selectors(list: string) {

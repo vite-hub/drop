@@ -88,11 +88,19 @@ test("publishing burst protection counts by owner across calls", async () => {
   const owner = crypto.randomUUID()
   const request = () => new H3Event(new Request("https://drop.example/mcp", { method: "POST" }))
   // The harness stands in for ViteHub's limiter: it records the bucket and fails when told to.
-  assert.equal((await publishBurst(request(), owner)).allowed, true)
+  assert.equal(await publishBurst(request(), owner), undefined)
   assert.equal(state.bursts.at(-1).key, owner)
   state.failBurst = true
-  assert.equal((await publishBurst(request(), owner)).allowed, false)
-  state.failBurst = false
+  try {
+    assert.equal(await publishBurst(request(), owner), 42)
+    state.burstRetryAfter = undefined
+    assert.equal(await publishBurst(request(), owner), 60)
+    state.failBurst = "unavailable"
+    await assert.rejects(publishBurst(request(), owner), { status: 503 })
+  } finally {
+    state.failBurst = false
+    delete state.burstRetryAfter
+  }
 })
 
 test("raw file errors have report chrome and robots headers while API errors use Nitro", async () => {

@@ -145,7 +145,7 @@ test("anonymous visitors' ids last the day; the counts stay until the doc is del
   assert.match(viewer.id, /^anon:[0-9a-f]{32}$/, "a hash, never the address")
   assert.doesNotMatch(viewer.id, /198/)
 
-  await cleanup.handler({ scheduledAt: new Date(now + DAY_MS) })
+  await cleanup.run({ scheduledAt: new Date(now + DAY_MS) })
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_viewers").get().n, 0)
   assert.deepEqual(await viewsOf("doc"), { person: 0, anonymous: 1, agent: 0 })
 

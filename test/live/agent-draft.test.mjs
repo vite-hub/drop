@@ -172,6 +172,30 @@ test("publishing the next version deletes the draft and the room goes back to th
   assert.equal(await statusOf(route(getDraft, "GET")), 404)
 })
 
+test("publishing the next version succeeds on a host without Realtime", async () => {
+  state.realtime = false
+  try {
+    const next = await call(publish, { previous: ID, base: 2, markdown: "# Published\n", note: "Updated the plan" })
+    assert.ok(!next.isError, next.text)
+    assert.equal(await digest(), "3")
+  } finally {
+    delete state.realtime
+  }
+})
+
+test("writing a draft succeeds even if the room cannot refresh or deliver the notice", async () => {
+  state.failRealtimeDelivery = true
+  try {
+    const draft = await route(putDraft, "PUT", { base: 2, markdown: "# Plan\n" })
+    assert.deepEqual(draft, { id: ID, rev: 1, base: 2, started: true })
+    assert.equal(await digest(), "2+draft")
+    assert.deepEqual(state.refreshedLinks, [ID])
+    assert.deepEqual(state.notices, [{ definition: "latest", room: ID, body: { type: "draft", rev: 1 } }])
+  } finally {
+    delete state.failRealtimeDelivery
+  }
+})
+
 test("a draft nobody writes for ten minutes stops showing, and the cleanup deletes it and refreshes its link", async () => {
   await route(putDraft, "PUT", { base: 2, markdown: "# Plan\n" })
   insertDrop("8k2m4n6p8q0r", { version: 1 })
