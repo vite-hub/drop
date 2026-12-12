@@ -126,6 +126,12 @@ export const watchEvents = sqliteTable(
     userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
     version: integer("version"),
     shared: integer("shared", { mode: "boolean" }),
+    type: text("type", { enum: ["comment.created", "approval.granted", "decision.changed"] }),
+    occurredAt: integer("occurred_at"),
+    activityDropId: text("activity_drop_id"),
+    ownerId: text("owner_id"),
+    teamId: text("team_id"),
+    folderIds: text("folder_ids", { mode: "json" }).$type<string[]>(),
   },
   (table) => [
     index("watch_events_recorded").on(table.recordedAt),
