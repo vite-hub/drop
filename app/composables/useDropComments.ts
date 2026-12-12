@@ -1,4 +1,5 @@
 import {
+  type CommentListCursor,
   type CommentsTransport,
   type CommentThread,
   type CommentUser,
@@ -8,6 +9,10 @@ import {
 import { type CommentCan, useComments } from "vite-hub/ui/headless"
 import type { DropComment } from "#shared/types"
 import type { Sent } from "~/composables/useDrop"
+
+function newestFirst(a: CommentListCursor, b: CommentListCursor) {
+  return b.updatedAt - a.updatedAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
+}
 
 async function settled<T>(sent: Promise<Sent<T>>) {
   const result = await sent
@@ -68,13 +73,20 @@ function useDropComments(options: {
       mentions,
     )
 
+  const threads = computed(() => {
+    const scope = options.scope?.()
+    const ids = scope && new Set(scope)
+    const source = options.source()
+    return (ids ? source.filter((comment) => ids.has(comment.id)) : source)
+      .map((comment) => toThread(comment, subject.value))
+      .sort(newestFirst)
+  })
+
   const transport: CommentsTransport = {
-    list: async () => {
-      const scope = options.scope?.()
-      return options
-        .source()
-        .filter((comment) => !scope || scope.includes(comment.id))
-        .map((comment) => toThread(comment, subject.value))
+    list: async ({ before, limit = 200 }) => {
+      const sorted = threads.value
+      const start = before ? sorted.findIndex((thread) => newestFirst(thread, before) > 0) : 0
+      return start === -1 ? [] : sorted.slice(start, start + limit)
     },
     get: async (input) => {
       const found = options
