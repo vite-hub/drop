@@ -42,15 +42,19 @@ test("receipts follow the Activity scope and acknowledge newly shown threads on 
     view.activityScope.value = ["a", "b"]
     view.commentsOpen.value = true
     await nextTick()
-    assert.deepEqual(receipts(), [["a", "a-reply", "b", "b-reply"]])
+    assert.deepEqual(receipts(), [["a", "b"]])
+
+    state.comments.data.value[1].replies.push({ id: "live-reply" })
+    await nextTick()
+    assert.equal(receipts().length, 1)
 
     view.activityScope.value = ["b", "c"]
     await nextTick()
-    assert.deepEqual(receipts().at(-1), ["b", "b-reply", "c", "c-reply"])
+    assert.deepEqual(receipts().at(-1), ["b", "c"])
 
     view.activityScope.value = null
     await nextTick()
-    assert.deepEqual(receipts().at(-1), ["a", "a-reply", "b", "b-reply", "c", "c-reply"])
+    assert.deepEqual(receipts().at(-1), ["a", "b", "c"])
     assert.equal(receipts().length, 3)
   } finally {
     scope.stop()

@@ -37,7 +37,7 @@ const text = (id, quote, extra = {}) => ({
   ...extra,
 })
 const markers = [
-  text("c1", "one set of numbers"),
+  text("c1", "one set of numbers", { replies: 1, repliers: [{ name: "Ben" }] }),
   // The dense paragraph: four comments whose cards stack down from their lines.
   text("c2", "behind the new API", { replies: 2 }),
   text("c3", "comment #12 stays #12"),
@@ -140,7 +140,7 @@ test("open text comments on a wide doc sit beside their text as bubbles and marg
         markers.map((m) => (m.id === "c1" ? { ...m, activity } : m)),
       )
     await change(working)
-    const dots = frame.locator('drop-bubble[data-id="c1"] .chip .drop-dots')
+    const dots = frame.locator('drop-bubble[data-id="c1"] .drop-dots')
     await dots.waitFor()
     assert.deepEqual(await geometry(), before)
     await change(null)

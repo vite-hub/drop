@@ -157,8 +157,8 @@ test(
       let unread = false
       await page.route(DROP + "/api/review/seen", async (route) => {
         if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS })
-        unread = false
-        return route.fulfill({ headers: CORS, json: { unseen: null } })
+        if (route.request().postDataJSON().messages.includes("reply")) unread = false
+        return route.fulfill({ headers: CORS, json: { unseen: unread ? { count: 1, messages: ["reply"] } : null } })
       })
       await page.route(
         (url) => url.origin === DROP && url.pathname.startsWith("/api/review/comments"),
@@ -239,8 +239,15 @@ test(
         agent,
       )
       await ui.locator(".pin .drop-dots").waitFor()
-      await watcher.click()
+      const cursorToggle = ui.locator("[data-act=people]")
+      const cursors = await cursorToggle.getAttribute("aria-pressed")
+      await cursorToggle.focus()
+      await page.keyboard.press("Tab")
+      const working = ui.getByRole("button", { name: /Codex.*Working.*Open comment #1/ })
+      await working.and(ui.locator(":focus")).waitFor()
+      await page.keyboard.press("Enter")
       await ui.locator(".thread .drop-activity").waitFor()
+      assert.equal(await cursorToggle.getAttribute("aria-pressed"), cursors)
       assert.equal(await ui.locator(".thread .drop-activity").textContent(), "Working")
       await ui.locator(".reply textarea").fill("draft reply")
       assert.deepEqual(await page.evaluate(() => window.__presence.local.typing), { thread: 1 })
@@ -258,7 +265,14 @@ test(
       await page.evaluate(() => window.__presence.notice({ type: "comments" }))
       await ui.locator(".pin .drop-unread").waitFor()
       assert.equal(await ui.locator(".pin .drop-dots").count(), 0)
-      await ui.locator(".pin").click()
+      await Promise.all([
+        page.waitForResponse(
+          (response) => response.url().endsWith("/api/review/seen") && response.request().method() === "POST",
+        ),
+        pickFromMenu(ui, "comments"),
+      ])
+      assert.equal(unread, true, "the list previews the root but not the unread reply")
+      await ui.locator(".row-item").filter({ hasText: "Keep these details" }).click()
       await ui.locator(".pin .drop-unread").waitFor({ state: "detached" })
       assert.equal(unread, false)
       await page.keyboard.press("Escape")

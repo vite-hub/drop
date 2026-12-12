@@ -359,9 +359,9 @@ export const INK = String.raw`const SVG = "http://www.w3.org/2000/svg";
   }
   ${REPLY_FACES}
   /** The faces of those who answered, where the count goes: m.repliers are the ones to draw, m.answered how many there are. */
-  function answeredFaces(m) {
+  function answeredFaces(m, includeActiveFace = true) {
     const replies = Array.isArray(m.repliers) ? m.repliers : [];
-    const busy = m.activity && !replies.some((p) => p.name === m.activity.name);
+    const busy = includeActiveFace && m.activity && !replies.some((p) => p.name === m.activity.name);
     const people = busy ? [m.activity, ...replies] : replies, total = (m.answered || replies.length) + (busy ? 1 : 0);
     if (!people.length) return null;
     const into = document.createElement("b");
@@ -697,9 +697,36 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     return m.kind === "image" ? imageLabel(el) === m.label : labelOf(el) === m.label;
   }
 
-  function elementForMarker(marker) {
+  function legacyAreaRisk() {
+    let candidates, meetsMinimum;
+    return (anchor) => {
+      candidates ??= Array.from(article.querySelectorAll("p, li")).filter((block) =>
+        !block.closest("pre, table, dl, nav, figure, .drop-embed, .drop-questions, [data-drop-added]") &&
+        !block.querySelector("p, ul, ol, pre, table, blockquote, div, figure, dl")
+      );
+      if (!candidates.some((block) => block.contains(anchor) || anchor.contains(block))) return false;
+      if (meetsMinimum !== undefined) return meetsMinimum;
+      let words = 0, longBlock = false;
+      for (const block of candidates) {
+        let text = "";
+        const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const node = walker.currentNode;
+          text += node.parentElement.closest("code, kbd, math, svg") ? " " : node.data;
+        }
+        words += (text.match(/\p{L}+/gu) || []).length;
+        longBlock ||= text.trim().length >= 200;
+        if (words >= 40 && longBlock) break;
+      }
+      meetsMinimum = words >= 40 && longBlock;
+      return meetsMinimum;
+    };
+  }
+
+  function elementForMarker(marker, shapeRisk = legacyAreaRisk()) {
     if (!marker) return null;
     const exact = query(marker.selector);
+    if (article && marker.kind === "area" && marker.areaLayout !== "plain" && (marker.earlier || (exact && shapeRisk(exact)))) return null;
     const wrapper = "div:is([data-wide], [data-fit]):has(> table)";
     const legacy = article && /^(.*\barticle) > table(?::nth-of-type\((\d+)\))?( > .+)?$/.exec(marker.selector || "");
     if (!legacy || query(legacy[1]) !== article || !article.querySelector(":scope > " + wrapper)) {
@@ -816,7 +843,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const pill = document.createElement("span");
     pill.className = "pl";
     pill.innerHTML = BUBBLE_ICON;
-    const faces = answeredFaces(m);
+    const faces = answeredFaces(m, false);
     if (faces) pill.appendChild(faces);
     else if (replies) { const count = document.createElement("b"); count.dataset.n = String(replies + 1); pill.appendChild(count); }
     activityBadge(pill, m.activity, m.unread);
@@ -970,10 +997,11 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     // Every anchor is measured before anything draws: a read after a write lays the page out again, once per comment
     // on each frame of a canvas pan.
     const places = [];
+    const shapeRisk = legacyAreaRisk();
     for (const m of markers) {
       if (m.kind === "image" || m.kind === "area") {
         // Placed from the anchor's current box, so areas and pins follow reflow.
-        const el = elementForMarker(m);
+        const el = elementForMarker(m, shapeRisk);
         if (!el) { unplaced.push(m.id); continue; }
         if (!shown.includes(m)) continue;
         resized.observe(el);
@@ -1449,7 +1477,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const ow = right > left ? thousandths(right, r.left, r.width) - ox : 0, oh = right > left ? thousandths(bottom, r.top, r.height) - oy : 0;
     // Every comment on the page keeps a picture of its box, so whoever reads it later (an agent too) sees what it's about.
     const n = zoom ? undefined : ++shots;
-    post({ type: "area", selector: pathOf(el, article), label: labelOf(under), ox, oy, ow, oh, rect: { left, top, right, bottom }, shot: n });
+    post({ type: "area", areaLayout: article ? "plain" : undefined, selector: pathOf(el, article), label: labelOf(under), ox, oy, ow, oh, rect: { left, top, right, bottom }, shot: n });
     placeDraft();
     if (n !== undefined) {
       const around = under.closest(TRANSIENT);
@@ -1866,7 +1894,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (session !== markSession || tool !== "mark") return;
     finishing = false;
     const n = ++shots;
-    post({ type: "area", selector: pathOf(anchor, article), label: labelOf(anchor), ox, oy, ow, oh, rect: { left, top, right, bottom }, quote: quote || undefined, ink: inkOf(list, r.left + (ox / 1000) * r.width, r.top + (oy / 1000) * r.height, (ow / 1000) * r.width, (oh / 1000) * r.height), shot: n });
+    post({ type: "area", areaLayout: article ? "plain" : undefined, selector: pathOf(anchor, article), label: labelOf(anchor), ox, oy, ow, oh, rect: { left, top, right, bottom }, quote: quote || undefined, ink: inkOf(list, r.left + (ox / 1000) * r.width, r.top + (oy / 1000) * r.height, (ow / 1000) * r.width, (oh / 1000) * r.height), shot: n });
     post({ type: "area-shot", shot: n, image: marked });
   }
 
@@ -2151,8 +2179,6 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.type === "width" && typeof m.column === "string") { document.documentElement.style.setProperty("--drop-column", m.column); render(); }
     // A root class hides the outline in Zen and tells comark-outline to recalculate its placement.
     if (m.type === "zen") { document.documentElement.classList.toggle("drop-zen", m.on === true); render(); }
-    // Shape prose (shared/prose-shape.ts): a Markdown doc lays its sentences out by clause.
-    if (m.type === "shape") { document.documentElement.classList.toggle("drop-shape", m.on === true); document.dispatchEvent(new Event("drop:shape")); render(); }
     // The comment whose thread Drop shows, if any: its card stays raised and its text marked while it's open.
     if (m.type === "active") {
       opened = typeof m.id === "string" ? m.id : null;

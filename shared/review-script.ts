@@ -163,16 +163,18 @@ drop-review-pill:is([edge=left], [edge=right]) .track { flex-direction: column; 
 .ink path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .ink .mk { stroke-opacity: .4; stroke-linecap: butt; }
 /* Who else is on the review now (the people button): their faces, ringed in their cursor's color. */
-.seg .people { gap: 0; padding: 0 6px; }
+.seg .people { display: flex; align-items: center; gap: 2px; }
+.seg .people [data-act=people] { gap: 0; padding: 0 6px; }
 .people .face { position: relative; display: grid; place-items: center; width: 20px; height: 20px; margin-left: 2px; overflow: visible; border-radius: 50%; background: var(--vitehub-pill-hover); color: inherit; font: 600 9px/1 ui-sans-serif, system-ui, sans-serif; box-shadow: 0 0 0 1.5px var(--face, transparent); transition: opacity 200ms ease, filter 200ms ease; }
+.seg .people button.face { width: 20px; height: 20px; padding: 0; }
 .people .face:first-child { margin-left: 0; }
 .people .face.agent { box-shadow: none; }
 .people .face img { border-radius: 50%; width: 100%; height: 100%; object-fit: cover; }
 .people .more { margin-left: 4px; font: 500 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
 /* Not a mode the pill has on: pressed only says the cursors show, which the faces' rings already say. */
-.seg .people[aria-pressed] { background: none; color: inherit; }
-.seg .people:hover { background: var(--vitehub-pill-hover); }
-.people[aria-pressed=false] .face { box-shadow: 0 0 0 1.5px var(--vitehub-pill-line); }
+.seg .people [data-act=people][aria-pressed] { background: none; color: inherit; }
+.seg .people [data-act=people]:hover { background: var(--vitehub-pill-hover); }
+.people[data-cursors-hidden] .face:not(.agent) { box-shadow: 0 0 0 1.5px var(--vitehub-pill-line); }
 @media (prefers-reduced-motion: reduce) { .people .face { transition: none; } }
 .folder:has(~ .bar[hidden]) { display: none !important; }
 .folder .spot { padding: 0 6px; min-width: 5ch; color: var(--vitehub-pill-strong); font-variant-numeric: tabular-nums; }
@@ -203,6 +205,7 @@ const ICONS = {
   eye: svg(
     `<path d="M24 128s40-72 104-72 104 72 104 72-40 72-104 72S24 128 24 128z"/><circle cx="128" cy="128" r="28"/>`,
   ),
+  cursor: svg(`<path d="M56 32l144 104-64 8-32 56z"/>`),
   image: svg(
     `<rect x="36" y="52" width="184" height="152" rx="16"/><circle cx="96" cy="108" r="16"/><path d="M36 172l52-52 48 48 32-32 52 52"/>`,
   ),
@@ -270,7 +273,7 @@ const MARKUP = `<div class="ui">
 <div class="mark" hidden></div>
 <div class="inked" hidden><svg class="ink"></svg></div>
 ${FOLDER}
-<div class="seg bar" slot="review"><div class="track" role="group" aria-label="Comments"><button type="button" data-act="comment" aria-label="Comments" title="Comment on the page">${ICONS.comment}<span class="caption">Comments</span><span class="count" hidden></span><span class="fresh" hidden></span></button><button type="button" class="eye" data-act="pins" hidden aria-pressed="false" title="Hide comments" aria-label="Hide comments">${ICONS.eye}</button><button type="button" data-act="prompt" aria-label="Copy prompt" hidden title="Copy a prompt for your agent to answer the open comments">${ICONS.prompt}<span class="caption">Copy prompt</span></button></div><button type="button" class="people" data-act="people" hidden aria-pressed="true"></button><span class="more"></span></div>
+<div class="seg bar" slot="review"><div class="track" role="group" aria-label="Comments"><button type="button" data-act="comment" aria-label="Comments" title="Comment on the page">${ICONS.comment}<span class="caption">Comments</span><span class="count" hidden></span><span class="fresh" hidden></span></button><button type="button" class="eye" data-act="pins" hidden aria-pressed="false" title="Hide comments" aria-label="Hide comments">${ICONS.eye}</button><button type="button" data-act="prompt" aria-label="Copy prompt" hidden title="Copy a prompt for your agent to answer the open comments">${ICONS.prompt}<span class="caption">Copy prompt</span></button></div><div class="people" role="group" aria-label="People here" hidden><button type="button" data-act="people" aria-pressed="true"></button></div><span class="more"></span></div>
 <div class="draw" hidden><div class="hint">Click a spot or drag over an area. Esc cancels.</div></div>
 <div class="box" hidden></div>
 <div class="paint" hidden><div class="hint">Draw on what should change. Shift draws straight, Enter when done, Esc cancels.</div></div>
@@ -564,7 +567,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const bar = $(".bar"), draw = $(".draw"), box = $(".box"), pop = $(".pop"), toast = $(".toast"), mark = $(".mark");
   const pinLayer = $(".pins"), thread = $(".thread"), list = $(".list"), listItems = $(".items", list);
   const commentButton = $("[data-act=comment]", bar), pinsButton = $("[data-act=pins]", bar), count = $(".count", bar), freshChip = $(".fresh", bar);
-  const peopleButton = $("[data-act=people]", bar);
+  const peopleGroup = $(".people", bar), peopleButton = $("[data-act=people]", peopleGroup);
   const showResolved = $("[data-act=resolved]", list), showOutdated = $("[data-act=outdated]", list), awayToggle = $(".away-toggle", list);
   const tools = $(".tools"), paint = $(".paint"), inked = $(".inked"), ink = $(".ink", inked);
   const gauge = $(".gauge");
@@ -1239,7 +1242,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function markSeen(opened) {
     const active = session;
     if (!active || active !== listedSession || listedPage !== pageKey() || targetId === "notes" || (!opened && list.hidden)) return;
-    const messages = (opened ? [opened] : shownList()).flatMap((item) => [item.messageId, ...item.replies.map((reply) => reply.id)]).filter(Boolean);
+    const messages = (opened ? [opened.messageId, ...opened.replies.map((reply) => reply.id)] : shownList().map((item) => item.messageId)).filter(Boolean);
     if (!messages.length) return;
     seenWrites = seenWrites.then(async () => {
       if (session !== active) return;
@@ -2321,7 +2324,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     presence.room.destroy();
     presence = null;
     cursors.set([]);
-    peopleButton.hidden = true;
+    peopleGroup.hidden = true;
     facesKey = "";
   }
   // A dropped socket comes back on its own while its ticket holds; after that, a new ticket.
@@ -2381,23 +2384,26 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const key = JSON.stringify([cursorsShown, people]);
     if (key === facesKey) return;
     facesKey = key;
-    peopleButton.hidden = !people.length;
-    if (!people.length) { peopleButton.textContent = ""; return; }
+    peopleGroup.hidden = !people.length;
+    for (const face of peopleGroup.querySelectorAll("button.face")) face.remove();
+    peopleButton.textContent = "";
+    if (!people.length) return;
     const describe = (person) => [person.name, person.via && "via " + person.via, person.owner, person.target ? (person.agent ? "Working" : "Typing") : person.agent && "Watching"].filter(Boolean).join(" \u00b7 ");
     const names = people.map(describe).join(", ");
     peopleButton.title = names + ". " + (cursorsShown ? "Hide cursors" : "Show cursors");
     peopleButton.setAttribute("aria-label", "Here now: " + peopleButton.title);
     peopleButton.setAttribute("aria-pressed", String(cursorsShown));
-    peopleButton.textContent = "";
+    peopleGroup.toggleAttribute("data-cursors-hidden", !cursorsShown);
     for (const person of people.slice(0, people.length > 3 ? 2 : 3)) {
-      const face = avatar(person, el("span", "face"));
+      const face = avatar(person, el(person.target ? "button" : "span", "face"));
       face.title = describe(person);
       if (person.agent) face.classList.add("agent");
       else face.style.setProperty("--face", person.color);
       if (person.target) {
+        face.type = "button";
+        face.setAttribute("aria-label", describe(person) + (person.target.thread ? ". Open comment #" + person.target.thread : ". Jump to comment draft"));
         face.appendChild(activityDots(true));
-        face.addEventListener("click", (e) => {
-          e.stopPropagation();
+        face.addEventListener("click", () => {
           const item = threads.find((t) => t.n === person.target.thread);
           if (item) {
             elementOf(item)?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -2406,10 +2412,11 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
             try { document.querySelector(person.target.selector)?.scrollIntoView({ block: "center", behavior: "smooth" }); } catch {}
           }
         });
-      }
-      peopleButton.appendChild(face);
+        peopleGroup.appendChild(face);
+      } else peopleButton.appendChild(face);
     }
     if (people.length > 3) peopleButton.appendChild(el("span", "more", "+" + (people.length - 2)));
+    if (!peopleButton.firstChild) peopleButton.innerHTML = ${JSON.stringify(ICONS.cursor)};
   }
   peopleButton.addEventListener("click", () => {
     cursorsShown = !cursorsShown;
@@ -2424,7 +2431,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // The reviewer's pointer, at most every 50 ms, only while someone else is here to see it.
   function pointerMoved(e) {
     lastInput = Date.now();
-    if (!presence || peopleButton.hidden || e.pointerType === "touch") return;
+    if (!presence || peopleGroup.hidden || e.pointerType === "touch") return;
     pointerAt = { x: e.clientX, y: e.clientY };
     const wait = 50 - (Date.now() - pointerSent);
     if (wait <= 0) sendPointer();

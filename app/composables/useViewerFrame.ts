@@ -42,8 +42,6 @@ export function useViewerFrame(options: {
   bottom: Ref<number>
   width: Ref<DocWidth>
   zen?: Ref<boolean>
-  shape?: Ref<boolean>
-  shapeFits?: Ref<boolean>
   annotations: ReturnType<typeof useViewerAnnotations>
   draft?: () => boolean
   comments?: Ref<{ style: "card" | "pin"; me: { name: string; image: string | null } | null; only: string[] }>
@@ -122,12 +120,6 @@ export function useViewerFrame(options: {
     (value) => (startZen = value),
     { immediate: true, flush: "sync" },
   )
-  let startShape = false
-  watch(
-    () => options.shape?.value ?? false,
-    (value) => (startShape = value),
-    { immediate: true, flush: "sync" },
-  )
   const variantBar = (html: string, { id, version } = drop.value) =>
     options.variantBar && html ? withVariantBar(html, `${id}@${version}`) : html
   const readPages = shallowRef(new Map<string, string | null>())
@@ -185,7 +177,6 @@ export function useViewerFrame(options: {
       startWidth,
       startZen,
       globalThis.location?.origin,
-      startShape,
     )
   }
   function frameContent() {
@@ -212,7 +203,6 @@ export function useViewerFrame(options: {
       startWidth,
       startZen,
       globalThis.location?.origin,
-      startShape,
     )
   }
 
@@ -277,11 +267,6 @@ export function useViewerFrame(options: {
   }
 
   const unplaced = ref(new Set<string>())
-  const shapeFits = options.shapeFits ?? ref(false)
-  watch(
-    () => drop.value.id,
-    () => (shapeFits.value = false),
-  )
 
   let runtimeReports: { id: string; version: number; errors: RuntimeReport[] } | null = null
   async function postRuntimeReports({ id, version, errors }: { id: string; version: number; errors: RuntimeReport[] }) {
@@ -484,9 +469,6 @@ export function useViewerFrame(options: {
         if (message.fallback) kept.value = null
         else if (!isDraft()) draftFrame.value = false
         return
-      case "shape-fits":
-        shapeFits.value = message.fits
-        return
       case "tool":
         frameTool.value = message.tool
         return
@@ -583,6 +565,7 @@ export function useViewerFrame(options: {
             id,
             n,
             kind,
+            areaLayout,
             selector,
             ox,
             oy,
@@ -605,6 +588,7 @@ export function useViewerFrame(options: {
             id,
             n,
             kind,
+            areaLayout,
             selector,
             ox,
             oy,
@@ -692,10 +676,6 @@ export function useViewerFrame(options: {
   watch(
     [ready, () => options.zen?.value ?? false],
     ([loaded, zen]) => loaded && drop.value.kind === "markdown" && send({ type: "zen", on: zen }),
-  )
-  watch(
-    [ready, () => options.shape?.value ?? false],
-    ([loaded, shape]) => loaded && drop.value.kind === "markdown" && send({ type: "shape", on: shape }),
   )
   useEventListener("keydown", (event: KeyboardEvent) => {
     const scroll = ready.value && frameScrollKey(event)
