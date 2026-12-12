@@ -33,7 +33,8 @@ test.each(testScopes)("a refreshed token still opens /mcp after its session expi
       ...mcpOAuth({
         resource,
         loginPage: "/oauth",
-        provider: { codeExpiresIn: 30 * 60, enforcePerClientResources: false },
+        // Each in-memory database needs its own resource rows, even when the origin is shared.
+        provider: { codeExpiresIn: 30 * 60, enforcePerClientResources: false, resourceSeedScope: "adapter" },
       }),
     ],
   }

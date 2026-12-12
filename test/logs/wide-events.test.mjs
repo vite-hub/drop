@@ -385,7 +385,7 @@ test("the hourly cleanup emits one event a run, with each step's count, and name
     .run("code-images/expired.png", "owner", 10, now - 1)
   state.failDelete = true
   const runId = `run_cleanup_${new Date(now).toISOString()}`
-  await assert.rejects(cleanup.handler({ scheduledAt: new Date(now), id: runId }))
+  await assert.rejects(cleanup.run({ scheduledAt: new Date(now), id: runId }))
   const runs = background.filter((event) => event.action === "cleanup")
   assert.equal(runs.length, 1)
   const [run] = runs
@@ -478,7 +478,7 @@ test("a purge that fails halfway still lists the drops the run deleted", async (
   sql.exec(`CREATE TRIGGER fail_second BEFORE DELETE ON drops WHEN old.id = 'second'
     BEGIN SELECT RAISE(ABORT, 'second is stuck'); END`)
   try {
-    await assert.rejects(cleanup.handler({ scheduledAt: new Date(now) }), /second is stuck/)
+    await assert.rejects(cleanup.run({ scheduledAt: new Date(now) }), /second is stuck/)
   } finally {
     sql.exec("DROP TRIGGER fail_second")
   }

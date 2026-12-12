@@ -1,6 +1,6 @@
 import type { H3Event } from "vite-hub/server"
 import * as v from "valibot"
-import { isRealtimeAvailable, notifyRealtimeRoom } from "vite-hub/realtime/server"
+import { isRealtimeAvailable, useRealtime } from "vite-hub/realtime/server"
 import { siteMatches } from "#shared/review"
 import type { DropThread } from "./comments"
 import { type DropRow, findDrop, permissions } from "./drops"
@@ -14,13 +14,19 @@ export const PRESENCE = isRealtimeAvailable()
 export const presenceRoom = (event: H3Event | undefined, drop: Pick<DropRow, "id">) =>
   keyedName(event, "presence", drop.id)
 
+async function notifyPresence(event: H3Event | undefined, id: string, type: "approval" | "comments") {
+  try {
+    const room = await presenceRoom(event, { id })
+    const [error] = await useRealtime("presence").room(room).notify({ type })
+    if (error) throw error
+  } catch (error) {
+    logError(event, error, { [type]: { notice: "failed" } })
+  }
+}
+
 export async function noticeApproval(event: H3Event, drop: Pick<DropRow, "id">) {
   if (!PRESENCE) return
-  try {
-    await notifyRealtimeRoom("presence", await presenceRoom(event, drop), { type: "approval" })
-  } catch (error) {
-    logError(event, error, { approval: { notice: "failed" } })
-  }
+  await notifyPresence(event, drop.id, "approval")
 }
 
 export async function noticeComments(event: H3Event | undefined, drop: Pick<DropRow, "id">, threads: DropThread[]) {
@@ -32,13 +38,7 @@ export async function noticeComments(event: H3Event | undefined, drop: Pick<Drop
       ids.add(thread.meta.dropId)
     }
   }
-  await Promise.all(
-    [...ids].map((id) =>
-      presenceRoom(event, { id })
-        .then((room) => notifyRealtimeRoom("presence", room, { type: "comments" }))
-        .catch((error: unknown) => logError(event, error, { comments: { notice: "failed" } })),
-    ),
-  )
+  await Promise.all([...ids].map((id) => notifyPresence(event, id, "comments")))
 }
 
 export const presenceOpen = (drop: DropRow, who: Identity | null) =>

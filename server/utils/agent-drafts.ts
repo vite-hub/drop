@@ -1,6 +1,6 @@
 import * as v from "valibot"
 import { blob } from "vite-hub/blob"
-import { isRealtimeAvailable, notifyRealtimeRoom } from "vite-hub/realtime/server"
+import { isRealtimeAvailable, useRealtime } from "vite-hub/realtime/server"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import { actorOf, agentOf, sessionThreadOf } from "./comments"
 import { findDrop, findDropByRef, permissions, requireBase } from "./drops"
@@ -84,9 +84,8 @@ export async function writeAgentDraft(
   if (drop.kind !== "markdown")
     throw new HTTPError({ status: 400, message: `${drop.id} is a ${drop.kind}: only a Markdown doc takes a draft.` })
   requireBase(drop, input.base)
-  const decision = await draftBurst(event, drop.id, who.userId)
-  if (!decision.allowed) {
-    const retryAfter = Math.ceil(decision.retryAfter ?? 60) || 60
+  const retryAfter = await draftBurst(event, drop.id, who.userId)
+  if (retryAfter) {
     throw new HTTPError({
       status: 429,
       message: `At most ${PUBLISH_BURST} drafts a minute: send the next one in ${retryAfter} seconds, with the whole Markdown so far.`,
@@ -108,7 +107,8 @@ export async function writeAgentDraft(
   })
   if (error) throw error
   if (!before) await refreshLatest(drop.id)
-  await notifyRealtimeRoom("latest", drop.id, { type: "draft", rev: draft.rev })
+  const [noticeError] = await useRealtime("latest").room(drop.id).notify({ type: "draft", rev: draft.rev })
+  if (noticeError) throw noticeError
   return { id: drop.id, rev: draft.rev, base: draft.base, started: !before }
 }
 
@@ -119,13 +119,13 @@ export async function clearAgentDraft(id: string) {
 
 export async function cleanupIdleAgentDrafts(at: Date) {
   const idle: string[] = []
-  let cursor: string | undefined
+  let cursor: string | null = null
   do {
     const [error, page] = await blob.list({ prefix: PREFIX, cursor })
     if (error) throw error
-    for (const file of page.blobs)
+    for (const file of page.items)
       if (file.pathname.startsWith(PREFIX) && !fresh(file.uploadedAt.getTime(), at.getTime())) idle.push(file.pathname)
-    cursor = page.hasMore ? page.cursor : undefined
+    cursor = page.cursor
   } while (cursor)
   if (!idle.length) return { deleted: 0 }
   const [error] = await blob.delete(idle)

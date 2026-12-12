@@ -39,12 +39,18 @@ export const checkRateLimit = async (_event, bucket, options) => {
   const count = counts ? (counts.get(key) ?? 0) + 1 : 0
   counts?.set(key, count)
   const retryAfter = "burstRetryAfter" in globalThis.dropTest ? globalThis.dropTest.burstRetryAfter : 42
-  return [undefined, globalThis.dropTest.failBurst || count > options.limit ? { allowed: false, reason: "limited", retryAfter, limit: options.limit, windowMs: 60000 } : { allowed: true, limit: options.limit, windowMs: 60000 }]
+  if (globalThis.dropTest.failBurst === "unavailable") return [{ code: "RATE_LIMIT_UNAVAILABLE" }, undefined]
+  const countsData = { limit: options.limit, windowMs: 60000 }
+  if (globalThis.dropTest.failBurst || count > options.limit)
+    return [{ code: "RATE_LIMIT_LIMITED", data: { ...countsData, retryAfter } }, undefined]
+  return [undefined, countsData]
 }
 export const requireRateLimit = async (...args) => {
-  const [, decision] = await checkRateLimit(...args)
-  if (decision.allowed) return
-  throw new HTTPError({ status: 429, statusText: "Too Many Requests", message: args[2].message ?? "Rate limit exceeded.", headers: decision.retryAfter === undefined ? undefined : { "Retry-After": String(decision.retryAfter) } })
+  const [error, decision] = await checkRateLimit(...args)
+  if (!error) return decision
+  if (error.code === "RATE_LIMIT_UNAVAILABLE") throw new HTTPError({ status: 503, data: { code: error.code } })
+  const { retryAfter } = error.data
+  throw new HTTPError({ status: 429, statusText: "Too Many Requests", message: args[2].message ?? "Rate limit exceeded.", headers: retryAfter === undefined ? undefined : { "Retry-After": String(retryAfter) } })
 }`,
   "vite-hub/schedule": "export const defineSchedule = value => value",
   // The hourly cleanup's MCP client sweep needs the app's Auth, which tests don't build; it only counts the calls.
@@ -60,8 +66,8 @@ export const checkAuthMember = async (userId) => {
   const [row] = await globalThis.dropTest.db.all(sql\`SELECT email FROM user WHERE id = \${userId}\`)
   return row && listed.includes(row.email.toLowerCase()) ? [undefined, undefined] : [{ code: "AUTH_NOT_MEMBER" }, undefined]
 }
-// requireCaller: JWT-shaped bearers use \`dropTest.mcpCaller\` or \`dropTest.mcpRefusal\`; otherwise use the browser session.
-export const requireCaller = async (event) => {
+// checkCaller: JWT-shaped bearers use \`dropTest.mcpCaller\` or \`dropTest.mcpRefusal\`; otherwise use the browser session.
+export const checkCaller = async (event) => {
   const headers = event.req.headers
   if (/^Bearer\\s+[\\w-]+\\.[\\w-]+\\.[\\w-]+$/i.test(headers.get("authorization") ?? "")) {
     const caller = globalThis.dropTest.mcpCaller
@@ -78,8 +84,17 @@ export const useAuth = () => {
   return { api: globalThis.dropTest.authApi }
 }
 export default () => new Response(null, { status: 404 })`,
-  "vite-hub/realtime/server":
-    "export const isRealtimeAvailable = () => globalThis.dropTest?.realtime !== false; export const refreshRealtimeDocument = async () => true; export const blobDocument = () => ({ kind: 'blob' }); export const notifyRealtimeRoom = async (definition, room, body) => { globalThis.dropTest.notices.push({ definition, room, body }) }",
+  "vite-hub/realtime/server": `export const isRealtimeAvailable = () => globalThis.dropTest?.realtime !== false
+export const blobDocument = () => ({ kind: 'blob' })
+export const useRealtime = definition => ({
+  room: room => ({
+    refresh: async () => [undefined, { reseeded: true }],
+    notify: async body => {
+      globalThis.dropTest.notices.push({ definition, room, body })
+      return [undefined, { delivered: 1 }]
+    }
+  })
+})`,
   "vite-hub/env": `const optionalSecret = (value) => value ? { unseal: () => value } : undefined;
     export const deriveSecret = async (purpose) => \`test-secret:\${purpose}\`;
     export const useServerEnv = () => {

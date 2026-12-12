@@ -1,6 +1,6 @@
 import { HTTPError } from "vite-hub/server"
 import { blob } from "vite-hub/blob"
-import { isRealtimeAvailable, refreshRealtimeDocument } from "vite-hub/realtime/server"
+import { isRealtimeAvailable, useRealtime } from "vite-hub/realtime/server"
 import { draftPath } from "#shared/draft-paths"
 import { background } from "./logs"
 
@@ -35,5 +35,6 @@ export async function deleteDrafts(drops: Version[]) {
 }
 
 export async function refreshLatest(id: string) {
-  await refreshRealtimeDocument("latest", id)
+  const [error] = await useRealtime("latest").room(id).refresh()
+  if (error) throw error
 }
