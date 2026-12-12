@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm"
 import type { H3Event } from "vite-hub/server"
-import { requireCaller, useAuth } from "vite-hub/auth/server"
+import { checkCaller, useAuth } from "vite-hub/auth/server"
 import { db } from "vite-hub/database"
 import { user as users } from "../databases/default/index"
 import { authError } from "./auth-errors"
@@ -87,7 +87,7 @@ async function verify(event: H3Event): Promise<Identity | null> {
 async function resolveIdentity(event: H3Event): Promise<Identity | null> {
   const headers = event.res.headers
   const previousCookies = headers.getSetCookie()
-  const result = await requireCaller(event)
+  const result = await checkCaller(event)
     .catch((error: unknown) => {
       rethrowMembershipOutage(error)
       logError(event, error, { identity: { session: "failed" } })

@@ -118,10 +118,11 @@ export const state = (globalThis.dropTest = {
     list: async ({ prefix = "" } = {}) => [
       null,
       {
-        blobs: [...objects]
+        items: [...objects]
           .filter(([pathname]) => pathname.startsWith(prefix))
           .map(([pathname, file]) => ({ pathname, uploadedAt: file.uploadedAt })),
-        hasMore: false,
+        cursor: null,
+        folders: [],
       },
     ],
     get: async (key) => {

@@ -144,13 +144,9 @@ export async function withDropQuota<T>(
     if (cost.app.bytes > usage.app.bytes)
       throw new DropQuotaError(quotaFailure("appBytes", cost.app.bytes, usage.app.bytes))
   }
-  const burst = event && !useServerEnv().drop.testSignin && (await publishBurst(event, ownerId, cost.docImage))
-  if (burst && !burst.allowed) {
-    if (burst.reason === "unavailable")
-      throw new HTTPError({ status: 503, statusText: "Rate limiting is unavailable.", cause: burst.cause })
-    throw new DropQuotaError(
-      quotaFailure("burstPublishes", PUBLISH_BURST, PUBLISH_BURST, Math.ceil(burst.retryAfter ?? 60) || 60),
-    )
+  if (event && !useServerEnv().drop.testSignin) {
+    const retryAfter = await publishBurst(event, ownerId, cost.docImage)
+    if (retryAfter) throw new DropQuotaError(quotaFailure("burstPublishes", PUBLISH_BURST, PUBLISH_BURST, retryAfter))
   }
 
   const id = crypto.randomUUID()

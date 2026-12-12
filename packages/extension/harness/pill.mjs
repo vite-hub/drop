@@ -245,7 +245,7 @@ try {
       if (fake.shots.size) throw new Error("a screenshot reached the Drop before Send")
 
       await ui.getByRole("button", { name: "Send" }).click()
-      await ui.getByText("Sent as #1.").waitFor()
+      await ui.getByRole("button", { name: /^Comment #1 by / }).waitFor()
       const [thread] = sent(REVIEW.id)
       if (thread?.body !== "Bigger block" || !thread.screenshot) throw new Error(JSON.stringify(thread))
       const shot = Buffer.from(fake.shots.get(thread.screenshot)).toString("base64")

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { createHmac } from "node:crypto"
 import { readdir, readFile } from "node:fs/promises"
-import { requireCaller, withAnonymousAuthorization } from "@vite-hub/auth/server"
+import { checkCaller, withAnonymousAuthorization } from "@vite-hub/auth/server"
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { admin } from "better-auth/plugins"
@@ -105,7 +105,7 @@ test("GitHub outages wrapped by the real caller translate to a retryable 503", a
   const definition = githubOutage()
   const request = new Request("https://drop.example/api/me", { headers: { cookie: cookie("outage-token") } })
   await assert.rejects(
-    requireCaller(request, definition).catch((error) => {
+    checkCaller(request, definition).catch((error) => {
       assert.equal(error.code, "AUTH_PROVIDER_OPERATION_FAILED")
       assert.equal(error.cause.body.code, "AUTH_GITHUB_UNAVAILABLE")
       rethrowMembershipOutage(error)

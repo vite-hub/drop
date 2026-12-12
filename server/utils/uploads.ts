@@ -96,7 +96,7 @@ export async function publishUploadOnce<T>(
       published = { value: await publish() }
       return true
     },
-    { ttl: Math.max(60, seconds), timeout: seconds },
+    { ttl: `${Math.max(60, seconds)}s`, timeout: `${seconds}s` },
   )
   if (error && error.code !== "DATABASE_IDEMPOTENCY_IN_PROGRESS") throw error
   return published ?? null

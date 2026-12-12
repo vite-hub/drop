@@ -20,7 +20,29 @@ import {
 } from "../../lib/page"
 
 const STEPS = 5
-const TRY_URL = "https://example.com/"
+const TRY_PAGES = [
+  {
+    url: "https://arxiv.org/pdf/1706.03762",
+    icon: "i-mingcute-pdf-line",
+    label: "Attention Is All You Need",
+    detail: "A research paper, as a PDF",
+    pdf: true,
+  },
+  {
+    url: "https://en.wikipedia.org/wiki/Large_language_model",
+    icon: "i-mingcute-book-6-line",
+    label: "Large language model",
+    detail: "An article on Wikipedia",
+    pdf: false,
+  },
+  {
+    url: "https://github.com/vuejs/core",
+    icon: "i-mingcute-github-line",
+    label: "vuejs/core",
+    detail: "A README on GitHub",
+    pdf: false,
+  },
+].filter((page) => !(page.pdf && isFirefox))
 
 const { state, error, busy, act } = useBackground()
 const { problem, detail, connecting, connect } = useConnect(state)
@@ -32,7 +54,7 @@ const allowed = ref(false)
 const hand = ref<Hand>("press")
 const handDenied = ref(false)
 const keys = ref<string[]>([])
-const tried = ref(false)
+const tried = ref<string>()
 
 onMounted(async () => {
   await act("state.get", {})
@@ -86,9 +108,9 @@ async function backToPage() {
   if (own?.id !== undefined) await browser.tabs.remove(own.id)
 }
 
-function tryIt() {
-  tried.value = true
-  return browser.tabs.create({ url: TRY_URL })
+function tryIt(url: string) {
+  tried.value = url
+  return browser.tabs.create({ url })
 }
 </script>
 
@@ -207,7 +229,7 @@ function tryIt() {
       <section v-else class="mt-2 flex flex-col gap-6" data-step="try">
         <div class="flex flex-col gap-2">
           <h1 ref="heading" tabindex="-1" class="text-2xl font-semibold text-highlighted outline-none">Try it</h1>
-          <p class="text-muted">Keep Drop one click away.</p>
+          <p class="text-muted">Keep Drop one click away, then open a page and leave a note on it.</p>
         </div>
         <template v-if="isFirefox">
           <p>
@@ -243,6 +265,28 @@ function tryIt() {
         <p v-else class="text-sm text-muted" data-testid="shortcut">
           You can set a keyboard shortcut for Drop in your browser's extension settings.
         </p>
+        <div class="flex flex-col gap-2" data-testid="try-pages">
+          <a
+            v-for="page in TRY_PAGES"
+            :key="page.url"
+            :href="page.url"
+            class="flex items-center gap-3 rounded-lg border border-default p-3 transition-colors hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary"
+            @click.prevent="tryIt(page.url)"
+          >
+            <UIcon :name="page.icon" class="size-5 shrink-0 text-muted" />
+            <span class="min-w-0 flex-1">
+              <span class="block truncate font-medium text-highlighted">{{ page.label }}</span>
+              <span class="block truncate text-sm text-muted">{{ page.detail }}</span>
+            </span>
+            <UIcon
+              :name="tried === page.url ? 'i-mingcute-check-line' : 'i-mingcute-arrow-right-up-line'"
+              class="size-4 shrink-0 text-dimmed"
+            />
+          </a>
+          <p class="text-sm text-muted">
+            Or open any page{{ isFirefox ? "" : " or PDF" }} you like and press Drop there.
+          </p>
+        </div>
         <div v-if="!connected" class="flex items-center gap-3 rounded-lg bg-elevated p-4 text-sm">
           <UIcon name="i-mingcute-information-line" class="size-5 shrink-0 text-muted" />
           <span class="flex-1"
@@ -303,9 +347,8 @@ function tryIt() {
           @click="saveHand"
         />
         <p v-else-if="tried" class="flex items-center gap-2 text-sm text-muted" role="status">
-          <UIcon name="i-mingcute-check-line" class="size-4" />Opened example.com in a new tab
+          <UIcon name="i-mingcute-check-line" class="size-4" />Opened in a new tab
         </p>
-        <UButton v-else color="neutral" label="Try it on example.com" @click="tryIt" />
       </footer>
     </main>
   </UApp>

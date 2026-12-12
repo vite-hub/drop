@@ -1,0 +1,34 @@
+diff --git a/dist/internal/server.js b/dist/internal/server.js
+index 0ced9a4527fb67f1a8329a801d26290e3ed34a7d..07f024649a3dc3a9439f292ca9437afc85f85dda 100644
+--- a/dist/internal/server.js
++++ b/dist/internal/server.js
+@@ -5,7 +5,6 @@ import { n as isRealtimeDocumentConflict, t as RealtimeDocumentConflict } from "
+ import { a as keepRealtimeFinalNewline, c as realtimeJsonEqual, d as writeRealtimeStatus, i as diffRealtimeYDoc, l as realtimeStatusFingerprint, n as containsRealtimeState, o as readRealtimeYDoc, r as createRealtimeYDoc, s as realtimeCodecReadsBack, t as checkRealtimeBody, u as writeRealtimeFields } from "../document-CXD_Vd9O.js";
+ import { n as realtimeDocumentLayout, t as readRealtimeStatus } from "../layout-BboNac2F.js";
+ import { n as assertRealtimeCheckpoint, t as assertRealtimeAccess } from "../definition-B15i2XvP.js";
+-import { r as realtimeMarkdownEditor } from "../editor-DzhKM4Gt.js";
+ import { i as workspaceDocument, n as isRealtimeWorkspaceDocument, r as readRealtimeWorkspaceDocument, t as blobDocument } from "../blob-document-C152J-Oh.js";
+ import { _ as roomRequestError, a as refreshLogFields, b as toDurableRequestReply, c as defaultRequestWait, d as isDurableSockets, f as isRealtimeDurableObjectNamespace, l as durableRoomsInstance, m as localRequesters, n as localPeopleReaders, p as localNotifiers, r as localRefreshers, s as defaultRequestTimeout, t as internalRefreshHeader, u as internalRequestHeader, y as routePrefix } from "../room-calls-C-RqmpBx.js";
+ import { i as requestLog, n as realtimeRoomFields, r as realtimeRoomLabel, t as logRealtime } from "../log-NlQi6kow.js";
+@@ -742,10 +741,11 @@ function roomScope(definition, user) {
+ 	if (definition.document !== false || definition.scope !== "user") return void 0;
+ 	return user === null ? "anonymous" : `user:${user}`;
+ }
++const defaultEditor = async () => (await import("../editor-DzhKM4Gt.js")).r;
+ async function restoreRealtimeDocument(markdown, baselineDigest, stored) {
+ 	const update = storedUpdate(stored?.update_blob);
+ 	const storedDigest = typeof stored?.baseline_digest === "string" ? stored.baseline_digest : void 0;
+-	if (!update || storedDigest !== baselineDigest) return await createRealtimeYDoc(realtimeMarkdownEditor, { body: markdown });
++	if (!update || storedDigest !== baselineDigest) return await createRealtimeYDoc(await defaultEditor(), { body: markdown });
+ 	const document = new Y.Doc();
+ 	try {
+ 		Y.applyUpdate(document, update);
+@@ -812,7 +812,7 @@ function resolveRealtimeDefinition(definition) {
+ 		name: "maxWait",
+ 		reason: "below-debounce"
+ 	});
+-	const configured = definition.editor ?? realtimeMarkdownEditor;
++	const configured = definition.editor ?? defaultEditor;
+ 	const resolved = {
+ 		adapter,
+ 		definition,

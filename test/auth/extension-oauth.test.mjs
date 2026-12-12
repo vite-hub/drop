@@ -127,11 +127,11 @@ const { verifyAppAccessToken } = Object.values(await import(pathToFileURL(join(d
 )
 
 /**
- * Drop's real check on every route, `/mcp` included: server/utils/identity.ts → `requireCaller()` → `readCaller()`
+ * Drop's real check on every route, `/mcp` included: server/utils/identity.ts → `checkCaller()` → `readCaller()`
  * (@vite-hub/auth dist/server-*.js) → `verifyAppAccessToken(token, origin, url, auth)`, which takes the `mcpOAuth()`
  * resource at the request's path, or the first one at its origin when no path matches.
  */
-async function requireCallerAccepts(auth, url, accessToken) {
+async function checkCallerAccepts(auth, url, accessToken) {
   const parsed = new URL(url)
   const [error] = await verifyAppAccessToken(accessToken, parsed.origin, parsed, auth)
   return error ? error.data?.reason : "ok"
@@ -152,7 +152,8 @@ async function strictMcpAccepts(auth, accessToken) {
 const today = await setUp({
   resource: mcp,
   loginPage: "/oauth",
-  provider: { codeExpiresIn: 30 * 60, enforcePerClientResources: false },
+  // Seed the single-resource fixture separately from the two-resource Drop database below.
+  provider: { codeExpiresIn: 30 * 60, enforcePerClientResources: false, resourceSeedScope: "adapter" },
 })
 const two = await setUp(dropOAuth(origin))
 afterAll(() => {
@@ -234,8 +235,8 @@ test("3c. a notes refresh token can't be renewed into an /mcp token", async () =
   assert.equal(widened.body.error, "invalid_target")
 })
 
-test("4a. /mcp through Drop's identify() (requireCaller) refuses the notes token", async () => {
-  assert.equal(await requireCallerAccepts(two.auth, mcp, state.notes.access_token), "wrong_resource")
+test("4a. /mcp through Drop's identify() (checkCaller) refuses the notes token", async () => {
+  assert.equal(await checkCallerAccepts(two.auth, mcp, state.notes.access_token), "wrong_resource")
 })
 
 test("4b. /mcp through verifyMcpRequest() at its own path refuses the notes token", async () => {
@@ -266,8 +267,8 @@ test("4d. a notes route that requires aud=/api/review/notes refuses an MCP token
   state.mcpToken = issued.body.access_token
 })
 
-test("4e. a notes route behind Drop's identify() (requireCaller) refuses an MCP token", async () => {
-  assert.equal(await requireCallerAccepts(two.auth, notes, state.mcpToken), "wrong_resource")
+test("4e. a notes route behind Drop's identify() (checkCaller) refuses an MCP token", async () => {
+  assert.equal(await checkCallerAccepts(two.auth, notes, state.mcpToken), "wrong_resource")
 })
 
 test("5a. revoking the client the way DELETE /api/agents/<id> does makes the refresh fail", async () => {

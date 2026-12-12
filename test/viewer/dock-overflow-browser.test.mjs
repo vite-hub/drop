@@ -1691,11 +1691,13 @@ async function openDock(page, path = "") {
   await page.unroute("**/*")
   if (withViteHub) {
     await page.route("**/_vitehub/**", (route) => {
-      switch (new URL(route.request().url()).pathname) {
+      const { pathname } = new URL(route.request().url())
+      switch (pathname) {
         case "/_vitehub/page/assets/loader.js":
+        case "/_vitehub/page/assets/runtime-v1.js":
           return route.fulfill({
             contentType: "text/javascript",
-            body: readFileSync(`${root}node_modules/@vite-hub/comments/dist/page/loader.js`, "utf8"),
+            body: readFileSync(`${root}node_modules/@vite-hub/comments/dist/page/${pathname.split("/").pop()}`, "utf8"),
           })
         case "/_vitehub/page/tools":
           return route.fulfill({

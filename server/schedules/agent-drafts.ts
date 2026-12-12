@@ -5,7 +5,7 @@ import { background } from "../utils/logs"
 export default defineSchedule({
   cron: "*/5 * * * *",
   manual: false,
-  async handler({ scheduledAt }) {
+  async run({ scheduledAt }) {
     if (!isRealtimeAvailable()) return
     const { cleanupIdleAgentDrafts } = await import("../utils/agent-drafts")
     const result = await cleanupIdleAgentDrafts(scheduledAt)

@@ -94,17 +94,17 @@ test("comment composers tab in reading order, images to Send, and send with the 
     await comment.click()
     await page.mouse.click(100, 100)
     await note.fill("Remove this option")
-    await page.keyboard.press("Enter")
+    // Shift+Enter starts a new line; Enter sends, as in Drop.
+    await page.keyboard.press("Shift+Enter")
     assert.equal(await note.inputValue(), "Remove this option\n")
     assert.equal(await page.evaluate(() => window.sent.length), 0)
-    // The footer reads left to right: images, Cancel, then Send last, where the eye ends.
-    await page.keyboard.press("Tab")
+    // The box reads left to right: images, the note, then Send last.
+    await page.keyboard.press("Shift+Tab")
     assert.equal(await focused(ui.getByRole("button", { name: "Add images" })), true)
     await page.keyboard.press("Tab")
-    assert.equal(await focused(ui.getByRole("button", { name: "Cancel", exact: true })), true)
     await page.keyboard.press("Tab")
     assert.equal(await focused(ui.getByRole("button", { name: "Send", exact: true })), true)
-    assert.match(await ui.locator(".pop [type=submit]").getAttribute("title"), /Send \((⌘|Ctrl\+)Enter\)/)
+    assert.equal(await ui.locator(".pop [type=submit]").getAttribute("title"), "Send (Enter)")
     await page.keyboard.press("Escape")
     assert.equal(await focused(comment), true)
 
@@ -114,7 +114,6 @@ test("comment composers tab in reading order, images to Send, and send with the 
       await note.fill("Remove this option")
       await note.dispatchEvent("keydown", { key: "Enter", metaKey: true, isComposing: true })
       assert.equal(await page.evaluate(() => window.sent.length), index)
-      if (key === "Enter") await ui.getByRole("button", { name: "Send", exact: true }).focus()
       await page.keyboard.press(key)
       await page.waitForFunction((count) => window.sent.length === count, index + 1)
       await ui.locator(".pop").waitFor({ state: "hidden" })

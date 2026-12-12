@@ -1,5 +1,5 @@
 import { defineHandler, type H3Event } from "vite-hub/server"
-import { describeActs, nextWatch, ownerActs, watchedDrops, watchKey, type WatchKey } from "../utils/watch"
+import { describeActs, nextWatch, watchActs, watchedDrops, watchKey, type WatchKey } from "../utils/watch"
 
 const answer = (status: number, text: string | null) =>
   new Response(text, {
@@ -30,7 +30,7 @@ export default defineHandler(async (event) => {
 
 async function check(event: H3Event, key: WatchKey) {
   const found = await watchedDrops(event, key)
-    .then(async (drops) => drops && { drops, acts: await ownerActs(drops, key) })
+    .then(async (drops) => drops && { drops, acts: await watchActs(event, drops, key) })
     .catch(() => undefined)
   if (found === undefined) return answer(503, null)
   if (found === null) return answer(410, "Nothing left to watch. Stop watching.")

@@ -10,6 +10,7 @@ const extension = fileURLToPath(new URL("../.output/chrome-mv3", import.meta.url
 const headless = process.env.DROP_E2E_HEADED !== "1"
 const shots = join(results, "onboarding")
 const out = { browser: "chromium", checks: {}, shots: [] }
+const TRY_WIKI = "https://en.wikipedia.org/wiki/Large_language_model"
 mkdirSync(shots, { recursive: true })
 
 const ACCOUNT = {
@@ -113,7 +114,7 @@ async function screens(scheme) {
     await shot(page, tag("welcome-4"))
     await page.getByRole("radio", { name: /Only when I press/ }).click()
     await button(page, "Continue").click()
-    await page.getByText("Keep Drop one click away.").waitFor()
+    await page.getByRole("heading", { name: "Try it" }).waitFor()
     await shot(page, tag("welcome-5"))
 
     await seed({ link: ACCOUNT, kept: ["https://www.example.com", "https://acme.example.com"] })
@@ -162,7 +163,7 @@ async function focusOn(page, name, limit = 20) {
       const element = document.activeElement
       return (element?.getAttribute("aria-label") ?? element?.textContent ?? "").trim()
     })
-    if (label === name) return presses
+    if (typeof name === "string" ? label === name : name.test(label)) return presses
   }
   throw new Error(`Tab never reached ${name}`)
 }
@@ -208,12 +209,15 @@ async function keyboard() {
       throw new Error("ArrowUp didn't pick")
     presses.continue4 = await focusOn(page, "Continue")
     await page.keyboard.press("Enter")
-    await page.getByText("Keep Drop one click away.").waitFor()
-    presses.tryIt = await focusOn(page, "Try it on example.com")
+    await page.getByRole("heading", { name: "Try it" }).waitFor()
+    presses.tryIt = await focusOn(page, /^Large language model/)
+    await context.route(TRY_WIKI, (route) => route.fulfill({ contentType: "text/html", body: "Wikipedia example" }))
     const tab = context.waitForEvent("page")
     await page.keyboard.press("Enter")
-    await tab
-    await page.getByText("Opened example.com in a new tab").waitFor()
+    const example = await tab
+    await example.waitForURL(TRY_WIKI)
+    await page.getByRole("status").filter({ hasText: "Opened in a new tab" }).waitFor()
+    await example.close()
     presses.back = await focusOn(page, "Back")
     await page.keyboard.press("Enter")
     if ((await heading()) !== "Where should the hand show?") throw new Error("Back didn't return")
