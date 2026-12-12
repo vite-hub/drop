@@ -12,11 +12,16 @@ const LintFailureSchema = v.object({
 })
 const GoneSchema = v.object({ statusCode: v.literal(404) })
 
-export function useLiveEditor(drop: Ref<DropDetail>, options: { publicView: boolean }) {
+export function useLiveEditor(
+  drop: Ref<DropDetail>,
+  options: { publicView: boolean; refreshDetail: () => Promise<void> },
+) {
   const notify = useNotify()
   const confirm = useConfirm()
+  const router = useRouter()
   const documentId = ref<string>()
   const opening = ref(false)
+  const saving = ref(false)
   const publishing = ref(false)
   const scope = effectScope()
   const room = shallowRef<LiveRoom>()
@@ -79,8 +84,9 @@ export function useLiveEditor(drop: Ref<DropDetail>, options: { publicView: bool
     if (reason !== before) notify.say("This doc can't be edited in Drop", { icon: "i-mingcute-lock-line" })
   })
 
-  async function openLatest(id: string, edit = false) {
+  async function openLatest(id: string, edit = false, canNavigate?: () => boolean) {
     await refreshNuxtData([keys.drop(id), keys.comments(id)])
+    if (canNavigate && !canNavigate()) return
     await navigateTo({ path: `${options.publicView ? "/d" : "/drops"}/${id}`, query: edit ? { edit: "1" } : {} })
   }
 
@@ -164,14 +170,48 @@ export function useLiveEditor(drop: Ref<DropDetail>, options: { publicView: bool
   }
 
   async function leave() {
-    const kept = room.value?.edited.value && refused.value === undefined
-    if (!(await mayClose())) return
+    const document = documentId.value
+    if (!document || saving.value || publishing.value) return
+    const current = () => scope.active && documentId.value === document
+    saving.value = true
+    try {
+      if (room.value?.unsaved.value) {
+        if ((await mayClose()) && current()) close()
+        return
+      }
+      if (!room.value?.edited.value || refused.value !== undefined) {
+        close()
+        return
+      }
+      if (uploading.value) {
+        notify.say("Wait for images to finish uploading before saving")
+        return
+      }
+      const activeEditor = editor.value
+      const beforeSave = activeEditor?.state.doc
+      const connection = realtime.value
+      if (!connection) throw new Error("The editor isn't connected. Try again when it reconnects.")
+      const [error] = await connection.save()
+      if (error) throw error
+      if (!current()) return
+      if (editor.value !== activeEditor || editor.value?.state.doc !== beforeSave || uploading.value) {
+        notify.say("Your edits changed while saving. Save again to keep them.")
+        return
+      }
+    } catch (error) {
+      if (current()) notify.fail("Couldn't save your edits", error)
+      return
+    } finally {
+      saving.value = false
+    }
     close()
-    if (kept)
-      notify.say("Draft kept, not published yet", {
+    await options.refreshDetail()
+    if (scope.active && !editing.value && draftOf(document)?.id === drop.value.id) {
+      notify.say("Saved. Publish it when it's ready", {
         icon: "i-mingcute-edit-2-line",
         action: { label: "Keep editing", onClick: () => void open() },
       })
+    }
   }
 
   async function openRefused() {
@@ -180,10 +220,63 @@ export function useLiveEditor(drop: Ref<DropDetail>, options: { publicView: bool
     await openLatest(drop.value.id)
   }
 
+  function lintRefused(error: unknown) {
+    const errors = errorData(error, LintFailureSchema)?.problems.filter((problem) => problem.severity === "error")
+    if (!errors?.length) return false
+    notify.alert(
+      errors.length === 1 ? "Couldn't publish: fix this line" : `Couldn't publish: fix ${errors.length} problems`,
+      errors
+        .slice(0, 3)
+        .map((problem) => `Line ${problem.line}: ${problem.message}`)
+        .join(" "),
+    )
+    return true
+  }
+
+  async function announcePublished(next: DropSummary & EmbedCheck) {
+    notify.done(`Published v${next.version}`)
+    notify.privateEmbeds(next)
+    await refreshNuxtData([keys.drops, keys.tree, keys.pinned, keys.usage])
+  }
+
+  async function publishKept() {
+    if (editing.value || publishing.value || !drop.value.unpublishedEdits) return
+    const { id, version } = drop.value
+    const route = router.currentRoute.value
+    const canNavigate = () => scope.active && router.currentRoute.value === route && drop.value.id === id
+    publishing.value = true
+    try {
+      const next = await $fetch<DropSummary & EmbedCheck & { unchanged?: boolean }>(`/api/drops/${id}/versions`, {
+        method: "POST",
+        body: { version },
+      })
+      if (next.unchanged) {
+        notify.done("Nothing to publish: your edits match this version")
+        if (canNavigate() && drop.value.version === version) await options.refreshDetail()
+        return
+      }
+      await announcePublished(next)
+      if (canNavigate() && drop.value.version === version) await openLatest(next.id, false, canNavigate)
+    } catch (error) {
+      if (lintRefused(error)) return
+      const head = errorData(error, v.object({ head: v.object({ id: v.string(), version: v.number() }) }))?.head
+      if (head) {
+        notify.say(`v${head.version} was published while you were away. Open it to see it`, {
+          icon: "i-mingcute-history-line",
+          action: { label: `Open v${head.version}`, onClick: () => void openLatest(head.id) },
+        })
+        return
+      }
+      notify.fail("Couldn't publish", error)
+    } finally {
+      publishing.value = false
+    }
+  }
+
   async function publish(base?: number): Promise<void> {
     const document = documentId.value
     const draft = document && draftOf(document)
-    if (!draft || publishing.value) return
+    if (!draft || publishing.value || saving.value) return
     const current = () =>
       scope.active &&
       documentId.value === document &&
@@ -212,26 +305,14 @@ export function useLiveEditor(drop: Ref<DropDetail>, options: { publicView: bool
         version: next.version,
         name: me.value?.name ?? "Someone",
       } satisfies Published)
-      notify.done(`Published v${next.version}`)
-      notify.privateEmbeds(next)
-      await refreshNuxtData([keys.drops, keys.tree, keys.pinned, keys.usage])
+      await announcePublished(next)
       await promiseTimeout(300)
       if (!current()) return
       close()
       await openLatest(next.id)
     } catch (error) {
       if (!current()) return
-      const errors = errorData(error, LintFailureSchema)?.problems.filter((problem) => problem.severity === "error")
-      if (errors?.length) {
-        notify.alert(
-          errors.length === 1 ? "Couldn't publish: fix this line" : `Couldn't publish: fix ${errors.length} problems`,
-          errors
-            .slice(0, 3)
-            .map((problem) => `Line ${problem.line}: ${problem.message}`)
-            .join(" "),
-        )
-        return
-      }
+      if (lintRefused(error)) return
       const head = errorData(error, v.object({ head: v.object({ id: v.string(), version: v.number() }) }))?.head
       if (!head) {
         notify.fail("Couldn't publish", error)
@@ -268,6 +349,7 @@ export function useLiveEditor(drop: Ref<DropDetail>, options: { publicView: bool
     editor,
     editing,
     opening,
+    saving,
     publishing,
     uploading,
     people,
@@ -279,5 +361,6 @@ export function useLiveEditor(drop: Ref<DropDetail>, options: { publicView: bool
     leave,
     openRefused,
     publish,
+    publishKept,
   }
 }

@@ -229,7 +229,7 @@ async function backToComments() {
 const app = useAppFiles(drop)
 const { pages, page, location: appAt } = app
 
-const live = useLiveEditor(drop, { publicView: publicView })
+const live = useLiveEditor(drop, { publicView, refreshDetail: () => state.drop.refresh() })
 const editing = live.editing
 const liveLabels = { connecting: "Connecting", connected: "Live", reconnecting: "Reconnecting" } as const
 const liveLabel = (status: ConnectionStatusState) =>
@@ -2787,7 +2787,15 @@ watch(
             >
               <ConnectionStatusLabel v-slot="{ state: connection }">{{ liveLabel(connection) }}</ConnectionStatusLabel>
             </ConnectionStatus>
-            <UButton size="sm" color="neutral" label="Close" variant="ghost" @click="live.leave" />
+            <UButton
+              size="sm"
+              color="neutral"
+              :disabled="live.publishing.value"
+              label="Save"
+              :loading="live.saving.value"
+              variant="ghost"
+              @click="live.leave"
+            />
             <UButton
               v-if="live.refused.value"
               size="sm"
@@ -2799,7 +2807,7 @@ watch(
               v-else
               size="sm"
               color="neutral"
-              :disabled="!live.synced.value || live.uploading.value"
+              :disabled="!live.synced.value || live.uploading.value || live.saving.value"
               label="Publish"
               :loading="live.publishing.value"
               @click="live.publish()"
@@ -3015,6 +3023,13 @@ watch(
               @open="focusComment"
             />
             <ViewerDraftTab v-if="writing" :draft="writing" @back="agentDraft.leave" />
+            <ViewerUnpublishedTab
+              v-else-if="drop.unpublishedEdits && drop.canEdit && !editing && !shownVersion"
+              :publishing="live.publishing.value"
+              :version="drop.version"
+              @edit="startEdit"
+              @publish="live.publishKept()"
+            />
             <LazyViewerItemsTab
               v-if="variants && !variants.canvas && !editing && !lightbox && !shownVersion"
               :state="variants"
