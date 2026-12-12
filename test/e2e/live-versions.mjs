@@ -1179,6 +1179,78 @@ await step("18. The Inbox and What’s new share the release’s read state", as
   check(await until(() => notice.isVisible()), "the release is still available in Inbox")
 })
 
+await step("19. A shared folder delivers site comments only to followers who can still see it", async (check) => {
+  const follower = await browser.newContext()
+  await api(follower, "/api/auth/sign-up/email", {
+    name: "Follower",
+    email: `follow-${crypto.randomUUID()}@example.test`,
+    password: "live-versions-password",
+  })
+  const folder = await api(owner, "/api/folders", { title: "Portals" })
+  const share = (share) => api(owner, `/api/drops/${folder.id}`, { share }, "PATCH")
+  await share("public_comment")
+  const site = async (title) => {
+    const url = `https://${title}-${crypto.randomUUID()}.example.test`
+    const { id } = await api(owner, "/api/sites", { url, title, folder: folder.id })
+    const { sites } = await api(owner, "/api/review/sites", { origin: url })
+    const { token } = await api(owner, "/api/review/token", { origin: url, choice: sites[0].choice })
+    return {
+      id,
+      async comment(body) {
+        const data = {
+          body,
+          page: "/orders",
+          selector: "main > button",
+          ox: 100,
+          oy: 200,
+          ow: 300,
+          oh: 150,
+          viewport: { width: 1440, height: 900 },
+          requestId: crypto.randomUUID(),
+        }
+        const form = new FormData()
+        form.set("data", JSON.stringify(data))
+        const response = await fetch(new URL("/api/review/comments", origin).href, {
+          method: "POST",
+          headers: { origin: url, authorization: `Bearer ${token}` },
+          body: form,
+        })
+        assert.ok(response.ok, await response.text())
+      },
+    }
+  }
+  const north = await site("north")
+  const south = await site("south")
+  const inbox = () => api(follower, "/api/inbox")
+  const follow = (follow) => api(follower, "/api/inbox/follow", { folderId: folder.id, follow }, "PUT")
+  await north.comment("Unwatched")
+  await follow(true)
+  await north.comment("Check the delivery date")
+  await south.comment("Add the tracking number")
+  await north.comment("Make the label larger")
+  const { items } = await inbox()
+  assert.deepEqual(
+    items.map((item) => item.drop.id),
+    [north.id, south.id, north.id],
+  )
+  check(
+    items.every((item) => item.folder.id === folder.id && !item.read),
+    "all three arrive in the same folder",
+  )
+  await api(follower, "/api/inbox/read", { ids: [items[1].id] }, "PUT")
+  assert.deepEqual(
+    (await inbox()).items.map((item) => item.read),
+    [false, true, false],
+  )
+  await follow(false)
+  await south.comment("No longer following")
+  check(!(await inbox()).items.some((item) => item.body === "No longer following"), "unfollowing stops delivery")
+  await follow(true)
+  await share("private")
+  assert.deepEqual((await inbox()).items, [])
+  await follower.close()
+})
+
 await browser.close()
 const failed = results.filter((result) => result.failures.length)
 console.log(`\n${results.length - failed.length} passed, ${failed.length} failed. Screenshots in ${shots}`)

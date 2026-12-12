@@ -1,0 +1,522 @@
+import assert from "node:assert/strict"
+import { beforeEach, test } from "vite-plus/test"
+import { H3Event, toResponse } from "vite-hub/server"
+import { insertDrop, migrate, reset, sql, state, who } from "../cost/harness.mjs"
+
+const { default: comments } = await import("../../server/comments.ts")
+const { default: listGet } = await import("../../server/api/inbox/index.get.ts")
+const { default: sendPost } = await import("../../server/api/inbox/index.post.ts")
+const { default: readPut } = await import("../../server/api/inbox/read.put.ts")
+const { default: followPut } = await import("../../server/api/inbox/follow.put.ts")
+const { default: conversationGet } = await import("../../server/api/inbox/conversation.get.ts")
+const { addThread, editMessage, findThread, replyTo } = await import("../../server/utils/comments.ts")
+const { findDrop } = await import("../../server/utils/drops.ts")
+
+const person = (id, extra = {}) => ({
+  ...who,
+  userId: id,
+  name: id[0].toUpperCase() + id.slice(1),
+  email: `${id}@example.com`,
+  actorName: id,
+  ...extra,
+})
+const owner = who
+const ada = person("ada")
+const bob = person("bob")
+const cy = person("cy")
+const author = (one) => ({ id: one.userId, name: one.name })
+
+migrate()
+beforeEach(() => {
+  reset()
+  state.burstCounts = new Map()
+  for (const one of [ada, bob, cy])
+    sql.prepare("INSERT INTO user (id, name, email) VALUES (?, ?, ?)").run(one.userId, one.name, one.email)
+  state.identities = { owner, ada, bob, cy }
+  state.who = owner
+})
+
+function request(path, { method = "GET", body } = {}) {
+  const event = new H3Event(
+    new Request(`https://drop.example${path}`, {
+      method,
+      headers: body === undefined ? {} : { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }),
+  )
+  event.context.log = { set() {}, error() {}, warn() {} }
+  return event
+}
+/** The handler's answer as a response, whatever it threw. */
+async function answer(handler, event) {
+  const value = await Promise.resolve()
+    .then(() => handler(event))
+    .catch((error) => error)
+  return toResponse(value, event)
+}
+const asking = async (handler, event, as = state.who) => {
+  state.who = as
+  const response = await answer(handler, event)
+  const text = await response.text()
+  return { status: response.status, body: text ? JSON.parse(text) : null }
+}
+const inbox = async (as, cursor = "") =>
+  (await asking(listGet, request(`/api/inbox${cursor ? `?cursor=${cursor}` : ""}`), as)).body
+const send = (as, body) => asking(sendPost, request("/api/inbox", { method: "POST", body }), as)
+const markRead = (as, ids) => asking(readPut, request("/api/inbox/read", { method: "PUT", body: { ids } }), as)
+const follow = (as, folderId, on = true) =>
+  asking(followPut, request("/api/inbox/follow", { method: "PUT", body: { folderId, follow: on } }), as)
+const conversation = (as, id) =>
+  asking(conversationGet, request(`/api/inbox/conversation?id=${encodeURIComponent(id)}`), as)
+
+const shared = (id, extra = {}) => insertDrop(id, { share: "public_comment", ...extra })
+const folder = (id, extra = {}) =>
+  insertDrop(id, { kind: "folder", filename: id, blob_key: null, share: "public_comment", ...extra })
+
+const page = {
+  kind: "page",
+  selector: "",
+  ox: 0,
+  oy: 0,
+  ow: 0,
+  oh: 0,
+  quote: null,
+  label: null,
+  page: null,
+  elementX: null,
+  elementY: null,
+}
+let clock = 1_000_000
+async function say(id, as, body = "Look at this", mentions = []) {
+  const thread = await addThread(await findDrop(id), { fields: page, body, author: author(as), mentions })
+  await comments.flush()
+  return thread
+}
+async function answerThread(thread, as, body = "Right", mentions = []) {
+  const message = await replyTo(thread, author(as), body, { mentions })
+  await comments.flush()
+  return message
+}
+/** Puts people on a drop's comment circle, which is who a comment may mention. */
+async function known(id, ...people) {
+  for (const one of people) await say(id, one, "Hello")
+}
+const kinds = (page) => page.items.map((item) => [item.kind, item.author.id])
+
+test("the migration adds the tables, and deleting a drop, a message or an account takes their rows with them", () => {
+  const tables = sql
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'inbox_%' ORDER BY name")
+    .all()
+    .map((row) => row.name)
+  assert.deepEqual(tables, ["inbox_deliveries", "inbox_follows", "inbox_messages"])
+  const indexes = sql.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name LIKE 'inbox_%'").all()
+  assert.ok(indexes.length >= 8)
+
+  shared("doc")
+  folder("dir")
+  sql.prepare("INSERT INTO inbox_follows (user_id, folder_id, at) VALUES ('ada', 'dir', 1)").run()
+  sql
+    .prepare(
+      "INSERT INTO inbox_messages (id, conversation_id, sender_id, recipient_id, kind, subject, body, drop_id, created_at) VALUES ('m1', 'cv', 'ada', 'bob', 'share', 's', 'b', 'doc', 1)",
+    )
+    .run()
+  sql.prepare("DELETE FROM drops WHERE id = 'doc'").run()
+  assert.equal(sql.prepare("SELECT drop_id FROM inbox_messages WHERE id = 'm1'").get().drop_id, null)
+  sql.prepare("DELETE FROM drops WHERE id = 'dir'").run()
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM inbox_follows").get().n, 0)
+  sql.prepare("DELETE FROM user WHERE id = 'ada'").run()
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM inbox_messages").get().n, 0)
+})
+
+test("a mention reaches the person, with the drop and comment to open, and never the author", async () => {
+  shared("doc")
+  await known("doc", ada)
+  const thread = await say("doc", owner, "Please check, @Ada", ["ada"])
+  const page_ = await inbox(ada)
+  assert.equal(page_.items.length, 1)
+  const [item] = page_.items
+  assert.equal(item.id, `c:${thread.messages[0].id}`)
+  assert.equal(item.kind, "mention")
+  assert.equal(item.read, false)
+  assert.equal(item.author.id, "owner")
+  assert.equal(item.body, "Please check, @Ada")
+  assert.equal(item.drop.id, "doc")
+  assert.match(item.drop.url, /^\/d\/doc(\/[\w-]+)?\?comment=2$/)
+  assert.equal(item.threadId, thread.id)
+  assert.equal(item.comment, 2)
+  assert.deepEqual((await inbox(owner)).items, [])
+  assert.deepEqual((await inbox(bob)).items, [])
+})
+
+test("a reply reaches the author of the thread and of the comment before it, once, and not the replier", async () => {
+  shared("doc")
+  const thread = await say("doc", ada)
+  await answerThread(thread, bob, "First")
+  assert.deepEqual(kinds(await inbox(ada)), [["reply", "bob"]])
+  const last = await findThread(thread.id)
+  await answerThread(last, cy, "Second")
+  assert.deepEqual(kinds(await inbox(ada)), [
+    ["reply", "cy"],
+    ["reply", "bob"],
+  ])
+  assert.deepEqual(kinds(await inbox(bob)), [["reply", "cy"]])
+  assert.deepEqual((await inbox(cy)).items, [])
+  // The author answering their own thread is told of nothing, and the one who was told isn't told twice.
+  const again = await findThread(thread.id)
+  await answerThread(again, ada, "Thanks")
+  assert.deepEqual(kinds(await inbox(ada)).length, 2)
+  assert.deepEqual(kinds(await inbox(bob)), [["reply", "cy"]])
+  assert.deepEqual(kinds(await inbox(cy)), [["reply", "ada"]])
+})
+
+test("a mention in a reply wins over the reply, in one item", async () => {
+  shared("doc")
+  const thread = await say("doc", ada)
+  await answerThread(thread, bob, "Hey @Ada", ["ada"])
+  assert.deepEqual(kinds(await inbox(ada)), [["mention", "bob"]])
+})
+
+test("a mention added by editing a comment delivers it then", async () => {
+  shared("doc")
+  await known("doc", ada)
+  const thread = await say("doc", owner, "Look")
+  sql.prepare("INSERT INTO drop_seen (user_id, message_id) VALUES ('ada', ?)").run(thread.messages[0].id)
+  assert.deepEqual((await inbox(ada)).items, [])
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  const edited = Date.now()
+  await editMessage(thread.messages[0], "Look, @Ada", ["ada"])
+  await comments.flush()
+  const page = await inbox(ada)
+  assert.deepEqual(kinds(page), [["mention", "owner"]])
+  assert.ok(page.items[0].createdAt >= edited)
+  assert.equal(page.items[0].read, false)
+})
+
+test("people who can't open the drop get nothing, and lose what they had when access is revoked", async () => {
+  shared("doc")
+  await known("doc", ada, bob)
+  await say("doc", owner, "For @Ada and @Bob", ["ada", "bob"])
+  const priv = () => sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'doc'").run()
+  const open = () => sql.prepare("UPDATE drops SET share = 'public_comment' WHERE id = 'doc'").run()
+  assert.equal((await inbox(ada)).items.length, 1)
+  priv()
+  assert.deepEqual((await inbox(ada)).items, [])
+  open()
+  assert.equal((await inbox(ada)).items.length, 1)
+  // A reply written while the reader can't open the drop is never delivered to them.
+  const thread = (await say("doc", ada, "Question")).id
+  priv()
+  await answerThread(await findThread(thread), owner, "Answer")
+  open()
+  assert.deepEqual(kinds(await inbox(ada)), [["mention", "owner"]])
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM inbox_deliveries WHERE user_id = 'ada'").get().n, 1)
+})
+
+test("a drop in browser notes is private: comments on it reach nobody", async () => {
+  folder("notes-dir", { role: "notes-folder", share: "public_comment" })
+  shared("note", { role: "notes", parent_id: "notes-dir" })
+  shared("inside", { parent_id: "notes-dir" })
+  folder("follow-me")
+  sql.prepare("INSERT INTO inbox_follows (user_id, folder_id, at) VALUES ('ada', 'notes-dir', 1)").run()
+  await answerThread(await say("note", ada, "Ada's note"), bob, "Bob answers")
+  await answerThread(await say("inside", ada, "Ada inside"), cy, "Cy answers")
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM inbox_deliveries").get().n, 0)
+  assert.deepEqual((await inbox(ada)).items, [])
+  // Following a notes folder is refused as if it did not exist.
+  assert.equal((await follow(ada, "notes-dir")).status, 404)
+})
+
+test("a folder keeps each thread addressable when several comments arrive on the same drop", async () => {
+  folder("dir")
+  shared("a", { parent_id: "dir" })
+  shared("b", { parent_id: "dir" })
+  await say("a", owner, "Before following")
+  assert.deepEqual(await follow(ada, "dir"), { status: 200, body: { ok: true } })
+  assert.deepEqual((await inbox(ada)).following, ["dir"])
+  assert.deepEqual((await inbox(ada)).items, [])
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  await say("a", bob, "One")
+  await say("a", cy, "Two")
+  await say("b", cy, "Other")
+  const { items } = await inbox(ada)
+  assert.equal(items.length, 3)
+  assert.ok(items.every((item) => item.folder.id === "dir" && !item.read && item.kind === "comment"))
+  const docs = items.filter((item) => item.drop.id === "a")
+  assert.equal(docs.length, 2)
+  assert.notEqual(docs[0].threadId, docs[1].threadId)
+  assert.notEqual(docs[0].drop.url, docs[1].drop.url)
+  await say("b", ada, "Mine")
+  assert.equal((await inbox(ada)).items.length, 3)
+  assert.deepEqual((await markRead(ada, [docs[0].id])).body, { ok: true })
+  assert.deepEqual(
+    (await inbox(ada)).items.filter((item) => item.read).map((item) => item.id),
+    [docs[0].id],
+  )
+  await say("b", owner, "@Ada look", ["ada"])
+  const mixed = await inbox(ada)
+  assert.equal(mixed.items.filter((item) => item.kind === "mention").length, 1)
+  assert.equal(mixed.items.filter((item) => item.kind === "comment").length, 3)
+  sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'dir'").run()
+  const remaining = await inbox(ada)
+  assert.deepEqual(remaining.following, [])
+  assert.deepEqual(
+    remaining.items.map((item) => item.kind),
+    ["mention"],
+  )
+  sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'b'").run()
+  assert.deepEqual(await inbox(ada), { items: [], following: [] })
+})
+
+test("everyone following a busy folder receives a comment once", async () => {
+  folder("dir")
+  shared("doc", { parent_id: "dir" })
+  const addUser = sql.prepare("INSERT INTO user (id, name, email) VALUES (?, ?, ?)")
+  const subscribe = sql.prepare("INSERT INTO inbox_follows (user_id, folder_id, at) VALUES (?, 'dir', 1)")
+  for (let index = 0; index < 205; index++) {
+    const id = `reader-${index}`
+    addUser.run(id, id, `${id}@example.com`)
+    subscribe.run(id)
+  }
+  await say("doc", owner, "One change")
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM inbox_deliveries").get().n, 205)
+})
+
+test("unfollowing removes the folder's items, and following again doesn't bring them back", async () => {
+  folder("dir")
+  folder("inner", { parent_id: "dir" })
+  shared("doc", { parent_id: "inner" })
+  await follow(ada, "dir")
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  await say("doc", bob, "Nested")
+  assert.equal((await inbox(ada)).items.length, 1)
+  assert.equal((await inbox(ada)).items[0].folder.id, "dir")
+  assert.deepEqual((await follow(ada, "dir", false)).body, { ok: true })
+  assert.deepEqual(await inbox(ada), { items: [], following: [] })
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  await follow(ada, "dir")
+  assert.deepEqual((await inbox(ada)).items, [])
+  // Unfollowing what you never followed is fine.
+  assert.equal((await follow(bob, "dir", false)).status, 200)
+})
+
+test("following needs a folder you can open", async () => {
+  folder("hidden", { share: "private" })
+  shared("doc")
+  assert.equal((await follow(ada, "hidden")).status, 404)
+  assert.equal((await follow(ada, "doc")).status, 404)
+  assert.equal((await follow(ada, "missing")).status, 404)
+  assert.equal((await follow(ada, "")).status, 400)
+})
+
+test("comments seen in the viewer count as read, and reading is yours alone", async () => {
+  shared("doc")
+  await known("doc", ada)
+  const thread = await say("doc", owner, "@Ada", ["ada"])
+  const [message] = thread.messages
+  sql.prepare("INSERT INTO drop_seen (user_id, message_id) VALUES ('ada', ?)").run(message.id)
+  assert.equal((await inbox(ada)).items[0].read, true)
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  const other = await say("doc", owner, "@Ada again", ["ada"])
+  const id = `c:${other.messages[0].id}`
+  await markRead(bob, [id])
+  assert.equal((await inbox(ada)).items[0].read, false)
+  await markRead(ada, [id])
+  assert.equal((await inbox(ada)).items[0].read, true)
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_seen WHERE message_id = ?").get(other.messages[0].id).n, 0)
+})
+
+test("read ids are checked", async () => {
+  assert.equal((await markRead(ada, ["nope"])).status, 400)
+  assert.equal(
+    (
+      await markRead(
+        ada,
+        Array.from({ length: 101 }, (_, i) => `c:${i}`),
+      )
+    ).status,
+    400,
+  )
+  assert.equal((await asking(readPut, request("/api/inbox/read", { method: "PUT", body: {} }), ada)).status, 400)
+  assert.equal((await markRead(ada, [])).status, 200)
+  assert.equal((await markRead(ada, ["c:missing"])).status, 200)
+})
+
+test("the Inbox needs a signed-in account", async () => {
+  state.who = null
+  for (const [handler, path, method] of [
+    [listGet, "/api/inbox", "GET"],
+    [conversationGet, "/api/inbox/conversation?id=x", "GET"],
+  ])
+    assert.equal((await answer(handler, request(path, { method }))).status, 401)
+})
+
+test("messages arrive at the addressed account and failed delivery is reported", async () => {
+  const sent = await send(ada, { to: "BOB@example.com", subject: "Hi", body: "  Hello Bob  " })
+  assert.equal(sent.status, 200)
+  assert.match(sent.body.conversationId, /^cv_/)
+  const missing = await send(ada, { to: "nobody@example.com", body: "Hello?" })
+  assert.equal(missing.status, 404)
+  assert.ok(!missing.body.conversationId)
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM inbox_messages").get().n, 1)
+  const [item] = (await inbox(bob)).items
+  assert.deepEqual(
+    { id: item.id, kind: item.kind, subject: item.subject, body: item.body, read: item.read, author: item.author.id },
+    { id: `m:${sent.body.id}`, kind: "message", subject: "Hi", body: "Hello Bob", read: false, author: "ada" },
+  )
+  assert.equal(item.conversationId, sent.body.conversationId)
+  assert.deepEqual((await inbox(ada)).items, [])
+  await markRead(bob, [item.id])
+  assert.equal((await inbox(bob)).items[0].read, true)
+})
+
+test("messages are checked", async () => {
+  const bad = async (body) => (await send(ada, body)).status
+  assert.equal(await bad({ to: "bob@example.com", body: "" }), 400)
+  assert.equal(await bad({ to: "not an email", body: "x" }), 400)
+  assert.equal(await bad({ to: "bob@example.com", body: "x".repeat(8001) }), 400)
+  assert.equal(await bad({ body: "no recipient" }), 400)
+  assert.equal(await bad({ to: "bob@example.com", conversationId: "cv_x", body: "both" }), 400)
+  assert.equal(await bad({ to: "ada@example.com", body: "to myself" }), 400)
+  assert.equal(await bad({ to: "bob@example.com", kind: "share", body: "nothing to share" }), 400)
+  assert.equal(await bad({ to: "bob@example.com", kind: "other", body: "x" }), 400)
+  assert.equal(await bad({ to: "bob@example.com", link: "javascript:alert(1)", body: "x" }), 400)
+  assert.equal(await bad({ to: "bob@example.com", link: "https://user:pw@example.com/", body: "x" }), 400)
+  assert.equal(await bad({ to: "bob@example.com", link: "ftp://example.com/", body: "x" }), 400)
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM inbox_messages").get().n, 0)
+})
+
+test("a share carries a drop the sender can open, or a link, and gives the recipient nothing more than they had", async () => {
+  shared("open")
+  insertDrop("secret", { share: "private" })
+  const withLink = await send(ada, {
+    to: "bob@example.com",
+    kind: "share",
+    link: "https://example.com/a?b=1",
+    body: "See",
+  })
+  assert.equal(withLink.status, 200)
+  assert.equal((await inbox(bob)).items[0].link, "https://example.com/a?b=1")
+  assert.equal((await send(ada, { to: "bob@example.com", kind: "share", dropId: "open", body: "See" })).status, 200)
+  const [shared_] = (await inbox(bob)).items
+  assert.equal(shared_.kind, "share")
+  assert.equal(shared_.drop.id, "open")
+  assert.equal(shared_.subject, "See")
+  assert.equal((await send(owner, { to: bob.email, body: "Hi", dropId: "secret" })).status, 404)
+  assert.equal((await inbox(bob)).items.length, 2)
+  // The sender can't attach what they can't open, and the sharing of the drop is never changed.
+  assert.equal((await send(ada, { to: "bob@example.com", kind: "share", dropId: "secret", body: "See" })).status, 404)
+  assert.equal((await send(ada, { to: "bob@example.com", kind: "share", dropId: "missing", body: "See" })).status, 404)
+  assert.equal(sql.prepare("SELECT share FROM drops WHERE id = 'secret'").get().share, "private")
+  // Made private later, the drop disappears from the message but the words stay.
+  sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'open'").run()
+  const [later] = (await inbox(bob)).items
+  assert.equal(later.drop, undefined)
+  assert.equal(later.body, "See")
+  assert.ok(!JSON.stringify(later).includes("open"))
+})
+
+test("a reply goes to the other side, and only a participant can write or read a conversation", async () => {
+  const first = await send(ada, { to: "bob@example.com", body: "Question?" })
+  const id = first.body.conversationId
+  assert.equal((await send(cy, { conversationId: id, body: "Butting in" })).status, 404)
+  assert.equal((await conversation(cy, id)).status, 404)
+  assert.equal((await conversation(bob, "cv_missing")).status, 404)
+  const answered = await send(bob, { conversationId: id, body: "Answer" })
+  assert.equal(answered.body.conversationId, id)
+  assert.deepEqual(kinds(await inbox(ada)), [["message", "bob"]])
+  const both = await conversation(ada, id)
+  assert.deepEqual(
+    both.body.items.map((item) => [item.author.id, item.body]),
+    [
+      ["ada", "Question?"],
+      ["bob", "Answer"],
+    ],
+  )
+  assert.equal(both.body.items[0].read, true)
+  assert.equal(both.body.items[1].read, false)
+  assert.equal((await conversation(bob, id)).body.items.length, 2)
+})
+
+test("a review is for yourself unless addressed, and only an agent may leave one unaddressed", async () => {
+  const agent = person("owner", { actorKind: "agent", actorName: "Claude Code" })
+  const review = await send(agent, {
+    kind: "review",
+    subject: "Review",
+    body: "Looks fine",
+    link: "https://example.com/pr/1",
+  })
+  assert.equal(review.status, 200)
+  const [item] = (await inbox(owner)).items
+  assert.equal(item.kind, "review")
+  assert.equal(item.author.agent, "Claude")
+  assert.equal((await send(owner, { kind: "review", body: "Mine" })).status, 400)
+  assert.equal((await send(agent, { body: "A message needs someone" })).status, 400)
+  assert.equal((await send(owner, { to: "bob@example.com", kind: "review", body: "Please look" })).status, 200)
+  assert.equal((await inbox(bob)).items[0].kind, "review")
+})
+
+test("a finished review updates a single notice and marks it unread again", async () => {
+  shared("doc")
+  const agent = person("owner", { actorKind: "agent", actorName: "Codex" })
+  const review = { kind: "review", body: "First pass", dropId: "doc" }
+  await send(agent, review)
+  const [first] = (await inbox(owner)).items
+  await markRead(owner, [first.id])
+  await send(agent, { ...review, body: "Final pass" })
+  const { items } = await inbox(owner)
+  assert.equal(items.length, 1)
+  assert.equal(items[0].id, first.id)
+  assert.equal(items[0].body, "Final pass")
+  assert.equal(items[0].read, false)
+})
+
+test("sending is rate limited per sender and per recipient", async () => {
+  assert.equal((await send(ada, { to: "bob@example.com", body: "One" })).status, 200)
+  const buckets = state.bursts.map((burst) => burst.bucket)
+  assert.deepEqual(buckets, ["inbox-send", "inbox-send-to"])
+  state.failBurst = true
+  const limited = await send(ada, { to: "bob@example.com", body: "Two" })
+  assert.equal(limited.status, 429)
+  state.failBurst = false
+  let stored = 1
+  while ((await send(ada, { to: "bob@example.com", body: `Burst ${stored}` })).status === 200) stored++
+  assert.ok(stored <= 6)
+  // Nothing past the limit was stored.
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM inbox_messages").get().n, stored)
+})
+
+test("pages follow one another by cursor, latest first", async () => {
+  shared("doc")
+  const total = 35
+  for (let n = 0; n < total; n++) {
+    sql
+      .prepare(
+        "INSERT INTO inbox_messages (id, conversation_id, sender_id, recipient_id, kind, subject, body, created_at) VALUES (?, ?, 'ada', 'bob', 'message', ?, ?, ?)",
+      )
+      .run(`id${n}`, `cv${n}`, `s${n}`, `b${n}`, ++clock)
+  }
+  const first = await inbox(bob)
+  assert.equal(first.items.length, 30)
+  assert.equal(first.items[0].subject, "s34")
+  assert.ok(first.next)
+  const second = await inbox(bob, first.next)
+  assert.deepEqual(
+    second.items.map((item) => item.subject),
+    ["s4", "s3", "s2", "s1", "s0"],
+  )
+  assert.equal(second.next, undefined)
+  assert.equal((await asking(listGet, request("/api/inbox?cursor=garbage"), bob)).status, 400)
+})
+
+test("a comment on a site reaches its mention and a reply reaches its author", async () => {
+  insertDrop("web", {
+    kind: "link",
+    filename: "web",
+    blob_key: null,
+    share: "public_comment",
+    site_url: "https://pr1.example.com/",
+  })
+  const thread = await say("web", ada, "Site thing")
+  await answerThread(thread, bob, "Reply")
+  assert.deepEqual(kinds(await inbox(ada)), [["reply", "bob"]])
+})
