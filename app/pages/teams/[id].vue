@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { DropdownMenuItem } from "@nuxt/ui"
+import type { DropdownMenuItem } from "~/utils/controls"
 
 const route = useRoute()
 const id = computed(() => String(route.params.id))
@@ -171,16 +171,15 @@ if (import.meta.client && route.query.billing === "done") {
     description="Its folders reach its members and their agents only."
   >
     <template v-if="team" #actions>
-      <UButton
+      <UiButton
         v-if="runs"
-        color="neutral"
         icon="i-mingcute-folder-add-line"
         label="New folder"
         size="sm"
         variant="ghost"
         @click="makeFolder"
       />
-      <UButton v-if="team.role !== 'owner'" color="neutral" label="Leave" size="sm" variant="ghost" @click="leave" />
+      <UiButton v-if="team.role !== 'owner'" label="Leave" size="sm" variant="ghost" @click="leave" />
     </template>
 
     <p v-if="!team" class="text-sm text-muted">You're not on this team. <NuxtLink to="/teams">Your teams</NuxtLink></p>
@@ -193,7 +192,7 @@ if (import.meta.client && route.query.billing === "done") {
               :to="`/drops/${folder.id}`"
               class="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-elevated/50"
             >
-              <UIcon name="i-mingcute-folder-line" class="size-4 text-muted" />
+              <Icon name="i-mingcute-folder-line" class="size-4 text-muted" />
               <span class="min-w-0 flex-1 truncate">{{ folder.title }}</span>
             </NuxtLink>
           </li>
@@ -204,7 +203,7 @@ if (import.meta.client && route.query.billing === "done") {
       <section aria-labelledby="team-people">
         <h2 id="team-people" class="mb-2 text-sm font-medium text-highlighted">People</h2>
         <form v-if="runs" class="mb-3 flex flex-wrap gap-2" @submit.prevent="invite">
-          <UInput
+          <UiInput
             v-model="email"
             aria-label="Email to invite"
             autocomplete="off"
@@ -214,20 +213,20 @@ if (import.meta.client && route.query.billing === "done") {
             spellcheck="false"
             type="email"
           />
-          <USelect v-model="role" aria-label="Role" class="w-28" :disabled="full" :items="roleItems" />
-          <UButton color="neutral" :disabled="full || !email.trim()" label="Invite" :loading="inviting" type="submit" />
+          <UiSelect v-model="role" aria-label="Role" class="w-28" :disabled="full" :items="roleItems" />
+          <UiButton :disabled="full || !email.trim()" label="Invite" :loading="inviting" type="submit" />
         </form>
         <div class="overflow-hidden rounded-lg border border-default">
           <ul class="divide-y divide-default text-sm">
             <li v-if="status === 'pending' && !detail" class="flex items-center gap-3 px-4 py-2.5">
-              <USkeleton class="size-8 rounded-full" />
+              <UiSkeleton class="size-8 rounded-full" />
               <div class="flex-1 space-y-1.5">
-                <USkeleton class="h-4 w-32" />
-                <USkeleton class="h-3 w-44" />
+                <UiSkeleton class="h-4 w-32" />
+                <UiSkeleton class="h-3 w-44" />
               </div>
             </li>
             <li v-for="person in members" :key="person.id" class="flex items-center gap-3 px-4 py-2.5">
-              <UAvatar :alt="person.user.name" :src="person.user.image ?? undefined" size="sm" />
+              <UiAvatar :alt="person.user.name" :src="person.user.image ?? undefined" size="sm" />
               <div class="min-w-0 flex-1">
                 <p class="truncate font-medium text-highlighted">
                   {{ person.user.name
@@ -236,36 +235,33 @@ if (import.meta.client && route.query.billing === "done") {
                 <p class="truncate font-mono text-xs text-muted">{{ person.user.email }}</p>
               </div>
               <span class="text-xs text-muted capitalize">{{ person.role }}</span>
-              <UDropdownMenu
+              <UiDropdownMenu
                 v-if="runs && person.role !== 'owner' && person.userId !== me?.id"
                 :content="{ align: 'end' }"
                 :items="menu(person)"
               >
-                <UButton
+                <UiButton
                   :aria-label="`Actions for ${person.user.name}`"
-                  color="neutral"
                   icon="i-mingcute-more-1-fill"
                   size="sm"
                   variant="ghost"
                 />
-              </UDropdownMenu>
+              </UiDropdownMenu>
             </li>
             <li v-for="item in pending" :key="item.id" class="flex items-center gap-3 px-4 py-2.5 text-muted">
-              <UIcon name="i-mingcute-mail-send-line" class="size-4" />
+              <Icon name="i-mingcute-mail-send-line" class="size-4" />
               <span class="min-w-0 flex-1 truncate font-mono text-xs">{{ item.email }}</span>
               <span class="text-xs">Invited</span>
               <template v-if="runs">
-                <UButton
+                <UiButton
                   :aria-label="`Copy the invitation link for ${item.email}`"
-                  color="neutral"
                   label="Copy link"
                   size="sm"
                   variant="ghost"
                   @click="copy(item.id)"
                 />
-                <UButton
+                <UiButton
                   :aria-label="`Cancel the invitation for ${item.email}`"
-                  color="neutral"
                   label="Cancel"
                   :loading="cancelling === item.id"
                   size="sm"
@@ -283,7 +279,7 @@ if (import.meta.client && route.query.billing === "done") {
         <div class="flex flex-wrap items-center gap-3 rounded-lg border border-default px-4 py-3 text-sm">
           <div class="min-w-0 flex-1">
             <p v-if="team.pastDue" class="flex items-center gap-1.5 font-medium text-error">
-              <UIcon name="i-mingcute-warning-line" class="size-4" />
+              <Icon name="i-mingcute-warning-line" class="size-4" />
               Payment failed
             </p>
             <p v-else class="font-medium text-highlighted">{{ team.paid ? "Team" : "Free" }}</p>
@@ -304,17 +300,15 @@ if (import.meta.client && route.query.billing === "done") {
             </p>
           </div>
           <template v-if="runs">
-            <UButton
+            <UiButton
               v-if="team.pastDue"
-              color="neutral"
               label="Update card"
               :loading="paying === 'manage'"
               size="sm"
               @click="pay('manage', () => teams.manageBilling(id))"
             />
-            <UButton
+            <UiButton
               v-else-if="team.paid"
-              color="neutral"
               label="Manage billing"
               :loading="paying === 'manage'"
               size="sm"
@@ -322,9 +316,8 @@ if (import.meta.client && route.query.billing === "done") {
               @click="pay('manage', () => teams.manageBilling(id))"
             />
             <template v-else>
-              <UButton
+              <UiButton
                 v-if="billing.annual"
-                color="neutral"
                 label="Pay yearly"
                 :disabled="paying !== null"
                 :loading="paying === 'yearly'"
@@ -332,8 +325,7 @@ if (import.meta.client && route.query.billing === "done") {
                 variant="ghost"
                 @click="pay('yearly', () => teams.upgrade(id, true))"
               />
-              <UButton
-                color="neutral"
+              <UiButton
                 label="Start the Team plan"
                 :disabled="paying !== null"
                 :loading="paying === 'monthly'"

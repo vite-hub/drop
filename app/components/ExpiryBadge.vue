@@ -25,13 +25,12 @@ const badge = computed(() => {
 </script>
 
 <template>
-  <UBadge
+  <UiBadge
     v-if="badge"
     class="font-mono tabular-nums"
     :class="!badge.trashed && 'text-highlighted'"
     :color="badge.trashed ? 'error' : 'neutral'"
     :label="badge.label"
-    size="sm"
     :title="badge.title"
     :variant="badge.trashed ? 'subtle' : 'outline'"
   />

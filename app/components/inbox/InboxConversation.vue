@@ -76,7 +76,7 @@ async function submit() {
     <h1 class="text-lg font-semibold text-balance text-highlighted">{{ subject }}</h1>
     <p v-if="thread.status.value === 'error'" class="text-sm text-error" role="alert">
       Couldn't load this conversation.
-      <UButton color="neutral" label="Try again" size="xs" variant="link" @click="thread.refresh()" />
+      <UiButton label="Try again" size="xs" variant="link" @click="thread.refresh()" />
     </p>
     <p v-else-if="!items.length" class="text-sm text-muted">
       {{ thread.status.value === "pending" ? "Loading…" : "This conversation is no longer available." }}
@@ -84,7 +84,7 @@ async function submit() {
     <ol v-else class="flex flex-col gap-5" aria-label="Messages">
       <li v-for="item in items" :key="item.id" class="flex flex-col gap-1.5">
         <p class="flex items-center gap-2 text-xs text-muted">
-          <UAvatar :alt="item.author.name" class="size-5 text-[9px]" :src="item.author.image ?? undefined" />
+          <UiAvatar :alt="item.author.name" class="size-5 text-[9px]" :src="item.author.image ?? undefined" />
           <span class="text-sm font-medium text-highlighted">{{
             item.author.id === me?.id ? "You" : item.author.name
           }}</span>
@@ -93,15 +93,13 @@ async function submit() {
         </p>
         <p class="text-sm break-words whitespace-pre-wrap text-default">{{ item.body }}</p>
         <div v-if="item.access?.actionable" class="flex items-center gap-2 py-1">
-          <UButton
-            color="neutral"
+          <UiButton
             :disabled="!!deciding"
             label="Accept"
             :loading="deciding === 'accept'"
             @click="decide(item, 'accept')"
           />
-          <UButton
-            color="neutral"
+          <UiButton
             :disabled="!!deciding"
             label="Ignore"
             :loading="deciding === 'ignore'"
@@ -122,7 +120,7 @@ async function submit() {
           type="button"
           @click="emit('drop', item.drop.id)"
         >
-          <UIcon class="size-3.5 shrink-0 text-muted" name="i-mingcute-document-2-line" />
+          <Icon class="size-3.5 shrink-0 text-muted" name="i-mingcute-document-2-line" />
           <span class="truncate">{{ item.drop.title }}</span>
         </button>
         <a
@@ -132,13 +130,13 @@ async function submit() {
           rel="noopener noreferrer"
           target="_blank"
         >
-          <UIcon class="size-3.5 shrink-0" name="i-mingcute-link-line" />
+          <Icon class="size-3.5 shrink-0" name="i-mingcute-link-line" />
           <span class="truncate">{{ item.link }}</span>
         </a>
       </li>
     </ol>
     <form v-if="items.length" class="flex flex-col gap-2" @submit.prevent="submit">
-      <UTextarea
+      <UiTextarea
         v-model="reply"
         :aria-label="other ? `Reply to ${other}` : 'Reply'"
         class="w-full"
@@ -151,8 +149,7 @@ async function submit() {
       />
       <p v-if="failure" class="text-sm text-error" role="alert">{{ failure }}</p>
       <div class="flex justify-end">
-        <UButton
-          color="neutral"
+        <UiButton
           :disabled="!reply.trim()"
           label="Reply"
           :loading="sending"

@@ -46,7 +46,7 @@ window.snapshot = () => component.value.pageAt()
 const app = Vue.createApp({ render: () => visible.value ? Vue.h(Viewer, {
   ref: component, src: "/fixture.pdf", title: "JPEG2000", canComment: true,
 }) : null })
-for (const name of ["UTooltip", "UButton", "USeparator", "UIcon"]) {
+for (const name of ["UiTooltip", "UiButton", "UiSeparator", "Icon"]) {
   app.component(name, { setup: (_, { slots }) => () => Vue.h("span", slots.default?.()) })
 }
 app.mount("#app")

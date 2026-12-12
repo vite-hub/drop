@@ -143,18 +143,16 @@ const FAQ = [
               Your agent drops a link. Your team comments on the exact spot. It publishes the next version.
             </p>
             <div class="mt-8 flex flex-wrap items-center gap-3">
-              <UButton
+              <UiButton
                 v-if="signedIn"
-                color="neutral"
                 size="lg"
                 class="h-10 px-4"
                 label="Open Drop"
                 trailing-icon="i-mingcute-arrow-right-line"
                 to="/drops"
               />
-              <UButton
+              <UiButton
                 v-else
-                color="neutral"
                 size="lg"
                 class="h-10 px-4"
                 icon="i-simple-icons-github"
@@ -162,7 +160,7 @@ const FAQ = [
                 :to="signInHref"
                 external
               />
-              <UButton color="neutral" variant="outline" size="lg" class="h-10 px-4" label="How it works" to="#how" />
+              <UiButton variant="outline" size="lg" class="h-10 px-4" label="How it works" to="#how" />
             </div>
             <DevSignIn v-if="devSignIn && !signedIn" class="mt-6 w-full max-w-xs" />
           </div>
@@ -241,7 +239,7 @@ const FAQ = [
             <h2 class="text-3xl font-semibold tracking-tight text-balance text-highlighted">Around every drop</h2>
             <ul class="mt-8 space-y-4">
               <li v-for="item in AROUND" :key="item.text" class="flex gap-3 text-sm leading-relaxed text-toned">
-                <UIcon :name="item.icon" class="mt-0.5 size-4 shrink-0 text-muted" />{{ item.text }}
+                <Icon :name="item.icon" class="mt-0.5 size-4 shrink-0 text-muted" />{{ item.text }}
               </li>
             </ul>
           </div>
@@ -257,7 +255,7 @@ const FAQ = [
             <p class="mt-2 text-lg font-medium tracking-tight text-highlighted">Sign in and start dropping.</p>
             <ul class="mt-4 space-y-2 text-sm text-toned">
               <li v-for="item in HOSTED" :key="item" class="flex gap-2">
-                <UIcon name="i-mingcute-check-line" class="mt-0.5 size-4 shrink-0 text-muted" />{{ item }}
+                <Icon name="i-mingcute-check-line" class="mt-0.5 size-4 shrink-0 text-muted" />{{ item }}
               </li>
             </ul>
           </div>
@@ -266,7 +264,7 @@ const FAQ = [
             <p class="mt-2 text-lg font-medium tracking-tight text-highlighted">Deploy one for your team.</p>
             <ul class="mt-4 space-y-2 text-sm text-toned">
               <li v-for="item in SELF_HOSTED" :key="item" class="flex gap-2">
-                <UIcon name="i-mingcute-check-line" class="mt-0.5 size-4 shrink-0 text-muted" />{{ item }}
+                <Icon name="i-mingcute-check-line" class="mt-0.5 size-4 shrink-0 text-muted" />{{ item }}
               </li>
             </ul>
             <p class="mt-4 flex gap-5 text-sm">
@@ -294,7 +292,7 @@ const FAQ = [
                 class="flex cursor-pointer list-none items-center justify-between gap-4 py-4 font-medium text-highlighted outline-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) [&::-webkit-details-marker]:hidden"
               >
                 {{ item.q }}
-                <UIcon
+                <Icon
                   name="i-mingcute-add-line"
                   class="size-4 shrink-0 text-muted transition-transform duration-200 group-open:rotate-45"
                 />
@@ -316,22 +314,9 @@ const FAQ = [
             </p>
           </div>
           <div class="flex flex-wrap gap-2">
-            <UButton
-              color="neutral"
-              variant="ghost"
-              label="Read the source"
-              to="https://github.com/vite-hub/drop"
-              target="_blank"
-            />
-            <UButton v-if="signedIn" color="neutral" label="Open Drop" to="/drops" />
-            <UButton
-              v-else
-              color="neutral"
-              icon="i-simple-icons-github"
-              label="Sign in with GitHub"
-              :to="signInHref"
-              external
-            />
+            <UiButton variant="ghost" label="Read the source" to="https://github.com/vite-hub/drop" target="_blank" />
+            <UiButton v-if="signedIn" label="Open Drop" to="/drops" />
+            <UiButton v-else icon="i-simple-icons-github" label="Sign in with GitHub" :to="signInHref" external />
           </div>
         </div>
       </section>

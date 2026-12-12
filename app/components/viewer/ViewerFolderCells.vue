@@ -40,7 +40,7 @@ const unseenLabel = (unseen: DropUnseen) =>
       v-else
       class="grid size-full place-items-center rounded-md bg-elevated text-muted ring-1 ring-default ring-inset"
     >
-      <UIcon :name="KIND_ICONS[item.kind]" class="size-4" />
+      <Icon :name="KIND_ICONS[item.kind]" class="size-4" />
     </span>
     <span
       v-if="linked"
@@ -49,7 +49,7 @@ const unseenLabel = (unseen: DropUnseen) =>
       data-linked
       title="Linked: it lives in another folder"
     >
-      <UIcon name="i-mingcute-arrow-right-up-line" class="size-2.5" />
+      <Icon name="i-mingcute-arrow-right-up-line" class="size-2.5" />
     </span>
     <span
       v-if="item.unseen"

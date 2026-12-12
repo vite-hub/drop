@@ -7,7 +7,7 @@ import { pickFromMenu } from "./pill-menu.mjs"
 const SITE = "https://site.test"
 const DROP = "https://drop.test"
 
-// A slideover that keeps focus the way Reka UI's FocusScope does (Nuxt UI's USlideover and UModal): it listens for
+// A slideover that keeps focus the way Reka UI's FocusScope does: it listens for
 // focusout on the document and takes focus back when it moves outside the dialog.
 const SLIDEOVER = `<button id="open">Save change</button>
 <div id="slideover" role="dialog" hidden style="position:fixed;right:0;top:0;bottom:0;width:360px;background:#fff;padding:24px">

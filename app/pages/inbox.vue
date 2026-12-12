@@ -59,19 +59,20 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
 
 <template>
   <div class="contents">
-    <UDashboardPanel
+    <WorkspacePanel
       v-if="showList"
       id="inbox-list"
       :default-size="24"
       :max-size="40"
       :min-size="18"
+      :split="wide"
       :resizable="wide && detail"
       :ui="{ body: 'p-0 sm:p-0 gap-0 overflow-hidden' }"
     >
       <template #body>
         <div class="flex min-h-0 flex-1 flex-col">
           <div class="flex flex-wrap items-center gap-2 px-4 pt-4 pb-3 lg:px-4 lg:pt-6">
-            <UDashboardSidebarToggle class="lg:hidden" />
+            <SidebarToggle class="lg:hidden" />
             <SidebarExpand />
             <div class="flex gap-0.5 rounded-lg bg-elevated p-0.5" role="radiogroup" aria-label="Inbox view">
               <button
@@ -91,7 +92,7 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
                 type="button"
                 @click="showView(item.value)"
               >
-                <UIcon :name="item.icon" class="size-4" />
+                <Icon :name="item.icon" class="size-4" />
                 {{ item.label }}
                 <span v-if="item.value === 'messages' && unread" class="font-mono text-xs text-muted tabular-nums">{{
                   unread
@@ -99,26 +100,24 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
               </button>
             </div>
             <span class="flex-1" />
-            <UTooltip v-if="view === 'messages' && unread" :text="markLabel">
-              <UButton
+            <UiTooltip v-if="view === 'messages' && unread" :text="markLabel">
+              <UiButton
                 :aria-label="markLabel"
-                color="neutral"
                 icon="i-mingcute-check-circle-line"
                 size="sm"
                 variant="ghost"
                 @click="readAll"
               />
-            </UTooltip>
-            <UTooltip text="New message">
-              <UButton
+            </UiTooltip>
+            <UiTooltip text="New message">
+              <UiButton
                 aria-label="New message"
-                color="neutral"
                 icon="i-mingcute-edit-2-line"
                 size="sm"
                 variant="ghost"
                 @click="compose"
               />
-            </UTooltip>
+            </UiTooltip>
           </div>
 
           <div class="min-h-0 flex-1 overflow-y-auto px-2 pb-24">
@@ -130,50 +129,48 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
                 class="mx-2 rounded-lg border border-dashed border-default px-6 py-12 text-center"
                 role="alert"
               >
-                <UIcon name="i-mingcute-warning-line" class="size-6 text-error" />
+                <Icon name="i-mingcute-warning-line" class="size-6 text-error" />
                 <p class="mt-3 font-medium text-highlighted">Couldn't load your Inbox</p>
-                <UButton class="mt-4" color="neutral" label="Try again" variant="outline" @click="refresh()" />
+                <UiButton class="mt-4" label="Try again" variant="outline" @click="refresh()" />
               </div>
               <ul
                 v-else-if="(status === 'pending' || status === 'idle') && !items.length"
                 aria-hidden="true"
                 class="flex flex-col gap-2 px-3"
               >
-                <li v-for="index in 5" :key="index"><USkeleton class="h-16 w-full rounded-lg" /></li>
+                <li v-for="index in 5" :key="index"><UiSkeleton class="h-16 w-full rounded-lg" /></li>
               </ul>
               <p v-else-if="!items.length && !releaseTitle" class="px-3 py-12 text-center text-sm text-muted">
                 Nothing here yet. Mentions, replies and messages show up here.
               </p>
               <InboxMessages v-else :items="items" :selected="itemId" @open="open" />
               <div v-if="next" class="flex justify-center py-3">
-                <UButton color="neutral" label="Show older" :loading="loadingMore" variant="ghost" @click="more()" />
+                <UiButton label="Show older" :loading="loadingMore" variant="ghost" @click="more()" />
               </div>
             </template>
           </div>
         </div>
       </template>
-    </UDashboardPanel>
+    </WorkspacePanel>
 
     <div v-if="showDetail" class="relative flex min-h-0 min-w-0 flex-1">
       <InboxDrop v-if="dropId" :id="dropId" :key="`${dropId}@${version ?? ''}`" :version="version">
-        <UTooltip :text="showList ? 'Full screen' : backLabel">
-          <UButton
+        <UiTooltip :text="showList ? 'Full screen' : backLabel">
+          <UiButton
             :aria-label="showList ? 'Full screen' : backLabel"
             class="shrink-0"
             data-review-primary
-            color="neutral"
             :icon="showList ? 'i-mingcute-fullscreen-line' : 'i-mingcute-arrow-left-line'"
             size="xs"
             @click="showList ? toggleFull() : back()"
           />
-        </UTooltip>
+        </UiTooltip>
       </InboxDrop>
-      <UDashboardPanel v-else id="inbox-detail" :ui="{ body: 'p-0 sm:p-0 gap-0 overflow-y-auto' }">
+      <WorkspacePanel v-else id="inbox-detail" :ui="{ body: 'p-0 sm:p-0 gap-0 overflow-y-auto' }">
         <template #body>
-          <UButton
+          <UiButton
             v-if="detail && !showList"
             class="mt-2 ml-2 self-start"
-            color="neutral"
             icon="i-mingcute-arrow-left-line"
             :label="backLabel"
             size="sm"
@@ -183,13 +180,13 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
           <InboxCompose v-if="composing" @sent="sent" />
           <InboxConversation v-else-if="conversationId" :id="conversationId" :key="conversationId" @drop="openDrop" />
           <div v-else class="m-auto max-w-xs px-6 text-center">
-            <UIcon name="i-mingcute-inbox-line" class="size-6 text-dimmed" />
+            <Icon name="i-mingcute-inbox-line" class="size-6 text-dimmed" />
             <p class="mt-3 text-sm text-muted">
               {{ view === "folders" ? "Pick a folder to read it here." : "Pick a message to read it here." }}
             </p>
           </div>
         </template>
-      </UDashboardPanel>
+      </WorkspacePanel>
     </div>
   </div>
 </template>

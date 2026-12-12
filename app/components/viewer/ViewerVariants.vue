@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { DropdownMenuItem } from "@nuxt/ui"
+import type { DropdownMenuItem } from "~/utils/controls"
 import type { PickerCommand, ViewerVariants } from "~/composables/useViewerFrame"
 
 const props = defineProps<{ state: ViewerVariants; version: number }>()
@@ -118,7 +118,7 @@ const zoomItems = computed<DropdownMenuItem[][]>(() => [
     class="flex max-w-full min-w-0 items-center gap-0.5"
     role="group"
   >
-    <UTooltip
+    <UiTooltip
       v-if="tool === 'hand'"
       :content="{ side: 'top', sideOffset: 8 }"
       :kbds="['V']"
@@ -133,10 +133,10 @@ const zoomItems = computed<DropdownMenuItem[][]>(() => [
         type="button"
         @click="emit('command', 'move')"
       >
-        <UIcon aria-hidden="true" name="i-mingcute-hand-line" />
+        <Icon aria-hidden="true" name="i-mingcute-hand-line" />
       </button>
-    </UTooltip>
-    <UDropdownMenu :content="{ side: 'top', sideOffset: 10 }" :items="zoomItems" :ui="{ content: 'w-60' }">
+    </UiTooltip>
+    <UiDropdownMenu :content="{ side: 'top', sideOffset: 10 }" :items="zoomItems" :ui="{ content: 'w-60' }">
       <button
         :aria-label="`Zoom, ${state.zoom}%`"
         data-review-zoom
@@ -144,8 +144,8 @@ const zoomItems = computed<DropdownMenuItem[][]>(() => [
         type="button"
       >
         <span aria-live="polite">{{ state.zoom }}%</span>
-        <UIcon aria-hidden="true" name="i-mingcute-down-small-line" />
+        <Icon aria-hidden="true" name="i-mingcute-down-small-line" />
       </button>
-    </UDropdownMenu>
+    </UiDropdownMenu>
   </div>
 </template>

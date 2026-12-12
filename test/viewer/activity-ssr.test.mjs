@@ -44,7 +44,7 @@ test("the version button describes the publisher and agent metadata without chan
     { version: 1, createdAt: 1, actorName: "Owner", agent: { model: "Opus" } },
   ]
   const app = vue.createSSRApp(component.default, { drop: { versions }, comments: [] })
-  for (const name of ["AgentIcon", "AgentThreadLink", "DropCopyButton", "UBadge", "UIcon", "UTooltip"])
+  for (const name of ["AgentIcon", "AgentThreadLink", "DropCopyButton", "UiBadge", "Icon", "UiTooltip"])
     app.component(name, () => null)
   const html = await renderToString(app)
   const descriptionsOf = (version) =>

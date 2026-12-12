@@ -40,16 +40,9 @@ watch(open, async (now) => {
         <header class="flex items-start gap-3 border-b border-default py-3 pr-3 pl-5">
           <div class="min-w-0 flex-1 pt-1">
             <h2 id="shortcuts-title" class="text-sm font-medium text-highlighted">Keyboard shortcuts</h2>
-            <p class="mt-0.5 text-xs text-muted">Press <UKbd value="?" /> to open this again, Esc to close it.</p>
+            <p class="mt-0.5 text-xs text-muted">Press <UiKbd value="?" /> to open this again, Esc to close it.</p>
           </div>
-          <UButton
-            aria-label="Close"
-            color="neutral"
-            icon="i-mingcute-close-line"
-            size="sm"
-            variant="ghost"
-            @click="open = false"
-          />
+          <UiButton aria-label="Close" icon="i-mingcute-close-line" size="sm" variant="ghost" @click="open = false" />
         </header>
         <div class="space-y-5 overflow-y-auto px-5 py-4">
           <section v-for="group in SHORTCUT_GROUPS" :key="group.title">
@@ -61,7 +54,7 @@ watch(open, async (now) => {
                 class="flex items-center justify-between gap-4 px-3 py-2 text-sm"
               >
                 <span class="text-toned">{{ shortcut.label }}</span>
-                <span class="flex shrink-0 gap-1"><UKbd v-for="key in shortcut.keys" :key="key" :value="key" /></span>
+                <span class="flex shrink-0 gap-1"><UiKbd v-for="key in shortcut.keys" :key="key" :value="key" /></span>
               </li>
             </ul>
           </section>

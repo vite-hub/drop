@@ -20,7 +20,7 @@ const idle = "text-muted hover:bg-accented/60 hover:text-highlighted"
         @click="open[group.title] = !expanded(group)"
       >
         <span class="flex-1 truncate text-left">{{ group.title }}</span>
-        <UIcon
+        <Icon
           name="i-mingcute-right-line"
           class="size-3.5 shrink-0 text-dimmed motion-safe:transition-transform duration-150"
           :class="expanded(group) && 'rotate-90'"
@@ -34,7 +34,7 @@ const idle = "text-muted hover:bg-accented/60 hover:text-highlighted"
             :to="link.to"
             @click="emit('navigate')"
           >
-            <UIcon v-if="link.icon" :name="link.icon" class="size-4 shrink-0 text-dimmed" />
+            <Icon v-if="link.icon" :name="link.icon" class="size-4 shrink-0 text-dimmed" />
             <span class="truncate">{{ link.label }}</span>
           </NuxtLink>
         </li>

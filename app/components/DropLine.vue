@@ -41,7 +41,7 @@ const about = computed(() => {
         loading="lazy"
         :src="drop.thumbnail"
       />
-      <UIcon v-else :name="KIND_ICONS[drop.kind]" class="size-4 shrink-0 text-muted" />
+      <Icon v-else :name="KIND_ICONS[drop.kind]" class="size-4 shrink-0 text-muted" />
       <span
         class="truncate"
         :class="drop.kind === 'folder' && drop.items === 0 ? 'text-muted' : 'font-medium text-highlighted'"
@@ -52,7 +52,7 @@ const about = computed(() => {
       <span
         class="ml-auto flex shrink-0 items-center gap-3 text-muted group-focus-within:invisible group-hover:invisible"
       >
-        <UIcon v-if="shared" :aria-label="status" class="size-3.5" :name="SHARE_ICONS[drop.share]" role="img" />
+        <Icon v-if="shared" :aria-label="status" class="size-3.5" :name="SHARE_ICONS[drop.share]" role="img" />
         <RelativeTime format="short" class="w-24 text-right tabular-nums" :at="drop.updatedAt" />
       </span>
     </NuxtLink>
@@ -60,17 +60,11 @@ const about = computed(() => {
       class="invisible absolute inset-y-0 right-0 flex items-center gap-0.5 group-focus-within:visible group-hover:visible pointer-coarse:visible"
     >
       <DeferredMenu v-if="linkChoices" :items="linkChoices" :content="{ align: 'end' }">
-        <UButton aria-label="Copy link" color="neutral" icon="i-mingcute-link-line" size="xs" variant="ghost" />
+        <UiButton aria-label="Copy link" icon="i-mingcute-link-line" size="xs" variant="ghost" />
       </DeferredMenu>
       <DropCopyButton v-else aria-label="Copy link" icon="i-mingcute-link-line" size="xs" :value="link" />
       <DeferredMenu :items="menu" :content="{ align: 'end' }">
-        <UButton
-          :aria-label="`Actions for ${drop.title}`"
-          color="neutral"
-          icon="i-mingcute-more-1-fill"
-          size="xs"
-          variant="ghost"
-        />
+        <UiButton :aria-label="`Actions for ${drop.title}`" icon="i-mingcute-more-1-fill" size="xs" variant="ghost" />
       </DeferredMenu>
     </div>
   </li>

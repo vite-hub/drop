@@ -87,7 +87,7 @@ const popover = {
   </DefineList>
 
   <DefineArrow v-slot="{ by, sideways }">
-    <UTooltip
+    <UiTooltip
       :text="by > 0 ? 'Next' : 'Previous'"
       :kbds="[by > 0 ? 'J' : 'K']"
       :content="{ side: 'right', sideOffset: by > 0 ? 6 : 30 }"
@@ -101,7 +101,7 @@ const popover = {
         type="button"
         @click="emit('step', by)"
       >
-        <UIcon
+        <Icon
           class="folder-arrow-icon"
           :name="
             sideways
@@ -114,7 +114,7 @@ const popover = {
           "
         />
       </button>
-    </UTooltip>
+    </UiTooltip>
   </DefineArrow>
 
   <div
@@ -125,7 +125,7 @@ const popover = {
     data-folder-nav
     role="group"
   >
-    <UPopover v-model:open="open" :content="popover.content" :ui="popover.ui">
+    <UiPopover v-model:open="open" :content="popover.content" :ui="popover.ui">
       <button
         aria-keyshortcuts="["
         :aria-label="`${open ? 'Hide' : 'Show'} the folder's items`"
@@ -136,7 +136,7 @@ const popover = {
         {{ at + 1 }}<span class="text-muted">/{{ items.length }}</span>
       </button>
       <template #content><ReuseList /></template>
-    </UPopover>
+    </UiPopover>
     <ReuseArrow :by="-1" />
     <ReuseArrow :by="1" />
   </div>
@@ -154,7 +154,7 @@ const popover = {
   >
     <template v-if="expanded">
       <ReuseArrow :by="-1" :sideways="true" />
-      <UPopover v-model:open="open" :content="popover.content" :ui="popover.ui">
+      <UiPopover v-model:open="open" :content="popover.content" :ui="popover.ui">
         <button
           :aria-label="`${open ? 'Hide' : 'Show'} the folder's items`"
           class="folder-count"
@@ -164,11 +164,11 @@ const popover = {
           {{ at + 1 }}<span class="text-muted">/{{ items.length }}</span>
         </button>
         <template #content><ReuseList /></template>
-      </UPopover>
+      </UiPopover>
       <ReuseArrow :by="1" :sideways="true" />
     </template>
     <template v-else>
-      <UTooltip
+      <UiTooltip
         v-for="{ item, index } in shown"
         :key="item.id"
         :content="{ side: 'bottom', sideOffset: 2 }"
@@ -184,8 +184,8 @@ const popover = {
           @click="pick($event, index)"
           @click.capture="grow"
         />
-      </UTooltip>
-      <UPopover
+      </UiTooltip>
+      <UiPopover
         v-if="!coarse"
         v-model:open="open"
         :content="popover.content"
@@ -198,10 +198,10 @@ const popover = {
           title="Show folder items"
           type="button"
         >
-          <UIcon class="size-3.5" name="i-mingcute-list-check-line" />
+          <Icon class="size-3.5" name="i-mingcute-list-check-line" />
         </button>
         <template #content><ReuseList /></template>
-      </UPopover>
+      </UiPopover>
     </template>
   </div>
 </template>

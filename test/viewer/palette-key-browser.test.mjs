@@ -8,7 +8,7 @@ import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
 
 await loadPicker()
 
-// ⌘K opens Drop's palette from Drop's window (Nuxt UI's `meta_k`): ⌘ on a Mac, Ctrl elsewhere. Once a page in a frame
+// ⌘K opens Drop's palette from Drop's window: ⌘ on a Mac, Ctrl elsewhere. Once a page in a frame
 // has the focus, the key goes to the frame, which passes it on.
 const MAC =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140 Safari/537.36"
@@ -67,7 +67,7 @@ test(
       assert.deepEqual(await press(page, frame, "Meta+k"), { posted: 1, prevented: true })
       await frame.focus("#field")
       assert.deepEqual(await press(page, frame, "Meta+k"), { posted: 1, prevented: true })
-      // Ctrl+K on a Mac is a field's own key (delete to the line's end), as it is for Nuxt UI's meta_k.
+      // Ctrl+K on a Mac is a field's own key (delete to the line's end).
       assert.deepEqual(await press(page, frame, "Control+k"), { posted: 0, prevented: false })
       await frame.click("p")
       assert.deepEqual(await press(page, frame, "k"), { posted: 0, prevented: false })

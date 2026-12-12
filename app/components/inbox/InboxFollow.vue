@@ -13,12 +13,11 @@ async function toggle() {
 </script>
 
 <template>
-  <UTooltip :text="label" :disabled="!compact">
-    <UButton
+  <UiTooltip :text="label" :disabled="!compact">
+    <UiButton
       :aria-label="`${label} ${folder.title}`"
       :aria-pressed="active"
       class="shrink-0"
-      color="neutral"
       :disabled="pending || status === 'pending' || status === 'idle'"
       :icon="active ? 'i-mingcute-notification-fill' : 'i-mingcute-notification-line'"
       :label="compact ? undefined : active ? 'Following' : 'Follow comments'"
@@ -26,5 +25,5 @@ async function toggle() {
       :variant="compact ? 'ghost' : 'outline'"
       @click="toggle"
     />
-  </UTooltip>
+  </UiTooltip>
 </template>

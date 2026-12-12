@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import UiBadge from "../../../app/components/ui/Badge.vue"
+import UiRadioGroup from "../../../app/components/ui/RadioGroup.vue"
+
 import type { Hand } from "../lib/messages"
 
 defineProps<{ current?: Hand; denied?: boolean }>()
@@ -7,10 +10,9 @@ const choice = defineModel<Hand>("choice", { default: "press" })
 
 <template>
   <div class="flex flex-col gap-4">
-    <URadioGroup
+    <UiRadioGroup
       v-model="choice"
       variant="card"
-      color="neutral"
       legend="Where should the hand show?"
       :ui="{
         legend: 'sr-only',
@@ -33,13 +35,13 @@ const choice = defineModel<Hand>("choice", { default: "press" })
       <template #label="{ item }">
         <span class="flex items-center gap-2">
           {{ item.label }}
-          <UBadge v-if="item.value === 'press'" color="neutral" variant="soft" size="sm" label="Default" />
+          <UiBadge v-if="item.value === 'press'" color="neutral" variant="soft" label="Default" />
         </span>
       </template>
-    </URadioGroup>
+    </UiRadioGroup>
 
     <p v-if="denied" class="flex gap-2 text-sm text-error" role="alert" data-testid="hand-denied">
-      <UIcon name="i-mingcute-warning-line" class="mt-0.5 size-4 shrink-0" />
+      <Icon name="i-mingcute-warning-line" class="mt-0.5 size-4 shrink-0" />
       <span>Your browser said no, so the hand shows only when you press Drop. You can change this later.</span>
     </p>
     <div

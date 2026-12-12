@@ -19,7 +19,7 @@ const emit = defineEmits<{ remove: [pick: ImagePick] }>()
         type="button"
         @click="emit('remove', pick)"
       >
-        <UIcon class="size-2.5" name="i-mingcute-close-line" />
+        <Icon class="size-2.5" name="i-mingcute-close-line" />
       </button>
     </span>
   </div>

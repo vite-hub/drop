@@ -20,7 +20,7 @@ function open(item: InboxItem, close: () => void) {
 </script>
 
 <template>
-  <UPopover
+  <UiPopover
     v-if="shown"
     :reference="reference"
     @update:open="(open) => open && refresh()"
@@ -28,11 +28,10 @@ function open(item: InboxItem, close: () => void) {
     :ui="{ content: 'w-80 max-w-[calc(100vw-1rem)] rounded-[12px] p-1.5' }"
   >
     <template #default="{ open: opened }">
-      <UTooltip text="Inbox" :disabled="opened" :content="{ side: 'top', sideOffset: 8 }">
-        <UButton
+      <UiTooltip text="Inbox" :disabled="opened" :content="{ side: 'top', sideOffset: 8 }">
+        <UiButton
           :aria-label="anyUnread ? 'Inbox, unread notification' : 'Inbox'"
           class="relative size-7 shrink-0 justify-center"
-          color="neutral"
           icon="i-mingcute-inbox-line"
           size="xs"
           variant="ghost"
@@ -42,8 +41,8 @@ function open(item: InboxItem, close: () => void) {
               class="absolute top-1/2 left-1/2 size-1.5 translate-x-1 -translate-y-2.5 rounded-full bg-info ring-1 ring-(--ui-bg)"
             />
           </template>
-        </UButton>
-      </UTooltip>
+        </UiButton>
+      </UiTooltip>
     </template>
     <template #content="{ close }">
       <div class="flex h-8 items-center justify-between pl-2.5">
@@ -61,8 +60,8 @@ function open(item: InboxItem, close: () => void) {
         @click="close"
       >
         Open Inbox
-        <UIcon class="size-4" name="i-mingcute-arrow-right-line" />
+        <Icon class="size-4" name="i-mingcute-arrow-right-line" />
       </NuxtLink>
     </template>
-  </UPopover>
+  </UiPopover>
 </template>

@@ -43,14 +43,14 @@ const items = [
 
 <template>
   <DeferredMenu :items="items" :content="{ align: 'start', side: 'right' }">
-    <UTooltip text="New drop">
+    <UiTooltip text="New drop">
       <button
         aria-label="New drop"
         class="relative grid size-6 cursor-pointer place-items-center rounded-sm text-dimmed before:absolute before:-inset-1 hover:bg-accented hover:text-highlighted"
         type="button"
       >
-        <UIcon class="size-4" name="i-mingcute-add-line" />
+        <Icon class="size-4" name="i-mingcute-add-line" />
       </button>
-    </UTooltip>
+    </UiTooltip>
   </DeferredMenu>
 </template>

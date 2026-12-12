@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { DropdownMenuItem } from "@nuxt/ui"
+import type { DropdownMenuItem } from "~/utils/controls"
 
 const { folder = true } = defineProps<{ folder?: boolean }>()
 const emit = defineEmits<{ folder: []; site: []; doc: []; board: [] }>()
@@ -37,10 +37,9 @@ const items = computed<DropdownMenuItem[]>(() => [
 </script>
 
 <template>
-  <UDropdownMenu :items="items" :content="{ align: 'end' }" :ui="{ content: 'w-64' }">
-    <UButton
+  <UiDropdownMenu :items="items" :content="{ align: 'end' }" :ui="{ content: 'w-64' }">
+    <UiButton
       aria-label="New"
-      color="neutral"
       icon="i-mingcute-add-line"
       size="sm"
       trailing-icon="i-mingcute-down-line"
@@ -48,6 +47,6 @@ const items = computed<DropdownMenuItem[]>(() => [
       variant="ghost"
     >
       <span class="max-sm:hidden">New</span>
-    </UButton>
-  </UDropdownMenu>
+    </UiButton>
+  </UiDropdownMenu>
 </template>

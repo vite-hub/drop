@@ -34,7 +34,7 @@ const icon = computed(() =>
           :src="upload.preview"
         />
         <div v-else class="grid size-full place-items-center">
-          <UIcon :name="icon" class="size-8 text-dimmed" />
+          <Icon :name="icon" class="size-8 text-dimmed" />
         </div>
         <span
           class="absolute right-2 bottom-3 rounded-full bg-black/70 px-2 font-mono text-[11px] leading-5 text-white tabular-nums backdrop-blur-sm"
@@ -48,7 +48,7 @@ const icon = computed(() =>
         </span>
       </div>
       <div class="mt-2.5 flex min-w-0 items-center gap-1.5 px-0.5">
-        <UIcon :name="icon" class="size-3.5 shrink-0 text-muted" />
+        <Icon :name="icon" class="size-3.5 shrink-0 text-muted" />
         <span class="truncate text-sm font-medium text-muted">{{ upload.name }}</span>
       </div>
       <p class="mt-0.5 px-0.5 text-xs text-muted">Uploading</p>
@@ -64,7 +64,7 @@ const icon = computed(() =>
           class="size-full object-cover object-top opacity-60"
           :src="upload.preview"
         />
-        <UIcon v-else :name="icon" class="size-4 text-muted" />
+        <Icon v-else :name="icon" class="size-4 text-muted" />
       </span>
       <span class="min-w-0 flex-1 truncate text-sm font-medium text-muted">{{ upload.name }}</span>
       <span class="h-1 w-16 shrink-0 overflow-hidden rounded-full bg-accented">

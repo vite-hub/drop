@@ -566,8 +566,8 @@ function nextOpen(from: number) {
       </DefineLabel>
       <DefineTab>
         <ReuseLabel />
-        <UIcon v-if="!several && answeredCount" class="size-3 shrink-0" name="i-mingcute-check-line" />
-        <UIcon class="size-3.5 shrink-0 rotate-180" name="i-mingcute-down-line" />
+        <Icon v-if="!several && answeredCount" class="size-3 shrink-0" name="i-mingcute-check-line" />
+        <Icon class="size-3.5 shrink-0 rotate-180" name="i-mingcute-down-line" />
       </DefineTab>
       <button
         v-if="tab"
@@ -594,22 +594,20 @@ function nextOpen(from: number) {
               {{ decisions[0]!.question
               }}<span v-if="decisions[0]!.multiple" class="font-normal text-muted"> · Multiple</span>
             </h2>
-            <UButton
+            <UiButton
               v-if="(overflows || tall) && !full"
               :aria-label="SIZES[tall]"
               class="shrink-0 self-start"
-              color="neutral"
               :icon="tall === SIZES.length - 1 ? 'i-mingcute-fullscreen-exit-line' : 'i-mingcute-fullscreen-line'"
               size="xs"
               :title="SIZES[tall]"
               variant="ghost"
               @click="resize"
             />
-            <UButton
+            <UiButton
               aria-expanded="true"
               :aria-label="full ? 'Close' : 'Fold'"
               class="shrink-0 self-start"
-              color="neutral"
               :icon="full ? 'i-mingcute-close-line' : 'i-mingcute-down-line'"
               size="xs"
               variant="ghost"
@@ -646,7 +644,7 @@ function nextOpen(from: number) {
                         <span v-if="choiceLabel(index)" class="ra-choice">{{ choiceLabel(index) }}</span>
                         <span v-if="picks[index]!.text" class="ra-text">“{{ picks[index]!.text }}”</span>
                         <span v-if="picks[index]!.images?.length" class="ra-images items-center">
-                          <UIcon class="size-3" name="i-mingcute-pic-line" />{{ picks[index]!.images!.length }}
+                          <Icon class="size-3" name="i-mingcute-pic-line" />{{ picks[index]!.images!.length }}
                         </span>
                         <span v-if="results[index]" class="ra-count">{{ answeredBy(results[index]!.total) }}</span>
                       </span>
@@ -782,7 +780,7 @@ function nextOpen(from: number) {
                                 type="button"
                                 @click="message.body ? startEdit(index, message) : emit('edit', index, message.id, '')"
                               >
-                                <UIcon
+                                <Icon
                                   class="size-3"
                                   :name="message.body ? 'i-mingcute-edit-2-line' : 'i-mingcute-close-line'"
                                 />
@@ -792,7 +790,7 @@ function nextOpen(from: number) {
                         </ol>
                         <p v-if="threadOf(index).length && (!readonly || resolutionOf(index))" class="resolution">
                           <span v-if="resolutionOf(index)" class="who">
-                            <UIcon class="size-3" name="i-mingcute-check-line" />
+                            <Icon class="size-3" name="i-mingcute-check-line" />
                             <span
                               >Resolved<template v-if="resolutionOf(index)!.by">
                                 by {{ resolutionOf(index)!.by }}</template
@@ -836,7 +834,7 @@ function nextOpen(from: number) {
                                 type="button"
                                 @click="dropImage(index, image.id)"
                               >
-                                <UIcon class="size-2.5" name="i-mingcute-close-line" />
+                                <Icon class="size-2.5" name="i-mingcute-close-line" />
                               </button>
                             </span>
                             <span v-for="pick in staged(index)" :key="pick.url" class="thumb">
@@ -848,7 +846,7 @@ function nextOpen(from: number) {
                                 type="button"
                                 @click="added[index]!.remove(pick)"
                               >
-                                <UIcon class="size-2.5" name="i-mingcute-close-line" />
+                                <Icon class="size-2.5" name="i-mingcute-close-line" />
                               </button>
                             </span>
                           </div>
@@ -864,7 +862,7 @@ function nextOpen(from: number) {
                               type="button"
                               @click="added[index]!.open()"
                             >
-                              <UIcon class="size-3.5" name="i-mingcute-pic-line" />
+                              <Icon class="size-3.5" name="i-mingcute-pic-line" />
                             </button>
                             <textarea
                               :aria-label="hasOption(index) ? 'Comment on your answer' : 'Your own answer'"
@@ -883,14 +881,13 @@ function nextOpen(from: number) {
                               :disabled="busy || readonly || !changed(index)"
                               type="submit"
                             >
-                              <UIcon class="size-3.5" name="i-mingcute-arrow-up-line" />
+                              <Icon class="size-3.5" name="i-mingcute-arrow-up-line" />
                             </button>
                           </div>
                         </form>
-                        <UButton
+                        <UiButton
                           v-if="decision.multiple && picks[index] && several"
                           class="done"
-                          color="neutral"
                           label="Done"
                           size="xs"
                           @click="shown = nextOpen(index)"
@@ -920,12 +917,11 @@ function nextOpen(from: number) {
       </template>
     </section>
   </DefineDecision>
-  <UModal
+  <UiModal
     v-if="onPhone"
     :open="full"
     :title="several ? 'Questions' : 'Question'"
     fullscreen
-    :transition="false"
     :content="{ onOpenAutoFocus: focusAfterMorph, onCloseAutoFocus: returnToAnswer }"
     :ui="{ overlay: 'z-[70]', content: 'phone-question-modal z-[70]' }"
     @update:open="collapsed = !$event"
@@ -933,7 +929,7 @@ function nextOpen(from: number) {
     <template #content>
       <ReuseDecision />
     </template>
-  </UModal>
+  </UiModal>
   <ReuseDecision v-else />
 </template>
 

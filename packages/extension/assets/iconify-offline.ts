@@ -1,17 +1,11 @@
-import { Icon, addCollection, addIcon as addOfflineIcon } from "@iconify/vue/offline"
-import type { IconifyIcon } from "@iconify/vue/offline"
+import { Icon, addCollection } from "@iconify/vue/offline"
+import { defineComponent, h } from "vue"
 
-const loaded = new Set<string>()
-
-export function addIcon(name: string, data: IconifyIcon) {
-  for (const key of new Set([name, name.replace(":", "-")])) {
-    loaded.add(key)
-    addOfflineIcon(key, data)
-  }
-}
-
-export function iconLoaded(name: string) {
-  return loaded.has(name)
-}
-
-export { Icon, addCollection }
+declare const __DROP_ICONS__: Parameters<typeof addCollection>[0]
+addCollection(__DROP_ICONS__)
+export const DropIcon = defineComponent({
+  props: { name: { type: String, required: true } },
+  setup(props) {
+    return () => h(Icon, { icon: props.name.replace("i-mingcute-", "mingcute:") })
+  },
+})

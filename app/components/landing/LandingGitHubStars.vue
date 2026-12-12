@@ -20,7 +20,7 @@ const label = computed(() =>
     target="_blank"
   >
     <span class="flex items-center gap-1.5 px-2.5">
-      <UIcon name="i-simple-icons-github" class="size-4" />
+      <Icon name="i-simple-icons-github" class="size-4" />
       <span class="hidden sm:inline">GitHub</span>
     </span>
     <span

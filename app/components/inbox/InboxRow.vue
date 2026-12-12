@@ -54,7 +54,7 @@ const label = computed(() =>
       data-unread
     />
     <span class="flex min-w-0 items-center gap-2 text-xs text-muted">
-      <UAvatar
+      <UiAvatar
         v-if="!item.recipientName"
         :alt="item.author.name"
         class="size-5 shrink-0 text-[9px]"
@@ -73,7 +73,7 @@ const label = computed(() =>
         <span
           class="inline-flex items-center gap-1 rounded-full bg-elevated pr-1.5 align-middle text-xs font-medium text-highlighted"
         >
-          <UAvatar :alt="mention" class="size-4 text-[8px]" :src="me?.image ?? undefined" />{{ mention }}
+          <UiAvatar :alt="mention" class="size-4 text-[8px]" :src="me?.image ?? undefined" />{{ mention }}
         </span>
         {{ item.body.slice(mention.length + 1) }}
       </template>
@@ -85,7 +85,7 @@ const label = computed(() =>
         class="max-w-1/2 shrink-0 truncate rounded-sm bg-elevated px-1 font-mono leading-4 tracking-tight text-toned"
         >{{ item.drop.label }}</span
       >
-      <UIcon v-else-if="item.folder" class="size-3.5 shrink-0" name="i-mingcute-folder-line" />
+      <Icon v-else-if="item.folder" class="size-3.5 shrink-0" name="i-mingcute-folder-line" />
       <span class="truncate">{{ where }}</span>
     </span>
   </button>

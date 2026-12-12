@@ -344,7 +344,7 @@ async function serveOpenPage(context) {
           window.useTimeoutFn = (cb, ms) => { let id; return { start: () => { clearTimeout(id); id = setTimeout(cb, ms) }, stop: () => clearTimeout(id) } }
           window.errorText = error => error.message
           const app = Vue.createApp({ render: () => Vue.h(Vue.Suspense, null, { default: () => Vue.h(CopyPage) }) })
-          app.component("UButton", {
+          app.component("UiButton", {
             props: ["label"],
             setup: (props, { attrs }) => () => Vue.h("button", attrs, props.label),
           })
