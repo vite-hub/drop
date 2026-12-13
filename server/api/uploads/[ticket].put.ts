@@ -8,7 +8,8 @@ import { logActor } from "../../utils/logs"
 import { publishInput } from "../../utils/publish"
 import { invalidUpload, publishUploadOnce, readUpload } from "../../utils/uploads"
 import { findDrop } from "../../utils/drops"
-import { watchStart, ownWatch } from "../../utils/watch"
+import { activityStart } from "../../utils/activity"
+import { ownWatch } from "../../utils/watch"
 
 export default defineHandler(async (event) => {
   const upload = await readUpload(event, getRouterParam(event, "ticket")!)
@@ -16,7 +17,7 @@ export default defineHandler(async (event) => {
     await event.req.body?.cancel().catch(() => {})
     throw invalidUpload()
   }
-  const start = await watchStart()
+  const start = await activityStart()
   const [limit, what] = upload.input.archive ? [MAX_ARCHIVE_BYTES, "archive"] : [MAX_FILE_BYTES, "file"]
   const tooLarge = () =>
     new HTTPError({ status: 413, statusText: `The ${what} exceeds the ${Math.round(limit / MIB)} MiB limit.` })

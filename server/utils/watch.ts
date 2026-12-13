@@ -21,6 +21,7 @@ import { db } from "vite-hub/database"
 import { linkedDropId } from "#shared/links"
 import { DROP_KINDS } from "#shared/types"
 import { dropApprovals, dropPicks, drops as dropsTable, user, watchEvents } from "../databases/default/index"
+import { activityStart } from "./activity"
 import { commentTargets, peopleCommentsSince } from "./comments"
 import { type DropRow, findDrop, findDropByRef, findDrops, levelOf, listDrops } from "./drops"
 import type { Identity } from "./identity"
@@ -78,7 +79,7 @@ export async function mintWatch(
   if (who.actorKind !== "agent") throw new HTTPError({ status: 403, message: "Only an agent watches drops." })
   if (!drops.length && !folder) throw new HTTPError({ status: 400, message: "Name drops, a folder, or both." })
   if (drops.length > MAX_WATCHED) throw new HTTPError({ status: 400, message: `Watch up to ${MAX_WATCHED} drops.` })
-  const seq = start ?? (await watchStart())
+  const seq = start ?? (await activityStart())
   const mine = async (ref: string) => {
     const found = (await findDropByRef(ref, event)) ?? undefined
     if (!live(found, who.userId))
@@ -299,11 +300,6 @@ async function rolesOn(event: H3Event, drops: DropRow[], key: WatchKey, people: 
     const editor = signedIn.has(who) && levelOf(rows.get(drop)!, { teams: teams.get(who) ?? {} }) >= 2
     return editor ? "editor" : from === "anyone" ? "other" : undefined
   }
-}
-
-export async function watchStart() {
-  const [last] = await db.select({ seq: watchEvents.seq }).from(watchEvents).orderBy(desc(watchEvents.seq)).limit(1)
-  return last?.seq ?? 0
 }
 
 const PAGE_SIZE = 500

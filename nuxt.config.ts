@@ -298,6 +298,7 @@ export default defineNuxtConfig({
   routeRules: {
     ...Object.fromEntries(DROP_PAGE_ROUTES.map((route) => [route, DROP_PAGE])),
     "/drops/**": { ...DROP_PAGE, ...SIGNED_IN },
+    "/inbox": { ...DROP_PAGE, ...SIGNED_IN },
     "/agents": SIGNED_IN,
     "/teams/**": SIGNED_IN,
     "/skills/**": SIGNED_IN,

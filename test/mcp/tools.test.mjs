@@ -25,6 +25,7 @@ const { default: commentsPost } = await import("../../server/api/drops/[id]/comm
 const { default: commentDelete } = await import("../../server/api/comments/[id]/index.delete.ts")
 const { default: replyPost } = await import("../../server/api/comments/[id]/replies.post.ts")
 const { addThread } = await import("../../server/utils/comments.ts")
+const { listInbox } = await import("../../server/utils/inbox.ts")
 const { default: comments } = await import("../../server/comments.ts")
 const { deleteDrop, findDrop } = await import("../../server/utils/drops.ts")
 const { default: uploadPut } = await import("../../server/api/uploads/[ticket].put.ts")
@@ -378,7 +379,8 @@ test("cleanup_report only suggests untouched, standalone, agent-initiated work f
   draft("small", { size: 12 })
   draft("large", { size: 150, lifetime: "temporary" })
   draft("old", { publication_intent: null, last_accessed_at: now - 29 * day })
-  draft("expired", { last_accessed_at: now - 31 * day })
+  draft("expired", { kind: "folder", size: 0, last_accessed_at: now - 31 * day })
+  draft("expired-child", { parent_id: "expired", size: 9 })
   draft("linked")
   draft("link", { kind: "link", site_url: "https://drop.example/d/linked" })
   draft("toolbar")
@@ -418,7 +420,6 @@ test("cleanup_report only suggests untouched, standalone, agent-initiated work f
     INSERT INTO drop_queue_tasks VALUES ('queued', 'fix', 'Fix', '[]', 1, 1);
     INSERT INTO drop_views VALUES ('viewed', 1, 'person', 1), ('large', 1, 'agent', 1)`)
   const before = sql.prepare("SELECT total_changes() AS n").get().n
-  const blobs = calls.get
   const result = await call(cleanupReport, { limit: 1 })
   assert.ok(result.structuredContent, result.message)
   const first = result.structuredContent
@@ -427,7 +428,7 @@ test("cleanup_report only suggests untouched, standalone, agent-initiated work f
   assert.equal(first.nextOffset, 1)
   assert.equal(first.excluded.unknown, 2)
   assert.ok(first.storage.used > first.candidates.bytes)
-  assert.deepEqual(first.trash, { bytes: 31, nextPurgeAt: new Date(now + 15 * day).toISOString() })
+  assert.deepEqual(first.trash, { bytes: 40, nextPurgeAt: new Date(now + 14 * day).toISOString() })
   const second = (await call(cleanupReport, { limit: 1, offset: first.nextOffset })).structuredContent
   assert.deepEqual(
     second.items.map((item) => item.id),
@@ -444,13 +445,39 @@ test("cleanup_report only suggests untouched, standalone, agent-initiated work f
   )
   assert.equal(expiring.items[0].expiresAt, new Date(now + day).toISOString())
   assert.equal(sql.prepare("SELECT total_changes() AS n").get().n, before)
-  assert.equal(calls.get, blobs)
   sql.exec("UPDATE drops SET owner_first_opened_at = 1 WHERE id = 'large'")
   const rechecked = (await call(cleanupReport, {})).structuredContent
   assert.deepEqual(
     rechecked.items.map((item) => item.id),
     ["small"],
   )
+})
+
+test("cleanup_report protects unopened targets of live Markdown embeds", async () => {
+  const now = Date.now()
+  const day = 86_400_000
+  vi.useFakeTimers({ toFake: ["Date"], now: now - 7 * day })
+  const draft = async () =>
+    (await call(publish, { html: "<p>Demo</p>", note: "Demo", lifetime: "review", publicationIntent: "implicit" }))
+      .structuredContent
+  const active = await draft()
+  const quoted = await draft()
+  const legacy = await draft()
+  const embed = (id) => `::embed{url="https://drop.example/d/${id}"}\n::`
+  vi.setSystemTime(now)
+  const plan = (
+    await call(publish, {
+      markdown: `# Plan\n\n${embed(active.id)}\n\n::drop{link=${legacy.id}}\n::\n\n\`\`\`md\n${embed(quoted.id)}\n\`\`\``,
+      note: "Plan",
+      lifetime: "review",
+      publicationIntent: "explicit",
+    })
+  ).structuredContent
+
+  const candidates = async () => (await call(cleanupReport, {})).structuredContent.items.map(({ id }) => id).sort()
+  assert.deepEqual(await candidates(), [quoted.id])
+  sql.prepare("UPDATE drops SET last_accessed_at = ? WHERE id = ?").run(now - 30 * day, plan.id)
+  assert.deepEqual(await candidates(), [active.id, legacy.id, quoted.id].sort())
 })
 
 test("the cleanup prompt asks for approval and the report is read-only", async () => {
@@ -571,6 +598,28 @@ test("publish asks for one kind of content and a lifetime on new drops", async (
   )
   assert.match((await call(publish, { markdown: "# A", note: "x" })).message, /lifetime/)
   assert.match((await call(publish, { markdown: "# A", note: "x", lifetime: "keep" })).message, /keepReason/)
+})
+
+test("publish only notifies the caller when asked and only after the new version is saved", async () => {
+  const inbox = async () => (await listInbox(event("/api/inbox"), state.who)).items
+  const initial = await call(publish, { markdown: "# Plan", changelog: "Outline", lifetime: "review" })
+  const { id, version } = initial.structuredContent
+  assert.deepEqual(await inbox(), [])
+  const input = {
+    previous: id,
+    base: version,
+    markdown: "# Plan\n\nReady.",
+    changelog: "Check the dates",
+    notify: true,
+  }
+  const next = await call(publish, input)
+  assert.equal(next.structuredContent.version, version + 1)
+  assert.equal((await call(publish, input)).isError, true)
+  const items = await inbox()
+  assert.equal(items.length, 1)
+  assert.equal(items[0].kind, "review")
+  assert.equal(items[0].body, input.changelog)
+  assert.equal(items[0].drop.id, id)
 })
 
 test("publish counts Unicode code points in changelog and the legacy note fallback", async () => {

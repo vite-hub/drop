@@ -1,14 +1,16 @@
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
-import { and, eq, isNotNull, or, sql } from "drizzle-orm"
+import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm"
 import { defineMcpTool } from "nitro-mcp-toolkit"
 import * as v from "valibot"
 import { db } from "vite-hub/database"
+import type { H3Event } from "vite-hub/server"
 import { DAY_MS, lifetimeDays, purgesAt, TRASH_DAYS } from "#shared/expiry"
 import { linkedDropId } from "#shared/links"
 import { drops } from "../../databases/default/index"
-import { dropPageUrl, type DropRow } from "../../utils/drops"
+import { dropPageUrl, findDrops, readText, type DropRow } from "../../utils/drops"
 import { expiryPolicy } from "../../utils/expiry"
 import { requireIdentity } from "../../utils/identity"
+import { logError } from "../../utils/logs"
 import { bindQuotaSQL, trashUsageSQL } from "../../utils/quota-sql"
 import { getUsage } from "../../utils/quotas"
 
@@ -25,6 +27,35 @@ async function referencedDrops(owner: string, origin: string) {
     }
   }
   return [...ids]
+}
+
+const MAX_EMBED_DOCS = 100
+
+async function embeddedDrops(owner: string, event: H3Event): Promise<string[] | null> {
+  try {
+    const docs = await db
+      .select({ id: drops.id })
+      .from(drops)
+      .where(and(eq(drops.ownerId, owner), eq(drops.kind, "markdown"), isNull(drops.trashedAt)))
+      .limit(MAX_EMBED_DOCS + 1)
+    if (docs.length > MAX_EMBED_DOCS) return null
+    const rows = await findDrops(
+      docs.map(({ id }) => id),
+      event,
+    )
+    const { embeddedLinks, renderMarkdownCached } = await import("../../utils/markdown-document")
+    const targets = new Set<string>()
+    for (const { id, blobKey, expired, quarantinedAt } of rows.values()) {
+      if (!blobKey || expired || quarantinedAt) continue
+      const render = await renderMarkdownCached(blobKey, () => readText(blobKey), event)
+      if (render.failed || render.retry) return null
+      for (const target of embeddedLinks(render.html)) if (target !== id) targets.add(target)
+    }
+    return [...targets]
+  } catch (error) {
+    logError(event, error, { action: "cleanup-embed-check" })
+    return null
+  }
 }
 
 type Entry = Pick<DropRow, "id" | "title" | "slug" | "size" | "createdAt" | "publicationIntent"> & {
@@ -54,17 +85,22 @@ export default defineMcpTool({
     const { days } = expiryPolicy(event)
     const now = Date.now()
     const week = 7 * DAY_MS
-    const [usage, linked, trashRows] = await Promise.all([
+    const temporaryMs = lifetimeDays("temporary", days) * DAY_MS
+    const reviewMs = days * DAY_MS
+    const [usage, linked, embedded, trashRows] = await Promise.all([
       getUsage(userId),
       referencedDrops(userId, origin),
-      db.all<{ oldest: number | null; bytes: number }>(bindQuotaSQL(trashUsageSQL, [userId])),
+      embeddedDrops(userId, event),
+      db.all<{ oldest: number | null; bytes: number }>(
+        bindQuotaSQL(trashUsageSQL, [userId, now, temporaryMs, reviewMs]),
+      ),
     ])
     const trash = trashRows[0]!
     const rows = await db.all<Entry>(sql`
       WITH owned AS (
         SELECT *, coalesce(last_accessed_at, created_at) + CASE lifetime
-          WHEN 'temporary' THEN ${lifetimeDays("temporary", days) * DAY_MS}
-          WHEN 'review' THEN ${days * DAY_MS} END AS deadline
+          WHEN 'temporary' THEN ${temporaryMs}
+          WHEN 'review' THEN ${reviewMs} END AS deadline
         FROM drops WHERE owner_id = ${userId} AND parent_id IS NULL AND trashed_at IS NULL
           AND quarantined_at IS NULL
       ), reviewedPages AS (
@@ -86,7 +122,7 @@ export default defineMcpTool({
             WHEN publication_intent IS NULL OR publication_intent != 'implicit' THEN 'unknown'
             WHEN max(created_at, updated_at, coalesce(last_accessed_at, 0)) > ${now - week} THEN 'recent'
             WHEN version != 1 OR decisions IS NOT NULL OR resources IS NOT NULL
-              OR id IN (SELECT value FROM json_each(${JSON.stringify(linked)}))
+              OR id IN (SELECT value FROM json_each(${JSON.stringify([...new Set([...linked, ...(embedded ?? [])])])}))
               OR EXISTS (SELECT 1 FROM drop_pins WHERE drop_id = d.id)
               OR EXISTS (SELECT 1 FROM drop_approvals WHERE drop_id = d.id)
               OR EXISTS (SELECT 1 FROM drop_visits WHERE drop_id = d.id)
@@ -98,6 +134,7 @@ export default defineMcpTool({
               OR EXISTS (SELECT 1 FROM vitehub_comment_threads WHERE scope = 'drop:' || d.id)
               OR id IN (SELECT substr(path, 1, instr(path || '/', '/') - 1) FROM reviewedPages)
               THEN 'activity'
+            WHEN ${embedded === null ? 1 : 0} THEN 'uncheckedEmbeds'
             ELSE 'candidates'
           END AS reason, owner_first_opened_at AS firstOpen
         FROM owned d WHERE ${days} = 0 OR deadline IS NULL OR deadline > ${now}

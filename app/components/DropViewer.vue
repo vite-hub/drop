@@ -63,6 +63,7 @@ const siteReview =
 const screenshots = computed(() => new Map((siteReview?.data.value ?? []).map((item) => [item.id, item.screenshot])))
 
 const route = useRoute()
+const inInbox = computed(() => route.path === "/inbox")
 const notify = useNotify()
 const { copy, copied } = useCopy()
 const { remove, restore, setPinned } = useDropActions()
@@ -200,6 +201,7 @@ function toggleCommentMode() {
 }
 watch(commentMode, (on) => {
   if (on) {
+    if (commentsOpen.value) hideComments()
     shareOpen.value = false
     tool.value = "browse"
   } else if (commentsOpen.value) closeComments()
@@ -212,11 +214,11 @@ function trackPageDraft(id: string, pending: boolean) {
 }
 async function commentOnPage() {
   popover.value = null
-  if (canUseCommentMode.value && canCommentOnPage.value) {
+  if (canUseCommentMode.value) {
     if (commentsOpen.value) hideComments()
     commentMode.value = true
     await nextTick()
-    return pageTab.value?.show()
+    return pageTab.value?.focus()
   }
   showComments()
   await nextTick()
@@ -416,12 +418,22 @@ useEventListener("blur", stopTyping)
 watch(popover, stopTyping)
 state.onWrote(stopTyping)
 
+function preloadEditor() {
+  if (import.meta.server || !drop.value.canEdit) return
+  void Promise.all([import("~/composables/live-room"), import("~/components/viewer/ViewerEditor.client.vue")]).catch(
+    (error: unknown) => reportClientError("editor-preload", error),
+  )
+}
+watch(moreOpen, (open) => {
+  if (open && showEditTool.value) preloadEditor()
+})
 function startEdit() {
   if (lightbox.value) return
   closeComments()
   popover.value = null
   closeChanges()
   detailsPop.value = false
+  preloadEditor()
   void live.open()
 }
 onMounted(() =>
@@ -1396,6 +1408,7 @@ function pillButton({ id, item }: PillAction) {
     "aria-label": id === "share" ? "Share drop" : item.label,
     "aria-pressed": item.type === "checkbox" ? Boolean(item.checked) : undefined,
     ...(id === "share" && { "aria-haspopup": "dialog" as const, "aria-expanded": shareOpen.value }),
+    ...(id === "edit" && { onPointerenter: preloadEditor, onFocus: preloadEditor }),
     "data-usage": id,
     "data-pill-icon": named ? undefined : "",
     icon: item.icon,
@@ -1646,17 +1659,22 @@ async function focusComment(comment: DropComment) {
   send({ type: "focus", id: comment.id, open: false })
 }
 
-onMounted(async () => {
+async function openLinkedComment() {
   const n = Number(route.query.comment)
-  if (!n || !hasComments.value) return
+  if (!n || !hasComments.value || threadComment.value?.n === n) return
   if (["markdown", "image", "html", "app"].includes(drop.value.kind))
     await until(ready)
       .toBe(true, { timeout: 10000 })
       .catch(() => {})
+  if (Number(route.query.comment) !== n) return
   const comment = comments.value.find((item) => item.n === n)
   if (!comment) return notify.say(`Comment #${n} isn't on this version`, { icon: COMMENT_ICON })
+  activityScope.value = [comment.id]
+  commentsStatus.value = comment.resolved ? "resolved" : "open"
   void focusComment(comment)
-})
+}
+onMounted(openLinkedComment)
+watch(() => inInbox.value && route.query.comment, openLinkedComment)
 
 async function deleteDrop() {
   if (await remove(drop.value)) await navigateTo("/drops")
@@ -2139,8 +2157,11 @@ function showPage(still: PdfPage) {
 }
 const panelComments = computed(() => (lightbox.value ? imageComments.value : comments.value))
 const seenList = computed(() => {
-  if (!commentsOpen.value || !me.value || lightbox.value || popover.value?.type === "new") return null
+  if (!me.value || popover.value?.type === "new") return null
   const selected = popover.value?.type === "thread" ? popover.value.id : null
+  if (lightbox.value) {
+    if (!selected || !pinThread.value || !imageComments.value.some((comment) => comment.id === selected)) return null
+  } else if (!commentsOpen.value) return null
   return publishedComments.value.flatMap((comment) => {
     if (selected ? comment.id !== selected : activityScope.value && !activityScope.value.includes(comment.id)) return []
     if (!selected && comment.resolved !== (commentsStatus.value === "resolved")) return []
@@ -2522,11 +2543,11 @@ async function resolveQuestionThread(index: number, resolved: boolean) {
 const canDecide = computed(
   () => drop.value.canComment && Boolean(me.value) && (drop.value.kind !== "board" || boardReadyToDecide.value),
 )
-const shownDecision = computed(() =>
-  decisions.value?.length === 1
-    ? decisions.value[0]
-    : decisions.value?.[Math.min(shownQuestion.value, decisions.value.length - 1)],
-)
+const shownDecision = computed(() => {
+  const questions = decisions.value
+  if (commentMode.value || !questions) return
+  return questions.length === 1 ? questions[0] : questions[Math.min(shownQuestion.value, questions.length - 1)]
+})
 function decisionKey(key: string) {
   const shown = shownDecision.value
   const number = /^[1-9]$/.test(key) ? Number(key) : 0
@@ -2536,9 +2557,14 @@ function decisionKey(key: string) {
   return true
 }
 const decisionRef = useTemplateRef<InstanceType<typeof ViewerDecision>>("decisionRef")
+function answerQuestion(event: MouseEvent) {
+  commentMode.value = false
+  decisionRef.value?.answerFrom(event)
+}
 function openQuestion(id: string) {
   const index = decisions.value?.findIndex((decision) => decision.id === id) ?? -1
   if (index < 0) return
+  commentMode.value = false
   if (pillFolded.value) peek.value = true
   void nextTick(() => decisionRef.value?.open(index))
 }
@@ -2959,6 +2985,7 @@ watch(
               v-model:collapsed="decisionCollapsed"
               v-model:shown="shownQuestion"
               :busy="deciding"
+              :hidden="commentMode"
               full-screen-on-phone
               :decisions="decisions"
               :picks="currentPicks"
@@ -2975,10 +3002,11 @@ watch(
             <ViewerPageTab
               ref="pageTab"
               :key="`${drop.id}:${drop.version}`"
-              :can-comment="canCommentOnPage && !marking"
+              :can-comment="canCommentOnPage && !marking && (!canUseCommentMode || commentMode)"
+              :mode="commentMode"
               :comments="overlays.pins ? wholePage : []"
               :draft-key="isApp ? page : undefined"
-              :visible="pageTabShown"
+              :visible="pageTabShown && (!commentMode || (!commentsOpen && !popover))"
               @draft-change="trackPageDraft"
               @expand="expandPageTab"
               @open="focusComment"
@@ -3048,7 +3076,7 @@ watch(
                 size="xs"
                 variant="ghost"
                 aria-haspopup="dialog"
-                @click="decisionRef?.answerFrom($event)"
+                @click="answerQuestion"
               />
               <span aria-hidden="true" class="w-1 shrink-0" />
             </template>
@@ -3178,7 +3206,13 @@ watch(
                 @click="pressPill(action, $event)"
               />
             </UTooltip>
-            <InboxPopover v-if="me && !editing && !marking" :reference="reviewDock?.toolbar ?? undefined" />
+            <slot v-if="inInbox" name="inbox-tools" :thread-id="commentsOpen ? threadComment?.id : undefined" />
+            <LazyInboxPopover
+              v-else-if="me && !editing && !marking"
+              :drop-id="drop.id"
+              :thread-id="popover?.type === 'thread' ? popover.id : undefined"
+              :reference="reviewDock?.toolbar ?? undefined"
+            />
             <LazyViewerShare
               v-if="shareLoaded"
               v-model:open="shareOpen"
@@ -3243,7 +3277,7 @@ watch(
       class="fixed z-40 flex origin-top-left flex-col bg-default motion-safe:[animation:pop-in_150ms_var(--ease-out)]"
       :class="
         compactFloat
-          ? 'overflow-visible rounded-[6px_18px_18px_18px] shadow-[0_0_0_1px_rgb(0_0_0/6%),0_2px_4px_rgb(0_0_0/6%),0_10px_24px_-6px_rgb(0_0_0/18%)] dark:shadow-[0_0_0_1px_rgb(255_255_255/10%)] has-[textarea:focus-visible]:shadow-[0_0_0_1px_rgb(0_0_0/22%),0_2px_4px_rgb(0_0_0/6%),0_10px_24px_-6px_rgb(0_0_0/18%)] dark:has-[textarea:focus-visible]:shadow-[0_0_0_1px_rgb(255_255_255/22%)]'
+          ? 'overflow-visible rounded-[6px_18px_18px_18px] surface-comment'
           : 'max-h-[min(24rem,60dvh)] overflow-y-auto overscroll-contain rounded-lg border border-default shadow-lg'
       "
       :style="floatStyle"

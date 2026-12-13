@@ -352,8 +352,7 @@ await step("2. Markdown: an open annotation composer holds a publish until it cl
 
 await step("3. Markdown: a whole-page draft holds a publish until the card closes", async (check) => {
   const { reader, writer, next } = await openReaders(V1)
-  await commentMode(writer).click()
-  const trigger = writer.getByRole("button", { name: "Comment on the whole page", exact: true })
+  const trigger = commentMode(writer)
   await trigger.click()
   const field = writer.getByRole("textbox", { name: "Comment on this item" })
   const draft = "A whole-page draft about the first version"
@@ -1176,7 +1175,195 @@ await step("18. The Inbox and What’s new share the release’s read state", as
   await open(writer, path)
   check(!(await whatsNew.count()), "the sidebar notice stays gone after reload")
   await inbox(writer).click()
-  check(await until(() => notice.isVisible()), "the release is still available in Inbox")
+  await writer.getByRole("link", { name: "Open Inbox" }).waitFor()
+  check(!(await notice.count()), "the read release stays out of Inbox")
+})
+
+await step("19. A shared folder delivers site comments only to followers who can still see it", async (check) => {
+  const follower = await browser.newContext()
+  await api(follower, "/api/auth/sign-up/email", {
+    name: "Follower",
+    email: `follow-${crypto.randomUUID()}@example.test`,
+    password: "live-versions-password",
+  })
+  const folder = await api(owner, "/api/folders", { title: "Portals" })
+  const share = (share) => api(owner, `/api/drops/${folder.id}`, { share }, "PATCH")
+  await share("public_comment")
+  const host = `preview-${crypto.randomUUID()}.example.test`
+  const { id } = await api(owner, "/api/sites", { url: `https://*.${host}`, title: "Previews", folder: folder.id })
+  const preview = async (subdomain) => {
+    const url = `https://${subdomain}.${host}`
+    const { sites } = await api(owner, "/api/review/sites", { origin: url })
+    const { token } = await api(owner, "/api/review/token", { origin: url, choice: sites[0].choice })
+    return {
+      async comment(body) {
+        const data = {
+          body,
+          page: "/orders",
+          selector: "main > button",
+          ox: 100,
+          oy: 200,
+          ow: 300,
+          oh: 150,
+          viewport: { width: 1440, height: 900 },
+          requestId: crypto.randomUUID(),
+        }
+        const form = new FormData()
+        form.set("data", JSON.stringify(data))
+        const response = await fetch(new URL("/api/review/comments", origin).href, {
+          method: "POST",
+          headers: { origin: url, authorization: `Bearer ${token}` },
+          body: form,
+        })
+        assert.ok(response.ok, await response.text())
+      },
+    }
+  }
+  const north = await preview("north")
+  const south = await preview("south")
+  const inbox = () => api(follower, "/api/inbox")
+  const follow = (follow) => api(follower, "/api/inbox/follow", { folderId: folder.id, follow }, "PUT")
+  await north.comment("Unwatched")
+  await follow(true)
+  await north.comment("Check the delivery date")
+  await south.comment("Add the tracking number")
+  await north.comment("Make the label larger")
+  assert.ok(await until(async () => (await inbox()).items.length === 3), "all three comments are delivered")
+  const { items } = await inbox()
+  const delivery = items.find((item) => item.body === "Add the tracking number")
+  assert.ok(delivery)
+  assert.equal(delivery.drop.label, `south.${host}/orders`)
+  check(
+    items.every((item) => item.drop.id === id && item.folder.id === folder.id && !item.read),
+    "all three arrive unread on the same Drop in the same folder",
+  )
+  check(
+    items.filter((item) => item !== delivery).every((item) => item.drop.label === `north.${host}/orders`),
+    "north has its own preview label",
+  )
+  const page = await follower.newPage()
+  const seen = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === `/api/drops/${id}/seen` && response.request().method() === "PUT",
+    { timeout: WAIT },
+  )
+  await Promise.all([open(page, delivery.drop.url), seen])
+  assert.ok((await seen).ok())
+  await page.getByText(delivery.body, { exact: true }).first().waitFor({ timeout: WAIT })
+  const readIds = async () => (await inbox()).items.filter((item) => item.read).map((item) => item.id)
+  assert.deepEqual(await readIds(), [delivery.id])
+  await page.close()
+
+  await share("private")
+  assert.deepEqual((await inbox()).items, [])
+  await share("public_comment")
+  assert.deepEqual(
+    (await inbox()).items.map((item) => item.id),
+    items.map((item) => item.id),
+  )
+  await follow(false)
+  await south.comment("No longer following")
+  check(!(await inbox()).items.some((item) => item.body === "No longer following"), "unfollowing stops delivery")
+  await follower.close()
+})
+
+const layoutPoll = "\n\n::poll{#layout}\nWhich layout?\n\n- [ ] Tabs\n- [ ] Sidebar\n::"
+await step("20. Markdown: Answer leaves comment mode on a phone", async (check) => {
+  const doc = await publish(owner, "Phone question", V1 + layoutPoll)
+  const page = await tab(owner)
+  await page.setViewportSize({ width: 375, height: 667 })
+  await open(page, `/drops/${doc.id}`)
+
+  await commentMode(page).click({ timeout: WAIT })
+  const field = page.getByRole("textbox", { name: "Comment on this item" })
+  const draft = "An unsent page comment"
+  await field.fill(draft, { timeout: WAIT })
+  const answer = page.getByRole("button", { name: "Answer the question" })
+  await answer.click({ timeout: WAIT })
+  const dialog = page.getByRole("dialog", { name: "Question", exact: true })
+  await dialog.getByRole("button", { name: "Close", exact: true }).click({ timeout: WAIT })
+  await dialog.waitFor({ state: "hidden", timeout: WAIT })
+  check(await until(() => answer.evaluate((element) => element === document.activeElement)), "focus returns to Answer")
+  await commentMode(page).click({ timeout: WAIT })
+  check((await field.inputValue({ timeout: WAIT })) === draft, "the page comment draft is retained")
+  await page.close()
+})
+
+await step("21. Markdown: number shortcuts still work on an answered single question", async (check) => {
+  const doc = await publish(owner, "Answered question", V1 + layoutPoll)
+  await api(owner, `/api/drops/${doc.id}/decision`, { question: "layout", options: [1] }, "PUT")
+  const page = await tab(owner)
+  await open(page, `/drops/${doc.id}`)
+  const sidebar = page.getByRole("button", { name: /Sidebar/, pressed: true })
+  await sidebar.waitFor({ timeout: WAIT })
+  await page.locator("body").press("1")
+  const tabs = page.getByRole("button", { name: /Tabs/, pressed: true })
+  check(await until(() => tabs.isVisible()), "1 selects the first option even when the question already has an answer")
+  await page.close()
+})
+
+await step("22. Open one Inbox thread without reading its neighbour, then switch in the same viewer", async (check) => {
+  const member = await browser.newContext({ viewport: { width: 1400, height: 900 } })
+  const { user } = await api(member, "/api/auth/sign-up/email", {
+    name: "Alex",
+    email: `alex-${crypto.randomUUID()}@example.test`,
+    password: "live-versions-password",
+  })
+  const doc = await publish(member, "Weekend in Ordesa", "Bus tickets.\n\nBook a table.")
+  const comment = (context, quote, body, mentions = []) =>
+    api(context, `/api/drops/${doc.id}/comments`, {
+      kind: "text",
+      selector: "p",
+      ox: 0,
+      oy: 0,
+      quote,
+      body,
+      mentions,
+      requestId: crypto.randomUUID(),
+    })
+  const first = await comment(member, "Bus tickets.", "Have you bought the tickets?")
+  await api(owner, `/api/comments/${first.id}/replies`, {
+    body: "I have both tickets.",
+    requestId: crypto.randomUUID(),
+  })
+  await comment(owner, "Book a table.", "@Alex Table for two?", [user.id])
+  const page = await tab(member)
+  const button = (name) => page.getByRole("button", { name })
+  const inbox = async () => (await api(member, "/api/inbox")).items.map((item) => item.read)
+  await open(page, `/drops/${doc.id}`)
+  await page
+    .locator(BAR)
+    .getByRole("button", { name: /^Inbox/ })
+    .click()
+  await button(/Table for two/).click()
+  await page.locator(BAR).getByRole("button", { name: "Full screen" }).waitFor()
+  await page.getByText("@Alex Table for two?", { exact: true }).last().waitFor()
+  await button(/Show 2 updates/).click()
+  check(await until(async () => (await inbox())[0]), "opening the mention reads it")
+  assert.deepEqual(await inbox(), [true, false])
+  await mark(page)
+  await button(/both tickets/).click()
+  await page.getByText("Have you bought the tickets?", { exact: true }).waitFor()
+  checkKept(check, await kept(page), "switching threads")
+  check(await until(async () => (await inbox()).every(Boolean)), "both are now read")
+  await button("Full screen").click()
+  await button("Back to Inbox").click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await button("Back to Inbox").click()
+  await button(/Show 2 updates/).click()
+  await button(/both tickets/).click()
+  const finish = page.locator(BAR).getByRole("button", { name: "Done", exact: true })
+  await finish.click()
+  await finish.waitFor({ state: "hidden" })
+  await button("Back to Inbox").click()
+  await button(/Table for two/).waitFor()
+  check(!(await button(/both tickets/).count()), "Done only removes the selected thread")
+  await page.getByRole("radio", { name: "Done" }).click()
+  await button(/both tickets/).waitFor()
+  await button("Restore").click()
+  await page.getByText("Nothing marked as done yet.").waitFor()
+  await page.getByRole("radio", { name: "Inbox" }).click()
+  await button(/Show 2 updates/).waitFor()
+  await member.close()
 })
 
 await browser.close()

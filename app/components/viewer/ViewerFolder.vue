@@ -45,8 +45,15 @@ const ordered = computed(() => groups.value.flatMap((group) => group.items))
 const origin = useRequestURL().origin
 const linked = (child: DropSummary) => (child.href ? linkedDropPath(child.href, origin, props.drop.id) : undefined)
 const outside = (child: DropSummary) => (linked(child) ? undefined : child.href)
+const route = useRoute()
 const to = (child: DropSummary) =>
-  linked(child) ?? child.href ?? (props.publicView ? dropPath(child) : `/drops/${child.id}`)
+  linked(child) ??
+  child.href ??
+  (route.path === "/inbox"
+    ? `/inbox?view=folders&drop=${child.id}`
+    : props.publicView
+      ? dropPath(child)
+      : `/drops/${child.id}`)
 const open = (child: DropSummary) =>
   outside(child) ? void window.open(child.href, "_blank", "noopener,noreferrer") : void navigateTo(to(child))
 const meta = (child: DropSummary) =>
@@ -82,6 +89,7 @@ const searchFolder = () => openPalette(`${inFolder(props.drop.title)} `)
 usePaletteOffer("scope", () => (me.value ? { id: props.drop.id, title: props.drop.title } : null))
 defineShortcuts({ "/": () => palette && searchable.value && searchFolder() })
 const live = computed(() => !props.drop.trashedAt)
+const canFollow = computed(() => me.value && followable(props.drop))
 const adds = computed(() => live.value && Boolean(me.value) && (props.drop.isOwner || Boolean(props.drop.teamFolder)))
 const addsFolders = computed(() => props.drop.isOwner)
 const reorders = computed(() => adds.value && !props.drop.role && !search.value.trim() && labelFilter.value === null)
@@ -398,7 +406,8 @@ async function newBoard() {
             size="sm"
           />
           <p v-else class="label-mono">{{ itemCount(children.length) }}</p>
-          <div v-if="adds || drop.install" class="flex items-center gap-1">
+          <div v-if="adds || drop.install || canFollow" class="flex flex-wrap items-center gap-1">
+            <InboxFollow v-if="canFollow" :folder="drop" />
             <ViewerInstallSkills v-if="drop.install" :install="drop.install" />
             <template v-if="adds">
               <NewMenu
