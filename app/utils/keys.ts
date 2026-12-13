@@ -12,6 +12,7 @@ export const keys = {
   usage: "usage",
   folders: "folders",
   team: (id: string) => `team:${id}`,
+  webhooks: "webhooks",
   search: "search",
   dropSearch: "drop-search",
   people: (id: string) => `people:${id}`,

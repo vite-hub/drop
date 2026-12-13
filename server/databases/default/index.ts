@@ -9,6 +9,7 @@ import { skillSettings } from "./skills"
 import { uiUsage } from "./usage"
 import { reviewSubmissions } from "./review-submissions"
 import { invitation, member, organization, subscription } from "./teams"
+import { activityCursor, webhookAttempts, webhookAudit, webhookPolicies, webhookSends, webhooks } from "./webhooks"
 import {
   blobCleanup,
   codeImages,
@@ -378,6 +379,12 @@ export const rateLimit = sqliteTable("rate_limit", {
 })
 
 export {
+  activityCursor,
+  webhookAttempts,
+  webhookAudit,
+  webhookPolicies,
+  webhookSends,
+  webhooks,
   invitation,
   member,
   organization,
@@ -425,6 +432,12 @@ export default defineDatabase({
     commentReplySessions,
     commentResolutionSessions,
     watchEvents,
+    activityCursor,
+    webhookAttempts,
+    webhookAudit,
+    webhookPolicies,
+    webhookSends,
+    webhooks,
     inboxDeliveries,
     inboxFollows,
     inboxMessages,

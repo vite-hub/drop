@@ -51,5 +51,8 @@
   "20261212145049_activity_facts": "0046_activity_facts.sql",
   "20261212174655_inbox_done": "0047_inbox_done.sql",
   "20261213001500_drop_cleanup": "0048_drop_cleanup.sql",
-  "20261213003000_reopen_followups": "0049_reopen_followups.sql"
+  "20261213003000_reopen_followups": "0049_reopen_followups.sql",
+  "20261213003001_webhooks": "0050_webhooks.sql",
+  "20261213003002_webhook_sends": "0051_webhook_sends.sql",
+  "20261213003003_activity_cursor": "0052_activity_cursor.sql"
 }
