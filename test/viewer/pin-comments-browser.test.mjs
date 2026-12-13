@@ -1,11 +1,14 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { chromium, webkit } from "playwright"
-import { expect, test } from "vite-plus/test"
-import { computed } from "vue"
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
+import { computed, shallowRef } from "vue"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
 import { answeredBy, frameAvatar } from "../../app/utils/frame-faces.ts"
+
+beforeEach(() => vi.stubGlobal("shallowRef", shallowRef))
+afterEach(() => vi.unstubAllGlobals())
 
 // The Pin comment style (view.style "pin"): text comments on a Markdown doc get an avatar pin in the gutter right of the
 // column, level with the quote's last line, instead of the margin's cards.

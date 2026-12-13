@@ -1,4 +1,3 @@
-import { shallowRef } from "vue"
 import type { DropComment } from "#shared/types"
 
 const logos = import.meta.glob<string>("../../public/agents/*", { import: "default", query: "?inline" })

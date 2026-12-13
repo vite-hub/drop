@@ -1,4 +1,3 @@
-import { watchEffect } from "vue"
 import { DOC_WIDTHS, type DocWidth, imageSource, planDocument } from "#shared/documents"
 import type { FrameMessage } from "#shared/frame-messages"
 import { awaitsPicker, injectRuntime, loadPicker, withVariantBar } from "#shared/plan-runtime"
@@ -9,7 +8,6 @@ import type { Presence } from "~/composables/usePresence"
 import type { FrameBox } from "./useDropFrame"
 import { readMediaSpots, saveMediaSpot } from "../lib/media-resume.client"
 import { retryingLoad } from "../lib/retry-load"
-import { answeredBy, frameAvatar } from "../utils/frame-faces"
 
 type RuntimeReport = {
   kind: Extract<FrameMessage, { type: "runtime-error" }>["kind"]
