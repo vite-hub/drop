@@ -1,7 +1,7 @@
+import { watchEffect } from "vue"
 import { DOC_WIDTHS, type DocWidth, imageSource, planDocument } from "#shared/documents"
 import type { FrameMessage } from "#shared/frame-messages"
 import { awaitsPicker, injectRuntime, loadPicker, withVariantBar } from "#shared/plan-runtime"
-import { answeredBy } from "#shared/reply-faces"
 import { appLocation, appPageFor, appStaticPageFor, buildProjectDocument } from "#shared/project-bundle"
 import type { DropComment, DropDetail, DropRuntimeError } from "#shared/types"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
@@ -9,6 +9,7 @@ import type { Presence } from "~/composables/usePresence"
 import type { FrameBox } from "./useDropFrame"
 import { readMediaSpots, saveMediaSpot } from "../lib/media-resume.client"
 import { retryingLoad } from "../lib/retry-load"
+import { answeredBy, frameAvatar } from "../utils/frame-faces"
 
 type RuntimeReport = {
   kind: Extract<FrameMessage, { type: "runtime-error" }>["kind"]
@@ -553,10 +554,9 @@ export function useViewerFrame(options: {
   function activityFor(n: number) {
     const person = options.presence?.threads.value.get(n)
     if (!person) return
-    const image = person.image && URL.parse(person.image, window.location.origin)
-    return { ...person, image: image && image.protocol === "https:" ? image.href : null }
+    return { ...person, image: frameAvatar(person.image) }
   }
-  watch([ready, options.pinned, () => options.presence?.threads.value, () => options.unreadMessages?.value], () => {
+  watchEffect(() => {
     if (ready.value)
       send({
         type: "markers",
@@ -604,7 +604,7 @@ export function useViewerFrame(options: {
             image: authorImage,
             body,
             replies: replies.length,
-            ...answeredBy({ authorId, agent, replies }, window.location.origin),
+            ...answeredBy({ authorId, agent, replies }),
             activity: activityFor(n),
             unread: replies.some((reply) => options.unreadMessages?.value.has(reply.id)),
             ...(delivery ? { waiting: delivery.status } : {}),
