@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { CommentTrigger } from "vite-hub/ui"
 import type { DropComment } from "#shared/types"
 
 const props = defineProps<{
@@ -13,7 +14,7 @@ const emit = defineEmits<{ open: [comment: DropComment]; expand: []; draftChange
 const hint = "Comment on the whole page"
 const expanded = ref(false)
 const root = useTemplateRef<HTMLElement>("root")
-const trigger = useTemplateRef<HTMLButtonElement>("trigger")
+const trigger = useTemplateRef<InstanceType<typeof CommentTrigger>>("trigger")
 const composer = useTemplateRef<{ focus: () => void }>("composer")
 const count = computed(() => props.comments.length)
 const waiting = computed(() => props.comments.filter(waitsOnReader).length)
@@ -101,9 +102,11 @@ defineExpose({ focus, close, composing })
       :inert="state === 'none'"
       @keydown.esc="escape"
     >
-      <button
+      <CommentTrigger
         v-if="!mode"
         ref="trigger"
+        :active="state === 'open'"
+        :count="count"
         :aria-expanded="state === 'open'"
         :aria-label="name"
         class="flex w-full min-w-0 shrink-0 items-center text-left whitespace-nowrap tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
@@ -114,25 +117,16 @@ defineExpose({ focus, close, composing })
         "
         data-page-tab-trigger
         :data-waiting="waiting || undefined"
-        type="button"
         @click="press"
       >
-        <UIcon aria-hidden="true" class="size-3.5 shrink-0" :name="COMMENT_ICON" />
         <span class="min-w-0 truncate font-medium" :class="state === 'open' && 'text-highlighted'">Page</span>
-        <span
-          v-if="count"
-          aria-hidden="true"
-          class="shrink-0 rounded bg-elevated px-1 text-[10px] leading-[17px]"
-          :class="waiting > 0 && 'font-medium text-highlighted'"
-          >{{ count }}</span
-        >
         <UIcon
           aria-hidden="true"
-          class="ml-auto shrink-0"
+          class="order-last ml-auto shrink-0"
           :class="state === 'open' ? 'size-4' : 'size-3.5 rotate-180'"
           name="i-mingcute-down-line"
         />
-      </button>
+      </CommentTrigger>
       <div v-show="state === 'open'" class="flex min-h-0 flex-col overflow-y-auto overscroll-contain">
         <ul
           v-if="count && !mode"
@@ -176,6 +170,11 @@ defineExpose({ focus, close, composing })
 </template>
 
 <style scoped>
+[data-waiting] :deep([data-slot="comment-count"]) {
+  color: var(--ui-text-highlighted);
+  font-weight: 500;
+}
+
 .page-tab {
   position: relative;
   z-index: 1;

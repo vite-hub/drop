@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { CommentTrigger } from "vite-hub/ui"
+
 const on = defineModel<boolean>("on", { required: true })
 defineProps<{
   count: number
@@ -24,39 +26,18 @@ const emit = defineEmits<{ toggle: []; pins: [] }>()
       :kbds="['C']"
       :content="{ side: 'top', sideOffset: 8 }"
     >
-      <button
+      <CommentTrigger
+        :active="canUseMode ? on : listOpen"
+        :count="count"
+        :unseen="unseen"
         :aria-controls="canUseMode ? undefined : 'drop-comments'"
-        aria-keyshortcuts="C"
-        :aria-label="
-          ['Comments', count ? `${count} open` : '', unseen && !on ? `${unseen} new since you last looked` : '']
-            .filter(Boolean)
-            .join(', ')
-        "
-        :aria-pressed="canUseMode ? on : undefined"
         :aria-expanded="canUseMode ? undefined : listOpen"
-        class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-toned transition-colors hover:bg-elevated hover:text-highlighted focus-visible:outline-2 focus-visible:outline-inverted active:scale-96 motion-reduce:active:scale-100"
+        aria-keyshortcuts="C"
+        class="shrink-0"
         data-review-trigger
         data-usage="comments"
-        type="button"
         @click="emit('toggle')"
-      >
-        <UIcon :name="on ? 'i-mingcute-chat-1-fill' : COMMENT_ICON" class="size-3.5" />
-        <span data-review-label>Comments</span>
-        <span
-          v-if="count"
-          data-review-label
-          class="rounded px-1 text-[10px] leading-[17px] tabular-nums"
-          :class="on ? 'bg-[color-mix(in_oklab,currentColor_12%,transparent)]' : 'bg-elevated'"
-          >{{ count }}</span
-        >
-        <span
-          v-if="unseen && !on"
-          data-review-label
-          data-unseen
-          class="rounded bg-primary px-1 text-[10px] leading-[17px] text-inverted tabular-nums"
-          >{{ unseen }} new</span
-        >
-      </button>
+      />
     </UTooltip>
     <LazyCommentsRecovery v-if="waiting" :reference="reference">
       <UTooltip text="Show what wasn't sent" :content="{ side: 'top', sideOffset: 8 }">

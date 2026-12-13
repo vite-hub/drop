@@ -10,6 +10,7 @@ import { expect, test } from "vite-plus/test"
 import { compileScript, compileStyle, parse } from "vue/compiler-sfc"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { injectRuntime, loadPicker } from "../../shared/plan-runtime.ts"
+import { assertCommentIcon } from "./comment-icon.mjs"
 
 await loadPicker()
 
@@ -127,7 +128,6 @@ const entry = `
   window.useViewerPopoverReturn = useViewerPopoverReturn
   window.useHead = () => {}
   window.canvasViewOn = () => null
-  window.COMMENT_ICON = ""
   window.sent = []
   window.toasts = []
   window.picked = []
@@ -356,14 +356,14 @@ const entry = `
           }),
           ...["Share", "Tools", "More"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
         ] : [
-          ...(hasCanvas ? [] : [Vue.h("button", { onClick: showComments }, "Comments")]),
+          ...(hasCanvas ? [] : [Vue.h(Comments, { on: false, count: 0, canUseMode: false, listOpen: showList.value, onToggle: showComments })]),
           ...(hasCanvas ? [
             Vue.h(Variants, {
               state: { canvas: true, zoom: 100, tool: hand.value ? "hand" : "move", current: 0, variants: [{ id: "v-first", label: "First" }] },
               onCommand: command => { (window.commands ??= []).push(command); if (command === "move") hand.value = false },
             }),
             spacer(),
-            Vue.h(Comments, { on: false, count: params.has("pins") ? 42 : 0, canUseMode: true, listOpen: false, pins: params.has("pins"), pinsShown: false, onToggle: () => { window.toggles = (window.toggles ?? 0) + 1 } }),
+            Vue.h(Comments, { on: false, count: params.has("pins") ? 42 : params.has("unseen") ? 1 : 0, unseen: Number(params.get("unseen")), canUseMode: true, listOpen: false, pins: params.has("pins"), pinsShown: false, onToggle: () => { window.toggles = (window.toggles ?? 0) + 1 } }),
           ] : []),
           params.has("presence") ? Vue.h(Presence, {
             site: false, showCursors: true,
@@ -1432,11 +1432,16 @@ test("collapsed prototype tools stay on one row with full phone touch targets", 
     for (const width of [320, 375, 393, 430]) {
       await page.setViewportSize({ width, height: 600 })
       for (const hand of [false, true]) {
-        await openDock(page, `?canvas${hand ? "&hand" : ""}`)
+        await openDock(page, `?canvas&unseen=2${hand ? "&hand" : ""}`)
         const dock = page.getByRole("group", { name: "Document tools" })
         await dock.getByRole("button", { name: "More", exact: true }).waitFor()
+        const commentsName = "Comments, 1 open, 2 new since you last looked"
+        const comments = dock.getByRole("button", { name: commentsName, exact: true })
+        assert.ok(await comments.getByText("2 new", { exact: true }).isVisible())
+        assert.equal(await comments.getByText("1", { exact: true }).isVisible(), false)
+        assert.equal(await comments.getByText("Comments", { exact: true }).isVisible(), false)
         const bounds = []
-        for (const label of ["Zoom, 100%", "Comments", "More", ...(hand ? ["Hand"] : [])]) {
+        for (const label of ["Zoom, 100%", commentsName, "More", ...(hand ? ["Hand"] : [])]) {
           const control = dock.getByRole("button", { name: label, exact: true })
           const rect = await control.boundingBox()
           assert.ok(rect && rect.width >= 44 && rect.height >= 44, `${width}px: ${label} has a full touch target`)
@@ -2113,7 +2118,10 @@ test("Comments focuses the page field without the Page tab and keeps unsent text
     await openDock(page, "?prompt&composer=1")
     const comments = page.getByRole("button", { name: /^Comments/ })
     const field = page.getByRole("textbox", { name: "Comment on this item" })
+    await assertCommentIcon(comments)
+    await assertCommentIcon(page.locator("[data-page-tab-trigger]"))
     await comments.click()
+    await assertCommentIcon(comments, "fill")
     await field.waitFor()
     const active = await comments.evaluate((button) => {
       const { backgroundColor, outlineStyle } = getComputedStyle(button)
@@ -2204,6 +2212,13 @@ test("switching between All comments and Whole page leaves one card open and kee
 
     await allComments.tap()
     await list.waitFor()
+    assert.equal(await allComments.getAttribute("aria-expanded"), "true")
+    assert.equal(await allComments.getAttribute("aria-pressed"), null)
+    await assertCommentIcon(allComments, "fill")
+    assert.equal(
+      await allComments.evaluate((button) => getComputedStyle(button).backgroundColor),
+      "rgba(255, 255, 255, 0.14)",
+    )
     await trigger.tap()
     await list.waitFor({ state: "hidden" })
     await field.fill("Unsent\npage draft")
@@ -2363,6 +2378,8 @@ test("the tab counts the open whole-page comments, lists them above the box, and
       exact: true,
     })
     assert.equal(await opened.getAttribute("aria-expanded"), "true")
+    assert.equal(await opened.getAttribute("aria-pressed"), null)
+    await assertCommentIcon(opened, "fill")
     const rows = page.getByRole("list", { name: "Comments on the whole page" }).getByRole("listitem")
     assert.deepEqual(
       (await rows.allInnerTexts()).map((text) => text.replace(/\s+/g, " ").trim()),
