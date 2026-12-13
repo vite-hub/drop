@@ -41,13 +41,14 @@ export async function restoreDrop(row: DropRow, now = Date.now()) {
   await db.update(drops).set({ trashedAt: null, trashReason: null, lastAccessedAt: now }).where(eq(drops.id, row.id))
 }
 
-export async function deleteDrop(row: DropRow) {
+export async function deleteDrop(row: DropRow, gone = new Set<string>()) {
   await drainBlobCleanup()
+  gone.add(row.id)
   const [children, versions] = await Promise.all([
     db.select().from(drops).where(eq(drops.parentId, row.id)),
     db.select({ version: dropVersions.version }).from(dropVersions).where(eq(dropVersions.dropId, row.id)),
   ])
-  for (const child of children) await deleteDrop(child)
+  for (const child of children) if (!gone.has(child.id)) await deleteDrop(child, gone)
   await deleteRetainedDrop(row, deleteBlobKeys, await commentCleanupFor(row))
   await drainCommentCleanup()
   if (row.kind === "markdown" && LIVE_EDITING)
