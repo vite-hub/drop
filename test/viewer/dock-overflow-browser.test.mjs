@@ -10,6 +10,7 @@ import { expect, test } from "vite-plus/test"
 import { compileScript, compileStyle, parse } from "vue/compiler-sfc"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { injectRuntime, loadPicker } from "../../shared/plan-runtime.ts"
+import { assertCommentIcon } from "./comment-icon.mjs"
 
 await loadPicker()
 
@@ -127,7 +128,6 @@ const entry = `
   window.useViewerPopoverReturn = useViewerPopoverReturn
   window.useHead = () => {}
   window.canvasViewOn = () => null
-  window.COMMENT_ICON = ""
   window.sent = []
   window.toasts = []
   window.picked = []
@@ -356,7 +356,7 @@ const entry = `
           }),
           ...["Share", "Tools", "More"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),
         ] : [
-          ...(hasCanvas ? [] : [Vue.h("button", { onClick: showComments }, "Comments")]),
+          ...(hasCanvas ? [] : [Vue.h(Comments, { on: false, count: 0, canUseMode: false, listOpen: showList.value, onToggle: showComments })]),
           ...(hasCanvas ? [
             Vue.h(Variants, {
               state: { canvas: true, zoom: 100, tool: hand.value ? "hand" : "move", current: 0, variants: [{ id: "v-first", label: "First" }] },
@@ -2113,7 +2113,10 @@ test("Comments focuses the page field without the Page tab and keeps unsent text
     await openDock(page, "?prompt&composer=1")
     const comments = page.getByRole("button", { name: /^Comments/ })
     const field = page.getByRole("textbox", { name: "Comment on this item" })
+    await assertCommentIcon(comments)
+    await assertCommentIcon(page.locator("[data-page-tab-trigger]"))
     await comments.click()
+    await assertCommentIcon(comments, "fill")
     await field.waitFor()
     const active = await comments.evaluate((button) => {
       const { backgroundColor, outlineStyle } = getComputedStyle(button)
@@ -2204,6 +2207,13 @@ test("switching between All comments and Whole page leaves one card open and kee
 
     await allComments.tap()
     await list.waitFor()
+    assert.equal(await allComments.getAttribute("aria-expanded"), "true")
+    assert.equal(await allComments.getAttribute("aria-pressed"), null)
+    await assertCommentIcon(allComments, "fill")
+    assert.equal(
+      await allComments.evaluate((button) => getComputedStyle(button).backgroundColor),
+      "rgba(255, 255, 255, 0.14)",
+    )
     await trigger.tap()
     await list.waitFor({ state: "hidden" })
     await field.fill("Unsent\npage draft")
@@ -2363,6 +2373,8 @@ test("the tab counts the open whole-page comments, lists them above the box, and
       exact: true,
     })
     assert.equal(await opened.getAttribute("aria-expanded"), "true")
+    assert.equal(await opened.getAttribute("aria-pressed"), null)
+    await assertCommentIcon(opened, "fill")
     const rows = page.getByRole("list", { name: "Comments on the whole page" }).getByRole("listitem")
     assert.deepEqual(
       (await rows.allInnerTexts()).map((text) => text.replace(/\s+/g, " ").trim()),

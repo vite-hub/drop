@@ -3,7 +3,7 @@ import { commentImageCover, commentPasteText, commentPlaceholder, placeCommentCa
 import DROP_MARK from "./drop-mark.svg?raw"
 import { ELEMENT_NAMING, INK, KEY_SCROLL, PALETTE_KEY } from "./plan-runtime"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
-import { COMMENT_ICON_PATHS } from "./comment-icon"
+import { COMMENT_ICON_SVG } from "./comment-icon"
 import { REPLY_FACES, replyFacesCss } from "./reply-faces"
 import { MARK_COLORS, MARK_TIPS } from "./utils/marker"
 import { REVIEW_HOST_VERSION } from "./review-host"
@@ -202,7 +202,7 @@ drop-review-pill:is([edge=left], [edge=right]) .track { flex-direction: column; 
 
 const svg = (path: string) => `<svg viewBox="0 0 256 256" aria-hidden="true">${path}</svg>`
 const ICONS = {
-  comment: svg(COMMENT_ICON_PATHS),
+  comment: COMMENT_ICON_SVG,
   eye: svg(
     `<path d="M24 128s40-72 104-72 104 72 104 72-40 72-104 72S24 128 24 128z"/><circle cx="128" cy="128" r="28"/>`,
   ),
