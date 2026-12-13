@@ -1,4 +1,3 @@
-import { useEventBus } from "@vueuse/core"
 import * as v from "valibot"
 import type { RouteLocationNormalizedLoaded } from "vue-router"
 import type { Lifetime } from "#shared/expiry"

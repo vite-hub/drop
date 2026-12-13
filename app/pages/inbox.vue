@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { breakpointsTailwind, useEventBus } from "@vueuse/core"
+import { breakpointsTailwind } from "@vueuse/core"
 import type { InboxItem } from "#shared/inbox"
 import type { InboxView } from "~/utils/inbox"
 
