@@ -55,7 +55,7 @@ An app's link opens at any of its pages with `?path=`: `/d/<key>/<slug>?path=/gu
 
 To present a Slidev deck, press **Present** in the review bar at the bottom of the drop. The deck opens alone in a new window for the projector, and the drop's page turns into Slidev's presenter view, with your notes, the next slide, and a timer; it drives the other window. For any other app or HTML page, choose **Open in new window** in the command palette (**⌘K** or **Ctrl+K**), or under the review toolbar's **+** if you're signed out.
 
-For apps owned by Pro users and on self-hosted instances with quotas off, choose **Open app in new tab** to run the app outside the viewer. Choose **Open with cross-origin isolation** for apps that need `SharedArrayBuffer`. External resources must allow cross-origin loading in that mode. Both options require [a wildcard content origin](/docs/self-host#content-origin).
+For apps owned by Pro users and on self-hosted instances with quotas off, choose **Open app in new tab** to run the app outside the viewer. Choose **Open with cross-origin isolation** for apps that need `SharedArrayBuffer`. External resources must allow cross-origin loading in that mode. Both options require [a wildcard content origin](/docs/self-host#content-origin) whose hostnames share a site, such as `https://*.drop-usercontent.example.com`.
 
 Each mode has its own browser storage and service workers. Go back to the viewer to comment or share the Drop link. The app tab uses your existing access for up to 12 hours. Reopen it from Drop when that expires.
 

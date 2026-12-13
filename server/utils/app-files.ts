@@ -1,13 +1,13 @@
 import { eq } from "drizzle-orm"
 import { useLogger } from "evlog/nitro/v3"
-import { getCookie, type H3Event } from "vite-hub/server"
+import { assertBodySize, getCookie, type H3Event } from "vite-hub/server"
 import * as v from "valibot"
 import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"
 import { appPageFor, contentTypeOf, isTextFile } from "#shared/project-bundle"
 import { dropFiles } from "../databases/default/index"
 import { canOpenApp } from "./quotas"
-import { type AppMode, onOwnOrigin } from "./content-origin"
+import { type AppMode, contentOrigin, onOwnOrigin, standaloneOrigins } from "./content-origin"
 import { findDrop, permissions } from "./drops"
 import { identityOf, type Identity } from "./identity"
 import { seal, unseal } from "./review"
@@ -17,6 +17,29 @@ const Grant = v.object({ l: v.string(), u: v.nullable(v.string()), e: v.number()
 
 export const appFilesGrant = (event: H3Event, link: string, who: Identity | null, now = Date.now()) =>
   seal(event, "app-files", { l: link, u: who?.userId ?? null, e: now + GRANT_MS } satisfies v.InferOutput<typeof Grant>)
+
+const standaloneCookie = (event: H3Event) => (event.url.protocol === "https:" ? "__Host-drop_grant" : "drop_app_grant")
+
+export async function redeemAppGrant(event: H3Event, mode: AppMode): Promise<Response | null> {
+  const origin = event.req.headers.get("origin")
+  if (!origin || !standaloneOrigins(event)) return null
+  assertBodySize(event, 768)
+  const sealed = await event.req.text()
+  const grant = await unseal(event, "app-files", Grant, sealed, 768)
+  const now = Date.now()
+  if (!grant || grant.e <= now || !(await onOwnOrigin(event, grant.l, mode))) return null
+  if (origin !== (await contentOrigin(event, grant.l, "launch"))) return null
+  const secure = event.url.protocol === "https:" ? "; Secure" : ""
+  return new Response(null, {
+    status: 204,
+    headers: {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Credentials": "true",
+      "Cache-Control": "no-store",
+      "Set-Cookie": `${standaloneCookie(event)}=${sealed}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.ceil((grant.e - now) / 1000)}${secure}`,
+    },
+  })
+}
 
 const KEEP_MS = 5_000
 const SHARED_WAIT_MS = 1_000
@@ -138,7 +161,7 @@ function keepFile(event: H3Event, blobKey: string, status: number, body: Readabl
 }
 
 export async function serveAppFile(event: H3Event, now = Date.now(), mode?: AppMode): Promise<Response | null> {
-  const sealed = getCookie(event, "drop_grant")
+  const sealed = getCookie(event, mode ? standaloneCookie(event) : "drop_grant")
   const grant = sealed ? await unseal(event, "app-files", Grant, sealed, 768) : null
   if (!grant || grant.e <= now) return null
   if (!(await onOwnOrigin(event, grant.l, mode))) return null

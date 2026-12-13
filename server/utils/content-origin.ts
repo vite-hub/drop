@@ -1,4 +1,5 @@
 import type { H3Event } from "vite-hub/server"
+import { getDomain } from "tldts"
 import { deriveSecret, useServerEnv } from "vite-hub/env"
 import { siteMatches } from "#shared/review"
 import { escapeRegExp } from "#shared/utils/text"
@@ -74,15 +75,16 @@ export function contentOriginPattern(event: H3Event) {
 }
 
 export type AppMode = "app" | "isolated"
+type ContentMode = AppMode | "launch"
 
-export async function contentOrigin(event: H3Event, dropId: string, mode?: AppMode): Promise<string | null> {
+export async function contentOrigin(event: H3Event, dropId: string, mode?: ContentMode): Promise<string | null> {
   const config = configured(event)
   if (!config) return null
   const host = await hostFor(event, config, dropId, mode)
   return host === requested(event).host ? null : `${config.protocol}//${host}`
 }
 
-async function hostFor(event: H3Event, config: ContentConfig, dropId: string, mode?: AppMode) {
+async function hostFor(event: H3Event, config: ContentConfig, dropId: string, mode?: ContentMode) {
   const name = config.perDrop
     ? `${config.perDrop.prefix}${mode ? mode + "-" : ""}${await contentLabel(event, dropId)}${config.perDrop.suffix}`
     : config.host
@@ -94,7 +96,7 @@ export async function onOwnOrigin(event: H3Event, dropId: string, mode?: AppMode
   return !!config?.perDrop && (await hostFor(event, config, dropId, mode)) === requested(event).host
 }
 
-export function contentHost(event: H3Event): "content" | AppMode | "stray" | false {
+export function contentHost(event: H3Event): "content" | ContentMode | "stray" | false {
   const config = configured(event)
   if (!config) return false
   const { hostname, port } = requested(event)
@@ -102,9 +104,12 @@ export function contentHost(event: H3Event): "content" | AppMode | "stray" | fal
   if (!config.perDrop) return hostname === config.host && "content"
   const { prefix, suffix } = config.perDrop
   const match = hostname.match(
-    new RegExp(`^${escapeRegExp(prefix)}(?:(app|isolated)-)?${LABEL}${escapeRegExp(suffix)}$`),
+    new RegExp(`^${escapeRegExp(prefix)}(?:(app|isolated|launch)-)?${LABEL}${escapeRegExp(suffix)}$`),
   )
-  if (match) return match[1] === "app" || match[1] === "isolated" ? match[1] : "content"
+  if (match) {
+    const mode = match[1]
+    return mode === "app" || mode === "isolated" || mode === "launch" ? mode : "content"
+  }
   if (!prefix && suffix.startsWith(".")) return false
   return (
     hostname.length > prefix.length + suffix.length &&
@@ -115,15 +120,33 @@ export function contentHost(event: H3Event): "content" | AppMode | "stray" | fal
   )
 }
 
-export const APP_LAUNCH_HTML = `<!doctype html><meta charset="utf-8"><title>Open app</title><script>
+export function standaloneOrigins(event: H3Event): boolean {
+  const config = configured(event)?.perDrop
+  if (!config) return false
+  const site = (mode: ContentMode) =>
+    getDomain(`${config.prefix}${mode}-${"a".repeat(26)}${config.suffix}`, { allowPrivateDomains: true })
+  const launch = site("launch")
+  return !!launch && launch === site("app") && launch === site("isolated")
+}
+
+export function appLaunchPage(event: H3Event, mode: AppMode): string {
+  const config = configured(event)!
+  const url = requested(event)
+  const prefix = config.perDrop!.prefix
+  const target = `${config.protocol}//${prefix}${mode}-${url.host.slice(prefix.length + "launch-".length)}`
+  return `<!doctype html><meta charset="utf-8"><title>Open app</title><p>Opening app…</p><script>
+  const origin = ${JSON.stringify(target)};
   const params = new URLSearchParams(location.hash.slice(1));
   const grant = params.get("grant");
   const path = params.get("path");
-  if (window === top && /^[\\w-]+$/.test(grant || "") && path?.startsWith("/")) {
-    document.cookie = "drop_grant=" + grant + "; Path=/; Max-Age=43200; SameSite=Lax" + (isSecureContext ? "; Secure" : "");
-    location.replace(location.origin + path);
-  }
-</script>Open this app from Drop.`
+  (async () => {
+    if (window !== top || !grant || !path?.startsWith("/")) throw new Error();
+    const response = await fetch(origin + "/?__drop_open", { method: "POST", body: grant, credentials: "include" });
+    if (!response.ok) throw new Error();
+    location.replace(origin + path);
+  })().catch(() => { document.querySelector("p").textContent = "Could not open this app. Open it again from Drop."; });
+</script>`
+}
 
 export const FRAME_HOST_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Drop</title></head><body><script data-vitehub-page-tools>(() => {
   if (parent === window) { document.body.textContent = "This domain shows previews inside Drop."; return; }

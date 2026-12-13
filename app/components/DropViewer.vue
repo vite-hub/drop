@@ -823,22 +823,21 @@ function closeChanges() {
 
 const presents = computed(() => isApp.value || drop.value.kind === "html")
 const appLaunchActions = computed(() => {
-  const { appOrigins, contentGrant } = drop.value
-  if (!appOrigins || !contentGrant || older.value || trashed.value) return []
-  const launch = (origin: string) => {
-    const params = new URLSearchParams({ grant: contentGrant, path: appAt.value })
-    window.open(`${origin}/?__drop_open#${params}`, "_blank", "noopener,noreferrer")
+  if (!drop.value.standaloneApp || older.value || trashed.value) return []
+  const launch = (mode: "app" | "isolated") => {
+    const params = new URLSearchParams({ mode, path: appAt.value })
+    window.open(`/api/drops/${encodeURIComponent(drop.value.link)}/open?${params}`, "_blank", "noopener,noreferrer")
   }
   return [
     {
       label: "Open app in new tab",
       icon: "i-mingcute-external-link-line",
-      onSelect: () => launch(appOrigins.app),
+      onSelect: () => launch("app"),
     },
     {
       label: "Open with cross-origin isolation",
       icon: "i-mingcute-shield-line",
-      onSelect: () => launch(appOrigins.isolated),
+      onSelect: () => launch("isolated"),
     },
   ]
 })

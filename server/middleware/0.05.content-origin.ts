@@ -1,7 +1,7 @@
 import { defineHandler } from "vite-hub/server"
 
 export default defineHandler(async (event) => {
-  const { APP_LAUNCH_HTML, FRAME_HOST_HTML, contentHost } = await import("../utils/content-origin")
+  const { appLaunchPage, FRAME_HOST_HTML, contentHost } = await import("../utils/content-origin")
   const host = contentHost(event)
   if (!host) return
   if (host === "stray" || /^\/(?:api\/)?_vitehub(?:\/|$)/.test(event.url.pathname))
@@ -11,15 +11,29 @@ export default defineHandler(async (event) => {
     })
   const destination = event.req.headers.get("sec-fetch-dest")
   const read = ["GET", "HEAD"].includes(event.req.method)
+  if (host === "launch") {
+    const mode = event.url.pathname.slice(1)
+    if (event.req.method !== "GET" || (mode !== "app" && mode !== "isolated"))
+      return new Response("Not found", { status: 404 })
+    return new Response(appLaunchPage(event, mode), {
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Robots-Tag": "noindex",
+        "Referrer-Policy": "no-referrer",
+        "Content-Security-Policy": "frame-ancestors 'none'",
+      },
+    })
+  }
   if (
     host !== "content" &&
-    event.req.method === "GET" &&
+    event.req.method === "POST" &&
     event.url.pathname === "/" &&
     event.url.search === "?__drop_open"
-  )
-    return new Response(APP_LAUNCH_HTML, {
-      headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" },
-    })
+  ) {
+    const { redeemAppGrant } = await import("../utils/app-files")
+    return (await redeemAppGrant(event, host)) ?? new Response("Not found", { status: 404 })
+  }
   const page =
     host === "content" &&
     read &&

@@ -8,6 +8,7 @@ const { contentHost, contentOrigin, FRAME_HOST_HTML, onOwnOrigin } =
 const isContentRequest = (event) => contentHost(event) === "content"
 const { default: contentMiddleware } = await import("../../server/middleware/0.05.content-origin.ts")
 const { default: detailHandler } = await import("../../server/api/drops/[id].get.ts")
+const { default: openHandler } = await import("../../server/api/drops/[id]/open.get.ts")
 const { isHashedAsset, serveAppFile } = await import("../../server/utils/app-files.ts")
 const { publishApp } = await import("../../server/utils/drops.ts")
 const { appLocation, appPageFor, buildProjectDocument, pageAt, pageUrl } =
@@ -23,8 +24,8 @@ beforeEach(() => {
   state.identities = { owner: state.who }
 })
 
-function request(url, { method = "GET", headers = {} } = {}) {
-  const event = new H3Event(new Request(url, { method, headers }))
+function request(url, { method = "GET", headers = {}, body } = {}) {
+  const event = new H3Event(new Request(url, { method, headers, body }))
   event.context.log = { set() {}, error() {} }
   return event
 }
@@ -470,7 +471,7 @@ test("an app's files are read from storage once per location, and each read from
 })
 
 async function cachedAppFor(id, paths) {
-  state.contentOrigin = "https://*-drop.example"
+  state.contentOrigin = "https://*-drop.example.test"
   state.authSecret = "test-secret"
   insertDrop(id, { kind: "app", filename: `${id}/`, blob_key: null })
   for (const path of paths) {
@@ -494,16 +495,25 @@ async function cachedAppFor(id, paths) {
   }
 }
 
+function openApp(id, mode) {
+  const event = request(
+    `https://drop.example/api/drops/${id}/open?${new URLSearchParams({ mode, path: "/guide#top" })}`,
+  )
+  event.context.params = { id }
+  return openHandler(event)
+}
+
 test("Free apps stay in the viewer even with a valid grant and a warm file cache", async () => {
   state.quotasEnabled = true
   const { detail, load } = await cachedAppFor("free-app", ["index.html"])
-  assert.equal(detail.appOrigins, undefined)
+  assert.equal(detail.standaloneApp, undefined)
+  await assert.rejects(() => openApp("free-app", "app"), { status: 404 })
   assert.equal((await load("index.html")).status, 200)
   for (const mode of ["app", "isolated"]) {
     const origin = await contentOrigin(request("https://drop.example/"), "free-app", mode)
     const response = await contentMiddleware(
       request(origin + "/", {
-        headers: { cookie: `drop_grant=${detail.contentGrant}`, "sec-fetch-dest": "document" },
+        headers: { cookie: `__Host-drop_grant=${detail.contentGrant}`, "sec-fetch-dest": "document" },
       }),
     )
     assert.equal(response.status, 404)
@@ -515,20 +525,65 @@ test("a public app uses the owner's Pro plan and still requires a viewer grant",
   sql.prepare("UPDATE user SET plan = 'pro' WHERE id = 'owner'").run()
   state.who = null
   const { detail } = await cachedAppFor("pro-app", ["index.html", "worker.js"])
-  assert.ok(detail.appOrigins)
-  const { app, isolated } = detail.appOrigins
-  for (const origin of [app, isolated]) {
+  assert.ok(detail.standaloneApp)
+  for (const mode of ["app", "isolated"]) {
+    const origin = await contentOrigin(request("https://drop.example/"), "pro-app", mode)
+    const launch = await openApp("pro-app", mode)
+    assert.equal(launch.status, 303)
+    const launcher = new URL(launch.headers.get("location"))
+    const fragment = new URLSearchParams(launcher.hash.slice(1))
+    assert.equal(fragment.get("path"), "/guide#top")
+    const launchPage = await contentMiddleware(request(launcher.origin + launcher.pathname))
+    const script = /<script>([\s\S]+)<\/script>/.exec(await launchPage.text())[1]
+    const redeem = (source, grant = fragment.get("grant")) =>
+      contentMiddleware(request(`${origin}/?__drop_open`, { method: "POST", body: grant, headers: { origin: source } }))
+    assert.equal((await redeem(origin)).status, 404)
+    assert.equal((await redeem(launcher.origin, "invalid")).status, 404)
+    const window = {}
+    let accepted
+    let navigated
+    await runInNewContext(script, {
+      URLSearchParams,
+      window,
+      top: window,
+      location: { hash: launcher.hash, replace: (target) => (navigated = target) },
+      fetch: async (target, options) => {
+        assert.equal(target, origin + "/?__drop_open")
+        assert.equal(options.credentials, "include")
+        accepted = await redeem(launcher.origin, options.body)
+        return accepted
+      },
+    })
+    assert.equal(navigated, origin + "/guide#top")
+    assert.equal(accepted.status, 204)
+    assert.equal(accepted.headers.get("access-control-allow-origin"), launcher.origin)
+    const cookie = accepted.headers.get("set-cookie")
+    assert.match(cookie, /^__Host-drop_grant=.*; Path=\/; HttpOnly; SameSite=Lax; Max-Age=\d+; Secure$/)
     assert.equal((await contentMiddleware(request(origin + "/"))).status, 404)
-    const headers = { cookie: `drop_grant=${detail.contentGrant}` }
+    const headers = { cookie: cookie.split(";")[0] }
     const worker = await contentMiddleware(request(origin + "/worker.js", { headers }))
     assert.equal(worker.status, 200)
-    assert.equal(worker.headers.get("Cross-Origin-Embedder-Policy"), origin === isolated ? "require-corp" : null)
-    assert.equal(worker.headers.get("Cross-Origin-Resource-Policy"), origin === isolated ? "same-origin" : null)
+    assert.equal(worker.headers.get("Cross-Origin-Embedder-Policy"), mode === "isolated" ? "require-corp" : null)
+    assert.equal(worker.headers.get("Cross-Origin-Resource-Policy"), mode === "isolated" ? "same-origin" : null)
     assert.equal((await contentMiddleware(request(origin + "/missing.js", { headers }))).status, 404)
   }
   sql.prepare("UPDATE user SET plan = 'free' WHERE id = 'owner'").run()
-  const expired = request(isolated + "/", { headers: { cookie: `drop_grant=${detail.contentGrant}` } })
+  await assert.rejects(() => openApp("pro-app", "isolated"), { status: 404 })
+  const isolated = await contentOrigin(request("https://drop.example/"), "pro-app", "isolated")
+  const expired = request(isolated + "/", { headers: { cookie: `__Host-drop_grant=${detail.contentGrant}` } })
   assert.equal(await serveAppFile(expired, Date.now() + 6000, "isolated"), null)
+})
+
+test("a wildcard spanning different sites still supports the viewer, but not standalone launches", async () => {
+  state.authSecret = "test-secret"
+  state.contentOrigin = "https://*-drop.test"
+  insertDrop("cross-site", { kind: "app", filename: "app/", blob_key: null })
+  const event = request("https://drop.example/api/drops/cross-site")
+  event.context.params = { id: "cross-site" }
+  const detail = await detailHandler(event)
+  assert.ok(detail.contentGrant)
+  assert.equal(detail.standaloneApp, undefined)
+  await assert.rejects(() => openApp("cross-site", "app"), { status: 404 })
 })
 
 test("hashes without digits keep their browser policy on storage reads and cache hits", async () => {
