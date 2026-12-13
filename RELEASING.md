@@ -58,6 +58,8 @@ Open **⋯ → Customize pill…** and check **Activity** to keep it on the bar.
 
 ![Activity checked in Customize pill and visible beside Share](/releases/0.5.1/customize-pill.webp)
 
+---
+
 ### Review one file at a time
 
 Pick a file in the tree to read its diff.
@@ -66,10 +68,14 @@ Pick a file in the tree to read its diff.
 
 - **Fixes** to pasting links in comments.
 
+---
+
 **Self-hosting.** This release migrates the database. Drop backs up SQLite first. If you use D1, make a backup before upgrading.
 ```
 
 - **The title** is the one change most people will notice, as a sentence without a full stop. The app shows it as the headline.
+- **Write one short lead.** Name the action, where to find it and what changes. Keep setup and required actions visible. Put secondary changes between two Markdown horizontal rules (`---` with blank lines around each). The site folds that middle section. GitHub shows all three sections. Put migrations and upgrade steps after the second rule. Omit both rules when there is nothing to fold.
+- **Show one result up front.** For a control that needs a demonstration, use a small local example with keyboard support, reduced motion and no saved changes. For example, 0.5.1 sets `demo: pill` for the working checkboxes in `ReleasePill.vue` and keeps the equivalent screenshot in the middle section for GitHub. Use that demo only for pill customization. For other changes, lead with one screenshot or just text.
 - **Choose the pictures separately for each change.** Start with the one that best shows what someone can do now. Show a useful result with realistic data and crop to the relevant controls. Check that the change is clear at phone width. Skip a picture if the sentence already says it all.
 - **Put each picture next to its change.** Usually one or two pictures are enough. Use a third only for a distinct change that needs it. Three is the limit for the whole release, and a fixes-only release can have none. Give the next illustrated change a short heading. Keep smaller changes and fixes in a short list at the end.
 - **Capture the result** with comark-ui's `::screenshot`. Use `::compare` only when seeing the old screen helps. Render the figure and save it at 2× scale, about 1200 pixels wide, as `public/releases/X.Y.Z/<name>.webp`. Link it as a plain Markdown image with descriptive alt text. The release job points every `/` link at drop.vitehub.dev for GitHub.
