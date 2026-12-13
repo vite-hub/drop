@@ -587,7 +587,7 @@ watch(
   }
 
   .review-toolbar:has(:deep([data-review-canvas]))
-    :deep([data-comment-trigger] :is([data-slot="label"], [data-slot="comment-count"])),
+    :deep([data-comment-trigger] :is([data-slot="label"], [data-slot="comment-count"]:not([data-unseen]))),
   .review-toolbar :deep([data-review-zoom] > .iconify) {
     display: none;
   }
