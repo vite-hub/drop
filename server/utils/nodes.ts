@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, isNull, like, ne, or, type SQL, sql } from "dri
 import { chunkParameters, db } from "vite-hub/database"
 import { MAX_SLUG } from "#shared/links"
 import { MAX_DEPTH } from "#shared/nodes"
-import { type Share, SHARE_RANK } from "#shared/share"
+import { LINK_EDITABLE, type Share, SHARE_RANK } from "#shared/share"
 import { drops } from "../databases/default/index"
 import type { DropRow } from "./drops"
 import { isExpired } from "./expiry"
@@ -11,6 +11,7 @@ import { shareNow, sharePolicy } from "./share"
 type Row = typeof drops.$inferSelect
 export interface Grant {
   share: Share
+  publishOnly?: true
 }
 
 const MAX_WALK = MAX_DEPTH + 2
@@ -81,8 +82,16 @@ export function resolveNode(row: Row, ancestors: Row[], days: number, now = Date
   const privateNotes = path.some((node) => node.role === "notes")
   const mode =
     sharePolicy().mode === "team" || path.some((node) => node.teamFolder && node.teamId) ? "team" : "personal"
-  const shareAt = (node: Row, index: number) =>
-    privateNotes || (notesFolderAt !== -1 && index >= notesFolderAt) ? "private" : shareNow(node, now, mode)
+  const folderEntry = ancestors.every((node) => node.kind === "folder")
+  const shareAt = (node: Row, index: number): Share => {
+    if (privateNotes || (notesFolderAt !== -1 && index >= notesFolderAt)) return "private"
+    const share = shareNow(node, now, mode)
+    const draftImageOfDocument = row.draftImage && index === 1 && node.kind === "markdown"
+    return share === "public_edit" &&
+      (!LINK_EDITABLE.has(row.kind) || (index > 0 && !folderEntry && !draftImageOfDocument))
+      ? "public_comment"
+      : share
+  }
   const own = shareAt(row, 0)
   if (!ancestors.length)
     return {
@@ -119,7 +128,11 @@ export function resolveNode(row: Row, ancestors: Row[], days: number, now = Date
     ...fields,
     raw: row,
     ancestors,
-    grants: shares.flatMap((share) => (share === "private" ? [] : [{ share }])),
+    grants: shares.flatMap<Grant>((share, index) =>
+      share === "private"
+        ? []
+        : [{ share, ...(index > 0 && folderEntry && share === "public_edit" ? { publishOnly: true } : {}) }],
+    ),
     ...(widest !== row ? { sharedFrom: { id: widest.id, title: widest.title } } : {}),
     expired: Boolean(fields.trashedAt) || isExpired(fields, now, days),
   }

@@ -11,7 +11,7 @@ export const SHORTCUT_GROUPS: { title: string; where: string; shortcuts: Shortcu
     shortcuts: [
       { keys: ["?"], label: "Show keyboard shortcuts" },
       { keys: ["meta", "k"], label: "Search, act on the drop open, or make a new one" },
-      { keys: ["meta", "b"], label: "Hide or show the sidebar" },
+      { keys: ["meta", "b"], label: "Hide or show the sidebar", where: "Outside Docs, signed in" },
       { keys: ["/"], label: "Search the Drops page", where: "The Drops page" },
     ],
   },

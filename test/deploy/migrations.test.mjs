@@ -236,10 +236,7 @@ test("a database Drizzle Kit 0.x migrated to any point upgrades its ledger and r
 
 test("the latest Drizzle snapshot includes all migrated columns of its registered tables", () => {
   const directory = new URL("../../server/databases/default/migrations/", import.meta.url)
-  const latest = dropMigrations()
-    .map((migration) => migration.tag)
-    .sort()
-    .at(-1)
+  const latest = dropMigrations().at(-1).tag
   const snapshot = JSON.parse(readFileSync(new URL(`${latest}/snapshot.json`, directory), "utf8"))
   const database = new DatabaseSync(":memory:")
   try {
@@ -649,7 +646,7 @@ test("only human follow-ups reopen Drop and site threads, including replies save
   const db = new DatabaseSync(":memory:")
   try {
     const all = dropMigrations()
-    const index = all.findIndex(({ name }) => name === "0046_reopen_followups.sql")
+    const index = all.findIndex(({ name }) => name === "0048_reopen_followups.sql")
     assert.ok(index > 0)
     for (const migration of all.slice(0, index)) db.exec(migration.sql)
     const thread = db.prepare(`INSERT INTO vitehub_comment_threads

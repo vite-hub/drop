@@ -126,6 +126,12 @@ export const watchEvents = sqliteTable(
     userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
     version: integer("version"),
     shared: integer("shared", { mode: "boolean" }),
+    type: text("type", { enum: ["comment.created", "approval.granted", "decision.changed"] }),
+    occurredAt: integer("occurred_at"),
+    activityDropId: text("activity_drop_id"),
+    ownerId: text("owner_id"),
+    teamId: text("team_id"),
+    folderIds: text("folder_ids", { mode: "json" }).$type<string[]>(),
   },
   (table) => [
     index("watch_events_recorded").on(table.recordedAt),
@@ -168,6 +174,7 @@ export const inboxDeliveries = sqliteTable(
     folderId: text("folder_id").references(() => drops.id, { onDelete: "cascade" }),
     at: integer("at").notNull(),
     readAt: integer("read_at"),
+    done: integer("done", { mode: "boolean" }),
   },
   (table) => [
     primaryKey({ columns: [table.userId, table.messageId] }),
@@ -198,6 +205,7 @@ export const inboxMessages = sqliteTable(
     agent: text("agent"),
     createdAt: integer("created_at").notNull(),
     readAt: integer("read_at"),
+    done: integer("done", { mode: "boolean" }),
   },
   (table) => [
     index("inbox_messages_recipient_idx").on(table.recipientId, table.createdAt),

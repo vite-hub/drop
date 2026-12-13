@@ -21,6 +21,7 @@ import { ownWatch, watchLine } from "../../utils/watch"
 import { findDropOrSite, mayResolveSite, originOf, siteItems } from "../../utils/review"
 import { countView } from "../../utils/views"
 import { runtimeErrors } from "../../utils/runtime-errors"
+import { appliedSuggestionIds } from "../../utils/suggestions"
 import { errorsSection } from "#shared/runtime-errors"
 import { formatElementReference, formatSiteElementReference } from "#shared/element-reference"
 import {
@@ -279,7 +280,13 @@ export default defineMcpTool({
     const pages = drop.kind === "app" ? appPageLinks(meta.url, detail.paths ?? []) : []
     const source = detail.content !== undefined ? withoutInlineData(detail.content) : null
 
-    const next = unavailable ? null : reviewSteps(drop, who, shown, errors.length)
+    const applied =
+      drop.kind === "markdown" &&
+      permissions(drop, who).edit &&
+      shown.some((item) => !item.resolved && item.suggestion !== null)
+        ? await appliedSuggestionIds(drop.id)
+        : undefined
+    const next = unavailable ? null : reviewSteps(drop, who, shown, errors.length, applied)
     const sections = [
       `${withLabelId(meta)} (${meta.kind} v${meta.version}, ${meta.share}${meta.sharedThrough ? ` through ${meta.sharedThrough}` : ""}, ${meta.lifetime}, ${meta.status.toLowerCase()}) ${meta.url}${folder ? `\nIn ${folder}` : ""}${views ? `\n${viewsLine(views)}` : ""}${links}${approved}`,
       ...(children
@@ -355,7 +362,7 @@ export default defineMcpTool({
   },
 })
 
-function reviewSteps(drop: DropRow, who: Identity, comments: DropComment[], errors = 0) {
+function reviewSteps(drop: DropRow, who: Identity, comments: DropComment[], errors = 0, applied?: Set<string>) {
   const { kind, id, version, head } = drop
   const can = permissions(drop, who)
   const open = comments.filter((item) => !item.resolved)
@@ -374,8 +381,19 @@ function reviewSteps(drop: DropRow, who: Identity, comments: DropComment[], erro
   else if (kind === "board") steps.push("Use edit_board for changes.")
   else if (kind === "link") steps.push("Use update_drop for the address or note.")
   else {
-    if (kind === "markdown" && open.some((item) => item.suggestion !== null))
-      steps.push("For exact replacements use accept_suggestion, then call read_drop again for fresh content and base.")
+    if (kind === "markdown") {
+      const suggestions = open.filter((item) => item.suggestion !== null)
+      const pending = suggestions.filter((item) => !applied?.has(item.id))
+      const followups = suggestions.filter((item) => applied?.has(item.id))
+      if (pending.length)
+        steps.push(
+          `For unapplied suggestions (${pending.map((item) => `#${item.n}`).join(", ")}), use accept_suggestion for exact replacements, then call read_drop again for fresh content and base.`,
+        )
+      if (followups.length)
+        steps.push(
+          `Suggestions ${followups.map((item) => `#${item.n}`).join(", ")} were already applied. Read their replies and address any follow-up with an edit or a reply.`,
+        )
+    }
     steps.push(`For edits, publish with previous "${id}", base set to the latest version you read and a changelog.`)
   }
   if (open.length) {

@@ -5,18 +5,19 @@ import { requireIdentity } from "../../utils/identity"
 import { publishInput, PublishInput } from "../../utils/publish"
 import { quotaToolResult } from "../../utils/quotas"
 import { findDrop } from "../../utils/drops"
-import { watchStart, ownWatch, watchLine } from "../../utils/watch"
+import { activityStart } from "../../utils/activity"
+import { ownWatch, watchLine } from "../../utils/watch"
 
 export default defineMcpTool({
   name: "publish",
   title: "Publish a drop",
   description:
-    "Publish a document (markdown or html), static app (files or archive), file, website for review (site), board or link. For a new drop, call list_folders first. For revisions pass previous and the base version from read_drop. On conflict read again. Send only changed app files and list deletions in removes. Share the relevant ?path= link from the result. For Markdown images, list filenames in images, reference each as ./<name> and upload to each returned uploadUrl with curl -T. Pass agent including session.thread when known. Never repeat a successful publish.",
+    "Publish a document (markdown or html), static app (files or archive), file, website for review (site), board or link. For a new drop, call list_folders first. For revisions pass previous and the base version from read_drop. On conflict read again. With files, send changed app files and list deletions in removes. With archive, upload the complete build and omit removes. Share the relevant ?path= link from the result. For Markdown images, list filenames in images, reference each as ./<name> and upload to each returned uploadUrl with curl -T. Pass agent including session.thread when known. Never repeat a successful publish.",
   inputSchema: toStandardJsonSchema(PublishInput),
   handler: async (input, event) =>
     quotaToolResult(async () => {
       const who = await requireIdentity(event)
-      const start = await watchStart()
+      const start = await activityStart()
       const { text, result } = await publishInput(who, input, event)
       const drop = "id" in result ? await findDrop(result.id, event) : undefined
       const watch = drop && (await ownWatch(event, drop, who, start, agentMetadata(input.agent)?.harness))

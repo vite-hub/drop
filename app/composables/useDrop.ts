@@ -234,6 +234,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
           ),
         )
       }
+      if (resolved) void refreshNuxtData([keys.inbox, keys.inboxDone])
       void wrote.trigger()
     } catch (error) {
       comments.data.value = before

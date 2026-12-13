@@ -48,5 +48,7 @@
   "20261210090000_keep_public_links": "0043_keep_public_links.sql",
   "20261211221345_watch_events": "0044_watch_events.sql",
   "20261212134046_inbox": "0045_inbox.sql",
-  "20261212170000_reopen_followups": "0046_reopen_followups.sql"
+  "20261212145049_activity_facts": "0046_activity_facts.sql",
+  "20261212174655_inbox_done": "0047_inbox_done.sql",
+  "20261212170000_reopen_followups": "0048_reopen_followups.sql"
 }

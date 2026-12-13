@@ -186,7 +186,7 @@ export async function createDocDrop(
     slug?: string
     nameFromSlug?: boolean
     supersedes?: string
-    acceptedSuggestionId?: string
+    acceptedSuggestion?: { id: string; updatedAt: number }
     undoneSuggestionId?: string
     share?: Share
     folder?: DropRow
@@ -410,19 +410,22 @@ export async function createDocDrop(
             ),
             ...textStatements(row, text),
             ...(folder ? [touchFolder(folder.id, now)] : []),
-            ...(input.acceptedSuggestionId
+            ...(input.acceptedSuggestion
               ? [
                   db
                     .delete(suggestionAcceptances)
                     .where(
                       and(
-                        eq(suggestionAcceptances.threadId, input.acceptedSuggestionId),
+                        eq(suggestionAcceptances.threadId, input.acceptedSuggestion.id),
                         isNotNull(suggestionAcceptances.undoneVersion),
                       ),
                     ),
-                  db
-                    .insert(suggestionAcceptances)
-                    .values({ threadId: input.acceptedSuggestionId, dropId: row.id, version: row.version }),
+                  db.insert(suggestionAcceptances).values({
+                    threadId: input.acceptedSuggestion.id,
+                    dropId: row.id,
+                    version: row.version,
+                    threadUpdatedAt: input.acceptedSuggestion.updatedAt,
+                  }),
                 ]
               : []),
             ...(input.undoneSuggestionId

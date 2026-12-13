@@ -92,14 +92,13 @@ const entry = `
     const at = Date.now()
     const entry = { id: crypto.randomUUID(), requestId, account: "me", kind: "reply", input: { threadId: id, body, mentions: [] }, subject: { kind: "drop", id: "d1" }, files: [], createdAt: at, order: at, status: "sending" }
     entries.value = [...entries.value, entry]
-    window.saving = performance.now()
-    setTimeout(() => {
+    window.finishReply = () => {
       accepted.set(requestId, id)
       const saved = { ...person, id: message, body, authorId: "me", authorName: "Me", mine: true, createdAt: at, requestId }
       comment.value = { ...comment.value, replies: [...comment.value.replies, saved] }
       window.saved = performance.now()
       setTimeout(() => (entries.value = entries.value.filter((item) => item !== entry)))
-    }, 400)
+    }
   }
   window.useImagePicks = () => {
     const picks = Vue.shallowRef([])
@@ -564,6 +563,13 @@ for (const [name, type] of [
             requestAnimationFrame(sample)
           }, REPLY)
           await page.keyboard.press(how === "typed" ? "Enter" : "Control+V")
+          await page.getByText(REPLY, { exact: true }).waitFor({ timeout: 8000 })
+          const swapStart = await page.evaluate(async () => {
+            await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+            const start = window.frames.length - 1
+            window.finishReply()
+            return start
+          })
           await page.waitForFunction(() => window.done, null, { timeout: 8000 })
           const { frames, saved } = await page.evaluate(() => ({ frames: window.frames, saved: window.saved }))
           assert.deepEqual(await page.evaluate(() => window.sent), [{ body: REPLY, files: 0 }])
@@ -580,7 +586,7 @@ for (const [name, type] of [
               frame.height >= frames[Math.max(0, at - 1)].height - TOLERANCE,
               `frame ${at}, ${Math.round(frame.now - saved)} ms from the save: the card went from ${frames[at - 1]?.height} to ${frame.height} px`,
             )
-          const swap = frames.filter((frame) => frame.now >= saved - 100)
+          const swap = frames.slice(swapStart)
           for (const frame of swap)
             assert.ok(
               Math.abs(frame.top - swap[0].top) <= TOLERANCE,

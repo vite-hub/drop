@@ -598,6 +598,52 @@ test("a suggestion is a comment with the words that replace its quote, and read_
   assert.match(read.content[0].text, /For blockers, reply.*leave the thread open/)
 })
 
+test("an already applied suggestion directs agents to its reopened follow-up", async () => {
+  const published = await call(publish, {
+    markdown: "# Plan\n\nCount twelve pigeons.",
+    note: "Draft",
+    lifetime: "review",
+  })
+  assert.ok(published.structuredContent, published.message)
+  const doc = published.structuredContent
+  state.who = { ...who, actorKind: "browser" }
+  const route = new H3Event(
+    new Request(`https://drop.example/api/drops/${doc.id}/comments`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "text", selector: "p", ox: 0, oy: 0, quote: "twelve", suggestion: "fifteen" }),
+    }),
+  )
+  route.context.params = { id: doc.id }
+  route.context.log = { set() {}, error() {} }
+  const comment = await commentsPost(route)
+  assert.equal((await call(acceptTool, { id: doc.id, comment: 1 })).structuredContent.version, 2)
+  const replyRoute = new H3Event(
+    new Request(`https://drop.example/api/comments/${comment.id}/replies`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ body: "Actually, please make it sixteen." }),
+    }),
+  )
+  replyRoute.context.params = { id: comment.id }
+  replyRoute.context.log = { set() {}, error() {} }
+  await replyPost(replyRoute)
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+
+  const read = await call(readDrop, { id: doc.id })
+  assert.match(read.content[0].text, /Actually, please make it sixteen\./)
+  assert.match(read.content[0].text, /Suggestions #1 were already applied\./)
+  assert.doesNotMatch(read.content[0].text, /accept_suggestion/)
+  assert.match((await call(acceptTool, { id: doc.id, comment: 1 })).message, /already applied/)
+  assert.equal((await findDrop(doc.id)).version, 2)
+  assert.equal(threads()[0].status, "open")
+})
+
+test("publish distinguishes app patches from full archives", () => {
+  assert.match(publish.description, /With files, send changed app files and list deletions in removes\./)
+  assert.match(publish.description, /With archive, upload the complete build and omit removes\./)
+})
+
 test("a comment on a video's frame keeps its second, and read_drop tells agents which frame", async () => {
   const route = (id, init) => {
     const event = new H3Event(

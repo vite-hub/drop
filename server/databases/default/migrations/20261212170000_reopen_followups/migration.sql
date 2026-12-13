@@ -1,3 +1,5 @@
+ALTER TABLE suggestion_acceptances ADD COLUMN thread_updated_at integer;
+--> statement-breakpoint
 -- ViteHub updates the thread timestamp and inserts the message in the same batch.
 CREATE TRIGGER drop_reopen_followup AFTER INSERT ON vitehub_comment_messages
 WHEN NEW.actor IS NULL BEGIN
