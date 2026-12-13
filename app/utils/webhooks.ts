@@ -40,8 +40,18 @@ export const sameScope = (a: ScopeView | WebhookScope, b: ScopeView | WebhookSco
 
 export type Step = { label: string; hint: string }
 
+export function liveWebhookCode(hook: WebhookView, now: number) {
+  return !hook.verified && hook.code && hook.code.expiresAt > now ? hook.code : null
+}
+
 export function nextStep(hook: WebhookView, now = Date.now()): Step {
   if (hook.status === "active") return { label: "Sending", hint: `New activity goes to ${hook.host} as it happens.` }
+  const code = liveWebhookCode(hook, now)
+  if (code)
+    return {
+      label: "Enter the code",
+      hint: `Your server got a code. It works until ${clock(code.expiresAt)}, ${plural(code.attemptsLeft, "try", "tries")} left.`,
+    }
   if (hook.status === "paused") {
     if (!hook.verified)
       return { label: "Send a test", hint: `${pausedText(hook.pausedReason)} Test the new URL, then enter its code.` }
@@ -49,11 +59,6 @@ export function nextStep(hook: WebhookView, now = Date.now()): Step {
   }
   if (hook.status === "verified")
     return { label: "Activate", hint: "Verified. Nothing goes out until you activate it." }
-  if (hook.status === "awaiting_code" && hook.code && hook.code.expiresAt > now)
-    return {
-      label: "Enter the code",
-      hint: `Your server got a code. It works until ${clock(hook.code.expiresAt)}, ${plural(hook.code.attemptsLeft, "try", "tries")} left.`,
-    }
   return { label: "Send a test", hint: "A draft. The test sends a one-time code and no activity." }
 }
 

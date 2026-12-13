@@ -26,15 +26,8 @@ const manager = computed(() =>
   webhook.managerId === me.value?.id ? "you" : (people[webhook.managerId] ?? "someone on the team"),
 )
 const manages = computed(() => group.canManage && group.hosts.length > 0)
-const codeLive = computed(
-  () => webhook.status === "awaiting_code" && webhook.code && webhook.code.expiresAt > now.value,
-)
-const needsTest = computed(
-  () =>
-    webhook.status === "unverified" ||
-    (webhook.status === "awaiting_code" && !codeLive.value) ||
-    (webhook.status === "paused" && !webhook.verified),
-)
+const codeLive = computed(() => liveWebhookCode(webhook, now.value))
+const needsTest = computed(() => !webhook.verified && !codeLive.value)
 
 const busy = ref<string | null>(null)
 async function run<T>(name: string, title: string, action: () => Promise<T>) {

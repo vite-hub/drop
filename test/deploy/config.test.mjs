@@ -122,8 +122,9 @@ test.each([
     const { default: config } = await import("../../nuxt.config.ts")
     assert.equal(config.vitehub.queue, queue)
     const webhooks = config.vite.plugins.find((plugin) => plugin.name === "drop-webhooks")?.vitehub.webhooks
-    assert.equal(webhooks?.memberEndpoints, hosts ? true : undefined)
-    assert.equal(webhooks?.events, hosts ? true : undefined)
+    const enabled = hosts && host !== "deno" ? true : undefined
+    assert.equal(webhooks?.memberEndpoints, enabled)
+    assert.equal(webhooks?.events, enabled)
   } finally {
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()

@@ -1,15 +1,17 @@
 import assert from "node:assert/strict"
-import { mkdtemp, mkdir, writeFile, readFile, access, rm } from "node:fs/promises"
+import { cp, mkdtemp, mkdir, writeFile, readFile, access, rm } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
-import { test } from "vite-plus/test"
+import { test, vi } from "vite-plus/test"
 
 const require = createRequire(import.meta.resolve("vite-hub"))
 const { hubRateLimit } = await import(pathToFileURL(require.resolve("@vite-hub/rate-limit/vite")))
 const { hubAuth } = await import(pathToFileURL(require.resolve("@vite-hub/auth/vite")))
 const { hubWebhooks } = await import(pathToFileURL(require.resolve("@vite-hub/webhooks/vite")))
+const { hubDatabase } = await import(pathToFileURL(require.resolve("@vite-hub/database/vite")))
+const { hubSchedule } = await import(pathToFileURL(require.resolve("@vite-hub/schedule/vite")))
 const { hubContent } = await import(pathToFileURL(require.resolve("@vite-hub/content/vite")))
 
 async function fixture(run) {
@@ -23,6 +25,29 @@ async function fixture(run) {
     await rm(root, { recursive: true, force: true })
   }
 }
+
+test("Vercel generates only daily jobs including the Events recovery sweep", () =>
+  fixture(async (root) => {
+    vi.stubGlobal("defineNuxtConfig", (config) => config)
+    vi.stubEnv("VITEHUB_HOST", "vercel")
+    vi.stubEnv("DROP_WEBHOOK_HOSTS", "hooks.example.com")
+    try {
+      const { default: nuxt } = await import("../../nuxt.config.ts")
+      await cp("server/schedules", join(root, "server/schedules"), { recursive: true })
+      const schedule = hubSchedule(nuxt.vitehub.schedule)
+      const plugins = [schedule, hubDatabase(), hubWebhooks({ database: true }), ...nuxt.vite.plugins]
+      const config = { root, plugins, nitro: { preset: "vercel" }, command: "build", build: {} }
+      await schedule.config(config, { command: "build", mode: "production" })
+      await schedule.configResolved(config)
+      const source = await readFile(join(root, ".vitehub/nitro/schedule/module.mjs"), "utf8")
+      const routes = JSON.parse(source.match(/^const vercelRoutes = (.+)$/m)[1])
+      assert.ok(routes.some(({ route }) => route.endsWith("/events/sweep")))
+      for (const job of routes) assert.equal(job.schedule, "0 0 * * *", job.route)
+    } finally {
+      vi.unstubAllEnvs()
+      vi.unstubAllGlobals()
+    }
+  }))
 
 for (const command of ["build", "serve"]) {
   test(`Rate Limit generates Nitro files at the project root during ${command}`, () =>

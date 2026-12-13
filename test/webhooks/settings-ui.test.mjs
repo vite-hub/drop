@@ -59,6 +59,8 @@ test("the next step walks draft, code, verified, active, and a paused one by why
   assert.equal(nextStep(hook({ status: "active", verified: true }), NOW).label, "Sending")
 
   const moved = hook({ status: "paused", verified: false, pausedReason: "url_changed" })
+  assert.equal(nextStep({ ...moved, code: waiting.code }, NOW).label, "Enter the code")
+  assert.equal(nextStep({ ...moved, code: waiting.code }, NOW + 60_000).label, "Send a test")
   assert.equal(nextStep(moved, NOW).label, "Send a test", "a new URL needs verifying again")
   assert.match(nextStep(moved, NOW).hint, /URL changed/)
   assert.match(nextStep(hook({ status: "paused", pausedReason: "backlog" }), NOW).hint, /delivery history/)

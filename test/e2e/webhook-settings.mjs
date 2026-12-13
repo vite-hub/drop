@@ -190,7 +190,8 @@ await context.route(
       return route.fulfill({ json: { ok: true } })
     }
     if (action === "test") {
-      Object.assign(hook, { status: "awaiting_code", code: { expiresAt: Date.now() + 600_000, attemptsLeft: 5 } })
+      if (hook.status !== "paused") hook.status = "awaiting_code"
+      hook.code = { expiresAt: Date.now() + 600_000, attemptsLeft: 5 }
       return route.fulfill({ json: { response: { status: 200, ok: true, ms: 84 }, code: hook.code } })
     }
     if (action === "verify") {
@@ -198,7 +199,8 @@ await context.route(
         hook.code.attemptsLeft--
         return fail(route, 400, "WEBHOOK_CODE_WRONG", `That's not the code. ${hook.code.attemptsLeft} tries left.`)
       }
-      Object.assign(hook, { status: "verified", verified: true, code: null })
+      if (hook.status !== "paused") hook.status = "verified"
+      Object.assign(hook, { verified: true, code: null })
       return route.fulfill({ json: hook })
     }
     if (action === "activate" || action === "resume") {
@@ -271,7 +273,39 @@ await context.route(
     }),
 )
 
+await context.route(
+  (url) => url.pathname === "/api/drops",
+  (route) => {
+    const query = new URL(route.request().url()).searchParams
+    const folder = query.get("folder")
+    const team = "team-design"
+    if (query.has("shared")) return route.fulfill({ json: [{ id: "design", title: "Design", kind: "folder", team }] })
+    if (folder !== budget.id && folder !== "design") return route.fallback()
+    const owner = folder === "design" ? { team } : {}
+    return route.fulfill({
+      json: [
+        { ...owner, id: `${folder}-sub`, title: "Quarterly", kind: "folder" },
+        { ...owner, id: `${folder}-doc`, title: "Forecast", kind: "markdown" },
+      ],
+    })
+  },
+)
+
 const page = await context.newPage()
+async function checkNestedSources(root) {
+  await dialog().getByLabel("Browse inside a folder").click()
+  await page.getByRole("option", { name: root, exact: true }).click()
+  await dialog().getByLabel("Folder", { exact: true }).click()
+  await page.getByRole("option", { name: "Quarterly" }).click()
+  await dialog()
+    .getByRole("radio", { name: /^One doc/ })
+    .click()
+  await dialog().getByLabel("Doc", { exact: true }).click()
+  await page.getByRole("option", { name: "Forecast" }).click()
+  await dialog()
+    .getByRole("button", { name: `Up from ${root}` })
+    .click()
+}
 const shot = async (name) => {
   if (!shots) return
   await page.evaluate(() =>
@@ -332,6 +366,7 @@ await shot("overview-desktop-page")
 await page.getByRole("button", { name: "New webhook" }).first().click()
 const editor = dialog()
 await editor.getByPlaceholder("Project status").fill("Budget approvals")
+await checkNestedSources("Budget")
 check(
   await editor.getByRole("button", { name: "Save draft" }).isDisabled(),
   "a draft without a URL or source can't be saved",
@@ -490,6 +525,13 @@ check(
 )
 await shot("reauth-desktop")
 fake.signInAgain = false
+await page.reload()
+await status.getByRole("button", { name: "Send test" }).click()
+await status.getByRole("textbox", { name: "Code for Status board" }).fill(CODE)
+await status.getByRole("button", { name: "Verify" }).click()
+await status.getByRole("button", { name: "Resume" }).click()
+await confirmWith("Resume webhook")
+await status.getByText("Active", { exact: true }).first().waitFor()
 
 await page.setViewportSize({ width: 390, height: 844 })
 await page.reload()
@@ -499,6 +541,7 @@ check(await page.getByRole("button", { name: "New webhook" }).first().isDisabled
 await page.getByRole("button", { name: "New webhook" }).last().click()
 await dialog().getByPlaceholder("Project status").waitFor()
 await shot("editor-mobile")
+await checkNestedSources("Design")
 await dialog().getByRole("textbox", { name: /URL/ }).fill("https://ci.example.org/drop")
 check(
   await seen(dialog().getByText("This Drop sends only to hooks.example.com.")),

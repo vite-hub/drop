@@ -95,7 +95,8 @@ Automatic retries use ViteHub Queue. Choose the setup for your host.
 
 - On **Cloudflare**, create the `vitehub-webhooks` queue before deploying with `vitehub provision` or `wrangler queues create vitehub-webhooks`. The build adds the producer and consumer to `wrangler.json`.
 - On **Node**, keep `.vitehub/data/queue` on a persistent volume and run one server process.
-- On **Vercel, Netlify and Deno**, replay failed deliveries from the webhook's history. Drop ships without the Vercel and Netlify Queue SDKs, and ViteHub has no Deno Queue driver. The recovery schedule runs daily on Vercel. Deno relies on writes to wake the publisher.
+- On **Vercel and Netlify**, replay failed deliveries from the webhook's history. Drop ships without the Vercel and Netlify Queue SDKs. Recovery runs daily on Vercel.
+- On **Deno**, webhooks stay disabled because there is no schedule to recover interrupted Events deliveries.
 
 ## Give apps their own domain {#content-origin}
 

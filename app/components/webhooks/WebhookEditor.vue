@@ -44,16 +44,44 @@ function toggle(event: WebhookEvent, on: boolean) {
 
 const { data: mine } = useDrops()
 const { data: shared } = useSharedWithMe()
+const trail = shallowRef<{ title: string; children: DropSummary[] }[]>([])
+const loadingFolder = ref(false)
+const folderError = ref(false)
 const candidates = computed<DropSummary[]>(() =>
-  (team ? shared.value.filter((drop) => drop.team === group.owner.id) : mine.value.filter((drop) => !drop.team)).filter(
-    (drop) => !drop.trashedAt && !drop.quarantinedAt,
+  (trail.value.at(-1)?.children ?? (team ? shared.value : mine.value)).filter(
+    (drop) => !drop.trashedAt && !drop.quarantinedAt && (team ? drop.team === group.owner.id : !drop.team),
   ),
 )
+const folders = computed(() =>
+  candidates.value
+    .filter((drop) => drop.kind === "folder")
+    .map((drop) => ({ label: drop.title || drop.filename, value: drop.id })),
+)
+function navigate(next: typeof trail.value) {
+  trail.value = next
+  state.scopeId = undefined
+  folderError.value = false
+}
+async function browse(folder: string) {
+  const item = folders.value.find((entry) => entry.value === folder)
+  if (!item || loadingFolder.value) return
+  loadingFolder.value = true
+  try {
+    const children = await $fetch<DropSummary[]>("/api/drops", { query: { folder } })
+    navigate([...trail.value, { title: item.label, children }])
+  } catch {
+    folderError.value = true
+  } finally {
+    loadingFolder.value = false
+  }
+}
 const choices = computed(() => {
-  const folders = state.scopeKind === "folder"
-  const items = candidates.value
-    .filter((drop) => (drop.kind === "folder") === folders)
-    .map((drop) => ({ label: drop.title || drop.filename, value: drop.id }))
+  const items =
+    state.scopeKind === "folder"
+      ? [...folders.value]
+      : candidates.value
+          .filter((drop) => drop.kind !== "folder")
+          .map((drop) => ({ label: drop.title || drop.filename, value: drop.id }))
   if (
     webhook?.scope.id &&
     webhook.scope.kind === state.scopeKind &&
@@ -317,8 +345,33 @@ const estimateText = computed(() => {
             :ui="{ fieldset: 'grid gap-2 sm:grid-cols-3', item: 'p-2.5' }"
             aria-label="Which docs"
           />
+          <div v-if="state.scopeKind !== 'all'" class="space-y-2">
+            <UButton
+              v-if="trail.length"
+              variant="link"
+              color="neutral"
+              icon="i-lucide-arrow-up"
+              :disabled="loadingFolder"
+              @click="navigate(trail.slice(0, -1))"
+              >Up from {{ trail.at(-1)?.title }}</UButton
+            >
+            <USelectMenu
+              v-if="folders.length"
+              :model-value="undefined"
+              :items="folders"
+              value-key="value"
+              placeholder="Browse inside a folder"
+              aria-label="Browse inside a folder"
+              class="w-full"
+              :loading="loadingFolder"
+              :disabled="loadingFolder"
+              @update:model-value="browse"
+            />
+            <p v-if="folderError" class="text-xs text-error">Couldn't load this folder. Try again.</p>
+          </div>
           <USelectMenu
             v-if="state.scopeKind !== 'all'"
+            :disabled="loadingFolder"
             v-model="state.scopeId"
             :aria-label="state.scopeKind === 'folder' ? 'Folder' : 'Doc'"
             class="w-full"

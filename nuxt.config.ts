@@ -54,7 +54,7 @@ const d1 = (fallback: string) => ({
   cloudflare: { http: true },
 })
 
-const webhookHosts = process.env.DROP_WEBHOOK_HOSTS?.trim()
+const webhookHosts = host !== "deno" && process.env.DROP_WEBHOOK_HOSTS?.trim()
 const webhookQueue = webhookHosts ? { queue: true } : {}
 const webhookPlugin = {
   name: "drop-webhooks",
@@ -92,7 +92,14 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
     host: "vercel",
     blob: { ...files, driver: "vercel", access: "private" },
     database: d1("vitehub-drop-vercel"),
-    schedule: { cron: { cleanup: "0 0 * * *", "agent-drafts": "0 0 * * *", "activity-events": "0 0 * * *" } },
+    schedule: {
+      cron: {
+        cleanup: "0 0 * * *",
+        "agent-drafts": "0 0 * * *",
+        "activity-events": "0 0 * * *",
+        ...(webhookHosts ? { "events/sweep": "0 0 * * *" } : {}),
+      },
+    },
     realtime: false,
   },
   netlify: {

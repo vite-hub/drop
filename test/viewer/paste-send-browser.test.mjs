@@ -556,6 +556,7 @@ for (const [name, type] of [
             const sample = (now) => {
               window.frames.push({
                 now,
+                saved: Boolean(window.saved),
                 copies: thread.textContent.split(text).length - 1,
                 height: card.getBoundingClientRect().height,
                 top: row()?.getBoundingClientRect().top,
@@ -567,14 +568,20 @@ for (const [name, type] of [
           }, REPLY)
           await page.keyboard.press(how === "typed" ? "Enter" : "Control+V")
           await page.getByText(REPLY, { exact: true }).waitFor()
-          await page.evaluate(async () => {
-            await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-            const card = document.querySelector("[data-comment-editor]")
-            await Promise.all(
-              card.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => {})),
+          await page.waitForFunction(() => {
+            const recent = window.frames.slice(-3)
+            return (
+              recent.length === 3 &&
+              recent.every((frame) => frame.copies === 1 && frame.top === recent[0].top) &&
+              !document
+                .getAnimations()
+                .some(
+                  (animation) =>
+                    animation.playState === "running" && animation.effect?.getComputedTiming().endTime !== Infinity,
+                )
             )
-            window.finishReply()
           })
+          await page.evaluate(() => window.finishReply())
           await page.waitForFunction(() => window.done, null, { timeout: 8000 })
           const { frames, saved } = await page.evaluate(() => ({ frames: window.frames, saved: window.saved }))
           assert.deepEqual(await page.evaluate(() => window.sent), [{ body: REPLY, files: 0 }])
@@ -591,9 +598,9 @@ for (const [name, type] of [
               frame.height >= frames[Math.max(0, at - 1)].height - TOLERANCE,
               `frame ${at}, ${Math.round(frame.now - saved)} ms from the save: the card went from ${frames[at - 1]?.height} to ${frame.height} px`,
             )
-          const beforeSave = frames.findLast((frame) => frame.now < saved && frame.copies === 1)
+          const beforeSave = frames.findLast((frame) => !frame.saved && frame.copies === 1)
           assert.ok(beforeSave, "the waiting reply was painted before save")
-          const swap = frames.filter((frame) => frame.now >= saved)
+          const swap = frames.filter((frame) => frame.saved)
           for (const frame of swap)
             assert.ok(
               Math.abs(frame.top - beforeSave.top) <= TOLERANCE,
