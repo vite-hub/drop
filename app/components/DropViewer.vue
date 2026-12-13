@@ -3040,7 +3040,7 @@ watch(
             />
           </template>
           <template v-if="folderShown && drop.folderReview" #below>
-            <ViewerFolderNav
+            <LazyViewerFolderNav
               v-model:open="folderListOpen"
               :at="folderAt"
               :folder="drop.folderReview.folder.title"

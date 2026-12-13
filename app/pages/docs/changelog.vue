@@ -27,9 +27,9 @@ onMounted(() => {
         v-for="{ release, lead, more, upgrade } in entries"
         :id="`v${release.meta.stem}`"
         :key="release.path"
-        class="relative wrap-anywhere scroll-mt-16 border-l border-default pb-12 pl-5 last:border-transparent last:pb-0 in-[#drop-panel-docs]:scroll-mt-6 sm:pl-8"
+        class="release relative wrap-anywhere scroll-mt-16 border-l border-default pb-12 pl-5 in-[#drop-panel-docs]:scroll-mt-6 sm:pl-8"
       >
-        <span class="absolute top-1 -left-[4.5px] size-2 rounded-full bg-inverted" />
+        <span class="release-marker absolute top-1 size-2 rounded-full bg-inverted" />
         <div class="flex items-center gap-3 text-xs text-muted">
           <time :datetime="String(release.data.date)">{{ releaseDate(String(release.data.date)) }}</time>
           <a class="font-mono underline-offset-4 hover:underline" :href="`#v${release.meta.stem}`"
@@ -56,3 +56,13 @@ onMounted(() => {
     </p>
   </DocsPage>
 </template>
+
+<style scoped>
+.release:last-child {
+  border-color: transparent;
+  padding-bottom: 0;
+}
+.release-marker {
+  left: -4.5px;
+}
+</style>
