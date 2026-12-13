@@ -19,7 +19,7 @@ export default defineMcpTool({
   name: "reply",
   title: "Reply to a comment or an answer",
   description:
-    "Reply in a comment's thread, by its number from read_drop, when someone asks a question you can answer without an edit, when something important needs their attention, or when you're blocked. Pass resolve: true only if your answer settles the thread and you have permission to close it. If you can't resolve it or aren't sure, omit resolve and send the answer without closing the thread. For blockers (an unanswered question, a task you couldn't do or refused, or a choice for the owner), say what you need and leave the thread open. Never reply to say \"done\", \"applied\" or \"fixed\": when you did what a comment asks, resolve it (publish with resolves, or update_drop with resolves) and write nothing, because the version's changelog or the changed text is already the report. To answer what someone wrote under one of the drop's questions, pass question, its id from read_drop's Decisions, instead of comment: the reply shows in that question's thread on the drop's page. Pass agent with your harness and session.thread whenever you know them, so the reply shows who wrote it and links back to your session.",
+    "Answer a question or explain a blocker in its thread. Pass comment or question from read_drop. If you can't resolve it or aren't sure, omit resolve. For completed edits use resolves on publish or update_drop without replying.",
   inputSchema: toStandardJsonSchema(
     v.object({
       id: v.pipe(
@@ -39,12 +39,7 @@ export default defineMcpTool({
       ),
       body: v.pipe(v.string(), v.minLength(1), v.maxLength(4000), v.description("The reply, in plain words.")),
       resolve: v.optional(
-        v.pipe(
-          v.boolean(),
-          v.description(
-            "Resolve the comment, or the question's thread, after replying, only when the reply settles it and you have permission to resolve. If you lack permission or are unsure, omit this field and send the reply. To close a comment you fixed, don't reply: use resolves on publish or update_drop.",
-          ),
-        ),
+        v.pipe(v.boolean(), v.description("Close the thread only if your answer settles it and you can resolve it.")),
       ),
       agent: v.optional(WriterAgentInput),
     }),
@@ -134,12 +129,8 @@ const UNCOUNTED = "What's still open couldn't be read just now: read the drop ag
 
 function stillOpen(open: { n: number; answered: boolean; page: string }[], site: boolean) {
   if (!open.length) return "No open comments."
-  const numbers = (list: typeof open) => list.map((item) => `#${item.n}${site ? ` on ${item.page}` : ""}`).join(", ")
-  const noAgentReplyLast = open.filter((item) => !item.answered)
-  const agentReplied = open.filter((item) => item.answered)
-  return [
-    ...(noAgentReplyLast.length ? [`Still open without an agent reply last: ${numbers(noAgentReplyLast)}.`] : []),
-    ...(agentReplied.length ? [`Open with an agent reply last: ${numbers(agentReplied)}.`] : []),
-    "Resolve completed edits without replying. Answer questions that need words rather than edits, or say what you need if blocked and leave the thread open. Check the replies to see what still needs work.",
-  ].join(" ")
+  const list = open.map(
+    (item) => `#${item.n}${site ? ` on ${item.page}` : ""}${item.answered ? " (an agent replied last)" : ""}`,
+  )
+  return `Still open: ${list.join(", ")}. Read the drop again for what each needs.`
 }
