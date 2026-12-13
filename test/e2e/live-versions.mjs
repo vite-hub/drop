@@ -383,7 +383,7 @@ await step("4. Markdown: a draft answer holds a publish until the question folds
 
 await step("5. Markdown: a dismissed editor stays closed after a publish", async (check) => {
   const { reader, writer, next } = await openReaders(V1, { ownerQuery: "?edit=1" })
-  const close = writer.getByRole("button", { name: "Close", exact: true })
+  const close = writer.getByRole("button", { name: "Save", exact: true })
   await close.waitFor({ timeout: WAIT })
   await close.click()
   await close.waitFor({ state: "hidden", timeout: WAIT })
@@ -1385,13 +1385,16 @@ await step("23. Read, finish and restore private cards from the Inbox queue", as
   await page.locator(BAR).getByRole("button", { name: "Share drop" }).click()
   const panel = page.getByRole("dialog", { name: "Share drop" })
   const copy = panel.getByRole("button", { name: "Copy link" })
-  assert.ok(await copy.isDisabled())
-  await panel.getByText("Public link", { exact: true }).click()
-  await panel.getByRole("radio", { name: /Public link/, checked: true }).waitFor()
-  await panel.locator('[aria-busy="true"]').waitFor({ state: "hidden" })
+  const access = panel.getByRole("combobox", { name: "Who can open it" })
+  assert.equal(await access.innerText(), "Restricted")
   assert.ok(await copy.isEnabled())
-  await panel.getByText("Only me", { exact: true }).click()
-  await panel.getByRole("radio", { name: /Only me/, checked: true }).waitFor()
+  for (const label of ["Public link", "Restricted"]) {
+    await access.click()
+    await page.getByRole("option", { name: label }).click()
+    await access.filter({ hasText: label }).waitFor()
+    await panel.locator('[aria-busy="true"]').waitFor({ state: "hidden" })
+    assert.ok(await panel.getByRole("button", { name: /^(Copy link|Copied)$/ }).isEnabled())
+  }
   await panel.getByRole("button", { name: "Close sharing" }).click()
   await panel.waitFor({ state: "hidden" })
   await page.keyboard.press("j")

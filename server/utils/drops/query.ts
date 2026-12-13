@@ -36,10 +36,11 @@ import { DAY_MS } from "#shared/expiry"
 import { MAX_DEPTH } from "#shared/nodes"
 import { linkedDropId } from "#shared/links"
 import { isTextFile } from "#shared/project-bundle"
+import { splitFrontmatter } from "#shared/frontmatter"
 import { folderOrder, reviewedInFolder } from "#shared/folder-order"
 import { hasPullRequest } from "#shared/resources"
 import { shareReviewFor } from "../trust"
-import { LIVE_EDITING } from "../live-drafts"
+import { LIVE_EDITING, unpublishedEdits } from "../live-drafts"
 import { expiryPolicy } from "../expiry"
 import {
   ancestorsOf,
@@ -984,6 +985,15 @@ export async function dropDetail(
   if (liveEditor && !(await liveEditor.liveEditorKeeps(row.blobKey, detail.content ?? ""))) {
     detail.canEdit = false
     detail.editNote = "Saving it from the live editor would change how parts of it read."
+  }
+  if (detail.canEdit) {
+    try {
+      if (await unpublishedEdits(row, splitFrontmatter(detail.content ?? "").body)) {
+        detail.unpublishedEdits = true
+      }
+    } catch (error) {
+      logError(event, error, { action: "unpublished-edits-lookup", drop: { id: row.id, version: row.version } })
+    }
   }
   if (attachments) detail.attachments = attachments
   if (row.kind === "site" && row.siteUrl) detail.siteUrl = row.siteUrl

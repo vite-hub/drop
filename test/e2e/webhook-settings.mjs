@@ -550,7 +550,9 @@ check(
   await seen(dialog().getByText("This Drop sends only to hooks.example.com.")),
   "a team editor accepts only the subset of hosts the team allows",
 )
-const description = await dialog().getByText("Saving makes an inactive draft and sends nothing. You test it next.").boundingBox()
+const description = await dialog()
+  .getByText("Saving makes an inactive draft and sends nothing. You test it next.")
+  .boundingBox()
 const close = await dialog().getByRole("button", { name: "Close", exact: true }).boundingBox()
 assert(description && close)
 check(

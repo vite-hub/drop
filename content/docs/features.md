@@ -32,7 +32,7 @@ More in [Sharing](/docs/review#sharing).
 
 ## Edit together {#edit}
 
-Everyone who may edit a Markdown doc opens it with **Edit** and works in the same draft, live, with each other's cursors. **Publish** makes the draft the next version, which the agent picks up like any other.
+Everyone who may edit a Markdown doc opens it with **Edit** and works on the same text, live, with each other's cursors. **Publish** makes the edits the next version, which the agent picks up like any other.
 
 :::docs-figure
 ::landing-doc-story
