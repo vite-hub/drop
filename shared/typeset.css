@@ -152,6 +152,8 @@
   font-weight: 400;
 }
 
+/* The buttons take Drop's own: the doc header's outlined buttons (.drop-btn in shared/doc-header.ts) for Copy prompt,
+   Use, Edit and Use notes, and the bottom bar's borderless icon pills for the trash. */
 .typeset .drop-draft-copy,
 .typeset .drop-draft-act {
   display: none;
@@ -160,15 +162,16 @@
   height: 1.75rem;
   padding: 0 0.625rem;
   border: 1px solid var(--border);
-  border-radius: 0.375rem;
+  border-radius: calc(var(--radius, 0.625rem) - 2px);
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-sans);
-  font-size: 0.75rem;
-  font-weight: 500;
+  font: 500 0.8125rem/1 var(--font-sans);
   white-space: nowrap;
   cursor: pointer;
-  box-shadow: 0 1px 1px rgb(0 0 0 / 0.04);
+  transition:
+    background-color 0.12s,
+    color 0.12s,
+    transform 0.12s;
 }
 
 :root[data-drop-drafts] .typeset .drop-draft-copy,
@@ -177,18 +180,33 @@
 }
 
 .typeset .drop-draft-act {
-  justify-content: center;
+  justify-content: flex-start;
 }
 
-.typeset .drop-draft-act[data-draft-act="use-reply"] {
-  border-color: var(--drop-draft-line);
-  color: var(--drop-draft-tone);
-  font-weight: 600;
+@media (hover: hover) {
+  .typeset .drop-draft-copy:hover,
+  .typeset .drop-draft-act:hover {
+    background: var(--accent);
+  }
 }
 
-.typeset .drop-draft-copy:hover,
-.typeset .drop-draft-act:hover {
-  background: var(--muted);
+.typeset .drop-draft-copy:active,
+.typeset .drop-draft-act:active {
+  transform: scale(0.97);
+}
+
+.typeset .drop-draft-copy:focus-visible,
+.typeset .drop-draft-act:focus-visible,
+.typeset .drop-draft-delete:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.typeset .drop-draft-copy svg,
+.typeset .drop-draft-act svg {
+  flex: none;
+  width: 0.9375rem;
+  height: 0.9375rem;
 }
 
 /* Level with the reply's header, in the column of Copy prompt. */
@@ -208,39 +226,43 @@
   right: calc(100% + 0.25rem);
   display: none;
   place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 1.75rem;
+  height: 1.75rem;
   padding: 0;
   border: 0;
-  border-radius: 0.3125rem;
+  border-radius: calc(var(--radius, 0.625rem) * 0.8);
   background: transparent;
   color: var(--muted-foreground);
   cursor: pointer;
   translate: 0 -50%;
+  transition:
+    background-color 0.15s ease-out,
+    color 0.15s ease-out,
+    scale 0.15s ease-out;
 }
 
 :root[data-drop-draft-tools] .typeset .drop-draft-delete {
   display: grid;
 }
 
-.typeset .drop-draft-delete:hover,
-.typeset .drop-draft-delete:focus-visible {
-  background: var(--muted);
-  color: #dc2626;
+@media (hover: hover) {
+  .typeset .drop-draft-delete:hover {
+    background: var(--muted);
+    color: var(--destructive);
+  }
+}
+
+.typeset .drop-draft-delete:active {
+  scale: 0.96;
 }
 
 .typeset .drop-draft-delete svg {
-  width: 0.875rem;
-  height: 0.875rem;
+  width: 1rem;
+  height: 1rem;
 }
 
 .typeset .drop-draft-reply[data-draft-stale] .drop-draft-reply-head {
   color: var(--muted-foreground);
-}
-
-.typeset .drop-draft-copy svg {
-  width: 0.8125rem;
-  height: 0.8125rem;
 }
 
 .typeset .drop-draft-warning {

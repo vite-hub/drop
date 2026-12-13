@@ -439,7 +439,7 @@ test("a draft keeps its notes apart from the agent's reply", async () => {
   assert.match(first, /<div class="drop-draft-notes">Something small near the beach\. Needs parking\.<\/div>/)
   assert.match(
     first,
-    /<div class="drop-draft-reply" data-draft-reply-source="A guesthouse in a village, with parking\."><p class="drop-draft-reply-head">.*Written from the draft<\/p><div class="drop-draft-reply-text">A guesthouse in a village, with parking\.<\/div><\/div><div class="drop-draft-reply-actions"><button[^>]*data-draft-act="use-reply"[^>]*>Use<\/button><button[^>]*data-draft-act="edit-reply"[^>]*>Edit<\/button><button[^>]*data-draft-act="use-notes"[^>]*>Use notes<\/button><\/div>/,
+    /<div class="drop-draft-reply" data-draft-reply-source="A guesthouse in a village, with parking\."><p class="drop-draft-reply-head">.*Written from the draft<\/p><div class="drop-draft-reply-text">A guesthouse in a village, with parking\.<\/div><\/div><div class="drop-draft-reply-actions"><button[^>]*data-draft-act="use-reply"[^>]*><svg[^]*?<\/svg><span>Use<\/span><\/button><button[^>]*data-draft-act="edit-reply"[^>]*><svg[^]*?<\/svg><span>Edit<\/span><\/button><button[^>]*data-draft-act="use-notes"[^>]*><svg[^]*?<\/svg><span>Use notes<\/span><\/button><\/div>/,
   )
   assert.match(first, /<button type="button" class="drop-draft-copy" data-draft-prompt="d1">/)
   assert.doesNotMatch(first, /drop-draft-actions">[^]*?use-notes[^]*?<\/div><div class="drop-draft-reply"/)
