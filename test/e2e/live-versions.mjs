@@ -1541,7 +1541,7 @@ await step(
     const doc = await publish(
       owner,
       "Weekend trip",
-      'We leave Friday after work.\n\n::draft{#d1 author="Owner"}\nSomewhere **quiet** near the beach.\n::\n\nPacking list comes later.',
+      'We leave Friday after work.\n\n::draft{#d1 author="Owner"}\nSomewhere __quiet__ near the beach.\n::\n\nPacking list comes later.',
     )
     const version = async () => (await api(owner, `/api/drops/${doc.id}`)).version
     const page = await tab(owner)
@@ -1561,6 +1561,14 @@ await step(
     const drafting = () =>
       docFrame(page).then((found) => found?.evaluate(() => "dropDraftMode" in document.documentElement.dataset))
     if (!check(await until(drafting), "D turns Draft on")) return
+
+    // Opening notes and leaving them untouched publishes nothing, though the editor writes __quiet__ as **quiet**.
+    await frame.locator("section.drop-draft[data-draft='d1'] .drop-draft-notes").click()
+    if (!check(await until(() => editor.isVisible()), "a click on the notes opens them")) return
+    await frame.locator("h1").click()
+    check(await closed(), "a click away closes the untouched notes")
+    await page.waitForTimeout(1000)
+    check((await version()) === 1, "untouched notes publish no version")
 
     await frame.locator("p", { hasText: "We leave Friday" }).click({ position: { x: 30, y: 6 } })
     if (!check(await until(() => editor.isVisible()), "a click opens the editor under the paragraph")) return

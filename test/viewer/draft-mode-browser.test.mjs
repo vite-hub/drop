@@ -146,10 +146,13 @@ test("the open box reports where it moves as the page scrolls, and leaving draft
   await page.close()
 })
 
-test("D in the page is Drop's Draft key", async () => {
+test("D in the page is Drop's Draft key, and Shift+D its Download key", async () => {
   const { page, frame } = await open()
   await frame.locator("p", { hasText: "Packing list" }).click()
   await page.keyboard.press("d")
   await page.waitForFunction(() => window.posts.some((m) => m.type === "key" && m.key === "d"))
+  await page.keyboard.press("Shift+D")
+  await page.waitForFunction(() => window.posts.some((m) => m.type === "key" && m.key === "D"))
+  assert.equal((await page.evaluate(() => window.posts.filter((m) => m.type === "key" && m.key === "d"))).length, 1)
   await page.close()
 })

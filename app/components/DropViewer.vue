@@ -702,7 +702,10 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     touch: (message, box) => cardSwipe.touch(message, box),
     shortcut: frameShortcut,
     skipLegacyShortcut: (key, under) =>
-      key !== "c" && key !== "e" && !(under === "mark" && key === "b") && overridesPillDefault(key.toUpperCase()),
+      key !== "c" &&
+      key !== "e" &&
+      !(under === "mark" && key === "b") &&
+      overridesPillDefault(key === "D" ? "Shift+D" : key.toUpperCase()),
     viewerShortcuts: framePillKeys,
     viewerShortcut: framePillShortcut,
     presence,
@@ -2803,6 +2806,10 @@ function frameShortcut(key: string, under?: ViewerTool) {
   if (/^[1-9]$/.test(key)) return focusOption(key)
   if (key === "d") {
     usage.key("d", () => canDraft.value && runShortcut(toggleDraftMode))
+    return true
+  }
+  if (key === "D") {
+    usage.key("D", () => !editing.value && Boolean(drop.value.url) && runShortcut(download))
     return true
   }
   if (inboxStep && (key === "j" || key === "k")) {

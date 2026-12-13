@@ -477,3 +477,10 @@ test("the live editor saves a draft and its reply without changing the Markdown"
   const { liveEditor } = await import("../../server/utils/live-editor.ts")
   assert.deepEqual(await liveEditor.verify(DRAFT), { writable: true, canonical: DRAFT })
 })
+
+test("a draft whose notes hold a code block can still be edited in place", async () => {
+  const markdown = "::draft{#d1}\nTry:\n\n```md\n#reply\n::\n```\n::\n"
+  const { html } = await renderMarkdownCached("draft-fence.md", async () => markdown)
+  assert.match(html, /data-draft-source="Try:\n\n```md\n#reply\n::\n```"/)
+  assert.doesNotMatch(html, /drop-draft-reply/)
+})

@@ -17,6 +17,7 @@ const root = useTemplateRef<HTMLElement>("root")
 const editor = shallowRef<Editor>()
 const height = ref(0)
 let committing = false
+let baseline = ""
 let storing: ReturnType<typeof setTimeout> | undefined
 
 const readStored = () => {
@@ -31,7 +32,7 @@ const markdownOf = async (current: Editor) => (await codec.toMarkdown(current.ge
 async function store(current: Editor) {
   const markdown = await markdownOf(current)
   try {
-    if (markdown && markdown !== props.source.trim()) localStorage.setItem(props.storageKey, markdown)
+    if (markdown && markdown !== baseline) localStorage.setItem(props.storageKey, markdown)
     else localStorage.removeItem(props.storageKey)
   } catch {}
 }
@@ -41,7 +42,8 @@ async function commit() {
   if (!current || committing || props.saving) return
   committing = true
   try {
-    emit("commit", await markdownOf(current))
+    const markdown = await markdownOf(current)
+    emit("commit", markdown === baseline ? props.source.trim() : markdown)
   } finally {
     committing = false
   }
@@ -71,7 +73,10 @@ const away = (active: Element | null) =>
   !active?.closest('[role="dialog"], [role="menu"], [role="listbox"], [data-reka-popper-content-wrapper]')
 
 onMounted(async () => {
-  const content = await codec.fromMarkdown(readStored() ?? props.source)
+  const original = await codec.fromMarkdown(props.source)
+  baseline = (await codec.toMarkdown(original)).trim()
+  const stored = readStored()
+  const content = stored === null ? original : await codec.fromMarkdown(stored)
   if (!root.value) return
   const current = new Editor({
     extensions: [

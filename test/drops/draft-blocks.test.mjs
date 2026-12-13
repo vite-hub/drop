@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "vite-plus/test"
-const { addDraft, blockKey, editDraftNotes, nextDraftId } = await import("../../shared/draft-blocks.ts")
+const { addDraft, blockKey, draftRanges, editDraftNotes, nextDraftId } = await import("../../shared/draft-blocks.ts")
 
 const DOC = `# Weekend trip
 
@@ -96,4 +96,17 @@ test("notes written in the editor keep their paragraphs, lists and links, and ed
   assert.ok("body" in edited)
   assert.match(edited.body, /- A kitchen\n\nAsk the host about the second car\.\n::/)
   assert.match(edited.body, /#reply\nA guesthouse\./)
+})
+
+test("a code block in the notes keeps its text and edits again in place", () => {
+  const notes = "Try this:\n\n```md\n::draft{#x}\n#reply\n::\n```\n\n::not a block"
+  const added = addDraft(DOC, block("We leave Friday after work, see the map."), notes, "Fran")
+  assert.ok("body" in added)
+  assert.match(added.body, /```md\n::draft\{#x\}\n#reply\n::\n```\n\n\\::not a block\n::/)
+  const range = draftRanges(added.body).get("d2")
+  assert.equal(range?.source, notes.replace("::not a block", "\\::not a block"))
+  const edited = editDraftNotes(added.body, "d2", `${notes}\n\nMore.`)
+  assert.ok("body" in edited)
+  assert.match(edited.body, /\\::not a block\n\nMore\.\n::/)
+  assert.equal(draftRanges("::draft{#d1}\n```\nopen fence\n::\n").get("d1"), undefined)
 })
