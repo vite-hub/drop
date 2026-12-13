@@ -10,24 +10,27 @@ const handlers = transpileModule(
   {},
 ).outputText
 const options = source.match(/const inFolder = useFolderReview\(drop, (\{[\s\S]*?\n\})\)/)[1]
-function viewer() {
+function viewer(inbox = false) {
   const pressed = []
   const state = new Function(
     "pressed",
+    "inbox",
     `
     const ref = (value) => ({ value })
     const isApp = ref(false), editing = ref(false), marking = ref(false)
+    const draftMode = ref(false)
     const trashed = ref(false), older = ref(false), shownVersion = ref(false), me = ref({}), drop = ref({ id: "first", canComment: true })
     const publicView = false
+    const inboxStep = inbox ? (by) => pressed.push(by) : undefined
     const live = { opening: ref(false) }, commentsOpen = ref(false), popover = ref(null)
     const notify = { say: (message) => pressed.push(message) }
     const inFolder = { press: (key) => (pressed.push(key), true) }
     const copyLink = () => pressed.push("copy")
     const focusOption = (key) => (pressed.push("focus " + key), true)
     ${handlers}
-    return { folderKey, frameShortcut, options: ${options} }
+    return { folderKey, frameShortcut, draftMode, options: ${options} }
   `,
-  )(pressed)
+  )(pressed, inbox)
   return { ...state, pressed }
 }
 
@@ -41,6 +44,19 @@ test("a digit from the framed page only focuses its option, never picks", () => 
   const { frameShortcut, pressed } = viewer()
   assert.equal(frameShortcut("2", "browse"), true)
   assert.deepEqual(pressed, ["focus 2"])
+})
+
+test("J and K in an Inbox frame step through Inbox instead of the folder", () => {
+  const { frameShortcut, pressed } = viewer(true)
+  for (const key of ["j", "k"]) assert.equal(frameShortcut(key, "browse"), true)
+  assert.deepEqual(pressed, [1, -1])
+})
+
+test("Escape leaves Draft mode when the framed page has focus", () => {
+  const { frameShortcut, draftMode } = viewer()
+  draftMode.value = true
+  assert.equal(frameShortcut("Escape", "browse"), true)
+  assert.equal(draftMode.value, false)
 })
 
 test("Share and Draft start on the pill, named, and move to ⋯ when unchecked", async () => {

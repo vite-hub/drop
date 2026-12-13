@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test, vi } from "vite-plus/test"
-import { computed, effectScope, ref, shallowRef, watch } from "vue"
+import { computed, effectScope, ref, shallowRef, watch, watchEffect } from "vue"
 import { appPageFor } from "../../shared/project-bundle.ts"
 import { useViewerFrame } from "../../app/composables/useViewerFrame.ts"
 
@@ -17,6 +17,7 @@ test("content-origin app frames keep their own picker unless they are the viewer
     ref,
     shallowRef,
     watch,
+    watchEffect,
     onMounted: () => {},
     useCopy: () => ({ copy: () => {} }),
     useColorMode: () => ref("light"),

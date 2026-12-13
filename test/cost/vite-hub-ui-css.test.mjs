@@ -10,6 +10,9 @@ const has = (css, part) => css.includes(part)
 
 test("drop pages keep the styles of every @vite-hub/ui part Drop renders", () => {
   for (const part of [
+    "[data-comment-trigger]",
+    "[data-slot=comment-count]",
+    "[data-slot=comment-card][data-kind=composer]",
     "[data-slot=comment-thread]",
     "[data-slot=comment-composer]",
     "[data-slot=comment-panel]",

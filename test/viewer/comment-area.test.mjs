@@ -12,6 +12,7 @@ import {
   ref,
   shallowRef,
   watch,
+  watchEffect,
 } from "vue"
 import { createInjectionState, useFileDialog } from "@vueuse/core"
 import { useViewerAnnotations } from "../../app/composables/useViewerAnnotations.ts"
@@ -25,6 +26,7 @@ for (const [name, value] of Object.entries({
   ref,
   shallowRef,
   watch,
+  watchEffect,
   onMounted,
   onScopeDispose,
   createInjectionState,

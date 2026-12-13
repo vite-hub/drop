@@ -36,7 +36,9 @@ const nextWave = () =>
     }),
   ))
 // A test that sets `state.holdWrites` to a promise stalls every insert and update until it settles, as a slow D1 would.
+export let databaseCalls = 0
 const waited = async (...statements) => {
+  databaseCalls++
   if (state.holdWrites && statements.some((query) => /^\s*(insert|update)\b/i.test(query)))
     await (typeof state.holdWrites === "function" ? state.holdWrites() : state.holdWrites)
   if (counting) await nextWave()
@@ -116,6 +118,7 @@ export const state = (globalThis.dropTest = {
   failServe: false,
   failCacheDelete: false,
   blob: {
+    capabilities: { createOnly: true },
     list: async ({ prefix = "" } = {}) => [
       null,
       {
@@ -162,6 +165,7 @@ export const state = (globalThis.dropTest = {
       return new Response(stream, { status: range ? 206 : 200, headers })
     },
     put: async (key, body, options = {}) => {
+      if (options.overwrite === false && objects.has(key)) return [{ code: "BLOB_CONFLICT" }]
       objects.set(key, { body: new Blob([body], { type: options.contentType ?? "" }), uploadedAt: new Date() })
       return [null, { url: `/f/${key}` }]
     },
@@ -281,6 +285,7 @@ export function reset() {
   entries.clear()
   deferred.length = 0
   queries.length = 0
+  databaseCalls = 0
   calls.get = calls.head = calls.del = calls.serve = 0
   calls.writes.length = 0
   sql.prepare("INSERT INTO user (id, name, email) VALUES (?, ?, ?)").run("owner", "Owner", "owner@example.com")

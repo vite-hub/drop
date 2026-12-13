@@ -9,15 +9,23 @@ import { requestLog } from "../utils/logs"
 import { guideResources } from "../utils/agent-guide"
 import { mcpSkills, skillResources } from "../utils/mcp-skills"
 import addressFeedback from "./prompts/address_feedback"
+import cleanUpDrops from "./prompts/clean_up_drops"
 import watchPrompt from "./prompts/watch"
 import acceptSuggestion from "./tools/accept_suggestion"
+import cleanupReport from "./tools/cleanup_report"
 import createCodeImage from "./tools/create_code_image"
 import createFolder from "./tools/create_folder"
 import draft from "./tools/draft"
 import editBoard from "./tools/edit_board"
+import inboxConversation from "./tools/inbox_conversation"
+import inboxFollow from "./tools/inbox_follow"
+import inboxList from "./tools/inbox_list"
+import inboxMarkRead from "./tools/inbox_mark_read"
+import inboxReply from "./tools/inbox_reply"
 import listDrops from "./tools/list_drops"
 import listFolders from "./tools/list_folders"
 import publish from "./tools/publish"
+import notifyUser from "./tools/notify_user"
 import readDrop from "./tools/read_drop"
 import readFile from "./tools/read_file"
 import reply from "./tools/reply"
@@ -123,15 +131,22 @@ export function mcpFor(origin: string) {
         reply,
         acceptSuggestion,
         listDrops,
+        cleanupReport,
         listFolders,
         updateDrop,
         createFolder,
         createCodeImage,
+        inboxList,
+        inboxConversation,
+        inboxMarkRead,
+        inboxFollow,
+        inboxReply,
+        notifyUser,
         editBoard,
         viewBoard,
         ...siteCommentTools,
       ],
-      prompts: [addressFeedback, watchPrompt],
+      prompts: [addressFeedback, cleanUpDrops, watchPrompt],
       resources: [...guideResources, ...skillResources],
       onToolCall: ({ name, result, durationMs, event }) => {
         const log = useLogger(event)

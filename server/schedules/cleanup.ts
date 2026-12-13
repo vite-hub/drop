@@ -25,6 +25,7 @@ const STEPS = {
     return {}
   },
   searchIndex: async () => (await import("../utils/search")).indexMissingTexts(),
+  webhooks: async (at) => (await import("../utils/webhooks")).pruneWebhooks(at.getTime()),
 } satisfies Record<string, (scheduledAt: Date, note: (fields: Record<string, unknown>) => void) => Promise<object>>
 
 export default defineSchedule({

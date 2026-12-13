@@ -15,7 +15,7 @@ const html = `<!doctype html><html><body style="margin:0;padding:40px;font:16px 
 // A screenshot that takes as long as the test says: it finishes when the page calls window.finishShot().
 const SLOW_SCREENSHOT = `export async function createContext() { return {}; }
 export async function domToCanvas() {
-  await new Promise((resolve) => { window.finishShot = resolve; });
+  await window.shotReady;
   const canvas = document.createElement("canvas");
   canvas.width = 10; canvas.height = 10;
   return canvas;
@@ -34,6 +34,9 @@ async function open(browser, source = html, options = {}) {
   const context = await browser.newContext({ viewport: { width: 900, height: 600 }, ...options })
   await context.addInitScript(
     ({ drop }) => {
+      window.shotReady = new Promise((resolve) => {
+        window.finishShot = resolve
+      })
       const { value: attach } = Object.getOwnPropertyDescriptor(Element.prototype, "attachShadow")
       Element.prototype.attachShadow = function (init) {
         return Reflect.apply(attach, this, [{ ...init, mode: "open" }])
@@ -399,6 +402,30 @@ for (const [name, type] of [
   ["Chromium", chromium],
   ["Firefox", firefox],
 ]) {
+  test(`${name}: pasting the selected text still sends the comment`, async () => {
+    const browser = await type.launch(LAUNCH)
+    try {
+      const { drop, page, ui } = await open(browser)
+      await ui.getByRole("button", { name: /^Comments\b/ }).click()
+      await page.mouse.click(120, 60)
+      const note = ui.getByRole("textbox", { name: "Comment" })
+      await note.fill("Keep this text")
+      await note.evaluate((field) => field.setSelectionRange(5, 9))
+      if (type === chromium) await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+      await page.evaluate(() => navigator.clipboard.writeText("this"))
+      await page.keyboard.press("ControlOrMeta+V")
+      await ui.getByRole("button", { name: "Sending your comment" }).waitFor({ state: "attached" })
+      await page.evaluate(() => window.finishShot())
+      while (!drop.posts.length) await page.waitForTimeout(10)
+      const [post] = drop.posts
+      assert.equal(post.data.body, "Keep this text")
+      post.reply({ status: 200, body: { n: 5, thread: thread(5, post.data) } })
+      await ui.getByRole("button", { name: /^Comment #5 by / }).waitFor()
+    } finally {
+      await browser.close()
+    }
+  }, 30_000)
+
   test(`${name}: a reply rejects another paste until its send settles`, async () => {
     const browser = await type.launch(LAUNCH)
     try {

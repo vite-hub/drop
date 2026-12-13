@@ -1,0 +1,38 @@
+export type InboxKind = "mention" | "reply" | "comment" | "message" | "share" | "review" | "task"
+
+export type InboxItem = {
+  id: string
+  kind: InboxKind
+  createdAt: number
+  read: boolean
+  doneBy?: string
+  author: { id: string; name: string; image?: string | null; agent?: string | null }
+  recipientName?: string
+  subject: string
+  body: string
+  drop?: { id: string; title: string; url: string; label?: string | null }
+  folder?: { id: string; title: string }
+  threadId?: string
+  comment?: number
+  conversationId?: string
+  link?: string
+}
+
+export type InboxFolder = { queue?: boolean; id: string; title: string; updatedAt: number }
+
+export type InboxPage = { items: InboxItem[]; following: string[]; followedFolders: InboxFolder[]; next?: string }
+
+export type InboxSend = {
+  to?: string
+  subject?: string
+  body: string
+  conversationId?: string
+  dropId?: string
+  link?: string
+  kind?: "message" | "share" | "review"
+}
+
+export const INBOX_PAGE = 30
+export const INBOX_MAX_IDS = 100
+export const INBOX_MAX_BODY = 8000
+export const INBOX_MAX_SUBJECT = 160

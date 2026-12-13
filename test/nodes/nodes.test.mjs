@@ -174,7 +174,13 @@ test("a folder's lifetime and Trash apply to everything below it: trash, restore
 
   // Visiting anything inside renews the folder at the top.
   sql.prepare("UPDATE drops SET last_accessed_at = ? WHERE id = ?").run(now - 10 * DAY_MS, review.id)
-  await recordVisit(request(`/api/drops/${head}`), await findDrop(head), who, "beacon")
+  const headers = {
+    "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/141.0.0.0 Safari/537.36",
+    "sec-fetch-site": "same-origin",
+  }
+  await recordVisit(request(`/api/drops/${head}`, { headers }), await findDrop(head), who, "beacon")
+  assert.equal((await findDrop(head)).ownerFirstOpenedAt, now)
+  assert.equal((await findDrop(review.id)).ownerFirstOpenedAt, null)
   assert.equal(sql.prepare("SELECT last_accessed_at AS at FROM drops WHERE id = ?").get(review.id).at, now)
 
   // An expired top folder takes the subtree with it.

@@ -3,7 +3,7 @@ import THEME from "./theme.css?raw"
 import { prependToHead } from "./html-head"
 import { CAPTURE } from "./viewport-capture"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
-import { COMMENT_ICON_PATHS } from "./comment-icon"
+import { COMMENT_ICON_SVG } from "./comment-icon"
 import { REPLY_FACES, replyFacesCss } from "./reply-faces"
 import { PRESENCE_CURSOR_STYLE, PRESENCE_CURSORS } from "./presence-cursors"
 import { MAX_COMMENT_LABEL, MAX_INK_POINTS, MAX_INK_STROKES } from "./schemas"
@@ -510,14 +510,14 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   // joiner before its pill keeps it on its quote's line; the pill inside is a flex row, so the icon and the faces sit
   // in its middle whatever the page's font, and a face sits as near the pill's end as its top and bottom. The count is
   // generated. A CSS highlight marks the quote without adding nodes to it.
-  const BUBBLE_ICON = ${JSON.stringify(`<svg viewBox="0 0 256 256" aria-hidden="true">${COMMENT_ICON_PATHS}</svg>`)};
+  const BUBBLE_ICON = ${JSON.stringify(COMMENT_ICON_SVG)};
   const BUBBLES = document.createElement("style");
   BUBBLES.textContent = COMMENTS_CSS + ${JSON.stringify(ACTIVITY_CSS)} +
     'html[data-drop-reading-quote] drop-bubble[data-drop-bubble]{display:none!important}' +
     'drop-bubble.cr-bub{margin-left:.25em;padding:0;border:0;background:none;vertical-align:baseline;line-height:0}drop-bubble.cr-bub::before{content:"\\2060"}' +
     // Drop's bubble stands out from the page, as its selection bar does: dark on a light theme, white on a dark one.
     'drop-bubble.cr-bub>.pl{position:relative;display:inline-flex;margin-block:-10px;min-width:36px;justify-content:center;align-items:center;gap:3px;height:20px;padding:0 3px 0 4px;box-sizing:border-box;vertical-align:middle;border-radius:10px;background:var(--foreground);color:var(--background);font:600 11px/1 var(--font-sans);font-variant-numeric:tabular-nums;transition:box-shadow .12s}' +
-    'drop-bubble.cr-bub>.pl>svg{width:12px;height:12px;flex:none;fill:none;stroke:currentColor;stroke-width:20;stroke-linecap:round;stroke-linejoin:round}' +
+    'drop-bubble.cr-bub>.pl>svg{width:12px;height:12px;flex:none}' +
     'drop-bubble.cr-bub b{font:inherit;color:inherit}drop-bubble.cr-bub b::before{content:attr(data-n)}drop-bubble.cr-bub b:not(.rf){padding-right:2px}drop-bubble.cr-bub b.rf{display:flex;align-items:center}drop-bubble.cr-bub b.rf::before{content:none}' +
     ${JSON.stringify(replyFacesCss("drop-bubble.cr-bub .rf", 14, "var(--foreground)", 7) + "drop-bubble.cr-bub .rf{pointer-events:none}drop-bubble.cr-bub .rf .chip[data-initials]::before{content:attr(data-initials)}drop-bubble.cr-bub .rf .more::before{content:attr(data-count)}")} +
     // A display formula's box is a centered row: a mark at its end keeps its own size, beside the formula.
@@ -1382,11 +1382,6 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (!button) return;
     e.stopPropagation();
     post({ type: "draft-prompt", id: button.dataset.draftPrompt });
-    const label = button.querySelector("span");
-    if (!label) return;
-    label.textContent = "Copied";
-    clearTimeout(button._reset);
-    button._reset = setTimeout(() => { label.textContent = "Copy prompt"; }, 1400);
   });
   // Draft mode (N, or Draft in Drop's bar): a click on a paragraph opens a draft under it, and every draft's notes become
   // editable. ↵ or leaving the box saves; Drop writes the notes into the Markdown as a new version, which reloads this page.

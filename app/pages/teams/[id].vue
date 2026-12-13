@@ -180,6 +180,15 @@ if (import.meta.client && route.query.billing === "done") {
         variant="ghost"
         @click="makeFolder"
       />
+      <UButton
+        v-if="runs"
+        color="neutral"
+        icon="i-mingcute-code-line"
+        label="Webhooks"
+        size="sm"
+        :to="`${WEBHOOKS_PATH}#webhooks-${id}`"
+        variant="ghost"
+      />
       <UButton v-if="team.role !== 'owner'" color="neutral" label="Leave" size="sm" variant="ghost" @click="leave" />
     </template>
 

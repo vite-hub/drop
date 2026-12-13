@@ -7,12 +7,12 @@ import { ensureDraft } from "../../../utils/live-drafts"
 import { routeId } from "../../../utils/params"
 
 export default defineHandler(async (event) => {
-  const drop = await findDrop(await routeId(event), event)
-  const who = await identify(event)
+  const id = await routeId(event)
+  const [drop, who] = await Promise.all([findDrop(id, event), identify(event)])
   if (!drop || !drop.blobKey || !liveEditable(drop, who))
     throw new HTTPError({ status: 404, statusText: "You can't edit this drop." })
-  const { body } = splitFrontmatter(await readText(drop.blobKey))
-  const documentId = await ensureDraft(drop, body)
+  const key = drop.blobKey
+  const documentId = await ensureDraft(drop, async () => splitFrontmatter(await readText(key)).body)
   logDrop(event, drop, { change: "draft" })
   return { documentId }
 })

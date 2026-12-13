@@ -158,6 +158,11 @@
   height: 0.8125rem;
 }
 
+.typeset .drop-draft-warning {
+  grid-column: 1 / -1;
+  margin-block-end: 0;
+}
+
 :root[data-drop-draft-mode] .typeset > :not(.drop-draft) {
   cursor: copy;
 }

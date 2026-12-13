@@ -158,7 +158,7 @@ When a prompt asks you to address a draft:
 - **Write from the notes only.** Keep every point they make and add none they don't. Where they ask a question or leave something open, keep it open.
 - **Publish the next version** with `previous` and `base`, and say in the changelog which draft you addressed.
 
-`id` names the draft in the prompt: letters, digits, `-` and `_`, up to 40. `author` names who wrote the notes.
+`id` names the draft in the prompt: letters, digits, `-` and `_`, up to 40. Give each draft a unique ID in the document. Drafts without a valid, unique ID show their notes and reply but offer no Copy prompt. `author` names who wrote the notes.
 
 ## Interactive drops
 

@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { CommentTrigger } from "vite-hub/ui"
 import type { DropComment } from "#shared/types"
 
 const props = defineProps<{
   comments: DropComment[]
   canComment: boolean
   visible: boolean
+  mode?: boolean
   draftKey?: string
 }>()
 const emit = defineEmits<{ open: [comment: DropComment]; expand: []; draftChange: [id: string, pending: boolean] }>()
@@ -12,12 +14,13 @@ const emit = defineEmits<{ open: [comment: DropComment]; expand: []; draftChange
 const hint = "Comment on the whole page"
 const expanded = ref(false)
 const root = useTemplateRef<HTMLElement>("root")
-const trigger = useTemplateRef<HTMLButtonElement>("trigger")
+const trigger = useTemplateRef<InstanceType<typeof CommentTrigger>>("trigger")
 const composer = useTemplateRef<{ focus: () => void }>("composer")
 const count = computed(() => props.comments.length)
 const waiting = computed(() => props.comments.filter(waitsOnReader).length)
 const state = computed(() => {
   if (!props.visible) return "none"
+  if (props.mode && props.canComment) return "open"
   if (expanded.value && (count.value || props.canComment)) return "open"
   if (props.canComment) return "hint"
   return count.value ? "count" : "none"
@@ -31,11 +34,14 @@ const name = computed(() => {
   return `${hint}, ${count.value} open${waiting.value ? `, ${waiting.value} waiting on you` : ""}`
 })
 
+function focus() {
+  composer.value?.focus()
+}
 async function show() {
   if (!props.visible) return
   expanded.value = true
   await nextTick()
-  composer.value?.focus()
+  focus()
 }
 function close(refocus: "auto" | "always" | "never" = "auto") {
   if (!expanded.value) return
@@ -50,7 +56,7 @@ function press() {
   expanded.value = true
 }
 function escape(event: KeyboardEvent) {
-  if (state.value !== "open") return
+  if (props.mode || state.value !== "open") return
   event.stopPropagation()
   event.preventDefault()
   close("always")
@@ -64,7 +70,16 @@ useEventListener("blur", () => document.activeElement instanceof HTMLIFrameEleme
 watch(state, (now) => now === "none" && (expanded.value = false))
 watch(expanded, (now) => now && emit("expand"))
 
-defineExpose({ show, close, composing })
+watch(
+  () => props.mode && composing.value,
+  (active) => {
+    if (!active) return
+    expanded.value = false
+    void nextTick(focus)
+  },
+)
+
+defineExpose({ focus, close, composing })
 </script>
 
 <template>
@@ -79,12 +94,19 @@ defineExpose({ show, close, composing })
     <section
       aria-label="Comments on the whole page"
       class="pointer-events-auto flex min-w-0 flex-col overflow-hidden bg-default"
-      :class="state === 'open' ? 'page-card' : 'page-tab'"
+      :class="
+        state === 'open'
+          ? ['page-card', mode ? 'rounded-[18px] surface-comment' : 'rounded-xl shadow-md ring ring-default']
+          : 'page-tab'
+      "
       :inert="state === 'none'"
       @keydown.esc="escape"
     >
-      <button
+      <CommentTrigger
+        v-if="!mode"
         ref="trigger"
+        :active="state === 'open'"
+        :count="count"
         :aria-expanded="state === 'open'"
         :aria-label="name"
         class="flex w-full min-w-0 shrink-0 items-center text-left whitespace-nowrap tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-inverted focus-visible:ring-inset"
@@ -95,28 +117,19 @@ defineExpose({ show, close, composing })
         "
         data-page-tab-trigger
         :data-waiting="waiting || undefined"
-        type="button"
         @click="press"
       >
-        <UIcon aria-hidden="true" class="size-3.5 shrink-0" :name="COMMENT_ICON" />
         <span class="min-w-0 truncate font-medium" :class="state === 'open' && 'text-highlighted'">Page</span>
-        <span
-          v-if="count"
-          aria-hidden="true"
-          class="shrink-0 rounded bg-elevated px-1 text-[10px] leading-[17px]"
-          :class="waiting > 0 && 'font-medium text-highlighted'"
-          >{{ count }}</span
-        >
         <UIcon
           aria-hidden="true"
-          class="ml-auto shrink-0"
+          class="order-last ml-auto shrink-0"
           :class="state === 'open' ? 'size-4' : 'size-3.5 rotate-180'"
           name="i-mingcute-down-line"
         />
-      </button>
+      </CommentTrigger>
       <div v-show="state === 'open'" class="flex min-h-0 flex-col overflow-y-auto overscroll-contain">
         <ul
-          v-if="count"
+          v-if="count && !mode"
           aria-label="Comments on the whole page"
           class="min-h-0 overflow-y-auto overscroll-contain border-t border-default"
         >
@@ -142,7 +155,7 @@ defineExpose({ show, close, composing })
             </button>
           </li>
         </ul>
-        <div v-show="canComment" class="shrink-0 border-t border-default">
+        <div v-show="canComment" class="shrink-0" :class="!mode && 'border-t border-default'">
           <KeepAlive>
             <ViewerPageComposer
               :key="draftKey"
@@ -157,6 +170,11 @@ defineExpose({ show, close, composing })
 </template>
 
 <style scoped>
+[data-waiting] :deep([data-slot="comment-count"]) {
+  color: var(--ui-text-highlighted);
+  font-weight: 500;
+}
+
 .page-tab {
   position: relative;
   z-index: 1;
@@ -167,16 +185,12 @@ defineExpose({ show, close, composing })
 }
 
 .page-card {
+  --comment-focus-edge: light-dark(rgb(0 0 0 / 12%), rgb(255 255 255 / 16%));
   position: relative;
   z-index: 2;
   width: 100%;
   max-width: 28rem;
   max-height: min(28rem, 60dvh, var(--review-card-height, 100dvh));
-  border-radius: 12px;
-  box-shadow:
-    0 4px 6px -1px rgb(0 0 0 / 0.1),
-    0 2px 4px -2px rgb(0 0 0 / 0.1),
-    0 0 0 1px var(--ui-border);
   transform-origin: bottom;
   animation: rise 200ms var(--ease-out);
 }
