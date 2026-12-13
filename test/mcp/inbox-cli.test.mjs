@@ -153,3 +153,14 @@ test("the executable runs from a shell: help needs no token", async () => {
     (error) => error.code === 2 && /DROP_TOKEN/.test(error.stderr),
   )
 })
+
+test("queue, done and restore keep reading separate from completion", async () => {
+  const page = cli(["list", "--view", "queue"], { reply: { body: { items: [] } } })
+  await page.done
+  assert.equal(page.requests[0].url, "https://drop.example/api/inbox?view=queue")
+  for (const command of ["done", "restore"]) {
+    const run = cli([command, "q:card_1"])
+    await run.done
+    assert.deepEqual(JSON.parse(run.requests[0].init.body), { ids: ["q:card_1"], done: command === "done" })
+  }
+})

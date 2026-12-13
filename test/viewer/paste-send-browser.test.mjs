@@ -572,7 +572,11 @@ for (const [name, type] of [
             const last = frames.at(-1)
             if (last?.top == null || last.copies !== 1) return false
             let start = frames.length - 1
-            while (start > 0 && frames[start - 1].top === last.top && frames[start - 1].copies === 1) start--
+            while (start > 0) {
+              const prior = frames[start - 1]
+              if (prior.top !== last.top || prior.height !== last.height || prior.copies !== 1) break
+              start--
+            }
             return (
               frames.length - start >= 4 &&
               last.now - frames[start].now >= 100 &&

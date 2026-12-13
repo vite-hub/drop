@@ -15,18 +15,21 @@ const VERBS: Record<InboxItem["kind"], string> = {
   message: "wrote to you",
   share: "shared a drop",
   review: "sent a review",
+  task: "queued a task",
 }
 
 export const inboxVerb = (item: InboxItem) => VERBS[item.kind]
 
 const groupKey = (item: InboxItem) =>
-  item.kind === "message" || item.conversationId
-    ? `conversation:${item.conversationId ?? item.id}`
-    : item.folder
-      ? `folder:${item.folder.id}`
-      : item.drop
-        ? `drop:${item.drop.id}`
-        : `item:${item.id}`
+  item.kind === "task"
+    ? item.id
+    : item.kind === "message" || item.conversationId
+      ? `conversation:${item.conversationId ?? item.id}`
+      : item.folder
+        ? `folder:${item.folder.id}`
+        : item.drop
+          ? `drop:${item.drop.id}`
+          : `item:${item.id}`
 
 export function inboxGroups(items: InboxItem[]): InboxGroup[] {
   const groups = new Map<string, InboxGroup>()
@@ -68,7 +71,7 @@ export function inboxThread(items: InboxItem[], item: InboxItem) {
   )
 }
 
-export type InboxView = "messages" | "folders" | "done"
+export type InboxView = "messages" | "folders" | "done" | "queue"
 
 export function inboxDropTarget(items: InboxItem[], selected: InboxItem | undefined, threadId?: string) {
   if (!threadId) return selected?.threadId ? undefined : selected

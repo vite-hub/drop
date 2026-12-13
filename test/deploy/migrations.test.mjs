@@ -613,7 +613,7 @@ test("a D1 that recorded every earlier migration gets the Inbox's tables, and ke
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'inbox_%' ORDER BY name")
       .all()
       .map((row) => row.name)
-    assert.deepEqual(tables, ["inbox_deliveries", "inbox_follows", "inbox_messages"])
+    assert.deepEqual(tables, ["inbox_deliveries", "inbox_follows", "inbox_messages", "inbox_task_receipts"])
     assert.equal(database.prepare("SELECT count(*) AS n FROM drops").get().n, 1)
 
     database
@@ -626,10 +626,13 @@ test("a D1 that recorded every earlier migration gets the Inbox's tables, and ke
       () => database.prepare("INSERT INTO inbox_follows (user_id, folder_id, at) VALUES ('bob', 'doc', 2)").run(),
       /UNIQUE/,
     )
+    assert.equal(database.prepare("SELECT queue FROM inbox_follows WHERE user_id = 'bob'").get().queue, 0)
+    database.prepare("INSERT INTO inbox_task_receipts (user_id, drop_id, version) VALUES ('ana', 'doc', 1)").run()
     // A deleted drop leaves the message and drops its follow; a deleted account takes its messages.
     database.prepare("DELETE FROM drops WHERE id = 'doc'").run()
     assert.equal(database.prepare("SELECT drop_id FROM inbox_messages WHERE id = 'm1'").get().drop_id, null)
     assert.equal(database.prepare("SELECT count(*) AS n FROM inbox_follows").get().n, 0)
+    assert.equal(database.prepare("SELECT count(*) AS n FROM inbox_task_receipts").get().n, 0)
     database.prepare("DELETE FROM user WHERE id = 'bob'").run()
     assert.equal(database.prepare("SELECT count(*) AS n FROM inbox_messages").get().n, 0)
     await migrateD1(database)
