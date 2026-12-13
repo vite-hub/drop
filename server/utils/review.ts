@@ -116,15 +116,17 @@ type SealPurpose =
   | "presence"
   | "watch"
   | "github"
+  | "webhook"
 
-const sealRoot = async (event: H3Event) => hex(await sha256(encoder.encode(`review-token:${authSecret(event)}`)))
+const sealRoot = async (event: H3Event | undefined) =>
+  hex(await sha256(encoder.encode(`review-token:${authSecret(event)}`)))
 
-export async function seal(event: H3Event, purpose: SealPurpose, value: Readonly<Record<string, unknown>>) {
+export async function seal(event: H3Event | undefined, purpose: SealPurpose, value: Readonly<Record<string, unknown>>) {
   return sealValue(`drop:${purpose}`, value, { secret: await sealRoot(event) })
 }
 
 export async function unseal<T extends v.GenericSchema>(
-  event: H3Event,
+  event: H3Event | undefined,
   purpose: SealPurpose,
   schema: T,
   text: string,

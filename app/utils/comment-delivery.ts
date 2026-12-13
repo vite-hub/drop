@@ -17,6 +17,7 @@ interface DeliveryLine {
 export function deliveryLine(delivery: CommentDelivery, since: number, now: number): DeliveryLine | undefined {
   const status = delivery.error?.status ?? 0
   const why = delivery.error?.why
+  if (status === 402) return { state: "plan", text: why || "Plan limit reached", actions: ["retry"] }
   if (delivery.status === "failed") {
     if (status === 0)
       return { state: "refused", text: why || "The browser didn't save this comment", actions: ["retry", "discard"] }
@@ -29,7 +30,6 @@ export function deliveryLine(delivery: CommentDelivery, since: number, now: numb
     }
   }
   if (status === 401) return { state: "sign-in", text: "Sign in to send", actions: ["sign-in", "discard"] }
-  if (status === 402) return { state: "plan", text: why || "Plan limit reached", actions: ["retry"] }
   if (now - since < WAITING_NOTICE_MS) return undefined
   return { state: "waiting", text: "Waiting to send", actions: [] }
 }

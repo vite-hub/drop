@@ -29,7 +29,7 @@ export interface AppCommentsOutbox {
   accepted: ReadonlyMap<string, string>
   writable: () => Promise<Client>
   ready: () => Client | undefined
-  retry: (id: string) => Promise<void>
+  retry: (id?: string) => Promise<void>
   discard: (id: string) => Promise<boolean>
   edit: (id: string, body: string, mentions?: string[]) => Promise<boolean>
   attach: (page: OutboxPage) => void
@@ -41,6 +41,33 @@ interface Holder {
   account: string
   user?: CommentUser
   held: boolean
+}
+
+function quotaRefusal(entry: CommentsOutboxEntry): CommentsOutboxEntry {
+  return entry.held && entry.error?.status === 402 ? { ...entry, status: "failed", held: false } : entry
+}
+
+function normalizeQuota(entries: Map<string, CommentsOutboxEntry>) {
+  for (const [id, entry] of entries) {
+    const next = quotaRefusal(entry)
+    if (next !== entry) entries.set(id, next)
+  }
+}
+
+function withDestinationQuota(store: CommentsOutboxStore): CommentsOutboxStore {
+  return {
+    get persisted() {
+      return store.persisted
+    },
+    list: async (account) => (await store.list(account)).map(quotaRefusal),
+    update: (account, change) =>
+      store.update(account, (entries) => {
+        normalizeQuota(entries)
+        const result = change(entries)
+        normalizeQuota(entries)
+        return result
+      }),
+  }
 }
 
 async function adoptGuests(store: CommentsOutboxStore, account: string) {
@@ -82,8 +109,15 @@ export function createCommentsOutbox(
     },
     ready: () => undefined,
     retry: async (key) => {
-      const id = entryId(key)
-      if (activeEntries.value.some((entry) => entry.id === id)) await active.value?.outbox.retry(id)
+      const queue = active.value?.outbox
+      if (!queue) return
+      if (key !== undefined) {
+        const id = entryId(key)
+        if (activeEntries.value.some((entry) => entry.id === id)) await queue.retry(id)
+        return
+      }
+      for (const { id } of queue.failures) await queue.retry(id)
+      await queue.retry()
     },
     discard: async () => false,
     edit: async () => false,
@@ -96,9 +130,8 @@ export function createCommentsOutbox(
   }
   if (import.meta.server) return outbox
 
-  const notify = useNotify()
   const { data: me, status } = useMe()
-  const store = options.store ?? createIndexedDBOutboxStore()
+  const store = withDestinationQuota(options.store ?? createIndexedDBOutboxStore())
   const pageOf = (drop: string | undefined) => [...pages].find((page) => page.drop() === drop)
 
   const checked = new WeakSet<Client>()
@@ -250,7 +283,7 @@ export function createCommentsOutbox(
             else if (drop) void refreshNuxtData(keys.comments(drop))
           },
           refused(error) {
-            if (quotaFailureOf(error)) notify.problem(error)
+            if (quotaFailureOf(error)) void refreshNuxtData(keys.usage)
             if (statusOf(error) === 401) void refreshNuxtData(keys.me)
           },
         })
@@ -319,6 +352,15 @@ export function useCommentsOutbox() {
   if (known) return known
   const outbox = effectScope(true).run(() => createCommentsOutbox())
   if (!outbox) throw new Error("The comments outbox didn't start.")
+  if (nuxtApp.isHydrating) {
+    const hydrated = shallowRef(false)
+    nuxtApp.hooks.hookOnce("app:suspense:resolve", () => {
+      hydrated.value = true
+    })
+    const { entries, heldIds } = outbox
+    outbox.entries = computed(() => (hydrated.value ? entries.value : []))
+    outbox.heldIds = computed(() => (hydrated.value ? heldIds.value : []))
+  }
   outboxes.set(nuxtApp, outbox)
   return outbox
 }
