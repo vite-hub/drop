@@ -1374,6 +1374,15 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   document.addEventListener("keyup", (e) => { if (e.shiftKey || e.key === "Shift") reportSelection(); });
   document.addEventListener("scroll", () => { if (lastQuote) reportSelection(); placeDraft(); }, { passive: true });
 
+  // A draft's Copy prompt asks Drop to copy, as code blocks do: Drop knows the doc's link, and the sandbox has no clipboard.
+  // The button shows only where this runtime runs, not on the doc's plain /f/ page.
+  document.documentElement.dataset.dropDrafts = "";
+  document.addEventListener("click", (e) => {
+    const button = e.target && e.target.closest ? e.target.closest("[data-draft-prompt]") : null;
+    if (!button) return;
+    e.stopPropagation();
+    post({ type: "draft-prompt", id: button.dataset.draftPrompt });
+  });
   document.addEventListener("click", (e) => {
     const target = e.target && e.target.closest ? e.target : null;
     // Comark zooms its own blocks, such as annotated screenshots: its view keeps their marks and notes and pages
