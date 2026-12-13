@@ -92,9 +92,9 @@ async function until(condition, timeout = WAIT) {
 }
 const shows = (page, text, timeout) => until(async () => (await frameText(page)).includes(text), timeout)
 
-async function open(page, path) {
+async function open(page, path, selector = BAR) {
   await page.goto(new URL(path, origin).href)
-  await page.locator(BAR).first().waitFor({ state: "attached", timeout: WAIT })
+  await page.locator(selector).first().waitFor({ state: "attached", timeout: WAIT })
   await page.waitForFunction(() => document.querySelector("#__nuxt")?.__vue_app__?.$nuxt?.isHydrating === false, null, {
     timeout: WAIT,
   })
@@ -1364,6 +1364,26 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   await page.getByRole("radio", { name: "Inbox" }).click()
   await button(/Show 2 updates/).waitFor()
   await member.close()
+})
+
+await step("23. Docs stays expanded without changing the saved sidebar preference", async (check) => {
+  const page = await tab(owner)
+  await owner.addCookies([
+    { name: "drop-sidebar-nav", value: encodeURIComponent(JSON.stringify({ collapsed: true })), url: origin.href },
+  ])
+  await open(page, "/docs/changelog", "article")
+  const docs = page.getByRole("navigation", { name: "Docs" })
+  if (!check(await docs.isVisible(), "Docs stays visible when the dashboard was collapsed")) return
+  await docs.getByRole("link", { name: "Overview" }).click()
+  await page.waitForURL(new URL("/docs/self-host", origin).href)
+  await page.keyboard.press("ControlOrMeta+b")
+  check(await docs.getByRole("link", { name: "What's new" }).isVisible(), "other sections stay open")
+  check(!(await page.getByRole("button", { name: "Collapse sidebar" }).count()), "Docs has no collapse button")
+  await open(page, "/drops", '[role="radiogroup"]')
+  await page.getByRole("button", { name: "Show sidebar" }).waitFor()
+  await page.keyboard.press("ControlOrMeta+b")
+  await page.getByRole("navigation", { name: "Main" }).waitFor()
+  await page.close()
 })
 
 await browser.close()

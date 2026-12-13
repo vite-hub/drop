@@ -129,6 +129,32 @@ function open(id = "doc") {
   state.onWrote(wrote)
   return { state, wrote, close: () => scope.stop() }
 }
+test("a background tab sends one visit when it becomes visible, then one per new drop", async () => {
+  const mount = globalThis.onMounted
+  globalThis.onMounted = (run) => run()
+  document.visibilityState = "hidden"
+  try {
+    const { state } = open()
+    answer = async () => {}
+    state.drop.data.value = { id: "doc" }
+    await setImmediate()
+    const visits = () => fetches.filter(({ url }) => url.endsWith("/visit")).map(({ url }) => url)
+    assert.deepEqual(visits(), [])
+    document.visibilityState = "visible"
+    document.dispatchEvent(new Event("visibilitychange"))
+    document.dispatchEvent(new Event("visibilitychange"))
+    state.drop.data.value = { id: "doc" }
+    await setImmediate()
+    assert.deepEqual(visits(), ["/api/drops/doc/visit"])
+    state.drop.data.value = { id: "next" }
+    await setImmediate()
+    assert.deepEqual(visits(), ["/api/drops/doc/visit", "/api/drops/next/visit"])
+  } finally {
+    globalThis.onMounted = mount
+    document.visibilityState = "visible"
+  }
+})
+
 const place = { kind: "area", selector: "#chart", ox: 10, oy: 20, ow: 100, oh: 200, label: "Chart" }
 const comment = (id, body, requestId) => ({
   ...toDrop(id, body),

@@ -1,4 +1,7 @@
 import assert from "node:assert/strict"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { parseMarkdown } from "comark"
+import { visit } from "comark/utils"
 import { test } from "vite-plus/test"
 import { githubBody, parseNotes } from "../../scripts/release-notes.mjs"
 
@@ -9,6 +12,24 @@ date: 2026-12-11
 
 Agents now get a watch URL with every publish.
 `
+
+test("each release has at most three pictures with alt text and a published file", async () => {
+  const releases = new URL("../../content/releases/", import.meta.url)
+  for (const file of readdirSync(releases).filter((name) => name.endsWith(".md"))) {
+    const { body } = parseNotes(readFileSync(new URL(file, releases), "utf8"))
+    let pictures = 0
+    visit(
+      await parseMarkdown(body),
+      (node) => node[0] === "img",
+      ([, { src, alt }]) => {
+        pictures++
+        assert.ok(alt.trim(), `${file}: describe ${src}`)
+        assert.ok(existsSync(new URL(`../../public${src}`, import.meta.url)), `${file}: missing ${src}`)
+      },
+    )
+    assert.ok(pictures <= 3, `${file} has ${pictures} pictures. Choose at most three.`)
+  }
+})
 
 test("a release's notes are a title, a date and what changed", () => {
   assert.deepEqual(parseNotes(notes), {

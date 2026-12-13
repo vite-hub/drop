@@ -161,9 +161,20 @@ test("a raw file counts when opened, not when embedded; a doc's own images never
   const embedded = { "user-agent": CHROME, "sec-fetch-dest": "image", "sec-fetch-mode": "no-cors" }
   await requireBlobAccess(request("/f/photo.png", { headers: embedded }), "photo.png")
   assert.deepEqual(await viewsOf("photo"), { person: 0, anonymous: 0, agent: 0 })
+  const firstOpened = () =>
+    sql.prepare("SELECT owner_first_opened_at FROM drops WHERE id = 'photo'").get().owner_first_opened_at
+  assert.equal(firstOpened(), null)
+  state.who = null
   await requireBlobAccess(request("/f/photo.png", { headers: navigation }), "photo.png")
   await requireBlobAccess(request("/f/shot.png", { headers: navigation }), "shot.png")
   await settle()
   assert.deepEqual(await viewsOf("photo"), { person: 0, anonymous: 1, agent: 0 })
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_views WHERE drop_id = 'shot'").get().n, 0)
+  assert.equal(firstOpened(), null)
+
+  state.who = who
+  await requireBlobAccess(request("/f/photo.png", { headers: navigation }), "photo.png")
+  await settle()
+  assert.equal(firstOpened(), now)
+  assert.deepEqual(await viewsOf("photo"), { person: 0, anonymous: 1, agent: 0 })
 })

@@ -73,6 +73,22 @@ async function adoptAttachments(doc: DropRow, source: string) {
       )
 }
 
+export function publicationFields(
+  who: Identity,
+  input: LifetimeInput,
+  previous?: DropRow | null,
+): Pick<DropRow, "publicationIntent" | "ownerFirstOpenedAt" | "ownerLastOpenedAt"> {
+  return {
+    publicationIntent: previous
+      ? previous.publicationIntent
+      : who.actorKind === "browser"
+        ? "explicit"
+        : (input.publicationIntent ?? "unknown"),
+    ownerFirstOpenedAt: previous?.ownerFirstOpenedAt ?? null,
+    ownerLastOpenedAt: previous?.ownerLastOpenedAt ?? null,
+  }
+}
+
 export function lifetimeFields(
   who: Identity,
   input: LifetimeInput,
@@ -349,6 +365,7 @@ export async function createDocDrop(
         updatedAt: now,
         placedAt: own?.placedAt ?? (await nextPlacedAt(folder?.id, now)),
         lastAccessedAt: now,
+        ...publicationFields(who, input, previous),
         ...life,
         note: input.note?.trim() || null,
         trashedAt: null,
@@ -395,7 +412,7 @@ export async function createDocDrop(
               ),
               db
                 .update(drops)
-                .set(row)
+                .set({ ...row, ownerFirstOpenedAt: undefined, ownerLastOpenedAt: undefined })
                 .where(and(eq(drops.id, own.id), eq(drops.version, own.version))),
             ]
           : [db.insert(drops).values(row)]
@@ -704,6 +721,7 @@ export async function publishApp(
           draftImage: false,
           teamId: null,
           lastAccessedAt: now,
+          ...publicationFields(who, input, row),
           ...life,
           note,
           trashedAt: null,
