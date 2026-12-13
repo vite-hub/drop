@@ -1345,8 +1345,8 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
     password: "live-versions-password",
   })
   const doc = await publish(member, "Weekend in Ordesa", "Bus tickets.\n\nBook a table.")
-  const comment = (context, quote, body, mentions = []) =>
-    api(context, `/api/drops/${doc.id}/comments`, {
+  const comment = (context, drop, quote, body, mentions = []) =>
+    api(context, `/api/drops/${drop.id}/comments`, {
       kind: "text",
       selector: "p",
       ox: 0,
@@ -1356,12 +1356,12 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
       mentions,
       requestId: crypto.randomUUID(),
     })
-  const first = await comment(member, "Bus tickets.", "Have you bought the tickets?")
+  const first = await comment(member, doc, "Bus tickets.", "Have you bought the tickets?")
   await api(owner, `/api/comments/${first.id}/replies`, {
     body: "I have both tickets.",
     requestId: crypto.randomUUID(),
   })
-  await comment(owner, "Book a table.", "@Alex Table for two?", [user.id])
+  await comment(owner, doc, "Book a table.", "@Alex Table for two?", [user.id])
   const page = await tab(member)
   const button = (name) => page.getByRole("button", { name })
   const inbox = async () => (await api(member, "/api/inbox")).items.map((item) => item.read)
@@ -1376,25 +1376,6 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   await button(/Show 2 updates/).click()
   check(await until(async () => (await inbox())[0]), "opening the mention reads it")
   assert.deepEqual(await inbox(), [true, false])
-
-  const preview = await tab(member)
-  await open(preview, `/drops/${doc.id}`)
-  await preview
-    .locator(BAR)
-    .getByRole("button", { name: /^Inbox/ })
-    .click()
-  const bodyStyle = async (name, body) => {
-    const text = preview.getByRole("button", { name }).getByText(body)
-    await text.waitFor({ timeout: WAIT })
-    return text.evaluate((element) => {
-      const { color, fontWeight } = getComputedStyle(element)
-      return { color, weight: Number(fontWeight) }
-    })
-  }
-  const readStyle = await bodyStyle(/^(?!Unread,).*Table for two/, /Table for two/)
-  const unreadStyle = await bodyStyle(/^Unread,.*both tickets/, /both tickets/)
-  check(unreadStyle.color !== readStyle.color && unreadStyle.weight > readStyle.weight, "unread previews stand out")
-  await preview.close()
 
   await mark(page)
   await page.keyboard.press("j")
@@ -1420,6 +1401,27 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   await page.getByText("Nothing marked as done yet.").waitFor()
   await page.getByRole("radio", { name: "Inbox" }).click()
   await button(/Hide 2 updates/).waitFor()
+  await page.close()
+
+  const hotel = await publish(member, "Accommodation", "Book a room.")
+  await comment(owner, hotel, "Book a room.", "@Alex Which hotel?", [user.id])
+  const preview = await tab(member)
+  await open(preview, `/drops/${doc.id}`)
+  await preview
+    .locator(BAR)
+    .getByRole("button", { name: /^Inbox/ })
+    .click()
+  const bodyStyle = async (name, body) => {
+    const text = preview.getByRole("button", { name }).getByText(body)
+    await text.waitFor({ timeout: WAIT })
+    return text.evaluate((element) => {
+      const { color, fontWeight } = getComputedStyle(element)
+      return { color, weight: Number(fontWeight) }
+    })
+  }
+  const readStyle = await bodyStyle(/^(?!Unread,).*Table for two/, /Table for two/)
+  const unreadStyle = await bodyStyle(/^Unread,.*Which hotel/, /Which hotel/)
+  check(unreadStyle.color !== readStyle.color && unreadStyle.weight > readStyle.weight, "unread previews stand out")
   await member.close()
 })
 
