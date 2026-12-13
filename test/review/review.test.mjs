@@ -1857,6 +1857,24 @@ test("a private site view invitation resolves the preview URL without opening a 
   assert.equal((await call(readDrop, { id: preview })).isError, true)
 })
 
+test("preview writes never fall back to an older commentable review", async () => {
+  site("older", { site_url: PATTERN, updated_at: 1 })
+  state.who = who
+  const bearer = (await token()).body.token
+  await comment(bearer, { body: "Older review comment" })
+  site("newer", { share: "private", title: "Newer review", updated_at: 2 })
+  sql.exec(`INSERT INTO inbox_messages (id, conversation_id, sender_id, recipient_id, kind, access_role,
+    access_state, subject, body, drop_id, created_at)
+    VALUES ('invite', 'invite', 'owner', 'ada', 'invitation', 'view', 'accepted', '', '', 'newer', 1)`)
+  state.who = ada
+  const id = `${SITE}/pricing`
+  const read = await call(readDrop, { id })
+  assert.equal(read.structuredContent.title, "Newer review")
+  assert.equal((await call(replyTool, { id, comment: 1, body: "Wrong review" })).isError, true)
+  assert.equal((await call(updateDrop, { id, resolves: [1] })).isError, true)
+  assert.equal((await call(readDrop, { id: "older" })).structuredContent.comments.length, 1)
+})
+
 test("a review outside a folder, and someone's own notes, have no folder in the toolbar", async () => {
   state.mode = "team"
   site()

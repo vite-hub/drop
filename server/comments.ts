@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, isNull, or, type SQL, sql } from "drizzle-orm"
 import { H3Event } from "vite-hub/server"
 import type { CommentAction, CommentSubject, CommentsUser, CommentUser } from "vite-hub/comments"
 import { commentsRoleAllows, defineComments, defineCommentSubject } from "vite-hub/comments"
+import { foldName, rankMentionName } from "vite-hub/comments/client"
 import { commentsSchema } from "vite-hub/comments/database"
 import type { CommentsPluginOptions } from "vite-hub/comments/runtime"
 import { blob } from "vite-hub/blob"
@@ -106,24 +107,16 @@ async function inCircle(circle: Circle | null, id: string) {
   return Boolean(found)
 }
 
-const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
-
-function rank(name: string, needle: string) {
-  if (name.startsWith(needle)) return 0
-  if (name.split(/\s+/u).some((word) => word.startsWith(needle))) return 1
-  return name.includes(needle) ? 2 : -1
-}
-
 export async function searchPeople(query: string, limit: number, scope?: SQL) {
   const everyone = db
     .select({ id: users.id, name: users.name, image: users.image })
     .from(users)
     .where(and(notBanned, scope))
     .orderBy(asc(users.name), asc(users.id))
-  const needle = fold(query.slice(0, 40)).trim()
+  const needle = foldName(query.slice(0, 40)).trim()
   if (!needle) return (await everyone.limit(limit)).map(person)
   return (await everyone)
-    .map((row) => ({ row, tier: rank(fold(row.name), needle) }))
+    .map((row) => ({ row, tier: rankMentionName(row.name, needle) }))
     .filter(({ tier }) => tier >= 0)
     .sort((a, b) => a.tier - b.tier)
     .slice(0, limit)

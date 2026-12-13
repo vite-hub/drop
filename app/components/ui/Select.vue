@@ -11,8 +11,6 @@ import {
   type SelectContentProps,
 } from "reka-ui"
 import { twMerge } from "tailwind-merge"
-import { floatingPanel } from "~/utils/controls"
-import { inputField } from "~/utils/field"
 defineOptions({ inheritAttrs: false })
 const field = inject(inputField, undefined)
 const model = defineModel<T>({ required: true })
@@ -64,6 +62,7 @@ const current = computed(() => options.value.find((option) => option.value === m
             ui?.content,
           )
         "
+        @keydown.stop
       >
         <SelectViewport class="p-1">
           <SelectItem

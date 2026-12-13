@@ -20,12 +20,11 @@ watch(() => route.hash, scrollToHash, { flush: "post" })
 </script>
 
 <template>
-  <DashboardLayout v-if="me">
+  <DashboardLayout v-if="me" docs>
     <WorkspacePanel id="docs" :ui="{ body: 'p-0 sm:p-0 gap-0' }">
       <template #header>
         <WorkspaceNavbar :ui="{ root: 'h-12 gap-2 px-4 lg:px-6' }">
           <template #left>
-            <SidebarExpand />
             <p class="flex min-w-0 items-center gap-1.5 text-sm">
               <span class="text-muted">Docs</span>
               <template v-if="current">

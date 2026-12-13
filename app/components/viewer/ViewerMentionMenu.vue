@@ -3,7 +3,6 @@ import { PluginKey } from "@tiptap/pm/state"
 import { Suggestion, type SuggestionProps } from "@tiptap/suggestion"
 import type { Editor } from "@tiptap/vue-3"
 import { computePosition, flip, offset, shift } from "@floating-ui/dom"
-import { floatingPanel } from "~/utils/controls"
 
 type Entry = { label: string; avatar?: { src?: string; alt: string }; emoji?: string; keywords?: string[] }
 const props = defineProps<{ editor: Editor; items: Entry[]; char: "@" | ":"; limit: number }>()

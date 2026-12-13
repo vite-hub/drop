@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ContextMenuRoot, ContextMenuTrigger, ContextMenuPortal, ContextMenuContent } from "reka-ui"
-import { type DropdownMenuItem, type FocusEvents, floatingPanel } from "~/utils/controls"
+import type { DropdownMenuItem, FocusEvents } from "~/utils/controls"
 defineProps<{ items: DropdownMenuItem[][]; content?: FocusEvents }>()
 </script>
 <template>

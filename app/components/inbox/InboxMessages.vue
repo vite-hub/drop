@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import type { InboxItem } from "#shared/inbox"
 
-const { items, selected } = defineProps<{ items: InboxItem[]; selected?: string }>()
+const { items, selected } = defineProps<{
+  items: InboxItem[]
+  selected?: string
+  restore: boolean
+  finish: (item: InboxItem) => Promise<boolean>
+}>()
 const emit = defineEmits<{ open: [item: InboxItem] }>()
 
 const groups = computed(() => inboxGroups(items))
@@ -21,11 +26,20 @@ const title = (group: InboxGroup) =>
   <ul class="flex flex-col gap-0.5">
     <li v-for="group in groups" :key="group.key">
       <template v-if="group.items.length === 1">
-        <InboxRow :item="group.head" :selected="group.head.id === selected" @open="emit('open', group.head)" />
+        <InboxRow
+          :finish="finish"
+          :restore="restore"
+          :item="group.head"
+          :selected="group.head.id === selected"
+          @open="emit('open', group.head)"
+        />
       </template>
       <template v-else-if="!open.has(group.key)">
         <div class="flex items-center gap-0.5">
           <InboxRow
+            :finish="group.head.conversationId ? finish : undefined"
+            :finish-item="group.items.find((item) => !item.recipientName)"
+            :restore="restore"
             class="min-w-0 flex-1"
             :item="group.head"
             :unread="group.unread > 0"
@@ -76,6 +90,8 @@ const title = (group: InboxGroup) =>
                 <span class="truncate">{{ site.title }}</span>
               </h3>
               <InboxRow
+                :finish="finish"
+                :restore="restore"
                 v-for="item in site.items"
                 :key="item.id"
                 child
@@ -86,6 +102,8 @@ const title = (group: InboxGroup) =>
             </section>
           </template>
           <InboxRow
+            :finish="finish"
+            :restore="restore"
             v-for="item in group.items"
             v-else
             :key="item.id"

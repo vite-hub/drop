@@ -28,6 +28,8 @@
         "scripts/shots/seed.mjs",
         "test/**/*.test.mjs",
         "test/e2e/*.mjs",
+        // Passed as smoke-run to ViteHub’s reusable image workflow.
+        "test/deploy/image-smoke.mjs",
         // Run by hand against a local Worker with D1 fixtures.
         "test/quotas/*-runtime.mjs",
         // Launched by ssr-fetch.test.mjs in a Node subprocess.

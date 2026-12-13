@@ -92,6 +92,29 @@ test("a teammate's upload follows the document across publishing, sharing change
   await assert.rejects(readFile(file.url), status(404))
 })
 
+test("a direct public editor can upload and preview an unpublished draft image", async () => {
+  insertDrop("review", { kind: "folder", share: "public_edit", lifetime: "keep" })
+  insertDrop("draft", { parent_id: "review", share: "public_edit" })
+  state.who = teammate
+  const file = await upload("draft")
+  await readFile(file.url)
+
+  state.who = null
+  await assert.rejects(readFile(file.url), status(404))
+  sql.exec("UPDATE drops SET share = 'public_comment' WHERE id = 'draft'")
+  state.who = teammate
+  await assert.rejects(readFile(file.url), status(404))
+})
+
+test("a folder-only publisher cannot upload or preview draft images", async () => {
+  insertDrop("review", { kind: "folder", share: "public_edit", lifetime: "keep" })
+  insertDrop("draft", { parent_id: "review", share: "private" })
+  const file = await upload("draft")
+  state.who = teammate
+  await assert.rejects(readFile(file.url), status(404))
+  await assert.rejects(upload("draft"), status(404))
+})
+
 test("only referenced draft images become public when a new version is published", async () => {
   insertDrop("public-draft", { share: "public" })
   const published = await upload("public-draft")

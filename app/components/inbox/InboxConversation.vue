@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { RelativeTime } from "vite-hub/ui"
 import { INBOX_MAX_BODY, type InboxItem } from "#shared/inbox"
-import { conversationNeedsRefresh } from "~/utils/inbox"
 
 const { id } = defineProps<{ id: string }>()
 const emit = defineEmits<{ drop: [id: string] }>()
@@ -73,7 +72,10 @@ async function submit() {
 
 <template>
   <div class="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 py-6 sm:px-6 lg:py-10">
-    <h1 class="text-lg font-semibold text-balance text-highlighted">{{ subject }}</h1>
+    <div class="flex items-center justify-between gap-2">
+      <h1 class="text-lg font-semibold text-balance text-highlighted">{{ subject }}</h1>
+      <slot />
+    </div>
     <p v-if="thread.status.value === 'error'" class="text-sm text-error" role="alert">
       Couldn't load this conversation.
       <UiButton label="Try again" size="xs" variant="link" @click="thread.refresh()" />

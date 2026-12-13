@@ -6,6 +6,7 @@ export const keys = {
   sharedWithMe: "shared-with-me",
   pinned: "pinned",
   inbox: "inbox",
+  inboxDone: "inbox-done",
   conversation: (id: string) => `inbox-conversation:${id}`,
   trash: "trash",
   usage: "usage",

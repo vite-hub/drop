@@ -35,7 +35,6 @@ const { drop, comments } = provideDrop(
   () => target.data.value?.id ?? route.params.id,
   () =>
     target.data.value && target.data.value.version !== target.data.value.latest ? target.data.value.version : undefined,
-  true,
 )
 await Promise.all([target, drop, comments])
 await settle()

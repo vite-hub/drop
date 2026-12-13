@@ -64,11 +64,12 @@ defineExpose({ focus: () => field.value?.focus({ preventScroll: true }) })
     <p v-if="error || images.problem.value" class="px-3 pt-2 text-xs text-error" role="alert">
       {{ error || images.problem.value }}
     </p>
-    <div class="flex items-end gap-1 p-1">
+    <div class="flex items-end gap-1 p-[7px]">
       <UiTooltip text="Image, or paste one" :content="{ side: 'top', sideOffset: 8 }">
         <UiButton
           aria-label="Image, or paste one"
-          icon="i-mingcute-pic-line"
+          class="size-7 justify-center rounded-full pointer-coarse:size-9"
+          icon="i-mingcute-add-line"
           size="sm"
           variant="ghost"
           @click="images.open"
@@ -80,7 +81,7 @@ defineExpose({ focus: () => field.value?.focus({ preventScroll: true }) })
         aria-label="Comment on this item"
         class="max-h-[200px] min-h-7 min-w-0 flex-1 resize-none self-center bg-transparent px-1 py-1 text-base/5 text-highlighted outline-none placeholder:text-dimmed sm:text-sm/5"
         enterkeyhint="send"
-        placeholder="Write a comment"
+        placeholder="Add a comment"
         rows="1"
         @input="error = undefined"
         @keydown.enter="enter"
@@ -88,7 +89,7 @@ defineExpose({ focus: () => field.value?.focus({ preventScroll: true }) })
       />
       <UiButton
         aria-label="Send comment"
-        class="pointer-coarse:size-9 pointer-coarse:justify-center"
+        class="size-7 justify-center rounded-full disabled:bg-elevated disabled:text-muted pointer-coarse:size-9"
         :disabled="empty"
         icon="i-mingcute-arrow-up-line"
         size="sm"

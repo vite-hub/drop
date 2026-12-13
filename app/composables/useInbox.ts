@@ -1,18 +1,21 @@
 import { INBOX_MAX_IDS, type InboxItem, type InboxPage, type InboxSend } from "#shared/inbox"
 
-export function useInbox() {
+export function useInbox(view: "pending" | "done" = "pending") {
   const notify = useNotify()
   const { data: me } = useMe()
-  const query = { includeSent: "1" }
+  const query = { includeSent: "1", view }
   const page = useApi<InboxPage>("/api/inbox", {
-    key: keys.inbox,
+    key: view === "done" ? keys.inboxDone : keys.inbox,
     query,
     server: false,
     lazy: true,
-    immediate: Boolean(me.value),
+    immediate: view === "pending" && Boolean(me.value),
     default: () => ({ items: [], following: [], followedFolders: [] }),
   })
-  const older = useState<{ items: InboxItem[]; next?: string } | null>(`inbox-older:${me.value?.id}`, () => null)
+  const older = useState<{ items: InboxItem[]; next?: string } | null>(
+    `inbox-older:${view}:${me.value?.id}`,
+    () => null,
+  )
   const loadingMore = ref(false)
 
   const items = computed(() => {
@@ -54,8 +57,27 @@ export function useInbox() {
     if (older.value) older.value = { ...older.value, items: older.value.items.map(mark) }
   }
 
+  async function setDone(item: InboxItem) {
+    const done = view === "pending"
+    const ids = inboxThread(items.value, item)
+      .filter((entry) => !entry.recipientName)
+      .map((entry) => entry.id)
+    try {
+      while (ids.length) {
+        await $fetch("/api/inbox/read", { method: "PUT", body: { ids: ids.splice(0, INBOX_MAX_IDS), done } })
+      }
+    } catch (error) {
+      notify.fail(done ? "Couldn't mark as done" : "Couldn't move back to Inbox", error)
+      return false
+    }
+    void refresh()
+    if (!done) void refreshNuxtData(keys.inbox)
+    return true
+  }
+
   async function markRead(selected: InboxItem[]) {
     const unreadIds = selected.filter((item) => !item.read).map((item) => item.id)
+    if (!unreadIds.length) return
     while (unreadIds.length) {
       const batch = unreadIds.splice(0, INBOX_MAX_IDS)
       const pending = new Set(batch)
@@ -68,6 +90,7 @@ export function useInbox() {
         return
       }
     }
+    if (selected.some((item) => item.kind === "comment" || item.kind === "share")) await refresh()
   }
 
   async function follow(folderId: string, on: boolean) {
@@ -101,6 +124,7 @@ export function useInbox() {
     refresh,
     more,
     markRead,
+    setDone,
     follow,
     send,
   }

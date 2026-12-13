@@ -42,7 +42,7 @@ export const SHARE_RANK: Record<Share, number> = {
 
 export const isPublic = (share: Share) => PUBLIC_SHARES.some((open) => open === share)
 
-const LINK_EDITABLE = new Set<DropKind>(["markdown", "html", "app", "file", "image"])
+export const LINK_EDITABLE = new Set<DropKind>(["markdown", "html", "app", "file", "image", "folder"])
 
 export function shareLevel(share: Share, signedIn: boolean): -1 | 0 | 1 | 2 {
   if (share === "public_edit") return signedIn ? 2 : 1
@@ -71,7 +71,7 @@ export function shareBlock(
   if (isPublic(share)) {
     if (publicLinkDays === 0) return "Public links are off on this Drop."
     if (share === "public_edit" && !LINK_EDITABLE.has(drop.kind))
-      return "Only docs, HTML pages, apps, and files take new versions from anyone with the link."
+      return "Boards, site reviews, and links can only be shared publicly for viewing or commenting."
     return null
   }
   if (mode !== "team")

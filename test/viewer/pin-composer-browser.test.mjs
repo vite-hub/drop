@@ -33,6 +33,13 @@ writeFileSync(
   }).outputText,
 )
 writeFileSync(`${root}composer.css`, descriptor.styles.map((style) => style.content).join("\n"))
+const panelSource = readFileSync(new URL("../../app/components/viewer/ViewerComments.vue", import.meta.url), "utf8")
+writeFileSync(
+  `${root}panel.js`,
+  transpileModule(compileScript(parse(panelSource).descriptor, { id: "dock-panel", inlineTemplate: true }).content, {
+    compilerOptions: { module: ModuleKind.ESNext },
+  }).outputText,
+)
 // The pictures fan out above the box, as they do over a page, so leave them room.
 writeFileSync(
   `${root}index.html`,
@@ -43,6 +50,7 @@ writeFileSync(
   `import * as Vue from "vue"
   import Composer from "./composer.js"
   import Dock from "./dock.js"
+  import Panel from "./panel.js"
   import { createInjectionState, useTimeoutFn } from "@vueuse/core"
   import { usePasteSend } from "${fileURLToPath(new URL("../../app/composables/usePasteSend.ts", import.meta.url))}"
   import "vite-hub/ui/styles.css"
@@ -73,8 +81,20 @@ writeFileSync(
   window.useVersionTo = () => () => ""
   window.injectDrop = () => ({})
   window.useConfirm = () => async () => false
+  window.useCommentsRecovery = () => ({ open: Vue.ref(false) })
   window.guest = false
-  window.injectDropComments = () => ({ people: Vue.ref([]), user: window.guest ? undefined : { id: "me", name: "Me" }, users: async () => window.guest ? [] : [{ id: "ana", name: "Ana Ruiz" }] })
+  window.injectDropComments = () => {
+    const user = Vue.computed(() => window.guest ? undefined : { id: "me", name: "Me" })
+    const people = Vue.ref([])
+    const users = async () => window.guest ? [] : [{ id: "ana", name: "Ana Ruiz" }, { id: "reviewer", name: "F.P. Silva" }]
+    const comments = {
+      user, people, users,
+      subject: Vue.ref({ kind: "drop", id: "shared" }),
+      client: { transport: { supportsAttachments: false } },
+      threads: Vue.ref([]), counts: Vue.ref({ open: 0, resolved: 0 }), status: Vue.ref("ready"),
+    }
+    return { comments, people, user, users }
+  }
   window.submissions = []
   window.cancellations = 0
   window.unhandledEscapes = 0
@@ -84,8 +104,8 @@ writeFileSync(
   const dock = Vue.ref(false)
   const visible = Vue.ref(true)
   window.replaceComposer = async (inDock = true) => { visible.value = false; await Vue.nextTick(); dock.value = inDock; visible.value = true; await Vue.nextTick() }
-  const app = Vue.createApp({ setup() { window.draft = provideReviewDraft() }, render: () => visible.value ? Vue.h(dock.value ? Dock : Composer, {
-    ...(dock.value ? { pending: { kind: "page", selector: "" } } : {}),
+  const app = Vue.createApp({ setup() { window.draft = provideReviewDraft() }, render: () => visible.value ? Vue.h(dock.value === "panel" ? Panel : dock.value ? Dock : Composer, {
+    ...(dock.value === "panel" ? { status: "open", comments: [], canComment: true, outdated: new Set(), unsent: new Map(), recoveryCount: 0, unlistedHere: false } : dock.value ? { pending: { kind: "page", selector: "" } } : {}),
     onSubmit: (body, files, mentions) => {
       submissions.push({ body, files: files.map(file => file.name), ...(mentions.length ? { mentions } : {}) })
       // As DropViewer does: the comment goes to the outbox and the draft starts over.
@@ -192,6 +212,16 @@ test(
         Object.assign(el.style, { width: "288px", maxHeight: "300px", overflowY: "auto" })
       })
       const field = page.locator("textarea")
+      for (const [index, query] of ["@fp", "@p."].entries()) {
+        await field.fill(query)
+        await page.getByRole("option", { name: "F.P. Silva" }).waitFor()
+        await field.press("Enter")
+        assert.equal(await field.inputValue(), "@F.P. Silva ")
+        assert.equal(await page.evaluate(() => submissions.length), index)
+        await field.press("Enter")
+        assert.deepEqual(await page.evaluate(() => submissions.at(-1).mentions), ["reviewer"])
+      }
+
       await field.fill("@An")
       const option = page.getByRole("option").filter({ hasText: "Ana Ruiz" })
       await option.waitFor()
@@ -281,23 +311,24 @@ test("pasted text sends in the paste, so the box never grows to hold it", { time
 })
 
 test(
-  "immediate guest lookups preserve native keyboard input in compact and dock composers",
+  "guest lookups preserve keyboard input in the pin, anchored dock, and default dock composers",
   { timeout: 30_000 },
   async () => {
     const browser = await chromium.launch()
     try {
-      for (const inDock of [false, true]) {
+      for (const inDock of [false, true, "panel"]) {
         // Each presentation starts with an empty draft; remounting intentionally preserves existing text.
         const page = await open(browser)
         await page.evaluate(() => {
           window.guest = true
         })
         await page.evaluate((inDock) => replaceComposer(inDock), inDock)
-        const field = page.locator("textarea")
+        const field = inDock === "panel" ? page.getByPlaceholder("Comment on this page") : page.locator("textarea")
         await field.focus()
         await field.pressSequentially("@An")
+        await page.getByText("Sign in to mention someone.").waitFor()
         assert.equal(await field.inputValue(), "@An")
-        assert.equal(await page.evaluate(() => draft.body.value), "@An")
+        if (inDock !== "panel") assert.equal(await page.evaluate(() => draft.body.value), "@An")
         await page.close()
       }
     } finally {

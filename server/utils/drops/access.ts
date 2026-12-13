@@ -12,7 +12,7 @@ import { shareNow, sharePolicy } from "../share"
 import { onTeam, runsTeam, teamOf } from "../teams"
 import { invitationFor } from "./invitations"
 import type { DropRow } from "./types"
-export function permissions(drop: DropRow, who: Identity | null) {
+export function permissions(drop: DropRow, who: Identity | null, action?: "live-draft") {
   const admin = Boolean(who && who.role === "admin")
   if (drop.quarantinedAt)
     return {
@@ -44,12 +44,14 @@ export function permissions(drop: DropRow, who: Identity | null) {
       trash: false,
     }
   const manage = drop.teamFolder ? admin || (who?.actorKind === "browser" && runsTeam(team, who)) : owner || admin
-  const agentsEdit = grants.some((grant) => grant.share === "public_edit" && levelFor(grant, drop, who) >= 2)
+  const editGrants = action === "live-draft" ? grants.filter((grant) => !grant.publishOnly) : grants
+  const editLevel = editGrants === grants ? level : levelOf(drop, who, editGrants)
+  const agentsEdit = editGrants.some((grant) => grant.share === "public_edit" && levelFor(grant, drop, who) >= 2)
   return {
     owner,
     view: available && (owner || admin || level >= 0 || Boolean(personal)),
     comment: live && (owner || admin || level >= 1 || personal?.role === "comment"),
-    edit: live && (owner || admin || (level >= 2 && (who?.actorKind === "browser" || agentsEdit))),
+    edit: live && (owner || admin || (editLevel >= 2 && (who?.actorKind === "browser" || agentsEdit))),
     manage,
     trash: manage || (live && who?.actorKind === "browser" && !drop.teamFolder && inTeamFolder(drop) && level >= 0),
   }
@@ -68,6 +70,7 @@ export const levelOf = (drop: DropRow, who: Reader, grants = grantsOf(drop)) =>
 type Reader = Pick<Identity, "teams"> | null
 
 function levelFor(grant: Grant, drop: DropRow, who: Reader) {
+  if (grant.share === "public_edit" && drop.kind === "folder") return 1
   if (isPublic(grant.share)) return shareLevel(grant.share, who !== null)
   return shareLevel(grant.share, onTeam(teamOf(drop), who, sharePolicy().mode === "team"))
 }

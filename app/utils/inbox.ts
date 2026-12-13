@@ -62,7 +62,8 @@ export function inboxSites(group: InboxGroup) {
   const sites = new Map<string, { id: string; title: string; items: InboxItem[] }>()
   for (const item of group.items) {
     const label = item.drop?.label?.split(/[/?#]/, 1)[0]
-    const id = `${item.drop?.id ?? ""}:${label ?? ""}`
+    const id =
+      label?.includes(".") && !label.startsWith("*.") ? `site:${label}` : `drop:${item.drop?.id ?? ""}:${label ?? ""}`
     const site = sites.get(id) ?? {
       id,
       title: label ?? item.drop?.title ?? group.folder?.title ?? "",
@@ -84,7 +85,12 @@ export function inboxThread(items: InboxItem[], item: InboxItem) {
   )
 }
 
-export type InboxView = "messages" | "folders"
+export type InboxView = "messages" | "folders" | "done"
+
+export function inboxDropTarget(items: InboxItem[], selected: InboxItem | undefined, threadId?: string) {
+  if (!threadId) return selected?.threadId ? undefined : selected
+  return selected?.threadId === threadId ? selected : items.find((item) => item.threadId === threadId)
+}
 
 export function inboxQuery(item: InboxItem): Record<string, string> {
   if ((item.kind === "message" || item.conversationId) && !(item.kind === "review" && item.drop))

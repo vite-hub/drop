@@ -1,4 +1,5 @@
 import PAGE_PILL from "vite-hub/page/pill.js?raw"
+import { commentImageCover, commentPasteText, commentPlaceholder, placeCommentCard } from "vite-hub/ui/headless"
 import DROP_MARK from "./drop-mark.svg?raw"
 import { ELEMENT_NAMING, INK, KEY_SCROLL, PALETTE_KEY } from "./plan-runtime"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
@@ -37,7 +38,7 @@ const STYLE =
 .card { position: fixed; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); box-shadow: 0 8px 28px rgb(0 0 0 / .16); overflow: hidden; }
 /* As Drop's cards: the corner nearest the pin is the tight one. The new-comment bubble is its own frame, an edge drawn
    as a ring, with the field inside it edgeless. */
-.pop { width: 288px; max-height: calc(100dvh - 16px); overflow-y: auto; border: 0; border-radius: 6px 18px 18px 18px; box-shadow: 0 0 0 1px var(--border), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
+.pop { width: min(288px, 100dvw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; border: 0; border-radius: 6px 18px 18px 18px; box-shadow: 0 0 0 1px var(--border), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
 .pop.above { border-radius: 18px 18px 18px 6px; }
 .pop:has(textarea:focus-visible) { box-shadow: 0 0 0 1px var(--ring), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
 .pop .field { border: 0; background: none; }
@@ -278,7 +279,7 @@ ${FOLDER}
 <div class="box" hidden></div>
 <div class="paint" hidden><div class="hint">Draw on what should change. Shift draws straight, Enter when done, Esc cancels.</div></div>
 ${TOOLS}
-<form class="card pop" hidden><p class="target" hidden></p>${COMPOSE("Comment", "Comment, ↵ to send", "Send", true)}</form>
+<form class="card pop" hidden><p class="target" hidden></p>${COMPOSE("Comment", commentPlaceholder({ pin: true }), "Send", true)}</form>
 <div class="card thread" role="dialog" hidden><div class="head"><span class="title"></span><button class="icon" type="button" data-act="thread-more" aria-label="More actions" title="More actions" aria-haspopup="menu" aria-controls="thread-actions" aria-expanded="false">${ICONS.more}</button><button class="icon" type="button" data-act="resolve"></button><button class="icon" type="button" data-act="close" aria-label="Close">${ICONS.close}</button></div><div class="items"></div><form class="reply">${COMPOSE("Reply", "Reply", "Reply")}</form></div>
 <div class="card list" role="dialog" aria-label="Comments on this page" hidden><div class="head"><span class="title">Comments</span><select data-act="target" aria-label="Where comments go" hidden></select><label class="away-toggle" hidden><input type="checkbox" data-act="outdated"><span></span></label><label><input type="checkbox" data-act="resolved">Resolved</label><a target="_blank" rel="noopener">Open in Drop</a><button class="icon" type="button" data-act="close" aria-label="Close">${ICONS.close}</button></div><div class="items"></div></div>
 <div class="card actions" id="thread-actions" role="menu" aria-label="More actions" hidden><button type="button" role="menuitem" data-act="copy-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>Copy link</button><button type="button" role="menuitem" data-act="open-drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>Open in Drop</button></div>
@@ -1028,11 +1029,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const zoomEase = "cubic-bezier(.22, 1, .36, 1)";
   let zoomedFrom = null, unzooming = false;
   const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-  // The box the whole picture fills when it covers the thumbnail, so a cropped thumbnail grows without stretching.
-  function cover(box, width, height) {
-    const scale = Math.max(box.width / width, box.height / height);
-    return { left: box.left + (box.width - width * scale) / 2, top: box.top + (box.height - height * scale) / 2, width: width * scale, height: height * scale };
-  }
+  const cover = ${commentImageCover.toString()};
   function travel(from, to) {
     return { transformOrigin: "0 0", transform: "translate(" + (from.left - to.left) + "px, " + (from.top - to.top) + "px) scale(" + from.width / to.width + ", " + from.height / to.height + ")" };
   }
@@ -1470,6 +1467,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     button.setAttribute("aria-label", text);
     button.title = text + " (Enter)";
   }
+  const pastedNote = ${commentPasteText.toString()};
   function composer(form) {
     const note = $("textarea", form), files = $(".files", form), input = $("input[type=file]", form), msg = $(".msg", form);
     const submit = $("[type=submit]", form);
@@ -1525,16 +1523,16 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       if (pasted.length) { e.preventDefault(); add(pasted); return; }
       // Pasted text sends in the paste, with what was typed around the caret, so the box never shows it (drop#365).
       // A link waits in the box, as an image does.
-      const text = ((e.clipboardData && e.clipboardData.getData("text/plain")) || "").replace(/\r\n?/g, "\n");
+      const text = (e.clipboardData && e.clipboardData.getData("text/plain")) || "";
       if (!text.trim() || ${HAS_LINK}.test(text) || (trustedOnly && !e.isTrusted)) return;
-      const before = note.value, prefix = before.slice(0, note.selectionStart), suffix = before.slice(note.selectionEnd);
-      let room = Math.max(0, note.maxLength - prefix.length - suffix.length);
-      if (room > 0 && (text.codePointAt(room - 1) || 0) > 0xffff) room--;
+      const before = note.value, next = pastedNote(note, text);
       const sendNow = () => { if (!note.readOnly) { armed = true; form.requestSubmit(); } };
+      const room = note.maxLength - before.length + note.selectionEnd - note.selectionStart;
       // Nothing fits: the browser's own paste only deletes the selection, and that is what sends.
-      if (!room) return void setTimeout(() => { if (note.value !== before) sendNow(); }, 0);
+      if (next === before && note.maxLength >= 0 && room < (text.codePointAt(0) > 0xffff ? 2 : 1))
+        return void setTimeout(() => { if (note.value !== before) sendNow(); }, 0);
       e.preventDefault();
-      note.value = prefix + text.slice(0, room) + suffix;
+      note.value = next;
       sendNow();
     });
     form.addEventListener("dragover", (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types).includes("Files")) e.preventDefault(); });
@@ -1695,7 +1693,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const er = target.getBoundingClientRect();
     const pinAt = point || { x: r.left, y: r.top };
     const spot = { x: er.width ? clamp(((pinAt.x - er.left) / er.width) * 1000) : 0, y: er.height ? clamp(((pinAt.y - er.top) / er.height) * 1000) : 0 };
-    const anchor = point ? { left: point.x, top: point.y, bottom: point.y } : r;
+    const anchor = point ? { left: point.x, right: point.x, top: point.y, bottom: point.y } : r;
     area = { rect: r, anchor, viewport: { width: innerWidth, height: innerHeight }, selector: pathOf(target), label: describe(target), spot, shot };
     ${
       page
@@ -1713,15 +1711,16 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     newBox.note.focus({ preventScroll: true });
     layout();
   }
-  function positionComposer(anchor) {
-    const width = Math.min(288, innerWidth - 16);
-    pop.style.width = width + "px";
-    const height = pop.offsetHeight;
-    const bottom = innerHeight - height - 8;
-    const below = anchor.bottom + 8 <= bottom;
-    pop.classList.toggle("above", !below);
-    pop.style.left = Math.max(8, Math.min(anchor.left, innerWidth - width - 8)) + "px";
-    pop.style.top = Math.max(8, Math.min(bottom, below ? anchor.bottom + 8 : anchor.top - height - 8)) + "px";
+  const placeCard = ${placeCommentCard.toString()};
+  function positionComposer(rect) {
+    const place = placeCard({
+      kind: "composer", anchor: { attach: "text", rect },
+      size: { width: pop.offsetWidth, height: pop.offsetHeight },
+      viewport: { width: innerWidth, height: innerHeight },
+    });
+    pop.classList.toggle("above", place.corner.startsWith("bottom"));
+    pop.style.left = place.left + "px";
+    pop.style.top = place.top + "px";
   }
 
   // ---- Highlighting: a marker, a pen, and arrows on a screenshot of the page ----

@@ -9,7 +9,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuPortal,
 } from "reka-ui"
-import { floatingPanel, type DropdownMenuItem as Row } from "~/utils/controls"
+import type { DropdownMenuItem as Row } from "~/utils/controls"
 const props = defineProps<{
   items: Row[] | Row[][]
   context?: boolean

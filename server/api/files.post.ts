@@ -37,7 +37,7 @@ export async function uploadFile(event: H3Event, who: Identity, privateUpload = 
   const attachment = document ? await findDrop(document, event) : null
   if (
     form.has("document") &&
-    (who.actorKind !== "browser" || attachment?.kind !== "markdown" || !permissions(attachment, who).edit)
+    (who.actorKind !== "browser" || attachment?.kind !== "markdown" || !permissions(attachment, who, "live-draft").edit)
   )
     throw new HTTPError({ status: 404, statusText: "You can't edit this drop." })
   const folderRef = attachment ? undefined : textValue(form.get("folder"))

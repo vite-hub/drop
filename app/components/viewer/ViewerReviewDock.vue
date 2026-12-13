@@ -492,6 +492,11 @@ watch(
   color: var(--ui-text-inverted);
 }
 
+.review-toolbar :deep(button[data-usage="comments"][aria-pressed="true"]) {
+  background: rgb(255 255 255 / 14%);
+  color: var(--ui-text);
+}
+
 /* Closing the panel with Esc hands focus back to Comments. A solid white ring outside the button boxed it in against the
    pill's edge, so focus is the hover's fill with a grey hairline inside, still 4.5:1 against the pill. */
 .review-toolbar :deep(button:focus-visible) {
@@ -504,8 +509,15 @@ watch(
   color: var(--ui-text);
 }
 
-/* A pressed button is already white, so its hairline sits just outside. */
-.review-toolbar :deep(button:focus-visible:is([aria-pressed="true"], [aria-expanded="true"], [data-review-primary])) {
+/* Keep the focus outline clear of the white fill. */
+.review-toolbar
+  :deep(
+    button:focus-visible:is(
+        [aria-pressed="true"]:not([data-usage="comments"]),
+        [aria-expanded="true"],
+        [data-review-primary]
+      )
+  ) {
   outline-offset: 1px;
 }
 

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { inputField, formErrors } from "../../utils/field"
 const props = defineProps<{
   label: string
   name?: string

@@ -3,6 +3,7 @@ import { test } from "vite-plus/test"
 import {
   conversationNeedsRefresh,
   followable,
+  inboxDropTarget,
   inboxGroups,
   inboxQuery,
   inboxSites,
@@ -23,6 +24,21 @@ const item = (extra = {}) => ({
   ...extra,
 })
 const drop = (id, title = id, url = `/d/${id}/${title}`) => ({ id, title, url })
+
+test("drop completion follows the active thread rather than the original Inbox row", () => {
+  const first = item({ threadId: "first" })
+  const otherDelivery = item({ threadId: "first" })
+  const second = item({ threadId: "second" })
+  const review = item({ kind: "review" })
+  const loaded = [otherDelivery, first, second, review]
+  assert.equal(inboxDropTarget(loaded, first, "first"), first)
+  assert.equal(inboxDropTarget(loaded, first, "second"), second)
+  assert.equal(inboxDropTarget([first, review], first, "second"), undefined)
+  assert.equal(inboxDropTarget(loaded, first), undefined)
+  assert.equal(inboxDropTarget(loaded, review), review)
+  assert.equal(inboxDropTarget(loaded, review, "second"), second)
+  assert.equal(inboxDropTarget(loaded, review, "unlisted"), undefined)
+})
 
 test("comments on one drop collect into one entry, placed where the newest one is", () => {
   const items = [
@@ -169,4 +185,26 @@ test("a wildcard drop groups different pages by preview subdomain within its fol
       ["south.example.org", 1],
     ],
   )
+})
+
+test("overlapping site reviews share a host section but keep their own Drop links", () => {
+  const folder = { id: "f", title: "Previews" }
+  const wildcard = item({ folder, drop: { ...drop("wildcard"), label: "north.example.org/orders" } })
+  const exact = item({ folder, drop: { ...drop("exact"), label: "north.example.org" } })
+  const [group] = inboxGroups([wildcard, exact])
+  const sites = inboxSites(group)
+  assert.deepEqual(
+    sites.map((site) => site.title),
+    ["north.example.org"],
+  )
+  assert.deepEqual(
+    sites[0].items.map((entry) => inboxQuery(entry).drop),
+    ["wildcard", "exact"],
+  )
+})
+
+test("different drops with the same project label stay separate", () => {
+  const folder = { id: "f", title: "Project" }
+  const [group] = inboxGroups(["first", "second"].map((id) => item({ folder, drop: { ...drop(id), label: "PROJ-1" } })))
+  assert.equal(inboxSites(group).length, 2)
 })

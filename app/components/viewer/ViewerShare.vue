@@ -93,7 +93,7 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
                 aria-label="Who can open it"
                 class="-ml-2 h-auto max-w-full py-0.5 ps-2 pe-7 text-start font-medium before:absolute before:inset-x-0 before:-inset-y-1 *:whitespace-normal pointer-coarse:before:-inset-y-2.5"
                 :content="{ align: 'start' }"
-                :disabled="saving"
+                :aria-busy="saving"
                 :items="choices"
                 :model-value="own"
                 size="sm"

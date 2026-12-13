@@ -8,14 +8,21 @@ import {
   ComboboxItem,
   ComboboxEmpty,
 } from "reka-ui"
-import { floatingPanel } from "~/utils/controls"
 import type { AccessPerson, AccessRole } from "#shared/inbox"
 
 const props = defineProps<{ dropId: string }>()
 const notify = useNotify()
 const inputId = useId()
+const permissionId = useId()
 const term = ref("")
 const selected = shallowRef<AccessPerson>()
+watch(
+  selected,
+  (person) => {
+    if (person) document.getElementById(permissionId)?.focus()
+  },
+  { flush: "post" },
+)
 const role = ref<AccessRole>("view")
 const roles = [
   { label: "Can view", value: "view" },
@@ -159,6 +166,7 @@ async function revoke(person: AccessPerson) {
       </template>
       <UiSelect
         v-if="selected || email"
+        :id="permissionId"
         v-model="role"
         aria-label="Invitation permission"
         class="-ml-2 ps-2 pe-8 md:text-sm pointer-coarse:h-11"

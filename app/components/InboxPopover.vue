@@ -1,16 +1,22 @@
 <script setup lang="ts">
 import type { InboxItem } from "#shared/inbox"
 
-defineProps<{ reference?: HTMLElement }>()
+const props = defineProps<{ reference?: HTMLElement; dropId?: string; threadId?: string }>()
 const route = useRoute()
 const { data: me } = useMe()
-const { releaseTitle, unread: releaseUnread } = useReleaseNotice()
-const { items, unread, refresh } = useInbox()
+const { unread: releaseUnread } = useReleaseNotice()
+const { items, unread, refresh, setDone } = useInbox()
 
-const recent = computed(() => inboxGroups(items.value).slice(0, 4))
-const shown = computed(
-  () => Boolean(me.value) && route.path !== "/inbox" && Boolean(releaseTitle || items.value.length),
+const current = computed(() =>
+  items.value.find(
+    (item) =>
+      props.dropId &&
+      item.drop?.id === props.dropId &&
+      (props.threadId ? item.threadId === props.threadId : item.kind === "review"),
+  ),
 )
+const recent = computed(() => inboxGroups(items.value).slice(0, 4))
+const shown = computed(() => Boolean(me.value) && route.path !== "/inbox")
 const anyUnread = computed(() => releaseUnread.value || unread.value > 0)
 
 function open(item: InboxItem, close: () => void) {
@@ -20,6 +26,7 @@ function open(item: InboxItem, close: () => void) {
 </script>
 
 <template>
+  <InboxDone v-if="current" :item="current" :finish="setDone" />
   <UiPopover
     v-if="shown"
     :reference="reference"
@@ -51,7 +58,13 @@ function open(item: InboxItem, close: () => void) {
       <InboxRelease @open="close" />
       <ul v-if="recent.length" class="flex flex-col">
         <li v-for="group in recent" :key="group.key">
-          <InboxRow :item="group.head" :unread="group.unread > 0" @open="open(group.head, close)" />
+          <InboxRow
+            :finish="group.items.length === 1 || group.head.conversationId ? setDone : undefined"
+            :finish-item="group.items.find((item) => !item.recipientName)"
+            :item="group.head"
+            :unread="group.unread > 0"
+            @open="open(group.head, close)"
+          />
         </li>
       </ul>
       <NuxtLink

@@ -61,7 +61,7 @@ export default defineMcpTool({
         v.pipe(
           v.boolean(),
           v.description(
-            "true moves it to the Trash, false restores it (also after it expired). Trash only what the user asked to remove or what you made and no longer need.",
+            "true moves it to the Trash, false restores it (also after it expired). When cleaning up storage, recheck cleanup_report and trash only the ids the user approved.",
           ),
         ),
       ),

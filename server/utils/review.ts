@@ -52,6 +52,7 @@ import {
   findDropByRef,
   type LifetimeInput,
   lifetimeFields,
+  publicationFields,
   permissions,
   storageFailure,
 } from "./drops"
@@ -245,7 +246,7 @@ export async function sitesFor(
   return found
 }
 
-async function siteForPage(address: string, who: Identity, event: H3Event, access: "view" | "comment") {
+async function siteForPage(address: string, who: Identity, event: H3Event) {
   let url: URL
   try {
     url = new URL(address.trim())
@@ -253,19 +254,14 @@ async function siteForPage(address: string, who: Identity, event: H3Event, acces
     return null
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") return null
-  const [found] = await sitesFor(url.origin, who, event, access)
+  const [found] = await sitesFor(url.origin, who, event, "view")
   return found ? { site: found.site, page: reviewPage(found.site, url.origin, url.pathname) } : null
 }
 
-export async function findDropOrSite(
-  ref: string,
-  who: Identity,
-  event: H3Event,
-  access: "view" | "comment" = "comment",
-) {
+export async function findDropOrSite(ref: string, who: Identity, event: H3Event) {
   const drop = await findDropByRef(ref, event)
   if (drop) return { drop, page: null }
-  const found = await siteForPage(ref, who, event, access)
+  const found = await siteForPage(ref, who, event)
   return { drop: found?.site ?? null, page: found?.page ?? null }
 }
 
@@ -500,6 +496,7 @@ export async function createSiteDrop(
       updatedAt: now,
       placedAt: await nextPlacedAt(folder?.id, now),
       lastAccessedAt: now,
+      ...publicationFields(who, input),
       ...life,
       note: input.note?.trim() || null,
       trashedAt: null,

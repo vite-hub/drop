@@ -16,7 +16,13 @@ import { commentsSchema } from "vite-hub/comments/database"
 import { chunkParameters, db } from "vite-hub/database"
 import type { CommentAgent, CommentAttachment, CommentReply, DropComment } from "#shared/types"
 import comments, { editing, peopleByIds } from "../comments"
-import { commentCleanup, commentReplySessions, commentResolutionSessions, drops } from "../databases/default/index"
+import {
+  commentCleanup,
+  commentReplySessions,
+  commentResolutionSessions,
+  drops,
+  inboxDeliveries,
+} from "../databases/default/index"
 import { attachmentsUnder, deleteImages, toAttachment } from "./comment-images"
 import type { DropRow } from "./drops"
 import type { Identity } from "./identity"
@@ -567,6 +573,19 @@ export async function setResolved(
   if (error?.code === "COMMENTS_THREAD_CHANGED" || (ifUpdatedAt !== undefined && error?.code === "COMMENTS_NOT_FOUND"))
     return
   if (error) throw commentsFailure(error)
+  const messages = commentsSchema.vitehubCommentMessages
+  await db
+    .update(inboxDeliveries)
+    .set({ done: true })
+    .where(
+      and(
+        inArray(
+          inboxDeliveries.messageId,
+          db.select({ id: messages.id }).from(messages).where(eq(messages.threadId, thread.id)),
+        ),
+        sql`${inboxDeliveries.at} <= ${updated.resolvedAt}`,
+      ),
+    )
   const url = actor && sessionThreadOf(declared)
   if (url && who && updated.resolvedAt !== undefined) {
     const values = { userId: who.userId, resolvedAt: updated.resolvedAt, url }

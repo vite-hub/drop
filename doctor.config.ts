@@ -40,6 +40,10 @@ export default defineDoctorConfig({
   },
   overrides: [
     {
+      files: ["app/components/ui/{Avatar,Button,Input,Kbd,RadioGroup,Switch}.vue"],
+      rules: { "nuxt/imports/no-explicit-auto-import": "off" },
+    },
+    {
       files: ["skills/**"],
       rules: { "typescript/strict/no-comments": "off", "vueuse/prefer-use-timers": "off" },
     },

@@ -409,14 +409,51 @@ test("messages arrive at the addressed account and failed delivery is reported",
 
 test("the web feed can reopen sent conversations without marking the delivery read", async () => {
   const { body: sent } = await send(ada, { to: bob.email, body: "Hello Bob" })
-  const webInbox = async (as) => (await asking(listGet, request("/api/inbox?includeSent=1"), as)).body
-  const [item] = (await webInbox(ada)).items
+  const [item] = await feed(ada)
   assert.equal(item.conversationId, sent.conversationId)
   assert.equal(item.read, true)
+  assert.equal(item.recipientName, "Bob")
   assert.equal((await conversation(ada, item.conversationId)).body.items[0].body, "Hello Bob")
-  assert.deepEqual((await webInbox(cy)).items, [])
+  assert.deepEqual(await feed(cy), [])
+  assert.deepEqual(await feed(ada, "done"), [])
   await markRead(ada, [item.id])
-  assert.equal((await webInbox(bob)).items[0].read, false)
+  assert.equal((await feed(bob))[0].read, false)
+  await finish(bob, [item.id])
+  assert.deepEqual(await feed(bob), [])
+  assert.deepEqual(
+    (await feed(bob, "done")).map(({ id }) => id),
+    [item.id],
+  )
+  assert.deepEqual(
+    (await feed(ada)).map(({ id }) => id),
+    [item.id],
+  )
+  assert.deepEqual(await feed(ada, "done"), [])
+})
+
+test("Done hides sent replies for me until I restore the conversation or receive a reply", async () => {
+  const { body: first } = await send(bob, { to: ada.email, body: "Question?" })
+  const { conversationId } = first
+  const { body: reply } = await send(ada, { conversationId, body: "Answer" })
+  const received = `m:${first.id}`
+  const sent = `m:${reply.id}`
+  const ids = async (as, view) => (await feed(as, view)).map((item) => item.id).sort()
+  const both = [received, sent].sort()
+  assert.deepEqual(await ids(ada), both)
+  const bobsInbox = await feed(bob)
+  assert.equal((await finish(ada, [received])).status, 200)
+  assert.deepEqual(await ids(ada), [])
+  assert.deepEqual(await ids(ada, "done"), [received])
+  assert.deepEqual(await feed(bob), bobsInbox)
+
+  assert.equal((await finish(ada, [received], false)).status, 200)
+  assert.deepEqual(await ids(ada), both)
+  assert.deepEqual(await ids(ada, "done"), [])
+  assert.equal((await finish(ada, [received])).status, 200)
+
+  const { body: followup } = await send(bob, { conversationId, body: "Another question" })
+  assert.deepEqual(await ids(ada), [sent, `m:${followup.id}`].sort())
+  assert.deepEqual(await ids(ada, "done"), [received])
 })
 
 test("the web feed identifies the recipient of each sent conversation", async () => {
@@ -734,6 +771,20 @@ test("cancelled or expired invitations cannot be redeemed from a stale conversat
   assert.equal((await rights(ada)).view, false)
 })
 
+test("adopting a file keeps its direct invitations alongside the parent's invitations", async () => {
+  insertDrop("image", { kind: "image", share: "private" })
+  insertDrop("doc", { share: "private" })
+  const direct = await access(owner, "invite", { dropId: "image", to: ada.email, role: "view" })
+  assert.equal((await access(ada, "accept", { itemId: direct.body.itemId })).status, 200)
+  sql.exec("UPDATE drops SET parent_id = 'doc' WHERE id = 'image'")
+  assert.equal((await rights(ada, "image")).view, true)
+  assert.equal((await rights(ada, "image")).comment, false)
+  assert.equal((await rights(ada, "doc")).view, false)
+  const inherited = await access(owner, "invite", { dropId: "doc", to: ada.email, role: "comment" })
+  assert.equal((await access(ada, "accept", { itemId: inherited.body.itemId })).status, 200)
+  assert.equal((await rights(ada, "image")).comment, true)
+})
+
 test("activity on one wildcard site distinguishes the concrete preview pages", async () => {
   folder("dir")
   shared("web", {
@@ -758,4 +809,78 @@ test("activity on one wildcard site distinguishes the concrete preview pages", a
     assert.equal(item.threadId, thread.id)
     assert.match(item.drop.url, new RegExp(`\\?comment=${thread.n}$`))
   }
+})
+
+const feed = async (as, view = "pending") =>
+  (await asking(listGet, request(`/api/inbox?view=${view}&includeSent=1`), as)).body.items
+const finish = (as, ids, done = true) =>
+  asking(readPut, request("/api/inbox/read", { method: "PUT", body: { ids, done } }), as)
+
+test("reading clears shares and folder activity but keeps mentions, direct messages and reviews pending", async () => {
+  folder("dir")
+  shared("doc", { parent_id: "dir" })
+  await known("doc", ada)
+  await follow(ada, "dir")
+  await say("doc", owner)
+  await say("doc", owner, "@Ada", ["ada"])
+  for (const kind of ["share", "message", "review"])
+    await send(owner, { kind, to: ada.email, dropId: "doc", body: kind })
+  const all = await feed(ada)
+  assert.equal(all.length, 5)
+  await markRead(
+    ada,
+    all.map((item) => item.id),
+  )
+  assert.deepEqual((await feed(ada)).map((item) => item.kind).sort(), ["mention", "message", "review"])
+  const done = await feed(ada, "done")
+  assert.deepEqual(done.map((item) => item.kind).sort(), ["comment", "share"])
+  await finish(
+    ada,
+    done.map((item) => item.id),
+    false,
+  )
+  assert.equal((await feed(ada)).length, 5)
+  assert.deepEqual(await feed(ada, "done"), [])
+})
+
+test("Done is personal, resolving the thread clears it for everyone and a reply comes back", async () => {
+  shared("doc")
+  await known("doc", ada, bob)
+  const thread = await say("doc", owner, "@Ada @Bob", ["ada", "bob"])
+  const [mention] = await feed(ada)
+  await finish(ada, [mention.id])
+  assert.deepEqual(await feed(ada), [])
+  assert.equal((await feed(bob))[0].read, false)
+  assert.equal((await findThread(thread.id)).status, "open")
+  await finish(ada, [mention.id], false)
+  assert.equal((await feed(ada))[0].read, true)
+  const { setResolved } = await import("../../server/utils/comments.ts")
+  await setResolved(thread, true, owner)
+  assert.deepEqual(await feed(ada), [])
+  assert.deepEqual(await feed(bob), [])
+  const [unreadMention] = (await inbox(bob)).items
+  assert.equal(unreadMention.threadId, thread.id)
+  assert.equal(unreadMention.read, false)
+  assert.equal((await feed(bob, "done"))[0].id, unreadMention.id)
+  assert.equal((await inbox(ada)).items[0].read, true)
+  await answerThread(await findThread(thread.id), bob, "@Ada again", ["ada"])
+  assert.deepEqual(
+    (await feed(ada)).map((item) => item.body),
+    ["@Ada again"],
+  )
+})
+
+test("only the recipient can finish a message and a refreshed review is pending again", async () => {
+  shared("doc")
+  const agent = person("owner", { actorKind: "agent", actorName: "Codex" })
+  const review = { kind: "review", body: "First pass", dropId: "doc" }
+  await send(agent, review)
+  const [first] = await feed(owner)
+  await finish(ada, [first.id])
+  assert.equal((await feed(owner))[0].read, false)
+  await finish(owner, [first.id])
+  assert.deepEqual(await feed(owner), [])
+  await send(agent, { ...review, body: "Final pass" })
+  assert.equal((await feed(owner))[0].read, false)
+  assert.deepEqual(await feed(owner, "done"), [])
 })

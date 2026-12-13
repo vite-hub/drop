@@ -89,11 +89,12 @@ const indexFound = (rows: Found[]) =>
 
 function resolveFound(row: Found, byId: Map<string, DropRow>, event?: H3Event) {
   const ancestors = row.drop.parentId ? walkUp([row.drop], byId).get(row.drop.id)! : []
+  const parent = ancestors[0]
+  const inherited = parent && parent.kind !== "folder" ? byId.get(parent.id)?.invitations : undefined
   return currentReview(
     {
       ...resolveNode(row.drop, ancestors, expiryPolicy(event).days),
-      invitations:
-        ancestors[0] && ancestors[0].kind !== "folder" ? byId.get(ancestors[0].id)?.invitations : row.invitations,
+      invitations: inherited?.length ? [...(row.invitations ?? []), ...inherited] : row.invitations,
       ownerBanned: !row.owner || Boolean(row.owner.banned),
       ...(row.owner ? { ownerProfile: { name: row.owner.name, image: row.owner.image } } : {}),
     },
@@ -873,7 +874,11 @@ export const readBytes = async (key: string) => new Uint8Array(await (await read
 
 export function liveEditable(row: DropRow, who: Identity | null) {
   return (
-    LIVE_EDITING && who?.actorKind === "browser" && permissions(row, who).edit && row.kind === "markdown" && !row.head
+    LIVE_EDITING &&
+    who?.actorKind === "browser" &&
+    row.kind === "markdown" &&
+    !row.head &&
+    permissions(row, who, "live-draft").edit
   )
 }
 

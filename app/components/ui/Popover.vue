@@ -8,7 +8,7 @@ import {
   type PopoverContentProps,
 } from "reka-ui"
 import { twMerge } from "tailwind-merge"
-import { floatingPanel, type FocusEvents } from "~/utils/controls"
+import type { FocusEvents } from "~/utils/controls"
 const open = defineModel<boolean>("open", { default: false })
 defineProps<{
   reference?: HTMLElement | null

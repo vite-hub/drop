@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { DropdownMenuRoot, DropdownMenuTrigger, DropdownMenuPortal, DropdownMenuContent } from "reka-ui"
 import { twMerge } from "tailwind-merge"
-import { floatingPanel, type DropdownMenuItem, type DropdownMenuProps } from "~/utils/controls"
+import type { DropdownMenuItem, DropdownMenuProps } from "~/utils/controls"
 const open = defineModel<boolean>("open", { default: false })
 const { modal = true } = defineProps<{
   items: DropdownMenuItem[] | DropdownMenuItem[][]

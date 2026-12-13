@@ -1,6 +1,5 @@
 <script setup lang="ts" generic="S extends GenericSchema">
 import { safeParse, type GenericSchema, type InferOutput } from "valibot"
-import { formErrors } from "../../utils/field"
 const props = defineProps<{ schema: S; state: object }>()
 const emit = defineEmits<{ submit: [event: { data: InferOutput<S> }] }>()
 const errors = ref<Record<string, string>>({})

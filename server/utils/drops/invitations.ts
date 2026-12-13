@@ -45,5 +45,12 @@ export const invited = (userId: string) => sql`EXISTS (
 )`
 
 export function invitationFor(drop: DropRow, userId: string) {
-  return active(drop) ? drop.invitations?.find((person) => person.id === userId) : undefined
+  if (!active(drop)) return undefined
+  let grant: Invitations[number] | undefined
+  for (const person of drop.invitations ?? []) {
+    if (person.id !== userId) continue
+    if (person.role === "comment") return person
+    grant ??= person
+  }
+  return grant
 }

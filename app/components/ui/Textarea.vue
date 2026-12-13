@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { Textarea } from "@ui-sdk/vue/textarea"
 import { twMerge } from "tailwind-merge"
-import { inputField } from "../../utils/field"
 const props = defineProps<{
   autoresize?: boolean
   maxrows?: number
