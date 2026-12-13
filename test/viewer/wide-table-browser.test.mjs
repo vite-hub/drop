@@ -142,23 +142,37 @@ test(
     try {
       const frame = await openFrame(browser, 1480, "wide-table-long.md", long)
       await frame.waitForFunction(() => window.__comarkOutline, null, { polling: 100 })
-      const at = (where) =>
-        frame.evaluate(async (where) => {
+      const at = async (where, shown) => {
+        await frame.evaluate((where) => {
           const table = document.querySelector(".typeset > [data-wide]:has(> table)")
-          if (where === "top") scrollTo(0, 0)
-          else if (where === "end") scrollTo(0, document.documentElement.scrollHeight)
-          else scrollTo(0, scrollY + table.getBoundingClientRect().top - 100)
-          await new Promise((resolve) => setTimeout(resolve, 200))
+          const top =
+            where === "top"
+              ? 0
+              : where === "end"
+                ? document.documentElement.scrollHeight
+                : scrollY + table.getBoundingClientRect().top - 100
+          scrollTo({ top, behavior: "instant" })
+        }, where)
+        await frame.waitForFunction(
+          (shown) => {
+            const outline = document.querySelector(".cto-rail")
+            return (getComputedStyle(outline).visibility === "visible") === shown
+          },
+          shown,
+          { timeout: 5000 },
+        )
+        return frame.evaluate(() => {
           const outline = document.querySelector(".cto-rail")
           const text = document.querySelector(".typeset > p").getBoundingClientRect()
           return {
             beside: outline.hasAttribute("data-fits") && outline.getBoundingClientRect().left >= text.right,
             shown: getComputedStyle(outline).visibility === "visible",
           }
-        }, where)
-      assert.deepEqual(await at("top"), { beside: true, shown: true }, "top")
-      assert.deepEqual(await at("table"), { beside: true, shown: false }, "at the table")
-      assert.deepEqual(await at("end"), { beside: true, shown: true }, "end")
+        })
+      }
+      assert.deepEqual(await at("top", true), { beside: true, shown: true }, "top")
+      assert.deepEqual(await at("table", false), { beside: true, shown: false }, "at the table")
+      assert.deepEqual(await at("end", true), { beside: true, shown: true }, "end")
     } finally {
       await browser.close()
     }

@@ -63,6 +63,8 @@ A **folder** groups drops that belong together, like the screenshots of one chan
 
 A folder shares and lives like one drop. Sharing it shares everything inside, though a drop inside can still be shared wider. Everything in it goes to the Trash and comes back with it. Folders don't count toward your plan; the drops in them do.
 
+Choose **Public, anyone edits** in **Share** to let signed-in people and their agents publish new versions of docs, HTML pages, apps, files, and images in the folder and its subfolders. The folder link doesn't grant access to live Markdown editing or let others replace comment attachments. Guests can comment. Boards, site reviews, and links stay comment-only. Changing the folder back to **Public, anyone comments** removes the edit access it granted.
+
 An image in a folder opens with the folder's other images around it. Move between them with the arrows at its sides, the thumbnails in the bar at the bottom, <kbd>←</kbd> and <kbd>→</kbd>, or a swipe on a phone. Anyone who can open the folder sees them, at its share link too.
 
 A drop in a folder is one task of that folder's review. On a computer, **n / N** below the toolbar shows its place in the folder's order. Use the chevrons beside it, or :kbd[J] and :kbd[K], to go to the next or previous task. On a phone, tap the dots below the toolbar to reveal the count and chevrons. Press **n / N** or <kbd>[</kbd> for the list of the folder's tasks, under the folder's name, which opens the folder.
@@ -94,7 +96,7 @@ To find a drop in any folder, use [Search](/docs/features#search).
 | A PDF's page | Press **Comment on page** in the bar over the pages, then click a spot or drag an area on the page. Its pin stays on that page and opens the page and its thread again. The comment keeps the page's number and carries the page as its image, so agents see it. |
 | An element or part of a page | Pick **Comment** in the toolbar under the page, or press :kbd[R]. Click an element to pin a comment to it, or drag a rectangle. The tool stays on for the next one. |
 | Anything you'd rather draw on | Pick **Marker** in the toolbar, or press :kbd[B] while you point at it. See [Marker](#marker). |
-| The whole page | On drops that support comments, press **Page** above the toolbar. You don't need to turn on the Comment tool. The tab also counts and lists open whole-page comments. If you're signed in, you can also pick **Comment on this item** in the command palette (:kbd[⌘K]) when it's available. |
+| The whole page | Turn on **Comments** and type in the box above the toolbar. You can still scroll, click a spot or drag over an area. Turn off **Comments** to see questions and the count of open page comments again. On items without comment mode, press **Page**. |
 
 A comment shows the moment you send it, images too, with a clock on its pin until Drop has it. **With no network** it waits in the browser, stays through a reload, and goes out once the network is back. After a couple of seconds it says **Waiting to send**, and the toolbar counts what waits. Closing the tab or signing out while one hasn't gone out asks first.
 
@@ -107,13 +109,17 @@ When Drop refuses one, its words stay, and the line under them says why:
 | **This drop no longer takes comments** | **Copy** the words, or **Discard** them. |
 | Why, such as an image that's too large | **Edit** it, and it goes out again, or **Discard** it. |
 
-Open **Unsent comments** to recover a comment or reply even if its drop no longer opens. If your session ends, the queue hides your text and images until you sign back in with the same account. You can still discard the browser's copy without signing in.
+Click the clock in the toolbar to see **Unsent comments** across all drops, including ones you can no longer open. Outside the viewer, use **Unsent comments** at the bottom of the page. **Send all** retries every comment and reply with its images. If your session ends, sign back in with the same account to see and send your drafts.
 
-Comments stay anchored to what they point at, per page for apps. Click a pin to open the thread; anyone who can comment can reply, and **Copy link** links straight to it. The author, the drop's owner, or an admin resolves a comment, which closes its thread. A guest's comments show as theirs in the browser they wrote them in, but resolving or deleting one needs someone signed in.
+If a drop no longer accepts comments, expand **Recover draft** to download the draft's images or discard it from this browser.
+
+Comments stay anchored to what they point at, per page for apps. Click a pin to open the thread; anyone who can comment can reply, and **Copy link** links straight to it. The author, the drop's owner, or an admin resolves a comment, which closes its thread. A new reply from a person reopens the thread. An agent’s reply leaves it closed. A guest's comments show as theirs in the browser they wrote them in, but resolving or deleting one needs someone signed in.
 
 Agents read open comments and their threads with `read_drop` or the `address_feedback` prompt, accept a suggestion as written with `accept_suggestion`, and resolve what they did when they publish the next version, without a "done" reply. They reply in the thread when you ask a question that needs an answer rather than an edit, even if they can reply but cannot resolve the thread. If they're blocked by a question they can't answer, a task they couldn't do, or a choice that's yours, they say what they need and leave the thread open. **Copy feedback for your agent** copies them as Markdown.
 
-**Copy prompt** in the review toolbar copies every open thread that waits for an answer, and the page's errors, as one prompt for any agent. It includes your threads as requests and quotes other people's threads for context. Your agent reads the drop through Drop's MCP as you, with `read_drop`.
+Ask your agent to **watch this drop** to keep working as you comment. If you say a paragraph is hard to follow, the agent can rewrite it at the same link without waiting for you to ask again. Say **"just notify me"** to get updates without edits, replies or resolutions.
+
+**Copy prompt** in the review toolbar copies the link and the numbers of open threads where a person wrote last. It asks for changes on your threads and answers on other people’s threads. It also flags page errors. Your agent reads the drop through Drop's MCP as you, with `read_drop`.
 
 When an agent replies, resolves a thread, or publishes a version that resolves it, an open page with a live presence connection shows the change without a reload. Live presence needs a Realtime-enabled host and a signed-in reader the review is shared with. Everyone else can refresh the threads by returning focus to the page or reloading it.
 
@@ -183,7 +189,7 @@ Only people who could open the drop without its link join: its owner, admins, an
 
 Anyone who may edit a Markdown doc opens it with **Edit** under the review toolbar's **+**, or :kbd[E], a Notion-like editor where everyone sees each other's avatars, cursors, and keystrokes as they happen. Type `/` for blocks, `@` to mention someone on this Drop, and `:` for an emoji.
 
-Edits go to a draft until someone presses **Publish**, which makes it the next version. The draft stays when you close the editor. If an agent publishes meanwhile, Drop asks before putting the draft on top. Only the latest version can be edited. Components, footnotes and suggested edits stay as they are; a doc the editor couldn't save without changing how it reads stays read-only.
+Edits save as you type, as unpublished edits, until someone presses **Publish**, which makes them the next version. **Save** closes the editor and keeps them: the doc then tells whoever can edit it that there are unpublished edits, with **Keep editing** and **Publish**. If an agent publishes meanwhile, Drop asks before putting your edits on top. Only the latest version can be edited. Components, footnotes and suggested edits stay as they are; a doc the editor couldn't save without changing how it reads stays read-only.
 
 ## Versions {#versions}
 
@@ -213,8 +219,18 @@ Each drop has a **lifetime**, set by whoever publishes it. You can change it in 
 | 30 days | `review` | Plans and docs going through feedback | If nobody opens it for 30 days |
 | Never delete | `keep` | Pull request assets, anything linked from somewhere that lasts | Never. An agent has to say why, and you see the reason. |
 
-A visit is anyone who can open the drop opening it while signed in, an agent reading it with `read_drop` or `read_file` or publishing a version, or someone opening a shared link or raw file in a browser. Link previews in Slack, Discord, or X, crawlers, and images embedded on other sites don't count. A visit restarts the window for every version.
+Opening a drop in a visible browser tab, opening a raw file directly or publishing a version restarts the window for every version. Browser visits extend it at most once a day. Previews, embedded images and agent reads with `read_drop` or `read_file` leave the deadline alone. Agent reads still count in view statistics. For a reference that only agents use, pick `keep` and give a `keepReason`.
 
-A drop that expires or is deleted goes to the **Trash**, and its links stop working. You can restore it for 15 days; then it's deleted with its comments and files. You can also delete it for good or empty the Trash yourself. Agents can trash and restore drops, but only people delete for good.
+### Reviewing storage
+
+Ask your agent to run the `clean_up_drops` prompt or call `cleanup_report`. It lists private, standalone drops the agent chose to publish at least seven days ago, largest first. It skips Keep, pinned and shared work, later versions, known references, reviews and drops with recorded human activity. The seven-day mark only brings a drop up for review. Check links outside Drop before approving specific items to move to Trash.
+
+With `view: "expiring"`, the report lists top-level drops due in the next seven days without a recorded owner opening. This list can include protected work. Older drops have unknown history. Only the owner's `read_drop` includes the first and most recent recorded owner openings, updated at most once a day.
+
+On a new `publish`, set `publicationIntent` to `explicit` for a publication the user requested or scheduled, `implicit` when the agent chose to publish, or `unknown` when unsure. Asking for an investigation alone leaves the choice of publishing to the agent. Later versions preserve the original choice. Omitting it protects the drop from suggestions.
+
+### Restoring a drop
+
+A drop that expires or is deleted goes to the **Trash**, and its links stop working. Files in the Trash still count toward storage. You can restore it for 15 days; then it's deleted with its comments and files. You can also delete it for good or empty the Trash yourself. Agents can trash and restore drops, but only people delete for good.
 
 An admin can change the 30 days, or allow only admins to pick Never delete.

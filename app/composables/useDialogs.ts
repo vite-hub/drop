@@ -6,7 +6,7 @@ const SiteModal = defineAsyncComponent(() => import("~/components/SiteModal.vue"
 const FolderModal = defineAsyncComponent(() => import("~/components/FolderModal.vue"))
 const MoveModal = defineAsyncComponent(() => import("~/components/MoveModal.vue"))
 
-function useDialog<T extends Component>(component: T) {
+export function useDialog<T extends Component>(component: T) {
   const overlay = useOverlay()
   const create = () => overlay.create(component, { destroyOnClose: true })
   const active = new Set<ReturnType<typeof create>>()

@@ -68,9 +68,26 @@ async function adoptAttachments(doc: DropRow, source: string) {
           eq(drops.ownerId, doc.ownerId),
           inArray(drops.kind, ["image", "file"]),
           isNull(drops.parentId),
+          isNull(drops.trashedAt),
           ne(drops.id, doc.id),
         ),
       )
+}
+
+export function publicationFields(
+  who: Identity,
+  input: LifetimeInput,
+  previous?: DropRow | null,
+): Pick<DropRow, "publicationIntent" | "ownerFirstOpenedAt" | "ownerLastOpenedAt"> {
+  return {
+    publicationIntent: previous
+      ? previous.publicationIntent
+      : who.actorKind === "browser"
+        ? "explicit"
+        : (input.publicationIntent ?? "unknown"),
+    ownerFirstOpenedAt: previous?.ownerFirstOpenedAt ?? null,
+    ownerLastOpenedAt: previous?.ownerLastOpenedAt ?? null,
+  }
 }
 
 export function lifetimeFields(
@@ -186,7 +203,7 @@ export async function createDocDrop(
     slug?: string
     nameFromSlug?: boolean
     supersedes?: string
-    acceptedSuggestionId?: string
+    acceptedSuggestion?: { id: string; updatedAt: number }
     undoneSuggestionId?: string
     share?: Share
     folder?: DropRow
@@ -349,6 +366,7 @@ export async function createDocDrop(
         updatedAt: now,
         placedAt: own?.placedAt ?? (await nextPlacedAt(folder?.id, now)),
         lastAccessedAt: now,
+        ...publicationFields(who, input, previous),
         ...life,
         note: input.note?.trim() || null,
         trashedAt: null,
@@ -395,7 +413,7 @@ export async function createDocDrop(
               ),
               db
                 .update(drops)
-                .set(row)
+                .set({ ...row, ownerFirstOpenedAt: undefined, ownerLastOpenedAt: undefined })
                 .where(and(eq(drops.id, own.id), eq(drops.version, own.version))),
             ]
           : [db.insert(drops).values(row)]
@@ -410,19 +428,22 @@ export async function createDocDrop(
             ),
             ...textStatements(row, text),
             ...(folder ? [touchFolder(folder.id, now)] : []),
-            ...(input.acceptedSuggestionId
+            ...(input.acceptedSuggestion
               ? [
                   db
                     .delete(suggestionAcceptances)
                     .where(
                       and(
-                        eq(suggestionAcceptances.threadId, input.acceptedSuggestionId),
+                        eq(suggestionAcceptances.threadId, input.acceptedSuggestion.id),
                         isNotNull(suggestionAcceptances.undoneVersion),
                       ),
                     ),
-                  db
-                    .insert(suggestionAcceptances)
-                    .values({ threadId: input.acceptedSuggestionId, dropId: row.id, version: row.version }),
+                  db.insert(suggestionAcceptances).values({
+                    threadId: input.acceptedSuggestion.id,
+                    dropId: row.id,
+                    version: row.version,
+                    threadUpdatedAt: input.acceptedSuggestion.updatedAt,
+                  }),
                 ]
               : []),
             ...(input.undoneSuggestionId
@@ -704,6 +725,7 @@ export async function publishApp(
           draftImage: false,
           teamId: null,
           lastAccessedAt: now,
+          ...publicationFields(who, input, row),
           ...life,
           note,
           trashedAt: null,

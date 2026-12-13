@@ -11,6 +11,7 @@ const items = computed<DropdownMenuItem[][]>(() => [
   [{ type: "label", slot: "account" as const }],
   [{ label: "Theme", slot: "theme" as const, onSelect: (event: Event) => event.preventDefault() }],
   [
+    { label: "Developers", icon: "i-mingcute-code-line", to: WEBHOOKS_PATH },
     {
       label: "Keyboard shortcuts",
       icon: "i-mingcute-keyboard-line",

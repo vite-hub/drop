@@ -16,7 +16,13 @@ import { commentsSchema } from "vite-hub/comments/database"
 import { chunkParameters, db } from "vite-hub/database"
 import type { CommentAgent, CommentAttachment, CommentReply, DropComment } from "#shared/types"
 import comments, { editing, peopleByIds } from "../comments"
-import { commentCleanup, commentReplySessions, commentResolutionSessions, drops } from "../databases/default/index"
+import {
+  commentCleanup,
+  commentReplySessions,
+  commentResolutionSessions,
+  drops,
+  inboxDeliveries,
+} from "../databases/default/index"
 import { attachmentsUnder, deleteImages, toAttachment } from "./comment-images"
 import type { DropRow } from "./drops"
 import type { Identity } from "./identity"
@@ -502,14 +508,16 @@ export async function findCommentByNumber(row: Commented, n: number, list?: Comm
   return own && (!where.shot || own.meta.dropId === row.id) ? own : null
 }
 
-const settled = (thread: CommentThread) =>
-  thread.status === "resolved" && thread.messages.every((message) => message.createdAt <= (thread.resolvedAt ?? 0))
-
 const positiveInteger = v.pipe(v.number(), v.integer(), v.minValue(1))
-export const Resolves = v.union([
-  v.pipe(v.array(v.object({ n: positiveInteger, updatedAt: positiveInteger })), v.maxLength(90)),
-  v.pipe(v.array(v.pipe(v.number(), v.integer())), v.maxLength(90)),
-])
+export const Resolves = v.pipe(
+  v.union([
+    v.pipe(v.array(v.object({ n: positiveInteger, updatedAt: positiveInteger })), v.maxLength(90)),
+    v.pipe(v.array(v.pipe(v.number(), v.integer())), v.maxLength(90)),
+  ]),
+  v.description(
+    "Close addressed comments with { n, updatedAt } from read_drop. Threads changed since that read stay open and appear in changed. Bare numbers skip the timestamp check.",
+  ),
+)
 
 export async function resolveComments(
   row: Commented,
@@ -532,7 +540,7 @@ export async function resolveComments(
       changed.push(n)
       continue
     }
-    if (!thread || settled(thread)) continue
+    if (!thread || thread.status === "resolved") continue
     if (await setResolved(thread, true, who, declared, thread.updatedAt)) threads.push(thread)
     else changed.push(n)
   }
@@ -567,6 +575,19 @@ export async function setResolved(
   if (error?.code === "COMMENTS_THREAD_CHANGED" || (ifUpdatedAt !== undefined && error?.code === "COMMENTS_NOT_FOUND"))
     return
   if (error) throw commentsFailure(error)
+  const messages = commentsSchema.vitehubCommentMessages
+  await db
+    .update(inboxDeliveries)
+    .set({ done: true, doneBy: actor?.name ?? who?.name })
+    .where(
+      and(
+        inArray(
+          inboxDeliveries.messageId,
+          db.select({ id: messages.id }).from(messages).where(eq(messages.threadId, thread.id)),
+        ),
+        sql`${inboxDeliveries.at} <= ${updated.resolvedAt}`,
+      ),
+    )
   const url = actor && sessionThreadOf(declared)
   if (url && who && updated.resolvedAt !== undefined) {
     const values = { userId: who.userId, resolvedAt: updated.resolvedAt, url }

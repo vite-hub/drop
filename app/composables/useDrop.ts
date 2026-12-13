@@ -7,7 +7,7 @@ import type { CommentPlace, SiteCommentPlace } from "../utils/comment-outbox"
 
 export type Sent<T> = { value: T } | { error?: string }
 
-function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number | undefined>, publicView = false) {
+function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number | undefined>) {
   const notify = useNotify()
   const query = computed(() => (toValue(version) ? { v: toValue(version) } : {}))
   const route = useRoute()
@@ -51,10 +51,12 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     prefetchedComments = false
     void comments.refresh()
   })
-  function visit(detail: DropDetail | undefined, initial = false) {
-    if (!detail) return
+  let visited: string | undefined
+  function visit() {
+    const detail = drop.data.value
+    if (!detail || detail.id === visited || document.visibilityState !== "visible") return
+    visited = detail.id
     const prefetched = prefetchedDrops.delete(toRaw(detail))
-    if (!prefetched && !(initial && publicView)) return
     $fetch(`/api/drops/${detail.id}/visit`, {
       method: "POST",
       ...(prefetched ? { query: { prefetched: 1 } } : {}),
@@ -64,8 +66,8 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     mounted = true
     if (prefetchedComments) void comments.refresh()
     prefetchedComments = false
-    visit(drop.data.value, true)
-    watch(drop.data, (detail) => visit(detail), { flush: "post" })
+    useEventListener(document, "visibilitychange", visit)
+    watch(() => drop.data.value?.id, visit, { immediate: true, flush: "post" })
   })
 
   const wrote = createEventHook<void>()
@@ -85,7 +87,15 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
       void wrote.trigger()
     },
     replied(_requestId, threadId, reply) {
-      setReplies(threadId, (replies) => [...replies.filter((item) => item.id !== reply.id), reply])
+      updateComment(threadId, (comment) => {
+        const reopens = comment.resolved && !reply.agent && reply.createdAt > (comment.resolvedAt ?? 0)
+        const replies = [...comment.replies.filter((item) => item.id !== reply.id), reply]
+        return {
+          ...comment,
+          ...(reopens ? { resolved: false, resolvedAt: null, resolvedBy: null } : {}),
+          replies: replies.sort((a, b) => a.createdAt - b.createdAt),
+        }
+      })
       void wrote.trigger()
     },
     refresh: () => Promise.all([comments.refresh(), refreshNuxtData(keys.review(toValue(id)))]),
@@ -226,6 +236,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
           ),
         )
       }
+      if (resolved) void refreshNuxtData([keys.inbox, keys.inboxDone])
       void wrote.trigger()
     } catch (error) {
       comments.data.value = before
@@ -245,10 +256,9 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     }
   }
 
-  const setReplies = (commentId: string, change: (replies: CommentReply[]) => CommentReply[]) =>
-    updateSavedComments((before) =>
-      before.map((comment) => (comment.id === commentId ? { ...comment, replies: change(comment.replies) } : comment)),
-    )
+  function updateComment(commentId: string, change: (comment: DropComment) => DropComment) {
+    updateSavedComments((before) => before.map((comment) => (comment.id === commentId ? change(comment) : comment)))
+  }
 
   async function addReply(
     commentId: string,
@@ -318,7 +328,10 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     if (requestId) return discard(requestId, "Couldn't delete the reply")
     try {
       await $fetch(`/api/comments/${commentId}/replies/${replyId}`, { method: "DELETE" })
-      setReplies(commentId, (replies) => replies.filter((reply) => reply.id !== replyId))
+      updateComment(commentId, (comment) => ({
+        ...comment,
+        replies: comment.replies.filter((reply) => reply.id !== replyId),
+      }))
       void wrote.trigger()
     } catch (error) {
       notify.fail("Couldn't delete the reply", error)

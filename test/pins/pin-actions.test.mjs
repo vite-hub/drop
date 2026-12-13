@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { useEventBus } from "@vueuse/core"
 import { afterEach, test, vi } from "vite-plus/test"
 import { computed, effectScope, reactive, ref, toRaw, toRef } from "vue"
 import { warmDrop } from "../../app/composables/useFolderReview"
@@ -34,7 +35,9 @@ function setup(data, fetch) {
   vi.stubGlobal("keys", keys)
   vi.stubGlobal("invalidatePrefetchedDrop", invalidatePrefetchedDrop)
   vi.stubGlobal("computed", computed)
-  vi.stubGlobal("useNotify", () => ({ say: vi.fn(), fail: vi.fn() }))
+  vi.stubGlobal("ref", ref)
+  vi.stubGlobal("useEventBus", useEventBus)
+  vi.stubGlobal("useNotify", () => ({ say: vi.fn(), done: vi.fn(), fail: vi.fn(), privateEmbeds: vi.fn() }))
   vi.stubGlobal("useConfirm", () => undefined)
   vi.stubGlobal("useRoute", () => ({ query: {} }))
   vi.stubGlobal("onMounted", () => {})
@@ -44,6 +47,31 @@ function setup(data, fetch) {
   vi.stubGlobal("$fetch", fetch)
   return refresh
 }
+
+test("moving a card out of a folder signals the open Inbox to reload membership", async () => {
+  const doc = { id: "doc", title: "Task", parentId: "folder" }
+  setup({}, async () => ({ ...doc, parentId: null }))
+  const refresh = vi.fn()
+  const off = useEventBus("drop:moved").on(refresh)
+  try {
+    assert.equal(await useDropActions().move(doc, null), true)
+    assert.equal(refresh.mock.calls.length, 1)
+  } finally {
+    off()
+  }
+})
+
+test("sharing refreshes the open revision without replacing it with the latest summary", async () => {
+  const doc = { id: "doc", version: 1, share: "private" }
+  const key = keys.drop(doc.id, 1)
+  const other = keys.drop("other", 1)
+  const data = { [key]: doc, [other]: { id: "other" } }
+  const refresh = setup(data, async () => ({ ...doc, version: 2, share: "public" }))
+  assert.equal(await useDropActions().setShare(doc, "public"), true)
+  assert.ok(refresh.mock.calls.flat(2).includes(key))
+  assert.ok(!refresh.mock.calls.flat(2).includes(other))
+  assert.equal(data[key].version, 1)
+})
 
 test("opening a warmed row after renaming shows the saved title", async () => {
   const doc = { id: "doc", link: "share", parentId: "folder", title: "Before" }

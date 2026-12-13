@@ -3,6 +3,7 @@ export const DEFAULT_EXPIRY_DAYS = 30
 export const TEMPORARY_DAYS = 14
 export const TRASH_DAYS = 15
 
+export const PUBLICATION_INTENTS = ["explicit", "implicit", "unknown"] as const
 export const LIFETIMES = ["temporary", "review", "keep"] as const
 export type Lifetime = (typeof LIFETIMES)[number]
 export const MAX_KEEP_REASON = 280

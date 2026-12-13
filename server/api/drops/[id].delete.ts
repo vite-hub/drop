@@ -14,7 +14,8 @@ export default defineValidatedHandler({
     const drop = await findDrop(await routeId(event), event)
     const forever = event.url.searchParams.has("forever")
     const can = drop && permissions(drop, who)
-    if (!drop || !can || isAttachment(drop) || !(forever ? can.manage : can.trash))
+    const trashedAttachment = forever && drop?.raw?.trashedAt != null
+    if (!drop || !can || (isAttachment(drop) && !trashedAttachment) || !(forever ? can.manage : can.trash))
       throw new HTTPError({ status: 404, statusText: "No drop with that id." })
     if (!forever) return updateDrop(drop, who, { trashed: true }, event)
     if (who.actorKind !== "browser")

@@ -1,7 +1,7 @@
 import { defineHandler, HTTPError } from "vite-hub/server"
 import { promptMarkdown, waitingForAnswer } from "#shared/feedback"
 import { readerOf } from "../../utils/comments"
-import { dropPageUrl, permissions } from "../../utils/drops"
+import { dropPageUrl } from "../../utils/drops"
 import { openable, reviewApi, reviewSession, waitingSiteItems } from "../../utils/review"
 
 export default reviewApi(
@@ -13,9 +13,7 @@ export default reviewApi(
     const items = await waitingSiteItems(site, readerOf(who, null), event.url.origin, claims.o)
     const waiting = waitingForAnswer(items, { me: who.userId })
     return {
-      prompt: waiting.length
-        ? promptMarkdown({ ...site, isOwner: permissions(site, who).manage }, link, waiting)
-        : null,
+      prompt: waiting.length ? promptMarkdown(site, link, waiting) : null,
     }
   }),
 )

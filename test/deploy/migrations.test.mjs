@@ -236,10 +236,7 @@ test("a database Drizzle Kit 0.x migrated to any point upgrades its ledger and r
 
 test("the latest Drizzle snapshot includes all migrated columns of its registered tables", () => {
   const directory = new URL("../../server/databases/default/migrations/", import.meta.url)
-  const latest = dropMigrations()
-    .map((migration) => migration.tag)
-    .sort()
-    .at(-1)
+  const latest = dropMigrations().at(-1).tag
   const snapshot = JSON.parse(readFileSync(new URL(`${latest}/snapshot.json`, directory), "utf8"))
   const database = new DatabaseSync(":memory:")
   try {
@@ -585,5 +582,115 @@ test("each drop is placed where it was last updated, so a folder keeps the order
     )
   } finally {
     database.close()
+  }
+})
+
+test("a D1 that recorded every earlier migration gets the Inbox's tables, and keeps its rows and its cascades", async () => {
+  const database = new DatabaseSync(":memory:")
+  const all = dropMigrations()
+  const inbox = all.find((migration) => migration.name.endsWith("_inbox.sql"))
+  assert.ok(inbox, "the inbox is a migration")
+  try {
+    database.exec("PRAGMA foreign_keys = ON")
+    database.exec(
+      "CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)",
+    )
+    for (const migration of all.slice(0, all.indexOf(inbox))) {
+      database.exec(migration.sql.replaceAll("--> statement-breakpoint", ""))
+      database.prepare("INSERT INTO d1_migrations (name) VALUES (?)").run(migration.name)
+    }
+    database.exec(`
+      INSERT INTO user (id, name, email) VALUES ('ana', 'Ana', 'ana@example.com'), ('bob', 'Bob', 'bob@example.com');
+      INSERT INTO drops (id, owner_id, kind, title, filename, actor_kind, actor_name, created_at, updated_at)
+        VALUES ('doc', 'ana', 'markdown', 'Doc', 'doc.md', 'agent', 'Agent', 1, 1);
+    `)
+    await migrateD1(database)
+    assert.deepEqual(
+      ledger(database),
+      all.map((item) => item.name),
+    )
+    const tables = database
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'inbox_%' ORDER BY name")
+      .all()
+      .map((row) => row.name)
+    assert.deepEqual(tables, ["inbox_deliveries", "inbox_follows", "inbox_messages", "inbox_task_receipts"])
+    assert.equal(database.prepare("SELECT count(*) AS n FROM drops").get().n, 1)
+
+    database
+      .prepare(
+        "INSERT INTO inbox_messages (id, conversation_id, sender_id, recipient_id, kind, subject, body, drop_id, created_at) VALUES ('m1', 'cv', 'ana', 'bob', 'share', 's', 'b', 'doc', 1)",
+      )
+      .run()
+    database.prepare("INSERT INTO inbox_follows (user_id, folder_id, at) VALUES ('bob', 'doc', 1)").run()
+    assert.throws(
+      () => database.prepare("INSERT INTO inbox_follows (user_id, folder_id, at) VALUES ('bob', 'doc', 2)").run(),
+      /UNIQUE/,
+    )
+    assert.equal(database.prepare("SELECT queue FROM inbox_follows WHERE user_id = 'bob'").get().queue, 0)
+    database.prepare("INSERT INTO inbox_task_receipts (user_id, drop_id, version) VALUES ('ana', 'doc', 1)").run()
+    // A deleted drop leaves the message and drops its follow; a deleted account takes its messages.
+    database.prepare("DELETE FROM drops WHERE id = 'doc'").run()
+    assert.equal(database.prepare("SELECT drop_id FROM inbox_messages WHERE id = 'm1'").get().drop_id, null)
+    assert.equal(database.prepare("SELECT count(*) AS n FROM inbox_follows").get().n, 0)
+    assert.equal(database.prepare("SELECT count(*) AS n FROM inbox_task_receipts").get().n, 0)
+    database.prepare("DELETE FROM user WHERE id = 'bob'").run()
+    assert.equal(database.prepare("SELECT count(*) AS n FROM inbox_messages").get().n, 0)
+    await migrateD1(database)
+    assert.deepEqual(
+      ledger(database),
+      all.map((item) => item.name),
+    )
+  } finally {
+    database.close()
+  }
+})
+
+test("only human follow-ups reopen Drop and site threads, including replies saved before migration", () => {
+  const db = new DatabaseSync(":memory:")
+  try {
+    const all = dropMigrations()
+    const index = all.findIndex(({ name }) => name === "0049_reopen_followups.sql")
+    assert.ok(index > 0)
+    for (const migration of all.slice(0, index)) db.exec(migration.sql)
+    const thread = db.prepare(`INSERT INTO vitehub_comment_threads
+      (id, scope, n, subject_kind, subject_id, anchor, status, resolved_at, resolved_by, author_id, created_at, updated_at)
+      VALUES (?, 'review', ?, ?, 'doc', '{}', 'resolved', ?, '{"id":"ada"}', 'ada', 1, 5)`)
+    const write = db.prepare(`INSERT INTO vitehub_comment_messages
+      (id, thread_id, body, author_id, actor, mentions, attachments, created_at)
+      VALUES (?, ?, 'Note', 'ada', ?, '[]', '[]', ?)`)
+    const open = () =>
+      db
+        .prepare("SELECT n FROM vitehub_comment_threads WHERE status = 'open' ORDER BY n")
+        .all()
+        .map((row) => row.n)
+    for (const [n, kind, at] of [
+      [1, "drop", 2],
+      [2, "site", 2],
+      [3, "page", 2],
+      [4, "drop", 4],
+      [5, "site", null],
+      [6, "drop", 2],
+    ]) {
+      thread.run(String(n), n, kind, at)
+      write.run("first" + n, String(n), null, 1)
+      write.run("reply" + n, String(n), n === 6 ? '{"name":"Agent"}' : null, 3)
+    }
+    assert.deepEqual(open(), [])
+    db.exec(all[index].sql)
+    assert.deepEqual(open(), [1, 2])
+    assert.equal(db.prepare("SELECT count(*) AS n FROM vitehub_comment_messages").get().n, 12)
+    assert.equal(db.prepare("SELECT count(*) AS n FROM vitehub_comment_threads WHERE updated_at = 5").get().n, 6)
+    write.run("page", "3", null, 6)
+    write.run("agent", "4", '{"name":"Agent"}', 6)
+    write.run("guest", "5", null, 6)
+    assert.deepEqual(open(), [1, 2, 5])
+    assert.equal(
+      db
+        .prepare("SELECT count(*) AS n FROM vitehub_comment_threads WHERE resolved_by IS NULL AND resolved_at IS NULL")
+        .get().n,
+      3,
+    )
+  } finally {
+    db.close()
   }
 })

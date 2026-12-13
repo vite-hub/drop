@@ -3,7 +3,7 @@ import type { DropDetail } from "#shared/types"
 
 export function useLifetime(drop: () => DropDetail) {
   const { data: me } = useMe()
-  const { setLifetime } = useDropActions()
+  const { setLifetime, refreshDetails } = useDropActions()
   const notify = useNotify()
   const days = computed(() => me.value?.expiry.days ?? 0)
   const folder = computed(() => (drop().parentId ? drop().ancestors[0] : undefined))
@@ -16,9 +16,10 @@ export function useLifetime(drop: () => DropDetail) {
 
   async function run(change: { lifetime?: Lifetime; renew?: true }, done?: string) {
     busy.value = true
-    const target = folder.value ?? drop()
+    const card = drop()
+    const target = folder.value ?? card
     const ok = await setLifetime(target, change)
-    if (ok && folder.value) await refreshNuxtData(keys.drop(drop().id))
+    if (ok && target.id !== card.id) await refreshDetails(card.id)
     if (ok && done) notify.done(done)
     busy.value = false
   }

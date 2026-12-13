@@ -166,10 +166,26 @@ const mcp = async (method, params = {}) =>
     })
   ).json()
 assert.ok((await mcp("server/discover")).result.capabilities.extensions["io.modelcontextprotocol/skills"])
-assert.deepEqual(
-  (await mcp("tools/list")).result.tools.map((tool) => tool.name),
-  ["publish", "read_drop", "list_drops", "update_drop", "create_code_image"],
-)
+const toolNames = new Set((await mcp("tools/list")).result.tools.map((tool) => tool.name))
+for (const name of [
+  "publish",
+  "read_drop",
+  "list_drops",
+  "update_drop",
+  "create_code_image",
+  "inbox_list",
+  "inbox_conversation",
+  "inbox_follow",
+  "inbox_mark_read",
+  "inbox_reply",
+  "notify_user",
+])
+  assert.ok(toolNames.has(name), `Missing MCP tool ${name}`)
+const inbox = (await mcp("tools/call", { name: "inbox_list", arguments: {} })).result.structuredContent
+assert.ok(Array.isArray(inbox.items))
+const cliPage = await fetch(new URL("/api/inbox", origin), { headers: auth, signal: timeout() })
+assert.equal(cliPage.status, 200)
+assert.deepEqual((await cliPage.json()).following, inbox.following)
 const mcpDrop = (
   await mcp("tools/call", {
     name: "publish",

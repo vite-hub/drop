@@ -15,7 +15,7 @@ definePageMeta({
 
 useSeoMeta({ title: "Drops" })
 const { data: drops, status, error, refresh } = useDrops()
-const { remove, restore, deleteForever, emptyTrash, createFolder, newSite } = useDropActions()
+const { remove, restore, deleteForever, emptyTrash, emptyingTrash, createFolder, newSite } = useDropActions()
 const folderDialog = useFolderDialog()
 const { data: me } = useMe()
 const team = computed(() => me.value?.mode === "team")
@@ -227,6 +227,7 @@ async function newTeamFolder() {
                 color="error"
                 icon="i-mingcute-delete-2-line"
                 label="Empty Trash"
+                :loading="emptyingTrash"
                 size="sm"
                 variant="ghost"
                 @click="emptyTrash(trash.length)"
@@ -271,7 +272,7 @@ async function newTeamFolder() {
                   </button>
                 </UTooltip>
               </div>
-              <InboxPopover />
+              <LazyInboxPopover />
             </div>
 
             <p v-if="place === 'trash'" class="-mt-2 mb-6 text-sm text-muted">
@@ -329,7 +330,10 @@ async function newTeamFolder() {
               v-else-if="place === 'with-me' && !withMe.length"
               class="rounded-lg border border-dashed border-default px-6 py-16 text-center"
             >
-              <UIcon :name="team ? 'i-mingcute-group-2-line' : 'i-mingcute-inbox-line'" class="size-6 text-dimmed" />
+              <UIcon
+                :name="team ? 'i-mingcute-group-2-line' : 'i-mingcute-folder-open-line'"
+                class="size-6 text-dimmed"
+              />
               <p class="mt-3 font-medium text-highlighted">
                 {{ team ? "No team folders yet" : "Nothing shared with you yet" }}
               </p>

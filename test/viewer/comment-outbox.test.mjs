@@ -129,6 +129,32 @@ function open(id = "doc") {
   state.onWrote(wrote)
   return { state, wrote, close: () => scope.stop() }
 }
+test("a background tab sends one visit when it becomes visible, then one per new drop", async () => {
+  const mount = globalThis.onMounted
+  globalThis.onMounted = (run) => run()
+  document.visibilityState = "hidden"
+  try {
+    const { state } = open()
+    answer = async () => {}
+    state.drop.data.value = { id: "doc" }
+    await setImmediate()
+    const visits = () => fetches.filter(({ url }) => url.endsWith("/visit")).map(({ url }) => url)
+    assert.deepEqual(visits(), [])
+    document.visibilityState = "visible"
+    document.dispatchEvent(new Event("visibilitychange"))
+    document.dispatchEvent(new Event("visibilitychange"))
+    state.drop.data.value = { id: "doc" }
+    await setImmediate()
+    assert.deepEqual(visits(), ["/api/drops/doc/visit"])
+    state.drop.data.value = { id: "next" }
+    await setImmediate()
+    assert.deepEqual(visits(), ["/api/drops/doc/visit", "/api/drops/next/visit"])
+  } finally {
+    globalThis.onMounted = mount
+    document.visibilityState = "visible"
+  }
+})
+
 const place = { kind: "area", selector: "#chart", ox: 10, oy: 20, ow: 100, oh: 200, label: "Chart" }
 const comment = (id, body, requestId) => ({
   ...toDrop(id, body),
@@ -256,6 +282,58 @@ test.each([
   )
 })
 
+test("Send all retries refused comments and sends the waiting reply once", async () => {
+  const { state } = open()
+  answer = (_url, body) =>
+    Promise.reject(Object.assign(new Error("Not sent"), { status: body.body === "First" ? 400 : 402 }))
+  await state.addComment(place, "First")
+  await state.addComment(place, "Second")
+  await vi.waitFor(() => assert.equal(app.entries.value[1]?.error?.status, 402))
+  const [first, second] = app.entries.value
+  assert.equal(first.status, "failed")
+  await state.addReply(second.id, "Reply")
+  const keys = app.entries.value.map((entry) => entry.requestId)
+
+  answer = (url, body) =>
+    url.endsWith("/replies") ? reply("reply", body.body) : comment(body.body, body.body, body.requestId)
+  await app.retry()
+  await vi.waitFor(() => assert.equal(app.entries.value.length, 0))
+  assert.deepEqual(
+    fetches.slice(2).map(({ body }) => body.requestId),
+    keys,
+  )
+  assert.equal(fetches.at(-1).url, "/api/comments/Second/replies")
+})
+
+test("Send all retries a quota refusal without blocking another drop or sending its dependent reply", async () => {
+  const { state: limited } = open("limited")
+  const { state: other } = open("other")
+  answer = () => Promise.reject(Object.assign(new Error("Not sent"), { status: 400 }))
+  await limited.addComment(place, "At quota", [new File(["png"], "chart.png", { type: "image/png" })])
+  await vi.waitFor(() => assert.equal(app.entries.value[0]?.error?.status, 400))
+  await other.addComment(place, "Other drop")
+  await vi.waitFor(() => assert.equal(app.entries.value[1]?.error?.status, 400))
+  const [parent, independent] = app.entries.value
+  await limited.addReply(parent.id, "Waiting for parent")
+  answer = () => Promise.reject(Object.assign(new Error("At quota"), { status: 402 }))
+  await app.retry(parent.id)
+  await vi.waitFor(() => assert.equal(app.entries.value[0]?.error?.status, 402))
+
+  answer = (url, body) =>
+    url.includes("/limited/")
+      ? Promise.reject(Object.assign(new Error("At quota"), { status: 402 }))
+      : comment("accepted", body.body, body.requestId)
+  await app.retry()
+  await vi.waitFor(() => assert.equal(app.entries.value.length, 2))
+  assert.deepEqual(
+    fetches.slice(3).map(({ body }) => body.requestId),
+    [parent.requestId, independent.requestId],
+  )
+  assert.equal(app.entries.value[0].error.status, 402)
+  assert.equal(app.entries.value[0].files[0].name, "chart.png")
+  assert.equal(app.entries.value[1].input.threadId, parent.id)
+})
+
 test("a reply to a queued site screenshot uses its actual thread ID after replay", async () => {
   const { state } = open("site")
   const shot = new Blob(["screenshot"], { type: "image/png" })
@@ -299,6 +377,27 @@ test("a comment sent with no network returns at once, shows waiting, and lands o
   assert.equal(fetches[1].body.requestId, fetches[0].body.requestId, "the resend keeps the retry key")
   assert.equal(fetches[1].body.selector, "#chart")
   assert.equal(wrote.mock.calls.length, 1)
+})
+
+test("a saved follow-up reopens the viewer thread unless it was resolved again", async () => {
+  const { state } = open()
+  const closed = { ...comment("c1", "Check the chart"), resolved: true, resolvedAt: 2, resolvedBy: ada }
+  state.comments.data.value = [closed]
+  answer = () => ({ ...reply("r1", "Still broken"), createdAt: 3 })
+  await state.addReply("c1", "Still broken")
+  await vi.waitFor(() => assert.equal(state.comments.data.value[0].replies.length, 1))
+  const [reopened] = state.comments.data.value
+  assert.deepEqual([reopened.resolved, reopened.resolvedAt, reopened.resolvedBy], [false, null, null])
+
+  state.comments.data.value = [{ ...closed, resolvedAt: 5, replies: [{ ...reply("r2", "Fixed"), createdAt: 4 }] }]
+  await state.addReply("c1", "Still broken")
+  await vi.waitFor(() => assert.equal(state.comments.data.value[0].replies.length, 2))
+  const [later] = state.comments.data.value
+  assert.equal(later.resolved, true)
+  assert.deepEqual(
+    later.replies.map((item) => item.id),
+    ["r1", "r2"],
+  )
 })
 
 test("a reply to a waiting comment waits for it, then lands under it", { timeout: 10_000 }, async () => {

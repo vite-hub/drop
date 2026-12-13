@@ -1,7 +1,7 @@
 import { type H3Event, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
-import { AgentInputSchema, agentMetadata } from "#shared/agent"
-import { LIFETIMES, MAX_KEEP_REASON } from "#shared/expiry"
+import { WriterAgentInput, agentMetadata } from "#shared/agent"
+import { LIFETIMES, MAX_KEEP_REASON, PUBLICATION_INTENTS } from "#shared/expiry"
 import { MAX_SLUG, slugify } from "#shared/links"
 import { appLinkIssues, appPageLinks, MAX_LISTED_PAGES } from "#shared/project-bundle"
 import { reviewBookmarklet, reviewSnippet } from "#shared/review"
@@ -26,6 +26,8 @@ import { updateDrop } from "./drop-update"
 import { embedSection, embedWarnings, privateEmbeds } from "./embed-access"
 import { planPlacement, requireFolder } from "./folders"
 import type { Identity } from "./identity"
+import { sendInbox } from "./inbox"
+import { logError } from "./logs"
 import { createSiteDrop } from "./review"
 import { createLinkDrop } from "./link-items"
 import { DecisionsInput, toDecisions } from "./decisions"
@@ -44,14 +46,23 @@ const LONG_CHANGELOG = `Keep changelog to ${MAX_CHANGELOG} characters, like a co
 const ChangelogLength = v.pipe(v.string(), v.maxCodePoints(MAX_CHANGELOG))
 
 export const PublishInput = v.object({
-  agent: v.optional(
+  publicationIntent: v.optional(
     v.pipe(
-      AgentInputSchema,
+      v.picklist(PUBLICATION_INTENTS),
       v.description(
-        "Your model, harness, and reasoning level for this publish, as { model, harness, reasoningLevel, session }; a plain string is read as the model. session names where you run, as short identifiers: { harness, thread, project, repository, worktree, branch }. Report known values from your runtime; omit unknown fields. Supplied separately on every version, never inherited.",
+        "For a new drop, explicit if the user requested this publication or scheduled this delivery, implicit if you chose to publish the work to Drop, unknown if unsure. Asking for the work alone does not request publication. Later versions keep the original intent.",
       ),
     ),
   ),
+  notify: v.optional(
+    v.pipe(
+      v.boolean(),
+      v.description(
+        'Set true only when the user requested a completion notice. Sends the finished Drop to their own Inbox for review. Leave off for drafts and progress updates. If the result includes image upload URLs, no notice is sent; after uploading every image, call notify_user with kind: "review", the dropId, and a message body, without to.',
+      ),
+    ),
+  ),
+  agent: v.optional(WriterAgentInput),
   markdown: v.optional(
     v.pipe(
       v.string(),
@@ -106,7 +117,7 @@ export const PublishInput = v.object({
         ),
       }),
       v.description(
-        "Any other file up to 4 MiB: a screenshot, a PDF, or a doc saved as .md or .html, which publishes like markdown or html. Images get pin and area comments. Embed its fileUrl in a doc to make it part of that doc. Without base64 you get an uploadUrl: upload the file with `curl -T <path> '<uploadUrl>'`, which creates the drop and prints it with its fileUrl. For a .md with images, it also prints each image's uploadUrl.",
+        "Any other file up to 4 MiB: a screenshot, a PDF, or a doc saved as .md or .html, which publishes like markdown or html. For a generated screenshot, try local lossless compression before naming the file. Images get pin and area comments. Embed its fileUrl in a doc to make it part of that doc. Without base64 you get an uploadUrl: upload the file with `curl -T <path> '<uploadUrl>'`, which creates the drop and prints it with its fileUrl. For a .md with images, it also prints each image's uploadUrl.",
       ),
     ),
   ),
@@ -207,14 +218,7 @@ export const PublishInput = v.object({
     ),
   ),
   share: v.optional(v.pipe(v.picklist(SHARES), v.description(SHARE_INPUT))),
-  resolves: v.optional(
-    v.pipe(
-      Resolves,
-      v.description(
-        "Pass { n, updatedAt } from read_drop for each thread this version addresses. A changed thread stays pending in changed. Bare numbers still work without a review timestamp. Comments written on earlier versions count too. They're marked resolved, which is the answer: don't also reply to say it's done.",
-      ),
-    ),
-  ),
+  resolves: v.optional(Resolves),
   resources: v.optional(
     v.pipe(
       ResourcesInput,
@@ -239,6 +243,29 @@ export const PublishInput = v.object({
 export type PublishInput = v.InferOutput<typeof PublishInput>
 
 export async function publishInput(who: Identity, input: PublishInput, event: H3Event, upload?: Uint8Array) {
+  const published = await publishDrop(who, input, event, upload)
+  const drop = published.result
+  if (!input.notify || !("id" in drop)) return published
+  if ("images" in drop && Array.isArray(drop.images) && drop.images.length) {
+    const warning =
+      'No Inbox notice was sent because image uploads are pending. Call notify_user with kind: "review", this dropId, and a message body (no to) after uploading every image.'
+    return { text: `${published.text}\n\n${warning}`, result: { ...drop, notificationSkipped: warning } }
+  }
+  try {
+    await sendInbox(event, who, {
+      kind: "review",
+      dropId: drop.id,
+      body: input.changelog ?? input.note!,
+    })
+  } catch (error) {
+    logError(event, error, { action: "notify-publish", drop: { id: drop.id } })
+    const warning = "The Drop was published, but its Inbox notice failed. Do not publish it again."
+    return { text: `${published.text}\n${warning}`, result: { ...drop, notificationError: warning } }
+  }
+  return published
+}
+
+async function publishDrop(who: Identity, input: PublishInput, event: H3Event, upload?: Uint8Array) {
   const agent = agentMetadata(input.agent)
   const given = (["markdown", "html", "files", "archive", "file", "site", "board", "link"] as const).filter(
     (key) => input[key] !== undefined,
@@ -304,6 +331,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
         slug: input.slug,
         folder,
         share: input.share,
+        publicationIntent: input.publicationIntent,
         lifetime: input.lifetime,
         keepReason: input.keepReason,
         note: input.note ?? changelog,
@@ -335,6 +363,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
         slug: input.slug,
         folder,
         share: input.share,
+        publicationIntent: input.publicationIntent,
         lifetime: input.lifetime,
         keepReason: input.keepReason,
         note: input.note ?? changelog,
@@ -392,7 +421,14 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
   }
   let resources = links && addedResources(previous, links)
   const share = input.share ? { share: input.share } : {}
-  const life = { lifetime: input.lifetime, keepReason: input.keepReason, note: changelog, agent, base: input.base }
+  const life = {
+    publicationIntent: input.publicationIntent,
+    lifetime: input.lifetime,
+    keepReason: input.keepReason,
+    note: changelog,
+    agent,
+    base: input.base,
+  }
 
   let row
   let planned: DocImage[] = []

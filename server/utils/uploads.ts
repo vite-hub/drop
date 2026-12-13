@@ -10,6 +10,7 @@ import { isMember } from "./members"
 import { checkUploadLabelIcon } from "./labels"
 import { PublishInput } from "./publish"
 import { seal, unseal } from "./review"
+import { teamsOf } from "./teams"
 
 const UPLOAD_MINUTES = 15
 const MAX_TICKET = 12_288
@@ -51,7 +52,13 @@ export async function readUpload(event: H3Event, sealed: string, now = Date.now(
   const ticket = await unseal(event, "upload", UploadTicket, sealed, MAX_TICKET)
   if (!ticket || ticket.e <= now || (!ticket.i.file && !ticket.i.archive)) return null
   const who = await ticketIdentity(event, ticket)
-  return who && { who, input: ticket.i, id: ticket.j, expiresAt: ticket.e }
+  if (!who) return null
+  return {
+    who: { ...who, teams: await teamsOf(who.userId, event) },
+    input: ticket.i,
+    id: ticket.j,
+    expiresAt: ticket.e,
+  }
 }
 
 export async function ticketIdentity(

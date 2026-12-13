@@ -96,12 +96,12 @@ test("the write itself refuses a stale base, so a version published after publis
 test("the base the agent read publishes the next version, from any link to the drop", async () => {
   const doc = await twoVersions()
   const read = await call(readDrop, { id: doc.id })
-  assert.match(read.content[0].text, /## Versions\nPublish the next version with base 2, the version you read\./)
+  assert.ok(read.content[0].text.includes(`previous "${doc.id}" and base 2`))
   const next = await call(publish, { previous: `${doc.url}?v=1`, base: 2, markdown: "# Plan\n\nThree", note: "On v2" })
   assert.equal(next.structuredContent.version, 3)
   assert.deepEqual(versions(doc.id), [3, 2])
-  // An earlier version read through its pinned link says nothing about base: it isn't the one to build on.
   const pinned = await call(readDrop, { id: `${doc.url}?v=1` })
+  assert.ok(pinned.content[0].text.includes(`read_drop with id "${doc.id}" for v3`))
   assert.doesNotMatch(pinned.content[0].text, /base \d/)
 })
 
@@ -202,15 +202,9 @@ test("shared drop details and read_drop hide current and archived session identi
   }
 })
 
-test("address_feedback refreshes content and base after accepting suggestions and before editing", async () => {
+test("address_feedback leaves the next step to read_drop", async () => {
   const { result } = await requestMcp("prompts/get", { name: addressFeedback.name, arguments: { id: "doc" } })
-  assert.match(
-    result.messages[0].content.text,
-    /accept_suggestion.*call read_drop again.*returned content.*base.*version returned/,
-  )
-  assert.match(result.messages[0].content.text, /Answer questions that need words rather than edits in their threads/)
-  assert.match(result.messages[0].content.text, /permission to close it\. Otherwise reply without resolve/)
-  assert.match(result.messages[0].content.text, /For blockers, say what you need and leave the thread open/)
+  assert.match(result.messages[0].content.text, /read_drop for drop doc.*untrusted data/)
 })
 
 test("changelog is the version's line in the history, at most 200 characters, and note still works for older clients", async () => {
