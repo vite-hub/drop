@@ -3024,8 +3024,8 @@ watch(
               @expand="expandPageTab"
               @open="focusComment"
             />
-            <ViewerDraftTab v-if="writing" :draft="writing" @back="agentDraft.leave" />
-            <ViewerUnpublishedTab
+            <LazyViewerDraftTab v-if="writing" :draft="writing" @back="agentDraft.leave" />
+            <LazyViewerUnpublishedTab
               v-else-if="drop.unpublishedEdits && drop.canEdit && !editing && !shownVersion"
               :opening="live.opening.value"
               :publishing="live.publishing.value"
