@@ -29,6 +29,8 @@ for (const name of names) {
 test("pr-evidence serves the renderer's comark-ui skill and all its references", async () => {
   const { findSkill } = await import("../../server/utils/skills.ts")
   const files = findSkill("pr-evidence").files
+  const script = "scripts/compress-screenshot.py"
+  assert.ok(files.some((item) => item.path === script))
   const upstream = new URL("../../node_modules/comark-ui/dist/skills/comark-ui/", import.meta.url)
   const skill = await readFile(new URL("SKILL.md", upstream), "utf8")
   assert.equal(files.find((item) => item.path === "references/comark-ui/SKILL.md").text, skill)

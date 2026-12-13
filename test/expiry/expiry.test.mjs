@@ -82,14 +82,36 @@ test("a visit to any version restarts the drop's window, at most once a day", as
   vi.useFakeTimers({ toFake: ["Date"], now })
   insertDrop("doc", { version: 2, last_accessed_at: visitedDaysAgo(10) })
   insertVersion("doc", 1)
-  await recordVisit(request("/api/drops/doc?v=1"), await findDropAt("doc", 1), who, "beacon")
+  const reader = { ...who, userId: "reader" }
+  await recordVisit(request("/api/drops/doc?v=1", { headers: beacon }), await findDropAt("doc", 1), reader, "beacon")
   assert.equal(lastAccess("doc"), now)
 
   vi.advanceTimersByTime(DAY_MS / 2)
   const before = sql.prepare("SELECT total_changes() AS n").get().n
-  await recordVisit(request("/api/drops/doc"), await findDrop("doc"), who, "beacon")
+  await recordVisit(request("/api/drops/doc", { headers: beacon }), await findDrop("doc"), reader, "beacon")
   assert.equal(sql.prepare("SELECT total_changes() AS n").get().n, before, "a second visit the same day writes nothing")
   assert.equal(lastAccess("doc"), now)
+})
+
+test("the owner opens a visible drop independently of view counts and lifetime", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now })
+  insertDrop("doc", { lifetime: "keep", last_accessed_at: visitedDaysAgo(3) })
+  state.who = who
+  const visit = () => visitHandler(request("/api/drops/doc/visit", { method: "POST", id: "doc", headers: beacon }))
+  await detailHandler(request("/api/drops/doc", { id: "doc", headers: beacon }))
+  await settle()
+  state.who = { ...who, actorKind: "agent" }
+  await visit()
+  assert.equal((await findDrop("doc")).ownerFirstOpenedAt, null)
+  state.who = who
+  await visit()
+  vi.advanceTimersByTime(2 * DAY_MS)
+  await visit()
+  const doc = await findDrop("doc")
+  assert.equal(doc.ownerFirstOpenedAt, now)
+  assert.equal(doc.ownerLastOpenedAt, now + 2 * DAY_MS)
+  assert.equal(lastAccess("doc"), visitedDaysAgo(3))
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drop_views WHERE viewer = 'person'").get().n, 0)
 })
 
 test("anonymous unfurlers don't keep a drop alive; a reader's beacon does", async () => {
@@ -120,9 +142,10 @@ test("a signed-in prefetch neither renews nor counts a drop until it is opened",
   assert.equal(detail.id, "shared")
   assert.equal(lastAccess("shared"), visitedDaysAgo(20))
   assert.deepEqual(rows(), [0, 0])
-  await visitHandler(request("/api/drops/shared/visit?prefetched=1", { method: "POST", id: "shared" }))
+  await visitHandler(request("/api/drops/shared/visit?prefetched=1", { method: "POST", id: "shared", headers: beacon }))
   assert.equal(lastAccess("shared"), now)
   assert.deepEqual(rows(), [1, 1])
+  assert.equal((await findDrop("shared")).ownerFirstOpenedAt, null)
 })
 
 test("a raw file counts when opened directly, not when embedded", async () => {

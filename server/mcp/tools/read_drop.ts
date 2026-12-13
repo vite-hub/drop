@@ -13,7 +13,6 @@ import { readBoard } from "../../utils/boards"
 import { agentFile } from "../../utils/agent-file"
 import { listComments, toolbarThreadsOn } from "../../utils/comments"
 import { type ChildReview, childReviews, dropDetail, permissions } from "../../utils/drops"
-import { recordVisit } from "../../utils/expiry"
 import { type Identity, requireIdentity } from "../../utils/identity"
 import { noticeWorking } from "../../utils/presence"
 import { ownWatch, watchLine } from "../../utils/watch"
@@ -164,7 +163,6 @@ export default defineMcpTool({
     if (!drop || !permissions(drop, who).view) throw new HTTPError({ status: 404, message: `No drop with id ${id}.` })
     const [watch] = await Promise.all([
       ownWatch(event, drop, who, undefined, harness),
-      recordVisit(event, drop, who, "beacon"),
       countView(event, drop, who, "beacon"),
     ])
     const detail = await dropDetail(drop, who, event.url.origin, event, "agent")
@@ -175,7 +173,14 @@ export default defineMcpTool({
       agent,
       at: new Date(createdAt).toISOString(),
     }))
-    const meta = mcpDrop(detail, event.url.origin, drop)
+    const meta = {
+      ...mcpDrop(detail, event.url.origin, drop),
+      ...(drop.ownerId === who.userId && {
+        publicationIntent: drop.publicationIntent ?? "unknown",
+        ownerFirstOpenedAt: drop.ownerFirstOpenedAt === null ? null : new Date(drop.ownerFirstOpenedAt).toISOString(),
+        ownerLastOpenedAt: drop.ownerLastOpenedAt === null ? null : new Date(drop.ownerLastOpenedAt).toISOString(),
+      }),
+    }
     const views = detail.views ? mcpViews(detail.views) : null
     const links = detail.resources ? `\n${resourcesLines(detail.resources)}` : ""
     const approved = detail.approval

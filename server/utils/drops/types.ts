@@ -14,6 +14,7 @@ export type DropRow = typeof drops.$inferSelect & {
 }
 
 export interface LifetimeInput {
+  publicationIntent?: NonNullable<DropRow["publicationIntent"]>
   lifetime?: Lifetime
   keepReason?: string
   note?: string
