@@ -25,7 +25,7 @@ const dev = import.meta.dev
           <ViteHubMark class="size-3.5" /><span class="hidden sm:inline">ViteHub</span>
         </a>
       </div>
-      <div class="ml-auto flex items-center gap-1">
+      <div class="ml-auto flex items-center sm:gap-1">
         <UButton
           color="neutral"
           variant="ghost"
