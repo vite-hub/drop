@@ -80,7 +80,7 @@ test("Save waits for the first image upload and keeps the editor open until Real
 
 test("the editor requires a reload before editing a newer draft than the viewer shows", async () => {
   const id = "abcdefghijkl"
-  const drop = ref({ id, version: 1, canEdit: true })
+  const drop = ref({ id, version: 1, canEdit: true, unpublishedEdits: true })
   const alert = vi.fn()
   const say = vi.fn()
   const done = vi.fn()
@@ -117,7 +117,10 @@ test("the editor requires a reload before editing a newer draft than the viewer 
   const scope = effectScope()
   try {
     const live = scope.run(() => useLiveEditor(drop, { publicView: false, refreshDetail: vi.fn() }))
-    await live.open()
+    const opening = live.open()
+    await live.publishKept()
+    await opening
+    assert.equal(fetch.mock.calls.length, 1)
     assert.equal(live.editing.value, false)
     assert.equal(useLiveRoom.mock.calls.length, 0)
     assert.match(alert.mock.lastCall?.join(" ") ?? "", /v2.*Reload/)
@@ -170,7 +173,9 @@ test("a draft kept when the editor closed publishes from the doc without opening
   const scope = effectScope()
   try {
     const live = scope.run(() => useLiveEditor(drop, { publicView: false, refreshDetail: vi.fn() }))
-    await live.publishKept()
+    const publishing = live.publishKept()
+    await live.open()
+    await publishing
     assert.deepEqual(fetch.mock.calls, [[`/api/drops/${id}/versions`, { method: "POST", body: { version: 3 } }]])
     assert.equal(live.editing.value, false)
     assert.equal(useLiveRoom.mock.calls.length, 0)

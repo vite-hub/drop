@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineProps<{ version: number; publishing: boolean }>()
+defineProps<{ version: number; opening: boolean; publishing: boolean }>()
 defineEmits<{ edit: []; publish: [] }>()
 </script>
 
@@ -13,10 +13,20 @@ defineEmits<{ edit: []; publish: [] }>()
     <span class="min-w-0 truncate">
       <span class="font-medium text-toned">Unpublished edits</span> that v{{ version }} doesn't show yet
     </span>
-    <UButton class="shrink-0" color="neutral" label="Keep editing" size="xs" variant="ghost" @click="$emit('edit')" />
     <UButton
       class="shrink-0"
       color="neutral"
+      :disabled="publishing"
+      label="Keep editing"
+      :loading="opening"
+      size="xs"
+      variant="ghost"
+      @click="$emit('edit')"
+    />
+    <UButton
+      class="shrink-0"
+      color="neutral"
+      :disabled="opening"
       label="Publish"
       :loading="publishing"
       size="xs"

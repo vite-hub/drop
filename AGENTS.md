@@ -19,6 +19,10 @@ Drop runs on ViteHub. Before writing auth, migrations, storage, realtime, skills
 - **Before pushing**, run `pnpm run doctor`, which includes ViteHub's rules. Plain `pnpm doctor` is pnpm's own install check.
 - **Drop's MCP server is not ViteHub's.** `server/mcp/tools/**` and `server/mcp/prompts/**` use `defineMcpTool` and `defineMcpPrompt` from `nitro-mcp-toolkit`, and `server/mcp/index.ts` registers each one by hand. ViteHub's `vite-hub/mcp` docs use the same folder names, but their tools don't work here.
 
+## Library ownership
+
+Use an existing library API first. When a bug reproduces outside this app in a library primarily authored by onmax, add a regression test and fix it in the library. Improve an existing owner PR or open one, then pin and verify the consumer. Link the changes where visibility allows.
+
 ## Migrations
 
 - **A migration that copies rows into another table carries the source row's author** (`user_id`, `owner_id`, `author_id`, `created_by`, `agent`), never a literal `NULL`. Its test seeds a row with an author and asserts the copy has it. Applied migrations are never edited.
@@ -26,3 +30,9 @@ Drop runs on ViteHub. Before writing auth, migrations, storage, realtime, skills
 ## Releases
 
 Drop, its image and the browser extension share the version in the root `package.json`, and only the release PR that uppt opens changes it. Read [RELEASING.md](RELEASING.md) before you release, write a release's notes, or touch `release.yml`, `image.yml` or `extension.yml`. Pushing to `main` deploys drop.vitehub.dev and releases nothing else.
+
+## Review guidelines
+
+Automated reviewers read this section.
+
+- When shared behavior changes, follow the Library ownership section above. Only flag a misplaced fix or missing companion change for a library primarily authored by onmax in `onmax`, `vite-hub` or `words-with-agents`. Cite the diff, the failure you reproduced without the app, the owner and the missing change. Skip app-specific behavior, forks and third parties, including Comark core, Nuxt, Nitro and H3. Keep private details and links out of public reviews.

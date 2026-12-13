@@ -9,6 +9,7 @@ import { skillSettings } from "./skills"
 import { uiUsage } from "./usage"
 import { reviewSubmissions } from "./review-submissions"
 import { invitation, member, organization, subscription } from "./teams"
+import { activityCursor, webhookAttempts, webhookAudit, webhookPolicies, webhookSends, webhooks } from "./webhooks"
 import {
   blobCleanup,
   codeImages,
@@ -126,12 +127,110 @@ export const watchEvents = sqliteTable(
     userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
     version: integer("version"),
     shared: integer("shared", { mode: "boolean" }),
+    type: text("type", { enum: ["comment.created", "approval.granted", "decision.changed"] }),
+    occurredAt: integer("occurred_at"),
+    activityDropId: text("activity_drop_id"),
+    ownerId: text("owner_id"),
+    teamId: text("team_id"),
+    folderIds: text("folder_ids", { mode: "json" }).$type<string[]>(),
   },
   (table) => [
     index("watch_events_recorded").on(table.recordedAt),
     index("watch_events_message").on(table.messageId),
     index("watch_events_drop").on(table.dropId),
     index("watch_events_user").on(table.userId),
+  ],
+)
+
+export const inboxFollows = sqliteTable(
+  "inbox_follows",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    folderId: text("folder_id")
+      .notNull()
+      .references(() => drops.id, { onDelete: "cascade" }),
+    at: integer("at").notNull(),
+    queue: integer("queue", { mode: "boolean" }).notNull().default(false),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.folderId] }),
+    index("inbox_follows_folder_idx").on(table.folderId),
+  ],
+)
+
+export const inboxTaskReceipts = sqliteTable(
+  "inbox_task_receipts",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    dropId: text("drop_id")
+      .notNull()
+      .references(() => drops.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    doneBy: text("done_by"),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.dropId] })],
+)
+
+export const inboxDeliveries = sqliteTable(
+  "inbox_deliveries",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    messageId: text("message_id")
+      .notNull()
+      .references(() => commentsSchema.vitehubCommentMessages.id, { onDelete: "cascade" }),
+    dropId: text("drop_id")
+      .notNull()
+      .references(() => drops.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["mention", "reply", "comment"] }).notNull(),
+    folderId: text("folder_id").references(() => drops.id, { onDelete: "cascade" }),
+    at: integer("at").notNull(),
+    readAt: integer("read_at"),
+    done: integer("done", { mode: "boolean" }),
+    doneBy: text("done_by"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.messageId] }),
+    index("inbox_deliveries_user_at_idx").on(table.userId, table.at),
+    index("inbox_deliveries_user_drop_idx").on(table.userId, table.dropId, table.at),
+    index("inbox_deliveries_message_idx").on(table.messageId),
+    index("inbox_deliveries_drop_idx").on(table.dropId),
+    index("inbox_deliveries_folder_idx").on(table.folderId),
+  ],
+)
+
+export const inboxMessages = sqliteTable(
+  "inbox_messages",
+  {
+    id: text("id").primaryKey(),
+    conversationId: text("conversation_id").notNull(),
+    senderId: text("sender_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    recipientId: text("recipient_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["message", "share", "review"] }).notNull(),
+    subject: text("subject").notNull(),
+    body: text("body").notNull(),
+    dropId: text("drop_id").references(() => drops.id, { onDelete: "set null" }),
+    link: text("link"),
+    agent: text("agent"),
+    createdAt: integer("created_at").notNull(),
+    readAt: integer("read_at"),
+    done: integer("done", { mode: "boolean" }),
+    doneBy: text("done_by"),
+  },
+  (table) => [
+    index("inbox_messages_recipient_idx").on(table.recipientId, table.createdAt),
+    index("inbox_messages_conversation_idx").on(table.conversationId, table.createdAt),
+    index("inbox_messages_sender_idx").on(table.senderId),
+    index("inbox_messages_drop_idx").on(table.dropId),
   ],
 )
 
@@ -298,6 +397,12 @@ export const rateLimit = sqliteTable("rate_limit", {
 })
 
 export {
+  activityCursor,
+  webhookAttempts,
+  webhookAudit,
+  webhookPolicies,
+  webhookSends,
+  webhooks,
   invitation,
   member,
   organization,
@@ -345,6 +450,16 @@ export default defineDatabase({
     commentReplySessions,
     commentResolutionSessions,
     watchEvents,
+    activityCursor,
+    webhookAttempts,
+    webhookAudit,
+    webhookPolicies,
+    webhookSends,
+    webhooks,
+    inboxDeliveries,
+    inboxFollows,
+    inboxMessages,
+    inboxTaskReceipts,
     dropApprovals,
     dropFiles,
     dropLabels,

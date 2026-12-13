@@ -46,5 +46,14 @@
   "20261208074404_drop_pick_message_images": "0041_drop_pick_message_images.sql",
   "20261208221750_report_publishers": "0042_report_publishers.sql",
   "20261210090000_keep_public_links": "0043_keep_public_links.sql",
-  "20261211221345_watch_events": "0044_watch_events.sql"
+  "20261211221345_watch_events": "0044_watch_events.sql",
+  "20261212134046_inbox": "0045_inbox.sql",
+  "20261212145049_activity_facts": "0046_activity_facts.sql",
+  "20261212174655_inbox_done": "0047_inbox_done.sql",
+  "20261213001500_drop_cleanup": "0048_drop_cleanup.sql",
+  "20261213003000_reopen_followups": "0049_reopen_followups.sql",
+  "20261213003001_webhooks": "0050_webhooks.sql",
+  "20261213003002_webhook_sends": "0051_webhook_sends.sql",
+  "20261213003003_activity_cursor": "0052_activity_cursor.sql",
+  "20261213003004_inbox_queue": "0053_inbox_queue.sql"
 }

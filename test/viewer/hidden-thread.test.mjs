@@ -150,6 +150,7 @@ test("Escape returns focus from either floating composer without stealing focus 
     const popover = ref({ type: 'new' }), floatRef = ref({ contains: (element) => element === textarea })
     const textarea = document.activeElement
     const editing = ref(false), shareOpen = ref(false), lightbox = ref(false), detailsPop = ref(false)
+    const recovery = { open: ref(false) }
     const inPhoneQuestion = () => false, fromWidget = () => false, inLayer = () => false, leaveZen = () => false
     const closeChanges = () => {}, annotations = { dismiss() {} }
     let discarded = false
@@ -159,12 +160,16 @@ test("Escape returns focus from either floating composer without stealing focus 
     ${source.match(/async function dismissPopover\([^)]*\) \{[\s\S]*?\n\}/)?.[0] ?? ""}
     ${source.match(/onKeyStroke\("Escape", \(event\) => \{[\s\S]*?\n\}\)/)[0]}
     return {
-      press: () => escape({}), popover, get discarded() { return discarded },
+      press: () => escape({}), popover, recovery, get discarded() { return discarded },
       cancelCompact: () => ${cancel.includes("(") ? cancel : `${cancel}()`}
     }
     `,
   )(ref, nextTick, document, Object, restore)
 
+  escape.recovery.open.value = true
+  escape.press()
+  assert.equal(escape.popover.value.type, "new")
+  escape.recovery.open.value = false
   escape.press()
   assert.equal(escape.popover.value, null)
   document.activeElement = body

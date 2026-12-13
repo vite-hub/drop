@@ -8,7 +8,8 @@ import { findDropByRef, listDrops, listFolder, listSharedWithMe, permissions } f
 import { requireIdentity } from "../../utils/identity"
 import { getUsage } from "../../utils/quotas"
 import { searchWords } from "../../utils/search"
-import { ownWatch, watchLine, watchStart } from "../../utils/watch"
+import { activityStart } from "../../utils/activity"
+import { ownWatch, watchLine } from "../../utils/watch"
 import { dropLine, mcpDrop } from "../format"
 
 const quota = (name: string, used: number, max: number | null, unit = (n: number) => String(n)) =>
@@ -19,7 +20,7 @@ export default defineMcpTool({
   name: "list_drops",
   title: "List drops",
   description:
-    "Your drops, newest first, with who can open each, its lifetime, and its link: the ones at the top (folders hold the rest), or with query the matches in any folder. With folder, the drops in that folder, or with query the matches anywhere inside it; when the folder is yours, the reply's watch has a URL to poll for comments, approvals and decisions from the owner and from people who can edit them on your drops directly in it, ones added later included, and on the drops its link items point to. Also the ones in your Trash, or other people's drops shared with you, and your plan usage.",
+    "List top-level drops or the contents of a folder, newest first, with links, access and expiry. A query also searches subfolders. Can list Trash, drops shared with you and plan usage. Owners get a watch URL for the selected folder.",
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({
@@ -59,7 +60,8 @@ export default defineMcpTool({
     const inside = folder ? await findDropByRef(folder, event) : null
     if (folder && (!inside || inside.kind !== "folder" || !permissions(inside, who).view))
       throw new HTTPError({ status: 404, message: `No folder with id ${folder}.` })
-    const start = inside && who.actorKind === "agent" && who.userId === inside.ownerId ? await watchStart() : undefined
+    const start =
+      inside && who.actorKind === "agent" && who.userId === inside.ownerId ? await activityStart() : undefined
     const list = inside
       ? listFolder(inside, event, { query, who })
       : sharedWithMe

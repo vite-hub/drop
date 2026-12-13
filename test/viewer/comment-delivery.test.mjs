@@ -37,7 +37,7 @@ test("a 401 asks the reader to sign in, at once, or to discard it", () => {
 
 test("a 402 says the plan's sentence and sends again on request", () => {
   const why = "This Drop has reached its comment limit."
-  assert.deepEqual(deliveryLine(pending({ status: 402, why }), written, written), {
+  assert.deepEqual(deliveryLine(failed(402, why), written, written), {
     state: "plan",
     text: why,
     actions: ["retry"],

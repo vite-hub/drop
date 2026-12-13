@@ -105,7 +105,7 @@ export type LabelInput = v.InferOutput<typeof LabelInput>
 
 type LabelRow = typeof dropLabels.$inferSelect
 
-const labelId = (key: string, number: number) => `${key}-${number}`
+export const labelId = (key: string, number: number) => `${key}-${number}`
 
 function iconOf(row: LabelRow) {
   if (row.icon) return row.icon

@@ -1,3 +1,4 @@
+import { awaitsAgent } from "#shared/feedback"
 import type { AgentMetadata } from "#shared/agent"
 import { writtenBy } from "#shared/agents"
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql } from "drizzle-orm"
@@ -52,6 +53,7 @@ import {
   findDropByRef,
   type LifetimeInput,
   lifetimeFields,
+  publicationFields,
   permissions,
   storageFailure,
 } from "./drops"
@@ -114,15 +116,17 @@ type SealPurpose =
   | "presence"
   | "watch"
   | "github"
+  | "webhook"
 
-const sealRoot = async (event: H3Event) => hex(await sha256(encoder.encode(`review-token:${authSecret(event)}`)))
+const sealRoot = async (event: H3Event | undefined) =>
+  hex(await sha256(encoder.encode(`review-token:${authSecret(event)}`)))
 
-export async function seal(event: H3Event, purpose: SealPurpose, value: Readonly<Record<string, unknown>>) {
+export async function seal(event: H3Event | undefined, purpose: SealPurpose, value: Readonly<Record<string, unknown>>) {
   return sealValue(`drop:${purpose}`, value, { secret: await sealRoot(event) })
 }
 
 export async function unseal<T extends v.GenericSchema>(
-  event: H3Event,
+  event: H3Event | undefined,
   purpose: SealPurpose,
   schema: T,
   text: string,
@@ -484,6 +488,7 @@ export async function createSiteDrop(
       updatedAt: now,
       placedAt: await nextPlacedAt(folder?.id, now),
       lastAccessedAt: now,
+      ...publicationFields(who, input),
       ...life,
       note: input.note?.trim() || null,
       trashedAt: null,
@@ -756,13 +761,10 @@ export function reviewThreadOf(
   )
 }
 
-type Waits = Pick<SiteReviewItem, "resolved" | "agent" | "replies">
-const waits = (item: Waits) => !item.resolved && !(item.replies.at(-1) ?? item).agent
-
 export async function waitingSiteItems(site: DropRow, reader: Reader, origin: string, previewOrigin: string) {
   const items = await siteItems(site, reader, origin, { selection: "open" })
   const within = site.siteUrl && isSitePattern(site.siteUrl) ? `${previewOrigin}/` : null
-  return items.filter((item) => (!within || item.page?.startsWith(within)) && waits(item))
+  return items.filter((item) => (!within || item.page?.startsWith(within)) && awaitsAgent(item))
 }
 
 function reviewThread(item: ReviewItem, others: boolean, signedIn: boolean): ReviewThread {
@@ -783,7 +785,7 @@ function reviewThread(item: ReviewItem, others: boolean, signedIn: boolean): Rev
     author: reviewAuthor(item, item.messageId),
     createdAt: item.createdAt,
     resolved: item.resolved,
-    waiting: waits(item),
+    waiting: awaitsAgent(item),
     mine: item.mine,
     canResolve: others || (signedIn && item.mine),
     page: item.page,

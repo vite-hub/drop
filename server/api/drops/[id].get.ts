@@ -9,7 +9,6 @@ import {
   recordSharedVisit,
   waitingForReview,
 } from "../../utils/drops"
-import { recordVisit } from "../../utils/expiry"
 import { identify } from "../../utils/identity"
 import { afterResponse, requestLog } from "../../utils/logs"
 import { routeId } from "../../utils/params"
@@ -30,11 +29,7 @@ export default defineHandler(async (event) => {
   if (who && event.url.searchParams.get("prefetch") !== "1")
     await afterResponse(
       event,
-      Promise.all([
-        recordVisit(event, drop, who, "beacon"),
-        countView(event, drop, who, "beacon"),
-        recordSharedVisit(drop, who, event),
-      ]),
+      Promise.all([countView(event, drop, who, "beacon"), recordSharedVisit(drop, who, event)]),
       "drop-visit",
     )
   const frameOrigin = drop.kind === "app" || drop.kind === "html" ? await contentOrigin(event, drop.id) : null

@@ -30,11 +30,11 @@ export async function requireBlobAccess(event: H3Event, key: string) {
   const [drop, caller] = await Promise.all([findDropByBlob(key, event), identify(event)])
   if (!drop || drop.ownerBanned || drop.quarantinedAt) throw notFound()
   const publicView = permissions(drop, null).view
-  const who = publicView ? null : caller
+  const who = publicView && caller?.userId !== drop.ownerId ? null : caller
   if (!publicView && !permissions(drop, who).view) throw notFound()
   await afterResponse(
     event,
-    Promise.all([recordVisit(event, drop, who, "document"), countView(event, drop, who, "document")]),
+    Promise.all([recordVisit(event, drop, caller, "document"), countView(event, drop, who, "document")]),
     "drop-visit",
   )
 }

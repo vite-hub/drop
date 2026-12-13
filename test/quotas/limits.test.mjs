@@ -101,6 +101,9 @@ test("plans, warnings, and non-retryable agent guidance", () => {
   assert.match(quotaToolFailure(body).content[0].text, /Ask the user/)
   assert.match(quotaToolFailure(body).content[0].text, /Do not retry or delete/)
   assert.equal(body.selfHostUrl, "/docs/self-host")
+  const full = quotaToolFailure(quotaFailure("bytes", MIB, MIB)).content[0].text
+  assert.match(full, /cleanup_report/)
+  assert.match(full, /Trash still count/)
   const usage = {
     enabled: true,
     drops: { used: 2, limit: 3 },

@@ -116,7 +116,7 @@ export function useLiveEditor(
   )
 
   async function open() {
-    if (editing.value || opening.value || !drop.value.canEdit) return
+    if (editing.value || opening.value || publishing.value || !drop.value.canEdit) return
     const { id: dropId, version } = drop.value
     opening.value = true
     try {
@@ -240,7 +240,7 @@ export function useLiveEditor(
   }
 
   async function publishKept() {
-    if (editing.value || publishing.value || !drop.value.unpublishedEdits) return
+    if (editing.value || opening.value || publishing.value || !drop.value.unpublishedEdits) return
     const { id, version } = drop.value
     const route = router.currentRoute.value
     const canNavigate = () => scope.active && router.currentRoute.value === route && drop.value.id === id

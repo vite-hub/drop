@@ -6,7 +6,14 @@ import { newLink, slugify } from "#shared/links"
 import { MAX_DEPTH } from "#shared/nodes"
 import { defaultShare, isPublic, type Share } from "#shared/share"
 import { drops } from "../databases/default/index"
-import { type DropRow, findDropByRef, lifetimeFields, type LifetimeInput, permissions } from "./drops"
+import {
+  type DropRow,
+  findDropByRef,
+  lifetimeFields,
+  publicationFields,
+  type LifetimeInput,
+  permissions,
+} from "./drops"
 import type { Identity } from "./identity"
 import { logDrop } from "./logs"
 import { depthOf, heightOf, nextPlacedAt, touchFolder, uniqueSlug } from "./nodes"
@@ -141,6 +148,7 @@ export async function createFolder(
       updatedAt: now,
       placedAt: await nextPlacedAt(parent?.id, now),
       lastAccessedAt: now,
+      ...publicationFields(who, input),
       ...life,
       note,
       trashedAt: null,

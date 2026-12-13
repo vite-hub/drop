@@ -107,6 +107,9 @@ export function useDropActions() {
   const siteDialog = useSiteDialog()
   const nuxtApp = useNuxtApp()
   const folders = () => Object.keys(nuxtApp.payload.data).filter((key) => key.startsWith(keys.folder("")))
+  const revisions = (id: string) =>
+    Object.keys(nuxtApp.payload.data).filter((key) => key.startsWith(`${keys.drop(id)}@`))
+  const details = (id: string) => [keys.drop(id), ...revisions(id)]
 
   const patch = (id: string, change: Partial<DropSummary>) =>
     edit((list) => list.map((drop) => (drop.id === id ? { ...drop, ...change } : drop)))
@@ -166,9 +169,10 @@ export function useDropActions() {
       invalidatePrefetchedDrop(result)
       patch(drop.id, result)
       editDetail(keys.drop(drop.id), (detail) => ({ ...detail, sharedFrom: undefined, ownShare: undefined, ...result }))
-      void refreshNuxtData([
+      await refreshNuxtData([
         keys.sharedWithMe,
         keys.pinned,
+        ...revisions(drop.id),
         ...folders(),
         ...(result.kind === "folder" ? [keys.drop(drop.id)] : []),
       ])
@@ -187,7 +191,7 @@ export function useDropActions() {
       const result = await $fetch<DropSummary>(`/api/drops/${drop.id}`, { method: "PATCH", body: change })
       invalidatePrefetchedDrop(result)
       patch(drop.id, result)
-      await refreshNuxtData([keys.drop(drop.id), keys.pinned])
+      await refreshNuxtData([...details(drop.id), keys.pinned])
       return true
     } catch (error) {
       notify.fail("Couldn't change this drop's lifetime", error)
@@ -201,7 +205,7 @@ export function useDropActions() {
       invalidatePrefetchedDrop(result)
       patch(drop.id, result)
       await refreshNuxtData([
-        keys.drop(drop.id),
+        ...details(drop.id),
         keys.sharedWithMe,
         keys.pinned,
         ...(drop.parentId ? [keys.folder(drop.parentId)] : []),
@@ -237,10 +241,7 @@ export function useDropActions() {
     }
     invalidatePrefetchedDrop(drop, { pinned })
     confirmedPins.value[drop.id] = { pinned }
-    const currentKey = keys.drop(drop.id)
-    for (const key of Object.keys(nuxtApp.payload.data)) {
-      if (key === currentKey || key.startsWith(`${currentKey}@`)) editDetail(key, (detail) => ({ ...detail, pinned }))
-    }
+    for (const key of details(drop.id)) editDetail(key, (detail) => ({ ...detail, pinned }))
     void refreshNuxtData(keys.pinned)
     if (!quiet)
       notify.say(pinned ? "Pinned" : "Unpinned", {
@@ -408,8 +409,9 @@ export function useDropActions() {
         body: { folder: folder?.id ?? null },
       })
       invalidatePrefetchedDrop(moved)
+      useEventBus("drop:moved").emit()
       const around = [drop.parentId, folder?.id].flatMap((id) => (id == null ? [] : [keys.drop(id)]))
-      await refreshNuxtData([...LISTS, keys.pinned, keys.drop(drop.id), ...around, ...folders()])
+      await refreshNuxtData([...LISTS, keys.pinned, ...details(drop.id), ...around, ...folders()])
       notify.done(folder ? `Moved to ${folder.title}` : "Moved to the top")
       notify.privateEmbeds(moved)
       return true
@@ -421,6 +423,7 @@ export function useDropActions() {
 
   return {
     upload,
+    refreshDetails: (id: string) => refreshNuxtData(details(id)),
     setShare,
     setLifetime,
     rename,

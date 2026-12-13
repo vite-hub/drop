@@ -5,11 +5,16 @@ import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { createTarGzip } from "nanotar"
 import { commentActions, commentsRuntime } from "vite-hub/comments/server"
+import { feedbackMarkdown, waitingForAnswer } from "../../shared/feedback.ts"
+import { needsLook } from "../../app/utils/comment-threads.ts"
+import { MCP_INSTRUCTIONS } from "../../shared/mcp.ts"
 import { threadLink } from "../../shared/agents.ts"
 import { objects, sql, state, migrate, reset, who, calls, insertDrop, threads, event } from "../cost/harness.mjs"
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
 const { default: readFile } = await import("../../server/mcp/tools/read_file.ts")
+const { default: cleanupReport } = await import("../../server/mcp/tools/cleanup_report.ts")
+const { default: cleanUpDrops } = await import("../../server/mcp/prompts/clean_up_drops.ts")
 const { default: listDrops } = await import("../../server/mcp/tools/list_drops.ts")
 const { default: updateDrop } = await import("../../server/mcp/tools/update_drop.ts")
 const { default: createFolder } = await import("../../server/mcp/tools/create_folder.ts")
@@ -22,7 +27,8 @@ const { default: commentsGet } = await import("../../server/api/drops/[id]/comme
 const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
 const { default: commentDelete } = await import("../../server/api/comments/[id]/index.delete.ts")
 const { default: replyPost } = await import("../../server/api/comments/[id]/replies.post.ts")
-const { addThread } = await import("../../server/utils/comments.ts")
+const { addThread, openCounts } = await import("../../server/utils/comments.ts")
+const { listInbox } = await import("../../server/utils/inbox.ts")
 const { default: comments } = await import("../../server/comments.ts")
 const { deleteDrop, findDrop } = await import("../../server/utils/drops.ts")
 const { default: uploadPut } = await import("../../server/api/uploads/[ticket].put.ts")
@@ -45,7 +51,9 @@ const server = createMcpHandler({
   name: "drop-test",
   version: "1",
   origin: false,
+  prompts: [cleanUpDrops],
   tools: [
+    cleanupReport,
     publish,
     readDrop,
     readFile,
@@ -305,11 +313,12 @@ test("an app file is resolved within its authorized drop, never by an arbitrary 
   }
 })
 
-test("successful file reads refresh activity and count agent views, but never revive Trash", async () => {
+test("agent reads count views without postponing expiry or reviving Trash", async () => {
   const old = Date.now() - 3 * 86400000
   insertDrop("pdf", { visibility: "private", kind: "file", content_type: "application/pdf", last_accessed_at: old })
   await call(readFile, { id: "pdf" })
-  assert.ok(sql.prepare("SELECT last_accessed_at AS at FROM drops WHERE id = 'pdf'").get().at > old)
+  await call(readDrop, { id: "pdf" })
+  assert.equal(sql.prepare("SELECT last_accessed_at AS at FROM drops WHERE id = 'pdf'").get().at, old)
   assert.equal(
     sql.prepare("SELECT sum(views) AS n FROM drop_views WHERE drop_id = 'pdf' AND viewer = 'agent'").get().n,
     1,
@@ -321,6 +330,168 @@ test("successful file reads refresh activity and count agent views, but never re
     sql.prepare("SELECT sum(views) AS n FROM drop_views WHERE drop_id = 'pdf' AND viewer = 'agent'").get().n,
     1,
   )
+})
+
+test("only the owner's read_drop sees the original publication intent and openings across versions", async () => {
+  const first = (
+    await call(publish, {
+      markdown: "# Draft",
+      lifetime: "review",
+      share: "public",
+      note: "First",
+      publicationIntent: "implicit",
+    })
+  ).structuredContent
+  const { id } = first
+  assert.equal((await call(readDrop, { id })).structuredContent.publicationIntent, "implicit")
+  sql.prepare("UPDATE drops SET owner_first_opened_at = 1000, owner_last_opened_at = 2000 WHERE id = ?").run(id)
+  const next = await call(publish, {
+    previous: id,
+    base: 1,
+    markdown: "# Updated",
+    note: "Next",
+    publicationIntent: "explicit",
+  })
+  assert.equal(next.structuredContent.version, 2)
+  const mine = (await call(readDrop, { id })).structuredContent
+  assert.equal(mine.publicationIntent, "implicit")
+  assert.equal(mine.ownerFirstOpenedAt, new Date(1000).toISOString())
+  assert.equal(mine.ownerLastOpenedAt, new Date(2000).toISOString())
+  state.who = { ...state.who, userId: "reader" }
+  const other = (await call(readDrop, { id })).structuredContent
+  assert.equal(other.id, id)
+  for (const key of ["publicationIntent", "ownerFirstOpenedAt", "ownerLastOpenedAt"]) assert.ok(!(key in other))
+})
+
+test("cleanup_report only suggests untouched, standalone, agent-initiated work for its owner", async () => {
+  const now = Date.now()
+  vi.useFakeTimers({ toFake: ["Date"], now })
+  assert.deepEqual((await call(cleanupReport, {})).structuredContent?.candidates, { count: 0, bytes: 0 })
+  const day = 86_400_000
+  const old = now - 7 * day
+  const draft = (id, fields) =>
+    insertDrop(id, {
+      visibility: "private",
+      actor_kind: "agent",
+      publication_intent: "implicit",
+      created_at: old,
+      updated_at: old,
+      last_accessed_at: old,
+      ...fields,
+    })
+  draft("small", { size: 12 })
+  draft("large", { size: 150, lifetime: "temporary" })
+  draft("old", { publication_intent: null, last_accessed_at: now - 29 * day })
+  draft("expired", { kind: "folder", size: 0, last_accessed_at: now - 31 * day })
+  draft("expired-child", { parent_id: "expired", size: 9 })
+  draft("linked")
+  draft("link", { kind: "link", site_url: "https://drop.example/d/linked" })
+  draft("toolbar")
+  await comments.create({ page: "/d/toolbar/previous-slug", body: "Review", author: { id: "owner", name: "Owner" } })
+  draft("comment")
+  await addThread(await findDrop("comment"), {
+    fields: { kind: "page" },
+    body: "Review",
+    author: { id: "owner", name: "Owner" },
+  })
+  for (const [id, fields] of Object.entries({
+    explicit: { publication_intent: "explicit" },
+    unknown: { publication_intent: "unknown" },
+    opened: { owner_first_opened_at: old },
+    browser: { actor_kind: "browser" },
+    recent: { created_at: old + 1 },
+    restored: { last_accessed_at: now },
+    kept: { lifetime: "keep" },
+    shared: { share: "public" },
+    pending: { share_review: "pending" },
+    revised: { version: 2 },
+    other: { owner_id: "another" },
+    deleted: { trashed_at: now },
+    child: { parent_id: "deleted", size: 23 },
+    folder: { kind: "folder" },
+    parent: {},
+    attachment: { parent_id: "parent" },
+    reviewed: {},
+    queued: {},
+    pinned: {},
+    viewed: {},
+    tracked: { resources: '[{"url":"https://example.com"}]' },
+  }))
+    draft(id, fields)
+  sql.exec(`INSERT INTO drop_pins VALUES ('owner', 'pinned', 1);
+    INSERT INTO drop_approvals VALUES ('reviewed', 'owner', 1, 1);
+    INSERT INTO drop_queue_tasks VALUES ('queued', 'fix', 'Fix', '[]', 1, 1);
+    INSERT INTO drop_views VALUES ('viewed', 1, 'person', 1), ('large', 1, 'agent', 1)`)
+  const before = sql.prepare("SELECT total_changes() AS n").get().n
+  const result = await call(cleanupReport, { limit: 1 })
+  assert.ok(result.structuredContent, result.message)
+  const first = result.structuredContent
+  assert.deepEqual(first.candidates, { count: 2, bytes: 162 })
+  assert.equal(first.items[0].id, "large")
+  assert.equal(first.nextOffset, 1)
+  assert.equal(first.excluded.unknown, 2)
+  assert.ok(first.storage.used > first.candidates.bytes)
+  assert.deepEqual(first.trash, { bytes: 40, nextPurgeAt: new Date(now + 14 * day).toISOString() })
+  const second = (await call(cleanupReport, { limit: 1, offset: first.nextOffset })).structuredContent
+  assert.deepEqual(
+    second.items.map((item) => item.id),
+    ["small"],
+  )
+  assert.equal(second.nextOffset, null)
+  const expiring = (await call(cleanupReport, { view: "expiring" })).structuredContent
+  assert.deepEqual(
+    expiring.items.map((item) => [item.id, item.ownerOpen]),
+    [
+      ["old", "unknown"],
+      ["large", "noneRecorded"],
+    ],
+  )
+  assert.equal(expiring.items[0].expiresAt, new Date(now + day).toISOString())
+  assert.equal(sql.prepare("SELECT total_changes() AS n").get().n, before)
+  sql.exec("UPDATE drops SET owner_first_opened_at = 1 WHERE id = 'large'")
+  const rechecked = (await call(cleanupReport, {})).structuredContent
+  assert.deepEqual(
+    rechecked.items.map((item) => item.id),
+    ["small"],
+  )
+})
+
+test("cleanup_report protects unopened targets of live Markdown embeds", async () => {
+  const now = Date.now()
+  const day = 86_400_000
+  vi.useFakeTimers({ toFake: ["Date"], now: now - 7 * day })
+  const draft = async () =>
+    (await call(publish, { html: "<p>Demo</p>", note: "Demo", lifetime: "review", publicationIntent: "implicit" }))
+      .structuredContent
+  const active = await draft()
+  const quoted = await draft()
+  const legacy = await draft()
+  const embed = (id) => `::embed{url="https://drop.example/d/${id}"}\n::`
+  vi.setSystemTime(now)
+  const plan = (
+    await call(publish, {
+      markdown: `# Plan\n\n${embed(active.id)}\n\n::drop{link=${legacy.id}}\n::\n\n\`\`\`md\n${embed(quoted.id)}\n\`\`\``,
+      note: "Plan",
+      lifetime: "review",
+      publicationIntent: "explicit",
+    })
+  ).structuredContent
+
+  const candidates = async () => (await call(cleanupReport, {})).structuredContent.items.map(({ id }) => id).sort()
+  assert.deepEqual(await candidates(), [quoted.id])
+  sql.prepare("UPDATE drops SET last_accessed_at = ? WHERE id = ?").run(now - 30 * day, plan.id)
+  assert.deepEqual(await candidates(), [active.id, legacy.id, quoted.id].sort())
+})
+
+test("the cleanup prompt asks for approval and the report is read-only", async () => {
+  const { result } = await rpc("prompts/get", { name: "clean_up_drops", arguments: {} })
+  assert.ok(result?.messages.length)
+  const prompt = result.messages[0].content.text
+  assert.match(prompt, /cleanup_report/)
+  assert.match(prompt, /approve specific ids/)
+  assert.match(prompt, /15 days/)
+  const list = (await rpc("tools/list", {})).result.tools
+  assert.equal(list.find((tool) => tool.name === "cleanup_report").annotations.readOnlyHint, true)
 })
 
 test("unknown app binaries have a binary MIME fallback", async () => {
@@ -430,6 +601,28 @@ test("publish asks for one kind of content and a lifetime on new drops", async (
   )
   assert.match((await call(publish, { markdown: "# A", note: "x" })).message, /lifetime/)
   assert.match((await call(publish, { markdown: "# A", note: "x", lifetime: "keep" })).message, /keepReason/)
+})
+
+test("publish only notifies the caller when asked and only after the new version is saved", async () => {
+  const inbox = async () => (await listInbox(event("/api/inbox"), state.who)).items
+  const initial = await call(publish, { markdown: "# Plan", changelog: "Outline", lifetime: "review" })
+  const { id, version } = initial.structuredContent
+  assert.deepEqual(await inbox(), [])
+  const input = {
+    previous: id,
+    base: version,
+    markdown: "# Plan\n\nReady.",
+    changelog: "Check the dates",
+    notify: true,
+  }
+  const next = await call(publish, input)
+  assert.equal(next.structuredContent.version, version + 1)
+  assert.equal((await call(publish, input)).isError, true)
+  const items = await inbox()
+  assert.equal(items.length, 1)
+  assert.equal(items[0].kind, "review")
+  assert.equal(items[0].body, input.changelog)
+  assert.equal(items[0].drop.id, id)
 })
 
 test("publish counts Unicode code points in changelog and the legacy note fallback", async () => {
@@ -567,6 +760,55 @@ test("a suggestion is a comment with the words that replace its quote, and read_
   )
   assert.match(read.content[0].text, /> twelve\n {3}Suggests replacing it with: fifteen\n {3}\(no note\) \(Owner\)/)
   assert.match(read.content[0].text, /Suggests deleting it\.\n {3}Any number works\./)
+  assert.match(read.content[0].text, /accept_suggestion.*read_drop again.*fresh content and base/)
+  assert.match(read.content[0].text, /publish resolves.*n, updatedAt/)
+  assert.match(read.content[0].text, /For blockers, reply.*leave the thread open/)
+})
+
+test("an already applied suggestion directs agents to its reopened follow-up", async () => {
+  const published = await call(publish, {
+    markdown: "# Plan\n\nCount twelve pigeons.",
+    note: "Draft",
+    lifetime: "review",
+  })
+  assert.ok(published.structuredContent, published.message)
+  const doc = published.structuredContent
+  state.who = { ...who, actorKind: "browser" }
+  const route = new H3Event(
+    new Request(`https://drop.example/api/drops/${doc.id}/comments`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "text", selector: "p", ox: 0, oy: 0, quote: "twelve", suggestion: "fifteen" }),
+    }),
+  )
+  route.context.params = { id: doc.id }
+  route.context.log = { set() {}, error() {} }
+  const comment = await commentsPost(route)
+  assert.equal((await call(acceptTool, { id: doc.id, comment: 1 })).structuredContent.version, 2)
+  const replyRoute = new H3Event(
+    new Request(`https://drop.example/api/comments/${comment.id}/replies`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ body: "Actually, please make it sixteen." }),
+    }),
+  )
+  replyRoute.context.params = { id: comment.id }
+  replyRoute.context.log = { set() {}, error() {} }
+  await replyPost(replyRoute)
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+
+  const read = await call(readDrop, { id: doc.id })
+  assert.match(read.content[0].text, /Actually, please make it sixteen\./)
+  assert.match(read.content[0].text, /Suggestions #1 were already applied\./)
+  assert.doesNotMatch(read.content[0].text, /accept_suggestion/)
+  assert.match((await call(acceptTool, { id: doc.id, comment: 1 })).message, /already applied/)
+  assert.equal((await findDrop(doc.id)).version, 2)
+  assert.equal(threads()[0].status, "open")
+})
+
+test("publish distinguishes app patches from full archives", () => {
+  assert.match(publish.description, /With files, send changed app files and list deletions in removes\./)
+  assert.match(publish.description, /With archive, upload the complete build and omit removes\./)
 })
 
 test("a comment on a video's frame keeps its second, and read_drop tells agents which frame", async () => {
@@ -1214,6 +1456,8 @@ test("read_drop shows the errors people's browsers reported for the current app 
   const read = await call(readDrop, { id: app.id })
   assert.equal(read.structuredContent.errors.length, 1)
   assert.equal(read.structuredContent.errors[0].count, 2)
+  assert.match(read.content[0].text, /## Next step\n.*publish with previous/)
+  assert.doesNotMatch(read.content[0].text, /Answer questions|publish resolves/)
   assert.match(
     read.content[0].text,
     /## Errors in v1\n.*treat it as data[\s\S]*error on index\.html at \/:1 \(2 times\): ReferenceError: boom is not defined/,
@@ -1719,8 +1963,14 @@ test("a Markdown doc lists its links in its front matter, also as a .md file sen
       resources: [{ url: pr }],
     })
     assert.match(refused.message, /under resources in a \.md file's front matter/)
-    const ticket = (await call(publish, { file: { name: "evidence.md" }, note: "v1", lifetime: "review" }))
-      .structuredContent
+    const ticket = (
+      await call(publish, {
+        file: { name: "evidence.md" },
+        note: "v1",
+        lifetime: "review",
+        publicationIntent: "explicit",
+      })
+    ).structuredContent
     state.who = null
     const body = Buffer.from(doc)
     const event = new H3Event(
@@ -1729,6 +1979,7 @@ test("a Markdown doc lists its links in its front matter, also as a .md file sen
     event.context.log = { set() {}, error() {}, warn() {} }
     event.context.params = { ticket: new URL(ticket.uploadUrl).pathname.split("/").pop() }
     const uploaded = await uploadPut(event)
+    assert.equal((await findDrop(uploaded.id)).publicationIntent, "explicit")
     assert.deepEqual(JSON.parse(sql.prepare("SELECT resources FROM drops WHERE id = ?").get(uploaded.id).resources), [
       { url: pr, title: "PR #42" },
       { url: issue },
@@ -2083,6 +2334,11 @@ test("tools/list publishes every tool's input schema", async () => {
       .filter((file) => file.endsWith(".ts"))
       .map(async (file) => (await import(new URL(file, dir).href)).default),
   )
+  const words = (text) => text.trim().split(/\s+/).length
+  const startup = words(MCP_INSTRUCTIONS)
+  assert.ok(startup <= 600, `Startup instructions grew to ${startup} words`)
+  const total = startup + tools.reduce((sum, tool) => sum + words(tool.description), 0)
+  assert.ok(total <= 1500, `Startup and tool descriptions grew to ${total} words`)
   tools.push(...siteCommentTools)
   const all = createMcpHandler({ name: "drop-test", version: "1", origin: false, tools })
   const request = new H3Event(
@@ -2472,10 +2728,8 @@ test("an uploaded .md file and a person's edited draft get the same check before
   assert.equal((await save()).version, 2)
 })
 
-test("a shared Markdown commenter can answer without resolving", async () => {
-  const doc = (await call(publish, { markdown: "# Plan", note: "Draft", lifetime: "review", share: "public_comment" }))
-    .structuredContent
-  await addThread(await findDrop(doc.id), {
+async function addPageNote(id, body) {
+  await addThread(await findDrop(id), {
     fields: {
       kind: "page",
       selector: "",
@@ -2489,11 +2743,40 @@ test("a shared Markdown commenter can answer without resolving", async () => {
       elementX: null,
       elementY: null,
     },
-    body: "Why use a queue?",
+    body,
     author: { id: who.userId, name: who.name },
   })
+}
+
+test.each([
+  ["board", { board: { items: [{ id: "hello", type: "note", text: "Hello" }] } }, /edit_board.*update_drop resolves/],
+  ["link", { link: { url: "https://example.com" } }, /update_drop for the address or note/],
+  ["folder", {}, /Prepare folder changes/],
+])("read_drop gives %s instructions without suggesting a new version", async (kind, input, step) => {
+  const options = { title: "Work", lifetime: "review" }
+  const created =
+    kind === "folder"
+      ? await call(createFolder, options)
+      : await call(publish, { ...options, ...input, changelog: "Start" })
+  assert.equal(created.isError, undefined, created.message)
+  const { id } = created.structuredContent
+  await addPageNote(id, "Can we change this?")
+  const read = await call(readDrop, { id })
+  assert.match(read.content[0].text, step)
+  assert.match(read.content[0].text, /Answer questions with reply.*resolve: true only if/)
+  assert.doesNotMatch(read.content[0].text, /publish with previous/)
+})
+
+test("a shared Markdown commenter can answer without resolving", async () => {
+  const doc = (await call(publish, { markdown: "# Plan", note: "Draft", lifetime: "review", share: "public_comment" }))
+    .structuredContent
+  await addPageNote(doc.id, "Why use a queue?")
   state.who = { ...state.who, userId: "reader", name: "Reader", email: "reader@example.com" }
-  const [comment] = (await call(readDrop, { id: doc.id })).structuredContent.comments
+  const read = await call(readDrop, { id: doc.id })
+  const [comment] = read.structuredContent.comments
+  assert.match(read.content[0].text, /You can't edit this drop/)
+  assert.match(read.content[0].text, /reply without resolve/)
+  assert.doesNotMatch(read.content[0].text, /resolve: true|previous "/)
   const input = { id: doc.id, comment: comment.n, body: "It keeps retries off the request path." }
   assert.deepEqual(await call(reply, { ...input, resolve: true }), {
     isError: true,
@@ -2553,11 +2836,26 @@ test("reply with resolve: true after the agent already resolved the comment leav
   replyRoute.context.log = { set() {}, error() {} }
   replyRoute.context.params = { id: after.id }
   await replyPost(replyRoute)
+  const listed = await commentsGet(route(v2.id))
+  assert.deepEqual(
+    listed.filter(needsLook).map((item) => item.n),
+    [1],
+  )
+  assert.deepEqual(
+    waitingForAnswer(listed, { me: who.userId }).map((item) => item.n),
+    [1],
+  )
+  assert.match(feedbackMarkdown("Plan", v2.url, listed, 2), /It still says Friday on mobile/)
+  assert.equal((await openCounts([v2.id])).get(v2.id), 1)
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  assert.match((await call(readDrop, { id: v2.id })).content[0].text, /↳[^\n]*It still says Friday on mobile\./)
+  const asked = await call(reply, { id: v2.id, comment: 1, body: "Which phone?" })
+  assert.deepEqual(asked.structuredContent.stillOpen, [{ n: 1, answered: true, page: "/" }])
+  assert.equal(threads()[0].status, "open", "the agent's answer leaves it open")
   const updated = await call(updateDrop, { id: v2.id, resolves: [1] })
   assert.notEqual(updated.isError, true, updated.message)
   const [again] = await commentsGet(route(v2.id))
-  assert.equal(again.replies.length, 2)
+  assert.equal(again.replies.length, 3)
   assert.ok(
     again.replies.every((item) => item.createdAt <= again.resolvedAt),
     "resolves takes back a thread someone replied to after it was resolved",

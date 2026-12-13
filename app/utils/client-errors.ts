@@ -19,6 +19,7 @@ const Failure = v.object({
     v.object({
       status: optional(v.number()),
       statusCode: optional(v.number()),
+      statusText: optional(v.string()),
       code: Code,
       data: optional(v.object({ code: Code })),
     }),
@@ -28,6 +29,11 @@ const Failure = v.object({
 const parse = (error: unknown) => {
   const parsed = v.safeParse(Failure, error)
   return parsed.success ? parsed.output : {}
+}
+
+export function apiFailureDetails(error: unknown) {
+  const { data } = parse(error)
+  return { code: data?.code ?? data?.data?.code, statusText: data?.statusText }
 }
 
 export const httpStatus = (error: unknown) => parse(error).status

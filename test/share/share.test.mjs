@@ -3,7 +3,8 @@ import { beforeEach, test } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { migrations } from "../../scripts/migrations.mjs"
-import { sql, state, migrate, reset, who } from "../cost/harness.mjs"
+import { sql, state, migrate, reset, who, insertDrop, event } from "../cost/harness.mjs"
+state.liveEditing = true
 const { createDocDrop, findDrop, listDrops, listFolders, listSharedWithMe, permissions, publishApp, toSummary } =
   await import("../../server/utils/drops.ts")
 const { updateDrop } = await import("../../server/utils/drop-update.ts")
@@ -140,10 +141,8 @@ test("one share state resolves what it lets people do, and a closed public link 
     "guests only comment on public_edit",
   )
   assert.equal(permissions(drop("public_edit"), mateAgent).edit, true, "signed in, people and their agents publish")
-  assert.equal(
-    shareBlock("public_edit", "team", 7, { kind: "folder" }),
-    "Only docs, HTML pages, apps, and files take new versions from anyone with the link.",
-  )
+  assert.equal(shareBlock("public_edit", "team", 7, { kind: "folder" }), null)
+  for (const kind of ["board", "site", "link"]) assert.ok(shareBlock("public_edit", "personal", null, { kind }))
   assert.equal(
     permissions({ ...drop("public"), shareReview: "pending" }, mate).view,
     true,
@@ -292,6 +291,104 @@ test("the keep migration removes active deadlines without reopening closed links
   const kept = await findDrop(closed.id)
   assert.equal(kept.raw.publicUntil, deadline)
   assert.equal(permissions(kept, null).view, false)
+})
+
+test("a folder edit link lets signed-in people publish versions inside it until the owner revokes it", async () => {
+  state.mode = "personal"
+  const folder = await makeFolder(who, { title: "Review", share: "public_comment", lifetime: "review" })
+  const inner = await makeFolder(who, { title: "Drafts", folder })
+  const page = { filename: "index.html", bytes: new TextEncoder().encode("<title>Draft</title>") }
+  const first = await createDocDrop(who, { ...page, folder: inner })
+  assert.equal(permissions(await findDrop(first.id), mate).edit, false)
+
+  await updateDrop(await findDrop(folder.id), who, { share: "public_edit" })
+  const shared = await findDrop(first.id)
+  assert.equal(shared.share, "public_edit")
+  assert.equal(permissions(shared, null).comment, true)
+  assert.equal(permissions(shared, null).edit, false)
+  assert.equal(permissions(shared, mate).edit, true)
+  assert.equal(permissions(shared, mate).manage, false)
+  await assert.rejects(requireFolder(folder.id, mate), (error) => error.status === 404)
+  const next = await createDocDrop(mateAgent, { ...page, supersedes: first.id, base: 1 })
+  assert.equal(next.version, 2)
+  assert.equal(next.ownerId, who.userId)
+
+  const file = await createDocDrop(who, { filename: "report.csv", bytes: new TextEncoder().encode("a,b"), folder })
+  assert.equal(permissions(await findDrop(file.id), mateAgent).edit, true)
+  await updateDrop(await findDrop(folder.id), who, { share: "public_comment" })
+  assert.equal(permissions(await findDrop(first.id), mateAgent).edit, false)
+  assert.equal(permissions(await findDrop(file.id), mate).edit, false)
+})
+
+test("a folder edit link gives comment access to items that cannot be shared for editing", async () => {
+  const folder = await makeFolder(who, { title: "Review", share: "public_edit", lifetime: "review" })
+  assert.equal(permissions(folder, mateAgent).edit, false, "editing the contents does not grant folder edits")
+  for (const kind of ["board", "site", "link"]) {
+    insertDrop(kind, { kind, parent_id: folder.id, share: "private" })
+    const child = await findDrop(kind)
+    assert.equal(child.share, "public_comment")
+    assert.equal(permissions(child, null).comment, true)
+    assert.equal(permissions(child, mate).edit, false)
+    assert.equal(permissions(child, mateAgent).edit, false)
+  }
+  insertDrop("screenshot", { kind: "image", parent_id: "site", share: "private" })
+  const screenshot = await findDrop("screenshot")
+  assert.equal(screenshot.share, "public_comment", "a screenshot inherits its site's permissions")
+  assert.equal(permissions(screenshot, mateAgent).edit, false)
+})
+
+test("a folder edit link leaves real comment attachments readable but not editable", async () => {
+  const { storeCommentFile } = await import("../../server/utils/comment-images.ts")
+  const folder = await makeFolder(who, { title: "Review", share: "public_edit", lifetime: "review" })
+  const markdown = await createDocDrop(who, {
+    filename: "review.md",
+    bytes: new TextEncoder().encode("# Review"),
+    folder,
+  })
+  const bytes = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+    "base64",
+  )
+  const attachmentId = await storeCommentFile(
+    { name: "shot.png", size: bytes.byteLength, data: bytes },
+    { kind: "drop", id: markdown.id },
+    mate,
+  )
+  const image = await createDocDrop(who, { filename: "image.png", bytes, folder })
+  const attachment = await findDrop(attachmentId)
+  assert.equal(permissions(attachment, null).view, true)
+  assert.equal(permissions(attachment, mate).edit, false)
+  assert.equal(permissions(attachment, mateAgent).edit, false)
+  assert.equal(permissions(await findDrop(image.id), mateAgent).edit, true)
+})
+
+test("a folder edit link allows Markdown publishing without granting access to the live draft", async () => {
+  const { default: drafts } = await import("../../server/realtime/drafts.ts")
+  const { draftPath } = await import("../../shared/draft-paths.ts")
+  state.mode = "personal"
+  const folder = await makeFolder(who, { title: "Review", share: "public_edit", lifetime: "review" })
+  const file = (text) => ({ filename: "review.md", bytes: new TextEncoder().encode(text) })
+  const markdown = await createDocDrop(who, { ...file("# Review"), folder })
+  const canEditDraft = (viewer, drop = markdown) => {
+    state.who = viewer
+    return drafts.authorize({
+      event: event("/draft-room"),
+      documentId: draftPath(drop.id, drop.version),
+      user: { id: viewer.userId },
+    })
+  }
+
+  assert.equal(await canEditDraft(mate), false, "the inherited grant never opens a writable socket")
+  assert.equal(await canEditDraft(who), true, "the owner still has live editing")
+  const next = await createDocDrop(mate, { ...file("# Updated review"), supersedes: markdown.id, base: 1 })
+  assert.equal(next.version, 2)
+
+  const direct = await createDocDrop(who, { ...file("# Direct grant"), share: "public_edit", folder })
+  assert.equal(await canEditDraft(mate, direct), true)
+  await updateDrop(await findDrop(folder.id), who, { share: "public_comment" })
+  assert.equal(await canEditDraft(mate, next), false)
+  assert.equal(await canEditDraft(mate, direct), true, "downgrading the folder does not remove a separate grant")
+  assert.equal(permissions(await findDrop(markdown.id), mate).edit, false)
 })
 
 test("anyone signed in with a public_edit link publishes the next version, and nothing the owner decides", async () => {

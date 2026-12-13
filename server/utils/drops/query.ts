@@ -848,7 +848,11 @@ export const readBytes = async (key: string) => new Uint8Array(await (await read
 
 export function liveEditable(row: DropRow, who: Identity | null) {
   return (
-    LIVE_EDITING && who?.actorKind === "browser" && permissions(row, who).edit && row.kind === "markdown" && !row.head
+    LIVE_EDITING &&
+    who?.actorKind === "browser" &&
+    row.kind === "markdown" &&
+    !row.head &&
+    permissions(row, who, "live-draft").edit
   )
 }
 
@@ -957,7 +961,7 @@ export async function dropDetail(
         detail.unpublishedEdits = true
       }
     } catch (error) {
-      logError(event, error, { action: "unpublished-edits-lookup", drop: row.id, version: row.version })
+      logError(event, error, { action: "unpublished-edits-lookup", drop: { id: row.id, version: row.version } })
     }
   }
   if (attachments) detail.attachments = attachments

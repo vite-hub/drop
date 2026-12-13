@@ -45,7 +45,7 @@ import {
 } from "vite-hub/ui"
 import "vite-hub/ui/styles.css"
 
-const { publicView = false } = defineProps<{ publicView?: boolean }>()
+const { publicView = false, inboxStep } = defineProps<{ publicView?: boolean; inboxStep?: (by: number) => void }>()
 
 const state = injectDrop()!
 const drop = computed(() => state.drop.data.value!)
@@ -63,6 +63,7 @@ const siteReview =
 const screenshots = computed(() => new Map((siteReview?.data.value ?? []).map((item) => [item.id, item.screenshot])))
 
 const route = useRoute()
+const inInbox = computed(() => route.path === "/inbox")
 const notify = useNotify()
 const { copy, copied } = useCopy()
 const { remove, restore, setPinned } = useDropActions()
@@ -120,6 +121,12 @@ watch(
 )
 const hasComments = computed(() => drop.value.kind !== "folder")
 const recovery = useCommentsRecovery()
+onMounted(() => {
+  if (!hasComments.value) return
+  void import("~/components/CommentsRecovery.vue").catch((error: unknown) =>
+    reportClientError("recovery-preload", error),
+  )
+})
 const commentsOpen = ref(false)
 const unseen = ref(drop.value.unseen?.count ?? 0)
 let unseenRequest = 0
@@ -156,18 +163,6 @@ function showComments() {
   tool.value = "browse"
   commentsOpen.value = true
   detailsPop.value = false
-}
-async function showUnsent() {
-  if (!delivery.value.reasonByThread.size || popover.value?.type === "new" || siteRef.value?.pending) {
-    recovery.open.value = true
-    return
-  }
-  commentMode.value = false
-  listBefore = true
-  popover.value = null
-  await nextTick()
-  commentsStatus.value = "open"
-  showComments()
 }
 function hideComments() {
   if (popover.value?.type === "thread") popover.value = null
@@ -649,7 +644,8 @@ const { items: galleryItems, at: galleryAt, prev: prevImage, next: nextImage } =
 const router = useRouter()
 const inFolder = useFolderReview(drop, {
   publicView,
-  available: () => !editing.value && !live.opening.value && !trashed.value && !older.value && !shownVersion.value,
+  available: () =>
+    !inboxStep && !editing.value && !live.opening.value && !trashed.value && !older.value && !shownVersion.value,
 })
 const { items: folderItems, at: folderAt, listOpen: folderListOpen, shown: folderShown } = inFolder
 
@@ -932,6 +928,7 @@ onKeyStroke("Escape", (event) => {
     event.defaultPrevented ||
     inPhoneQuestion(event) ||
     fromWidget(event) ||
+    recovery.open.value ||
     shareOpen.value ||
     lightbox.value ||
     editing.value
@@ -1658,17 +1655,22 @@ async function focusComment(comment: DropComment) {
   send({ type: "focus", id: comment.id, open: false })
 }
 
-onMounted(async () => {
+async function openLinkedComment() {
   const n = Number(route.query.comment)
-  if (!n || !hasComments.value) return
+  if (!n || !hasComments.value || threadComment.value?.n === n) return
   if (["markdown", "image", "html", "app"].includes(drop.value.kind))
     await until(ready)
       .toBe(true, { timeout: 10000 })
       .catch(() => {})
+  if (Number(route.query.comment) !== n) return
   const comment = comments.value.find((item) => item.n === n)
   if (!comment) return notify.say(`Comment #${n} isn't on this version`, { icon: COMMENT_ICON })
+  activityScope.value = [comment.id]
+  commentsStatus.value = comment.resolved ? "resolved" : "open"
   void focusComment(comment)
-})
+}
+onMounted(openLinkedComment)
+watch(() => inInbox.value && route.query.comment, openLinkedComment)
 
 async function deleteDrop() {
   if (await remove(drop.value)) await navigateTo("/drops")
@@ -2151,8 +2153,11 @@ function showPage(still: PdfPage) {
 }
 const panelComments = computed(() => (lightbox.value ? imageComments.value : comments.value))
 const seenList = computed(() => {
-  if (!commentsOpen.value || !me.value || lightbox.value || popover.value?.type === "new") return null
+  if (!me.value || popover.value?.type === "new") return null
   const selected = popover.value?.type === "thread" ? popover.value.id : null
+  if (lightbox.value) {
+    if (!selected || !pinThread.value || !imageComments.value.some((comment) => comment.id === selected)) return null
+  } else if (!commentsOpen.value) return null
   return publishedComments.value.flatMap((comment) => {
     if (selected ? comment.id !== selected : activityScope.value && !activityScope.value.includes(comment.id)) return []
     if (!selected && comment.resolved !== (commentsStatus.value === "resolved")) return []
@@ -2177,7 +2182,11 @@ watch(seenList, (messages, previous) => {
 const delivery = computed(() =>
   panelDelivery(panelComments.value, outbox.entries.value, outbox.clock(second.value.getTime())),
 )
-const deliveryCount = computed(() => delivery.value.count + outbox.heldIds.value.length)
+const deliveryCount = computed(() =>
+  delivery.value.count || outbox.heldIds.value.length || recovery.open.value
+    ? outbox.entries.value.length + outbox.heldIds.value.length
+    : 0,
+)
 const recoveryCount = computed(() => delivery.value.unlisted.length + outbox.heldIds.value.length)
 const unlistedHere = computed(() => delivery.value.unlisted.some((entry) => dropOf(entry) === drop.value.id))
 provideDropComments({
@@ -2219,6 +2228,7 @@ const reviewing = computed(
     awaitingSpot.value ||
     Boolean(siteRef.value?.pending) ||
     shareOpen.value ||
+    (recovery.open.value && recovery.docked.value) ||
     moreOpen.value ||
     detailsPop.value ||
     editNoteOpen.value ||
@@ -2573,6 +2583,10 @@ function folderKey(key: string) {
 function frameShortcut(key: string, under?: ViewerTool) {
   if (isApp.value && (under ?? "browse") === "browse") return false
   if (/^[1-9]$/.test(key)) return focusOption(key)
+  if (inboxStep && (key === "j" || key === "k")) {
+    inboxStep(key === "j" ? 1 : -1)
+    return true
+  }
   if (key !== "l") return folderKey(key)
   if (!editing.value) copyLink("Link copied")
   return true
@@ -3013,6 +3027,7 @@ watch(
             <ViewerDraftTab v-if="writing" :draft="writing" @back="agentDraft.leave" />
             <ViewerUnpublishedTab
               v-else-if="drop.unpublishedEdits && drop.canEdit && !editing && !shownVersion"
+              :opening="live.opening.value"
               :publishing="live.publishing.value"
               :version="drop.version"
               @edit="startEdit"
@@ -3137,7 +3152,8 @@ watch(
                 :can-use-mode="canUseCommentMode"
                 :count="openCount"
                 :unseen="unseen"
-                :waiting="deliveryCount"
+                :waiting="recovery.docked.value ? deliveryCount : 0"
+                :reference="reviewDock?.toolbar ?? undefined"
                 :list-open="commentsOpen && !popover"
                 :pins="
                   hasPageComments ||
@@ -3150,7 +3166,6 @@ watch(
                 :pins-shown="overlays.pins"
                 @toggle="toggleCommentMode"
                 @pins="toggleOverlay('pins')"
-                @unsent="showUnsent"
               >
                 <template #tools>
                   <Transition
@@ -3212,7 +3227,13 @@ watch(
                 @click="pressPill(action, $event)"
               />
             </UTooltip>
-            <InboxPopover v-if="me && !editing && !marking" :reference="reviewDock?.toolbar ?? undefined" />
+            <slot v-if="inInbox" name="inbox-tools" :thread-id="commentsOpen ? threadComment?.id : undefined" />
+            <LazyInboxPopover
+              v-else-if="me && !editing && !marking"
+              :drop-id="drop.id"
+              :thread-id="popover?.type === 'thread' ? popover.id : undefined"
+              :reference="reviewDock?.toolbar ?? undefined"
+            />
             <LazyViewerShare
               v-if="shareLoaded"
               v-model:open="shareOpen"
