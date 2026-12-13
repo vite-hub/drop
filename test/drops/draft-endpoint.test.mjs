@@ -31,7 +31,12 @@ const anchor = (text) => ({ kind: "block", key: blockKey(text), nth: 0, index: 0
 
 test("a draft written in the viewer publishes the next version with the notes under the clicked paragraph", async () => {
   const first = await doc("---\ntitle: Trip\n---\n# Trip\n\nWe leave Friday.\n")
-  const saved = await write(first.id, { op: "add", base: 1, anchor: anchor("We leave Friday."), notes: " Parking? " })
+  const saved = await write(first.id, {
+    op: "add",
+    base: 1,
+    anchor: { ...anchor("We leave Friday."), index: 1 },
+    notes: " Parking? ",
+  })
   assert.equal(saved.version, 2)
   assert.equal(saved.draft, "d1")
   const latest = await findDrop(first.id)
@@ -43,6 +48,13 @@ test("a draft written in the viewer publishes the next version with the notes un
   const edited = await write(first.id, { op: "edit", base: 2, id: "d1", notes: "Parking for two cars?" })
   assert.equal(edited.version, 3)
   assert.match(await readText((await findDrop(first.id)).blobKey), /\nParking for two cars\?\n::\n$/)
+})
+
+test("editing the first of two adjacent drafts preserves the reply and all following source", async () => {
+  const body = "::draft{#d1}\nOld\n\n#reply\nKeep this.\n::\n::draft{#d2}\nKeep me.\n::\n# Next\n"
+  const first = await doc(body)
+  await write(first.id, { op: "edit", base: 1, id: "d1", notes: "New" })
+  assert.equal(await readText((await findDrop(first.id)).blobKey), body.replace("Old", "New"))
 })
 
 test("a stale version, an agent, or a reader who can't edit can't write a draft", async () => {

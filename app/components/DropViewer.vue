@@ -1168,7 +1168,13 @@ const lifetimeItem = computed<DropdownMenuItem[]>(() => {
     },
   ]
 })
-const pillLayout = usePillLayout()
+const savedLayout = usePillLayout()
+const pillLayout = computed({
+  get: () => normalizePillLayout(savedLayout.value),
+  set: (layout) => {
+    savedLayout.value = layout
+  },
+})
 const customizeOpen = ref(false)
 const menuAction = (control: UiControl, select: () => unknown) => ({ ...usage.menu(control, select), run: select })
 const pillActions = computed(() => {
@@ -1389,9 +1395,7 @@ const pillActions = computed(() => {
   return { actions: arrangePill(actions, pillLayout.value.order), danger }
 })
 type PillAction = (typeof pillActions.value.actions)[number]
-const newInBar = (id: string) => NEW_IN_BAR.includes(id) && !pillLayout.value.order.includes(id)
-const inBar = (action: PillAction) =>
-  !MENU_ONLY.includes(action.id) && (pillLayout.value.bar.includes(action.id) || newInBar(action.id))
+const inBar = (action: PillAction) => !MENU_ONLY.includes(action.id) && pillLayout.value.bar.includes(action.id)
 const barActions = computed(() => pillActions.value.actions.filter(inBar))
 const moreItems = computed<DropdownMenuItem[][]>(() => {
   const { actions, danger } = pillActions.value
@@ -1419,7 +1423,7 @@ const customizeRows = computed(() =>
   })),
 )
 function pillButton({ id, item }: PillAction) {
-  const named = pillLayout.value.named.includes(id) || newInBar(id)
+  const named = pillLayout.value.named.includes(id)
   return {
     "aria-label": id === "share" ? "Share drop" : item.label,
     "aria-pressed": item.type === "checkbox" ? Boolean(item.checked) : undefined,

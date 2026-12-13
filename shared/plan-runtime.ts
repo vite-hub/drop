@@ -1,4 +1,5 @@
 import ACTIVITY_CSS from "./comment-activity.css?raw"
+import { MAX_DRAFT_NOTES } from "./draft-blocks"
 import THEME from "./theme.css?raw"
 import { prependToHead } from "./html-head"
 import { CAPTURE } from "./viewport-capture"
@@ -1408,7 +1409,20 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const nth = tops.slice(0, index).filter((top) => draftKey(draftText(top)) === key).length;
     return { kind: "block", key, nth, index: Math.max(0, index), count: Math.max(1, tops.length) };
   }
-  const editableNotes = () => document.querySelectorAll("article.typeset > section.drop-draft[data-draft] > .drop-draft-body > .drop-draft-notes");
+  const editableNotes = () => document.querySelectorAll("article.typeset > section.drop-draft[data-draft] > .drop-draft-body[data-draft-source] > .drop-draft-notes");
+  function restoreNotes(notes) {
+    notes.removeAttribute("aria-invalid");
+    notes.removeAttribute("title");
+    const rendered = draftNotesOf.get(notes);
+    if (rendered) notes.replaceChildren(...rendered);
+    draftNotesOf.delete(notes);
+  }
+  document.addEventListener("focusin", (e) => {
+    const notes = e.target;
+    if (!draftMode || !notes.matches?.("[data-draft-source] > .drop-draft-notes") || draftNotesOf.has(notes)) return;
+    draftNotesOf.set(notes, [...notes.childNodes]);
+    notes.textContent = notes.parentElement.dataset.draftSource;
+  });
   function closeComposer() {
     if (composer && !draftSaving) composer.box.remove();
     if (!draftSaving) composer = null;
@@ -1429,6 +1443,14 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   function saveDraft(notes, write) {
     const text = notes.innerText.trim();
     if (!text || draftSaving) return false;
+    if (text.length > ${MAX_DRAFT_NOTES}) {
+      notes.setAttribute("aria-invalid", "true");
+      notes.title = "Draft notes must be ${MAX_DRAFT_NOTES} characters or fewer.";
+      notes.focus();
+      return true;
+    }
+    notes.removeAttribute("aria-invalid");
+    notes.removeAttribute("title");
     draftSaving = true;
     notes.dataset.saving = "";
     notes.contentEditable = "false";
@@ -1442,7 +1464,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     for (const notes of editableNotes()) {
       if (notes.dataset.saving !== undefined) continue;
       notes.contentEditable = on ? "plaintext-only" : "false";
-      if (on) draftNotesOf.set(notes, notes.innerText.trim());
+      if (!on) restoreNotes(notes);
     }
     if (!on) closeComposer();
   }
@@ -1465,7 +1487,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (e.key !== "Escape") return;
     e.preventDefault();
     if (composer && notes === composer.notes) { composer.notes.textContent = ""; closeComposer(); return; }
-    notes.textContent = draftNotesOf.get(notes) || "";
+    restoreNotes(notes);
     notes.blur();
   }, true);
   document.addEventListener("focusout", (e) => {
@@ -1476,17 +1498,19 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       return;
     }
     const section = notes.closest("section.drop-draft[data-draft]");
-    if (section && notes.innerText.trim() !== draftNotesOf.get(notes)) saveDraft(notes, { op: "edit", id: section.dataset.draft });
+    if (!section || !draftNotesOf.has(notes)) return;
+    if (notes.innerText.trim() === notes.parentElement.dataset.draftSource.trim() || !saveDraft(notes, { op: "edit", id: section.dataset.draft })) restoreNotes(notes);
   });
   document.addEventListener("drop:morphed", () => { draftSaving = false; composer = null; setDraftMode(draftMode); });
   window.addEventListener("message", (e) => {
     const m = e.data;
     if (!m || !m.__drop || e.source !== parent) return;
     if (m.type === "draft-mode") setDraftMode(m.on === true);
-    if (m.type !== "draft-failed") return;
+    if (m.type !== "draft-failed" && m.type !== "draft-unchanged") return;
     draftSaving = false;
     for (const notes of document.querySelectorAll(".drop-draft-notes[data-saving]")) {
       delete notes.dataset.saving;
+      if (m.type === "draft-unchanged") restoreNotes(notes);
       notes.contentEditable = draftMode ? "plaintext-only" : "false";
     }
   });

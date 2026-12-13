@@ -368,7 +368,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
         `/api/drops/${toValue(id)}/drafts`,
         { method: "POST", body: { ...input, base: drop.data.value?.version } },
       )
-      if (next.unchanged) return true
+      if (next.unchanged) return "unchanged" as const
       await reloadVersion()
       notify.say(`Published v${next.version} with draft #${next.draft}`)
       return true

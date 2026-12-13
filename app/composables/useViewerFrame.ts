@@ -59,7 +59,7 @@ export function useViewerFrame(options: {
   question?: (id: string) => void
   draftPrompt?: (id: string) => void
   draftMode?: Ref<boolean>
-  draftWrite?: (write: Extract<FrameMessage, { type: "draft-write" }>["write"]) => Promise<boolean>
+  draftWrite?: (write: Extract<FrameMessage, { type: "draft-write" }>["write"]) => Promise<boolean | "unchanged">
   docAction?: (action: "markdown" | "download" | "pdf") => void
   docIntent?: (what: "markdown" | "folder") => void
   docCopied?: (ok: boolean, error?: string) => void
@@ -436,7 +436,9 @@ export function useViewerFrame(options: {
         return
       case "draft-write":
         if (drop.value.kind !== "markdown" || !options.draftWrite) return send({ type: "draft-failed" })
-        void options.draftWrite(message.write).then((saved) => saved || send({ type: "draft-failed" }))
+        void options.draftWrite(message.write).then((saved) => {
+          return saved === true || send({ type: saved ? "draft-unchanged" : "draft-failed" })
+        })
         return
       case "doc-action":
         if (drop.value.kind === "markdown") options.docAction?.(message.action)

@@ -6,7 +6,7 @@ import { joinFrontmatter, splitFrontmatter } from "#shared/frontmatter"
 import { PublishBaseSchema } from "#shared/schemas"
 import { createDocDrop, findDrop, permissions, readText, toSummary } from "../../../utils/drops"
 import { identify } from "../../../utils/identity"
-import { readDraft } from "../../../utils/live-drafts"
+import { unpublishedEdits } from "../../../utils/live-drafts"
 import { routeId } from "../../../utils/params"
 
 export default defineValidatedHandler({
@@ -35,8 +35,7 @@ export default defineValidatedHandler({
       })
     const source = await readText(drop.blobKey)
     const { frontmatter, body } = splitFrontmatter(source)
-    const unpublished = await readDraft(drop)
-    if (unpublished !== null && unpublished.trim() !== body.trim())
+    if (await unpublishedEdits(drop, body))
       throw new HTTPError({
         status: 409,
         statusText: "This doc has unpublished edits. Publish or discard them in edit mode, then add the draft.",

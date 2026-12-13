@@ -13,7 +13,7 @@ const source = `# Weekend trip
 We leave Friday after work, see [the map](https://example.com/map).
 
 ::draft{#d1 author="Fran"}
-Somewhere quiet.
+Somewhere **quiet** near [the map](https://example.com/map).
 ::
 
 Packing list comes later.
@@ -92,10 +92,13 @@ test("an existing draft's notes are edited in place, Esc puts them back, and Cop
     () => document.querySelector("section[data-draft='d1'] .drop-draft-notes").contentEditable === "plaintext-only",
   )
   await notes.click()
+  const markdown = "Somewhere **quiet** near [the map](https://example.com/map)."
+  assert.equal(await notes.innerText(), markdown)
   await page.keyboard.press("End")
   await page.keyboard.type(" Nobody else")
   await page.keyboard.press("Escape")
-  assert.equal((await notes.innerText()).trim(), "Somewhere quiet.")
+  assert.equal(await notes.locator("strong").innerText(), "quiet")
+  assert.equal(await notes.locator("a").getAttribute("href"), "https://example.com/map")
   assert.deepEqual(await writes(), [])
 
   await notes.click()
@@ -103,8 +106,17 @@ test("an existing draft's notes are edited in place, Esc puts them back, and Cop
   await page.keyboard.type(" With parking.")
   await page.keyboard.press("Enter")
   await page.waitForFunction(() => window.posts.some((m) => m.type === "draft-write"))
-  assert.deepEqual(await writes(), [{ op: "edit", id: "d1", notes: "Somewhere quiet. With parking." }])
+  assert.deepEqual(await writes(), [{ op: "edit", id: "d1", notes: `${markdown} With parking.` }])
 
+  await page.evaluate(() => window.toFrame({ type: "draft-unchanged" }))
+  await notes.locator("strong").waitFor()
+  assert.equal(await notes.getAttribute("contenteditable"), "plaintext-only")
+  await notes.fill("x".repeat(4001))
+  await page.keyboard.press("Enter")
+  assert.equal(await notes.getAttribute("aria-invalid"), "true")
+  assert.equal(await notes.getAttribute("contenteditable"), "plaintext-only")
+  assert.equal((await writes()).length, 1)
+  await page.keyboard.press("Escape")
   await frame.locator("[data-draft-prompt='d1']").click()
   await page.waitForFunction(() => window.posts.some((m) => m.type === "draft-prompt" && m.id === "d1"))
   await page.close()

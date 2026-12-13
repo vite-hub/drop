@@ -53,10 +53,25 @@ test("a draft can go under another draft, and lines that would end the block are
   assert.match(added.body, /A guesthouse\.\n::\n\n::draft\{#d2 author="Fran"\}\none\n\\::\n\\#reply\ntwo\n::/)
 })
 
-test("an unknown paragraph is refused unless the block count lets the index decide", () => {
+test("an unknown paragraph is refused even when counts agree", () => {
   assert.ok("error" in addDraft(DOC, block("Not in the doc"), "x", "Fran"))
   const byIndex = addDraft("One.\n\nTwo.\n", { kind: "block", key: "zzz", nth: 0, index: 0, count: 2 }, "x", "F")
-  assert.equal(byIndex.body, 'One.\n\n::draft{#d1 author="F"}\nx\n::\n\nTwo.\n')
+  assert.ok("error" in byIndex)
+})
+
+test("exact paragraphs win over joined text and split from adjacent headings", () => {
+  for (const [body, key, index] of [
+    ["Alpha\n\nBeta\n\nAlphabeta.", "Alphabeta.", 2],
+    ["# Trip\nLeave Friday.", "Leave Friday.", 1],
+  ]) {
+    const added = addDraft(body, block(key, 0, index, index + 1), "x", "")
+    assert.equal(added.body, `${body}\n\n::draft{#d1}\nx\n::`)
+  }
+})
+
+test("indented markers stay in notes", () => {
+  const added = addDraft("One", block("One"), "A\n  ::\n  #reply\nB", "")
+  assert.equal(added.body, "One\n\n::draft{#d1}\nA\n  \\::\n  \\#reply\nB\n::")
 })
 
 test("editing notes keeps the reply, and an edit of a missing draft is refused", () => {

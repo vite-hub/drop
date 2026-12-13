@@ -1,4 +1,6 @@
 import { type H3Event, HTTPError } from "vite-hub/server"
+import { draftRanges } from "#shared/draft-blocks"
+import { splitFrontmatter } from "#shared/frontmatter"
 import type { Node } from "@comark/html/parse"
 import type { NodeHandler } from "@comark/html/render"
 import { renderHtmlFromDocument } from "@comark/html"
@@ -282,10 +284,12 @@ function countDraftIds(nodes: MarkdownNode[], counts = new Map<string, number>()
 }
 
 const draftRenderer =
-  (counts: Map<string, number>): NodeHandler =>
+  (counts: Map<string, number>, ranges: ReturnType<typeof draftRanges>): NodeHandler =>
   async ([, attrs, ...children], { render }) => {
     const id = draftId(attrs)
     const target = id && counts.get(id) === 1 ? escapeHtml(id) : undefined
+    const source = target && id ? ranges.get(id)?.source : undefined
+    const editable = source === undefined ? "" : ` data-draft-source="${escapeHtml(source)}"`
     const slot = children.find(isReplySlot)
     const notes = await render(children.filter((child) => !isReplySlot(child)))
     const [, , ...replyNodes] = Array.isArray(slot) ? slot : []
@@ -299,7 +303,7 @@ const draftRenderer =
     return (
       `<section class="drop-draft"${target ? ` id="draft-${target}" data-draft="${target}"` : ""}>` +
       `<span class="drop-draft-tag"${author ? ` title="Notes by ${escapeHtml(author)}"` : ""}>Draft</span>` +
-      `<div class="drop-draft-body"><div class="drop-draft-notes">${notes}</div>` +
+      `<div class="drop-draft-body"${editable}><div class="drop-draft-notes">${notes}</div>` +
       (reply ? `<div class="drop-draft-reply"><p class="drop-draft-reply-head">${head}</p>${reply}</div>` : "") +
       `</div>${action}</section>`
     )
@@ -545,7 +549,7 @@ export async function renderMarkdownBody(
         alert: renderCallout,
         callout: renderCallout,
         caution: renderCallout,
-        draft: draftRenderer(countDraftIds(document.nodes)),
+        draft: draftRenderer(countDraftIds(document.nodes), draftRanges(splitFrontmatter(markdown).body)),
         drop: renderDropEmbed,
         embed: renderEmbed,
         important: renderCallout,

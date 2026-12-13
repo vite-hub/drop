@@ -60,10 +60,14 @@ test("Escape leaves Draft mode when the framed page has focus", () => {
 })
 
 test("Share and Draft start on the pill, named, and move to ⋯ when unchecked", async () => {
-  const { NEW_IN_BAR, PILL_DEFAULT } = await import("../../app/utils/pill-layout.ts")
+  const { normalizePillLayout, PILL_DEFAULT, reorderPill } = await import("../../app/utils/pill-layout.ts")
   assert.deepEqual(PILL_DEFAULT.bar, ["share", "draft"])
   assert.deepEqual(PILL_DEFAULT.named, ["share", "draft"])
-  assert.deepEqual(NEW_IN_BAR, ["draft"], "a pill saved before Draft existed still shows it")
+  const layout = normalizePillLayout({ order: ["share", "edit"], bar: ["share"], named: [] })
+  const moved = normalizePillLayout({ ...layout, order: reorderPill(layout.order, ["edit", "share"]) })
+  assert.deepEqual(moved.bar, ["share", "draft"])
+  assert.deepEqual(moved.named, ["draft"])
+  assert.deepEqual(normalizePillLayout({ ...layout, bar: [], named: [] }).bar, [])
   assert.match(source, /label: "Share", icon: SHARE_ICONS\[d\.share\], \.\.\.pick\("share"/)
   assert.match(source, /id === "share" \? openShare\(event\)/)
 })
