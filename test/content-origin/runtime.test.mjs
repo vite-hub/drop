@@ -482,6 +482,7 @@ async function cachedAppFor(id, paths) {
   event.context.params = { id }
   const detail = await detailHandler(event)
   return {
+    detail,
     origin: detail.contentOrigin,
     load: (path, headers = {}, now = Date.now()) =>
       serveAppFile(
@@ -492,6 +493,43 @@ async function cachedAppFor(id, paths) {
       ),
   }
 }
+
+test("Free apps stay in the viewer even with a valid grant and a warm file cache", async () => {
+  state.quotasEnabled = true
+  const { detail, load } = await cachedAppFor("free-app", ["index.html"])
+  assert.equal(detail.appOrigins, undefined)
+  assert.equal((await load("index.html")).status, 200)
+  for (const mode of ["app", "isolated"]) {
+    const origin = await contentOrigin(request("https://drop.example/"), "free-app", mode)
+    const response = await contentMiddleware(
+      request(origin + "/", {
+        headers: { cookie: `drop_grant=${detail.contentGrant}`, "sec-fetch-dest": "document" },
+      }),
+    )
+    assert.equal(response.status, 404)
+  }
+})
+
+test("a public app uses the owner's Pro plan and still requires a viewer grant", async () => {
+  state.quotasEnabled = true
+  sql.prepare("UPDATE user SET plan = 'pro' WHERE id = 'owner'").run()
+  state.who = null
+  const { detail } = await cachedAppFor("pro-app", ["index.html", "worker.js"])
+  assert.ok(detail.appOrigins)
+  const { app, isolated } = detail.appOrigins
+  for (const origin of [app, isolated]) {
+    assert.equal((await contentMiddleware(request(origin + "/"))).status, 404)
+    const headers = { cookie: `drop_grant=${detail.contentGrant}` }
+    const worker = await contentMiddleware(request(origin + "/worker.js", { headers }))
+    assert.equal(worker.status, 200)
+    assert.equal(worker.headers.get("Cross-Origin-Embedder-Policy"), origin === isolated ? "require-corp" : null)
+    assert.equal(worker.headers.get("Cross-Origin-Resource-Policy"), origin === isolated ? "same-origin" : null)
+    assert.equal((await contentMiddleware(request(origin + "/missing.js", { headers }))).status, 404)
+  }
+  sql.prepare("UPDATE user SET plan = 'free' WHERE id = 'owner'").run()
+  const expired = request(isolated + "/", { headers: { cookie: `drop_grant=${detail.contentGrant}` } })
+  assert.equal(await serveAppFile(expired, Date.now() + 6000, "isolated"), null)
+})
 
 test("hashes without digits keep their browser policy on storage reads and cache hits", async () => {
   const edge = edgeCache()

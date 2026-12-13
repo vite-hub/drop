@@ -184,3 +184,57 @@ test("explicit HTML page reads bypass cached frame-host navigations", async () =
     await new Promise((resolve) => server.close(resolve))
   }
 }, 60_000)
+
+test("standalone tabs preserve the app route and only the isolated tab enables shared memory", async () => {
+  reset()
+  state.authSecret = "test-secret"
+  state.who = { userId: "owner", role: "member" }
+  state.identities = { owner: state.who }
+  insertDrop("tabs", { kind: "app", filename: "tabs/", blob_key: null, visibility: "private" })
+  for (const [path, body] of [
+    ["index.html", "<!doctype html><h1>App</h1>"],
+    ["sw.js", "self.addEventListener('install', () => self.skipWaiting())"],
+  ]) {
+    const key = `apps/tabs/1/${path}`
+    objects.set(key, { body: new Blob([body]), uploadedAt: new Date() })
+    sql
+      .prepare("INSERT INTO drop_files (drop_id, path, blob_key, size) VALUES ('tabs', ?, ?, ?)")
+      .run(path, key, body.length)
+  }
+  const server = createServer(async (req, res) => {
+    const response = await contentMiddleware(event(`http://${req.headers.host}${req.url}`, { headers: req.headers }))
+    res.writeHead(response.status, Object.fromEntries(response.headers))
+    res.end(Buffer.from(await response.arrayBuffer()))
+  })
+  const browser = await chromium.launch()
+  try {
+    server.listen(0, "127.0.0.1")
+    await once(server, "listening")
+    state.contentOrigin = `http://*.localhost:${server.address().port}`
+    const detailEvent = event("https://drop.test/api/drops/tabs")
+    detailEvent.context.params = { id: "tabs" }
+    const { appOrigins, contentOrigin, contentGrant } = await detailHandler(detailEvent)
+    assert.ok(appOrigins)
+    assert.equal(new Set([appOrigins.app, appOrigins.isolated, contentOrigin]).size, 3)
+    const page = await browser.newPage()
+    const path = "/orders?year=2026#today"
+    for (const origin of [appOrigins.app, appOrigins.isolated]) {
+      const params = new URLSearchParams({ grant: contentGrant, path })
+      await page.goto(`${origin}/?__drop_open#${params}`, { waitUntil: "commit" })
+      await page.waitForURL(origin + path, { timeout: 5000 })
+      assert.equal(await page.textContent("body"), "App")
+      assert.equal(
+        await page.evaluate(() => crossOriginIsolated && typeof SharedArrayBuffer === "function"),
+        origin === appOrigins.isolated,
+      )
+    }
+    assert.equal(
+      await page.evaluate(async () => (await navigator.serviceWorker.register("/sw.js")).scope),
+      appOrigins.isolated + "/",
+    )
+  } finally {
+    await browser.close()
+    server.closeAllConnections()
+    await new Promise((resolve) => server.close(resolve))
+  }
+}, 30_000)

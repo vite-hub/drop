@@ -11,6 +11,7 @@ import {
 } from "../../utils/drops"
 import { identify } from "../../utils/identity"
 import { afterResponse, requestLog } from "../../utils/logs"
+import { canOpenApp } from "../../utils/quotas"
 import { routeId } from "../../utils/params"
 import { runtimeErrors } from "../../utils/runtime-errors"
 import { countView } from "../../utils/views"
@@ -60,6 +61,13 @@ export default defineHandler(async (event) => {
   if (install) detail.install = install
   if (errors?.length) detail.errors = errors
   if (!frameOrigin) return detail
+  if (served && !version && (await canOpenApp(drop.ownerId))) {
+    const [app, isolated] = await Promise.all([
+      contentOrigin(event, drop.id, "app"),
+      contentOrigin(event, drop.id, "isolated"),
+    ])
+    if (app && isolated) detail.appOrigins = { app, isolated }
+  }
   return {
     ...detail,
     contentOrigin: frameOrigin,

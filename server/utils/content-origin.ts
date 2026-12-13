@@ -73,33 +73,38 @@ export function contentOriginPattern(event: H3Event) {
   return config ? `${config.protocol}//${config.host}${config.port ? `:${config.port}` : ""}` : undefined
 }
 
-export async function contentOrigin(event: H3Event, dropId: string): Promise<string | null> {
+export type AppMode = "app" | "isolated"
+
+export async function contentOrigin(event: H3Event, dropId: string, mode?: AppMode): Promise<string | null> {
   const config = configured(event)
   if (!config) return null
-  const host = await hostFor(event, config, dropId)
+  const host = await hostFor(event, config, dropId, mode)
   return host === requested(event).host ? null : `${config.protocol}//${host}`
 }
 
-async function hostFor(event: H3Event, config: ContentConfig, dropId: string) {
+async function hostFor(event: H3Event, config: ContentConfig, dropId: string, mode?: AppMode) {
   const name = config.perDrop
-    ? `${config.perDrop.prefix}${await contentLabel(event, dropId)}${config.perDrop.suffix}`
+    ? `${config.perDrop.prefix}${mode ? mode + "-" : ""}${await contentLabel(event, dropId)}${config.perDrop.suffix}`
     : config.host
   return `${name}${config.port ? `:${config.port}` : ""}`
 }
 
-export async function onOwnOrigin(event: H3Event, dropId: string): Promise<boolean> {
+export async function onOwnOrigin(event: H3Event, dropId: string, mode?: AppMode): Promise<boolean> {
   const config = configured(event)
-  return !!config?.perDrop && (await hostFor(event, config, dropId)) === requested(event).host
+  return !!config?.perDrop && (await hostFor(event, config, dropId, mode)) === requested(event).host
 }
 
-export function contentHost(event: H3Event): "content" | "stray" | false {
+export function contentHost(event: H3Event): "content" | AppMode | "stray" | false {
   const config = configured(event)
   if (!config) return false
   const { hostname, port } = requested(event)
   if (port !== config.port) return false
   if (!config.perDrop) return hostname === config.host && "content"
   const { prefix, suffix } = config.perDrop
-  if (new RegExp(`^${escapeRegExp(prefix)}${LABEL}${escapeRegExp(suffix)}$`).test(hostname)) return "content"
+  const match = hostname.match(
+    new RegExp(`^${escapeRegExp(prefix)}(?:(app|isolated)-)?${LABEL}${escapeRegExp(suffix)}$`),
+  )
+  if (match) return match[1] === "app" || match[1] === "isolated" ? match[1] : "content"
   if (!prefix && suffix.startsWith(".")) return false
   return (
     hostname.length > prefix.length + suffix.length &&
@@ -109,6 +114,16 @@ export function contentHost(event: H3Event): "content" | "stray" | false {
     "stray"
   )
 }
+
+export const APP_LAUNCH_HTML = `<!doctype html><meta charset="utf-8"><title>Open app</title><script>
+  const params = new URLSearchParams(location.hash.slice(1));
+  const grant = params.get("grant");
+  const path = params.get("path");
+  if (window === top && /^[\\w-]+$/.test(grant || "") && path?.startsWith("/")) {
+    document.cookie = "drop_grant=" + grant + "; Path=/; Max-Age=43200; SameSite=Lax" + (isSecureContext ? "; Secure" : "");
+    location.replace(location.origin + path);
+  }
+</script>Open this app from Drop.`
 
 export const FRAME_HOST_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Drop</title></head><body><script data-vitehub-page-tools>(() => {
   if (parent === window) { document.body.textContent = "This domain shows previews inside Drop."; return; }
