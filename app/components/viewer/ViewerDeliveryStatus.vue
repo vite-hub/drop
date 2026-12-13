@@ -5,7 +5,6 @@ const props = defineProps<{
   message: Pick<CommentMessage, "id" | "body" | "mentions" | "createdAt">
   delivery: CommentDelivery
   compact?: boolean
-  recovery?: boolean
 }>()
 
 const app = useCommentsOutbox()
@@ -14,13 +13,8 @@ const route = useRoute()
 const now = ref(Date.now())
 const quiet = props.message.createdAt + WAITING_NOTICE_MS - now.value
 if (quiet > 0) useTimeoutFn(() => (now.value = Date.now()), quiet)
-const line = computed(() =>
-  deliveryLine(props.delivery, props.message.createdAt, props.recovery || props.compact ? Infinity : now.value),
-)
-const actions = computed(() => {
-  if (props.compact || !line.value) return []
-  return props.recovery ? [...new Set([...line.value.actions, "copy", "discard"] as const)] : line.value.actions
-})
+const line = computed(() => deliveryLine(props.delivery, props.message.createdAt, props.compact ? Infinity : now.value))
+const actions = computed(() => (props.compact ? [] : line.value?.actions))
 const asks = computed(() => !props.compact && line.value && line.value.state !== "waiting")
 
 const editing = ref(false)

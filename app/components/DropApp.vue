@@ -10,6 +10,7 @@ import {
 } from "reka-ui"
 const { notices, remove } = useToast()
 const dialogs = provideDialogs()
+const { docked } = useCommentsRecovery()
 </script>
 <template>
   <TooltipProvider :delay-duration="350">
@@ -56,7 +57,8 @@ const dialogs = provideDialogs()
         /></ToastClose>
       </ToastRoot>
       <ToastViewport
-        class="pointer-events-none fixed bottom-4 left-1/2 z-[100] flex w-[min(24rem,calc(100vw-2rem))] -translate-x-1/2 flex-col gap-2 outline-none"
+        :class="docked ? 'top-4' : 'bottom-4'"
+        class="pointer-events-none fixed left-1/2 z-[100] flex w-[min(24rem,calc(100vw-2rem))] -translate-x-1/2 flex-col gap-2 outline-none"
       />
     </ToastProvider>
   </TooltipProvider>

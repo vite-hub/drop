@@ -282,6 +282,58 @@ test.each([
   )
 })
 
+test("Send all retries refused comments and sends the waiting reply once", async () => {
+  const { state } = open()
+  answer = (_url, body) =>
+    Promise.reject(Object.assign(new Error("Not sent"), { status: body.body === "First" ? 400 : 402 }))
+  await state.addComment(place, "First")
+  await state.addComment(place, "Second")
+  await vi.waitFor(() => assert.equal(app.entries.value[1]?.error?.status, 402))
+  const [first, second] = app.entries.value
+  assert.equal(first.status, "failed")
+  await state.addReply(second.id, "Reply")
+  const keys = app.entries.value.map((entry) => entry.requestId)
+
+  answer = (url, body) =>
+    url.endsWith("/replies") ? reply("reply", body.body) : comment(body.body, body.body, body.requestId)
+  await app.retry()
+  await vi.waitFor(() => assert.equal(app.entries.value.length, 0))
+  assert.deepEqual(
+    fetches.slice(2).map(({ body }) => body.requestId),
+    keys,
+  )
+  assert.equal(fetches.at(-1).url, "/api/comments/Second/replies")
+})
+
+test("Send all retries a quota refusal without blocking another drop or sending its dependent reply", async () => {
+  const { state: limited } = open("limited")
+  const { state: other } = open("other")
+  answer = () => Promise.reject(Object.assign(new Error("Not sent"), { status: 400 }))
+  await limited.addComment(place, "At quota", [new File(["png"], "chart.png", { type: "image/png" })])
+  await vi.waitFor(() => assert.equal(app.entries.value[0]?.error?.status, 400))
+  await other.addComment(place, "Other drop")
+  await vi.waitFor(() => assert.equal(app.entries.value[1]?.error?.status, 400))
+  const [parent, independent] = app.entries.value
+  await limited.addReply(parent.id, "Waiting for parent")
+  answer = () => Promise.reject(Object.assign(new Error("At quota"), { status: 402 }))
+  await app.retry(parent.id)
+  await vi.waitFor(() => assert.equal(app.entries.value[0]?.error?.status, 402))
+
+  answer = (url, body) =>
+    url.includes("/limited/")
+      ? Promise.reject(Object.assign(new Error("At quota"), { status: 402 }))
+      : comment("accepted", body.body, body.requestId)
+  await app.retry()
+  await vi.waitFor(() => assert.equal(app.entries.value.length, 2))
+  assert.deepEqual(
+    fetches.slice(3).map(({ body }) => body.requestId),
+    [parent.requestId, independent.requestId],
+  )
+  assert.equal(app.entries.value[0].error.status, 402)
+  assert.equal(app.entries.value[0].files[0].name, "chart.png")
+  assert.equal(app.entries.value[1].input.threadId, parent.id)
+})
+
 test("a reply to a queued site screenshot uses its actual thread ID after replay", async () => {
   const { state } = open("site")
   const shot = new Blob(["screenshot"], { type: "image/png" })

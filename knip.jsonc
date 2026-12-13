@@ -86,15 +86,15 @@
         "entrypoints/**/*.{ts,vue}",
         "components/**/*.vue",
         "lib/**/*.ts",
-        "assets/**/*.ts",
+        "assets/**/*.{ts,css}",
         "harness/*.mjs",
         "scripts/*.ts",
         "test/**/*.ts",
       ],
       "ignoreDependencies": [
-        // assets/main.css imports these stylesheets, and the icon bundle includes the local collection.
-        "@fontsource-variable/geist",
-        "@fontsource-variable/geist-mono",
+        // Shared controls under app/components/ui are scanned in the root workspace.
+        "@ui-sdk/vue",
+        "tailwind-merge",
         "@iconify-json/mingcute",
       ],
       // harness/drop-fixture.mjs signs a throwaway certificate for the HTTPS fixture.

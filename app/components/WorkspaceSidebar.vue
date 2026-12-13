@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { DialogRoot, DialogPortal, DialogOverlay, DialogContent, DialogTitle } from "reka-ui"
+defineProps<{ docs?: boolean }>()
 const open = useMobileSidebar()
 const collapsed = useSidebarCollapsed()
 const { hidden } = useSidebarHidden()
@@ -25,7 +26,7 @@ watch(wide, (value) => {
     <div class="flex shrink-0 flex-col gap-0.5 border-t border-default p-2"><slot name="footer" /></div>
   </DefineNav>
   <aside
-    v-if="!hidden && !open"
+    v-if="(docs || !hidden) && !open"
     class="relative hidden shrink-0 flex-col border-r border-default bg-muted lg:flex"
     :style="{ width: width + 'rem' }"
   >

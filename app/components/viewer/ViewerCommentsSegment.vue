@@ -4,12 +4,13 @@ defineProps<{
   count: number
   unseen?: number
   waiting?: number
+  reference?: HTMLElement
   listOpen: boolean
   canUseMode: boolean
   pins?: boolean
   pinsShown?: boolean
 }>()
-const emit = defineEmits<{ toggle: []; pins: []; unsent: [] }>()
+const emit = defineEmits<{ toggle: []; pins: [] }>()
 </script>
 
 <template>
@@ -57,18 +58,18 @@ const emit = defineEmits<{ toggle: []; pins: []; unsent: [] }>()
         >
       </button>
     </UiTooltip>
-    <UiTooltip v-if="waiting" text="Show what wasn't sent" :content="{ side: 'top', sideOffset: 8 }">
-      <button
-        :aria-label="`${waiting} not sent`"
-        aria-controls="drop-comments"
-        class="-ml-0.5 inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium tabular-nums transition-colors hover:bg-elevated focus-visible:outline-2 focus-visible:outline-inverted active:scale-96 motion-reduce:active:scale-100"
-        data-waiting
-        type="button"
-        @click="emit('unsent')"
-      >
-        <Icon name="i-mingcute-time-line" class="size-3.5" />{{ waiting }}
-      </button>
-    </UiTooltip>
+    <LazyCommentsRecovery v-if="waiting" :reference="reference">
+      <UiTooltip text="Show what wasn't sent" :content="{ side: 'top', sideOffset: 8 }">
+        <button
+          :aria-label="`${waiting} not sent`"
+          class="-ml-0.5 inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium tabular-nums transition-colors hover:bg-elevated focus-visible:outline-2 focus-visible:outline-inverted active:scale-96 motion-reduce:active:scale-100"
+          data-waiting
+          type="button"
+        >
+          <Icon name="i-mingcute-time-line" class="size-3.5" />{{ waiting }}
+        </button>
+      </UiTooltip>
+    </LazyCommentsRecovery>
     <span class="sr-only" role="status">{{ waiting ? `${waiting} not sent` : "" }}</span>
     <UiTooltip v-if="pins" text="Hide comments" :content="{ side: 'top', sideOffset: 8 }">
       <button
@@ -93,7 +94,7 @@ const emit = defineEmits<{ toggle: []; pins: []; unsent: [] }>()
 }
 
 /* Amber over the dock's toned buttons (ViewerReviewDock), on hover too: what wasn't sent. */
-.comment-track button[data-waiting] {
+.comment-track button[data-waiting]:not([aria-expanded="true"]) {
   color: var(--ui-warning);
 }
 </style>

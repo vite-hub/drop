@@ -1569,6 +1569,8 @@ await step("21. Invite a reader privately and approve comments in the Inbox deta
   await access.click()
   await writer.getByRole("option", { name: /Public link/ }).waitFor()
   await writer.keyboard.press("Escape")
+  await writer.getByRole("listbox").waitFor({ state: "hidden" })
+  check(await until(() => access.evaluate((button) => button === document.activeElement)), "Escape refocuses access")
   const recipient = panel.getByPlaceholder("Name or account email")
   await recipient.fill("Alex")
   await writer.getByRole("option", { name: /Alex Reader/ }).click()

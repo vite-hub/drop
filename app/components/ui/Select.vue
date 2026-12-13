@@ -62,7 +62,7 @@ const current = computed(() => options.value.find((option) => option.value === m
             ui?.content,
           )
         "
-        @keydown.stop
+        @keydown="$event.key !== 'Escape' && $event.stopPropagation()"
       >
         <SelectViewport class="p-1">
           <SelectItem
