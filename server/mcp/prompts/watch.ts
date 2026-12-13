@@ -1,6 +1,7 @@
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { defineMcpPrompt } from "nitro-mcp-toolkit"
 import * as v from "valibot"
+import { WATCH_FEEDBACK } from "#shared/mcp"
 import { requireIdentity } from "../../utils/identity"
 import { latestWatchable, MAX_WATCHED, mintWatch, WATCH_EVENTS, WATCH_FROM, WATCH_HOW_TO } from "../../utils/watch"
 
@@ -15,8 +16,7 @@ const list = (text?: string) => {
 export default defineMcpPrompt({
   name: "watch",
   title: "How to watch a drop",
-  description:
-    "Hear back when the owner, or someone who can edit the drop, comments, approves or decides. Keep listening while delegating authorized edits. Gives a watch URL for the drops or folder you name, or for your latest drop.",
+  description: `Watch the drops or folder you name, or your latest drop, for comments, approvals and decisions. ${WATCH_FEEDBACK}`,
   inputSchema: toStandardJsonSchema(
     v.object({
       harness: v.optional(

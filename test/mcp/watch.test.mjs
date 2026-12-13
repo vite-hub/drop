@@ -115,7 +115,16 @@ async function poll(url) {
 const prompted = async (args) => (await rpc("prompts/get", { name: "watch", arguments: args })).messages[0].content.text
 const watching = async (args) => (await prompted(args)).match(/^Watch URL for [^\n]*: (https:\S+)\n/)[1]
 
+function assertWatchFeedback(text) {
+  assert.doesNotMatch(text, /watch alone means report only/i)
+  assert.match(text, /act on the owner's open feedback within the task/i)
+  assert.match(text, /notifications only.*without editing, replying or resolving/i)
+}
+
 function assertWakeGuidance(text) {
+  assertWatchFeedback(text)
+  assert.match(text, /revise the same drop without waiting for another request/i)
+  assert.match(text, /reply to answer in the thread.*blocked.*leave it open/i)
   assert.match(text, /one listener per subscription/i)
   assert.match(text, /save.*Next.*poll Next.*before.*read_drop/i)
   assert.match(text, /never.*user answer/i)
@@ -175,6 +184,9 @@ test("the watch prompt is short, and there is no watch tool", async () => {
   assert.match(text, /Stop on user request, 410 or expiry/)
   assert.equal(how.join(" "), (await published()).watch.how)
   assertWakeGuidance(text)
+  const { prompts } = await rpc("prompts/list", {})
+  assertWatchFeedback(prompts.find(({ name }) => name === "watch").description)
+  assertWatchFeedback(MCP_INSTRUCTIONS)
   assert.match(MCP_INSTRUCTIONS, /watch.how from read_drop, publish, reply or list_drops with a folder/)
   assert.match(MCP_INSTRUCTIONS, /Dispatch authorized edits asynchronously by area/)
   assert.doesNotMatch(how.join("\n"), /curl|T3|sleep \d/)
