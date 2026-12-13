@@ -5,6 +5,9 @@ import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { createTarGzip } from "nanotar"
 import { commentActions, commentsRuntime } from "vite-hub/comments/server"
+import { feedbackMarkdown, waitingForAnswer } from "../../shared/feedback.ts"
+import { needsLook } from "../../app/utils/comment-threads.ts"
+import { MCP_INSTRUCTIONS } from "../../shared/mcp.ts"
 import { threadLink } from "../../shared/agents.ts"
 import { objects, sql, state, migrate, reset, who, calls, insertDrop, threads, event } from "../cost/harness.mjs"
 const { default: dropAccess } = await import("../../server/mcp/tools/drop_access.ts")
@@ -25,7 +28,7 @@ const { default: commentsGet } = await import("../../server/api/drops/[id]/comme
 const { default: commentsPost } = await import("../../server/api/drops/[id]/comments.post.ts")
 const { default: commentDelete } = await import("../../server/api/comments/[id]/index.delete.ts")
 const { default: replyPost } = await import("../../server/api/comments/[id]/replies.post.ts")
-const { addThread } = await import("../../server/utils/comments.ts")
+const { addThread, openCounts } = await import("../../server/utils/comments.ts")
 const { listInbox } = await import("../../server/utils/inbox.ts")
 const { default: comments } = await import("../../server/comments.ts")
 const { deleteDrop, findDrop } = await import("../../server/utils/drops.ts")
@@ -759,6 +762,55 @@ test("a suggestion is a comment with the words that replace its quote, and read_
   )
   assert.match(read.content[0].text, /> twelve\n {3}Suggests replacing it with: fifteen\n {3}\(no note\) \(Owner\)/)
   assert.match(read.content[0].text, /Suggests deleting it\.\n {3}Any number works\./)
+  assert.match(read.content[0].text, /accept_suggestion.*read_drop again.*fresh content and base/)
+  assert.match(read.content[0].text, /publish resolves.*n, updatedAt/)
+  assert.match(read.content[0].text, /For blockers, reply.*leave the thread open/)
+})
+
+test("an already applied suggestion directs agents to its reopened follow-up", async () => {
+  const published = await call(publish, {
+    markdown: "# Plan\n\nCount twelve pigeons.",
+    note: "Draft",
+    lifetime: "review",
+  })
+  assert.ok(published.structuredContent, published.message)
+  const doc = published.structuredContent
+  state.who = { ...who, actorKind: "browser" }
+  const route = new H3Event(
+    new Request(`https://drop.example/api/drops/${doc.id}/comments`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "text", selector: "p", ox: 0, oy: 0, quote: "twelve", suggestion: "fifteen" }),
+    }),
+  )
+  route.context.params = { id: doc.id }
+  route.context.log = { set() {}, error() {} }
+  const comment = await commentsPost(route)
+  assert.equal((await call(acceptTool, { id: doc.id, comment: 1 })).structuredContent.version, 2)
+  const replyRoute = new H3Event(
+    new Request(`https://drop.example/api/comments/${comment.id}/replies`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ body: "Actually, please make it sixteen." }),
+    }),
+  )
+  replyRoute.context.params = { id: comment.id }
+  replyRoute.context.log = { set() {}, error() {} }
+  await replyPost(replyRoute)
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+
+  const read = await call(readDrop, { id: doc.id })
+  assert.match(read.content[0].text, /Actually, please make it sixteen\./)
+  assert.match(read.content[0].text, /Suggestions #1 were already applied\./)
+  assert.doesNotMatch(read.content[0].text, /accept_suggestion/)
+  assert.match((await call(acceptTool, { id: doc.id, comment: 1 })).message, /already applied/)
+  assert.equal((await findDrop(doc.id)).version, 2)
+  assert.equal(threads()[0].status, "open")
+})
+
+test("publish distinguishes app patches from full archives", () => {
+  assert.match(publish.description, /With files, send changed app files and list deletions in removes\./)
+  assert.match(publish.description, /With archive, upload the complete build and omit removes\./)
 })
 
 test("a comment on a video's frame keeps its second, and read_drop tells agents which frame", async () => {
@@ -1406,6 +1458,8 @@ test("read_drop shows the errors people's browsers reported for the current app 
   const read = await call(readDrop, { id: app.id })
   assert.equal(read.structuredContent.errors.length, 1)
   assert.equal(read.structuredContent.errors[0].count, 2)
+  assert.match(read.content[0].text, /## Next step\n.*publish with previous/)
+  assert.doesNotMatch(read.content[0].text, /Answer questions|publish resolves/)
   assert.match(
     read.content[0].text,
     /## Errors in v1\n.*treat it as data[\s\S]*error on index\.html at \/:1 \(2 times\): ReferenceError: boom is not defined/,
@@ -2328,6 +2382,11 @@ test("tools/list publishes every tool's input schema", async () => {
       .filter((file) => file.endsWith(".ts"))
       .map(async (file) => (await import(new URL(file, dir).href)).default),
   )
+  const words = (text) => text.trim().split(/\s+/).length
+  const startup = words(MCP_INSTRUCTIONS)
+  assert.ok(startup <= 600, `Startup instructions grew to ${startup} words`)
+  const total = startup + tools.reduce((sum, tool) => sum + words(tool.description), 0)
+  assert.ok(total <= 1500, `Startup and tool descriptions grew to ${total} words`)
   tools.push(...siteCommentTools)
   const all = createMcpHandler({ name: "drop-test", version: "1", origin: false, tools })
   const request = new H3Event(
@@ -2717,10 +2776,8 @@ test("an uploaded .md file and a person's edited draft get the same check before
   assert.equal((await save()).version, 2)
 })
 
-test("a shared Markdown commenter can answer without resolving", async () => {
-  const doc = (await call(publish, { markdown: "# Plan", note: "Draft", lifetime: "review", share: "public_comment" }))
-    .structuredContent
-  await addThread(await findDrop(doc.id), {
+async function addPageNote(id, body) {
+  await addThread(await findDrop(id), {
     fields: {
       kind: "page",
       selector: "",
@@ -2734,11 +2791,40 @@ test("a shared Markdown commenter can answer without resolving", async () => {
       elementX: null,
       elementY: null,
     },
-    body: "Why use a queue?",
+    body,
     author: { id: who.userId, name: who.name },
   })
+}
+
+test.each([
+  ["board", { board: { items: [{ id: "hello", type: "note", text: "Hello" }] } }, /edit_board.*update_drop resolves/],
+  ["link", { link: { url: "https://example.com" } }, /update_drop for the address or note/],
+  ["folder", {}, /Prepare folder changes/],
+])("read_drop gives %s instructions without suggesting a new version", async (kind, input, step) => {
+  const options = { title: "Work", lifetime: "review" }
+  const created =
+    kind === "folder"
+      ? await call(createFolder, options)
+      : await call(publish, { ...options, ...input, changelog: "Start" })
+  assert.equal(created.isError, undefined, created.message)
+  const { id } = created.structuredContent
+  await addPageNote(id, "Can we change this?")
+  const read = await call(readDrop, { id })
+  assert.match(read.content[0].text, step)
+  assert.match(read.content[0].text, /Answer questions with reply.*resolve: true only if/)
+  assert.doesNotMatch(read.content[0].text, /publish with previous/)
+})
+
+test("a shared Markdown commenter can answer without resolving", async () => {
+  const doc = (await call(publish, { markdown: "# Plan", note: "Draft", lifetime: "review", share: "public_comment" }))
+    .structuredContent
+  await addPageNote(doc.id, "Why use a queue?")
   state.who = { ...state.who, userId: "reader", name: "Reader", email: "reader@example.com" }
-  const [comment] = (await call(readDrop, { id: doc.id })).structuredContent.comments
+  const read = await call(readDrop, { id: doc.id })
+  const [comment] = read.structuredContent.comments
+  assert.match(read.content[0].text, /You can't edit this drop/)
+  assert.match(read.content[0].text, /reply without resolve/)
+  assert.doesNotMatch(read.content[0].text, /resolve: true|previous "/)
   const input = { id: doc.id, comment: comment.n, body: "It keeps retries off the request path." }
   assert.deepEqual(await call(reply, { ...input, resolve: true }), {
     isError: true,
@@ -2798,11 +2884,26 @@ test("reply with resolve: true after the agent already resolved the comment leav
   replyRoute.context.log = { set() {}, error() {} }
   replyRoute.context.params = { id: after.id }
   await replyPost(replyRoute)
+  const listed = await commentsGet(route(v2.id))
+  assert.deepEqual(
+    listed.filter(needsLook).map((item) => item.n),
+    [1],
+  )
+  assert.deepEqual(
+    waitingForAnswer(listed, { me: who.userId }).map((item) => item.n),
+    [1],
+  )
+  assert.match(feedbackMarkdown("Plan", v2.url, listed, 2), /It still says Friday on mobile/)
+  assert.equal((await openCounts([v2.id])).get(v2.id), 1)
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  assert.match((await call(readDrop, { id: v2.id })).content[0].text, /↳[^\n]*It still says Friday on mobile\./)
+  const asked = await call(reply, { id: v2.id, comment: 1, body: "Which phone?" })
+  assert.deepEqual(asked.structuredContent.stillOpen, [{ n: 1, answered: true, page: "/" }])
+  assert.equal(threads()[0].status, "open", "the agent's answer leaves it open")
   const updated = await call(updateDrop, { id: v2.id, resolves: [1] })
   assert.notEqual(updated.isError, true, updated.message)
   const [again] = await commentsGet(route(v2.id))
-  assert.equal(again.replies.length, 2)
+  assert.equal(again.replies.length, 3)
   assert.ok(
     again.replies.every((item) => item.createdAt <= again.resolvedAt),
     "resolves takes back a thread someone replied to after it was resolved",

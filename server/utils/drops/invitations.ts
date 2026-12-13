@@ -6,7 +6,7 @@ import { isAttachment } from "../nodes"
 export const privateNote = (drop: Pick<DropRow, "role" | "ancestors">) =>
   [drop, ...(drop.ancestors ?? [])].some((node) => node.role === "notes" || node.role === "notes-folder")
 
-const active = (drop: DropRow) =>
+export const canManageInvitations = (drop: DropRow) =>
   !drop.expired &&
   !drop.ownerBanned &&
   !drop.quarantinedAt &&
@@ -14,7 +14,7 @@ const active = (drop: DropRow) =>
   drop.kind !== "folder" &&
   !privateNote(drop)
 
-export const canInvite = (drop: DropRow) => active(drop) && !isAttachment(drop)
+export const canInvite = (drop: DropRow) => canManageInvitations(drop) && !isAttachment(drop)
 
 const Grants = v.pipe(
   v.string(),
@@ -45,7 +45,7 @@ export const invited = (userId: string) => sql`EXISTS (
 )`
 
 export function invitationFor(drop: DropRow, userId: string) {
-  if (!active(drop)) return undefined
+  if (!canManageInvitations(drop)) return undefined
   let grant: Invitations[number] | undefined
   for (const person of drop.invitations ?? []) {
     if (person.id !== userId) continue

@@ -119,11 +119,11 @@ When Drop refuses one, its words stay, and the line under them says why:
 
 Open **Unsent comments** to recover a comment or reply even if its drop no longer opens. If your session ends, the queue hides your text and images until you sign back in with the same account. You can still discard the browser's copy without signing in.
 
-Comments stay anchored to what they point at, per page for apps. Click a pin to open the thread; anyone who can comment can reply, and **Copy link** links straight to it. The author, the drop's owner, or an admin resolves a comment, which closes its thread. A guest's comments show as theirs in the browser they wrote them in, but resolving or deleting one needs someone signed in.
+Comments stay anchored to what they point at, per page for apps. Click a pin to open the thread; anyone who can comment can reply, and **Copy link** links straight to it. The author, the drop's owner, or an admin resolves a comment, which closes its thread. A new reply from a person reopens the thread. An agent’s reply leaves it closed. A guest's comments show as theirs in the browser they wrote them in, but resolving or deleting one needs someone signed in.
 
 Agents read open comments and their threads with `read_drop` or the `address_feedback` prompt, accept a suggestion as written with `accept_suggestion`, and resolve what they did when they publish the next version, without a "done" reply. They reply in the thread when you ask a question that needs an answer rather than an edit, even if they can reply but cannot resolve the thread. If they're blocked by a question they can't answer, a task they couldn't do, or a choice that's yours, they say what they need and leave the thread open. **Copy feedback for your agent** copies them as Markdown.
 
-**Copy prompt** in the review toolbar copies every open thread that waits for an answer, and the page's errors, as one prompt for any agent. It includes your threads as requests and quotes other people's threads for context. Your agent reads the drop through Drop's MCP as you, with `read_drop`.
+**Copy prompt** in the review toolbar copies the link and the numbers of open threads where a person wrote last. It asks for changes on your threads and answers on other people’s threads. It also flags page errors. Your agent reads the drop through Drop's MCP as you, with `read_drop`.
 
 When an agent replies, resolves a thread, or publishes a version that resolves it, an open page with a live presence connection shows the change without a reload. Live presence needs a Realtime-enabled host and a signed-in reader the review is shared with. Everyone else can refresh the threads by returning focus to the page or reloading it.
 

@@ -234,26 +234,26 @@ test("a database Drizzle Kit 0.x migrated to any point upgrades its ledger and r
   }
 })
 
-test("the latest Drizzle snapshot includes all migrated columns of its registered tables", () => {
+test("Drizzle snapshot heads include all migrated columns of their registered tables", () => {
   const directory = new URL("../../server/databases/default/migrations/", import.meta.url)
-  const latest = dropMigrations()
-    .map((migration) => migration.tag)
-    .sort()
-    .at(-1)
-  const snapshot = JSON.parse(readFileSync(new URL(`${latest}/snapshot.json`, directory), "utf8"))
+  const migrations = dropMigrations()
+  const snapshots = migrations.map(({ tag }) =>
+    JSON.parse(readFileSync(new URL(`${tag}/snapshot.json`, directory), "utf8")),
+  )
+  const parents = new Set(snapshots.flatMap((snapshot) => snapshot.prevIds))
+  const ddl = snapshots.filter((snapshot) => !parents.has(snapshot.id)).flatMap((snapshot) => snapshot.ddl)
+  const tables = new Set(ddl.filter((entity) => entity.entityType === "tables").map((table) => table.name))
+  assert.ok(tables.size > 0)
   const database = new DatabaseSync(":memory:")
   try {
-    for (const migration of dropMigrations()) database.exec(migration.sql)
-    const tables = snapshot.ddl.filter((entity) => entity.entityType === "tables")
+    for (const migration of migrations) database.exec(migration.sql)
     for (const table of tables) {
-      const columns = database.prepare("SELECT name FROM pragma_table_info(?) ORDER BY name").all(table.name)
+      const columns = database.prepare("SELECT name FROM pragma_table_info(?) ORDER BY name").all(table)
+      const expected = ddl.filter((entity) => entity.entityType === "columns" && entity.table === table)
       assert.deepEqual(
         columns.map((column) => column.name),
-        snapshot.ddl
-          .filter((entity) => entity.entityType === "columns" && entity.table === table.name)
-          .map((column) => column.name)
-          .sort(),
-        table.name,
+        [...new Set(expected.map((column) => column.name))].sort(),
+        table,
       )
     }
   } finally {
@@ -642,5 +642,55 @@ test("a D1 that recorded every earlier migration gets the Inbox's tables, and ke
     )
   } finally {
     database.close()
+  }
+})
+
+test("only human follow-ups reopen Drop and site threads, including replies saved before migration", () => {
+  const db = new DatabaseSync(":memory:")
+  try {
+    const all = dropMigrations()
+    const index = all.findIndex(({ name }) => name === "0049_reopen_followups.sql")
+    assert.ok(index > 0)
+    for (const migration of all.slice(0, index)) db.exec(migration.sql)
+    const thread = db.prepare(`INSERT INTO vitehub_comment_threads
+      (id, scope, n, subject_kind, subject_id, anchor, status, resolved_at, resolved_by, author_id, created_at, updated_at)
+      VALUES (?, 'review', ?, ?, 'doc', '{}', 'resolved', ?, '{"id":"ada"}', 'ada', 1, 5)`)
+    const write = db.prepare(`INSERT INTO vitehub_comment_messages
+      (id, thread_id, body, author_id, actor, mentions, attachments, created_at)
+      VALUES (?, ?, 'Note', 'ada', ?, '[]', '[]', ?)`)
+    const open = () =>
+      db
+        .prepare("SELECT n FROM vitehub_comment_threads WHERE status = 'open' ORDER BY n")
+        .all()
+        .map((row) => row.n)
+    for (const [n, kind, at] of [
+      [1, "drop", 2],
+      [2, "site", 2],
+      [3, "page", 2],
+      [4, "drop", 4],
+      [5, "site", null],
+      [6, "drop", 2],
+    ]) {
+      thread.run(String(n), n, kind, at)
+      write.run("first" + n, String(n), null, 1)
+      write.run("reply" + n, String(n), n === 6 ? '{"name":"Agent"}' : null, 3)
+    }
+    assert.deepEqual(open(), [])
+    db.exec(all[index].sql)
+    assert.deepEqual(open(), [1, 2])
+    assert.equal(db.prepare("SELECT count(*) AS n FROM vitehub_comment_messages").get().n, 12)
+    assert.equal(db.prepare("SELECT count(*) AS n FROM vitehub_comment_threads WHERE updated_at = 5").get().n, 6)
+    write.run("page", "3", null, 6)
+    write.run("agent", "4", '{"name":"Agent"}', 6)
+    write.run("guest", "5", null, 6)
+    assert.deepEqual(open(), [1, 2, 5])
+    assert.equal(
+      db
+        .prepare("SELECT count(*) AS n FROM vitehub_comment_threads WHERE resolved_by IS NULL AND resolved_at IS NULL")
+        .get().n,
+      3,
+    )
+  } finally {
+    db.close()
   }
 })

@@ -13,7 +13,7 @@ export default defineMcpTool({
   name: "accept_suggestion",
   title: "Accept a suggestion",
   description:
-    'Accept a suggested edit on a Markdown doc, by its comment number from read_drop (the ones that say "Suggests replacing it with" or "Suggests deleting it"): its words replace the selected text in the latest version, which is published as the next version, and the comment is resolved. Use it when the suggestion is right as written; when it needs changing, edit the doc and publish instead. Fails without changing anything when the selected words aren\'t in the Markdown exactly once.',
+    "Apply a Markdown suggestion by comment number. It replaces or deletes the selected words, publishes a version and resolves the comment. The words must occur exactly once. Read again before further edits.",
   inputSchema: toStandardJsonSchema(
     v.object({
       id: v.pipe(v.string(), v.description("Drop id, or its link.")),

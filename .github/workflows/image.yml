@@ -4,7 +4,7 @@ name: image
 # which lists the tags: main, sha-<7 chars>, and on a release tag from release.yml's run X.Y.Z, X.Y and latest.
 # Pull requests that touch the image build it and run the smoke test, without publishing. Copies of the repository,
 # such as the ones Drop's deploy buttons create, skip it: they can't publish here.
-# The SHA pins app-image.yml; bump it on purpose, after checking its changes.
+# Dependabot proposes ViteHub updates. Add the release tag as a comment once a release contains this workflow.
 
 on:
   push:
@@ -43,7 +43,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: vite-hub/vitehub/.github/workflows/app-image.yml@701f5fe60a5fcebff74a99c9184fda8814b5191c
+    uses: vite-hub/vitehub/.github/workflows/app-image.yml@9fa0094f3e65518615fd6546462971a78f755b1a
     with:
       repository: vite-hub/drop
       image: ghcr.io/vite-hub/drop

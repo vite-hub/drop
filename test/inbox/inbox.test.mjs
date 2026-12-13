@@ -783,6 +783,14 @@ test("adopting a file keeps its direct invitations alongside the parent's invita
   const inherited = await access(owner, "invite", { dropId: "doc", to: ada.email, role: "comment" })
   assert.equal((await access(ada, "accept", { itemId: inherited.body.itemId })).status, 200)
   assert.equal((await rights(ada, "image")).comment, true)
+  assert.equal((await access(owner, "list", { dropId: "image" })).body.people[0].id, ada.userId)
+  assert.equal((await access(ada, "list", { dropId: "image" })).status, 404)
+  assert.equal((await access(owner, "invite", { dropId: "image", to: ada.email, role: "comment" })).status, 404)
+  assert.equal((await access(owner, "revoke", { dropId: "image", userId: ada.userId })).status, 200)
+  assert.deepEqual((await access(owner, "list", { dropId: "image" })).body.people, [])
+  assert.equal((await rights(ada, "image")).comment, true)
+  await access(owner, "revoke", { dropId: "doc", userId: ada.userId })
+  assert.equal((await rights(ada, "image")).view, false)
 })
 
 test("activity on one wildcard site distinguishes the concrete preview pages", async () => {

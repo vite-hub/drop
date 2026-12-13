@@ -227,6 +227,7 @@ export const suggestionAcceptances = sqliteTable(
       .references(() => drops.id, { onDelete: "cascade" }),
     version: integer("version").notNull(),
     undoneVersion: integer("undone_version"),
+    threadUpdatedAt: integer("thread_updated_at"),
   },
   (table) => [index("suggestion_acceptances_drop").on(table.dropId)],
 )

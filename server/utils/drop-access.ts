@@ -7,7 +7,7 @@ import { circleOf, searchPeople } from "../comments"
 import { inboxMessages as messages, user } from "../databases/default/index"
 import { actorOf } from "./comments"
 import { type DropRow, findDrop, permissions } from "./drops"
-import { canInvite, invitationFor } from "./drops/invitations"
+import { canInvite, canManageInvitations, invitationFor } from "./drops/invitations"
 import { type Identity, identityOf } from "./identity"
 import { limitInbox } from "./inbox"
 
@@ -144,7 +144,8 @@ export async function dropAccess(event: H3Event, who: Identity, input: Input) {
   }
   if (!dropId) throw invalid("Choose a drop.")
   const drop = await findDrop(dropId, event)
-  if (!drop || !canInvite(drop)) throw missing()
+  const eligible = action === "list" || action === "revoke" ? canManageInvitations : canInvite
+  if (!drop || !eligible(drop)) throw missing()
   const can = permissions(drop, who)
   if (action === "request" ? !can.view : !can.owner) throw missing()
   if (action === "people") return { people: await invitePeople(who, drop, input.query ?? "") }

@@ -7,7 +7,7 @@ import { INBOX_DATA } from "../inbox"
 export default defineMcpTool({
   name: "drop_access",
   title: "Invite someone or respond to a Drop invitation or comment request",
-  description: `Keep link sharing unchanged. Use dropId from publish or read_drop. Owners can search their contacts (action people, optional query), list invitations (list), invite one account (invite, to for an exact email or userId from people, role view by default or comment), or remove personal access (revoke, userId). Ask which account if a name is ambiguous. When confirming, show the drop, each recipient and role. Report delivery separately from publication. Retry invite with the same dropId and account to reuse a pending or accepted invitation (delivered: false). A view-only reader can request permission to comment (request). For accept or ignore use itemId from an actionable Inbox entry instead of dropId. Change access only when the user asks. ${INBOX_DATA}`,
+  description: `Only on request. Keep link sharing unchanged. With dropId, owners search contacts (people), list grants (list), invite by userId or exact email (to, role view/comment), or revoke by userId. Confirm recipient and role. Report delivery separately; retries reuse pending/accepted invitations. Readers request commenting (request). Accept or ignore with Inbox itemId instead. ${INBOX_DATA}`,
   inputSchema: toStandardJsonSchema(AccessInput),
   handler: async (input, event) => {
     const result = await dropAccess(event, await requireIdentity(event), input)

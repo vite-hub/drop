@@ -1304,7 +1304,8 @@ test("an agent on a pull request finds the review by its preview's address, says
     { page: `${SITE}/about`, open: 1 },
   ])
   const text = page.content[0].text
-  assert.match(text, /2 open on 2 pages, from Owner\. Before you say the review is done, resolve each one/)
+  assert.match(text, /2 open on 2 pages, from Owner\.\n/)
+  assert.match(text, /Fix the site.*live.*update_drop resolves/)
   assert.ok(
     text.indexOf(`### ${SITE}/pricing (1), the page you asked about`) < text.indexOf(`### ${SITE}/about (1)`),
     "the asked page first",
@@ -1324,13 +1325,18 @@ test("an agent on a pull request finds the review by its preview's address, says
     resolve: true,
   })
   assert.equal(done.isError, undefined, done.message)
-  assert.match(done.content[0].text, /Replied to #1 and resolved it\. Still open without an agent reply last: #2 on /)
+  assert.ok(
+    done.content[0].text.startsWith(
+      `Replied to #1 and resolved it. Still open: #2 on ${SITE}/about. Read the drop again for what each needs.`,
+    ),
+    done.content[0].text,
+  )
   assert.deepEqual(done.structuredContent.stillOpen, [{ n: 2, answered: false, page: `${SITE}/about` }])
   const acknowledged = await call(replyTool, { id: `${SITE}/about`, comment: 2, body: "On it" })
-  assert.match(acknowledged.content[0].text, /Open with an agent reply last: #2 on /)
+  assert.match(acknowledged.content[0].text, /Still open: #2 on \S+ \(an agent replied last\)\./)
   const afterAcknowledgement = (await call(readDrop, { id: `${SITE}/pricing` })).content[0].text
   assert.match(afterAcknowledgement, /1 open on 1 page, from Owner; 1 with an agent reply last/)
-  assert.match(afterAcknowledgement, /Resume unfinished work after an acknowledgement/)
+  assert.match(afterAcknowledgement, /Resume work an agent only acknowledged/)
   const asked = await call(replyTool, { id: `${SITE}/about`, comment: 2, body: "Which word is wrong?" })
   assert.deepEqual(asked.structuredContent.stillOpen, [{ n: 2, answered: true, page: `${SITE}/about` }])
   const about = await json(await count(ole, "/about"))
@@ -1341,7 +1347,7 @@ test("an agent on a pull request finds the review by its preview's address, says
   assert.equal((await copy()).prompt, null)
   state.who = { ...ada, actorKind: "agent", actorName: "Claude Code" }
   const after = (await call(readDrop, { id: `${SITE}/pricing` })).content[0].text
-  assert.match(after, /Skip only threads actually waiting on the reviewer/)
+  assert.match(after, /Skip only threads waiting on a person/)
   assert.deepEqual((await call(updateDrop, { id: `${SITE}/about`, resolves: [2] })).structuredContent.resolved, [2])
 
   // The reviewer sees both gone from the page, with the agent's words under the first.
@@ -1550,6 +1556,21 @@ test("the page shows its threads where they were left: element, spot, replies, i
   assert.equal((await resolve(ole)).status, 403)
   assert.equal((await resolve(ada_)).status, 200)
   assert.equal((await json(await count(ole, "/pricing?plan=pro"))).open, 0)
+  const followUp = await answer(
+    threadReply,
+    request("/api/review/comments/1/replies", {
+      method: "POST",
+      headers: { origin: SITE, authorization: `Bearer ${ole}`, "content-type": "application/json" },
+      body: JSON.stringify({ body: "Still wrong on tablets" }),
+      params: { n: "1" },
+    }),
+  )
+  assert.equal(followUp.status, 200, await followUp.clone().text())
+  assert.equal((await json(await count(ole, "/pricing?plan=pro"))).open, 1)
+  state.who = who
+  assert.match((await call(readDrop, { id: "site" })).content[0].text, /Still wrong on tablets/)
+  state.who = null
+  assert.equal((await resolve(ada_)).status, 200)
 
   const storedImage = sql.prepare("SELECT blob_key FROM drops WHERE id = ?").get(thread.images[0].id)
   assert.equal(objects.delete(storedImage.blob_key), true)
@@ -1687,7 +1708,7 @@ test("deleting a screenshot takes its own comments, and deleting the site takes 
   assert.deepEqual(threads(), [])
 })
 
-test("a resolved comment in Drop still takes replies from people who may comment, guests too, and stays resolved", async () => {
+test("a guest reply reopens a comment and retrying an earlier reply preserves a later resolution", async () => {
   insertDrop("doc", { visibility: "public", access: "comment" })
   state.who = null
   const posted = await dropCommentsPost(
@@ -1703,26 +1724,37 @@ test("a resolved comment in Drop still takes replies from people who may comment
   state.who = who
   const [listed] = await dropComments(request("/api/drops/doc/comments", { id: "doc" }))
   assert.equal(listed.mine, false, "a guest's comment is nobody's")
-  sql
-    .prepare("UPDATE vitehub_comment_threads SET status = 'resolved', resolved_by = ? WHERE id = ?")
-    .run(JSON.stringify({ id: "owner", name: "Owner" }), posted.id)
+  const resolveAt = (at) =>
+    sql
+      .prepare("UPDATE vitehub_comment_threads SET status = 'resolved', resolved_at = ?, resolved_by = ? WHERE id = ?")
+      .run(at, JSON.stringify({ id: "owner", name: "Owner" }), posted.id)
+  const send = (body, requestId) =>
+    replyPost(
+      request(`/api/comments/${posted.id}/replies`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ body, ...(requestId ? { requestId } : {}) }),
+        id: posted.id,
+      }),
+    )
+  resolveAt(1)
   state.who = null
-  const reply = await replyPost(
-    request(`/api/comments/${posted.id}/replies`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ body: "Still here" }),
-      id: posted.id,
-    }),
-  )
+  const reply = await send("Still here")
   assert.deepEqual([reply.authorName, reply.mine], ["Guest", true])
   const [after] = await dropComments(request("/api/drops/doc/comments", { id: "doc" }))
-  assert.equal(after.resolved, true)
+  assert.deepEqual([after.resolved, after.resolvedAt, after.resolvedBy], [false, null, null])
   assert.deepEqual(
     after.replies.map((item) => item.body),
     ["Still here"],
   )
-  assert.equal(threads()[0].resolved_by, JSON.stringify({ id: "owner", name: "Owner" }), "as its resolver left it")
+
+  state.who = who
+  const requestId = crypto.randomUUID()
+  const owner = await send("Me too", requestId)
+  resolveAt(owner.createdAt + 1)
+  assert.equal((await send("Me too", requestId)).id, owner.id)
+  assert.equal(threads()[0].status, "resolved")
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM vitehub_comment_messages").get().n, 3)
 })
 
 const folderOf = (bearer) =>

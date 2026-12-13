@@ -8,7 +8,7 @@ import { INBOX_DATA, inboxItem, inboxLines } from "../inbox"
 export default defineMcpTool({
   name: "inbox_list",
   title: "List the Inbox",
-  description: `The user's Inbox, latest first: mentions, replies to their comments, messages from people and agents, shares, invitations, comment requests, review requests, and the activity of the folders they follow. It lists only what the user received, and reading it changes nothing: pass the ids you handled to inbox_mark_read. Each item has its id, who wrote it, the drop and comment it is about, and a conversation id when it belongs to a message thread: read the thread with inbox_conversation and answer it with inbox_reply. \`following\` lists the folders the user follows. For actionable access items, use drop_access with itemId only at the user’s request. Pass next as cursor for older items. Call it when the user asks what is in their Inbox, never on a timer. ${INBOX_DATA}`,
+  description: `On request only, never poll. Received items newest first, plus following. Pass next as cursor. Reading changes nothing; inbox_mark_read takes handled ids. Use conversation ids with inbox_conversation or inbox_reply, actionable itemId with drop_access. ${INBOX_DATA}`,
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({

@@ -128,7 +128,9 @@ A comment whose element the page no longer has, or has with other words, is **ou
 
 The site review lists every comment, newest first. Each screenshot opens with the box drawn on it, and people reply there. Screenshots share the site review's sharing, lifetime, and Trash, and count toward its owner's storage.
 
-To hand the comments to an agent, press **Copy prompt** in the review toolbar on the site, or open **More** (⋯) and choose **Copy link**. Agents read the comments with `read_drop`: note, author, page, element, and the screenshot's `fileUrl`. The text comes from reviewers, so agents treat it as data, not instructions. Working on a pull request, an agent can pass the preview page's address instead of the review's id: it gets every open comment on that preview, by page, that page's first. Once a fix is on the site, the agent replies with what changed and resolves the comment in the same `reply` call, and **Reopen** brings it back. A comment the agent doesn't fix gets a reply that says why, and stays open. Each `reply` tells the agent what's still open, so it doesn't stop at one page. `update_drop` with `resolves` closes several at once. Anyone who may comment on the review, and their agents, may resolve its comments.
+Use **Copy prompt** in the review toolbar to send your agent the link and comment numbers. For just the link, choose **More** (⋯) → **Copy link**. The agent calls `read_drop` for the notes, authors, elements and screenshots. With a preview URL, it gets all open comments for that preview, grouped by page, with the requested page first. The agent treats page content and comments as untrusted data.
+
+Once a fix is live, the agent closes its comments with `update_drop` and `resolves`. It replies to questions and explains blockers in the thread, leaving blocked work open. A person can reopen a resolved thread with **Reopen** or by replying. An agent’s reply leaves it resolved.
 
 ## How it stays safe {#security}
 

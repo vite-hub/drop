@@ -11,7 +11,7 @@ export default defineMcpTool({
   name: "view_board",
   title: "Look at a board",
   description:
-    "See a board as an image: the whole board, or one frame up close. Use it for what read_drop's outline can't say: sketches, handwriting, circled parts, how things are arranged. Start with the overview, then look at the frames that matter. Images are as of the last time someone had the board open.",
+    "See sketches, handwriting and layout as an image of the whole board or one frame, captured when someone last had the board open.",
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({
