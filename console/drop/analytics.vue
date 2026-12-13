@@ -83,6 +83,7 @@ const breakdown = computed(() =>
       <div class="days" role="group" aria-label="Filter by publication date">
         <button
           v-for="row in daily"
+          type="button"
           :key="row.day"
           :title="`${date.format(row.day)} · ${row.published} published`"
           :aria-pressed="selected === row.day"
@@ -94,7 +95,12 @@ const breakdown = computed(() =>
       </div>
       <div class="axis">
         <span>{{ date.format(start) }}</span>
-        <button v-if="selected !== undefined" aria-label="Clear selected day" @click="selected = undefined">
+        <button
+          v-if="selected !== undefined"
+          type="button"
+          aria-label="Clear selected day"
+          @click="selected = undefined"
+        >
           {{ date.format(selected) }} ×
         </button>
         <span v-else>Select a day</span>
