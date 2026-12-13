@@ -1176,6 +1176,7 @@ const pillLayout = computed({
   },
 })
 const customizeOpen = ref(false)
+const customizeRequested = ref(false)
 const menuAction = (control: UiControl, select: () => unknown) => ({ ...usage.menu(control, select), run: select })
 const pillActions = computed(() => {
   const d = drop.value
@@ -1410,7 +1411,10 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
   const customize = {
     label: "Customize pill…",
     icon: "i-mingcute-settings-6-line",
-    onSelect: () => (customizeOpen.value = true),
+    onSelect: () => {
+      customizeRequested.value = true
+      customizeOpen.value = true
+    },
   }
   return [...groups, [customize], danger].filter((items) => items.length)
 })
@@ -3322,7 +3326,8 @@ watch(
                 <template #details><ReuseDetails /></template>
                 <template #activity><ReuseActivity /></template>
               </ViewerMoreMenu>
-              <ViewerPillCustomize
+              <LazyViewerPillCustomize
+                v-if="customizeRequested"
                 v-model:layout="pillLayout"
                 v-model:open="customizeOpen"
                 :actions="customizeRows"
