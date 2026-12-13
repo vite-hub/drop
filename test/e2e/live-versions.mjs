@@ -1613,14 +1613,22 @@ await step(
     await page.keyboard.type("Never mind")
     await page.keyboard.press("Escape")
     check(await closed(), "Esc discards the draft")
-    check((await frame.locator("[data-draft-composer]").count()) === 0, "the doc drops the box Esc discarded")
+    check(
+      await until(async () => (await frame.locator("[data-draft-composer]").count()) === 0),
+      "the doc drops the box Esc discarded",
+    )
 
     await frame.locator("p", { hasText: "Packing list" }).click()
     if (!check(await until(() => editor.isVisible()), "the editor opens again")) return
     await page.keyboard.type("Bring towels.")
     await page.waitForTimeout(800)
+    // Leaving the page saves the open notes; here that save fails, as when the tab closes or the network drops.
+    const drafts = "**/api/drops/*/drafts"
+    await page.route(drafts, (route) => route.abort())
     await page.reload()
     await open(page, `/drops/${doc.id}`)
+    await page.unroute(drafts)
+    check((await version()) === 3, "the failed save published nothing")
     frame = await until(() => docFrame(page))
     await frame.locator("h1").click()
     await page.keyboard.press("d")

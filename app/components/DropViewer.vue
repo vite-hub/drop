@@ -3247,7 +3247,7 @@ watch(
               @open="focusComment"
             />
             <Teleport v-if="draftNotes" to="body">
-              <ViewerDraftNotes
+              <LazyViewerDraftNotes
                 ref="draftNotesEditor"
                 :key="draftNotes.key"
                 :source="draftNotes.source"
