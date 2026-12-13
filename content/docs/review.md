@@ -63,6 +63,8 @@ A **folder** groups drops that belong together, like the screenshots of one chan
 
 A folder shares and lives like one drop. Sharing it shares everything inside, though a drop inside can still be shared wider. Everything in it goes to the Trash and comes back with it. Folders don't count toward your plan; the drops in them do.
 
+Choose **Public, anyone edits** in **Share** to let signed-in people and their agents publish new versions of docs, HTML pages, apps, files, and images in the folder and its subfolders. The folder link doesn't grant access to live Markdown editing or let others replace comment attachments. Guests can comment. Boards, site reviews, and links stay comment-only. Changing the folder back to **Public, anyone comments** removes the edit access it granted.
+
 An image in a folder opens with the folder's other images around it. Move between them with the arrows at its sides, the thumbnails in the bar at the bottom, <kbd>←</kbd> and <kbd>→</kbd>, or a swipe on a phone. Anyone who can open the folder sees them, at its share link too.
 
 A drop in a folder is one task of that folder's review. On a computer, **n / N** below the toolbar shows its place in the folder's order. Use the chevrons beside it, or :kbd[J] and :kbd[K], to go to the next or previous task. On a phone, tap the dots below the toolbar to reveal the count and chevrons. Press **n / N** or <kbd>[</kbd> for the list of the folder's tasks, under the folder's name, which opens the folder.
@@ -94,7 +96,7 @@ To find a drop in any folder, use [Search](/docs/features#search).
 | A PDF's page | Press **Comment on page** in the bar over the pages, then click a spot or drag an area on the page. Its pin stays on that page and opens the page and its thread again. The comment keeps the page's number and carries the page as its image, so agents see it. |
 | An element or part of a page | Pick **Comment** in the toolbar under the page, or press :kbd[R]. Click an element to pin a comment to it, or drag a rectangle. The tool stays on for the next one. |
 | Anything you'd rather draw on | Pick **Marker** in the toolbar, or press :kbd[B] while you point at it. See [Marker](#marker). |
-| The whole page | On drops that support comments, press **Page** above the toolbar. You don't need to turn on the Comment tool. The tab also counts and lists open whole-page comments. If you're signed in, you can also pick **Comment on this item** in the command palette (:kbd[⌘K]) when it's available. |
+| The whole page | Turn on **Comments** and type in the box above the toolbar. You can still scroll, click a spot or drag over an area. Turn off **Comments** to see questions and the count of open page comments again. On items without comment mode, press **Page**. |
 
 A comment shows the moment you send it, images too, with a clock on its pin until Drop has it. **With no network** it waits in the browser, stays through a reload, and goes out once the network is back. After a couple of seconds it says **Waiting to send**, and the toolbar counts what waits. Closing the tab or signing out while one hasn't gone out asks first.
 

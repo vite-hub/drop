@@ -116,6 +116,7 @@ export const state = (globalThis.dropTest = {
   failServe: false,
   failCacheDelete: false,
   blob: {
+    capabilities: { createOnly: true },
     list: async ({ prefix = "" } = {}) => [
       null,
       {
@@ -162,6 +163,7 @@ export const state = (globalThis.dropTest = {
       return new Response(stream, { status: range ? 206 : 200, headers })
     },
     put: async (key, body, options = {}) => {
+      if (options.overwrite === false && objects.has(key)) return [{ code: "BLOB_CONFLICT" }]
       objects.set(key, { body: new Blob([body], { type: options.contentType ?? "" }), uploadedAt: new Date() })
       return [null, { url: `/f/${key}` }]
     },

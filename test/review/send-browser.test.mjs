@@ -399,6 +399,30 @@ for (const [name, type] of [
   ["Chromium", chromium],
   ["Firefox", firefox],
 ]) {
+  test(`${name}: pasting the selected text still sends the comment`, async () => {
+    const browser = await type.launch(LAUNCH)
+    try {
+      const { drop, page, ui } = await open(browser)
+      await ui.getByRole("button", { name: /^Comments\b/ }).click()
+      await page.mouse.click(120, 60)
+      const note = ui.getByRole("textbox", { name: "Comment" })
+      await note.fill("Keep this text")
+      await note.evaluate((field) => field.setSelectionRange(5, 9))
+      if (type === chromium) await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+      await page.evaluate(() => navigator.clipboard.writeText("this"))
+      await page.keyboard.press("ControlOrMeta+V")
+      await ui.getByRole("button", { name: "Sending your comment" }).waitFor({ state: "attached" })
+      await page.evaluate(() => window.finishShot())
+      while (!drop.posts.length) await page.waitForTimeout(10)
+      const [post] = drop.posts
+      assert.equal(post.data.body, "Keep this text")
+      post.reply({ status: 200, body: { n: 5, thread: thread(5, post.data) } })
+      await ui.getByRole("button", { name: /^Comment #5 by / }).waitFor()
+    } finally {
+      await browser.close()
+    }
+  }, 30_000)
+
   test(`${name}: a reply rejects another paste until its send settles`, async () => {
     const browser = await type.launch(LAUNCH)
     try {

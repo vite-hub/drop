@@ -34,13 +34,12 @@ const emit = defineEmits<{ toggle: []; pins: []; unsent: [] }>()
         :aria-pressed="canUseMode ? on : undefined"
         :aria-expanded="canUseMode ? undefined : listOpen"
         class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-toned transition-colors hover:bg-elevated hover:text-highlighted focus-visible:outline-2 focus-visible:outline-inverted active:scale-96 motion-reduce:active:scale-100"
-        :class="on && 'bg-inverted text-inverted hover:bg-inverted hover:text-inverted'"
         data-review-trigger
         data-usage="comments"
         type="button"
         @click="emit('toggle')"
       >
-        <UIcon :name="COMMENT_ICON" class="size-3.5" />
+        <UIcon :name="on ? 'i-mingcute-chat-1-fill' : COMMENT_ICON" class="size-3.5" />
         <span data-review-label>Comments</span>
         <span
           v-if="count"

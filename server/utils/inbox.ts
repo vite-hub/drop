@@ -1,0 +1,529 @@
+import { and, eq, inArray, sql } from "drizzle-orm"
+import { type H3Event, HTTPError } from "vite-hub/server"
+import { requireRateLimit } from "vite-hub/rate-limit"
+import * as v from "valibot"
+import type { CommentMessage, CommentThread } from "vite-hub/comments"
+import { chunkParameters, db } from "vite-hub/database"
+import {
+  INBOX_MAX_BODY,
+  INBOX_MAX_IDS,
+  INBOX_MAX_SUBJECT,
+  INBOX_PAGE,
+  type InboxItem,
+  type InboxKind,
+  type InboxPage,
+  type InboxSend,
+} from "#shared/inbox"
+import { dropPath } from "#shared/links"
+import { isSitePattern, siteCovers, siteHost } from "#shared/review"
+import { dropSeen, inboxDeliveries, inboxFollows, inboxMessages, user as users } from "../databases/default/index"
+import { actorOf, dropThread } from "./comments"
+import { type DropRow, findDrop, findDrops, permissions, toSummary } from "./drops"
+import { type Identity, identityOf, roleOf } from "./identity"
+import { labelId } from "./labels"
+import { isMember, membersOnly } from "./members"
+import { teamsOfPeople } from "./teams"
+
+const rankOf = (column: string) => sql.raw(`(CASE ${column} WHEN 'mention' THEN 2 WHEN 'reply' THEN 1 ELSE 0 END)`)
+
+const unknownFolder = () => new HTTPError({ status: 404, statusText: "No folder you can follow with that id." })
+const unknownConversation = () => new HTTPError({ status: 404, statusText: "No conversation like that." })
+
+const privateNote = (drop: Pick<DropRow, "role" | "ancestors">) =>
+  drop.role === "notes" ||
+  drop.role === "notes-folder" ||
+  Boolean(drop.ancestors?.some((node) => node.role === "notes" || node.role === "notes-folder"))
+
+const readable = (drop: DropRow | undefined, who: Identity | null): drop is DropRow =>
+  Boolean(drop && !drop.expired && !privateNote(drop) && permissions(drop, who).view)
+
+type Reach = { kind: "mention" | "reply" | "comment"; folderId: string | null }
+
+function reaches(thread: CommentThread, message: CommentMessage, only?: readonly string[]) {
+  const found = new Map<string, Reach>()
+  const add = (id: string | undefined, kind: Reach["kind"], folderId: string | null = null) => {
+    if (!id || id === message.author.id || id.includes(":")) return
+    const known = found.get(id)
+    if (!known || (kind === "mention" && known.kind !== "mention") || (kind === "reply" && known.kind === "comment"))
+      found.set(id, { kind, folderId })
+  }
+  for (const id of message.mentions) if (!only || only.includes(id)) add(id, "mention")
+  if (only) return found
+  const at = thread.messages.findIndex((item) => item.id === message.id)
+  if (at > 0) {
+    add(thread.messages[0]?.author.id, "reply")
+    add(thread.messages[at - 1]?.author.id, "reply")
+  }
+  return found
+}
+
+export async function deliverComment(thread: CommentThread, message: CommentMessage, only?: readonly string[]) {
+  const written = dropThread(thread)
+  if (!written) return
+  const drop = await findDrop(written.subject.id)
+  if (!drop || drop.expired || privateNote(drop)) return
+  const found = reaches(written, message, only)
+  if (!only) {
+    const folders = [drop, ...(drop.ancestors ?? [])].filter((node) => node.kind === "folder").map((node) => node.id)
+    if (folders.length) {
+      const followers = await db
+        .select({ userId: inboxFollows.userId, folderId: inboxFollows.folderId })
+        .from(inboxFollows)
+        .where(and(inArray(inboxFollows.folderId, folders), sql`${inboxFollows.at} <= ${message.createdAt}`))
+      for (const { userId, folderId } of followers.sort(
+        (a, b) => folders.indexOf(b.folderId) - folders.indexOf(a.folderId),
+      )) {
+        if (userId !== message.author.id && (!found.has(userId) || found.get(userId)?.kind === "comment"))
+          found.set(userId, { kind: "comment", folderId })
+      }
+    }
+  }
+  if (!found.size) return
+  const ids = [...found.keys()]
+  const [accounts, teams] = await Promise.all([
+    db
+      .select({ id: users.id, name: users.name, email: users.email, emailVerified: users.emailVerified })
+      .from(users)
+      .where(
+        and(
+          inArray(users.id, sql`(SELECT value FROM json_each(${JSON.stringify(ids)}))`),
+          sql`coalesce(${users.banned}, 0) = 0`,
+        ),
+      ),
+    teamsOfPeople(ids),
+  ])
+  const restricted = membersOnly()
+  const rows = []
+  const at = only && message.editedAt ? message.editedAt : message.createdAt
+  for (const account of accounts) {
+    const userId = account.id
+    if (
+      !permissions(drop, {
+        ...account,
+        userId,
+        role: roleOf(account),
+        actorKind: "browser",
+        actorName: account.name,
+        image: null,
+        teams: teams.get(userId),
+      }).view
+    )
+      continue
+    if (restricted && !(await isMember(userId))) continue
+    const { kind, folderId } = found.get(userId)!
+    rows.push({ userId, messageId: message.id, dropId: drop.id, kind, folderId, at })
+  }
+  for (const values of chunkParameters(rows, { per: 6 })) {
+    const delivery = db
+      .insert(inboxDeliveries)
+      .values(values)
+      .onConflictDoUpdate({
+        target: [inboxDeliveries.userId, inboxDeliveries.messageId],
+        set: {
+          kind: sql`excluded.kind`,
+          folderId: sql`excluded.folder_id`,
+          at: sql`excluded.at`,
+          readAt: null,
+          done: null,
+        },
+        setWhere: sql`${rankOf("excluded.kind")} > ${rankOf("inbox_deliveries.kind")}
+          OR (excluded.kind = 'mention' AND inbox_deliveries.kind = 'mention' AND excluded.at > inbox_deliveries.at)`,
+      })
+    if (!only) {
+      await delivery
+      continue
+    }
+    const refreshed = await delivery.returning({ userId: inboxDeliveries.userId })
+    if (refreshed.length)
+      await db.delete(dropSeen).where(
+        and(
+          eq(dropSeen.messageId, message.id),
+          inArray(
+            dropSeen.userId,
+            refreshed.map(({ userId }) => userId),
+          ),
+        ),
+      )
+  }
+}
+
+type Row = {
+  id: string
+  kind: InboxKind
+  at: number
+  read: number
+  drop_id: string | null
+  body: string
+  author_id: string
+  author_name: string | null
+  author_image: string | null
+  agent: string | null
+  subject: string | null
+  thread_id: string | null
+  n: number | null
+  page: string | null
+  folder_id: string | null
+  link: string | null
+  conversation_id: string | null
+  recipient_name?: string | null
+}
+
+const CURSOR = /^(\d{1,16})\.([cm]:[\w-]{1,128})$/
+
+function cursorFrom(cursor: string | undefined) {
+  if (cursor === undefined || cursor === "") return null
+  const found = CURSOR.exec(cursor)
+  if (!found) throw new HTTPError({ status: 400, statusText: "That page cursor isn't one Drop gave you." })
+  return { at: Number(found[1]), id: found[2]! }
+}
+
+const before = (alias: string, after: { at: number; id: string } | null) =>
+  after
+    ? sql`AND (${sql.raw(alias)}.at < ${after.at} OR (${sql.raw(alias)}.at = ${after.at} AND ${sql.raw(alias)}.id < ${after.id}))`
+    : sql``
+
+const commentColumns = sql`m.body AS body, m.author_id AS author_id, m.author_name AS author_name,
+  m.author_image AS author_image, coalesce(json_extract(m.actor, '$.name'), json_extract(m.actor, '$.id')) AS agent, NULL AS subject, t.id AS thread_id, t.n AS n,
+  json_extract(t.metadata, '$.page') AS page, NULL AS link, NULL AS conversation_id`
+
+function newest(
+  userId: string,
+  after: { at: number; id: string } | null,
+  limit: number,
+  includeSent: boolean,
+  view?: "pending" | "done",
+) {
+  const filter = view ? sql`AND x.done = ${view === "done" ? 1 : 0}` : sql``
+  const messageFilter = view === "pending" ? sql`AND x.done IS NOT 1` : filter
+  const pendingConversation =
+    view === "pending"
+      ? sql`AND coalesce((
+        SELECT min(coalesce(incoming.done, incoming.kind = 'share' AND incoming.read_at IS NOT NULL))
+        FROM inbox_messages incoming
+        WHERE incoming.conversation_id = i.conversation_id AND incoming.recipient_id = ${userId}
+      ), 0) = 0`
+      : sql``
+  const comments = db.all<Row>(sql`
+    SELECT * FROM (
+      SELECT 'c:' || d.message_id AS id, d.kind AS kind, d.at AS at, d.drop_id AS drop_id,
+        (d.read_at IS NOT NULL OR s.message_id IS NOT NULL) AS read, ${commentColumns},
+        coalesce(d.done, (t.status = 'resolved' AND t.resolved_at >= d.at)
+          OR (d.kind = 'comment' AND (d.read_at IS NOT NULL OR s.message_id IS NOT NULL))) AS done,
+        d.folder_id AS folder_id
+      FROM inbox_deliveries d
+      JOIN vitehub_comment_messages m ON m.id = d.message_id
+      JOIN vitehub_comment_threads t ON t.id = m.thread_id
+      LEFT JOIN drop_seen s ON s.message_id = d.message_id AND s.user_id = d.user_id
+      WHERE d.user_id = ${userId}
+    ) x WHERE 1 = 1 ${filter} ${before("x", after)} ORDER BY x.at DESC, x.id DESC LIMIT ${limit}`)
+  const messages = db.all<Row>(sql`
+    SELECT * FROM (
+      SELECT 'm:' || i.id AS id, i.kind AS kind, i.created_at AS at, i.drop_id AS drop_id,
+        (i.recipient_id <> ${userId} OR i.read_at IS NOT NULL) AS read,
+        CASE WHEN i.recipient_id = ${userId} THEN coalesce(i.done, i.kind = 'share' AND i.read_at IS NOT NULL) END AS done,
+        i.body AS body, i.sender_id AS author_id, u.name AS author_name,
+        u.image AS author_image, i.agent AS agent, i.subject AS subject, NULL AS thread_id, NULL AS n,
+        i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id, NULL AS page,
+        CASE WHEN i.recipient_id <> ${userId} THEN coalesce(nullif(trim(recipient.name), ''), 'Guest') END AS recipient_name
+      FROM inbox_messages i JOIN user u ON u.id = i.sender_id
+      LEFT JOIN user recipient ON recipient.id = i.recipient_id AND i.sender_id = ${userId}
+      WHERE i.recipient_id = ${userId} ${includeSent ? sql`OR (i.sender_id = ${userId} ${pendingConversation})` : sql``}
+    ) x WHERE 1 = 1 ${messageFilter} ${before("x", after)} ORDER BY x.at DESC, x.id DESC LIMIT ${limit}`)
+  return Promise.all([comments, messages])
+}
+
+function dropOf(drop: DropRow, n?: number | null, page?: string | null) {
+  const label = drop.siteUrl
+    ? siteHost(
+        isSitePattern(drop.siteUrl) && typeof page === "string" && siteCovers(drop.siteUrl, page) ? page : drop.siteUrl,
+      )
+    : drop.labelKey && drop.labelNumber != null
+      ? labelId(drop.labelKey, drop.labelNumber)
+      : null
+  return {
+    id: drop.id,
+    title: drop.title,
+    url: `${dropPath(toSummary(drop))}${n ? `?comment=${n}` : ""}`,
+    label,
+  }
+}
+
+const summary = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 80)
+
+function toItem(row: Row, drops: Map<string, DropRow>, who: Identity): InboxItem | null {
+  const drop = row.drop_id ? drops.get(row.drop_id) : undefined
+  const visible = readable(drop, who) ? drop : undefined
+  const author = {
+    id: row.author_id,
+    name: row.author_name?.trim() || "Guest",
+    image: row.author_image,
+    agent: row.agent,
+  }
+  const base = { id: row.id, kind: row.kind, createdAt: row.at, read: Boolean(row.read), author, body: row.body }
+  if (row.id.startsWith("m:"))
+    return {
+      ...base,
+      subject: row.subject || summary(row.body),
+      ...(row.recipient_name ? { recipientName: row.recipient_name } : {}),
+      ...(visible ? { drop: dropOf(visible) } : {}),
+      ...(row.conversation_id ? { conversationId: row.conversation_id } : {}),
+      ...(row.link ? { link: row.link } : {}),
+    }
+  if (!visible) return null
+  const folder = row.folder_id ? visible.ancestors?.find((node) => node.id === row.folder_id) : undefined
+  if (row.folder_id && (!folder || !readable(drops.get(row.folder_id), who))) return null
+  return {
+    ...base,
+    subject: visible.title,
+    drop: dropOf(visible, row.n, row.page),
+    ...(folder ? { folder: { id: folder.id, title: folder.title } } : {}),
+    ...(row.thread_id ? { threadId: row.thread_id } : {}),
+    ...(row.n ? { comment: row.n } : {}),
+  }
+}
+
+export async function listInbox(
+  event: H3Event,
+  who: Identity,
+  cursor?: string,
+  includeSent = false,
+  view?: "pending" | "done",
+): Promise<InboxPage> {
+  const followed = await db
+    .select({ id: inboxFollows.folderId })
+    .from(inboxFollows)
+    .where(eq(inboxFollows.userId, who.userId))
+    .orderBy(inboxFollows.at, inboxFollows.folderId)
+    .then((rows) => rows.map((row) => row.id))
+  const items: InboxItem[] = []
+  const known = await findDrops(followed, event)
+  const followedFolders = followed.flatMap((id) => {
+    const folder = known.get(id)
+    return readable(folder, who) && folder.kind === "folder"
+      ? [{ id, title: folder.title, updatedAt: folder.updatedAt }]
+      : []
+  })
+  const following = followedFolders.map(({ id }) => id)
+  const fetched = INBOX_PAGE * 2
+  let from = cursorFrom(cursor)
+  let drained = false
+  for (let round = 0; round < 4 && !drained && items.length <= INBOX_PAGE; round++) {
+    const sources = await newest(who.userId, from, fetched, includeSent, view)
+    const merged = sources.flat().sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1))
+    drained = merged.length <= fetched && sources.every((rows) => rows.length < fetched)
+    const rows = merged.slice(0, fetched)
+    const wanted = [...new Set(rows.flatMap((row) => (row.drop_id && !known.has(row.drop_id) ? [row.drop_id] : [])))]
+    for (const [id, drop] of await findDrops(wanted, event)) known.set(id, drop)
+    for (const row of rows) {
+      const item = toItem(row, known, who)
+      if (item) items.push(item)
+      if (items.length > INBOX_PAGE) break
+      from = { at: row.at, id: row.id }
+    }
+  }
+  const page = items.slice(0, INBOX_PAGE)
+  const last = page.at(-1)
+  const next = items.length > INBOX_PAGE && last ? { at: last.createdAt, id: last.id } : drained ? null : from
+  return { items: page, following, followedFolders, ...(next ? { next: `${next.at}.${next.id}` } : {}) }
+}
+
+const ReadIds = v.pipe(
+  v.array(v.pipe(v.string(), v.regex(/^[cm]:[\w-]{1,128}$/))),
+  v.maxLength(INBOX_MAX_IDS, `Mark up to ${INBOX_MAX_IDS} items at a time.`),
+)
+
+export async function readInbox(_event: H3Event, who: Identity, ids: string[], done?: boolean) {
+  const parsed = v.safeParse(ReadIds, ids)
+  if (!parsed.success)
+    throw new HTTPError({ status: 400, statusText: parsed.issues[0]?.message ?? "Name items to mark." })
+  const now = Date.now()
+  const part = (prefix: string) => [
+    ...new Set(parsed.output.filter((id) => id.startsWith(prefix)).map((id) => id.slice(2))),
+  ]
+  const comments = part("c:")
+  const messages = part("m:")
+  const updates: Promise<unknown>[] = []
+  if (comments.length)
+    updates.push(
+      db
+        .update(inboxDeliveries)
+        .set({ readAt: now, done })
+        .where(
+          and(
+            eq(inboxDeliveries.userId, who.userId),
+            done === undefined ? sql`${inboxDeliveries.readAt} IS NULL` : undefined,
+            sql`${inboxDeliveries.messageId} IN (SELECT value FROM json_each(${JSON.stringify(comments)}))`,
+          ),
+        ),
+    )
+  if (messages.length)
+    updates.push(
+      db
+        .update(inboxMessages)
+        .set({ readAt: now, done })
+        .where(
+          and(
+            eq(inboxMessages.recipientId, who.userId),
+            done === undefined ? sql`${inboxMessages.readAt} IS NULL` : undefined,
+            sql`${inboxMessages.id} IN (SELECT value FROM json_each(${JSON.stringify(messages)}))`,
+          ),
+        ),
+    )
+  await Promise.all(updates)
+  return { ok: true as const }
+}
+
+export async function followInbox(event: H3Event, who: Identity, folderId: string, follow: boolean) {
+  if (!follow) {
+    await db.batch([
+      db.delete(inboxFollows).where(and(eq(inboxFollows.userId, who.userId), eq(inboxFollows.folderId, folderId))),
+      db
+        .delete(inboxDeliveries)
+        .where(and(eq(inboxDeliveries.userId, who.userId), eq(inboxDeliveries.folderId, folderId))),
+    ])
+    return { ok: true as const }
+  }
+  const folder = await findDrop(folderId, event)
+  if (!folder || folder.kind !== "folder" || !readable(folder, who)) throw unknownFolder()
+  await db
+    .insert(inboxFollows)
+    .values({ userId: who.userId, folderId: folder.id, at: Date.now() })
+    .onConflictDoNothing()
+  return { ok: true as const }
+}
+
+const httpLink = v.pipe(
+  v.string(),
+  v.trim(),
+  v.maxLength(2048),
+  v.url(),
+  v.check((link) => {
+    const { protocol, username, password } = new URL(link)
+    return (protocol === "https:" || protocol === "http:") && !username && !password
+  }, "Link to a public http or https address."),
+)
+
+const SendSchema = v.object({
+  to: v.optional(v.pipe(v.string(), v.trim(), v.toLowerCase(), v.maxLength(254), v.email("Write an email address."))),
+  subject: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(INBOX_MAX_SUBJECT))),
+  body: v.pipe(
+    v.string(),
+    v.trim(),
+    v.minLength(1, "Write a message."),
+    v.maxLength(INBOX_MAX_BODY, `Keep a message under ${INBOX_MAX_BODY} characters.`),
+  ),
+  conversationId: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(80))),
+  dropId: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(64))),
+  link: v.optional(httpLink),
+  kind: v.optional(v.picklist(["message", "share", "review"])),
+})
+
+const TOO_MANY_MESSAGES = "Too many messages in a minute. Wait a moment and send again."
+
+function checked(input: InboxSend) {
+  const parsed = v.safeParse(SendSchema, input)
+  if (!parsed.success)
+    throw new HTTPError({ status: 400, statusText: parsed.issues[0]?.message ?? "Check the message." })
+  return parsed.output
+}
+
+async function counterpart(who: Identity, input: v.InferOutput<typeof SendSchema>) {
+  if (input.conversationId) {
+    const [first] = await db
+      .select({ sender: inboxMessages.senderId, recipient: inboxMessages.recipientId })
+      .from(inboxMessages)
+      .where(
+        and(
+          eq(inboxMessages.conversationId, input.conversationId),
+          sql`(${inboxMessages.senderId} = ${who.userId} OR ${inboxMessages.recipientId} = ${who.userId})`,
+        ),
+      )
+      .limit(1)
+    if (!first) throw unknownConversation()
+    return first.sender === who.userId ? first.recipient : first.sender
+  }
+  const email = input.to
+  if (!email) return who.userId
+  const [found] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1)
+  return found?.id ?? null
+}
+
+export async function sendInbox(event: H3Event, who: Identity, raw: InboxSend) {
+  const input = checked(raw)
+  const kind = input.kind ?? "message"
+  if (input.to && input.conversationId)
+    throw new HTTPError({ status: 400, statusText: "Write to an email address or reply to a conversation, not both." })
+  if (!input.to && !input.conversationId && !(kind === "review" && who.actorKind === "agent"))
+    throw new HTTPError({ status: 400, statusText: "Say who the message is for." })
+  if (kind === "share" && !input.dropId && !input.link)
+    throw new HTTPError({ status: 400, statusText: "Name the drop or link to share." })
+  const [drop] = await Promise.all([
+    input.dropId ? findDrop(input.dropId, event) : null,
+    requireRateLimit(event, "inbox-send", { key: who.userId, limit: 20, window: "1m", message: TOO_MANY_MESSAGES }),
+  ])
+  if (input.dropId && !readable(drop ?? undefined, who))
+    throw new HTTPError({ status: 404, statusText: "No drop you can open with that id." })
+  const recipientId = await counterpart(who, input)
+  if (recipientId === who.userId && input.to && kind !== "review")
+    throw new HTTPError({ status: 400, statusText: "Write to someone else." })
+  const recipient = recipientId === null ? null : recipientId === who.userId ? who : await identityOf(recipientId)
+  if (!recipient || (drop && !readable(drop, recipient)))
+    throw new HTTPError({
+      status: 404,
+      statusText: "Could not deliver the message. Check the email address and access to the Drop.",
+    })
+  await requireRateLimit(event, "inbox-send-to", {
+    key: `${who.userId}:${recipient.userId}`,
+    limit: 6,
+    window: "1m",
+    message: TOO_MANY_MESSAGES,
+  })
+  const agent = who.actorKind === "agent" ? (actorOf(who)?.name ?? who.actorName) : null
+  const review = kind === "review" && recipient.userId === who.userId && !input.conversationId
+  const id = review && drop ? `review_${who.userId}_${drop.id}` : crypto.randomUUID()
+  const conversationId = input.conversationId ?? `cv_${id}`
+  const message = {
+    id,
+    conversationId,
+    senderId: who.userId,
+    recipientId: recipient.userId,
+    kind,
+    subject: input.subject || summary(input.body),
+    body: input.body,
+    dropId: drop?.id ?? null,
+    link: input.link ?? null,
+    agent,
+    createdAt: Date.now(),
+  }
+  await db
+    .insert(inboxMessages)
+    .values(message)
+    .onConflictDoUpdate({
+      target: inboxMessages.id,
+      set: {
+        body: message.body,
+        subject: message.subject,
+        link: message.link,
+        agent,
+        createdAt: message.createdAt,
+        readAt: null,
+        done: null,
+      },
+    })
+  return { id, conversationId }
+}
+
+export async function inboxConversation(event: H3Event, who: Identity, id: string): Promise<{ items: InboxItem[] }> {
+  if (!id || id.length > 80) throw unknownConversation()
+  const rows = await db.all<Row>(sql`
+    SELECT 'm:' || i.id AS id, i.kind AS kind, i.created_at AS at, i.drop_id AS drop_id,
+      (i.sender_id = ${who.userId} OR i.read_at IS NOT NULL) AS read, i.body AS body, i.sender_id AS author_id,
+      u.name AS author_name, u.image AS author_image, i.agent AS agent, i.subject AS subject, NULL AS thread_id,
+      NULL AS n, i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id
+    FROM inbox_messages i JOIN user u ON u.id = i.sender_id
+    WHERE i.conversation_id = ${id} AND (i.sender_id = ${who.userId} OR i.recipient_id = ${who.userId})
+    ORDER BY i.created_at, i.id`)
+  if (!rows.length) throw unknownConversation()
+  const drops = await findDrops([...new Set(rows.flatMap((row) => (row.drop_id ? [row.drop_id] : [])))], event)
+  return { items: rows.flatMap((row) => toItem(row, drops, who) ?? []) }
+}
