@@ -19,7 +19,9 @@ export function provideDialogs() {
   return dialogs
 }
 
-function useDialog<T extends Component & (new () => { $props: { onClose?: (value: never) => void } })>(component: T) {
+export function useDialog<T extends Component & (new () => { $props: { onClose?: (value: never) => void } })>(
+  component: T,
+) {
   type Props = InstanceType<T>["$props"]
   type Result = Parameters<NonNullable<Props["onClose"]>>[0]
   const dialogs = inject(stack)!

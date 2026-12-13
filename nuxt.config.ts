@@ -55,6 +55,15 @@ const d1 = (fallback: string) => ({
   cloudflare: { http: true },
 })
 
+const webhookHosts = host !== "deno" && process.env.DROP_WEBHOOK_HOSTS?.trim()
+const webhookQueue = webhookHosts ? { queue: true } : {}
+const webhookPlugin = {
+  name: "drop-webhooks",
+  vitehub: {
+    webhooks: { memberEndpoints: true, events: true, reason: "Sends activity to each member's verified webhook." },
+  },
+}
+
 const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
   cloudflare: {
     host: "cloudflare",
@@ -78,12 +87,20 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
     rateLimit: true,
     schedule: true,
     realtime: { driver: "cloudflare" },
+    ...webhookQueue,
   },
   vercel: {
     host: "vercel",
     blob: { ...files, driver: "vercel", access: "private" },
     database: d1("vitehub-drop-vercel"),
-    schedule: { cron: { cleanup: "0 0 * * *", "agent-drafts": "0 0 * * *" } },
+    schedule: {
+      cron: {
+        cleanup: "0 0 * * *",
+        "agent-drafts": "0 0 * * *",
+        "activity-events": "0 0 * * *",
+        ...(webhookHosts ? { "events/sweep": "0 0 * * *" } : {}),
+      },
+    },
     realtime: false,
   },
   netlify: {
@@ -122,6 +139,7 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
     rateLimit: { driver: "memory" },
     schedule: { runtime: { driver: "process" } },
     realtime: { driver: "memory" },
+    ...webhookQueue,
   },
 }
 
@@ -204,6 +222,7 @@ export default defineNuxtConfig({
           },
           teams: env.boolean({ source: env.source("DROP_TEAMS"), default: false }),
           usageCounts: env.boolean({ source: env.source("DROP_USAGE_COUNTS"), default: true }),
+          webhookHosts: env({ source: env.source("DROP_WEBHOOK_HOSTS"), default: "" }),
           billing: {
             stripeSecretKey: env({ secret: true, optional: true, source: env.source("STRIPE_SECRET_KEY") }),
             stripeWebhookSecret: env({ secret: true, optional: true, source: env.source("STRIPE_WEBHOOK_SECRET") }),
@@ -231,7 +250,9 @@ export default defineNuxtConfig({
     "~/assets/css/main.css",
     "#shared/copy-icon.css",
   ],
-  vite: { plugins: [tailwindcss(), viteHubUiCss()] },
+  vite: {
+    plugins: [tailwindcss(), viteHubUiCss(), webhookHosts ? webhookPlugin : false],
+  },
   devtools: false,
   compatibilityDate: "2026-07-17",
 

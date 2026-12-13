@@ -179,6 +179,14 @@ if (import.meta.client && route.query.billing === "done") {
         variant="ghost"
         @click="makeFolder"
       />
+      <UiButton
+        v-if="runs"
+        icon="i-mingcute-code-line"
+        label="Webhooks"
+        size="sm"
+        :to="`${WEBHOOKS_PATH}#webhooks-${id}`"
+        variant="ghost"
+      />
       <UiButton v-if="team.role !== 'owner'" label="Leave" size="sm" variant="ghost" @click="leave" />
     </template>
 

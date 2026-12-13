@@ -3,6 +3,7 @@ import type { PopoverContentProps } from "reka-ui"
 defineOptions({ inheritAttrs: false })
 const emit = defineEmits<{ "update:modelValue": [value: string] }>()
 const props = defineProps<{
+  disabled?: boolean
   modelValue?: string
   items: { value: string; label: string }[]
   placeholder: string
@@ -32,12 +33,15 @@ const groups = computed(() => [
       v-bind="$attrs"
       :label="current?.label || placeholder"
       :size="size"
+      :disabled="disabled"
       :variant="variant ?? 'outline'"
       class="justify-between"
       :trailing-icon="trailingIcon ?? 'i-mingcute-down-line'"
     />
-    <template #content
-      ><UiCommandPalette :groups="groups" :placeholder="searchInput?.placeholder ?? 'Search…'" @select="open = false"
-    /></template>
+    <template #content>
+      <UiCommandPalette :groups="groups" :placeholder="searchInput?.placeholder ?? 'Search…'" @select="open = false">
+        <template v-if="$slots.empty" #empty><slot name="empty" /></template>
+      </UiCommandPalette>
+    </template>
   </UiPopover>
 </template>

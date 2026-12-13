@@ -16,6 +16,7 @@ const props = defineProps<{
   title: string
   description?: string
   fullscreen?: boolean
+  persistent?: boolean
   content?: FocusEvents
   ui?: { overlay?: string; content?: string }
 }>()
@@ -34,6 +35,8 @@ function focusDialog(event: Event) {
     <DialogPortal>
       <DialogOverlay :class="twMerge('fixed inset-0 z-50 bg-elevated/75', ui?.overlay)" />
       <DialogContent
+        @escape-key-down="persistent && $event.preventDefault()"
+        @interact-outside="persistent && $event.preventDefault()"
         @open-auto-focus="focusDialog"
         @close-auto-focus="content?.onCloseAutoFocus?.($event)"
         :class="
@@ -53,7 +56,7 @@ function focusDialog(event: Event) {
               description || title
             }}</DialogDescription>
           </div>
-          <DialogClose v-if="!$slots.content" as-child
+          <DialogClose v-if="!$slots.content && !persistent" as-child
             ><UiButton aria-label="Close" icon="i-mingcute-close-line" size="sm" variant="ghost"
           /></DialogClose>
         </div>
