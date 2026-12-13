@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { beforeEach, test, vi } from "vite-plus/test"
 import { H3, H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
-import { migrate, objects, reset, sql, state, who } from "../cost/harness.mjs"
+import { insertDrop, migrate, objects, reset, sql, state, who } from "../cost/harness.mjs"
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: imagePut } = await import("../../server/api/uploads/images/[ticket].put.ts")
 const { default: uploadPut } = await import("../../server/api/uploads/[ticket].put.ts")
@@ -285,6 +285,51 @@ test("a Markdown file uploaded with curl gets its images' upload URLs in the rep
   assert.equal(await source(doc.id), `![](${doc.images[0].fileUrl})`)
   await upload(doc.images[0].uploadUrl)
   assert.equal(children(doc.id).length, 1)
+})
+
+for (const signed of [false, true]) {
+  test(`publish with pending images skips its Inbox notice (${signed ? "signed file" : "inline Markdown"})`, async () => {
+    const markdown = "![](./A.png)"
+    const published = await call({
+      ...(signed ? { file: { name: "plan.md" } } : { markdown }),
+      images: [{ name: "A.png" }],
+      lifetime: "review",
+      notify: true,
+    })
+    assert.equal(published.isError, undefined, published.message)
+    const doc = signed
+      ? await put(uploadPut, published.structuredContent.uploadUrl, Buffer.from(markdown))
+      : published.structuredContent
+
+    assert.equal(doc.images.length, 1)
+    assert.equal(sql.prepare("SELECT count(*) AS total FROM inbox_messages").get().total, 0)
+    assert.match(doc.notificationSkipped, /No Inbox notice was sent.*notify_user.*after uploading/i)
+    if (!signed) assert.ok(published.content[0].text.includes(doc.notificationSkipped))
+    await upload(doc.images[0].uploadUrl)
+    assert.equal(children(doc.id).length, 1)
+  })
+}
+
+test("a teammate's signed upload can notify them about the pending version", async () => {
+  state.teams = true
+  sql.exec(`
+    INSERT INTO user (id, name, email) VALUES ('mate', 'Mate', 'mate@example.com');
+    INSERT INTO organization (id, name, slug) VALUES ('acme', 'Acme', 'acme');
+    INSERT INTO member (id, organization_id, user_id, role) VALUES ('m1', 'acme', 'owner', 'owner'), ('m2', 'acme', 'mate', 'member');
+  `)
+  const first = (await call({ markdown: "First draft", lifetime: "review", share: "public_edit" })).structuredContent
+  insertDrop("team-folder", { kind: "folder", share: "team", team_folder: 1, team_id: "acme" })
+  sql.prepare("UPDATE drops SET parent_id = 'team-folder' WHERE id = ?").run(first.id)
+  state.shareApproval = true
+  state.who = { ...state.who, userId: "mate", name: "Mate", email: "mate@example.com", teams: { acme: "member" } }
+  const ticket = await call({ file: { name: "plan.md" }, previous: first.id, base: 1, notify: true })
+  assert.equal(ticket.isError, undefined, ticket.message)
+  state.who = null
+  const doc = await put(uploadPut, ticket.structuredContent.uploadUrl, Buffer.from("Second draft"))
+  assert.equal((await findDrop(doc.id)).shareReview, "pending")
+  assert.equal(doc.notificationError, undefined)
+  const [notice] = sql.prepare("SELECT recipient_id, drop_id FROM inbox_messages").all()
+  assert.deepEqual({ ...notice }, { recipient_id: "mate", drop_id: doc.id })
 })
 
 test("rewrites parsed destinations without touching quoted prose, titles or nested code", async () => {

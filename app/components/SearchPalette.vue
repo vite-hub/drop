@@ -101,9 +101,10 @@ const pages = computed<CommandPaletteItem[]>(() =>
         void navigateTo("/drops")
       },
     },
+    { label: "Inbox", icon: "i-mingcute-inbox-line", to: "/inbox" },
     me.value?.mode === "team"
       ? { label: "Team", icon: "i-mingcute-group-2-line", to: "/drops?tab=with-me" }
-      : { label: "Shared with me", icon: "i-mingcute-inbox-line", to: "/drops?tab=with-me" },
+      : { label: "Shared with me", icon: "i-mingcute-folder-open-line", to: "/drops?tab=with-me" },
     { label: "Trash", icon: "i-mingcute-delete-2-line", to: "/drops?tab=trash" },
     { label: "Agents", icon: "i-mingcute-sparkles-line", to: "/agents" },
     ...(me.value?.role === "admin" || me.value?.skills

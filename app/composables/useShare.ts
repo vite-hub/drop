@@ -9,11 +9,15 @@ export function shareItems(viewer: Viewer | null | undefined, drop: Pick<DropSum
     mode === "personal" && !teams ? SHARES.filter((value) => value !== "team" && value !== "team_edit") : SHARES
   return shares.map((value) => {
     const blocked = shareBlock(value, mode, viewer?.publicLinkDays ?? null, drop, teams)
+    const hint =
+      value === "public_edit" && drop.kind === "folder"
+        ? "Anyone can comment. Sign in to publish new versions of docs, HTML pages, apps and files inside."
+        : SHARE_HINTS[value]
     return {
       value,
       label: SHARE_LABELS[value],
       icon: SHARE_ICONS[value],
-      description: blocked ?? SHARE_HINTS[value],
+      description: blocked ?? hint,
       disabled: Boolean(blocked),
     }
   })

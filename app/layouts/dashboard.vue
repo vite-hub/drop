@@ -27,6 +27,7 @@ const team = computed(() => me.value?.mode === "team")
 const teams = computed(() => me.value?.teams ?? null)
 const { total: dropCount } = useSidebarDrops()
 const { data: shared } = useSharedWithMe()
+const inbox = useInbox()
 const withMe = computed(() => (team.value ? shared.value : shared.value.filter((drop) => !drop.team)))
 const admin = computed(() => me.value?.role === "admin")
 const workspace = computed(() => [
@@ -84,6 +85,7 @@ function leaveDocs() {
 <template>
   <UDashboardGroup unit="rem" storage="cookie" storage-key="drop">
     <UDashboardSidebar
+      v-if="!(at('/inbox') && route.query.full === '1' && route.query.drop)"
       id="nav"
       v-model:open="open"
       v-model:collapsed="collapsed"
@@ -165,11 +167,22 @@ function leaveDocs() {
                 <SidebarNew />
               </SidebarItem>
               <SidebarItem
-                v-if="!team"
                 active-icon="i-mingcute-inbox-fill"
+                :active="at('/inbox')"
+                alert
+                :count="inbox.unread.value"
+                count-label="unread"
+                icon="i-mingcute-inbox-line"
+                label="Inbox"
+                to="/inbox"
+                @navigate="close"
+              />
+              <SidebarItem
+                v-if="!team"
+                active-icon="i-mingcute-folder-open-fill"
                 :active="onShared"
                 :count="withMe.length"
-                icon="i-mingcute-inbox-line"
+                icon="i-mingcute-folder-open-line"
                 label="Shared with me"
                 to="/drops?tab=with-me"
                 @navigate="close"
