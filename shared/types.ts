@@ -270,6 +270,7 @@ export interface DropDetail extends DropSummary {
   sizes?: Record<string, number>
   contentOrigin?: string
   contentGrant?: string
+  standaloneApp?: boolean
   versions: DropVersion[]
   attachments?: DropAttachment[]
   ancestors: DropCrumb[]

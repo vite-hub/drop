@@ -822,6 +822,25 @@ function closeChanges() {
 }
 
 const presents = computed(() => isApp.value || drop.value.kind === "html")
+const appLaunchActions = computed(() => {
+  if (!drop.value.standaloneApp || older.value || trashed.value) return []
+  const launch = (mode: "app" | "isolated") => {
+    const params = new URLSearchParams({ mode, path: appAt.value })
+    window.open(`/api/drops/${encodeURIComponent(drop.value.link)}/open?${params}`, "_blank", "noopener,noreferrer")
+  }
+  return [
+    {
+      label: "Open app in new tab",
+      icon: "i-mingcute-external-link-line",
+      onSelect: () => launch("app"),
+    },
+    {
+      label: "Open with cross-origin isolation",
+      icon: "i-mingcute-shield-line",
+      onSelect: () => launch("isolated"),
+    },
+  ]
+})
 function openWindow() {
   const query = new URLSearchParams({ present: "" })
   if (older.value) query.set("v", String(drop.value.version))
@@ -1472,7 +1491,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
     icon: "i-mingcute-settings-6-line",
     onSelect: () => (customizeOpen.value = true),
   }
-  return [...groups, [customize], danger].filter((items) => items.length)
+  return [...groups, appLaunchActions.value, [customize], danger].filter((items) => items.length)
 })
 const customizeRows = computed(() =>
   pillActions.value.actions.map(({ id, item, defaultKey }) => ({
@@ -1857,6 +1876,7 @@ function dropPalette() {
     ...(slidev.value && contentOrigin.value && !lightbox.value && !shownVersion.value
       ? [{ label: "Present", icon: "i-mingcute-presentation-2-line", onSelect: usage.palette("present", present) }]
       : []),
+    ...appLaunchActions.value,
     ...(presents.value && !slidev.value
       ? [
           {

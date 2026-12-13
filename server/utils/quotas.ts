@@ -57,11 +57,20 @@ async function keptCount(ownerId: string) {
   return row?.kept ?? 0
 }
 
-export async function getUsage(ownerId: string): Promise<Usage> {
-  const config = quotaConfig()
+async function ownerPlan(ownerId: string) {
   const [owner] = await db.select({ plan: user.plan }).from(user).where(eq(user.id, ownerId)).limit(1)
   const paid = await isPaying(ownerId)
   const plan = paid && planOf(owner?.plan) === "free" ? "pro" : planOf(owner?.plan)
+  return { plan, paid }
+}
+
+export async function canOpenApp(ownerId: string) {
+  return !quotaConfig().enabled || (await ownerPlan(ownerId)).plan !== "free"
+}
+
+export async function getUsage(ownerId: string): Promise<Usage> {
+  const config = quotaConfig()
+  const { plan, paid } = await ownerPlan(ownerId)
   const limits = planLimits(config.enabled ? plan : "unlimited", config.pro, config.freeKept)
   const month = new Date().toISOString().slice(0, 7)
   const used = await ownerUsage(ownerId, month)
