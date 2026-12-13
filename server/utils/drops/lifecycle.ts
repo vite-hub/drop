@@ -55,7 +55,7 @@ export async function deleteDrop(row: DropRow, gone = new Set<string>()) {
     await deleteBlobKeys([row.version, ...versions.map((item) => item.version)].map((n) => draftPath(row.id, n)))
 }
 
-const EMPTY_TRASH_BATCH = 20
+const EMPTY_TRASH_BATCH = 16
 
 export async function emptyTrash(who: Identity, event?: H3Event, before = Date.now()) {
   const roots = and(
@@ -85,7 +85,6 @@ export async function emptyTrash(who: Identity, event?: H3Event, before = Date.n
     })
   }
   await drainBlobCleanup()
-  await drainCommentCleanup({ shotBatch: 2 })
   const [more] = await db.select({ id: drops.id }).from(drops).where(eligible).limit(1)
   logAudit(event, who, "trash.empty", { type: "user", id: who.userId, deleted })
   return more ? { deleted, next: before } : { deleted }

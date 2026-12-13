@@ -3,6 +3,7 @@ import { beforeEach, test, vi } from "vite-plus/test"
 import {
   sql,
   queries,
+  databaseCalls,
   state,
   migrate,
   reset,
@@ -480,14 +481,17 @@ test("Empty Trash continues in separate requests for hundreds of drops and a wid
   state.who = who
   insertDrop("trashed-folder", { kind: "folder", blob_key: null, trashed_at: now })
   for (let index = 0; index < 510; index++) insertDrop(`image-${index}`, { kind: "image", trashed_at: now })
-  for (let index = 0; index < 60; index++) insertDrop(`leaf-${index}`, { parent_id: "trashed-folder" })
+  for (let index = 0; index < 60; index++) insertDrop(`leaf-${index}`, { kind: "image", parent_id: "trashed-folder" })
   assert.equal((await listDrops(who, undefined, { trash: true })).length, 511)
 
   let path = "/api/trash"
   let total = 0
   for (let requestNumber = 0; requestNumber < 40; requestNumber++) {
     const start = queries.length
+    const callsBefore = databaseCalls
     const batch = await emptyTrashHandler(request(path, { method: "DELETE" }))
+    const calls = databaseCalls - callsBefore
+    assert.ok(calls <= 40, `${calls} database calls; reserve 10 of 50 for authentication and middleware`)
     assert.ok(batch.deleted > 0 && batch.deleted <= 20)
     assert.ok(queries.length - start < 1000, "even counting each statement in a D1 batch")
     total += batch.deleted

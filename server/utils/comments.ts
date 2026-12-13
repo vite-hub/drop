@@ -654,10 +654,10 @@ export async function commentCleanupFor(row: Commented) {
   return { scope: scopeOf(subject), shot }
 }
 
-async function removeQueuedComments(pending: typeof commentCleanup.$inferSelect, shotBatch?: number) {
+async function removeQueuedComments(pending: typeof commentCleanup.$inferSelect) {
   if (!pending.shot) {
     await done(comments.removeScope(pending.scope))
-    return true
+    return
   }
   const threads = commentsSchema.vitehubCommentThreads
   while (true) {
@@ -667,22 +667,21 @@ async function removeQueuedComments(pending: typeof commentCleanup.$inferSelect,
       .where(
         and(eq(threads.scope, pending.scope), sql`json_extract(${threads.metadata}, '$.dropId') = ${pending.dropId}`),
       )
-      .limit(shotBatch ?? 50)
+      .limit(50)
+    if (!batch.length) return
     for (const thread of batch) {
       const [error] = await comments.remove(thread.id)
       if (error && error.code !== "COMMENTS_NOT_FOUND") throw commentsFailure(error)
     }
-    if (batch.length < (shotBatch ?? 50)) return true
-    if (shotBatch) return false
   }
 }
 
-export async function drainCommentCleanup({ shotBatch }: { shotBatch?: number } = {}) {
+export async function drainCommentCleanup() {
   const pending = await db.select().from(commentCleanup).orderBy(commentCleanup.createdAt).limit(20)
   for (const item of pending) {
     try {
-      if (await removeQueuedComments(item, shotBatch))
-        await db.delete(commentCleanup).where(eq(commentCleanup.dropId, item.dropId))
+      await removeQueuedComments(item)
+      await db.delete(commentCleanup).where(eq(commentCleanup.dropId, item.dropId))
     } catch (error) {
       background.error({ action: "comment-cleanup", drop: item.dropId, error: String(error) })
     }
