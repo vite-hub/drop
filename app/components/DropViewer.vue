@@ -45,7 +45,7 @@ import {
 } from "vite-hub/ui"
 import "vite-hub/ui/styles.css"
 
-const { publicView = false } = defineProps<{ publicView?: boolean }>()
+const { publicView = false, inboxStep } = defineProps<{ publicView?: boolean; inboxStep?: (by: number) => void }>()
 
 const state = injectDrop()!
 const drop = computed(() => state.drop.data.value!)
@@ -644,7 +644,8 @@ const { items: galleryItems, at: galleryAt, prev: prevImage, next: nextImage } =
 const router = useRouter()
 const inFolder = useFolderReview(drop, {
   publicView,
-  available: () => !editing.value && !live.opening.value && !trashed.value && !older.value && !shownVersion.value,
+  available: () =>
+    !inboxStep && !editing.value && !live.opening.value && !trashed.value && !older.value && !shownVersion.value,
 })
 const { items: folderItems, at: folderAt, listOpen: folderListOpen, shown: folderShown } = inFolder
 
@@ -2582,6 +2583,10 @@ function folderKey(key: string) {
 function frameShortcut(key: string, under?: ViewerTool) {
   if (isApp.value && (under ?? "browse") === "browse") return false
   if (/^[1-9]$/.test(key)) return focusOption(key)
+  if (inboxStep && (key === "j" || key === "k")) {
+    inboxStep(key === "j" ? 1 : -1)
+    return true
+  }
   if (key !== "l") return folderKey(key)
   if (!editing.value) copyLink("Link copied")
   return true

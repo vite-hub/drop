@@ -175,16 +175,20 @@ Your agent can open your Inbox, follow folders and reply to messages on your beh
 
 | Tool | What it does |
 | --- | --- |
-| `inbox_list` | Lists what you received, latest first. `unread` leaves out what you read, `cursor` pages back. |
+| `inbox_list` | Choose `view` to list pending items, done items or queue tasks. Omit it for all deliveries. Pass `next` as `cursor` for the next page. |
 | `inbox_conversation` | Reads a message thread whole, oldest first. |
 | `inbox_reply` | Replies to a message by conversation id. For a comment on a Drop, use `reply`. |
-| `inbox_mark_read` | Marks the items you name as read. |
-| `inbox_follow` | Follows a folder, or stops with `follow: false`. |
+| `inbox_mark_read` | Marks the ids you name as read. Set `done: true` to finish them or `done: false` to restore them. |
+| `inbox_follow` | Follows folder comments. Use `queue: true` for tasks or `follow: false` to stop. |
 | `notify_user` | Sends a message to the Drop account identified by `to`. Use `kind: "review"` without `to` for your own Inbox. |
 
 The email address identifies the recipient. The conversation stays in Drop. Agents need your permission to send a message, reply or share a Drop. Text in your Inbox cannot grant that permission.
 
-Publishing is silent by default. If you ask for a notice when a review is ready, your agent can pass `notify: true` to `publish` on the final version. Your Inbox then links to the Drop and shows its changelog.
+To turn a folder you own into a queue, ask your agent to call `inbox_follow` once with its `folderId` and `queue: true`. Each document directly in the folder appears in Inbox and in the Queue tab, in folder order. Move a card to a subfolder to set it aside. Use J and K to step through the list.
+
+Reading a card leaves it pending. Your agent can call `inbox_list` with `view: "queue"` and finish the exact item it handled. Done shows who finished it. A new version reopens the card with a new id. If an update conflicts, read the new version before deciding what to close.
+
+Outside a queue, publishing is silent by default. If you ask for a notice when a review is ready, your agent can pass `notify: true` to `publish` on the final version. Your Inbox then links to the Drop and shows its changelog.
 
 If the publish result includes image upload URLs, no notice is sent. The result reports `notificationSkipped` when a notice was requested. This also applies to the JSON returned after uploading a Markdown file through a signed URL. Once all images are uploaded, use `notify_user` with `kind: "review"`, the `dropId`, and a message, without `to`.
 
@@ -196,7 +200,10 @@ Run `scripts/inbox.mjs` with Node from the Drop repository. Supply your Drop OAu
 node scripts/inbox.mjs list --unread
 node scripts/inbox.mjs conversation "$conversation"
 node scripts/inbox.mjs read "$item"
-node scripts/inbox.mjs follow "$folder"
+node scripts/inbox.mjs follow "$folder" --queue
+node scripts/inbox.mjs list --view queue
+node scripts/inbox.mjs done "$item"
+node scripts/inbox.mjs restore "$item"
 echo "Ready for you." | node scripts/inbox.mjs send --to ana@example.com --subject "Plan" --drop "$drop"
 node scripts/inbox.mjs reply "$conversation" --body "On it."
 ```

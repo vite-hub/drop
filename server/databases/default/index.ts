@@ -152,11 +152,27 @@ export const inboxFollows = sqliteTable(
       .notNull()
       .references(() => drops.id, { onDelete: "cascade" }),
     at: integer("at").notNull(),
+    queue: integer("queue", { mode: "boolean" }).notNull().default(false),
   },
   (table) => [
     primaryKey({ columns: [table.userId, table.folderId] }),
     index("inbox_follows_folder_idx").on(table.folderId),
   ],
+)
+
+export const inboxTaskReceipts = sqliteTable(
+  "inbox_task_receipts",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    dropId: text("drop_id")
+      .notNull()
+      .references(() => drops.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    doneBy: text("done_by"),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.dropId] })],
 )
 
 export const inboxDeliveries = sqliteTable(
@@ -176,6 +192,7 @@ export const inboxDeliveries = sqliteTable(
     at: integer("at").notNull(),
     readAt: integer("read_at"),
     done: integer("done", { mode: "boolean" }),
+    doneBy: text("done_by"),
   },
   (table) => [
     primaryKey({ columns: [table.userId, table.messageId] }),
@@ -209,6 +226,7 @@ export const inboxMessages = sqliteTable(
     createdAt: integer("created_at").notNull(),
     readAt: integer("read_at"),
     done: integer("done", { mode: "boolean" }),
+    doneBy: text("done_by"),
   },
   (table) => [
     index("inbox_messages_recipient_idx").on(table.recipientId, table.createdAt),
@@ -446,6 +464,7 @@ export default defineDatabase({
     inboxDeliveries,
     inboxFollows,
     inboxMessages,
+    inboxTaskReceipts,
     dropApprovals,
     dropFiles,
     dropLabels,

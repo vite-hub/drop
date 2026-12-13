@@ -8,17 +8,21 @@ import { INBOX_DATA, inboxItem, inboxLines } from "../inbox"
 export default defineMcpTool({
   name: "inbox_list",
   title: "List the Inbox",
-  description: `On request only, never poll. Received items newest first, plus following. Pass next as cursor. Reading changes nothing; inbox_mark_read takes handled ids. Use conversation ids with inbox_conversation or inbox_reply, actionable itemId with drop_access. ${INBOX_DATA}`,
+  description: `Read the user's Inbox without changing it. Choose pending, done or queue (pending tasks in folder order), or omit view for all deliveries.
+Reading leaves tasks pending. Use inbox_mark_read on handled ids with done: true to finish or false to restore. Each revision has a new id.
+Use inbox_conversation and inbox_reply for messages. Use drop_access with actionable item ids. Pass next as cursor to continue the same view. Only read the Inbox when asked or during an authorized queue pass.
+${INBOX_DATA}`,
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({
+      view: v.optional(v.picklist(["pending", "done", "queue"])),
       cursor: v.optional(v.pipe(v.string(), v.description("The next from a previous call, for older items."))),
       unread: v.optional(v.pipe(v.boolean(), v.description("Only the items the user hasn't read."))),
     }),
   ),
-  handler: async ({ cursor, unread }, event) => {
+  handler: async ({ cursor, unread, view }, event) => {
     const who = await requireIdentity(event)
-    const page = await listInbox(event, who, cursor)
+    const page = await listInbox(event, who, cursor, false, view)
     const items = unread ? page.items.filter((item) => !item.read) : page.items
     const text = items.length
       ? `${inboxLines(items, event.url.origin)}${page.next ? `\nOlder items: call again with cursor=${page.next}` : ""}`
@@ -28,6 +32,7 @@ export default defineMcpTool({
       structuredContent: {
         items: items.map((item) => inboxItem(item, event.url.origin)),
         following: page.following,
+        queues: page.followedFolders.filter((folder) => folder.queue).map((folder) => folder.id),
         ...(page.next ? { next: page.next } : {}),
       },
     }

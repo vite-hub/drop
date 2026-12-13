@@ -30,6 +30,7 @@ export function inboxLines(items: InboxItem[], origin: string, { whole = false }
       const where = [
         item.drop ? `drop=${item.drop.id} ${item.drop.url}` : "",
         item.folder ? `folder=${item.folder.id} "${item.folder.title}"` : "",
+        item.doneBy ? `done by ${item.doneBy}` : "",
         item.comment ? `comment=#${item.comment}` : "",
         item.conversationId ? `conversation=${item.conversationId}` : "",
         item.access

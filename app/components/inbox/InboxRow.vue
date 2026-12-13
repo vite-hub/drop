@@ -67,6 +67,7 @@ const label = computed(() =>
         <span class="truncate text-sm font-semibold text-highlighted">{{ senderOrRecipient }}</span>
         <span v-if="item.author.agent" class="truncate">via {{ item.author.agent }}</span>
         <span v-if="!item.recipientName" class="truncate max-sm:hidden">{{ inboxVerb(item) }}</span>
+        <span v-if="item.doneBy" class="truncate">Done by {{ item.doneBy }}</span>
         <RelativeTime class="ml-auto shrink-0 tabular-nums" format="short" :at="item.createdAt" />
       </span>
       <span v-if="subject" class="block truncate text-sm font-medium text-highlighted">

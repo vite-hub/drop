@@ -1,4 +1,5 @@
 export type InboxKind =
+  | "task"
   | "mention"
   | "reply"
   | "comment"
@@ -18,6 +19,7 @@ export type InboxItem = {
   kind: InboxKind
   createdAt: number
   read: boolean
+  doneBy?: string
   author: { id: string; name: string; image?: string | null; agent?: string | null }
   recipientName?: string
   subject: string
@@ -30,7 +32,7 @@ export type InboxItem = {
   link?: string
 }
 
-export type InboxFolder = { id: string; title: string; updatedAt: number }
+export type InboxFolder = { queue?: boolean; id: string; title: string; updatedAt: number }
 
 export type InboxPage = { items: InboxItem[]; following: string[]; followedFolders: InboxFolder[]; next?: string }
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { id, version } = defineProps<{ id: string; version?: number }>()
+const { id, version } = defineProps<{ id: string; version?: number; step?: (by: number) => void }>()
 
 const { drop, comments } = provideDrop(
   () => id,
@@ -13,7 +13,7 @@ const here = useHerePath()
 </script>
 
 <template>
-  <DropViewer v-if="drop.data.value" :key="viewerKey">
+  <DropViewer v-if="drop.data.value" :key="viewerKey" :inbox-step="step">
     <template #inbox-tools="tools"><slot v-bind="tools" /></template>
   </DropViewer>
   <WorkspacePanel v-else id="inbox-missing">

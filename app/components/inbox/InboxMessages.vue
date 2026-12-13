@@ -10,7 +10,7 @@ const { items, selected } = defineProps<{
 const emit = defineEmits<{ open: [item: InboxItem] }>()
 
 const groups = computed(() => inboxGroups(items))
-const open = ref(new Set<string>())
+const open = defineModel<Set<string>>("expanded", { required: true })
 function fold(key: string) {
   const next = new Set(open.value)
   if (!next.delete(key)) next.add(key)

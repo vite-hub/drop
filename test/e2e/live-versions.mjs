@@ -1341,7 +1341,8 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   check(await until(async () => (await inbox())[0]), "opening the mention reads it")
   assert.deepEqual(await inbox(), [true, false])
   await mark(page)
-  await button(/both tickets/).click()
+  await page.keyboard.press("j")
+  await page.locator('button[aria-current="true"]').filter({ hasText: "both tickets" }).waitFor()
   await page.getByText("Have you bought the tickets?", { exact: true }).waitFor()
   checkKept(check, await kept(page), "switching threads")
   check(await until(async () => (await inbox()).every(Boolean)), "both are now read")
@@ -1349,7 +1350,7 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   await button("Back to Inbox").click()
   await page.setViewportSize({ width: 390, height: 844 })
   await button("Back to Inbox").click()
-  await button(/Show 2 updates/).click()
+  await button(/Hide 2 updates/).waitFor()
   await button(/both tickets/).click()
   const finish = page.locator(BAR).getByRole("button", { name: "Done", exact: true })
   await finish.click()
@@ -1362,11 +1363,57 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   await button("Restore").click()
   await page.getByText("Nothing marked as done yet.").waitFor()
   await page.getByRole("radio", { name: "Inbox" }).click()
-  await button(/Show 2 updates/).waitFor()
+  await button(/Hide 2 updates/).waitFor()
   await member.close()
 })
 
-await step("23. Docs stays expanded without changing the saved sidebar preference", async (check) => {
+await step("23. Read, finish and restore private cards from the Inbox queue", async (check) => {
+  await owner.grantPermissions(["clipboard-read", "clipboard-write"], { origin: origin.origin })
+  const folder = await api(owner, "/api/folders", { title: "Decisions" })
+  for (const title of ["Book tickets", "Pick a hotel"]) {
+    const card = await api(owner, "/api/drops", { filename: "plan.md", title, content: "# " + title })
+    await api(owner, `/api/drops/${card.id}`, { folder: folder.id }, "PATCH")
+  }
+  await api(owner, "/api/inbox/follow", { folderId: folder.id, follow: true, queue: true }, "PUT")
+  const page = await tab(owner)
+  await page.goto(new URL("/inbox?view=queue", origin).href)
+  const selected = (title) => page.locator('button[aria-current="true"]').filter({ hasText: title }).waitFor()
+  await page.getByRole("button", { name: /Pick a hotel/ }).waitFor()
+  await page.keyboard.press("j")
+  await selected("Pick a hotel")
+  await page.locator(BAR).waitFor()
+  await page.locator(BAR).getByRole("button", { name: "Share drop" }).click()
+  const panel = page.getByRole("dialog", { name: "Share drop" })
+  const copy = panel.getByRole("button", { name: "Copy link" })
+  assert.ok(await copy.isDisabled())
+  await panel.getByText("Public link", { exact: true }).click()
+  await panel.getByRole("radio", { name: /Public link/, checked: true }).waitFor()
+  await panel.locator('[aria-busy="true"]').waitFor({ state: "hidden" })
+  assert.ok(await copy.isEnabled())
+  await panel.getByText("Only me", { exact: true }).click()
+  await panel.getByRole("radio", { name: /Only me/, checked: true }).waitFor()
+  await panel.getByRole("button", { name: "Close sharing" }).click()
+  await panel.waitFor({ state: "hidden" })
+  await page.keyboard.press("j")
+  await selected("Book tickets")
+  await page.keyboard.press("k")
+  await selected("Pick a hotel")
+  await page.locator(BAR).getByRole("button", { name: "Done", exact: true }).click()
+  await selected("Book tickets")
+  const queue = async () => (await api(owner, "/api/inbox?view=queue")).items
+  check((await queue()).length === 1, "reading the next card keeps it pending")
+  await page.getByRole("radio", { name: "Done" }).click()
+  await page.getByRole("button", { name: /Pick a hotel/ }).click()
+  await page.locator(BAR).getByRole("button", { name: "Restore", exact: true }).click()
+  check(await until(async () => (await queue()).length === 2), "Restore returns the card to the queue")
+  await page.getByRole("button", { name: "New message" }).click()
+  const subject = page.getByPlaceholder("What it's about")
+  await subject.pressSequentially("jk")
+  assert.equal(await subject.inputValue(), "jk")
+  await page.close()
+})
+
+await step("24. Docs stays expanded without changing the saved sidebar preference", async (check) => {
   const page = await tab(owner)
   await owner.addCookies([
     { name: "drop-sidebar-nav", value: encodeURIComponent(JSON.stringify({ collapsed: true })), url: origin.href },
@@ -1386,146 +1433,7 @@ await step("23. Docs stays expanded without changing the saved sidebar preferenc
   await page.close()
 })
 
-await step("19. A shared folder delivers site comments only to followers who can still see it", async (check) => {
-  const follower = await browser.newContext()
-  await api(follower, "/api/auth/sign-up/email", {
-    name: "Follower",
-    email: `follow-${crypto.randomUUID()}@example.test`,
-    password: "live-versions-password",
-  })
-  const folder = await api(owner, "/api/folders", { title: "Portals" })
-  const share = (share) => api(owner, `/api/drops/${folder.id}`, { share }, "PATCH")
-  await share("public_comment")
-  const host = `preview-${crypto.randomUUID()}.example.test`
-  const { id } = await api(owner, "/api/sites", { url: `https://*.${host}`, title: "Previews", folder: folder.id })
-  const preview = async (subdomain) => {
-    const url = `https://${subdomain}.${host}`
-    const { sites } = await api(owner, "/api/review/sites", { origin: url })
-    const { token } = await api(owner, "/api/review/token", { origin: url, choice: sites[0].choice })
-    return {
-      async comment(body) {
-        const data = {
-          body,
-          page: "/orders",
-          selector: "main > button",
-          ox: 100,
-          oy: 200,
-          ow: 300,
-          oh: 150,
-          viewport: { width: 1440, height: 900 },
-          requestId: crypto.randomUUID(),
-        }
-        const form = new FormData()
-        form.set("data", JSON.stringify(data))
-        const response = await fetch(new URL("/api/review/comments", origin).href, {
-          method: "POST",
-          headers: { origin: url, authorization: `Bearer ${token}` },
-          body: form,
-        })
-        assert.ok(response.ok, await response.text())
-      },
-    }
-  }
-  const north = await preview("north")
-  const south = await preview("south")
-  const inbox = () => api(follower, "/api/inbox")
-  const follow = (follow) => api(follower, "/api/inbox/follow", { folderId: folder.id, follow }, "PUT")
-  await north.comment("Unwatched")
-  await follow(true)
-  await north.comment("Check the delivery date")
-  await south.comment("Add the tracking number")
-  await north.comment("Make the label larger")
-  assert.ok(await until(async () => (await inbox()).items.length === 3), "all three comments are delivered")
-  const { items } = await inbox()
-  const delivery = items.find((item) => item.body === "Add the tracking number")
-  assert.ok(delivery)
-  assert.equal(delivery.drop.label, `south.${host}/orders`)
-  check(
-    items.every((item) => item.drop.id === id && item.folder.id === folder.id && !item.read),
-    "all three arrive unread on the same Drop in the same folder",
-  )
-  check(
-    items.filter((item) => item !== delivery).every((item) => item.drop.label === `north.${host}/orders`),
-    "north has its own preview label",
-  )
-  const page = await follower.newPage()
-  const seen = page.waitForResponse(
-    (response) => new URL(response.url()).pathname === `/api/drops/${id}/seen` && response.request().method() === "PUT",
-    { timeout: WAIT },
-  )
-  await Promise.all([open(page, delivery.drop.url), seen])
-  assert.ok((await seen).ok())
-  await page.getByText(delivery.body, { exact: true }).first().waitFor({ timeout: WAIT })
-  const readIds = async () => (await inbox()).items.filter((item) => item.read).map((item) => item.id)
-  assert.deepEqual(await readIds(), [delivery.id])
-  await page.close()
-
-  await share("private")
-  assert.deepEqual((await inbox()).items, [])
-  await share("public_comment")
-  assert.deepEqual(
-    (await inbox()).items.map((item) => item.id),
-    items.map((item) => item.id),
-  )
-  await follow(false)
-  await south.comment("No longer following")
-  check(!(await inbox()).items.some((item) => item.body === "No longer following"), "unfollowing stops delivery")
-  await follower.close()
-})
-
-await step("20. Open one Inbox thread without reading its neighbour, then switch in the same viewer", async (check) => {
-  const member = await browser.newContext({ viewport: { width: 1400, height: 900 } })
-  const { user } = await api(member, "/api/auth/sign-up/email", {
-    name: "Alex",
-    email: `alex-${crypto.randomUUID()}@example.test`,
-    password: "live-versions-password",
-  })
-  const doc = await publish(member, "Weekend in Ordesa", "Bus tickets.\n\nBook a table.")
-  const comment = (context, quote, body, mentions = []) =>
-    api(context, `/api/drops/${doc.id}/comments`, {
-      kind: "text",
-      selector: "p",
-      ox: 0,
-      oy: 0,
-      quote,
-      body,
-      mentions,
-      requestId: crypto.randomUUID(),
-    })
-  const first = await comment(member, "Bus tickets.", "Have you bought the tickets?")
-  await api(owner, `/api/comments/${first.id}/replies`, {
-    body: "I have both tickets.",
-    requestId: crypto.randomUUID(),
-  })
-  await comment(owner, "Book a table.", "@Alex Table for two?", [user.id])
-  const page = await tab(member)
-  const button = (name) => page.getByRole("button", { name })
-  const inbox = async () => (await api(member, "/api/inbox")).items.map((item) => item.read)
-  await open(page, `/drops/${doc.id}`)
-  await page
-    .locator(BAR)
-    .getByRole("button", { name: /^Inbox/ })
-    .click()
-  await button(/Table for two/).click()
-  await page.locator(BAR).getByRole("button", { name: "Full screen" }).waitFor()
-  await page.getByText("@Alex Table for two?", { exact: true }).last().waitFor()
-  await button(/Show 2 updates/).click()
-  check(await until(async () => (await inbox())[0]), "opening the mention reads it")
-  assert.deepEqual(await inbox(), [true, false])
-  await mark(page)
-  await button(/both tickets/).click()
-  await page.getByText("Have you bought the tickets?", { exact: true }).waitFor()
-  checkKept(check, await kept(page), "switching threads")
-  check(await until(async () => (await inbox()).every(Boolean)), "both are now read")
-  await button("Full screen").click()
-  await button("Back to Inbox").click()
-  await page.setViewportSize({ width: 390, height: 844 })
-  await button("Back to Inbox").click()
-  await button(/Show 2 updates/).waitFor()
-  await member.close()
-})
-
-await step("21. Invite a reader privately and approve comments in the Inbox detail", async (check) => {
+await step("25. Invite a reader privately and approve comments in the Inbox detail", async (check) => {
   const member = await browser.newContext({ viewport: { width: 390, height: 844 } })
   const email = `reader-${crypto.randomUUID()}@example.test`
   await api(member, "/api/auth/sign-up/email", { name: "Alex Reader", email, password: "live-versions-password" })
@@ -1595,7 +1503,7 @@ await step("21. Invite a reader privately and approve comments in the Inbox deta
   await member.close()
 })
 
-await step("22. Open the account and creation menus and validate a folder name", async (check) => {
+await step("26. Open the account and creation menus and validate a folder name", async (check) => {
   const page = await tab(owner)
   await page.goto(new URL("/drops", origin).href)
   await page.waitForFunction(() => document.querySelector("#__nuxt")?.__vue_app__?.$nuxt?.isHydrating === false)
