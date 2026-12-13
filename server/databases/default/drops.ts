@@ -1,3 +1,4 @@
+import { PUBLICATION_INTENTS } from "../../../shared/expiry.ts"
 import type { AgentMetadata } from "../../../shared/agent.ts"
 import { sql } from "drizzle-orm"
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
@@ -42,6 +43,9 @@ export const drops = sqliteTable(
     updatedAt: integer("updated_at").notNull(),
     placedAt: integer("placed_at").notNull().default(0),
     lastAccessedAt: integer("last_accessed_at"),
+    publicationIntent: text("publication_intent", { enum: PUBLICATION_INTENTS }),
+    ownerFirstOpenedAt: integer("owner_first_opened_at"),
+    ownerLastOpenedAt: integer("owner_last_opened_at"),
     lifetime: text("lifetime", { enum: ["temporary", "review", "keep"] })
       .notNull()
       .default("review"),

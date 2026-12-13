@@ -14,10 +14,33 @@ export function bindQuotaSQL(query: string, values: unknown[]): SQL {
 
 export const appFileChunks = (rows: (typeof dropFiles.$inferInsert)[]) => chunkParameters(rows, { per: dropFiles })
 
-const usageCTE = `WITH RECURSIVE scope AS (SELECT ? AS owner, ? AS month, ? AS cutoff), trashed(id) AS (
+const trashed = `trashed(id) AS (
   SELECT id FROM drops WHERE owner_id = (SELECT owner FROM scope) AND trashed_at IS NOT NULL
   UNION SELECT d.id FROM drops d JOIN trashed t ON d.parent_id = t.id
-), usage AS (
+)`
+
+export const trashUsageSQL = `WITH RECURSIVE scope AS (SELECT ? AS owner, ? AS now, ? AS temporary_ms, ? AS review_ms),
+deadlines AS (
+  SELECT id, trashed_at, CASE WHEN parent_id IS NULL AND review_ms > 0
+    THEN coalesce(last_accessed_at, created_at) + CASE lifetime WHEN 'temporary' THEN temporary_ms WHEN 'review' THEN review_ms END
+    END AS deadline
+  FROM drops, scope WHERE owner_id = owner
+), trashRoots AS (
+  SELECT id, coalesce(trashed_at, deadline) AS since FROM deadlines
+  WHERE trashed_at IS NOT NULL OR deadline <= (SELECT now FROM scope)
+), trashTree(id) AS (
+  SELECT id FROM trashRoots
+  UNION SELECT d.id FROM drops d JOIN trashTree t ON d.parent_id = t.id
+), retained AS (
+  SELECT id, size, kind FROM drops WHERE owner_id = (SELECT owner FROM scope) AND id IN (SELECT id FROM trashTree)
+)
+SELECT (SELECT min(since) FROM trashRoots) AS oldest,
+  coalesce(sum(CASE WHEN kind != 'app' THEN size END), 0)
+    + (SELECT coalesce(sum(size), 0) FROM drop_versions WHERE drop_id IN (SELECT id FROM retained) AND kind != 'app')
+    + (SELECT coalesce(sum(size), 0) FROM drop_files WHERE drop_id IN (SELECT id FROM retained)) AS bytes
+FROM retained`
+
+const usageCTE = `WITH RECURSIVE scope AS (SELECT ? AS owner, ? AS month, ? AS cutoff), ${trashed}, usage AS (
   SELECT
     (SELECT count(*) FROM drops d WHERE owner_id = (SELECT owner FROM scope) AND kind != 'folder' AND d.id NOT IN (SELECT id FROM trashed)
       AND (parent_id IS NULL OR EXISTS (SELECT 1 FROM drops f WHERE f.id = d.parent_id AND f.kind = 'folder')))

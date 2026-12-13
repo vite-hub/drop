@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "ee23437d-f67d-4f12-bef0-41bc0d175e87",
+  "id": "69d43614-047a-45ce-872c-b49e56090ab3",
   "prevIds": [
     "2ff35b45-408d-4713-af59-3f155c12a77a"
   ],
@@ -1815,6 +1815,36 @@
     {
       "table": "drops",
       "name": "last_accessed_at",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "drops",
+      "name": "publication_intent",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "drops",
+      "name": "owner_first_opened_at",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "drops",
+      "name": "owner_last_opened_at",
       "type": "integer",
       "notNull": false,
       "autoincrement": false,
@@ -4025,16 +4055,6 @@
     {
       "table": "suggestion_acceptances",
       "name": "undone_version",
-      "type": "integer",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "suggestion_acceptances",
-      "name": "thread_updated_at",
       "type": "integer",
       "notNull": false,
       "autoincrement": false,

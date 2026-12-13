@@ -13,6 +13,8 @@ import { objects, sql, state, migrate, reset, who, calls, insertDrop, threads, e
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
 const { default: readFile } = await import("../../server/mcp/tools/read_file.ts")
+const { default: cleanupReport } = await import("../../server/mcp/tools/cleanup_report.ts")
+const { default: cleanUpDrops } = await import("../../server/mcp/prompts/clean_up_drops.ts")
 const { default: listDrops } = await import("../../server/mcp/tools/list_drops.ts")
 const { default: updateDrop } = await import("../../server/mcp/tools/update_drop.ts")
 const { default: createFolder } = await import("../../server/mcp/tools/create_folder.ts")
@@ -49,7 +51,9 @@ const server = createMcpHandler({
   name: "drop-test",
   version: "1",
   origin: false,
+  prompts: [cleanUpDrops],
   tools: [
+    cleanupReport,
     publish,
     readDrop,
     readFile,
@@ -309,11 +313,12 @@ test("an app file is resolved within its authorized drop, never by an arbitrary 
   }
 })
 
-test("successful file reads refresh activity and count agent views, but never revive Trash", async () => {
+test("agent reads count views without postponing expiry or reviving Trash", async () => {
   const old = Date.now() - 3 * 86400000
   insertDrop("pdf", { visibility: "private", kind: "file", content_type: "application/pdf", last_accessed_at: old })
   await call(readFile, { id: "pdf" })
-  assert.ok(sql.prepare("SELECT last_accessed_at AS at FROM drops WHERE id = 'pdf'").get().at > old)
+  await call(readDrop, { id: "pdf" })
+  assert.equal(sql.prepare("SELECT last_accessed_at AS at FROM drops WHERE id = 'pdf'").get().at, old)
   assert.equal(
     sql.prepare("SELECT sum(views) AS n FROM drop_views WHERE drop_id = 'pdf' AND viewer = 'agent'").get().n,
     1,
@@ -325,6 +330,168 @@ test("successful file reads refresh activity and count agent views, but never re
     sql.prepare("SELECT sum(views) AS n FROM drop_views WHERE drop_id = 'pdf' AND viewer = 'agent'").get().n,
     1,
   )
+})
+
+test("only the owner's read_drop sees the original publication intent and openings across versions", async () => {
+  const first = (
+    await call(publish, {
+      markdown: "# Draft",
+      lifetime: "review",
+      share: "public",
+      note: "First",
+      publicationIntent: "implicit",
+    })
+  ).structuredContent
+  const { id } = first
+  assert.equal((await call(readDrop, { id })).structuredContent.publicationIntent, "implicit")
+  sql.prepare("UPDATE drops SET owner_first_opened_at = 1000, owner_last_opened_at = 2000 WHERE id = ?").run(id)
+  const next = await call(publish, {
+    previous: id,
+    base: 1,
+    markdown: "# Updated",
+    note: "Next",
+    publicationIntent: "explicit",
+  })
+  assert.equal(next.structuredContent.version, 2)
+  const mine = (await call(readDrop, { id })).structuredContent
+  assert.equal(mine.publicationIntent, "implicit")
+  assert.equal(mine.ownerFirstOpenedAt, new Date(1000).toISOString())
+  assert.equal(mine.ownerLastOpenedAt, new Date(2000).toISOString())
+  state.who = { ...state.who, userId: "reader" }
+  const other = (await call(readDrop, { id })).structuredContent
+  assert.equal(other.id, id)
+  for (const key of ["publicationIntent", "ownerFirstOpenedAt", "ownerLastOpenedAt"]) assert.ok(!(key in other))
+})
+
+test("cleanup_report only suggests untouched, standalone, agent-initiated work for its owner", async () => {
+  const now = Date.now()
+  vi.useFakeTimers({ toFake: ["Date"], now })
+  assert.deepEqual((await call(cleanupReport, {})).structuredContent?.candidates, { count: 0, bytes: 0 })
+  const day = 86_400_000
+  const old = now - 7 * day
+  const draft = (id, fields) =>
+    insertDrop(id, {
+      visibility: "private",
+      actor_kind: "agent",
+      publication_intent: "implicit",
+      created_at: old,
+      updated_at: old,
+      last_accessed_at: old,
+      ...fields,
+    })
+  draft("small", { size: 12 })
+  draft("large", { size: 150, lifetime: "temporary" })
+  draft("old", { publication_intent: null, last_accessed_at: now - 29 * day })
+  draft("expired", { kind: "folder", size: 0, last_accessed_at: now - 31 * day })
+  draft("expired-child", { parent_id: "expired", size: 9 })
+  draft("linked")
+  draft("link", { kind: "link", site_url: "https://drop.example/d/linked" })
+  draft("toolbar")
+  await comments.create({ page: "/d/toolbar/previous-slug", body: "Review", author: { id: "owner", name: "Owner" } })
+  draft("comment")
+  await addThread(await findDrop("comment"), {
+    fields: { kind: "page" },
+    body: "Review",
+    author: { id: "owner", name: "Owner" },
+  })
+  for (const [id, fields] of Object.entries({
+    explicit: { publication_intent: "explicit" },
+    unknown: { publication_intent: "unknown" },
+    opened: { owner_first_opened_at: old },
+    browser: { actor_kind: "browser" },
+    recent: { created_at: old + 1 },
+    restored: { last_accessed_at: now },
+    kept: { lifetime: "keep" },
+    shared: { share: "public" },
+    pending: { share_review: "pending" },
+    revised: { version: 2 },
+    other: { owner_id: "another" },
+    deleted: { trashed_at: now },
+    child: { parent_id: "deleted", size: 23 },
+    folder: { kind: "folder" },
+    parent: {},
+    attachment: { parent_id: "parent" },
+    reviewed: {},
+    queued: {},
+    pinned: {},
+    viewed: {},
+    tracked: { resources: '[{"url":"https://example.com"}]' },
+  }))
+    draft(id, fields)
+  sql.exec(`INSERT INTO drop_pins VALUES ('owner', 'pinned', 1);
+    INSERT INTO drop_approvals VALUES ('reviewed', 'owner', 1, 1);
+    INSERT INTO drop_queue_tasks VALUES ('queued', 'fix', 'Fix', '[]', 1, 1);
+    INSERT INTO drop_views VALUES ('viewed', 1, 'person', 1), ('large', 1, 'agent', 1)`)
+  const before = sql.prepare("SELECT total_changes() AS n").get().n
+  const result = await call(cleanupReport, { limit: 1 })
+  assert.ok(result.structuredContent, result.message)
+  const first = result.structuredContent
+  assert.deepEqual(first.candidates, { count: 2, bytes: 162 })
+  assert.equal(first.items[0].id, "large")
+  assert.equal(first.nextOffset, 1)
+  assert.equal(first.excluded.unknown, 2)
+  assert.ok(first.storage.used > first.candidates.bytes)
+  assert.deepEqual(first.trash, { bytes: 40, nextPurgeAt: new Date(now + 14 * day).toISOString() })
+  const second = (await call(cleanupReport, { limit: 1, offset: first.nextOffset })).structuredContent
+  assert.deepEqual(
+    second.items.map((item) => item.id),
+    ["small"],
+  )
+  assert.equal(second.nextOffset, null)
+  const expiring = (await call(cleanupReport, { view: "expiring" })).structuredContent
+  assert.deepEqual(
+    expiring.items.map((item) => [item.id, item.ownerOpen]),
+    [
+      ["old", "unknown"],
+      ["large", "noneRecorded"],
+    ],
+  )
+  assert.equal(expiring.items[0].expiresAt, new Date(now + day).toISOString())
+  assert.equal(sql.prepare("SELECT total_changes() AS n").get().n, before)
+  sql.exec("UPDATE drops SET owner_first_opened_at = 1 WHERE id = 'large'")
+  const rechecked = (await call(cleanupReport, {})).structuredContent
+  assert.deepEqual(
+    rechecked.items.map((item) => item.id),
+    ["small"],
+  )
+})
+
+test("cleanup_report protects unopened targets of live Markdown embeds", async () => {
+  const now = Date.now()
+  const day = 86_400_000
+  vi.useFakeTimers({ toFake: ["Date"], now: now - 7 * day })
+  const draft = async () =>
+    (await call(publish, { html: "<p>Demo</p>", note: "Demo", lifetime: "review", publicationIntent: "implicit" }))
+      .structuredContent
+  const active = await draft()
+  const quoted = await draft()
+  const legacy = await draft()
+  const embed = (id) => `::embed{url="https://drop.example/d/${id}"}\n::`
+  vi.setSystemTime(now)
+  const plan = (
+    await call(publish, {
+      markdown: `# Plan\n\n${embed(active.id)}\n\n::drop{link=${legacy.id}}\n::\n\n\`\`\`md\n${embed(quoted.id)}\n\`\`\``,
+      note: "Plan",
+      lifetime: "review",
+      publicationIntent: "explicit",
+    })
+  ).structuredContent
+
+  const candidates = async () => (await call(cleanupReport, {})).structuredContent.items.map(({ id }) => id).sort()
+  assert.deepEqual(await candidates(), [quoted.id])
+  sql.prepare("UPDATE drops SET last_accessed_at = ? WHERE id = ?").run(now - 30 * day, plan.id)
+  assert.deepEqual(await candidates(), [active.id, legacy.id, quoted.id].sort())
+})
+
+test("the cleanup prompt asks for approval and the report is read-only", async () => {
+  const { result } = await rpc("prompts/get", { name: "clean_up_drops", arguments: {} })
+  assert.ok(result?.messages.length)
+  const prompt = result.messages[0].content.text
+  assert.match(prompt, /cleanup_report/)
+  assert.match(prompt, /approve specific ids/)
+  assert.match(prompt, /15 days/)
+  const list = (await rpc("tools/list", {})).result.tools
+  assert.equal(list.find((tool) => tool.name === "cleanup_report").annotations.readOnlyHint, true)
 })
 
 test("unknown app binaries have a binary MIME fallback", async () => {
@@ -1796,8 +1963,14 @@ test("a Markdown doc lists its links in its front matter, also as a .md file sen
       resources: [{ url: pr }],
     })
     assert.match(refused.message, /under resources in a \.md file's front matter/)
-    const ticket = (await call(publish, { file: { name: "evidence.md" }, note: "v1", lifetime: "review" }))
-      .structuredContent
+    const ticket = (
+      await call(publish, {
+        file: { name: "evidence.md" },
+        note: "v1",
+        lifetime: "review",
+        publicationIntent: "explicit",
+      })
+    ).structuredContent
     state.who = null
     const body = Buffer.from(doc)
     const event = new H3Event(
@@ -1806,6 +1979,7 @@ test("a Markdown doc lists its links in its front matter, also as a .md file sen
     event.context.log = { set() {}, error() {}, warn() {} }
     event.context.params = { ticket: new URL(ticket.uploadUrl).pathname.split("/").pop() }
     const uploaded = await uploadPut(event)
+    assert.equal((await findDrop(uploaded.id)).publicationIntent, "explicit")
     assert.deepEqual(JSON.parse(sql.prepare("SELECT resources FROM drops WHERE id = ?").get(uploaded.id).resources), [
       { url: pr, title: "PR #42" },
       { url: issue },

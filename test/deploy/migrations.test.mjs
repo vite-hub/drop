@@ -646,7 +646,7 @@ test("only human follow-ups reopen Drop and site threads, including replies save
   const db = new DatabaseSync(":memory:")
   try {
     const all = dropMigrations()
-    const index = all.findIndex(({ name }) => name === "0048_reopen_followups.sql")
+    const index = all.findIndex(({ name }) => name === "0049_reopen_followups.sql")
     assert.ok(index > 0)
     for (const migration of all.slice(0, index)) db.exec(migration.sql)
     const thread = db.prepare(`INSERT INTO vitehub_comment_threads
