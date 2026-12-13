@@ -92,7 +92,6 @@ const entry = `
     const at = Date.now()
     const entry = { id: crypto.randomUUID(), requestId, account: "me", kind: "reply", input: { threadId: id, body, mentions: [] }, subject: { kind: "drop", id: "d1" }, files: [], createdAt: at, order: at, status: "sending" }
     entries.value = [...entries.value, entry]
-    window.saving = performance.now()
     const save = () => {
       accepted.set(requestId, id)
       const saved = { ...person, id: message, body, authorId: "me", authorName: "Me", mine: true, createdAt: at, requestId }
@@ -567,12 +566,16 @@ for (const [name, type] of [
             requestAnimationFrame(sample)
           }, REPLY)
           await page.keyboard.press(how === "typed" ? "Enter" : "Control+V")
-          await page.getByText(REPLY, { exact: true }).waitFor()
+          await page.getByText(REPLY, { exact: true }).waitFor({ timeout: 8000 })
           await page.waitForFunction(() => {
-            const recent = window.frames.slice(-3)
+            const frames = window.frames
+            const last = frames.at(-1)
+            if (last?.top == null || last.copies !== 1) return false
+            let start = frames.length - 1
+            while (start > 0 && frames[start - 1].top === last.top && frames[start - 1].copies === 1) start--
             return (
-              recent.length === 3 &&
-              recent.every((frame) => frame.copies === 1 && frame.top === recent[0].top) &&
+              frames.length - start >= 4 &&
+              last.now - frames[start].now >= 100 &&
               !document
                 .getAnimations()
                 .some(

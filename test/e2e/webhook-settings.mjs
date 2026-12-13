@@ -296,7 +296,7 @@ async function checkNestedSources(root) {
   await dialog().getByLabel("Browse inside a folder").click()
   await page.getByRole("option", { name: root, exact: true }).click()
   await dialog().getByLabel("Folder", { exact: true }).click()
-  await page.getByRole("option", { name: "Quarterly" }).click()
+  await page.getByRole("listbox", { name: "Folder", exact: true }).getByRole("option", { name: "Quarterly" }).click()
   await dialog()
     .getByRole("radio", { name: /^One doc/ })
     .click()
@@ -536,6 +536,9 @@ await status.getByText("Active", { exact: true }).first().waitFor()
 await page.setViewportSize({ width: 390, height: 844 })
 await page.reload()
 await page.getByText("Status board").first().waitFor()
+await page.evaluate(() =>
+  document.querySelector("#__nuxt").__vue_app__.$nuxt.callHook("app:data:refresh", ["shared-with-me"]),
+)
 await shot("overview-mobile-page")
 check(await page.getByRole("button", { name: "New webhook" }).first().isDisabled(), "a full group can't add another")
 await page.getByRole("button", { name: "New webhook" }).last().click()

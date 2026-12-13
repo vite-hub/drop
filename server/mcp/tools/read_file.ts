@@ -11,7 +11,7 @@ export default defineMcpTool({
   name: "read_file",
   title: "Read file bytes",
   description:
-    "Retrieve an authorized drop's original file bytes, including private files uploaded by the user. PNG, JPEG, WebP and GIF return an MCP image; PDF, video, SVG and other files return an embedded base64 blob resource. Use format resource to save an image's original bytes too. Up to 4 MiB per file, matching Drop's upload limit. For an app, name one exact path from read_drop. No browser sign-in or share change is needed. The resource is embedded, not a public download link. Whether a client can display or decode a format depends on that client.",
+    "Return original bytes up to 4 MiB, including authorized private uploads. PNG, JPEG, WebP and GIF return MCP images unless you request format resource. Other files return blob resources. For apps, use an exact path from read_drop. No browser sign-in or sharing change needed.",
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({

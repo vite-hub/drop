@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    allow:
+      - dependency-name: "vite-hub/vitehub/.github/workflows/app-image.yml"
+    ignore:
+      # v0.12.0 and older releases predate app-image.yml.
+      - dependency-name: "vite-hub/vitehub/.github/workflows/app-image.yml"
+        versions: ["<= 0.12.0"]
+    commit-message:
+      prefix: "ci(images)"

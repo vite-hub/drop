@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm"
+import { and, eq, isNull } from "drizzle-orm"
 import type { H3Event } from "vite-hub/server"
 import { HTTPError } from "vite-hub/server"
 import { db } from "vite-hub/database"
@@ -37,6 +37,14 @@ async function acceptanceOf(drop: DropRow, thread: DropThread) {
   return receipt
 }
 
+export async function appliedSuggestionIds(dropId: string) {
+  const receipts = await db
+    .select({ id: suggestionAcceptances.threadId })
+    .from(suggestionAcceptances)
+    .where(and(eq(suggestionAcceptances.dropId, dropId), isNull(suggestionAcceptances.undoneVersion)))
+  return new Set(receipts.map(({ id }) => id))
+}
+
 export async function acceptSuggestion(
   row: DropRow | null,
   found: DropThread | null,
@@ -48,7 +56,13 @@ export async function acceptSuggestion(
     throw new HTTPError({ status: 409, statusText: "This suggestion is already resolved." })
   await requireRateLimit(event, "drop-version", { key: `${drop.id}:${who.userId}`, limit: 20, window: "1m" })
   const accepted = await acceptanceOf(drop, thread)
-  if (accepted && accepted.undoneVersion === null) return finish(drop)
+  if (accepted && accepted.undoneVersion === null) {
+    if (accepted.threadUpdatedAt === thread.updatedAt) return finish(drop)
+    throw new HTTPError({
+      status: 409,
+      statusText: "This suggestion was already applied. Read the thread before addressing its follow-up.",
+    })
+  }
   const { frontmatter, body } = splitFrontmatter(await readText(blobKey))
   const applied = applySuggestion(body, quote, suggestion, thread.meta.label)
   if ("error" in applied) throw new HTTPError({ status: 409, statusText: applied.error })
@@ -59,7 +73,7 @@ export async function acceptSuggestion(
       bytes: new TextEncoder().encode(joinFrontmatter(frontmatter, applied.body)),
       supersedes: drop.id,
       base: drop.version,
-      acceptedSuggestionId: thread.id,
+      acceptedSuggestion: { id: thread.id, updatedAt: thread.updatedAt },
       note: acceptedNote(thread),
     },
     event,

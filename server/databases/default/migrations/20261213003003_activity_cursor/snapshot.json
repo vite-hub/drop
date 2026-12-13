@@ -4129,6 +4129,16 @@
       "entityType": "columns"
     },
     {
+      "table": "suggestion_acceptances",
+      "name": "thread_updated_at",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
       "table": "ui_usage",
       "name": "day",
       "type": "text",

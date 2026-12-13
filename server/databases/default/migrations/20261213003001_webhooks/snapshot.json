@@ -3,7 +3,7 @@
   "dialect": "sqlite",
   "id": "ec0b41a0-7f49-4d09-94df-db7b57d87f47",
   "prevIds": [
-    "69d43614-047a-45ce-872c-b49e56090ab3"
+    "ee23437d-f67d-4f12-bef0-41bc0d175e87"
   ],
   "ddl": [
     {
@@ -4071,6 +4071,16 @@
     {
       "table": "suggestion_acceptances",
       "name": "undone_version",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "suggestion_acceptances",
+      "name": "thread_updated_at",
       "type": "integer",
       "notNull": false,
       "autoincrement": false,
