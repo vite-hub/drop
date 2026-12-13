@@ -1412,11 +1412,11 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const r = el.getBoundingClientRect();
     return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
   };
-  function placeDraft() {
+  function placeDraftNotes() {
     draftFrame = 0;
     if (draftOpen) post({ type: "draft-rect", rect: draftRect(draftOpen.notes) });
   }
-  const queueDraftPlace = () => { if (draftOpen && !draftFrame) draftFrame = requestAnimationFrame(placeDraft); };
+  const queueDraftPlace = () => { if (draftOpen && !draftFrame) draftFrame = requestAnimationFrame(placeDraftNotes); };
   const draftResize = typeof ResizeObserver === "function" ? new ResizeObserver(queueDraftPlace) : null;
   addEventListener("scroll", queueDraftPlace, { capture: true, passive: true });
   addEventListener("resize", queueDraftPlace);

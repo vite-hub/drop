@@ -1548,11 +1548,18 @@ await step(
     await open(page, `/drops/${doc.id}`)
     const editor = page.locator("[data-draft-notes-editor] .ProseMirror")
     const closed = () => until(async () => !(await editor.count()))
+    // A new version can swap in a new frame, so each check looks the doc's frame up again.
+    const live = (test) =>
+      until(async () => {
+        const found = await docFrame(page)
+        return found && (await test(found)) ? found : null
+      })
     let frame = await until(() => docFrame(page))
     if (!check(frame, "the doc renders")) return
     await frame.locator("p", { hasText: "Packing list" }).click()
     await page.keyboard.press("d")
-    const drafting = () => frame.evaluate(() => "dropDraftMode" in document.documentElement.dataset)
+    const drafting = () =>
+      docFrame(page).then((found) => found?.evaluate(() => "dropDraftMode" in document.documentElement.dataset))
     if (!check(await until(drafting), "D turns Draft on")) return
 
     await frame.locator("p", { hasText: "We leave Friday" }).click({ position: { x: 30, y: 6 } })
@@ -1577,14 +1584,15 @@ await step(
     await page.keyboard.press("Enter")
     check(await closed(), "Enter saves and closes the editor")
     check(await until(async () => (await version()) === 2), "the draft is published as v2")
-    frame = await until(() => docFrame(page))
-    const added = frame?.locator("section.drop-draft[data-draft='d2'] .drop-draft-notes")
-    check(
-      await until(async () => /Where do we park\?\s+Ask the host about the second car\./.test(await added.innerText())),
-      "v2 shows the new draft with both paragraphs",
+    frame = await live(async (found) =>
+      /Where do we park\?\s+Ask the host about the second car\./.test(
+        await found.locator("section.drop-draft[data-draft='d2'] .drop-draft-notes").innerText(),
+      ),
     )
+    if (!check(frame, "v2 shows the new draft with both paragraphs")) return
 
     check(await until(drafting), "Draft stays on after the save")
+    frame = await until(() => docFrame(page))
     await frame.locator("section.drop-draft[data-draft='d1'] .drop-draft-notes").click()
     if (!check(await until(() => editor.isVisible()), "a click on a draft's notes edits them")) return
     check((await editor.locator("strong").innerText()) === "quiet", "the notes open with their formatting")
@@ -1593,13 +1601,12 @@ await step(
     await frame.locator("h1").click()
     check(await closed(), "a click in the doc saves the notes")
     check(await until(async () => (await version()) === 3), "the edit is published as v3")
-    frame = await until(() => docFrame(page))
-    check(
-      await until(async () =>
-        (await frame.locator("section.drop-draft[data-draft='d1']").innerText()).includes("With parking."),
-      ),
-      "v3 shows the edited notes",
+    frame = await live(async (found) =>
+      (await found.locator("section.drop-draft[data-draft='d1']").innerText()).includes("With parking."),
     )
+    if (!check(frame, "v3 shows the edited notes")) return
+    check(await until(drafting), "Draft stays on after the edit")
+    frame = await until(() => docFrame(page))
 
     await frame.locator("p", { hasText: "Packing list" }).click()
     if (!check(await until(() => editor.isVisible()), "a click opens another draft")) return
