@@ -1,3 +1,4 @@
+import { awaitsAgent } from "#shared/feedback"
 import type { AgentMetadata } from "#shared/agent"
 import { writtenBy } from "#shared/agents"
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql } from "drizzle-orm"
@@ -758,13 +759,10 @@ export function reviewThreadOf(
   )
 }
 
-type Waits = Pick<SiteReviewItem, "resolved" | "agent" | "replies">
-const waits = (item: Waits) => !item.resolved && !(item.replies.at(-1) ?? item).agent
-
 export async function waitingSiteItems(site: DropRow, reader: Reader, origin: string, previewOrigin: string) {
   const items = await siteItems(site, reader, origin, { selection: "open" })
   const within = site.siteUrl && isSitePattern(site.siteUrl) ? `${previewOrigin}/` : null
-  return items.filter((item) => (!within || item.page?.startsWith(within)) && waits(item))
+  return items.filter((item) => (!within || item.page?.startsWith(within)) && awaitsAgent(item))
 }
 
 function reviewThread(item: ReviewItem, others: boolean, signedIn: boolean): ReviewThread {
@@ -785,7 +783,7 @@ function reviewThread(item: ReviewItem, others: boolean, signedIn: boolean): Rev
     author: reviewAuthor(item, item.messageId),
     createdAt: item.createdAt,
     resolved: item.resolved,
-    waiting: waits(item),
+    waiting: awaitsAgent(item),
     mine: item.mine,
     canResolve: others || (signedIn && item.mine),
     page: item.page,

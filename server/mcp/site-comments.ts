@@ -27,15 +27,10 @@ async function run(name: string, input: Record<string, unknown>, event: H3Event)
   }
 }
 
-const SITE_REVIEWS =
-  "For comments people left on a site under review, such as a pull request's preview, call read_drop with the page's address, then resolve each one you've fixed with update_drop resolves, without a reply. Reply in the thread with a substantive answer when no edit is needed, or say what you need if blocked and leave it open."
+const SITE_REVIEWS = "For a site under review, call read_drop with the page's address."
 
 const describe = (name: string) =>
-  `${
-    name === "comments_list_threads"
-      ? "ViteHub toolbar comments: threads left with the ViteHub Comments toolbar on Drop's own interface, on any Drop page including a drop's page (/d/<id>/<slug>), about Drop's UI, not a drop's content. For Drop admins. Pass a drop's link as page."
-      : "ViteHub toolbar comments on Drop's interface, for Drop admins:"
-  } ${tools.get(name)!.description} ${SITE_REVIEWS}`
+  `ViteHub toolbar comments: Drop admins only. These concern Drop's interface, not a drop's content. ${tools.get(name)!.description} ${SITE_REVIEWS}`
 
 const thread = v.pipe(v.string(), v.minLength(1), v.description("The thread id, from comments_list_threads."))
 
