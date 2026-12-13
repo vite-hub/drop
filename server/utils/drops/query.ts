@@ -7,6 +7,7 @@ import {
   isNull,
   lte,
   ne,
+  not,
   notInArray,
   or,
   type SQL,
@@ -40,7 +41,7 @@ import { folderOrder, reviewedInFolder } from "#shared/folder-order"
 import { hasPullRequest } from "#shared/resources"
 import { shareReviewFor } from "../trust"
 import { LIVE_EDITING } from "../live-drafts"
-import { expiryPolicy } from "../expiry"
+import { expiryPolicy, inTrash } from "../expiry"
 import {
   ancestorsOf,
   foldersUnder,
@@ -236,23 +237,33 @@ export async function listDrops(
   options: { trash?: boolean; query?: string; kinds?: DropKind[]; limit?: number } = {},
 ): Promise<DropSummary[]> {
   const { days } = expiryPolicy(event)
+  const owned = eq(drops.ownerId, who.userId)
+  if (options.trash) {
+    const rows = await resolveRows(
+      await db
+        .select()
+        .from(drops)
+        .where(and(owned, listedNode, inTrash(days))),
+      days,
+    )
+    const listed = rows.filter((row) => row.expired && !parentNode(row, days)?.expired)
+    const summaries = await summarize(listed, days, { ownerId: who.userId })
+    return summaries.sort((a, b) => b.trashedAt! - a.trashedAt!)
+  }
   const words = searchWords(options.query)
   const deep = words.length > 0 || Boolean(options.kinds?.length)
-  const scope = options.trash
-    ? and(listedNode, or(isNull(drops.parentId), isNotNull(drops.trashedAt)))
-    : deep
-      ? and(listedNode, ofKinds(options.kinds))
-      : and(isNull(drops.parentId), eq(drops.teamFolder, false))
-  const found = await dropsMatching(and(eq(drops.ownerId, who.userId), scope), words, options.limit ?? 500)
-  const rows = await resolveRows(found.rows, days)
-  const listed = rows.filter((row) => (options.trash ? row.expired && !parentNode(row, days)?.expired : !row.expired))
-  return summarize(listed, days, { ownerId: who.userId, path: deep, snippets: found.snippets })
+  const scope = deep
+    ? and(listedNode, ofKinds(options.kinds))
+    : and(isNull(drops.parentId), eq(drops.teamFolder, false))
+  const found = await dropsMatching(and(owned, scope, not(inTrash(days))), words, options.limit ?? 500)
+  const rows = (await resolveRows(found.rows, days)).filter((row) => !row.expired)
+  return summarize(rows, days, { ownerId: who.userId, path: deep, snippets: found.snippets })
 }
 
 export async function listTree(who: Identity, event?: H3Event, open?: string): Promise<DropTree> {
   const { days } = expiryPolicy(event)
   const found = await newest(
-    and(eq(drops.ownerId, who.userId), isNull(drops.parentId), eq(drops.teamFolder, false)),
+    and(eq(drops.ownerId, who.userId), isNull(drops.parentId), eq(drops.teamFolder, false), not(inTrash(days))),
     500,
   )
   const rows = (await resolveRows(found, days)).filter((row) => !row.expired)

@@ -66,7 +66,7 @@ export default defineMcpTool({
       ? listFolder(inside, event, { query, who })
       : sharedWithMe
         ? listSharedWithMe(who, event)
-        : listDrops(who, event, { trash, query: trash ? undefined : query })
+        : listDrops(who, event, trash ? { trash } : { query, kinds: kind ? [kind] : undefined })
     const [all, usage, watch] = await Promise.all([
       list,
       getUsage(who.userId),

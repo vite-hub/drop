@@ -8,11 +8,10 @@ import { LIVE_EDITING } from "../live-drafts"
 import { draftPath } from "#shared/draft-paths"
 import { deleteRetainedDrop } from "../quota-deletion"
 import { commentCleanupFor, drainCommentCleanup } from "../comments"
-import { expiryPolicy } from "../expiry"
+import { expiryPolicy, inTrash } from "../expiry"
 import type { Identity } from "../identity"
 import { logAudit } from "../logs"
 import type { DropRow } from "./types"
-import { listDrops, findDrop } from "./query"
 import { drainBlobCleanup, deleteBlobKeys } from "./write"
 
 export async function trashDrop(row: DropRow, now = Date.now()) {
@@ -57,11 +56,12 @@ export async function deleteDrop(row: DropRow, gone = new Set<string>()) {
 }
 
 export async function emptyTrash(who: Identity, event?: H3Event) {
-  const trashed = await listDrops(who, event, { trash: true })
-  for (const summary of trashed) {
-    const row = await findDrop(summary.id, event)
-    if (row) await deleteDrop(row)
-  }
+  const trashed = await db
+    .select()
+    .from(drops)
+    .where(and(eq(drops.ownerId, who.userId), inTrash(expiryPolicy(event).days)))
+  const gone = new Set<string>()
+  for (const row of trashed) if (!gone.has(row.id)) await deleteDrop(row, gone)
   logAudit(event, who, "trash.empty", { type: "user", id: who.userId, deleted: trashed.length })
   return trashed.length
 }
