@@ -260,6 +260,7 @@ export interface DropDetail extends DropSummary {
   canTrash: boolean
   canComment: boolean
   canEdit: boolean
+  unpublishedEdits?: true
   editNote?: string
   content?: string
   excerpt?: string

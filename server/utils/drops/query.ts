@@ -37,10 +37,11 @@ import { DAY_MS } from "#shared/expiry"
 import { MAX_DEPTH } from "#shared/nodes"
 import { linkedDropId } from "#shared/links"
 import { isTextFile } from "#shared/project-bundle"
+import { splitFrontmatter } from "#shared/frontmatter"
 import { folderOrder, reviewedInFolder } from "#shared/folder-order"
 import { hasPullRequest } from "#shared/resources"
 import { shareReviewFor } from "../trust"
-import { LIVE_EDITING } from "../live-drafts"
+import { LIVE_EDITING, unpublishedEdits } from "../live-drafts"
 import { expiryPolicy, inTrash } from "../expiry"
 import {
   ancestorsOf,
@@ -48,7 +49,6 @@ import {
   isAttachment,
   itemCounts,
   listedNode,
-  parentNode,
   resolveNode,
   rootOf,
   walkUp,
@@ -243,10 +243,11 @@ export async function listDrops(
       await db
         .select()
         .from(drops)
-        .where(and(owned, listedNode, inTrash(days))),
+        .where(and(owned, inTrash(days))),
       days,
     )
-    const listed = rows.filter((row) => row.expired && !parentNode(row, days)?.expired)
+    const trashedIds = new Set(rows.map((row) => row.id))
+    const listed = rows.filter((row) => !row.ancestors?.some((ancestor) => trashedIds.has(ancestor.id)))
     const summaries = await summarize(listed, days, { ownerId: who.userId })
     return summaries.sort((a, b) => b.trashedAt! - a.trashedAt!)
   }
@@ -964,6 +965,15 @@ export async function dropDetail(
   if (liveEditor && !(await liveEditor.liveEditorKeeps(row.blobKey, detail.content ?? ""))) {
     detail.canEdit = false
     detail.editNote = "Saving it from the live editor would change how parts of it read."
+  }
+  if (detail.canEdit) {
+    try {
+      if (await unpublishedEdits(row, splitFrontmatter(detail.content ?? "").body)) {
+        detail.unpublishedEdits = true
+      }
+    } catch (error) {
+      logError(event, error, { action: "unpublished-edits-lookup", drop: { id: row.id, version: row.version } })
+    }
   }
   if (attachments) detail.attachments = attachments
   if (row.kind === "site" && row.siteUrl) detail.siteUrl = row.siteUrl

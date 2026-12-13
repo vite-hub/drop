@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { beforeEach, test, vi } from "vite-plus/test"
 import {
   sql,
+  queries,
   state,
   migrate,
   reset,
@@ -472,6 +473,57 @@ test("the Trash lists and empties all the quota counts, not just the 500 latest 
   assert.deepEqual(await listDrops(who, undefined, { trash: true }), [])
   assert.deepEqual(["expired", "trashed", "inside", "untouched"].filter(exists), [])
   assert.equal(sql.prepare("SELECT count(*) AS n FROM drops").get().n, 511, "the live drops and the folder stay")
+})
+
+test("Empty Trash continues in separate requests for hundreds of drops and a wide folder", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now })
+  state.who = who
+  insertDrop("trashed-folder", { kind: "folder", blob_key: null, trashed_at: now })
+  for (let index = 0; index < 510; index++) insertDrop(`image-${index}`, { kind: "image", trashed_at: now })
+  for (let index = 0; index < 60; index++) insertDrop(`leaf-${index}`, { parent_id: "trashed-folder" })
+  assert.equal((await listDrops(who, undefined, { trash: true })).length, 511)
+
+  let path = "/api/trash"
+  let total = 0
+  for (let requestNumber = 0; requestNumber < 40; requestNumber++) {
+    const start = queries.length
+    const batch = await emptyTrashHandler(request(path, { method: "DELETE" }))
+    assert.ok(batch.deleted > 0 && batch.deleted <= 20)
+    assert.ok(queries.length - start < 1000, "even counting each statement in a D1 batch")
+    total += batch.deleted
+    if (requestNumber === 0) {
+      assert.ok(exists("trashed-folder"), "a wide folder is not deleted before its children")
+      insertDrop("newly-trashed", { trashed_at: now + 1 })
+      vi.setSystemTime(now + 1)
+    }
+    if (batch.next === undefined) break
+    path = `/api/trash?before=${batch.next}`
+  }
+  assert.equal(total, 571)
+  assert.equal(trashUsage().bytes, 8, "the next operation, not this one, owns the newly trashed bytes")
+  assert.deepEqual(await emptyTrashHandler(request("/api/trash", { method: "DELETE" })), { deleted: 1 })
+  assert.equal(trashUsage().bytes, 0)
+})
+
+test("an already trashed attachment of a live doc is visible and can be restored", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now })
+  state.who = who
+  insertDrop("live-doc", { lifetime: "keep" })
+  insertDrop("adopted-image", { kind: "image", parent_id: "live-doc", trashed_at: now })
+  assert.deepEqual(
+    (await listDrops(who, undefined, { trash: true })).map((row) => row.id),
+    ["adopted-image"],
+  )
+  await patchHandler(
+    request("/api/drops/adopted-image", {
+      method: "PATCH",
+      id: "adopted-image",
+      body: { trashed: false },
+    }),
+  )
+  assert.deepEqual(await emptyTrashHandler(request("/api/trash", { method: "DELETE" })), { deleted: 0 })
+  assert.ok(exists("adopted-image"))
+  assert.ok(exists("live-doc"))
 })
 
 test("drops in the Trash don't take the 500 slots of the drop list", async () => {

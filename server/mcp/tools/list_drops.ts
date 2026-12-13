@@ -20,7 +20,7 @@ export default defineMcpTool({
   name: "list_drops",
   title: "List drops",
   description:
-    "List top-level drops or the contents of a folder, newest first, with links, access and expiry. A query also searches subfolders. Can list Trash, drops shared with you and plan usage. Owners get a watch URL for the selected folder.",
+    "List top-level drops or folder contents with links, access and expiry. Without a folder, query or kind searches subfolders. Can list Trash, drops shared with you and plan usage. Owners get a watch URL for the selected folder.",
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({
