@@ -121,6 +121,12 @@ watch(
 )
 const hasComments = computed(() => drop.value.kind !== "folder")
 const recovery = useCommentsRecovery()
+onMounted(() => {
+  if (!hasComments.value) return
+  void import("~/components/CommentsRecovery.vue").catch((error: unknown) =>
+    reportClientError("recovery-preload", error),
+  )
+})
 const commentsOpen = ref(false)
 const unseen = ref(drop.value.unseen?.count ?? 0)
 let unseenRequest = 0

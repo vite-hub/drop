@@ -58,7 +58,7 @@ const emit = defineEmits<{ toggle: []; pins: [] }>()
         >
       </button>
     </UTooltip>
-    <CommentsRecovery v-if="waiting" :reference="reference">
+    <LazyCommentsRecovery v-if="waiting" :reference="reference">
       <UTooltip text="Show what wasn't sent" :content="{ side: 'top', sideOffset: 8 }">
         <button
           :aria-label="`${waiting} not sent`"
@@ -69,7 +69,7 @@ const emit = defineEmits<{ toggle: []; pins: [] }>()
           <UIcon name="i-mingcute-time-line" class="size-3.5" />{{ waiting }}
         </button>
       </UTooltip>
-    </CommentsRecovery>
+    </LazyCommentsRecovery>
     <span class="sr-only" role="status">{{ waiting ? `${waiting} not sent` : "" }}</span>
     <UTooltip v-if="pins" text="Hide comments" :content="{ side: 'top', sideOffset: 8 }">
       <button
