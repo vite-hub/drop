@@ -185,6 +185,7 @@ function toggleComments() {
   else showComments()
 }
 const commentMode = ref(false)
+const draftMode = ref(false)
 const usage = useUiUsage({
   pill: () => reviewDock.value?.toolbar,
   menuPortal: () => moreMenu.value?.portal,
@@ -685,6 +686,8 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     neighbours: () => inFolder.neighbours.value,
     question: (id) => openQuestion(id),
     draftPrompt: (id) => void copy(`Address draft #${id} in ${link.value}`, { announce: "Prompt copied" }),
+    draftMode,
+    draftWrite: (write) => state.writeDraft(write),
     heading: (id, copySection) => {
       const here = new URL(route.fullPath, link.value)
       here.hash = id
@@ -830,6 +833,7 @@ const viewerShortcuts: Record<string, () => unknown> = {
     if (selection.value) return commentOnSelection(true)
     usage.key("e", () => !editing.value && showEditTool.value && runShortcut(edit))
   },
+  n: () => usage.key("n", () => canDraft.value && runShortcut(toggleDraftMode)),
   h: () => {
     if (canvasShown.value) return canvasTool("hand")
     usage.key("h", () => !editing.value && runShortcut(showDetails))
@@ -937,6 +941,7 @@ onKeyStroke("Escape", (event) => {
   if (popover.value) void dismissPopover()
   else if (commentsOpen.value) closeComments()
   else if (commentMode.value) commentMode.value = false
+  else if (draftMode.value) draftMode.value = false
   annotations.dismiss()
 })
 
@@ -1311,6 +1316,18 @@ const pillActions = computed(() => {
           },
         ]
       : []),
+    ...(canDraft.value
+      ? [
+          {
+            type: "checkbox" as const,
+            label: "Draft",
+            icon: "i-mingcute-quill-pen-line",
+            kbds: ["N"],
+            checked: draftMode.value,
+            ...pick("draft", toggleDraftMode),
+          },
+        ]
+      : []),
     ...(phone.value
       ? []
       : [
@@ -1364,7 +1381,9 @@ const pillActions = computed(() => {
   return { actions: arrangePill(actions, pillLayout.value.order), danger }
 })
 type PillAction = (typeof pillActions.value.actions)[number]
-const inBar = (action: PillAction) => !MENU_ONLY.includes(action.id) && pillLayout.value.bar.includes(action.id)
+const newInBar = (id: string) => NEW_IN_BAR.includes(id) && !pillLayout.value.order.includes(id)
+const inBar = (action: PillAction) =>
+  !MENU_ONLY.includes(action.id) && (pillLayout.value.bar.includes(action.id) || newInBar(action.id))
 const barActions = computed(() => pillActions.value.actions.filter(inBar))
 const moreItems = computed<DropdownMenuItem[][]>(() => {
   const { actions, danger } = pillActions.value
@@ -1392,7 +1411,7 @@ const customizeRows = computed(() =>
   })),
 )
 function pillButton({ id, item }: PillAction) {
-  const named = pillLayout.value.named.includes(id)
+  const named = pillLayout.value.named.includes(id) || newInBar(id)
   return {
     "aria-label": id === "share" ? "Share drop" : item.label,
     "aria-pressed": item.type === "checkbox" ? Boolean(item.checked) : undefined,
@@ -1504,6 +1523,29 @@ function edit() {
   if (drop.value.canEdit) startEdit()
   else editNoteOpen.value = true
 }
+const canDraft = computed(
+  () =>
+    drop.value.kind === "markdown" &&
+    Boolean(drop.value.canEdit) &&
+    !trashed.value &&
+    !older.value &&
+    !shownVersion.value &&
+    !editing.value &&
+    !lightbox.value,
+)
+function toggleDraftMode() {
+  if (!canDraft.value) return false
+  draftMode.value = !draftMode.value
+  return true
+}
+watch(canDraft, (available) => !available && (draftMode.value = false))
+watch(draftMode, (on) => {
+  if (!on) return
+  commentMode.value = false
+  tool.value = "browse"
+})
+watch(commentMode, (on) => on && (draftMode.value = false))
+watch(tool, (picked) => picked !== "browse" && (draftMode.value = false))
 const showEditTool = computed(
   () =>
     !lightbox.value &&
@@ -2557,6 +2599,10 @@ function folderKey(key: string) {
 function frameShortcut(key: string, under?: ViewerTool) {
   if (isApp.value && (under ?? "browse") === "browse") return false
   if (/^[1-9]$/.test(key)) return focusOption(key)
+  if (key === "n") {
+    usage.key("n", () => canDraft.value && runShortcut(toggleDraftMode))
+    return true
+  }
   if (key !== "l") return folderKey(key)
   if (!editing.value) copyLink("Link copied")
   return true

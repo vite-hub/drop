@@ -1388,6 +1388,113 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     clearTimeout(button._reset);
     button._reset = setTimeout(() => { label.textContent = "Copy prompt"; }, 1400);
   });
+  // Draft mode (N, or Draft in Drop's bar): a click on a paragraph opens a draft under it, and every draft's notes become
+  // editable. ↵ or leaving the box saves; Drop writes the notes into the Markdown as a new version, which reloads this page.
+  // A block is named by its text, so Drop can find it in the Markdown; its index helps when the text isn't enough.
+  let draftMode = false, draftSaving = false, composer = null;
+  const draftNotesOf = new WeakMap();
+  const draftArticle = () => document.querySelector("article.typeset");
+  const draftKey = (text) => String(text || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  // The words a reader sees, without what blocks carry for themselves: a link chip's styles, a code block's Copy button.
+  const draftText = (el) => {
+    const copy = el.cloneNode(true);
+    for (const extra of copy.querySelectorAll("style, script, template, button, [aria-hidden='true']")) extra.remove();
+    return copy.textContent;
+  };
+  const draftTops = () => {
+    const article = draftArticle();
+    return article ? [...article.children].filter((el) => !el.matches("style, script, template, [hidden], [data-draft-composer]")) : [];
+  };
+  function draftAnchor(el) {
+    if (el.matches("section.drop-draft[data-draft]")) return { kind: "draft", id: el.dataset.draft };
+    const tops = draftTops();
+    const index = tops.indexOf(el);
+    const key = draftKey(draftText(el));
+    const nth = tops.slice(0, index).filter((top) => draftKey(draftText(top)) === key).length;
+    return { kind: "block", key, nth, index: Math.max(0, index), count: Math.max(1, tops.length) };
+  }
+  const editableNotes = () => document.querySelectorAll("article.typeset > section.drop-draft[data-draft] > .drop-draft-body > .drop-draft-notes");
+  function closeComposer() {
+    if (composer && !draftSaving) composer.box.remove();
+    if (!draftSaving) composer = null;
+  }
+  function openComposer(after) {
+    closeComposer();
+    const anchor = draftAnchor(after);
+    const box = document.createElement("section");
+    box.className = "drop-draft";
+    box.dataset.draftComposer = "";
+    box.innerHTML = '<span class="drop-draft-tag">Draft</span><div class="drop-draft-body"><div class="drop-draft-notes" role="textbox" aria-multiline="true" aria-label="Draft notes" data-placeholder="Write your notes for this part."></div></div><span class="drop-draft-hint" aria-hidden="true">↵ Save · Esc</span>';
+    after.after(box);
+    const notes = box.querySelector(".drop-draft-notes");
+    notes.contentEditable = "plaintext-only";
+    composer = { box, notes, anchor };
+    notes.focus();
+  }
+  function saveDraft(notes, write) {
+    const text = notes.innerText.trim();
+    if (!text || draftSaving) return false;
+    draftSaving = true;
+    notes.dataset.saving = "";
+    notes.contentEditable = "false";
+    post({ type: "draft-write", write: { ...write, notes: text } });
+    return true;
+  }
+  function setDraftMode(on) {
+    draftMode = on;
+    if (on) document.documentElement.dataset.dropDraftMode = "";
+    else delete document.documentElement.dataset.dropDraftMode;
+    for (const notes of editableNotes()) {
+      if (notes.dataset.saving !== undefined) continue;
+      notes.contentEditable = on ? "plaintext-only" : "false";
+      if (on) draftNotesOf.set(notes, notes.innerText.trim());
+    }
+    if (!on) closeComposer();
+  }
+  document.addEventListener("click", (e) => {
+    if (!draftMode) return;
+    const target = e.target instanceof Element ? e.target : null;
+    if (!target || target.closest("[data-draft-prompt], [contenteditable='plaintext-only'], [data-draft-composer]")) return;
+    const article = draftArticle();
+    let top = target;
+    while (top && top.parentElement !== article) top = top.parentElement;
+    e.preventDefault();
+    e.stopPropagation();
+    if (top && !draftSaving) openComposer(top);
+  }, true);
+  window.addEventListener("keydown", (e) => {
+    const notes = e.target instanceof Element ? e.target.closest(".drop-draft-notes[contenteditable='plaintext-only']") : null;
+    if (!notes || e.isComposing) return;
+    e.stopPropagation();
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); notes.blur(); }
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    if (composer && notes === composer.notes) { composer.notes.textContent = ""; closeComposer(); return; }
+    notes.textContent = draftNotesOf.get(notes) || "";
+    notes.blur();
+  }, true);
+  document.addEventListener("focusout", (e) => {
+    const notes = e.target instanceof Element ? e.target.closest(".drop-draft-notes") : null;
+    if (!notes || !draftMode || notes.dataset.saving !== undefined) return;
+    if (composer && notes === composer.notes) {
+      if (!saveDraft(notes, { op: "add", anchor: composer.anchor })) closeComposer();
+      return;
+    }
+    const section = notes.closest("section.drop-draft[data-draft]");
+    if (section && notes.innerText.trim() !== draftNotesOf.get(notes)) saveDraft(notes, { op: "edit", id: section.dataset.draft });
+  });
+  document.addEventListener("drop:morphed", () => { draftSaving = false; composer = null; setDraftMode(draftMode); });
+  window.addEventListener("message", (e) => {
+    const m = e.data;
+    if (!m || !m.__drop || e.source !== parent) return;
+    if (m.type === "draft-mode") setDraftMode(m.on === true);
+    if (m.type !== "draft-failed") return;
+    draftSaving = false;
+    for (const notes of document.querySelectorAll(".drop-draft-notes[data-saving]")) {
+      delete notes.dataset.saving;
+      notes.contentEditable = draftMode ? "plaintext-only" : "false";
+    }
+  });
   document.addEventListener("click", (e) => {
     const target = e.target && e.target.closest ? e.target : null;
     // Comark zooms its own blocks, such as annotated screenshots: its view keeps their marks and notes and pages
@@ -2254,7 +2361,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (e.metaKey || e.ctrlKey || e.altKey || typing || e.defaultPrevented) return;
     // With text selected, C comments on it and E suggests an edit to it: the bar over it is outside the page's focus.
     if (lastQuote && (key === "c" || key === "e")) { e.preventDefault(); return post({ type: "key", key }); }
-    if (/^[vrsuxbpatzjkl[1-9]$/.test(key) || (tool === "mark" && key === "]")) post({ type: "key", key, tool });
+    if (/^[vrsuxbpatzjkln[1-9]$/.test(key) || (tool === "mark" && key === "]")) post({ type: "key", key, tool });
     // An image's page (the one Drop takes point comments on) has no use for ← and →: Drop moves to the folder's next image.
     if (pointComments && (e.key === "ArrowLeft" || e.key === "ArrowRight")) post({ type: "key", key: e.key });
   });

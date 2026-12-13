@@ -16,11 +16,14 @@ export const PILL_ACTIONS = [
   "xray",
   "device",
   "edit",
+  "draft",
   "zen",
   "list",
 ]
 export const MENU_ONLY = ["width", "lifetime"]
-export const PILL_DEFAULT: PillLayout = { order: PILL_ACTIONS, bar: ["share"], named: ["share"] }
+export const PILL_DEFAULT: PillLayout = { order: PILL_ACTIONS, bar: ["share", "draft"], named: ["share", "draft"] }
+
+export const NEW_IN_BAR = ["draft"]
 
 export function arrangePill<T extends { id: string }>(actions: T[], order: readonly string[]) {
   const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : PILL_ACTIONS.indexOf(id))

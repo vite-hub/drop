@@ -43,10 +43,11 @@ test("a digit from the framed page only focuses its option, never picks", () => 
   assert.deepEqual(pressed, ["focus 2"])
 })
 
-test("Share starts on the pill, named, and moves to ⋯ when it's unchecked", async () => {
-  const { PILL_DEFAULT } = await import("../../app/utils/pill-layout.ts")
-  assert.deepEqual(PILL_DEFAULT.bar, ["share"])
-  assert.deepEqual(PILL_DEFAULT.named, ["share"])
+test("Share and Draft start on the pill, named, and move to ⋯ when unchecked", async () => {
+  const { NEW_IN_BAR, PILL_DEFAULT } = await import("../../app/utils/pill-layout.ts")
+  assert.deepEqual(PILL_DEFAULT.bar, ["share", "draft"])
+  assert.deepEqual(PILL_DEFAULT.named, ["share", "draft"])
+  assert.deepEqual(NEW_IN_BAR, ["draft"], "a pill saved before Draft existed still shows it")
   assert.match(source, /label: "Share", icon: SHARE_ICONS\[d\.share\], \.\.\.pick\("share"/)
   assert.match(source, /id === "share" \? openShare\(event\)/)
 })
@@ -61,6 +62,7 @@ test("each ⋯ action counts under its own usage id and shows its shortcut", asy
       "details",
       "device",
       "download",
+      "draft",
       "edit",
       "list",
       "mark",
@@ -89,6 +91,7 @@ test("each ⋯ action counts under its own usage id and shows its shortcut", asy
     Measure: "S",
     "X-ray": "X",
     "Zen mode": "Z",
+    Draft: "N",
   }))
     assert.match(menu, new RegExp(`label: "${label}",(?:\\n\\s+(?!label:).*){0,4}\\n\\s+kbds: \\["${key}"\\]`), label)
 })
