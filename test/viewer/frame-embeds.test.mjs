@@ -1,9 +1,10 @@
 import assert from "node:assert/strict"
 import { Script } from "node:vm"
-import { afterEach, test, vi } from "vite-plus/test"
-import { computed, effectScope, nextTick, onScopeDispose, ref, shallowRef, watch } from "vue"
+import { afterEach, expect, test, vi } from "vite-plus/test"
+import { computed, effectScope, nextTick, onScopeDispose, ref, shallowRef, watch, watchEffect } from "vue"
 import { useDocEmbeds } from "../../app/composables/useDocEmbeds.ts"
 import { useViewerFrame } from "../../app/composables/useViewerFrame.ts"
+import { answeredBy } from "../../app/utils/frame-faces.ts"
 import { planDocument } from "../../shared/documents.ts"
 
 const LINK = "k7f2q9m4x8wd"
@@ -43,8 +44,9 @@ const figures = (html) =>
     return { getAttribute: (name) => map.get(name) ?? null, hasAttribute: (name) => map.has(name) }
   })
 
-function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML }), errors) {
+function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML }), errors, pinned = ref([])) {
   const drop = ref({ id: "doc", kind, content: "", html: RENDERED })
+  const ready = ref(false)
   const sent = []
   const request = vi.fn(fetch)
   const pdfs = []
@@ -55,6 +57,8 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
     ref,
     shallowRef,
     watch,
+    watchEffect,
+    answeredBy,
     onScopeDispose,
     onMounted: () => {},
     useCopy: () => ({ copy: () => {} }),
@@ -79,9 +83,9 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
     useDropFrame: (_frame, _origin, _spares, handler) => {
       receive = handler
       return {
-        ready: ref(false),
+        ready,
         send: (message) => {
-          if (message.type === "embed-data" || message.type === "embed-page-data") sent.push(message)
+          if (["embed-data", "embed-page-data", "markers"].includes(message.type)) sent.push(message)
         },
       }
     },
@@ -130,7 +134,7 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
         page: ref("index.html"),
         location: ref("/"),
       },
-      pinned: ref([]),
+      pinned,
       inset: ref(0),
       bottom: ref(0),
       width: ref("readable"),
@@ -144,8 +148,26 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
       errors,
     }),
   )
-  return { drop, sent, request, receive, pdfs, drawn }
+  return { drop, sent, request, receive, pdfs, drawn, ready }
 }
+
+test("markers resend when a cold agent logo loads without a comment update", async () => {
+  const pinned = ref([
+    {
+      id: "thread",
+      authorId: "reader",
+      replies: [{ authorId: "agent", agent: { name: "Codex", image: "/agents/codex.svg" } }],
+    },
+  ])
+  const { ready, sent } = viewer("markdown", undefined, undefined, pinned)
+  ready.value = true
+  await nextTick()
+  const markerImages = () =>
+    sent.filter(({ type }) => type === "markers").map(({ markers }) => markers[0].repliers[0].image)
+  assert.deepEqual(markerImages(), [null])
+  await vi.dynamicImportSettled()
+  expect(markerImages()).toEqual([null, expect.stringMatching(/^data:image\/svg\+xml,/)])
+})
 
 test("an error the open page reports is sent for the version that threw it, and the viewer shows what Drop stored", async () => {
   const errors = ref([])
