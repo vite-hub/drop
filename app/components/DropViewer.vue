@@ -1189,7 +1189,11 @@ const lifetimeItem = computed<DropdownMenuItem[]>(() => {
 const pillLayout = usePillLayout()
 const customizeOpen = ref(false)
 const pillKeysAllowed = () =>
-  !customizeOpen.value && !editing.value && !marking.value && !document.querySelector('[aria-modal="true"], :modal')
+  import.meta.client &&
+  !customizeOpen.value &&
+  !editing.value &&
+  !marking.value &&
+  !document.querySelector('[aria-modal="true"], :modal')
 function runPillKey(shortcut: string, repeat = false) {
   const match = pillActions.value.actions.find(({ id }) => pillLayout.value.shortcuts?.[id] === shortcut)
   if (!match?.item.run) return false

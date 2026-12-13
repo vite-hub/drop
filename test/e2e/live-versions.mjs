@@ -1419,7 +1419,7 @@ await step("23. Read, finish and restore private cards from the Inbox queue", as
     await bar.getByRole("button", { name: "Done", exact: true }).waitFor({ state: "hidden" })
   } finally {
     releaseTickets.resolve()
-    await page.unroute(tickets)
+    await page.unrouteAll({ behavior: "wait" })
   }
   await preview("Book tickets").waitFor()
   await bar.getByRole("button", { name: "Done", exact: true }).waitFor()

@@ -497,7 +497,12 @@ export function useViewerFrame(options: {
       case "touch":
         return options.touch?.(message, box)
       case "viewer-shortcut":
-        if (viewerKeysAllowed() && options.viewerShortcuts && document.activeElement === frame.value)
+        if (
+          import.meta.client &&
+          viewerKeysAllowed() &&
+          options.viewerShortcuts &&
+          document.activeElement === frame.value
+        )
           options.viewerShortcut?.(message.key)
         return
       case "key":
