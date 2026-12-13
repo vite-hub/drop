@@ -6,7 +6,7 @@ const {
   item,
   selected = false,
   child = false,
-  inlineFolder = false,
+  compact = false,
   unread,
 } = defineProps<{
   item: InboxItem
@@ -16,7 +16,7 @@ const {
   finish?: (item: InboxItem) => Promise<boolean>
   finishItem?: InboxItem
   child?: boolean
-  inlineFolder?: boolean
+  compact?: boolean
 }>()
 const emit = defineEmits<{ open: [] }>()
 
@@ -48,10 +48,11 @@ const label = computed(() =>
     <button
       :aria-current="selected ? 'true' : undefined"
       :aria-label="label"
-      class="relative w-full min-w-0 cursor-pointer gap-y-1 rounded-lg py-2.5 pr-3 pl-6 text-left outline-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+      class="relative w-full min-w-0 cursor-pointer gap-y-1 rounded-lg py-2.5 pr-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
       :class="[
+        compact ? 'pl-2.5' : 'pl-6',
         selected ? 'bg-accented/70' : 'hover:bg-elevated',
-        inlineFolder && item.folder
+        compact && item.folder
           ? 'grid grid-cols-[minmax(0,1fr)_fit-content(33%)] items-start gap-x-3'
           : 'flex flex-col',
       ]"
@@ -59,7 +60,7 @@ const label = computed(() =>
       @click="emit('open')"
     >
       <span
-        v-if="isUnread"
+        v-if="isUnread && !compact"
         aria-hidden="true"
         class="absolute top-[1.15rem] left-2.5 size-1.5 rounded-full bg-info"
         data-unread
@@ -94,7 +95,7 @@ const label = computed(() =>
       <span
         v-if="!child && where"
         class="flex min-w-0 items-center gap-1.5 text-xs text-muted"
-        :class="inlineFolder && item.folder && 'min-h-5'"
+        :class="compact && item.folder && 'min-h-5'"
       >
         <span
           v-if="!item.folder && item.drop?.label"
