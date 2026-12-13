@@ -52,6 +52,7 @@ export function useViewerFrame(options: {
   swipe?: Ref<boolean>
   touch?: (message: Extract<FrameMessage, { type: "touch" }>, box: FrameBox) => void
   shortcut?: (key: string, tool?: ViewerTool) => boolean
+  skipLegacyShortcut?: (key: string, tool?: ViewerTool) => boolean
   viewerShortcuts?: () => { keys: string[]; undo: boolean }
   viewerShortcut?: (key: string) => void
   presence?: Presence
@@ -504,6 +505,7 @@ export function useViewerFrame(options: {
         return
       case "key":
         if (message.key === "meta_k") return options.palette?.()
+        if (options.skipLegacyShortcut?.(message.key, message.tool)) return
         if (message.key === "z")
           return isApp.value && (message.tool ?? "browse") === "browse" ? undefined : options.toggleZen?.()
         if (message.key === "Escape" && options.escape?.()) return

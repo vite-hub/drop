@@ -698,7 +698,9 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     swipe: computed(() => swipeable.value),
     touch: (message, box) => cardSwipe.touch(message, box),
     shortcut: frameShortcut,
-    viewerShortcuts: inboxAction ? framePillKeys : undefined,
+    skipLegacyShortcut: (key, under) =>
+      key !== "c" && key !== "e" && !(under === "mark" && key === "b") && overridesPillDefault(key.toUpperCase()),
+    viewerShortcuts: framePillKeys,
     viewerShortcut: framePillShortcut,
     presence,
     unreadMessages,
@@ -908,8 +910,7 @@ onKeyStroke(true, (event) => {
   const shortcut = pillShortcut(event)
   if (bindings && shortcut && pillKeysAllowed()) {
     if (runPillKey(shortcut, event.repeat)) return event.preventDefault()
-    const original = pillActions.value.actions.find((action) => action.defaultKey === shortcut)
-    if (original && original.id in bindings && !(selection.value && (key === "c" || key === "e"))) return
+    if (overridesPillDefault(shortcut) && !(selection.value && (key === "c" || key === "e"))) return
   }
   if (event.shiftKey || !Object.hasOwn(viewerShortcuts, key)) return
   event.preventDefault()
@@ -1193,6 +1194,12 @@ const pillKeysAllowed = () =>
   !editing.value &&
   !marking.value &&
   !document.querySelector('[aria-modal="true"], :modal')
+function overridesPillDefault(key: string) {
+  const bindings = pillLayout.value.shortcuts
+  return Boolean(
+    bindings && pillActions.value.actions.some(({ id, defaultKey }) => defaultKey === key && id in bindings),
+  )
+}
 function runPillKey(shortcut: string, repeat = false) {
   const match = pillActions.value.actions.find(({ id }) => pillLayout.value.shortcuts?.[id] === shortcut)
   if (!match?.item.run) return false
