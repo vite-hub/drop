@@ -44,7 +44,8 @@ import {
   type ConnectionStatusState,
   createCommentVisibility,
 } from "vite-hub/ui"
-import "vite-hub/ui/styles.css"
+import "vite-hub/ui/styles/core.css"
+import "vite-hub/ui/styles/comments.css"
 
 const {
   publicView = false,

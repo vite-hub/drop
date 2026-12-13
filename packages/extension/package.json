@@ -29,7 +29,7 @@
     "@iconify-json/mingcute": "^1.2.10",
     "@iconify/vue": "5.0.5",
     "@nuxt/ui": "4.13.1",
-    "@vite-hub/realtime": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/realtime@40b3cb7338200e61714566515d948ea5ff5275a4",
+    "@vite-hub/realtime": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/realtime@1ec87e0e65dfb86c2ec4c865a42e7d711a4e4e3b",
     "@vitejs/plugin-vue": "6.0.11",
     "@vue/test-utils": "2.5.1",
     "@wxt-dev/module-vue": "1.0.3",

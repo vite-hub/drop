@@ -7,6 +7,7 @@ import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
+import { createCompressor } from "vite-hub/compress"
 import { H3Event, toResponse } from "vite-hub/server"
 import { mcpOAuth } from "@vite-hub/auth/mcp"
 import { beforeEach, test } from "vite-plus/test"
@@ -172,8 +173,9 @@ async function answer(handler, event) {
     .catch((error) => error)
   return toResponse(value, event)
 }
+const compressor = createCompressor()
 async function reply(handler, event) {
-  const response = await answer(handler, event)
+  const response = await compressor.respond(event.req, await answer(handler, event))
   const text = await response.text()
   return { status: response.status, headers: response.headers, body: text ? JSON.parse(text) : null }
 }
@@ -365,10 +367,12 @@ test("index lists notes origins and commentable reviews, answers 304 to its ETag
   assert.equal(first.status, 200)
   assert.deepEqual(first.body, { origins: ["https://*.preview.acme.example.com", SITE, OTHER] })
   const etag = first.headers.get("etag")
-  assert.match(etag, /^"[0-9a-f]{64}"$/)
+  assert.match(etag, /^W\/"[^"]+"$/)
   assert.match(first.headers.get("cache-control"), /no-cache/)
   const again = await index({ "if-none-match": etag })
   assert.equal(again.status, 304)
+  assert.equal(again.body, null)
+  assert.equal(again.headers.get("cache-control"), "private, no-cache")
   assert.equal(again.headers.get("etag"), etag)
   assert.equal(writes(), before)
   review("later", { site_url: "https://later.example.com" })
