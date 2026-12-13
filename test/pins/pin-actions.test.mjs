@@ -34,7 +34,7 @@ function setup(data, fetch) {
   vi.stubGlobal("keys", keys)
   vi.stubGlobal("invalidatePrefetchedDrop", invalidatePrefetchedDrop)
   vi.stubGlobal("computed", computed)
-  vi.stubGlobal("useNotify", () => ({ say: vi.fn(), fail: vi.fn() }))
+  vi.stubGlobal("useNotify", () => ({ say: vi.fn(), fail: vi.fn(), privateEmbeds: vi.fn() }))
   vi.stubGlobal("useConfirm", () => undefined)
   vi.stubGlobal("useRoute", () => ({ query: {} }))
   vi.stubGlobal("onMounted", () => {})
@@ -44,6 +44,18 @@ function setup(data, fetch) {
   vi.stubGlobal("$fetch", fetch)
   return refresh
 }
+
+test("sharing refreshes the open revision without replacing it with the latest summary", async () => {
+  const doc = { id: "doc", version: 1, share: "private" }
+  const key = keys.drop(doc.id, 1)
+  const other = keys.drop("other", 1)
+  const data = { [key]: doc, [other]: { id: "other" } }
+  const refresh = setup(data, async () => ({ ...doc, version: 2, share: "public" }))
+  assert.equal(await useDropActions().setShare(doc, "public"), true)
+  assert.ok(refresh.mock.calls.flat(2).includes(key))
+  assert.ok(!refresh.mock.calls.flat(2).includes(other))
+  assert.equal(data[key].version, 1)
+})
 
 test("opening a warmed row after renaming shows the saved title", async () => {
   const doc = { id: "doc", link: "share", parentId: "folder", title: "Before" }
