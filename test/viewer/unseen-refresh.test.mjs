@@ -22,11 +22,13 @@ const build = new Function(
     const publishedComments = computed(() => state.comments.data.value)
     const commentsOpen = ref(false), commentsStatus = ref("open"), lightbox = ref(null)
     const activityScope = ref(null), popover = ref(null)
+    const pinThread = computed(() => Boolean(popover.value?.x))
+    const imageComments = computed(() => publishedComments.value.filter((comment) => lightbox.value?.includes(comment.id)))
     const me = ref({}), hasComments = ref(true), siteReview = undefined
     ${unread}
     ${refresh}
     ${acknowledge}
-    return { activityScope, commentsOpen, popover, unseen, refreshComments }
+    return { activityScope, commentsOpen, lightbox, popover, unseen, refreshComments }
     `,
     {},
   ).outputText,
@@ -61,14 +63,18 @@ test("receipts follow the Activity scope and acknowledge newly shown threads on 
   }
 })
 
-function viewer() {
+function viewer(unseenIds) {
   const displayed = { id: "doc", version: 1, unseen: { count: 2 } }
   const data = ref(displayed)
   const state = {
     drop: { data, refresh: vi.fn(async () => (data.value = { id: "doc", version: 2 })) },
     comments: { data: ref([{ messageId: "first", version: 1, resolved: false, replies: [] }]), refresh: vi.fn() },
   }
-  const fetch = vi.fn(async (_url, options) => (options.method === "PUT" ? undefined : { count: 1 }))
+  const unseen = unseenIds && new Set(unseenIds)
+  const fetch = vi.fn(async (_url, options) => {
+    if (options.method !== "PUT") return { count: unseen?.size ?? 1 }
+    for (const id of options.body.messages) unseen?.delete(id)
+  })
   const scope = effectScope()
   const view = scope.run(() => build(computed, ref, watch, fetch, state))
   return { data, fetch, scope, state, view }
@@ -115,6 +121,27 @@ test("opening a pin reads only that thread and follows new replies while it stay
     assert.deepEqual(
       fetch.mock.calls.filter(([, options]) => options.method === "PUT").map(([, options]) => options.body.messages),
       [["b1"], ["b1", "b2"]],
+    )
+  } finally {
+    scope.stop()
+  }
+})
+
+test("switching lightbox pins updates the unseen badge without reading neighboring pins", async () => {
+  const { fetch, scope, state, view } = viewer(["a", "b", "c"])
+  try {
+    state.comments.data.value = ["a", "b", "c"].map((id) => ({ id, messageId: id, version: 1, replies: [] }))
+    view.lightbox.value = ["a", "b", "c"]
+    view.commentsOpen.value = true
+    await nextTick()
+    assert.equal(fetch.mock.calls.length, 0)
+    view.popover.value = { type: "thread", id: "a", x: 10 }
+    await vi.waitFor(() => assert.equal(fetch.mock.calls.length, 2))
+    view.popover.value = { type: "thread", id: "b", x: 20 }
+    await vi.waitFor(() => assert.equal(view.unseen.value, 1))
+    assert.deepEqual(
+      fetch.mock.calls.filter(([, options]) => options.method === "PUT").map(([, options]) => options.body.messages),
+      [["a"], ["b"]],
     )
   } finally {
     scope.stop()

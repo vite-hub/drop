@@ -5,5 +5,13 @@ import { listInbox } from "../../utils/inbox"
 export default defineHandler(async (event) => {
   const who = await requireIdentity(event)
   event.res.headers.set("Cache-Control", "no-store")
-  return listInbox(event, who, event.url.searchParams.get("cursor") ?? undefined)
+  const query = event.url.searchParams
+  const view = query.get("view")
+  return listInbox(
+    event,
+    who,
+    query.get("cursor") ?? undefined,
+    query.get("includeSent") === "1",
+    view === "pending" || view === "done" ? view : undefined,
+  )
 })

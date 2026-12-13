@@ -7,7 +7,7 @@ import type { CommentPlace, SiteCommentPlace } from "../utils/comment-outbox"
 
 export type Sent<T> = { value: T } | { error?: string }
 
-function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number | undefined>, publicView = false) {
+function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number | undefined>) {
   const notify = useNotify()
   const query = computed(() => (toValue(version) ? { v: toValue(version) } : {}))
   const route = useRoute()
@@ -51,10 +51,12 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     prefetchedComments = false
     void comments.refresh()
   })
-  function visit(detail: DropDetail | undefined, initial = false) {
-    if (!detail) return
+  let visited: string | undefined
+  function visit() {
+    const detail = drop.data.value
+    if (!detail || detail.id === visited || document.visibilityState !== "visible") return
+    visited = detail.id
     const prefetched = prefetchedDrops.delete(toRaw(detail))
-    if (!prefetched && !(initial && publicView)) return
     $fetch(`/api/drops/${detail.id}/visit`, {
       method: "POST",
       ...(prefetched ? { query: { prefetched: 1 } } : {}),
@@ -64,8 +66,8 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     mounted = true
     if (prefetchedComments) void comments.refresh()
     prefetchedComments = false
-    visit(drop.data.value, true)
-    watch(drop.data, (detail) => visit(detail), { flush: "post" })
+    useEventListener(document, "visibilitychange", visit)
+    watch(() => drop.data.value?.id, visit, { immediate: true, flush: "post" })
   })
 
   const wrote = createEventHook<void>()
@@ -226,6 +228,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
           ),
         )
       }
+      if (resolved) void refreshNuxtData([keys.inbox, keys.inboxDone])
       void wrote.trigger()
     } catch (error) {
       comments.data.value = before

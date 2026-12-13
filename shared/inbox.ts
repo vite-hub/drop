@@ -6,6 +6,7 @@ export type InboxItem = {
   createdAt: number
   read: boolean
   author: { id: string; name: string; image?: string | null; agent?: string | null }
+  recipientName?: string
   subject: string
   body: string
   drop?: { id: string; title: string; url: string; label?: string | null }
@@ -16,7 +17,9 @@ export type InboxItem = {
   link?: string
 }
 
-export type InboxPage = { items: InboxItem[]; following: string[]; next?: string }
+export type InboxFolder = { id: string; title: string; updatedAt: number }
+
+export type InboxPage = { items: InboxItem[]; following: string[]; followedFolders: InboxFolder[]; next?: string }
 
 export type InboxSend = {
   to?: string

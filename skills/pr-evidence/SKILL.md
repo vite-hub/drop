@@ -26,7 +26,9 @@ When the pull request already has a task in a review folder (one drop per task),
 
    For a clipped capture, subtract the clip's `x` and `y` and divide by its `width` and `height`. An arrow's `to` is one point from the same numbers: the left middle of a label is `x` and `y + h / 2`, the middle of a button `x + w / 2` and `y + h / 2`.
 
-4. Publish each screenshot with `publish` and `file: { name }` (`share: "public"`, plus the folder or lifetime from [Where it lives](#where-it-lives)). It answers with an `uploadUrl`; run `curl -T before.png '<uploadUrl>'`, which prints the drop with its `fileUrl`. With several screenshots, you can instead write each as `./before.png` in the doc and publish the doc with `images: [{ name: "before.png" }, …]`: the reply gives an `uploadUrl` per image, and the images share the doc's share and lifetime. Images already hosted elsewhere over `https` work too.
+4. Before naming the uploads, run `python3 -I <skill>/scripts/compress-screenshot.py before.png` on each new PNG screenshot. The [script](scripts/compress-screenshot.py) prints a temporary lossless WebP path only if it saves space and every RGBA pixel matches. Use the printed file and its name throughout the upload and Markdown. Remove the temporary copy after upload. Keep the original when PNG or the original bytes are required, Python or Pillow is unavailable, or compression fails or takes over ten seconds. Never install a codec just for the upload.
+
+5. Publish each screenshot with `publish` and `file: { name }` (`share: "public"`, plus the folder or lifetime from [Where it lives](#where-it-lives)). It answers with an `uploadUrl`; run `curl -T before.png '<uploadUrl>'`, which prints the drop with its `fileUrl`. With several screenshots, you can instead write each as `./before.png` in the doc and publish the doc with `images: [{ name: "before.png" }, …]`: the reply gives an `uploadUrl` per image, and the images share the doc's share and lifetime. Images already hosted elsewhere over `https` work too.
 
 ## Write
 
