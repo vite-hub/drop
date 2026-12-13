@@ -43,6 +43,33 @@ interface Holder {
   held: boolean
 }
 
+function quotaRefusal(entry: CommentsOutboxEntry): CommentsOutboxEntry {
+  return entry.held && entry.error?.status === 402 ? { ...entry, status: "failed", held: false } : entry
+}
+
+function normalizeQuota(entries: Map<string, CommentsOutboxEntry>) {
+  for (const [id, entry] of entries) {
+    const next = quotaRefusal(entry)
+    if (next !== entry) entries.set(id, next)
+  }
+}
+
+function withDestinationQuota(store: CommentsOutboxStore): CommentsOutboxStore {
+  return {
+    get persisted() {
+      return store.persisted
+    },
+    list: async (account) => (await store.list(account)).map(quotaRefusal),
+    update: (account, change) =>
+      store.update(account, (entries) => {
+        normalizeQuota(entries)
+        const result = change(entries)
+        normalizeQuota(entries)
+        return result
+      }),
+  }
+}
+
 async function adoptGuests(store: CommentsOutboxStore, account: string) {
   const guests = await store.list(GUEST_ACCOUNT)
   if (!guests.length) return
@@ -104,7 +131,7 @@ export function createCommentsOutbox(
   if (import.meta.server) return outbox
 
   const { data: me, status } = useMe()
-  const store = options.store ?? createIndexedDBOutboxStore()
+  const store = withDestinationQuota(options.store ?? createIndexedDBOutboxStore())
   const pageOf = (drop: string | undefined) => [...pages].find((page) => page.drop() === drop)
 
   const checked = new WeakSet<Client>()

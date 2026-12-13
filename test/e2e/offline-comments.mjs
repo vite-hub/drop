@@ -745,13 +745,13 @@ await step("5a. Refused with 404 (drop trashed): the words stay, Copy and Discar
 await step("5b. Recover after leaving a drop that becomes unavailable", async (check) => {
   const revoked = await publish(owner, "Sharing will be revoked")
   const words = "Recover this from the app-wide outbox"
-  const guest = await browser.newContext()
+  const guest = await browser.newContext({ viewport: { width: 1400, height: 900 } })
   try {
     await cut(guest)
     const tab = await guest.newPage()
     await open(tab, revoked)
     network = "offline"
-    await pageComment(tab, words, { viaPalette: false })
+    await area(tab, [70, 70], [240, 160], words)
     await until(async () => (await entriesWith(tab, words)).length === 1, WAIT, "the durable entry")
     await tab.goto(new URL("/home", origin).href)
     await api(owner, `/api/drops/${revoked.id}`, { share: "private" }, "PATCH")
@@ -762,11 +762,16 @@ await step("5b. Recover after leaving a drop that becomes unavailable", async (c
     await tab.getByRole("button", { name: /^Unsent comments/ }).click()
     const recovery = tab.getByRole("dialog", { name: "Unsent comments" })
     await recovery.getByText(words).waitFor()
-    await api(owner, `/api/drops/${revoked.id}`, { share: "public_comment" }, "PATCH")
-    await recovery.getByRole("button", { name: "Send all" }).click()
+    await recovery.getByText("Recover draft", { exact: true }).click()
+    const [download] = await Promise.all([
+      tab.waitForEvent("download"),
+      recovery.getByRole("link", { name: "pasted.png" }).click(),
+    ])
+    check(download.suggestedFilename() === "pasted.png" && !(await download.failure()), "the saved image downloads")
+    await recovery.getByRole("button", { name: "Discard draft" }).click()
     await recovery.waitFor({ state: "hidden" })
-    check((await held(owner, revoked)).bodies.includes(words), "Send all recovers the draft after access returns")
-    check((await entriesWith(tab, words)).length === 0, "only the delivered draft leaves the outbox")
+    check((await entriesWith(tab, words)).length === 0, "Discard removes the local draft")
+    check((await tab.goto(revoked.page))?.status() === 404, "recovery worked without restoring access")
   } finally {
     network = "online"
     await guest.close()
@@ -955,13 +960,30 @@ await step("9. Private queued text and image are hidden after session expiry and
     await area(tab, [70, 70], [240, 160], words)
     await until(async () => (await entriesWith(tab, words)).length === 1, WAIT, "the durable private entry")
     await api(author, "/api/auth/sign-out", {})
+    const guestWords = "A guest draft beside the held account draft"
+    const guestDrop = await publish(owner, "Guest recovery alongside an account hold")
+    network = "refuse"
+    await open(tab, guestDrop)
+    await pageComment(tab, guestWords, { viaPalette: false })
+    await until(
+      () => sent.some((entry) => entry.url.includes(guestDrop.id) && entry.status === 400),
+      WAIT,
+      "the guest refusal",
+    )
     await tab.goto(new URL("/home", origin).href)
-    await tab.getByRole("button", { name: "Unsent comments (1)" }).click()
+    await tab.getByRole("button", { name: "Unsent comments (2)" }).click()
     const recovery = tab.getByRole("dialog", { name: "Unsent comments" })
     await recovery.getByRole("link", { name: "Sign in to send" }).waitFor()
+    await recovery.getByText(guestWords).waitFor()
     check((await recovery.getByText(words).count()) === 0, "signed-out recovery doesn't render the draft text")
     check((await recovery.getByRole("button", { name: "Copy" }).count()) === 0, "there is no copy action")
     check((await recovery.locator("a[download]").count()) === 0, "there is no attachment download")
+    network = "online"
+    await recovery.getByRole("button", { name: "Send all" }).click()
+    await recovery.getByText(guestWords).waitFor({ state: "hidden" })
+    check((await held(owner, guestDrop)).bodies.includes(guestWords), "Send all delivers the guest draft")
+    check((await entriesWith(tab, words)).length === 1, "Send all leaves the account draft untouched")
+    network = "offline"
     await recovery.getByRole("link", { name: "Sign in to send" }).click()
     await tab.waitForURL((url) => url.pathname === "/signin")
     await recovery.waitFor({ state: "hidden" })

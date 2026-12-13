@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import type { CommentsOutboxEntry } from "vite-hub/comments/client"
+
 const props = defineProps<{ reference?: HTMLElement }>()
-const { entries, heldIds, retry, clock } = useCommentsOutbox()
+const { entries, heldIds, retry, discard, clock } = useCommentsOutbox()
 const { open } = useCommentsRecovery()
 const route = useRoute()
 const second = useIdleClock(() => !props.reference && entries.value.length > 0)
@@ -10,13 +12,27 @@ const visible = computed(
   () => props.reference || open.value || heldIds.value.length || troubleCount(entries.value, delivery.value),
 )
 const signIn = computed(() => heldIds.value.length || entries.value.some((entry) => entry.error?.status === 401))
+const canSend = computed(() => entries.value.some((entry) => entry.error?.status !== 401))
 const sending = computed(() => entries.value.some((entry) => entry.status === "sending"))
+const unavailable = (entry: CommentsOutboxEntry) => entry.error?.status === 403 || entry.error?.status === 404
+const urls = fileUrls()
+const recoverable = computed(() => (open.value ? entries.value.filter(unavailable) : []))
+watch(recoverable, (saved) => urls.keep(fileKeys(saved)))
+onScopeDispose(urls.clear)
+const files = (entry: CommentsOutboxEntry) =>
+  fileKeys([entry]).map((key, index) => {
+    const file = entry.files[index]!
+    return {
+      key,
+      name: file instanceof File && file.name ? file.name : `Image ${index + 1}`,
+      url: urls.urlOf(key, file),
+    }
+  })
 const notice = computed(() => {
   if (!delivery.value.online) return "Offline. Your comments are saved in this browser."
   if (entries.value.some((entry) => entry.error?.status === 402))
     return "Plan limit reached. Your comments are saved here."
-  if (entries.value.some((entry) => entry.error?.status === 403 || entry.error?.status === 404))
-    return "A drop no longer accepts comments."
+  if (entries.value.some(unavailable)) return "A drop no longer accepts comments."
   if (entries.value.some((entry) => entry.status === "failed")) return "Check the original thread for details."
 })
 const headingId = useId()
@@ -70,7 +86,7 @@ onScopeDispose(() => (open.value = false))
           size="xs"
         />
         <UButton
-          v-else
+          v-if="canSend"
           class="pointer-coarse:min-h-11"
           color="neutral"
           label="Send all"
@@ -93,6 +109,20 @@ onScopeDispose(() => (open.value = false))
       <ul v-if="entries.length" class="divide-y divide-default overflow-y-auto overscroll-contain px-3">
         <li v-for="entry in entries" :key="entry.id" class="py-2 text-[13px]/5 whitespace-pre-wrap wrap-anywhere">
           {{ entry.input.body || (entry.files.length ? "Image" : "Comment") }}
+          <details v-if="open && unavailable(entry)" class="mt-1 text-xs text-muted">
+            <summary class="cursor-pointer">Recover draft</summary>
+            <div class="mt-1 flex flex-wrap items-center gap-x-3">
+              <a
+                v-for="file in files(entry)"
+                :key="file.key"
+                class="text-primary underline"
+                :href="file.url"
+                :download="file.name"
+                >{{ file.name }}</a
+              >
+              <UButton color="neutral" label="Discard draft" size="xs" variant="ghost" @click="discard(entry.id)" />
+            </div>
+          </details>
         </li>
       </ul>
       <p v-if="notice" class="shrink-0 px-3 pb-2.5 text-xs text-pretty text-muted" role="status">{{ notice }}</p>

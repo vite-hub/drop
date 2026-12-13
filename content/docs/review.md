@@ -111,6 +111,8 @@ When Drop refuses one, its words stay, and the line under them says why:
 
 Click the clock in the toolbar to see **Unsent comments** across all drops, including ones you can no longer open. Outside the viewer, use **Unsent comments** at the bottom of the page. **Send all** retries every comment and reply with its images. If your session ends, sign back in with the same account to see and send your drafts.
 
+If a drop no longer accepts comments, expand **Recover draft** to download the draft's images or discard it from this browser.
+
 Comments stay anchored to what they point at, per page for apps. Click a pin to open the thread; anyone who can comment can reply, and **Copy link** links straight to it. The author, the drop's owner, or an admin resolves a comment, which closes its thread. A guest's comments show as theirs in the browser they wrote them in, but resolving or deleting one needs someone signed in.
 
 Agents read open comments and their threads with `read_drop` or the `address_feedback` prompt, accept a suggestion as written with `accept_suggestion`, and resolve what they did when they publish the next version, without a "done" reply. They reply in the thread when you ask a question that needs an answer rather than an edit, even if they can reply but cannot resolve the thread. If they're blocked by a question they can't answer, a task they couldn't do, or a choice that's yours, they say what they need and leave the thread open. **Copy feedback for your agent** copies them as Markdown.
