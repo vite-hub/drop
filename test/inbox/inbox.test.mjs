@@ -748,6 +748,28 @@ test("only the owner's direct cards enter a queue, in folder order, until deferr
   assert.deepEqual(await feed(owner), [])
 })
 
+test("teammate cards in a team folder use the subscriber's receipts", async () => {
+  folder("dir", { team_folder: 1 })
+  await queue(owner, "dir")
+  shared("task", { parent_id: "dir", owner_id: "ada" })
+  shared("quarantined", { parent_id: "dir", owner_id: "ada", quarantined_at: 1 })
+  const tasks = await feed(owner, "queue")
+  assert.deepEqual(
+    tasks.map((item) => item.id),
+    ["q:task_1"],
+  )
+  const [task] = tasks
+  assert.equal((await finish(ada, [task.id])).status, 409)
+  assert.equal((await finish(owner, ["q:quarantined_1"])).status, 409)
+  await markRead(owner, [task.id])
+  assert.equal((await feed(owner, "queue"))[0].read, true)
+  await finish(owner, [task.id])
+  assert.deepEqual(await feed(owner, "queue"), [])
+  assert.equal((await feed(owner, "done"))[0].doneBy, owner.name)
+  await finish(owner, [task.id], false)
+  assert.equal((await feed(owner, "queue"))[0].id, task.id)
+})
+
 test("private queue receipts belong to the version the agent handled", async () => {
   folder("dir", { share: "private" })
   await queue(owner, "dir")
@@ -755,6 +777,7 @@ test("private queue receipts belong to the version the agent handled", async () 
   const agent = person("owner", { actorKind: "agent", actorName: "Codex" })
   const [task] = await feed(owner)
   assert.equal(task?.kind, "task")
+  assert.match(task.drop.url, /\?v=1$/)
   await markRead(owner, [task.id])
   assert.equal((await feed(owner))[0].read, true)
   await finish(ada, [task.id])
@@ -768,6 +791,7 @@ test("private queue receipts belong to the version the agent handled", async () 
   sql.prepare("UPDATE drops SET version = 2 WHERE id = 'task'").run()
   assert.equal((await finish(agent, [task.id])).status, 409)
   assert.equal((await feed(owner))[0].read, false)
+  assert.match((await feed(owner))[0].drop.url, /\?v=2$/)
   assert.equal((await findDrop("task")).share, "private")
 })
 
@@ -782,5 +806,18 @@ test("queue pages keep their order and only contain tasks", async () => {
   assert.deepEqual(
     second.items.map((item) => item.drop.id),
     ["task1", "task0"],
+  )
+})
+
+test("queue pages break placement ties in folder order", async () => {
+  folder("dir")
+  await queue(owner, "dir")
+  const ids = Array.from({ length: 32 }, (_, index) => "task" + index).sort()
+  for (const id of ids.toReversed()) shared(id, { parent_id: "dir", placed_at: 100 })
+  const first = (await asking(listGet, request("/api/inbox?view=queue"), owner)).body
+  const second = (await asking(listGet, request("/api/inbox?view=queue&cursor=" + first.next), owner)).body
+  assert.deepEqual(
+    [...first.items, ...second.items].map((item) => item.drop.id),
+    ids,
   )
 })

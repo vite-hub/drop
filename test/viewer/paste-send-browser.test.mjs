@@ -93,13 +93,15 @@ const entry = `
     const entry = { id: crypto.randomUUID(), requestId, account: "me", kind: "reply", input: { threadId: id, body, mentions: [] }, subject: { kind: "drop", id: "d1" }, files: [], createdAt: at, order: at, status: "sending" }
     entries.value = [...entries.value, entry]
     window.saving = performance.now()
-    setTimeout(() => {
+    const save = () => {
       accepted.set(requestId, id)
       const saved = { ...person, id: message, body, authorId: "me", authorName: "Me", mine: true, createdAt: at, requestId }
       comment.value = { ...comment.value, replies: [...comment.value.replies, saved] }
       window.saved = performance.now()
       setTimeout(() => (entries.value = entries.value.filter((item) => item !== entry)))
-    }, 400)
+    }
+    if (params.has("holdReply")) window.finishReply = save
+    else setTimeout(save, 400)
   }
   window.useImagePicks = () => {
     const picks = Vue.shallowRef([])
@@ -537,7 +539,7 @@ for (const [name, type] of [
           firefoxUserPrefs: { "dom.events.testing.asyncClipboard": true, "dom.events.asyncClipboard.readText": true },
         })
         try {
-          const page = await open(browser, "reply", "outbox")
+          const page = await open(browser, "reply", "outbox&holdReply")
           const field = page.locator(boxes.reply.field)
           await field.focus()
           if (how === "typed") await field.fill(REPLY)
@@ -564,6 +566,15 @@ for (const [name, type] of [
             requestAnimationFrame(sample)
           }, REPLY)
           await page.keyboard.press(how === "typed" ? "Enter" : "Control+V")
+          await page.getByText(REPLY, { exact: true }).waitFor()
+          await page.evaluate(async () => {
+            await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+            const card = document.querySelector("[data-comment-editor]")
+            await Promise.all(
+              card.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => {})),
+            )
+            window.finishReply()
+          })
           await page.waitForFunction(() => window.done, null, { timeout: 8000 })
           const { frames, saved } = await page.evaluate(() => ({ frames: window.frames, saved: window.saved }))
           assert.deepEqual(await page.evaluate(() => window.sent), [{ body: REPLY, files: 0 }])
@@ -580,11 +591,13 @@ for (const [name, type] of [
               frame.height >= frames[Math.max(0, at - 1)].height - TOLERANCE,
               `frame ${at}, ${Math.round(frame.now - saved)} ms from the save: the card went from ${frames[at - 1]?.height} to ${frame.height} px`,
             )
-          const swap = frames.filter((frame) => frame.now >= saved - 100)
+          const beforeSave = frames.findLast((frame) => frame.now < saved && frame.copies === 1)
+          assert.ok(beforeSave, "the waiting reply was painted before save")
+          const swap = frames.filter((frame) => frame.now >= saved)
           for (const frame of swap)
             assert.ok(
-              Math.abs(frame.top - swap[0].top) <= TOLERANCE,
-              `${Math.round(frame.now - saved)} ms from the save: the reply's row moved from ${swap[0].top} to ${frame.top}`,
+              Math.abs(frame.top - beforeSave.top) <= TOLERANCE,
+              `${Math.round(frame.now - saved)} ms from the save: the reply's row moved from ${beforeSave.top} to ${frame.top}`,
             )
         } finally {
           await browser.close()
