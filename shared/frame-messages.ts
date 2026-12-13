@@ -49,11 +49,17 @@ export const FrameMessage = v.variant("type", [
     write: v.variant("op", [
       v.object({ op: v.literal("add"), anchor: DraftAnchor }),
       v.object({ op: v.literal("edit"), id: v.pipe(v.string(), v.regex(DRAFT_ID)) }),
+      v.object({ op: v.literal("reply"), id: v.pipe(v.string(), v.regex(DRAFT_ID)) }),
     ]),
     source: v.pipe(v.string(), v.maxLength(20_000)),
     rect: Rect,
   }),
   v.object({ type: v.literal("draft-rect"), rect: Rect }),
+  v.object({
+    type: v.literal("draft-act"),
+    act: v.picklist(["delete", "use-notes", "use-reply"]),
+    id: v.pipe(v.string(), v.regex(DRAFT_ID)),
+  }),
   v.object({ type: v.literal("doc-action"), action: v.picklist(["markdown", "download", "pdf"]) }),
   v.object({ type: v.literal("doc-open"), id: v.pipe(v.string(), v.regex(/^[\w-]{1,64}$/)) }),
   v.object({ type: v.literal("doc-intent") }),

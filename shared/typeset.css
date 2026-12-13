@@ -54,8 +54,16 @@
   --drop-draft-reply-wash: rgb(245 158 11 / 0.06);
 }
 
-.typeset .drop-draft-tag {
+.typeset .drop-draft-lead {
+  position: relative;
+  grid-row: 1;
+  grid-column: 1;
   justify-self: end;
+  display: flex;
+  align-items: center;
+}
+
+.typeset .drop-draft-tag {
   padding: 0.375rem 0.5625rem;
   border: 1px solid var(--drop-draft-line);
   border-radius: 0.3125rem;
@@ -71,8 +79,19 @@
 }
 
 .typeset .drop-draft-body {
+  grid-row: 1;
+  grid-column: 2;
   min-width: 0;
   padding-block: 0.25rem;
+}
+
+.typeset .drop-draft-actions {
+  grid-row: 1;
+  grid-column: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.375rem;
 }
 
 .typeset .drop-draft-notes {
@@ -84,22 +103,28 @@
 }
 
 .typeset .drop-draft-notes > *,
-.typeset .drop-draft-reply > * {
+.typeset .drop-draft-reply > *,
+.typeset .drop-draft-reply-text > * {
   margin-block: 0.5em;
 }
 
 .typeset .drop-draft-notes > :first-child,
-.typeset .drop-draft-reply > :first-child {
+.typeset .drop-draft-reply > :first-child,
+.typeset .drop-draft-reply-text > :first-child {
   margin-top: 0;
 }
 
 .typeset .drop-draft-notes > :last-child,
-.typeset .drop-draft-reply > :last-child {
+.typeset .drop-draft-reply > :last-child,
+.typeset .drop-draft-reply-text > :last-child {
   margin-bottom: 0;
 }
 
 .typeset .drop-draft-reply {
-  margin: 0.625rem 3rem 0;
+  grid-row: 2;
+  grid-column: 2;
+  min-width: 0;
+  margin: 0.375rem 3rem 0.25rem;
   padding: 0.625rem 1rem 0.75rem;
   border-left: 2px solid var(--drop-draft-line);
   border-radius: 0 0.375rem 0.375rem 0;
@@ -127,7 +152,8 @@
   font-weight: 400;
 }
 
-.typeset .drop-draft-copy {
+.typeset .drop-draft-copy,
+.typeset .drop-draft-act {
   display: none;
   align-items: center;
   gap: 0.375rem;
@@ -145,12 +171,71 @@
   box-shadow: 0 1px 1px rgb(0 0 0 / 0.04);
 }
 
-:root[data-drop-drafts] .typeset .drop-draft-copy {
+:root[data-drop-drafts] .typeset .drop-draft-copy,
+:root[data-drop-draft-tools] .typeset .drop-draft-act {
   display: inline-flex;
 }
 
-.typeset .drop-draft-copy:hover {
+.typeset .drop-draft-act {
+  justify-content: center;
+}
+
+.typeset .drop-draft-act[data-draft-act="use-reply"] {
+  border-color: var(--drop-draft-line);
+  color: var(--drop-draft-tone);
+  font-weight: 600;
+}
+
+.typeset .drop-draft-copy:hover,
+.typeset .drop-draft-act:hover {
   background: var(--muted);
+}
+
+/* Level with the reply's header, in the column of Copy prompt. */
+.typeset .drop-draft-reply-actions {
+  grid-row: 2;
+  grid-column: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.375rem;
+  margin-top: 0.375rem;
+}
+
+.typeset .drop-draft-delete {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 0.25rem);
+  display: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.3125rem;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  translate: 0 -50%;
+}
+
+:root[data-drop-draft-tools] .typeset .drop-draft-delete {
+  display: grid;
+}
+
+.typeset .drop-draft-delete:hover,
+.typeset .drop-draft-delete:focus-visible {
+  background: var(--muted);
+  color: #dc2626;
+}
+
+.typeset .drop-draft-delete svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.typeset .drop-draft-reply[data-draft-stale] .drop-draft-reply-head {
+  color: var(--muted-foreground);
 }
 
 .typeset .drop-draft-copy svg {
@@ -178,15 +263,18 @@
   box-sizing: border-box;
 }
 
-:root[data-drop-draft-mode] .typeset .drop-draft-body[data-draft-source] > .drop-draft-notes {
+:root[data-drop-draft-mode] .typeset .drop-draft-body[data-draft-source] > .drop-draft-notes,
+:root[data-drop-draft-mode] .typeset .drop-draft-reply[data-draft-reply-source] > .drop-draft-reply-text {
   cursor: text;
 }
 
-:root[data-drop-draft-mode] .typeset .drop-draft-body[data-draft-source] > .drop-draft-notes:hover {
+:root[data-drop-draft-mode] .typeset .drop-draft-body[data-draft-source] > .drop-draft-notes:hover,
+:root[data-drop-draft-mode] .typeset .drop-draft-reply[data-draft-reply-source] > .drop-draft-reply-text:hover {
   box-shadow: 0 0 0 1px var(--drop-draft-line);
 }
 
-.typeset .drop-draft[data-draft-editing] .drop-draft-notes {
+.typeset .drop-draft[data-draft-editing="notes"] .drop-draft-notes,
+.typeset .drop-draft[data-draft-editing="reply"] .drop-draft-reply-text {
   visibility: hidden;
 }
 
@@ -214,23 +302,41 @@
     row-gap: 0.5rem;
   }
 
-  .typeset .drop-draft-tag {
+  .typeset .drop-draft-lead {
     justify-self: start;
-    grid-column: 1;
+    gap: 0.25rem;
+  }
+
+  .typeset .drop-draft-delete {
+    position: static;
+    order: 1;
+    translate: none;
   }
 
   .typeset .drop-draft-body {
+    grid-row: 2;
     grid-column: 1 / -1;
   }
 
-  .typeset .drop-draft-copy {
+  .typeset .drop-draft-actions {
     grid-row: 1;
     grid-column: 2;
+    flex-direction: row;
     justify-self: end;
   }
 
   .typeset .drop-draft-reply {
+    grid-row: 3;
+    grid-column: 1 / -1;
     margin-inline: 1rem 0;
+  }
+
+  .typeset .drop-draft-reply-actions {
+    grid-row: 4;
+    grid-column: 1 / -1;
+    flex-direction: row;
+    justify-self: end;
+    margin-top: 0;
   }
 }
 

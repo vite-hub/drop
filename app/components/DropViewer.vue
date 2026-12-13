@@ -23,7 +23,7 @@ import { describeTime } from "comark-time"
 import { resourceLabel } from "#shared/resources"
 import { SHARE_ICONS } from "#shared/share"
 import type { UiControl } from "#shared/ui-usage"
-import { MAX_DRAFT_NOTES, type DraftWrite } from "#shared/draft-blocks"
+import { MAX_DRAFT_NOTES, MAX_DRAFT_REPLY, type DraftWrite } from "#shared/draft-blocks"
 import type { DraftPlace, DraftTarget } from "~/composables/useViewerFrame"
 import type { CommandPaletteItem, DropdownMenuItem } from "@nuxt/ui"
 import type {
@@ -194,6 +194,7 @@ function toggleComments() {
 }
 const commentMode = ref(false)
 const draftMode = ref(false)
+const draftTools = ref(false)
 const usage = useUiUsage({
   pill: () => reviewDock.value?.toolbar,
   menuPortal: () => moreMenu.value?.portal,
@@ -716,6 +717,8 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     draftMode,
     draftOpen: (open) => openDraftNotes(open),
     draftMove: (place) => draftNotes.value && (draftNotes.value = { ...draftNotes.value, place }),
+    draftAct: (act, id) => void runDraftAct(act, id),
+    draftTools,
     heading: (id, copySection) => {
       const here = new URL(route.fullPath, link.value)
       here.hash = id
@@ -1664,6 +1667,7 @@ function toggleDraftMode() {
   return true
 }
 watch(canDraft, (available) => !available && (draftMode.value = false))
+watch(canDraft, (available) => (draftTools.value = available), { immediate: true })
 watch(draftMode, (on) => {
   if (!on) return
   commentMode.value = false
@@ -1675,6 +1679,7 @@ type DraftNotes = { write: DraftTarget; source: string; place: DraftPlace; key: 
 const draftNotes = shallowRef<DraftNotes>()
 const draftNotesKey = (write: DraftTarget) => {
   if (write.op === "edit") return `drop-draft-notes:${drop.value.id}:#${write.id}`
+  if (write.op === "reply") return `drop-draft-notes:${drop.value.id}:reply#${write.id}`
   const { anchor } = write
   const at = anchor.kind === "draft" ? `after#${anchor.id}` : `${anchor.key.slice(0, 120)}:${anchor.nth}`
   return `drop-draft-notes:${drop.value.id}:${at}`
@@ -1685,8 +1690,21 @@ const forgetDraftNotes = (key: string) => {
   } catch {}
 }
 function openDraftNotes({ write, source, place }: Omit<DraftNotes, "key" | "saving">) {
-  if (!draftMode.value || !canDraft.value || draftNotes.value) return send({ type: "draft-close" })
+  if (write.op === "reply" && canDraft.value && !draftMode.value) draftMode.value = true
+  if (!draftMode.value || !canDraft.value || draftNotes.value || draftActing.value) return send({ type: "draft-close" })
   draftNotes.value = { write, source, place, key: draftNotesKey(write), saving: false }
+}
+const draftActing = ref(false)
+async function runDraftAct(act: "delete" | "use-notes" | "use-reply", id: string) {
+  if (!canDraft.value || draftNotes.value || draftActing.value) return
+  draftActing.value = true
+  try {
+    await state.writeDraft(
+      act === "delete" ? { op: "delete", id } : { op: "use", id, from: act === "use-notes" ? "notes" : "reply" },
+    )
+  } finally {
+    draftActing.value = false
+  }
 }
 function closeDraftNotes() {
   draftNotes.value = undefined
@@ -1702,17 +1720,23 @@ async function commitDraftNotes(markdown: string) {
   const open = draftNotes.value
   if (!open || open.saving) return
   if (!markdown) return discardDraftNotes()
-  if (open.write.op === "edit" && markdown === open.source.trim()) {
+  if (open.write.op !== "add" && markdown === open.source.trim()) {
     forgetDraftNotes(open.key)
     return closeDraftNotes()
   }
-  if (markdown.length > MAX_DRAFT_NOTES)
-    return notify.alert("These notes are too long", `A draft holds up to ${MAX_DRAFT_NOTES} characters.`)
+  const limit = open.write.op === "reply" ? MAX_DRAFT_REPLY : MAX_DRAFT_NOTES
+  if (markdown.length > limit)
+    return notify.alert(
+      open.write.op === "reply" ? "This reply is too long" : "These notes are too long",
+      `A draft's ${open.write.op === "reply" ? "reply" : "notes"} hold up to ${limit} characters.`,
+    )
   draftNotes.value = { ...open, saving: true }
   const write: DraftWrite =
     open.write.op === "edit"
       ? { op: "edit", id: open.write.id, notes: markdown }
-      : { op: "add", anchor: open.write.anchor, notes: markdown }
+      : open.write.op === "reply"
+        ? { op: "reply", id: open.write.id, text: markdown }
+        : { op: "add", anchor: open.write.anchor, notes: markdown }
   const saved = await state.writeDraft(write)
   if (draftNotes.value?.key !== open.key) return
   if (!saved) {
@@ -3261,6 +3285,7 @@ watch(
                 :place="draftNotes.place"
                 :storage-key="draftNotes.key"
                 :saving="draftNotes.saving"
+                :part="draftNotes.write.op === 'reply' ? 'reply' : 'notes'"
                 @commit="commitDraftNotes"
                 @discard="discardDraftNotes"
                 @size="(height) => send({ type: 'draft-size', height })"

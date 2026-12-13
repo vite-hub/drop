@@ -264,6 +264,12 @@ const DRAFT_COPY_ICON =
 const DRAFT_SPARK =
   '<svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0l1.6 5.2L15 7l-5.4 1.8L8 14l-1.6-5.2L1 7l5.4-1.8z"/></svg>'
 
+const DRAFT_TRASH_ICON =
+  '<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M6.5 4.5V3a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1.5M4 4.5l.6 8.6a1 1 0 0 0 1 .9h4.8a1 1 0 0 0 1-.9l.6-8.6M6.75 7v4.5M9.25 7v4.5"/></svg>'
+
+const draftAct = (name: string, label: string, title: string) =>
+  `<button type="button" class="drop-draft-act" data-draft-act="${name}" title="${title}">${label}</button>`
+
 const isReplySlot = (node: Node) => Array.isArray(node) && node[0] === "template" && textValue(node[1].name) === "reply"
 const draftId = (attrs: Record<string, unknown>) => {
   const id = textValue(attrs.id)?.trim() ?? ""
@@ -301,16 +307,38 @@ const draftRenderer =
     const reply = (await renderDraftChildren(replyNodes)).trim()
     const author = textValue(attrs.author)?.trim()
     const agent = textValue(attrs.agent)?.trim()
-    const head = `${DRAFT_SPARK}Written from the draft${agent ? `<span>· ${escapeHtml(agent)}</span>` : ""}`
-    const action = target
-      ? `<button type="button" class="drop-draft-copy" data-draft-prompt="${target}">${DRAFT_COPY_ICON}<span>Copy prompt</span></button>`
+    const edited = textValue(attrs.edited)?.trim()
+    const stale = [attrs.stale, attrs[":stale"]].some((value) => value === true || value === "true" || value === "")
+    const replySource = target && id ? ranges.get(id)?.reply?.source : undefined
+    const head =
+      `${DRAFT_SPARK}${stale ? "Written from earlier notes" : "Written from the draft"}` +
+      (agent ? `<span>· ${escapeHtml(agent)}</span>` : "") +
+      (edited ? `<span>· edited by ${escapeHtml(edited)}</span>` : "")
+    const useNotes = draftAct(
+      "use-notes",
+      "Use notes",
+      "Put the notes in the doc as normal text, in place of the draft",
+    )
+    const actions = target
+      ? `<div class="drop-draft-actions"><button type="button" class="drop-draft-copy" data-draft-prompt="${target}">${DRAFT_COPY_ICON}<span>Copy prompt</span></button>` +
+        `${reply ? "" : useNotes}</div>`
       : `<aside class="callout drop-draft-warning" data-kind="warning"><p><code>::draft</code> needs ${id ? "a unique id" : "an id"} so a prompt can point at it, for example <code>::draft{#d1}</code>.</p></aside>`
+    const trash = target
+      ? `<button type="button" class="drop-draft-delete" data-draft-act="delete" aria-label="Delete draft #${target}" title="Delete this draft, notes and reply">${DRAFT_TRASH_ICON}</button>`
+      : ""
+    const replyHtml = reply
+      ? `<div class="drop-draft-reply"${replySource === undefined ? "" : ` data-draft-reply-source="${escapeHtml(replySource)}"`}${stale ? " data-draft-stale" : ""}>` +
+        `<p class="drop-draft-reply-head">${head}</p><div class="drop-draft-reply-text">${reply}</div></div>` +
+        (target
+          ? `<div class="drop-draft-reply-actions">${draftAct("use-reply", "Use", "Put this reply in the doc as normal text, in place of the draft")}` +
+            `${replySource === undefined ? "" : draftAct("edit-reply", "Edit", "Edit this reply")}${useNotes}</div>`
+          : "")
+      : ""
     return (
       `<section class="drop-draft"${target ? ` id="draft-${target}" data-draft="${target}"` : ""}>` +
-      `<span class="drop-draft-tag"${author ? ` title="Notes by ${escapeHtml(author)}"` : ""}>Draft</span>` +
-      `<div class="drop-draft-body"${editable}><div class="drop-draft-notes">${notes}</div>` +
-      (reply ? `<div class="drop-draft-reply"><p class="drop-draft-reply-head">${head}</p>${reply}</div>` : "") +
-      `</div>${action}</section>`
+      `<span class="drop-draft-lead">${trash}<span class="drop-draft-tag"${author ? ` title="Notes by ${escapeHtml(author)}"` : ""}>Draft</span></span>` +
+      `<div class="drop-draft-body"${editable}><div class="drop-draft-notes">${notes}</div></div>` +
+      `${actions}${replyHtml}</section>`
     )
   }
 
