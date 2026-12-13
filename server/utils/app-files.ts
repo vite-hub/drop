@@ -22,7 +22,7 @@ const standaloneCookie = (event: H3Event) => (event.url.protocol === "https:" ? 
 
 export async function redeemAppGrant(event: H3Event, mode: AppMode): Promise<Response | null> {
   const origin = event.req.headers.get("origin")
-  if (!origin || !standaloneOrigins(event)) return null
+  if (!origin || !(await standaloneOrigins(event))) return null
   assertBodySize(event, 768)
   const sealed = await event.req.text()
   const grant = await unseal(event, "app-files", Grant, sealed, 768)

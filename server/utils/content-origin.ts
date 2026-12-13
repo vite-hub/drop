@@ -1,5 +1,4 @@
 import type { H3Event } from "vite-hub/server"
-import { getDomain } from "tldts"
 import { deriveSecret, useServerEnv } from "vite-hub/env"
 import { siteMatches } from "#shared/review"
 import { escapeRegExp } from "#shared/utils/text"
@@ -120,9 +119,10 @@ export function contentHost(event: H3Event): "content" | ContentMode | "stray" |
   )
 }
 
-export function standaloneOrigins(event: H3Event): boolean {
+export async function standaloneOrigins(event: H3Event): Promise<boolean> {
   const config = configured(event)?.perDrop
   if (!config) return false
+  const { getDomain } = await import("tldts")
   const site = (mode: ContentMode) =>
     getDomain(`${config.prefix}${mode}-${"a".repeat(26)}${config.suffix}`, { allowPrivateDomains: true })
   const launch = site("launch")

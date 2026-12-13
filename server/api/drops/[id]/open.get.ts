@@ -21,7 +21,7 @@ export default defineHandler(async (event) => {
     drop.trashedAt !== null ||
     drop.expired ||
     !permissions(drop, who).view ||
-    !standaloneOrigins(event) ||
+    !(await standaloneOrigins(event)) ||
     !(await canOpenApp(drop.ownerId))
   )
     throw new HTTPError({ status: 404, statusText: "Standalone app is unavailable" })

@@ -7,6 +7,7 @@ const { contentHost, contentOrigin, FRAME_HOST_HTML, onOwnOrigin } =
   await import("../../server/utils/content-origin.ts")
 const isContentRequest = (event) => contentHost(event) === "content"
 const { default: contentMiddleware } = await import("../../server/middleware/0.05.content-origin.ts")
+const { default: membersOnly } = await import("../../server/middleware/0.2.members-only.ts")
 const { default: detailHandler } = await import("../../server/api/drops/[id].get.ts")
 const { default: openHandler } = await import("../../server/api/drops/[id]/open.get.ts")
 const { isHashedAsset, serveAppFile } = await import("../../server/utils/app-files.ts")
@@ -495,13 +496,28 @@ async function cachedAppFor(id, paths) {
   }
 }
 
-function openApp(id, mode) {
+async function openApp(id, mode) {
   const event = request(
     `https://drop.example/api/drops/${id}/open?${new URLSearchParams({ mode, path: "/guide#top" })}`,
   )
   event.context.params = { id }
+  await membersOnly(event)
   return openHandler(event)
 }
+
+test("signed-out readers on a members-only instance can launch public apps but not private ones", async ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => {
+    state.members = ""
+  })
+  state.members = "github-org:acme"
+  state.who = null
+  await cachedAppFor("public-launch", ["index.html"])
+  for (const mode of ["app", "isolated"]) assert.equal((await openApp("public-launch", mode)).status, 303)
+  sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'public-launch'").run()
+  await assert.rejects(() => openApp("public-launch", "app"), { status: 404 })
+})
 
 test("Free apps stay in the viewer even with a valid grant and a warm file cache", async () => {
   state.quotasEnabled = true
