@@ -1,3 +1,4 @@
+import { useEventBus } from "@vueuse/core"
 import * as v from "valibot"
 import type { RouteLocationNormalizedLoaded } from "vue-router"
 import type { Lifetime } from "#shared/expiry"
@@ -409,6 +410,7 @@ export function useDropActions() {
         body: { folder: folder?.id ?? null },
       })
       invalidatePrefetchedDrop(moved)
+      useEventBus("drop:moved").emit()
       const around = [drop.parentId, folder?.id].flatMap((id) => (id == null ? [] : [keys.drop(id)]))
       await refreshNuxtData([...LISTS, keys.pinned, ...details(drop.id), ...around, ...folders()])
       notify.done(folder ? `Moved to ${folder.title}` : "Moved to the top")

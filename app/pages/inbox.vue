@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { breakpointsTailwind } from "@vueuse/core"
+import { breakpointsTailwind, useEventBus } from "@vueuse/core"
 import type { InboxItem } from "#shared/inbox"
 import type { InboxView } from "~/utils/inbox"
 
@@ -36,6 +36,7 @@ const next = computed(() => list.value.next.value)
 const status = computed(() => list.value.status.value)
 const error = computed(() => list.value.error.value)
 const refresh = () => list.value.refresh()
+if (import.meta.client) useEventBus("drop:moved").on(refresh)
 watch(
   list,
   (active, previous) => {
