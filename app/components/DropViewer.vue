@@ -121,6 +121,12 @@ watch(
 )
 const hasComments = computed(() => drop.value.kind !== "folder")
 const recovery = useCommentsRecovery()
+onMounted(() => {
+  if (!hasComments.value) return
+  void import("~/components/CommentsRecovery.vue").catch((error: unknown) =>
+    reportClientError("recovery-preload", error),
+  )
+})
 const commentsOpen = ref(false)
 const unseen = ref(drop.value.unseen?.count ?? 0)
 let unseenRequest = 0
@@ -157,18 +163,6 @@ function showComments() {
   tool.value = "browse"
   commentsOpen.value = true
   detailsPop.value = false
-}
-async function showUnsent() {
-  if (!delivery.value.reasonByThread.size || popover.value?.type === "new" || siteRef.value?.pending) {
-    recovery.open.value = true
-    return
-  }
-  commentMode.value = false
-  listBefore = true
-  popover.value = null
-  await nextTick()
-  commentsStatus.value = "open"
-  showComments()
 }
 function hideComments() {
   if (popover.value?.type === "thread") popover.value = null
@@ -933,6 +927,7 @@ onKeyStroke("Escape", (event) => {
     event.defaultPrevented ||
     inPhoneQuestion(event) ||
     fromWidget(event) ||
+    recovery.open.value ||
     shareOpen.value ||
     lightbox.value ||
     editing.value
@@ -2186,7 +2181,11 @@ watch(seenList, (messages, previous) => {
 const delivery = computed(() =>
   panelDelivery(panelComments.value, outbox.entries.value, outbox.clock(second.value.getTime())),
 )
-const deliveryCount = computed(() => delivery.value.count + outbox.heldIds.value.length)
+const deliveryCount = computed(() =>
+  delivery.value.count || outbox.heldIds.value.length || recovery.open.value
+    ? outbox.entries.value.length + outbox.heldIds.value.length
+    : 0,
+)
 const recoveryCount = computed(() => delivery.value.unlisted.length + outbox.heldIds.value.length)
 const unlistedHere = computed(() => delivery.value.unlisted.some((entry) => dropOf(entry) === drop.value.id))
 provideDropComments({
@@ -2228,6 +2227,7 @@ const reviewing = computed(
     awaitingSpot.value ||
     Boolean(siteRef.value?.pending) ||
     shareOpen.value ||
+    (recovery.open.value && recovery.docked.value) ||
     moreOpen.value ||
     detailsPop.value ||
     editNoteOpen.value ||
@@ -3131,7 +3131,8 @@ watch(
                 :can-use-mode="canUseCommentMode"
                 :count="openCount"
                 :unseen="unseen"
-                :waiting="deliveryCount"
+                :waiting="recovery.docked.value ? deliveryCount : 0"
+                :reference="reviewDock?.toolbar ?? undefined"
                 :list-open="commentsOpen && !popover"
                 :pins="
                   hasPageComments ||
@@ -3144,7 +3145,6 @@ watch(
                 :pins-shown="overlays.pins"
                 @toggle="toggleCommentMode"
                 @pins="toggleOverlay('pins')"
-                @unsent="showUnsent"
               >
                 <template #tools>
                   <Transition
