@@ -4,7 +4,6 @@
 @import "@nuxt/ui";
 /* The reader's typography, for the live editor (.drop-doc below). Only the .typeset rules: never shared/document-shell.css. */
 @import "comark-ui/typeset.css";
-@import "../../../shared/typeset.css";
 
 /* Drop's colors in shadcn's names (Neutral), shared with every drop's document. */
 @import "../../../shared/theme.css";
