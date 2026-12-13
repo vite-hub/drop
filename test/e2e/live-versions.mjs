@@ -1184,6 +1184,35 @@ await step("18. The Inbox and What’s new share the release’s read state", as
   await openInbox.waitFor()
   await writer.frameLocator('iframe[title="Live plan"]:not([inert])').getByText(V1).click()
   await openInbox.waitFor({ state: "hidden" })
+
+  const longDoc = await publish(owner, "Long touch plan", "A line to scroll past.\n\n".repeat(80))
+  const mobile = await browser.newContext({
+    storageState: await owner.storageState(),
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  })
+  try {
+    const phone = await mobile.newPage()
+    await open(phone, `/drops/${longDoc.id}`)
+    const link = phone.getByRole("link", { name: "Open Inbox" })
+    await inbox(phone).tap()
+    await link.waitFor({ timeout: WAIT })
+    await phone.touchscreen.tap(4, 200)
+    await link.waitFor({ state: "hidden", timeout: WAIT })
+
+    await inbox(phone).tap()
+    await link.waitFor({ timeout: WAIT })
+    const touch = await mobile.newCDPSession(phone)
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 4, y: 380 }] })
+    for (const y of [340, 300, 260, 220, 180]) {
+      await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 4, y }] })
+    }
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    await link.waitFor({ state: "hidden", timeout: WAIT })
+  } finally {
+    await mobile.close()
+  }
 })
 
 await step("19. A shared folder delivers site comments only to followers who can still see it", async (check) => {
@@ -1347,6 +1376,26 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   await button(/Show 2 updates/).click()
   check(await until(async () => (await inbox())[0]), "opening the mention reads it")
   assert.deepEqual(await inbox(), [true, false])
+
+  const preview = await tab(member)
+  await open(preview, `/drops/${doc.id}`)
+  await preview
+    .locator(BAR)
+    .getByRole("button", { name: /^Inbox/ })
+    .click()
+  const bodyStyle = async (name, body) => {
+    const text = preview.getByRole("button", { name }).getByText(body)
+    await text.waitFor({ timeout: WAIT })
+    return text.evaluate((element) => {
+      const { color, fontWeight } = getComputedStyle(element)
+      return { color, weight: Number(fontWeight) }
+    })
+  }
+  const readStyle = await bodyStyle(/^(?!Unread,).*Table for two/, /Table for two/)
+  const unreadStyle = await bodyStyle(/^Unread,.*both tickets/, /both tickets/)
+  check(unreadStyle.color !== readStyle.color && unreadStyle.weight > readStyle.weight, "unread previews stand out")
+  await preview.close()
+
   await mark(page)
   await page.keyboard.press("j")
   await page.locator('button[aria-current="true"]').filter({ hasText: "both tickets" }).waitFor()

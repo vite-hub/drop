@@ -81,7 +81,10 @@ const label = computed(() =>
       <span v-if="subject" class="col-span-full block truncate text-sm font-medium text-highlighted">
         {{ subject }}
       </span>
-      <span class="line-clamp-2 text-sm break-words text-toned" :class="isUnread && 'text-default'">
+      <span
+        class="line-clamp-2 text-sm break-words"
+        :class="[isUnread ? 'text-default' : 'text-toned', compact && isUnread && 'font-medium']"
+      >
         <template v-if="mention">
           <span
             class="inline-flex items-center gap-1 rounded-full bg-elevated pr-1.5 align-middle text-xs font-medium text-highlighted"

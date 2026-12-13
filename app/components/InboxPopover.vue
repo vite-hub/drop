@@ -45,6 +45,8 @@ function open(item: InboxItem, close: () => void) {
       aria-hidden="true"
       class="fixed inset-x-0 top-0 bottom-(--vitehub-page-bar) z-40 hidden cursor-pointer pointer-coarse:block"
       @click="opened = false"
+      @touchend.prevent="opened = false"
+      @touchcancel="opened = false"
     />
   </Teleport>
   <UPopover
