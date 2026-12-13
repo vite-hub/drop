@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { computed, effectScope, getCurrentScope, onScopeDispose, ref, shallowRef, toRaw, watch } from "vue"
 import { createMemoryHistory, createRouter } from "vue-router"
-import { currentFolderMove, useFolderReview } from "../../app/composables/useFolderReview.ts"
+import { currentFolderMove, useFolderReview, warmDrop } from "../../app/composables/useFolderReview.ts"
 import { useViewerKey } from "../../app/composables/useViewerKey.ts"
 import { keys } from "../../app/utils/keys.ts"
 import {
@@ -154,6 +154,22 @@ test.each([false, true])(
     }
   },
 )
+
+test("Inbox preloads a queued version and its comments without replacing the latest drop", async () => {
+  const fetch = vi.fn(async (url) => ({ url }))
+  mockViewer(fetch)
+  vi.stubGlobal("navigator", { onLine: true })
+  for (const [name, value] of Object.entries({ keys, prefetch, prefetchedDropKey })) vi.stubGlobal(name, value)
+  warmDrop({ id: "queued" }, { version: 3 })
+  await new Promise(setImmediate)
+  assert.deepEqual(fetch.mock.calls, [
+    ["/api/drops/queued", { query: { prefetch: 1, in: undefined, v: 3 }, priority: "auto" }],
+    ["/api/drops/queued/comments", { query: { v: 3 }, priority: "auto" }],
+  ])
+  const direct = prefetchedData(undefined, prefetchedDropKey)
+  assert.equal(direct(keys.drop("queued"), app, initial), undefined)
+  assert.deepEqual(direct(keys.drop("queued", 3), app, initial), { url: "/api/drops/queued" })
+})
 
 test("an open folder item fetches its neighbours ahead, and each one is served once", async () => {
   const fetch = vi.fn(async (url) => ({ url }))

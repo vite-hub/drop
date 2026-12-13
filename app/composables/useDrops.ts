@@ -25,7 +25,7 @@ export function useSidebarDrops() {
   const { data: all } = useNuxtData<DropSummary[]>(keys.drops)
   return {
     drops: computed(() => (all.value?.length ? all.value : tree.value.drops)),
-    total: computed(() => all.value?.length || tree.value.total),
+    total: computed(() => tree.value.total),
     complete: computed(() => Boolean(all.value?.length)),
     status,
   }

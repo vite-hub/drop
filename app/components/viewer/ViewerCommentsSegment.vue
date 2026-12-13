@@ -3,6 +3,9 @@ import { CommentTrigger } from "vite-hub/ui"
 
 const on = defineModel<boolean>("on", { required: true })
 defineProps<{
+  hideTrigger?: boolean
+  iconOnly?: boolean
+  shortcut?: string
   count: number
   unseen?: number
   waiting?: number
@@ -22,8 +25,9 @@ const emit = defineEmits<{ toggle: []; pins: [] }>()
     aria-label="Comments"
   >
     <UTooltip
+      v-if="!hideTrigger"
       :text="on ? 'Stop commenting' : canUseMode ? 'Comment on the page' : 'Show comments'"
-      :kbds="['C']"
+      :kbds="shortcut ? [shortcut] : undefined"
       :content="{ side: 'top', sideOffset: 8 }"
     >
       <CommentTrigger
@@ -32,7 +36,8 @@ const emit = defineEmits<{ toggle: []; pins: [] }>()
         :unseen="unseen"
         :aria-controls="canUseMode ? undefined : 'drop-comments'"
         :aria-expanded="canUseMode ? undefined : listOpen"
-        aria-keyshortcuts="C"
+        :aria-keyshortcuts="shortcut"
+        :icon-only="iconOnly"
         class="shrink-0"
         data-review-trigger
         data-usage="comments"
@@ -70,6 +75,9 @@ const emit = defineEmits<{ toggle: []; pins: [] }>()
 
 <style scoped>
 /* A faint track behind the buttons. A hovered button adds the pill's 8% on top, so it still shows. */
+.comment-track:not(:has(button)) {
+  display: none;
+}
 .comment-track {
   background: rgb(255 255 255 / 7%);
 }

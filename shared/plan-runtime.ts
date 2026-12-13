@@ -2246,6 +2246,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   ${KEY_SCROLL}
   const keyScroll = keyScroller(() => tool === "mark");
   ${PALETTE_KEY}
+  let viewerKeys = [], viewerUndo = false;
 
   let pendingFocus;
   let focusTimer;
@@ -2290,6 +2291,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.type === "hold-selection" && lastRange) { drafted = lastRange; if (highlights) CSS.highlights.set("vh-comment-draft", new Highlight(drafted)); render(); }
     // Answered once the page is held, so Drop can take focus without the page seeing it go (EVENT_HOLD).
     if (m.type === "tool" && /^(browse|comment|measure|mark)$/.test(m.tool)) { pointComments = m.pointComments === true; clickComments = m.clickComments === true; if (m.pen) setPen(m.pen); setTool(m.tool); post({ type: "tool", tool }); }
+    if (m.type === "viewer-shortcuts") { viewerKeys = Array.isArray(m.keys) ? m.keys : []; viewerUndo = m.undo === true; }
     if (m.type === "pen") setPen(m);
     if (m.type === "swipe") { swipeOn = m.on === true; if (!swipeOn) stopSwipe(); }
     if (m.type === "selection-scope" && m.scope !== selectionScope) { selectionScope = m.scope; cursors.resetSelection(); }
@@ -2376,6 +2378,18 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (tool === "mark" && !typing && !e.altKey && !e.defaultPrevented) {
       if (key === "enter") { e.preventDefault(); return finishMark(); }
       if ((e.metaKey || e.ctrlKey) && key === "z") { e.preventDefault(); return undoMark(); }
+    }
+    if ((viewerKeys.length || viewerUndo) && tool !== "mark" && !typing && !e.defaultPrevented && !e.isComposing && !e.altKey && !openLayer()) {
+      const modified = e.metaKey || e.ctrlKey;
+      const shortcut = (e.shiftKey ? "Shift+" : "") + key.toUpperCase();
+      const forwarded = modified
+        ? viewerUndo && !e.shiftKey && key === "z" && "undo"
+        : !lastQuote && getSelection()?.isCollapsed !== false && viewerKeys.includes(shortcut) && shortcut;
+      if (forwarded) {
+        e.preventDefault();
+        if (!e.repeat) post({ type: "viewer-shortcut", key: forwarded });
+        return;
+      }
     }
     if (e.metaKey || e.ctrlKey || e.altKey || typing || e.defaultPrevented) return;
     // With text selected, C comments on it and E suggests an edit to it: the bar over it is outside the page's focus.

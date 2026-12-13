@@ -1175,8 +1175,44 @@ await step("18. The Inbox and What’s new share the release’s read state", as
   await open(writer, path)
   check(!(await whatsNew.count()), "the sidebar notice stays gone after reload")
   await inbox(writer).click()
-  await writer.getByRole("link", { name: "Open Inbox" }).waitFor()
+  const openInbox = writer.getByRole("link", { name: "Open Inbox" })
+  await openInbox.waitFor()
   check(!(await notice.count()), "the read release stays out of Inbox")
+  await inbox(writer).click()
+  await openInbox.waitFor({ state: "hidden" })
+  await inbox(writer).click()
+  await openInbox.waitFor()
+  await writer.frameLocator('iframe[title="Live plan"]:not([inert])').getByText(V1).click()
+  await openInbox.waitFor({ state: "hidden" })
+
+  const longDoc = await publish(owner, "Long touch plan", "A line to scroll past.\n\n".repeat(80))
+  const mobile = await browser.newContext({
+    storageState: await owner.storageState(),
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  })
+  try {
+    const phone = await mobile.newPage()
+    await open(phone, `/drops/${longDoc.id}`)
+    const link = phone.getByRole("link", { name: "Open Inbox" })
+    await inbox(phone).tap()
+    await link.waitFor({ timeout: WAIT })
+    await phone.touchscreen.tap(4, 200)
+    await link.waitFor({ state: "hidden", timeout: WAIT })
+
+    await inbox(phone).tap()
+    await link.waitFor({ timeout: WAIT })
+    const touch = await mobile.newCDPSession(phone)
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 4, y: 380 }] })
+    for (const y of [340, 300, 260, 220, 180]) {
+      await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 4, y }] })
+    }
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    await link.waitFor({ state: "hidden", timeout: WAIT })
+  } finally {
+    await mobile.close()
+  }
 })
 
 await step("19. A shared folder delivers site comments only to followers who can still see it", async (check) => {
@@ -1309,8 +1345,8 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
     password: "live-versions-password",
   })
   const doc = await publish(member, "Weekend in Ordesa", "Bus tickets.\n\nBook a table.")
-  const comment = (context, quote, body, mentions = []) =>
-    api(context, `/api/drops/${doc.id}/comments`, {
+  const comment = (context, drop, quote, body, mentions = []) =>
+    api(context, `/api/drops/${drop.id}/comments`, {
       kind: "text",
       selector: "p",
       ox: 0,
@@ -1320,12 +1356,12 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
       mentions,
       requestId: crypto.randomUUID(),
     })
-  const first = await comment(member, "Bus tickets.", "Have you bought the tickets?")
+  const first = await comment(member, doc, "Bus tickets.", "Have you bought the tickets?")
   await api(owner, `/api/comments/${first.id}/replies`, {
     body: "I have both tickets.",
     requestId: crypto.randomUUID(),
   })
-  await comment(owner, "Book a table.", "@Alex Table for two?", [user.id])
+  await comment(owner, doc, "Book a table.", "@Alex Table for two?", [user.id])
   const page = await tab(member)
   const button = (name) => page.getByRole("button", { name })
   const inbox = async () => (await api(member, "/api/inbox")).items.map((item) => item.read)
@@ -1340,6 +1376,7 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   await button(/Show 2 updates/).click()
   check(await until(async () => (await inbox())[0]), "opening the mention reads it")
   assert.deepEqual(await inbox(), [true, false])
+
   await mark(page)
   await page.keyboard.press("j")
   await page.locator('button[aria-current="true"]').filter({ hasText: "both tickets" }).waitFor()
@@ -1355,30 +1392,68 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   const finish = page.locator(BAR).getByRole("button", { name: "Done", exact: true })
   await finish.click()
   await finish.waitFor({ state: "hidden" })
-  await button("Back to Inbox").click()
+  await button("Undo").waitFor()
   await button(/Table for two/).waitFor()
   check(!(await button(/both tickets/).count()), "Done only removes the selected thread")
-  await page.getByRole("radio", { name: "Done" }).click()
+  await page.getByRole("group", { name: "Inbox view" }).getByRole("button", { name: "Done" }).click()
   await button(/both tickets/).waitFor()
   await button("Restore").click()
   await page.getByText("Nothing marked as done yet.").waitFor()
-  await page.getByRole("radio", { name: "Inbox" }).click()
+  await page.getByRole("group", { name: "Inbox view" }).getByRole("button", { name: "Inbox" }).click()
   await button(/Hide 2 updates/).waitFor()
+  await page.close()
+
+  const hotel = await publish(member, "Accommodation", "Book a room.")
+  await comment(owner, hotel, "Book a room.", "@Alex Which hotel?", [user.id])
+  const preview = await tab(member)
+  await open(preview, `/drops/${doc.id}`)
+  await preview
+    .locator(BAR)
+    .getByRole("button", { name: /^Inbox/ })
+    .click()
+  const bodyStyle = async (name, body) => {
+    const text = preview.getByRole("button", { name }).getByText(body)
+    await text.waitFor({ timeout: WAIT })
+    return text.evaluate((element) => {
+      const { color, fontWeight } = getComputedStyle(element)
+      return { color, weight: Number(fontWeight) }
+    })
+  }
+  const readStyle = await bodyStyle(/^(?!Unread,).*Table for two/, /Table for two/)
+  const unreadStyle = await bodyStyle(/^Unread,.*Which hotel/, /Which hotel/)
+  check(unreadStyle.color !== readStyle.color && unreadStyle.weight > readStyle.weight, "unread previews stand out")
   await member.close()
 })
 
 await step("23. Read, finish and restore private cards from the Inbox queue", async (check) => {
   await owner.grantPermissions(["clipboard-read", "clipboard-write"], { origin: origin.origin })
   const folder = await api(owner, "/api/folders", { title: "Decisions" })
+  const cards = new Map()
   for (const title of ["Book tickets", "Pick a hotel"]) {
     const card = await api(owner, "/api/drops", { filename: "plan.md", title, content: "# " + title })
+    cards.set(title, card.id)
     await api(owner, `/api/drops/${card.id}`, { folder: folder.id }, "PATCH")
   }
   await api(owner, "/api/inbox/follow", { folderId: folder.id, follow: true, queue: true }, "PUT")
   const page = await tab(owner)
   await page.goto(new URL("/inbox?view=queue", origin).href)
   const selected = (title) => page.locator('button[aria-current="true"]').filter({ hasText: title }).waitFor()
+  const preview = (title) =>
+    page.frameLocator(`iframe[title="${title}"]:not([inert])`).getByRole("heading", { name: title })
+  const bar = page.locator(BAR)
+  const tickets = (url) => url.pathname === `/api/drops/${cards.get("Book tickets")}/comments`
+  let loadingTickets = false
+  const releaseTickets = Promise.withResolvers()
+  await page.route(tickets, async (route) => {
+    loadingTickets = true
+    await releaseTickets.promise
+    await route.continue()
+  })
   await page.getByRole("button", { name: /Pick a hotel/ }).waitFor()
+  check(
+    !(await page.locator("#drop-panel-inbox-list li").getByRole("button", { name: "Done", exact: true }).count()),
+    "Done stays in the viewer",
+  )
   await page.keyboard.press("j")
   await selected("Pick a hotel")
   await page.locator(BAR).waitFor()
@@ -1394,19 +1469,46 @@ await step("23. Read, finish and restore private cards from the Inbox queue", as
   await panel.getByRole("radio", { name: /Only me/, checked: true }).waitFor()
   await panel.getByRole("button", { name: "Close sharing" }).click()
   await panel.waitFor({ state: "hidden" })
-  await page.keyboard.press("j")
-  await selected("Book tickets")
+  try {
+    await page.keyboard.press("j")
+    await selected("Book tickets")
+    assert.ok(await until(() => loadingTickets), "the incoming card's comments are still loading")
+    await preview("Pick a hotel").waitFor()
+    await bar.getByRole("button", { name: "Done", exact: true }).waitFor({ state: "hidden" })
+  } finally {
+    releaseTickets.resolve()
+    await page.unrouteAll({ behavior: "wait" })
+  }
+  await preview("Book tickets").waitFor()
+  await bar.getByRole("button", { name: "Done", exact: true }).waitFor()
   await page.keyboard.press("k")
   await selected("Pick a hotel")
-  await page.locator(BAR).getByRole("button", { name: "Done", exact: true }).click()
+  await preview("Pick a hotel").waitFor()
+  await bar.getByRole("button", { name: "More", exact: true }).click()
+  await page.getByRole("menuitem", { name: /Customize pill/ }).click()
+  const shortcut = page.getByLabel("Shortcut for Done")
+  assert.equal(await shortcut.inputValue(), "")
+  await shortcut.press("j")
+  await page.getByText(/J is taken/).waitFor()
+  await shortcut.press("f")
+  await page.locator("[data-pill-customize]").getByRole("button", { name: "Close" }).click()
+  await shortcut.waitFor({ state: "hidden" })
+  await preview("Pick a hotel").click()
+  await page.keyboard.press("f")
+  await selected("Book tickets")
+  await preview("Book tickets").click()
+  await page.keyboard.press("ControlOrMeta+z")
+  await selected("Pick a hotel")
+  await bar.getByRole("button", { name: "Done", exact: true }).click()
   await selected("Book tickets")
   const queue = async () => (await api(owner, "/api/inbox?view=queue")).items
   check((await queue()).length === 1, "reading the next card keeps it pending")
-  await page.getByRole("radio", { name: "Done" }).click()
+  await page.getByRole("group", { name: "Inbox view" }).getByRole("button", { name: "Done" }).click()
   await page.getByRole("button", { name: /Pick a hotel/ }).click()
   await page.locator(BAR).getByRole("button", { name: "Restore", exact: true }).click()
   check(await until(async () => (await queue()).length === 2), "Restore returns the card to the queue")
-  await page.getByRole("button", { name: "New message" }).click()
+  await page.getByRole("button", { name: "New drop" }).click()
+  await page.getByRole("menuitem", { name: "New message" }).click()
   const subject = page.getByPlaceholder("What it's about")
   await subject.pressSequentially("jk")
   assert.equal(await subject.inputValue(), "jk")
