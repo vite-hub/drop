@@ -1,5 +1,13 @@
 <script setup lang="ts">
-const { id, version } = defineProps<{ id: string; version?: number; step?: (by: number) => void }>()
+import type { InboxAction, InboxUndo } from "~/utils/inbox"
+
+const { id, version, action } = defineProps<{
+  id: string
+  version?: number
+  action: (id: string, version: number | undefined, ...args: Parameters<InboxAction>) => ReturnType<InboxAction>
+  step?: (by: number) => void
+  undo: InboxUndo
+}>()
 
 const { drop, comments } = provideDrop(
   () => id,
@@ -10,15 +18,24 @@ const viewerKey = useViewerKey(() => drop.data.value)
 useSeoMeta({ title: () => drop.data.value?.title ?? "Inbox" })
 const waiting = computed(() => waitingForReview(drop.error.value))
 const here = useHerePath()
+const resolveAction: InboxAction = (threadId) => action(id, version, threadId)
+const missingAction = computed(() => resolveAction())
 </script>
 
 <template>
-  <DropViewer v-if="drop.data.value" :key="viewerKey" :inbox-step="step">
-    <template #inbox-tools="tools"><slot v-bind="tools" /></template>
+  <DropViewer
+    v-if="drop.data.value"
+    :key="viewerKey"
+    :inbox-step="step"
+    :inbox-action="resolveAction"
+    :inbox-undo="undo"
+  >
+    <template #inbox-tools><slot /></template>
   </DropViewer>
   <UDashboardPanel v-else id="inbox-missing">
     <template #body>
-      <slot :thread-id="undefined" />
+      <InboxDone v-if="missingAction" v-bind="missingAction" />
+      <slot />
       <ContentUnavailable
         v-if="drop.error.value"
         :status="drop.error.value.status"

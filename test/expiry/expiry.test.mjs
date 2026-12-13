@@ -25,6 +25,7 @@ const { default: patchHandler } = await import("../../server/api/drops/[id].patc
 const { default: deleteHandler } = await import("../../server/api/drops/[id].delete.ts")
 const { default: visitHandler } = await import("../../server/api/drops/[id]/visit.post.ts")
 const { default: cleanup } = await import("../../server/schedules/cleanup.ts")
+const { TREE_ROWS } = await import("../../shared/types.ts")
 const { DAY_MS, expiryLabel } = await import("../../shared/expiry.ts")
 
 migrate()
@@ -528,6 +529,24 @@ test("an already trashed attachment of a live doc is visible and can be restored
   assert.deepEqual(await emptyTrashHandler(request("/api/trash", { method: "DELETE" })), { deleted: 0 })
   assert.ok(exists("adopted-image"))
   assert.ok(exists("live-doc"))
+})
+
+test("the sidebar counts every live root and includes an open drop beyond the first 500", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now })
+  for (let i = 0; i < 510; i++) insertDrop(`live-${i}`, { updated_at: now - i })
+  insertDrop("team", { kind: "folder", team_folder: 1 })
+  insertDrop("nested", { parent_id: "team" })
+  insertDrop("other", { owner_id: "someone" })
+  insertDrop("trashed", { trashed_at: now })
+  insertDrop("expired", { last_accessed_at: visitedDaysAgo(40) })
+
+  const tree = await listTree(who, undefined, "live-509")
+  assert.equal(tree.total, 510)
+  assert.deepEqual(
+    tree.drops.map((drop) => drop.id),
+    [...Array.from({ length: TREE_ROWS }, (_, i) => `live-${i}`), "live-509"],
+  )
+  assert.equal((await listTree(who, undefined, "other")).drops.length, TREE_ROWS)
 })
 
 test("drops in the Trash don't take the 500 slots of the drop list", async () => {

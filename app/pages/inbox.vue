@@ -21,10 +21,10 @@ const list = computed(() => (view.value === "queue" ? queue : done.value ? histo
 const tabs = computed(() =>
   (
     [
-      { value: "messages", label: "Inbox", icon: "i-mingcute-inbox-line" },
-      { value: "queue", label: "Queue", icon: "i-mingcute-list-check-line" },
-      { value: "done", label: "Done", icon: "i-mingcute-check-line" },
-      { value: "folders", label: "Folders", icon: "i-mingcute-folder-line" },
+      { value: "messages", label: "Inbox" },
+      { value: "queue", label: "Queue" },
+      { value: "done", label: "Done" },
+      { value: "folders", label: "Folders" },
     ] as const
   ).filter(
     (tab) =>
@@ -63,7 +63,6 @@ const open = (item: InboxItem) => go({ ...viewQuery.value, ...inboxQuery(item) }
 const openFolder = (id: string) => go({ view: "folders", drop: id, ...(full.value ? { full: "1" } : {}) })
 const openDrop = (id: string) => go({ drop: id, ...viewQuery.value })
 const showView = (value: InboxView) => go(value === "messages" ? {} : { view: value })
-const compose = () => go({ compose: "1" })
 const close = () => go(viewQuery.value)
 const sent = (id: string) => go({ conversation: id })
 const toggleFull = () => setQuery({ full: full.value ? undefined : "1" })
@@ -98,6 +97,16 @@ const rows = computed(() =>
 )
 const rowIndex = computed(() => rows.value.findIndex((row) => row.id === itemId.value))
 const scroll = useTemplateRef("scroll")
+if (import.meta.client) {
+  watchEffect(() => {
+    if (view.value === "folders" || composing.value) return
+    if (itemId.value && rowIndex.value === -1) return
+    const upcoming = rows.value[rowIndex.value + 1]
+    if (!upcoming?.drop || upcoming.drop.id === dropId.value) return
+    const query = inboxQuery(upcoming)
+    if (query.drop) warmDrop(upcoming.drop, { version: Number(query.v) || undefined })
+  })
+}
 async function step(by: number) {
   if (view.value === "folders" || composing.value || document.querySelector('[aria-modal="true"], :modal')) return
   const index = rowIndex.value < 0 ? (by > 0 ? 0 : rows.value.length - 1) : rowIndex.value + by
@@ -111,32 +120,100 @@ async function step(by: number) {
 useEventListener(
   "keydown",
   (event: KeyboardEvent) => {
-    if (event.key !== "j" && event.key !== "k") return
-    if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+    const undo = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z"
+    if (!undo && event.key !== "j" && event.key !== "k") return
+    if (
+      event.defaultPrevented ||
+      event.isComposing ||
+      event.altKey ||
+      (!undo && (event.ctrlKey || event.metaKey)) ||
+      event.shiftKey
+    )
       return
-    if (view.value === "folders" || composing.value) return
+    if (view.value === "folders" || composing.value || document.querySelector("[data-pill-customize]")) return
     const target = event.composedPath()[0]
     if (
       target instanceof HTMLElement &&
       (target.isContentEditable || target.getRootNode() !== document || target.closest("input,textarea,select"))
     )
       return
+    if (undo) {
+      if (!event.repeat && runUndo()) event.preventDefault()
+      return
+    }
     event.preventDefault()
     void step(event.key === "j" ? 1 : -1)
   },
   { capture: true },
 )
 
+const recent = shallowRef<{ item: InboxItem; thread: InboxItem[] }>()
+const undoMs = 8000
+const undoTimer = useTimeoutFn(() => (recent.value = undefined), undoMs, { immediate: false })
+watch(view, () => (recent.value = undefined))
+const saving = shallowRef<InboxItem>()
+const undoAvailable = computed(() =>
+  Boolean(recent.value && !saving.value && view.value !== "folders" && !composing.value),
+)
+function runUndo() {
+  if (
+    !undoAvailable.value ||
+    document.querySelector('[aria-modal="true"], :modal, [data-marker], [data-pill-customize]')
+  )
+    return false
+  void undoDone()
+  return true
+}
+async function undoDone() {
+  const change = recent.value
+  if (!change || saving.value) return
+  saving.value = change.item
+  undoTimer.stop()
+  const restored = await list.value.changeDone(change.thread, false)
+  saving.value = undefined
+  if (!restored) undoTimer.start()
+  else if (recent.value === change) {
+    recent.value = undefined
+    await open(change.item)
+  }
+}
+
 async function finish(item: InboxItem) {
+  if (saving.value) return false
+  saving.value = item
+  const source = list.value
+  const thread = inboxThread(items.value, item)
   const index = rowIndex.value
   const current = itemId.value
-  const completed = await list.value.setDone(item)
-  if (completed && wide.value && current === itemId.value && index >= 0 && !selected.value) {
-    const neighbor = rows.value[index] ?? rows.value.at(-1)
+  const completed = await source.changeDone(thread, !done.value)
+  if (!completed || source !== list.value) {
+    saving.value = undefined
+    return completed
+  }
+  if (!done.value) {
+    recent.value = { item, thread }
+    undoTimer.start()
+  }
+  if (current === itemId.value && index >= 0 && !selected.value) {
+    const neighbor = wide.value && (rows.value[index] ?? rows.value.at(-1))
     if (neighbor) await open(neighbor)
     else await close()
   }
+  saving.value = undefined
   return completed
+}
+
+function inboxAction(id: string, shownVersion: number | undefined, threadId?: string) {
+  const active = () => id === dropId.value && shownVersion === version.value
+  if (!active()) return
+  const current = selected.value ?? (saving.value?.id === itemId.value ? saving.value : undefined)
+  const item = inboxDropTarget(items.value, current, threadId)
+  if (item && !item.recipientName)
+    return {
+      item,
+      restore: done.value,
+      finish: (target: InboxItem) => (active() ? finish(target) : Promise.resolve(false)),
+    }
 }
 
 const visibility = useDocumentVisibility()
@@ -159,27 +236,25 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
     >
       <template #body>
         <div class="flex min-h-0 flex-1 flex-col">
-          <div class="flex flex-wrap items-center gap-2 px-4 pt-4 pb-3 lg:px-4 lg:pt-6">
+          <div class="mb-2 flex h-12 shrink-0 items-center gap-1 border-b border-default px-2">
             <UDashboardSidebarToggle class="lg:hidden" />
             <SidebarExpand />
-            <div class="flex flex-wrap gap-0.5 rounded-lg bg-elevated p-0.5" role="radiogroup" aria-label="Inbox view">
+            <div class="flex min-w-0 items-center overflow-x-auto" role="group" aria-label="Inbox view">
               <button
                 v-for="item in tabs"
                 :key="item.value"
-                :aria-checked="view === item.value"
-                class="flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+                :aria-pressed="view === item.value"
+                class="relative flex h-12 shrink-0 cursor-pointer items-center justify-center gap-1.5 px-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-inverted"
                 :class="
                   view === item.value
-                    ? 'bg-default text-highlighted shadow-[0_0_0_1px_rgb(0_0_0/.05),0_1px_2px_rgb(0_0_0/.08)] dark:shadow-[0_0_0_1px_rgb(255_255_255/.09)]'
+                    ? 'text-highlighted after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-inverted'
                     : 'text-muted hover:text-highlighted'
                 "
-                role="radio"
                 type="button"
                 @click="showView(item.value)"
               >
-                <UIcon :name="item.icon" class="size-4" />
                 {{ item.label }}
-                <span v-if="item.value === 'messages' && unread" class="font-mono text-xs text-muted tabular-nums">{{
+                <span v-if="item.value === 'messages' && unread" class="text-xs text-muted tabular-nums">{{
                   unread
                 }}</span>
               </button>
@@ -193,16 +268,6 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
                 size="sm"
                 variant="ghost"
                 @click="readAll"
-              />
-            </UTooltip>
-            <UTooltip text="New message">
-              <UButton
-                aria-label="New message"
-                color="neutral"
-                icon="i-mingcute-edit-2-line"
-                size="sm"
-                variant="ghost"
-                @click="compose"
               />
             </UTooltip>
           </div>
@@ -237,7 +302,7 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
                 v-else
                 v-model:expanded="expanded"
                 :restore="done"
-                :finish="finish"
+                :finish="done ? finish : undefined"
                 :items="items"
                 :selected="itemId"
                 @open="open"
@@ -253,32 +318,56 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
               </div>
             </template>
           </div>
+          <div
+            v-if="recent"
+            :key="recent.item.id"
+            class="relative flex shrink-0 items-center gap-2 border-t border-default px-4 py-2 text-sm"
+            role="status"
+          >
+            <UIcon class="size-4 shrink-0 text-muted" name="i-mingcute-check-line" />
+            <span class="min-w-0 flex-1 truncate">{{ recent.item.subject }}</span>
+            <UButton
+              label="Undo"
+              class="pointer-coarse:min-h-11"
+              color="neutral"
+              size="sm"
+              variant="ghost"
+              :disabled="!!saving"
+              @click="undoDone"
+            />
+            <span
+              aria-hidden="true"
+              class="absolute inset-x-0 top-0 h-0.5 origin-left bg-inverted undo-time motion-reduce:hidden"
+              :style="{ '--undo-duration': undoMs + 'ms' }"
+            />
+          </div>
         </div>
       </template>
     </UDashboardPanel>
 
     <div v-if="showDetail" class="relative flex min-h-0 min-w-0 flex-1">
-      <InboxDrop
-        v-if="dropId"
-        :id="dropId"
-        :key="`${dropId}@${version ?? ''}`"
-        :version="version"
-        :step="view === 'folders' ? undefined : step"
-        v-slot="{ threadId }"
-      >
-        <InboxDone :item="inboxDropTarget(items, selected, threadId)" :restore="done" :finish="finish" />
-        <UTooltip :text="showList ? 'Full screen' : backLabel">
-          <UButton
-            :aria-label="showList ? 'Full screen' : backLabel"
-            class="shrink-0"
-            data-review-primary
-            color="neutral"
-            :icon="showList ? 'i-mingcute-fullscreen-line' : 'i-mingcute-arrow-left-line'"
-            size="xs"
-            @click="showList ? toggleFull() : back()"
-          />
-        </UTooltip>
-      </InboxDrop>
+      <Suspense v-if="dropId">
+        <InboxDrop
+          :id="dropId"
+          :key="`${dropId}@${version ?? ''}`"
+          :version="version"
+          :step="view === 'folders' ? undefined : step"
+          :action="inboxAction"
+          :undo="{ available: undoAvailable, run: runUndo }"
+        >
+          <UTooltip :text="showList ? 'Full screen' : backLabel">
+            <UButton
+              :aria-label="showList ? 'Full screen' : backLabel"
+              class="shrink-0"
+              data-review-primary
+              color="neutral"
+              :icon="showList ? 'i-mingcute-fullscreen-line' : 'i-mingcute-arrow-left-line'"
+              size="xs"
+              @click="showList ? toggleFull() : back()"
+            />
+          </UTooltip>
+        </InboxDrop>
+      </Suspense>
       <UDashboardPanel v-else id="inbox-detail" :ui="{ body: 'p-0 sm:p-0 gap-0 overflow-y-auto' }">
         <template #body>
           <UButton
@@ -306,3 +395,14 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
     </div>
   </div>
 </template>
+
+<style scoped>
+.undo-time {
+  animation: undo-time var(--undo-duration) linear forwards;
+}
+@keyframes undo-time {
+  to {
+    transform: scaleX(0);
+  }
+}
+</style>
