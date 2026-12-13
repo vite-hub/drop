@@ -52,6 +52,7 @@ import {
   findDropByRef,
   type LifetimeInput,
   lifetimeFields,
+  publicationFields,
   permissions,
   storageFailure,
 } from "./drops"
@@ -486,6 +487,7 @@ export async function createSiteDrop(
       updatedAt: now,
       placedAt: await nextPlacedAt(folder?.id, now),
       lastAccessedAt: now,
+      ...publicationFields(who, input),
       ...life,
       note: input.note?.trim() || null,
       trashedAt: null,

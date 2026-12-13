@@ -7,7 +7,7 @@ import { linkSource, MAX_RESOURCE_URL, pullRequestOf, resourceUrl } from "#share
 import type { DropDecision } from "#shared/types"
 import { defaultShare, isPublic, type Share } from "#shared/share"
 import { drops } from "../databases/default/index"
-import { type DropRow, lifetimeFields, type LifetimeInput } from "./drops"
+import { type DropRow, lifetimeFields, publicationFields, type LifetimeInput } from "./drops"
 import type { Identity } from "./identity"
 import { logDrop } from "./logs"
 import { nextPlacedAt, touchFolder, uniqueSlug } from "./nodes"
@@ -91,6 +91,7 @@ export async function createLinkDrop(
       updatedAt: now,
       placedAt: await nextPlacedAt(input.folder?.id, now),
       lastAccessedAt: now,
+      ...publicationFields(who, input),
       ...life,
       note: input.note?.trim() || null,
       trashedAt: null,

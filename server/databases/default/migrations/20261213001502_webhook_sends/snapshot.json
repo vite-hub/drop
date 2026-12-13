@@ -1,9 +1,9 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "ec0b41a0-7f49-4d09-94df-db7b57d87f47",
+  "id": "ed0ce2c3-fff4-43ce-971c-26b5f9e8f148",
   "prevIds": [
-    "2ff35b45-408d-4713-af59-3f155c12a77a"
+    "ec0b41a0-7f49-4d09-94df-db7b57d87f47"
   ],
   "ddl": [
     {
@@ -232,6 +232,10 @@
     },
     {
       "name": "webhook_policies",
+      "entityType": "tables"
+    },
+    {
+      "name": "webhook_sends",
       "entityType": "tables"
     },
     {
@@ -1831,6 +1835,36 @@
     {
       "table": "drops",
       "name": "last_accessed_at",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "drops",
+      "name": "publication_intent",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "drops",
+      "name": "owner_first_opened_at",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "drops",
+      "name": "owner_last_opened_at",
       "type": "integer",
       "notNull": false,
       "autoincrement": false,
@@ -5109,6 +5143,36 @@
       "entityType": "columns"
     },
     {
+      "table": "webhook_sends",
+      "name": "id",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": true,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "webhook_sends",
+      "name": "webhook_id",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "webhook_sends",
+      "name": "at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
       "table": "webhooks",
       "name": "id",
       "type": "text",
@@ -6603,6 +6667,38 @@
       "entityType": "indexes"
     },
     {
+      "table": "webhook_sends",
+      "name": "webhook_sends_webhook_idx",
+      "columns": [
+        {
+          "value": "webhook_id",
+          "isExpression": false
+        },
+        {
+          "value": "at",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
+      "table": "webhook_sends",
+      "name": "webhook_sends_at_idx",
+      "columns": [
+        {
+          "value": "at",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
       "table": "webhooks",
       "name": "webhooks_owner_idx",
       "columns": [
@@ -7846,6 +7942,15 @@
       "name": "webhook_policies_pk",
       "columns": [
         "team_id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "webhook_sends",
+      "name": "webhook_sends_pk",
+      "columns": [
+        "id"
       ],
       "nameExplicit": false,
       "entityType": "pks"
