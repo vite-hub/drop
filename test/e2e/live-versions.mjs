@@ -1370,14 +1370,27 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
 await step("23. Read, finish and restore private cards from the Inbox queue", async (check) => {
   await owner.grantPermissions(["clipboard-read", "clipboard-write"], { origin: origin.origin })
   const folder = await api(owner, "/api/folders", { title: "Decisions" })
+  const cards = new Map()
   for (const title of ["Book tickets", "Pick a hotel"]) {
     const card = await api(owner, "/api/drops", { filename: "plan.md", title, content: "# " + title })
+    cards.set(title, card.id)
     await api(owner, `/api/drops/${card.id}`, { folder: folder.id }, "PATCH")
   }
   await api(owner, "/api/inbox/follow", { folderId: folder.id, follow: true, queue: true }, "PUT")
   const page = await tab(owner)
   await page.goto(new URL("/inbox?view=queue", origin).href)
   const selected = (title) => page.locator('button[aria-current="true"]').filter({ hasText: title }).waitFor()
+  const preview = (title) =>
+    page.frameLocator(`iframe[title="${title}"]:not([inert])`).getByRole("heading", { name: title })
+  const bar = page.locator(BAR)
+  const tickets = (url) => url.pathname === `/api/drops/${cards.get("Book tickets")}/comments`
+  let loadingTickets = false
+  const releaseTickets = Promise.withResolvers()
+  await page.route(tickets, async (route) => {
+    loadingTickets = true
+    await releaseTickets.promise
+    await route.continue()
+  })
   await page.getByRole("button", { name: /Pick a hotel/ }).waitFor()
   check(
     !(await page.locator("#drop-panel-inbox-list li").getByRole("button", { name: "Done", exact: true }).count()),
@@ -1398,11 +1411,21 @@ await step("23. Read, finish and restore private cards from the Inbox queue", as
   await panel.getByRole("radio", { name: /Only me/, checked: true }).waitFor()
   await panel.getByRole("button", { name: "Close sharing" }).click()
   await panel.waitFor({ state: "hidden" })
-  await page.keyboard.press("j")
-  await selected("Book tickets")
+  try {
+    await page.keyboard.press("j")
+    await selected("Book tickets")
+    assert.ok(await until(() => loadingTickets), "the incoming card's comments are still loading")
+    await preview("Pick a hotel").waitFor()
+    await bar.getByRole("button", { name: "Done", exact: true }).waitFor({ state: "hidden" })
+  } finally {
+    releaseTickets.resolve()
+    await page.unroute(tickets)
+  }
+  await preview("Book tickets").waitFor()
+  await bar.getByRole("button", { name: "Done", exact: true }).waitFor()
   await page.keyboard.press("k")
   await selected("Pick a hotel")
-  const bar = page.locator(BAR)
+  await preview("Pick a hotel").waitFor()
   await bar.getByRole("button", { name: "More", exact: true }).click()
   await page.getByRole("menuitem", { name: /Customize pill/ }).click()
   const shortcut = page.getByLabel("Shortcut for Done")
@@ -1412,8 +1435,10 @@ await step("23. Read, finish and restore private cards from the Inbox queue", as
   await shortcut.press("f")
   await page.locator("[data-pill-customize]").getByRole("button", { name: "Close" }).click()
   await shortcut.waitFor({ state: "hidden" })
+  await preview("Pick a hotel").click()
   await page.keyboard.press("f")
   await selected("Book tickets")
+  await preview("Book tickets").click()
   await page.keyboard.press("ControlOrMeta+z")
   await selected("Pick a hotel")
   await bar.getByRole("button", { name: "Done", exact: true }).click()

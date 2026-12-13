@@ -79,6 +79,8 @@ export type InboxAction = (threadId?: string) =>
     }
   | undefined
 
+export type InboxUndo = { available: boolean; run: () => boolean }
+
 export type InboxView = "messages" | "folders" | "done" | "queue"
 
 export function inboxDropTarget(items: InboxItem[], selected: InboxItem | undefined, threadId?: string) {

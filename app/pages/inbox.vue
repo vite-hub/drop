@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { breakpointsTailwind } from "@vueuse/core"
 import type { InboxItem } from "#shared/inbox"
-import type { InboxAction, InboxView } from "~/utils/inbox"
+import type { InboxView } from "~/utils/inbox"
 
 useSeoMeta({ title: "Inbox", robots: "noindex, nofollow" })
 
@@ -120,7 +120,7 @@ async function step(by: number) {
 useEventListener(
   "keydown",
   (event: KeyboardEvent) => {
-    const undo = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z" && recent.value
+    const undo = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z"
     if (!undo && event.key !== "j" && event.key !== "k") return
     if (
       event.defaultPrevented ||
@@ -138,9 +138,7 @@ useEventListener(
     )
       return
     if (undo) {
-      if (event.repeat || document.querySelector('[aria-modal="true"], :modal, [data-marker]')) return
-      event.preventDefault()
-      void undoDone()
+      if (!event.repeat && runUndo()) event.preventDefault()
       return
     }
     event.preventDefault()
@@ -154,6 +152,18 @@ const undoMs = 8000
 const undoTimer = useTimeoutFn(() => (recent.value = undefined), undoMs, { immediate: false })
 watch(view, () => (recent.value = undefined))
 const saving = shallowRef<InboxItem>()
+const undoAvailable = computed(() =>
+  Boolean(recent.value && !saving.value && view.value !== "folders" && !composing.value),
+)
+function runUndo() {
+  if (
+    !undoAvailable.value ||
+    document.querySelector('[aria-modal="true"], :modal, [data-marker], [data-pill-customize]')
+  )
+    return false
+  void undoDone()
+  return true
+}
 async function undoDone() {
   const change = recent.value
   if (!change || saving.value) return
@@ -193,10 +203,17 @@ async function finish(item: InboxItem) {
   return completed
 }
 
-const inboxAction: InboxAction = (threadId) => {
+function inboxAction(id: string, shownVersion: number | undefined, threadId?: string) {
+  const active = () => id === dropId.value && shownVersion === version.value
+  if (!active()) return
   const current = selected.value ?? (saving.value?.id === itemId.value ? saving.value : undefined)
   const item = inboxDropTarget(items.value, current, threadId)
-  if (item && !item.recipientName) return { item, restore: done.value, finish }
+  if (item && !item.recipientName)
+    return {
+      item,
+      restore: done.value,
+      finish: (target: InboxItem) => (active() ? finish(target) : Promise.resolve(false)),
+    }
 }
 
 const visibility = useDocumentVisibility()
@@ -336,6 +353,7 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
           :version="version"
           :step="view === 'folders' ? undefined : step"
           :action="inboxAction"
+          :undo="{ available: undoAvailable, run: runUndo }"
         >
           <UTooltip :text="showList ? 'Full screen' : backLabel">
             <UButton

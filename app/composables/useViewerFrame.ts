@@ -53,6 +53,8 @@ export function useViewerFrame(options: {
   swipe?: Ref<boolean>
   touch?: (message: Extract<FrameMessage, { type: "touch" }>, box: FrameBox) => void
   shortcut?: (key: string, tool?: ViewerTool) => boolean
+  viewerShortcuts?: () => { keys: string[]; undo: boolean }
+  viewerShortcut?: (key: string) => void
   presence?: Presence
   unreadMessages?: Ref<Set<string>>
   neighbours?: () => readonly DropDetail[]
@@ -78,6 +80,7 @@ export function useViewerFrame(options: {
   const mounted = useMounted()
   const dark = computed(() => colorMode.value === "dark")
   const isApp = computed(() => drop.value.kind === "app")
+  const viewerKeysAllowed = () => drop.value.kind === "markdown" || drop.value.kind === "image"
   const mediaPath = computed(() => (isApp.value ? location.value.replace(/[?#].*$/s, "") : null))
   const mediaScope = computed(() => {
     const path = mediaPath.value
@@ -493,6 +496,10 @@ export function useViewerFrame(options: {
         return
       case "touch":
         return options.touch?.(message, box)
+      case "viewer-shortcut":
+        if (viewerKeysAllowed() && options.viewerShortcuts && document.activeElement === frame.value)
+          options.viewerShortcut?.(message.key)
+        return
       case "key":
         if (message.key === "meta_k") return options.palette?.()
         if (message.key === "z")
@@ -624,6 +631,10 @@ export function useViewerFrame(options: {
     [ready, openThread, () => options.threadOverCard?.value],
     () =>
       ready.value && send({ type: "active", id: openThread.value, covered: options.threadOverCard?.value ?? false }),
+  )
+  watch(
+    [frame, () => ready.value && viewerKeysAllowed() && options.viewerShortcuts?.()],
+    ([, shortcuts]) => shortcuts && send({ type: "viewer-shortcuts", ...shortcuts }),
   )
   watch(
     [ready, annotations.frameTool, () => options.clickComments?.value],

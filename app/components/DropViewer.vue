@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { InboxAction } from "~/utils/inbox"
+import type { InboxAction, InboxUndo } from "~/utils/inbox"
 import type { DocWidth } from "#shared/documents"
 import type ViewerDecision from "~/components/viewer/ViewerDecision.vue"
 import type ViewerMoreMenu from "~/components/viewer/ViewerMoreMenu.vue"
@@ -50,7 +50,13 @@ const {
   publicView = false,
   inboxStep,
   inboxAction,
-} = defineProps<{ publicView?: boolean; inboxAction?: InboxAction; inboxStep?: (by: number) => void }>()
+  inboxUndo,
+} = defineProps<{
+  publicView?: boolean
+  inboxAction?: InboxAction
+  inboxStep?: (by: number) => void
+  inboxUndo?: InboxUndo
+}>()
 
 const state = injectDrop()!
 const drop = computed(() => state.drop.data.value!)
@@ -693,6 +699,8 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     swipe: computed(() => swipeable.value),
     touch: (message, box) => cardSwipe.touch(message, box),
     shortcut: frameShortcut,
+    viewerShortcuts: inboxAction ? framePillKeys : undefined,
+    viewerShortcut: framePillShortcut,
     presence,
     unreadMessages,
     neighbours: () => inFolder.neighbours.value,
@@ -899,19 +907,8 @@ onKeyStroke(true, (event) => {
   if (typing(event) || customizeOpen.value) return
   const bindings = pillLayout.value.shortcuts
   const shortcut = pillShortcut(event)
-  if (
-    bindings &&
-    shortcut &&
-    !editing.value &&
-    !marking.value &&
-    !document.querySelector('[aria-modal="true"], :modal')
-  ) {
-    const match = pillActions.value.actions.find(({ id }) => bindings[id] === shortcut)
-    if (match) {
-      event.preventDefault()
-      if (!event.repeat) match.item.run?.()
-      return
-    }
+  if (bindings && shortcut && pillKeysAllowed()) {
+    if (runPillKey(shortcut, event.repeat)) return event.preventDefault()
     const original = pillActions.value.actions.find((action) => action.defaultKey === shortcut)
     if (original && original.id in bindings && !(selection.value && (key === "c" || key === "e"))) return
   }
@@ -1191,6 +1188,29 @@ const lifetimeItem = computed<DropdownMenuItem[]>(() => {
 })
 const pillLayout = usePillLayout()
 const customizeOpen = ref(false)
+const pillKeysAllowed = () =>
+  !customizeOpen.value && !editing.value && !marking.value && !document.querySelector('[aria-modal="true"], :modal')
+function runPillKey(shortcut: string, repeat = false) {
+  const match = pillActions.value.actions.find(({ id }) => pillLayout.value.shortcuts?.[id] === shortcut)
+  if (!match?.item.run) return false
+  if (!repeat) match.item.run()
+  return true
+}
+function framePillKeys() {
+  const bindings = pillLayout.value.shortcuts
+  return {
+    keys:
+      bindings && !editing.value && !customizeOpen.value
+        ? pillActions.value.actions.flatMap(({ id, item }) => (bindings[id] && item.run ? [bindings[id]] : []))
+        : [],
+    undo: Boolean(inboxUndo?.available && !customizeOpen.value && !editing.value),
+  }
+}
+function framePillShortcut(shortcut: string) {
+  if (!pillKeysAllowed()) return
+  if (shortcut === "undo") inboxUndo?.run()
+  else runPillKey(shortcut)
+}
 const menuAction = (control: UiControl, select: () => unknown) => ({ ...usage.menu(control, select), run: select })
 const completion = computed(() => inboxAction?.(commentsOpen.value ? threadComment.value?.id : undefined))
 const pillActions = computed(() => {
