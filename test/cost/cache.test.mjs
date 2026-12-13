@@ -78,6 +78,20 @@ test("renders from an older release of Drop's renderer are refreshed on the next
   }
 })
 
+test("warm drafts without editable source refresh on the first read", async () => {
+  const notes = "Somewhere **quiet** near [the map](https://example.com/map)."
+  const source = `::draft{#d1}\n${notes}\n::`
+  state.entries.set(KEY, {
+    integrity: "0.15.3+drop.57",
+    mtime: Date.now(),
+    value: { title: "Trip", html: '<section data-draft="d1">Somewhere quiet</section>', source },
+  })
+  const { html } = await renderMarkdownCached("doc.md", async () => source)
+  assert.ok(html.includes(`data-draft-source="${notes}"`))
+  assert.match(html, /Somewhere <strong>quiet<\/strong>/)
+  assert.match(html, /<a [^>]*href="https:\/\/example.com\/map"/)
+})
+
 test("a warm embed card from before the Drop player is refreshed on the next read", async () => {
   const source = '::embed{url="https://drop.vitehub.dev/d/k7f2q9m4x8wd" title="Demo"}\n::'
   state.entries.set(KEY, {

@@ -285,15 +285,20 @@ function countDraftIds(nodes: MarkdownNode[], counts = new Map<string, number>()
 
 const draftRenderer =
   (counts: Map<string, number>, ranges: ReturnType<typeof draftRanges>): NodeHandler =>
-  async ([, attrs, ...children], { render }) => {
+  async ([, attrs, ...children], state) => {
+    async function renderDraftChildren(nodes: Node[]) {
+      let html = ""
+      for (const node of nodes) html += await state.one(node, state)
+      return html
+    }
     const id = draftId(attrs)
     const target = id && counts.get(id) === 1 ? escapeHtml(id) : undefined
     const source = target && id ? ranges.get(id)?.source : undefined
     const editable = source === undefined ? "" : ` data-draft-source="${escapeHtml(source)}"`
     const slot = children.find(isReplySlot)
-    const notes = await render(children.filter((child) => !isReplySlot(child)))
+    const notes = await renderDraftChildren(children.filter((child) => !isReplySlot(child)))
     const [, , ...replyNodes] = Array.isArray(slot) ? slot : []
-    const reply = replyNodes.length ? (await render(replyNodes)).trim() : ""
+    const reply = (await renderDraftChildren(replyNodes)).trim()
     const author = textValue(attrs.author)?.trim()
     const agent = textValue(attrs.agent)?.trim()
     const head = `${DRAFT_SPARK}Written from the draft${agent ? `<span>· ${escapeHtml(agent)}</span>` : ""}`

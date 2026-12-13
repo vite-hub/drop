@@ -91,6 +91,8 @@ test("an existing draft's notes are edited in place, Esc puts them back, and Cop
   await frame.waitForFunction(
     () => document.querySelector("section[data-draft='d1'] .drop-draft-notes").contentEditable === "plaintext-only",
   )
+  assert.equal(await notes.locator("strong").innerText(), "quiet")
+  assert.equal(await notes.locator("a").getAttribute("href"), "https://example.com/map")
   await notes.click()
   const markdown = "Somewhere **quiet** near [the map](https://example.com/map)."
   assert.equal(await notes.innerText(), markdown)
