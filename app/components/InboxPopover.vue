@@ -83,7 +83,7 @@ function open(item: InboxItem, close: () => void) {
       <InboxRelease @open="close" />
       <ul v-if="recent.length" class="flex flex-col">
         <li v-for="group in recent" :key="group.key">
-          <InboxRow :item="group.head" :unread="group.unread > 0" @open="open(group.head, close)" />
+          <InboxRow inline-folder :item="group.head" :unread="group.unread > 0" @open="open(group.head, close)" />
         </li>
       </ul>
       <NuxtLink

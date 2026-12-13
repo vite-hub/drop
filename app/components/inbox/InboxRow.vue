@@ -6,6 +6,7 @@ const {
   item,
   selected = false,
   child = false,
+  inlineFolder = false,
   unread,
 } = defineProps<{
   item: InboxItem
@@ -15,6 +16,7 @@ const {
   finish?: (item: InboxItem) => Promise<boolean>
   finishItem?: InboxItem
   child?: boolean
+  inlineFolder?: boolean
 }>()
 const emit = defineEmits<{ open: [] }>()
 
@@ -46,8 +48,13 @@ const label = computed(() =>
     <button
       :aria-current="selected ? 'true' : undefined"
       :aria-label="label"
-      class="relative flex w-full min-w-0 cursor-pointer flex-col gap-1 rounded-lg py-2.5 pr-3 pl-6 text-left outline-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
-      :class="selected ? 'bg-accented/70' : 'hover:bg-elevated'"
+      class="relative w-full min-w-0 cursor-pointer gap-y-1 rounded-lg py-2.5 pr-3 pl-6 text-left outline-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+      :class="[
+        selected ? 'bg-accented/70' : 'hover:bg-elevated',
+        inlineFolder && item.folder
+          ? 'grid grid-cols-[minmax(0,1fr)_fit-content(33%)] items-start gap-x-3'
+          : 'flex flex-col',
+      ]"
       type="button"
       @click="emit('open')"
     >
@@ -57,7 +64,7 @@ const label = computed(() =>
         class="absolute top-[1.15rem] left-2.5 size-1.5 rounded-full bg-info"
         data-unread
       />
-      <span class="flex min-w-0 items-center gap-2 text-xs text-muted">
+      <span class="col-span-full flex min-w-0 items-center gap-2 text-xs text-muted">
         <UAvatar
           v-if="!item.recipientName"
           :alt="item.author.name"
@@ -70,7 +77,7 @@ const label = computed(() =>
         <span v-if="item.doneBy" class="truncate">Done by {{ item.doneBy }}</span>
         <RelativeTime class="ml-auto shrink-0 tabular-nums" format="short" :at="item.createdAt" />
       </span>
-      <span v-if="subject" class="block truncate text-sm font-medium text-highlighted">
+      <span v-if="subject" class="col-span-full block truncate text-sm font-medium text-highlighted">
         {{ subject }}
       </span>
       <span class="line-clamp-2 text-sm break-words text-toned" :class="isUnread && 'text-default'">
@@ -84,7 +91,11 @@ const label = computed(() =>
         </template>
         <template v-else>{{ item.body }}</template>
       </span>
-      <span v-if="!child && where" class="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+      <span
+        v-if="!child && where"
+        class="flex min-w-0 items-center gap-1.5 text-xs text-muted"
+        :class="inlineFolder && item.folder && 'min-h-5'"
+      >
         <span
           v-if="!item.folder && item.drop?.label"
           class="max-w-1/2 shrink-0 truncate rounded-sm bg-elevated px-1 font-mono leading-4 tracking-tight text-toned"
