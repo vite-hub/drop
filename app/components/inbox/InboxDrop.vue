@@ -1,5 +1,12 @@
 <script setup lang="ts">
-const { id, version } = defineProps<{ id: string; version?: number; step?: (by: number) => void }>()
+import type { InboxAction } from "~/utils/inbox"
+
+const { id, version, action } = defineProps<{
+  id: string
+  version?: number
+  action: InboxAction
+  step?: (by: number) => void
+}>()
 
 const { drop, comments } = provideDrop(
   () => id,
@@ -10,15 +17,17 @@ const viewerKey = useViewerKey(() => drop.data.value)
 useSeoMeta({ title: () => drop.data.value?.title ?? "Inbox" })
 const waiting = computed(() => waitingForReview(drop.error.value))
 const here = useHerePath()
+const missingAction = computed(() => action())
 </script>
 
 <template>
-  <DropViewer v-if="drop.data.value" :key="viewerKey" :inbox-step="step">
-    <template #inbox-tools="tools"><slot v-bind="tools" /></template>
+  <DropViewer v-if="drop.data.value" :key="viewerKey" :inbox-step="step" :inbox-action="action">
+    <template #inbox-tools><slot /></template>
   </DropViewer>
   <UDashboardPanel v-else id="inbox-missing">
     <template #body>
-      <slot :thread-id="undefined" />
+      <InboxDone v-if="missingAction" v-bind="missingAction" />
+      <slot />
       <ContentUnavailable
         v-if="drop.error.value"
         :status="drop.error.value.status"

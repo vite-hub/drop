@@ -57,11 +57,10 @@ export function useInbox(view: "pending" | "done" | "queue" = "pending") {
     if (older.value) older.value = { ...older.value, items: older.value.items.map(mark) }
   }
 
-  async function setDone(item: InboxItem) {
-    const done = view !== "done"
-    const ids = inboxThread(items.value, item)
-      .filter((entry) => !entry.recipientName)
-      .map((entry) => entry.id)
+  const setDone = (item: InboxItem) => changeDone(inboxThread(items.value, item), view !== "done")
+
+  async function changeDone(thread: InboxItem[], done: boolean) {
+    const ids = thread.filter((entry) => !entry.recipientName).map((entry) => entry.id)
     try {
       while (ids.length) {
         await $fetch("/api/inbox/read", { method: "PUT", body: { ids: ids.splice(0, INBOX_MAX_IDS), done } })
@@ -127,6 +126,7 @@ export function useInbox(view: "pending" | "done" | "queue" = "pending") {
     more,
     markRead,
     setDone,
+    changeDone,
     follow,
     send,
   }

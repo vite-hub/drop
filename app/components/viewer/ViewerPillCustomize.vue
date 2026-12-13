@@ -1,13 +1,39 @@
 <script setup lang="ts">
 import type { PillLayout } from "~/utils/pill-layout"
 
-type Row = { id: string; label: string; icon?: string; kbd?: string }
+type Row = { id: string; label: string; icon?: string; kbd?: string; defaultKey?: string }
 
 const open = defineModel<boolean>("open", { required: true })
 const layout = defineModel<PillLayout>("layout", { required: true })
-const props = defineProps<{ actions: Row[]; reference?: HTMLElement }>()
+const props = defineProps<{ actions: Row[]; reserved: string[]; reference?: HTMLElement }>()
 const emit = defineEmits<{ restoreFocus: [] }>()
 const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus"))
+
+const conflict = ref("")
+function bind(row: Row, event: KeyboardEvent) {
+  if (
+    event.key === "Tab" ||
+    event.key === "Escape" ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.isComposing
+  )
+    return
+  event.preventDefault()
+  const clear = event.key === "Backspace" || event.key === "Delete"
+  const key = clear ? "" : pillShortcut(event)
+  if (key === undefined || key === row.kbd) return
+  const shortcuts = { ...layout.value.shortcuts }
+  if (key === row.defaultKey) delete shortcuts[row.id]
+  else if (key && (props.reserved.includes(key.toLowerCase()) || Object.values(shortcuts).includes(key))) {
+    conflict.value = `${key} is taken. Try another letter or add Shift.`
+    return
+  } else shortcuts[row.id] = key
+  conflict.value = ""
+  layout.value = { ...layout.value, shortcuts }
+  undo.value = undefined
+}
 
 const hintId = useId()
 const ids = computed(() => props.actions.map((action) => action.id))
@@ -21,6 +47,7 @@ const dragging = shallowRef<{ row: Row; pointerId: number }>()
 watch(open, () => {
   undo.value = undefined
   dragging.value = undefined
+  conflict.value = ""
 })
 
 function toggle(field: "bar" | "named", id: string, on: boolean) {
@@ -87,7 +114,7 @@ function undoReset() {
     }"
   >
     <template #content>
-      <section aria-labelledby="pill-customize-title" class="flex flex-col gap-2 p-3" data-pill-customize>
+      <section aria-labelledby="pill-customize-title" class="flex flex-col gap-2 p-3" data-pill-customize @keydown.stop>
         <div class="flex items-center justify-between gap-2 pl-1">
           <h2 id="pill-customize-title" class="text-sm font-medium text-highlighted">Customize pill</h2>
           <UButton
@@ -100,8 +127,10 @@ function undoReset() {
           />
         </div>
         <p class="px-1 text-xs text-pretty text-muted">
-          Checked actions show in the bar, the rest in ⋯, in this order. Aa shows the name next to the icon.
+          Checked actions show in the bar, the rest in ⋯, in this order. Aa shows the name next to the icon. Select a
+          shortcut and press a letter, with or without Shift. Backspace clears it.
         </p>
+        <p v-if="conflict" role="alert" class="px-1 text-xs text-error">{{ conflict }}</p>
         <p :id="hintId" class="sr-only">Drag, or press the up and down arrows, to move it.</p>
         <ul
           ref="list"
@@ -140,7 +169,17 @@ function undoReset() {
             </UTooltip>
             <UIcon v-if="row.icon" class="size-3.75 shrink-0 text-muted" :name="row.icon" />
             <span class="min-w-0 flex-1 truncate text-sm">{{ row.label }}</span>
-            <UKbd v-if="row.kbd" size="sm" :value="row.kbd" />
+            <input
+              v-if="!MENU_ONLY.includes(row.id)"
+              :aria-label="`Shortcut for ${row.label}`"
+              :value="row.kbd ?? ''"
+              class="h-7 w-15 rounded-md border border-default bg-muted text-center font-mono text-xs focus-visible:outline-2 focus-visible:outline-inverted"
+              placeholder="None"
+              readonly
+              @blur="conflict = ''"
+              @keydown="bind(row, $event)"
+            />
+            <UKbd v-else-if="row.kbd" size="sm" :value="row.kbd" />
             <UButton
               v-if="!MENU_ONLY.includes(row.id)"
               :aria-label="`Show the name ${row.label} in the bar`"

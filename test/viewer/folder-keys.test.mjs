@@ -53,8 +53,8 @@ test("J and K in an Inbox frame step through Inbox instead of the folder", () =>
 
 test("Share starts on the pill, named, and moves to ⋯ when it's unchecked", async () => {
   const { PILL_DEFAULT } = await import("../../app/utils/pill-layout.ts")
-  assert.deepEqual(PILL_DEFAULT.bar, ["share"])
-  assert.deepEqual(PILL_DEFAULT.named, ["share"])
+  assert.deepEqual(PILL_DEFAULT.bar, ["comments", "share", "done"])
+  assert.deepEqual(PILL_DEFAULT.named, ["comments", "share", "done"])
   assert.match(source, /label: "Share", icon: SHARE_ICONS\[d\.share\], \.\.\.pick\("share"/)
   assert.match(source, /id === "share" \? openShare\(event\)/)
 })
@@ -66,6 +66,7 @@ test("each ⋯ action counts under its own usage id and shows its shortcut", asy
   assert.deepEqual(
     ids.toSorted(),
     [
+      "comments",
       "details",
       "device",
       "download",

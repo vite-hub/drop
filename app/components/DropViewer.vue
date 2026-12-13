@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { InboxAction } from "~/utils/inbox"
 import type { DocWidth } from "#shared/documents"
 import type ViewerDecision from "~/components/viewer/ViewerDecision.vue"
 import type ViewerMoreMenu from "~/components/viewer/ViewerMoreMenu.vue"
@@ -45,7 +46,11 @@ import {
 } from "vite-hub/ui"
 import "vite-hub/ui/styles.css"
 
-const { publicView = false, inboxStep } = defineProps<{ publicView?: boolean; inboxStep?: (by: number) => void }>()
+const {
+  publicView = false,
+  inboxStep,
+  inboxAction,
+} = defineProps<{ publicView?: boolean; inboxAction?: InboxAction; inboxStep?: (by: number) => void }>()
 
 const state = injectDrop()!
 const drop = computed(() => state.drop.data.value!)
@@ -671,6 +676,7 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
       return hasComments.value && !trashed.value && !dockClearance.value ? 72 : 0
     }),
     width: docWidth,
+    compact: inInbox.value,
     zen: zenOn,
     annotations,
     draft: () => Boolean(writing.value),
@@ -875,10 +881,11 @@ const typing = (event: KeyboardEvent) =>
 const inPhoneQuestion = (event: KeyboardEvent) =>
   event.target instanceof Element && Boolean(event.target.closest(".phone-question-modal"))
 onKeyStroke(true, (event) => {
-  if (event.defaultPrevented || event.isComposing || fromWidget(event) || event.altKey || event.shiftKey) return
+  if (event.defaultPrevented || event.isComposing || fromWidget(event) || event.altKey) return
   const key = event.key.toLowerCase()
   if (inPhoneQuestion(event) && (event.ctrlKey || event.metaKey || !/^[1-9]$/.test(key))) return
   if (event.ctrlKey || event.metaKey) {
+    if (event.shiftKey) return
     if (macOS.value ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return
     if (key === "s") {
       event.preventDefault()
@@ -889,7 +896,26 @@ onKeyStroke(true, (event) => {
     }
     return
   }
-  if (typing(event) || !Object.hasOwn(viewerShortcuts, key)) return
+  if (typing(event) || customizeOpen.value) return
+  const bindings = pillLayout.value.shortcuts
+  const shortcut = pillShortcut(event)
+  if (
+    bindings &&
+    shortcut &&
+    !editing.value &&
+    !marking.value &&
+    !document.querySelector('[aria-modal="true"], :modal')
+  ) {
+    const match = pillActions.value.actions.find(({ id }) => bindings[id] === shortcut)
+    if (match) {
+      event.preventDefault()
+      if (!event.repeat) match.item.run?.()
+      return
+    }
+    const original = pillActions.value.actions.find((action) => action.defaultKey === shortcut)
+    if (original && original.id in bindings && !(selection.value && (key === "c" || key === "e"))) return
+  }
+  if (event.shiftKey || !Object.hasOwn(viewerShortcuts, key)) return
   event.preventDefault()
   if (event.repeat && /^[1-9]$/.test(key)) return
   viewerShortcuts[key]?.()
@@ -1166,6 +1192,7 @@ const lifetimeItem = computed<DropdownMenuItem[]>(() => {
 const pillLayout = usePillLayout()
 const customizeOpen = ref(false)
 const menuAction = (control: UiControl, select: () => unknown) => ({ ...usage.menu(control, select), run: select })
+const completion = computed(() => inboxAction?.(commentsOpen.value ? threadComment.value?.id : undefined))
 const pillActions = computed(() => {
   const d = drop.value
   const pick = menuAction
@@ -1366,14 +1393,40 @@ const pillActions = computed(() => {
         ]
       : []),
   ]
+  if (commentTrack.value)
+    review.unshift({
+      label: "Comments",
+      icon: COMMENT_ICON,
+      kbds: ["C"],
+      ...pick("comments", toggleCommentMode),
+    })
+  const target = completion.value
+  if (target) {
+    const run = () => target.finish(target.item)
+    review.push({
+      action: "done",
+      label: target.restore ? "Restore" : "Done",
+      icon: target.restore ? "i-mingcute-back-line" : "i-mingcute-check-line",
+      run,
+      onSelect: () => void run(),
+    })
+  }
   const actions = Object.entries({ share, about, view, review }).flatMap(([group, items]) =>
-    items.map((item) => ({ id: String(item.action ?? item.usageControl), group, item })),
+    items.map((item) => {
+      const id = String(item.action ?? item.usageControl)
+      const defaultKey = item.kbds?.[0]?.toString()
+      const shortcut = pillLayout.value.shortcuts?.[id]
+      if (shortcut !== undefined) item.kbds = shortcut ? [shortcut] : undefined
+      return { id, group, item, defaultKey }
+    }),
   )
   return { actions: arrangePill(actions, pillLayout.value.order), danger }
 })
 type PillAction = (typeof pillActions.value.actions)[number]
 const inBar = (action: PillAction) => !MENU_ONLY.includes(action.id) && pillLayout.value.bar.includes(action.id)
-const barActions = computed(() => pillActions.value.actions.filter(inBar))
+const barActions = computed(() =>
+  pillActions.value.actions.filter((action) => action.id === "comments" || inBar(action)),
+)
 const moreItems = computed<DropdownMenuItem[][]>(() => {
   const { actions, danger } = pillActions.value
   const groups: DropdownMenuItem[][] = []
@@ -1392,16 +1445,18 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
   return [...groups, [customize], danger].filter((items) => items.length)
 })
 const customizeRows = computed(() =>
-  pillActions.value.actions.map(({ id, item }) => ({
+  pillActions.value.actions.map(({ id, item, defaultKey }) => ({
     id,
+    defaultKey,
     label: String(item.label),
     icon: item.icon,
-    kbd: item.kbds?.[0] === undefined ? undefined : String(item.kbds[0]),
+    kbd: item.kbds?.[0]?.toString(),
   })),
 )
 function pillButton({ id, item }: PillAction) {
   const named = pillLayout.value.named.includes(id)
   return {
+    "aria-keyshortcuts": item.kbds?.[0]?.toString(),
     "aria-label": id === "share" ? "Share drop" : item.label,
     "aria-pressed": item.type === "checkbox" ? Boolean(item.checked) : undefined,
     ...(id === "share" && { "aria-haspopup": "dialog" as const, "aria-expanded": shareOpen.value }),
@@ -3137,18 +3192,49 @@ watch(
                 @undo="undoMark"
               />
             </template>
-            <template v-else-if="commentTrack">
-              <UButton
-                size="xs"
-                v-if="slidev && contentOrigin && !lightbox && !shownVersion"
-                color="neutral"
-                data-usage="present"
-                icon="i-mingcute-presentation-2-line"
-                label="Present"
-                variant="ghost"
-                @click="present"
+            <UButton
+              size="xs"
+              v-else-if="commentTrack && slidev && contentOrigin && !lightbox && !shownVersion"
+              color="neutral"
+              data-usage="present"
+              icon="i-mingcute-presentation-2-line"
+              label="Present"
+              variant="ghost"
+              @click="present"
+            />
+            <span
+              v-if="hasComments && !trashed"
+              aria-hidden="true"
+              class="w-1 shrink-0"
+              :class="prototypeCanvas && 'max-sm:hidden'"
+            />
+            <template v-if="!editing && presence.people.value.length">
+              <ViewerPresence
+                v-model:show-cursors="presence.showCursors.value"
+                :people="presence.people.value"
+                @focus="focusPerson"
+                :site="drop.kind === 'site'"
               />
+              <span aria-hidden="true" class="w-1 shrink-0" />
+            </template>
+            <ViewerResources
+              v-if="drop.kind !== 'markdown'"
+              :related-to="relatesTo"
+              :resources="drop.resources ?? []"
+            />
+            <LazyViewerGitHubReview
+              v-if="drop.githubReview && !editing && !trashed"
+              :key="drop.id"
+              :drop-id="drop.id"
+              :review="drop.githubReview"
+              :refresh-target="() => state.drop.refresh()"
+            />
+            <template v-for="action in barActions" :key="action.id">
               <ViewerCommentsSegment
+                v-if="action.id === 'comments'"
+                :hide-trigger="!inBar(action)"
+                :icon-only="!pillLayout.named.includes('comments')"
+                :shortcut="action.item.kbds?.[0]?.toString()"
                 v-model:on="commentMode"
                 :can-use-mode="canUseCommentMode"
                 :count="openCount"
@@ -3184,51 +3270,29 @@ watch(
                   </Transition>
                 </template>
               </ViewerCommentsSegment>
-            </template>
-            <span
-              v-if="hasComments && !trashed"
-              aria-hidden="true"
-              class="w-1 shrink-0"
-              :class="prototypeCanvas && 'max-sm:hidden'"
-            />
-            <template v-if="!editing && presence.people.value.length">
-              <ViewerPresence
-                v-model:show-cursors="presence.showCursors.value"
-                :people="presence.people.value"
-                @focus="focusPerson"
-                :site="drop.kind === 'site'"
+              <InboxDone
+                v-else-if="action.id === 'done' && completion"
+                v-bind="completion"
+                :icon-only="!pillLayout.named.includes('done')"
+                :aria-keyshortcuts="action.item.kbds?.[0]?.toString()"
               />
-              <span aria-hidden="true" class="w-1 shrink-0" />
+              <UTooltip
+                v-else
+                :content="{ side: 'top', sideOffset: 8 }"
+                :kbds="action.item.kbds"
+                :text="action.item.label"
+              >
+                <UButton
+                  v-bind="pillButton(action)"
+                  class="shrink-0"
+                  color="neutral"
+                  size="xs"
+                  variant="ghost"
+                  @click="pressPill(action, $event)"
+                />
+              </UTooltip>
             </template>
-            <ViewerResources
-              v-if="drop.kind !== 'markdown'"
-              :related-to="relatesTo"
-              :resources="drop.resources ?? []"
-            />
-            <LazyViewerGitHubReview
-              v-if="drop.githubReview && !editing && !trashed"
-              :key="drop.id"
-              :drop-id="drop.id"
-              :review="drop.githubReview"
-              :refresh-target="() => state.drop.refresh()"
-            />
-            <UTooltip
-              v-for="action in barActions"
-              :key="action.id"
-              :content="{ side: 'top', sideOffset: 8 }"
-              :kbds="action.item.kbds"
-              :text="action.item.label"
-            >
-              <UButton
-                v-bind="pillButton(action)"
-                class="shrink-0"
-                color="neutral"
-                size="xs"
-                variant="ghost"
-                @click="pressPill(action, $event)"
-              />
-            </UTooltip>
-            <slot v-if="inInbox" name="inbox-tools" :thread-id="commentsOpen ? threadComment?.id : undefined" />
+            <slot v-if="inInbox" name="inbox-tools" />
             <LazyInboxPopover
               v-else-if="me && !editing && !marking"
               :drop-id="drop.id"
@@ -3272,6 +3336,7 @@ watch(
                 v-model:layout="pillLayout"
                 v-model:open="customizeOpen"
                 :actions="customizeRows"
+                :reserved="Object.keys(viewerShortcuts)"
                 :reference="reviewDock?.toolbar ?? undefined"
                 @restore-focus="restoreToolFocus()"
               />

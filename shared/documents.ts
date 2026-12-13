@@ -26,6 +26,7 @@ body { margin: 0; background: var(--background); color: var(--foreground); trans
    root carries it where a short doc's body ends. */
 html, body { background-image: var(--surface-grain); background-size: var(--surface-grain-size); }
 main { width: min(100% - 2rem, var(--drop-column, 52rem) + var(--drop-rail, 0px)); margin: 0 auto; padding: 3.5rem 1.5rem 6rem; }
+@media screen { main.compact { padding-top: 1.5rem; } }
 @media (max-width: 36rem) { main { width: min(100% - 1.25rem, var(--drop-column, 52rem)); } }
 .typeset :is(h2, h3) { scroll-margin-top: 1.5rem; }
 /* A question asked in the middle of a doc (server/utils/doc-questions.ts): one row per question, with its words, that
@@ -484,6 +485,7 @@ export function planDocument(
   width: DocWidth = "readable",
   zen = false,
   viewerOrigin?: string,
+  compact = false,
 ): string {
   if (kind === "html") return injectRuntime(source, dark, inset, true, viewerOrigin)
   if (kind === "image") {
@@ -507,7 +509,7 @@ export function planDocument(
   }
   const relay = globalThis.location ? ` data-quiz-relay="${escapeHtml(globalThis.location.origin)}"` : ""
   return injectRuntime(
-    `<!doctype html><html lang="en"${relay}${zen ? ' class="drop-zen"' : ""} style="--drop-column: ${DOC_WIDTHS[width]}"><head><meta charset="utf-8"><style>${TYPESET_CSS}${THEME_CSS}${DOCUMENT_EXTRA_CSS}</style></head><body><main><article class="typeset">${html}</article></main><script>${OUTLINE_HEADING_SCRIPT};${FILE_BROWSER_SCRIPT};${TALL_IMAGES_SCRIPT};${DEFERRED_FILES_SCRIPT};${EMBEDS_SCRIPT};${DOC_HEADER_SCRIPT};${DOC_MORPH_SCRIPT}</script></body></html>`,
+    `<!doctype html><html lang="en"${relay}${zen ? ' class="drop-zen"' : ""} style="--drop-column: ${DOC_WIDTHS[width]}"><head><meta charset="utf-8"><style>${TYPESET_CSS}${THEME_CSS}${DOCUMENT_EXTRA_CSS}</style></head><body><main${compact ? ' class="compact"' : ""}><article class="typeset">${html}</article></main><script>${OUTLINE_HEADING_SCRIPT};${FILE_BROWSER_SCRIPT};${TALL_IMAGES_SCRIPT};${DEFERRED_FILES_SCRIPT};${EMBEDS_SCRIPT};${DOC_HEADER_SCRIPT};${DOC_MORPH_SCRIPT}</script></body></html>`,
     dark,
     inset,
   )

@@ -1,5 +1,6 @@
 import {
   and,
+  count,
   desc,
   eq,
   inArray,
@@ -263,13 +264,21 @@ export async function listDrops(
 
 export async function listTree(who: Identity, event?: H3Event, open?: string): Promise<DropTree> {
   const { days } = expiryPolicy(event)
-  const found = await newest(
-    and(eq(drops.ownerId, who.userId), isNull(drops.parentId), eq(drops.teamFolder, false), not(inTrash(days))),
-    500,
+  const roots = and(
+    eq(drops.ownerId, who.userId),
+    isNull(drops.parentId),
+    eq(drops.teamFolder, false),
+    not(inTrash(days)),
   )
-  const rows = (await resolveRows(found, days)).filter((row) => !row.expired)
-  const listed = rows.filter((row, index) => index < TREE_ROWS || row.id === open)
-  return { drops: await summarize(listed, days, { ownerId: who.userId }), total: rows.length }
+  const recent = db.select({ id: drops.id }).from(drops).where(roots).orderBy(desc(drops.updatedAt)).limit(TREE_ROWS)
+  const [found, [summary]] = await db.batch([
+    open
+      ? newest(and(roots, or(inArray(drops.id, recent), eq(drops.id, open))), TREE_ROWS + 1)
+      : newest(roots, TREE_ROWS),
+    db.select({ total: count() }).from(drops).where(roots),
+  ])
+  const rows = await resolveRows(found, days)
+  return { drops: await summarize(rows, days, { ownerId: who.userId }), total: summary!.total }
 }
 
 export async function listFolder(

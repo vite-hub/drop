@@ -5,7 +5,7 @@ const { items, selected } = defineProps<{
   items: InboxItem[]
   selected?: string
   restore: boolean
-  finish: (item: InboxItem) => Promise<boolean>
+  finish?: (item: InboxItem) => Promise<boolean>
 }>()
 const emit = defineEmits<{ open: [item: InboxItem] }>()
 
@@ -23,7 +23,11 @@ const title = (group: InboxGroup) =>
 </script>
 
 <template>
-  <ul class="flex flex-col gap-0.5">
+  <TransitionGroup
+    tag="ul"
+    move-class="motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out"
+    class="flex flex-col gap-0.5"
+  >
     <li v-for="group in groups" :key="group.key">
       <template v-if="group.items.length === 1">
         <InboxRow
@@ -115,5 +119,5 @@ const title = (group: InboxGroup) =>
         </div>
       </template>
     </li>
-  </ul>
+  </TransitionGroup>
 </template>
