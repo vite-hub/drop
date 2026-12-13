@@ -1535,6 +1535,107 @@ await step("24. Docs stays expanded without changing the saved sidebar preferenc
   await page.close()
 })
 
+await step(
+  "25. Markdown: Draft writes notes in the editor under a paragraph and saves each as a version",
+  async (check) => {
+    const doc = await publish(
+      owner,
+      "Weekend trip",
+      'We leave Friday after work.\n\n::draft{#d1 author="Owner"}\nSomewhere **quiet** near the beach.\n::\n\nPacking list comes later.',
+    )
+    const version = async () => (await api(owner, `/api/drops/${doc.id}`)).version
+    const page = await tab(owner)
+    await open(page, `/drops/${doc.id}`)
+    const editor = page.locator("[data-draft-notes-editor] .ProseMirror")
+    const closed = () => until(async () => !(await editor.count()))
+    let frame = await until(() => docFrame(page))
+    if (!check(frame, "the doc renders")) return
+    await frame.locator("p", { hasText: "Packing list" }).click()
+    await page.keyboard.press("d")
+    const drafting = () => frame.evaluate(() => "dropDraftMode" in document.documentElement.dataset)
+    if (!check(await until(drafting), "D turns Draft on")) return
+
+    await frame.locator("p", { hasText: "We leave Friday" }).click({ position: { x: 30, y: 6 } })
+    if (!check(await until(() => editor.isVisible()), "a click opens the editor under the paragraph")) return
+    await page.keyboard.type("Where do we park?")
+    await page.keyboard.press("Control+Enter")
+    await page.keyboard.type("Ask the host about the second car.")
+    check((await editor.locator("p").count()) === 2, "Ctrl+Enter starts a new paragraph")
+    const [held, drawn] = await Promise.all([
+      frame.locator("[data-draft-composer] .drop-draft-notes").boundingBox(),
+      page.locator("[data-draft-notes-editor]").boundingBox(),
+    ])
+    check(
+      held &&
+        drawn &&
+        Math.abs(held.x - drawn.x) < 2 &&
+        Math.abs(held.y - drawn.y) < 2 &&
+        Math.abs(held.height - drawn.height) < 2,
+      `the editor covers the box the doc holds for it: ${JSON.stringify({ held, drawn })}`,
+    )
+    await shot(page, "25-draft-writing")
+    await page.keyboard.press("Enter")
+    check(await closed(), "Enter saves and closes the editor")
+    check(await until(async () => (await version()) === 2), "the draft is published as v2")
+    frame = await until(() => docFrame(page))
+    const added = frame?.locator("section.drop-draft[data-draft='d2'] .drop-draft-notes")
+    check(
+      await until(async () => /Where do we park\?\s+Ask the host about the second car\./.test(await added.innerText())),
+      "v2 shows the new draft with both paragraphs",
+    )
+
+    check(await until(drafting), "Draft stays on after the save")
+    await frame.locator("section.drop-draft[data-draft='d1'] .drop-draft-notes").click()
+    if (!check(await until(() => editor.isVisible()), "a click on a draft's notes edits them")) return
+    check((await editor.locator("strong").innerText()) === "quiet", "the notes open with their formatting")
+    await page.keyboard.press("ControlOrMeta+End")
+    await page.keyboard.type(" With parking.")
+    await frame.locator("h1").click()
+    check(await closed(), "a click in the doc saves the notes")
+    check(await until(async () => (await version()) === 3), "the edit is published as v3")
+    frame = await until(() => docFrame(page))
+    check(
+      await until(async () =>
+        (await frame.locator("section.drop-draft[data-draft='d1']").innerText()).includes("With parking."),
+      ),
+      "v3 shows the edited notes",
+    )
+
+    await frame.locator("p", { hasText: "Packing list" }).click()
+    if (!check(await until(() => editor.isVisible()), "a click opens another draft")) return
+    await page.keyboard.type("Never mind")
+    await page.keyboard.press("Escape")
+    check(await closed(), "Esc discards the draft")
+    check((await frame.locator("[data-draft-composer]").count()) === 0, "the doc drops the box Esc discarded")
+
+    await frame.locator("p", { hasText: "Packing list" }).click()
+    if (!check(await until(() => editor.isVisible()), "the editor opens again")) return
+    await page.keyboard.type("Bring towels.")
+    await page.waitForTimeout(800)
+    await page.reload()
+    await open(page, `/drops/${doc.id}`)
+    frame = await until(() => docFrame(page))
+    await frame.locator("h1").click()
+    await page.keyboard.press("d")
+    await until(drafting)
+    await frame.locator("p", { hasText: "Packing list" }).click()
+    check(
+      await until(async () => (await editor.innerText().catch(() => "")) === "Bring towels."),
+      "notes not yet saved come back after a reload",
+    )
+    await page
+      .getByRole("button", { name: /^Draft/ })
+      .first()
+      .click()
+    check(await closed(), "turning Draft off in the bar closes the editor")
+    check(
+      await until(async () => (await version()) === 4),
+      "turning Draft off saves the open notes as v4, and Esc published nothing",
+    )
+    await page.close()
+  },
+)
+
 await browser.close()
 const failed = results.filter((result) => result.failures.length)
 console.log(`\n${results.length - failed.length} passed, ${failed.length} failed. Screenshots in ${shots}`)

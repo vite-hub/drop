@@ -47,95 +47,109 @@ async function open() {
   await page.goto("https://drop.test/")
   await page.waitForFunction(() => window.posts.some((m) => m.type === "ready"))
   const frame = page.frames()[1]
-  const writes = () => page.evaluate(() => window.posts.filter((m) => m.type === "draft-write").map((m) => m.write))
-  return { page, frame, writes }
+  const posted = (type) => page.evaluate((kind) => window.posts.filter((m) => m.type === kind), type)
+  const nextPost = (type, after) =>
+    page
+      .waitForFunction(
+        ([kind, seen]) =>
+          window.posts.filter((m) => m.type === kind).length > seen && window.posts.findLast((m) => m.type === kind),
+        [type, after],
+      )
+      .then((handle) => handle.jsonValue())
+  return { page, frame, posted, nextPost }
 }
 
-test("in draft mode a click opens a draft under the paragraph, and ↵ sends its notes with the paragraph's text", async () => {
-  const { page, frame, writes } = await open()
+test("in draft mode a click holds a place under the paragraph and tells Drop where its editor goes", async () => {
+  const { page, frame, posted, nextPost } = await open()
   await frame.locator("p", { hasText: "We leave Friday" }).click()
   assert.equal(await frame.locator("[data-draft-composer]").count(), 0, "a click outside draft mode opens nothing")
 
   await page.evaluate(() => window.toFrame({ type: "draft-mode", on: true }))
   await frame.waitForFunction(() => "dropDraftMode" in document.documentElement.dataset)
   await frame.locator("p", { hasText: "We leave Friday" }).click({ position: { x: 20, y: 5 } })
-  const composer = frame.locator("[data-draft-composer] .drop-draft-notes")
-  await composer.waitFor()
+  const opened = await nextPost("draft-open", 0)
+  const notes = frame.locator("[data-draft-composer] .drop-draft-notes")
   assert.equal(
     await frame.evaluate(() => document.querySelector("[data-draft-composer]").previousElementSibling.localName),
     "p",
   )
-  assert.equal(await frame.evaluate(() => document.activeElement?.classList.contains("drop-draft-notes")), true)
-  await page.keyboard.type("Where do we park?")
-  await page.keyboard.press("Enter")
-  await page.waitForFunction(() => window.posts.some((m) => m.type === "draft-write"))
-  const [write] = await writes()
-  assert.deepEqual(write, {
+  assert.deepEqual(opened.write, {
     op: "add",
     anchor: { kind: "block", key: blockKey("We leave Friday after work, see the map."), nth: 0, index: 1, count: 4 },
-    notes: "Where do we park?",
   })
-  assert.equal(await composer.getAttribute("contenteditable"), "false", "the box locks while Drop saves")
-
-  await page.evaluate(() => window.toFrame({ type: "draft-failed" }))
-  await frame.waitForFunction(
-    () => document.querySelector("[data-draft-composer] .drop-draft-notes").contentEditable === "plaintext-only",
+  assert.equal(opened.source, "")
+  const box = await notes.evaluate((el) => el.getBoundingClientRect().toJSON())
+  assert.deepEqual(
+    [opened.rect.left, opened.rect.top, opened.rect.right].map(Math.round),
+    [box.left, box.top, box.right].map(Math.round),
   )
+
+  await frame.locator("p", { hasText: "Packing list" }).click()
+  assert.equal(await frame.locator("[data-draft-composer]").count(), 1, "a click while a draft is open opens no other")
+  assert.equal((await posted("draft-open")).length, 1)
+
+  const rects = (await posted("draft-rect")).length
+  await page.evaluate(() => window.toFrame({ type: "draft-size", height: 140 }))
+  const moved = await nextPost("draft-rect", rects)
+  assert.equal(Math.round(moved.rect.bottom - moved.rect.top), 140, "the box grows to the editor's height")
+
+  await page.evaluate(() => window.toFrame({ type: "draft-close" }))
+  await frame.waitForFunction(() => !document.querySelector("[data-draft-composer]"))
   await page.close()
 })
 
-test("an existing draft's notes are edited in place, Esc puts them back, and Copy prompt still copies", async () => {
-  const { page, frame, writes } = await open()
+test("a click on a draft's notes opens them with their Markdown, and Copy prompt still copies", async () => {
+  const { page, frame, nextPost } = await open()
   await page.evaluate(() => window.toFrame({ type: "draft-mode", on: true }))
+  await frame.waitForFunction(() => "dropDraftMode" in document.documentElement.dataset)
   const notes = frame.locator("section[data-draft='d1'] .drop-draft-notes")
-  await frame.waitForFunction(
-    () => document.querySelector("section[data-draft='d1'] .drop-draft-notes").contentEditable === "plaintext-only",
-  )
-  assert.equal(await notes.locator("strong").innerText(), "quiet")
-  assert.equal(await notes.locator("a").getAttribute("href"), "https://example.com/map")
   await notes.click()
-  const markdown = "Somewhere **quiet** near [the map](https://example.com/map)."
-  assert.equal(await notes.innerText(), markdown)
-  await page.keyboard.press("End")
-  await page.keyboard.type(" Nobody else")
-  await page.keyboard.press("Escape")
+  const opened = await nextPost("draft-open", 0)
+  assert.deepEqual(opened.write, { op: "edit", id: "d1" })
+  assert.equal(opened.source, "Somewhere **quiet** near [the map](https://example.com/map).")
+  assert.equal(await frame.locator("section[data-draft='d1'][data-draft-editing]").count(), 1)
+  assert.equal(await notes.evaluate((el) => getComputedStyle(el).visibility), "hidden", "Drop's editor takes its place")
+  await page.evaluate(() => window.toFrame({ type: "draft-close" }))
+  await frame.waitForFunction(() => !document.querySelector("[data-draft-editing]"))
   assert.equal(await notes.locator("strong").innerText(), "quiet")
-  assert.equal(await notes.locator("a").getAttribute("href"), "https://example.com/map")
-  assert.deepEqual(await writes(), [])
 
-  await notes.click()
-  await page.keyboard.press("End")
-  await page.keyboard.type(" With parking.")
-  await page.keyboard.press("Enter")
-  await page.waitForFunction(() => window.posts.some((m) => m.type === "draft-write"))
-  assert.deepEqual(await writes(), [{ op: "edit", id: "d1", notes: `${markdown} With parking.` }])
+  await frame.locator("section[data-draft='d1'] .drop-draft-tag").click()
+  const after = await nextPost("draft-open", 1)
+  assert.deepEqual(after.write, { op: "add", anchor: { kind: "draft", id: "d1" } })
+  await page.evaluate(() => window.toFrame({ type: "draft-close" }))
 
-  await page.evaluate(() => window.toFrame({ type: "draft-unchanged" }))
-  await notes.locator("strong").waitFor()
-  assert.equal(await notes.getAttribute("contenteditable"), "plaintext-only")
-  await notes.fill("x".repeat(4001))
-  await page.keyboard.press("Enter")
-  assert.equal(await notes.getAttribute("aria-invalid"), "true")
-  assert.equal(await notes.getAttribute("contenteditable"), "plaintext-only")
-  assert.equal((await writes()).length, 1)
-  await page.keyboard.press("Escape")
   await frame.locator("[data-draft-prompt='d1']").click()
   await page.waitForFunction(() => window.posts.some((m) => m.type === "draft-prompt" && m.id === "d1"))
   await page.close()
 })
 
-test("an empty draft box closes when it loses focus, and leaving draft mode locks the notes", async () => {
-  const { page, frame, writes } = await open()
+test("the open box reports where it moves as the page scrolls, and leaving draft mode closes it", async () => {
+  const { page, frame, nextPost } = await open()
+  await page.setViewportSize({ width: 1000, height: 240 })
   await page.evaluate(() => window.toFrame({ type: "draft-mode", on: true }))
   await frame.waitForFunction(() => "dropDraftMode" in document.documentElement.dataset)
   await frame.locator("h1").click()
-  await frame.locator("[data-draft-composer]").waitFor()
-  await page.keyboard.press("Escape")
-  assert.equal(await frame.locator("[data-draft-composer]").count(), 0)
+  const opened = await nextPost("draft-open", 0)
+  await page.evaluate(() => window.toFrame({ type: "draft-size", height: 400 }))
+  await frame.waitForFunction(() => document.documentElement.scrollHeight > innerHeight + 60)
+  await frame.evaluate(() => scrollBy(0, 60))
+  const moved = await page
+    .waitForFunction(
+      (top) => window.posts.findLast((m) => m.type === "draft-rect" && m.rect.top < top - 30),
+      opened.rect.top,
+    )
+    .then((handle) => handle.jsonValue())
+  assert.equal(Math.round(opened.rect.top - moved.rect.top), 60)
+
   await page.evaluate(() => window.toFrame({ type: "draft-mode", on: false }))
-  await frame.waitForFunction(
-    () => document.querySelector("section[data-draft='d1'] .drop-draft-notes").contentEditable === "false",
-  )
-  assert.deepEqual(await writes(), [])
+  await frame.waitForFunction(() => !document.querySelector("[data-draft-composer]"))
+  await page.close()
+})
+
+test("D in the page is Drop's Draft key", async () => {
+  const { page, frame } = await open()
+  await frame.locator("p", { hasText: "Packing list" }).click()
+  await page.keyboard.press("d")
+  await page.waitForFunction(() => window.posts.some((m) => m.type === "key" && m.key === "d"))
   await page.close()
 })

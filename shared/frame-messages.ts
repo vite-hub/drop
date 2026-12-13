@@ -1,5 +1,5 @@
 import * as v from "valibot"
-import { DRAFT_ID, DraftWrite } from "./draft-blocks"
+import { DRAFT_ID, DraftAnchor } from "./draft-blocks"
 import { MAX_QUIZ_BLOCKS, QuizAnswerInput, QuizId } from "./quiz"
 import { InkSchema } from "./schemas"
 
@@ -44,7 +44,16 @@ export const FrameMessage = v.variant("type", [
   v.object({ type: v.literal("heading"), id: v.pipe(v.string(), v.maxLength(300)), copy: v.optional(v.boolean()) }),
   v.object({ type: v.literal("question"), id: v.pipe(v.string(), v.maxLength(300)) }),
   v.object({ type: v.literal("draft-prompt"), id: v.pipe(v.string(), v.regex(DRAFT_ID)) }),
-  v.object({ type: v.literal("draft-write"), write: DraftWrite }),
+  v.object({
+    type: v.literal("draft-open"),
+    write: v.variant("op", [
+      v.object({ op: v.literal("add"), anchor: DraftAnchor }),
+      v.object({ op: v.literal("edit"), id: v.pipe(v.string(), v.regex(DRAFT_ID)) }),
+    ]),
+    source: v.pipe(v.string(), v.maxLength(20_000)),
+    rect: Rect,
+  }),
+  v.object({ type: v.literal("draft-rect"), rect: Rect }),
   v.object({ type: v.literal("doc-action"), action: v.picklist(["markdown", "download", "pdf"]) }),
   v.object({ type: v.literal("doc-open"), id: v.pipe(v.string(), v.regex(/^[\w-]{1,64}$/)) }),
   v.object({ type: v.literal("doc-intent") }),
@@ -170,7 +179,7 @@ export const FrameMessage = v.variant("type", [
       "j",
       "k",
       "l",
-      "n",
+      "d",
       "[",
       "]",
       "ArrowLeft",

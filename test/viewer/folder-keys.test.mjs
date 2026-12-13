@@ -99,7 +99,7 @@ test("each ⋯ action counts under its own usage id and shows its shortcut", asy
   for (const gone of ["home", "style-card", "style-pin", "shape"])
     assert.ok(!UI_CONTROLS.includes(gone), `${gone} is gone`)
   for (const [label, key] of Object.entries({
-    "Download original": "D",
+    "Download original": "Shift\\+D",
     "Copy as Markdown": "M",
     Width: "W",
     Marker: "B",
@@ -107,7 +107,7 @@ test("each ⋯ action counts under its own usage id and shows its shortcut", asy
     Measure: "S",
     "X-ray": "X",
     "Zen mode": "Z",
-    Draft: "N",
+    Draft: "D",
   }))
     assert.match(menu, new RegExp(`label: "${label}",(?:\\n\\s+(?!label:).*){0,4}\\n\\s+kbds: \\["${key}"\\]`), label)
 })

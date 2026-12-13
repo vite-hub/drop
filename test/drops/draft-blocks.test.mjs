@@ -83,3 +83,17 @@ test("editing notes keeps the reply, and an edit of a missing draft is refused",
   assert.ok("error" in editDraftNotes(DOC, "d9", "x"))
   assert.equal(nextDraftId("::draft{#d1}\nx\n::\n\n::draft{#d3}\ny\n::"), "d2")
 })
+
+test("notes written in the editor keep their paragraphs, lists and links, and edit again as written", () => {
+  const notes = "Somewhere **quiet**, near [the map](https://example.com/map).\n\n- Parking\n- A kitchen"
+  const added = addDraft(DOC, block("We leave Friday after work, see the map."), notes, "Fran")
+  assert.ok("body" in added)
+  assert.match(
+    added.body,
+    /::draft\{#d2 author="Fran"\}\nSomewhere \*\*quiet\*\*, near \[the map\]\(https:\/\/example\.com\/map\)\.\n\n- Parking\n- A kitchen\n::/,
+  )
+  const edited = editDraftNotes(added.body, "d2", `${notes}\n\nAsk the host about the second car.`)
+  assert.ok("body" in edited)
+  assert.match(edited.body, /- A kitchen\n\nAsk the host about the second car\.\n::/)
+  assert.match(edited.body, /#reply\nA guesthouse\./)
+})
