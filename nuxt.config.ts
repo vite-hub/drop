@@ -242,7 +242,15 @@ export default defineNuxtConfig({
     "~/assets/css/main.css",
     "#shared/copy-icon.css",
   ],
-  vite: { plugins: [viteHubUiCss()] },
+  vite: {
+    plugins: [viteHubUiCss()],
+    resolve: {
+      alias: {
+        "./typeset.css?raw": fileURLToPath(new URL("./shared/typeset.css", import.meta.url)) + "?inline",
+        "./document-shell.css?raw": fileURLToPath(new URL("./shared/document-shell.css", import.meta.url)) + "?inline",
+      },
+    },
+  },
   devtools: false,
   compatibilityDate: "2026-07-17",
 
