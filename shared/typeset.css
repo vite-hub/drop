@@ -158,10 +158,9 @@
   height: 0.8125rem;
 }
 
-@media (width >= 72rem) {
-  .typeset .drop-draft {
-    margin-inline-start: -4.75rem;
-  }
+.typeset .drop-draft-warning {
+  grid-column: 1 / -1;
+  margin-block-end: 0;
 }
 
 @media (width < 40rem) {

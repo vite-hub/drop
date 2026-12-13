@@ -1382,11 +1382,6 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (!button) return;
     e.stopPropagation();
     post({ type: "draft-prompt", id: button.dataset.draftPrompt });
-    const label = button.querySelector("span");
-    if (!label) return;
-    label.textContent = "Copied";
-    clearTimeout(button._reset);
-    button._reset = setTimeout(() => { label.textContent = "Copy prompt"; }, 1400);
   });
   document.addEventListener("click", (e) => {
     const target = e.target && e.target.closest ? e.target : null;
