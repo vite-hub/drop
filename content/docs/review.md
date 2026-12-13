@@ -187,7 +187,7 @@ Only people who could open the drop without its link join: its owner, admins, an
 
 Anyone who may edit a Markdown doc opens it with **Edit** under the review toolbar's **+**, or :kbd[E], a Notion-like editor where everyone sees each other's avatars, cursors, and keystrokes as they happen. Type `/` for blocks, `@` to mention someone on this Drop, and `:` for an emoji.
 
-Edits go to a draft until someone presses **Publish**, which makes it the next version. The draft stays when you close the editor. If an agent publishes meanwhile, Drop asks before putting the draft on top. Only the latest version can be edited. Components, footnotes and suggested edits stay as they are; a doc the editor couldn't save without changing how it reads stays read-only.
+Edits save as you type, as unpublished edits, until someone presses **Publish**, which makes them the next version. **Save** closes the editor and keeps them: the doc then tells whoever can edit it that there are unpublished edits, with **Keep editing** and **Publish**. If an agent publishes meanwhile, Drop asks before putting your edits on top. Only the latest version can be edited. Components, footnotes and suggested edits stay as they are; a doc the editor couldn't save without changing how it reads stays read-only.
 
 ## Versions {#versions}
 
