@@ -682,7 +682,6 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
       return hasComments.value && !trashed.value && !dockClearance.value ? 72 : 0
     }),
     width: docWidth,
-    compact: inInbox.value,
     zen: zenOn,
     annotations,
     draft: () => Boolean(writing.value),

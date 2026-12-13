@@ -40,7 +40,6 @@ export function useViewerFrame(options: {
   inset: Ref<number>
   bottom: Ref<number>
   width: Ref<DocWidth>
-  compact?: boolean
   zen?: Ref<boolean>
   annotations: ReturnType<typeof useViewerAnnotations>
   draft?: () => boolean
@@ -181,7 +180,6 @@ export function useViewerFrame(options: {
       startWidth,
       startZen,
       globalThis.location?.origin,
-      options.compact,
     )
   }
   function frameContent() {
@@ -208,7 +206,6 @@ export function useViewerFrame(options: {
       startWidth,
       startZen,
       globalThis.location?.origin,
-      options.compact,
     )
   }
 
