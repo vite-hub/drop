@@ -564,8 +564,19 @@ for (const [name, type] of [
           }, REPLY)
           await page.keyboard.press(how === "typed" ? "Enter" : "Control+V")
           await page.getByText(REPLY, { exact: true }).waitFor({ timeout: 8000 })
-          const swapStart = await page.evaluate(async () => {
-            await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+          await page.waitForFunction(
+            () => {
+              const frames = window.frames
+              const last = frames.at(-1)
+              if (last?.top == null) return false
+              let start = frames.length - 1
+              while (start > 0 && frames[start - 1].top === last.top) start--
+              return frames.length - start >= 4 && last.now - frames[start].now >= 100
+            },
+            null,
+            { timeout: 8000 },
+          )
+          const swapStart = await page.evaluate(() => {
             const start = window.frames.length - 1
             window.finishReply()
             return start
