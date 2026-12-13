@@ -36,7 +36,7 @@ export default defineOperation({
         LEFT JOIN drop_versions v ON v.drop_id = d.id AND v.version = 1
         WHERE t.kind != 'folder' AND d.role IS NULL AND NOT d.draft_image
       )
-      SELECT published_at / ${DAY_MS} * ${DAY_MS} AS day, kind, source, count(*) AS published,
+      SELECT cast(published_at / ${DAY_MS} AS integer) * ${DAY_MS} AS day, kind, source, count(*) AS published,
         count(*) FILTER (WHERE tracked AND published_at <= ${now - DAY_MS}) AS eligible,
         count(*) FILTER (WHERE tracked AND published_at <= ${now - DAY_MS}
           AND opened_at >= published_at AND opened_at < published_at + ${DAY_MS}) AS opened

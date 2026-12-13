@@ -41,10 +41,14 @@ test("only tracked publications with a full day count towards first-day openings
   insertDrop("folder", { kind: "folder" })
   const common = { parent_id: "folder", created_at: start, publication_intent: "explicit", actor_kind: "agent" }
   insertDrop("late", { ...common, owner_first_opened_at: start + DAY_MS })
-  insertDrop("never", common)
+  insertDrop("never", { ...common, created_at: start + 6000 })
   insertDrop("untracked", { ...common, publication_intent: null })
   insertDrop("recent", { ...common, created_at: today - 1, owner_first_opened_at: today })
   const { rows } = await analytics.run({ days: 7 })
+  assert.deepEqual(
+    rows.map((row) => row.day),
+    [start, start, today - DAY_MS],
+  )
   assert.deepEqual(
     rows.map(({ source, published, eligible, opened }) => [source, published, eligible, opened]),
     [
