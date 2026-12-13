@@ -11,6 +11,8 @@
 /* Fonts, radii, the tool blue and the --ui-* map onto those colors, shared with the browser extension. */
 @import "../../../shared/ui.css";
 
+@source not "../../../test";
+
 @utility surface-glass {
   background-color: color-mix(in srgb, var(--ui-bg) var(--glass-opacity), transparent);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
