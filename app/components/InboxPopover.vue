@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EagerTooltip from "@nuxt/ui/components/Tooltip.vue"
 import type { InboxItem } from "#shared/inbox"
 
 const props = defineProps<{ reference?: HTMLElement; dropId?: string; threadId?: string }>()
@@ -6,6 +7,18 @@ const route = useRoute()
 const { data: me } = useMe()
 const { unread: releaseUnread } = useReleaseNotice()
 const { items, unread, refresh, setDone } = useInbox()
+
+const opened = ref(false)
+const frameFocused = () => import.meta.client && document.activeElement instanceof HTMLIFrameElement
+useEventListener("blur", () => {
+  if (!opened.value) return
+  requestAnimationFrame(() => {
+    if (frameFocused()) opened.value = false
+  })
+})
+function keepFrameFocus(event: Event) {
+  if (frameFocused()) event.preventDefault()
+}
 
 const current = computed(() =>
   items.value.find(
@@ -27,15 +40,26 @@ function open(item: InboxItem, close: () => void) {
 
 <template>
   <InboxDone v-if="current" :item="current" :finish="setDone" />
+  <Teleport v-if="opened && reference" to="body">
+    <div
+      aria-hidden="true"
+      class="fixed inset-x-0 top-0 bottom-(--vitehub-page-bar) z-40 hidden cursor-pointer pointer-coarse:block"
+      @click="opened = false"
+    />
+  </Teleport>
   <UPopover
     v-if="shown"
+    v-model:open="opened"
     :reference="reference"
     @update:open="(open) => open && refresh()"
-    :content="{ side: reference ? 'top' : 'bottom', sideOffset: 10 }"
-    :ui="{ content: 'w-80 max-w-[calc(100vw-1rem)] rounded-[12px] p-1.5' }"
+    :content="{ side: reference ? 'top' : 'bottom', sideOffset: 10, onCloseAutoFocus: keepFrameFocus }"
+    :ui="{
+      content:
+        'z-[70] w-96 max-w-[calc(100vw-1rem)] max-h-(--reka-popover-content-available-height) overflow-y-auto overscroll-contain rounded-[12px] p-1.5',
+    }"
   >
-    <template #default="{ open: opened }">
-      <UTooltip text="Inbox" :disabled="opened" :content="{ side: 'top', sideOffset: 8 }">
+    <template #default>
+      <EagerTooltip text="Inbox" :disabled="opened" :content="{ side: 'top', sideOffset: 8 }">
         <UButton
           :aria-label="anyUnread ? 'Inbox, unread notification' : 'Inbox'"
           class="relative size-7 shrink-0 justify-center"
@@ -50,7 +74,7 @@ function open(item: InboxItem, close: () => void) {
             />
           </template>
         </UButton>
-      </UTooltip>
+      </EagerTooltip>
     </template>
     <template #content="{ close }">
       <div class="flex h-8 items-center justify-between pl-2.5">
@@ -59,13 +83,7 @@ function open(item: InboxItem, close: () => void) {
       <InboxRelease @open="close" />
       <ul v-if="recent.length" class="flex flex-col">
         <li v-for="group in recent" :key="group.key">
-          <InboxRow
-            :finish="group.items.length === 1 || group.head.conversationId ? setDone : undefined"
-            :finish-item="group.items.find((item) => !item.recipientName)"
-            :item="group.head"
-            :unread="group.unread > 0"
-            @open="open(group.head, close)"
-          />
+          <InboxRow :item="group.head" :unread="group.unread > 0" @open="open(group.head, close)" />
         </li>
       </ul>
       <NuxtLink

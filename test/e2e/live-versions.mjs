@@ -1175,8 +1175,15 @@ await step("18. The Inbox and What’s new share the release’s read state", as
   await open(writer, path)
   check(!(await whatsNew.count()), "the sidebar notice stays gone after reload")
   await inbox(writer).click()
-  await writer.getByRole("link", { name: "Open Inbox" }).waitFor()
+  const openInbox = writer.getByRole("link", { name: "Open Inbox" })
+  await openInbox.waitFor()
   check(!(await notice.count()), "the read release stays out of Inbox")
+  await inbox(writer).click()
+  await openInbox.waitFor({ state: "hidden" })
+  await inbox(writer).click()
+  await openInbox.waitFor()
+  await writer.frameLocator('iframe[title="Live plan"]:not([inert])').getByText(V1).click()
+  await openInbox.waitFor({ state: "hidden" })
 })
 
 await step("19. A shared folder delivers site comments only to followers who can still see it", async (check) => {
