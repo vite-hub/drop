@@ -1194,6 +1194,14 @@ test("a doc's Question button reaches the viewer with its poll id", () => {
   assert.equal(parseFrameMessage({ __drop: true, type: "question", id: 1 }), null)
 })
 
+test("a draft's Copy prompt reaches the viewer with its draft id", () => {
+  assert.deepEqual(parseFrameMessage({ __drop: true, type: "draft-prompt", id: "d1" }), {
+    type: "draft-prompt",
+    id: "d1",
+  })
+  assert.equal(parseFrameMessage({ __drop: true, type: "draft-prompt", id: "d1 in https://evil" }), null)
+})
+
 test("a number key from a frame reaches the viewer, up to the ninth option", () => {
   for (const key of ["1", "9"]) assert.equal(parseFrameMessage({ __drop: true, type: "key", key })?.key, key)
   assert.equal(parseFrameMessage({ __drop: true, type: "key", key: "0" }), null)

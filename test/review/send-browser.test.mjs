@@ -15,7 +15,7 @@ const html = `<!doctype html><html><body style="margin:0;padding:40px;font:16px 
 // A screenshot that takes as long as the test says: it finishes when the page calls window.finishShot().
 const SLOW_SCREENSHOT = `export async function createContext() { return {}; }
 export async function domToCanvas() {
-  await new Promise((resolve) => { window.finishShot = resolve; });
+  await window.shotReady;
   const canvas = document.createElement("canvas");
   canvas.width = 10; canvas.height = 10;
   return canvas;
@@ -34,6 +34,9 @@ async function open(browser, source = html, options = {}) {
   const context = await browser.newContext({ viewport: { width: 900, height: 600 }, ...options })
   await context.addInitScript(
     ({ drop }) => {
+      window.shotReady = new Promise((resolve) => {
+        window.finishShot = resolve
+      })
       const { value: attach } = Object.getOwnPropertyDescriptor(Element.prototype, "attachShadow")
       Element.prototype.attachShadow = function (init) {
         return Reflect.apply(attach, this, [{ ...init, mode: "open" }])

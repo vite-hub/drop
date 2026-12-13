@@ -413,3 +413,67 @@ test("a file browser stays wide when its Markdown mentions data-wide", async () 
   assert.match(html, /<div class="cfs" data-wide/)
   assert.match(html, /<p>A data-wide attribute marks a wide block\.<\/p>/)
 })
+
+const DRAFT = `Intro.
+
+::draft{#d1 author="Fran"}
+Something small near the beach. Needs parking.
+
+#reply
+A guesthouse in a village, with parking.
+::
+
+::draft{#d2 author="Fran"}
+Budget for food?
+::
+`
+
+test("a draft keeps its notes apart from the agent's reply", async () => {
+  assert.deepEqual(await lintMarkdown(DRAFT), [])
+  const { html } = await renderMarkdownCached("draft.md", async () => DRAFT)
+  const [first, second] = html.split('<section class="drop-draft"').slice(1)
+  assert.match(
+    first,
+    /^ id="draft-d1" data-draft="d1"><span class="drop-draft-tag" title="Notes by Fran">Draft<\/span>/,
+  )
+  assert.match(first, /<div class="drop-draft-notes">Something small near the beach\. Needs parking\.<\/div>/)
+  assert.match(
+    first,
+    /<div class="drop-draft-reply">.*Written from the draft<\/p>A guesthouse in a village, with parking\.<\/div>/,
+  )
+  assert.match(first, /<button type="button" class="drop-draft-copy" data-draft-prompt="d1">/)
+  assert.doesNotMatch(second, /drop-draft-reply/)
+
+  const agent = await renderMarkdownCached("draft-agent.md", async () =>
+    DRAFT.replace('author="Fran"}', 'author="Fran" agent="<b>Claude</b>"}'),
+  )
+  assert.match(agent.html, /Written from the draft<span>· &lt;b&gt;Claude&lt;\/b&gt;<\/span>/)
+})
+
+test.each(["", `{#${"a".repeat(41)}}`])(
+  "a draft with unusable ID attributes %j still shows its notes and reply",
+  async (attrs) => {
+    const markdown = `::draft${attrs}\nNeed parking.\n\n#reply\nParking is available.\n::\n`
+    if (!attrs) assert.deepEqual(await lintMarkdown(markdown), [])
+    const { html } = await renderMarkdownCached(`draft-unusable-${attrs}.md`, async () => markdown)
+    assert.match(html, /class="drop-draft-notes">Need parking\.<\/div>/)
+    assert.match(html, /class="drop-draft-reply">.*Parking is available\.<\/div>/)
+    assert.doesNotMatch(html, /data-draft-prompt|id="draft-/)
+    assert.match(html, /<code>::draft<\/code> needs an id/)
+  },
+)
+
+test("repeated draft IDs show their content but only a unique draft ID gets a Copy prompt", async () => {
+  const markdown = `::draft{#d1}\nOther notes.\n::\n\n${DRAFT}`
+  const { html } = await renderMarkdownCached("draft-repeated.md", async () => markdown)
+  assert.match(html, /class="drop-draft-notes">Other notes\.<\/div>/)
+  assert.match(html, /class="drop-draft-notes">Something small near the beach\. Needs parking\.<\/div>/)
+  assert.doesNotMatch(html, /data-draft-prompt="d1"|id="draft-d1"/)
+  assert.equal((html.match(/needs a unique id/g) ?? []).length, 2)
+  assert.match(html, /data-draft-prompt="d2"/)
+})
+
+test("the live editor saves a draft and its reply without changing the Markdown", async () => {
+  const { liveEditor } = await import("../../server/utils/live-editor.ts")
+  assert.deepEqual(await liveEditor.verify(DRAFT), { writable: true, canonical: DRAFT })
+})

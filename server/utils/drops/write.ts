@@ -68,6 +68,7 @@ async function adoptAttachments(doc: DropRow, source: string) {
           eq(drops.ownerId, doc.ownerId),
           inArray(drops.kind, ["image", "file"]),
           isNull(drops.parentId),
+          isNull(drops.trashedAt),
           ne(drops.id, doc.id),
         ),
       )

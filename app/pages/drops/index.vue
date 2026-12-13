@@ -15,7 +15,7 @@ definePageMeta({
 
 useSeoMeta({ title: "Drops" })
 const { data: drops, status, error, refresh } = useDrops()
-const { remove, restore, deleteForever, emptyTrash, createFolder, newSite } = useDropActions()
+const { remove, restore, deleteForever, emptyTrash, emptyingTrash, createFolder, newSite } = useDropActions()
 const folderDialog = useFolderDialog()
 const { data: me } = useMe()
 const team = computed(() => me.value?.mode === "team")
@@ -227,6 +227,7 @@ async function newTeamFolder() {
                 color="error"
                 icon="i-mingcute-delete-2-line"
                 label="Empty Trash"
+                :loading="emptyingTrash"
                 size="sm"
                 variant="ghost"
                 @click="emptyTrash(trash.length)"

@@ -36,7 +36,9 @@ const nextWave = () =>
     }),
   ))
 // A test that sets `state.holdWrites` to a promise stalls every insert and update until it settles, as a slow D1 would.
+export let databaseCalls = 0
 const waited = async (...statements) => {
+  databaseCalls++
   if (state.holdWrites && statements.some((query) => /^\s*(insert|update)\b/i.test(query)))
     await (typeof state.holdWrites === "function" ? state.holdWrites() : state.holdWrites)
   if (counting) await nextWave()
@@ -283,6 +285,7 @@ export function reset() {
   entries.clear()
   deferred.length = 0
   queries.length = 0
+  databaseCalls = 0
   calls.get = calls.head = calls.del = calls.serve = 0
   calls.writes.length = 0
   sql.prepare("INSERT INTO user (id, name, email) VALUES (?, ?, ?)").run("owner", "Owner", "owner@example.com")

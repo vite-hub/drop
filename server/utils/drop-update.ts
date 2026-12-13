@@ -24,10 +24,11 @@ export type DropChange = v.InferOutput<typeof DropPatchSchema>
 export async function updateDrop(found: DropRow, who: Identity, body: DropChange, event?: H3Event) {
   const can = permissions(found, who)
   const onlyTrash = body.trashed === true && Object.keys(body).length === 1
+  const restoreOwnTrash = body.trashed === false && Object.keys(body).length === 1 && found.raw?.trashedAt != null
   const onlyPlace =
     (body.position !== undefined || body.order !== undefined) &&
     Object.keys(body).every((key) => key === "position" || key === "order")
-  if (isAttachment(found) || !(can.manage || (onlyTrash && can.trash) || (onlyPlace && can.view)))
+  if ((isAttachment(found) && !restoreOwnTrash) || !(can.manage || (onlyTrash && can.trash) || (onlyPlace && can.view)))
     throw new HTTPError({ status: 404, statusText: "No drop with that id." })
   if (body.trashed !== undefined && !can.owner && who.role !== "admin" && !(onlyTrash && can.trash))
     throw new HTTPError({ status: 403, statusText: "Only the drop's owner can move it to the Trash or restore it." })

@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, isNull, lte, ne, sql } from "drizzle-orm"
+import { and, eq, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm"
 import { type H3Event, HTTPError } from "vite-hub/server"
 import { db } from "vite-hub/database"
 import { drops, dropVersions } from "../../databases/default/index"
@@ -8,11 +8,10 @@ import { LIVE_EDITING } from "../live-drafts"
 import { draftPath } from "#shared/draft-paths"
 import { deleteRetainedDrop } from "../quota-deletion"
 import { commentCleanupFor, drainCommentCleanup } from "../comments"
-import { expiryPolicy } from "../expiry"
+import { expiryPolicy, inTrash } from "../expiry"
 import type { Identity } from "../identity"
 import { logAudit } from "../logs"
 import type { DropRow } from "./types"
-import { listDrops, findDrop } from "./query"
 import { drainBlobCleanup, deleteBlobKeys } from "./write"
 
 export async function trashDrop(row: DropRow, now = Date.now()) {
@@ -56,14 +55,39 @@ export async function deleteDrop(row: DropRow, gone = new Set<string>()) {
     await deleteBlobKeys([row.version, ...versions.map((item) => item.version)].map((n) => draftPath(row.id, n)))
 }
 
-export async function emptyTrash(who: Identity, event?: H3Event) {
-  const trashed = await listDrops(who, event, { trash: true })
-  for (const summary of trashed) {
-    const row = await findDrop(summary.id, event)
-    if (row) await deleteDrop(row)
+const EMPTY_TRASH_BATCH = 16
+
+export async function emptyTrash(who: Identity, event?: H3Event, before = Date.now()) {
+  const roots = and(
+    eq(drops.ownerId, who.userId),
+    inTrash(expiryPolicy(event).days, before),
+    or(isNull(drops.trashedAt), lte(drops.trashedAt, before)),
+  )
+  const tree = sql`WITH RECURSIVE tree(id) AS (
+    SELECT ${drops.id} FROM ${drops} WHERE ${roots}
+    UNION SELECT child.id FROM drops child JOIN tree ON child.parent_id = tree.id
+  )`
+  const leaf = sql`NOT EXISTS (SELECT 1 FROM drops child WHERE child.parent_id = ${drops.id})`
+  const eligible = and(leaf, sql`${drops.id} IN (${tree} SELECT id FROM tree)`)
+  const trashed = await db.select().from(drops).where(eligible).orderBy(drops.id).limit(EMPTY_TRASH_BATCH)
+  let deleted = 0
+  for (const row of trashed) {
+    const sameParent = row.parentId === null ? isNull(drops.parentId) : eq(drops.parentId, row.parentId)
+    const stillInTrash = sql`EXISTS (
+      WITH RECURSIVE parents(id) AS (
+        SELECT ${row.id}
+        UNION SELECT node.parent_id FROM drops node JOIN parents ON node.id = parents.id WHERE node.parent_id IS NOT NULL
+      ) SELECT 1 FROM ${drops} WHERE ${roots} AND ${drops.id} IN (SELECT id FROM parents)
+    )`
+    deleted += await deleteRetainedDrop(row, deleteBlobKeys, await commentCleanupFor(row), {
+      eligible: and(leaf, sameParent, eq(drops.kind, row.kind), stillInTrash)!,
+      drafts: LIVE_EDITING,
+    })
   }
-  logAudit(event, who, "trash.empty", { type: "user", id: who.userId, deleted: trashed.length })
-  return trashed.length
+  await drainBlobCleanup()
+  const [more] = await db.select({ id: drops.id }).from(drops).where(eligible).limit(1)
+  logAudit(event, who, "trash.empty", { type: "user", id: who.userId, deleted })
+  return more ? { deleted, next: before } : { deleted }
 }
 
 export async function deleteExpiredDrops(

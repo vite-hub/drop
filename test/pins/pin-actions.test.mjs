@@ -35,6 +35,7 @@ function setup(data, fetch) {
   vi.stubGlobal("keys", keys)
   vi.stubGlobal("invalidatePrefetchedDrop", invalidatePrefetchedDrop)
   vi.stubGlobal("computed", computed)
+  vi.stubGlobal("ref", ref)
   vi.stubGlobal("useEventBus", useEventBus)
   vi.stubGlobal("useNotify", () => ({ say: vi.fn(), done: vi.fn(), fail: vi.fn(), privateEmbeds: vi.fn() }))
   vi.stubGlobal("useConfirm", () => undefined)
