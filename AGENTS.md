@@ -21,7 +21,7 @@ Drop runs on ViteHub. Before writing auth, migrations, storage, realtime, skills
 
 ## Library ownership
 
-Use an existing library API first. When a bug reproduces outside this app in a library primarily authored by onmax, add a regression test and fix it in the library. Improve an existing owner PR or open one, then pin and verify the consumer. Link the changes where visibility allows. Install [library-ownership](https://github.com/onmax/comark-ui/blob/main/skills/library-ownership/SKILL.md) with `npx skills add onmax/comark-ui --skill library-ownership`.
+Use an existing library API first. When a bug reproduces outside this app in a library primarily authored by onmax, add a regression test and fix it in the library. Improve an existing owner PR or open one, then pin and verify the consumer. Link the changes where visibility allows.
 
 ## Migrations
 
@@ -35,4 +35,4 @@ Drop, its image and the browser extension share the version in the root `package
 
 Automated reviewers read this section.
 
-- When shared behavior changes, consult [library-ownership](https://github.com/onmax/comark-ui/blob/main/skills/library-ownership/SKILL.md) on comark-ui’s main branch if available. Only flag a misplaced fix or missing companion change for a library primarily authored by onmax in `onmax`, `vite-hub` or `words-with-agents`. Cite the diff, the failure you reproduced without the app, the owner and the missing change. Skip app-specific behavior, forks and third parties, including Comark core, Nuxt, Nitro and H3. Keep private details and links out of public reviews.
+- When shared behavior changes, follow the Library ownership section above. Only flag a misplaced fix or missing companion change for a library primarily authored by onmax in `onmax`, `vite-hub` or `words-with-agents`. Cite the diff, the failure you reproduced without the app, the owner and the missing change. Skip app-specific behavior, forks and third parties, including Comark core, Nuxt, Nitro and H3. Keep private details and links out of public reviews.
