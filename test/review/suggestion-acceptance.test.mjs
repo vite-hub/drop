@@ -117,6 +117,8 @@ test("a reply during suggestion publication keeps the thread open without losing
   assert.equal((await findDrop(doc.id)).version, 2)
   assert.equal(threads()[0].status, "open")
   assert.equal(threads()[0].messages.at(-1).body, "Check the total too")
+  await assert.rejects(accept(comment.id), { status: 409 }, "a receipt cannot close a reply added during publication")
+  assert.equal(threads()[0].status, "open")
   assert.equal((await undo(comment.id)).version, 3)
   assert.equal(await readText((await findDrop(doc.id)).blobKey), "Count twelve pigeons.")
   assert.equal(threads()[0].status, "open")

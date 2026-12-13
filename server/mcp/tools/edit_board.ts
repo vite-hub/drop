@@ -13,7 +13,7 @@ export default defineMcpTool({
   name: "edit_board",
   title: "Edit a board",
   description:
-    "Add to a board, change it, or clean it up, while people may be drawing on it: add items and arrows, update an item's text, color, size or place, or remove items. Ids are the ones read_drop shows. People see the change the next time their board syncs. Change only what you were asked to; people's own drawings stay theirs.",
+    "Add, change or remove items and arrows on a shared board using ids from read_drop. Edit only what the user requested. Preserve other people's drawings.",
   inputSchema: toStandardJsonSchema(
     v.object({
       id: v.pipe(v.string(), v.description("The board's drop id, or its link.")),

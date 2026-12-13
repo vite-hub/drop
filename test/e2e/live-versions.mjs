@@ -1368,6 +1368,7 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
 })
 
 await step("23. Read, finish and restore private cards from the Inbox queue", async (check) => {
+  await owner.grantPermissions(["clipboard-read", "clipboard-write"], { origin: origin.origin })
   const folder = await api(owner, "/api/folders", { title: "Decisions" })
   for (const title of ["Book tickets", "Pick a hotel"]) {
     const card = await api(owner, "/api/drops", { filename: "plan.md", title, content: "# " + title })
