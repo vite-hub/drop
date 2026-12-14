@@ -55,7 +55,8 @@ async function submitRename(event: KeyboardEvent) {
 }
 async function leaveRename(event: FocusEvent) {
   const field = event.currentTarget
-  if (!(field instanceof HTMLElement) || (event.relatedTarget instanceof Node && field.contains(event.relatedTarget))) return
+  if (!(field instanceof HTMLElement) || (event.relatedTarget instanceof Node && field.contains(event.relatedTarget)))
+    return
   await nextTick()
   if (!field.hasAttribute("data-dirty") && field.dataset.status === "idle") renaming.value = false
 }
@@ -118,7 +119,11 @@ const reveal = "hidden group-hover:grid group-focus-within:grid data-[state=open
         />
         <span class="truncate" :title="drop.title">{{ drop.title }}</span>
       </NuxtLink>
-      <DeferredMenu v-if="changeable" :content="{ align: 'start', side: 'right', onCloseAutoFocus: menuClosed }" :items="menu">
+      <DeferredMenu
+        v-if="changeable"
+        :content="{ align: 'start', side: 'right', onCloseAutoFocus: menuClosed }"
+        :items="menu"
+      >
         <button
           :aria-label="`Actions for ${drop.title}`"
           class="size-5 shrink-0 cursor-pointer place-items-center rounded-sm text-dimmed hover:bg-accented hover:text-highlighted"
