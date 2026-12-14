@@ -122,7 +122,7 @@ try {
   await button(welcome, "Continue").click()
   await welcome.getByText("Connect to your Drop").waitFor()
   await button(welcome, "Skip for now").click()
-  await welcome.getByRole("radio", { name: /Only when I press/ }).waitFor()
+  await welcome.getByRole("heading", { name: "Try Drop without connecting" }).waitFor()
 
   async function background(type, payload = {}) {
     const reply = await welcome.evaluate(

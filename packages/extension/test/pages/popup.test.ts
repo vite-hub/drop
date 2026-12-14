@@ -24,6 +24,16 @@ const switchFor = (wrapper: Awaited<ReturnType<typeof render>>, label: string) =
   wrapper.findAll("[role=switch]").find((item) => item.attributes("aria-label") === label)!
 
 describe("popup", () => {
+  test("keeps Settings available if the background fails to load", async () => {
+    await startBrowser()
+    await onSite("https://www.example.com/")
+    vi.spyOn(fakeBrowser.runtime, "sendMessage").mockRejectedValue(new Error("Background unavailable"))
+    const wrapper = await render(Popup)
+    expect(wrapper.get("[role=alert]").text()).toContain("Background unavailable")
+    await press(wrapper, "Settings")
+    expect(fakeBrowser.runtime.openOptionsPage).toHaveBeenCalled()
+  })
+
   test("offers site access recovery for a saved account", async () => {
     const browser = await startBrowser()
     await fakeBrowser.storage.local.set({ drop: DROP })
