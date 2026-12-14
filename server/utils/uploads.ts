@@ -34,7 +34,7 @@ export async function signUpload(event: H3Event, who: Identity, input: PublishIn
     a: who.actorName,
     i: input.file ? { ...input, file: { name: input.file.name } } : input,
     j: crypto.randomUUID(),
-    e: now + UPLOAD_MINUTES * 60_000,
+    e: now + (input.archive?.multipart ? 60 : UPLOAD_MINUTES) * 60_000,
   }
   const sealed = await seal(event, "upload", ticket)
   const path = `/api/uploads/${sealed}`

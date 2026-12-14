@@ -23,6 +23,8 @@ import { describeTime } from "comark-time"
 import { resourceLabel } from "#shared/resources"
 import { SHARE_ICONS } from "#shared/share"
 import type { UiControl } from "#shared/ui-usage"
+import { MAX_DRAFT_NOTES, type DraftWrite } from "#shared/draft-blocks"
+import type { DraftPlace, DraftTarget } from "~/composables/useViewerFrame"
 import type { CommandPaletteItem, DropdownMenuItem } from "@nuxt/ui"
 import type {
   DropComment,
@@ -453,6 +455,11 @@ onMounted(() =>
     { immediate: true },
   ),
 )
+onMounted(() => {
+  if (route.query.share !== "1") return
+  void setQuery({ share: undefined })
+  openShare()
+})
 
 const pageComments = computed(() =>
   isApp.value
@@ -700,7 +707,10 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     touch: (message, box) => cardSwipe.touch(message, box),
     shortcut: frameShortcut,
     skipLegacyShortcut: (key, under) =>
-      key !== "c" && key !== "e" && !(under === "mark" && key === "b") && overridesPillDefault(key.toUpperCase()),
+      key !== "c" &&
+      key !== "e" &&
+      !(under === "mark" && key === "b") &&
+      overridesPillDefault(key === "D" ? "Shift+D" : key.toUpperCase()),
     viewerShortcuts: framePillKeys,
     viewerShortcut: framePillShortcut,
     presence,
@@ -709,7 +719,8 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     question: (id) => openQuestion(id),
     draftPrompt: (id) => void copy(`Address draft #${id} in ${link.value}`, { announce: "Prompt copied" }),
     draftMode,
-    draftWrite: (write) => state.writeDraft(write),
+    draftOpen: (open) => openDraftNotes(open),
+    draftMove: (place) => draftNotes.value && (draftNotes.value = { ...draftNotes.value, place }),
     heading: (id, copySection) => {
       const here = new URL(route.fullPath, link.value)
       here.hash = id
@@ -874,7 +885,7 @@ const viewerShortcuts: Record<string, () => unknown> = {
     if (selection.value) return commentOnSelection(true)
     usage.key("e", () => !editing.value && showEditTool.value && runShortcut(edit))
   },
-  n: () => usage.key("n", () => canDraft.value && runShortcut(toggleDraftMode)),
+  d: () => usage.key("d", () => canDraft.value && runShortcut(toggleDraftMode)),
   h: () => {
     if (canvasShown.value) return canvasTool("hand")
     usage.key("h", () => !editing.value && runShortcut(showDetails))
@@ -895,7 +906,6 @@ const viewerShortcuts: Record<string, () => unknown> = {
   u: () => usage.key("u", () => framed.value && toggleOverlay("rulers")),
   x: () => usage.key("x", () => framed.value && toggleOverlay("xray")),
   l: () => !editing.value && copyLink("Link copied"),
-  d: () => usage.key("d", () => !editing.value && Boolean(drop.value.url) && runShortcut(download)),
   m: () =>
     usage.key("m", () => !editing.value && copiesMarkdown.value && runShortcut(() => copyMarkdown("Markdown copied"))),
   w: () => usage.key("w", () => widens.value && runShortcut(nextWidth)),
@@ -934,6 +944,10 @@ onKeyStroke(true, (event) => {
   if (bindings && shortcut && pillKeysAllowed()) {
     if (runPillKey(shortcut, event.repeat)) return event.preventDefault()
     if (overridesPillDefault(shortcut) && !(selection.value && (key === "c" || key === "e"))) return
+  }
+  if (event.shiftKey && key === "d") {
+    event.preventDefault()
+    return usage.key("D", () => !editing.value && Boolean(drop.value.url) && runShortcut(download))
   }
   if (event.shiftKey || !Object.hasOwn(viewerShortcuts, key)) return
   event.preventDefault()
@@ -991,6 +1005,7 @@ onKeyStroke("Escape", (event) => {
   if (popover.value) void dismissPopover()
   else if (commentsOpen.value) closeComments()
   else if (commentMode.value) commentMode.value = false
+  else if (draftNotes.value) discardDraftNotes()
   else if (draftMode.value) draftMode.value = false
   annotations.dismiss()
 })
@@ -1134,7 +1149,7 @@ const docHeader = computed<DocHeader | null>(() => {
   return {
     actions: [
       ...(copiesMarkdown.value ? [{ id: "markdown" as const, label: "Copy as Markdown", kbd: "M" }] : []),
-      ...(d.url ? [{ id: "download" as const, label: "Download original", kbd: "D" }] : []),
+      ...(d.url ? [{ id: "download" as const, label: "Download original", kbd: "Shift+D" }] : []),
       ...(printsPdf.value ? [{ id: "pdf" as const, label: "Export as PDF" }] : []),
     ],
     label: d.label
@@ -1266,7 +1281,7 @@ const pillActions = computed(() => {
           {
             label: "Download original",
             icon: "i-mingcute-download-2-line",
-            kbds: ["D"],
+            kbds: ["Shift+D"],
             ...pick("download", download),
           },
         ]
@@ -1407,7 +1422,7 @@ const pillActions = computed(() => {
             type: "checkbox" as const,
             label: "Draft",
             icon: "i-mingcute-quill-pen-line",
-            kbds: ["N"],
+            kbds: ["D"],
             checked: draftMode.value,
             ...pick("draft", toggleDraftMode),
           },
@@ -1661,6 +1676,63 @@ watch(draftMode, (on) => {
 })
 watch(commentMode, (on) => on && (draftMode.value = false))
 watch(tool, (picked) => picked !== "browse" && (draftMode.value = false))
+type DraftNotes = { write: DraftTarget; source: string; place: DraftPlace; key: string; saving: boolean }
+const draftNotes = shallowRef<DraftNotes>()
+const draftNotesKey = (write: DraftTarget) => {
+  if (write.op === "edit") return `drop-draft-notes:${drop.value.id}:#${write.id}`
+  const { anchor } = write
+  const at = anchor.kind === "draft" ? `after#${anchor.id}` : `${anchor.key.slice(0, 120)}:${anchor.nth}`
+  return `drop-draft-notes:${drop.value.id}:${at}`
+}
+const forgetDraftNotes = (key: string) => {
+  try {
+    localStorage.removeItem(key)
+  } catch {}
+}
+function openDraftNotes({ write, source, place }: Omit<DraftNotes, "key" | "saving">) {
+  if (!draftMode.value || !canDraft.value || draftNotes.value) return send({ type: "draft-close" })
+  draftNotes.value = { write, source, place, key: draftNotesKey(write), saving: false }
+}
+function closeDraftNotes() {
+  draftNotes.value = undefined
+  send({ type: "draft-close" })
+}
+function discardDraftNotes() {
+  const open = draftNotes.value
+  if (!open || open.saving) return
+  forgetDraftNotes(open.key)
+  closeDraftNotes()
+}
+async function commitDraftNotes(markdown: string) {
+  const open = draftNotes.value
+  if (!open || open.saving) return
+  if (!markdown) return discardDraftNotes()
+  if (open.write.op === "edit" && markdown === open.source.trim()) {
+    forgetDraftNotes(open.key)
+    return closeDraftNotes()
+  }
+  if (markdown.length > MAX_DRAFT_NOTES)
+    return notify.alert("These notes are too long", `A draft holds up to ${MAX_DRAFT_NOTES} characters.`)
+  draftNotes.value = { ...open, saving: true }
+  const write: DraftWrite =
+    open.write.op === "edit"
+      ? { op: "edit", id: open.write.id, notes: markdown }
+      : { op: "add", anchor: open.write.anchor, notes: markdown }
+  const saved = await state.writeDraft(write)
+  if (draftNotes.value?.key !== open.key) return
+  if (!saved) {
+    draftNotes.value = { ...draftNotes.value, saving: false }
+    return
+  }
+  forgetDraftNotes(open.key)
+  closeDraftNotes()
+}
+const draftNotesEditor = useTemplateRef<{ commit: () => Promise<void> }>("draftNotesEditor")
+watch(draftMode, (on) => !on && void draftNotesEditor.value?.commit())
+watch(
+  () => drop.value.version,
+  () => draftNotes.value && !draftNotes.value.saving && closeDraftNotes(),
+)
 const showEditTool = computed(
   () =>
     !lightbox.value &&
@@ -1901,7 +1973,7 @@ function dropPalette() {
           {
             label: "Download original",
             icon: "i-mingcute-download-2-line",
-            kbds: ["D"],
+            kbds: ["Shift+D"],
             onSelect: usage.palette("download", download),
           },
         ]
@@ -2737,8 +2809,12 @@ function frameShortcut(key: string, under?: ViewerTool) {
     return true
   }
   if (/^[1-9]$/.test(key)) return focusOption(key)
-  if (key === "n") {
-    usage.key("n", () => canDraft.value && runShortcut(toggleDraftMode))
+  if (key === "d") {
+    usage.key("d", () => canDraft.value && runShortcut(toggleDraftMode))
+    return true
+  }
+  if (key === "D") {
+    usage.key("D", () => !editing.value && Boolean(drop.value.url) && runShortcut(download))
     return true
   }
   if (inboxStep && (key === "j" || key === "k")) {
@@ -3182,6 +3258,19 @@ watch(
               @expand="expandPageTab"
               @open="focusComment"
             />
+            <Teleport v-if="draftNotes" to="body">
+              <LazyViewerDraftNotes
+                ref="draftNotesEditor"
+                :key="draftNotes.key"
+                :source="draftNotes.source"
+                :place="draftNotes.place"
+                :storage-key="draftNotes.key"
+                :saving="draftNotes.saving"
+                @commit="commitDraftNotes"
+                @discard="discardDraftNotes"
+                @size="(height) => send({ type: 'draft-size', height })"
+              />
+            </Teleport>
             <LazyViewerDraftTab v-if="writing" :draft="writing" @back="agentDraft.leave" />
             <LazyViewerUnpublishedTab
               v-else-if="drop.unpublishedEdits && drop.canEdit && !editing && !shownVersion"

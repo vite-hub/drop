@@ -65,6 +65,9 @@ Past-due Stripe seat updates finish for every team before any memberships, owner
 | --- | --- |
 | [DROP_TEAMS]{.font-mono .text-xs} | Set true to turn teams on. Ignored on a team Drop, which is one team already. |
 | [DROP_FREE_TEAM_MEMBERS]{.font-mono .text-xs} | Members a team has before it needs a subscription, invitations included. Defaults to 2. Applies only with billing on. |
+| [DROP_MAX_APP_BYTES]{.font-mono .text-xs} | Total bytes per static app, including unchanged files. Defaults to 26214400 (25 MiB). Only applies with quotas off. The single archive upload still unpacks to at most about 27 MiB. |
+| [DROP_MAX_APP_FILES]{.font-mono .text-xs} | Files per static app. Defaults to 1000. Only applies with quotas off. |
+| [DROP_APP_MULTIPART]{.font-mono .text-xs} | Set true to let agents upload an app in 10 MiB parts, so an app can be larger than one archive, up to `DROP_MAX_APP_BYTES`. An interrupted upload resumes, and a new version sends only the files that changed. Needs quotas off, a wildcard `DROP_CONTENT_ORIGIN`, and a blob store with multipart uploads. Each person has one upload in progress at a time. |
 | [DROP_FREE_KEPT]{.font-mono .text-xs} | Drops the Free plan keeps forever at once. Defaults to 10. Applies only with `DROP_QUOTAS=true`. |
 
 ### Bill teams through Stripe {#billing}

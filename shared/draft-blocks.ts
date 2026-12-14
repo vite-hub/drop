@@ -115,13 +115,27 @@ export function nextDraftId(body: string) {
 
 const SLOT = /^\s*#[\w-]+\s*$/
 
-const notesMarkdown = (notes: string) =>
-  notes
-    .replace(/\r\n?/g, "\n")
-    .trim()
-    .split("\n")
-    .map((line) => (OPEN.test(line) || CLOSE.test(line) || SLOT.test(line) ? line.replace(/^(\s*)/, "$1\\") : line))
-    .join("\n")
+function fenceMap(lines: string[]) {
+  let fence = ""
+  const inside = lines.map((line) => {
+    const marker = line.match(FENCE)?.[1]
+    if (fence) {
+      if (marker?.startsWith(fence) && line.trim() === marker) fence = ""
+      return true
+    }
+    if (marker) fence = marker
+    return Boolean(marker)
+  })
+  return { inside, open: Boolean(fence) }
+}
+
+const marksBlock = (line: string) => OPEN.test(line) || CLOSE.test(line) || SLOT.test(line)
+
+const notesMarkdown = (notes: string) => {
+  const lines = notes.replace(/\r\n?/g, "\n").trim().split("\n")
+  const { inside } = fenceMap(lines)
+  return lines.map((line, at) => (!inside[at] && marksBlock(line) ? line.replace(/^(\s*)/, "$1\\") : line)).join("\n")
+}
 
 const authorAttr = (name: string) =>
   name
@@ -157,9 +171,11 @@ export function draftRanges(body: string) {
     const start = body.indexOf("\n", block.start) + 1
     const lines = body.slice(start, block.end).split("\n")
     if (!CLOSE.test(lines.pop() ?? "")) continue
-    const reply = lines.findIndex((line) => /^\s*#reply\s*$/.test(line))
+    const { inside } = fenceMap(lines)
+    const reply = lines.findIndex((line, at) => !inside[at] && /^\s*#reply\s*$/.test(line))
     const notes = reply < 0 ? lines : lines.slice(0, reply)
-    if (notes.some((line) => OPEN.test(line) || CLOSE.test(line) || SLOT.test(line) || FENCE.test(line))) continue
+    const fences = fenceMap(notes)
+    if (fences.open || notes.some((line, at) => !fences.inside[at] && marksBlock(line))) continue
     const source = notes.join("\n").trimEnd()
     ranges.set(id, { start, end: start + source.length, source })
   }

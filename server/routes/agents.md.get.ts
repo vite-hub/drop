@@ -17,6 +17,7 @@ export default defineHandler((event) => {
   }
   const config = quotaConfig()
   const limits = planLimits(config.enabled ? config.defaultPlan : "unlimited", config.pro)
+  const app = config.enabled ? { files: limits.appFiles, bytes: limits.appBytes } : config.app
   const owner = config.enabled
     ? `- Each account holds ${limits.drops === null ? "any number of drops" : `at most ${limits.drops} drops`} and at most ${Math.round(limits.bytes! / MIB)} MiB, and writes at most ${limits.writes} files a month. Trash doesn't take a drop slot. \`list_drops\` shows usage.`
     : "- This Drop sets no per-account limits."
@@ -39,7 +40,7 @@ The first call opens Drop in the user's browser to sign in; there is no key to a
 ## Limits to check first
 
 - An app is static files only, hand-written or a built \`dist/\` folder sent as one archive, fonts, images and wasm included. There is no server code or database: deploy an app that needs them to a preview and publish its address as a site.
-- An app holds at most ${limits.appFiles} files and ${Math.round((limits.appBytes / MIB) * 10) / 10} MiB. A doc or file holds at most 4 MiB.
+- An app holds at most ${app.files} files and ${Math.round((app.bytes / MIB) * 10) / 10} MiB. A doc or file holds at most 4 MiB.
 ${owner}
 - At most 30 publishes a minute. That limit is the only one worth waiting out: the error says how many seconds.
 - Drops start private and expire by their lifetime unless it's \`keep\`.
