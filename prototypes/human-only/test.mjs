@@ -1,0 +1,126 @@
+import assert from "node:assert/strict"
+import { readFile } from "node:fs/promises"
+import { chromium } from "playwright"
+
+const html = await readFile(new URL("dist/index.html", import.meta.url))
+const url = process.env.REVIEW_URL || "https://drop.test/d/example"
+const browser = await chromium.launch()
+const errors = []
+async function open(mobile) {
+  const page = await browser.newPage({
+    viewport: mobile ? { width: 390, height: 844 } : { width: 920, height: 780 },
+    hasTouch: mobile,
+    permissions: ["clipboard-read", "clipboard-write"],
+  })
+  page.on("pageerror", (error) => errors.push(error.message))
+  page.setDefaultTimeout(5000)
+  await page.route(url, (r) => r.fulfill({ contentType: "text/html; charset=utf-8", body: html }))
+  await page.goto(url)
+  return page
+}
+async function create(page, touch) {
+  const paragraph = page.locator(".ProseMirror > p").nth(1)
+  if (touch) await paragraph.tap()
+  else await paragraph.click()
+  await page.keyboard.type("/human only")
+  const option = page.getByRole("option", { name: /Human only/ })
+  await option.waitFor()
+  if (touch) await option.tap()
+  else await page.keyboard.press("Enter")
+  await page.keyboard.type("Llegaremos tarde")
+  assert.equal(await page.locator(".notes").innerText(), "Llegaremos tarde")
+}
+try {
+  const page = await open(false)
+  await create(page, false)
+  const help = page.getByRole("button", { name: "Quién puede editar" })
+  const tip = page.getByRole("tooltip")
+  await help.hover()
+  await tip.waitFor()
+  await page.mouse.move(0, 0)
+  await help.focus()
+  await tip.waitFor()
+  await page.keyboard.press("Escape")
+  await tip.waitFor({ state: "hidden" })
+  await help.click()
+  await tip.waitFor()
+  await page.getByText("Copy to prompt").click()
+  await page.getByText("Copiado ✓").waitFor()
+  const prompt = await page.evaluate(() => navigator.clipboard.readText())
+  assert.equal(prompt, await page.getByLabel("Prompt del bloque").inputValue())
+  assert.ok(prompt.includes(url + "#" + (await page.locator(".human").getAttribute("id"))))
+  assert.match(prompt, /Llegaremos tarde/)
+  await page.getByText("Ver respuesta de ejemplo").click()
+  await page.getByText("Seguir iterando").click()
+  await page.waitForSelector(".ProseMirror:focus")
+  await page.keyboard.type(".")
+  const original = "Llegaremos tarde."
+  assert.equal(await page.locator(".notes").innerText(), original)
+  const role = page.getByLabel("Simular permisos")
+  for (const name of ["Comentarista", "Lector", "Agente"]) {
+    await role.selectOption(name)
+    assert.equal(await page.locator(".ProseMirror").getAttribute("contenteditable"), "false")
+    await page.locator(".notes").click()
+    await page.keyboard.type("x")
+    await page.keyboard.press("Control+z")
+    assert.equal(await page.locator(".notes").innerText(), original)
+    assert.equal(await page.getByText("Usar mi texto").count(), 0)
+    assert.equal(await page.getByText("Copy to prompt").count(), 0)
+    if (name !== "Agente") assert.equal(await page.getByLabel("Propuesta").count(), 0)
+  }
+  await page.getByLabel("Propuesta").fill("Llegaremos al anochecer.")
+  await page.getByText("Añadir propuesta").click()
+  assert.equal(await page.getByText("Incorporar propuesta").count(), 0)
+  assert.equal(await page.locator(".notes").innerText(), original)
+  await role.selectOption("Autor")
+  await page.getByText("Incorporar propuesta").click()
+  await page.locator(".ProseMirror > p", { hasText: "Llegaremos al anochecer." }).waitFor()
+  assert.equal(await page.locator(".human").count(), 0)
+  await page.getByText(/^Historial \(/).click()
+  const history = await page.locator("dialog[open]").innerText()
+  for (const value of [original, "Seguir iterando", "Propuesta incorporada", "Llegaremos al anochecer."])
+    assert.ok(history.includes(value))
+  await page.getByText("Cerrar", { exact: true }).filter({ visible: true }).click()
+  await page.getByText("Antes y después").click()
+  const images = await page.locator("dialog[open] img").evaluateAll(async (imgs) =>
+    Promise.all(
+      imgs.map(async (img) => {
+        await img.decode()
+        return img.naturalWidth
+      }),
+    ),
+  )
+  assert.deepEqual(images, [840, 840])
+  await page.getByText("Cerrar", { exact: true }).filter({ visible: true }).click()
+  assert.equal(await page.locator("dialog[open]").count(), 0)
+  const pointer = await open(false)
+  await pointer.locator(".ProseMirror > p").nth(1).click()
+  await pointer.keyboard.type("/human only")
+  await pointer.getByRole("option", { name: /Human only/ }).click()
+  await pointer.keyboard.type("Por el puerto")
+  await pointer.getByText("Pegar una respuesta").click()
+  await pointer.getByLabel("Propuesta").fill("Pasaremos por el puerto.")
+  await pointer.getByText("Añadir propuesta").click()
+  assert.equal(await pointer.locator(".notes").innerText(), "Por el puerto")
+  assert.equal(await pointer.locator(".proposal p").innerText(), "Pasaremos por el puerto.")
+  await pointer.close()
+  const mobile = await open(true)
+  await create(mobile, true)
+  await mobile.getByRole("button", { name: "Quién puede editar" }).tap()
+  await mobile.getByRole("tooltip").waitFor()
+  await mobile.locator(".tag").tap()
+  await mobile.getByText("Ver respuesta de ejemplo").tap()
+  assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await mobile.locator(".notes").tap()
+  await mobile.keyboard.type("!")
+  assert.ok(await mobile.getByText("Incorporar propuesta").isDisabled())
+  await mobile.getByText("Usar mi texto").tap()
+  await mobile.getByText("Insertar ejemplo").tap()
+  assert.ok((await mobile.locator(".notes").innerText()).includes("anochezca"))
+  assert.ok(
+    (await mobile.locator(".ProseMirror > p").allInnerTexts()).includes("El sábado haremos la ruta de la costa."),
+  )
+  assert.deepEqual(errors, [])
+} finally {
+  await browser.close()
+}

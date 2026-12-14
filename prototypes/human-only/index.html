@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Escapada al norte · Human only</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --work: #dda514;
+        --paper: #fffcf2;
+        --ink: #79550a;
+        --stripe: #ffd454;
+        --prototype-font: Geist, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+        --prototype-font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+        --prototype-bg: #fff;
+        --prototype-surface: #fafafa;
+        --prototype-fg: #171717;
+        --prototype-muted: #656565;
+        --prototype-line: rgb(0 0 0 / 0.08);
+        --prototype-accent: #2563eb;
+        --prototype-radius: 8px;
+        --prototype-pad: 0;
+      }
+      :root[data-theme="dark"],
+      body > [data-variant][data-theme="dark"] {
+        color-scheme: dark;
+        --prototype-bg: #171717;
+        --prototype-surface: #1f1f1f;
+        --prototype-fg: #fafafa;
+        --prototype-muted: #a3a3a3;
+        --prototype-line: #2a2a2a;
+        --prototype-accent: #60a5fa;
+      }
+      body > [data-variant] {
+        box-sizing: border-box;
+        padding: var(--prototype-pad);
+        background: var(--prototype-bg);
+        color: var(--prototype-fg);
+        font: 16px/1.5 var(--prototype-font);
+        font-synthesis: none;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+      body > [data-variant] * {
+        box-sizing: border-box;
+      }
+      body > [data-variant] :is(h1, h2, h3, h4) {
+        line-height: 1.15;
+        text-wrap: balance;
+      }
+      body > [data-variant] :is(button, input, select, textarea) {
+        font: inherit;
+        color: inherit;
+      }
+    </style>
+    <!--style-->
+  </head>
+  <body>
+    <section
+      id="v-human-only"
+      data-variant="Editor · Human only"
+      data-note="Escribe una idea, pide una propuesta y decide qué incorporar."
+      data-width="920"
+    ></section>
+    <!--script-->
+  </body>
+</html>
