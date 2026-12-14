@@ -222,6 +222,7 @@ export default defineNuxtConfig({
           quotas: {
             enabled: env.boolean({ source: env.source("DROP_QUOTAS"), default: false }),
             plan: env.enum(PLANS, { source: env.source("DROP_DEFAULT_PLAN"), default: "free" }),
+            multipart: env.boolean({ source: env.source("DROP_APP_MULTIPART"), default: false }),
             appBytes: env.number({ source: env.source("DROP_MAX_APP_BYTES"), default: MAX_APP_BYTES }),
             appFiles: env.number({ source: env.source("DROP_MAX_APP_FILES"), default: MAX_APP_FILES }),
             proDrops: env.number({ optional: true, source: env.source("DROP_PRO_DROPS") }),

@@ -56,5 +56,6 @@
   "20261213003002_webhook_sends": "0051_webhook_sends.sql",
   "20261213003003_activity_cursor": "0052_activity_cursor.sql",
   "20261213003004_inbox_queue": "0053_inbox_queue.sql",
-  "20261213120000_drop_invitations": "0054_drop_invitations.sql"
+  "20261213202823_app_uploads": "0054_app_uploads.sql",
+  "20261214080000_drop_invitations": "0055_drop_invitations.sql"
 }

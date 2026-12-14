@@ -394,6 +394,25 @@ export const verification = sqliteTable(
   (table) => [index("verification_identifier_idx").on(table.identifier)],
 )
 
+export interface UploadFile {
+  path: string
+  size: number
+  hashes: string[]
+  blobKey: string
+  reused: boolean
+}
+
+export const appUploads = sqliteTable("app_uploads", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").unique(),
+  expiresAt: integer("expires_at").notNull(),
+  busyUntil: integer("busy_until").notNull().default(0),
+  files: text("files", { mode: "json" }).$type<UploadFile[]>().notNull(),
+  cursor: integer("cursor").notNull().default(0),
+  uploadId: text("upload_id"),
+  parts: text("parts", { mode: "json" }).$type<{ etag: string; partNumber: number }[]>().notNull(),
+})
+
 export const rateLimit = sqliteTable("rate_limit", {
   id: text("id").primaryKey(),
   key: text("key").notNull().unique(),
@@ -443,6 +462,7 @@ export {
 
 export default defineDatabase({
   schema: {
+    appUploads,
     quotaReservations,
     abuseReports,
     skillSettings,

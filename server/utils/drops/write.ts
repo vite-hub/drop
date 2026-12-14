@@ -9,6 +9,7 @@ import { newLink, slugify } from "#shared/links"
 import { BOARD_CONTENT_TYPE, BOARD_EXTENSION, emptyBoard, parseBoard, serializeBoard } from "#shared/board"
 import { kindFromFilename, titleFromSource, videoType } from "#shared/plans"
 import { refreshLatest } from "../live-drafts"
+import { consumeUpload, type StagedApp } from "../app-upload"
 import { clearAgentDraft } from "../agent-drafts"
 import { deleteMarkdownCache } from "../markdown-cache"
 import { appLinkIssues, contentTypeOf } from "#shared/project-bundle"
@@ -526,7 +527,7 @@ function linkedText(files: (readonly [string, Uint8Array])[]) {
   )
 }
 
-function cleanPath(path: string) {
+export function cleanPath(path: string) {
   const clean = path
     .replace(/\\/g, "/")
     .replace(/^\/+/, "")
@@ -564,6 +565,7 @@ export async function publishApp(
     name?: string
     slug?: string
     files: Record<string, string | Uint8Array>
+    staged?: StagedApp
     removes?: string[]
     replace?: boolean
     share?: Share
@@ -589,9 +591,12 @@ export async function publishApp(
   const encoded = entries.map(
     ([path, content]) => [path, typeof content === "string" ? encoder.encode(content) : content] as const,
   )
-  const sentSize = encoded.reduce((total, [, bytes]) => total + bytes.byteLength, 0)
-  checkAppSize(entries.length, sentSize)
-  if (input.id && !entries.length && !removes.length)
+  const staged = input.staged?.files ?? []
+  const sentSize =
+    encoded.reduce((total, [, bytes]) => total + bytes.byteLength, 0) +
+    staged.reduce((total, file) => total + file.size, 0)
+  checkAppSize(entries.length + staged.length, sentSize)
+  if (input.id && !staged.length && !entries.length && !removes.length)
     throw new HTTPError({ status: 400, statusText: "Send the files that changed, or name files in removes." })
 
   await drainBlobCleanup()
@@ -644,7 +649,7 @@ export async function publishApp(
     })
   const sent = new Set(entries.map(([path]) => path))
   const kept = input.replace ? [] : old.filter((file) => !removes.includes(file.path) && !sent.has(file.path))
-  const paths = [...kept.map((file) => file.path), ...entries.map(([path]) => path)]
+  const paths = [...kept.map((file) => file.path), ...entries.map(([path]) => path), ...staged.map((file) => file.path)]
   if (!paths.includes("index.html"))
     throw new HTTPError({
       status: 400,
@@ -658,7 +663,7 @@ export async function publishApp(
     {
       drops: row ? 0 : 1,
       bytes: Math.max(0, size - oldSize),
-      writes: entries.length,
+      writes: entries.length + staged.filter((file) => !file.reused).length,
       targetId: row?.id,
       app: { files: paths.length, bytes: size },
     },
@@ -733,7 +738,12 @@ export async function publishApp(
           decisionsRevisedAt: null,
         }
         const fileRows = [
-          ...kept.map((file) => ({ dropId: id, path: file.path, blobKey: file.blobKey, size: file.size })),
+          ...[...kept, ...staged].map((file) => ({
+            dropId: id,
+            path: file.path,
+            blobKey: file.blobKey,
+            size: file.size,
+          })),
           ...encoded.map(([path, bytes]) => ({
             dropId: id,
             path,
@@ -741,8 +751,10 @@ export async function publishApp(
             size: bytes.byteLength,
           })),
         ]
+        const consume = input.staged ? [consumeUpload(input.staged)] : []
         if (!row) {
           await quota.commit([
+            ...consume,
             db.insert(drops).values(next),
             ...quota.fileInserts(fileRows),
             ...(folder ? [touchFolder(folder.id, now)] : []),
@@ -789,9 +801,13 @@ export async function publishApp(
                 .where(won),
             ),
           )
-          await quota.commit([update, replace, ...inserts], exists(db.select({ id: drops.id }).from(drops).where(won)))
+          await quota.commit(
+            [...consume, update, replace, ...inserts],
+            exists(db.select({ id: drops.id }).from(drops).where(won)),
+          )
           committedPublish = true
-          await deleteBlobKeys(old.filter((file) => !kept.includes(file)).map((file) => file.blobKey))
+          const live = new Set(fileRows.map((file) => file.blobKey))
+          await deleteBlobKeys(old.filter((file) => !live.has(file.blobKey)).map((file) => file.blobKey))
           await refreshLatest(next.id)
         }
         logDrop(event, next, { change: "publish" })
