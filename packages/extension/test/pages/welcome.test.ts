@@ -22,8 +22,10 @@ function progress(wrapper: Awaited<ReturnType<typeof render>>) {
   const bar = wrapper.find("[data-testid=step]")
   if (!bar.exists()) return undefined
   const segments = bar.findAll("[aria-hidden=true]")
+  const label = bar.get("span:not([aria-hidden])")
+  expect(label.classes()).not.toContain("sr-only")
   return {
-    label: bar.find(".sr-only").text(),
+    label: label.text(),
     segments: segments.length,
     filled: segments.filter((segment) => segment.attributes("data-done") === "true").length,
   }

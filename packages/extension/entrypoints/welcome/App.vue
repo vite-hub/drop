@@ -114,8 +114,12 @@ function tryIt(url: string) {
     <header class="flex items-center gap-2 border-b border-default pb-4 text-highlighted">
       <DropMark class="h-4 w-7" />
       <span class="font-semibold">Drop</span>
-      <p v-if="!finished && !fromPopup && back === undefined" class="ml-auto flex gap-1" data-testid="step">
-        <span class="sr-only">Step {{ step }} of {{ STEPS }}</span>
+      <p
+        v-if="!finished && !fromPopup && back === undefined"
+        class="ml-auto flex items-center gap-1"
+        data-testid="step"
+      >
+        <span class="mr-1 text-xs text-muted">Step {{ step }} of {{ STEPS }}</span>
         <span
           v-for="n in STEPS"
           :key="n"
@@ -197,8 +201,8 @@ function tryIt(url: string) {
       <p v-if="pageGone" role="status">Your original tab is no longer available.</p>
       <p data-testid="how">
         On any page, click <b class="font-medium">Drop</b
-        >{{ pinned ? " next to the address bar" : " in the Extensions menu next to the address bar" }}<template
-          v-if="keys.length"
+        >{{ pinned ? " next to the address bar" : " in the Extensions menu next to the address bar"
+        }}<template v-if="keys.length"
           >, or press
           <span class="inline-flex gap-1 align-middle" data-testid="shortcut"
             ><UiKbd v-for="key in keys" :key="key" :value="key" /></span></template
