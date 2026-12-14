@@ -277,9 +277,9 @@ export function toComment(
   }
 }
 
-export type ThreadSelection = "recent" | "open" | "all"
+export type ThreadSelection = "recent" | "open" | "all" | number
 
-async function threadsOf(list: CommentList, version: number | undefined, selection: ThreadSelection) {
+async function threadsOf(list: CommentList, version: number | undefined, selection: Exclude<ThreadSelection, number>) {
   const all: CommentThread[] = []
   let before: { updatedAt: number; id: string } | undefined
   for (let page = 0; ; page++) {
@@ -308,6 +308,11 @@ async function imagesOf(list: CommentList): Promise<Attachments> {
 export async function threadsFor(row: Commented, selection: ThreadSelection = "recent") {
   const list = await commentList(row)
   const version = list.subject.kind === "drop" ? row.version : undefined
+  if (typeof selection === "number") {
+    const [thread, attachments] = await Promise.all([findCommentByNumber(row, selection, list), imagesOf(list)])
+    const visible = thread && (version === undefined || (thread.revision != null && thread.revision <= version))
+    return { threads: visible ? [thread] : [], attachments }
+  }
   const [threads, attachments] = await Promise.all([threadsOf(list, version, selection), imagesOf(list)])
   return { threads: list.shot ? threads.filter((thread) => thread.meta.dropId === row.id) : threads, attachments }
 }

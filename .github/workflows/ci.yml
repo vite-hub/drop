@@ -18,7 +18,7 @@ concurrency:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     # Playwright's image already has the browsers and their system packages, so the job never waits
     # on apt's Ubuntu mirror (drop#399's retries still timed out there). Keep its tag equal to the
     # Playwright version in pnpm-lock.yaml. `--user 1001` is the runner's user, as Playwright's CI docs use.

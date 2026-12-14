@@ -15,7 +15,7 @@ export const commentList = (comments: DropComment[], url: string, version: numbe
   return comments
     .map(
       (comment) =>
-        `${comment.n}. ${reference(comment).replace(/\n/g, "\n   ")}${suggestionLine(comment.suggestion)}\n   ${(comment.body || (comment.suggestion == null ? "(no words, only the image)" : "(no note)")).replace(/\n/g, "\n   ")} (${writtenBy(comment)}${comment.version < version ? `, on v${comment.version}` : ""})${images(comment, url)}${comment.replies.map((reply) => `\n   ↳ ${writtenBy(reply)}: ${reply.body.replace(/\n/g, "\n     ")}${images(reply, url, "     ")}`).join("")}`,
+        `${comment.n}. ${reference(comment).replace(/\n/g, "\n   ")}${suggestionLine(comment.suggestion)}\n   ${(comment.body || (comment.suggestion == null ? "(no words, only the image)" : "(no note)")).replace(/\n/g, "\n   ")} (${writtenBy(comment)}${comment.version < version ? `, on v${comment.version}` : ""})${comment.resolved ? " [resolved]" : ""}${images(comment, url)}${comment.replies.map((reply) => `\n   ↳ ${writtenBy(reply)}: ${reply.body.replace(/\n/g, "\n     ")}${images(reply, url, "     ")}`).join("")}`,
     )
     .join("\n")
 }
@@ -64,6 +64,14 @@ export function feedbackPrompt(url: string, comments: WaitingThread[], errors = 
   const others = comments.some((comment) => comment.mark === "quote")
   const action = mine ? `Resolve my comments${others ? " and answer the others" : ""}` : "Answer the open comments"
   return `${action}${errors ? " and fix the page errors" : ""} on ${link.href}`
+}
+
+export function feedbackThreadNumber(url: URL | null) {
+  if (!url || url.searchParams.has("threads")) return undefined
+  const value = url.searchParams.get("comment")
+  if (!value || !/^[1-9]\d*$/.test(value)) return undefined
+  const number = Number(value)
+  return Number.isSafeInteger(number) ? number : undefined
 }
 
 export function feedbackThreads<T extends Pick<DropComment, "n">>(comments: T[], url: URL | null): T[] {

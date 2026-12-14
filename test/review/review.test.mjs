@@ -1345,6 +1345,53 @@ test("the prompt includes waiting threads, a comment link includes only its thre
   )
 })
 
+test.for(["site", "document"])("a resolved %s thread stays readable through its direct link", async (kind) => {
+  state.who = who
+  if (kind === "site") {
+    site("linked", { site_url: PATTERN })
+    const bearer = (await token()).body.token
+    assert.equal((await comment(bearer, { body: "Still open" })).status, 200)
+    assert.equal((await comment(bearer, { body: "Later resolved" })).status, 200)
+  } else {
+    insertDrop("linked")
+    for (const body of ["Still open", "Later resolved"]) {
+      await dropCommentsPost(
+        request("/api/drops/linked/comments", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ kind: "page", selector: "", ox: 0, oy: 0, body }),
+          id: "linked",
+        }),
+      )
+    }
+  }
+  assert.deepEqual((await call(updateDrop, { id: "linked", resolves: [2] })).structuredContent.resolved, [2])
+
+  const { default: access } = await import("../../server/middleware/0.drop-access.ts")
+  const path = `/d/linked${kind === "site" ? "/review?preview=pr12-acme&" : "?"}`
+  const readMarkdown = async (query) => (await access(request(path + query, { headers: { accept: "*/*" } }))).text()
+  const read = (query) => call(readDrop, { id: `https://drop.example${path}${query}` })
+
+  const result = await read("comment=2")
+  assert.deepEqual(
+    result.structuredContent.comments.map(({ n, resolved }) => [n, resolved]),
+    [[2, true]],
+  )
+  assert.match(result.content[0].text, /Later resolved.*\[resolved\]/)
+  const markdown = await readMarkdown("comment=2")
+  assert.match(markdown, /Later resolved.*\[resolved\]/)
+  assert.doesNotMatch(markdown, /Still open/)
+  for (const query of ["", "threads=1,2", "threads=1,2&comment=2"]) {
+    assert.deepEqual(
+      (await read(query)).structuredContent.comments.map(({ n }) => n),
+      [1],
+    )
+    const open = await readMarkdown(query)
+    assert.match(open, /Still open/)
+    assert.doesNotMatch(open, /Later resolved/)
+  }
+})
+
 test("an agent on a pull request finds the review by its preview's address, says what it fixed, and resolves", async () => {
   state.mode = "team"
   site("previews", { site_url: PATTERN, visibility: "team" })
