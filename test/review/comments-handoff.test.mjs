@@ -126,13 +126,15 @@ test.each([
   { roles: ["console", "comments-read", "comments-write"], read: true, comment: true },
   { roles: ["console", "comments-read"], read: true, comment: false },
   { roles: ["console"], read: false, comment: false },
+  { kind: "guest", roles: ["comments-read", "comments-write"], read: false, comment: false },
+  { kind: "guest", roles: ["comments-read", "comments-write"], signedIn: true, read: false, comment: false },
   { roles: null, read: false, comment: false },
-])("the toolbar and Comments API honor verified Site access roles $roles", async ({ roles, read, comment }) => {
-  state.who = null
+])("toolbar and Comments API access for %j", async ({ kind = "member", roles, signedIn, read, comment }) => {
+  state.who = signedIn ? who : null
   const credentials = "__Host-vitehub-site=test-session"
   const siteVisitor = async (request) =>
     roles && request.headers.get("cookie") === credentials
-      ? { id: "console-member", name: "Console Member", kind: "member", roles }
+      ? { id: "visitor", name: "Site Visitor", kind, roles }
       : undefined
   const { session } = fixture(undefined, undefined, credentials, siteVisitor)
   const { tools } = await (await session()).json()
@@ -149,7 +151,7 @@ test.each([
   )
   assert.equal(response.status, 200)
   const { data } = await response.json()
-  assert.equal(data.user?.name, roles ? "Console Member" : undefined)
+  assert.equal(data.user?.name, signedIn ? who.name : roles && kind === "member" ? "Site Visitor" : undefined)
   assert.deepEqual(data.can, { read, comment, resolve: false, delete: false })
   const created = await api.fetch(
     new Request(`${origin}/_vitehub/comments/threads`, {
