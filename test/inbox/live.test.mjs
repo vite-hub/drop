@@ -9,7 +9,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-test("one visible tab shares a private room, catches up on reconnect and refreshes each loaded list once", async () => {
+test("one visible tab shares a private room and refreshes on first connect, reconnect and notices", async () => {
   vi.useFakeTimers()
   const document = Object.assign(new EventTarget(), { visibilityState: "visible" })
   for (const [name, value] of Object.entries({ window: { document }, document, watch, onScopeDispose }))
@@ -57,23 +57,27 @@ test("one visible tab shares a private room, catches up on reconnect and refresh
     user.value = "ada"
     await nextTick()
     assert.deepEqual(connect.mock.calls, [["inbox", "items"]])
-    rooms[0].notice()
-    rooms[0].notice()
+    rooms[0].status("connected")
     await vi.advanceTimersByTimeAsync(200)
     assert.equal(pending.mock.calls.length, 1)
     assert.equal(folder.mock.calls.length, 1)
+    rooms[0].notice()
+    rooms[0].notice()
+    await vi.advanceTimersByTimeAsync(200)
+    assert.equal(pending.mock.calls.length, 2)
+    assert.equal(folder.mock.calls.length, 2)
     page.stop()
     rooms[0].status("disconnected")
     rooms[0].status("connected")
     await vi.advanceTimersByTimeAsync(200)
-    assert.equal(pending.mock.calls.length, 2)
-    assert.equal(folder.mock.calls.length, 1)
+    assert.equal(pending.mock.calls.length, 3)
+    assert.equal(folder.mock.calls.length, 2)
     rooms[0].notice()
     document.visibilityState = "hidden"
     document.dispatchEvent(new Event("visibilitychange"))
     await vi.advanceTimersByTimeAsync(200)
     assert.equal(rooms[0].destroy.mock.calls.length, 1)
-    assert.equal(pending.mock.calls.length, 2)
+    assert.equal(pending.mock.calls.length, 3)
     document.visibilityState = "visible"
     document.dispatchEvent(new Event("visibilitychange"))
     await nextTick()

@@ -11,7 +11,6 @@ const useInboxRoom = createSharedComposable((user: () => string | undefined) => 
     150,
     { maxWait: 1000 },
   )
-  let catchUp = false
   watch(
     () => visibility.value === "visible" && user(),
     (id, _, onCleanup) => {
@@ -19,11 +18,9 @@ const useInboxRoom = createSharedComposable((user: () => string | undefined) => 
       const room = connectRealtimeNotices("inbox", "items")
       room.onNotice(() => void refresh())
       room.onStatus((status) => {
-        if (status === "connected" && catchUp) void refresh()
-        catchUp = status !== "connected"
+        if (status === "connected") void refresh()
       })
       onCleanup(() => {
-        catchUp = true
         room.destroy()
         refresh.cancel()
       })
