@@ -350,14 +350,11 @@ await page.waitForURL(/\/developers$/)
 await page.getByRole("heading", { name: "Release board" }).or(page.getByText("Release board")).first().waitFor()
 check(true, "Account → Developers opens the page")
 
-const guide = page.getByText("Only want to hear about comments and approvals?")
-check(await seen(guide), "the page points people who only want alerts to notifications")
+const guide = page.locator("p").filter({ hasText: "Only want to hear about comments and approvals?" })
+check(await seen(guide), "the page points people who only want alerts to the Inbox")
 check(
-  (await page
-    .locator('[role="alert"] a, .text-sm a')
-    .filter({ hasText: /notification/i })
-    .count()) === 0,
-  "the pointer has no link that could dead-end",
+  (await guide.getByRole("link", { name: "Inbox", exact: true }).getAttribute("href")) === "/inbox",
+  "the guide links to the Inbox",
 )
 check(await seen(page.getByText("2 of 3 used")), "the personal group shows its quota")
 check(await seen(page.getByText("Lena Park").first()), "a team webhook names who runs it")
@@ -568,6 +565,7 @@ await page.setViewportSize({ width: 1280, height: 900 })
 await page.reload()
 await page.getByText("Webhooks are off on this Drop").waitFor()
 check(true, "a Drop without hosts says webhooks are off")
+check((await guide.count()) === 0, "the Inbox guide stays hidden while webhooks are off")
 await shot("off-desktop")
 
 await browser.close()
