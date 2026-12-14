@@ -6,7 +6,7 @@ import { previewSandbox } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
 import { TYPESET_CSS } from "../../shared/typeset.ts"
 
-const { renderMarkdownCached } = await import("../../server/utils/markdown-document.ts")
+const { renderMarkdownCached, withDocProperties } = await import("../../server/utils/markdown-document.ts")
 const styles = (
   await Promise.all(
     ["typeset.css", "document-shell.css"].map((file) =>
@@ -67,6 +67,29 @@ test("zen hides a doc's outline, and turning it off brings the outline back", { 
     assert.equal(await outline(frame).isVisible(), false)
     await zen(page, frame, false)
     await outline(frame).waitFor({ state: "visible" })
+  } finally {
+    await browser.close()
+  }
+})
+
+// The box above the title (label, links, Copy, See more) goes too, and a PDF exported from zen still has it.
+test("zen hides a doc's properties box on screen, not in print", { timeout: 30_000 }, async () => {
+  const browser = await chromium.launch()
+  try {
+    const body = await withDocProperties(plain, { resources: [], updatedAt: Date.UTC(2026, 11, 14) })
+    const { page, frame } = await open(browser, body)
+    const box = frame.locator("article > dl.cfm")
+    await box.waitFor({ state: "visible" })
+    const titleTop = () => frame.locator("h1").evaluate((h1) => h1.getBoundingClientRect().top)
+    const below = await titleTop()
+    await zen(page, frame, true)
+    assert.equal(await box.isVisible(), false)
+    assert.ok((await titleTop()) < below, "the title moves up into the box's place")
+    await page.emulateMedia({ media: "print" })
+    assert.equal(await box.isVisible(), true)
+    await page.emulateMedia({ media: "screen" })
+    await zen(page, frame, false)
+    await box.waitFor({ state: "visible" })
   } finally {
     await browser.close()
   }
