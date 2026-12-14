@@ -1927,7 +1927,7 @@ function copyCommentLink(comment: DropComment) {
 function copyCommentPrompt(comment: DropComment) {
   const item = waiting.value.find((thread) => thread.id === comment.id)
   if (!item) return notify.alert("This comment isn't waiting for an answer.")
-  const url = site?.link(link.value, item) ?? feedbackUrl(drop.value, link.value)
+  const url = site?.link(link.value, item) ?? feedbackUrl(drop.value, link.value, item)
   void copy(commentPrompt(url, item), { announce: "Prompt copied" })
 }
 async function copyCommentImage(comment: DropComment, url: string) {

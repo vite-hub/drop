@@ -3,7 +3,13 @@ import { beforeEach, test, vi } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { insertDrop, migrate, objects, reset, sql, state, threads, who } from "../cost/harness.mjs"
-import { feedbackMarkdown, feedbackPrompt, feedbackUrl, waitingForAnswer } from "../../shared/feedback.ts"
+import {
+  commentPrompt,
+  feedbackMarkdown,
+  feedbackPrompt,
+  feedbackUrl,
+  waitingForAnswer,
+} from "../../shared/feedback.ts"
 const { reviewBookmarklet, siteAddress, siteAddressesFor, siteMatches } = await import("../../shared/review.ts")
 const { REVIEW_SCRIPT } = await import("../../shared/review-script.ts")
 const { readReviewToken, reviewThreads, sealChoice, signReviewToken } = await import("../../server/utils/review.ts")
@@ -879,7 +885,8 @@ test("a screenshot handoff reads only its waiting threads in HTTP and MCP", asyn
   const pr12 = (await token(SITE)).body.token
   const pr13Origin = "https://pr13-acme.preview.example.com"
   const pr13 = (await token(pr13Origin)).body.token
-  assert.equal((await comment(pr12, { body: "Screenshot note" }, { screenshot: PNG })).status, 200)
+  const build = { pr: "12", commit: "abc1234" }
+  assert.equal((await comment(pr12, { body: "Screenshot note", build }, { screenshot: PNG })).status, 200)
   assert.equal((await comment(pr12, { body: "Another page note", page: "/about" })).status, 200)
   assert.equal((await comment(pr13, { body: "Another preview note" }, { origin: pr13Origin })).status, 200)
 
@@ -890,13 +897,23 @@ test("a screenshot handoff reads only its waiting threads in HTTP and MCP", asyn
   const link = feedbackPrompt(parentLink, waitingForAnswer(comments, { me: who.userId }))
     .split(" ")
     .at(-1)
+  const [selected] = waitingForAnswer(comments, { me: who.userId })
+  const singleLink = commentPrompt(feedbackUrl(capture, `https://drop.example/d/${id}`, selected), selected)
+    .split(" ")
+    .at(-1)
+  assert.deepEqual(Object.fromEntries(new URL(singleLink).searchParams), {
+    preview: "pr12-acme",
+    path: "/pricing?plan=pro#faq",
+    ...build,
+    comment: "1",
+  })
   const { default: access } = await import("../../server/middleware/0.drop-access.ts")
   const url = new URL(link)
   const markdown = await (await access(request(url.pathname + url.search, { headers: { accept: "*/*" } }))).text()
   assert.match(markdown, /Screenshot note/)
   assert.doesNotMatch(markdown, /Another (page|preview) note/)
   assert.deepEqual(
-    (await call(readDrop, { id: link })).structuredContent.comments.map(({ n }) => n),
+    (await call(readDrop, { id: singleLink })).structuredContent.comments.map(({ n }) => n),
     [1],
   )
   assert.deepEqual(

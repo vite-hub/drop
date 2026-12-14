@@ -816,7 +816,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
 
   // Outdated: left on an element the page no longer has, or has with other words. It gets no pin, since any place for
   // it would be a guess on top of the page, and the list shows it only when asked, with the screenshot it came with.
-  const away = (item) => Boolean(item.element) && !elementOf(item);
+  const away = (item, now) => Boolean(item.element) && !elementOf(item, now);
 
   // An agent's logo comes as a path on Drop.
   function imageOf(person) {
@@ -906,9 +906,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // a millisecond, and a page that re-renders every frame paid it for every thread on every frame (drop#163).
   const MISS_MS = 500;
   let changedAt = 0;
-  function elementOf(item) {
+  function elementOf(item, now = performance.now()) {
     if (!item.element) return null;
-    const known = elementFor.get(item.n), now = performance.now();
+    const known = elementFor.get(item.n);
     if (known && known.el && known.el.isConnected) return known.el;
     if (known && !known.el && (known.at > changedAt || now - known.at < MISS_MS)) return null;
     const label = item.element.label || "";
@@ -942,8 +942,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
   // A pin on a control would cover it, so it sits outside the control's top right corner, pointing at it.
   const CONTROL = "a[href], button, input, select, textarea, summary, [role=button], [role=link], [role=tab], [role=menuitem], [role=checkbox], [role=switch], [role=combobox]";
-  function pointOf(item) {
-    const target = elementOf(item);
+  function pointOf(item, now) {
+    const target = elementOf(item, now);
     if (!target) return null;
     const r = target.getBoundingClientRect();
     if (r.width < 1 && r.height < 1) return null;
@@ -988,8 +988,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
 
   // The count on the toolbar is of the open threads that are still on the page; outdated ones wait behind the list's toggle.
-  function paintCount() {
-    const outdated = threads.filter((item) => !item.resolved && away(item)).length;
+  function paintCount(now) {
+    const outdated = threads.filter((item) => !item.resolved && away(item, now)).length;
     const open = threads.filter((item) => !item.resolved).length - outdated;
     // The extension's reviews are its owner's, and what's new on one spans every page of the site, so it names none.
     const news = ${page ? "unseen ? unseen.count : 0" : "0"};
@@ -1009,16 +1009,17 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const NEAR = 24;
   const hiddenPins = new Set();
   function layout() {
+    const now = performance.now();
     // Every element is measured before any pin moves: a move between two measurements made the browser recompute
     // styles once per pin, on every frame the page changed.
     const placed = [];
-    for (const item of threads) if (item !== sending && pinFor.has(item.n)) placed.push([item, pointOf(item)]);
-    if (sending && pinFor.has(sending.n)) placed.push([sending, pointOf(sending)]);
+    for (const item of threads) if (item !== sending && pinFor.has(item.n)) placed.push([item, pointOf(item, now)]);
+    if (sending && pinFor.has(sending.n)) placed.push([sending, pointOf(sending, now)]);
     const row = !list.hidden && ((listPointer && $(".row-item:hover", list)) || $(".row-item:focus-visible", list));
     const focusN = openN ?? hoverN ?? (row ? Number(row.dataset.n) : null);
     const item = focusN !== null && threads.find((t) => t.n === focusN);
     const focused = item && placed.find(([shown]) => shown === item);
-    const at = focused ? focused[1] : item && pointOf(item);
+    const at = focused ? focused[1] : item && pointOf(item, now);
     pinLayer.hidden = !pinsShown || !draw.hidden || !paint.hidden || !gauge.hidden;
     if (!inked.hidden) inked.style.translate = inkAt.x - scrollX + "px " + (inkAt.y - scrollY) + "px";
     const groups = [];
@@ -1069,7 +1070,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     mark.hidden = !at;
     if (at) place(mark, { left: at.rect.left - 3, top: at.rect.top - 3, width: at.rect.width + 6, height: at.rect.height + 6 });
     if (openN !== null && item && !thread.hidden) placeThread(at);
-    paintCount();
+    paintCount(now);
   }
 
   // A picture in a comment, or one waiting in a comment box, grows over the page from where it sits, as pictures in a
@@ -1407,7 +1408,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       const answer = await (await checked(hostCall("/api/review/seen", "POST", { messages }))).json();
       if (session !== active || !answer) return;
       unseen = answer.unseen;
-      paintCount();
+      layout();
       if (folder && folderFor === active) {
         folder.items[folder.at].unseen = unseen ? unseen.count : 0;
         if (!folderList.hidden) renderFolderList();
