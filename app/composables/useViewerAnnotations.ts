@@ -20,7 +20,7 @@ type Lightbox = {
 }
 export type ViewerPopover = { x: number; y: number } & (
   | { type: "new"; pending: PendingComment; body?: string; error?: string; shot?: number }
-  | { type: "thread"; id: string }
+  | { type: "thread"; id: string; keepFocus?: boolean }
 )
 export type ViewerTool = "browse" | "comment" | "measure" | "mark"
 export type ViewerOverlays = { rulers: boolean; xray: boolean; pins: boolean }

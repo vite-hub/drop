@@ -57,8 +57,6 @@ const close = () => go(viewQuery.value)
 const sent = (id: string) => go({ conversation: id })
 const backLabel = "Back to Inbox"
 
-const layout = useInboxLayout()
-const compact = computed(() => layout.value === "compact")
 const markLabel = computed(() => (next.value ? "Mark loaded items as read" : "Mark all as read"))
 const selected = computed(() => items.value.find((item) => item.id === itemId.value))
 const conversationTarget = computed(() => {
@@ -101,15 +99,27 @@ const nav = computed<InboxNav | undefined>(() =>
       },
 )
 const scroll = useTemplateRef("scroll")
+const loadingDrop = ref(false)
+function warmNear(renew = false) {
+  if (composing.value || (itemId.value && rowIndex.value === -1)) return
+  const at = Math.max(rowIndex.value, 0)
+  for (const row of rows.value.slice(Math.max(0, at - 2), at + 3)) {
+    const query = inboxQuery(row)
+    const rowVersion = Number(query.v) || undefined
+    if (row.drop && query.drop && (query.drop !== dropId.value || rowVersion !== version.value))
+      warmDrop(row.drop, { version: rowVersion, renew })
+  }
+}
 if (import.meta.client) {
-  watchEffect(() => {
-    if (composing.value) return
-    if (itemId.value && rowIndex.value === -1) return
-    const upcoming = rows.value[rowIndex.value + 1]
-    if (!upcoming?.drop || upcoming.drop.id === dropId.value) return
-    const query = inboxQuery(upcoming)
-    if (query.drop) warmDrop(upcoming.drop, { version: Number(query.v) || undefined })
+  const nuxtApp = useNuxtApp()
+  const shown = (key: string) => nuxtApp._asyncData[key]?.data.value
+  watch([dropId, version], (_, [left, leftVersion]) => {
+    if (!left) return
+    const leftDrop = keys.drop(left, leftVersion)
+    holdPrefetched(prefetchedDropKey(leftDrop), shown(leftDrop))
+    holdPrefetched(keys.comments(left, leftVersion), shown(keys.comments(left, leftVersion)))
   })
+  watchEffect(() => warmNear())
 }
 async function step(by: number) {
   if (composing.value || document.querySelector('[aria-modal="true"], :modal')) return false
@@ -290,9 +300,13 @@ function inboxAction(id: string, shownVersion: number | undefined, threadId?: st
 }
 
 const visibility = useDocumentVisibility()
-const refreshVisible = () => visibility.value === "visible" && void refresh()
-useIntervalFn(refreshVisible, 60_000)
-watch(visibility, refreshVisible)
+function refreshVisible(renew = false) {
+  if (visibility.value !== "visible") return
+  void refresh()
+  warmNear(renew)
+}
+useIntervalFn(() => refreshVisible(true), 60_000)
+watch(visibility, () => refreshVisible())
 watch(visibility, (state) => later.hide(state !== "visible"), { immediate: true })
 useEventListener("pagehide", () => later.flush(true))
 onScopeDispose(() => later.flush(true))
@@ -344,15 +358,6 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
             </div>
             <span class="flex-1" />
             <InboxFolders :model-value="folder" @update:model-value="filterFolder" />
-            <UiTooltip :text="compact ? 'Comfortable rows' : 'Compact rows'">
-              <UiButton
-                :aria-label="compact ? 'Comfortable rows' : 'Compact rows'"
-                :icon="compact ? 'i-mingcute-list-expansion-line' : 'i-mingcute-list-collapse-line'"
-                size="sm"
-                variant="ghost"
-                @click="layout = compact ? 'comfortable' : 'compact'"
-              />
-            </UiTooltip>
             <UiTooltip v-if="view === 'messages' && (unread || releaseUnread)" :text="markLabel">
               <UiButton
                 :aria-label="markLabel"
@@ -365,7 +370,7 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
           </div>
 
           <div ref="scroll" class="min-h-0 flex-1 overflow-y-auto px-2 pb-24">
-            <InboxRelease v-if="view === 'messages' && !folder" :compact="compact" />
+            <InboxRelease v-if="view === 'messages' && !folder" />
             <div
               v-if="error && !items.length"
               class="mx-2 rounded-lg border border-dashed border-default px-6 py-12 text-center"
@@ -393,7 +398,6 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
             <InboxMessages
               v-else
               v-model:expanded="expanded"
-              :compact="compact"
               :restore="done"
               :finish="finish"
               :items="items"
@@ -439,7 +443,12 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
     </WorkspacePanel>
 
     <div v-if="showDetail" class="relative flex min-h-0 min-w-0 flex-1">
-      <Suspense v-if="dropId">
+      <span
+        v-if="dropId && loadingDrop"
+        aria-hidden="true"
+        class="loading-drop pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 origin-left bg-inverted"
+      />
+      <Suspense v-if="dropId" @pending="loadingDrop = true" @resolve="loadingDrop = false">
         <InboxDrop
           :id="dropId"
           :key="`${dropId}@${version ?? ''}`"
@@ -499,6 +508,26 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
 html.vitehub-comment-mode .console-target,
 html:has(> vitehub-comments:focus-within) .console-target {
   display: block;
+}
+
+.loading-drop {
+  animation: loading-drop 1.2s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+@keyframes loading-drop {
+  from {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 0.2;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading-drop {
+    animation: none;
+    opacity: 0.5;
+  }
 }
 
 .undo-time {

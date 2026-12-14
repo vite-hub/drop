@@ -75,13 +75,16 @@ function readDrop(
   }
 }
 
-export function warmDrop(item: DropRef, options: { folder?: string; version?: number; publicView?: boolean } = {}) {
+export function warmDrop(
+  item: DropRef,
+  options: { folder?: string; version?: number; publicView?: boolean; renew?: boolean } = {},
+) {
   if (!prefetchedSession()() || saveData()) return
   const { link, detail, comments } = readDrop(item, {
     folder: options.folder,
     version: options.version,
     publicView: options.publicView ?? false,
-    load: (key, read) => prefetch(key, read),
+    load: (key, read) => prefetch(key, read, options.renew ? "always" : false),
     priority: "auto",
   })
   void Promise.all([...(link ? [link] : []), detail, comments]).catch(() => {})

@@ -20,6 +20,7 @@ const props = defineProps<{
   draft?: string
   draftError?: string
   floating?: boolean
+  keepFocus?: boolean
 }>()
 const emit = defineEmits<{
   submit: [body: string, files: File[], mentions: string[]]
@@ -68,6 +69,7 @@ watch(linked, (marker) => marker?.closest('[data-slot="comment-reply"]')?.scroll
   flush: "post",
 })
 onMounted(() => {
+  if (props.keepFocus) return
   const field = card.value?.querySelector<HTMLTextAreaElement>(
     suggesting.value ? "[data-suggestion] textarea" : "textarea",
   )
