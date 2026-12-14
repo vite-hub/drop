@@ -5,7 +5,13 @@ import { siteCovers } from "#shared/review"
 import type { DropComment, DropDetail } from "#shared/types"
 
 const props = defineProps<{ drop: DropDetail; address: string; build?: string; reviewing: boolean; dockTop?: number }>()
-const emit = defineEmits<{ close: []; navigate: [address: URL]; commit: [sha: string]; comment: []; browse: [] }>()
+const emit = defineEmits<{
+  close: []
+  navigate: [address: URL, initial?: boolean]
+  commit: [sha: string]
+  comment: []
+  browse: []
+}>()
 const sendAfterPaste = usePasteSend()
 
 const devicePane = useTemplateRef<HTMLElement>("devicePane")
@@ -64,13 +70,14 @@ useEventListener("message", (event: MessageEvent) => {
   if (message?.type === "review-ready") hello()
   if (message?.type === "key") openPalette()
   if (message?.type === "location") {
+    const initial = !followsPage.value
     followsPage.value = true
     const build = parseBuildMeta(message.build)
     if (build) emit("commit", build.commit)
     const url = new URL(event.origin + message.path)
     if (url.href === props.address) return
     reported = url.href
-    emit("navigate", url)
+    emit("navigate", url, initial)
   }
 })
 

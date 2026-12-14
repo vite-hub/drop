@@ -1880,7 +1880,11 @@ function focusPerson({ typing: target }: PresencePerson) {
   if (comment) void focusComment(comment)
 }
 
-function navigateSite(url?: URL) {
+function navigateSite(url?: URL, initial?: boolean) {
+  if (initial && url) {
+    site?.followInitialLocation(url)
+    return
+  }
   if (threadComment.value || url?.origin !== site?.address.value?.origin) hideComments()
   site?.select(url)
 }
@@ -1950,6 +1954,11 @@ async function openLinkedComment() {
 }
 onMounted(openLinkedComment)
 watch(() => (site || inInbox.value) && route.query.comment, openLinkedComment)
+if (site)
+  watch(comments, (current, previous) => {
+    const n = Number(route.query.comment)
+    if (n && current.some((item) => item.n === n) && !previous.some((item) => item.n === n)) void openLinkedComment()
+  })
 
 async function deleteDrop() {
   if (await remove(drop.value)) await navigateTo("/drops")

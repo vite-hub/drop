@@ -13,7 +13,7 @@ export function useSitePreview(drop: Ref<DropDetail>, all: Ref<DropComment[]>) {
     const url = sitePageUrl(site.value, comment.page)
     if (url) return { url, build: comment.build }
   })
-  const address = computed(() => {
+  const requested = computed(() => {
     const label = textValue(route.query.preview)
     const origin = pattern.value
       ? route.query.preview === undefined
@@ -25,6 +25,16 @@ export function useSitePreview(drop: Ref<DropDetail>, all: Ref<DropComment[]>) {
     const path = textValue(route.query.path)
     return new URL(origin + (path?.startsWith("/") ? path : "/"))
   })
+  const initialLocation = shallowRef<URL>()
+  watch(
+    () => requested.value?.href,
+    () => (initialLocation.value = undefined),
+    { flush: "sync" },
+  )
+  const address = computed(() => initialLocation.value ?? requested.value)
+  function followInitialLocation(url: URL) {
+    if (url.origin === requested.value?.origin) initialLocation.value = url
+  }
   const page = computed(() => {
     const url = address.value
     if (url) return pattern.value ? url.href : url.pathname + url.search + url.hash
@@ -81,12 +91,14 @@ export function useSitePreview(drop: Ref<DropDetail>, all: Ref<DropComment[]>) {
     const url = new URL(base)
     if (target) {
       for (const [key, value] of reviewQuery(site.value, target)) url.searchParams.set(key, value)
-      const source = comment?.build ?? (target.origin === address.value?.origin ? revision.value : undefined)
+      const source =
+        comment?.build ??
+        (target.origin === address.value?.origin ? (comment ? revision.value : currentBuild()) : undefined)
       if (source?.pr) url.searchParams.set("pr", source.pr)
       if (source?.commit) url.searchParams.set("commit", source.commit)
     }
     if (comment?.n) url.searchParams.set("comment", String(comment.n))
     return url.href
   }
-  return { address, build, page, scoped, select, link, identify, currentBuild }
+  return { address, build, page, scoped, select, followInitialLocation, link, identify, currentBuild }
 }

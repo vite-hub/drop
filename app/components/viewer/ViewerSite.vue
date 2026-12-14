@@ -12,7 +12,7 @@ const props = defineProps<{
   screenshots: Map<string, SiteReviewItem["screenshot"]>
 }>()
 const emit = defineEmits<{
-  navigate: [address?: URL]
+  navigate: [address?: URL, initial?: boolean]
   commit: [sha: string]
   comment: []
   browse: []
@@ -72,10 +72,10 @@ function showOverview() {
   overview.value = true
   emit("browse")
 }
-function navigate(url?: URL) {
+function navigate(url?: URL, initial?: boolean) {
   overview.value = false
   typed.value = ""
-  emit("navigate", url)
+  emit("navigate", url, initial)
 }
 const extension = useExtension()
 const setupParts = computed(() =>

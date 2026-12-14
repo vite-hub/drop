@@ -13,6 +13,8 @@ import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
 // Mount the actual site frame, device frame and review dock. Only Nuxt services and unrelated UI are stubbed.
 const require = createRequire(import.meta.url)
 const root = fileURLToPath(new URL("../../", import.meta.url))
+const viewer = readFileSync(root + "app/components/DropViewer.vue", "utf8")
+const navigateSite = transpileModule(viewer.match(/function navigateSite\([\s\S]*?\n\}/)[0], {}).outputText
 const components = new Map()
 const candidates = []
 let styles = readFileSync(require.resolve("tailwindcss/preflight.css"), "utf8")
@@ -79,14 +81,20 @@ const entry = `
       const drop = Vue.ref({ title: "Site", siteUrl: "https://site.test", canComment: true, ...window.fixture?.drop })
       const comments = Vue.ref(window.fixture?.comments ?? [])
       const preview = window.preview = useSitePreview(drop, comments)
+      const site = preview
+      const threadComment = Vue.computed(() => comments.value.find(item => item.n === Number(route.query.comment)))
+      const threadVisible = Vue.ref(true)
+      const hideComments = () => threadVisible.value = false
+      ${navigateSite}
       return () => [
         Vue.h(Site, {
           drop: drop.value, comments: preview.scoped(comments.value), screenshots: new Map(),
           address: preview.address.value?.href, build: preview.build.value, reviewing: reviewing.value,
-          dockTop: dock.value?.top, onNavigate: preview.select, onComment: () => reviewing.value = true,
+          dockTop: dock.value?.top, onNavigate: navigateSite, onComment: () => reviewing.value = true,
           onBrowse: () => reviewing.value = false, onCommit: preview.identify,
           onCopyLink: comment => window.copied = preview.link("https://drop.test/", comment),
         }),
+        threadVisible.value && threadComment.value && Vue.h("aside", { "aria-label": "Linked thread" }, threadComment.value.body),
         Vue.h(Dock, { ref: dock, open: false, heading: "none" }, {
           toolbar: () => ["Preview tools", "Device mode", "Comments", "Details", "Share"].map(label =>
             Vue.h("button", { style: { display: "inline-flex", flexShrink: 0 } }, label)),
@@ -289,7 +297,7 @@ test("Ctrl+K on the site under review opens Drop's palette once Drop answers its
 const buildUrl = "https://pr42.preview.test"
 const commit = "abc1234".repeat(5) + "abc12"
 const details = "/plans?billing=yearly&team=a%2Bb#compare"
-async function review(browser, { canComment = true, blocked = false } = {}) {
+async function review(browser, { canComment = true, blocked = false, redirects = false, deployed = commit } = {}) {
   const page = await browser.newPage()
   const errors = []
   page.on("pageerror", (error) => errors.push(error.message))
@@ -311,11 +319,16 @@ async function review(browser, { canComment = true, blocked = false } = {}) {
     const url = new URL(route.request().url())
     if (url.pathname === "/fixture.js") return route.fulfill({ contentType: "text/javascript", body: script })
     if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
+    if (redirects && url.origin === buildUrl && url.pathname === "/plans")
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<script>location.replace(${JSON.stringify(`/plans/${url.search}`)} + location.hash)</script>`,
+      })
     if (url.hostname.endsWith(".preview.test"))
       return route.fulfill({
         contentType: "text/html",
         headers: blocked ? { "X-Frame-Options": "DENY" } : {},
-        body: `<meta name="vitehub:build" content='${url.origin === buildUrl ? JSON.stringify({ repository: "example/store", commit }) : "{}"}'>
+        body: `<meta name="vitehub:build" content='${url.origin === buildUrl ? JSON.stringify({ repository: "example/store", commit: deployed }) : "{}"}'>
              <button onclick="history.pushState({}, '', '/billing?tab=tax#vat'); this.textContent='Moved'">Next</button>
              <script src="https://drop.test/review.js"></script>`,
       })
@@ -393,6 +406,29 @@ test("in-frame navigation updates the shared page without reloading the preview"
     await address.fill("https://pr43.preview.test/")
     await address.press("Enter")
     await page.waitForURL("https://drop.test/?preview=pr43")
+    assert.deepEqual(errors, [])
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("a linked thread survives an initial redirect but closes on later browsing", async () => {
+  const browser = await chromium.launch()
+  try {
+    const deployed = "789def0".repeat(5) + "789de"
+    const { page, errors } = await review(browser, { redirects: true, deployed })
+    await page.goto("https://drop.test/?comment=1&pr=42&commit=abc1234")
+    const direct = page.getByRole("link", { name: "Open page in new tab" })
+    await page.waitForFunction(() => preview.address.value.pathname === "/plans/")
+    assert.equal(new URL(await direct.getAttribute("href")).pathname, "/plans/")
+    const thread = page.getByRole("complementary", { name: "Linked thread" })
+    assert.equal(await thread.textContent(), "Which price includes tax?")
+    assert.equal(new URL(page.url()).searchParams.get("comment"), "1")
+    const copied = new URL(await page.evaluate(() => preview.link("https://drop.test/")))
+    assert.equal(copied.searchParams.get("commit"), deployed)
+    await page.frameLocator("iframe").getByRole("button", { name: "Next" }).click()
+    await page.waitForURL((url) => !url.searchParams.has("comment") && url.searchParams.has("path"))
+    await thread.waitFor({ state: "hidden" })
     assert.deepEqual(errors, [])
   } finally {
     await browser.close()
