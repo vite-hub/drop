@@ -66,7 +66,7 @@ async function open(browser) {
           mine: true,
           canResolve: true,
           page: data.page,
-          element: { selector: data.selector, label: data.label },
+          element: data.selector ? { selector: data.selector, label: data.label } : null,
           spot: data.spot,
           box: { ox: data.ox, oy: data.oy, ow: data.ow, oh: data.oh },
           screenshot: null,
@@ -572,7 +572,40 @@ test("shown by itself the hand starts folded, and an unlinked extension asks to 
 for (const [name, type] of [
   ["Chromium", chromium],
   ["Firefox", firefox],
-])
+]) {
+  test(`${name}: paste a whole-page comment without selecting a spot or capturing the page`, async () => {
+    const browser = await type.launch({
+      firefoxUserPrefs: { "dom.events.testing.asyncClipboard": true, "dom.events.asyncClipboard.readText": true },
+    })
+    try {
+      const { page, ui } = await open(browser)
+      if (type === chromium) await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+      await inject(page)
+      await pickFromMenu(ui, "page")
+      const note = ui.getByPlaceholder("Comment on the whole page")
+      await note.waitFor()
+      assert.ok(await note.evaluate((field) => field.matches(":focus")))
+      await page.evaluate(() => navigator.clipboard.writeText("example.org/pricing"))
+      await note.press("ControlOrMeta+V")
+      await expect.poll(() => note.inputValue()).toBe("example.org/pricing")
+      assert.equal((await sent(page, "upload")).length, 0)
+      await note.selectText()
+      await page.evaluate(() => navigator.clipboard.writeText("Fix the typo in index.ts"))
+      await note.press("ControlOrMeta+V")
+      await expect.poll(async () => (await sent(page, "upload")).length).toBe(1)
+      const [upload] = await sent(page, "upload")
+      assert.equal(upload.data.kind, "page")
+      assert.equal(upload.data.page, "/pricing")
+      assert.equal(upload.data.body, "Fix the typo in index.ts")
+      assert.equal(upload.data.selector, undefined)
+      assert.equal((await sent(page, "capture")).length, 0)
+      await pickFromMenu(ui, "list")
+      await ui.locator(".thread").getByText("Fix the typo in index.ts").waitFor()
+    } finally {
+      await browser.close()
+    }
+  }, 30_000)
+
   test(`${name}: in the extension only the reviewer's own paste sends, and only while editable`, async () => {
     const browser = await type.launch({
       firefoxUserPrefs: { "dom.events.testing.asyncClipboard": true, "dom.events.asyncClipboard.readText": true },
@@ -624,3 +657,4 @@ for (const [name, type] of [
       await browser.close()
     }
   }, 30_000)
+}

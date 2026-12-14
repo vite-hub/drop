@@ -287,6 +287,56 @@ test("a tooltip stays open while writing, and its saved comment stays reachable 
   }
 }, 20_000)
 
+test("the page pill keeps rich links and images with a plain text caption in the draft", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { ui, drop } = await open(browser)
+    await pickFromMenu(ui, "page")
+    const note = ui.getByPlaceholder("Comment on the whole page")
+    await note.fill("See ")
+    await note.evaluate((field) => {
+      for (const [type, value] of [
+        ["text/html", '<a href="/pricing">Plans</a>'],
+        ["text/html", '<img src="/pricing.png" alt="Plans">'],
+        ["text/uri-list", "https://example.org/pricing"],
+        ["text/plain", "[Plans](/pricing)"],
+      ]) {
+        const clipboardData = new DataTransfer()
+        clipboardData.setData("text/plain", "Plans")
+        clipboardData.setData(type, value)
+        field.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }))
+      }
+    })
+    assert.equal(await note.inputValue(), "See ")
+    assert.equal(await note.isEditable(), true)
+    assert.equal(drop.posts.length, 0)
+  } finally {
+    await browser.close()
+  }
+}, 20_000)
+
+test("the page pill restores a pasted whole-page comment when Drop refuses it", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { drop, page, ui } = await open(browser)
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+    await pickFromMenu(ui, "page")
+    const note = ui.getByPlaceholder("Comment on the whole page")
+    await page.evaluate((text) => navigator.clipboard.writeText(text), DICTATED)
+    await note.press("ControlOrMeta+V")
+    while (!drop.posts.length) await page.waitForTimeout(10)
+    const [post] = drop.posts
+    assert.equal(post.data.kind, "page")
+    assert.equal(post.data.body, DICTATED)
+    post.reply({ status: 429, body: { message: "Try again in a minute." } })
+    await ui.getByText("Try again in a minute.").waitFor()
+    assert.equal(await note.inputValue(), DICTATED)
+    assert.equal(await ui.locator(".pin").count(), 0)
+  } finally {
+    await browser.close()
+  }
+}, 20_000)
+
 test("a send Drop refuses takes its pin away and opens the composer again with the note", async () => {
   const browser = await chromium.launch()
   try {

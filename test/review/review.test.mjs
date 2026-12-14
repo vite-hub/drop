@@ -130,21 +130,18 @@ async function token(origin = SITE, { name, pick = 0 } = {}) {
 
 function comment(bearer, data, { screenshot, images = [], origin = SITE } = {}) {
   const form = new FormData()
-  form.append(
-    "data",
-    JSON.stringify({
-      body: "Make the button bigger",
-      page: "/pricing?plan=pro#faq",
-      selector: "main > button",
-      label: 'button "Buy"',
-      ox: 100,
-      oy: 200,
-      ow: 300,
-      oh: 150,
-      viewport: { width: 1440, height: 900 },
-      ...data,
-    }),
-  )
+  const area = {
+    body: "Make the button bigger",
+    page: "/pricing?plan=pro#faq",
+    selector: "main > button",
+    label: 'button "Buy"',
+    ox: 100,
+    oy: 200,
+    ow: 300,
+    oh: 150,
+    viewport: { width: 1440, height: 900 },
+  }
+  form.append("data", JSON.stringify(data.kind === "page" ? data : { ...area, ...data }))
   if (screenshot) form.append("screenshot", new Blob([screenshot]), "screenshot")
   for (const image of images) form.append("image", new Blob([image]), "pasted.png")
   return answer(
@@ -849,6 +846,22 @@ test("a failed Comments batch rolls back its request claim so a retry can save i
   assert.equal(saved.status, 200)
   assert.equal((await json(saved)).n, 1)
   assert.equal(threads().length, 1)
+})
+
+test("a whole-page comment belongs to its URL without a screenshot or a pin", async () => {
+  site()
+  const { body } = await token(SITE, { name: "Ole" })
+  const data = { kind: "page", page: "/pricing", body: "Make the plans easier to compare" }
+  const response = await comment(body.token, data)
+  assert.equal(response.status, 200)
+  const { thread } = await json(response)
+  assert.equal(thread.element, null)
+  assert.equal(thread.spot, null)
+  assert.equal(thread.screenshot, null)
+  assert.equal(threads()[0].metadata.kind, "page")
+  assert.equal((await json(await count(body.token, "/pricing"))).open, 1)
+  assert.equal((await json(await count(body.token, "/about"))).open, 0)
+  assert.equal((await comment(body.token, data, { screenshot: PNG })).status, 400)
 })
 
 test("comments on a pattern keep the origin of the preview they came from", async () => {

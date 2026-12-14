@@ -1,3 +1,4 @@
+import LINKIFY from "linkifyjs/dist/linkify.min.js?raw"
 import PAGE_PILL from "vite-hub/page/pill.js?raw"
 import { buildMetaName } from "@vite-hub/forge/build"
 import { commentImageCover, commentPasteText, commentPlaceholder, placeCommentCard } from "vite-hub/ui/headless"
@@ -11,7 +12,6 @@ import { highlightedScreenshot } from "./review-image"
 import { REVIEW_HOST_VERSION } from "./review-host"
 import { CAPTURE, DESCRIBE_PINNED } from "./viewport-capture"
 import { PRESENCE_CURSOR_STYLE, PRESENCE_CURSORS } from "./presence-cursors"
-import { HAS_LINK } from "./links"
 
 const STYLE =
   `
@@ -706,7 +706,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     signal,
     actions: () => [
       ...folderActions(),
-      { id: "comments", label: "Comments", icon: ICON.comment, group: "Comments", bar: true, named: true, pressed: !draw.hidden || !pop.hidden, count: openCount, title: commentsTitle, press: pressComment },
+      { id: "comments", label: "Comments", icon: ICON.comment, group: "Comments", bar: true, named: true, pressed: !draw.hidden || !pop.hidden, count: openCount, title: commentsTitle, press: () => pressComment(false) },
+      { id: "page", label: "Comment on the whole page", icon: ICON.comment, group: "Comments", press: () => pressComment(true) },
       ...(waitingAll || threads.some((item) => item.waiting) ? [
         // Copy prompt shows while a thread anywhere on the site waits for an answer, as Drop's prompt counts them, not
         // only this page's: an agent's reply ends the wait.
@@ -1660,6 +1661,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     button.setAttribute("aria-label", text);
     button.title = text + " (Enter)";
   }
+  ${LINKIFY}
   const pastedNote = ${commentPasteText.toString()};
   function composer(form) {
     const note = $("textarea", form), files = $(".files", form), input = $("input[type=file]", form), msg = $(".msg", form);
@@ -1673,7 +1675,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     note.addEventListener("input", fit);
     note.addEventListener("input", () => {
       if (!note.value.trim()) return stopTyping();
-      if (form === pop && area) sendTyping({ spot: { selector: area.selector, ...area.spot } });
+      if (form === pop && area?.spot) sendTyping({ spot: { selector: area.selector, ...area.spot } });
       else if (openN !== null) sendTyping({ thread: openN });
     });
     note.addEventListener("blur", stopTyping);
@@ -1712,12 +1714,17 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     input.addEventListener("change", () => { add(Array.from(input.files || [])); input.value = ""; });
     note.addEventListener("paste", (e) => {
       if (note.readOnly) { e.preventDefault(); return; }
-      const pasted = Array.from((e.clipboardData && e.clipboardData.files) || []).filter((file) => file.type.startsWith("image/"));
+      const data = e.clipboardData;
+      if (!data || e.defaultPrevented) return;
+      const pasted = Array.from(data.files).filter((file) => file.type.startsWith("image/"));
       if (pasted.length) { e.preventDefault(); add(pasted); return; }
-      // Pasted text sends in the paste, with what was typed around the caret, so the box never shows it (drop#365).
-      // A link waits in the box, as an image does.
-      const text = (e.clipboardData && e.clipboardData.getData("text/plain")) || "";
-      if (!text.trim() || ${HAS_LINK}.test(text) || (trustedOnly && !e.isTrusted)) return;
+      if (data.files.length || (trustedOnly && !e.isTrusted)) return;
+      // This script runs without Vue. Keep links and pictures in the draft, as the comment composer does.
+      const text = data.getData("text/plain");
+      if (!text.trim() || data.getData("text/uri-list") || linkify.find(text, "url").length) return;
+      if (/<(?:a\s[^>]*\bhref\s*=|img\b)/i.test(data.getData("text/html"))) return;
+      if (/\b(?:[a-z][a-z\d+.-]*:\/\/|www\.|mailto:|tel:|sms:)\S/i.test(text)) return;
+      if (/\[[^\]\n]*\]\s*(?:\([^\n)]*\)|\[[^\]\n]*\])|<[^<>\s@]+@[^<>\s@]+>/u.test(text)) return;
       const before = note.value, next = pastedNote(note, text);
       const sendNow = () => { if (!note.readOnly) { armed = true; form.requestSubmit(); } };
       const room = note.maxLength - before.length + note.selectionEnd - note.selectionStart;
@@ -1815,13 +1822,19 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // crypto.randomUUID exists only in secure contexts. An http page, or *.localhost in Firefox, builds the UUID itself.
   const uuid = () => crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
 
-  function startDrawing() {
+  async function pressComment(wholePage) {
+    ${page ? "" : `if (bridge.commentError) return say(bridge.commentError);`}
+    ${signInFirst}
     if (sending) return say("Sending your comment…");
     cancel();
     closeThread();
     list.hidden = true;
-    warmCapture();
     pill.hidden = true;
+    if (wholePage) {
+      area = { wholePage: true };
+      return showComposer();
+    }
+    warmCapture();
     draw.hidden = false;
     actions.update();
     layout();
@@ -1892,18 +1905,27 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       page
         ? ""
         : String.raw`
-    captureNote.hidden = true;
-    nameButton(send, "Send");
     area.retake = retake;
     area.sameView = matches;
     trackScreenshot(area, shot);`
     }
+    showComposer();
+  }
+  function showComposer() {
+    ${page ? "" : 'captureNote.hidden = true; nameButton(send, "Send");'}
+    newBox.note.placeholder = area.wholePage ? "Comment on the whole page" : ${JSON.stringify(commentPlaceholder({ pin: true }))};
     pop.hidden = false;
-    positionComposer(anchor);
+    placeDraft();
     newBox.note.focus({ preventScroll: true });
     layout();
   }
   function positionComposer(rect) {
+    if (!rect) {
+      pop.classList.remove("above");
+      pop.style.left = (innerWidth - pop.offsetWidth) / 2 + "px";
+      pop.style.top = (innerHeight - pop.offsetHeight) / 2 + "px";
+      return;
+    }
     const place = placeCard({
       kind: "composer", anchor: { attach: "text", rect },
       size: { width: pop.offsetWidth, height: pop.offsetHeight },
@@ -2216,11 +2238,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     void refresh();
   }
 
-  async function pressComment() {
-    ${page ? "" : `if (bridge.commentError) return say(bridge.commentError);`}
-    ${signInFirst}
-    startDrawing();
-  }
   function toggleList() {
     if (sending) return say("Sending your comment…");
     if (!list.hidden && !listOnly) { list.hidden = true; return; }
@@ -2339,7 +2356,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     sending = {
       n: 0, requestId: data.requestId, body: data.body, author: { name: authorName() || "You", image: null },
       createdAt: Date.now(), resolved: false, mine: true, canResolve: false, page: pageKey(),
-      element: { selector: data.selector, label: data.label || null }, spot: data.spot,
+      element: data.selector ? { selector: data.selector, label: data.label || null } : null, spot: data.spot,
       box: { ox: data.ox, oy: data.oy, ow: data.ow, oh: data.oh }, screenshot: null, images: [], replies: [],
     };
     elementFor.delete(0);
@@ -2365,6 +2382,17 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     newBox.note.focus({ preventScroll: true });
   }
 
+  function areaFields(area) {
+    const r = area.rect, w = area.viewport.width, h = area.viewport.height;
+    const at = (value, size) => clamp((value / size) * 1000);
+    const ox = at(r.left, w), oy = at(r.top, h);
+    return {
+      selector: area.selector.slice(0, 2000), label: area.label.slice(0, 200), spot: area.spot,
+      ox, oy, ow: Math.max(1, Math.min(1000 - ox, at(r.right, w) - ox)), oh: Math.max(1, Math.min(1000 - oy, at(r.bottom, h) - oy)),
+      viewport: { width: w, height: h },
+    };
+  }
+
   pop.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!newBox.sendable()) return;
@@ -2377,21 +2405,16 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
           ? ""
           : String.raw`
       if (bridge.commentError) throw new Error(bridge.commentError);
-      const draft = area, withoutScreenshot = draft.noScreenshot;
+      const draft = area, withoutScreenshot = draft.wholePage || draft.noScreenshot;
       const shot = await draft.shot;
       if (area !== draft || (!shot && !withoutScreenshot)) return;`
       }
       // After a session ended, this click opens the popup again and the note is kept.
       await ensureToken(true);
-      const r = area.rect, w = area.viewport.width, h = area.viewport.height;
-      const at = (value, size) => clamp((value / size) * 1000);
-      const ox = at(r.left, w), oy = at(r.top, h);
       const data = {
         body: body.slice(0, 4000), page: reviewLocation().path,
         requestId: uuid(),
-        selector: area.selector.slice(0, 2000), label: area.label.slice(0, 200), spot: area.spot,
-        ox, oy, ow: Math.max(1, Math.min(1000 - ox, at(r.right, w) - ox)), oh: Math.max(1, Math.min(1000 - oy, at(r.bottom, h) - oy)),
-        viewport: { width: w, height: h },
+        ...(area.wholePage ? { kind: "page" } : areaFields(area)),
       };
       // The screenshot may still be drawing; the pin doesn't wait for it, or for Drop.
       const from = pageKey();
@@ -2412,7 +2435,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       const pin = saved && pinFor.get(saved.n);
       const bounds = pin && !pinLayer.hidden && !pin.hidden && pin.getBoundingClientRect();
       const visiblePin = bounds && bounds.right > 0 && bounds.left < innerWidth && bounds.bottom > 0 && bounds.top < innerHeight;
-      if (!visiblePin || !(shot || ${page})) say("Sent as #" + answer.n + (shot || ${page} ? ". " : " without a screenshot. To include one next time, open Drop from the toolbar button. "), true);
+      const missingShot = !${page} && !shot && data.kind !== "page";
+      if (!visiblePin || missingShot) say("Sent as #" + answer.n + (!missingShot ? ". " : " without a screenshot. To include one next time, open Drop from the toolbar button. "), true);
       if (!saved) void refresh();
     } catch (error) {
       unsend();
