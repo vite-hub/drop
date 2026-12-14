@@ -5,7 +5,7 @@ const { author } = defineProps<{
 </script>
 
 <template>
-  <UTooltip :disabled="!author.agent" :text="writerDetail(author)">
+  <UTooltip :content="{ side: 'top', align: 'start' }" :disabled="!author.agent" :text="writerDetail(author)">
     <span class="relative inline-flex shrink-0">
       <UAvatar :alt="author.name" class="size-5 text-[9px]" :src="author.image ?? undefined" />
       <span
