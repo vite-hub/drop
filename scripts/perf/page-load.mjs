@@ -311,8 +311,6 @@ async function main() {
           "GITHUB_CLIENT_ID:drop-perf-local-client",
           "--var",
           "GITHUB_CLIENT_SECRET:drop-perf-local-secret",
-          "--var",
-          "DROP_ADMINS:perf@example.test",
         ],
         {
           cwd: dir,

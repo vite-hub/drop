@@ -58,7 +58,8 @@ import {
   permissions,
   storageFailure,
 } from "./drops"
-import { type Identity, roleOf } from "./identity"
+import type { Identity } from "./identity"
+import { appRole } from "#shared/roles"
 import { background, logDrop } from "./logs"
 import { isMember, membersOnly } from "./members"
 import { teamsOf } from "./teams"
@@ -317,7 +318,7 @@ export async function reviewer(claims: Pick<ReviewClaims, "u">): Promise<Identit
     name: row.name,
     email: row.email,
     image: row.image ?? null,
-    role: roleOf(row),
+    role: appRole(row.role),
     actorKind: "browser",
     actorName: row.name,
     teams,

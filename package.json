@@ -177,8 +177,8 @@
       "BETTER_AUTH_SECRET": {
         "description": "Generate with `openssl rand -base64 32`."
       },
-      "DROP_ADMINS": {
-        "description": "Your email, the one your GitHub account verified. Comma-separated for more admins."
+      "VITEHUB_ADMINS": {
+        "description": "First admin on sign-in. Use a verified email or github:<account id>."
       }
     }
   }

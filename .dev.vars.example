@@ -1,5 +1,4 @@
-# Cloudflare's deploy button asks for these four secrets.
+# Cloudflare's deploy button asks for these three secrets.
 GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=
 BETTER_AUTH_SECRET=
-DROP_ADMINS=

@@ -5,7 +5,7 @@ const COMMON: Array<[string, string]> = [
   ["GITHUB_CLIENT_ID", "Your GitHub OAuth app's client ID."],
   ["GITHUB_CLIENT_SECRET", "A client secret from the same app."],
   ["BETTER_AUTH_SECRET", "Signs sessions and agent tokens. One per deployment: openssl rand -base64 32"],
-  ["DROP_ADMINS", "Admin emails, comma-separated. Whoever signs in with one of them is Admin."],
+  ["VITEHUB_ADMINS", "Optional. Grant Admin on sign-in by verified email or github:<account id>. Remove after setup."],
   [
     "VITEHUB_MEMBERS",
     "Optional. Only these people (and the admins) sign in, open shared links, and use MCP: github:<id>, verified emails, @domains, or github-org:<org>, comma-separated.",
