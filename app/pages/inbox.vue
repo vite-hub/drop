@@ -209,21 +209,20 @@ const leaving = shallowRef<ReadonlyMap<string, Leaving>>(new Map())
 const announcement = ref("")
 const later = inboxAutoDone({
   change: (state) => (leaving.value = state),
-  done: async (item, threads, closing) => {
-    const loaded = pending.items.value
-    const own = new Set(inboxThread(loaded, item))
-    const thread = loaded.filter((entry) => own.has(entry) || (entry.threadId && threads.has(entry.threadId)))
-    if (!(await pending.changeDone(thread.length ? thread : [item], true, { keepalive: closing })) || closing) return
-    if (view.value !== "messages") return
+  done: async (item, closing) => {
+    const thread = inboxThread(pending.items.value, item)
     if (!thread.length) thread.push(item)
+    later.forget(thread.map((entry) => entry.id))
+    if (!(await pending.changeDone(thread, true, { keepalive: closing })) || closing) return
+    if (view.value !== "messages") return
     recent.value = { item, thread, quiet: true }
     undoTimer.start()
     announcement.value = `Moved to Done: ${item.subject || item.body}`
   },
 })
 let openedAt = Date.now()
-const act = (threadId?: string) => {
-  if (view.value === "messages" && selected.value) later.act(selected.value, threadId)
+const act = () => {
+  if (view.value === "messages" && selected.value) later.act(selected.value)
 }
 const threadIds = (id: string) => {
   const loaded = pending.items.value
@@ -239,10 +238,14 @@ watch(itemId, (id, previous) => {
 watch(view, () => later.flush(true))
 const outbox = useCommentsOutbox()
 watch(outbox.entries, (entries, before) => {
+  const current = selected.value
+  if (view.value !== "messages" || !current) return
   const known = new Set(before?.map((entry) => entry.id))
-  for (const entry of entries)
-    if (!known.has(entry.id) && entry.createdAt >= openedAt && dropOf(entry) === dropId.value)
-      act(entry.kind === "reply" ? entry.input.threadId : undefined)
+  for (const entry of entries) {
+    if (known.has(entry.id) || entry.createdAt < openedAt || dropOf(entry) !== dropId.value) continue
+    const target = entry.kind === "reply" ? inboxDropTarget(items.value, current, entry.input.threadId) : current
+    if (target && !target.recipientName) later.act(target, current.id)
+  }
 })
 
 function inboxAction(id: string, shownVersion: number | undefined, threadId?: string) {

@@ -6,7 +6,7 @@ export type Leaving = { run: number; paused: boolean; duration: number }
 
 type Entry = {
   item: InboxItem
-  threads: Set<string>
+  openedOn: string
   run: number
   left?: number
   since?: number
@@ -15,7 +15,7 @@ type Entry = {
 
 export function inboxAutoDone(options: {
   ms?: number
-  done: (item: InboxItem, threads: ReadonlySet<string>, closing: boolean) => void
+  done: (item: InboxItem, closing: boolean) => void
   change: (leaving: ReadonlyMap<string, Leaving>) => void
 }) {
   const ms = options.ms ?? AUTO_DONE_MS
@@ -57,29 +57,38 @@ export function inboxAutoDone(options: {
     if (!entry) return
     clearTimeout(entry.timer)
     entries.delete(id)
+    if (held === id) held = undefined
     publish()
-    options.done(entry.item, entry.threads, closing)
+    options.done(entry.item, closing)
   }
 
   return {
-    act(item: InboxItem, threadId?: string) {
-      const entry = entries.get(item.id) ?? { item, threads: new Set<string>(), run: 0 }
-      if (threadId) entry.threads.add(threadId)
-      entries.set(item.id, entry)
+    act(item: InboxItem, openedOn = item.id) {
+      const previous = entries.get(item.id)
+      if (previous) clearTimeout(previous.timer)
+      if (held === item.id) held = undefined
+      entries.set(item.id, { item, openedOn, run: 0 })
+      if (previous?.left !== undefined) publish()
     },
-    leave(id: string) {
-      const entry = entries.get(id)
-      if (!entry || entry.left !== undefined) return
-      entry.left = ms
-      entry.run = ++runs
-      go(id, entry)
-      publish()
+    leave(openedOn: string) {
+      let changed = false
+      for (const [id, entry] of entries) {
+        if (entry.openedOn !== openedOn || entry.left !== undefined) continue
+        entry.left = ms
+        entry.run = ++runs
+        go(id, entry)
+        changed = true
+      }
+      if (changed) publish()
     },
     back(id: string) {
       const entry = entries.get(id)
-      if (!entry || entry.left === undefined) return
+      if (!entry) return
+      entry.openedOn = id
+      if (entry.left === undefined) return
       stop(entry)
       entry.left = undefined
+      if (held === id) held = undefined
       publish()
     },
     hold(id?: string) {
@@ -92,6 +101,7 @@ export function inboxAutoDone(options: {
     },
     forget(ids: Iterable<string>) {
       for (const id of ids) {
+        if (held === id) held = undefined
         clearTimeout(entries.get(id)?.timer)
         entries.delete(id)
       }
