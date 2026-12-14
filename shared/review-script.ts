@@ -122,7 +122,7 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .file .view { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
 .file .view:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .zoom { position: fixed; inset: 0; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: var(--fg); overflow: hidden; cursor: zoom-out; }
-.zoom[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.zoom[open] { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 .zoom::backdrop { background: none; }
 .zoom-bg { position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 96%, transparent); }
 .zoom-head { position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 8px 0 16px; font: 500 13px/1.4 ui-sans-serif, system-ui, sans-serif; }
@@ -133,7 +133,7 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .zoom:has(.capture) .zoom-head { padding-block: 4px; background: var(--bg); }
 .zoom-head small { display: block; color: var(--muted); font-weight: 400; }
 .zoom-stage:has(.capture) { display: flex; direction: ltr; align-items: flex-start; overflow: auto; overscroll-behavior: contain; padding: 0; min-width: 0; }
-.zoom-controls { background: var(--bg); position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 6px; }
+.zoom-controls { background: var(--bg); position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; padding: 6px; }
 .zoom-controls output { min-width: 5ch; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
 .zoom .toast { inset: auto auto 64px 50% !important; translate: -50% 0 !important; width: max-content; max-width: 90%; }
 .file .remove { position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 9px; background: rgb(0 0 0 / .6); color: #fff; cursor: pointer; }

@@ -192,10 +192,10 @@ test("a pinned screenshot copies as a PNG from the cross-origin site viewer", as
   }
 })
 
-test("a blocked screenshot copy leaves the thread and draft available on touch", async () => {
+test("a marked screenshot fits on touch and a blocked copy preserves the draft", async () => {
   const browser = await chromium.launch()
   try {
-    const { page, ui } = await open(browser, { touch: true, thread: { ...THREAD, images: [], screenshot: "shot" } })
+    const { page, ui } = await open(browser, { touch: true, largeShot: true, thread: SCREENSHOT_THREAD })
     await page.context().grantPermissions([], { origin: SITE })
     await ui.locator(".pin:not([hidden])").first().tap()
     const reply = ui.getByRole("textbox", { name: "Reply" })
@@ -209,10 +209,26 @@ test("a blocked screenshot copy leaves the thread and draft available on touch",
     await page.keyboard.press("Escape")
     await ui.getByRole("link", { name: "View full screenshot" }).tap()
     const zoom = ui.locator(".zoom[open]")
+    const close = zoom.getByRole("button", { name: "Close image" })
+    await expectSelectionIn(zoom.locator(".zoom-stage"))
+    const viewport = page.viewportSize()
+    const targets = [close, zoom.locator(".zoom-stage"), ...(await zoom.locator(".zoom-controls > *").all())]
+    for (const target of targets) {
+      const bounds = await target.boundingBox()
+      assert.ok(
+        bounds &&
+          bounds.x >= 0 &&
+          bounds.y >= 0 &&
+          bounds.x + bounds.width <= viewport.width &&
+          bounds.y + bounds.height <= viewport.height,
+        `${target} should be entirely within the touch viewport: ${JSON.stringify(bounds)}`,
+      )
+    }
     await zoom.getByRole("button", { name: "Copy full screenshot" }).tap()
     await zoom.getByText(/Couldn’t copy the screenshot/).waitFor()
     assert.equal(await ui.getByText("Full screenshot copied.").count(), 0)
-    await zoom.getByRole("button", { name: "Close image" }).tap()
+    await close.tap()
+    await zoom.waitFor({ state: "hidden" })
     assert.equal(await reply.inputValue(), "Still working")
     assert.deepEqual(await ui.locator(".thread").boundingBox(), position)
   } finally {
