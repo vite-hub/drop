@@ -1548,6 +1548,12 @@ await step(
     await open(page, `/drops/${doc.id}`)
     const editor = page.locator("[data-draft-notes-editor] .ProseMirror")
     const closed = () => until(async () => !(await editor.count()))
+    // The editor draws before it takes focus, and keys typed in between reach the doc, whose shortcuts open Drop's tools.
+    const ready = () =>
+      until(
+        async () =>
+          (await editor.isVisible()) && (await page.evaluate(() => document.activeElement?.matches(".ProseMirror"))),
+      )
     // A new version can swap in a new frame, so each check looks the doc's frame up again.
     const live = (test) =>
       until(async () => {
@@ -1571,7 +1577,7 @@ await step(
     check((await version()) === 1, "untouched notes publish no version")
 
     await frame.locator("p", { hasText: "We leave Friday" }).click({ position: { x: 30, y: 6 } })
-    if (!check(await until(() => editor.isVisible()), "a click opens the editor under the paragraph")) return
+    if (!check(await ready(), "a click opens the editor under the paragraph")) return
     await page.keyboard.type("Where do we park?")
     await page.keyboard.press("Control+Enter")
     await page.keyboard.type("Ask the host about the second car.")
@@ -1602,7 +1608,7 @@ await step(
     check(await until(drafting), "Draft stays on after the save")
     frame = await until(() => docFrame(page))
     await frame.locator("section.drop-draft[data-draft='d1'] .drop-draft-notes").click()
-    if (!check(await until(() => editor.isVisible()), "a click on a draft's notes edits them")) return
+    if (!check(await ready(), "a click on a draft's notes edits them")) return
     check((await editor.locator("strong").innerText()) === "quiet", "the notes open with their formatting")
     await page.keyboard.press("ControlOrMeta+End")
     await page.keyboard.type(" With parking.")
@@ -1617,7 +1623,7 @@ await step(
     frame = await until(() => docFrame(page))
 
     await frame.locator("p", { hasText: "Packing list" }).click()
-    if (!check(await until(() => editor.isVisible()), "a click opens another draft")) return
+    if (!check(await ready(), "a click opens another draft")) return
     await page.keyboard.type("Never mind")
     await page.keyboard.press("Escape")
     check(await closed(), "Esc discards the draft")
@@ -1627,7 +1633,7 @@ await step(
     )
 
     await frame.locator("p", { hasText: "Packing list" }).click()
-    if (!check(await until(() => editor.isVisible()), "the editor opens again")) return
+    if (!check(await ready(), "the editor opens again")) return
     await page.keyboard.type("Bring towels.")
     await page.waitForTimeout(800)
     // Leaving the page saves the open notes; here that save fails, as when the tab closes or the network drops.
