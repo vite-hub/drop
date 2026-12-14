@@ -1387,6 +1387,16 @@ function nextOpen(from: number) {
   display: block;
   margin: 2px 0 0;
 }
+/* A narrow card wraps its faces and a long word instead of cutting them at its edge. */
+.cards .t {
+  overflow-wrap: anywhere;
+}
+.cards .faces {
+  flex-wrap: wrap;
+  row-gap: 2px;
+  height: auto;
+  min-height: 20px;
+}
 .pic {
   display: block;
   width: 100%;
