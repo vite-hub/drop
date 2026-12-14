@@ -28,12 +28,17 @@ const THREADS = [
     resolved: false,
     createdAt: 0,
     element: { selector: "h1" },
+    images: [],
     replies: [],
   },
 ]
 
 // Drop's answers by path, over the default threads; `frame` puts the site in a Drop page, as Drop's site review does.
-async function open(browser, attributes = "", { api = {}, frame = false, touch = false, threads = THREADS } = {}) {
+async function open(
+  browser,
+  attributes = "",
+  { api = {}, frame = false, touch = false, threads = THREADS, html = "" } = {},
+) {
   const context = await browser.newContext({ viewport: { width: touch ? 320 : 900, height: 600 }, hasTouch: touch })
   // The toolbar's shadow root is closed; opened here so the test can reach it. A connected reviewer.
   await context.addInitScript(
@@ -55,7 +60,7 @@ async function open(browser, attributes = "", { api = {}, frame = false, touch =
     if (url.origin === SITE)
       return route.fulfill({
         contentType: "text/html",
-        body: `<!doctype html><h1>Pro</h1><dialog id="site-dialog">Site dialog</dialog><div id="site-popover" popover="auto">Site controls</div><script src="${DROP}/review.js" ${attributes}></script>`,
+        body: `<!doctype html><h1>Pro</h1>${html}<dialog id="site-dialog">Site dialog</dialog><div id="site-popover" popover="auto">Site controls</div><script src="${DROP}/review.js" ${attributes}></script>`,
       })
     if (url.origin !== DROP) return route.abort()
     if (url.pathname === "/review.js")
@@ -87,8 +92,10 @@ test("a tall thread opens to the left of a right-edge anchor when it fits", asyn
       createdAt: 0,
       images: [],
     }))
-    const { page, pill } = await open(browser, "", { threads: [{ ...THREADS[0], replies }] })
-    await page.addStyleTag({ content: "h1 { position: fixed; left: 710px; top: 281px; margin: 0; }" })
+    const { page, pill } = await open(browser, "", {
+      html: "<style>h1 { position: fixed; left: 710px; top: 281px; margin: 0; }</style>",
+      threads: [{ ...THREADS[0], replies }],
+    })
     await pickFromMenu(pill, "list")
     const thread = page.locator("drop-review .thread")
     await thread.getByText("Too tight").waitFor()
@@ -103,13 +110,8 @@ test("hover and arrow keys each take over the comment preview", async () => {
   const browser = await chromium.launch()
   try {
     const { page, pill } = await open(browser, "", {
+      html: '<h2 id="second">Second heading</h2>',
       threads: [...THREADS, { ...THREADS[0], n: 2, body: "Second comment", element: { selector: "#second" } }],
-    })
-    await page.evaluate(() => {
-      const second = document.createElement("h2")
-      second.id = "second"
-      second.textContent = "Second heading"
-      document.body.insertBefore(second, document.querySelector("h1").nextSibling)
     })
     const list = page.getByRole("dialog", { name: "Comments on this page" })
     const outline = page.locator("drop-review div.mark")
