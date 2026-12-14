@@ -1665,6 +1665,73 @@ await step(
   },
 )
 
+await step("26. Markdown: an answered draft is edited, used as text, or deleted, each as a version", async (check) => {
+  const doc = await publish(
+    owner,
+    "Saturday",
+    'We arrive at noon.\n\n::draft{#d1 author="Owner" agent="Claude"}\nWhere do we park?\n\n#reply\nAsk the host about the second car.\n::\n\n::draft{#d2 author="Owner"}\nBring towels?\n::\n\nDinner at eight.',
+  )
+  const version = async () => (await api(owner, `/api/drops/${doc.id}`)).version
+  const page = await tab(owner)
+  await open(page, `/drops/${doc.id}`)
+  const editor = page.locator("[data-draft-notes-editor] .ProseMirror")
+  const live = (test) =>
+    until(async () => {
+      const found = await docFrame(page)
+      return found && (await test(found)) ? found : null
+    })
+  let frame = await live((found) => found.locator("section[data-draft='d1'] [data-draft-act='use-reply']").isVisible())
+  if (!check(frame, "the owner sees Use on the answered draft")) return
+  check(
+    await frame.locator("section[data-draft='d2'] [data-draft-act='delete']").isVisible(),
+    "and the trash by the label",
+  )
+  await shot(page, "26-draft-tools")
+
+  await frame.locator("section[data-draft='d1'] [data-draft-act='edit-reply']").click()
+  if (
+    !check(
+      await until(
+        async () =>
+          (await editor.isVisible()) && (await page.evaluate(() => document.activeElement?.matches(".ProseMirror"))),
+      ),
+      "Edit opens the reply in the editor",
+    )
+  )
+    return
+  check((await editor.innerText()) === "Ask the host about the second car.", "with the reply as written")
+  await page.keyboard.press("ControlOrMeta+End")
+  await page.keyboard.type(" Or park by the church.")
+  await page.keyboard.press("Enter")
+  check(await until(async () => (await version()) === 2), "Enter publishes the edited reply as v2")
+  frame = await live(async (found) =>
+    /edited by/.test(await found.locator("section[data-draft='d1'] .drop-draft-reply-head").innerText()),
+  )
+  if (!check(frame, "v2 names who edited the reply")) return
+  check(
+    (await frame.locator("section[data-draft='d1'] .drop-draft-reply-text").innerText()).includes(
+      "Or park by the church.",
+    ),
+    "v2 shows the edited reply",
+  )
+
+  await page.keyboard.press("Escape")
+  await frame.locator("section[data-draft='d1'] [data-draft-act='use-reply']").click()
+  check(await until(async () => (await version()) === 3), "Use publishes v3")
+  frame = await live(async (found) => !(await found.locator("section[data-draft='d1']").count()))
+  if (!check(frame, "v3 has no draft #d1")) return
+  check(
+    (await frame.locator("article p", { hasText: "Or park by the church." }).count()) === 1,
+    "the reply is a normal paragraph in its place",
+  )
+
+  await frame.locator("section[data-draft='d2'] [data-draft-act='delete']").click()
+  check(await until(async () => (await version()) === 4), "the trash publishes v4")
+  frame = await live(async (found) => !(await found.locator("section.drop-draft").count()))
+  check(frame, "v4 has no drafts left")
+  await page.close()
+})
+
 await browser.close()
 const failed = results.filter((result) => result.failures.length)
 console.log(`\n${results.length - failed.length} passed, ${failed.length} failed. Screenshots in ${shots}`)
