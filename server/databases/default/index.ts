@@ -171,6 +171,7 @@ export const inboxTaskReceipts = sqliteTable(
       .references(() => drops.id, { onDelete: "cascade" }),
     version: integer("version").notNull(),
     doneBy: text("done_by"),
+    snoozedUntil: integer("snoozed_until"),
   },
   (table) => [primaryKey({ columns: [table.userId, table.dropId] })],
 )
@@ -193,6 +194,7 @@ export const inboxDeliveries = sqliteTable(
     readAt: integer("read_at"),
     done: integer("done", { mode: "boolean" }),
     doneBy: text("done_by"),
+    snoozedUntil: integer("snoozed_until"),
   },
   (table) => [
     primaryKey({ columns: [table.userId, table.messageId] }),
@@ -228,6 +230,7 @@ export const inboxMessages = sqliteTable(
     readAt: integer("read_at"),
     done: integer("done", { mode: "boolean" }),
     doneBy: text("done_by"),
+    snoozedUntil: integer("snoozed_until"),
   },
   (table) => [
     index("inbox_messages_recipient_idx").on(table.recipientId, table.createdAt),

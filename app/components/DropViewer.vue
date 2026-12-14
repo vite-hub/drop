@@ -82,6 +82,7 @@ const { copy, copied } = useCopy()
 const { remove, restore, setPinned } = useDropActions()
 const [DefineDetails, ReuseDetails] = createReusableTemplate()
 const [DefineActivity, ReuseActivity] = createReusableTemplate()
+const [DefineCommentTarget, ReuseCommentTarget] = createReusableTemplate()
 const [DefineComposer, ReuseComposer] = createReusableTemplate()
 const { width: windowWidth, height: windowHeight } = useWindowSize()
 
@@ -2931,6 +2932,13 @@ watch(
       @threads="showThreads"
     />
   </DefineActivity>
+  <DefineCommentTarget>
+    <p v-if="inInbox" class="flex shrink-0 items-center gap-1.5 px-3 pt-2 text-xs text-muted">
+      <Icon class="size-3.5 shrink-0" name="i-mingcute-document-2-line" />
+      <span class="shrink-0 font-medium text-highlighted">Drop</span>
+      <span class="truncate">{{ drop.title }}</span>
+    </p>
+  </DefineCommentTarget>
   <DefineComposer>
     <div id="drop-site-composer" v-show="siteRef?.pending" class="flex min-h-0 flex-1 flex-col" />
     <LazyViewerCommentThread
@@ -3228,7 +3236,7 @@ watch(
           v-model:peek="peek"
           :folded="pillFolded"
           :handle-label="handleLabel"
-          title="New comment"
+          :title="inInbox ? `Comment on drop · ${drop.title}` : 'New comment'"
           @close="closeComments"
         >
           <template #handle>
@@ -3278,7 +3286,9 @@ watch(
               @draft-change="trackPageDraft"
               @expand="expandPageTab"
               @open="focusComment"
-            />
+            >
+              <ReuseCommentTarget />
+            </ViewerPageTab>
             <Teleport v-if="draftNotes" to="body">
               <LazyViewerDraftNotes
                 ref="draftNotesEditor"
@@ -3322,6 +3332,7 @@ watch(
             />
           </template>
           <template #panel>
+            <ReuseCommentTarget v-if="!popover || popover.type === 'thread'" />
             <ReuseComposer v-if="!floating" />
             <ViewerCommentRequest v-if="drop.commentRequest && !popover" />
             <ViewerComments
@@ -3592,6 +3603,7 @@ watch(
       "
       :style="floatStyle"
     >
+      <ReuseCommentTarget />
       <ViewerPinComposer v-if="compactFloat" ref="popoverRef" @cancel="dismissPopover(true)" @submit="submit" />
       <ReuseComposer v-else />
     </section>
@@ -3611,6 +3623,7 @@ watch(
         :style="pinBubbleStyle"
         @keydown.esc="popover = null"
       >
+        <ReuseCommentTarget />
         <ReuseComposer />
       </section>
     </Transition>

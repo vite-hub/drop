@@ -1081,6 +1081,22 @@ test("queue pages keep their order and only contain tasks", async () => {
   )
 })
 
+test("a reminder at the page boundary keeps its original date and paginates by wake time", async () => {
+  folder("dir")
+  await queue(owner, "dir")
+  for (let i = 0; i < 32; i++) shared("task" + i, { parent_id: "dir", placed_at: 100 + i * 10 })
+  const oldest = (await inbox(owner, (await inbox(owner)).next)).items.at(-1)
+  await snooze(owner, [oldest.id], Date.now() + 3600000)
+  sql.prepare("UPDATE inbox_task_receipts SET snoozed_until = 125").run()
+  const page = await inbox(owner)
+  assert.equal(page.items.at(-1).id, oldest.id)
+  assert.equal(page.items.at(-1).createdAt, 100)
+  assert.deepEqual(
+    (await inbox(owner, page.next)).items.map((item) => item.drop.id),
+    ["task2", "task1"],
+  )
+})
+
 test("queue pages break placement ties in folder order", async () => {
   folder("dir")
   await queue(owner, "dir")
@@ -1092,4 +1108,71 @@ test("queue pages break placement ties in folder order", async () => {
     [...first.items, ...second.items].map((item) => item.drop.id),
     ids,
   )
+})
+
+const snooze = (as, ids, snoozeUntil) =>
+  asking(readPut, request("/api/inbox/read", { method: "PUT", body: { ids, snoozeUntil } }), as)
+
+test("a snoozed conversation, including sent replies, leaves only my inbox and comes back unread", async () => {
+  const { body: first } = await send(bob, { to: ada.email, body: "Question?" })
+  await send(ada, { conversationId: first.conversationId, body: "Looking" })
+  const received = `m:${first.id}`
+  const bobsInbox = await feed(bob)
+  const original = (await feed(ada)).find((entry) => entry.id === received)
+  const until = Date.now() + 3600000
+  assert.equal((await snooze(ada, [received], Date.now() - 1)).status, 400)
+  assert.equal((await snooze(cy, [received], until)).status, 409)
+  await markRead(ada, [received])
+  assert.equal((await snooze(ada, [received], until)).status, 200)
+  assert.deepEqual(await feed(ada), [])
+  assert.deepEqual(await feed(ada, "done"), [])
+  assert.deepEqual(await feed(bob), bobsInbox)
+  await markRead(ada, [received])
+  sql.prepare("UPDATE inbox_messages SET snoozed_until = ? WHERE id = ?").run(Date.now(), first.id)
+  const items = await feed(ada)
+  assert.equal(items.length, 2)
+  assert.equal(items[0].id, received)
+  assert.equal(items[0].createdAt, original.createdAt)
+  assert.equal(items[0].read, false)
+})
+
+test("a comment and a task can wake up, be read, or be restored early", async () => {
+  folder("dir")
+  shared("task", { parent_id: "dir" })
+  await queue(owner, "dir")
+  shared("doc")
+  await known("doc", owner)
+  await say("doc", ada, "Take a look @Owner", ["owner"])
+  const ids = (await feed(owner)).map((item) => item.id)
+  assert.equal(ids.length, 2)
+  const until = Date.now() + 3600000
+  assert.equal((await snooze(owner, ids, until)).status, 200)
+  assert.deepEqual(await feed(owner), [])
+  assert.deepEqual(await feed(owner, "queue"), [])
+  assert.deepEqual(await feed(owner, "done"), [])
+  await finish(owner, ids, false)
+  assert.deepEqual(
+    (await feed(owner)).map((item) => item.id),
+    ids,
+  )
+  await snooze(owner, ids, until)
+  sql.prepare("UPDATE inbox_task_receipts SET snoozed_until = ?").run(Date.now())
+  sql.prepare("UPDATE inbox_deliveries SET snoozed_until = ?").run(Date.now())
+  const woken = await feed(owner)
+  assert.equal(woken.length, 2)
+  assert.ok(woken.every((item) => !item.read))
+  await markRead(owner, ids)
+  assert.ok((await feed(owner)).every((item) => item.read))
+})
+
+test("snoozing a self-review does not hide a new revision", async () => {
+  shared("doc")
+  const agent = person("owner", { actorKind: "agent", actorName: "Codex" })
+  const review = { kind: "review", body: "First pass", dropId: "doc" }
+  await send(agent, review)
+  const [first] = await feed(owner)
+  await snooze(owner, [first.id], Date.now() + 3600000)
+  assert.deepEqual(await feed(owner), [])
+  await send(agent, { ...review, body: "Second pass" })
+  assert.equal((await feed(owner))[0].body, "Second pass")
 })
