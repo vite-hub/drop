@@ -942,7 +942,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function paintCount() {
     const outdated = threads.filter((item) => !item.resolved && away(item)).length;
     const open = threads.filter((item) => !item.resolved).length - outdated;
-    const news = unseen ? unseen.count : 0;
+    // The extension's reviews are its owner's, and what's new on one spans every page of the site, so it names none.
+    const news = ${page ? "unseen ? unseen.count : 0" : "0"};
     const key = open + "/" + outdated + "/" + news;
     if (key === counted) return;
     counted = key;
