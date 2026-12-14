@@ -7,8 +7,6 @@ import { createFakeDrop, DROP, REDIRECT } from "../fake-drop"
 
 export { DROP }
 
-const page = { id: "test-extension-id", url: "chrome-extension://test-extension-id/welcome.html" }
-
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
 
@@ -24,8 +22,9 @@ const others: Record<string, (path: string) => Response> = {
 
 export type Consent = "approve" | "close" | "cancel" | "deny"
 
-export async function startBrowser(options: { hand?: "everywhere" } = {}) {
-  const drop = createFakeDrop()
+export async function startBrowser(options: { hand?: "everywhere"; drop?: string; pinned?: boolean } = {}) {
+  const page = { id: fakeBrowser.runtime.id, url: fakeBrowser.runtime.getURL("/welcome.html") }
+  const drop = createFakeDrop(options.drop)
   vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input))
     const other = others[url.origin]
@@ -41,13 +40,19 @@ export async function startBrowser(options: { hand?: "everywhere" } = {}) {
     if (answers.permission) for (const origin of origins) granted.add(origin)
     return answers.permission
   }) as never)
-  vi.spyOn(fakeBrowser.permissions, "contains").mockImplementation((async ({ origins = [] }) =>
-    origins.every((origin) => granted.has(origin))) as never)
+  vi.spyOn(fakeBrowser.permissions, "contains").mockImplementation(
+    (async ({ origins = [] }) => granted.has("<all_urls>") || origins.every((origin) => granted.has(origin))) as never,
+  )
   vi.spyOn(fakeBrowser.permissions, "remove").mockImplementation((async ({ origins = [] }) => {
     for (const origin of origins) granted.delete(origin)
     return true
   }) as never)
 
+  for (const event of [fakeBrowser.permissions.onAdded, fakeBrowser.permissions.onRemoved]) {
+    vi.spyOn(event, "addListener").mockImplementation(() => undefined)
+    vi.spyOn(event, "removeListener").mockImplementation(() => undefined)
+  }
+  vi.spyOn(fakeBrowser.action, "getUserSettings").mockResolvedValue({ isOnToolbar: !!options.pinned } as never)
   vi.spyOn(fakeBrowser.identity, "getRedirectURL").mockReturnValue(REDIRECT)
   vi.spyOn(fakeBrowser.identity, "launchWebAuthFlow").mockImplementation(async ({ url }) => {
     if (answers.consent === "close") throw new Error("The user did not approve access.")
