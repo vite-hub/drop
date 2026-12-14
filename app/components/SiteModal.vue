@@ -20,16 +20,12 @@ const submit = (event: FormSubmitEvent<v.InferOutput<typeof schema>>) =>
 <template>
   <UiModal
     title="New site review"
-    description="People comment on the live site, and their notes land here with screenshots."
+    description="Comments on the live site appear here."
     @update:open="(open) => !open && emit('close', null)"
   >
     <template #body>
       <UiForm :id="formId" class="space-y-4" :schema="schema" :state="state" @submit="submit">
-        <UiFormField
-          label="Address"
-          name="url"
-          :help="`One origin, or a pattern like ${pattern} that covers every preview.`"
-        >
+        <UiFormField label="Address" name="url" help="Use *. to match one subdomain level.">
           <UiInput v-model="state.url" autofocus class="w-full font-mono" :placeholder="pattern" />
         </UiFormField>
         <UiFormField label="Name" name="title" hint="Optional">

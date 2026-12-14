@@ -4,6 +4,18 @@ const { upload, createFolder, newSite, createDoc, createBoard } = useDropActions
 const folderDialog = useFolderDialog()
 const { data: me } = useMe()
 const route = useRoute()
+const trigger = useTemplateRef<HTMLButtonElement>("trigger")
+let dialogAfterMenu: (() => Promise<void>) | undefined
+
+function menuClosed(event: Event) {
+  const open = dialogAfterMenu
+  if (!open) return
+  dialogAfterMenu = undefined
+  event.preventDefault()
+  trigger.value?.focus()
+  void open()
+}
+
 const picker = useFileDialog({ multiple: false, reset: true })
 picker.onChange(async (files) => {
   const made = files?.[0] && (await upload(files[0]))
@@ -19,7 +31,7 @@ async function newFolder() {
 }
 const items = [
   [
-    { label: "Folder", icon: "i-mingcute-folder-line", onSelect: () => void newFolder() },
+    { label: "Folder", icon: "i-mingcute-folder-line", onSelect: () => (dialogAfterMenu = newFolder) },
     {
       label: "Doc",
       icon: KIND_ICONS.markdown,
@@ -36,7 +48,7 @@ const items = [
         if (board) await navigateTo(`/drops/${board.id}`)
       },
     },
-    { label: "Site review", icon: "i-mingcute-globe-line", onSelect: () => void newSite() },
+    { label: "Site review", icon: "i-mingcute-globe-line", onSelect: () => (dialogAfterMenu = newSite) },
   ],
   [{ label: "New message", icon: "i-mingcute-edit-2-line", to: "/inbox?compose=1", onSelect: () => emit("navigate") }],
   [{ label: "Upload a file", icon: "i-mingcute-upload-2-line", onSelect: () => picker.open() }],
@@ -44,9 +56,10 @@ const items = [
 </script>
 
 <template>
-  <DeferredMenu :items="items" :content="{ align: 'start', side: 'right' }">
+  <DeferredMenu :items="items" :content="{ align: 'start', side: 'right', onCloseAutoFocus: menuClosed }">
     <UiTooltip text="New drop">
       <button
+        ref="trigger"
         aria-label="New drop"
         class="relative grid size-6 cursor-pointer place-items-center rounded-sm text-dimmed before:absolute before:-inset-1 hover:bg-accented hover:text-highlighted"
         type="button"
