@@ -89,7 +89,7 @@ When a site has a review, the tab below the comment box shows where your comment
 | Place | When |
 | --- | --- |
 | **A review of the site** | A [site review](/docs/sites) you can comment on is selected first. The box shows its title and who has access. |
-| **Private notes** | Only you see these. If no review covers the site, the picker stays hidden. Hover over the send arrow to check the site. |
+| **Private notes** | A lock beside the site name means only you can see the note. If no review covers the site, the tab stays hidden. Hover over the send arrow to check the site. |
 
 You can also switch in **More** (⋯) → **All comments**. The extension remembers your choice for that site.
 

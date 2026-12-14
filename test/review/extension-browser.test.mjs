@@ -243,7 +243,9 @@ test("the draft can move from private notes to a review without losing the text 
     assert.ok(tab.y >= field.y + field.height, "the destination sits below the comment")
     assert.ok(Math.abs(tab.x + tab.width / 2 - (field.x + field.width / 2)) < 1, "the tab is centered")
     assert.equal(await picker.inputValue(), "notes")
-    assert.equal(await draft.locator(".target").textContent(), "shop.example.com · Private notes")
+    assert.equal(await draft.locator(".target").innerText(), "shop.example.com")
+    assert.equal(await picker.locator("option:checked").textContent(), "shop.example.com · Private notes")
+    assert.equal(await picker.getAttribute("title"), "shop.example.com · Private notes")
     await draft.locator("input[type=file]").setInputFiles({
       name: "price.png",
       mimeType: "image/png",

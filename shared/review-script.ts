@@ -39,9 +39,13 @@ const STYLE =
    as a ring, with the field inside it edgeless. */
 .pop { position: fixed; display: flex; flex-direction: column; width: min(288px, 100dvw - 16px); max-height: calc(100dvh - 16px); pointer-events: none; }
 .pop > * { pointer-events: auto; }
-.pop .compose { z-index: 1; flex: 0 1 auto; overflow-y: auto; padding: 0; border: 0; border-radius: 6px 18px 18px 18px; background: var(--bg); box-shadow: 0 0 0 1px var(--border), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
+.pop .compose { z-index: 1; flex: 0 1 auto; overflow-y: auto; padding: 0; border: 0; border-radius: 6px 18px 18px 18px; background: var(--bg); --edge: var(--border); box-shadow: 0 0 0 1px var(--edge), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
 .pop.above .compose { border-radius: 18px 18px 18px 6px; }
-.pop .compose:has(textarea:focus-visible) { box-shadow: 0 0 0 1px var(--ring), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
+.pop .compose:has(textarea:focus-visible) { --edge: var(--ring); }
+.pop:has(.destination:not([hidden])) {
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / .09));
+  & .compose { box-shadow: 0 0 0 1px var(--edge); }
+}
 .pop .field { border: 0; background: none; }
 .thread { width: 340px; max-height: min(480px, calc(100vh - 32px)); border-radius: 6px 16px 16px 16px; }
 .thread.left { border-radius: 16px 6px 16px 16px; }
@@ -99,13 +103,15 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .zoom-stage img { display: block; max-width: 100%; max-height: 100%; border-radius: 6px; object-fit: contain; }
 .file .remove { position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 9px; background: rgb(0 0 0 / .6); color: #fff; cursor: pointer; }
 .file svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 28; stroke-linecap: round; }
-.destination { position: relative; display: flex; flex: none; align-self: center; align-items: center; gap: 6px; max-width: calc(100% - 36px); height: 29px; padding: 0 10px; border: 1px solid var(--border); border-top: 0; border-radius: 0 0 8px 8px; background: var(--bg); color: color-mix(in oklab, var(--muted), var(--fg) 10%); font-size: 12px; }
+.destination { position: relative; display: flex; flex: none; align-self: center; align-items: center; gap: 6px; max-width: calc(100% - 36px); height: 26px; padding: 0 8px; border: 1px solid var(--border); border-top: 0; border-radius: 0 0 8px 8px; background: var(--bg); color: var(--muted); font-size: 12px; }
 .destination:hover, .destination:focus-within { color: var(--fg); }
 .destination:has(:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
 .destination::after { content: ""; flex: none; width: 5px; height: 5px; margin: -3px 2px 0; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 .destination select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font: inherit; }
-.target { display: flex; min-width: 0; gap: 4px; white-space: nowrap; }
+.target { display: flex; align-items: center; min-width: 0; gap: 5px; white-space: nowrap; }
 .target b { overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.target svg { flex: none; width: 15px; height: 15px; }
+.target svg:last-child { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 20; stroke-linecap: round; }
 .actions { width: 180px; padding: 4px; border-radius: 10px; }
 .actions button { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
 .actions button:is(:hover, :focus-visible) { background: var(--soft); outline: none; }
@@ -202,6 +208,9 @@ const ICONS = {
   text: svg(`<path d="M56 72V56h144v16"/><path d="M128 56v144"/><path d="M100 200h56"/>`),
   up: svg(`<path d="M128 216V40M56 112l72-72 72 72"/>`),
   plus: svg(`<path d="M40 128h176M128 40v176"/>`),
+  lock: svg(
+    `<rect x="52" y="106" width="152" height="118" rx="24"/><path d="M82 106V78a46 46 0 0 1 92 0v28M128 155v20"/>`,
+  ),
   more: svg(`<circle cx="60" cy="128" r="6"/><circle cx="128" cy="128" r="6"/><circle cx="196" cy="128" r="6"/>`),
 }
 const COMPOSE = (label: string, placeholder: string, send: string, cancel = false) =>
@@ -713,7 +722,11 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function paintTarget() {
     draftTarget.value = listTarget.value = targetId;
     const [name, access] = targetParts(targets()[draftTarget.selectedIndex]);
-    $(".target", destination).replaceChildren(el("b", "", name), " · " + access);
+    const label = $(".target", destination), title = el("b", "", name);
+    if (targetId === "notes") {
+      label.innerHTML = ${JSON.stringify(ICONS.lock)};
+      label.prepend(dropMark, title);
+    } else label.replaceChildren(title, " · " + access);
     draftTarget.title = name + " · " + access;
     newBox.note.setAttribute("aria-description", draftTarget.title);
     nameButton(send, send.getAttribute("aria-label"));
