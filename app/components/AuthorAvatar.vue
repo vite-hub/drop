@@ -10,10 +10,10 @@ const { author } = defineProps<{
       <UAvatar :alt="author.name" class="size-5 text-[9px]" :src="author.image ?? undefined" />
       <span
         v-if="author.agent"
-        class="absolute -right-1 -bottom-1 grid size-3.5 place-items-center rounded-full bg-default ring-2 ring-(--ui-bg)"
+        class="absolute -right-1 -bottom-0.5 grid size-3 place-items-center rounded-full bg-default ring-[1.5px] ring-(--ui-bg)"
         data-agent
       >
-        <AgentIcon class="size-2.5" kind="agent" :name="author.agent" />
+        <AgentIcon class="size-2" kind="agent" :name="author.agent" />
       </span>
     </span>
   </UTooltip>

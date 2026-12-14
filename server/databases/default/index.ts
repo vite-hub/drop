@@ -221,7 +221,7 @@ export const inboxMessages = sqliteTable(
     dropId: text("drop_id").references(() => drops.id, { onDelete: "set null" }),
     link: text("link"),
     agent: text("agent"),
-    actor: text("actor", { mode: "json" }).$type<{ id: string; name: string; via?: string; model?: string }>(),
+    actor: text("actor", { mode: "json" }).$type<{ id: string; name?: string; via?: string; model?: string }>(),
     createdAt: integer("created_at").notNull(),
     readAt: integer("read_at"),
     done: integer("done", { mode: "boolean" }),
