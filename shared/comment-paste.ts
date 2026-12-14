@@ -1,5 +1,5 @@
 export function readCommentPaste(
-  data: DataTransfer,
+  data: { files: { length: number }; getData: (type: string) => string },
   findUrls: (text: string, type: "url") => { start: number }[],
 ): string | undefined {
   const text = data.getData("text/plain")

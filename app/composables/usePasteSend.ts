@@ -11,8 +11,9 @@ export function usePasteSend() {
     const field = event.target
     if (event.defaultPrevented || !(field instanceof HTMLTextAreaElement) || field.closest("[data-suggestion]")) return
     const data = event.clipboardData
-    const pasted = data && readCommentPaste(data, find)
-    if (!pasted) return
+    if (!data || data.files.length) return
+    const pasted = readCommentPaste(data, find)
+    if (!pasted) return event.stopPropagation()
     const text = commentPasteText(field, pasted)
     if (text !== field.value) {
       event.preventDefault()
