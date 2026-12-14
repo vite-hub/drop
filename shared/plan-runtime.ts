@@ -2312,7 +2312,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (m.type === "print") void exportPdf(m.title);
     // How wide a Markdown doc's text runs (DOC_WIDTHS in shared/documents.ts).
     if (m.type === "width" && typeof m.column === "string") { document.documentElement.style.setProperty("--drop-column", m.column); render(); }
-    // A root class hides the outline in Zen and tells comark-outline to recalculate its placement.
+    // A root class hides the outline and the properties box in Zen and tells comark-outline to recalculate its placement.
     if (m.type === "zen") { document.documentElement.classList.toggle("drop-zen", m.on === true); render(); }
     // The comment whose thread Drop shows, if any: its card stays raised and its text marked while it's open.
     if (m.type === "active") {
