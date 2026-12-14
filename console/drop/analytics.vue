@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue"
-import { useConsole } from "vite-hub/console"
+import { useConsole } from "vite-hub/console/vue"
 import { KIND_LABELS } from "../../app/utils/format"
 import { DAY_MS } from "../../shared/expiry"
 

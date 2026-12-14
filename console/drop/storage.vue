@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue"
-import { useConsole } from "vite-hub/console"
+import { useConsole } from "vite-hub/console/vue"
 import { formatBytes, KIND_LABELS } from "../../app/utils/format"
 
 const { call } = useConsole()
