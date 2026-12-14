@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { InlineEdit } from "@vite-hub/ui"
+import { InlineEdit } from "vite-hub/ui"
+import "vite-hub/ui/styles/core.css"
 import { appLocation, appPageFor, pageUrl } from "#shared/project-bundle"
 import type { DropSummary } from "#shared/types"
 
@@ -47,7 +48,7 @@ function stopRename() {
 }
 async function leaveRename(event: FocusEvent) {
   const field = event.currentTarget
-  if (!(field instanceof HTMLElement) || field.contains(event.relatedTarget as Node | null)) return
+  if (!(field instanceof HTMLElement) || (event.relatedTarget instanceof Node && field.contains(event.relatedTarget))) return
   await nextTick()
   if (!field.hasAttribute("data-dirty") && field.dataset.status === "idle") renaming.value = false
 }
