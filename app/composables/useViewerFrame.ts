@@ -1,5 +1,5 @@
 import { DOC_WIDTHS, type DocWidth, imageSource, planDocument } from "#shared/documents"
-import type { FrameMessage } from "#shared/frame-messages"
+import type { EditPoint, FrameMessage } from "#shared/frame-messages"
 import { awaitsPicker, injectRuntime, loadPicker, withVariantBar } from "#shared/plan-runtime"
 import { appLocation, appPageFor, appStaticPageFor, buildProjectDocument } from "#shared/project-bundle"
 import type { DropComment, DropDetail, DropRuntimeError } from "#shared/types"
@@ -68,6 +68,8 @@ export function useViewerFrame(options: {
   neighbours?: () => readonly DropDetail[]
   heading?: (id: string, copy: boolean) => void
   question?: (id: string) => void
+  editable?: Ref<boolean>
+  editAt?: (point: EditPoint) => void
   draftPrompt?: (id: string) => void
   draftMode?: Ref<boolean>
   draftOpen?: (open: { write: DraftTarget; source: string; place: DraftPlace }) => void
@@ -456,6 +458,9 @@ export function useViewerFrame(options: {
       case "question":
         if (drop.value.kind === "markdown") options.question?.(message.id)
         return
+      case "edit-at":
+        if (drop.value.kind === "markdown" && options.editable?.value) options.editAt?.(message.point)
+        return
       case "draft-prompt":
         if (drop.value.kind === "markdown") options.draftPrompt?.(message.id)
         return
@@ -725,6 +730,10 @@ export function useViewerFrame(options: {
     () => ready.value && send({ type: "inset", right: options.inset.value, bottom: options.bottom.value }),
   )
   watch([ready, options.width], () => ready.value && send({ type: "width", column: DOC_WIDTHS[options.width.value] }))
+  watch(
+    [ready, () => options.editable?.value ?? false, () => drop.value.version],
+    ([loaded, on]) => loaded && drop.value.kind === "markdown" && send({ type: "editable", on }),
+  )
   watch(
     [ready, () => options.draftMode?.value ?? false, () => drop.value.version],
     ([loaded, on]) => loaded && drop.value.kind === "markdown" && send({ type: "draft-mode", on }),

@@ -87,3 +87,16 @@ test("the upload placeholder stays pending until the image is inserted or the up
   assert.equal(pending(), 0)
   assert.equal(view.state.doc.firstChild.childCount, 1)
 })
+
+test("a click in the second matching paragraph edits that occurrence and reopens with Comark intact", async () => {
+  const { editorPosition } = await import("../../app/utils/editor-position.ts")
+  const schema = getSchema(liveEditor.extensions())
+  const source = `The **harbour**.\n\n${report}\nThe **harbour**.\n`
+  const state = EditorState.create({ schema, doc: schema.nodeFromJSON(await liveEditor.fromMarkdown(source)) })
+  const pos = editorPosition(state.doc, { text: "The harbour.", offset: 4, nth: 1 })
+  assert.equal(typeof pos, "number")
+  const edited = state.tr.insertText("old ", pos).doc
+  const saved = await liveEditor.toMarkdown(edited.toJSON())
+  assert.equal(await save(saved), saved)
+  assert.equal(await page(saved), await page(source.replace(/The \*\*harbour\*\*\.\n$/, "The old **harbour**.\n")))
+})

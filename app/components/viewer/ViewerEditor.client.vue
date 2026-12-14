@@ -3,12 +3,53 @@ import type { EmojiItem } from "@tiptap/extension-emoji"
 import type { Editor } from "@tiptap/vue-3"
 import { uploadKey, uploadPlugin, type UploadOptions } from "comark-ui/editor"
 import * as v from "valibot"
+import type { EditPoint } from "#shared/frame-messages"
 import { DOC_WIDTHS, type DocWidth } from "#shared/documents"
 import { EDITOR_IMAGE_PICK, editorImageExtension } from "#shared/editor-images"
 import "#shared/typeset.css"
 
-const props = defineProps<{ editor?: Editor; synced: boolean; publishing: boolean; dropId: string; width: DocWidth }>()
+const props = defineProps<{
+  editor?: Editor
+  point?: EditPoint
+  firstKeys?: HTMLTextAreaElement | null
+  synced: boolean
+  publishing: boolean
+  dropId: string
+  width: DocWidth
+}>()
 const notify = useNotify()
+
+const emit = defineEmits<{ focused: [inserted: boolean] }>()
+let focused = false
+let restoreFocus = false
+watch(
+  () => props.synced && props.editor,
+  async (editor) => {
+    if (!editor) {
+      restoreFocus = Boolean(props.editor?.isFocused)
+      return
+    }
+    if (focused && !restoreFocus) return
+    await nextTick()
+    if (editor.isDestroyed || !editor.isEditable || !props.synced) return
+    if (focused) {
+      restoreFocus = false
+      if (document.activeElement === document.body) editor.commands.focus()
+      return
+    }
+    focused = true
+    const position = props.point ? editorPosition(editor.state.doc, props.point) : "end"
+    const text = props.firstKeys?.value
+    if (text && typeof position === "number") {
+      editor.view.dispatch(editor.state.tr.insertText(text, position))
+      editor.commands.focus(position + text.length)
+    } else {
+      editor.commands.focus(position)
+    }
+    emit("focused", typeof position === "number")
+  },
+  { immediate: true },
+)
 
 const { people: members } = usePeople()
 const people = computed(() =>
@@ -26,16 +67,6 @@ onMounted(async () => {
 const emojiItems = computed(() =>
   emojis.value.map((item) => ({ label: item.name, emoji: item.emoji, keywords: [...item.tags, ...item.shortcodes] })),
 )
-const editorIds = new WeakMap<Editor, number>()
-let lastEditorId = 0
-const editorKey = computed(() => {
-  const editor = props.editor
-  if (!editor) return 0
-  let id = editorIds.get(editor)
-  if (id === undefined) editorIds.set(editor, (id = ++lastEditorId))
-  return id
-})
-
 const canUpload = (editor: Editor) =>
   props.editor === editor && !editor.isDestroyed && editor.isEditable && props.synced && !props.publishing
 
@@ -93,15 +124,15 @@ const options = computed(() => props.editor && imageUpload(props.editor))
         :upload="canUpload(editor) ? options.upload : undefined"
         :accept="options.accept!"
         v-show="synced"
-        :key="editorKey"
+        :key="editor.instanceId"
         class="typeset comark-typeset"
         :editor="editor"
       />
       <ViewerCodeLanguages v-if="editor && synced" :editor="editor" />
     </main>
     <template v-if="editor">
-      <ViewerMentionMenu :key="'emoji' + editorKey" char=":" :editor="editor" :items="emojiItems" :limit="24" />
-      <ViewerMentionMenu :key="'people' + editorKey" char="@" :limit="8" :editor="editor" :items="people" />
+      <ViewerMentionMenu :key="'emoji' + editor.instanceId" char=":" :editor="editor" :items="emojiItems" :limit="24" />
+      <ViewerMentionMenu :key="'people' + editor.instanceId" char="@" :limit="8" :editor="editor" :items="people" />
     </template>
   </div>
 </template>

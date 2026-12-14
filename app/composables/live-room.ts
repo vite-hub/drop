@@ -38,7 +38,6 @@ export function useLiveRoom(documentId: Ref<string | undefined>, me: () => Viewe
         CodeHighlight,
         Placeholder.configure({ placeholder: "Write, or type / for blocks, : for emoji, @ for people" }),
       ],
-      autofocus: "end",
       onTransaction({ editor: current }) {
         uploading.value = Boolean(uploadKey.getState(current.state)?.find().length)
       },

@@ -1407,6 +1407,29 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     for (const extra of copy.querySelectorAll("style, script, template, button, [aria-hidden='true']")) extra.remove();
     return copy.textContent;
   };
+  // A second click selects a word. Leave selections and interactive blocks in the reader.
+  document.addEventListener("click", (e) => {
+    if (!article || !document.documentElement.hasAttribute("data-drop-editable") || tool !== "browse" || draftMode || opened || drafted) return;
+    if (e.defaultPrevented || e.detail !== 1 || e.button || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !getSelection()?.isCollapsed) return;
+    const target = e.target;
+    if (!(target instanceof Element) || target.closest("a, button, input, select, textarea, label, summary, [role=button], [contenteditable], [data-zoom], .drop-draft, drop-bubble, drop-ins")) return;
+    const selector = "p,h1,h2,h3,h4,h5,h6,li:not(:has(p)),pre";
+    const block = target.closest(selector);
+    if (!block || !article.contains(block)) return;
+    const caret = document.caretPositionFromPoint(e.clientX, e.clientY);
+    if (!caret || !block.contains(caret.offsetNode)) return;
+    const before = document.createRange();
+    before.setStart(block, 0);
+    before.setEnd(caret.offsetNode, caret.offset);
+    const text = draftText(block);
+    const offset = draftText(before.cloneContents()).length;
+    let nth = 0;
+    for (const previous of article.querySelectorAll(selector)) {
+      if (previous === block) break;
+      if (previous.textContent.includes(text) && draftText(previous) === text) nth++;
+    }
+    post({ type: "edit-at", point: { text, offset, nth } });
+  });
   const draftTops = () => {
     const article = draftArticle();
     return article ? [...article.children].filter((el) => !el.matches("style, script, template, [hidden], [data-draft-composer]")) : [];
@@ -1496,6 +1519,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   window.addEventListener("message", (e) => {
     const m = e.data;
     if (!m || !m.__drop || e.source !== parent) return;
+    if (m.type === "editable") document.documentElement.toggleAttribute("data-drop-editable", m.on === true);
     if (m.type === "draft-mode") setDraftMode(m.on === true);
     if (m.type === "draft-tools") {
       if (m.on === true) document.documentElement.dataset.dropDraftTools = "";
