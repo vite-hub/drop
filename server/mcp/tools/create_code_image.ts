@@ -10,6 +10,7 @@ export default defineMcpTool({
   name: "create_code_image",
   title: "Create a code image",
   description: `Render source code as ${PNG_CODE_IMAGES ? "a PNG (the default) or SVG image" : "an SVG image (this Drop can't render PNG)"} with syntax highlighting. Returns a public URL that expires after five minutes: download it, or drop it to keep it.`,
+  annotations: { readOnlyHint: false, destructiveHint: false },
   inputSchema: toStandardJsonSchema(CodeImageSchema),
   handler: async (input, event) =>
     quotaToolResult(async () => {

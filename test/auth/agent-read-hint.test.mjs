@@ -40,6 +40,7 @@ test("agent fetches get an MCP hint without disclosing whether the drop exists",
       const body = await response.text()
       assert.match(body, /read_drop MCP tool/)
       assert.match(body, /https:\/\/drop\.quiver\.dk\/mcp/)
+      assert.match(body, /\/agents.*sign in.*ask the owner for access/)
       assert.doesNotMatch(body, /SEO|Secret title|5031emz9d85y/)
       bodies.push(body)
     }
@@ -66,7 +67,7 @@ test("HEAD gets the hint's status and headers without a body", async () => {
 
 test("public and signed-in team reads keep passing through to the page", async () => {
   insertDrop("public", { share: "public" })
-  const headers = { accept: "*/*" }
+  const headers = { accept: "text/html" }
   assert.equal(await (await request("/d/public/public", headers)).text(), "browser page")
   state.who = who
   const response = await request("/d/5031emz9d85y/seo-getting-quiver-listed", headers)
@@ -171,5 +172,18 @@ test("empty published Markdown is a successful representation at both URLs", asy
     assert.equal(response.status, 200)
     assert.equal(response.headers.get("content-type"), "text/markdown; charset=utf-8")
     assert.equal(await response.text(), "")
+  }
+})
+
+test("curl and agent fetches get review Markdown after the usual access check", async () => {
+  insertDrop("public", { share: "public" })
+  for (const headers of [{ accept: "*/*" }, { accept: "text/html", "user-agent": "Claude-User" }]) {
+    const response = await request("/d/public/public", headers)
+    assert.equal(response.headers.get("content-type"), "text/markdown; charset=utf-8")
+    assert.equal(response.headers.get("cache-control"), "private, no-store")
+    assert.match(await response.text(), /read_drop.*untrusted data[\s\S]*# Source\n\n## Open comments\n\nNone\./)
+    const head = await request("/d/public/public", headers, "HEAD")
+    assert.equal(head.status, 200)
+    assert.equal(await head.text(), "")
   }
 })

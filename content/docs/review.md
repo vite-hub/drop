@@ -125,7 +125,7 @@ Agents read open comments and their threads with `read_drop` or the `address_fee
 
 Ask your agent to **watch this drop** to keep working as you comment. If you say a paragraph is hard to follow, the agent can rewrite it at the same link without waiting for you to ask again. Say **"just notify me"** to get updates without edits, replies or resolutions.
 
-**Copy prompt** in the review toolbar copies the link and the numbers of open threads where a person wrote last. It asks for changes on your threads and answers on other people’s threads. It also flags page errors. Your agent reads the drop through Drop's MCP as you, with `read_drop`.
+**Copy prompt** asks your agent to resolve your comments, answer others or fix page errors at one link. For a site with several previews, the link selects the current preview. The agent can pass the whole link to `read_drop`. A regular `curl` request returns Markdown with open comments if the caller has access. For the document alone, append `.md` to its path.
 
 When an agent replies, resolves a thread, or publishes a version that resolves it, an open page with a live presence connection shows the change without a reload. Live presence needs a Realtime-enabled host and a signed-in reader the review is shared with. Everyone else can refresh the threads by returning focus to the page or reloading it.
 

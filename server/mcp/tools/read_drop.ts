@@ -17,7 +17,7 @@ import { type ChildReview, type DropRow, childReviews, dropDetail, permissions }
 import { type Identity, requireIdentity } from "../../utils/identity"
 import { noticeWorking } from "../../utils/presence"
 import { ownWatch, watchLine } from "../../utils/watch"
-import { findDropOrSite, mayResolveSite, originOf, siteItems } from "../../utils/review"
+import { findDropOrSite, mayResolveSite, originOf, reviewPreview, siteItems } from "../../utils/review"
 import { countView } from "../../utils/views"
 import { runtimeErrors } from "../../utils/runtime-errors"
 import { appliedSuggestionIds } from "../../utils/suggestions"
@@ -132,7 +132,7 @@ export default defineMcpTool({
   name: "read_drop",
   title: "Read a drop",
   description:
-    "Read a drop by id or link, or review a site by page URL. Returns content, version history, open threads with replies and images, and browser errors. For a preview, includes all its pages with the requested page first. Site boxes use thousandths of the screenshot. For apps, returns files and page links. For folders, lists children. For boards, outlines items and authors. Files up to 4 MiB arrive as MCP images or blob resources, even for private uploads. Use read_file for original bytes or one app file. Documents include poll totals and your answers. Only owners see other voters' notes, view counts and a watch URL.",
+    "Use this first to resolve or answer comments on a Drop link. Read a drop by ID or link, or review a site by page URL. Includes content, open threads, page errors and next steps for your account. For original file bytes use read_file.",
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({
@@ -162,7 +162,11 @@ export default defineMcpTool({
     event.res.headers.set("Cache-Control", "private, no-store")
     const who = await requireIdentity(event)
     const { drop, page } = await findDropOrSite(id, who, event)
-    if (!drop || !permissions(drop, who).view) throw new HTTPError({ status: 404, message: `No drop with id ${id}.` })
+    if (!drop || !permissions(drop, who).view)
+      throw new HTTPError({
+        status: 404,
+        message: `No drop found or access denied. Check the link and sign in with the account it was shared with. If needed, ask the owner for access.`,
+      })
     const [watch] = await Promise.all([
       ownWatch(event, drop, who, undefined, harness),
       countView(event, drop, who, "beacon"),
@@ -209,9 +213,14 @@ export default defineMcpTool({
       const { list, unavailable } = await unlessUnavailable(
         siteItems(drop, who.userId, event.url.origin, { selection: resolved ? "all" : "open" }),
       )
-      const preview = page && isSitePattern(drop.siteUrl!) ? originOf(page) : null
+      const preview =
+        page && isSitePattern(drop.siteUrl!)
+          ? originOf(page)
+          : URL.canParse(id)
+            ? reviewPreview(drop.siteUrl!, new URL(id))
+            : null
       const items = list
-        .filter((item) => (resolved || !item.resolved) && (!preview || Boolean(item.page?.startsWith(preview))))
+        .filter((item) => (resolved || !item.resolved) && (!preview || Boolean(item.page?.startsWith(`${preview}/`))))
         .sort((a, b) => a.n - b.n)
       if (workingOn) await noticeWorking(event, drop, who, harness, workingOn, items)
       const groups = byPage(items, page)

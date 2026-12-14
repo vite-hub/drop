@@ -1268,7 +1268,7 @@ test("Copy prompt includes waiting feedback older than the page list", async () 
   const elsewhere = await json(await count(body.token, "/contact"))
   assert.deepEqual([elsewhere.threads.length, elsewhere.waiting], [0, 1])
   const { prompt } = await openPost(post("/api/review/open", { token: body.token, prompt: true }))
-  assert.match(prompt, /Resolve my comment 1 /)
+  assert.match(prompt, /^Resolve my comments on https:/)
 })
 
 test("an agent on a pull request finds the review by its preview's address, says what it fixed, and resolves", async () => {
@@ -1288,7 +1288,21 @@ test("an agent on a pull request finds the review by its preview's address, says
     "Copy prompt counts the preview's other pages, not another preview's",
   )
   const copy = () => openPost(post("/api/review/open", { token: ole, prompt: true }))
-  assert.match((await copy()).prompt, /Resolve my comments 1 and 2 on /)
+  const copied = await copy()
+  const link = `${copied.link}?preview=pr12-acme`
+  assert.equal(copied.prompt, `Resolve my comments on ${link}`)
+  const { default: access } = await import("../../server/middleware/0.drop-access.ts")
+  const fetched = await access(request(link.slice(new URL(link).origin.length), { headers: { accept: "*/*" } }))
+  const markdown = await fetched.text()
+  assert.match(markdown, /Button covers the table/)
+  assert.match(markdown, /Typo in the footer/)
+  assert.doesNotMatch(markdown, /Other PR/)
+  const read = await call(readDrop, { id: link })
+  assert.deepEqual(
+    read.structuredContent.comments.map((item) => item.n),
+    [1, 2],
+  )
+  assert.match((await call(readDrop, { id: `${copied.link}?preview=bad.label` })).message, /Invalid preview/)
 
   // Ada is on the team but doesn't own the review. Her agent works on PR 12 and knows only its preview's address.
   state.who = { ...ada, actorKind: "agent", actorName: "Claude Code" }

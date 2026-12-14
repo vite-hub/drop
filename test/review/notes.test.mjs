@@ -486,7 +486,7 @@ test("Copy prompt in the extension gets the prompt with its own token, and a pag
   assert.equal(sent.status, 200, await sent.clone().text())
   const copied = await prompt(token)
   assert.equal(copied.status, 200)
-  assert.match(copied.body.prompt, /^Resolve my comment 1 on "site" in Drop\.\n\nhttps:\/\/drop\.example\/d\/site\//)
+  assert.equal(copied.body.prompt, "Resolve my comments on https://drop.example/d/site/site")
   assert.equal(copied.headers.get("access-control-allow-origin"), null)
   const page = (await signReviewToken(request("/"), { d: "site", u: adaId, n: "Ada", o: SITE })).token
   const refused = await prompt(page, { origin: SITE })
