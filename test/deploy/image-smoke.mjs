@@ -19,12 +19,7 @@ const run = (...args) => execFileSync("docker", args, { encoding: "utf8" }).trim
 const name = `drop-smoke-${randomBytes(4).toString("hex")}`
 const volume = `${name}-data`
 const CONTENT = "drop-usercontent.example.com"
-const settings = [
-  "-e",
-  `BETTER_AUTH_SECRET=${randomBytes(32).toString("base64")}`,
-  "-e",
-  "DROP_ADMINS=admin@example.com",
-]
+const settings = ["-e", `BETTER_AUTH_SECRET=${randomBytes(32).toString("base64")}`]
 
 let port
 
@@ -72,7 +67,8 @@ const query = (sql) =>
 
 try {
   if (previous) {
-    await start(previous)
+    // Older images require this setting at startup.
+    await start(previous, "-e", "DROP_ADMINS=admin@example.com")
     stop()
     query("CREATE TABLE smoke_marker (value TEXT)")
     query("INSERT INTO smoke_marker VALUES ('from the previous image') RETURNING value")

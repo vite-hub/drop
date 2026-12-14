@@ -195,7 +195,6 @@ export default defineNuxtConfig({
           secret: env({ secret: true, source: env.source("BETTER_AUTH_SECRET") }),
         },
         drop: {
-          admins: env({ secret: true, source: env.source("DROP_ADMINS") }),
           mode: env.enum(["personal", "team"], { source: env.source("DROP_MODE"), default: "personal" }),
           publicLinkDays: env({ source: env.source("DROP_PUBLIC_LINK_DAYS"), default: "" }),
           members: env({ secret: true, optional: true, source: env.source("VITEHUB_MEMBERS", { canonical: false }) }),

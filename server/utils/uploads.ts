@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm"
 import { HTTPError, type H3Event } from "vite-hub/server"
 import * as v from "valibot"
 import { db, withIdempotency } from "vite-hub/database"
-import { isRole } from "#shared/roles"
+import { appRole } from "#shared/roles"
 import { ACTOR_KINDS } from "#shared/types"
 import { user as users } from "../databases/default/index"
 import type { Identity } from "./identity"
@@ -68,13 +68,12 @@ export async function ticketIdentity(
   const [row] = await db.select().from(users).where(eq(users.id, ticket.u)).limit(1)
   if (!row || row.banned) return null
   if (!(await isMember(row.id, event))) return null
-  const role = row.role ?? ""
   return {
     userId: row.id,
     name: row.name,
     email: row.email,
     image: row.image ?? null,
-    role: isRole(role) ? role : "member",
+    role: appRole(row.role),
     actorKind: ticket.k,
     actorName: ticket.a,
   }

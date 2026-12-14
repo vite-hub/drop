@@ -1,6 +1,6 @@
 import { defineMiddleware } from "vite-hub/server"
 import * as v from "valibot"
-import { requireAdmin, syncRole } from "../utils/identity"
+import { requireAdmin } from "../utils/identity"
 import { logAudit } from "../utils/logs"
 
 const AboutUser = v.object({ userId: v.string() })
@@ -12,7 +12,6 @@ const READS = new Set(["has-permission", "list-user-sessions"])
 export default defineMiddleware(async (event, next) => {
   if (!event.url.pathname.startsWith("/api/auth/admin/")) return next()
   const who = await requireAdmin(event)
-  await syncRole(who.userId)
   const endpoint = event.url.pathname.slice("/api/auth/admin/".length)
   if (event.req.method === "GET" || READS.has(endpoint)) return next()
   const body = v.safeParse(

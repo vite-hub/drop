@@ -13,7 +13,6 @@ import { ac, roles } from "./utils/access"
 import { authAccessLines, countDropsByUser } from "./utils/auth-console"
 import { authRequest, logAudit, requestLog } from "./utils/logs"
 import { oauthLog } from "./utils/oauth-log"
-import { roleOf, syncRole } from "./utils/identity"
 import { authProxy, proxyAuth } from "./utils/proxy-auth"
 import { DROP_SECURE_COOKIE_PREFIX } from "./utils/proxy-auth-config"
 import { logSignedIn } from "./utils/sign-in-attempt"
@@ -27,7 +26,6 @@ import {
   teamPlans,
   teamsEnabled,
 } from "./utils/teams"
-import { currentRoleAdapter } from "./utils/current-role-adapter"
 import { lazyClient } from "./utils/lazy-client"
 import { dropOAuth } from "./utils/oauth-resources"
 import { teamLimitAdapter } from "./utils/team-limit-adapter"
@@ -70,9 +68,7 @@ export default defineAuth(({ env, requestOrigin }) => {
   return {
     appName: "Drop",
     baseURL: requestOrigin,
-    database: currentRoleAdapter(teamLimitAdapter(drizzleAdapter(db, { provider: "sqlite", schema })), (person) =>
-      roleOf(person, env.drop.admins.unseal()),
-    ),
+    database: teamLimitAdapter(drizzleAdapter(db, { provider: "sqlite", schema })),
     events: { store: createDatabaseAuthEventStore({ db }) },
     secret: env.auth.secret.unseal(),
     rateLimit: { enabled: !import.meta.dev, storage: "database" },
@@ -115,11 +111,6 @@ export default defineAuth(({ env, requestOrigin }) => {
           read: (people) => countDropsByUser(people.map((person) => person.id)),
         },
       },
-      roles: {
-        editable: false,
-        reason: "Admins come from DROP_ADMINS, set where Drop is deployed.",
-        read: (people) => Object.fromEntries(people.map((person) => [person.id, roleOf(person)])),
-      },
       actions: { impersonate: { editable: false, reason: "Drop does not allow signing in as another person." } },
       access: authAccessLines({ proxied, password }),
     },
@@ -147,7 +138,6 @@ export default defineAuth(({ env, requestOrigin }) => {
         },
       },
       user: {
-        create: { before: async (user) => ({ data: { ...user, role: roleOf(user, env.drop.admins.unseal()) } }) },
         delete: {
           before: async (user, context) => {
             try {
@@ -162,10 +152,7 @@ export default defineAuth(({ env, requestOrigin }) => {
       },
       session: {
         create: {
-          after: async (session, context) => {
-            await syncRole(session.userId)
-            logSignedIn(authRequest.getStore(), context)
-          },
+          after: async (_session, context) => logSignedIn(authRequest.getStore(), context),
         },
       },
     },

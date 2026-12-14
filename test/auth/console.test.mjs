@@ -2,7 +2,6 @@ import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
 import { migrate, reset, sql, state } from "../cost/harness.mjs"
 
-const { syncRole } = await import("../../server/utils/identity.ts")
 const { default: authorize } = await import("../../server/console-authorize.ts")
 const { authAccessLines } = await import("../../server/utils/auth-console.ts")
 const { default: contentMiddleware } = await import("../../server/middleware/0.05.content-origin.ts")
@@ -20,15 +19,18 @@ const signed = (email) => ({
 migrate()
 beforeEach(() => {
   reset()
-  Object.assign(state, { admins: user.email, members: "", contentOrigin: "" })
+  Object.assign(state, { members: "", contentOrigin: "" })
   sql
     .prepare("INSERT INTO user (id, name, email, email_verified, role) VALUES (?, 'Operator', ?, 1, 'member')")
     .run(user.id, user.email)
 })
 
-test("a Console person listed in DROP_ADMINS gets every section; any other team member gets Site access and Comments", async () => {
+test("only a verified app admin gets every Console section", async () => {
   const member = { sections: ["site", "comments:read"] }
-  assert.equal(await authorize(signed(user.email)), true)
+  const owner = { ...signed(user.email), team: { id: "team", role: "owner" } }
+  assert.deepEqual(await authorize(owner), member)
+  sql.prepare("UPDATE user SET role = 'admin' WHERE id = ?").run(user.id)
+  assert.equal(await authorize(owner), true)
   const unverified = { ...signed(user.email), user: { id: "console-user", email: user.email } }
   assert.deepEqual(await authorize(unverified), member)
   assert.deepEqual(await authorize(signed("member@example.com")), member)
@@ -37,8 +39,12 @@ test("a Console person listed in DROP_ADMINS gets every section; any other team 
     const access = await authorize({ ...signed("member@example.com"), surface })
     assert.deepEqual(access.sections, ["site", "comments:read"])
   }
-  state.admins = "someone-else@example.com"
-  assert.deepEqual(await authorize(signed(user.email)), member)
+  sql.prepare("UPDATE user SET email_verified = 0 WHERE id = ?").run(user.id)
+  assert.deepEqual(await authorize(owner), member)
+  sql.prepare("UPDATE user SET email_verified = 1, banned = 1 WHERE id = ?").run(user.id)
+  assert.deepEqual(await authorize(owner), member)
+  sql.prepare("UPDATE user SET banned = 0, role = 'member' WHERE id = ?").run(user.id)
+  assert.deepEqual(await authorize(owner), member)
 })
 
 test("only the browser Site access handoff can request page write grants", async () => {
@@ -88,20 +94,4 @@ test("access notes describe the sign-in methods", () => {
   const proxied = authAccessLines({ proxied: true, password: true }).join("\n")
   assert.match(proxied, /oauth2-proxy/)
   assert.match(proxied, /Email and password/)
-})
-
-test("Console resolves the app account by signed email before synchronizing its role", async () => {
-  const calls = []
-  state.syncRole = async (id) => {
-    calls.push(id)
-    await syncRole(id)
-  }
-  try {
-    assert.equal(await authorize(signed(user.email)), true)
-    assert.deepEqual(calls, [user.id])
-    assert.equal(sql.prepare("SELECT role FROM user WHERE id = ?").get(user.id).role, "admin")
-    assert.notEqual(user.id, signed(user.email).user.id)
-  } finally {
-    delete state.syncRole
-  }
 })
