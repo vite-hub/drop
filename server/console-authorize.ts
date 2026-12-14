@@ -1,39 +1,41 @@
-import { H3Event } from "vite-hub/server"
-import { defineConsoleAuthorize } from "vite-hub/console/auth"
-import { contentHost } from "./utils/content-origin"
-import { db } from "vite-hub/database"
 import { and, eq } from "drizzle-orm"
+import { defineConsoleAuthorize } from "vite-hub/console/auth"
+import { db } from "vite-hub/database"
+import { H3Event } from "vite-hub/server"
 import { user as users } from "./databases/default/index"
+import { contentHost } from "./utils/content-origin"
 import { roleOf, syncRole } from "./utils/identity"
 
-const MEMBER = { sections: ["site", "comments:read"], grants: ["comments-read", "comments-write"] } as const
+type ConsoleAccount = { email?: string; emailVerified?: boolean }
 
-export const consoleReaders = new WeakMap<Request, { id: string; name: string; authorIds?: string[] }>()
+export function consoleAdmin(user: ConsoleAccount) {
+  return Boolean(
+    user.emailVerified && user.email && roleOf({ email: user.email, emailVerified: user.emailVerified }) === "admin",
+  )
+}
+
+export async function consoleAccountId(user: ConsoleAccount) {
+  if (!user.emailVerified || !user.email) return
+  const [person] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.email, user.email.toLowerCase()), eq(users.emailVerified, true)))
+    .limit(1)
+  return person?.id
+}
 
 export default defineConsoleAuthorize(async (context) => {
   if (contentHost(new H3Event(context.request))) return new Response(null, { status: 404 })
   switch (context.via) {
     case "console": {
-      const email = context.user.email
-      if (!email || roleOf({ email, emailVerified: true }) !== "admin") {
-        const id = `site-access:${context.user.id}`
-        const [person] =
-          email && context.user.emailVerified
-            ? await db
-                .select({ id: users.id })
-                .from(users)
-                .where(and(eq(users.email, email.toLowerCase()), eq(users.emailVerified, true)))
-                .limit(1)
-            : []
-        consoleReaders.set(context.request, {
-          id,
-          name: context.user.name || "Member",
-          ...(person ? { authorIds: [person.id] } : {}),
-        })
-        return MEMBER
+      if (!consoleAdmin(context.user)) {
+        return {
+          sections: ["site", context.surface ? "comments:read" : "comments"],
+          grants: ["comments-read", "comments-write"],
+        }
       }
-      const [person] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1)
-      if (person) await syncRole(person.id)
+      const id = await consoleAccountId(context.user)
+      if (id) await syncRole(id)
       return true
     }
     case "cli":
