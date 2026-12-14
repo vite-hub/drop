@@ -17,6 +17,7 @@ const emit = defineEmits<{
   comment: []
   browse: []
   copyLink: [comment: DropComment]
+  copyPrompt: [comment: DropComment]
   copyImage: [comment: DropComment, url: string]
   focus: [comment: DropComment]
   resolve: [id: string, resolved: boolean]
@@ -265,6 +266,7 @@ function openHere(event: SubmitEvent) {
         :screenshots="screenshots"
         @copy-image="(comment, url) => emit('copyImage', comment, url)"
         @copy-link="emit('copyLink', $event)"
+        @copy-prompt="emit('copyPrompt', $event)"
         @focus="emit('focus', $event)"
         @resolve="(id, resolved) => emit('resolve', id, resolved)"
       >

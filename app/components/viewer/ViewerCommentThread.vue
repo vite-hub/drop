@@ -2,6 +2,7 @@
 import { CommentComposer, type CommentComposerSubmit, CommentThread } from "vite-hub/ui"
 import { type CommentCan, commentPlaceholder } from "vite-hub/ui/headless"
 import type { DropdownMenuItem } from "~/utils/controls"
+import { awaitsAgent } from "#shared/feedback"
 import { COMMENT_IMAGE_TYPES, type CommentInput } from "#shared/schemas"
 import type { DropComment, SiteReviewItem } from "#shared/types"
 
@@ -29,6 +30,7 @@ const emit = defineEmits<{
   delete: [id: string]
   deleteReply: [id: string, replyId: string]
   copyLink: [comment: DropComment]
+  copyPrompt: [comment: DropComment]
   copyImage: [comment: DropComment, url: string]
   suggest: [text: string]
   accept: [id: string]
@@ -109,6 +111,12 @@ const menu = computed<DropdownMenuItem[][]>(() => {
     const actions: DropdownMenuItem[] = [
       { label: "Copy link", icon: "i-mingcute-link-line", onSelect: () => emit("copyLink", comment) },
     ]
+    if (awaitsAgent(comment))
+      actions.push({
+        label: "Copy prompt",
+        icon: "i-mingcute-copy-2-line",
+        onSelect: () => emit("copyPrompt", comment),
+      })
     const drop = state.drop.data.value
     const url = props.screenshot?.url ?? (drop?.siteScreenshot ? drop.url : null)
     if (url)

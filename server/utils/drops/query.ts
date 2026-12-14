@@ -1139,7 +1139,7 @@ function openableAncestors(row: DropRow, who: Identity | null, days: number): Dr
       (node, index) =>
         permissions({ ...resolveNode(node, above.slice(index + 1), days), ownerBanned: row.ownerBanned }, who).view,
     )
-    .map(toCrumb)
+    .map((node) => ({ ...toCrumb(node), ...(node.kind === "site" && node.siteUrl ? { siteUrl: node.siteUrl } : {}) }))
     .reverse()
 }
 

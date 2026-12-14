@@ -3,7 +3,13 @@ import { beforeEach, test, vi } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { insertDrop, migrate, objects, reset, sql, state, threads, who } from "../cost/harness.mjs"
-import { feedbackMarkdown, feedbackPrompt, feedbackUrl, waitingForAnswer } from "../../shared/feedback.ts"
+import {
+  commentPrompt,
+  feedbackMarkdown,
+  feedbackPrompt,
+  feedbackUrl,
+  waitingForAnswer,
+} from "../../shared/feedback.ts"
 const { reviewBookmarklet, siteAddress, siteAddressesFor, siteMatches } = await import("../../shared/review.ts")
 const { REVIEW_SCRIPT } = await import("../../shared/review-script.ts")
 const { readReviewToken, reviewThreads, sealChoice, signReviewToken } = await import("../../server/utils/review.ts")
@@ -38,6 +44,7 @@ const { default: dropCommentsPost } = await import("../../server/api/drops/[id]/
 const { default: reviewScript } = await import("../../server/routes/review.js.get.ts")
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
+const { default: readFile } = await import("../../server/mcp/tools/read_file.ts")
 const { default: updateDrop } = await import("../../server/mcp/tools/update_drop.ts")
 const { default: replyTool } = await import("../../server/mcp/tools/reply.ts")
 const { siteCommentTools } = await import("../../server/mcp/site-comments.ts")
@@ -168,7 +175,7 @@ const server = createMcpHandler({
   name: "drop-test",
   version: "1",
   origin: false,
-  tools: [publish, readDrop, updateDrop, replyTool, ...siteCommentTools],
+  tools: [publish, readDrop, readFile, updateDrop, replyTool, ...siteCommentTools],
 })
 async function call(tool, input) {
   const event = new H3Event(
@@ -878,7 +885,8 @@ test("a screenshot handoff reads only its waiting threads in HTTP and MCP", asyn
   const pr12 = (await token(SITE)).body.token
   const pr13Origin = "https://pr13-acme.preview.example.com"
   const pr13 = (await token(pr13Origin)).body.token
-  assert.equal((await comment(pr12, { body: "Screenshot note" }, { screenshot: PNG })).status, 200)
+  const build = { pr: "12", commit: "abc1234" }
+  assert.equal((await comment(pr12, { body: "Screenshot note", build }, { screenshot: PNG })).status, 200)
   assert.equal((await comment(pr12, { body: "Another page note", page: "/about" })).status, 200)
   assert.equal((await comment(pr13, { body: "Another preview note" }, { origin: pr13Origin })).status, 200)
 
@@ -889,13 +897,23 @@ test("a screenshot handoff reads only its waiting threads in HTTP and MCP", asyn
   const link = feedbackPrompt(parentLink, waitingForAnswer(comments, { me: who.userId }))
     .split(" ")
     .at(-1)
+  const [selected] = waitingForAnswer(comments, { me: who.userId })
+  const singleLink = commentPrompt(feedbackUrl(capture, `https://drop.example/d/${id}`, selected), selected)
+    .split(" ")
+    .at(-1)
+  assert.deepEqual(Object.fromEntries(new URL(singleLink).searchParams), {
+    preview: "pr12-acme",
+    path: "/pricing?plan=pro#faq",
+    ...build,
+    comment: "1",
+  })
   const { default: access } = await import("../../server/middleware/0.drop-access.ts")
   const url = new URL(link)
   const markdown = await (await access(request(url.pathname + url.search, { headers: { accept: "*/*" } }))).text()
   assert.match(markdown, /Screenshot note/)
   assert.doesNotMatch(markdown, /Another (page|preview) note/)
   assert.deepEqual(
-    (await call(readDrop, { id: link })).structuredContent.comments.map(({ n }) => n),
+    (await call(readDrop, { id: singleLink })).structuredContent.comments.map(({ n }) => n),
     [1],
   )
   assert.deepEqual(
@@ -1362,6 +1380,56 @@ test("Copy prompt includes waiting feedback older than the page list", async () 
   assert.match(prompt, /^Resolve my comments on https:/)
 })
 
+test("a comment prompt takes just its thread, screenshot selection and saved preview page to the agent", async () => {
+  site("previews", { site_url: PATTERN })
+  state.who = who
+  const bearer = (await token()).body.token
+  await comment(bearer, { body: "Move the footer", page: "/about" })
+  await comment(bearer, { body: "Enlarge the Buy button", build: { pr: "12", commit: "abc1234" } }, { screenshot: PNG })
+  const reply = await answer(
+    threadReply,
+    request("/api/review/comments/2/replies", {
+      method: "POST",
+      headers: { origin: SITE, authorization: `Bearer ${bearer}`, "content-type": "application/json" },
+      body: JSON.stringify({ body: "Only on tablets" }),
+      params: { n: "2" },
+    }),
+  )
+  assert.equal(reply.status, 200)
+  const before = threads()
+  const copy = (comment, token = bearer) =>
+    openPost(post("/api/review/open", { token, prompt: true, comment, path: "/elsewhere" }))
+  const { link, prompt } = await copy(2)
+  const target = `${link}?preview=pr12-acme&path=%2Fpricing%3Fplan%3Dpro%23faq&pr=12&commit=abc1234&comment=2`
+  assert.equal(prompt, `Resolve only my comment #2 on ${target}`)
+  assert.equal((await copy(3)).prompt, null)
+  assert.equal((await copy(2, (await token("https://pr13-acme.preview.example.com")).body.token)).prompt, null)
+  assert.deepEqual(threads(), before)
+
+  const { default: access } = await import("../../server/middleware/0.drop-access.ts")
+  const url = new URL(prompt.split(" ").at(-1))
+  const markdown = await (await access(request(url.pathname + url.search, { headers: { accept: "*/*" } }))).text()
+  const read = await call(readDrop, { id: url.href })
+  const { comments } = read.structuredContent
+  assert.deepEqual(
+    comments.map(({ n }) => n),
+    [2],
+  )
+  assert.equal(comments[0].page, SITE + "/pricing?plan=pro#faq")
+  assert.deepEqual(comments[0].box, { ox: 100, oy: 200, ow: 300, oh: 150 })
+  assert.match(comments[0].fileUrl, /^https:\/\/drop\.example\/f\/.+\.png$/)
+  const image = await call(readFile, { id: comments[0].screenshotId })
+  assert.equal(image.content[0].data, Buffer.from(PNG).toString("base64"))
+  for (const text of [markdown, read.content[0].text]) {
+    assert.match(text, /Enlarge the Buy button/)
+    assert.match(text, /Only on tablets/)
+    assert.match(text, /10%–40% across, 20%–35% down the screenshot/)
+    assert.ok(text.includes(comments[0].fileUrl))
+    assert.doesNotMatch(text, /Move the footer/)
+  }
+  assert.deepEqual(threads(), before)
+})
+
 test("the prompt includes waiting threads, a comment link includes only its thread and the review includes both", async () => {
   site()
   state.who = who
@@ -1374,6 +1442,7 @@ test("the prompt includes waiting threads, a comment link includes only its thre
   state.who = who
 
   const copied = await openPost(post("/api/review/open", { token: body.token, prompt: true }))
+  assert.equal((await openPost(post("/api/review/open", { token: body.token, prompt: true, comment: 2 }))).prompt, null)
   const link = `${copied.link}?threads=1`
   assert.equal(copied.prompt, `Resolve my comments on ${link}`)
   const { default: access } = await import("../../server/middleware/0.drop-access.ts")

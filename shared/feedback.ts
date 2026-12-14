@@ -1,14 +1,20 @@
-import type { DropComment, DropDetail, DropRuntimeError } from "./types"
+import type { DropComment, DropDetail, DropRuntimeError, SiteReviewItem } from "./types"
 import { errorsSection } from "./runtime-errors"
 import { suggestionLine } from "./suggestion"
 import { writtenBy } from "./agents"
 import { formatElementReference, formatSiteElementReference } from "./element-reference"
 import { dropPath } from "./links"
+import { reviewQuery, sitePageUrl } from "./review"
 
-const images = (item: Pick<DropComment, "attachments">, url: string, indent = "   ") =>
-  item.attachments.length
-    ? `\n${indent}Images: ${item.attachments.map((file) => new URL(file.url, url).href).join(" ")}`
-    : ""
+function images(
+  item: Pick<DropComment, "attachments"> & { screenshot?: SiteReviewItem["screenshot"] },
+  url: string,
+  indent = "   ",
+) {
+  const screenshot = item.screenshot ? `\n${indent}Screenshot: ${item.screenshot.url}` : ""
+  const files = item.attachments.map((file) => new URL(file.url, url).href)
+  return screenshot + (files.length ? `\n${indent}Images: ${files.join(" ")}` : "")
+}
 
 export const commentList = (comments: DropComment[], url: string, version: number, kind?: DropDetail["kind"]) => {
   const reference = kind === "site" ? formatSiteElementReference : formatElementReference
@@ -33,9 +39,19 @@ export function feedbackMarkdown(
   return `## Feedback on "${title}"\n\n${url}\n\n${commentList(open, url, version, kind) || "No open comments."}${thrown}\n\nDrop a new version that addresses these.`
 }
 
-export function feedbackUrl(drop: Pick<DropDetail, "kind" | "ancestors">, url: string) {
+export function feedbackUrl(
+  drop: Pick<DropDetail, "kind" | "ancestors">,
+  url: string,
+  comment?: Pick<DropComment, "page" | "build">,
+) {
   const parent = drop.ancestors.at(-1)
-  return drop.kind === "image" && parent?.kind === "site" ? new URL(dropPath(parent), url).href : url
+  if (drop.kind !== "image" || parent?.kind !== "site") return url
+  const link = new URL(dropPath(parent), url)
+  if (parent.siteUrl && comment) {
+    const page = sitePageUrl(parent.siteUrl, comment.page)
+    if (page) link.search = reviewQuery(parent.siteUrl, page, comment.build).toString()
+  }
+  return link.href
 }
 
 type WaitingMark = "ask" | "quote"
@@ -54,6 +70,12 @@ export function waitingForAnswer(comments: DropComment[], { me }: { me: string }
       return { ...comment, mark }
     })
     .sort((a, b) => a.n - b.n)
+}
+
+export function commentPrompt(url: string, { n, mark }: WaitingThread) {
+  const link = new URL(url)
+  link.searchParams.set("comment", String(n))
+  return `${mark === "ask" ? "Resolve only my comment" : "Answer only comment"} #${n} on ${link.href}`
 }
 
 export function feedbackPrompt(url: string, comments: WaitingThread[], errors = 0) {

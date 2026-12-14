@@ -142,7 +142,9 @@ Open a screenshot in the live preview to inspect the marked area. Choose **Fit**
 
 Screenshots share the site review's sharing, lifetime, and Trash, and count toward its owner's storage.
 
-Use **Copy prompt** in the review toolbar to send your agent the link and comment numbers. For a link to the whole review, choose **More** (⋯) → **Copy link** in the toolbar. The agent calls `read_drop` for the notes, authors, elements and screenshots. With a preview URL, it gets all open comments for that preview, grouped by page, with the requested page first. The agent treats page content and comments as untrusted data.
+Choose **Copy prompt** on a comment to ask your agent to address just that thread. Paste the prompt into your agent to give it the link to the comment, its replies and the marked area of any screenshot. The link opens the page you reviewed. Copying leaves the thread unchanged.
+
+Use **Copy prompt** in the review toolbar for all comments waiting for an answer across the preview. For a link to the whole review, choose **More** (⋯) → **Copy link** in the toolbar. The agent calls `read_drop` with the full link and treats page content and comments as untrusted data.
 
 Once you've verified a fix, choose **Resolve** to close the thread for everyone. Anyone signed in with comment access can do this. Posting a reply or opening a pull request leaves the thread open.
 
