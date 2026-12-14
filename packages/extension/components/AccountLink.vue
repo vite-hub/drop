@@ -21,12 +21,12 @@ const who = computed(() => props.state?.account?.name ?? props.state?.account?.e
 
 <template>
   <div class="flex flex-col gap-3">
-    <div class="flex items-center gap-3 rounded-lg border border-default p-3">
+    <div class="flex items-center gap-3">
       <template v-if="state?.account">
         <UiAvatar :alt="who" size="md" />
         <div class="min-w-0 flex-1">
           <p class="truncate text-sm font-medium text-highlighted" data-testid="account">Connected as {{ who }}</p>
-          <p class="truncate text-xs text-muted">
+          <p class="text-xs wrap-anywhere text-muted">
             <template v-if="state.account.email && state.account.name">{{ state.account.email }} · </template>
             <span class="font-mono">{{ host }}</span>
           </p>
@@ -38,14 +38,14 @@ const who = computed(() => props.state?.account?.name ?? props.state?.account?.e
         <UiAvatar icon="i-mingcute-user-3-line" size="md" />
         <div class="min-w-0 flex-1">
           <p class="text-sm font-medium text-highlighted">Not connected</p>
-          <p class="truncate text-xs text-muted">Notes can't reach <span class="font-mono">{{ host }}</span> yet.</p>
+          <p class="font-mono text-xs wrap-anywhere text-muted">{{ host }}</p>
         </div>
         <UiButton label="Connect" :loading="connecting" @click="connect" />
       </template>
     </div>
     <div v-if="state?.account && siteAccess === false" class="flex flex-wrap items-center justify-between gap-2">
-      <p class="text-sm text-muted">Your browser no longer has access to {{ host }}.</p>
-      <UiButton variant="outline" label="Restore site access" :loading="connecting" @click="connect" />
+      <p class="text-sm wrap-anywhere text-muted">Your browser no longer has access to {{ host }}.</p>
+      <UiButton label="Restore site access" :loading="connecting" @click="connect" />
     </div>
     <ConnectProblem :problem="problem" :detail="detail" :host="host" />
   </div>

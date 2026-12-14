@@ -6,24 +6,23 @@ import { chunkParameters, db } from "vite-hub/database"
 import type { DropUnseen } from "#shared/types"
 import { dropSeen } from "../databases/default/index"
 import type { Identity } from "./identity"
+import { notifyInbox } from "./inbox-notices"
 
 const threads = commentsSchema.vitehubCommentThreads
 const messages = commentsSchema.vitehubCommentMessages
 const SeenBody = v.object({ messages: v.array(v.pipe(v.string(), v.minLength(1), v.maxLength(128))) })
-
-export function readSeenBody(event: H3Event) {
-  assertBodySize(event, 1024 * 1024)
-  return readValidatedBody(event, SeenBody)
-}
 
 function fromOthers(who: Identity) {
   const other = ne(messages.authorId, who.userId)
   return who.actorKind === "browser" ? or(other, isNotNull(messages.actor)) : other
 }
 
-export async function markSeen(dropId: string, who: Identity, ids: string[]) {
+export async function markSeen(event: H3Event, dropId: string, who: Identity) {
+  assertBodySize(event, 1024 * 1024)
+  const { messages: ids } = await readValidatedBody(event, SeenBody)
+  let changed = false
   for (const chunk of chunkParameters([...new Set(ids)], { reserved: 6 })) {
-    await db
+    const inserted = await db
       .insert(dropSeen)
       .select(
         db
@@ -40,7 +39,10 @@ export async function markSeen(dropId: string, who: Identity, ids: string[]) {
           ),
       )
       .onConflictDoNothing()
+      .returning({ id: dropSeen.messageId })
+    if (inserted.length) changed = true
   }
+  if (changed) await notifyInbox([who.userId], event)
 }
 
 export async function unseenOn(

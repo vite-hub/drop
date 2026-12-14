@@ -408,6 +408,69 @@ await step("5. Markdown: a dismissed editor stays closed after a publish", async
   check(!(await close.isVisible()), "the editor stays closed")
 })
 
+await step("5b. Markdown: click, type, save and reopen the same unpublished draft", async (check) => {
+  const doc = await publish(owner, "Trip", "First stop.\n\nFirst stop.\n\nSecond stop.")
+  const page = await tab(owner)
+  let opens = 0
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/edit")) opens++
+  })
+  await open(page, `/drops/${doc.id}`)
+  const editor = page.locator(".drop-doc .ProseMirror")
+  const save = page.getByRole("button", { name: "Save", exact: true })
+  const click = async () => {
+    const frame = await until(() => docFrame(page))
+    await frame.locator("html[data-drop-editable]").waitFor({ state: "attached" })
+    await frame
+      .getByText("First stop.", { exact: true })
+      .nth(1)
+      .click({ position: { x: 1, y: 8 } })
+  }
+  const typeOnOpen = async (text) => {
+    await page.evaluate((text) => {
+      window.buffered = null
+      function type(event) {
+        if (!event.target.matches('textarea[aria-label="Opening the editor"]')) return
+        document.removeEventListener("focusin", type)
+        document.execCommand("insertText", false, text)
+        window.buffered = event.target.value
+      }
+      document.addEventListener("focusin", type)
+    }, text)
+    await Promise.all([page.waitForRequest(`**/drops/${doc.id}/edit`), click()])
+    check((await page.evaluate(() => window.buffered)) === text, "typed into the handoff buffer before draft sync")
+  }
+  await shows(page, "First stop.")
+  check(opens === 0, "reading does not open a draft")
+  await typeOnOpen("Our ")
+  await editor.getByText("Our First stop.", { exact: true }).waitFor()
+  check((await editor.locator("p").nth(1).textContent()) === "Our First stop.", "typing reached the clicked paragraph")
+  check(!(await page.getByRole("button", { name: "Copy text", exact: true }).isVisible()), "the buffer kept focus")
+  const second = editor.getByText("Second stop.", { exact: true })
+  await second.click()
+  await page.keyboard.press("Home")
+  await page.keyboard.press("Shift+End")
+  await page.keyboard.type("First stop.")
+  await save.click()
+  await save.waitFor({ state: "hidden" })
+  await typeOnOpen("Next ")
+  await editor.getByText("Our First stop.", { exact: true }).waitFor()
+  await page.getByRole("button", { name: "Copy text", exact: true }).waitFor()
+  check(
+    (await editor.getByText("First stop.", { exact: true }).count()) === 2,
+    "ambiguous typing did not edit a duplicate",
+  )
+  await editor.getByText("Our First stop.", { exact: true }).click()
+  await page.keyboard.press("Home")
+  await page.keyboard.type("Next ")
+  await editor.getByText("Next Our First stop.", { exact: true }).waitFor()
+  check(opens === 2, "each click reopened the same draft")
+  check((await api(owner, `/api/drops/${doc.id}`)).version === 1, "Save leaves the published version alone")
+  await save.click()
+  await save.waitFor({ state: "hidden" })
+  await page.close()
+})
+
 /** The frame the doc renders in, or null. */
 async function docFrame(page) {
   for (const frame of page.frames().slice(1))
@@ -1242,7 +1305,7 @@ await step("19. A shared folder delivers site comments only to followers who can
     const { sites } = await api(owner, "/api/review/sites", { origin: url })
     const { token } = await api(owner, "/api/review/token", { origin: url, choice: sites[0].choice })
     return {
-      async comment(body) {
+      async comment(body, screenshot) {
         const data = {
           body,
           page: "/orders",
@@ -1256,6 +1319,7 @@ await step("19. A shared folder delivers site comments only to followers who can
         }
         const form = new FormData()
         form.set("data", JSON.stringify(data))
+        if (screenshot) form.set("screenshot", new Blob([screenshot], { type: "image/png" }), "page.png")
         const response = await fetch(new URL("/api/review/comments", origin).href, {
           method: "POST",
           headers: { origin: url, authorization: `Bearer ${token}` },
@@ -1269,7 +1333,7 @@ await step("19. A shared folder delivers site comments only to followers who can
   const south = await preview("south")
   const inbox = () => api(follower, "/api/inbox")
   const follow = (follow) => api(follower, "/api/inbox/follow", { folderId: folder.id, follow }, "PUT")
-  await north.comment("Unwatched")
+  await north.comment("Unwatched", png(800, 450, [30, 160, 60]))
   await follow(true)
   await north.comment("Check the delivery date")
   await south.comment("Add the tracking number")
@@ -1290,7 +1354,16 @@ await step("19. A shared folder delivers site comments only to followers who can
   await owner.grantPermissions(["clipboard-read", "clipboard-write"], { origin: origin.origin })
   const review = await tab(owner)
   await open(review, `/drops/${id}`)
+  const withShot = review.getByRole("listitem").filter({ hasText: "Unwatched" })
+  await withShot.locator("img[alt^='Screenshot']").waitFor({ state: "attached" })
+  const copyImage = withShot.getByRole("button", { name: "Copy full screenshot for comment" })
+  assert.equal(await copyImage.count(), 1)
+  await copyImage.click()
+  await review.getByText("Image copied").waitFor()
+  const imageTypes = await review.evaluate(async () => (await navigator.clipboard.read()).map((item) => item.types))
+  assert.deepEqual(imageTypes, [["image/png"]])
   const row = review.getByRole("listitem").filter({ hasText: delivery.body })
+  assert.equal(await row.getByRole("button", { name: "Copy full screenshot for comment" }).count(), 0)
   await row.getByRole("button", { name: "Copy link to comment" }).click()
   await review.getByText("Link to the comment copied").waitFor()
   const link = await review.evaluate(() => navigator.clipboard.readText())
@@ -1310,7 +1383,7 @@ await step("19. A shared folder delivers site comments only to followers who can
   )
   await Promise.all([open(page, link), seen])
   assert.ok((await seen).ok())
-  await page.getByText(delivery.body, { exact: true }).first().waitFor({ timeout: WAIT })
+  await page.locator("[data-comment-editor]").getByText(delivery.body, { exact: true }).waitFor({ timeout: WAIT })
   const readIds = async () => (await inbox()).items.filter((item) => item.read).map((item) => item.id)
   assert.deepEqual(await readIds(), [delivery.id])
   await page.close()
@@ -1490,7 +1563,15 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   })
   await page.goto(new URL(`/inbox?folder=${folder.id}`, origin).href)
   await page.getByRole("button", { name: "Folder: Decisions" }).waitFor()
-  await page.getByRole("button", { name: /Pick a hotel/ }).waitFor()
+  const hotel = page.getByRole("button", { name: /Pick a hotel/ })
+  await hotel.waitFor()
+  const queue = async () => (await api(owner, "/api/inbox?view=queue")).items
+  const card = (await queue()).find((item) => item.drop.id === cards.get("Pick a hotel"))
+  const snooze = (snoozeUntil) => api(owner, "/api/inbox/read", { ids: [card.id], snoozeUntil }, "PUT")
+  await snooze(Date.now() + 60_000)
+  await hotel.waitFor({ state: "hidden", timeout: 10_000 })
+  await snooze(null)
+  await hotel.waitFor({ timeout: 10_000 })
   check(
     !(await page.locator("#drop-panel-inbox-list li").getByRole("button", { name: "Done", exact: true }).count()),
     "Done stays in the viewer",
@@ -1547,7 +1628,6 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await selected("Pick a hotel")
   await bar.getByRole("button", { name: "Done", exact: true }).click()
   await selected("Book tickets")
-  const queue = async () => (await api(owner, "/api/inbox?view=queue")).items
   check((await queue()).length === 1, "reading the next card keeps it pending")
   await page.getByRole("group", { name: "Inbox view" }).getByRole("button", { name: "Done" }).click()
   await page.getByRole("button", { name: /Pick a hotel/ }).click()
@@ -1608,7 +1688,7 @@ await step(
       })
     let frame = await until(() => docFrame(page))
     if (!check(frame, "the doc renders")) return
-    await frame.locator("p", { hasText: "Packing list" }).click()
+    await frame.evaluate(() => window.focus())
     await page.keyboard.press("d")
     const drafting = () =>
       docFrame(page).then((found) => found?.evaluate(() => "dropDraftMode" in document.documentElement.dataset))
@@ -1690,7 +1770,7 @@ await step(
     await page.unroute(drafts)
     check((await version()) === 3, "the failed save published nothing")
     frame = await until(() => docFrame(page))
-    await frame.locator("h1").click()
+    await frame.evaluate(() => window.focus())
     await page.keyboard.press("d")
     await until(drafting)
     await frame.locator("p", { hasText: "Packing list" }).click()
@@ -1805,9 +1885,8 @@ await step("27. Invite a reader privately and approve comments in the Inbox deta
   const path = `/drops/${doc.id}`
   const share = (page) => page.locator(BAR).getByRole("button", { name: "Share drop" }).click()
   const accept = async (page, match) => {
-    await page.goto(new URL("/inbox", origin).href)
     const row = page.getByRole("button", { name: match })
-    await row.waitFor()
+    await row.waitFor({ timeout: 10_000 })
     assert.equal(await row.locator("button").count(), 0)
     assert.equal(await page.getByRole("button", { name: "Accept", exact: true }).count(), 0)
     let reads = 0
@@ -1823,6 +1902,8 @@ await step("27. Invite a reader privately and approve comments in the Inbox deta
     page.off("request", record)
     check(reads === 1, "opening a conversation marks its invitation or request read once")
   }
+  await reader.goto(new URL("/inbox", origin).href)
+  await reader.getByRole("button", { name: /Ready to review/ }).waitFor()
   await open(writer, path)
   await share(writer)
   const panel = writer.getByRole("dialog", { name: "Share drop" })
@@ -1849,6 +1930,11 @@ await step("27. Invite a reader privately and approve comments in the Inbox deta
   await accept(reader, /invited.*Private brief/i)
   await open(reader, path)
   check(!(await api(member, `/api${path}`)).canComment, "the reader starts with view-only access")
+  await writer.goto(new URL("/inbox", origin).href)
+  await writer
+    .getByRole("button", { name: /Private brief/ })
+    .first()
+    .waitFor()
   await share(reader)
   check(!(await reader.getByRole("combobox", { name: "Who can open it" }).count()), "readers see no access picker")
   await reader.getByRole("button", { name: "Request to comment" }).click()
@@ -1867,7 +1953,8 @@ await step("28. Open the account and creation menus and validate a folder name",
   await page.getByRole("button", { name: "Account menu" }).click()
   await page.getByRole("menu").getByRole("switch").waitFor()
   await page.keyboard.press("Escape")
-  await page.getByRole("button", { name: "New drop", exact: true }).first().click()
+  const create = page.getByRole("button", { name: "New drop", exact: true }).first()
+  await create.click()
   await page.getByRole("menuitem", { name: "Folder", exact: true }).click()
   const folder = page.getByRole("dialog", { name: "New folder" })
   const title = folder.getByRole("textbox", { name: "Name" })
@@ -1878,6 +1965,13 @@ await step("28. Open the account and creation menus and validate a folder name",
   check(await focused(), "a missing name returns focus to the invalid field")
   await page.keyboard.press("Escape")
   await folder.waitFor({ state: "hidden" })
+  await create.click()
+  await page.getByRole("menuitem", { name: "Folder", exact: true }).click()
+  await folder.waitFor()
+  await page.keyboard.press("Escape")
+  await folder.waitFor({ state: "hidden" })
+  const returned = () => create.evaluate((button) => button === document.activeElement)
+  check(await until(returned), "cancelling the reopened folder dialog returns focus to New drop")
   await page.keyboard.press("Control+k")
   await page.getByPlaceholder(/Search drops/).waitFor()
   await page.close()

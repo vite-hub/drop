@@ -23,6 +23,8 @@ export function mcpSnippets(server: string): Record<McpClient, string> {
   }
 }
 
+export const MCP_FIRST_PROMPT = "Write a one-page plan for what we're building next and drop it for review."
+
 export const MCP_HINTS: Record<McpClient, string> = {
   claude: "Then run /mcp in Claude Code and pick drop to sign in.",
   claudeai:

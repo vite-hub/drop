@@ -15,6 +15,7 @@ import {
   type InboxKind,
   type InboxPage,
   type InboxSend,
+  type InboxListView,
 } from "#shared/inbox"
 import type { InboxFollowSchema } from "#shared/schemas"
 import type { AgentMetadata } from "#shared/agent"
@@ -26,6 +27,7 @@ import { actorOf, dropThread } from "./comments"
 import { type DropRow, findDrop, findDrops, permissions, toSummary } from "./drops"
 import { type Identity, identityOf, roleOf } from "./identity"
 import { canInvite, privateNote } from "./drops/invitations"
+import { notifyInbox } from "./inbox-notices"
 import { labelId } from "./labels"
 import { isMember, membersOnly } from "./members"
 import { teamsOfPeople } from "./teams"
@@ -120,6 +122,7 @@ export async function deliverComment(thread: CommentThread, message: CommentMess
     const { kind, folderId } = found.get(userId)!
     rows.push({ userId, messageId: message.id, dropId: drop.id, kind, folderId, at })
   }
+  const recipients: string[] = []
   for (const values of chunkParameters(rows, { per: 6 })) {
     const delivery = db
       .insert(inboxDeliveries)
@@ -138,22 +141,13 @@ export async function deliverComment(thread: CommentThread, message: CommentMess
         setWhere: sql`${rankOf("excluded.kind")} > ${rankOf("inbox_deliveries.kind")}
           OR (excluded.kind = 'mention' AND inbox_deliveries.kind = 'mention' AND excluded.at > inbox_deliveries.at)`,
       })
-    if (!only) {
-      await delivery
-      continue
-    }
     const refreshed = await delivery.returning({ userId: inboxDeliveries.userId })
-    if (refreshed.length)
-      await db.delete(dropSeen).where(
-        and(
-          eq(dropSeen.messageId, message.id),
-          inArray(
-            dropSeen.userId,
-            refreshed.map(({ userId }) => userId),
-          ),
-        ),
-      )
+    const changed = refreshed.map(({ userId }) => userId)
+    if (only && changed.length)
+      await db.delete(dropSeen).where(and(eq(dropSeen.messageId, message.id), inArray(dropSeen.userId, changed)))
+    recipients.push(...changed)
   }
+  await notifyInbox(recipients)
 }
 
 type Row = {
@@ -185,6 +179,7 @@ type Row = {
   access_state: AccessState | null
   recipient_name?: string | null
   version?: number
+  snoozed_until?: number | null
 }
 
 const CURSOR = /^(\d{1,16})\.([cmq]:[\w-]{1,128})$/
@@ -227,10 +222,16 @@ function newest(
   limit: number,
   includeSent: boolean,
   hasQueue: boolean,
-  view?: "pending" | "done" | "queue",
+  now: number,
+  view?: InboxListView,
 ) {
-  const now = Date.now()
-  const filter = view ? sql`AND x.done = ${view === "done" ? 1 : 0}` : sql``
+  const snoozed = view === "snoozed"
+  const shown = (column: string) =>
+    snoozed
+      ? sql`${sql.raw(column)} > ${now}`
+      : sql`(${sql.raw(column)} IS NULL
+          OR ${sql.raw(column)} <= ${now})`
+  const filter = view && !snoozed ? sql`AND x.done = ${view === "done" ? 1 : 0}` : sql``
   const taskBefore = !after
     ? sql``
     : after.id.startsWith("q:")
@@ -241,21 +242,24 @@ function newest(
     sources.push(
       db.all<Row>(sql`
       SELECT * FROM (
-        SELECT 'q:' || card.receipt AS id, 'task' AS kind, coalesce(r.snoozed_until, card.placed_at) AS at, card.placed_at AS created_at, card.id AS drop_id, card.version,
+        SELECT 'q:' || card.receipt AS id, 'task' AS kind, coalesce(r.snoozed_until, card.placed_at) AS at,
+          card.created_at, r.snoozed_until, card.id AS drop_id, card.version,
           coalesce(r.is_read, 0) AND r.snoozed_until IS NULL AS read, r.done_by IS NOT NULL AS done, r.done_by,
           card.title AS body, card.owner_id AS author_id, owner.name AS author_name, owner.image AS author_image,
           CASE WHEN card.actor_kind = 'agent' THEN card.actor_name END AS agent,
           json_extract(card.agent, '$.harness') AS harness, json_extract(card.agent, '$.model') AS model,
           card.parent_id AS folder_id
         FROM (SELECT f.user_id, d.id, d.owner_id, d.actor_kind, d.actor_name, d.agent, d.title, d.parent_id,
-          d.placed_at, d.version, ${taskKey} AS receipt ${queueCards(userId)}) card
+          d.placed_at, CASE WHEN d.kind = 'app' THEN d.updated_at ELSE d.created_at END AS created_at,
+          d.version, ${taskKey} AS receipt ${queueCards(userId)}) card
         LEFT JOIN user owner ON owner.id = card.owner_id
         LEFT JOIN inbox_task_receipts r ON r.user_id = card.user_id AND r.drop_id = card.id AND r.version = card.version
-        WHERE r.snoozed_until IS NULL OR r.snoozed_until <= ${now}
+        WHERE ${shown("r.snoozed_until")}
       ) x WHERE 1 = 1 ${filter} ${taskBefore} ORDER BY x.at DESC, x.drop_id ASC LIMIT ${limit}`),
     )
   if (view === "queue") return Promise.all(sources)
   const messageFilter = view === "pending" ? sql`AND x.done IS NOT 1` : filter
+  const sent = includeSent && !snoozed
   const pendingConversation =
     view === "pending"
       ? sql`AND coalesce((
@@ -267,7 +271,7 @@ function newest(
       : sql``
   const comments = db.all<Row>(sql`
     SELECT * FROM (
-      SELECT 'c:' || d.message_id AS id, d.kind AS kind, coalesce(d.snoozed_until, d.at) AS at, d.at AS created_at, d.drop_id AS drop_id,
+      SELECT 'c:' || d.message_id AS id, d.kind AS kind, coalesce(d.snoozed_until, d.at) AS at, d.at AS created_at, d.snoozed_until, d.drop_id AS drop_id,
         (d.snoozed_until IS NULL AND (d.read_at IS NOT NULL OR s.message_id IS NOT NULL)) AS read, ${commentColumns},
         coalesce(d.done, (t.status = 'resolved' AND t.resolved_at >= d.at)
           OR (d.kind = 'comment' AND d.snoozed_until IS NULL AND (d.read_at IS NOT NULL OR s.message_id IS NOT NULL))) AS done,
@@ -276,11 +280,12 @@ function newest(
       JOIN vitehub_comment_messages m ON m.id = d.message_id
       JOIN vitehub_comment_threads t ON t.id = m.thread_id
       LEFT JOIN drop_seen s ON s.message_id = d.message_id AND s.user_id = d.user_id
-      WHERE d.user_id = ${userId} AND (d.snoozed_until IS NULL OR d.snoozed_until <= ${now})
+      WHERE d.user_id = ${userId} AND ${shown("d.snoozed_until")}
     ) x WHERE 1 = 1 ${filter} ${before("x", after)} ORDER BY x.at DESC, x.id DESC LIMIT ${limit}`)
   const messages = db.all<Row>(sql`
     SELECT * FROM (
-      SELECT 'm:' || ${messageKey} AS id, i.kind AS kind, CASE WHEN i.recipient_id = ${userId} THEN coalesce(i.snoozed_until, i.created_at) ELSE i.created_at END AS at, i.created_at, i.drop_id AS drop_id,
+      SELECT 'm:' || ${messageKey} AS id, i.kind AS kind, CASE WHEN i.recipient_id = ${userId} THEN coalesce(i.snoozed_until, i.created_at) ELSE i.created_at END AS at, i.created_at,
+        CASE WHEN i.recipient_id = ${userId} THEN i.snoozed_until END AS snoozed_until, i.drop_id AS drop_id,
         (i.recipient_id <> ${userId} OR (i.snoozed_until IS NULL AND i.read_at IS NOT NULL)) AS read,
         CASE WHEN i.recipient_id = ${userId} THEN coalesce(i.done, i.kind = 'share' AND i.snoozed_until IS NULL AND i.read_at IS NOT NULL) END AS done,
         CASE WHEN i.recipient_id = ${userId} THEN i.done_by END AS done_by,
@@ -291,8 +296,8 @@ function newest(
         CASE WHEN i.recipient_id <> ${userId} THEN coalesce(nullif(trim(recipient.name), ''), 'Guest') END AS recipient_name
       FROM inbox_messages i JOIN user u ON u.id = i.sender_id
       LEFT JOIN user recipient ON recipient.id = i.recipient_id AND i.sender_id = ${userId}
-      WHERE (i.recipient_id = ${userId} AND (i.snoozed_until IS NULL OR i.snoozed_until <= ${now}))
-        ${includeSent ? sql`OR (i.sender_id = ${userId} AND i.recipient_id <> ${userId} ${pendingConversation})` : sql``}
+      WHERE (i.recipient_id = ${userId} AND ${shown("i.snoozed_until")})
+        ${sent ? sql`OR (i.sender_id = ${userId} AND i.recipient_id <> ${userId} ${pendingConversation})` : sql``}
     ) x WHERE 1 = 1 ${messageFilter} ${before("x", after)} ORDER BY x.at DESC, x.id DESC LIMIT ${limit}`)
   return Promise.all([...sources, comments, messages])
 }
@@ -315,7 +320,13 @@ function dropOf(drop: DropRow, n?: number | null, page?: string | null, version?
 
 const summary = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 80)
 
-function toItem(row: Row, drops: Map<string, DropRow>, who: Identity, sites?: Map<string, number>): InboxItem | null {
+function toItem(
+  row: Row,
+  drops: Map<string, DropRow>,
+  who: Identity,
+  now: number,
+  sites?: Map<string, number>,
+): InboxItem | null {
   const drop = row.drop_id ? drops.get(row.drop_id) : undefined
   const visible = readable(drop, who) ? drop : undefined
   const writer =
@@ -341,6 +352,7 @@ function toItem(row: Row, drops: Map<string, DropRow>, who: Identity, sites?: Ma
     body: row.body,
     ...(row.done_by ? { doneBy: row.done_by } : {}),
     ...(row.recipient_name ? { recipientName: row.recipient_name } : {}),
+    ...(row.snoozed_until != null && row.snoozed_until > now ? { snoozedUntil: row.snoozed_until } : {}),
   }
   if (row.access_role && row.access_state) {
     const owner = row.kind === "invitation" ? row.author_id : row.recipient_id
@@ -390,7 +402,7 @@ export async function listInbox(
   who: Identity,
   cursor?: string,
   includeSent = false,
-  view?: "pending" | "done" | "queue",
+  view?: InboxListView,
   folderId?: string,
 ): Promise<InboxPage> {
   const followed = await db
@@ -419,8 +431,9 @@ export async function listInbox(
   const fetched = INBOX_PAGE * 2
   let from = cursorFrom(cursor)
   let drained = false
+  const now = Date.now()
   for (let round = 0; round < 4 && !drained && items.length <= INBOX_PAGE; round++) {
-    const sources = await newest(who.userId, from, fetched, includeSent, hasQueue, view)
+    const sources = await newest(who.userId, from, fetched, includeSent, hasQueue, now, view)
     const merged = sources.flat().sort((a, b) => {
       if (a.at !== b.at) return b.at - a.at
       if (a.kind === "task" && b.kind === "task") return a.drop_id === b.drop_id ? 0 : a.drop_id! < b.drop_id! ? -1 : 1
@@ -435,7 +448,7 @@ export async function listInbox(
       row.drop_id === folderId ||
       Boolean(row.drop_id && known.get(row.drop_id)?.ancestors?.some((node) => node.id === folderId))
     for (const row of rows) {
-      const item = !folderId || inFolder(row) ? toItem(row, known, who, sites) : null
+      const item = !folderId || inFolder(row) ? toItem(row, known, who, now, sites) : null
       if (item) items.push(item)
       if (items.length > INBOX_PAGE) break
       from = { at: row.at, id: row.id }
@@ -550,6 +563,7 @@ export async function readInbox(
     updates.push(update.returning({ id: inboxMessages.id }))
   }
   const changed = await Promise.all(updates)
+  if (changed.some((rows) => rows.length)) await notifyInbox([who.userId], event)
   if (!markRead && changed.flat().length !== tasks.length + comments.length + messages.length)
     throw new HTTPError({ status: 409, statusText: "Inbox changed. Refresh before updating the remaining items." })
   return { ok: true as const }
@@ -582,6 +596,7 @@ export async function followInbox(event: H3Event, who: Identity, input: v.InferO
           ),
         ),
     ])
+    await notifyInbox([who.userId], event)
     return { ok: true as const }
   }
   const drop = await findDrop(dropId, event)
@@ -599,6 +614,7 @@ export async function followInbox(event: H3Event, who: Identity, input: v.InferO
       set: { queue: queue ?? sql`inbox_follows.queue` },
     })
     .returning({ queue: inboxFollows.queue })
+  await notifyInbox([who.userId], event)
   return { ok: true as const, ...(subscription?.queue && { queue: true }) }
 }
 
@@ -733,6 +749,7 @@ export async function sendInbox(event: H3Event, who: Identity, raw: InboxSend, d
         snoozedUntil: null,
       },
     })
+  await notifyInbox([message.recipientId, message.senderId], event)
   return { id, conversationId }
 }
 
@@ -751,5 +768,6 @@ export async function inboxConversation(event: H3Event, who: Identity, id: strin
     ORDER BY i.created_at, i.id`)
   if (!rows.length) throw unknownConversation()
   const drops = await findDrops([...new Set(rows.flatMap((row) => (row.drop_id ? [row.drop_id] : [])))], event)
-  return { items: rows.flatMap((row) => toItem(row, drops, who) ?? []) }
+  const now = Date.now()
+  return { items: rows.flatMap((row) => toItem(row, drops, who, now) ?? []) }
 }

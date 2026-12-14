@@ -135,6 +135,15 @@
   --glass-saturation: 1.08;
 }
 
+/* Mono uppercase section labels, Executor's signature. */
+@utility label-mono {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ui-text-muted);
+}
+
 @layer components {
   .ui-field {
     @apply rounded-md border border-accented bg-default text-base text-highlighted placeholder:text-dimmed focus:border-inverted focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-error md:text-sm;

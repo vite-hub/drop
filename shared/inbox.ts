@@ -38,7 +38,10 @@ export type InboxItem = {
   comment?: number
   conversationId?: string
   link?: string
+  snoozedUntil?: number
 }
+
+export type InboxListView = "pending" | "done" | "queue" | "snoozed"
 
 export type InboxFolder = { queue?: boolean; id: string; title: string; updatedAt: number }
 
@@ -58,3 +61,4 @@ export const INBOX_PAGE = 30
 export const INBOX_MAX_IDS = 100
 export const INBOX_MAX_BODY = 8000
 export const INBOX_MAX_SUBJECT = 160
+export const INBOX_MAX_SNOOZE = 8 * 86_400_000

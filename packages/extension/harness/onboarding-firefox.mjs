@@ -88,13 +88,18 @@ try {
   )
 
   out.checks.pin = await step(
-    "step 4 shows how to comment with the Firefox toolbar button",
+    "optional examples work with the Firefox toolbar button",
     async () => {
       await button("Continue").click()
       await driver.wait(until.elementLocated(By.xpath("//*[normalize-space()='Site access granted']")), 5000)
       await button("Skip for now").click()
-      const text = await driver.wait(until.elementLocated(By.css("[data-step=try]")), 5000).getText()
-      writeFileSync(join(shots, "welcome-4-firefox.png"), await driver.takeScreenshot(), "base64")
+      const ready = await driver.wait(until.elementLocated(By.css("[data-step=ready]")), 5000)
+      const examples = await ready.findElement(By.css("[data-testid=try-pages]"))
+      if (await examples.isDisplayed()) throw new Error("Examples should be optional")
+      await ready.findElement(By.css("summary")).click()
+      await driver.wait(until.elementIsVisible(examples), 5000)
+      const text = await ready.getText()
+      writeFileSync(join(shots, "welcome-examples-firefox.png"), await driver.takeScreenshot(), "base64")
       if (
         !text.includes("next to the address bar") ||
         !text.includes("Comments") ||

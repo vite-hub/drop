@@ -10,6 +10,7 @@ import { type DropRow, findDrop, permissions } from "./drops"
 import { canInvite, canManageInvitations, invitationFor } from "./drops/invitations"
 import { type Identity, identityOf } from "./identity"
 import { limitInbox } from "./inbox"
+import { notifyInbox } from "./inbox-notices"
 
 const accessId = v.pipe(v.string(), v.minLength(1), v.maxLength(128))
 export const AccessInput = v.object({
@@ -88,6 +89,7 @@ async function decide(event: H3Event, who: Identity, itemId: string, accept: boo
     const [, changed] = await db.batch([notice, update])
     if (!changed.length) throw missing()
   } else if (!(await update).length) throw missing()
+  await notifyInbox([message.recipientId, message.senderId], event)
   return { state, itemId, dropId: drop.id, role: message.accessRole }
 }
 
@@ -125,6 +127,7 @@ async function offer(event: H3Event, who: Identity, drop: DropRow, recipient: Id
   )
   const current = inserted ?? (await db.select().from(messages).where(same))[0]
   if (!current) throw missing()
+  if (inserted) await notifyInbox([inserted.recipientId, inserted.senderId], event)
   return {
     itemId: `m:${current.id}`,
     state: current.accessState,
@@ -173,7 +176,7 @@ export async function dropAccess(event: H3Event, who: Identity, input: Input) {
   }
   if (action === "revoke") {
     if (!userId) throw invalid("Choose a person.")
-    await db
+    const revoked = await db
       .update(messages)
       .set({ accessState: "revoked", readAt: Date.now() })
       .where(
@@ -186,6 +189,8 @@ export async function dropAccess(event: H3Event, who: Identity, input: Input) {
           ),
         ),
       )
+      .returning({ id: messages.id })
+    if (revoked.length) await notifyInbox([userId, who.userId], event)
     return { state: "revoked", userId, dropId }
   }
   await limitInbox(event, who)

@@ -8,14 +8,14 @@ import { INBOX_DATA, inboxItem, inboxLines } from "../inbox"
 export default defineMcpTool({
   name: "inbox_list",
   title: "List the Inbox",
-  description: `Read the user's Inbox without changing it. Choose pending, done or queue (pending tasks in folder order), or omit view for all deliveries.
+  description: `Read the user's Inbox without changing it. Choose pending, done, queue (pending tasks in folder order) or snoozed (hidden until their snoozedUntil), or omit view for all deliveries.
 Reading leaves tasks pending. Use inbox_mark_read on handled ids with done: true to finish or false to restore. Each revision has a new id.
 Use inbox_conversation and inbox_reply for messages. Use drop_access with actionable item ids. Pass next as cursor to continue the same view. Only read the Inbox when asked or during an authorized queue pass.
 ${INBOX_DATA}`,
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({
-      view: v.optional(v.picklist(["pending", "done", "queue"])),
+      view: v.optional(v.picklist(["pending", "done", "queue", "snoozed"])),
       cursor: v.optional(v.pipe(v.string(), v.description("The next from a previous call, for older items."))),
       unread: v.optional(v.pipe(v.boolean(), v.description("Only the items the user hasn't read."))),
     }),

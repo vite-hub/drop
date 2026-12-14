@@ -15,6 +15,7 @@ import { absoluteFileLinks } from "#shared/embedded-images"
 import { expiryLabel } from "#shared/expiry"
 import { dropPath } from "#shared/links"
 import { isPdf, videoType } from "#shared/plans"
+import { highlightedScreenshot } from "#shared/review-image"
 import { clock, startTime } from "#shared/video-time"
 import type { DocHeader, DocHeaderFact, DocHeaderFolder, DocHeaderKindIcon, DocHeaderWho } from "#shared/doc-header"
 import { knownAgent } from "#shared/agents"
@@ -24,6 +25,7 @@ import { sitePageUrl } from "#shared/review"
 import { resourceLabel } from "#shared/resources"
 import { SHARE_ICONS } from "#shared/share"
 import type { UiControl } from "#shared/ui-usage"
+import type { EditPoint } from "#shared/frame-messages"
 import { MAX_DRAFT_NOTES, MAX_DRAFT_REPLY, type DraftWrite } from "#shared/draft-blocks"
 import type { DraftPlace, DraftTarget } from "~/composables/useViewerFrame"
 import type { CommandPaletteItem, DropdownMenuItem } from "~/utils/controls"
@@ -443,12 +445,78 @@ function preloadEditor() {
 watch(moreOpen, (open) => {
   if (open && showEditTool.value) preloadEditor()
 })
-function startEdit() {
-  if (lightbox.value) return
-  closeComments()
+const shownVersion = computed(() => {
+  const n = Number(route.query.changes)
+  return (n && drop.value.versions.find((item) => item.version === n)) || null
+})
+const canEditDocument = computed(
+  () =>
+    drop.value.kind === "markdown" &&
+    Boolean(drop.value.canEdit) &&
+    !trashed.value &&
+    !older.value &&
+    !shownVersion.value &&
+    !editing.value &&
+    !lightbox.value,
+)
+const clickToEdit = computed(
+  () =>
+    canEditDocument.value &&
+    !route.query.v &&
+    !writing.value &&
+    !draftMode.value &&
+    !commentMode.value &&
+    !popover.value &&
+    !commentsOpen.value &&
+    tool.value === "browse",
+)
+const editPoint = shallowRef<EditPoint>()
+const clickedSource = shallowRef<string>()
+const firstKeys = useTemplateRef("firstKeys")
+const pendingEdit = useTimeoutFn(
+  () => {
+    if (clickToEdit.value && !hasSelection.value && editPoint.value) startEdit(editPoint.value)
+  },
+  240,
+  { immediate: false },
+)
+async function editAt(point: EditPoint) {
+  if (live.opening.value) return
+  clickedSource.value = drop.value.content
+  editPoint.value = point
+  preloadEditor()
+  await nextTick()
+  firstKeys.value?.focus({ preventScroll: true })
+  pendingEdit.start()
+}
+watch(hasSelection, (selected) => {
+  if (selected && pendingEdit.isPending.value) docFrames.element.value?.focus()
+})
+function finishEditAt(inserted = false) {
+  pendingEdit.stop()
+  const text = firstKeys.value?.value
+  if (text && !inserted) {
+    notify.say("Couldn't place your typing. Copy it and choose where to type in the draft.", {
+      action: { label: "Copy text", onClick: () => void copy(text) },
+    })
+  }
+  editPoint.value = undefined
+  clickedSource.value = undefined
+}
+function cancelEditAt() {
+  if (!live.opening.value && !editing.value) finishEditAt()
+}
+watch([editing, live.opening, live.writable], ([active, opening, writable]) => {
+  if (editPoint.value && (!writable || (!active && !opening))) finishEditAt()
+})
+function startEdit(point?: EditPoint) {
+  if (!canEditDocument.value || live.opening.value || writing.value) return
+  if (point) hideComments()
+  else closeComments()
   popover.value = null
   closeChanges()
   detailsPop.value = false
+  editPoint.value = point
   preloadEditor()
   void live.open()
 }
@@ -737,6 +805,8 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     unreadMessages,
     neighbours: () => inFolder.neighbours.value,
     question: (id) => openQuestion(id),
+    editable: clickToEdit,
+    editAt,
     draftPrompt: (id) => void copy(`Address draft #${id} in ${link.value}`, { announce: "Prompt copied" }),
     draftMode,
     draftOpen: (open) => openDraftNotes(open),
@@ -806,10 +876,6 @@ const outdated = computed(
     ),
 )
 const setQuery = useSetQuery()
-const shownVersion = computed(() => {
-  const n = Number(route.query.changes)
-  return (n && drop.value.versions.find((item) => item.version === n)) || null
-})
 const previousVersion = computed(() =>
   shownVersion.value
     ? (drop.value.versions[drop.value.versions.findIndex((item) => item.version === shownVersion.value!.version) + 1] ??
@@ -918,7 +984,7 @@ const viewerShortcuts: Record<string, () => unknown> = {
     if (selection.value) return commentOnSelection(true)
     usage.key("e", () => !editing.value && showEditTool.value && runShortcut(edit))
   },
-  d: () => usage.key("d", () => canDraft.value && runShortcut(toggleDraftMode)),
+  d: () => usage.key("d", () => canEditDocument.value && runShortcut(toggleDraftMode)),
   h: () => {
     if (canvasShown.value) return canvasTool("hand")
     usage.key("h", () => !editing.value && runShortcut(showDetails))
@@ -1449,7 +1515,7 @@ const pillActions = computed(() => {
           },
         ]
       : []),
-    ...(canDraft.value
+    ...(canEditDocument.value
       ? [
           {
             type: "checkbox" as const,
@@ -1700,23 +1766,13 @@ function edit() {
   if (drop.value.canEdit) startEdit()
   else editNoteOpen.value = true
 }
-const canDraft = computed(
-  () =>
-    drop.value.kind === "markdown" &&
-    Boolean(drop.value.canEdit) &&
-    !trashed.value &&
-    !older.value &&
-    !shownVersion.value &&
-    !editing.value &&
-    !lightbox.value,
-)
 function toggleDraftMode() {
-  if (!canDraft.value) return false
+  if (!canEditDocument.value) return false
   draftMode.value = !draftMode.value
   return true
 }
-watch(canDraft, (available) => !available && (draftMode.value = false))
-watch(canDraft, (available) => (draftTools.value = available), { immediate: true })
+watch(canEditDocument, (available) => !available && (draftMode.value = false))
+watch(canEditDocument, (available) => (draftTools.value = available), { immediate: true })
 watch(draftMode, (on) => {
   if (!on) return
   commentMode.value = false
@@ -1739,13 +1795,14 @@ const forgetDraftNotes = (key: string) => {
   } catch {}
 }
 function openDraftNotes({ write, source, place }: Omit<DraftNotes, "key" | "saving">) {
-  if (write.op === "reply" && canDraft.value && !draftMode.value) draftMode.value = true
-  if (!draftMode.value || !canDraft.value || draftNotes.value || draftActing.value) return send({ type: "draft-close" })
+  if (write.op === "reply" && canEditDocument.value && !draftMode.value) draftMode.value = true
+  if (!draftMode.value || !canEditDocument.value || draftNotes.value || draftActing.value)
+    return send({ type: "draft-close" })
   draftNotes.value = { write, source, place, key: draftNotesKey(write), saving: false }
 }
 const draftActing = ref(false)
 async function runDraftAct(act: "delete" | "use-notes" | "use-reply", id: string) {
-  if (!canDraft.value || draftNotes.value || draftActing.value) return
+  if (!canEditDocument.value || draftNotes.value || draftActing.value) return
   draftActing.value = true
   try {
     await state.writeDraft(
@@ -1867,6 +1924,18 @@ async function removeComment(id: string) {
 function copyCommentLink(comment: DropComment) {
   const url = site ? site.link(link.value, comment) : `${link.value}?comment=${comment.n}`
   void copy(url, { announce: "Link to the comment copied" })
+}
+async function copyCommentImage(comment: DropComment, url: string) {
+  try {
+    const png = $fetch<Blob>(url, { responseType: "blob" })
+      .then((blob) => createImageBitmap(blob))
+      .then((image) => highlightedScreenshot(image, comment))
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": png })])
+    notify.done("Image copied")
+  } catch (error) {
+    reportClientError("copy", error)
+    notify.alert("Couldn't copy the image")
+  }
 }
 function changesLink(version: DropVersion) {
   const url = new URL(link.value)
@@ -2907,7 +2976,7 @@ function frameShortcut(key: string, under?: ViewerTool) {
   }
   if (/^[1-9]$/.test(key)) return focusOption(key)
   if (key === "d") {
-    usage.key("d", () => canDraft.value && runShortcut(toggleDraftMode))
+    usage.key("d", () => canEditDocument.value && runShortcut(toggleDraftMode))
     return true
   }
   if (key === "D") {
@@ -3025,6 +3094,7 @@ watch(
       :version="drop.version"
       @accept="accept"
       @cancel="backToComments"
+      @copy-image="copyCommentImage"
       @copy-link="copyCommentLink"
       @delete="removeComment"
       @delete-reply="(id, replyId) => state.removeReply(id, replyId)"
@@ -3125,7 +3195,7 @@ watch(
             <UiButton
               size="sm"
               :disabled="live.publishing.value"
-              label="Save"
+              :label="live.writable.value ? 'Save' : 'Close'"
               :loading="live.saving.value"
               variant="ghost"
               @click="live.leave"
@@ -3139,16 +3209,28 @@ watch(
             <UiButton
               v-else
               size="sm"
-              :disabled="!live.synced.value || live.uploading.value || live.saving.value"
+              :disabled="!live.writable.value || !live.synced.value || live.uploading.value || live.saving.value"
               label="Publish"
               :loading="live.publishing.value"
               @click="live.publish()"
             />
           </div>
+          <textarea
+            v-if="editPoint"
+            ref="firstKeys"
+            class="sr-only"
+            tabindex="-1"
+            aria-label="Opening the editor"
+            @blur="cancelEditAt"
+          />
           <LazyViewerEditor
             v-if="editing"
             :drop-id="drop.id"
             :editor="live.editor.value"
+            :point="editPoint"
+            :source="clickedSource"
+            :first-keys="firstKeys"
+            @focused="finishEditAt"
             :publishing="live.publishing.value"
             :synced="live.synced.value || live.refused.value !== undefined"
             :width="docWidth"
@@ -3172,6 +3254,7 @@ watch(
             :drop="drop"
             :reviewing="commentsOpen && !threadComment && canCommentOnPage"
             :screenshots="screenshots"
+            @copy-image="copyCommentImage"
             @browse="hideComments"
             @commit="site?.identify($event)"
             @comment="commentOnPage"
@@ -3383,7 +3466,7 @@ watch(
               :opening="live.opening.value"
               :publishing="live.publishing.value"
               :version="drop.version"
-              @edit="startEdit"
+              @edit="startEdit()"
               @publish="live.publishKept()"
             />
             <LazyViewerItemsTab
