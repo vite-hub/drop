@@ -359,7 +359,7 @@ test("Copy prompt shows on a page with no comments while the site has some waiti
 })
 
 test(
-  "Copy image pastes the original screenshot with just this thread's box as one PNG attachment",
+  "Copy full screenshot pastes the original screenshot with just this thread's box as one PNG attachment",
   { timeout: 20_000 },
   async () => {
     const browser = await chromium.launch()
@@ -388,8 +388,26 @@ test(
       await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: SITE })
       await pickFromMenu(pill, "list")
       await page.getByRole("dialog", { name: "Comments on this page" }).getByText("Wrong price").click()
-      await page.getByRole("button", { name: "Copy screenshot" }).click()
-      await page.getByText("Screenshot copied.").waitFor()
+      const thumbnail = page.getByRole("link", { name: "View full screenshot" })
+      await thumbnail.waitFor()
+      const crop = await thumbnail.boundingBox()
+      const selection = await thumbnail.locator(".selection").boundingBox()
+      assert.ok(selection.x > crop.x && selection.x + selection.width < crop.x + crop.width)
+      assert.ok(selection.y > crop.y && selection.y + selection.height < crop.y + crop.height)
+      await thumbnail.click()
+      const zoom = page.getByRole("dialog", { name: "Screenshot" })
+      const control = (name) => zoom.getByRole("button", { name })
+      await zoom.locator(".selection").waitFor()
+      const detail = await zoom.locator("img").boundingBox()
+      await control("Fit").click()
+      const fit = await zoom.locator("img").boundingBox()
+      assert.ok(fit.width < detail.width)
+      await control("Zoom in").click()
+      assert.ok((await zoom.locator("img").boundingBox()).width > fit.width)
+      await control("Selection").click()
+      await control("Copy full screenshot").click()
+      await zoom.getByText("Full screenshot copied.").waitFor()
+      await page.keyboard.press("Escape")
       await page.evaluate(() => {
         const field = document.body.appendChild(document.createElement("input"))
         field.focus()
@@ -645,7 +663,7 @@ test("a comment without a screenshot offers its own link and opens its own threa
     await context.grantPermissions([], { origin: DROP })
     await pickFromMenu(pill, "list")
     await page.getByText("Wrong date").click()
-    assert.equal(await page.getByRole("button", { name: "Copy screenshot" }).count(), 0)
+    assert.equal(await page.getByRole("button", { name: "Copy full screenshot" }).count(), 0)
     const action = (name) => page.getByRole("button", { name }).click()
     const [copy] = await Promise.all([context.waitForEvent("page"), action("Copy comment link")])
     await copy.getByRole("button", { name: "Copy link" }).waitFor()

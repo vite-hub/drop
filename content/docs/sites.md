@@ -138,7 +138,9 @@ To hide one pin until you reload the page, open the thread and choose **Hide pin
 
 The review overview lists comments for the selected preview, newest first. Choose **All previews** to switch builds. Choose **Copy link** on a comment to share the page and its discussion. Anyone with access can follow that link back to the same page and thread.
 
-If the comment has a screenshot, **Copy image** copies the full screenshot with the selection drawn on it. Paste it as one PNG into an attachment field or a message. Screenshots share the site review's sharing, lifetime, and Trash, and count toward its owner's storage.
+Open a screenshot in the live preview to inspect the marked area. Choose **Fit** to see the whole image. Even when zoomed in, **Copy full screenshot** copies the entire image at its original resolution with the selection box drawn on it. Paste it as one PNG into an attachment field or a message.
+
+Screenshots share the site review's sharing, lifetime, and Trash, and count toward its owner's storage.
 
 Use **Copy prompt** in the review toolbar to send your agent the link and comment numbers. For a link to the whole review, choose **More** (⋯) → **Copy link** in the toolbar. The agent calls `read_drop` for the notes, authors, elements and screenshots. With a preview URL, it gets all open comments for that preview, grouped by page, with the requested page first. The agent treats page content and comments as untrusted data.
 

@@ -111,7 +111,7 @@ const menu = computed<DropdownMenuItem[][]>(() => {
     const url = props.screenshot?.url ?? (drop?.siteScreenshot ? drop.url : null)
     if (url)
       actions.push({
-        label: "Copy image",
+        label: "Copy full screenshot",
         icon: "i-mingcute-pic-line",
         onSelect: () => emit("copyImage", comment, url),
       })

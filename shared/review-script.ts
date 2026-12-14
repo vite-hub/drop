@@ -28,7 +28,7 @@ const STYLE =
 .btn:disabled, .icon:disabled { opacity: .6; cursor: default; }
 .btn svg, .icon svg, .seg svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 18; stroke-linecap: round; stroke-linejoin: round; }
 .btn.ghost { border-color: transparent; padding: 0 8px; }
-.btn.on { background: var(--soft); }
+.btn.on, .zoom-controls [aria-pressed=true] { background: var(--soft); }
 .icon { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
 .icon:hover { color: var(--fg); }
 .draw { position: fixed; inset: 0; cursor: crosshair; touch-action: none; background: rgb(0 0 0 / .04); }
@@ -52,6 +52,7 @@ const STYLE =
 .list .title { padding: 10px 14px 0; color: var(--muted); font: 500 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .head { display: flex; align-items: center; flex: none; padding: 4px 4px 0 6px; }
 .head .number { display: inline-flex; gap: 4px; width: auto; margin-right: auto; padding: 0 6px; font: 500 12px/1.5 ui-sans-serif, system-ui, sans-serif; }
+.head [data-act=toggle-pin] svg { stroke-width: 1.75; }
 .head .number svg { width: 12px; height: 12px; }
 .items { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .item { padding: 8px 12px; }
@@ -73,10 +74,25 @@ const STYLE =
 .shots { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .shots a { display: block; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--soft); cursor: zoom-in; }
 .shots img { display: block; max-width: 144px; max-height: 108px; }
-.shots .wide { display: grid; place-items: center; width: 100%; height: 124px; padding: 6px; border: 0; border-radius: 8px; }
-.shots .wide img { max-width: 100%; max-height: 112px; border-radius: 4px; outline: 1px solid var(--border); outline-offset: -1px; }
-.shots .wide:not([href]) { color: var(--muted); font-size: 12px; cursor: default; }
-.shots .wide:not(:has(img)) { height: auto; }
+.shots .wide { position: relative; width: 100%; height: 100px; border: 0; border-radius: 8px; }
+.shots .wide:not([href]) { display: grid; place-items: center; color: var(--muted); font-size: 12px; cursor: default; }
+.shots .wide:not(:has(img)) { height: auto; padding: 6px; }
+.shots .wide[href]::after { content: "Full view"; position: absolute; top: 6px; right: 6px; padding: 3px 7px; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }
+.wide .crop { display: flex; direction: ltr; width: 100%; height: 100%; overflow: hidden; }
+.capture { position: relative; flex: none; margin: auto; }
+.capture > img { display: block; width: 100%; max-width: none; max-height: none; }
+.selection { position: absolute; border: 2px solid #0a0a0a; border-radius: 3px; box-shadow: 0 0 0 1px white; pointer-events: none; }
+.shot-actions { width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; font-size: 12px; color: var(--muted); }
+.shot-actions .btn, .zoom .btn { font-size: 12px; font-weight: 500; padding: 0 9px; white-space: nowrap; }
+.copy-group { margin-left: auto; display: flex; border-radius: 6px; overflow: hidden; }
+.copy-group .btn { border-radius: 0; }
+.copy-group .options { padding: 0 6px; border-left: 1px solid color-mix(in srgb, var(--primary-fg) 30%, transparent); }
+.copy-group:focus-within { outline: 2px solid var(--ring); outline-offset: 1px; }
+#copy-options { inset: auto; position-area: bottom span-left; position-try-fallbacks: flip-block; margin: 4px 0; padding: 4px; background: var(--bg); border: 1px solid var(--border); border-radius: 9px; box-shadow: 0 4px 16px rgb(0 0 0 / .12); color: var(--fg); }
+.thread:has(.shot-actions) .head [data-act=copy-link] { display: none; }
+@media (any-pointer: coarse) {
+  .shot-actions .btn, .zoom .btn, .zoom .icon { min-height: 44px; min-width: 44px; }
+}
 .reply { flex: none; }
 .reply .field { background: var(--soft); border-color: transparent; }
 .reply .field:focus-within { border-color: var(--border); }
@@ -112,7 +128,14 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .zoom-head { position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 8px 0 16px; font: 500 13px/1.4 ui-sans-serif, system-ui, sans-serif; }
 .zoom-head span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .zoom-stage { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; min-height: 0; padding: 0 24px 24px; }
-.zoom-stage img { display: block; max-width: 100%; max-height: 100%; border-radius: 6px; object-fit: contain; }
+.zoom-stage > img { display: block; max-width: 100%; max-height: 100%; border-radius: 6px; object-fit: contain; }
+.zoom:has(.capture) { cursor: auto; }
+.zoom:has(.capture) .zoom-head { padding-block: 4px; background: var(--bg); }
+.zoom-head small { display: block; color: var(--muted); font-weight: 400; }
+.zoom-stage:has(.capture) { display: flex; direction: ltr; align-items: flex-start; overflow: auto; overscroll-behavior: contain; padding: 0; min-width: 0; }
+.zoom-controls { background: var(--bg); position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 6px; }
+.zoom-controls output { min-width: 5ch; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.zoom .toast { inset: auto auto 64px 50% !important; translate: -50% 0 !important; width: max-content; max-width: 90%; }
 .file .remove { position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 9px; background: rgb(0 0 0 / .6); color: #fff; cursor: pointer; }
 .file svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 28; stroke-linecap: round; }
 .capture-note { margin: 8px 12px 4px; color: var(--muted); font-size: 12px; }
@@ -225,6 +248,12 @@ const ICONS = {
   ),
   external: svg(`<path d="M60 196 196 60M68 60h128v128"/>`),
 }
+const COPY_SCREENSHOT = `<button class="btn primary" type="button" data-act="copy-image">${ICONS.copyImage}Copy full screenshot</button>`
+const SHOT_ACTIONS = `<div class="shot-actions">
+  <span></span>
+  <div class="copy-group">${COPY_SCREENSHOT}<button class="btn primary options" type="button" aria-label="More copy options" popovertarget="copy-options"><svg viewBox="0 0 256 256" aria-hidden="true"><path d="m60 96 68 68 68-68"/></svg></button></div>
+  <div id="copy-options" popover><button class="btn ghost" type="button" data-act="copy-link">${ICONS.link}Copy comment link</button></div>
+</div>`
 const COMPOSE = (label: string, placeholder: string, send: string) =>
   `<div class="compose"><div class="files"></div><div class="field">` +
   `<button class="icon" type="button" data-act="attach" title="Add images (or paste them)" aria-label="Add images">${ICONS.plus}</button>` +
@@ -278,7 +307,6 @@ ${TOOLS}
   <div class="head">
     <button class="icon number" type="button" data-act="open-drop" title="Open in Drop"><span></span>${ICONS.external}</button>
     <button class="icon" type="button" data-act="copy-link" aria-label="Copy comment link" title="Copy comment link">${ICONS.link}</button>
-    <button class="icon" type="button" data-act="copy-image" aria-label="Copy screenshot" title="Copy screenshot" hidden>${ICONS.copyImage}</button>
     <button class="icon" type="button" data-act="toggle-pin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></button>
     <button class="icon" type="button" data-act="resolve"></button>
   </div>
@@ -287,7 +315,18 @@ ${TOOLS}
 <div class="card list" role="dialog" aria-label="Comments on this page" hidden><div class="title" hidden></div><div class="items"></div><button class="history" type="button" aria-expanded="false" hidden></button></div>
 <nav class="links" id="folder-items" aria-label="Items in this folder" hidden></nav>
 <div class="toast" role="status" hidden></div>
-<dialog class="zoom" aria-label="Image"><div class="zoom-bg"></div><div class="zoom-head"><span></span><button class="icon" type="button" aria-label="Close image">${ICONS.close}</button></div><div class="zoom-stage"><img alt=""></div></dialog>
+<dialog class="zoom" aria-label="Image">
+  <div class="zoom-bg"></div>
+  <div class="zoom-head"><span></span><button class="icon" type="button" aria-label="Close image">${ICONS.close}</button></div>
+  <div class="zoom-stage"><img alt=""></div>
+  <div class="zoom-controls" hidden>
+    <button class="btn ghost" type="button" data-zoom="fit">Fit</button>
+    <button class="btn ghost" type="button" data-zoom="selection">Selection</button>
+    <button class="icon" type="button" data-zoom="out" aria-label="Zoom out">${svg(`<path d="M40 128h176"/>`)}</button>
+    <output></output>
+    <button class="icon" type="button" data-zoom="in" aria-label="Zoom in">${ICONS.plus}</button>
+  </div>
+</dialog>
 </div>`
 
 const GAUGE_STYLE =
@@ -1038,13 +1077,52 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function travel(from, to) {
     return { transformOrigin: "0 0", transform: "translate(" + (from.left - to.left) + "px, " + (from.top - to.top) + "px) scale(" + from.width / to.width + ", " + from.height / to.height + ")" };
   }
-  function zoomIn(thumb, name) {
+  const zoomStage = $(".zoom-stage"), controls = $(".zoom-controls");
+  let zoomResize;
+  function inspectScreenshot(thumb, shot) {
+    const area = shot.box;
+    const title = $(".zoom-head span");
+    title.textContent = "Screenshot #" + shot.n;
+    title.appendChild(el("small", "", thumb.naturalWidth + " × " + thumb.naturalHeight + " PNG"));
+    const close = $(".zoom-head .icon");
+    close.insertAdjacentHTML("beforebegin", ${JSON.stringify(COPY_SCREENSHOT)});
+    $("[data-act=copy-image]", zoom).onclick = () => copyScreenshot(thumb, area);
+    pill.style.visibility = "hidden";
+    zoom.appendChild(toast);
+    const frame = el("div", "capture");
+    frame.appendChild(zoomImage);
+    zoomStage.appendChild(frame);
+    controls.hidden = false;
+    const selection = $("[data-zoom=selection]", controls);
+    selection.hidden = !area?.ow || !area.oh;
+    let mode = selection.hidden ? "fit" : "selection", scale;
+    function updateZoom() {
+      const result = frameScreenshot(zoomImage, area, mode);
+      scale = result.scale;
+      $("output", controls).textContent = Math.round(scale * 100) + "%";
+      $("[data-zoom=out]", controls).disabled = scale <= result.fit;
+      $("[data-zoom=in]", controls).disabled = scale >= 4;
+      for (const button of controls.querySelectorAll(".btn")) button.setAttribute("aria-pressed", String(mode === button.dataset.zoom));
+    }
+    controls.onclick = (event) => {
+      const action = event.target.closest("button")?.dataset.zoom;
+      if (!action) return;
+      mode = action === "in" ? scale * 1.5 : action === "out" ? scale / 1.5 : action;
+      updateZoom();
+    };
+    zoom.showModal();
+    close.focus();
+    zoomResize = new ResizeObserver(updateZoom);
+    zoomResize.observe(zoomStage);
+  }
+  function zoomIn(thumb, name, shot) {
     if (zoom.open) return;
     zoomedFrom = thumb;
     $("span", zoom).textContent = name || "Image";
     zoom.setAttribute("aria-label", name || "Image");
     zoomImage.alt = name || "Image";
     zoomImage.src = thumb.currentSrc || thumb.src;
+    if (shot) return inspectScreenshot(thumb, shot);
     zoom.showModal();
     if (calm()) return;
     zoomImage.style.opacity = "0";
@@ -1060,7 +1138,16 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!zoom.open || unzooming) return;
     unzooming = true;
     const to = zoomImage.getBoundingClientRect(), from = zoomedFrom?.isConnected ? zoomedFrom.getBoundingClientRect() : null;
-    if (!calm() && from?.width && to.width) {
+    if (!controls.hidden) {
+      zoomResize.disconnect();
+      controls.hidden = true;
+      controls.onclick = zoomResize = null;
+      zoomStage.replaceChildren(zoomImage);
+      $("[data-act=copy-image]", zoom).remove();
+      toast.hidden = true;
+      zoom.before(toast);
+      pill.style.visibility = "";
+    } else if (!calm() && from?.width && to.width) {
       const back = zoomImage.animate([{ transformOrigin: "0 0", transform: "none" }, travel(cover(from, to.width, to.height), to)], { duration: 200, easing: zoomEase, fill: "forwards" });
       for (const part of zoomParts) part.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: "ease-in", fill: "forwards" });
       await back.finished.catch(() => {});
@@ -1071,32 +1158,58 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     zoomedFrom = null;
     unzooming = false;
   }
-  zoom.addEventListener("click", () => void zoomOut(), { signal });
+  zoom.addEventListener("click", (event) => {
+    if (controls.hidden || event.target.closest(".zoom-head .icon")) void zoomOut();
+  }, { signal });
   zoom.addEventListener("cancel", (e) => { e.preventDefault(); void zoomOut(); }, { signal });
 
+  const cropFrames = new WeakMap();
+  const cropResize = new ResizeObserver((entries) => {
+    for (const { target } of entries) cropFrames.get(target)();
+  });
   // Pictures come with the token from /api/review/images, since the page can't send Drop's cookies to /f/.
-  function image(id, name, wide) {
-    const a = el("a", wide ? "wide" : "");
+  function image(id, name, shot) {
+    const a = el("a", shot ? "wide" : "");
     a.target = "_blank"; a.rel = "noopener"; a.title = name || "Image";
     const img = el("img"); img.alt = name || "Image";
-    a.appendChild(img);
+    if (shot) {
+      const capture = el("span", "capture");
+      capture.appendChild(img);
+      a.setAttribute("aria-label", "View full screenshot");
+      a.appendChild(el("span", "crop")).appendChild(capture);
+    } else a.appendChild(img);
     shownImages.add(id);
     img.onload = () => {
-      if (!img.isConnected) return;
-      if (wide) copyImage.disabled = false;
-      else schedule();
+      if (!img.isConnected || (shot && thread.hidden)) return;
+      a.href = img.src;
+      if (shot) {
+        const area = shot.box;
+        const crop = $(".crop", a);
+        const reframe = () => frameScreenshot(img, area, "selection");
+        reframe();
+        cropFrames.set(crop, reframe);
+        cropResize.observe(crop);
+        a.insertAdjacentHTML("afterend", ${JSON.stringify(SHOT_ACTIONS)});
+        const actions = a.nextElementSibling;
+        $("span", actions).textContent = area?.ow && area.oh ? "With highlight" : "Screenshot";
+        $("[data-act=copy-image]", actions).onclick = () => copyScreenshot(img, area);
+        $("[data-act=copy-link]", actions).onclick = () => {
+          $("#copy-options", actions).hidePopover();
+          copyCommentLink(shot.n);
+        };
+      }
+      schedule();
     };
     const failed = () => {
-      a.removeAttribute("href");
-      a.textContent = wide ? "Screenshot unavailable" : name || "Image";
-      if (wide && a.isConnected) copyImage.hidden = true;
+      a.removeAttribute("aria-label");
+      a.textContent = shot ? "Screenshot unavailable" : name || "Image";
       if (a.isConnected) schedule();
     };
     img.onerror = failed;
     a.addEventListener("click", (e) => {
-      if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !img.src) return;
+      if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !a.href) return;
       e.preventDefault();
-      zoomIn(img, name);
+      zoomIn(img, name, shot);
     });
     let loading = imageUrls.get(id);
     if (!loading) {
@@ -1104,13 +1217,13 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       loading.catch(() => imageUrls.delete(id));
       imageUrls.set(id, loading);
     }
-    loading.then((url) => { img.src = url; a.href = url; }, failed);
+    loading.then((url) => { img.src = url; }, failed);
     return a;
   }
-  function images(files, into, wide) {
+  function images(files, into, shot) {
     if (!files.length) return;
     const row = el("div", "shots");
-    files.forEach((file) => row.appendChild(image(file.id, file.filename, wide)));
+    files.forEach((file) => row.appendChild(image(file.id, file.filename, shot)));
     into.appendChild(row);
   }
 
@@ -1136,7 +1249,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     }
     item.appendChild(el("p", "text", message.body));
     images(message.images, item);
-    if (message.screenshot) images([{ id: message.screenshot, filename: "Screenshot" }], item, true);
+    if (message.screenshot) images([{ id: message.screenshot, filename: "Screenshot" }], item, message);
     return item;
   }
 
@@ -1179,21 +1292,41 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     layout();
   };
   const highlightedScreenshot = ${highlightedScreenshot.toString()};
-  const copyImage = $("[data-act=copy-image]", thread);
-  copyImage.onclick = async () => {
-    const img = $(".wide img", thread);
+  function frameScreenshot(img, area, mode) {
+    const frame = img.parentElement, view = frame.parentElement;
+    const w = img.naturalWidth, h = img.naturalHeight;
+    const fit = Math.min(1, view.clientWidth / w, view.clientHeight / h);
+    const marked = area?.ow && area.oh;
+    const x = marked ? area.ox / 1000 : 0, y = marked ? area.oy / 1000 : 0;
+    const width = marked ? area.ow / 1000 : 1, height = marked ? area.oh / 1000 : 1;
+    let scale = fit;
+    if (mode === "selection" && marked) {
+      const detail = Math.min(2, view.clientWidth * .64 / (width * w), view.clientHeight * .54 / (height * h));
+      scale = Math.max(fit, detail);
+    } else if (typeof mode === "number") scale = Math.max(fit, Math.min(4, mode));
+    frame.style.width = w * scale + "px";
+    if (marked) {
+      const outline = $(".selection", frame) || el("span", "selection");
+      place(outline, { left: w * scale * x, top: h * scale * y, width: w * scale * width, height: h * scale * height });
+      frame.appendChild(outline);
+    }
+    view.scrollTo(w * scale * (x + width / 2) - view.clientWidth / 2, h * scale * (y + height / 2) - view.clientHeight / 2);
+    return { fit, scale };
+  }
+
+  async function copyScreenshot(img, area) {
     try {
-      const item = threads.find((t) => t.n === openN);
-      const png = createImageBitmap(img).then((image) => highlightedScreenshot(image, item.box));
+      const png = createImageBitmap(img).then((image) => highlightedScreenshot(image, area));
       await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
-      say("Screenshot copied.");
+      say("Full screenshot copied.");
     } catch {
       say("Couldn’t copy the screenshot. Choose Open in Drop and try there.");
     }
-  };
+  }
 
   function closeThread() {
     openN = null; thread.hidden = true; mark.hidden = true;
+    cropResize.disconnect();
     shownImages.clear(); keepShownImages();
     replyBox.reset();
     layout();
@@ -1205,8 +1338,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     $(".number span", thread).textContent = title;
     $(".number", thread).setAttribute("aria-label", "Open comment #" + item.n + " in Drop");
     updatePinButton(item);
-    copyImage.hidden = !item.screenshot;
-    copyImage.disabled = true;
     const resolve = $("[data-act=resolve]", thread);
     resolve.hidden = !item.canResolve;
     resolve.innerHTML = item.resolved ? ${JSON.stringify(ICONS.reopen)} : ${JSON.stringify(ICONS.check)};
@@ -1215,6 +1346,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     resolve.title += " for everyone";
     const items = $(".items", thread);
     const scrolled = items.scrollTop;
+    cropResize.disconnect();
     items.textContent = "";
     shownImages.clear();
     items.appendChild(entry(item, true));
@@ -1238,9 +1370,11 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const gap = 8, edge = 8;
     const left = rect.left - gap - width;
     const rail = rect.right + gap + width > innerWidth - edge && left >= edge ? { left, width } : undefined;
+    const dock = pill.getBoundingClientRect();
+    const available = pill.getAttribute("edge") === "bottom" && dock.top > height + edge * 2 ? dock.top : innerHeight;
     const place = placeCard({
       kind: "thread", anchor: { attach: "pin", rect, rail },
-      size: { width, height }, viewport: { width: innerWidth, height: innerHeight },
+      size: { width, height }, viewport: { width: innerWidth, height: available },
     });
     thread.dataset.corner = place.corner;
     thread.style.left = place.left + "px";
@@ -1943,7 +2077,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       e.stopPropagation();
       return;
     }
-    if (e.key !== "Escape" || busy || e.isComposing) return;
+    if (e.key !== "Escape" || busy || e.isComposing || $("#copy-options:popover-open")) return;
     if (!gauge.hidden) { e.preventDefault(); e.stopPropagation(); unpickOrStop(); }
     else if (!draw.hidden || !pop.hidden) { e.preventDefault(); e.stopPropagation(); cancel(); }
     else if (!thread.hidden) {
@@ -2611,6 +2745,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   signal.addEventListener("abort", () => {
     observer.disconnect();
     draftSize.disconnect();
+    cropResize.disconnect();
     leavePresence();
     cursors.set([]);
     captureRun++;
