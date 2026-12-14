@@ -1,6 +1,7 @@
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
 import { defineMcpPrompt } from "nitro-mcp-toolkit"
 import * as v from "valibot"
+import type { H3Event } from "vite-hub/server"
 import { WATCH_FEEDBACK } from "#shared/mcp"
 import { requireIdentity } from "../../utils/identity"
 import { latestWatchable, MAX_WATCHED, mintWatch, WATCH_EVENTS, WATCH_FROM, WATCH_HOW_TO } from "../../utils/watch"
@@ -13,37 +14,32 @@ const list = (text?: string) => {
   return items?.length ? items : undefined
 }
 
-export default defineMcpPrompt({
-  name: "watch",
-  title: "How to watch a drop",
-  description: `Watch the drops or folder you name, or your latest drop, for comments, approvals and decisions. ${WATCH_FEEDBACK}`,
-  inputSchema: toStandardJsonSchema(
-    v.object({
-      harness: v.optional(
-        v.pipe(
-          v.string(),
-          v.maxLength(80),
-          v.description("Your agent name, e.g. Claude Code or Codex, shown to reviewers while watching."),
-        ),
-      ),
-      drops: v.optional(
-        v.pipe(v.string(), v.description(`Comma-separated ids or links of your drops, up to ${MAX_WATCHED}.`)),
-      ),
-      folder: v.optional(v.pipe(v.string(), v.description("Id or link of a folder of yours."))),
-      events: v.optional(
-        v.pipe(v.string(), v.description(`Comma-separated: ${WATCH_EVENTS.join(", ")}. All by default.`)),
-      ),
-      from: v.optional(
-        v.pipe(
-          v.string(),
-          v.description(
-            "Whose acts wake it: owner (your user only), editors (your user and people who can edit the drop, the default), or anyone (everyone who can comment, guests included).",
-          ),
-        ),
-      ),
-    }),
+const input = v.object({
+  harness: v.optional(
+    v.pipe(
+      v.string(),
+      v.maxLength(80),
+      v.description("Your agent name, e.g. Claude Code or Codex, shown to reviewers while watching."),
+    ),
   ),
-  handler: async ({ drops, folder, events, from, harness }, event) => {
+  drops: v.optional(
+    v.pipe(v.string(), v.description(`Comma-separated ids or links of your drops, up to ${MAX_WATCHED}.`)),
+  ),
+  folder: v.optional(v.pipe(v.string(), v.description("Id or link of a folder of yours."))),
+  events: v.optional(v.pipe(v.string(), v.description(`Comma-separated: ${WATCH_EVENTS.join(", ")}. All by default.`))),
+  from: v.optional(
+    v.pipe(
+      v.string(),
+      v.description(
+        "Whose acts wake it: owner (your user only), editors (your user and people who can edit the drop, the default), or anyone (everyone who can comment, guests included).",
+      ),
+    ),
+  ),
+})
+
+export const watchDefinition = {
+  inputSchema: toStandardJsonSchema(input),
+  async handler({ drops, folder, events, from, harness }: v.InferOutput<typeof input>, event: H3Event) {
     const who = await requireIdentity(event)
     const named = list(drops)
     const latest = named || folder ? undefined : await latestWatchable(event, who)
@@ -59,4 +55,11 @@ export default defineMcpPrompt({
     const what = latest ? `your latest drop (${latest.id})` : "what you named"
     return `Watch URL for ${what}: ${url}\n${WATCH_HOW_TO}`
   },
+}
+
+export default defineMcpPrompt({
+  name: "watch",
+  title: "How to watch a drop",
+  description: `Watch the drops or folder you name, or your latest drop, for comments, approvals and decisions. ${WATCH_FEEDBACK}`,
+  ...watchDefinition,
 })
