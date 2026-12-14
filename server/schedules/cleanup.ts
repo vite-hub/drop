@@ -11,6 +11,7 @@ const STEPS = {
     return {}
   },
   quotaReservations: cleanupQuotaReservations,
+  appUploads: async (at) => (await import("../utils/app-upload")).cleanupAppUploads(at),
   codeImages: cleanupCodeImages,
   drops: async (at, note) =>
     (await import("../utils/drops")).deleteExpiredDrops(at, undefined, (deleted) => note({ deleted: [deleted] })),

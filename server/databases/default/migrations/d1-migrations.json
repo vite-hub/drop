@@ -55,5 +55,6 @@
   "20261213003001_webhooks": "0050_webhooks.sql",
   "20261213003002_webhook_sends": "0051_webhook_sends.sql",
   "20261213003003_activity_cursor": "0052_activity_cursor.sql",
-  "20261213003004_inbox_queue": "0053_inbox_queue.sql"
+  "20261213003004_inbox_queue": "0053_inbox_queue.sql",
+  "20261213202823_app_uploads": "0054_app_uploads.sql"
 }
