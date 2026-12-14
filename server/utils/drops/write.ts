@@ -17,7 +17,7 @@ import { MAX_KEEP_REASON } from "#shared/expiry"
 import { shareReviewFor } from "../trust"
 import type { Identity } from "../identity"
 import { background, logDrop } from "../logs"
-import { requireKeepSlot, withDropQuota } from "../quotas"
+import { checkAppSize, requireKeepSlot, withDropQuota } from "../quotas"
 import { expiryPolicy } from "../expiry"
 import { nextPlacedAt, touchFolder, uniqueSlug } from "../nodes"
 import { modeFor, publicUntilAfterLifetime, shareFields } from "../share"
@@ -28,7 +28,6 @@ import { labeler, type Labeler } from "../labels"
 import type { DropRow, LifetimeInput } from "./types"
 import { MAX_FILE_BYTES } from "#shared/schemas"
 import { editorImageExtension } from "#shared/editor-images"
-import { MAX_APP_BYTES, MAX_APP_FILES, MIB } from "#shared/quotas"
 import { permissions } from "./access"
 import { findDrop, findDropByBlob, storageFailure } from "./query"
 
@@ -590,10 +589,8 @@ export async function publishApp(
   const encoded = entries.map(
     ([path, content]) => [path, typeof content === "string" ? encoder.encode(content) : content] as const,
   )
-  if (entries.length > MAX_APP_FILES)
-    throw new HTTPError({ status: 413, statusText: `An app can have at most ${MAX_APP_FILES} files.` })
-  if (encoded.reduce((total, [, bytes]) => total + bytes.byteLength, 0) > MAX_APP_BYTES)
-    throw new HTTPError({ status: 413, statusText: `An app can be at most ${MAX_APP_BYTES / MIB} MiB.` })
+  const sentSize = encoded.reduce((total, [, bytes]) => total + bytes.byteLength, 0)
+  checkAppSize(entries.length, sentSize)
   if (input.id && !entries.length && !removes.length)
     throw new HTTPError({ status: 400, statusText: "Send the files that changed, or name files in removes." })
 
@@ -653,13 +650,8 @@ export async function publishApp(
       status: 400,
       statusText: row ? "That would leave the app without an index.html." : "An app needs an index.html.",
     })
-  if (paths.length > MAX_APP_FILES)
-    throw new HTTPError({ status: 413, statusText: `An app can have at most ${MAX_APP_FILES} files.` })
-  const size =
-    kept.reduce((total, file) => total + file.size, 0) +
-    encoded.reduce((total, [, bytes]) => total + bytes.byteLength, 0)
-  if (size > MAX_APP_BYTES)
-    throw new HTTPError({ status: 413, statusText: `An app can be at most ${MAX_APP_BYTES / MIB} MiB.` })
+  const size = kept.reduce((total, file) => total + file.size, sentSize)
+  if (kept.length) checkAppSize(paths.length, size)
   const oldSize = old.reduce((total, file) => total + file.size, 0)
   return withDropQuota(
     ownerId,

@@ -8,6 +8,7 @@ import { PUBLISH_BURST, publishBurst } from "./publish-burst"
 import {
   MAX_APP_BYTES,
   MAX_APP_FILES,
+  MIB,
   planLimits,
   quotaFailure,
   quotaToolFailure,
@@ -25,8 +26,21 @@ type Statement = BatchItem<"sqlite">
 const Finished = v.array(v.object({ id: v.string() }))
 
 export function quotaConfig() {
-  const { enabled, plan, proDrops, proBytes, proWrites, freeKept } = useServerEnv().drop.quotas
-  return { enabled, defaultPlan: plan, pro: { drops: proDrops, bytes: proBytes, writes: proWrites }, freeKept }
+  const { enabled, plan, proDrops, proBytes, proWrites, freeKept, appBytes, appFiles } = useServerEnv().drop.quotas
+  const app = enabled ? { files: MAX_APP_FILES, bytes: MAX_APP_BYTES } : { files: appFiles, bytes: appBytes }
+  if (![app.files, app.bytes].every((limit) => Number.isSafeInteger(limit) && limit > 0))
+    throw new HTTPError({
+      status: 500,
+      message: "DROP_MAX_APP_BYTES and DROP_MAX_APP_FILES must be positive integers.",
+    })
+  return { enabled, defaultPlan: plan, pro: { drops: proDrops, bytes: proBytes, writes: proWrites }, freeKept, app }
+}
+
+export function checkAppSize(files: number, bytes: number) {
+  const { app } = quotaConfig()
+  if (files > app.files) throw new HTTPError({ status: 413, statusText: `An app can have at most ${app.files} files.` })
+  if (bytes > app.bytes)
+    throw new HTTPError({ status: 413, statusText: `An app can be at most ${app.bytes / MIB} MiB.` })
 }
 
 async function ownerUsage(ownerId: string, month: string) {
@@ -82,7 +96,7 @@ export async function getUsage(ownerId: string): Promise<Usage> {
     bytes: { used: used.bytes, limit: limits.bytes },
     writes: { used: used.writes, limit: limits.writes },
     kept: { used: limits.kept === null ? 0 : await keptCount(ownerId), limit: limits.kept },
-    app: { files: limits.appFiles, bytes: limits.appBytes },
+    app: config.enabled ? { files: limits.appFiles, bytes: limits.appBytes } : config.app,
     paid,
     selfHostUrl: "/docs/self-host",
   }
@@ -145,7 +159,7 @@ export async function withDropQuota<T>(
         drops: { limit: null },
         bytes: { limit: null },
         writes: { limit: null },
-        app: { files: MAX_APP_FILES, bytes: MAX_APP_BYTES },
+        app: config.app,
       }
   if (cost.app) {
     if (cost.app.files > usage.app.files)

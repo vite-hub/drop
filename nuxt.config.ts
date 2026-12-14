@@ -11,7 +11,14 @@ import { DROP_PAGE_ROUTES } from "./shared/csp.ts"
 import { DEFAULT_EXPIRY_DAYS } from "./shared/expiry.ts"
 import { DROP_PAGE_META } from "./shared/extension.ts"
 import { ROBOTS_DISALLOW } from "./shared/robots.ts"
-import { DEFAULT_FREE_KEPT, DEFAULT_FREE_TEAM_MEMBERS, DEFAULT_PRO_LIMITS, PLANS } from "./shared/quotas.ts"
+import {
+  DEFAULT_FREE_KEPT,
+  DEFAULT_FREE_TEAM_MEMBERS,
+  DEFAULT_PRO_LIMITS,
+  MAX_APP_BYTES,
+  MAX_APP_FILES,
+  PLANS,
+} from "./shared/quotas.ts"
 import { cloudflareTemplate } from "./scripts/cloudflare-template.ts"
 import { deployment, type Host } from "./scripts/deployment.ts"
 import { legacyViteHubRoutes } from "./scripts/legacy-vitehub-routes.ts"
@@ -215,6 +222,8 @@ export default defineNuxtConfig({
           quotas: {
             enabled: env.boolean({ source: env.source("DROP_QUOTAS"), default: false }),
             plan: env.enum(PLANS, { source: env.source("DROP_DEFAULT_PLAN"), default: "free" }),
+            appBytes: env.number({ source: env.source("DROP_MAX_APP_BYTES"), default: MAX_APP_BYTES }),
+            appFiles: env.number({ source: env.source("DROP_MAX_APP_FILES"), default: MAX_APP_FILES }),
             proDrops: env.number({ optional: true, source: env.source("DROP_PRO_DROPS") }),
             proBytes: env.number({ source: env.source("DROP_PRO_BYTES"), default: DEFAULT_PRO_LIMITS.bytes }),
             proWrites: env.number({ source: env.source("DROP_PRO_WRITES"), default: DEFAULT_PRO_LIMITS.writes }),

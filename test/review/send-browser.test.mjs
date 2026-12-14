@@ -223,7 +223,7 @@ test("a saved pin confirms Send only when visible, and thread actions support ar
     await page.keyboard.press("Escape")
     assert.ok(await more.evaluate((node) => node.matches(":focus")))
     await ui.locator(".thread").getByRole("button", { name: "Close" }).click()
-    await ui.getByRole("button", { name: "Hide comments" }).click()
+    await pickFromMenu(ui, "pins")
     await save(2)
     await ui.getByText("Sent as #2.").waitFor()
   } finally {
@@ -264,8 +264,8 @@ test("a tooltip stays open while writing, and its saved comment stays reachable 
 
     await page.mouse.click(10, 10)
     assert.equal(await tip.isHidden(), true)
-    assert.equal(await ui.locator("[data-act=comment]").getAttribute("aria-label"), "Comments, 1 open")
-    await pickFromMenu(ui, "comments")
+    assert.equal(await ui.locator("[data-action=comments]").getAttribute("aria-label"), "Comments, 1")
+    await pickFromMenu(ui, "list")
     await ui.locator(".list .row-item").click()
     await ui.locator(".thread").getByText("Explain the tax rate", { exact: true }).waitFor()
   } finally {
@@ -322,7 +322,7 @@ test("a read that started before the send was saved doesn't take the sent commen
     await answered
     await page.waitForTimeout(100)
     assert.equal(await pin.count(), 1)
-    assert.equal(await ui.locator(".count").textContent(), "1")
+    assert.equal(await ui.locator("[data-action=comments] .count").textContent(), "1")
   } finally {
     await browser.close()
   }

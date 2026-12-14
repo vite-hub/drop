@@ -174,24 +174,24 @@
   box-shadow: 0 0.375rem 0 -0.25rem rgb(245 158 11 / 0.6);
 }
 
-.typeset .drop-draft-notes[contenteditable="plaintext-only"] {
+.typeset .drop-draft-notes {
+  box-sizing: border-box;
+}
+
+:root[data-drop-draft-mode] .typeset .drop-draft-body[data-draft-source] > .drop-draft-notes {
   cursor: text;
-  white-space: pre-wrap;
-  outline: none;
 }
 
-.typeset .drop-draft-notes[contenteditable="plaintext-only"]:focus {
-  box-shadow: 0 0 0 2px var(--drop-draft-line);
+:root[data-drop-draft-mode] .typeset .drop-draft-body[data-draft-source] > .drop-draft-notes:hover {
+  box-shadow: 0 0 0 1px var(--drop-draft-line);
 }
 
-.typeset .drop-draft-notes[contenteditable]:empty::before {
-  content: attr(data-placeholder);
-  color: var(--muted-foreground);
-  opacity: 0.7;
+.typeset .drop-draft[data-draft-editing] .drop-draft-notes {
+  visibility: hidden;
 }
 
-.typeset .drop-draft-notes[data-saving] {
-  opacity: 0.6;
+.typeset .drop-draft[data-draft-composer] .drop-draft-notes {
+  min-height: 2.25rem;
 }
 
 .typeset .drop-draft-hint {
@@ -200,11 +200,6 @@
   font-family: var(--font-sans);
   font-size: 0.75rem;
   white-space: nowrap;
-}
-
-.typeset .drop-draft-notes[data-saving] ~ .drop-draft-hint,
-.typeset .drop-draft:has(.drop-draft-notes[data-saving]) .drop-draft-hint {
-  visibility: hidden;
 }
 
 @media (width >= 72rem) {
