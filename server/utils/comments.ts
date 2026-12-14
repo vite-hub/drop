@@ -581,7 +581,7 @@ export async function setResolved(
   const messages = commentsSchema.vitehubCommentMessages
   await db
     .update(inboxDeliveries)
-    .set({ done: true, doneBy: actor?.name ?? who?.name })
+    .set({ done: true, doneBy: actor?.name ?? who?.name, snoozedUntil: null })
     .where(
       and(
         inArray(

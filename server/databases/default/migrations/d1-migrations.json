@@ -59,5 +59,6 @@
   "20261213202823_app_uploads": "0054_app_uploads.sql",
   "20261214080000_drop_invitations": "0055_drop_invitations.sql",
   "20261214080001_inbox_message_actor": "0056_inbox_message_actor.sql",
-  "20261214134709_comment_activity_subject": "0057_comment_activity_subject.sql"
+  "20261214134709_comment_activity_subject": "0057_comment_activity_subject.sql",
+  "20261214142224_inbox_snooze": "0058_inbox_snooze.sql"
 }
