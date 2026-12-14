@@ -2,16 +2,14 @@
 import { Placeholder } from "@tiptap/extension-placeholder"
 import { Editor, Extension } from "@tiptap/vue-3"
 import { createEditorCodec } from "comark-ui/editor"
-import { MarkdownEditor } from "vite-hub/ui/markdown-editor"
-import * as v from "valibot"
 import { LIVE_EDITOR_KIT } from "#shared/live-editor"
 import type { DraftPlace } from "~/composables/useViewerFrame"
 import "#shared/typeset.css"
 
 const props = defineProps<{ source: string; place: DraftPlace; storageKey: string; saving: boolean }>()
 const emit = defineEmits<{ commit: [markdown: string]; discard: []; size: [height: number] }>()
-const prompt = usePrompt()
 
+const refuseFiles = () => false
 const codec = createEditorCodec({ kit: { starterKit: { ...LIVE_EDITOR_KIT.starterKit, undoRedo: {} } } })
 const root = useTemplateRef<HTMLElement>("root")
 const editor = shallowRef<Editor>()
@@ -130,31 +128,13 @@ const style = computed(() => {
 })
 
 defineExpose({ commit })
-
-provide(viewerEditorControls, {
-  canUpload: () => false,
-  chooseImage: () => false,
-  async editLink(current) {
-    const previous: string | undefined = current.getAttributes("link").href
-    const href = await prompt({
-      title: previous ? "Edit link" : "Insert link",
-      label: "URL",
-      initial: previous ?? "",
-      confirmLabel: previous ? "Save" : "Insert",
-      schema: previous ? v.pipe(v.string(), v.trim()) : undefined,
-    })
-    if (href === null || current.isDestroyed || !current.isEditable) return
-    const chain = current.chain().focus().extendMarkRange("link")
-    void (href.trim() ? chain.setLink({ href: href.trim() }) : chain.unsetLink()).run()
-  },
-})
 </script>
 
 <template>
   <div ref="root" class="typeset comark-typeset fixed z-20 origin-top-left" :style="style" data-draft-notes-editor>
     <section class="drop-draft drop-draft-overlay">
       <div class="drop-draft-notes" :data-saving="saving ? '' : undefined" :aria-busy="saving">
-        <MarkdownEditor v-if="editor" :editor="editor" />
+        <ViewerEditorContent v-if="editor" :editor="editor" :accept="refuseFiles" />
       </div>
     </section>
   </div>
