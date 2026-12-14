@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { blob } from "@vite-hub/blob"
 import { setBlobRuntimeConfig } from "@vite-hub/blob/runtime/state"
 import { foldName, rankMentionName } from "@vite-hub/comments/client"
-import { createCommentsHandler } from "vite-hub/comments/runtime"
+import { createCommentsHandler, defineCommentsPlugin } from "vite-hub/comments/runtime"
 import { commentsOperations, commentsRuntime } from "vite-hub/comments/server"
 import { H3Event } from "vite-hub/server"
 import { beforeEach, test, vi } from "vite-plus/test"
@@ -278,13 +278,15 @@ test("the Console inbox lists everyone's page threads without disclosing drops s
       scope: kind === "page" ? "site" : `${kind}:${id}`,
     })
   }
-  const pageTools = Symbol.for("vitehub.page-tools")
-  vi.stubGlobal(pageTools, {
+  defineCommentsPlugin({
+    comments,
+    database: async () => state.db,
+    overlay: false,
     siteVisitor: async (req) =>
       req.headers.get("cookie") === "site=reader"
         ? { id: "reader", name: "Reader", kind: "member", roles: ["comments-read", "comments-write"] }
         : undefined,
-  })
+  })({})
   let dualSession
   try {
     state.who = bo
@@ -302,18 +304,20 @@ test("the Console inbox lists everyone's page threads without disclosing drops s
     assert.equal(dualSession.author.id, bo.userId)
   } finally {
     state.who = null
-    vi.unstubAllGlobals()
   }
   const { default: authorize } = await import("../../server/console-authorize.ts")
-  const inbox = async (user) => {
-    const event = request("/_vitehub/rpc", { method: "POST" })
-    const access = await authorize({ via: "console", key: "TEST", user, request: event.req })
-    return (name, input) =>
-      commentsOperations
-        .find((op) => op.name === name)
-        .run(input, { access, event, request: event.req, surface: "console", user })
+  const inbox = (user) => async (name, input) => {
+    const event = request("/_vitehub/rpc", { method: "POST", body: { t: "q", i: "test", m: name, a: [input] } })
+    const grant = await authorize({ via: "console", key: "TEST", user, request: event.req })
+    assert.ok(typeof grant === "object" && "sections" in grant)
+    const access = { sections: grant.sections, user, via: "console", mode: "token" }
+    const operation = commentsOperations.find((op) => op.name === name)
+    if (operation.kind !== "read" && !access.sections.includes("comments")) {
+      throw Object.assign(new Error("The Comments section is read-only"), { status: 403 })
+    }
+    return operation.run(input, { access, event, request: event.req, surface: "console", user })
   }
-  const call = await inbox({ id: "reader", email: bo.email, emailVerified: true })
+  const call = inbox({ id: "reader", email: bo.email, emailVerified: true })
   assert.deepEqual(
     (await call("comments.list", {})).map(({ id }) => id),
     [dualSession.id, "two", "one"],
@@ -332,14 +336,26 @@ test("the Console inbox lists everyone's page threads without disclosing drops s
     ).map(({ id }) => id),
     ["one"],
   )
-  const unverified = await inbox({ id: "reader", email: bo.email })
+  const unverified = inbox({ id: "reader", email: bo.email })
   assert.deepEqual(
     (await unverified("comments.list", { mine: true })).map(({ id }) => id),
+    ["one"],
+  )
+  sql.prepare("UPDATE user SET email_verified = 0 WHERE id = ?").run(bo.userId)
+  assert.deepEqual(
+    (await call("comments.list", { mine: true })).map(({ id }) => id),
     ["one"],
   )
   assert.equal((await call("comments.threads", {})).threads.length, 3)
   assert.deepEqual(await call("comments.list", { subject: { kind: "drop", id: "shared" } }), [])
   assert.equal(await call("comments.get", { threadId: "link" }), null)
+  const ownSession = await call("comments.session", { threadId: "one" })
+  assert.deepEqual(ownSession.capabilities.edit, [])
+  await assert.rejects(call("comments.edit", { threadId: "one", messageId: "one-message", body: "Changed" }), {
+    status: 403,
+  })
+  assert.equal((await call("comments.get", { threadId: "one" })).messages[0].body, "one")
+  await assert.rejects(call("comments.reply", { threadId: "one", body: "Reply" }), { status: 403 })
   await assert.rejects(call("comments.resolve", { threadId: "two" }), { status: 403 })
   await assert.rejects(call("comments.users", { query: "Bo", threadId: "one" }), { status: 403 })
   assert.equal((await call("comments.session", { subject: { kind: "page", id: "/pricing" } })).canWrite, false)
@@ -381,9 +397,9 @@ test("page Comments access does not grant read access to a private Drop's attach
   insertDrop("private", { visibility: "private" })
   insertDrop("image", { parent_id: "private", kind: "image", content_type: "image/png" })
   const subject = { kind: "page", id: "/drops" }
-  const visitor = { id: "site-access:member", name: "Console Member", siteRoles: ["comments-read", "comments-write"] }
+  const visitor = { id: "site-access:member", name: "Console Member" }
   const read = (user) => comments.options.readAttachment("image", { user, thread: { subject } })
-  assert.equal(await comments.can({ user: visitor, action: "read", subject }), true)
+  assert.equal(await comments.can({ user: visitor, action: "read", subject, console: true }), true)
   assert.equal(await read(visitor), null)
 
   const owner = await read({ id: who.userId, name: who.name, identity: who })
@@ -396,7 +412,7 @@ test("page Comments access does not grant read access to a private Drop's attach
   assert.equal(await read(visitor), null, "the image's own share cannot override the parent check")
 })
 
-test("an image sent from the toolbar on Drop's own pages is a blob of its own, for admins only", async (t) => {
+test("an authorized page upload stores its own blob and checks permissions before storage", async (t) => {
   // Use the pinned runtime and filesystem driver so unsupported write options cannot pass a permissive stub.
   const base = await mkdtemp(join(tmpdir(), "drop-page-image-"))
   setBlobRuntimeConfig({ store: { driver: "fs", base } })
@@ -431,8 +447,26 @@ test("an image sent from the toolbar on Drop's own pages is a blob of its own, f
   assert.match(await store(as(admin), { name: "photo.gif", size: png.byteLength, data: png }), /\/photo\.png$/)
   await assert.rejects(store(as(admin), { name: "a.txt", size: 2, data: new Uint8Array([104, 105]) }), { status: 400 })
   await assert.rejects(store(as(admin), { name: "big.png", size: 5 * 1024 * 1024, data: png }), { status: 413 })
-  for (const user of [as(bo), as(who), null, { id: "guest:1", name: "Guest", guest: true }])
-    await assert.rejects(store(user), { status: 404 })
+  const api = createCommentsHandler({ comments, realtime: false })
+  const upload = () =>
+    api.fetch(
+      new Request("https://drop.example/_vitehub/comments/attachments", {
+        method: "POST",
+        headers: { origin: "https://drop.example", "content-type": "application/json" },
+        body: JSON.stringify({
+          subject,
+          name: "shot.png",
+          type: "image/png",
+          data: Buffer.from(png).toString("base64"),
+        }),
+      }),
+    )
+  for (const person of [bo, who, null]) {
+    state.who = person
+    assert.equal((await upload()).status, 403)
+  }
+  state.who = admin
+  assert.equal((await upload()).status, 200)
 
   // Only keys of that exact shape read from the store; anything else is still an image drop's id.
   for (const other of [

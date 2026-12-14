@@ -309,6 +309,7 @@ const entry = `
       const folderItems = ["Plan", "Pull request", "Notes"].map((title, index) => ({
         id: "d" + index, link: "l" + index, slug: "", title, kind: "markdown", approved: false, pr: index === 1,
       }))
+      const folderLink = item => "/drops/" + item.id
       const dock = Vue.ref(null)
       const showList = Vue.ref(false)
       const pageTabRef = Vue.ref(null)
@@ -355,7 +356,10 @@ const entry = `
         panel: () => "Comment list",
         decision: pageTab,
         ...(inFolder ? {
-          below: () => Vue.h(FolderNav, { folder: "Reviews", folderTo: "/drops/folder", items: folderItems, at: 1, to: item => "/drops/" + item.id }),
+          below: () => Vue.h(FolderNav, {
+            folder: "Reviews", list: { to: "/drops/folder", items: folderItems, link: folderLink },
+            items: folderItems, at: 1, to: folderLink,
+          }),
         } : {}),
         toolbar: () => withPrompt ? [
           ...["Drop", "View", "Mark"].map(label => Vue.h("button", { style: { width: "44px" } }, label)),

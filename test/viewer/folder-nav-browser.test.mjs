@@ -140,7 +140,7 @@ const entry = `
       const nav = () =>
         Vue.h(FolderNav, {
           folder: drop.value.folderReview.folder.title,
-          folderTo: folder.to(drop.value.folderReview.folder),
+          list: { to: folder.to(drop.value.folderReview.folder), items: folder.items.value, link: folder.to },
           items: folder.items.value,
           at: folder.at.value,
           to: folder.to,

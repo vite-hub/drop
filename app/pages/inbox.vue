@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { breakpointsTailwind } from "@vueuse/core"
 import type { InboxItem } from "#shared/inbox"
-import type { InboxView } from "~/utils/inbox"
+import type { InboxNav, InboxView } from "~/utils/inbox"
 
 useSeoMeta({ title: "Inbox", robots: "noindex, nofollow" })
 
@@ -86,6 +86,20 @@ const rows = computed(() =>
   }),
 )
 const rowIndex = computed(() => rows.value.findIndex((row) => row.id === itemId.value))
+const router = useRouter()
+const nav = computed<InboxNav | undefined>(() =>
+  showList.value
+    ? undefined
+    : {
+        at: rowIndex.value,
+        hasMore: Boolean(next.value),
+        items: rows.value.map((row) => ({
+          id: row.id,
+          title: row.drop?.title ?? (row.subject || row.body),
+          to: router.resolve({ path: "/inbox", query: { ...viewQuery.value, ...inboxQuery(row) } }).fullPath,
+        })),
+      },
+)
 const scroll = useTemplateRef("scroll")
 if (import.meta.client) {
   watchEffect(() => {
@@ -98,13 +112,13 @@ if (import.meta.client) {
   })
 }
 async function step(by: number) {
-  if (composing.value || document.querySelector('[aria-modal="true"], :modal')) return
+  if (composing.value || document.querySelector('[aria-modal="true"], :modal')) return false
   const index = rowIndex.value < 0 ? (by > 0 ? 0 : rows.value.length - 1) : rowIndex.value + by
   if (index === rows.value.length && next.value) await list.value.more()
   const item = rows.value[index]
-  if (!item) return
-  await go({ ...viewQuery.value, ...inboxQuery(item) })
+  if (!item || (await go({ ...viewQuery.value, ...inboxQuery(item) }))) return false
   scroll.value?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" })
+  return true
 }
 
 useEventListener(
@@ -431,6 +445,7 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
           :key="`${dropId}@${version ?? ''}`"
           :version="version"
           :step="step"
+          :nav="nav"
           :action="inboxAction"
           :undo="{ available: undoAvailable, run: runUndo }"
         >
