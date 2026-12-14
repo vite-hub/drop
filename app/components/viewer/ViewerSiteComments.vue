@@ -10,6 +10,7 @@ const props = defineProps<{
   pageUrl: (comment: DropComment) => string | undefined
 }>()
 const emit = defineEmits<{
+  copyLink: [comment: DropComment]
   focus: [comment: DropComment]
   resolve: [id: string, resolved: boolean]
   review: [url: string]
@@ -100,6 +101,7 @@ function pageLabel(comment: DropComment) {
           <button
             :data-comment-id="comment.id"
             class="flex min-w-0 cursor-pointer items-center gap-2 text-left outline-none before:absolute before:inset-0"
+            :class="{ 'pr-8': !comment.delivery }"
             type="button"
             @click="emit('focus', comment)"
           >
@@ -121,6 +123,16 @@ function pageLabel(comment: DropComment) {
               >{{ pageLabel(comment) }}</span
             >
           </button>
+          <UiTooltip v-if="!comment.delivery" text="Copy link">
+            <UiButton
+              :aria-label="`Copy link to comment #${comment.n}`"
+              class="absolute top-2 right-2 touch-manipulation text-muted before:absolute before:-inset-2"
+              icon="i-mingcute-link-line"
+              size="xs"
+              variant="ghost"
+              @click="emit('copyLink', comment)"
+            />
+          </UiTooltip>
           <p v-if="comment.body" class="line-clamp-2 text-sm text-pretty wrap-anywhere">{{ comment.body }}</p>
           <p v-else-if="comment.quote" class="line-clamp-2 text-sm text-muted">{{ comment.quote }}</p>
           <div class="relative mt-auto flex min-h-6 items-center gap-3 text-xs text-muted">

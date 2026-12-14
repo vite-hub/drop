@@ -1,3 +1,4 @@
+import { createCompressor } from "vite-hub/compress"
 import assert from "node:assert/strict"
 import { beforeEach, test } from "vite-plus/test"
 import { runInNewContext, Script } from "node:vm"
@@ -663,6 +664,18 @@ test("mutable asset names revalidate on storage reads, cache hits, and after rep
     delete globalThis.caches
     state.authSecret = undefined
   }
+})
+
+test("Compress leaves blob byte ranges intact even for compressible app files", async () => {
+  const { load, origin } = await cachedAppFor("range-css", ["style.css"])
+  const headers = { range: "bytes=4-", "accept-encoding": "gzip" }
+  const partial = await load("style.css", headers)
+  const compressor = createCompressor({ threshold: 0 })
+  const response = await compressor.respond(new Request(origin + "/style.css", { headers }), partial)
+  assert.equal(response, partial)
+  assert.equal(response.status, 206)
+  assert.equal(response.headers.get("content-range"), "bytes 4-9/10")
+  assert.equal(await response.text(), "456789")
 })
 
 test("a warmed cache preserves stale and matching If-Range validators after republishing", async () => {

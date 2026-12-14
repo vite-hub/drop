@@ -1287,12 +1287,23 @@ await step("19. A shared folder delivers site comments only to followers who can
     items.filter((item) => item !== delivery).every((item) => item.drop.label === `north.${host}/orders`),
     "north has its own preview label",
   )
+  await owner.grantPermissions(["clipboard-read", "clipboard-write"], { origin: origin.origin })
+  const review = await tab(owner)
+  await open(review, `/drops/${id}`)
+  const row = review.getByRole("listitem").filter({ hasText: delivery.body })
+  await row.getByRole("button", { name: "Copy link to comment" }).click()
+  await review.getByText("Link to the comment copied").waitFor()
+  const link = await review.evaluate(() => navigator.clipboard.readText())
+  assert.equal(link, new URL(delivery.drop.url, origin).href)
+  check(!new URL(review.url()).searchParams.has("comment"), "copying leaves the thread closed")
+  await review.close()
+
   const page = await follower.newPage()
   const seen = page.waitForResponse(
     (response) => new URL(response.url()).pathname === `/api/drops/${id}/seen` && response.request().method() === "PUT",
     { timeout: WAIT },
   )
-  await Promise.all([open(page, delivery.drop.url), seen])
+  await Promise.all([open(page, link), seen])
   assert.ok((await seen).ok())
   await page.getByText(delivery.body, { exact: true }).first().waitFor({ timeout: WAIT })
   const readIds = async () => (await inbox()).items.filter((item) => item.read).map((item) => item.id)

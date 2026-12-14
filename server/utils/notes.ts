@@ -4,7 +4,6 @@ import { verifyMcpRequest } from "vite-hub/auth/mcp"
 import { db } from "vite-hub/database"
 import { siteAddress, siteMatches } from "#shared/review"
 import type { ReviewTarget } from "#shared/review-host"
-import { hex, sha256 } from "#shared/utils/bytes"
 import { drops, user } from "../databases/default/index"
 import { siteCoversDrop } from "./content-origin"
 import { findDrop, permissions } from "./drops"
@@ -160,6 +159,5 @@ export async function notesIndex(who: Identity) {
     : []
   const reviews = await commentableReviews(who)
   const origins = [...new Set([...reviews, ...notes.flatMap((row) => (row.siteUrl ? [row.siteUrl] : []))])].toSorted()
-  const body = JSON.stringify({ origins })
-  return { body, etag: `"${hex(await sha256(new TextEncoder().encode(body)))}"` }
+  return { origins }
 }

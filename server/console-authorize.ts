@@ -28,7 +28,7 @@ export default defineConsoleAuthorize(async (context) => {
         consoleReaders.set(context.request, {
           id,
           name: context.user.name || "Member",
-          ...(person ? { authorIds: [id, person.id] } : {}),
+          ...(person ? { authorIds: [person.id] } : {}),
         })
         return MEMBER
       }

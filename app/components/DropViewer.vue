@@ -46,7 +46,7 @@ import {
   type ConnectionStatusState,
   createCommentVisibility,
 } from "vite-hub/ui"
-import "vite-hub/ui/styles.css"
+import "vite-hub/ui/styles/review.css"
 
 const {
   publicView = false,
@@ -611,7 +611,7 @@ watch(floatShown, async (open) => {
   if (floatShown.value) floatRef.value?.querySelector<HTMLElement>("[data-comment-editor] textarea")?.focus()
 })
 watch(
-  () => pinThread.value && (popover.value?.type === "thread" ? popover.value.id : null),
+  () => pinThread.value && popoverRef.value,
   async (open) => {
     if (!open) return
     await nextTick()
@@ -2923,7 +2923,7 @@ watch(
   </DefineActivity>
   <DefineComposer>
     <div id="drop-site-composer" v-show="siteRef?.pending" class="flex min-h-0 flex-1 flex-col" />
-    <ViewerCommentThread
+    <LazyViewerCommentThread
       v-if="popover && !siteRef?.pending"
       :key="popover.type === 'thread' ? popover.id : 'new'"
       ref="popoverRef"
@@ -3085,6 +3085,7 @@ watch(
             :drop="drop"
             :reviewing="commentsOpen && drop.canComment && annotationsEnabled && !editing"
             :screenshots="screenshots"
+            @copy-link="copyCommentLink"
             @focus="focusComment"
             @resolve="resolve"
           />
