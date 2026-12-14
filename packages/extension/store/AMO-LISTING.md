@@ -33,7 +33,7 @@ Press Drop next to the address bar, then click anything on the page and write a 
 
 **Where comments go**
 
-If someone made a review of the site and shared it with you, your comments go to that review, and everyone on it sees them. Otherwise they go to your private notes in your Drop, one set of notes per site. You can switch in the comment list.
+If someone made a review of the site and shared it with you, your comments go to that review, and everyone on it sees them. Otherwise they go to your private notes in your Drop, one set of notes per site. Drop honors choices saved in earlier versions.
 
 **Your Drop**
 

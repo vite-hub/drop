@@ -204,7 +204,7 @@ test("same-name repliers stay distinct and a late author photo cannot replace th
 test("a wide stack groups with a nearby pin and both threads open by pointer", async () => {
   const browser = await chromium.launch()
   try {
-    const { ui } = await open(browser, {
+    const { page, ui } = await open(browser, {
       near: true,
       threads: () => [
         thread(
@@ -224,7 +224,8 @@ test("a wide stack groups with a nearby pin and both threads open by pointer", a
         .filter({ hasText: `Note ${number}` })
         .click()
       await ui.locator(".thread:not([hidden])").getByText(`Note ${number}`, { exact: true }).waitFor()
-      await ui.locator(".thread").getByRole("button", { name: "Close", exact: true }).click()
+      await page.mouse.click(10, 10)
+      assert.ok(await ui.locator(".thread").isHidden())
     }
   } finally {
     await browser.close()

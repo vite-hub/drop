@@ -124,7 +124,9 @@ Presence needs a Drop with Realtime rooms, which Cloudflare and a VPS have. It l
 
 On the site, each open comment shows as a pin with its author's picture on the element it was left on, or their initials when they have none. Pointing at a pin outlines that element. A pin on a button or link sits beside it, and pins on one spot become one pin with their count.
 
-A comment whose element the page no longer has, or has with other words, is **outdated**: it gets no pin, since any place for it would be a guess. The list keeps outdated comments behind its **N outdated** toggle, each with the screenshot it came with. Resolved comments hide the same way, behind **Resolved**.
+Choose **More** (⋯) → **All comments** to see the comments on this page. If there's just one open thread and no other comments, it opens directly. Otherwise, point to a comment or use the arrow keys to highlight its spot. Press **Enter** to open the thread and **Esc** to return to the list. Click outside to close both.
+
+If the page no longer has the element or its words have changed, Drop marks the comment **outdated** and hides its pin. Select the counts at the bottom of the list to see resolved and outdated comments. Open an outdated thread to see its original screenshot, when available.
 
 The site review lists every comment, newest first. To share a thread, choose **Copy link** at the top right of its comment. Each screenshot opens with the box drawn on it, and people reply there. Screenshots share the site review's sharing, lifetime, and Trash, and count toward its owner's storage.
 

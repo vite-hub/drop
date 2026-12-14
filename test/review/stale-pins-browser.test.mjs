@@ -137,13 +137,19 @@ test("pins of comments whose element changed or is gone don't land elsewhere on 
     await pickFromMenu(ui, "list")
     const rows = ui.locator(".list .row-item")
     assert.equal(await rows.count(), 3)
+    await rows.filter({ hasText: "Note 5" }).hover()
+    const outline = ui.locator("div.mark")
+    await outline.waitFor()
+    assert.ok(Math.abs((await outline.boundingBox()).y + 3 - heading.y) < 1)
     const toggle = ui.getByText("2 outdated")
     await toggle.click()
     assert.equal(await rows.count(), 5)
-    await ui
-      .locator(".list .row-item", { hasText: "Note 3" })
-      .getByText('Outdated: button "Reset defaults" isn\'t on the page now')
-      .waitFor()
+    await rows.filter({ hasText: "Note 3" }).getByText("Outdated").click()
+    await ui.locator(".thread").getByText('Outdated: the page no longer has button "Reset defaults"').waitFor()
+    await page.keyboard.press("Escape")
+    assert.equal(await rows.count(), 5)
+    await toggle.click()
+    assert.equal(await rows.count(), 3)
   } finally {
     await browser.close()
   }
