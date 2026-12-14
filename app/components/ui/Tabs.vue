@@ -17,7 +17,7 @@ defineProps<{
         :value="item.value"
         :class="
           twMerge(
-            'flex items-center justify-center gap-1.5 rounded-md px-2 font-medium whitespace-nowrap text-muted transition-colors hover:text-default focus-visible:outline-2',
+            'flex items-center justify-center gap-1.5 rounded-md px-2 font-medium whitespace-nowrap text-toned transition-colors hover:text-highlighted focus-visible:outline-2',
             size === 'xs' ? 'h-6 text-xs' : 'h-8 px-2.5 text-sm',
             model === item.value && ['bg-default text-highlighted shadow-xs dark:bg-accented', ui?.indicator],
             ui?.trigger,

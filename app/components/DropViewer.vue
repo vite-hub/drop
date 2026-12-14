@@ -19,7 +19,7 @@ import { highlightedScreenshot } from "#shared/review-image"
 import { clock, startTime } from "#shared/video-time"
 import type { DocHeader, DocHeaderFact, DocHeaderFolder, DocHeaderKindIcon, DocHeaderWho } from "#shared/doc-header"
 import { knownAgent } from "#shared/agents"
-import { feedbackMarkdown, feedbackPrompt, feedbackUrl, waitingForAnswer } from "#shared/feedback"
+import { commentPrompt, feedbackMarkdown, feedbackPrompt, feedbackUrl, waitingForAnswer } from "#shared/feedback"
 import { describeTime } from "comark-time"
 import { sitePageUrl } from "#shared/review"
 import { resourceLabel } from "#shared/resources"
@@ -684,7 +684,8 @@ watch(floatShown, async (open) => {
   if (!open) return
   await nextTick()
   await whenHeld()
-  if (floatShown.value) floatRef.value?.querySelector<HTMLElement>("[data-comment-editor] textarea")?.focus()
+  if (floatShown.value && !keepThreadFocus.value)
+    floatRef.value?.querySelector<HTMLElement>("[data-comment-editor] textarea")?.focus()
 })
 watch(
   () => pinThread.value && popoverRef.value,
@@ -1924,6 +1925,12 @@ function copyCommentLink(comment: DropComment) {
   const url = site ? site.link(link.value, comment) : `${link.value}?comment=${comment.n}`
   void copy(url, { announce: "Link to the comment copied" })
 }
+function copyCommentPrompt(comment: DropComment) {
+  const item = waiting.value.find((thread) => thread.id === comment.id)
+  if (!item) return notify.alert("This comment isn't waiting for an answer.")
+  const url = site?.link(link.value, item) ?? feedbackUrl(drop.value, link.value, item)
+  void copy(commentPrompt(url, item), { announce: "Prompt copied" })
+}
 async function copyCommentImage(comment: DropComment, url: string) {
   try {
     const png = $fetch<Blob>(url, { responseType: "blob" })
@@ -1979,7 +1986,7 @@ function navigateSite(url?: URL, initial?: boolean) {
   site?.select(url)
 }
 
-async function focusComment(comment: DropComment) {
+async function focusComment(comment: DropComment, { keepFocus: preserveFocus = false } = {}) {
   if (site) {
     const target = sitePageUrl(drop.value.siteUrl, comment.page)
     if (target) {
@@ -1987,7 +1994,8 @@ async function focusComment(comment: DropComment) {
       site.select(target, comment)
     }
   }
-  popover.value = { type: "thread", id: comment.id, x: 0, y: 0 }
+  popover.value = { type: "thread", id: comment.id, x: 0, y: 0, keepFocus: preserveFocus }
+  const opened = popover.value
   showComments()
   if (isApp.value && comment.page && comment.page !== page.value) {
     page.value = comment.page
@@ -2005,9 +2013,9 @@ async function focusComment(comment: DropComment) {
       reportClientError("video-frame", error, { drop: drop.value.id })
       return null
     })
-    if (!still || popover.value?.type !== "thread" || popover.value.id !== comment.id) return
+    if (!still || popover.value !== opened) return
     showFrame(still)
-    popover.value = { type: "thread", id: comment.id, x: 0, y: 0 }
+    popover.value = { ...opened }
     return
   }
   if (comment.pdfPage !== null && pdf.value) {
@@ -2018,15 +2026,16 @@ async function focusComment(comment: DropComment) {
       reportClientError("pdf-page", error, { drop: drop.value.id })
       return null
     })
-    if (!still || popover.value?.type !== "thread" || popover.value.id !== comment.id) return
+    if (!still || popover.value !== opened) return
     showPage(still)
-    popover.value = { type: "thread", id: comment.id, x: 0, y: 0 }
+    popover.value = { ...opened }
     return
   }
   await nextTick()
   send({ type: "focus", id: comment.id, open: false })
 }
 
+const keepThreadFocus = computed(() => popover.value?.type === "thread" && popover.value.keepFocus)
 async function openLinkedComment() {
   const n = Number(route.query.comment)
   if (!n || !hasComments.value || threadComment.value?.n === n) return
@@ -2040,7 +2049,7 @@ async function openLinkedComment() {
     return notify.say(`Comment #${n} isn't on this version`, { icon: COMMENT_ICON })
   if (!site) activityScope.value = [comment.id]
   commentsStatus.value = comment.resolved ? "resolved" : "open"
-  void focusComment(comment)
+  void focusComment(comment, { keepFocus: inInbox.value })
 }
 onMounted(openLinkedComment)
 watch(() => (site || inInbox.value) && route.query.comment, openLinkedComment)
@@ -3097,6 +3106,7 @@ watch(
       :draft="popover.type === 'new' ? popover.body : undefined"
       :draft-error="popover.type === 'new' ? popover.error : undefined"
       :floating="pinThread"
+      :keep-focus="keepThreadFocus"
       :can-accept="canAccept"
       :accepting="Boolean(accepting) && accepting === threadComment?.id"
       :version="drop.version"
@@ -3104,6 +3114,7 @@ watch(
       @cancel="backToComments"
       @copy-image="copyCommentImage"
       @copy-link="copyCommentLink"
+      @copy-prompt="copyCommentPrompt"
       @delete="removeComment"
       @delete-reply="(id, replyId) => state.removeReply(id, replyId)"
       @resolve="resolve"
@@ -3268,6 +3279,7 @@ watch(
             @comment="commentOnPage"
             @navigate="navigateSite"
             @copy-link="copyCommentLink"
+            @copy-prompt="copyCommentPrompt"
             @focus="focusComment"
             @resolve="resolve"
           />
@@ -3394,6 +3406,7 @@ watch(
           :class="{ invisible: siteRef?.capturing }"
           :hidden="editing"
           :open="dockOpen"
+          :keep-focus="keepThreadFocus"
           :overlay="Boolean(lightbox)"
           :settle="whenHeld"
           :heading="popover?.type === 'new' || siteRef?.pending ? 'row' : 'none'"

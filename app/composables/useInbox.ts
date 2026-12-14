@@ -42,6 +42,13 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
     }
   }
 
+  if (import.meta.client) {
+    const refreshLoaded = () => {
+      if (view === "pending" || page.status.value !== "idle") void refresh()
+    }
+    onMounted(() => useLiveInbox(() => me.value?.id, key, refreshLoaded))
+  }
+
   async function more() {
     if (!next.value || loadingMore.value) return
     loadingMore.value = true

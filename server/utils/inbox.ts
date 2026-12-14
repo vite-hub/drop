@@ -25,8 +25,10 @@ import { isSitePattern, siteCovers, siteHost } from "#shared/review"
 import { dropSeen, inboxDeliveries, inboxFollows, inboxMessages, user as users } from "../databases/default/index"
 import { actorOf, dropThread } from "./comments"
 import { type DropRow, findDrop, findDrops, permissions, toSummary } from "./drops"
-import { type Identity, identityOf, roleOf } from "./identity"
+import { type Identity, identityOf } from "./identity"
+import { appRole } from "#shared/roles"
 import { canInvite, privateNote } from "./drops/invitations"
+import { nextInboxWake, notifyInbox, scheduleInboxWake } from "./inbox-notices"
 import { labelId } from "./labels"
 import { isMember, membersOnly } from "./members"
 import { teamsOfPeople } from "./teams"
@@ -90,7 +92,7 @@ export async function deliverComment(thread: CommentThread, message: CommentMess
   const ids = [...found.keys()]
   const [accounts, teams] = await Promise.all([
     db
-      .select({ id: users.id, name: users.name, email: users.email, emailVerified: users.emailVerified })
+      .select({ id: users.id, name: users.name, email: users.email, role: users.role })
       .from(users)
       .where(
         and(
@@ -109,7 +111,7 @@ export async function deliverComment(thread: CommentThread, message: CommentMess
       !permissions(drop, {
         ...account,
         userId,
-        role: roleOf(account),
+        role: appRole(account.role),
         actorKind: "browser",
         actorName: account.name,
         image: null,
@@ -121,6 +123,7 @@ export async function deliverComment(thread: CommentThread, message: CommentMess
     const { kind, folderId } = found.get(userId)!
     rows.push({ userId, messageId: message.id, dropId: drop.id, kind, folderId, at })
   }
+  const recipients: string[] = []
   for (const values of chunkParameters(rows, { per: 6 })) {
     const delivery = db
       .insert(inboxDeliveries)
@@ -139,22 +142,13 @@ export async function deliverComment(thread: CommentThread, message: CommentMess
         setWhere: sql`${rankOf("excluded.kind")} > ${rankOf("inbox_deliveries.kind")}
           OR (excluded.kind = 'mention' AND inbox_deliveries.kind = 'mention' AND excluded.at > inbox_deliveries.at)`,
       })
-    if (!only) {
-      await delivery
-      continue
-    }
     const refreshed = await delivery.returning({ userId: inboxDeliveries.userId })
-    if (refreshed.length)
-      await db.delete(dropSeen).where(
-        and(
-          eq(dropSeen.messageId, message.id),
-          inArray(
-            dropSeen.userId,
-            refreshed.map(({ userId }) => userId),
-          ),
-        ),
-      )
+    const changed = refreshed.map(({ userId }) => userId)
+    if (only && changed.length)
+      await db.delete(dropSeen).where(and(eq(dropSeen.messageId, message.id), inArray(dropSeen.userId, changed)))
+    recipients.push(...changed)
   }
+  await notifyInbox(recipients)
 }
 
 type Row = {
@@ -412,11 +406,15 @@ export async function listInbox(
   view?: InboxListView,
   folderId?: string,
 ): Promise<InboxPage> {
-  const followed = await db
-    .select({ id: inboxFollows.dropId, queue: inboxFollows.queue, at: inboxFollows.at })
-    .from(inboxFollows)
-    .where(eq(inboxFollows.userId, who.userId))
-    .orderBy(inboxFollows.at, inboxFollows.dropId)
+  const now = Date.now()
+  const [followed, wake] = await Promise.all([
+    db
+      .select({ id: inboxFollows.dropId, queue: inboxFollows.queue, at: inboxFollows.at })
+      .from(inboxFollows)
+      .where(eq(inboxFollows.userId, who.userId))
+      .orderBy(inboxFollows.at, inboxFollows.dropId),
+    includeSent && view === "pending" && !cursor && !folderId ? nextInboxWake(who.userId, now + 1) : null,
+  ])
 
   const items: InboxItem[] = []
   const known = await findDrops(
@@ -438,7 +436,6 @@ export async function listInbox(
   const fetched = INBOX_PAGE * 2
   let from = cursorFrom(cursor)
   let drained = false
-  const now = Date.now()
   for (let round = 0; round < 4 && !drained && items.length <= INBOX_PAGE; round++) {
     const sources = await newest(who.userId, from, fetched, includeSent, hasQueue, now, view)
     const merged = sources.flat().sort((a, b) => {
@@ -463,7 +460,13 @@ export async function listInbox(
   }
   const page = items.slice(0, INBOX_PAGE)
   const next = items.length > INBOX_PAGE || !drained ? from : null
-  return { items: page, following, followedFolders, ...(next ? { next: `${next.at}.${next.id}` } : {}) }
+  return {
+    items: page,
+    following,
+    followedFolders,
+    ...(wake !== null ? { nextWakeIn: Math.max(0, wake - Date.now()) } : {}),
+    ...(next ? { next: `${next.at}.${next.id}` } : {}),
+  }
 }
 
 const ReadIds = v.pipe(
@@ -570,6 +573,10 @@ export async function readInbox(
     updates.push(update.returning({ id: inboxMessages.id }))
   }
   const changed = await Promise.all(updates)
+  if (changed.some((rows) => rows.length)) {
+    if (snoozeUntil) await scheduleInboxWake(event, who.userId, snoozeUntil)
+    await notifyInbox([who.userId], event)
+  }
   if (!markRead && changed.flat().length !== tasks.length + comments.length + messages.length)
     throw new HTTPError({ status: 409, statusText: "Inbox changed. Refresh before updating the remaining items." })
   return { ok: true as const }
@@ -602,6 +609,7 @@ export async function followInbox(event: H3Event, who: Identity, input: v.InferO
           ),
         ),
     ])
+    await notifyInbox([who.userId], event)
     return { ok: true as const }
   }
   const drop = await findDrop(dropId, event)
@@ -619,6 +627,7 @@ export async function followInbox(event: H3Event, who: Identity, input: v.InferO
       set: { queue: queue ?? sql`inbox_follows.queue` },
     })
     .returning({ queue: inboxFollows.queue })
+  await notifyInbox([who.userId], event)
   return { ok: true as const, ...(subscription?.queue && { queue: true }) }
 }
 
@@ -753,6 +762,7 @@ export async function sendInbox(event: H3Event, who: Identity, raw: InboxSend, d
         snoozedUntil: null,
       },
     })
+  await notifyInbox([message.recipientId, message.senderId], event)
   return { id, conversationId }
 }
 

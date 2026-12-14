@@ -40,10 +40,10 @@ const roleLabel = computed(() => ({ admin: "Admin", editor: "Editor", member: "M
           : 'h-12 w-full gap-2 px-2 text-left hover:bg-accented/60 data-[state=open]:bg-accented'
       "
       type="button"
-      aria-label="Account menu"
     >
       <UiAvatar
         :alt="me?.name ?? 'You'"
+        aria-hidden="true"
         :class="compact ? 'rounded-md' : 'rounded-lg'"
         :src="me?.image ?? undefined"
         :size="compact ? 'xs' : 'md'"
@@ -55,11 +55,18 @@ const roleLabel = computed(() => ({ admin: "Admin", editor: "Editor", member: "M
         </span>
         <Icon name="i-mingcute-selector-vertical-line" class="size-4 shrink-0 text-dimmed" />
       </template>
+      <span class="sr-only">Account menu</span>
     </button>
 
     <template #account>
       <div class="flex min-w-0 items-center gap-2.5 py-0.5">
-        <UiAvatar :alt="me?.name ?? 'You'" class="rounded-lg" :src="me?.image ?? undefined" size="md" />
+        <UiAvatar
+          :alt="me?.name ?? 'You'"
+          aria-hidden="true"
+          class="rounded-lg"
+          :src="me?.image ?? undefined"
+          size="md"
+        />
         <div class="min-w-0">
           <p class="truncate text-sm font-medium text-highlighted">{{ me?.name }}</p>
           <p class="truncate text-xs font-normal text-muted">{{ me?.email }}</p>

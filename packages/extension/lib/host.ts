@@ -113,12 +113,10 @@ async function openInDrop(
   url.hash = encodeURIComponent(held.token)
   if (what === "share") url.search = "share=1"
   if (what === "copy-link" || what === "copy-prompt") url.search = DROP_WINDOW[what]
-  if (what !== "copy-prompt") {
-    if (path && path !== "/") url.searchParams.set("path", path)
-    if (comment) {
-      url.searchParams.set("comment", String(comment))
-      if (reply) url.searchParams.set("reply", reply)
-    }
+  if (what !== "copy-prompt" && path && path !== "/") url.searchParams.set("path", path)
+  if (comment) {
+    url.searchParams.set("comment", String(comment))
+    if (reply) url.searchParams.set("reply", reply)
   }
   if (what === "review" || what === "share") await browser.tabs.create({ url: url.href })
   else await browser.windows.create({ url: url.href, type: "popup", width: 420, height: 360 })

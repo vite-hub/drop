@@ -11,7 +11,7 @@ const prompting = doc === null && "prompt" in route.query
 const copying = prompting || (doc === null && "copy" in route.query)
 const sharing = doc === null && "share" in route.query
 const number = Number(route.query.comment)
-const comment = doc === null && !prompting && Number.isSafeInteger(number) && number > 0 ? number : 0
+const comment = doc === null && Number.isSafeInteger(number) && number > 0 ? number : 0
 const reply = comment && typeof route.query.reply === "string" ? route.query.reply : undefined
 const what = prompting ? "prompt" : reply ? "reply link" : comment ? "comment link" : "review's link"
 const link = ref("")
@@ -36,6 +36,7 @@ onMounted(async () => {
   if (!doc && !token)
     return (error.value = `Press Comment on the site first, then ${copying ? "copy" : "open"} the review from there.`)
   if (!me.value) return
+  if (prompting && "comment" in route.query && !comment) return (error.value = "Invalid comment number.")
   try {
     const path = typeof route.query.path === "string" ? route.query.path : undefined
     const found = await openReview(
@@ -49,7 +50,10 @@ onMounted(async () => {
     if (!prompting) link.value = withActions(found.link)
     else {
       const text = "prompt" in found ? found.prompt : null
-      if (!text) return (error.value = "No comment on this review is waiting for an answer.")
+      if (!text)
+        return (error.value = comment
+          ? `Comment #${comment} isn't waiting for an answer.`
+          : "No comment on this review is waiting for an answer.")
       link.value = text
     }
     await copyLink()

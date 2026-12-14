@@ -92,12 +92,10 @@ export function useSitePreview(drop: Ref<DropDetail>, all: Ref<DropComment[]>) {
     const target = comment ? sitePageUrl(site.value, comment.page) : address.value
     const url = new URL(base)
     if (target) {
-      for (const [key, value] of reviewQuery(site.value, target)) url.searchParams.set(key, value)
       const source =
         comment?.build ??
         (target.origin === address.value?.origin ? (comment ? revision.value : currentBuild()) : undefined)
-      if (source?.pr) url.searchParams.set("pr", source.pr)
-      if (source?.commit) url.searchParams.set("commit", source.commit)
+      for (const [key, value] of reviewQuery(site.value, target, source)) url.searchParams.set(key, value)
     }
     if (comment?.n) url.searchParams.set("comment", String(comment.n))
     return url.href

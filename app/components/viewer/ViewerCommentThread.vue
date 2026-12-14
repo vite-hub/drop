@@ -2,6 +2,7 @@
 import { CommentComposer, type CommentComposerSubmit, CommentThread } from "vite-hub/ui"
 import { type CommentCan, commentPlaceholder } from "vite-hub/ui/headless"
 import type { DropdownMenuItem } from "~/utils/controls"
+import { awaitsAgent } from "#shared/feedback"
 import { COMMENT_IMAGE_TYPES, type CommentInput } from "#shared/schemas"
 import type { DropComment, SiteReviewItem } from "#shared/types"
 
@@ -20,6 +21,7 @@ const props = defineProps<{
   draft?: string
   draftError?: string
   floating?: boolean
+  keepFocus?: boolean
 }>()
 const emit = defineEmits<{
   submit: [body: string, files: File[], mentions: string[]]
@@ -28,6 +30,7 @@ const emit = defineEmits<{
   delete: [id: string]
   deleteReply: [id: string, replyId: string]
   copyLink: [comment: DropComment]
+  copyPrompt: [comment: DropComment]
   copyImage: [comment: DropComment, url: string]
   suggest: [text: string]
   accept: [id: string]
@@ -68,6 +71,7 @@ watch(linked, (marker) => marker?.closest('[data-slot="comment-reply"]')?.scroll
   flush: "post",
 })
 onMounted(() => {
+  if (props.keepFocus) return
   const field = card.value?.querySelector<HTMLTextAreaElement>(
     suggesting.value ? "[data-suggestion] textarea" : "textarea",
   )
@@ -107,6 +111,12 @@ const menu = computed<DropdownMenuItem[][]>(() => {
     const actions: DropdownMenuItem[] = [
       { label: "Copy link", icon: "i-mingcute-link-line", onSelect: () => emit("copyLink", comment) },
     ]
+    if (awaitsAgent(comment))
+      actions.push({
+        label: "Copy prompt",
+        icon: "i-mingcute-copy-2-line",
+        onSelect: () => emit("copyPrompt", comment),
+      })
     const drop = state.drop.data.value
     const url = props.screenshot?.url ?? (drop?.siteScreenshot ? drop.url : null)
     if (url)

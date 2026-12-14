@@ -86,6 +86,7 @@ export interface DropCrumb {
   title: string
   link: string
   slug: string
+  siteUrl?: string
 }
 
 export interface DropVersion {

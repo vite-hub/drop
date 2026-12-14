@@ -1,7 +1,6 @@
 import { writeFile } from "node:fs/promises"
 import { DatabaseSync } from "node:sqlite"
 import { chromium } from "playwright"
-import { ADMIN_EMAIL } from "./fixture.mjs"
 import { FACE_HOST, origin, PASSWORD, session, statePath } from "./local.mjs"
 import { serveSite, SITE } from "./site.mjs"
 
@@ -28,7 +27,7 @@ const DRAWN = {
   },
   lea: {
     name: "Lea Novak",
-    email: ADMIN_EMAIL,
+    email: "lea.novak@acme.test",
     face: { bg: "#f3d9fa", skin: "#f1c7a6", hair: "#b7791f", shirt: "#334155", long: true },
   },
 }
@@ -148,6 +147,8 @@ const ana = await person(PEOPLE.ana)
 const sam = await person(PEOPLE.sam)
 const ben = await person(PEOPLE.ben)
 const lea = await person(PEOPLE.lea)
+const database = new DatabaseSync(new URL(process.env.DROP_DATABASE_URL))
+database.prepare("UPDATE user SET role = 'admin' WHERE email = ?").run(PEOPLE.lea.email)
 
 const plans = await lea.api("/api/folders", {
   title: "Plans",
@@ -317,7 +318,6 @@ answer.append(
 )
 await asReviewer(ana, `/api/review/comments/${annualToggle.n}/replies`, answer)
 
-const database = new DatabaseSync(new URL(process.env.DROP_DATABASE_URL))
 const now = Date.now()
 const owner = database.prepare("select id from user where email = ?").get(PEOPLE.ana.email)
 database

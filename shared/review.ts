@@ -1,3 +1,5 @@
+import type { ReviewBuild } from "./schemas"
+
 export const REVIEW_TOKEN_HOURS = 12
 
 export const MAX_REVIEW_PAGE = 1000
@@ -61,11 +63,13 @@ export function sitePageUrl(siteUrl: string | null | undefined, page: string | n
   if (siteCovers(siteUrl, address)) return new URL(address)
 }
 
-export function reviewQuery(siteUrl: string, address: URL) {
+export function reviewQuery(siteUrl: string, address: URL, build?: ReviewBuild) {
   const query = new URLSearchParams()
   if (isSitePattern(siteUrl)) query.set("preview", address.hostname.split(".")[0]!)
   const path = address.pathname + address.search + address.hash
   if (path !== "/") query.set("path", path)
+  if (build?.pr) query.set("pr", build.pr)
+  if (build?.commit) query.set("commit", build.commit)
   return query
 }
 

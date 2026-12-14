@@ -614,7 +614,7 @@ async function serveOpenPage(context) {
     if (path === "/vue.js" || path === "/copy-page.js")
       return route.fulfill({ contentType: "text/javascript", body: path === "/vue.js" ? vue : copyPage })
     if (path === "/api/review/open") {
-      const { token, doc, path, comment } = route.request().postDataJSON()
+      const { token, doc, path, comment, prompt } = route.request().postDataJSON()
       const query = reviewQuery(SITE, new URL(SITE + (path ?? "/")))
       if (comment) query.set("comment", String(comment))
       const search = query.size ? `?${query}` : ""
@@ -623,7 +623,11 @@ async function serveOpenPage(context) {
         body: JSON.stringify(
           doc
             ? { to: "/drops/document" }
-            : { to: `/drops/${token}${search}`, link: `${DROP}/d/${token}/review${search}` },
+            : {
+                to: `/drops/${token}${search}`,
+                link: `${DROP}/d/${token}/review${search}`,
+                prompt: prompt && (comment ? "Answer only comment #" + comment : "All comments"),
+              },
         ),
       })
     }
@@ -658,7 +662,7 @@ test("a comment without a screenshot offers its own link and opens its own threa
   const browser = await chromium.launch()
   try {
     const { context, page, pill } = await open(browser, "", {
-      threads: [...THREADS, { ...THREADS[0], n: 7, element: null, body: "Wrong date" }],
+      threads: [...THREADS, { ...THREADS[0], n: 7, element: null, body: "Wrong date", waiting: true }],
     })
     await serveOpenPage(context)
     await context.grantPermissions([], { origin: DROP })
@@ -670,6 +674,18 @@ test("a comment without a screenshot offers its own link and opens its own threa
     await copy.getByRole("button", { name: "Copy link" }).waitFor()
     assert.equal(await copy.locator("p").textContent(), DROP + "/d/t/review?comment=7")
     await copy.close()
+    const thread = page.getByRole("dialog", { name: "Comment #7" })
+    for (const [area, text] of [
+      [thread, "Answer only comment #7"],
+      [pill, "All comments"],
+    ]) {
+      const button = area.getByRole("button", { name: /Copy prompt/ })
+      assert.equal(await button.count(), 1)
+      const [popup] = await Promise.all([context.waitForEvent("page"), button.click()])
+      await popup.getByRole("button", { name: "Copy prompt" }).waitFor()
+      assert.equal(await popup.locator("p").textContent(), text)
+      await popup.close()
+    }
     const [opened] = await Promise.all([context.waitForEvent("page"), action("Open comment #7 in Drop")])
     await opened.waitForURL(DROP + "/drops/t?comment=7")
   } finally {

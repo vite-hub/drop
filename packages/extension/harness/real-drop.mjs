@@ -81,7 +81,6 @@ async function startDrop() {
       VITEHUB_SECRET: randomBytes(32).toString("base64"),
       GITHUB_CLIENT_ID: "drop-e2e",
       GITHUB_CLIENT_SECRET: "drop-e2e",
-      DROP_ADMINS: "admin@example.com",
       DROP_TEST_SIGNIN: "true",
       DROP_DATABASE_URL: `file:${join(data, ".data/database/drop.db")}`,
     },

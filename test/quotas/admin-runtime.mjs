@@ -22,12 +22,12 @@ async function request(path, method = "GET", body) {
   })
   return { status: response.status, data: await response.json() }
 }
-async function signup(admin = false) {
+async function signup() {
   const response = await fetch(`${origin}/api/auth/sign-up/email`, {
     method: "POST",
     headers: { "content-type": "application/json", origin },
     body: JSON.stringify({
-      email: admin ? "console-admin@example.com" : `quota-plan-${crypto.randomUUID()}@example.com`,
+      email: `quota-plan-${crypto.randomUUID()}@example.com`,
       password: `Quota-${crypto.randomUUID()}`,
       name: "Plan test",
     }),
@@ -45,11 +45,9 @@ async function signup(admin = false) {
   }
 }
 try {
-  const admin = await signup(true)
+  const admin = await signup()
   const owner = await signup()
-  // Run with DROP_ADMINS=console-admin@example.com. Admins move a member between Free and Pro in the ViteHub Console,
-  // which calls Drop with a signature this test doesn't hold, so the plan is set in the database here.
-  db.prepare("UPDATE user SET role='member', email_verified=1, plan='pro' WHERE id=?").run(admin.id)
+  db.prepare("UPDATE user SET role='admin', email_verified=1, plan='pro' WHERE id=?").run(admin.id)
   cookie = admin.cookie
   assert.equal((await request("/api/usage")).data.plan, "pro")
   cookie = owner.cookie

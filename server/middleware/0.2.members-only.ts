@@ -1,4 +1,4 @@
-import { defineHandler } from "vite-hub/server"
+import { defineHandler, type H3Event } from "vite-hub/server"
 import { HUB_SKILLS_PATH } from "#shared/links"
 import { requireIdentity } from "../utils/identity"
 import { membersOnly } from "../utils/members"
@@ -15,6 +15,19 @@ const VITEHUB_DATA = /^\/_vitehub\/(?:comments(?!\/assets\/)|realtime|console\/(
 
 const SEND_PAIR = /^\/(?:api\/)?_vitehub\/comments\/send\/pair$/
 
+function isInternalInboxNotice(event: H3Event) {
+  const context = event.runtime?.cloudflare?.context
+  return (
+    context &&
+    "storage" in context &&
+    event.req.method === "POST" &&
+    event.url.origin === "https://vitehub.internal" &&
+    event.url.pathname === "/_vitehub/realtime/inbox/items" &&
+    event.url.searchParams.get("notice") === "1" &&
+    event.req.headers.get("x-vitehub-realtime-request") === "1"
+  )
+}
+
 export default defineHandler(async (event) => {
   if (!membersOnly()) return
   const path = event.url.pathname
@@ -28,6 +41,7 @@ export default defineHandler(async (event) => {
     event.res.headers.set("Cache-Control", "private, no-store")
     if (event.req.method === "GET" && /^\/api\/drops\/[^/]+\/open$/.test(path)) return
     if (PUBLIC_LINK.test(path) || HUB_SKILLS_PATH.test(path)) return
+    if (isInternalInboxNotice(event)) return
     await requireIdentity(event)
   }
 })

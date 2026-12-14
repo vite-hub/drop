@@ -236,6 +236,13 @@ describe("linked", () => {
     expect(popup).toHaveBeenCalledWith(
       expect.objectContaining({ url: expect.stringMatching(/\/review\/open\?prompt#review-/), type: "popup" }),
     )
+    await ask({ type: "open", what: "copy-prompt", path, comment: 2 })
+    expect(popup).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        url: expect.stringMatching(/\/review\/open\?prompt=&comment=2#review-/),
+        type: "popup",
+      }),
+    )
     await ask({ type: "open", what: "copy-link", path, comment: 5, reply: "a+b" })
     expect(popup).toHaveBeenCalledWith(
       expect.objectContaining({

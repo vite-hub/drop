@@ -113,6 +113,7 @@ export const state = (globalThis.dropTest = {
   ogRenders: [],
   refreshedLinks: [],
   notices: [],
+  schedules: [],
   ogBrowser: true,
   failDelete: false,
   failServe: false,
@@ -263,6 +264,7 @@ export function reset() {
   state.ogRenders.length = 0
   state.refreshedLinks.length = 0
   state.notices.length = 0
+  state.schedules.length = 0
   state.authSecret = "test-only-secret-at-least-thirty-two-characters"
   state.ogBrowser = true
   state.quotasEnabled = false
@@ -274,7 +276,6 @@ export function reset() {
   state.billing = false
   state.freeKept = 10
   state.publicLinkDays = ""
-  state.admins = ""
   state.failDelete = false
   state.failServe = false
   state.failCacheDelete = false

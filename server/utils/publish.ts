@@ -27,6 +27,7 @@ import { embedSection, embedWarnings, privateEmbeds } from "./embed-access"
 import { planPlacement, requireFolder } from "./folders"
 import type { Identity } from "./identity"
 import { sendInbox } from "./inbox"
+import { notifyQueues } from "./inbox-notices"
 import { logError } from "./logs"
 import { createSiteDrop } from "./review"
 import { createLinkDrop } from "./link-items"
@@ -349,6 +350,7 @@ async function publishDrop(who: Identity, input: PublishInput, event: H3Event, u
     )
     if (resources) await saveResources(row, resources)
     await placeNew?.(row.id)
+    if (placeNew) await notifyQueues(event, row.parentId)
     const drop = mcpDrop(
       (await withLabels([toSummary((await findDrop(row.id, event)) ?? row)], [row]))[0]!,
       event.url.origin,
@@ -382,6 +384,7 @@ async function publishDrop(who: Identity, input: PublishInput, event: H3Event, u
     )
     if (resources) await saveResources(row, resources)
     await placeNew?.(row.id)
+    if (placeNew) await notifyQueues(event, row.parentId)
     const drop = mcpDrop(
       (await withLabels([toSummary((await findDrop(row.id, event)) ?? row)], [row]))[0]!,
       event.url.origin,
@@ -604,6 +607,7 @@ async function publishDrop(who: Identity, input: PublishInput, event: H3Event, u
   const resolved = threads.map((thread) => thread.n)
 
   const fresh = (await findDrop(row.id, event)) ?? row
+  if (place) await notifyQueues(event, fresh.parentId)
   if (previous && input.label && permissions(fresh, who).manage) await syncExistingLabel(fresh, input.label)
   if (resources) await saveResources(fresh, resources)
   const drop = mcpDrop((await withLabels([toSummary(fresh)], [fresh]))[0]!, event.url.origin, fresh)
