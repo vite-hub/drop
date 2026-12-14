@@ -1,8 +1,8 @@
 import type { InboxItem } from "#shared/inbox"
 
-export const AUTO_DONE_MS = 3000
+const AUTO_DONE_MS = 3000
 
-export type Leaving = { run: number; paused: boolean }
+export type Leaving = { run: number; paused: boolean; duration: number }
 
 type Entry = {
   item: InboxItem
@@ -29,7 +29,7 @@ export function inboxAutoDone(options: {
     options.change(
       new Map(
         [...entries].flatMap(([id, entry]) =>
-          entry.left === undefined ? [] : [[id, { run: entry.run, paused: paused(id) }] as const],
+          entry.left === undefined ? [] : [[id, { run: entry.run, paused: paused(id), duration: ms }] as const],
         ),
       ),
     )

@@ -37,7 +37,7 @@ test("the Send-compatible UI renders offline delivery for both the comment and i
       },
     ),
   )
-  app.component("UButton", () => h("button"))
+  app.component("UiButton", () => h("button"))
   const html = await renderToString(app)
   // A waiting thread has no number yet: ViteHub titles it "Comment", and the status slot says why.
   assert.match(html, /<section aria-label="Comment" data-pending="true"/)
@@ -61,7 +61,7 @@ test("a numbered thread's header reads #54, and its dialog is still named Commen
   const app = createSSRApp(() =>
     h(CommentThread, { thread, readOnly: true }, { body: ({ message }) => h("p", message.body) }),
   )
-  app.component("UButton", () => h("button"))
+  app.component("UiButton", () => h("button"))
   const html = await renderToString(app)
   assert.match(html, /<section aria-label="Comment 54"/)
   assert.match(html, /<span data-slot="comment-thread-title">#54<\/span>/)

@@ -7,7 +7,7 @@ export const SHARES: Share[] = ["private", "team", "team_edit", "public", "publi
 export const PUBLIC_SHARES = ["public", "public_comment", "public_edit"] as const satisfies Share[]
 
 export const SHARE_LABELS: Record<Share, string> = {
-  private: "Only me",
+  private: "Restricted",
   team: "Team",
   team_edit: "Team can edit",
   public: "Public link",
@@ -15,7 +15,7 @@ export const SHARE_LABELS: Record<Share, string> = {
   public_edit: "Public, anyone edits",
 }
 export const SHARE_HINTS: Record<Share, string> = {
-  private: "Only you. Your agents can still read it.",
+  private: "The link alone gives no access.",
   team: "The team finds it, opens it, and comments.",
   team_edit: "The team also edits it with you.",
   public: "Anyone with the link opens it. Sign in to comment.",

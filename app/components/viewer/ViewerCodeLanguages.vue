@@ -81,12 +81,11 @@ useResizeObserver(
 
 <template>
   <div ref="layer" class="pointer-events-none absolute inset-0 z-10">
-    <USelectMenu
+    <UiSelectMenu
       v-for="block in blocks"
       :key="block.id"
       :model-value="block.language ?? (block.written ? undefined : 'text')"
       :items="items"
-      value-key="value"
       :placeholder="block.written ?? 'Plain text'"
       :search-input="{ placeholder: 'Search languages' }"
       :content="{ align: 'end' }"

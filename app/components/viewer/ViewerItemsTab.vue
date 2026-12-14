@@ -48,7 +48,7 @@ function key(event: KeyboardEvent) {
     role="group"
     @keydown="key"
   >
-    <UPopover
+    <UiPopover
       v-model:open="listOpen"
       :content="{ align: 'center', side: 'top', sideOffset: 8, collisionPadding: 8, onOpenAutoFocus: focusCurrent }"
       :ui="{ content: 'w-[min(22rem,calc(100vw-1rem))] max-h-[min(30rem,70dvh)] overflow-y-auto overscroll-contain' }"
@@ -77,7 +77,7 @@ function key(event: KeyboardEvent) {
                   <span class="block truncate text-sm font-medium text-highlighted">{{ name(variant) }}</span>
                   <span v-if="variant.note" class="line-clamp-2 text-xs text-muted">{{ variant.note }}</span>
                 </span>
-                <UKbd v-if="index < 9" class="mt-0.5 shrink-0" :value="String(index + 1)" />
+                <UiKbd v-if="index < 9" class="mt-0.5 shrink-0" :value="String(index + 1)" />
               </button>
             </li>
           </ol>
@@ -87,15 +87,15 @@ function key(event: KeyboardEvent) {
               type="button"
               @click="pick('canvas')"
             >
-              <UIcon aria-hidden="true" class="size-4 shrink-0" name="i-mingcute-layout-grid-line" />
+              <Icon aria-hidden="true" class="size-4 shrink-0" name="i-mingcute-layout-grid-line" />
               <span class="flex-1">Canvas, every item side by side</span>
-              <UKbd class="shrink-0" value="Esc" />
+              <UiKbd class="shrink-0" value="Esc" />
             </button>
           </div>
         </nav>
       </template>
-    </UPopover>
-    <UTooltip :content="{ side: 'top', sideOffset: 8 }" :kbds="['→']" text="Next">
+    </UiPopover>
+    <UiTooltip :content="{ side: 'top', sideOffset: 8 }" :kbds="['→']" text="Next">
       <button
         aria-keyshortcuts="ArrowRight"
         aria-label="Next"
@@ -103,10 +103,10 @@ function key(event: KeyboardEvent) {
         type="button"
         @click="emit('command', 'next')"
       >
-        <UIcon aria-hidden="true" class="size-3.5" name="i-mingcute-down-line" />
+        <Icon aria-hidden="true" class="size-3.5" name="i-mingcute-down-line" />
       </button>
-    </UTooltip>
-    <UTooltip :content="{ side: 'top', sideOffset: 8 }" :kbds="['←']" text="Previous">
+    </UiTooltip>
+    <UiTooltip :content="{ side: 'top', sideOffset: 8 }" :kbds="['←']" text="Previous">
       <button
         aria-keyshortcuts="ArrowLeft"
         aria-label="Previous"
@@ -114,9 +114,9 @@ function key(event: KeyboardEvent) {
         type="button"
         @click="emit('command', 'prev')"
       >
-        <UIcon aria-hidden="true" class="size-3.5" name="i-mingcute-up-line" />
+        <Icon aria-hidden="true" class="size-3.5" name="i-mingcute-up-line" />
       </button>
-    </UTooltip>
+    </UiTooltip>
   </div>
 </template>
 

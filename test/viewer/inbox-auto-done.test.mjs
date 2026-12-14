@@ -33,6 +33,7 @@ test("an answered item counts down only after you leave it, then goes to Done", 
   assert.deepEqual(done, [])
   later.leave("a")
   assert.equal(leaving().get("a")?.paused, false)
+  assert.equal(leaving().get("a")?.duration, 3000)
   vi.advanceTimersByTime(2999)
   assert.deepEqual(done, [])
   vi.advanceTimersByTime(1)

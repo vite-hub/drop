@@ -39,7 +39,7 @@ async function submit() {
     </p>
     <template v-else>
       <form class="mb-6 flex max-w-md gap-2" @submit.prevent="submit">
-        <UInput
+        <UiInput
           v-model="name"
           aria-label="Team name"
           autocomplete="off"
@@ -47,15 +47,15 @@ async function submit() {
           :maxlength="80"
           placeholder="Team name"
         />
-        <UButton color="neutral" :disabled="!name.trim()" label="New team" :loading="creating" type="submit" />
+        <UiButton :disabled="!name.trim()" label="New team" :loading="creating" type="submit" />
       </form>
       <ul v-if="teams.length" class="divide-y divide-default overflow-hidden rounded-lg border border-default">
         <li v-for="team in teams" :key="team.id">
           <NuxtLink :to="`/teams/${team.id}`" class="flex items-center gap-3 px-4 py-3 text-sm hover:bg-elevated/50">
-            <UIcon name="i-mingcute-group-2-line" class="size-4 text-muted" />
+            <Icon name="i-mingcute-group-2-line" class="size-4 text-muted" />
             <span class="min-w-0 flex-1 truncate font-medium text-highlighted">{{ team.name }}</span>
-            <UBadge v-if="team.pastDue" color="error" label="Payment failed" size="sm" variant="subtle" />
-            <UBadge v-else-if="team.paid" color="neutral" label="Team plan" size="sm" variant="subtle" />
+            <UiBadge v-if="team.pastDue" color="error" label="Payment failed" variant="subtle" />
+            <UiBadge v-else-if="team.paid" color="neutral" label="Team plan" variant="subtle" />
             <span class="text-xs text-muted capitalize">{{ team.role }}</span>
           </NuxtLink>
         </li>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { RelativeTime } from "vite-hub/ui"
-import type { TabsItem } from "@nuxt/ui"
+import type { TabsItem } from "~/utils/controls"
 import { PLAN_TEMPLATE } from "#shared/plan-template"
 
 definePageMeta({ middleware: () => void useAgentList() })
@@ -29,7 +29,7 @@ const { agents, status, disconnect } = useAgents()
     title="Agents"
     description="Connect an agent over MCP. It signs in through your browser once, and everything it drops starts private."
   >
-    <UCard :ui="{ body: 'p-5 sm:p-5' }">
+    <section class="rounded-xl bg-default p-5 ring ring-default">
       <h2 class="font-medium text-highlighted">Connect an agent</h2>
       <div class="mt-4 space-y-3">
         <div class="flex items-center gap-2 rounded-md border border-default bg-muted py-1 pr-1 pl-3">
@@ -38,14 +38,7 @@ const { agents, status, disconnect } = useAgents()
           <DropCopyButton aria-label="Copy server URL" size="xs" :value="server" />
         </div>
         <div class="-mx-1 overflow-x-auto px-1">
-          <UTabs
-            v-model="client"
-            :items="clients"
-            :content="false"
-            color="neutral"
-            size="sm"
-            :ui="{ ...tabsUi, root: 'w-max' }"
-          />
+          <UiTabs v-model="client" :items="clients" size="sm" :ui="{ ...tabsUi, root: 'w-max' }" />
         </div>
       </div>
       <AgentsCodeBlock class="mt-4" :code="MCP_SNIPPETS[client]" />
@@ -55,21 +48,21 @@ const { agents, status, disconnect } = useAgents()
           >{{ MCP_HINTS[client] }} The
           <NuxtLink to="/skills" class="underline underline-offset-4">skills</NuxtLink> come with the server.</span
         >
-        <UTooltip text="A starter HTML plan your agent can fill in and drop">
+        <UiTooltip text="A starter HTML plan your agent can fill in and drop">
           <DropCopyButton label="Copy plan template" size="sm" :value="PLAN_TEMPLATE" />
-        </UTooltip>
+        </UiTooltip>
       </div>
       <p class="mt-3 border-t border-default pt-3 text-sm text-muted">
         Once it's connected, ask it for something to review, like “Write a one-page plan for what we're building next
         and drop it for review.” It answers with the link.
       </p>
-    </UCard>
+    </section>
 
     <section class="mt-8">
       <h2 class="label-mono mb-2">Connected</h2>
       <ul class="divide-y divide-default rounded-lg border border-default">
         <li v-if="status === 'pending' && !agents.length" class="p-4">
-          <USkeleton class="h-9 w-full" />
+          <UiSkeleton class="h-9 w-full" />
         </li>
         <li v-else-if="!agents.length" class="px-4 py-8 text-center text-sm text-muted">
           No agents yet. Add Drop's server to one above; it shows up here once you allow it.
@@ -84,7 +77,7 @@ const { agents, status, disconnect } = useAgents()
               Connected <RelativeTime :at="agent.connectedAt" />
             </p>
           </div>
-          <UButton color="neutral" label="Disconnect" size="sm" variant="ghost" @click="disconnect(agent)" />
+          <UiButton label="Disconnect" size="sm" variant="ghost" @click="disconnect(agent)" />
         </li>
       </ul>
     </section>

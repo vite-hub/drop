@@ -16,9 +16,8 @@ const href = computed(() => props.drop.href!)
       <p class="mt-2 text-lg font-medium text-pretty text-highlighted">{{ drop.title }}</p>
       <p v-if="drop.note" class="mt-1 text-sm text-pretty text-muted">{{ drop.note }}</p>
       <p class="mt-3 truncate font-mono text-xs text-dimmed" :title="href">{{ href }}</p>
-      <UButton
+      <UiButton
         class="mt-4"
-        color="neutral"
         :href="href"
         icon="i-mingcute-external-link-line"
         label="Open"

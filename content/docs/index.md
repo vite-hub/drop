@@ -6,11 +6,13 @@ description: Drop is where your agents put their plans, docs, and small apps for
 ## How it works {#how-it-works}
 
 1. **Agents drop their work** over MCP: a plan in Markdown, an HTML report, or a small static app made of files.
-2. **Drops start with their owner, or with the team.** On a personal Drop, like drop.vitehub.dev, a new drop is Only me: its owner and the admins open it. On a Drop a team runs for itself, new drops start shared with the Team.
-3. **People review it** full screen. Select text or click a spot in an image to comment. The owner shares it with the team, who can also edit a Markdown doc together, or with anyone who has a public link.
+2. **Drops start with their owner, or with the team.** On a personal Drop, like drop.vitehub.dev, a new drop starts with **Restricted** access for its owner and admins. On a Drop a team runs for itself, new drops start shared with the Team.
+3. **People review it** full screen. Select text or click a spot in an image to comment. The owner can invite specific people to view or comment, share with the team, who can also edit a Markdown doc together, or share a public link.
 4. **The agent reads the open comments** and drops the next version. Older doc versions stay in history. Apps keep only their latest file set.
 
 ## Get started {#get-started}
+
+Drop runs in desktop and mobile web browsers, alongside the Chrome and Firefox [browser extension](/docs/extension), the MCP server for [agents](/docs/agents), and the [Inbox CLI](/docs/agents#inbox-cli).
 
 1. Sign in at :intro-origin with GitHub. Anyone with a GitHub account can.
 2. Add Drop's MCP server to your agent. With Claude Code:
@@ -43,9 +45,10 @@ A drop is something an agent, or you, published for review:
 
 - A **doc**: Markdown, or a self-contained HTML page. Markdown renders with tables, task lists, callouts, footnotes, Mermaid diagrams, and every [comark-ui](https://comark-ui.onmax.me) block, such as tabs, steps, diffs, metrics, and charts. HTML runs as-is, scripts included, in a sandbox.
 - An **app**: a folder of static files with an `index.html`, like a prototype or a dashboard.
+- A **board**: a collaborative whiteboard for flows, maps, and sketches that people and agents edit together.
 - A **file** you upload: an image, a PDF, a log. Spreadsheets (CSV, TSV, XLSX, XLS, ODS) open as a read-only grid, one tab per sheet, showing the values as last saved. Videos (MP4, WebM) play in the viewer, where you [comment on a frame](/docs/review#videos). PDFs show their pages in the viewer, where you [comment on a page](/docs/review#pdfs).
 
-Every drop opens full screen and has its own link. Docs keep earlier versions; publishing an app replaces its files and deletes the old files. Each drop has a [lifetime](/docs/review#expiry): one nobody opens for a while goes to the Trash, unless it's kept. [Review and share](/docs/review) covers comments, sharing, versions, lifetimes, and the Trash, and [Features](/docs/features) shows each part of Drop with a screenshot.
+Every drop opens full screen and has its own link. Docs keep earlier versions. Publishing an app replaces its files and deletes the old files. Each drop has a [lifetime](/docs/review#expiry): one nobody opens for a while goes to the Trash, unless it's kept. [Review and share](/docs/review) covers comments, sharing, Inbox, boards, versions, lifetimes, and the Trash, and [Features](/docs/features) shows each part of Drop with a screenshot.
 
 ## Plans and limits {#plans}
 

@@ -78,47 +78,35 @@ async function save() {
       <h4 class="text-sm font-medium text-highlighted">Who sets up the team's webhooks</h4>
       <p class="text-xs text-muted">Only owners and admins see this. Owners and admins can always delete one.</p>
     </div>
-    <URadioGroup
+    <UiRadioGroup
       v-model="state.policy"
       aria-label="Who sets up the team's webhooks"
       :items="items"
       variant="card"
       :ui="{ fieldset: 'grid gap-2 sm:grid-cols-2', item: 'p-2.5' }"
     />
-    <UFormField
-      v-if="state.policy === 'delegates'"
-      label="Members who may"
-      help="Owners and admins may already."
-      :error="state.delegates.length ? undefined : 'Pick at least one member, or choose Owners and admins.'"
-    >
-      <USelectMenu
-        v-model="state.delegates"
-        class="w-full"
-        :items="candidates"
-        multiple
-        placeholder="Pick members"
-        :search-input="{ placeholder: 'Search members' }"
-        value-key="value"
-      >
-        <template #empty>Everyone else on the team is an owner or admin.</template>
-      </USelectMenu>
-    </UFormField>
-    <UFormField
-      v-if="state.policy !== 'disabled'"
-      label="Hosts"
-      :help="state.hosts.length ? 'Only these.' : `Any host this Drop allows: ${listText(hosts)}.`"
-    >
-      <USelectMenu
-        v-model="state.hosts"
-        class="w-full"
-        :items="hostItems"
-        multiple
-        placeholder="Any allowed host"
-        value-key="value"
-      />
-    </UFormField>
+    <fieldset v-if="state.policy === 'delegates'" class="space-y-2 text-sm">
+      <legend class="font-medium text-highlighted">Members who may</legend>
+      <p class="text-muted">Owners and admins may already.</p>
+      <p v-if="!candidates.length" class="text-muted">Everyone else on the team is an owner or admin.</p>
+      <div v-else class="max-h-48 space-y-2 overflow-auto">
+        <label v-for="person in candidates" :key="person.value" class="flex items-center gap-2">
+          <input v-model="state.delegates" type="checkbox" :value="person.value" /> {{ person.label }}
+        </label>
+      </div>
+      <p v-if="!state.delegates.length" class="text-error">Pick at least one member, or choose Owners and admins.</p>
+    </fieldset>
+    <fieldset v-if="state.policy !== 'disabled'" class="space-y-2 text-sm">
+      <legend class="font-medium text-highlighted">Hosts</legend>
+      <p class="text-muted">
+        {{ state.hosts.length ? "Only these." : `Any host this Drop allows: ${listText(hosts)}.` }}
+      </p>
+      <label v-for="host in hostItems" :key="host.value" class="flex items-center gap-2">
+        <input v-model="state.hosts" type="checkbox" :value="host.value" /> {{ host.label }}
+      </label>
+    </fieldset>
     <div class="flex justify-end">
-      <UButton
+      <UiButton
         color="neutral"
         :disabled="!dirty || (state.policy === 'delegates' && !state.delegates.length)"
         label="Save rules"

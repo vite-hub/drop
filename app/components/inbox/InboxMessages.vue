@@ -71,7 +71,7 @@ const title = (group: InboxGroup) =>
             @click="fold(group.key)"
           >
             {{ group.items.length }}
-            <UIcon class="size-3.5" name="i-mingcute-down-line" />
+            <Icon class="size-3.5" name="i-mingcute-down-line" />
           </button>
         </div>
       </template>
@@ -89,21 +89,21 @@ const title = (group: InboxGroup) =>
             aria-hidden="true"
             class="absolute top-1/2 left-2.5 size-1.5 -translate-y-1/2 rounded-full bg-info"
           />
-          <UIcon
+          <Icon
             class="size-4 shrink-0 text-muted"
             :name="group.folder ? 'i-mingcute-folder-line' : 'i-mingcute-document-2-line'"
           />
           <span class="truncate font-medium text-highlighted">{{ title(group) }}</span>
           <span class="ml-auto flex shrink-0 items-center gap-0.5 text-xs text-muted tabular-nums">
             {{ group.items.length }}
-            <UIcon class="size-3.5" name="i-mingcute-up-line" />
+            <Icon class="size-3.5" name="i-mingcute-up-line" />
           </span>
         </button>
         <div :id="`inbox-group-${group.key}`" class="ml-3 border-l border-default pl-1">
           <template v-if="group.folder">
             <section v-for="site in inboxSites(group)" :key="site.id">
               <h3 class="flex items-center gap-1.5 px-5 pt-2 pb-0.5 text-xs font-medium text-muted">
-                <UIcon class="size-3.5" name="i-mingcute-world-2-line" />
+                <Icon class="size-3.5" name="i-mingcute-world-2-line" />
                 <span class="truncate">{{ site.title }}</span>
               </h3>
               <InboxRow

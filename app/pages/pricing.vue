@@ -49,17 +49,10 @@ const rows = computed(() => [
         </p>
         <ul class="mt-5 flex-1 space-y-2 text-sm text-toned">
           <li v-for="item in tier.items" :key="item" class="flex gap-2">
-            <UIcon name="i-mingcute-check-line" class="mt-0.5 size-4 shrink-0 text-muted" />{{ item }}
+            <Icon name="i-mingcute-check-line" class="mt-0.5 size-4 shrink-0 text-muted" />{{ item }}
           </li>
         </ul>
-        <UButton
-          class="mt-6 self-start"
-          color="neutral"
-          variant="outline"
-          size="sm"
-          :label="tier.action.label"
-          :to="tier.action.to"
-        />
+        <UiButton class="mt-6 self-start" variant="outline" size="sm" :label="tier.action.label" :to="tier.action.to" />
       </section>
     </div>
 

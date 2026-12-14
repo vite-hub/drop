@@ -1,6 +1,20 @@
-export type InboxKind = "mention" | "reply" | "comment" | "message" | "share" | "review" | "task"
+export type InboxKind =
+  | "task"
+  | "mention"
+  | "reply"
+  | "comment"
+  | "message"
+  | "share"
+  | "review"
+  | "invitation"
+  | "comment_request"
+
+export type AccessRole = "view" | "comment"
+export type AccessState = "pending" | "accepted" | "ignored" | "revoked"
+export type AccessPerson = { id: string; name: string; image?: string | null; role?: AccessRole; pending?: boolean }
 
 export type InboxItem = {
+  access?: { role: AccessRole; state: AccessState; actionable: boolean }
   id: string
   kind: InboxKind
   createdAt: number

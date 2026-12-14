@@ -224,7 +224,7 @@ defineExpose({ pageAt })
       <div ref="viewerElement" class="pdfViewer" />
       <template v-for="{ comment, pin, area } in pins" :key="comment.id">
         <div v-if="area" class="pdf-area" :class="{ done: comment.resolved }" :style="area" />
-        <UTooltip :text="`${numberOf(comment)} ${comment.body || 'image'}`">
+        <UiTooltip :text="`${numberOf(comment)} ${comment.body || 'image'}`">
           <button
             type="button"
             class="pdf-pin"
@@ -238,17 +238,17 @@ defineExpose({ pageAt })
             "
             @click="emit('open', comment)"
           >
-            <UIcon v-if="comment.delivery" name="i-mingcute-time-line" class="size-3 align-[-2px]" />
+            <Icon v-if="comment.delivery" name="i-mingcute-time-line" class="size-3 align-[-2px]" />
             <template v-else>{{ comment.n }}</template>
           </button>
-        </UTooltip>
+        </UiTooltip>
       </template>
     </div>
     <div v-if="failed" class="absolute inset-0 grid place-items-center p-10 text-center text-sm text-muted">
       This PDF couldn't be shown. Download it to read it.
     </div>
     <div v-else-if="!loaded" class="absolute inset-0 grid place-items-center text-sm text-muted">
-      <UIcon name="i-mingcute-loading-line" class="size-5 animate-spin" />
+      <Icon name="i-mingcute-loading-line" class="size-5 animate-spin" />
     </div>
     <div
       v-if="loaded"
@@ -264,50 +264,28 @@ defineExpose({ pageAt })
         />
         <span>/ {{ pages }}</span>
       </form>
-      <USeparator class="mx-1 h-4" orientation="vertical" />
-      <UTooltip text="Zoom out">
-        <UButton
-          aria-label="Zoom out"
-          color="neutral"
-          icon="i-mingcute-minimize-line"
-          size="xs"
-          variant="ghost"
-          @click="zoom(-1)"
-        />
-      </UTooltip>
-      <UTooltip text="Fit width">
-        <UButton
-          class="font-mono tabular-nums"
-          color="neutral"
-          :label="percent"
-          size="xs"
-          variant="ghost"
-          @click="fit"
-        />
-      </UTooltip>
-      <UTooltip text="Zoom in">
-        <UButton
-          aria-label="Zoom in"
-          color="neutral"
-          icon="i-mingcute-add-line"
-          size="xs"
-          variant="ghost"
-          @click="zoom(1)"
-        />
-      </UTooltip>
+      <UiSeparator class="mx-1 h-4" orientation="vertical" />
+      <UiTooltip text="Zoom out">
+        <UiButton aria-label="Zoom out" icon="i-mingcute-minimize-line" size="xs" variant="ghost" @click="zoom(-1)" />
+      </UiTooltip>
+      <UiTooltip text="Fit width">
+        <UiButton class="font-mono tabular-nums" :label="percent" size="xs" variant="ghost" @click="fit" />
+      </UiTooltip>
+      <UiTooltip text="Zoom in">
+        <UiButton aria-label="Zoom in" icon="i-mingcute-add-line" size="xs" variant="ghost" @click="zoom(1)" />
+      </UiTooltip>
       <template v-if="canComment">
-        <USeparator class="mx-1 h-4" orientation="vertical" />
-        <UTooltip :text="`Comment on page ${current}`">
-          <UButton
+        <UiSeparator class="mx-1 h-4" orientation="vertical" />
+        <UiTooltip :text="`Comment on page ${current}`">
+          <UiButton
             :aria-label="`Comment on page ${current}`"
-            color="neutral"
             :icon="COMMENT_ICON"
             :loading="taking"
             size="xs"
             variant="ghost"
             @click="commentOnPage"
           />
-        </UTooltip>
+        </UiTooltip>
       </template>
     </div>
   </div>

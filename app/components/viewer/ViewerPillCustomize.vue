@@ -104,7 +104,7 @@ function undoReset() {
 </script>
 
 <template>
-  <UPopover
+  <UiPopover
     v-model:open="open"
     :content="{ align: 'center', side: 'top', sideOffset: 8, ...focusReturn }"
     :reference="reference"
@@ -117,14 +117,7 @@ function undoReset() {
       <section aria-labelledby="pill-customize-title" class="flex flex-col gap-2 p-3" data-pill-customize @keydown.stop>
         <div class="flex items-center justify-between gap-2 pl-1">
           <h2 id="pill-customize-title" class="text-sm font-medium text-highlighted">Customize pill</h2>
-          <UButton
-            aria-label="Close"
-            color="neutral"
-            icon="i-mingcute-close-line"
-            size="xs"
-            variant="ghost"
-            @click="open = false"
-          />
+          <UiButton aria-label="Close" icon="i-mingcute-close-line" size="xs" variant="ghost" @click="open = false" />
         </div>
         <p class="px-1 text-xs text-pretty text-muted">
           Checked actions show in the bar, the rest in ⋯, in this order. Aa shows the name next to the icon. Select a
@@ -156,18 +149,18 @@ function undoReset() {
               @keydown.up.prevent="step(row, -1, $event)"
               @pointerdown="grab(row, $event)"
             >
-              <UIcon class="size-3.75" name="i-mingcute-menu-line" />
+              <Icon class="size-3.75" name="i-mingcute-menu-line" />
             </button>
-            <UCheckbox
+            <UiCheckbox
               v-if="!MENU_ONLY.includes(row.id)"
               :aria-label="`Show ${row.label} in the bar`"
               :model-value="layout.bar.includes(row.id)"
               @update:model-value="toggle('bar', row.id, $event === true)"
             />
-            <UTooltip v-else text="Opens a submenu, so it stays in ⋯">
-              <UCheckbox aria-label="Only in ⋯" disabled :model-value="false" />
-            </UTooltip>
-            <UIcon v-if="row.icon" class="size-3.75 shrink-0 text-muted" :name="row.icon" />
+            <UiTooltip v-else text="Opens a submenu, so it stays in ⋯">
+              <UiCheckbox aria-label="Only in ⋯" disabled :model-value="false" />
+            </UiTooltip>
+            <Icon v-if="row.icon" class="size-3.75 shrink-0 text-muted" :name="row.icon" />
             <span class="min-w-0 flex-1 truncate text-sm">{{ row.label }}</span>
             <input
               v-if="!MENU_ONLY.includes(row.id)"
@@ -179,13 +172,12 @@ function undoReset() {
               @blur="conflict = ''"
               @keydown="bind(row, $event)"
             />
-            <UKbd v-else-if="row.kbd" size="sm" :value="row.kbd" />
-            <UButton
+            <UiKbd v-else-if="row.kbd" size="sm" :value="row.kbd" />
+            <UiButton
               v-if="!MENU_ONLY.includes(row.id)"
               :aria-label="`Show the name ${row.label} in the bar`"
               :aria-pressed="layout.named.includes(row.id)"
               class="min-w-7 shrink-0 justify-center"
-              color="neutral"
               label="Aa"
               size="xs"
               :variant="layout.named.includes(row.id) ? 'soft' : 'ghost'"
@@ -196,19 +188,11 @@ function undoReset() {
         </ul>
         <div class="flex items-center justify-between gap-2 border-t border-default pt-2 pl-1">
           <span class="text-xs text-muted tabular-nums">{{ inBar }} of {{ barable.length }} in the bar</span>
-          <UButton v-if="undo" color="neutral" label="Undo reset" size="xs" variant="ghost" @click="undoReset" />
-          <UButton
-            v-else
-            color="neutral"
-            :disabled="isDefault"
-            label="Reset"
-            size="xs"
-            variant="ghost"
-            @click="reset"
-          />
+          <UiButton v-if="undo" label="Undo reset" size="xs" variant="ghost" @click="undoReset" />
+          <UiButton v-else :disabled="isDefault" label="Reset" size="xs" variant="ghost" @click="reset" />
         </div>
         <p aria-live="polite" class="sr-only">{{ said }}</p>
       </section>
     </template>
-  </UPopover>
+  </UiPopover>
 </template>

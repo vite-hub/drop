@@ -48,8 +48,8 @@ async function submit() {
 <template>
   <form class="mx-auto flex w-full max-w-xl flex-col gap-4 px-4 py-6 sm:px-6 lg:py-10" @submit.prevent="submit">
     <h1 class="text-lg font-semibold text-highlighted">New message</h1>
-    <UFormField label="To" name="to" description="The email of their Drop account.">
-      <UInput
+    <UiFormField label="To" name="to" description="The email of their Drop account.">
+      <UiInput
         v-model="to"
         autocomplete="off"
         autofocus
@@ -58,12 +58,12 @@ async function submit() {
         required
         type="email"
       />
-    </UFormField>
-    <UFormField label="Subject" name="subject">
-      <UInput v-model="subject" class="w-full" :maxlength="INBOX_MAX_SUBJECT" placeholder="What it's about" required />
-    </UFormField>
-    <UFormField label="Message" name="body">
-      <UTextarea
+    </UiFormField>
+    <UiFormField label="Subject" name="subject">
+      <UiInput v-model="subject" class="w-full" :maxlength="INBOX_MAX_SUBJECT" placeholder="What it's about" required />
+    </UiFormField>
+    <UiFormField label="Message" name="body">
+      <UiTextarea
         v-model="body"
         class="w-full"
         :maxlength="INBOX_MAX_BODY"
@@ -73,21 +73,19 @@ async function submit() {
         @keydown.meta.enter="submit"
         @keydown.ctrl.enter="submit"
       />
-    </UFormField>
+    </UiFormField>
     <fieldset class="flex flex-col gap-2">
       <legend class="mb-1 text-sm font-medium text-highlighted">Attach</legend>
-      <URadioGroup v-model="attach" class="w-full" orientation="horizontal" :items="[...ATTACH]" />
-      <USelectMenu
+      <UiRadioGroup v-model="attach" class="w-full" orientation="horizontal" :items="[...ATTACH]" />
+      <UiSelectMenu
         v-if="attach === 'drop'"
         v-model="dropId"
         aria-label="Drop to attach"
         class="w-full"
-        :items="attachable.map((drop) => ({ id: drop.id, title: drop.title, kind: KIND_LABELS[drop.kind] }))"
-        label-key="title"
+        :items="attachable.map((drop) => ({ value: drop.id, label: drop.title }))"
         placeholder="Choose a drop"
-        value-key="id"
       />
-      <UInput
+      <UiInput
         v-else-if="attach === 'link'"
         v-model="link"
         aria-label="Link"
@@ -102,13 +100,7 @@ async function submit() {
     <p v-if="failure" class="text-sm text-error" role="alert">{{ failure }}</p>
     <div class="flex items-center justify-end gap-3">
       <span class="text-xs text-muted">Stays in Drop. No email is sent.</span>
-      <UButton
-        color="neutral"
-        label="Send"
-        :loading="sending"
-        trailing-icon="i-mingcute-send-plane-line"
-        type="submit"
-      />
+      <UiButton label="Send" :loading="sending" trailing-icon="i-mingcute-send-plane-line" type="submit" />
     </div>
   </form>
 </template>

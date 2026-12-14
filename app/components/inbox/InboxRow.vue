@@ -23,8 +23,8 @@ const {
 const emit = defineEmits<{ open: []; hold: [on: boolean] }>()
 
 const senderOrRecipient = computed(() => (item.recipientName ? `To ${item.recipientName}` : item.author.name))
-const subject = computed(() => (item.conversationId && item.subject !== item.body ? item.subject : ""))
-const where = computed(() => item.folder?.title ?? item.drop?.title)
+const subject = computed(() => (!item.access && item.conversationId && item.subject !== item.body ? item.subject : ""))
+const where = computed(() => (item.access ? undefined : (item.folder?.title ?? item.drop?.title)))
 const isUnread = computed(() => unread || !item.read)
 const { data: me } = useMe()
 const mention = computed(() => {
@@ -74,7 +74,7 @@ const label = computed(() =>
         data-unread
       />
       <span class="col-span-full flex min-w-0 items-center gap-2 text-xs text-muted">
-        <UAvatar
+        <UiAvatar
           v-if="!item.recipientName"
           :alt="item.author.name"
           class="size-5 shrink-0 text-[9px]"
@@ -97,7 +97,7 @@ const label = computed(() =>
           <span
             class="inline-flex items-center gap-1 rounded-full bg-elevated pr-1.5 align-middle text-xs font-medium text-highlighted"
           >
-            <UAvatar :alt="mention" class="size-4 text-[8px]" :src="me?.image ?? undefined" />{{ mention }}
+            <UiAvatar :alt="mention" class="size-4 text-[8px]" :src="me?.image ?? undefined" />{{ mention }}
           </span>
           {{ item.body.slice(mention.length + 1) }}
         </template>
@@ -113,7 +113,7 @@ const label = computed(() =>
           class="max-w-1/2 shrink-0 truncate rounded-sm bg-elevated px-1 font-mono leading-4 tracking-tight text-toned"
           >{{ item.drop.label }}</span
         >
-        <UIcon v-else-if="item.folder" class="size-3.5 shrink-0" name="i-mingcute-folder-line" />
+        <Icon v-else-if="item.folder" class="size-3.5 shrink-0" name="i-mingcute-folder-line" />
         <span class="truncate">{{ where }}</span>
       </span>
       <span
@@ -121,7 +121,7 @@ const label = computed(() =>
         :key="leaving.run"
         aria-hidden="true"
         class="leaving absolute inset-x-3 bottom-0.5 h-0.5 origin-left rounded-full bg-inverted"
-        :style="{ '--leaving-ms': `${AUTO_DONE_MS}ms`, animationPlayState: leaving.paused ? 'paused' : 'running' }"
+        :style="{ '--leaving-ms': `${leaving.duration}ms`, animationPlayState: leaving.paused ? 'paused' : 'running' }"
       />
     </button>
     <InboxDone v-if="finish" :item="finishItem ?? item" :restore="restore" :finish="finish" />

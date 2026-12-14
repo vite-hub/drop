@@ -8,18 +8,26 @@ const { item, finish } = defineProps<{
   finish: (item: InboxItem) => Promise<boolean>
 }>()
 
-const toggle = () => (item && !item.recipientName ? finish(item) : undefined)
+const saving = ref(false)
+async function toggle() {
+  if (!item || item.recipientName || saving.value) return
+  saving.value = true
+  try {
+    await finish(item)
+  } finally {
+    saving.value = false
+  }
+}
 </script>
 
 <template>
-  <UButton
+  <UiButton
     v-if="item && !item.recipientName"
     class="shrink-0"
-    color="neutral"
     :icon="restore ? 'i-mingcute-back-line' : 'i-mingcute-check-line'"
     :aria-label="restore ? 'Restore' : 'Done'"
     :label="iconOnly ? undefined : restore ? 'Restore' : 'Done'"
-    loading-auto
+    :loading="saving"
     size="xs"
     variant="ghost"
     @click="toggle"

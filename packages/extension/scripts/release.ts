@@ -14,6 +14,9 @@ const CODE = [
   "packages/extension",
   "shared",
   "app/components/DropMark.vue",
+  "app/components/ui",
+  "app/utils/field.ts",
+  "app/utils/platform.ts",
   "skills/prototype/assets/picker.js",
   "LICENSE",
 ]

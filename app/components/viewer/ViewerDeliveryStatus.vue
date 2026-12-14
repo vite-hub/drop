@@ -42,7 +42,7 @@ const signIn = computed(() => ({ path: "/signin", query: { redirect: route.fullP
 <template>
   <div v-if="line" class="mt-1 text-xs" data-delivery :data-state="line.state">
     <form v-if="editing" class="space-y-1.5" @submit.prevent="save">
-      <UTextarea
+      <UiTextarea
         v-model="words"
         aria-label="Edit the comment"
         autofocus
@@ -50,13 +50,12 @@ const signIn = computed(() => ({ path: "/signin", query: { redirect: route.fullP
         class="w-full"
         :maxrows="6"
         :rows="2"
-        size="sm"
         @keydown.enter.exact.prevent="save"
         @keydown.esc.stop.prevent="editing = false"
       />
       <div class="flex items-center gap-1">
-        <UButton color="neutral" label="Send" size="xs" type="submit" variant="soft" :disabled="!words.trim()" />
-        <UButton color="neutral" label="Cancel" size="xs" variant="ghost" @click="editing = false" />
+        <UiButton label="Send" size="xs" type="submit" variant="soft" :disabled="!words.trim()" />
+        <UiButton label="Cancel" size="xs" variant="ghost" @click="editing = false" />
       </div>
     </form>
     <div v-else class="flex flex-wrap items-center gap-x-2 gap-y-0.5" :role="asks ? 'alert' : 'status'">
@@ -64,26 +63,17 @@ const signIn = computed(() => ({ path: "/signin", query: { redirect: route.fullP
         class="flex min-w-0 items-center gap-1"
         :class="line.state === 'gone' || line.state === 'refused' ? 'text-error' : 'text-muted'"
       >
-        <UIcon
+        <Icon
           :name="line.state === 'gone' || line.state === 'refused' ? 'i-mingcute-warning-line' : 'i-mingcute-time-line'"
           class="size-3.5 shrink-0"
         />
         <span v-if="compact || line.state !== 'sign-in'" class="text-pretty">{{ line.text }}</span>
       </span>
       <template v-for="action in actions" :key="action">
-        <UButton
-          v-if="action === 'sign-in'"
-          class="p-0"
-          color="neutral"
-          :label="line.text"
-          size="xs"
-          :to="signIn"
-          variant="link"
-        />
-        <UButton
+        <UiButton v-if="action === 'sign-in'" class="p-0" :label="line.text" size="xs" :to="signIn" variant="link" />
+        <UiButton
           v-else-if="action === 'retry'"
           class="p-0"
-          color="neutral"
           label="Send again"
           size="xs"
           variant="link"
@@ -98,19 +88,10 @@ const signIn = computed(() => ({ path: "/signin", query: { redirect: route.fullP
           :value="message.body"
           variant="link"
         />
-        <UButton
-          v-else-if="action === 'edit'"
-          class="p-0"
-          color="neutral"
-          label="Edit"
-          size="xs"
-          variant="link"
-          @click="startEdit"
-        />
-        <UButton
+        <UiButton v-else-if="action === 'edit'" class="p-0" label="Edit" size="xs" variant="link" @click="startEdit" />
+        <UiButton
           v-else-if="action === 'discard'"
           class="p-0"
-          color="neutral"
           label="Discard"
           size="xs"
           variant="link"

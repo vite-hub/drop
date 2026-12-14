@@ -34,7 +34,7 @@ function pick(event: MouseEvent, index: number) {
     data-gallery
     role="group"
   >
-    <UTooltip :content="{ side: 'top', sideOffset: 8 }" :kbds="['←']" text="Previous image">
+    <UiTooltip :content="{ side: 'top', sideOffset: 8 }" :kbds="['←']" text="Previous image">
       <button
         aria-label="Previous image"
         class="inline-flex shrink-0 items-center disabled:opacity-40"
@@ -42,11 +42,11 @@ function pick(event: MouseEvent, index: number) {
         type="button"
         @click="emit('step', -1)"
       >
-        <UIcon aria-hidden="true" name="i-mingcute-arrow-left-line" />
+        <Icon aria-hidden="true" name="i-mingcute-arrow-left-line" />
       </button>
-    </UTooltip>
+    </UiTooltip>
     <div ref="strip" class="flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]">
-      <UTooltip
+      <UiTooltip
         v-for="(item, index) in items"
         :key="item.id"
         :content="{ side: 'top', sideOffset: 8 }"
@@ -62,10 +62,10 @@ function pick(event: MouseEvent, index: number) {
         >
           <img alt="" class="size-full object-cover object-top" loading="lazy" :src="item.thumbnail" />
         </NuxtLink>
-      </UTooltip>
+      </UiTooltip>
     </div>
     <span class="shrink-0 px-1 text-muted tabular-nums">{{ at + 1 }} / {{ items.length }}</span>
-    <UTooltip :content="{ side: 'top', sideOffset: 8 }" :kbds="['→']" text="Next image">
+    <UiTooltip :content="{ side: 'top', sideOffset: 8 }" :kbds="['→']" text="Next image">
       <button
         aria-label="Next image"
         class="inline-flex shrink-0 items-center disabled:opacity-40"
@@ -73,8 +73,8 @@ function pick(event: MouseEvent, index: number) {
         type="button"
         @click="emit('step', 1)"
       >
-        <UIcon aria-hidden="true" name="i-mingcute-arrow-right-line" />
+        <Icon aria-hidden="true" name="i-mingcute-arrow-right-line" />
       </button>
-    </UTooltip>
+    </UiTooltip>
   </div>
 </template>

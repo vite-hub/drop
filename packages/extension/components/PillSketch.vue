@@ -49,7 +49,7 @@ import DropMark from "../../../app/components/DropMark.vue"
     >
       <span class="grid size-7 place-items-center"><DropMark class="h-3.5 w-5" /></span>
       <span class="flex h-7 items-center gap-1.5 rounded-lg px-2.5 font-medium"
-        ><UIcon name="i-mingcute-chat-1-line" class="size-3.5" />Comment</span
+        ><Icon name="i-mingcute-chat-1-line" class="size-3.5" />Comment</span
       >
       <span class="grid h-5 min-w-5 place-items-center rounded-full bg-white/15 px-1.5 font-mono text-[10px]">2</span>
       <span class="ms-1 me-1 flex -space-x-1.5">
