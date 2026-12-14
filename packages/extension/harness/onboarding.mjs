@@ -24,10 +24,20 @@ const ACCOUNT = {
   email: "ada@example.com",
 }
 
-function allowEverything() {
+function mockSiteAccess() {
   for (const api of [globalThis.chrome, globalThis.browser]) {
     if (!api?.permissions) continue
-    Object.defineProperty(api.permissions, "request", { configurable: true, value: async () => true })
+    Object.defineProperty(api.permissions, "request", {
+      configurable: true,
+      value: async ({ origins }) => {
+        for (const origin of origins) sessionStorage.setItem(origin, "granted")
+        return true
+      },
+    })
+    Object.defineProperty(api.permissions, "contains", {
+      configurable: true,
+      value: async ({ origins }) => origins.every((origin) => sessionStorage.getItem(origin) === "granted"),
+    })
   }
 }
 
@@ -64,7 +74,7 @@ async function open(context, url) {
   const page = context.pages().find((item) => item.url() === url) ?? (await context.newPage())
   if (page.url() !== url) await page.goto(url)
   await page.waitForSelector("h1, main")
-  await page.evaluate(allowEverything)
+  await page.evaluate(mockSiteAccess)
   return page
 }
 
@@ -78,7 +88,7 @@ async function shot(page, name, options = {}) {
 const button = (page, name) => page.getByRole("button", { name, exact: true })
 
 async function checkOwn(page, address) {
-  await page.getByRole("radio", { name: /My own Drop/ }).click()
+  await page.getByRole("radio", { name: /A team or self-hosted Drop/ }).click()
   await page.locator("#drop-address").fill(address)
   await button(page, "Check").click()
   await page.waitForFunction(
@@ -107,19 +117,15 @@ async function screens(scheme) {
       await shot(page, tag(`welcome-2-${name}`))
     }
     await button(page, "Continue").click()
-    await page.getByText("Connect to your Drop").waitFor()
+    await page.getByText("Site access granted").waitFor()
     await shot(page, tag("welcome-3"))
     await button(page, "Skip for now").click()
-    await page.getByRole("radio", { name: /On every page/ }).click()
-    await shot(page, tag("welcome-4"))
-    await page.getByRole("radio", { name: /Only when I press/ }).click()
-    await button(page, "Continue").click()
     await page.getByRole("heading", { name: "Try it" }).waitFor()
-    await shot(page, tag("welcome-5"))
+    await shot(page, tag("welcome-4"))
 
     await seed({ link: ACCOUNT, kept: ["https://www.example.com", "https://acme.example.com"] })
+    await page.addInitScript(mockSiteAccess)
     await page.reload()
-    await page.evaluate(allowEverything)
     await button(page, "Get started").click()
     await button(page, "Continue").click()
     await page.getByText("You're connected").waitFor()
@@ -147,8 +153,8 @@ async function screens(scheme) {
       }
     })
     await popup.goto(`chrome-extension://${id}/popup.html`)
-    await popup.waitForSelector("[data-testid=site]")
-    await popup.waitForTimeout(300)
+    await popup.getByRole("switch", { name: "On this site" }).waitFor()
+    if ((await popup.getByRole("switch").count()) !== 1) throw new Error("unexpected popup switches")
     await shot(popup, tag("popup"), { fullPage: true })
     return { site: await popup.getByTestId("site").textContent() }
   } finally {
@@ -190,7 +196,8 @@ async function keyboard() {
     if ((await heading()) !== "Where is your Drop?" || !(await focusedHeading())) throw new Error("step 2 not focused")
     await page.keyboard.press("Tab")
     await arrow(page, "ArrowDown")
-    if (!(await page.getByRole("radio", { name: /My own Drop/ }).isChecked())) throw new Error("arrows don't pick")
+    if (!(await page.getByRole("radio", { name: /A team or self-hosted Drop/ }).isChecked()))
+      throw new Error("arrows don't pick")
     await page.keyboard.press("Tab")
     await page.keyboard.type("drop.example.com")
     await page.keyboard.press("Enter")
@@ -200,16 +207,7 @@ async function keyboard() {
     await page.getByText("Connect to your Drop").waitFor()
     presses.skip = await focusOn(page, "Skip for now")
     await page.keyboard.press("Enter")
-    if ((await heading()) !== "Where should the hand show?") throw new Error("skip didn't reach step 4")
-    await page.keyboard.press("Tab")
-    await arrow(page, "ArrowDown")
-    await page.getByTestId("hand-warning").waitFor()
-    await arrow(page, "ArrowUp")
-    if (!(await page.getByRole("radio", { name: /Only when I press/ }).isChecked()))
-      throw new Error("ArrowUp didn't pick")
-    presses.continue4 = await focusOn(page, "Continue")
-    await page.keyboard.press("Enter")
-    await page.getByRole("heading", { name: "Try it" }).waitFor()
+    if ((await heading()) !== "Try it" || !(await focusedHeading())) throw new Error("step 4 not focused")
     presses.tryIt = await focusOn(page, /^Large language model/)
     await context.route(TRY_WIKI, (route) => route.fulfill({ contentType: "text/html", body: "Wikipedia example" }))
     const tab = context.waitForEvent("page")
@@ -220,7 +218,7 @@ async function keyboard() {
     await example.close()
     presses.back = await focusOn(page, "Back")
     await page.keyboard.press("Enter")
-    if ((await heading()) !== "Where should the hand show?") throw new Error("Back didn't return")
+    if ((await heading()) !== "Connect to your Drop") throw new Error("Back didn't return to step 3")
     return presses
   } catch (error) {
     await page?.screenshot({ path: join(shots, "keyboard-failed.png") }).catch(() => {})

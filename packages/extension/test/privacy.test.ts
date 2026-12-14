@@ -103,6 +103,7 @@ describe("disconnecting", () => {
 describe("switching Drop off", () => {
   test("gives back the site permission it no longer needs", async () => {
     await fakeBrowser.storage.local.set({ drop: DROP })
+    const request = vi.spyOn(fakeBrowser.permissions, "request").mockResolvedValue(true as never)
     vi.spyOn(fakeBrowser.permissions, "contains").mockImplementation((async () => true) as never)
     const removed = vi.spyOn(fakeBrowser.permissions, "remove").mockImplementation((async () => true) as never)
     vi.spyOn(fakeBrowser.contextMenus.onClicked, "addListener").mockImplementation(() => undefined)
@@ -117,7 +118,12 @@ describe("switching Drop off", () => {
     expect(await ask({ type: "hand.set", hand: "press" })).toMatchObject({ ok: true })
     expect(removed).toHaveBeenLastCalledWith({ origins: ["<all_urls>"] })
 
-    expect(await ask({ type: "site.keep", origin: "https://www.example.com", keep: true })).toMatchObject({ ok: true })
+    const keep = { type: "site.keep", origin: "https://www.example.com", keep: true }
+    request.mockResolvedValueOnce(false as never)
+    expect(await ask(keep)).toMatchObject({ ok: false })
+    expect(await fakeBrowser.storage.local.get("kept")).toEqual({})
+    expect(await ask(keep)).toMatchObject({ ok: true })
+    expect(request).toHaveBeenLastCalledWith({ origins: ["https://www.example.com/*"] })
     expect(await ask({ type: "site.keep", origin: "https://www.example.com", keep: false })).toMatchObject({ ok: true })
     expect(removed).toHaveBeenLastCalledWith({ origins: ["https://www.example.com/*"] })
   })

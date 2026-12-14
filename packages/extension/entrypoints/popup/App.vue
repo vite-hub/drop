@@ -5,15 +5,13 @@ import UiSwitch from "../../../../app/components/ui/Switch.vue"
 
 import { computed, onMounted, ref } from "vue"
 import { browser } from "wxt/browser"
-import ConnectProblem from "../../components/ConnectProblem.vue"
 import { send, type InjectResult } from "../../lib/messages"
-import { allowOrigin, hostOf, setHand, useBackground, useConnect } from "../../lib/page"
+import { hostOf, useBackground } from "../../lib/page"
+import { allowOrigin, isFirefox } from "../../lib/permissions"
 
 const { state, error, busy, act } = useBackground()
 const tabId = ref<number>()
-const { problem, detail, connecting, connect } = useConnect(state, tabId)
 const injected = ref<InjectResult>()
-const denied = ref<"everywhere" | "site">()
 
 onMounted(async () => {
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true })
@@ -34,21 +32,18 @@ const siteNote = computed(() => {
 const everywhere = computed(() => state.value?.hand === "everywhere")
 const who = computed(() => state.value?.account?.name ?? state.value?.account?.email ?? "Your account")
 
-async function setEverywhere(on: boolean) {
-  denied.value = undefined
-  const outcome = await setHand(on ? "everywhere" : "press", state.value?.hand, (type, payload) =>
-    act(type, tabId.value === undefined ? payload : { ...payload, tabId: tabId.value }),
-  )
-  if (outcome === "denied") denied.value = "everywhere"
+function connect() {
+  const url = new URL(browser.runtime.getURL("/welcome.html"))
+  url.searchParams.set("from", "popup")
+  if (tabId.value !== undefined) url.searchParams.set("back", String(tabId.value))
+  return browser.tabs.create({ url: url.href })
 }
 
 async function setKept(on: boolean) {
-  denied.value = undefined
   const origin = site.value?.origin
   if (!origin) return
-  if (!on || (await allowOrigin(origin)))
-    await act("site.keep", { origin, keep: on, ...(tabId.value === undefined ? {} : { tabId: tabId.value }) })
-  else denied.value = "site"
+  if (on && isFirefox) await allowOrigin(origin)
+  return act("site.keep", { origin, keep: on, ...(tabId.value === undefined ? {} : { tabId: tabId.value }) })
 }
 
 const openOptions = () => browser.runtime.openOptionsPage()
@@ -60,37 +55,24 @@ const openOptions = () => browser.runtime.openOptionsPage()
       <Icon name="i-mingcute-world-2-line" class="size-4 shrink-0 text-muted" />
       <span class="truncate font-mono text-sm text-highlighted" data-testid="site">{{ siteHost ?? "No site" }}</span>
     </header>
-    <p v-if="siteNote" class="px-4 pt-1 text-xs text-muted">{{ siteNote }}</p>
+    <p v-if="siteNote" class="px-4 pt-1 pb-3 text-xs text-muted">{{ siteNote }}</p>
 
     <div v-if="state && !state.account" class="flex flex-col gap-2 px-4 pt-4">
-      <UiButton block label="Connect to Drop" :loading="connecting" @click="connect" />
+      <UiButton block label="Connect to Drop" @click="connect" />
       <p class="text-center text-xs text-muted">You can measure and draw without it. Sending a comment needs it.</p>
-      <ConnectProblem :problem="problem" :detail="detail" :host="hostOf(state.drop)" />
     </div>
 
-    <section class="flex flex-col gap-3 p-4" aria-labelledby="hand-heading">
+    <section v-if="site && !site.blocked" class="flex flex-col gap-3 p-4" aria-labelledby="hand-heading">
       <h2 id="hand-heading" class="text-xs font-medium text-muted">Show the Drop hand</h2>
       <UiSwitch
-        :model-value="everywhere"
-        label="On every page"
-        :description="
-          denied === 'everywhere'
-            ? 'Your browser said no.'
-            : everywhere
-              ? 'Your browser allowed it.'
-              : 'Your browser asks once.'
-        "
-        :ui="{ description: denied === 'everywhere' ? 'text-error' : undefined }"
-        :disabled="!state"
-        :loading="busy === 'hand.set'"
-        @update:model-value="setEverywhere"
-      />
-      <UiSwitch
-        :model-value="everywhere || (site?.kept ?? false)"
+        :model-value="everywhere || site.kept"
         label="On this site"
-        :description="denied === 'site' ? 'Your browser said no.' : siteHost"
-        :ui="{ description: denied === 'site' ? 'text-error' : 'font-mono' }"
-        :disabled="everywhere || !site || !!site.blocked"
+        :description="
+          everywhere
+            ? 'The hand appears on all sites. Change this in Settings.'
+            : 'Show the hand automatically when you visit this site.'
+        "
+        :disabled="everywhere"
         :loading="busy === 'site.keep'"
         @update:model-value="setKept"
       />

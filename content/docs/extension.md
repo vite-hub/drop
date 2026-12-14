@@ -19,22 +19,24 @@ It's the same toolbar people get on a [live site review](/docs/sites), with **Co
 | Chrome | [Chrome Web Store](https://chromewebstore.google.com/detail/odjfncmfkicfogfdjhpoccoadbmpfhdc) |
 | Firefox 128 or newer | [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/vitehub-drop/) |
 
-Installing opens a **welcome page** that walks you through five steps: what Drop does, which Drop you use, connecting your account, where the hand shows, and trying it on sample pages (a Wikipedia article, a GitHub README, and an arXiv PDF in Chrome). You can skip connecting and do it later from the toolbar button.
+The **welcome page** introduces Drop, helps you choose a Drop and connect your account, then offers a few pages to try. You can skip connecting and do it later from the toolbar button.
 
-The extension asks for no website when you install it. Your browser asks you each time Drop needs a new site, and you can say no. See [Permissions](#permissions).
+To leave your first comment, open a page and click **Drop** next to the address bar. In Chrome, look in the Extensions menu if you haven't pinned it. Choose **Comments** at the bottom of the page, click what you want to comment on, write your comment and press **Send**.
 
 ## Connect your account {#connect}
 
-**Connecting** links the extension to your account on your Drop, so your comments are saved as you. Press **Connect** on the welcome page, in the toolbar button's window, or in the extension's settings.
+Press **Connect** on the welcome page, in the toolbar button's window, or in the extension's settings. You need two permissions to save comments as yourself.
 
-1. Your browser asks to let Drop talk to your Drop's address. Choose **Allow**.
-2. A small Drop window asks whether this browser may save notes to your account. Sign in if you need to, then choose **Allow**.
+1. **Site access.** Your browser asks to let the extension reach your Drop's address. Choose **Allow**. If the welcome page says **Site access granted**, you already have this permission.
+2. **Account access.** In the Drop window, sign in if asked and choose **Allow** to let the extension read and save comments.
+
+If you decline either request or close the window, press **Connect** again. Drop asks only for the permission you still need.
 
 The extension never sees your password. It gets a sign-in that only works for saving and reading comments, not for the rest of your Drop. Without connecting, you can still measure, draw and write a comment; Drop asks you to connect when you press **Send**, and keeps what you wrote. Until you connect, your Drop's pages keep suggesting the extension, because it only tells a Drop it's installed once it's connected there.
 
 ## Use your own Drop {#own-drop}
 
-The extension uses **drop.vitehub.dev** unless you pick another Drop. If your team runs its own, choose **My own Drop** on the welcome page or under **Your Drop** in the extension's settings, type its address, and press **Check**. Your browser asks to let Drop talk to that address.
+The extension uses **drop.vitehub.dev** unless you pick another Drop. If your team runs its own, choose **A team or self-hosted Drop** on the welcome page or under **Your Drop** in the extension's settings, paste its address or a Drop link, and press **Check**. If your browser asks for site access, choose **Allow**. If you decline, press **Check** again to retry.
 
 | What the check says | What it means |
 | --- | --- |
@@ -63,7 +65,7 @@ The **hand** is Drop's mark on a page. It opens the **toolbar**, the bar of tool
 
 | Way | How |
 | --- | --- |
-| Toolbar button | Press Drop next to the address bar. A small window shows the site, your account, and two switches. |
+| Toolbar button | Press Drop next to the address bar. A small window shows the site, your account, and an option to keep Drop on that site. |
 | Keyboard | Press :kbd[Alt] :kbd[Shift] :kbd[D] (:kbd[Option] on a Mac). Press it again to close the toolbar. |
 | Right-click | Choose **Comment with Drop** on the page. |
 
@@ -73,14 +75,11 @@ In Chrome, the toolbar comes back as you move between pages of the same site, an
 
 ### Where the hand shows {#hand}
 
-By default, Drop only shows up when you press it. Two switches in the toolbar button's window change that:
+By default, Drop opens when you press it. To have the hand appear automatically on one site, open that site, press **Drop**, turn on **On this site** and allow access to that site. If you decline, you can still open Drop by hand. To try again, reopen **Drop** and turn on **On this site**.
 
-| Switch | What it does | Your browser asks for |
-| --- | --- | --- |
-| **On this site** | The hand comes back every time you open this site. | This one site. |
-| **On every page** | The hand waits in the corner of every site. Drop loads comments only where you have notes or a review; elsewhere it tells your Drop nothing about the site until you send a comment. The hand starts folded; press it, or Drop's button, to open the tools. | Every site. |
+For all sites, open **Settings**, choose **On every page** and press **Save**. Your browser asks for access to every site. Drop loads comments only where you have notes or a review. Elsewhere it tells your Drop nothing about the site until you send a comment. Press the hand or Drop's button to open the tools.
 
-Turn a switch off and the extension gives that permission back. Settings lists the sites where Drop stays, and you can remove any of them.
+Settings lists the sites where Drop stays. You can remove a site there or turn off **On this site** when you visit it.
 
 ## Where comments go {#comments}
 
