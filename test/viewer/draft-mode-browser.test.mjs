@@ -274,6 +274,28 @@ test("only an editable document sends a caret, leaving links, drafts and word se
   }
 })
 
+test("a reader click after an image inserts in the synced paragraph", async () => {
+  const { getSchema } = await import("@tiptap/core")
+  const { EditorState } = await import("@tiptap/pm/state")
+  const { liveEditor } = await import("../../server/utils/live-editor.ts")
+  const { editorPosition } = await import("../../app/utils/editor-position.ts")
+  const markdown = "![Map](map.png)\n\nSecond stop."
+  const { page, frame, nextPost } = await open(markdown, "trip-map.md")
+  try {
+    await page.evaluate(() => window.toFrame({ type: "editable", on: true }))
+    await frame.waitForFunction(() => document.documentElement.hasAttribute("data-drop-editable"))
+    await frame.getByText("Second stop.", { exact: true }).click({ position: { x: 1, y: 8 } })
+    const { point } = await nextPost("edit-at", 0)
+    const schema = getSchema(liveEditor.extensions())
+    const doc = schema.nodeFromJSON(await liveEditor.fromMarkdown(markdown))
+    const pos = editorPosition(doc, point)
+    assert.equal(typeof pos, "number")
+    assert.equal(EditorState.create({ doc }).tr.insertText("Our ", pos).doc.lastChild.textContent, "Our Second stop.")
+  } finally {
+    await page.close()
+  }
+})
+
 test("reader counts bare cells and the newline before a second line", async () => {
   const { page, frame, nextPost } = await open(
     "| Status |\n| --- |\n| Pending |\n\nPending\n\nHere  \nNow\n",

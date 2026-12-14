@@ -127,6 +127,24 @@ test("a bare table cell and a hard break occupy their own reader positions", asy
   assert.equal(editorPosition(saved, { ...point, index: 1 }), undefined)
 })
 
+test("an unrelated image does not prevent typing in a unique paragraph", async () => {
+  const { editorPosition } = await import("../../app/utils/editor-position.ts")
+  const schema = getSchema(liveEditor.extensions())
+  const doc = schema.nodeFromJSON(await liveEditor.fromMarkdown("![Map](map.png)\n\nSecond stop."))
+  const point = {
+    blocks: [
+      ["p", ""],
+      ["p", "Second stop."],
+    ],
+    index: 1,
+    offset: 7,
+  }
+  const pos = editorPosition(doc, point)
+  assert.equal(typeof pos, "number")
+  assert.equal(doc.resolve(pos).nodeAfter.text, "stop.")
+  assert.equal(editorPosition(doc, { ...point, index: 0, offset: 0 }), undefined)
+})
+
 test("a draft with the same number of matches can still have changed the clicked block", async () => {
   const { editorPosition } = await import("../../app/utils/editor-position.ts")
   const schema = getSchema(liveEditor.extensions())

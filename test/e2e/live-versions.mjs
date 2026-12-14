@@ -418,14 +418,14 @@ await step("5b. Markdown: click, type, save and reopen the same unpublished draf
   await open(page, `/drops/${doc.id}`)
   const editor = page.locator(".drop-doc .ProseMirror")
   const save = page.getByRole("button", { name: "Save", exact: true })
-  const opening = page.getByRole("textbox", { name: "Opening the editor", exact: true })
+  const opening = page.locator('textarea[aria-label="Opening the editor"]:focus')
   const click = async () => {
     const frame = await until(() => docFrame(page))
     await frame.locator("html[data-drop-editable]").waitFor({ state: "attached" })
     await frame
       .getByText("First stop.", { exact: true })
       .nth(1)
-      .click({ position: { x: 2, y: 12 } })
+      .click({ position: { x: 1, y: 8 } })
   }
   const typeOnOpen = async (text) => {
     let resume
@@ -436,8 +436,8 @@ await step("5b. Markdown: click, type, save and reopen the same unpublished draf
     }
     await page.route("**/edit", pauseEdit)
     try {
-      await click()
-      await opening.and(page.locator(":focus")).waitFor()
+      await Promise.all([page.waitForRequest(`**/drops/${doc.id}/edit`), click()])
+      await opening.waitFor({ state: "attached" })
       await page.keyboard.type(text)
       check((await opening.inputValue()) === text, "typed into the handoff buffer before draft sync")
     } finally {

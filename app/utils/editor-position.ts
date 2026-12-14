@@ -5,6 +5,7 @@ const containers: Record<string, string> = {
   tableCell: "td",
   tableHeader: "th",
   listItem: "li",
+  taskItem: "li",
   blockquote: "blockquote",
 }
 
@@ -29,30 +30,33 @@ export function editorPosition(doc: Node, point: EditPoint) {
   const target = point.blocks[point.index]
   if (!target || point.offset > target[1].length) return
   let index = 0
-  let matches = true
+  let ordered = true
+  let occurrences = 0
   let position: number | undefined
   doc.descendants((node, pos) => {
-    if (!matches) return false
     if (!node.isTextblock) return
-    const block = point.blocks[index]
-    if (!block || block[0] !== blockKind(doc, node, pos)) {
-      matches = false
-      return false
-    }
+    const current = index++
+    const block = point.blocks[current]
+    const kind = blockKind(doc, node, pos)
     let text = ""
     for (let childIndex = 0; childIndex < node.childCount; childIndex++) {
       const child = node.child(childIndex)
       if (child.isText) text += child.text
       else if (child.type.name === "hardBreak") text += "\n"
       else {
-        matches = false
+        ordered = false
         return false
       }
     }
-    matches = text === block[1]
-    if (matches && index === point.index) position = pos + 1 + point.offset
-    index++
+    if (!block || kind !== block[0] || text !== block[1]) ordered = false
+    if (text === target[1]) {
+      occurrences++
+      if (kind === target[0] && (occurrences === 1 || current === point.index)) position = pos + 1 + point.offset
+    }
     return false
   })
-  return matches && index === point.blocks.length ? position : undefined
+  if (ordered && index === point.blocks.length) return position
+  if (!target[1].trim() || occurrences !== 1) return
+  if (point.blocks.some(([, text], i) => i !== point.index && text === target[1])) return
+  return position
 }
