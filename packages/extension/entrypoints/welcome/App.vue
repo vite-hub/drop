@@ -86,13 +86,13 @@ watch(finished, async (ready) => {
 
 async function finish() {
   if (back !== undefined && !pageGone.value) {
-    try {
-      await browser.tabs.update(back, { active: true })
-    } catch {
-      if (connected.value) {
-        pageGone.value = true
-        return
-      }
+    const source = await browser.tabs.update(back, { active: true }).catch(() => undefined)
+    if (!source && connected.value) {
+      pageGone.value = true
+      return
+    }
+    if (source?.windowId !== undefined) {
+      await browser.windows.update(source.windowId, { focused: true }).catch(() => undefined)
     }
   }
   const own = await browser.tabs.getCurrent()

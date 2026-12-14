@@ -194,7 +194,10 @@ describe("welcome", () => {
     try {
       const browser = await startBrowser()
       await fakeBrowser.storage.local.set({ drop: DROP })
-      const update = vi.spyOn(fakeBrowser.tabs, "update").mockResolvedValue(undefined as never)
+      const sourceWindow = await fakeBrowser.windows.create({ focused: false })
+      const sourceTab = await fakeBrowser.tabs.create({ windowId: sourceWindow.id })
+      const update = vi.spyOn(fakeBrowser.tabs, "update").mockResolvedValue(sourceTab)
+      const focus = vi.spyOn(fakeBrowser.windows, "update")
       const remove = mockWelcomeTab()
       const wrapper = await render(Welcome)
       expect(heading(wrapper)).toBe("Connect to your Drop")
@@ -202,10 +205,13 @@ describe("welcome", () => {
       browser.answers.consent = "deny"
       await press(wrapper, "Connect")
       expect(update).not.toHaveBeenCalled()
+      expect(focus).not.toHaveBeenCalled()
       expect(remove).not.toHaveBeenCalled()
       browser.answers.consent = "approve"
       await press(wrapper, "Connect")
       expect(update).toHaveBeenCalledWith(42, { active: true })
+      expect(focus).toHaveBeenCalledWith(sourceWindow.id, { focused: true })
+      expect(focus).toHaveBeenCalledBefore(remove)
       expect(remove).toHaveBeenCalledWith(9)
     } finally {
       history.replaceState(null, "", "/")
