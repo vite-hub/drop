@@ -1,4 +1,5 @@
 import PAGE_PILL from "vite-hub/page/pill.js?raw"
+import { buildMetaName } from "@vite-hub/forge/build"
 import { commentImageCover, commentPasteText, commentPlaceholder, placeCommentCard } from "vite-hub/ui/headless"
 import DROP_MARK from "./drop-mark.svg?raw"
 import { COMMENT_ICON_SVG } from "./comment-icon"
@@ -349,19 +350,29 @@ const PAGE_TRANSPORT = String.raw`// Every request to Drop: the token, never coo
   }
 
   // Drop opens the review from the token, for people it's shared with. The page never learns the review's link.
-  const reviewUrl = (query) => drop + "/review/open" + (query ? "?" + query : "") + "#" + encodeURIComponent((session && session.token) || "");
+  function reviewUrl(action, comment = reviewLocation().comment, reply) {
+    const query = [action];
+    if (action !== "prompt") {
+      const { path } = reviewLocation();
+      if (path !== "/") query.push("path=" + encodeURIComponent(path));
+      if (comment) query.push("comment=" + comment);
+      if (comment && reply) query.push("reply=" + encodeURIComponent(reply));
+    }
+    const search = query.filter(Boolean).join("&");
+    return drop + "/review/open" + (search ? "?" + search : "") + "#" + encodeURIComponent((session && session.token) || "");
+  }
   const linkReview = (a) => { a.href = reviewUrl(); };
   const openReview = () => { window.open(reviewUrl(), "_blank", "noopener"); };
   // Share opens the review in Drop with its share dialog open.
   const shareReview = () => { window.open(reviewUrl("share=1"), "_blank", "noopener"); };
   // Copy link and Copy prompt go through Drop the same way: a small Drop window copies there and closes. Each request
   // gets a fresh document: an earlier window may still be waiting for a manual copy of another review.
-  function dropWindow(query, blocked) {
-    if (!window.open(reviewUrl(query), "_blank", "popup,width=420,height=360")) say(blocked);
+  function dropWindow(action, blocked, comment, reply) {
+    if (!window.open(reviewUrl(action, comment, reply), "_blank", "popup,width=420,height=360")) say(blocked);
   }
   const copyReviewLink = () => dropWindow("copy", "Allow pop-ups from this page to copy the review's link.");
-  const openComment = (n) => window.open(reviewUrl("comment=" + n), "_blank", "noopener");
-  const copyCommentLink = (n, reply) => dropWindow("copy&comment=" + n + (reply ? "&reply=" + encodeURIComponent(reply) : ""), "Allow pop-ups from this page to copy the link.");
+  const openComment = (n) => window.open(reviewUrl(undefined, n), "_blank", "noopener");
+  const copyCommentLink = (n, reply) => dropWindow("copy", "Allow pop-ups from this page to copy the link.", n, reply);
   const copyPrompt = () => dropWindow("prompt", "Allow pop-ups from this page to copy the prompt.");`
 
 const PAGE_CAPTURE = String.raw`${CAPTURE}
@@ -452,7 +463,7 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
     return found ? found.name + " · " + found.access : "";
   };
   // Drop's windows open from the background, which holds the review's link.
-  const openInDrop = (what, comment, reply) => hostSend("open", { what, comment, reply }).then((answer) => {
+  const openInDrop = (what, comment = reviewLocation().comment, reply) => hostSend("open", { what, path: reviewLocation().path, comment, reply }).then((answer) => {
     if (!answer.opened) { save(null); say("Your review session ended. Connect again to comment."); }
   }).catch((error) => { if (error.message) say(error.message); });
   const linkReview = (a) => {
@@ -725,6 +736,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // ---- Threads on the page ----
 
   const pageKey = () => location.pathname + location.search;
+  const reviewLocation = () => ({ path: (pageKey() + location.hash).slice(0, 1000), comment: openN > 0 ? openN : undefined });
 
   // Each read takes a number, and only the latest one may draw: a read that started before a sent comment was saved
   // would erase its pin.
@@ -2227,7 +2239,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       const at = (value, size) => clamp((value / size) * 1000);
       const ox = at(r.left, w), oy = at(r.top, h);
       const data = {
-        body: body.slice(0, 4000), page: (location.pathname + location.search + location.hash).slice(0, 1000),
+        body: body.slice(0, 4000), page: reviewLocation().path,
         requestId: uuid(),
         selector: area.selector.slice(0, 2000), label: area.label.slice(0, 200), spot: area.spot,
         ox, oy, ow: Math.max(1, Math.min(1000 - ox, at(r.right, w) - ox)), oh: Math.max(1, Math.min(1000 - oy, at(r.bottom, h) - oy)),
@@ -2542,6 +2554,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // open on its own, keeps the key and the browser's Ctrl+K.
   ${PALETTE_KEY}
   let inDrop = false;
+  function reportLocation() {
+    const build = document.querySelector('meta[name="${buildMetaName}"]')?.content;
+    parent.postMessage({ __drop: true, type: "location", path: pageKey() + location.hash, build }, drop);
+  }
   function paletteToDrop(e) {
     if (!inDrop || !paletteKey(e)) return false;
     e.preventDefault();
@@ -2556,7 +2572,12 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const m = e.data;
     if (e.source !== parent || e.origin !== drop || !m || m.__drop !== true) return;
     if (m.type === "scroll-key") keyScroll(m.key, m.shift === true);
-    if (m.type === "hello") { inDrop = true; paintFolder(); }
+    if (m.type === "hello" && !inDrop) {
+      inDrop = true;
+      paintFolder();
+      reportLocation();
+      navigation.addEventListener("currententrychange", reportLocation, { signal });
+    }
   });
   if (parent !== window) parent.postMessage({ __drop: true, type: "review-ready" }, drop);
 

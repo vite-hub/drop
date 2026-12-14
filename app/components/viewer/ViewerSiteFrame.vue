@@ -1,10 +1,17 @@
 <script setup lang="ts">
+import { parseBuildMeta } from "@vite-hub/forge/build"
 import { parseReviewScriptMessage } from "#shared/frame-messages"
 import { siteCovers } from "#shared/review"
-import type { DropDetail } from "#shared/types"
+import type { DropComment, DropDetail } from "#shared/types"
 
-const props = defineProps<{ drop: DropDetail; address: string; reviewing: boolean; dockTop?: number }>()
-const emit = defineEmits<{ close: [] }>()
+const props = defineProps<{ drop: DropDetail; address: string; build?: string; reviewing: boolean; dockTop?: number }>()
+const emit = defineEmits<{
+  close: []
+  navigate: [address: URL, initial?: boolean]
+  commit: [sha: string]
+  comment: []
+  browse: []
+}>()
 const sendAfterPaste = usePasteSend()
 
 const devicePane = useTemplateRef<HTMLElement>("devicePane")
@@ -15,42 +22,69 @@ const deviceBottom = computed(() =>
 
 const notify = useNotify()
 const state = injectDrop()
+const { currentBuild } = injectDropComments()!
 const capture = useTabCapture()
 
 const typed = ref(props.address)
-const open = ref(props.address)
+const src = ref(props.address)
+const frameKey = ref(0)
+const followsPage = ref(false)
+let reported: string | undefined
+watch(
+  () => props.address,
+  (address) => {
+    typed.value = address
+    if (address !== reported) {
+      src.value = address
+      frameKey.value++
+      followsPage.value = false
+    }
+    reported = undefined
+  },
+)
 const valid = computed(() => siteCovers(props.drop.siteUrl, typed.value))
 function go() {
-  if (valid.value) open.value = new URL(typed.value).href
+  if (valid.value) emit("navigate", new URL(typed.value))
 }
 
 const siteFrame = useTemplateRef<HTMLIFrameElement>("siteFrame")
+function hello() {
+  siteFrame.value?.contentWindow?.postMessage({ __drop: true, type: "hello" }, new URL(props.address).origin)
+}
+onMounted(() => {
+  if (!siteFrame.value?.contentDocument) hello()
+})
 useEventListener("keydown", (event: KeyboardEvent) => {
   const scroll = frameScrollKey(event)
   if (scroll)
     siteFrame.value?.contentWindow?.postMessage(
       { __drop: true, type: "scroll-key", ...scroll },
-      new URL(open.value).origin,
+      new URL(props.address).origin,
     )
 })
 const openPalette = usePaletteOpener()
 useEventListener("message", (event: MessageEvent) => {
   const frame = siteFrame.value?.contentWindow
-  if (!frame || event.source !== frame || event.origin !== new URL(open.value).origin) return
+  if (!frame || event.source !== frame || event.origin !== new URL(props.address).origin) return
   const message = parseReviewScriptMessage(event.data)
-  if (message?.type === "review-ready") frame.postMessage({ __drop: true, type: "hello" }, event.origin)
+  if (message?.type === "review-ready") hello()
   if (message?.type === "key") openPalette()
+  if (message?.type === "location") {
+    const initial = !followsPage.value
+    followsPage.value = true
+    const build = parseBuildMeta(message.build)
+    if (build) emit("commit", build.commit)
+    const url = new URL(event.origin + message.path)
+    if (url.href === props.address) return
+    reported = url.href
+    emit("navigate", url, initial)
+  }
 })
 
 type Box = { left: number; top: number; width: number; height: number }
 const stage = useTemplateRef("stage")
 const capturing = ref(false)
-const browsing = ref(false)
-watch(
-  () => props.reviewing,
-  (on) => on && (browsing.value = false),
-)
-const drawing = computed(() => props.reviewing && !browsing.value && !pending.value && !capturing.value)
+const drawing = computed(() => props.reviewing && !pending.value && !capturing.value)
 const box = ref<Box | null>(null)
 let from: { x: number; y: number } | null = null
 const pending = ref<{
@@ -59,6 +93,7 @@ const pending = ref<{
   box: Box
   size: { width: number; height: number }
   page: string
+  build?: DropComment["build"]
   origin: string
 } | null>(null)
 const { body: note, images, clear, scope } = injectReviewDraft()!
@@ -130,13 +165,14 @@ async function up() {
       height: visible.bottom - visible.top,
     })
     if (scope.value !== owner) return
-    const url = new URL(open.value)
+    const url = new URL(props.address)
     pending.value = {
       blob,
       url: URL.createObjectURL(blob),
       box: { left: drawn.left - crop.left, top: drawn.top - crop.top, width: drawn.width, height: drawn.height },
       size: { width: crop.width, height: crop.height },
       page: (url.pathname + url.search + url.hash).slice(0, 1000),
+      build: currentBuild?.(),
       origin: url.origin,
     }
   } catch (error) {
@@ -175,6 +211,7 @@ async function send() {
     shot.origin,
     {
       page: shot.page,
+      build: shot.build,
       ox,
       oy,
       ow: Math.max(1, Math.min(1000 - ox, thousandths(b.width, size.width))),
@@ -204,16 +241,21 @@ defineExpose({ capturing, pending: computed(() => Boolean(pending.value)) })
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col">
-    <div class="flex h-12 shrink-0 items-center gap-2 border-b border-default px-3">
-      <UiButton
-        icon="i-mingcute-arrow-left-line"
-        variant="ghost"
-        aria-label="Back to site setup"
-        @click="emit('close')"
-      />
+    <div class="flex min-h-12 shrink-0 items-center gap-1 border-b border-default px-2 sm:gap-2 sm:px-3">
+      <UiTooltip text="Review overview">
+        <UiButton
+          icon="i-mingcute-arrow-left-line"
+          variant="ghost"
+          aria-label="Review overview"
+          :disabled="Boolean(pending) || capturing"
+          @click="emit('close')"
+        />
+      </UiTooltip>
+      <span v-if="build" class="hidden font-mono text-xs whitespace-nowrap text-muted sm:inline">{{ build }}</span>
       <form class="min-w-0 flex-1" @submit.prevent="go">
         <UiInput
           v-model="typed"
+          :disabled="Boolean(pending) || capturing"
           class="w-full"
           :highlight="!valid"
           icon="i-mingcute-world-2-line"
@@ -222,14 +264,24 @@ defineExpose({ capturing, pending: computed(() => Boolean(pending.value)) })
           spellcheck="false"
         />
       </form>
+      <UiTooltip text="Open page in new tab">
+        <UiButton
+          aria-label="Open page in new tab"
+          external
+          icon="i-mingcute-external-link-line"
+          target="_blank"
+          :to="address"
+          variant="ghost"
+          ><span class="max-sm:hidden">Open page</span></UiButton
+        >
+      </UiTooltip>
       <UiButton
-        v-if="reviewing && !pending"
-        :aria-pressed="browsing"
-        icon="i-mingcute-cursor-3-line"
-        label="Use the site"
+        v-if="drop.canComment && !drop.trashedAt && !pending && !capturing"
+        :icon="reviewing ? 'i-mingcute-cursor-3-line' : COMMENT_ICON"
+        :label="reviewing ? 'Browse' : 'Comment'"
         size="sm"
-        :variant="browsing ? 'soft' : 'ghost'"
-        @click="browsing = !browsing"
+        :variant="reviewing ? 'outline' : 'solid'"
+        @click="reviewing ? emit('browse') : emit('comment')"
       />
     </div>
     <p v-if="!valid" class="border-b border-default px-3 py-1.5 text-xs text-error">
@@ -248,12 +300,12 @@ defineExpose({ capturing, pending: computed(() => Boolean(pending.value)) })
         <div ref="stage" class="relative min-h-0 flex-1">
           <iframe
             ref="siteFrame"
-            :key="open"
+            :key="frameKey"
             class="absolute inset-0 size-full border-0 bg-white"
             referrerpolicy="strict-origin"
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads"
             allow="clipboard-write 'src'"
-            :src="open"
+            :src="src"
             :title="`${drop.title}: the site under review`"
           />
           <div
@@ -276,9 +328,12 @@ defineExpose({ capturing, pending: computed(() => Boolean(pending.value)) })
             />
             <p
               v-else
-              class="absolute top-3 left-1/2 -translate-x-1/2 rounded-md border border-default bg-default px-3 py-1.5 text-sm shadow-sm"
+              class="pointer-events-none absolute top-3 left-1/2 w-max max-w-[90%] -translate-x-1/2 rounded-md border border-default bg-default px-3 py-1.5 text-center text-sm text-pretty shadow-sm"
             >
-              Drag to include an area in your comment, or press Use the site to click in it.
+              Write a comment below or drag to include a screenshot.
+              <span v-if="!followsPage" class="block text-xs text-muted"
+                >If you changed pages, paste the current address above first.</span
+              >
             </p>
           </div>
         </div>
