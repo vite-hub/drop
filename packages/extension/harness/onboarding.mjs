@@ -95,12 +95,23 @@ const button = (page, name) => page.getByRole("button", { name, exact: true })
 
 async function expectProgress(page, current) {
   const bar = page.getByTestId("step")
-  const label = (await bar.locator(".sr-only").textContent()).trim()
-  const filled = await bar.locator("[aria-hidden=true][data-done=true]").count()
-  const segments = await bar.locator("[aria-hidden=true]").count()
-  const height = await bar.evaluate((element) => element.getBoundingClientRect().height)
-  if (label !== `Step ${current} of 3` || filled !== current || segments !== 3 || height > 8)
-    throw new Error(`Progress at step ${current}: ${JSON.stringify({ label, filled, segments, height })}`)
+  const label = bar.getByText(`Step ${current} of 3`, { exact: true })
+  await label.waitFor({ state: "visible", timeout: 5000 })
+  const labelBox = await label.boundingBox()
+  const segments = bar.locator("[aria-hidden=true]")
+  const filled = await segments.and(bar.locator("[data-done=true]")).count()
+  const heights = await segments.evaluateAll((elements) =>
+    elements.map((element) => element.getBoundingClientRect().height),
+  )
+  if (
+    !labelBox ||
+    labelBox.width <= 1 ||
+    labelBox.height <= 1 ||
+    filled !== current ||
+    heights.length !== 3 ||
+    heights.some((height) => height <= 0 || height > 8)
+  )
+    throw new Error(`Progress at step ${current}: ${JSON.stringify({ labelBox, filled, heights })}`)
 }
 
 async function checkOwn(page, address) {
