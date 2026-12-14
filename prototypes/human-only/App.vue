@@ -19,6 +19,7 @@ import after from "./after.webp"
 
 const historyDialog = ref()
 const comparison = ref()
+const settings = ref()
 const human = Node.create({
   name: "humanOnly",
   group: "block",
@@ -30,6 +31,7 @@ const human = Node.create({
   addNodeView: () => VueNodeViewRenderer(HumanBlock),
 })
 const editor = new Editor({
+  editorProps: { attributes: { lang: "es", spellcheck: "false" } },
   extensions: [
     ComarkKit,
     human,
@@ -38,8 +40,15 @@ const editor = new Editor({
       placeholder: "Escribe /human only y pulsa Intro",
     }),
   ],
-  content:
-    "<h1>Escapada al norte</h1><p>Salimos el viernes después de comer.</p><p></p><p>El sábado haremos la ruta de la costa.</p>",
+  content: `<h1>Escapada al norte</h1>
+     <p>Salimos el viernes después de comer.</p>
+     <p></p>
+     <p>El sábado haremos la ruta de la costa.</p>
+     <h2>De la playa al faro</h2>
+     <p>La marea baja a las diez. Podemos cruzar por la arena a la ida y volver por el sendero de los acantilados.</p>
+     <ul><li><p><strong>09:30</strong> · Desayuno en el puerto</p></li><li><p><strong>10:00</strong> · Salida desde la playa</p></li><li><p><strong>13:30</strong> · Mesa para cuatro en el mirador</p></li></ul>
+     <h2>Antes de salir</h2>
+     <p>Llevar los chubasqueros y descargar el mapa. A partir de la cala apenas hay cobertura.</p>`,
 })
 onBeforeUnmount(() => editor.destroy())
 watch(author, (allowed) => editor.setEditable(allowed, false), { flush: "sync" })
@@ -50,6 +59,7 @@ function wrap(current) {
 }
 function insertExample() {
   if (!author.value) return
+  settings.value.hidePopover()
   const { doc } = editor.state
   let target = doc.content.size
   doc.forEach((block, offset) => {
@@ -75,49 +85,67 @@ provide(
 )
 </script>
 <template>
-  <header class="review">
-    <div><strong>Human only</strong><span>Prototipo</span></div>
-    <nav aria-label="Revisión">
-      <Button variant="ghost" @click="comparison.showModal()">Antes y después</Button>
-      <Button variant="ghost" @click="historyDialog.showModal()">Historial ({{ session.history.length }})</Button>
-      <select aria-label="Simular permisos" v-model="session.role">
-        <option>Autor</option>
-        <option>Agente</option>
-        <option>Comentarista</option>
-        <option>Lector</option>
-      </select>
+  <main>
+    <nav class="review" aria-label="Revisión">
+      <Button variant="ghost" popovertarget="v-human-only-settings" class="options">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5" />
+        </svg>
+        Prototipo · {{ session.role }}
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </Button>
+      <Button variant="ghost" @click="comparison.showModal()">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="3" />
+          <path d="M12 4v16" />
+        </svg>
+        Antes y después
+      </Button>
+      <Button variant="ghost" class="history" @click="historyDialog.showModal()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v5h5M3 9a9 9 0 1 1 0 6M12 7v5l3 2" /></svg>
+        <span>Historial ({{ session.history.length }})</span>
+      </Button>
     </nav>
-  </header>
-  <main class="vh-markdown-editor" :class="{ reading: !author }">
-    <EditorView
-      :editor="editor"
-      typeset
-      :toolbar="{ items: toolbarItems }"
-      :menu="{
-        items: [{ kind: 'humanOnly', label: 'Human only', description: 'Solo tú puedes editarlo' }, ...menuItems],
-      }"
-    >
-      <template #handle><EditorDragHandle v-if="author" :editor="editor" /></template>
-    </EditorView>
-  </main>
-  <footer>
-    <div v-if="author" class="guide">
-      <p>
-        En una línea vacía, escribe <kbd>/human only</kbd> y elige <strong>Human only</strong>. Escribe tu idea y copia
-        el prompt.
+    <div popover id="v-human-only-settings" ref="settings">
+      <label
+        >Simular permisos
+        <select v-model="session.role" @change="settings.hidePopover()">
+          <option>Autor</option>
+          <option>Agente</option>
+          <option>Comentarista</option>
+          <option>Lector</option>
+        </select>
+      </label>
+      <template v-if="author">
+        <p>
+          Escribe <kbd>/human only</kbd> en una línea vacía, añade tu idea y copia el prompt. Pega la respuesta debajo o
+          prueba el ejemplo.
+        </p>
+        <Button variant="outline" @click="insertExample">Insertar ejemplo</Button>
+      </template>
+      <p v-else-if="session.role === 'Agente'">
+        Puedes proponer texto debajo del bloque. El autor decide si lo incorpora.
       </p>
-      <Button variant="outline" @click="insertExample">Insertar ejemplo</Button>
+      <p v-else>Solo lectura. Usa los comentarios de Drop para dejar tu opinión.</p>
+      <p class="notice">
+        Los permisos y las respuestas de ejemplo son simulados. Al recargar se borran el texto y el historial de esta
+        prueba.
+      </p>
     </div>
-    <p v-else-if="session.role === 'Agente'">
-      Puedes leer el documento y dejar una propuesta debajo de cada bloque. Vuelve a Autor para decidir.
-    </p>
-    <p v-else>Solo lectura en el editor. Para comentar el prototipo, usa los comentarios de Drop.</p>
-    <p class="notice">
-      Los permisos y las respuestas de ejemplo son simulados. El texto y el historial de esta prueba se pierden al
-      recargar.
-    </p>
-    <p role="status">{{ session.message }}</p>
-  </footer>
+    <article class="vh-markdown-editor typeset comark-typeset" data-slot="markdown-editor">
+      <EditorView
+        :editor="editor"
+        typeset
+        :toolbar="{ items: toolbarItems }"
+        :menu="{
+          items: [{ kind: 'humanOnly', label: 'Human only', description: 'Solo tú puedes editarlo' }, ...menuItems],
+        }"
+      >
+        <template #handle><EditorDragHandle v-if="author" :editor="editor" /></template>
+      </EditorView>
+    </article>
+    <div class="announcement" role="status">{{ session.message }}</div>
+  </main>
   <dialog ref="historyDialog" aria-labelledby="v-human-only-history">
     <form method="dialog">
       <h2 id="v-human-only-history">Historial de esta prueba</h2>

@@ -6,31 +6,26 @@
     <title>Escapada al norte · Human only</title>
     <style>
       :root {
-        color-scheme: light;
-        --work: #dda514;
-        --paper: #fffcf2;
-        --ink: #79550a;
+        color-scheme: light dark;
+        --work: light-dark(#d5a31a, #eac054);
+        --ink: light-dark(#79550a, #ffdb70);
         --stripe: #ffd454;
         --prototype-font: Geist, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
         --prototype-font-mono: ui-monospace, "SF Mono", Menlo, monospace;
-        --prototype-bg: #fff;
-        --prototype-surface: #fafafa;
-        --prototype-fg: #171717;
-        --prototype-muted: #656565;
-        --prototype-line: rgb(0 0 0 / 0.08);
-        --prototype-accent: #2563eb;
+        --prototype-bg: var(--background, light-dark(#fff, #0a0a0a));
+        --prototype-surface: var(--muted, light-dark(#f5f5f5, #262626));
+        --prototype-fg: var(--foreground, light-dark(#0a0a0a, #fafafa));
+        --prototype-muted: color-mix(in srgb, var(--prototype-fg) 65%, var(--prototype-bg));
+        --prototype-line: var(--border, light-dark(#ebebeb, #ffffff24));
+        --prototype-accent: light-dark(#2563eb, #93c5fd);
         --prototype-radius: 8px;
         --prototype-pad: 0;
       }
-      :root[data-theme="dark"],
-      body > [data-variant][data-theme="dark"] {
+      :root.light {
+        color-scheme: light;
+      }
+      :root:is(.dark, [data-theme="dark"]) {
         color-scheme: dark;
-        --prototype-bg: #171717;
-        --prototype-surface: #1f1f1f;
-        --prototype-fg: #fafafa;
-        --prototype-muted: #a3a3a3;
-        --prototype-line: #2a2a2a;
-        --prototype-accent: #60a5fa;
       }
       body > [data-variant] {
         box-sizing: border-box;
@@ -61,7 +56,7 @@
       id="v-human-only"
       data-variant="Editor · Human only"
       data-note="Escribe una idea, pide una propuesta y decide qué incorporar."
-      data-width="920"
+      data-width="1440"
     ></section>
     <!--script-->
   </body>

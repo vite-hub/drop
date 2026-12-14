@@ -2,7 +2,9 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { chromium } from "playwright"
 
-const html = await readFile(new URL("dist/index.html", import.meta.url))
+const theme = await readFile(new URL("../../shared/theme.css", import.meta.url), "utf8")
+const html = await readFile(new URL("dist/index.html", import.meta.url), "utf8")
+assert.doesNotMatch(html, /--background\s*:/, "A custom palette disables Drop's theme injection")
 const url = process.env.REVIEW_URL || "https://drop.test/d/example"
 const browser = await chromium.launch()
 const errors = []
@@ -14,9 +16,46 @@ async function open(mobile) {
   })
   page.on("pageerror", (error) => errors.push(error.message))
   page.setDefaultTimeout(5000)
-  await page.route(url, (r) => r.fulfill({ contentType: "text/html; charset=utf-8", body: html }))
+  await page.route(url, (r) =>
+    r.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: html.replace("<head>", () => `<head><style>${theme}</style>`),
+    }),
+  )
   await page.goto(url)
   return page
+}
+async function checkContrast(page) {
+  const values = await page.evaluate(() => {
+    const ctx = document.createElement("canvas").getContext("2d")
+    function luminance() {
+      const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, (byte) => {
+        const c = byte / 255
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    function contrast(selector) {
+      const el = document.querySelector(selector)
+      const layers = []
+      for (let node = el; node; node = node.parentElement) layers.unshift(getComputedStyle(node).backgroundColor)
+      ctx.clearRect(0, 0, 1, 1)
+      for (const color of layers) {
+        ctx.fillStyle = color
+        ctx.fillRect(0, 0, 1, 1)
+      }
+      const bg = luminance()
+      ctx.fillStyle = getComputedStyle(el).color
+      ctx.fillRect(0, 0, 1, 1)
+      const fg = luminance()
+      return (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05)
+    }
+    return [".ProseMirror h1", ".ProseMirror p", ".vh-editor-suggestion-menu [role=option]"].map((selector) => [
+      selector,
+      contrast(selector),
+    ])
+  })
+  for (const [selector, ratio] of values) assert.ok(ratio >= 4.5, `${selector} contrast was ${ratio}`)
 }
 async function create(page, touch) {
   const paragraph = page.locator(".ProseMirror > p").nth(1)
@@ -25,6 +64,7 @@ async function create(page, touch) {
   await page.keyboard.type("/human only")
   const option = page.getByRole("option", { name: /Human only/ })
   await option.waitFor()
+  await checkContrast(page)
   if (touch) await option.tap()
   else await page.keyboard.press("Enter")
   await page.keyboard.type("Llegaremos tarde")
@@ -32,6 +72,7 @@ async function create(page, touch) {
 }
 try {
   const page = await open(false)
+  await page.evaluate(() => document.documentElement.classList.add("dark"))
   await create(page, false)
   const help = page.getByRole("button", { name: "Quién puede editar" })
   const tip = page.getByRole("tooltip")
@@ -58,6 +99,7 @@ try {
   assert.equal(await page.locator(".notes").innerText(), original)
   const role = page.getByLabel("Simular permisos")
   for (const name of ["Comentarista", "Lector", "Agente"]) {
+    await page.getByRole("button", { name: /Prototipo/ }).click()
     await role.selectOption(name)
     assert.equal(await page.locator(".ProseMirror").getAttribute("contenteditable"), "false")
     await page.locator(".notes").click()
@@ -72,6 +114,7 @@ try {
   await page.getByText("Añadir propuesta").click()
   assert.equal(await page.getByText("Incorporar propuesta").count(), 0)
   assert.equal(await page.locator(".notes").innerText(), original)
+  await page.getByRole("button", { name: /Prototipo/ }).click()
   await role.selectOption("Autor")
   await page.getByText("Incorporar propuesta").click()
   await page.locator(".ProseMirror > p", { hasText: "Llegaremos al anochecer." }).waitFor()
@@ -115,6 +158,7 @@ try {
   await mobile.keyboard.type("!")
   assert.ok(await mobile.getByText("Incorporar propuesta").isDisabled())
   await mobile.getByText("Usar mi texto").tap()
+  await mobile.getByRole("button", { name: /Prototipo/ }).tap()
   await mobile.getByText("Insertar ejemplo").tap()
   assert.ok((await mobile.locator(".notes").innerText()).includes("anochezca"))
   assert.ok(
