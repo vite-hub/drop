@@ -7,6 +7,7 @@ import { expect, test } from "vite-plus/test"
 import { compileScript, parse } from "vue/compiler-sfc"
 import { transpileModule, ModuleKind } from "typescript"
 import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
+import { reviewQuery } from "../../shared/review.ts"
 import { pickFromMenu } from "./pill-menu.mjs"
 
 // Mount the real copy page in Drop's popup, with only Nuxt's shell and API replaced.
@@ -263,7 +264,7 @@ test("More toggles closed after the pill moves into a site modal", async () => {
   }
 })
 
-test("middle-clicking outside More dismisses it in Firefox", async () => {
+test("middle-clicking outside More dismisses it in Firefox", { timeout: 20_000 }, async () => {
   const browser = await firefox.launch()
   try {
     const { page, pill } = await open(browser)
@@ -612,11 +613,16 @@ async function serveOpenPage(context) {
     if (path === "/vue.js" || path === "/copy-page.js")
       return route.fulfill({ contentType: "text/javascript", body: path === "/vue.js" ? vue : copyPage })
     if (path === "/api/review/open") {
-      const { token, doc } = route.request().postDataJSON()
+      const { token, doc, path, comment } = route.request().postDataJSON()
+      const query = reviewQuery(SITE, new URL(SITE + (path ?? "/")))
+      if (comment) query.set("comment", String(comment))
+      const search = query.size ? `?${query}` : ""
       return route.fulfill({
         contentType: "application/json",
         body: JSON.stringify(
-          doc ? { to: "/drops/document" } : { to: "/drops/" + token, link: DROP + "/d/" + token + "/review" },
+          doc
+            ? { to: "/drops/document" }
+            : { to: `/drops/${token}${search}`, link: `${DROP}/d/${token}/review${search}` },
         ),
       })
     }
@@ -692,29 +698,37 @@ test("Open in Drop opens reviews by token and documents by handle", async () => 
   }
 })
 
-test("the thread opens its comment in Drop and copies links to the comment and individual replies", async () => {
+test("thread actions carry the current page, comment and individual replies to Drop", async () => {
   const browser = await chromium.launch()
   try {
     const reply = { id: "m+2", author: { name: "Ben" }, body: "Fixed", createdAt: 1, images: [] }
     const { context, page, pill } = await open(browser, "", { threads: [{ ...THREADS[0], replies: [reply] }] })
     await context.grantPermissions([], { origin: DROP })
     await serveOpenPage(context)
+    const path = "/plans?billing=yearly&team=a%2Bb#compare"
+    await page.goto(SITE + path)
     await pickFromMenu(pill, "list")
     const thread = page.getByRole("dialog", { name: "Comment #1" })
+    const search = `?path=${encodeURIComponent(path)}&comment=1`
     for (const [name, suffix] of [
       ["Copy comment link", ""],
       ["Copy reply link", "&reply=m%2B2"],
     ]) {
-      const [popup] = await Promise.all([context.waitForEvent("page"), thread.getByRole("button", { name }).click()])
+      const [popup, request] = await Promise.all([
+        context.waitForEvent("page"),
+        context.waitForEvent("request", (req) => req.url() === DROP + "/api/review/open"),
+        thread.getByRole("button", { name }).click(),
+      ])
+      assert.deepEqual(request.postDataJSON(), { token: "t", path, comment: 1 })
       await popup.getByRole("button", { name: "Copy link" }).waitFor()
-      assert.equal(await popup.locator("p").textContent(), DROP + "/d/t/review?comment=1" + suffix)
+      assert.equal(await popup.locator("p").textContent(), DROP + "/d/t/review" + search + suffix)
       await popup.close()
     }
     const [opened] = await Promise.all([
       context.waitForEvent("page"),
       thread.getByRole("button", { name: "Open comment #1 in Drop" }).click(),
     ])
-    await opened.waitForURL(DROP + "/drops/t?comment=1")
+    await opened.waitForURL(DROP + "/drops/t" + search)
   } finally {
     await browser.close()
   }

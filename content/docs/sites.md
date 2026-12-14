@@ -1,6 +1,6 @@
 ---
 title: Review a live site
-description: People comment on a running website, such as a preview deploy, staging, or a dev server. Each comment lands in Drop with a screenshot.
+description: People comment on a running website, such as a preview deploy, staging, or a dev server. Comments in Drop link back to the page under review.
 ---
 
 ## Create the review {#create}
@@ -40,13 +40,17 @@ The **Drop extension** for Chrome and Firefox puts the review pill on any page y
 
 ## Review it in Drop {#here}
 
-Sign in and choose **Follow comments** beside **Comments** to get new comments and replies in your [Inbox](/docs/review#inbox). On a review with a wildcard address, **Follow all previews** covers every matching host. If you also follow the folder, each comment arrives once.
+A link to a preview opens that page in Drop. If the review covers several builds and the link leaves the choice open, select a preview with comments or paste its URL and press **Open preview**.
 
-On the site review's page, type a page address and press **Review here**. Open **Comments** in the bottom bar and write your feedback. To include an area, drag a box over the page while Comments is open. <kbd>R</kbd> also opens commenting. A plain comment needs no area or screenshot. Nothing changes on the site.
+Press **Comment** and write your feedback. To include a screenshot, drag a box over the page. Press **Browse** to interact with the page again.
 
 When you mark an area, Drop takes its screenshot with your browser's screen sharing, which asks once per visit. Opening Comments alone does not ask for screen sharing. Chrome, Edge, and Brave share **This tab**, so the screenshot matches the page. Firefox, Zen, and Safari share a window or a screen, so the crop can be slightly off. You see the screenshot before you send it.
 
-These comments carry the screenshot, your box, your note, and the address in the row above the page, but not the element under the box. Clicks inside the page don't change that address, so type the page you're on. A site that refuses to be framed stays blank; use the [extension](/docs/extension) or the bookmarklet there.
+Comments use the address above the page, including its query and fragment. The [review script](#install) keeps it up to date as you browse. On sites without the script, paste the new address above the page and press **Enter** before commenting.
+
+If the preview stays blank, press **Open page** to open it directly. The back arrow opens **Review overview**, where **Comment outside Drop** lists the [extension](/docs/extension), script and bookmarklet options available to you.
+
+In **Review overview**, sign in and choose **Follow comments** beside **Comments** to get new comments and replies in your [Inbox](/docs/review#inbox). On a review with a wildcard address, **Follow all previews** covers every matching host. If you also follow the folder, each comment arrives once.
 
 ## Add the script to preview builds {#install}
 
@@ -86,7 +90,7 @@ For example, `<script src="$ORIGIN/review.js" data-edge="right" data-at="100" da
 
 ## Use the bookmarklet {#bookmarklet}
 
-The site review's page has a **Review with Drop** button. Drag it to your bookmarks bar; clicking it adds the **Comments** button to the page you're on, for you only, until you reload.
+In **Review overview**, expand **Comment outside Drop**. Drag **Review with Drop** to your bookmarks bar. Click the bookmark on the site to add the **Comments** button until you reload.
 
 Show the bookmarks bar with :kbd[⌘] :kbd[Shift] :kbd[B] on a Mac or :kbd[Ctrl] :kbd[Shift] :kbd[B] elsewhere. Safari calls it the Favorites bar. The site review's page shows the steps for your browser. A page with a strict Content Security Policy may block the bookmarklet; use the script tag there.
 
@@ -132,7 +136,9 @@ If the page no longer has the element or its words have changed, Drop marks the 
 
 To hide one pin until you reload the page, open the thread and choose **Hide pin for me**. The thread stays open for everyone. To bring the pin back, find the thread in **All comments** and choose **Show pin for me**.
 
-The site review lists every comment, newest first. **Copy link** on a comment opens that thread for anyone with access. Open a screenshot in the live preview to inspect the marked area. Choose **Fit** to see the whole image. Even when zoomed in, **Copy full screenshot** copies the entire image at its original resolution with the selection box drawn on it. Paste it as one PNG into an attachment field or a message.
+The review overview lists comments for the selected preview, newest first. Choose **All previews** to switch builds. Choose **Copy link** on a comment to share the page and its discussion. Anyone with access can follow that link back to the same page and thread.
+
+Open a screenshot in the live preview to inspect the marked area. Choose **Fit** to see the whole image. Even when zoomed in, **Copy full screenshot** copies the entire image at its original resolution with the selection box drawn on it. Paste it as one PNG into an attachment field or a message.
 
 Screenshots share the site review's sharing, lifetime, and Trash, and count toward its owner's storage.
 

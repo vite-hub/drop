@@ -248,6 +248,16 @@ test("a site's address is one origin, or a pattern of one label: https, or http 
   assert.deepEqual(siteAddressesFor("null"), [])
 })
 
+test("publishing a concrete site keeps the page in its review link", async () => {
+  state.who = { ...who, actorKind: "agent" }
+  const path = "/plans?billing=yearly&team=a%2Bb#compare"
+  const created = await call(publish, { site: { url: SITE + path }, note: "Check plans", lifetime: "review" })
+  const { url, siteUrl } = created.structuredContent
+  assert.equal(siteUrl, SITE)
+  assert.equal(new URL(url).searchParams.get("path"), path)
+  assert.ok(created.content[0].text.includes(url))
+})
+
 test("an agent creates one site drop for every preview, and the tag it gets carries no key", async () => {
   state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
   const created = await call(publish, {
@@ -920,7 +930,7 @@ function embedded(id, data, { screenshot, origin = SITE } = {}) {
 test("Drop's embedded review stores a box on a screen capture like the script's, for addresses the site covers", async () => {
   site("previews", { site_url: PATTERN })
   state.who = ada
-  const data = { requestId: crypto.randomUUID() }
+  const data = { requestId: crypto.randomUUID(), build: { pr: "12", commit: "abc1234" } }
   const sent = await embedded("previews", data, { screenshot: PNG })
   assert.equal(sent.status, 200)
   const receipt = await json(sent)
@@ -929,6 +939,8 @@ test("Drop's embedded review stores a box on a screen capture like the script's,
   assert.equal(image.parent_id, "previews")
   assert.equal(image.title, "Screenshot of pr12-acme.preview.example.com/pricing")
   const [row] = threads()
+  assert.equal(row.metadata.pr, data.build.pr)
+  assert.equal(row.metadata.commit, data.build.commit)
   assert.deepEqual(receipt, { n: 1, id: row.id })
   assert.equal(threads().length, 1)
   assert.deepEqual(
@@ -947,6 +959,42 @@ test("Drop's embedded review stores a box on a screen capture like the script's,
     400,
     "a real image",
   )
+})
+
+test("text comments on a build keep the whole page and reject unrelated URLs", async () => {
+  site("previews", { site_url: PATTERN })
+  state.who = who
+  const build = { pr: "12", commit: "abc1234" }
+  const send = (page) =>
+    answer(
+      dropCommentsPost,
+      request("/api/drops/previews/comments", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "page",
+          selector: "",
+          ox: 0,
+          oy: 0,
+          page,
+          build,
+          body: "Which price includes tax?",
+        }),
+        id: "previews",
+      }),
+    )
+  const page = SITE + "/plans?team=" + "a".repeat(300) + "#details"
+  const saved = await json(await send(page))
+  assert.equal(saved.page, page)
+  assert.deepEqual(saved.build, build)
+  for (const other of [
+    "https://unrelated.test/",
+    "https://name@" + new URL(SITE).host,
+    "blob:" + SITE + "/id",
+    "/plans",
+  ])
+    assert.equal((await send(other)).status, 400, other)
+  assert.equal(threads().length, 1)
 })
 
 test("the embedded review needs comment access to the site", async () => {
@@ -998,7 +1046,17 @@ test("Open in Drop and Copy link reach the review only for people who could open
     "a link share found by origin isn't the link",
   )
   state.who = who
-  assert.equal((await openPost(post("/api/review/open", { token: link }))).to, "/drops/previews", "the owner opens it")
+  const path = "/plans?tab=paid&lang=en#details"
+  const review = await openPost(post("/api/review/open", { token: link, path, comment: 7 }))
+  for (const address of [review.to, review.link]) {
+    const url = new URL(address, "https://drop.example")
+    assert.equal(url.searchParams.get("preview"), "pr12-acme")
+    assert.equal(url.searchParams.get("path"), path)
+    assert.equal(url.searchParams.get("comment"), "7")
+    assert.ok(!address.includes(link))
+  }
+  assert.equal(new URL(review.to, review.link).pathname, "/drops/previews")
+  assert.equal((await openPost(post("/api/review/open", { token: link }))).to, "/drops/previews?preview=pr12-acme")
   state.who = null
   assert.equal((await answer(openPost, post("/api/review/open", { token: link }))).status, 401)
   state.who = ada

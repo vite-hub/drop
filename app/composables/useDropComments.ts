@@ -23,6 +23,7 @@ async function settled<T>(sent: Promise<Sent<T>>) {
 function useDropComments(options: {
   source: () => DropComment[]
   page: () => string | undefined
+  currentBuild?: () => DropComment["build"]
   scope?: () => readonly string[] | null
 }) {
   const state = injectDrop()!
@@ -67,6 +68,7 @@ function useDropComments(options: {
         ow: 0,
         oh: 0,
         ...(options.page() ? { page: options.page() } : {}),
+        build: options.currentBuild?.(),
       },
       body,
       attached,
@@ -171,6 +173,7 @@ function useDropComments(options: {
     },
     thread: (comment: DropComment): CommentThread => toThread(comment, subject.value),
     addPageComment,
+    currentBuild: options.currentBuild,
     reply: async (id: string, body: string, mentions: string[], attached: File[]) => {
       await transport.reply({ threadId: id, body, mentions, attachments: stash(attached) })
     },

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RelativeTime } from "vite-hub/ui"
 import { writtenBy } from "#shared/agents"
+import { sitePageUrl } from "#shared/review"
 import type { DropComment, SiteReviewItem } from "#shared/types"
 
 const props = defineProps<{
@@ -8,14 +9,13 @@ const props = defineProps<{
   screenshots: Map<string, SiteReviewItem["screenshot"]>
   canComment: boolean
   pattern: boolean
-  pageUrl: (comment: DropComment) => string | undefined
+  siteUrl?: string
 }>()
 const emit = defineEmits<{
   copyLink: [comment: DropComment]
   copyImage: [comment: DropComment, url: string]
   focus: [comment: DropComment]
   resolve: [id: string, resolved: boolean]
-  review: [url: string]
 }>()
 
 const { canResolve } = injectDropComments()!
@@ -32,13 +32,12 @@ const tabs = computed(() => [
 const visible = computed(() =>
   props.comments
     .filter((comment) => comment.resolved === (filter.value === "resolved"))
-    .toSorted((a, b) => b.createdAt - a.createdAt),
+    .toSorted((a, b) => b.createdAt - a.createdAt)
+    .map((comment) => ({ comment, url: sitePageUrl(props.siteUrl, comment.page) })),
 )
-function pageLabel(comment: DropComment) {
-  const page = comment.page
-  if (!page || !URL.canParse(page)) return page ?? ""
-  const url = new URL(page)
-  return props.pattern ? `${url.hostname.split(".")[0]} ${url.pathname}` : url.pathname
+function pageLabel(url: URL) {
+  const path = url.pathname + url.search + url.hash
+  return props.pattern ? `${url.hostname.split(".")[0]} ${path}` : path
 }
 </script>
 
@@ -62,7 +61,7 @@ function pageLabel(comment: DropComment) {
           : comments.length
             ? "Every comment is resolved."
             : canComment
-              ? "No comments yet. Open the site above and drag over anything to comment on it."
+              ? "No comments yet. Open a preview and drag over anything to comment on it."
               : "No comments yet."
       }}
     </p>
@@ -75,7 +74,7 @@ function pageLabel(comment: DropComment) {
       tag="ul"
     >
       <li
-        v-for="comment in visible"
+        v-for="{ comment, url } in visible"
         :key="comment.id"
         class="group/row relative flex gap-4 p-3 transition-colors duration-150 has-[[data-comment-id]:focus-visible]:bg-elevated/50 pointer-fine:hover:bg-elevated/50"
       >
@@ -133,7 +132,7 @@ function pageLabel(comment: DropComment) {
               v-if="comment.page"
               class="ml-auto min-w-0 truncate font-mono text-[11px] text-dimmed"
               :title="comment.page"
-              >{{ pageLabel(comment) }}</span
+              >{{ url ? pageLabel(url) : comment.page }}</span
             >
           </button>
           <div
@@ -169,17 +168,16 @@ function pageLabel(comment: DropComment) {
                 comment.replies.length === 1 ? "1 reply" : `${comment.replies.length} replies`
               }}
             </span>
-            <span
-              class="ml-auto flex shrink-0 items-center gap-3 transition-opacity duration-150 pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:group-focus-within/row:opacity-100"
-            >
-              <button
-                v-if="canComment && pageUrl(comment)"
-                class="min-h-6 cursor-pointer hover:text-highlighted pointer-coarse:min-h-11"
-                type="button"
-                @click="emit('review', pageUrl(comment)!)"
+            <span class="ml-auto flex shrink-0 items-center gap-3">
+              <a
+                v-if="url"
+                class="inline-flex min-h-6 items-center gap-1 hover:text-highlighted pointer-coarse:min-h-11"
+                :href="url.href"
+                target="_blank"
+                rel="noopener noreferrer"
               >
-                Review this page
-              </button>
+                Open page <Icon name="i-mingcute-external-link-line" class="size-3.5" />
+              </a>
               <button
                 v-if="!comment.delivery && canResolve(comment.authorId)"
                 class="min-h-6 cursor-pointer hover:text-highlighted pointer-coarse:min-h-11"
