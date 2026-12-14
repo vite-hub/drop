@@ -1,15 +1,12 @@
-import { ref, type Ref } from "vue"
+import { onScopeDispose, ref, watch, type Ref } from "vue"
 import { browser } from "wxt/browser"
 import { DEFAULT_DROP, normalizeDrop, originPattern } from "./deployment"
 import { send, type Hand, type LinkProblem, type RequestType, type Requests, type State } from "./messages"
+import { allowOrigin, hasOrigin } from "./permissions"
 
 const ALL_SITES = "<all_urls>"
 
 export { DEFAULT_DROP }
-
-export function allowOrigin(origin: string) {
-  return browser.permissions.request({ origins: [originPattern(origin)] })
-}
 
 function allowDrop(input: string) {
   const drop = normalizeDrop(input)
@@ -18,10 +15,6 @@ function allowDrop(input: string) {
 
 function allowEverywhere() {
   return browser.permissions.request({ origins: [ALL_SITES] })
-}
-
-export function hasOrigin(origin: string) {
-  return browser.permissions.contains({ origins: [originPattern(origin)] })
 }
 
 export async function releaseOrigin(origin: string, state: State | undefined) {
@@ -58,41 +51,72 @@ export function useBackground() {
 
 export type ConnectProblem = "permission" | LinkProblem
 
-export function useConnect(state: Ref<State | undefined>, tabId?: Ref<number | undefined>) {
+export function useSiteAccess(state: Ref<State | undefined>) {
+  const siteAccess = ref<boolean>()
+
+  async function checkAccess() {
+    const drop = state.value?.drop
+    if (!drop) return
+    const granted = await hasOrigin(drop).catch(() => undefined)
+    if (state.value?.drop === drop) siteAccess.value = granted
+  }
+
+  watch(
+    () => state.value?.drop,
+    () => {
+      siteAccess.value = undefined
+      void checkAccess()
+    },
+    { immediate: true },
+  )
+  browser.permissions.onAdded.addListener(checkAccess)
+  browser.permissions.onRemoved.addListener(checkAccess)
+  onScopeDispose(() => {
+    browser.permissions.onAdded.removeListener(checkAccess)
+    browser.permissions.onRemoved.removeListener(checkAccess)
+  })
+  return siteAccess
+}
+
+export function useConnect(state: Ref<State | undefined>) {
   const problem = ref<ConnectProblem>()
   const detail = ref("")
   const connecting = ref(false)
+  const siteAccess = useSiteAccess(state)
 
-  function connect(): Promise<boolean> {
+  watch(
+    () => state.value?.drop,
+    () => (problem.value = undefined),
+  )
+
+  async function connect() {
     problem.value = undefined
     const drop = state.value?.drop
-    if (!drop) return Promise.resolve(false)
+    if (!drop) return false
     connecting.value = true
-    return allowDrop(drop)
-      .then(async (granted) => {
-        if (!granted) {
-          problem.value = "permission"
-          return false
-        }
-        const id = tabId?.value
-        const result = await send("link.start", id === undefined ? {} : { tabId: id })
-        state.value = result.state
-        if (result.ok) return true
-        problem.value = result.problem
-        detail.value = result.detail
+    try {
+      if (!siteAccess.value) siteAccess.value = await allowDrop(drop)
+      if (!siteAccess.value) {
+        problem.value = "permission"
         return false
-      })
-      .catch((caught: unknown) => {
-        problem.value = "failed"
-        detail.value = caught instanceof Error ? caught.message : String(caught)
-        return false
-      })
-      .finally(() => {
-        connecting.value = false
-      })
+      }
+      if (state.value?.account) return true
+      const result = await send("link.start", {})
+      state.value = result.state
+      if (result.ok) return true
+      problem.value = result.problem
+      detail.value = result.detail
+      return false
+    } catch (caught) {
+      problem.value = "failed"
+      detail.value = caught instanceof Error ? caught.message : String(caught)
+      return false
+    } finally {
+      connecting.value = false
+    }
   }
 
-  return { problem, detail, connecting, connect }
+  return { problem, detail, connecting, connect, siteAccess }
 }
 
 export type HandOutcome = "saved" | "denied" | "failed"
@@ -114,7 +138,5 @@ export async function shortcutKeys() {
   if (!shortcut) return []
   return shortcut.includes("+") ? shortcut.split("+") : shortcut.split("")
 }
-
-export const isFirefox = browser.runtime.getURL("/").startsWith("moz-extension:")
 
 export const isBeta = (version: string) => version.split(".").length > 3

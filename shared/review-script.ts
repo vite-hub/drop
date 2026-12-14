@@ -1172,7 +1172,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const img = $(".wide img", thread);
     try {
       const item = threads.find((t) => t.n === openN);
-      const png = highlightedScreenshot(img, item.box);
+      const png = createImageBitmap(img).then((image) => highlightedScreenshot(image, item.box));
       await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
       say("Screenshot copied.");
     } catch {

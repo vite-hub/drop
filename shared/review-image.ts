@@ -1,7 +1,6 @@
 import type { ReviewThread } from "./types"
 
-export async function highlightedScreenshot(source: Blob | HTMLImageElement, box: ReviewThread["box"]) {
-  const image = await createImageBitmap(source)
+export function highlightedScreenshot(image: ImageBitmap, box: ReviewThread["box"]) {
   const { width, height } = image
   const canvas = new OffscreenCanvas(width, height)
   const ctx = canvas.getContext("2d")!

@@ -1836,7 +1836,9 @@ function copyCommentLink(comment: DropComment) {
 }
 async function copyCommentImage(comment: DropComment, url: string) {
   try {
-    const png = $fetch<Blob>(url, { responseType: "blob" }).then((blob) => highlightedScreenshot(blob, comment))
+    const png = $fetch<Blob>(url, { responseType: "blob" })
+      .then((blob) => createImageBitmap(blob))
+      .then((image) => highlightedScreenshot(image, comment))
     await navigator.clipboard.write([new ClipboardItem({ "image/png": png })])
     notify.done("Image copied")
   } catch (error) {
