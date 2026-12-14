@@ -150,6 +150,8 @@ If sign-in fails, check the response from `/signin/start`. A 401 means GitHub re
 
 The [ViteHub Console](/docs/self-host#github) calls `POST /_vitehub/rpc` from its own server with a signature, and Drop refuses any call that its `VITEHUB_CONSOLE_KEY_<NAME>` doesn't verify. Forward the public `Host`, since the signature covers the URL. Drop grants administrative access only to verified addresses in `DROP_ADMINS`. Set page permissions for linked team members in **Console → Members → Comments**. **Read** includes every page thread and its path. **Full** also allows posting on the site. Pass `/_vitehub/site` through so members can sign in to the page tools. Comments on individual drops and hosted sites stay under Drop’s sharing rules.
 
+If you self-host the Console too, upgrade it to a build that includes [ViteHub #7022](https://github.com/vite-hub/vitehub/pull/7022) before relying on **Off** or **Read**. Existing site sessions can keep their signed permissions for up to 12 hours. Reopen the site from the upgraded Console to refresh the session.
+
 ## Keep an existing D1 database {#d1}
 
 The published image uses SQLite: the database is fixed when an image is built. To keep a D1 database, build the image from a checkout with `compose.build.yaml`, and keep the four Cloudflare settings from your existing deployment in `.env`:

@@ -306,17 +306,18 @@ test("the Console inbox lists everyone's page threads without disclosing drops s
     state.who = null
   }
   const { default: authorize } = await import("../../server/console-authorize.ts")
-  const inbox = async (user) => {
-    const event = request("/_vitehub/rpc", { method: "POST" })
+  const inbox = (user) => async (name, input) => {
+    const event = request("/_vitehub/rpc", { method: "POST", body: { t: "q", i: "test", m: name, a: [input] } })
     const grant = await authorize({ via: "console", key: "TEST", user, request: event.req })
     assert.ok(typeof grant === "object" && "sections" in grant)
     const access = { sections: grant.sections, user, via: "console", mode: "token" }
-    return (name, input) =>
-      commentsOperations
-        .find((op) => op.name === name)
-        .run(input, { access, event, request: event.req, surface: "console", user })
+    const operation = commentsOperations.find((op) => op.name === name)
+    if (operation.kind !== "read" && !access.sections.includes("comments")) {
+      throw Object.assign(new Error("The Comments section is read-only"), { status: 403 })
+    }
+    return operation.run(input, { access, event, request: event.req, surface: "console", user })
   }
-  const call = await inbox({ id: "reader", email: bo.email, emailVerified: true })
+  const call = inbox({ id: "reader", email: bo.email, emailVerified: true })
   assert.deepEqual(
     (await call("comments.list", {})).map(({ id }) => id),
     [dualSession.id, "two", "one"],
@@ -335,7 +336,7 @@ test("the Console inbox lists everyone's page threads without disclosing drops s
     ).map(({ id }) => id),
     ["one"],
   )
-  const unverified = await inbox({ id: "reader", email: bo.email })
+  const unverified = inbox({ id: "reader", email: bo.email })
   assert.deepEqual(
     (await unverified("comments.list", { mine: true })).map(({ id }) => id),
     ["one"],
@@ -348,6 +349,12 @@ test("the Console inbox lists everyone's page threads without disclosing drops s
   assert.equal((await call("comments.threads", {})).threads.length, 3)
   assert.deepEqual(await call("comments.list", { subject: { kind: "drop", id: "shared" } }), [])
   assert.equal(await call("comments.get", { threadId: "link" }), null)
+  const ownSession = await call("comments.session", { threadId: "one" })
+  assert.deepEqual(ownSession.capabilities.edit, [])
+  await assert.rejects(call("comments.edit", { threadId: "one", messageId: "one-message", body: "Changed" }), {
+    status: 403,
+  })
+  assert.equal((await call("comments.get", { threadId: "one" })).messages[0].body, "one")
   await assert.rejects(call("comments.reply", { threadId: "one", body: "Reply" }), { status: 403 })
   await assert.rejects(call("comments.resolve", { threadId: "two" }), { status: 403 })
   await assert.rejects(call("comments.users", { query: "Bo", threadId: "one" }), { status: 403 })
