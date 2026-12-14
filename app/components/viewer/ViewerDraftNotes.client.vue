@@ -126,31 +126,40 @@ useResizeObserver(root, ([entry]) => {
 })
 
 const style = computed(() => {
-  const { left, top, width, scale, clip } = props.place
-  const visibleTop = Math.max(0, (clip.top - top) / scale)
-  const visibleBottom = Math.max(0, height.value - (clip.bottom - top) / scale)
+  const { left, top, width, scale } = props.place
   return {
     left: `${left}px`,
     top: `${top}px`,
     width: `${width}px`,
     transform: scale === 1 ? undefined : `scale(${scale})`,
-    clipPath: `inset(${visibleTop}px 0 ${visibleBottom}px 0)`,
   }
+})
+
+const clipStyle = computed(() => {
+  const { top, scale, clip } = props.place
+  const visibleTop = Math.max(0, (clip.top - top) / scale)
+  const visibleBottom = Math.max(0, height.value - (clip.bottom - top) / scale)
+  return { clipPath: `inset(${visibleTop}px 0 ${visibleBottom}px 0)` }
 })
 
 defineExpose({ commit })
 </script>
 
 <template>
-  <div ref="root" class="typeset comark-typeset fixed z-20 origin-top-left" :style="style" data-draft-notes-editor>
-    <section class="drop-draft drop-draft-overlay">
+  <div
+    ref="root"
+    class="typeset comark-typeset pointer-events-none fixed z-20 origin-top-left"
+    :style="style"
+    data-draft-notes-editor
+  >
+    <section class="drop-draft drop-draft-overlay pointer-events-auto" :style="clipStyle">
       <div
         class="drop-draft-notes"
         :data-part="part ?? 'notes'"
         :data-saving="saving ? '' : undefined"
         :aria-busy="saving"
       >
-        <ViewerEditorContent v-if="editor" :editor="editor" :accept="refuseFiles" />
+        <ViewerEditorContent v-if="editor && root" :editor="editor" :accept="refuseFiles" :toolbar-host="root" />
       </div>
     </section>
   </div>

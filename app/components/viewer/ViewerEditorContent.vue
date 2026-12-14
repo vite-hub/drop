@@ -11,7 +11,12 @@ import {
 import { Toggle } from "@ui-sdk/vue/toggle"
 import * as v from "valibot"
 
-const props = defineProps<{ editor: Editor; upload?: MarkdownEditorUpload; accept: (file: File) => boolean }>()
+const props = defineProps<{
+  editor: Editor
+  upload?: MarkdownEditorUpload
+  accept: (file: File) => boolean
+  toolbarHost?: HTMLElement
+}>()
 const prompt = usePrompt()
 const notify = useNotify()
 const { toolbarItems, menuItems } = useMarkdownEditor(ref(""), {
@@ -42,7 +47,7 @@ async function editLink() {
       <component :is="'style'" data-comark-typeset :innerHTML="typesetCss" />
       <EditorContent :editor="editor" />
     </div>
-    <EditorToolbar :editor="editor" :items="tools" layout="bubble">
+    <EditorToolbar :editor="editor" :items="tools" layout="bubble" :append-to="toolbarHost" class="pointer-events-auto">
       <template #link>
         <Toggle
           aria-label="Link"

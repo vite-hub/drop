@@ -1709,6 +1709,14 @@ await step("26. Markdown: an answered draft is edited, used as text, or deleted,
   )
     return
   check((await editor.innerText()) === "Ask the host about the second car.", "with the reply as written")
+  await page.keyboard.press("ControlOrMeta+a")
+  await page.getByRole("button", { name: "Link", exact: true }).click()
+  const linkDialog = page.getByRole("dialog", { name: "Insert link" })
+  const href = "https://example.com/parking"
+  await linkDialog.getByRole("textbox", { name: "URL" }).fill(href)
+  await linkDialog.getByRole("button", { name: "Insert", exact: true }).click()
+  await editor.locator(`a[href="${href}"]`).waitFor()
+  check((await version()) === 1, "editing a link does not commit the draft on blur")
   await page.keyboard.press("ControlOrMeta+End")
   await page.keyboard.type(" Or park by the church.")
   await page.keyboard.press("Enter")
@@ -1717,6 +1725,10 @@ await step("26. Markdown: an answered draft is edited, used as text, or deleted,
     /edited by/.test(await found.locator("section[data-draft='d1'] .drop-draft-reply-head").innerText()),
   )
   if (!check(frame, "v2 names who edited the reply")) return
+  check(
+    (await frame.locator(`section[data-draft='d1'] .drop-draft-reply-text a[href="${href}"]`).count()) === 1,
+    "v2 preserves the inserted link",
+  )
   check(
     (await frame.locator("section[data-draft='d1'] .drop-draft-reply-text").innerText()).includes(
       "Or park by the church.",
