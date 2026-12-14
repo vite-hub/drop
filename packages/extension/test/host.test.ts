@@ -209,6 +209,12 @@ describe("linked", () => {
     expect(tab).toHaveBeenCalledWith({
       url: expect.stringMatching(/^https:\/\/drop\.example\.com\/review\/open#review-/),
     })
+    await ask({ type: "open", what: "review", comment: 7 })
+    expect(tab).toHaveBeenCalledWith({ url: expect.stringMatching(/\/review\/open\?comment=7#review-/) })
+    await ask({ type: "open", what: "copy-link", comment: 7 })
+    expect(popup).toHaveBeenCalledWith(
+      expect.objectContaining({ url: expect.stringMatching(/\/review\/open\?copy=&comment=7#review-/), type: "popup" }),
+    )
     const path = "/plans?billing=yearly#compare"
     await ask({ type: "open", what: "copy-link", path, comment: 3 })
     expect(popup).toHaveBeenCalledWith(

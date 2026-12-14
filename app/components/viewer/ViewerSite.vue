@@ -17,12 +17,14 @@ const emit = defineEmits<{
   comment: []
   browse: []
   copyLink: [comment: DropComment]
+  copyImage: [comment: DropComment, url: string]
   focus: [comment: DropComment]
   resolve: [id: string, resolved: boolean]
 }>()
 
 const { data: me } = useMe()
 const origin = useRequestURL().origin
+const here = useHerePath()
 const snippet = reviewSnippet(origin)
 const bookmarklet = reviewBookmarklet(origin)
 const host = computed(() => (props.drop.siteUrl ? siteHost(props.drop.siteUrl) : ""))
@@ -181,6 +183,14 @@ function openHere(event: SubmitEvent) {
         </div>
       </section>
 
+      <ViewerCommentRequest v-if="drop.commentRequest" class="-mx-2" />
+      <p v-else-if="!drop.canComment" class="text-sm text-muted">
+        View only.
+        <NuxtLink v-if="!me" class="underline" :to="{ path: '/signin', query: { redirect: here } }"
+          >Sign in to comment</NuxtLink
+        >
+      </p>
+
       <details v-if="drop.canComment" class="group/setup rounded-lg border border-default">
         <summary
           class="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg px-4 text-sm font-medium text-highlighted transition-colors duration-150 select-none focus-visible:ring-2 focus-visible:ring-inverted focus-visible:outline-none pointer-fine:hover:bg-elevated/50 [&::-webkit-details-marker]:hidden"
@@ -248,11 +258,12 @@ function openHere(event: SubmitEvent) {
       </details>
 
       <ViewerSiteComments
-        :can-manage="drop.isOwner"
+        :can-comment="drop.canComment"
         :comments="comments"
         :site-url="drop.siteUrl"
         :pattern="pattern"
         :screenshots="screenshots"
+        @copy-image="(comment, url) => emit('copyImage', comment, url)"
         @copy-link="emit('copyLink', $event)"
         @focus="emit('focus', $event)"
         @resolve="(id, resolved) => emit('resolve', id, resolved)"
