@@ -26,14 +26,22 @@ type Statement = BatchItem<"sqlite">
 const Finished = v.array(v.object({ id: v.string() }))
 
 export function quotaConfig() {
-  const { enabled, plan, proDrops, proBytes, proWrites, freeKept, appBytes, appFiles } = useServerEnv().drop.quotas
+  const { enabled, plan, proDrops, proBytes, proWrites, freeKept, appBytes, appFiles, multipart } =
+    useServerEnv().drop.quotas
   const app = enabled ? { files: MAX_APP_FILES, bytes: MAX_APP_BYTES } : { files: appFiles, bytes: appBytes }
   if (![app.files, app.bytes].every((limit) => Number.isSafeInteger(limit) && limit > 0))
     throw new HTTPError({
       status: 500,
       message: "DROP_MAX_APP_BYTES and DROP_MAX_APP_FILES must be positive integers.",
     })
-  return { enabled, defaultPlan: plan, pro: { drops: proDrops, bytes: proBytes, writes: proWrites }, freeKept, app }
+  return {
+    enabled,
+    defaultPlan: plan,
+    pro: { drops: proDrops, bytes: proBytes, writes: proWrites },
+    freeKept,
+    app,
+    multipart: !enabled && multipart,
+  }
 }
 
 export function checkAppSize(files: number, bytes: number) {
