@@ -13,6 +13,13 @@ export const PresenceSelection = v.pipe(
 )
 export type PresenceSelection = v.InferOutput<typeof PresenceSelection>
 
+export const EditPoint = v.object({
+  blocks: v.array(v.tuple([v.string(), v.string()])),
+  index: v.pipe(v.number(), v.integer(), v.minValue(0)),
+  offset: v.pipe(v.number(), v.integer(), v.minValue(0)),
+})
+export type EditPoint = v.InferOutput<typeof EditPoint>
+
 const Rect = v.object({ left: v.number(), top: v.number(), right: v.number(), bottom: v.number() })
 const path = { path: v.string() }
 
@@ -43,6 +50,7 @@ export const FrameMessage = v.variant("type", [
   }),
   v.object({ type: v.literal("heading"), id: v.pipe(v.string(), v.maxLength(300)), copy: v.optional(v.boolean()) }),
   v.object({ type: v.literal("question"), id: v.pipe(v.string(), v.maxLength(300)) }),
+  v.object({ type: v.literal("edit-at"), point: EditPoint }),
   v.object({ type: v.literal("draft-prompt"), id: v.pipe(v.string(), v.regex(DRAFT_ID)) }),
   v.object({
     type: v.literal("draft-open"),
