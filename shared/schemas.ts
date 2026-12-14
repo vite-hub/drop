@@ -200,13 +200,18 @@ export const CommentSchema = v.pipe(
   v.check(({ page }) => !page || page.length <= 300, "The page must be at most 300 characters."),
 )
 
-export const ReviewCommentSchema = v.pipe(
+const reviewMessage = {
+  body: v.pipe(v.string(), v.trim(), v.minLength(1, "Write a comment."), v.maxLength(4000)),
+  requestId: RequestIdSchema,
+  as: SenderSchema,
+  page: v.pipe(v.string(), v.startsWith("/"), v.maxLength(MAX_REVIEW_PAGE)),
+  build: v.optional(ReviewBuildSchema),
+}
+
+const ReviewAreaSchema = v.pipe(
   v.object({
-    body: v.pipe(v.string(), v.trim(), v.minLength(1, "Write a comment."), v.maxLength(4000)),
-    requestId: RequestIdSchema,
-    as: SenderSchema,
-    page: v.pipe(v.string(), v.startsWith("/"), v.maxLength(MAX_REVIEW_PAGE)),
-    build: v.optional(ReviewBuildSchema),
+    ...reviewMessage,
+    kind: v.optional(v.literal("area")),
     selector: v.optional(v.pipe(v.string(), v.maxLength(2000)), ""),
     label: v.optional(v.pipe(v.string(), v.maxLength(MAX_COMMENT_LABEL))),
     ox: thousandths,
@@ -222,6 +227,11 @@ export const ReviewCommentSchema = v.pipe(
   v.check((input) => input.ox + input.ow <= 1000 && input.oy + input.oh <= 1000, "The area must stay inside the page."),
   v.check((input) => input.ow > 0 && input.oh > 0, "An area needs a width and a height."),
 )
+
+export const ReviewCommentSchema = v.variant("kind", [
+  v.object({ ...reviewMessage, kind: v.literal("page") }),
+  ReviewAreaSchema,
+])
 
 export const ReviewSitesSchema = v.object({
   origin: v.pipe(v.string(), v.maxLength(300)),

@@ -553,6 +553,7 @@ export async function readReviewComment(
   const images = await imagesOf(form)
   const file = form.get("screenshot")
   if (file === null) return { input, shot: null, images }
+  if (input.kind === "page") throw new HTTPError({ status: 400, statusText: "A page comment has no screenshot." })
   if (!(file instanceof File)) throw new HTTPError({ status: 400, statusText: "The screenshot must be a file." })
   if (file.size > MAX_FILE_BYTES)
     throw new HTTPError({ status: 413, statusText: "The screenshot exceeds the 4 MiB limit." })
@@ -639,21 +640,45 @@ async function insertReviewComment(
   pending: boolean,
 ) {
   const now = Date.now()
-  const element = {
+  const thread = { body: input.body, author: authorOf(author.who, author.name, author.guest), attachments }
+  const fields = {
     ...(input.requestId ? { requestId: input.requestId } : {}),
     ...(pending ? { requestPending: true } : {}),
+    page: reviewPage(site, origin, input.page),
+    ...input.build,
+  }
+  if (input.kind === "page")
+    return addThread(
+      site,
+      {
+        ...thread,
+        fields: {
+          ...fields,
+          kind: "page",
+          selector: "",
+          ox: 0,
+          oy: 0,
+          ow: 0,
+          oh: 0,
+          label: null,
+          quote: null,
+          elementX: null,
+          elementY: null,
+        },
+      },
+      siteCommentList(site),
+    )
+  const element = {
+    ...fields,
     ox: input.ox,
     oy: input.oy,
     ow: input.ow,
     oh: input.oh,
-    page: reviewPage(site, origin, input.page),
-    ...input.build,
     label: input.selector || null,
     quote: input.label || null,
     elementX: input.selector && input.spot ? input.spot.x : null,
     elementY: input.selector && input.spot ? input.spot.y : null,
   }
-  const thread = { body: input.body, author: authorOf(author.who, author.name, author.guest), attachments }
   const path = input.page.replace(/[?#].*$/, "") || "/"
   if (!shot)
     return addThread(

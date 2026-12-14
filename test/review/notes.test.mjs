@@ -365,7 +365,10 @@ test("index lists notes origins and commentable reviews, answers 304 to its ETag
   const before = writes()
   const first = await index()
   assert.equal(first.status, 200)
-  assert.deepEqual(first.body, { origins: ["https://*.preview.acme.example.com", SITE, OTHER] })
+  assert.deepEqual(first.body, {
+    origins: ["https://*.preview.acme.example.com", SITE, OTHER],
+    wholePageComments: true,
+  })
   const etag = first.headers.get("etag")
   assert.match(etag, /^W\/"[^"]+"$/)
   assert.match(first.headers.get("cache-control"), /no-cache/)

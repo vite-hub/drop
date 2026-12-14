@@ -12,9 +12,9 @@ const html = `<!doctype html><html><body style="margin:0;padding:40px;font:16px 
 </body></html>`
 
 // The content script's side: a host whose send() answers as the extension's background would, and records each message.
-async function open(browser) {
+async function open(browser, { wholePageComments = true } = {}) {
   const context = await browser.newContext({ viewport: { width: 900, height: 600 } })
-  await context.addInitScript(() => {
+  await context.addInitScript((wholePageComments) => {
     const { value: attach } = Object.getOwnPropertyDescriptor(Element.prototype, "attachShadow")
     Element.prototype.attachShadow = function (init) {
       return Reflect.apply(attach, this, [{ ...init, mode: "open" }])
@@ -31,6 +31,7 @@ async function open(browser) {
     window.fakeHost = {
       version: 1,
       drop: "https://drop.example.com",
+      ...(wholePageComments ? { wholePageComments: true } : {}),
       targets: [
         { id: "pr-12", name: "PR 12 review", access: "Team" },
         { id: "notes", name: "My notes", access: "private" },
@@ -67,7 +68,7 @@ async function open(browser) {
           mine: true,
           canResolve: true,
           page: data.page,
-          element: { selector: data.selector, label: data.label },
+          element: data.selector ? { selector: data.selector, label: data.label } : null,
           spot: data.spot,
           box: { ox: data.ox, oy: data.oy, ow: data.ow, oh: data.oh },
           screenshot: null,
@@ -78,7 +79,7 @@ async function open(browser) {
         return json(200, { n: thread.n, thread })
       },
     }
-  })
+  }, wholePageComments)
   // Nothing but the site loads: the toolbar reaches Drop only through send().
   const elsewhere = []
   await context.route("**/*", (route) => {
@@ -107,10 +108,10 @@ async function compose(page, ui, words) {
   await ui.getByRole("textbox", { name: "Comment" }).fill(words)
 }
 
-test("the extension sends to the site review on a real press and lists comments without a destination picker", async () => {
+test("the extension can still send area comments to a Drop that doesn't advertise whole-page comments", async () => {
   const browser = await chromium.launch()
   try {
-    const { page, elsewhere, ui } = await open(browser)
+    const { page, elsewhere, ui } = await open(browser, { wholePageComments: false })
     await inject(page)
     await ui.getByRole("button", { name: /^Comments\b/ }).waitFor()
     assert.deepEqual(
@@ -118,6 +119,11 @@ test("the extension sends to the site review on a real press and lists comments 
       { v: 1, type: "session", target: "pr-12" },
       "the session is the background's, for the first target",
     )
+    const more = ui.getByRole("button", { name: "More", exact: true })
+    await more.click()
+    await ui.locator("[data-item=mark]").waitFor()
+    assert.equal(await ui.locator("[data-item=page]").count(), 0)
+    await more.click()
 
     await compose(page, ui, "Should be 10 €")
     const draft = ui.locator(".pop")
@@ -622,7 +628,40 @@ test("shown by itself the hand starts folded, and an unlinked extension asks to 
 for (const [name, type] of [
   ["Chromium", chromium],
   ["Firefox", firefox],
-])
+]) {
+  test(`${name}: paste a whole-page comment without selecting a spot or capturing the page`, async () => {
+    const browser = await type.launch({
+      firefoxUserPrefs: { "dom.events.testing.asyncClipboard": true, "dom.events.asyncClipboard.readText": true },
+    })
+    try {
+      const { page, ui } = await open(browser)
+      if (type === chromium) await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+      await inject(page)
+      await pickFromMenu(ui, "page")
+      const note = ui.getByPlaceholder("Comment on the whole page")
+      await note.waitFor()
+      assert.ok(await note.evaluate((field) => field.matches(":focus")))
+      await page.evaluate(() => navigator.clipboard.writeText("example.org/pricing"))
+      await note.press("ControlOrMeta+V")
+      await expect.poll(() => note.inputValue()).toBe("example.org/pricing")
+      assert.equal((await sent(page, "upload")).length, 0)
+      await note.selectText()
+      await page.evaluate(() => navigator.clipboard.writeText("Update ./README.md with the new setup steps"))
+      await note.press("ControlOrMeta+V")
+      await expect.poll(async () => (await sent(page, "upload")).length).toBe(1)
+      const [upload] = await sent(page, "upload")
+      assert.equal(upload.data.kind, "page")
+      assert.equal(upload.data.page, "/pricing")
+      assert.equal(upload.data.body, "Update ./README.md with the new setup steps")
+      assert.equal(upload.data.selector, undefined)
+      assert.equal((await sent(page, "capture")).length, 0)
+      await pickFromMenu(ui, "list")
+      await ui.locator(".thread").getByText("Update ./README.md with the new setup steps").waitFor()
+    } finally {
+      await browser.close()
+    }
+  }, 30_000)
+
   test(`${name}: in the extension only the reviewer's own paste sends, and only while editable`, async () => {
     const browser = await type.launch({
       firefoxUserPrefs: { "dom.events.testing.asyncClipboard": true, "dom.events.asyncClipboard.readText": true },
@@ -674,3 +713,4 @@ for (const [name, type] of [
       await browser.close()
     }
   }, 30_000)
+}

@@ -3,7 +3,13 @@ export const REVIEW_HOST_VERSION = 1
 export type ReviewTarget = { id: string; name: string; access: string }
 
 export type ReviewSession = { name: string; expiresAt: number; title?: string }
-export type ReviewDestination = { drop: string; connection: string | null; targets: ReviewTarget[]; target?: string }
+export type ReviewDestination = {
+  drop: string
+  connection: string | null
+  targets: ReviewTarget[]
+  target?: string
+  wholePageComments?: true
+}
 
 export type HostResponse = { status: number; type?: string; text?: string; base64?: string }
 
@@ -62,6 +68,7 @@ export type ReviewHost = {
   drop: string
   targets: ReviewTarget[]
   target?: string
+  wholePageComments?: true
   send: ReviewHostSend
   signal: AbortSignal
   collapsed?: boolean

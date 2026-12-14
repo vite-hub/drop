@@ -99,9 +99,19 @@ describe("linked", () => {
   test("a site with neither notes nor a review costs one index request, then none", async () => {
     const { start } = await import("../lib/host")
     expect(await start(site, { drop: DROP })).toMatchObject({ targets: [{ id: "notes" }] })
+    expect(await start(site, { drop: DROP })).not.toHaveProperty("wholePageComments")
     expect(await ask({ type: "session" })).toBeNull()
     expect(await ask({ type: "presence" })).toMatchObject({ status: 404 })
     expect(drop.requests.map((r) => new URL(r.url).pathname)).toEqual(["/api/review/notes/index"])
+  })
+
+  test("the server can enable whole-page comments before the first private note", async () => {
+    drop.options.wholePageComments = true
+    const { start } = await import("../lib/host")
+    expect(await start(site, { drop: DROP })).toMatchObject({
+      targets: [{ id: "notes" }],
+      wholePageComments: true,
+    })
   })
 
   test("a site review comes first unless the user previously chose private notes", async () => {

@@ -187,7 +187,15 @@ test("a screenshot comment and its reply reach both the preview and folder webho
   const { row } = await addReviewComment(
     await findDrop("preview"),
     { who, name: who.name, guest: null },
-    { ...page, page: "/orders", body: "Wrong total", viewport: { width: 800, height: 600 } },
+    {
+      ...page,
+      kind: "area",
+      page: "/orders",
+      ow: 100,
+      oh: 100,
+      body: "Wrong total",
+      viewport: { width: 800, height: 600 },
+    },
     { bytes: new Uint8Array([1]), contentType: "image/png" },
     origin,
   )

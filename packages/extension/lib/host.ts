@@ -42,12 +42,16 @@ const answer = (status: number, body: unknown): HostReply => ({
   text: JSON.stringify(body),
 })
 
-async function reachable(origin: string, drop: string, connection: string) {
+async function reviewIndex(drop: string, connection: string) {
   try {
-    return indexed(await siteIndex({ expected: connection }), origin)
+    return await siteIndex({ expected: connection })
   } catch {
-    return indexed(await lastIndex(drop, connection), origin)
+    return lastIndex(drop, connection)
   }
+}
+
+async function reachable(origin: string, drop: string, connection: string) {
+  return indexed(await reviewIndex(drop, connection), origin)
 }
 
 export async function start(origin: string, policy: Policy, { collapsed = false } = {}): Promise<PillStart> {
@@ -60,10 +64,19 @@ async function destination(origin: string, drop: string): Promise<ReviewDestinat
   const link = await linked()
   const connection = link?.drop === drop ? link.id : null
   if (!siteAddress(origin)) return { drop, connection, targets: [], commentError: HTTP_COMMENT_ERROR }
-  if (!connection || !(await reachable(origin, drop, connection))) return { drop, connection, targets: [NOTES_TARGET] }
+  if (!connection) return { drop, connection, targets: [NOTES_TARGET] }
+  const index = await reviewIndex(drop, connection)
+  const capabilities = index?.wholePageComments ? { wholePageComments: true as const } : {}
+  if (!indexed(index, origin)) return { drop, connection, targets: [NOTES_TARGET], ...capabilities }
   const targets = await siteTargets(origin, connection).catch(() => [NOTES_TARGET])
   const target = (await local.get("picked"))?.[origin]
-  return { drop, connection, targets, ...(target && targets.some((item) => item.id === target) ? { target } : {}) }
+  return {
+    drop,
+    connection,
+    targets,
+    ...capabilities,
+    ...(target && targets.some((item) => item.id === target) ? { target } : {}),
+  }
 }
 
 const bytes = (base64: string) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
@@ -140,12 +153,17 @@ export async function host(request: ReviewHostRequest, from: HostSender, binding
     }
     const held = await reviewSession(origin, target, { create: target === NOTES_TARGET.id, expected: link.id })
     if (!held) throw new Error("Drop didn't connect.")
-    return matches
-      ? held.reply
-      : {
-          destination: { drop: link.drop, connection: link.id, targets: [NOTES_TARGET] },
-          session: held.reply,
-        }
+    if (matches) return held.reply
+    const index = await reviewIndex(link.drop, link.id)
+    return {
+      destination: {
+        drop: link.drop,
+        connection: link.id,
+        targets: [NOTES_TARGET],
+        ...(index?.wholePageComments ? { wholePageComments: true } : {}),
+      },
+      session: held.reply,
+    }
   }
   if (!matches) {
     if (request.type === "session") return null
