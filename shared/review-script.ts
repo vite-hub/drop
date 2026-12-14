@@ -127,8 +127,8 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .row-item .byline { display: flex; align-items: center; gap: 6px; min-width: 0; margin-right: auto; }
 .row-item b { font-size: 13px; color: var(--fg); }
 .row-item .repliers { display: inline-flex; align-items: center; flex: none; margin-right: -3px; }
-.row-item .count { display: inline-flex; align-items: center; gap: 3px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.row-item .count svg { width: 14px; height: 14px; }
+.row-item .count { font-weight: 500; font-variant-numeric: tabular-nums; }
+.row-item .count svg { width: 13px; height: 13px; margin-right: 2px; vertical-align: -2px; }
 @media (width < 372px) {
   .row-item:has(.status + .repliers) time { display: none; }
 }
