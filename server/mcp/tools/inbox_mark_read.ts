@@ -9,9 +9,14 @@ import { requireIdentity } from "../../utils/identity"
 const WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/
 
 function wakeAt(snoozeUntil: string) {
-  const at = WITH_ZONE.test(snoozeUntil) ? Date.parse(snoozeUntil) : Number.NaN
+  const day = snoozeUntil.slice(0, 10)
+  const validDay = new Date(`${day}T00:00:00Z`).getUTCDate() === Number(day.slice(8))
+  const at = validDay && WITH_ZONE.test(snoozeUntil) ? Date.parse(snoozeUntil) : Number.NaN
   if (Number.isNaN(at))
-    throw new HTTPError({ status: 400, statusText: "Write snoozeUntil as an ISO time with its offset, like 2026-12-14T18:00:00+01:00." })
+    throw new HTTPError({
+      status: 400,
+      statusText: "Write snoozeUntil as an ISO time with its offset, like 2026-12-14T18:00:00+01:00.",
+    })
   const now = Date.now()
   if (at <= now || at > now + INBOX_MAX_SNOOZE)
     throw new HTTPError({ status: 400, statusText: "Snooze to a time in the next 8 days." })

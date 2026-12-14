@@ -281,6 +281,17 @@ test("inbox_mark_read snoozes until a time with its offset, brings items back wi
   assert.equal(inbox.readInbox.mock.calls.length, calls)
 })
 
+test("inbox_mark_read rejects impossible calendar dates instead of moving them to the next month", async () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2027, 3, 30))
+  try {
+    const result = await call(inboxMarkRead, { ids: ["q:card_1"], snoozeUntil: "2027-04-31T09:00:00Z" })
+    assert.equal(result.isError, true)
+    assert.equal(inbox.readInbox.mock.calls.length, 0)
+  } finally {
+    now.mockRestore()
+  }
+})
+
 test("inbox_list shows snoozed items with the time they come back", async () => {
   const snoozedUntil = Date.UTC(2026, 11, 14, 17)
   inbox.listInbox.mockResolvedValue({ followedFolders: [], items: [item({ snoozedUntil })], following: [] })

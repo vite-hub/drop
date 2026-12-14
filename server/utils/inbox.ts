@@ -229,14 +229,15 @@ function newest(
   limit: number,
   includeSent: boolean,
   hasQueue: boolean,
+  now: number,
   view?: InboxListView,
 ) {
-  const now = Date.now()
   const snoozed = view === "snoozed"
   const shown = (column: string) =>
     snoozed
       ? sql`${sql.raw(column)} > ${now}`
-      : sql`(${sql.raw(column)} IS NULL OR ${sql.raw(column)} <= ${now})`
+      : sql`(${sql.raw(column)} IS NULL
+          OR ${sql.raw(column)} <= ${now})`
   const filter = view && !snoozed ? sql`AND x.done = ${view === "done" ? 1 : 0}` : sql``
   const taskBefore = !after
     ? sql``
@@ -256,7 +257,8 @@ function newest(
           json_extract(card.agent, '$.harness') AS harness, json_extract(card.agent, '$.model') AS model,
           card.parent_id AS folder_id
         FROM (SELECT f.user_id, d.id, d.owner_id, d.actor_kind, d.actor_name, d.agent, d.title, d.parent_id,
-          d.placed_at, d.created_at, d.version, ${taskKey} AS receipt ${queueCards(userId)}) card
+          d.placed_at, CASE WHEN d.kind = 'app' THEN d.updated_at ELSE d.created_at END AS created_at,
+          d.version, ${taskKey} AS receipt ${queueCards(userId)}) card
         LEFT JOIN user owner ON owner.id = card.owner_id
         LEFT JOIN inbox_task_receipts r ON r.user_id = card.user_id AND r.drop_id = card.id AND r.version = card.version
         WHERE ${shown("r.snoozed_until")}
@@ -325,7 +327,13 @@ function dropOf(drop: DropRow, n?: number | null, page?: string | null, version?
 
 const summary = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 80)
 
-function toItem(row: Row, drops: Map<string, DropRow>, who: Identity, sites?: Map<string, number>): InboxItem | null {
+function toItem(
+  row: Row,
+  drops: Map<string, DropRow>,
+  who: Identity,
+  now: number,
+  sites?: Map<string, number>,
+): InboxItem | null {
   const drop = row.drop_id ? drops.get(row.drop_id) : undefined
   const visible = readable(drop, who) ? drop : undefined
   const writer =
@@ -351,7 +359,7 @@ function toItem(row: Row, drops: Map<string, DropRow>, who: Identity, sites?: Ma
     body: row.body,
     ...(row.done_by ? { doneBy: row.done_by } : {}),
     ...(row.recipient_name ? { recipientName: row.recipient_name } : {}),
-    ...(row.snoozed_until && row.snoozed_until > Date.now() ? { snoozedUntil: row.snoozed_until } : {}),
+    ...(row.snoozed_until != null && row.snoozed_until > now ? { snoozedUntil: row.snoozed_until } : {}),
   }
   if (row.access_role && row.access_state) {
     const owner = row.kind === "invitation" ? row.author_id : row.recipient_id
@@ -430,8 +438,9 @@ export async function listInbox(
   const fetched = INBOX_PAGE * 2
   let from = cursorFrom(cursor)
   let drained = false
+  const now = Date.now()
   for (let round = 0; round < 4 && !drained && items.length <= INBOX_PAGE; round++) {
-    const sources = await newest(who.userId, from, fetched, includeSent, hasQueue, view)
+    const sources = await newest(who.userId, from, fetched, includeSent, hasQueue, now, view)
     const merged = sources.flat().sort((a, b) => {
       if (a.at !== b.at) return b.at - a.at
       if (a.kind === "task" && b.kind === "task") return a.drop_id === b.drop_id ? 0 : a.drop_id! < b.drop_id! ? -1 : 1
@@ -446,7 +455,7 @@ export async function listInbox(
       row.drop_id === folderId ||
       Boolean(row.drop_id && known.get(row.drop_id)?.ancestors?.some((node) => node.id === folderId))
     for (const row of rows) {
-      const item = !folderId || inFolder(row) ? toItem(row, known, who, sites) : null
+      const item = !folderId || inFolder(row) ? toItem(row, known, who, now, sites) : null
       if (item) items.push(item)
       if (items.length > INBOX_PAGE) break
       from = { at: row.at, id: row.id }
@@ -762,5 +771,6 @@ export async function inboxConversation(event: H3Event, who: Identity, id: strin
     ORDER BY i.created_at, i.id`)
   if (!rows.length) throw unknownConversation()
   const drops = await findDrops([...new Set(rows.flatMap((row) => (row.drop_id ? [row.drop_id] : [])))], event)
-  return { items: rows.flatMap((row) => toItem(row, drops, who) ?? []) }
+  const now = Date.now()
+  return { items: rows.flatMap((row) => toItem(row, drops, who, now) ?? []) }
 }

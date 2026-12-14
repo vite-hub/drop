@@ -25,7 +25,7 @@ export function useCardSwipe(options: {
   card: Readonly<Ref<HTMLElement | null>>
   enabled: () => boolean
   can: (by: Step) => boolean
-  step: (by: Step) => boolean
+  step: (by: Step) => boolean | Promise<boolean>
   moving: () => boolean
 }) {
   const motion = usePreferredReducedMotion()
@@ -68,7 +68,7 @@ export function useCardSwipe(options: {
   }
 
   function begin(x: number, y: number) {
-    if ((window.visualViewport?.scale ?? 1) > 1) return cancel()
+    if (back || (window.visualViewport?.scale ?? 1) > 1) return cancel()
     const card = options.card.value
     const typing = document.activeElement?.matches("input, textarea, select, [contenteditable]") ?? false
     track = card && !typing && options.enabled() ? startSwipe(x, y, performance.now(), innerWidth) : null
@@ -91,18 +91,27 @@ export function useCardSwipe(options: {
     const card = options.card.value
     if (!track || !card) return cancel()
     const by = endSwipe(track, performance.now(), card.clientWidth)
-    if (!by || !options.can(by) || !options.step(by)) return cancel()
+    if (!by || !options.can(by)) return cancel()
+    const stepped = options.step(by)
+    if (!stepped) return cancel()
     track = null
-    arriving = { by, at: Date.now() }
-    if (still()) return
+    if (still()) {
+      if (typeof stepped !== "boolean") void stepped.catch(() => {})
+      return
+    }
+    const arrival = (arriving = { by, at: Date.now() })
     place(card, -by * card.clientWidth, SETTLE, 0)
-    back = () => {
+    const recover = (moved = true) => {
+      if (back !== recover) return
       back = undefined
       stranded.stop()
       unwatch?.()
-      if (card.isConnected && !enter(card)) settle(card)
+      if (!moved && arriving === arrival) arriving = undefined
+      if (card.isConnected && (!moved || !enter(card))) settle(card)
     }
-    unwatch = watch(options.moving, (now) => !now && back?.())
+    back = recover
+    if (typeof stepped === "boolean") unwatch = watch(options.moving, (now) => !now && recover())
+    else void stepped.then(recover, () => recover(false))
     stranded.start()
   }
 
@@ -139,7 +148,10 @@ export function useCardSwipe(options: {
   useEventListener(options.card, "touchcancel", cancel, { passive: true })
 
   onMounted(() => options.card.value && enter(options.card.value))
-  onScopeDispose(() => unwatch?.())
+  onScopeDispose(() => {
+    back = undefined
+    unwatch?.()
+  })
 
   return { touch }
 }

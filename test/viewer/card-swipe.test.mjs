@@ -7,6 +7,46 @@ const WIDTH = 390
 
 afterEach(() => vi.unstubAllGlobals())
 
+test.each([true, false])("an async step restores a reused card when navigation resolves to %s", async (moved) => {
+  const stub = () => {}
+  for (const [name, value] of Object.entries({
+    window: {},
+    document: { activeElement: null },
+    innerWidth: WIDTH,
+    startSwipe,
+    moveSwipe,
+    endSwipe,
+    usePreferredReducedMotion: () => ({ value: "no-preference" }),
+    useTimeoutFn: () => ({ start: stub, stop: stub }),
+    useEventListener: stub,
+    onMounted: stub,
+    onScopeDispose: stub,
+    watch: () => stub,
+  }))
+    vi.stubGlobal(name, value)
+
+  const pending = Promise.withResolvers()
+  const card = { clientWidth: WIDTH, style: {}, isConnected: true, getBoundingClientRect: vi.fn() }
+  const { touch } = useCardSwipe({
+    card: { value: card },
+    enabled: () => true,
+    can: () => true,
+    step: () => pending.promise,
+    moving: () => false,
+  })
+  const box = { left: 0, top: 0, scale: 1 }
+  touch({ phase: "start", x: 300, y: 400 }, box)
+  touch({ phase: "move", x: 100, y: 400 }, box)
+  touch({ phase: "end", x: 100, y: 400 }, box)
+  assert.equal(card.style.transform, "translate3d(-390px, 0, 0)")
+
+  pending.resolve(moved)
+  await pending.promise
+  assert.equal(card.style.transform, "")
+  assert.equal(card.style.opacity, "")
+  assert.equal(card.getBoundingClientRect.mock.calls.length, moved ? 1 : 0)
+})
+
 test.each(["frame", "card"])("a zoomed viewer pans instead of navigating (%s touches)", (source) => {
   const viewport = { scale: 2 }
   const listeners = new Map()
