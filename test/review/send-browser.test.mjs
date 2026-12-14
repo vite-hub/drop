@@ -120,7 +120,6 @@ test("a sent comment's pin shows before its screenshot and Drop's answer, and th
   const browser = await chromium.launch()
   try {
     const { drop, page, ui } = await open(browser)
-    const gets = drop.gets
     await comment(page, ui, "Should be 10 €")
     // The screenshot is still drawing and nothing has reached Drop, yet the pin is there and the composer is gone.
     const sending = ui.getByRole("button", { name: "Sending your comment" })
@@ -135,6 +134,7 @@ test("a sent comment's pin shows before its screenshot and Drop's answer, and th
     await page.evaluate(() => window.finishShot())
     while (!drop.posts.length) await page.waitForTimeout(10)
     const [post] = drop.posts
+    const gets = drop.gets
     post.reply({ status: 200, body: { n: 3, thread: thread(3, post.data) } })
     await ui.getByRole("button", { name: "Comment #3 by Ada" }).waitFor({ state: "attached" })
     await ui.getByRole("button", { name: /^Comment #3 by / }).waitFor()
