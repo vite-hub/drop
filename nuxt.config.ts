@@ -1,3 +1,4 @@
+import tailwindcss from "@tailwindcss/vite"
 import { existsSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { readForgeBuild } from "@vite-hub/forge/build/node"
@@ -171,19 +172,7 @@ const DROP_PAGE: RouteRule = {
 const SIGNED_IN: RouteRule = { appMiddleware: { auth: true }, appLayout: "dashboard" }
 
 export default defineNuxtConfig({
-  modules: [
-    "@nuxt/ui",
-    function lazyTooltips(_, nuxt) {
-      nuxt.hook("components:extend", (components) => {
-        const tooltip = components.find((component) => component.pascalName === "UTooltip")
-        if (tooltip) tooltip.filePath = fileURLToPath(new URL("./app/tooltip/Tooltip.ts", import.meta.url))
-      })
-    },
-    "@vueuse/nuxt",
-    "vite-hub/nuxt",
-    "vite-doctor/nuxt",
-    "nuxt-security",
-  ],
+  modules: ["@nuxt/icon", "@nuxtjs/color-mode", "@vueuse/nuxt", "vite-hub/nuxt", "vite-doctor/nuxt", "nuxt-security"],
 
   vitehub: {
     ...VITEHUB[host],
@@ -233,6 +222,7 @@ export default defineNuxtConfig({
           quotas: {
             enabled: env.boolean({ source: env.source("DROP_QUOTAS"), default: false }),
             plan: env.enum(PLANS, { source: env.source("DROP_DEFAULT_PLAN"), default: "free" }),
+            multipart: env.boolean({ source: env.source("DROP_APP_MULTIPART"), default: false }),
             appBytes: env.number({ source: env.source("DROP_MAX_APP_BYTES"), default: MAX_APP_BYTES }),
             appFiles: env.number({ source: env.source("DROP_MAX_APP_FILES"), default: MAX_APP_FILES }),
             proDrops: env.number({ optional: true, source: env.source("DROP_PRO_DROPS") }),
@@ -271,7 +261,7 @@ export default defineNuxtConfig({
     "#shared/copy-icon.css",
   ],
   vite: {
-    plugins: webhookHosts ? [viteHubUiCss(), webhookPlugin] : [viteHubUiCss()],
+    plugins: [tailwindcss(), viteHubUiCss(), webhookHosts ? webhookPlugin : false],
     resolve: {
       alias: {
         "./typeset.css?raw": fileURLToPath(new URL("./shared/typeset.css", import.meta.url)) + "?inline",
@@ -384,14 +374,10 @@ export default defineNuxtConfig({
     },
   },
 
-  colorMode: { disableTransition: true },
-
-  ui: {
-    colorMode: true,
-    fonts: false,
-  },
+  colorMode: { disableTransition: true, classSuffix: "" },
 
   icon: {
+    mode: "svg",
     provider: "none",
     clientBundle: {
       scan: { globInclude: ["**/*.{vue,md}", "app.config.ts", "app/**/*.ts", "shared/**/*.ts"] },

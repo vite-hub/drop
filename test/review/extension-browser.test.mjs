@@ -39,7 +39,11 @@ async function open(browser) {
         window.sent.push(message)
         if (message.type === "session") return message.clear ? null : { name: "Ada", expiresAt: Date.now() + 3600_000 }
         if (message.type === "list")
-          return json(200, { threads: threads[message.target] || [], waiting: window.waiting || 0 })
+          return json(200, {
+            threads: threads[message.target] || [],
+            waiting: window.waiting || 0,
+            unseen: window.unseen,
+          })
         if (message.type === "open") return { opened: true }
         if (message.type === "call" && message.path === "/api/review/prompt")
           return window.promptAnswer || json(200, { prompt: null })
@@ -162,6 +166,24 @@ test("the extension's toolbar sends through its host, to the target it names, an
     await page.waitForFunction(() => window.sent.filter((m) => m.type === "upload").length === 2)
     assert.equal((await sent(page, "upload")).at(-1).target, "notes")
     assert.deepEqual(elsewhere, [])
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("the extension's Comments names the page's open comments, not what's new on the whole review", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser)
+    await page.evaluate(() => {
+      window.unseen = { count: 12, by: "Bo", at: 0, messages: [] }
+    })
+    await inject(page)
+    await compose(page, ui, "Too pricey")
+    await ui.getByRole("button", { name: "Send" }).click()
+    await expect
+      .poll(() => ui.locator("[data-action=comments]").getAttribute("title"))
+      .toBe("Comment on the page. 1 open comment on this page")
   } finally {
     await browser.close()
   }

@@ -9,13 +9,12 @@ defineEmits<{ edit: []; publish: [] }>()
     data-unpublished-tab
     role="status"
   >
-    <UIcon aria-hidden="true" class="size-3.5 shrink-0" name="i-mingcute-edit-2-line" />
+    <Icon aria-hidden="true" class="size-3.5 shrink-0" name="i-mingcute-edit-2-line" />
     <span class="min-w-0 truncate">
       <span class="font-medium text-toned">Unpublished edits</span> that v{{ version }} doesn't show yet
     </span>
-    <UButton
+    <UiButton
       class="shrink-0"
-      color="neutral"
       :disabled="publishing"
       label="Keep editing"
       :loading="opening"
@@ -23,9 +22,8 @@ defineEmits<{ edit: []; publish: [] }>()
       variant="ghost"
       @click="$emit('edit')"
     />
-    <UButton
+    <UiButton
       class="shrink-0"
-      color="neutral"
       :disabled="opening"
       label="Publish"
       :loading="publishing"

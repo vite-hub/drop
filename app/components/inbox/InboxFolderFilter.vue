@@ -48,21 +48,19 @@ const groups = computed(() => [
 </script>
 
 <template>
-  <UPopover v-model:open="open" :content="{ align: 'end' }">
-    <UTooltip :text="current ? `Showing ${current.title}` : 'Filter by folder'" :disabled="open">
-      <UButton
+  <UiPopover v-model:open="open" :content="{ align: 'end' }">
+    <UiTooltip :text="current ? `Showing ${current.title}` : 'Filter by folder'" :disabled="open">
+      <UiButton
         :aria-label="current ? `Folder: ${current.title}` : 'Filter by folder'"
-        class="max-w-40 min-w-0"
-        color="neutral"
+        class="max-w-40 min-w-0 [&_[data-slot=label]]:truncate"
         icon="i-mingcute-folder-line"
         :label="current?.title"
         size="sm"
         :variant="current ? 'soft' : 'ghost'"
-        :ui="{ label: 'truncate' }"
       />
-    </UTooltip>
+    </UiTooltip>
     <template #content>
-      <UCommandPalette
+      <UiCommandPalette
         class="h-80 w-72"
         :groups="groups"
         placeholder="Search folders…"
@@ -70,7 +68,7 @@ const groups = computed(() => [
         @update:open="(value) => !value && (open = false)"
       >
         <template #empty>No folders yet.</template>
-      </UCommandPalette>
+      </UiCommandPalette>
     </template>
-  </UPopover>
+  </UiPopover>
 </template>

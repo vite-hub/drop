@@ -39,7 +39,7 @@ const meta = (drop: DropSummary) =>
           <span
             class="grid size-9 shrink-0 place-items-center rounded-lg bg-elevated text-muted ring-1 ring-inset ring-default"
           >
-            <UIcon :name="KIND_ICONS[drop.kind]" class="size-[18px]" />
+            <Icon :name="KIND_ICONS[drop.kind]" class="size-[18px]" />
           </span>
           <span class="min-w-0 flex-1">
             <span class="block truncate font-medium text-highlighted">{{ drop.title }}</span>

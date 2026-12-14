@@ -21,26 +21,26 @@ watch(() => route.hash, scrollToHash, { flush: "post" })
 
 <template>
   <DashboardLayout v-if="me" docs>
-    <UDashboardPanel id="docs" :ui="{ body: 'p-0 sm:p-0 gap-0' }">
+    <WorkspacePanel id="docs" :ui="{ body: 'p-0 sm:p-0 gap-0' }">
       <template #header>
-        <UDashboardNavbar :ui="{ root: 'h-12 gap-2 px-4 lg:px-6' }">
+        <WorkspaceNavbar :ui="{ root: 'h-12 gap-2 px-4 lg:px-6' }">
           <template #left>
             <p class="flex min-w-0 items-center gap-1.5 text-sm">
               <span class="text-muted">Docs</span>
               <template v-if="current">
-                <UIcon name="i-mingcute-right-line" class="size-3.5 shrink-0 text-dimmed" />
+                <Icon name="i-mingcute-right-line" class="size-3.5 shrink-0 text-dimmed" />
                 <span class="truncate font-medium text-highlighted">{{ current.label }}</span>
               </template>
             </p>
           </template>
-        </UDashboardNavbar>
+        </WorkspaceNavbar>
       </template>
       <template #body>
         <main class="mx-auto w-full max-w-3xl px-6 pt-6 pb-20 lg:px-8">
           <slot />
         </main>
       </template>
-    </UDashboardPanel>
+    </WorkspacePanel>
   </DashboardLayout>
 
   <div v-else class="flex min-h-dvh flex-col bg-default text-default">
@@ -55,7 +55,7 @@ watch(() => route.hash, scrollToHash, { flush: "post" })
           @click="menuOpen = !menuOpen"
         >
           <span>{{ current?.label ?? "Docs" }}</span>
-          <UIcon
+          <Icon
             name="i-mingcute-down-line"
             class="size-4 motion-safe:transition-transform duration-150"
             :class="menuOpen && 'rotate-180'"

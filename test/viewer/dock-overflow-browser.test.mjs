@@ -380,8 +380,8 @@ const entry = `
   // Nuxt auto-imports these into the template too; here they reach it as globals.
   Object.assign(app.config.globalProperties, { messageTime, messageTimeTitle })
   const passthrough = { setup: (_, { slots }) => () => slots.default?.() }
-  app.component("UTooltip", passthrough)
-  app.component("UPopover", {
+  app.component("UiTooltip", passthrough)
+  app.component("UiPopover", {
     props: { open: Boolean, content: Object, ui: Object },
     emits: ["update:open"],
     setup: (props, { slots, emit }) => () => Vue.h(PopoverRoot, {
@@ -391,8 +391,8 @@ const entry = `
       Vue.h(PopoverPortal, null, () => Vue.h(PopoverContent, { ...props.content, class: props.ui?.content }, slots.content)),
     ]),
   })
-  // Nuxt UI's menu, as plain rows in the body: a group of items, a row's trailing slot, and a submenu that opens under its row.
-  app.component("UDropdownMenu", {
+  // Drop's menu, as plain rows in the body: a group of items, a row's trailing slot, and a submenu that opens under its row.
+  app.component("UiDropdownMenu", {
     props: { open: Boolean, items: Array, portal: { type: [Boolean, Object], default: true } },
     emits: ["update:open"],
     setup: (props, { slots, emit }) => {
@@ -426,8 +426,8 @@ const entry = `
       ]
     },
   })
-  app.component("UKbd", { props: { value: String }, setup: props => () => Vue.h("kbd", null, props.value) })
-  app.component("UModal", {
+  app.component("UiKbd", { props: { value: String }, setup: props => () => Vue.h("kbd", null, props.value) })
+  app.component("UiModal", {
     props: { open: Boolean, title: String, content: Object },
     emits: ["update:open"],
     setup: (props, { slots, emit }) => () => Vue.h(DialogRoot, { open: props.open, "onUpdate:open": value => emit("update:open", value) }, () =>
@@ -438,14 +438,14 @@ const entry = `
       ])),
     ),
   })
-  app.component("UButton", {
+  app.component("UiButton", {
     setup: (_, { attrs }) => () => Vue.h("button", { type: "button", ...attrs }, [Vue.h("span", { style: "display:inline-block;width:16px;height:16px", "aria-hidden": "true" })]),
   })
   app.component("ViewerImagePicks", { render: () => null })
   app.component("ViewerPageComposer", Composer)
   app.component("ViewerTyping", Typing)
-  app.component("UAvatar", { render: () => Vue.h("span", { class: "avatar" }) })
-  app.component("UIcon", { render: () => Vue.h("span", { class: "iconify" }) })
+  app.component("UiAvatar", { render: () => Vue.h("span", { class: "avatar" }) })
+  app.component("Icon", { render: () => Vue.h("span", { class: "iconify" }) })
   app.component("NuxtLink", { setup: (_, { attrs, slots }) => () => Vue.h("a", { ...attrs, href: "#download" }, slots.default?.()) })
   app.component("ViewerDeviceButton", { render: () => Vue.h("button", { "aria-label": "Device mode" }, "Device") })
   app.mount("#app")
@@ -459,8 +459,6 @@ const bundle = await build({
     {
       name: "dock-fixture",
       resolveId(id) {
-        if (id === "reka-ui")
-          return this.resolve(id, fileURLToPath(import.meta.resolve("@nuxt/ui")), { skipSelf: true })
         return id.endsWith("fixture") ? "\0fixture" : components.has(id) ? "\0" + id : undefined
       },
       load: (id) => (id === "\0fixture" ? entry : components.get(id.slice(1))),
@@ -1371,7 +1369,7 @@ test("a first pick near the end of a long multiple-choice question keeps it in v
     const before = await scroller.evaluate((element) => element.scrollTop)
     assert.ok(before > 0, "the ninth option sits below the fold")
     await last.tap()
-    // The fixture's UButton renders no label, so Done is found by its class.
+    // The fixture's UiButton renders no label, so Done is found by its class.
     const done = page.locator(".panel[data-open] .done")
     await done.waitFor()
     await page.waitForTimeout(400)

@@ -35,7 +35,7 @@ const missingAction = computed(() => resolveAction())
   >
     <template #inbox-tools><slot :path="dropPath(drop.data.value, version)" /></template>
   </DropViewer>
-  <UDashboardPanel v-else id="inbox-missing">
+  <WorkspacePanel v-else id="inbox-missing">
     <template #body>
       <InboxDone v-if="missingAction" v-bind="missingAction" />
       <slot />
@@ -47,5 +47,5 @@ const missingAction = computed(() => resolveAction())
       />
       <p v-else class="m-auto text-sm text-muted">Loading…</p>
     </template>
-  </UDashboardPanel>
+  </WorkspacePanel>
 </template>

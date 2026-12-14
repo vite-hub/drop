@@ -29,7 +29,7 @@ const { height } = useElementSize(content, undefined, { box: "border-box" })
         <div class="flex items-center justify-between gap-3 p-1">
           <h2 class="sr-only">Try it now</h2>
           <div role="group" aria-label="Your agent" class="flex flex-wrap items-center gap-0.5">
-            <UTooltip
+            <UiTooltip
               v-for="item in TRY"
               :key="item.value"
               :text="'tip' in item ? item.tip : MCP_CLIENTS[item.value]"
@@ -47,7 +47,7 @@ const { height } = useElementSize(content, undefined, { box: "border-box" })
                 "
                 @click="client = item.value"
               >
-                <UIcon
+                <Icon
                   :name="item.icon"
                   class="size-4 shrink-0 transition-colors duration-200"
                   :style="client === item.value && 'color' in item ? { color: item.color } : undefined"
@@ -59,12 +59,12 @@ const { height } = useElementSize(content, undefined, { box: "border-box" })
                   ><span class="overflow-hidden pl-1.5 whitespace-nowrap">{{ MCP_CLIENTS[item.value] }}</span></span
                 >
               </button>
-            </UTooltip>
+            </UiTooltip>
           </div>
           <NuxtLink
             :to="`/docs/agents#${client}`"
             class="flex shrink-0 items-center gap-0.5 text-xs text-muted hover:text-highlighted"
-            >Setup guide<UIcon name="i-mingcute-arrow-right-up-line" class="size-3.5"
+            >Setup guide<Icon name="i-mingcute-arrow-right-up-line" class="size-3.5"
           /></NuxtLink>
         </div>
         <AgentsCodeBlock class="mt-1" :code="SNIPPETS[client]" />

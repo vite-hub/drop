@@ -36,10 +36,14 @@ export function useDropItem(drop: () => DropSummary, options: { inTeam?: () => b
     shared.value || !changeable.value
       ? undefined
       : [
-          [{ type: "label" as const, label: "Only you can open this" }],
-          offers.value.length
-            ? offers.value
-            : [{ label: "Share it before you copy its link", icon: "i-mingcute-lock-line", disabled: true }],
+          [
+            {
+              label: "Copy restricted link",
+              icon: "i-mingcute-link-line",
+              onSelect: () => void copyLink("Restricted link copied"),
+            },
+          ],
+          offers.value,
         ],
   )
 

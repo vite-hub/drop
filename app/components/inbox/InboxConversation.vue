@@ -6,7 +6,7 @@ const { id } = defineProps<{ id: string }>()
 const emit = defineEmits<{ drop: [id: string] }>()
 
 const { data: me } = useMe()
-const { send, items: inbox, markRead } = useInbox()
+const { send, items: inbox, markRead, refresh } = useInbox()
 const thread = useApi<{ items: InboxItem[] }>("/api/inbox/conversation", {
   key: () => keys.conversation(id),
   query: computed(() => ({ id })),
@@ -15,16 +15,16 @@ const thread = useApi<{ items: InboxItem[] }>("/api/inbox/conversation", {
   default: () => ({ items: [] }),
 })
 const items = computed(() => thread.data.value.items)
-const latest = computed(() => inbox.value.find((item) => item.conversationId === id)?.id)
+const feed = computed(() => inbox.value.filter((item) => item.conversationId === id))
 watch(
-  [items, latest],
-  ([list, newest], [, previous]) => {
+  [items, feed],
+  ([list, visible], [previousList, previousFeed]) => {
     if (!list.length) return
-    if (newest && newest !== previous && !list.some((item) => item.id === newest)) {
+    if (visible !== previousFeed && conversationNeedsRefresh(list, visible)) {
       void thread.refresh()
       return
     }
-    void markRead(list)
+    if (list !== previousList) void markRead(list)
   },
   { immediate: true },
 )
@@ -33,6 +33,25 @@ const writer = (author: InboxItem["author"]) => (author.id === me.value?.id ? "Y
 const agentLine = ({ agent, model, via }: InboxItem["author"]) =>
   agent ? [agent, model, via ? `via ${via}` : ""].filter(Boolean).join(" · ") : ""
 const other = computed(() => items.value.find((item) => item.author.id !== me.value?.id)?.author.name)
+
+const deciding = ref<"accept" | "ignore">()
+const notify = useNotify()
+async function decide(item: InboxItem, action: "accept" | "ignore") {
+  if (deciding.value || !item.access?.actionable) return
+  deciding.value = action
+  try {
+    const { dropId } = await $fetch<{ dropId: string }>("/api/inbox/access", {
+      method: "POST",
+      body: { action, itemId: item.id },
+    })
+    await refreshNuxtData([keys.sharedWithMe, keys.drop(dropId), keys.access(dropId)])
+  } catch (error) {
+    notify.fail("Couldn't update access", error)
+  } finally {
+    await Promise.all([thread.refresh(), refresh()])
+    deciding.value = undefined
+  }
+}
 
 const reply = ref("")
 const failure = ref("")
@@ -62,9 +81,11 @@ async function submit() {
     </div>
     <p v-if="thread.status.value === 'error'" class="text-sm text-error" role="alert">
       Couldn't load this conversation.
-      <UButton color="neutral" label="Try again" size="xs" variant="link" @click="thread.refresh()" />
+      <UiButton label="Try again" size="xs" variant="link" @click="thread.refresh()" />
     </p>
-    <p v-else-if="!items.length" class="text-sm text-muted">Loading…</p>
+    <p v-else-if="!items.length" class="text-sm text-muted">
+      {{ thread.status.value === "pending" ? "Loading…" : "This conversation is no longer available." }}
+    </p>
     <ol v-else class="flex flex-col gap-5" aria-label="Messages">
       <li v-for="item in items" :key="item.id" class="flex flex-col gap-1.5">
         <p class="flex items-baseline gap-2 text-xs text-muted">
@@ -74,13 +95,35 @@ async function submit() {
           <RelativeTime class="tabular-nums" format="short" :at="item.createdAt" />
         </p>
         <p class="text-sm break-words whitespace-pre-wrap text-default">{{ item.body }}</p>
+        <div v-if="item.access?.actionable" class="flex items-center gap-2 py-1">
+          <UiButton
+            :disabled="!!deciding"
+            label="Accept"
+            :loading="deciding === 'accept'"
+            @click="decide(item, 'accept')"
+          />
+          <UiButton
+            :disabled="!!deciding"
+            label="Ignore"
+            :loading="deciding === 'ignore'"
+            variant="outline"
+            @click="decide(item, 'ignore')"
+          />
+        </div>
+        <p v-else-if="item.access" class="text-xs text-muted" role="status">
+          {{
+            { pending: "Waiting for a response", accepted: "Accepted", ignored: "Ignored", revoked: "Access removed" }[
+              item.access.state
+            ]
+          }}
+        </p>
         <button
           v-if="item.drop"
           class="flex w-fit max-w-full cursor-pointer items-center gap-1.5 rounded-md border border-default px-2 py-1 text-xs text-toned outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
           type="button"
           @click="emit('drop', item.drop.id)"
         >
-          <UIcon class="size-3.5 shrink-0 text-muted" name="i-mingcute-document-2-line" />
+          <Icon class="size-3.5 shrink-0 text-muted" name="i-mingcute-document-2-line" />
           <span class="truncate">{{ item.drop.title }}</span>
         </button>
         <a
@@ -90,13 +133,13 @@ async function submit() {
           rel="noopener noreferrer"
           target="_blank"
         >
-          <UIcon class="size-3.5 shrink-0" name="i-mingcute-link-line" />
+          <Icon class="size-3.5 shrink-0" name="i-mingcute-link-line" />
           <span class="truncate">{{ item.link }}</span>
         </a>
       </li>
     </ol>
-    <form class="flex flex-col gap-2" @submit.prevent="submit">
-      <UTextarea
+    <form v-if="items.length" class="flex flex-col gap-2" @submit.prevent="submit">
+      <UiTextarea
         v-model="reply"
         :aria-label="other ? `Reply to ${other}` : 'Reply'"
         class="w-full"
@@ -109,8 +152,7 @@ async function submit() {
       />
       <p v-if="failure" class="text-sm text-error" role="alert">{{ failure }}</p>
       <div class="flex justify-end">
-        <UButton
-          color="neutral"
+        <UiButton
           :disabled="!reply.trim()"
           label="Reply"
           :loading="sending"

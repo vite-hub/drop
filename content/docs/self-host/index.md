@@ -38,13 +38,13 @@ Drop reads its settings when it runs, so a change needs a restart, not a rebuild
 
 ## Team mode {#team-mode}
 
-A Drop is **personal** by default, like drop.vitehub.dev: drops start Only me, and people share them by public link. `DROP_MODE=team` makes it a Drop one team runs for itself, usually behind `VITEHUB_MEMBERS` or [oauth2-proxy](/docs/self-host/vps#auth-proxy). Everyone signed in is then a teammate:
+A Drop is **personal** by default, like drop.vitehub.dev. New drops start **Restricted**. Owners can [invite individual people](/docs/review#invitations) or enable a public link. `DROP_MODE=team` makes it a Drop one team runs for itself, usually behind `VITEHUB_MEMBERS` or [oauth2-proxy](/docs/self-host/vps#auth-proxy). Everyone signed in is then a teammate:
 
 - New drops start shared with the Team.
 - The sidebar leads with the **Team** tab: the team's folders, then teammates' drops shared with the team.
 - Admins create team folders, with **New › Folder** and the team's folder switch, or **New team folder** on an empty Team tab, and write their descriptions. Everyone adds drops to them. [Team folders](/docs/review#folders) has the rules.
 
-`DROP_PUBLIC_LINK_DAYS` sets how many days a public link stays open. Left empty, it's 7 on a team Drop and no limit on a personal one; `0` turns public links off. A closed link falls back to Team, or to Only me on a personal Drop. Drops with lifetime `keep` have no public-link deadline. Changing a drop from `keep` starts the configured window.
+`DROP_PUBLIC_LINK_DAYS` sets how many days a public link stays open. Left empty, it's 7 on a team Drop and no limit on a personal one. Set `0` to turn public links off. A closed link falls back to Team, or to Restricted on a personal Drop. Personal invitations stay in effect. Drops with lifetime `keep` have no public-link deadline. Changing a drop from `keep` starts the configured window.
 
 ```sh
 DROP_MODE=team
@@ -67,6 +67,7 @@ Past-due Stripe seat updates finish for every team before any memberships, owner
 | [DROP_FREE_TEAM_MEMBERS]{.font-mono .text-xs} | Members a team has before it needs a subscription, invitations included. Defaults to 2. Applies only with billing on. |
 | [DROP_MAX_APP_BYTES]{.font-mono .text-xs} | Total bytes per static app, including unchanged files. Defaults to 26214400 (25 MiB). Only applies with quotas off. The single archive upload still unpacks to at most about 27 MiB. |
 | [DROP_MAX_APP_FILES]{.font-mono .text-xs} | Files per static app. Defaults to 1000. Only applies with quotas off. |
+| [DROP_APP_MULTIPART]{.font-mono .text-xs} | Set true to let agents upload an app in 10 MiB parts, so an app can be larger than one archive, up to `DROP_MAX_APP_BYTES`. An interrupted upload resumes, and a new version sends only the files that changed. Needs quotas off, a wildcard `DROP_CONTENT_ORIGIN`, and a blob store with multipart uploads. Each person has one upload in progress at a time. |
 | [DROP_FREE_KEPT]{.font-mono .text-xs} | Drops the Free plan keeps forever at once. Defaults to 10. Applies only with `DROP_QUOTAS=true`. |
 
 ### Bill teams through Stripe {#billing}
@@ -82,6 +83,17 @@ With billing on, a team past its free members needs the Team plan: one seat per 
 | [STRIPE_MANAGED_PAYMENTS]{.font-mono .text-xs} | Defaults to true: Stripe sells as merchant of record and files sales tax and VAT. Turn Managed Payments on in Stripe and give the product an eligible tax code. Set false to sell under your own account. |
 
 Billing turns on once teams are on and the key, the webhook secret, and the price are all set.
+
+## GitHub pull request reviews {#github-review}
+
+To enable the **Review** button on drops linked to a GitHub pull request ([Questions and pull requests](/docs/review#decisions)), configure a GitHub App client with callback URL `https://<your-domain>/api/github-review/callback` and set both variables below:
+
+| Variable | What it does |
+| --- | --- |
+| [VITEHUB_GITHUB_CLIENT_ID]{.font-mono .text-xs} | Client ID of the GitHub App used to submit pull request reviews as each signed-in reviewer. |
+| [VITEHUB_GITHUB_CLIENT_SECRET]{.font-mono .text-xs} | Client secret for the same GitHub App. |
+
+When either variable is unset, the GitHub **Review** button stays hidden.
 
 ## Send activity to webhooks {#webhooks}
 

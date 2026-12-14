@@ -645,6 +645,182 @@ test("a comment on a site reaches its mention and a reply reaches its author", a
   assert.deepEqual(kinds(await inbox(ada)), [["reply", "bob"]])
 })
 
+const { default: accessPost } = await import("../../server/api/inbox/access.post.ts")
+const { permissions, listSharedWithMe, searchEverything } = await import("../../server/utils/drops.ts")
+const access = (as, action, input = {}) =>
+  asking(accessPost, request("/api/inbox/access", { method: "POST", body: { action, ...input } }), as)
+const rights = async (as, id = "doc") => permissions(await findDrop(id), as)
+
+test("a private invitation, a comment request and removal change only one person's rights", async () => {
+  insertDrop("doc", { share: "private", title: "Design brief" })
+  const input = { dropId: "doc", to: "ada@example.com" }
+  const invite = await access(owner, "invite", input)
+  assert.equal(invite.status, 200, JSON.stringify(invite.body))
+  assert.equal(invite.body.delivered, true)
+  assert.equal((await rights(ada)).view, false)
+  const again = await access(owner, "invite", input)
+  assert.equal(again.body.itemId, invite.body.itemId)
+  assert.equal(again.body.delivered, false)
+  const { items } = await inbox(ada)
+  assert.equal(items.length, 1)
+  const [item] = items
+  assert.equal(item.drop, undefined)
+  assert.equal(item.author.id, owner.userId)
+  assert.equal(item.kind, "invitation")
+  const [sent] = (await asking(listGet, request("/api/inbox?includeSent=1"), owner)).body.items
+  assert.equal(sent.recipientName, "Ada")
+  assert.equal(sent.access.actionable, false)
+  assert.equal(item.access.actionable, true)
+  assert.match(item.body, /view.*Design brief/)
+  assert.equal((await access(bob, "accept", { itemId: item.id })).status, 404)
+  assert.equal((await access(ada, "accept", { itemId: item.id })).status, 200)
+  assert.equal((await access(ada, "ignore", { itemId: item.id })).status, 404)
+  assert.equal((await conversation(ada, item.conversationId)).body.items[0].drop.id, "doc")
+  assert.deepEqual(
+    (await listSharedWithMe(ada)).map((d) => d.id),
+    ["doc"],
+  )
+  assert.deepEqual(
+    (await searchEverything(ada, "Design")).map((d) => d.id),
+    ["doc"],
+  )
+  assert.equal((await rights(ada)).view, true)
+  assert.equal((await rights(ada)).comment, false)
+  assert.equal((await rights(bob)).view, false)
+  assert.equal((await access(bob, "request", { dropId: "doc" })).status, 404)
+  const ask = await access(ada, "request", { dropId: "doc" })
+  assert.equal(ask.status, 200, JSON.stringify(ask.body))
+  assert.equal((await access(ada, "request", { dropId: "doc" })).body.delivered, false)
+  const [notice] = (await inbox(owner)).items
+  assert.equal(notice.kind, "comment_request")
+  assert.equal(notice.author.id, "ada")
+  assert.equal((await access(ada, "accept", { itemId: notice.id })).status, 404)
+  const approved = await access(owner, "accept", { itemId: notice.id })
+  assert.equal(approved.status, 200, JSON.stringify(approved.body))
+  assert.equal((await rights(ada)).comment, true)
+  assert.equal((await rights(ada)).edit, false)
+  assert.equal((await rights(ada)).manage, false)
+  assert.equal((await rights(bob)).comment, false)
+  assert.equal((await findDrop("doc")).share, "private")
+  assert.equal((await access(owner, "list", { dropId: "doc" })).body.people[0].role, "comment")
+  assert.match((await inbox(ada)).items[0].body, /now comment/)
+  assert.equal((await access(owner, "revoke", { dropId: "doc", userId: "ada" })).status, 200)
+  assert.equal((await rights(ada)).view, false)
+  assert.deepEqual(await listSharedWithMe(ada), [])
+})
+
+test("ignore, stale requests and copied ids cannot grant access", async () => {
+  insertDrop("doc", { share: "private" })
+  const input = { dropId: "doc", to: ada.email }
+  const invite = await access(owner, "invite", input)
+  assert.equal((await access(ada, "ignore", { itemId: invite.body.itemId })).status, 200)
+  assert.equal((await rights(ada)).view, false)
+  const fresh = await access(owner, "invite", input)
+  await access(ada, "accept", { itemId: fresh.body.itemId })
+  const request = await access(ada, "request", { dropId: "doc" })
+  await access(owner, "ignore", { itemId: request.body.itemId })
+  assert.equal((await rights(ada)).comment, false)
+  const retry = await access(ada, "request", { dropId: "doc" })
+  await access(owner, "revoke", { dropId: "doc", userId: "ada" })
+  assert.equal((await access(owner, "accept", { itemId: retry.body.itemId })).status, 404)
+  assert.equal((await rights(ada)).view, false)
+  const comment = await access(owner, "invite", { ...input, role: "comment" })
+  await access(ada, "accept", { itemId: comment.body.itemId })
+  assert.equal((await rights(ada)).comment, true)
+  assert.equal((await access(ada, "request", { dropId: "doc" })).status, 400)
+  sql.prepare("UPDATE drops SET share = 'public' WHERE id = 'doc'").run()
+  await access(owner, "revoke", { dropId: "doc", userId: "ada" })
+  assert.equal((await rights(ada)).comment, true)
+})
+
+test("autocomplete stays in the sender's circle and sending requires one exact account", async () => {
+  shared("doc")
+  assert.deepEqual((await access(owner, "people", { dropId: "doc" })).body.people, [])
+  assert.equal((await access(owner, "invite", { dropId: "doc", userId: "bob" })).status, 400)
+  await known("doc", ada)
+  const { people } = (await access(owner, "people", { dropId: "doc", query: "ad" })).body
+  assert.deepEqual(people, [{ id: "ada", name: "Ada" }])
+  assert.equal((await access(owner, "invite", { dropId: "doc", userId: "ada", to: bob.email })).status, 400)
+  assert.equal((await access(owner, "invite", { dropId: "doc", userId: "ada" })).status, 200)
+  assert.equal((await access(ada, "invite", { dropId: "doc", to: bob.email })).status, 404)
+  assert.equal((await access(ada, "list", { dropId: "doc" })).status, 404)
+  assert.equal((await access(owner, "invite", { dropId: "doc", to: owner.email })).status, 400)
+  assert.equal((await access(owner, "invite", { dropId: "doc", to: "not-an-email" })).status, 400)
+  assert.equal((await access(owner, "invite", { dropId: "doc", to: cy.email, role: "edit" })).status, 400)
+})
+
+test("an invitation covers the document and its images, never adjacent drops, drafts, or the parent folder", async () => {
+  folder("dir", { share: "private" })
+  for (const id of ["doc", "other"]) insertDrop(id, { parent_id: "dir", share: "private" })
+  insertDrop("image", { parent_id: "doc", kind: "image", share: "private" })
+  insertDrop("draft", { parent_id: "doc", kind: "image", share: "private", draft_image: 1 })
+  for (const dropId of ["dir", "image", "draft"]) {
+    assert.equal((await access(owner, "invite", { dropId, to: ada.email })).status, 404)
+  }
+  const invite = await access(owner, "invite", { dropId: "doc", to: ada.email })
+  await access(ada, "accept", { itemId: invite.body.itemId })
+  assert.equal((await rights(ada, "image")).view, true)
+  for (const id of ["dir", "other", "draft"]) assert.equal((await rights(ada, id)).view, false)
+  assert.deepEqual(
+    (await listSharedWithMe(ada)).map((row) => row.id),
+    ["doc"],
+  )
+  sql.exec("UPDATE drops SET quarantined_at = 1 WHERE id = 'dir'")
+  assert.equal((await rights(ada)).view, false)
+  assert.equal((await rights(ada, "image")).view, false)
+  assert.deepEqual((await inbox(ada)).items, [])
+})
+
+test("a direct share from a team folder is identified separately from team membership", async () => {
+  sql.exec("INSERT INTO organization (id, name, slug) VALUES ('acme', 'Acme', 'acme')")
+  folder("dir", { share: "team", team_folder: 1, team_id: "acme" })
+  for (const id of ["doc", "other"]) insertDrop(id, { parent_id: "dir", share: "private" })
+  const invite = await access(owner, "invite", { dropId: "doc", to: ada.email })
+  assert.equal((await access(ada, "accept", { itemId: invite.body.itemId })).status, 200)
+  assert.deepEqual(
+    (await listSharedWithMe(ada)).map(({ id, team, personallyShared }) => ({ id, team, personallyShared })),
+    [{ id: "doc", team: "acme", personallyShared: true }],
+  )
+  assert.equal((await rights(ada, "dir")).view, false)
+  assert.equal((await rights(ada, "other")).view, false)
+  assert.equal((await access(owner, "revoke", { dropId: "doc", userId: "ada" })).status, 200)
+  assert.deepEqual(await listSharedWithMe(ada), [])
+})
+
+test("cancelled or expired invitations cannot be redeemed from a stale conversation", async () => {
+  insertDrop("doc", { share: "private" })
+  const input = { dropId: "doc", to: ada.email }
+  const pending = await access(owner, "invite", input)
+  await access(owner, "revoke", { dropId: "doc", userId: "ada" })
+  assert.equal((await access(ada, "accept", { itemId: pending.body.itemId })).status, 404)
+  const second = await access(owner, "invite", input)
+  sql.exec("UPDATE drops SET trashed_at = 1 WHERE id = 'doc'")
+  assert.equal((await access(ada, "accept", { itemId: second.body.itemId })).status, 404)
+  assert.equal((await rights(ada)).view, false)
+})
+
+test("adopting a file keeps its direct invitations alongside the parent's invitations", async () => {
+  insertDrop("image", { kind: "image", share: "private" })
+  insertDrop("doc", { share: "private" })
+  const direct = await access(owner, "invite", { dropId: "image", to: ada.email, role: "view" })
+  assert.equal((await access(ada, "accept", { itemId: direct.body.itemId })).status, 200)
+  sql.exec("UPDATE drops SET parent_id = 'doc' WHERE id = 'image'")
+  assert.equal((await rights(ada, "image")).view, true)
+  assert.equal((await rights(ada, "image")).comment, false)
+  assert.equal((await rights(ada, "doc")).view, false)
+  const inherited = await access(owner, "invite", { dropId: "doc", to: ada.email, role: "comment" })
+  assert.equal((await access(ada, "accept", { itemId: inherited.body.itemId })).status, 200)
+  assert.equal((await rights(ada, "image")).comment, true)
+  assert.equal((await access(owner, "list", { dropId: "image" })).body.people[0].id, ada.userId)
+  assert.equal((await access(ada, "list", { dropId: "image" })).status, 404)
+  assert.equal((await access(owner, "invite", { dropId: "image", to: ada.email, role: "comment" })).status, 404)
+  assert.equal((await access(owner, "revoke", { dropId: "image", userId: ada.userId })).status, 200)
+  assert.deepEqual((await access(owner, "list", { dropId: "image" })).body.people, [])
+  assert.equal((await rights(ada, "image")).comment, true)
+  await access(owner, "revoke", { dropId: "doc", userId: ada.userId })
+  assert.equal((await rights(ada, "image")).view, false)
+})
+
 test("activity on one wildcard site distinguishes the concrete preview pages", async () => {
   folder("dir")
   shared("web", {

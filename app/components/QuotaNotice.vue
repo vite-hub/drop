@@ -9,17 +9,11 @@ const open = computed({
 </script>
 
 <template>
-  <UModal v-model:open="open" title="Plan limit reached" :description="notice?.message">
+  <UiModal v-model:open="open" title="Plan limit reached" :description="notice?.message">
     <template #footer>
       <div v-if="notice" class="flex flex-wrap gap-2">
-        <UButton
-          color="neutral"
-          label="Deploy your own"
-          :to="notice.selfHostUrl"
-          variant="outline"
-          @click="open = false"
-        />
+        <UiButton label="Deploy your own" :to="notice.selfHostUrl" variant="outline" @click="open = false" />
       </div>
     </template>
-  </UModal>
+  </UiModal>
 </template>

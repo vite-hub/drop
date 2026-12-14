@@ -173,10 +173,10 @@ const entry = `
     },
   })
   const passthrough = { setup: (_, { slots }) => () => slots.default?.() }
-  app.component("UTooltip", passthrough)
+  app.component("UiTooltip", passthrough)
   app.component("ViewerFolderCells", FolderCells)
   app.config.globalProperties.KIND_ICONS = KIND_ICONS
-  app.component("UPopover", {
+  app.component("UiPopover", {
     props: { open: Boolean, content: Object, reference: Object, ui: Object },
     emits: ["update:open"],
     setup: (props, { slots, emit }) => () => Vue.h(PopoverRoot, {
@@ -192,7 +192,7 @@ const entry = `
       }, slots.content)),
     ]),
   })
-  app.component("UDropdownMenu", {
+  app.component("UiDropdownMenu", {
     props: { open: Boolean, items: Array },
     emits: ["update:open"],
     setup: (props, { slots, emit }) => () => [
@@ -203,7 +203,7 @@ const entry = `
         : null,
     ],
   })
-  app.component("UIcon", { props: ["name"], render: (icon) => Vue.h("span", { class: "iconify", "data-icon": icon.name }) })
+  app.component("Icon", { props: ["name"], render: (icon) => Vue.h("span", { class: "iconify", "data-icon": icon.name }) })
   app.component("NuxtLink", {
     props: { to: String },
     setup: (props, { attrs, slots }) => () => Vue.h("a", { ...attrs, href: props.to }, slots.default?.()),
@@ -219,8 +219,6 @@ const bundle = await build({
       name: "folder-nav-fixture",
       enforce: "pre",
       resolveId(id) {
-        if (id === "reka-ui")
-          return this.resolve(id, fileURLToPath(import.meta.resolve("@nuxt/ui")), { skipSelf: true })
         return id.endsWith("fixture") ? "\0fixture" : modules.has(id) ? "\0" + id : undefined
       },
       load: (id) => (id === "\0fixture" ? entry : modules.get(id.slice(1))),

@@ -59,14 +59,13 @@ async function send() {
 </script>
 
 <template>
-  <UPopover
+  <UiPopover
     v-model:open="open"
     :content="{ align: 'center', side: 'top', sideOffset: 8 }"
     :ui="{ content: 'w-[min(22rem,calc(100vw-1rem))] rounded-[12px]' }"
   >
-    <UButton
+    <UiButton
       class="shrink-0"
-      color="neutral"
       data-usage="github-review"
       icon="i-mingcute-github-line"
       label="Review"
@@ -77,52 +76,41 @@ async function send() {
       <form class="flex flex-col gap-3 p-3" @submit.prevent="send">
         <div class="flex items-center justify-between gap-2 pl-1">
           <h2 class="text-sm font-medium text-highlighted">Review on GitHub</h2>
-          <ULink
+          <NuxtLink
             class="truncate font-mono text-xs text-muted hover:text-default"
             external
             :href="review.url"
             target="_blank"
-            >{{ review.repo }}#{{ review.number }}</ULink
+            >{{ review.repo }}#{{ review.number }}</NuxtLink
           >
         </div>
         <template v-if="!connected">
           <p class="px-1 text-xs text-muted">Connect your GitHub account once. The review goes out as you.</p>
-          <UButton
-            block
-            color="neutral"
-            external
-            icon="i-mingcute-github-line"
-            label="Connect GitHub"
-            size="sm"
-            :to="connectUrl"
-          />
+          <UiButton block external icon="i-mingcute-github-line" label="Connect GitHub" size="sm" :to="connectUrl" />
         </template>
         <template v-else>
-          <URadioGroup
+          <UiRadioGroup
             v-model="verdict"
             aria-label="Verdict"
-            color="neutral"
             :items="verdicts"
-            size="sm"
             :ui="{ fieldset: 'gap-0' }"
             variant="list"
           />
-          <UTextarea
+          <UiTextarea
             v-model="message"
             aria-label="Message"
             autoresize
             :maxrows="8"
             placeholder="Message (optional)"
             :rows="2"
-            size="sm"
           />
           <p class="px-1 text-xs text-muted">
             Your unsent Drop comments since your last review outside Drop on this pull request go in it.
           </p>
           <p v-if="problem" aria-live="polite" class="px-1 text-xs text-error">{{ problem }}</p>
-          <UButton block color="neutral" label="Send review" :loading="sending" size="sm" type="submit" />
+          <UiButton block label="Send review" :loading="sending" size="sm" type="submit" />
         </template>
       </form>
     </template>
-  </UPopover>
+  </UiPopover>
 </template>

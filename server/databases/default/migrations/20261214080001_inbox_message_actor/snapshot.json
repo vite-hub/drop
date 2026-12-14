@@ -3,7 +3,7 @@
   "dialect": "sqlite",
   "id": "ffd4fd3e-182b-46bc-ae95-b7b161f21ca4",
   "prevIds": [
-    "15bc2d0f-cce8-4796-a132-6e436617d31b"
+    "517554e0-99db-4e12-9756-993bd1a06824"
   ],
   "ddl": [
     {
@@ -16,6 +16,10 @@
     },
     {
       "name": "activity_cursor",
+      "entityType": "tables"
+    },
+    {
+      "name": "app_uploads",
       "entityType": "tables"
     },
     {
@@ -524,6 +528,86 @@
       "table": "activity_cursor",
       "name": "updated_at",
       "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "app_uploads",
+      "name": "id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "app_uploads",
+      "name": "user_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "app_uploads",
+      "name": "expires_at",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "app_uploads",
+      "name": "busy_until",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "0",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "app_uploads",
+      "name": "files",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "app_uploads",
+      "name": "cursor",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "0",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "app_uploads",
+      "name": "upload_id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "app_uploads",
+      "name": "parts",
+      "type": "text",
       "notNull": true,
       "autoincrement": false,
       "default": null,
@@ -7764,6 +7848,15 @@
       "entityType": "pks"
     },
     {
+      "table": "app_uploads",
+      "name": "app_uploads_pk",
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
       "table": "blob_cleanup",
       "name": "blob_cleanup_pk",
       "columns": [
@@ -8140,6 +8233,15 @@
       ],
       "nameExplicit": false,
       "entityType": "pks"
+    },
+    {
+      "table": "app_uploads",
+      "name": "app_uploads_user_id_unique",
+      "columns": [
+        "user_id"
+      ],
+      "nameExplicit": false,
+      "entityType": "uniques"
     },
     {
       "table": "blob_cleanup",
@@ -9010,6 +9112,48 @@
       ],
       "nameExplicit": false,
       "entityType": "pks"
+    },
+    {
+      "table": "inbox_messages",
+      "name": "access_role",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "inbox_messages",
+      "name": "access_state",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "inbox_messages",
+      "name": "inbox_messages_access_idx",
+      "columns": [
+        {
+          "value": "drop_id",
+          "isExpression": false
+        },
+        {
+          "value": "sender_id",
+          "isExpression": false
+        },
+        {
+          "value": "recipient_id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": true,
+      "where": "\"inbox_messages\".\"access_state\" IN ('pending', 'accepted')",
+      "origin": "manual",
+      "entityType": "indexes"
     }
   ],
   "renames": []

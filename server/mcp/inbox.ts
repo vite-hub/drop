@@ -34,6 +34,9 @@ export function inboxLines(items: InboxItem[], origin: string, { whole = false }
         item.doneBy ? `done by ${item.doneBy}` : "",
         item.comment ? `comment=#${item.comment}` : "",
         item.conversationId ? `conversation=${item.conversationId}` : "",
+        item.access
+          ? `role=${item.access.role} state=${item.access.state}${item.access.actionable ? " (accept or ignore)" : ""}`
+          : "",
         item.link ? `link=${item.link}` : "",
       ].filter(Boolean)
       const head = `- ${item.read ? "" : "UNREAD "}${item.kind} id=${item.id} ${new Date(item.createdAt).toISOString()} from ${from}: ${item.subject}`

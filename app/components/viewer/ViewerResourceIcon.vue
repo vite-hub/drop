@@ -27,6 +27,6 @@ watch(
     v-else
     class="grid size-4 shrink-0 place-items-center rounded-xs text-muted dark:bg-white dark:text-neutral-500 dark:ring-2 dark:ring-white"
   >
-    <UIcon class="size-full" name="i-mingcute-link-line" />
+    <Icon class="size-full" name="i-mingcute-link-line" />
   </span>
 </template>

@@ -21,16 +21,8 @@ const review = (id: string, action: "approve" | "reject") => run(id, action)
     description="Approve a member's pending shares and future public shares."
   >
     <template #actions>
-      <UButton
-        v-if="me?.consoleUsers"
-        :to="me.consoleUsers"
-        target="_blank"
-        label="Users"
-        color="neutral"
-        size="sm"
-        variant="ghost"
-      />
-      <UButton to="/admin/reports" label="Reports" color="neutral" size="sm" variant="ghost" />
+      <UiButton v-if="me?.consoleUsers" :to="me.consoleUsers" target="_blank" label="Users" size="sm" variant="ghost" />
+      <UiButton to="/admin/reports" label="Reports" size="sm" variant="ghost" />
     </template>
     <p v-if="error" role="alert" class="text-sm">Only admins can review shares.</p>
     <p v-else-if="!data?.length" role="status" class="text-sm text-muted">No shares waiting for review.</p>
@@ -52,12 +44,11 @@ const review = (id: string, action: "approve" | "reject") => run(id, action)
         </li>
       </ul>
       <div class="flex gap-2">
-        <UButton
+        <UiButton
           :disabled="busy || Boolean(member.banned)"
-          color="neutral"
           label="Approve member"
           @click="review(member.id, 'approve')"
-        /><UButton
+        /><UiButton
           :disabled="busy || Boolean(member.banned)"
           color="error"
           variant="outline"

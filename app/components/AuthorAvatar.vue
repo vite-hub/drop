@@ -5,9 +5,9 @@ const { author } = defineProps<{
 </script>
 
 <template>
-  <UTooltip :content="{ side: 'top', align: 'start' }" :disabled="!author.agent" :text="writerDetail(author)">
+  <UiTooltip :content="{ side: 'top', align: 'start' }" :disabled="!author.agent" :text="writerDetail(author)">
     <span class="relative inline-flex shrink-0 self-center">
-      <UAvatar :alt="author.name" class="size-5 text-[9px]" :src="author.image ?? undefined" />
+      <UiAvatar :alt="author.name" class="size-5 text-[9px]" :src="author.image ?? undefined" />
       <span
         v-if="author.agent"
         class="absolute -right-1 -bottom-0.5 grid size-3 place-items-center rounded-full bg-default ring-[1.5px] ring-(--ui-bg)"
@@ -16,5 +16,5 @@ const { author } = defineProps<{
         <AgentIcon class="size-2" kind="agent" :name="author.agent" />
       </span>
     </span>
-  </UTooltip>
+  </UiTooltip>
 </template>

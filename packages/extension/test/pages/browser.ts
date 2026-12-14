@@ -1,4 +1,4 @@
-import ui from "@nuxt/ui/vue-plugin"
+import { DropIcon } from "../../assets/iconify-offline"
 import { flushPromises, mount } from "@vue/test-utils"
 import { expect, vi } from "vite-plus/test"
 import type { Component } from "vue"
@@ -83,7 +83,7 @@ export async function startBrowser(options: { hand?: "everywhere" } = {}) {
 }
 
 export async function render(component: Component) {
-  const wrapper = mount(component, { attachTo: document.body, global: { plugins: [ui] } })
+  const wrapper = mount(component, { attachTo: document.body, global: { components: { Icon: DropIcon } } })
   await settle()
   return wrapper
 }

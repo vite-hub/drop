@@ -80,33 +80,25 @@ const signInTo = computed(() => ({ path: "/signin", query: { redirect: route.ful
                 : "The document opens for people it's shared with."
             }}
           </p>
-          <UButton
-            block
-            class="mt-6"
-            color="neutral"
-            icon="i-simple-icons-github"
-            label="Sign in with GitHub"
-            :to="signInTo"
-          />
+          <UiButton block class="mt-6" icon="i-simple-icons-github" label="Sign in with GitHub" :to="signInTo" />
         </template>
         <template v-else-if="ready && link">
           <h1 class="text-lg font-semibold tracking-tight text-highlighted" role="status">
             {{ copied ? (prompting ? "Prompt copied" : "Link copied") : `The ${what}` }}
           </h1>
           <p class="mt-2 truncate text-sm text-muted">{{ link }}</p>
-          <UButton
+          <UiButton
             v-if="!copied"
             block
             class="mt-6"
-            color="neutral"
             icon="i-mingcute-link-line"
             :label="prompting ? 'Copy prompt' : 'Copy link'"
             @click="copyLink"
           />
         </template>
         <template v-else>
-          <USkeleton class="h-6 w-2/3" />
-          <USkeleton class="mt-3 h-4 w-full" />
+          <UiSkeleton class="h-6 w-2/3" />
+          <UiSkeleton class="mt-3 h-4 w-full" />
         </template>
       </div>
     </div>

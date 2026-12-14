@@ -329,6 +329,7 @@ export default defineMcpTool({
       ],
       structuredContent: {
         ...meta,
+        ...(detail.commentRequest ? { commentRequest: detail.commentRequest } : {}),
         ...(views ? { views } : {}),
         ...resources,
         approval: detail.approval ?? null,

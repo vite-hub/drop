@@ -4,13 +4,12 @@ import { RETURNING_COOKIE } from "#shared/sign-in"
 
 const props = defineProps<{ docs?: boolean }>()
 const route = useRoute()
-const open = ref(false)
+const open = useMobileSidebar()
+const search = usePaletteOpener()
 const at = (path: string) => route.path === path || route.path.startsWith(`${path}/`)
 const close = () => (open.value = false)
 const { version } = useRuntimeConfig().public
-const collapsed = props.docs ? ref(false) : useSidebarCollapsed()
-const { hidden: sidebarHidden, toggle } = useSidebarHidden()
-const hidden = computed(() => !props.docs && sidebarHidden.value)
+const { toggle } = useSidebarHidden()
 const onLink = useOpenedOnLink()
 watch(
   () => route.name,
@@ -30,7 +29,9 @@ const teams = computed(() => me.value?.teams ?? null)
 const { total: dropCount } = useSidebarDrops()
 const { data: shared } = useSharedWithMe()
 const inbox = useInbox()
-const withMe = computed(() => (team.value ? shared.value : shared.value.filter((drop) => !drop.team)))
+const withMe = computed(() =>
+  team.value ? shared.value : shared.value.filter((drop) => !drop.team || drop.personallyShared),
+)
 const admin = computed(() => me.value?.role === "admin")
 const workspace = computed(() => [
   {
@@ -84,44 +85,46 @@ function leaveDocs() {
 </script>
 
 <template>
-  <UDashboardGroup unit="rem" storage="cookie" storage-key="drop">
-    <UDashboardSidebar
-      :id="docs ? 'docs' : 'nav'"
-      v-model:open="open"
-      v-model:collapsed="collapsed"
-      :collapsible="!docs"
-      :default-size="15"
-      :min-size="12"
-      :max-size="20"
-      resizable
-      :ui="{
-        root: ['bg-muted', hidden && 'lg:hidden'],
-        content: 'bg-muted',
-        handle: hidden ? 'lg:hidden' : undefined,
-        header: 'h-12 border-b border-default px-4',
-        body: 'gap-0 p-2',
-        footer: 'flex-col items-stretch gap-0.5 border-t border-default p-2',
-      }"
-    >
+  <Workspace>
+    <WorkspaceSidebar :docs="docs">
       <template #header>
         <NuxtLink class="flex items-center gap-2" to="/drops" @click="close">
           <DropMark class="h-4 w-6" />
           <span class="text-sm font-semibold tracking-tight">Drop</span>
         </NuxtLink>
-        <UTooltip text="What's new">
+        <UiTooltip text="What's new">
           <NuxtLink
             class="label-mono rounded-sm border border-default px-1 leading-4 tracking-normal normal-case transition-colors hover:text-highlighted"
             to="/docs/changelog"
             @click="close"
             >v{{ version }}</NuxtLink
           >
-        </UTooltip>
-        <UTooltip v-if="!docs" :kbds="['meta', 'b']" text="Hide sidebar">
-          <UDashboardSidebarCollapse class="-mr-2 ml-auto" size="sm" />
-        </UTooltip>
+        </UiTooltip>
+        <UiTooltip v-if="!docs" :kbds="['meta', 'b']" text="Hide sidebar">
+          <UiButton
+            aria-label="Hide sidebar"
+            class="-mr-2 ml-auto"
+            size="sm"
+            variant="ghost"
+            icon="i-mingcute-layout-left-line"
+            @click="open ? close() : toggle()"
+          />
+        </UiTooltip>
       </template>
 
-      <UDashboardSearchButton class="mb-2 w-full text-muted" label="Search" size="sm" />
+      <UiButton
+        class="mb-2 w-full text-muted"
+        variant="outline"
+        icon="i-mingcute-search-line"
+        label="Search"
+        size="sm"
+        @click="
+          close();
+          search()
+        "
+        ><template #trailing
+          ><span class="ml-auto flex gap-1"><UiKbd value="meta" /><UiKbd value="K" /></span></template
+      ></UiButton>
 
       <div class="relative -mx-2 flex min-h-0 flex-1 overflow-hidden">
         <Transition :name="`sidebar-${slide}`">
@@ -144,7 +147,7 @@ function leaveDocs() {
                     type="button"
                     @click="teamOpen = !teamOpen"
                   >
-                    <UIcon
+                    <Icon
                       name="i-mingcute-right-line"
                       class="size-3.5 motion-safe:transition-transform duration-150"
                       :class="teamOpen && 'rotate-90'"
@@ -246,11 +249,11 @@ function leaveDocs() {
         <WhatsNew />
         <UserMenu />
       </template>
-    </UDashboardSidebar>
+    </WorkspaceSidebar>
 
     <slot />
 
     <SearchPalette />
     <ShortcutsModal />
-  </UDashboardGroup>
+  </Workspace>
 </template>

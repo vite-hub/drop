@@ -2,16 +2,20 @@
 import { Placeholder } from "@tiptap/extension-placeholder"
 import { Editor, Extension } from "@tiptap/vue-3"
 import { createEditorCodec } from "comark-ui/editor"
-import { MarkdownEditor } from "vite-hub/ui/markdown-editor"
-import * as v from "valibot"
 import { LIVE_EDITOR_KIT } from "#shared/live-editor"
 import type { DraftPlace } from "~/composables/useViewerFrame"
 import "#shared/typeset.css"
 
-const props = defineProps<{ source: string; place: DraftPlace; storageKey: string; saving: boolean }>()
+const props = defineProps<{
+  source: string
+  place: DraftPlace
+  storageKey: string
+  saving: boolean
+  part?: "notes" | "reply"
+}>()
 const emit = defineEmits<{ commit: [markdown: string]; discard: []; size: [height: number] }>()
-const prompt = usePrompt()
 
+const refuseFiles = () => false
 const codec = createEditorCodec({ kit: { starterKit: { ...LIVE_EDITOR_KIT.starterKit, undoRedo: {} } } })
 const root = useTemplateRef<HTMLElement>("root")
 const editor = shallowRef<Editor>()
@@ -81,7 +85,12 @@ onMounted(async () => {
   const current = new Editor({
     extensions: [
       ...codec.extensions(),
-      Placeholder.configure({ placeholder: "Write your notes for this part. Ctrl+Enter starts a new paragraph." }),
+      Placeholder.configure({
+        placeholder:
+          props.part === "reply"
+            ? "Write the paragraph. Ctrl+Enter starts a new paragraph."
+            : "Write your notes for this part. Ctrl+Enter starts a new paragraph.",
+      }),
       DraftKeys,
     ],
     content,
@@ -117,44 +126,40 @@ useResizeObserver(root, ([entry]) => {
 })
 
 const style = computed(() => {
-  const { left, top, width, scale, clip } = props.place
-  const visibleTop = Math.max(0, (clip.top - top) / scale)
-  const visibleBottom = Math.max(0, height.value - (clip.bottom - top) / scale)
+  const { left, top, width, scale } = props.place
   return {
     left: `${left}px`,
     top: `${top}px`,
     width: `${width}px`,
     transform: scale === 1 ? undefined : `scale(${scale})`,
-    clipPath: `inset(${visibleTop}px 0 ${visibleBottom}px 0)`,
   }
 })
 
-defineExpose({ commit })
-
-provide(viewerEditorControls, {
-  canUpload: () => false,
-  chooseImage: () => false,
-  async editLink(current) {
-    const previous: string | undefined = current.getAttributes("link").href
-    const href = await prompt({
-      title: previous ? "Edit link" : "Insert link",
-      label: "URL",
-      initial: previous ?? "",
-      confirmLabel: previous ? "Save" : "Insert",
-      schema: previous ? v.pipe(v.string(), v.trim()) : undefined,
-    })
-    if (href === null || current.isDestroyed || !current.isEditable) return
-    const chain = current.chain().focus().extendMarkRange("link")
-    void (href.trim() ? chain.setLink({ href: href.trim() }) : chain.unsetLink()).run()
-  },
+const clipStyle = computed(() => {
+  const { top, scale, clip } = props.place
+  const visibleTop = Math.max(0, (clip.top - top) / scale)
+  const visibleBottom = Math.max(0, height.value - (clip.bottom - top) / scale)
+  return { clipPath: `inset(${visibleTop}px 0 ${visibleBottom}px 0)` }
 })
+
+defineExpose({ commit })
 </script>
 
 <template>
-  <div ref="root" class="typeset comark-typeset fixed z-20 origin-top-left" :style="style" data-draft-notes-editor>
-    <section class="drop-draft drop-draft-overlay">
-      <div class="drop-draft-notes" :data-saving="saving ? '' : undefined" :aria-busy="saving">
-        <MarkdownEditor v-if="editor" :editor="editor" />
+  <div
+    ref="root"
+    class="typeset comark-typeset pointer-events-none fixed z-20 origin-top-left"
+    :style="style"
+    data-draft-notes-editor
+  >
+    <section class="drop-draft drop-draft-overlay pointer-events-auto" :style="clipStyle">
+      <div
+        class="drop-draft-notes"
+        :data-part="part ?? 'notes'"
+        :data-saving="saving ? '' : undefined"
+        :aria-busy="saving"
+      >
+        <ViewerEditorContent v-if="editor && root" :editor="editor" :accept="refuseFiles" :toolbar-host="root" />
       </div>
     </section>
   </div>
@@ -169,6 +174,15 @@ provide(viewerEditorControls, {
 .typeset .drop-draft-overlay .drop-draft-notes {
   min-height: 2.25rem;
   box-shadow: 0 0 0 2px var(--drop-draft-line);
+}
+
+/* A reply reads as it does in the doc, upright and in the text colour, over the reply box the doc still draws. */
+.typeset .drop-draft-overlay .drop-draft-notes[data-part="reply"] {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-style: normal;
 }
 
 .drop-draft-overlay .drop-draft-notes[data-saving] {

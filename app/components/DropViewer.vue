@@ -23,9 +23,9 @@ import { describeTime } from "comark-time"
 import { resourceLabel } from "#shared/resources"
 import { SHARE_ICONS } from "#shared/share"
 import type { UiControl } from "#shared/ui-usage"
-import { MAX_DRAFT_NOTES, type DraftWrite } from "#shared/draft-blocks"
+import { MAX_DRAFT_NOTES, MAX_DRAFT_REPLY, type DraftWrite } from "#shared/draft-blocks"
 import type { DraftPlace, DraftTarget } from "~/composables/useViewerFrame"
-import type { CommandPaletteItem, DropdownMenuItem } from "@nuxt/ui"
+import type { CommandPaletteItem, DropdownMenuItem } from "~/utils/controls"
 import type {
   DropComment,
   DropKind,
@@ -194,6 +194,7 @@ function toggleComments() {
 }
 const commentMode = ref(false)
 const draftMode = ref(false)
+const draftTools = ref(false)
 const usage = useUiUsage({
   pill: () => reviewDock.value?.toolbar,
   menuPortal: () => moreMenu.value?.portal,
@@ -725,6 +726,8 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     draftMode,
     draftOpen: (open) => openDraftNotes(open),
     draftMove: (place) => draftNotes.value && (draftNotes.value = { ...draftNotes.value, place }),
+    draftAct: (act, id) => void runDraftAct(act, id),
+    draftTools,
     heading: (id, copySection) => {
       const here = new URL(route.fullPath, link.value)
       here.hash = id
@@ -916,7 +919,7 @@ const viewerShortcuts: Record<string, () => unknown> = {
   z: zenShortcut,
   ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [String(i + 1), () => decisionKey(String(i + 1))])),
 }
-const { macOS } = useKbd()
+
 const fromWidget = (event: KeyboardEvent) => {
   const origin = event.composedPath()[0]
   return origin instanceof Element && origin.getRootNode() !== document
@@ -932,7 +935,7 @@ onKeyStroke(true, (event) => {
   if (inPhoneQuestion(event) && (event.ctrlKey || event.metaKey || !/^[1-9]$/.test(key))) return
   if (event.ctrlKey || event.metaKey) {
     if (event.shiftKey) return
-    if (macOS.value ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return
+    if (usesCommandKey() ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return
     if (key === "s") {
       event.preventDefault()
       if (editing.value) void live.publish()
@@ -1673,6 +1676,7 @@ function toggleDraftMode() {
   return true
 }
 watch(canDraft, (available) => !available && (draftMode.value = false))
+watch(canDraft, (available) => (draftTools.value = available), { immediate: true })
 watch(draftMode, (on) => {
   if (!on) return
   commentMode.value = false
@@ -1684,6 +1688,7 @@ type DraftNotes = { write: DraftTarget; source: string; place: DraftPlace; key: 
 const draftNotes = shallowRef<DraftNotes>()
 const draftNotesKey = (write: DraftTarget) => {
   if (write.op === "edit") return `drop-draft-notes:${drop.value.id}:#${write.id}`
+  if (write.op === "reply") return `drop-draft-notes:${drop.value.id}:reply#${write.id}`
   const { anchor } = write
   const at = anchor.kind === "draft" ? `after#${anchor.id}` : `${anchor.key.slice(0, 120)}:${anchor.nth}`
   return `drop-draft-notes:${drop.value.id}:${at}`
@@ -1694,8 +1699,21 @@ const forgetDraftNotes = (key: string) => {
   } catch {}
 }
 function openDraftNotes({ write, source, place }: Omit<DraftNotes, "key" | "saving">) {
-  if (!draftMode.value || !canDraft.value || draftNotes.value) return send({ type: "draft-close" })
+  if (write.op === "reply" && canDraft.value && !draftMode.value) draftMode.value = true
+  if (!draftMode.value || !canDraft.value || draftNotes.value || draftActing.value) return send({ type: "draft-close" })
   draftNotes.value = { write, source, place, key: draftNotesKey(write), saving: false }
+}
+const draftActing = ref(false)
+async function runDraftAct(act: "delete" | "use-notes" | "use-reply", id: string) {
+  if (!canDraft.value || draftNotes.value || draftActing.value) return
+  draftActing.value = true
+  try {
+    await state.writeDraft(
+      act === "delete" ? { op: "delete", id } : { op: "use", id, from: act === "use-notes" ? "notes" : "reply" },
+    )
+  } finally {
+    draftActing.value = false
+  }
 }
 function closeDraftNotes() {
   draftNotes.value = undefined
@@ -1711,17 +1729,23 @@ async function commitDraftNotes(markdown: string) {
   const open = draftNotes.value
   if (!open || open.saving) return
   if (!markdown) return discardDraftNotes()
-  if (open.write.op === "edit" && markdown === open.source.trim()) {
+  if (open.write.op !== "add" && markdown === open.source.trim()) {
     forgetDraftNotes(open.key)
     return closeDraftNotes()
   }
-  if (markdown.length > MAX_DRAFT_NOTES)
-    return notify.alert("These notes are too long", `A draft holds up to ${MAX_DRAFT_NOTES} characters.`)
+  const limit = open.write.op === "reply" ? MAX_DRAFT_REPLY : MAX_DRAFT_NOTES
+  if (markdown.length > limit)
+    return notify.alert(
+      open.write.op === "reply" ? "This reply is too long" : "These notes are too long",
+      `A draft's ${open.write.op === "reply" ? "reply" : "notes"} hold up to ${limit} characters.`,
+    )
   draftNotes.value = { ...open, saving: true }
   const write: DraftWrite =
     open.write.op === "edit"
       ? { op: "edit", id: open.write.id, notes: markdown }
-      : { op: "add", anchor: open.write.anchor, notes: markdown }
+      : open.write.op === "reply"
+        ? { op: "reply", id: open.write.id, text: markdown }
+        : { op: "add", anchor: open.write.anchor, notes: markdown }
   const saved = await state.writeDraft(write)
   if (draftNotes.value?.key !== open.key) return
   if (!saved) {
@@ -2931,9 +2955,9 @@ watch(
     />
   </DefineComposer>
 
-  <UDashboardPanel id="drop-main" :ui="{ body: 'p-0 sm:p-0 gap-0 sm:gap-0 overflow-hidden' }">
+  <WorkspacePanel id="drop-main" :ui="{ body: 'p-0 sm:p-0 gap-0 sm:gap-0 overflow-hidden' }">
     <template #body>
-      <UAlert
+      <UiAlert
         v-if="owner && trashed"
         :actions="[
           {
@@ -2953,11 +2977,9 @@ watch(
             : 'Its link stopped working. Only you and admins can see it until you restore it.'
         "
         icon="i-mingcute-delete-2-line"
-        orientation="horizontal"
         :title="expiryLabel(drop, now)"
-        variant="subtle"
       />
-      <UAlert
+      <UiAlert
         v-else-if="older"
         :actions="[
           { label: `Open v${latest.version}`, color: 'neutral', variant: 'outline', size: 'sm', to: latestTo },
@@ -2966,11 +2988,9 @@ watch(
         color="neutral"
         :description="`v${latest.version} is the latest version.`"
         icon="i-mingcute-history-line"
-        orientation="horizontal"
         :title="`You're reading v${drop.version}`"
-        variant="subtle"
       />
-      <UAlert
+      <UiAlert
         v-else-if="sentVersion && sentNotice"
         :actions="[
           {
@@ -2986,19 +3006,17 @@ watch(
         color="neutral"
         :description="`The link you opened pointed at v${sentVersion}. This is v${drop.version}, the latest.`"
         icon="i-mingcute-arrow-right-up-line"
-        orientation="horizontal"
         title="Updated since this link was shared"
-        variant="subtle"
         @update:open="sentNotice = $event"
       />
       <div v-if="isApp" class="flex h-9 shrink-0 items-center gap-2 border-b border-default px-3">
         <span
           class="flex min-w-0 flex-1 items-center gap-2 rounded-md bg-elevated px-2.5 py-1 font-mono text-xs text-muted"
         >
-          <UIcon :name="SHARE_ICONS[drop.share]" class="size-3 shrink-0" />
+          <Icon :name="SHARE_ICONS[drop.share]" class="size-3 shrink-0" />
           <span class="truncate">{{ drop.slug || drop.link }}{{ appAt }}</span>
         </span>
-        <USelect v-if="pages.length > 1" v-model="page" class="w-40 font-mono" :items="pages" size="xs" />
+        <UiSelect v-if="pages.length > 1" v-model="page" class="w-40 font-mono" :items="pages" size="xs" />
       </div>
 
       <div
@@ -3025,26 +3043,23 @@ watch(
             >
               <ConnectionStatusLabel v-slot="{ state: connection }">{{ liveLabel(connection) }}</ConnectionStatusLabel>
             </ConnectionStatus>
-            <UButton
+            <UiButton
               size="sm"
-              color="neutral"
               :disabled="live.publishing.value"
               label="Save"
               :loading="live.saving.value"
               variant="ghost"
               @click="live.leave"
             />
-            <UButton
+            <UiButton
               v-if="live.refused.value"
               size="sm"
-              color="neutral"
               :label="`Open v${live.refused.value}`"
               @click="live.openRefused()"
             />
-            <UButton
+            <UiButton
               v-else
               size="sm"
-              color="neutral"
               :disabled="!live.synced.value || live.uploading.value || live.saving.value"
               label="Publish"
               :loading="live.publishing.value"
@@ -3118,13 +3133,12 @@ watch(
             class="grid flex-1 place-items-center p-10 text-center"
           >
             <div>
-              <UIcon name="i-mingcute-file-line" class="size-8 text-dimmed" />
+              <Icon name="i-mingcute-file-line" class="size-8 text-dimmed" />
               <p class="mt-3 font-mono text-sm">{{ drop.filename }}</p>
               <p class="mt-1 text-sm text-muted">No preview for this file type.</p>
-              <UButton
+              <UiButton
                 v-if="drop.url"
                 class="mt-4"
-                color="neutral"
                 icon="i-mingcute-download-2-line"
                 label="Download"
                 variant="outline"
@@ -3167,28 +3181,26 @@ watch(
           </ViewerDevice>
 
           <template v-if="galleryShown">
-            <UTooltip v-if="prevImage" :kbds="['←']" :text="prevImage.title">
-              <UButton
+            <UiTooltip v-if="prevImage" :kbds="['←']" :text="prevImage.title">
+              <UiButton
                 aria-label="Previous image"
                 data-gallery
                 class="absolute top-1/2 left-3 z-10 -translate-y-1/2 rounded-full shadow-sm pointer-coarse:size-11 pointer-coarse:justify-center"
-                color="neutral"
                 icon="i-mingcute-left-line"
                 variant="outline"
                 @click="gallery.step(-1)"
               />
-            </UTooltip>
-            <UTooltip v-if="nextImage" :kbds="['→']" :text="nextImage.title">
-              <UButton
+            </UiTooltip>
+            <UiTooltip v-if="nextImage" :kbds="['→']" :text="nextImage.title">
+              <UiButton
                 aria-label="Next image"
                 data-gallery
                 class="absolute top-1/2 right-3 z-10 -translate-y-1/2 rounded-full shadow-sm pointer-coarse:size-11 pointer-coarse:justify-center"
-                color="neutral"
                 icon="i-mingcute-right-line"
                 variant="outline"
                 @click="gallery.step(1)"
               />
-            </UTooltip>
+            </UiTooltip>
           </template>
 
           <LazyViewerDiff
@@ -3217,7 +3229,7 @@ watch(
           <template #handle>
             <DropMark class="h-3.5 w-5" />
             <span v-if="openCount" aria-hidden="true" class="inline-flex items-center gap-0.5">
-              <UIcon :name="COMMENT_ICON" class="size-3" />{{ openCount }}
+              <Icon :name="COMMENT_ICON" class="size-3" />{{ openCount }}
             </span>
             <span v-if="presence.people.value.length" aria-hidden="true" class="flex -space-x-0.5">
               <span
@@ -3270,6 +3282,7 @@ watch(
                 :place="draftNotes.place"
                 :storage-key="draftNotes.key"
                 :saving="draftNotes.saving"
+                :part="draftNotes.write.op === 'reply' ? 'reply' : 'notes'"
                 @commit="commitDraftNotes"
                 @discard="discardDraftNotes"
                 @size="(height) => send({ type: 'draft-size', height })"
@@ -3305,6 +3318,7 @@ watch(
           </template>
           <template #panel>
             <ReuseComposer v-if="!floating" />
+            <ViewerCommentRequest v-if="drop.commentRequest && !popover" />
             <ViewerComments
               v-if="!popover && !siteRef?.pending"
               ref="commentsRef"
@@ -3321,12 +3335,14 @@ watch(
               @focus="focusComment"
             >
               <template #actions>
-                <UTooltip v-if="(comments.length || pageErrors.length) && !popover" text="Copy feedback for your agent">
+                <UiTooltip
+                  v-if="(comments.length || pageErrors.length) && !popover"
+                  text="Copy feedback for your agent"
+                >
                   <DropCopyButton aria-label="Copy feedback for your agent" size="sm" :value="feedback" />
-                </UTooltip>
-                <UButton
+                </UiTooltip>
+                <UiButton
                   aria-label="Collapse comments"
-                  color="neutral"
                   icon="i-mingcute-down-line"
                   size="sm"
                   variant="ghost"
@@ -3337,10 +3353,9 @@ watch(
           </template>
           <template #toolbar>
             <template v-if="phone && decisions">
-              <UButton
+              <UiButton
                 :aria-label="answered ? 'Answered, show the question' : 'Answer the question'"
                 class="shrink-0"
-                color="neutral"
                 :data-review-primary="!answered || undefined"
                 data-usage="answer"
                 :icon="answered ? 'i-mingcute-check-line' : 'i-mingcute-question-line'"
@@ -3387,10 +3402,9 @@ watch(
                 @undo="undoMark"
               />
             </template>
-            <UButton
+            <UiButton
               size="xs"
               v-else-if="commentTrack && slidev && contentOrigin && !lightbox && !shownVersion"
-              color="neutral"
               data-usage="present"
               icon="i-mingcute-presentation-2-line"
               label="Present"
@@ -3471,40 +3485,38 @@ watch(
                 :icon-only="!pillLayout.named.includes('done')"
                 :aria-keyshortcuts="action.item.kbds?.[0]?.toString()"
               />
-              <UTooltip
+              <UiTooltip
                 v-else
                 :content="{ side: 'top', sideOffset: 8 }"
                 :kbds="action.item.kbds"
                 :text="action.item.label"
               >
-                <UButton
+                <UiButton
                   v-bind="pillButton(action)"
                   class="shrink-0"
-                  color="neutral"
                   size="xs"
                   variant="ghost"
                   @click="pressPill(action, $event)"
                 />
-              </UTooltip>
+              </UiTooltip>
             </template>
-            <slot v-if="inInbox" name="inbox-tools" />
+            <slot v-if="inInbox" name="inbox-tools" :thread-id="commentsOpen ? threadComment?.id : undefined" />
             <LazyInboxPopover
               v-else-if="me && !editing && !marking"
               :drop-id="drop.id"
               :thread-id="popover?.type === 'thread' ? popover.id : undefined"
               :reference="reviewDock?.toolbar ?? undefined"
             />
-            <UTooltip v-if="fromInbox && !inInbox" text="Back to Inbox">
-              <UButton
+            <UiTooltip v-if="fromInbox && !inInbox" text="Back to Inbox">
+              <UiButton
                 aria-label="Back to Inbox"
                 class="shrink-0"
                 data-review-primary
-                color="neutral"
                 icon="i-mingcute-arrow-left-line"
                 size="xs"
                 @click="router.back()"
               />
-            </UTooltip>
+            </UiTooltip>
             <LazyViewerShare
               v-if="shareLoaded"
               v-model:open="shareOpen"
@@ -3561,7 +3573,7 @@ watch(
         </ViewerReviewDock>
       </div>
     </template>
-  </UDashboardPanel>
+  </WorkspacePanel>
 
   <Teleport to="body">
     <section

@@ -54,9 +54,9 @@ async function pick(folder: DropSummary | null) {
 </script>
 
 <template>
-  <UModal :description="drop.title" title="Move to folder" @update:open="(open) => !open && emit('close', false)">
+  <UiModal :description="drop.title" title="Move to folder" @update:open="(open) => !open && emit('close', false)">
     <template #content>
-      <UCommandPalette
+      <UiCommandPalette
         close
         :groups="groups"
         :loading="status === 'pending' || busy"
@@ -65,7 +65,7 @@ async function pick(folder: DropSummary | null) {
         @update:open="(open) => !open && emit('close', false)"
       >
         <template #empty>No other folders yet. Create one on the Drops page.</template>
-      </UCommandPalette>
+      </UiCommandPalette>
     </template>
-  </UModal>
+  </UiModal>
 </template>

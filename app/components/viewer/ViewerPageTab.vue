@@ -120,7 +120,7 @@ defineExpose({ focus, close, composing })
         @click="press"
       >
         <span class="min-w-0 truncate font-medium" :class="state === 'open' && 'text-highlighted'">Page</span>
-        <UIcon
+        <Icon
           aria-hidden="true"
           class="order-last ml-auto shrink-0"
           :class="state === 'open' ? 'size-4' : 'size-3.5 rotate-180'"
@@ -140,7 +140,7 @@ defineExpose({ focus, close, composing })
               type="button"
               @click="open(comment)"
             >
-              <UAvatar
+              <UiAvatar
                 :alt="comment.authorName"
                 class="mt-0.5 size-5 shrink-0 text-[9px]"
                 :src="comment.authorImage ?? undefined"

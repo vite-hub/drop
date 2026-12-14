@@ -64,6 +64,7 @@ import { teamsOf } from "./teams"
 import { DropQuotaError, requireKeepSlot, withDropQuota } from "./quotas"
 import { modeFor, shareFields } from "./share"
 import { shareReviewFor } from "./trust"
+import { invitations, invited } from "./drops/invitations"
 import { nextPlacedAt, resolveNode, touchFolder, uniqueSlug, walkUp, withAncestors } from "./nodes"
 import { liveNotesGrant, NOTES_TOKEN_SECONDS } from "./oauth-resources"
 import { findableBy } from "./related"
@@ -181,7 +182,12 @@ function sitesCovering(origin: string) {
     : null
 }
 
-export async function sitesFor(origin: string, who: Identity | null, event?: H3Event) {
+export async function sitesFor(
+  origin: string,
+  who: Identity | null,
+  event?: H3Event,
+  access: "view" | "comment" = "comment",
+) {
   const where = sitesCovering(origin)
   if (!where) return []
   const limit = 50
@@ -191,7 +197,11 @@ export async function sitesFor(origin: string, who: Identity | null, event?: H3E
   const reach =
     who?.role === "admin"
       ? undefined
-      : or(who ? eq(drops.ownerId, who.userId) : undefined, ne(drops.share, "private"), isNotNull(drops.parentId))
+      : or(
+          who ? or(eq(drops.ownerId, who.userId), invited(who.userId)) : undefined,
+          ne(drops.share, "private"),
+          isNotNull(drops.parentId),
+        )
   let after: { id: string; updatedAt: number } | undefined
   while (found.length < limit) {
     const cursor: SQL | undefined = after
@@ -207,7 +217,7 @@ export async function sitesFor(origin: string, who: Identity | null, event?: H3E
     )
     const rows = await db
       .with(page)
-      .select({ drop: drops, owner: user, candidateId: page.id })
+      .select({ drop: drops, owner: user, invitations, candidateId: page.id })
       .from(drops)
       .leftJoin(page, eq(page.id, drops.id))
       .leftJoin(user, eq(user.id, drops.ownerId))
@@ -218,18 +228,19 @@ export async function sitesFor(origin: string, who: Identity | null, event?: H3E
       candidates.map(({ drop }) => drop),
       new Map(rows.map(({ drop }) => [drop.id, drop])),
     )
-    for (const { drop, owner } of candidates) {
+    for (const { drop, owner, invitations: personal } of candidates) {
       if (!drop.siteUrl || !siteMatches(drop.siteUrl, origin)) continue
       const site = await currentReview(
         {
           ...resolveNode(drop, ancestors.get(drop.id) ?? [], days),
+          invitations: personal,
           ownerBanned: !owner || Boolean(owner.banned),
           ...(owner ? { ownerProfile: { name: owner.name, image: owner.image } } : {}),
         },
         owner,
         event,
       )
-      if (permissions(site, who).comment) found.push({ site, owner: owner?.name ?? "" })
+      if (permissions(site, who)[access]) found.push({ site, owner: owner?.name ?? "" })
       if (found.length === limit) return found
     }
     if (candidates.length < pageSize) break
@@ -238,7 +249,7 @@ export async function sitesFor(origin: string, who: Identity | null, event?: H3E
   return found
 }
 
-async function siteForPage(address: string, who: Identity, event?: H3Event) {
+async function siteForPage(address: string, who: Identity, event: H3Event) {
   let url: URL
   try {
     url = new URL(address.trim())
@@ -246,7 +257,7 @@ async function siteForPage(address: string, who: Identity, event?: H3Event) {
     return null
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") return null
-  const [found] = await sitesFor(url.origin, who, event)
+  const [found] = await sitesFor(url.origin, who, event, "view")
   return found ? { site: found.site, page: reviewPage(found.site, url.origin, url.pathname) } : null
 }
 

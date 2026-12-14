@@ -232,6 +232,20 @@ test("a refusal from the server's Inbox reaches the agent as the tool's error", 
   assert.match(result.message, /No Drop account has that email/)
 })
 
+test("the agent sees which invitation it can act on without opening a private drop", async () => {
+  const invite = item({
+    kind: "invitation",
+    id: "m:abc",
+    drop: undefined,
+    access: { role: "view", state: "pending", actionable: true },
+  })
+  inbox.listInbox.mockResolvedValue({ items: [invite], following: [], followedFolders: [] })
+  const result = await call(inboxList, {})
+  assert.match(result.content[0].text, /invitation id=m:abc/)
+  assert.match(result.content[0].text, /role=view state=pending \(accept or ignore\)/)
+  assert.deepEqual(result.structuredContent.items[0].access, invite.access)
+})
+
 test("agents can list pending tasks and finish or restore only the ids they handled", async () => {
   inbox.listInbox.mockResolvedValue({ followedFolders: [], items: [], following: [] })
   await call(inboxList, { view: "queue" })

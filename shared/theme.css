@@ -1,6 +1,6 @@
 /*
  * Drop's colors, in shadcn's token names and its Neutral ramp (ui.shadcn.com/docs/theming), for both places that
- * draw Drop: the app (app/assets/css/main.css maps Nuxt UI's --ui-* onto these) and every drop's document
+ * draw Drop: the app (app/assets/css/main.css maps the --ui-* tokens onto these) and every drop's document
  * (THEME_CSS in shared/plan-runtime.ts, the same names T3 Code injects into HTML renders). Grayscale first: status
  * and chart colors are the only hues. Fonts are set where each is loaded, not here.
  */

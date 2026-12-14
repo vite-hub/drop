@@ -49,7 +49,7 @@ function act() {
         @focusin="pause"
         @focusout="hold"
       >
-        <UIcon :name="note.icon ?? 'i-mingcute-check-line'" class="size-4 shrink-0" />
+        <Icon :name="note.icon ?? 'i-mingcute-check-line'" class="size-4 shrink-0" />
         <span class="truncate">{{ note.title }}</span>
         <button
           v-if="note.action"

@@ -12,10 +12,17 @@ const {
   finish: (item: InboxItem) => Promise<boolean>
 }>()
 
+const saving = ref(false)
 async function toggle(event: MouseEvent) {
-  if (!item || item.recipientName) return
+  if (!item || item.recipientName || saving.value) return
   const origin = event.currentTarget instanceof Element ? event.currentTarget.getBoundingClientRect() : null
-  const saved = await finish(item)
+  saving.value = true
+  let saved: boolean
+  try {
+    saved = await finish(item)
+  } finally {
+    saving.value = false
+  }
   if (!saved || restore || !origin || matchMedia("(prefers-reduced-motion: reduce)").matches) return
   const { left, top, width, height } = origin
 
@@ -42,14 +49,13 @@ async function toggle(event: MouseEvent) {
 </script>
 
 <template>
-  <UButton
+  <UiButton
     v-if="item && !item.recipientName"
     class="shrink-0"
-    color="neutral"
     :icon="restore ? 'i-mingcute-back-line' : 'i-mingcute-check-line'"
     :aria-label="restore ? 'Restore' : 'Done'"
     :label="iconOnly ? undefined : restore ? 'Restore' : 'Done'"
-    loading-auto
+    :loading="saving"
     size="xs"
     variant="ghost"
     @click="toggle"

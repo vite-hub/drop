@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import UiButton from "../../../app/components/ui/Button.vue"
+import UiInput from "../../../app/components/ui/Input.vue"
+import UiRadioGroup from "../../../app/components/ui/RadioGroup.vue"
+
 import { computed, ref, watch } from "vue"
 import { normalizeDrop, type DropCheck, type DropProblem } from "../lib/deployment"
 import { send, type State } from "../lib/messages"
@@ -104,10 +108,9 @@ async function run(drop: string) {
 
 <template>
   <div class="flex flex-col gap-4">
-    <URadioGroup
+    <UiRadioGroup
       v-model="where"
       variant="card"
-      color="neutral"
       legend="Where is your Drop?"
       :ui="{
         legend: 'sr-only',
@@ -122,24 +125,23 @@ async function run(drop: string) {
       <template #description="{ item }">
         <span :class="item.value === 'hosted' ? 'font-mono' : undefined">{{ item.description }}</span>
       </template>
-    </URadioGroup>
+    </UiRadioGroup>
 
     <form v-if="where === 'own'" class="flex flex-col gap-2" novalidate @submit.prevent="check">
       <label for="drop-address" class="text-sm font-medium text-highlighted">Your Drop's address</label>
       <div class="flex gap-2">
-        <UInput
+        <UiInput
           id="drop-address"
           v-model="address"
           class="flex-1"
           :ui="{ base: 'font-mono' }"
-          :color="failed ? 'error' : undefined"
           :highlight="failed"
           placeholder="drop.example.com"
           autocomplete="off"
           spellcheck="false"
           @update:model-value="edited"
         />
-        <UButton type="submit" color="neutral" variant="outline" label="Check" :loading="busy" />
+        <UiButton type="submit" variant="outline" label="Check" :loading="busy" />
       </div>
 
       <div aria-live="polite" class="text-sm" data-testid="drop-status">
@@ -151,7 +153,7 @@ async function run(drop: string) {
           Checking <span class="font-mono">{{ host }}</span>…
         </p>
         <p v-else-if="status.kind === 'found'" class="flex gap-2 text-default">
-          <UIcon name="i-mingcute-check-circle-line" class="mt-0.5 size-4 shrink-0 text-success" />
+          <Icon name="i-mingcute-check-circle-line" class="mt-0.5 size-4 shrink-0 text-success" />
           <span>Found <b class="font-medium">{{ status.name }}</b> at <span class="font-mono">{{ host }}</span>.</span>
         </p>
         <div v-else-if="status.kind === 'elsewhere'" class="flex flex-col items-start gap-3 rounded-lg bg-elevated p-3">
@@ -159,10 +161,10 @@ async function run(drop: string) {
             This Drop lives at <span class="font-mono">{{ hostOf(status.home) }}</span>. Use it? Your browser asks again
             for that address.
           </p>
-          <UButton color="neutral" size="sm" :label="`Use ${hostOf(status.home)}`" @click="useHome" />
+          <UiButton size="sm" :label="`Use ${hostOf(status.home)}`" @click="useHome" />
         </div>
         <p v-else class="flex gap-2 text-error" role="alert">
-          <UIcon name="i-mingcute-warning-line" class="mt-0.5 size-4 shrink-0" />
+          <Icon name="i-mingcute-warning-line" class="mt-0.5 size-4 shrink-0" />
           <span v-if="status.kind === 'denied'"
             >Your browser didn't let Drop check <span class="font-mono">{{ host }}</span>. Press Check and choose
             Allow.</span

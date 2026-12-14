@@ -87,7 +87,7 @@ const groups = computed(() =>
         class="flex min-w-0 max-w-full flex-wrap items-center justify-center gap-0.5"
         role="group"
       >
-        <UTooltip v-for="item in group.items" :key="item.id" :content="{ side: 'top', sideOffset: 8 }">
+        <UiTooltip v-for="item in group.items" :key="item.id" :content="{ side: 'top', sideOffset: 8 }">
           <button
             :aria-keyshortcuts="item.kbd"
             :aria-label="item.label"
@@ -98,12 +98,12 @@ const groups = computed(() =>
             type="button"
             @click="item.press"
           >
-            <UIcon aria-hidden="true" class="size-5" :name="item.icon" />
+            <Icon aria-hidden="true" class="size-5" :name="item.icon" />
           </button>
           <template #content>
             {{ item.label }}<span v-if="item.kbd" class="ml-1.5 opacity-60">{{ item.kbd }}</span>
           </template>
-        </UTooltip>
+        </UiTooltip>
       </div>
     </template>
     <template v-if="sizable">

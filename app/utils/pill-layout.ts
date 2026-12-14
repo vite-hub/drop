@@ -44,7 +44,6 @@ export function reorderPill(order: readonly string[], shown: readonly string[]) 
   return full
 }
 
-// #551 put Draft in the default bar, and useCookie saved that default for everyone who opened a drop then.
 const DRAFT_DEFAULT_BAR = "comments,share,draft,done"
 const withoutDraft = (ids: string[]) => ids.filter((id) => id !== "draft")
 

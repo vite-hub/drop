@@ -32,6 +32,7 @@ import { createSiteDrop } from "./review"
 import { createLinkDrop } from "./link-items"
 import { DecisionsInput, toDecisions } from "./decisions"
 import { LabelInput, labeler, syncExistingLabel, withLabels } from "./labels"
+import { requireMultipart, type StagedApp } from "./app-upload"
 import { unpackApp } from "./app-archive"
 import { perDropOrigins } from "./content-origin"
 import { addedResources, frontmatterResources, resourceList, ResourcesInput, saveResources } from "./resources"
@@ -87,9 +88,9 @@ export const PublishInput = v.object({
   ),
   archive: v.optional(
     v.pipe(
-      v.object({}),
+      v.object({ multipart: v.optional(v.boolean()) }),
       v.description(
-        "A built static app, such as a dist/ folder with its index.html at the top, binary files (fonts, images, wasm) included. Pass {} and you get an uploadUrl: upload the folder with `tar -czf - -C <folder> . | curl -T - '<uploadUrl>'`, which publishes it and prints the drop. It replaces every file of the app, so with previous upload the whole folder again.",
+        "A built static app, such as a dist/ folder with its index.html at the top, binary files (fonts, images, wasm) included. Pass {} and you get an uploadUrl: upload the folder with `tar -czf - -C <folder> . | curl -T - '<uploadUrl>'`, which publishes it and prints the drop. It replaces every file of the app, so with previous upload the whole folder again. On self-hosted instances with Multipart enabled, pass { multipart: true } for a resumable build upload that skips unchanged files.",
       ),
     ),
   ),
@@ -242,7 +243,12 @@ export const PublishInput = v.object({
 
 export type PublishInput = v.InferOutput<typeof PublishInput>
 
-export async function publishInput(who: Identity, input: PublishInput, event: H3Event, upload?: Uint8Array) {
+export async function publishInput(
+  who: Identity,
+  input: PublishInput,
+  event: H3Event,
+  upload?: Uint8Array | StagedApp,
+) {
   const published = await publishDrop(who, input, event, upload)
   const drop = published.result
   if (!input.notify || !("id" in drop)) return published
@@ -266,7 +272,7 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
   return published
 }
 
-async function publishDrop(who: Identity, input: PublishInput, event: H3Event, upload?: Uint8Array) {
+async function publishDrop(who: Identity, input: PublishInput, event: H3Event, upload?: Uint8Array | StagedApp) {
   const agent = agentMetadata(input.agent)
   const given = (["markdown", "html", "files", "archive", "file", "site", "board", "link"] as const).filter(
     (key) => input[key] !== undefined,
@@ -449,6 +455,16 @@ async function publishDrop(who: Identity, input: PublishInput, event: H3Event, u
         status: 400,
         message: "An archive replaces the whole app: leave removes out and upload the whole folder.",
       })
+    if (input.archive?.multipart && !upload) {
+      requireMultipart(event)
+      const pinned = previous ? { ...input, previous: previous.id, base: previous.version } : input
+      const { url, expiresAt } = await signUpload(event, who, pinned)
+      const clientUrl = new URL("/upload-app.mjs", event.url.origin).href
+      return {
+        text: `Download ${clientUrl} and run node upload-app.mjs <built-folder> '${url}' within one hour. Repeat the same command to resume, or pass --abort instead of the folder to cancel. The manifest replaces the entire app.`,
+        result: { uploadUrl: url, clientUrl, method: "PUT" as const, expiresAt: new Date(expiresAt).toISOString() },
+      }
+    }
     if (input.archive && !upload) {
       const { url, expiresAt } = await signUpload(event, who, input)
       return {
@@ -462,7 +478,8 @@ async function publishDrop(who: Identity, input: PublishInput, event: H3Event, u
         id: previous?.id,
         name: input.title,
         slug: input.slug,
-        files: input.archive ? await unpackApp(upload!) : input.files!,
+        files: upload instanceof Uint8Array ? await unpackApp(upload) : (input.files ?? {}),
+        staged: upload instanceof Uint8Array ? undefined : upload,
         removes: input.removes,
         replace: !!input.archive,
         folder,
@@ -482,7 +499,7 @@ async function publishDrop(who: Identity, input: PublishInput, event: H3Event, u
     let filename: string, bytes: Uint8Array
     if (input.file) {
       filename = input.file.name
-      if (upload) bytes = upload
+      if (upload instanceof Uint8Array) bytes = upload
       else if (input.file.base64 === undefined) {
         const { url, expiresAt } = await signUpload(event, who, input)
         return {
