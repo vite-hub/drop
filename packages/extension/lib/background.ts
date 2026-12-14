@@ -16,6 +16,7 @@ import { host, start } from "./host"
 import { siteIndex } from "./notes"
 import { syncMarker } from "./marker"
 import { link, linked, setDeployment, unlink } from "./oauth"
+import { allowOrigin, hasOrigin, isFirefox } from "./permissions"
 import { listen, type ContentHandlers, type PageHandlers } from "./router"
 import { local, trustedOnly } from "./storage"
 
@@ -98,7 +99,7 @@ async function remember(checked: Extract<DropCheck, { ok: true }>) {
   })
 }
 
-async function connect({ tabId }: { tabId?: number }): Promise<LinkResult> {
+async function connect(): Promise<LinkResult> {
   const drop = await currentDrop()
   let ended: LinkProblem | undefined
   const launch = (url: string) =>
@@ -117,7 +118,7 @@ async function connect({ tabId }: { tabId?: number }): Promise<LinkResult> {
     await link(drop, { launch, redirectUri: browser.identity.getRedirectURL() })
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
-    return { ok: false, problem: ended ?? "failed", detail, state: await state(tabId) }
+    return { ok: false, problem: ended ?? "failed", detail, state: await state() }
   }
   if ((await local.get("hello"))?.drop !== drop) {
     const checked = await checkDrop(drop)
@@ -125,7 +126,7 @@ async function connect({ tabId }: { tabId?: number }): Promise<LinkResult> {
   }
   void refreshIndex()
   await syncMarker()
-  return { ok: true, state: await state(tabId) }
+  return { ok: true, state: await state() }
 }
 
 const pageHandlers: PageHandlers = {
@@ -161,16 +162,18 @@ const pageHandlers: PageHandlers = {
   async "site.keep"({ origin: input, keep, tabId }) {
     const origin = siteOrigin(input)
     if (!origin) throw new Error("That isn't a site Drop can run on.")
-    const pattern = originPattern(origin)
+    if (keep) {
+      const granted = isFirefox ? await hasOrigin(origin) : await allowOrigin(origin)
+      if (!granted) throw new Error("Site access denied. Turn this on again and choose Allow in your browser.")
+    }
     const { kept } = await settings()
     if (keep) {
-      if (!(await browser.permissions.contains({ origins: [pattern] })))
-        throw new Error("Allow Drop on this site first.")
       if (!kept.includes(origin)) await local.set("kept", [...kept, origin])
       return state(tabId)
     }
     const rest = kept.filter((item) => item !== origin)
     await local.set("kept", rest)
+    const pattern = originPattern(origin)
     const needed =
       rest.some((item) => originPattern(item) === pattern) || originPattern(await currentDrop()) === pattern
     if (!needed) await browser.permissions.remove({ origins: [pattern] })

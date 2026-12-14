@@ -38,7 +38,7 @@ export interface PageRequests {
   "deployment.check": [{ drop: string }, DropCheck]
   "deployment.set": [{ drop: string }, State]
   "deployment.reset": [Record<string, never>, State]
-  "link.start": [{ tabId?: number }, LinkResult]
+  "link.start": [Record<string, never>, LinkResult]
   "link.remove": [Record<string, never>, State]
   "hand.set": [{ hand: Hand; tabId?: number }, State]
   "site.keep": [{ origin: string; keep: boolean; tabId?: number }, State]

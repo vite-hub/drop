@@ -207,6 +207,61 @@ test("the extension's Comments names the page's open comments, not what's new on
   }
 }, 30_000)
 
+test("a pinned screenshot opens and copies at full size, and the extension passes the comment and reply to Drop", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser)
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: SITE })
+    await page.evaluate(() => {
+      const { send } = window.fakeHost
+      let screenshot
+      window.fakeHost.send = async (message) => {
+        const answer = await send(message)
+        if (message.path === "/api/review/images/shot") return { status: 200, ...screenshot }
+        if (message.type !== "upload" && message.type !== "list") return answer
+        if (message.files) screenshot = message.files[0]
+        const body = JSON.parse(answer.text)
+        const thread = body.thread || body.threads[0]
+        if (thread) {
+          thread.screenshot = "shot"
+          thread.replies = [{ id: "r1", author: { name: "Ben" }, body: "Done", images: [], createdAt: Date.now() }]
+        }
+        return { ...answer, text: JSON.stringify(body) }
+      }
+    })
+    await inject(page)
+    await compose(page, ui, "Keep this price")
+    await ui.getByRole("button", { name: "Send" }).click()
+    await ui.getByRole("button", { name: /^Comment #1 by / }).click()
+    const shot = ui.getByRole("img", { name: "Screenshot" })
+    await ui.locator('[data-act="copy-image"]:enabled').waitFor()
+    await shot.click()
+    await ui.locator(".zoom[open]").waitFor()
+    await page.keyboard.press("Escape")
+    await ui.locator(".zoom[open]").waitFor({ state: "detached" })
+    await ui.getByRole("button", { name: "Copy screenshot" }).click()
+    await ui.getByText("Screenshot copied.").waitFor()
+    const dimensions = await page.evaluate(async () => {
+      const [item] = await navigator.clipboard.read()
+      const image = await createImageBitmap(await item.getType("image/png"))
+      return [image.width, image.height]
+    })
+    assert.deepEqual(dimensions, await shot.evaluate((img) => [img.naturalWidth, img.naturalHeight]))
+    assert.ok(dimensions[0] > (await shot.boundingBox()).width)
+    await ui.getByRole("button", { name: "Copy comment link" }).click()
+    await ui.getByRole("button", { name: "Copy reply link" }).click()
+    assert.deepEqual(
+      (await sent(page, "open")).map(({ what, comment, reply }) => [what, comment, reply]),
+      [
+        ["copy-link", 1, undefined],
+        ["copy-link", 1, "r1"],
+      ],
+    )
+  } finally {
+    await browser.close()
+  }
+}, 20_000)
+
 test("a delayed receipt confirms Send without restoring a thread after sign-out", async () => {
   const browser = await chromium.launch()
   try {

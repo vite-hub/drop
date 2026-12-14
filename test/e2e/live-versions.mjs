@@ -1294,7 +1294,12 @@ await step("19. A shared folder delivers site comments only to followers who can
   await row.getByRole("button", { name: "Copy link to comment" }).click()
   await review.getByText("Link to the comment copied").waitFor()
   const link = await review.evaluate(() => navigator.clipboard.readText())
-  assert.equal(link, new URL(delivery.drop.url, origin).href)
+  const copied = new URL(link)
+  const inboxLink = new URL(delivery.drop.url, origin)
+  assert.equal(copied.origin + copied.pathname, inboxLink.origin + inboxLink.pathname)
+  assert.equal(copied.searchParams.get("comment"), inboxLink.searchParams.get("comment"))
+  assert.equal(copied.searchParams.get("preview"), "south")
+  assert.equal(copied.searchParams.get("path"), "/orders")
   check(!new URL(review.url()).searchParams.has("comment"), "copying leaves the thread closed")
   await review.close()
 

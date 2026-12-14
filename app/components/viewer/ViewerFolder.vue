@@ -407,7 +407,7 @@ async function newBoard() {
           />
           <p v-else class="label-mono">{{ itemCount(children.length) }}</p>
           <div v-if="adds || drop.install || canFollow" class="flex flex-wrap items-center gap-1">
-            <InboxFollow v-if="canFollow" :folder="drop" />
+            <InboxFollow v-if="canFollow" :drop="drop" />
             <ViewerInstallSkills v-if="drop.install" :install="drop.install" />
             <template v-if="adds">
               <NewMenu

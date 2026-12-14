@@ -24,7 +24,13 @@ export type ReviewHostRequest =
   | (Base & { type: "list"; page: string; refresh?: true })
   | (Base & { type: "call"; path: string; method: "GET" | "POST" | "PATCH"; json?: unknown })
   | (Base & { type: "upload"; path: string; data: unknown; files: HostFile[] })
-  | (Base & { type: "open"; what: "copy-link" | "copy-prompt" | "review" | "share" })
+  | (Base & {
+      type: "open"
+      what: "copy-link" | "copy-prompt" | "review" | "share"
+      path?: string
+      comment?: number
+      reply?: string
+    })
   | (Base & { type: "capture" })
   | (Base & { type: "presence" })
 

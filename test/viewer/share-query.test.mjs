@@ -1,27 +1,64 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "vite-plus/test"
+import { nextTick, ref, watch } from "vue"
 
 const source = readFileSync(new URL("../../app/components/DropViewer.vue", import.meta.url), "utf8")
-const block = source.match(/onMounted\(\(\) => \{\n {2}if \(route\.query\.share !== "1"\)[\s\S]*?\n\}\)\n/)[0]
-const run = new Function("onMounted", "route", "setQuery", "openShare", block)
+const block = source.match(/onMounted\(async \(\) => \{\n {2}if \(route\.query\.share !== "1"\)[\s\S]*?\n\}\)\n/)[0]
+const run = new Function("onMounted", "route", "setQuery", "site", "nextTick", "openShare", block)
 
-function visit(query) {
+test("Copy and Share keep the selected reply only on its own thread", () => {
+  const selection = source.match(/const currentLink = [\s\S]*?(?=\nfunction openShare)/)[0]
+  const current = new Function(
+    "computed",
+    "site",
+    "link",
+    "threadComment",
+    "route",
+    "textValue",
+    `${selection}\nreturn currentLink`,
+  )
+  const route = { query: { comment: "1", reply: "m+2" } }
+  const site = { link: (base, comment) => `${base}?preview=pr42&comment=${comment.n}` }
+  const url = (n) => new URL(current((read) => read(), site, ref("https://drop.test/"), ref({ n }), route, String))
+  assert.equal(url(1).searchParams.get("reply"), "m+2")
+  assert.equal(url(2).searchParams.has("reply"), false)
+})
+
+async function visit(query, site = false) {
   const calls = []
+  const preview = ref(undefined)
+  const thread = ref(undefined)
+  const stop = watch(thread, (comment) => (preview.value = comment?.url))
+  let mounted
   run(
-    (setup) => setup(),
+    (setup) => (mounted = setup),
     { query },
     (patch) => calls.push(["query", patch]),
-    () => calls.push(["share"]),
+    site,
+    nextTick,
+    () => {
+      calls.push(site ? ["share", preview.value] : ["share"])
+    },
   )
+  if (site) thread.value = { url: "https://preview.test/plans?tab=monthly#details" }
+  await mounted()
+  stop()
   return calls
 }
 
-test("?share=1 opens the share dialog and takes the param out of the URL", () => {
-  assert.deepEqual(visit({ share: "1" }), [["query", { share: undefined }], ["share"]])
+test("?share=1 opens the share dialog and takes the param out of the URL", async () => {
+  assert.deepEqual(await visit({ share: "1" }), [["query", { share: undefined }], ["share"]])
 })
 
-test("a drop without ?share=1 opens nothing", () => {
-  assert.deepEqual(visit({}), [])
-  assert.deepEqual(visit({ share: "0" }), [])
+test("a site share waits for the linked preview to be restored", async () => {
+  assert.deepEqual(await visit({ share: "1", comment: "1" }, true), [
+    ["query", { share: undefined }],
+    ["share", "https://preview.test/plans?tab=monthly#details"],
+  ])
+})
+
+test("a drop without ?share=1 opens nothing", async () => {
+  assert.deepEqual(await visit({}), [])
+  assert.deepEqual(await visit({ share: "0" }), [])
 })

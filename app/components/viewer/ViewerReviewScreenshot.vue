@@ -1,17 +1,11 @@
 <script setup lang="ts">
+import { sitePageUrl } from "#shared/review"
 import { dropPath } from "#shared/links"
 import type { DropComment, SiteReviewItem } from "#shared/types"
 
 const props = defineProps<{ comment: DropComment; screenshot: NonNullable<SiteReviewItem["screenshot"]> }>()
 const state = injectDrop()
-const pageLink = computed(() => {
-  const page = props.comment.page
-  if (page?.startsWith("https://") || page?.startsWith("http://")) return page
-  const site = state?.drop.data.value?.siteUrl
-  return page?.startsWith("/") && !page.startsWith("//") && site && !site.includes("*")
-    ? new URL(page, site).href
-    : undefined
-})
+const pageLink = computed(() => sitePageUrl(state?.drop.data.value?.siteUrl, props.comment.page)?.href)
 </script>
 
 <template>

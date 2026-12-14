@@ -4,6 +4,9 @@ import type { InboxItem } from "#shared/inbox"
 
 const {
   item,
+  finish,
+  finishItem,
+  restore,
   selected = false,
   child = false,
   compact = false,
@@ -14,13 +17,52 @@ const {
   selected?: boolean
   unread?: boolean
   restore?: boolean
-  finish?: (item: InboxItem) => Promise<boolean>
+  finish?: (item: InboxItem, snoozeUntil?: number) => Promise<boolean>
   finishItem?: InboxItem
   child?: boolean
   compact?: boolean
   leaving?: Leaving
 }>()
 const emit = defineEmits<{ open: []; hold: [on: boolean] }>()
+
+const target = computed(() => finishItem ?? item)
+const actionable = computed(() => finish && !restore && !target.value.recipientName)
+const menuOpen = ref(false)
+const offset = ref(0)
+let track: SwipeTrack | null = null
+function begin(event: TouchEvent) {
+  cancel()
+  const touch = event.touches[0]
+  track =
+    actionable.value && touch && event.touches.length === 1 && (window.visualViewport?.scale ?? 1) === 1
+      ? startSwipe(touch.clientX, touch.clientY, event.timeStamp, innerWidth)
+      : null
+}
+function move(event: TouchEvent) {
+  const touch = event.touches[0]
+  if (!track || !touch || event.touches.length !== 1) return cancel()
+  const dx = moveSwipe(track, touch.clientX, touch.clientY, event.timeStamp)
+  if (dx !== null) offset.value = Math.min(0, dx)
+}
+function cancel() {
+  track = null
+  offset.value = 0
+}
+function end(event: TouchEvent) {
+  if (
+    track &&
+    event.currentTarget instanceof HTMLElement &&
+    endSwipe(track, event.timeStamp, event.currentTarget.clientWidth) === 1
+  ) {
+    event.preventDefault()
+    void finish?.(target.value)
+  }
+  cancel()
+}
+function holdMenu(open: boolean) {
+  menuOpen.value = open
+  if (leaving) emit("hold", open)
+}
 
 const senderOrRecipient = computed(() => (item.recipientName ? `To ${item.recipientName}` : item.author.name))
 const subject = computed(() => (!item.access && item.conversationId && item.subject !== item.body ? item.subject : ""))
@@ -48,77 +90,103 @@ const label = computed(() =>
 
 <template>
   <div
-    class="flex items-center gap-0.5"
+    class="relative flex items-center gap-0.5 overflow-clip rounded-lg"
     @pointerenter="leaving && emit('hold', true)"
-    @pointerleave="leaving && emit('hold', false)"
+    @pointerleave="leaving && !menuOpen && emit('hold', false)"
   >
-    <button
-      :aria-current="selected ? 'true' : undefined"
-      :aria-label="label"
-      class="relative w-full min-w-0 cursor-pointer gap-y-1 rounded-lg py-2.5 pr-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
-      :class="[
-        compact ? 'pl-2.5' : 'pl-4',
-        selected ? 'bg-accented/70' : 'hover:bg-elevated',
-        leaving && 'opacity-60',
-        compact && item.folder
-          ? 'grid grid-cols-[minmax(0,1fr)_fit-content(33%)] items-start gap-x-3'
-          : 'flex flex-col',
-      ]"
-      type="button"
-      @click="emit('open')"
+    <div
+      v-if="offset < 0"
+      aria-hidden="true"
+      class="absolute inset-0 flex items-center justify-end gap-1 bg-inverted pr-4 text-sm font-medium text-inverted"
     >
-      <span
-        v-if="isUnread && !compact"
-        aria-hidden="true"
-        class="absolute top-[1.15rem] left-1.5 size-1.5 rounded-full bg-info"
-        data-unread
-      />
-      <span class="col-span-full flex min-w-0 items-baseline gap-2 text-xs text-muted">
-        <AuthorAvatar v-if="!item.recipientName" :author="item.author" />
-        <span class="truncate text-sm font-semibold text-highlighted">{{ senderOrRecipient }}</span>
-        <span v-if="!item.recipientName && inboxVerb(item)" class="truncate max-sm:hidden">{{ inboxVerb(item) }}</span>
-        <span v-if="item.doneBy" class="truncate">Done by {{ item.doneBy }}</span>
-        <RelativeTime class="ml-auto shrink-0 tabular-nums" format="short" :at="item.createdAt" />
-      </span>
-      <span v-if="subject" class="col-span-full block truncate text-sm font-medium text-highlighted">
-        {{ subject }}
-      </span>
-      <span
-        class="line-clamp-2 text-sm break-words"
-        :class="[isUnread ? 'text-default' : 'text-toned', compact && isUnread && 'font-medium']"
-      >
-        <template v-if="mention">
-          <span
-            class="inline-flex items-center gap-1 rounded-full bg-elevated pr-1.5 align-middle text-xs font-medium text-highlighted"
-          >
-            <UiAvatar :alt="mention" class="size-4 text-[8px]" :src="me?.image ?? undefined" />{{ mention }}
-          </span>
-          {{ item.body.slice(mention.length + 1) }}
-        </template>
-        <template v-else>{{ item.body }}</template>
-      </span>
-      <span
-        v-if="!child && where"
-        class="flex min-w-0 items-center gap-1.5 text-xs text-muted"
-        :class="compact && item.folder && 'min-h-5'"
+      <Icon name="i-mingcute-check-line" class="size-4" /> Done
+    </div>
+    <div
+      class="relative flex min-w-0 flex-1 items-center gap-0.5 bg-default"
+      :style="offset ? { transform: `translateX(${offset}px)` } : undefined"
+    >
+      <button
+        @touchstart.passive="begin"
+        @touchmove.passive="move"
+        @touchend="end"
+        @touchcancel="cancel"
+        :aria-current="selected ? 'true' : undefined"
+        :aria-label="label"
+        class="relative w-full min-w-0 touch-pan-y touch-pinch-zoom cursor-pointer gap-y-1 rounded-lg py-2.5 pr-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--ui-border-inverted)"
+        :class="[
+          compact ? 'pl-2.5' : 'pl-4',
+          selected ? 'bg-accented/70' : 'hover:bg-elevated',
+          leaving && 'opacity-60',
+          compact && item.folder
+            ? 'grid grid-cols-[minmax(0,1fr)_fit-content(33%)] items-start gap-x-3'
+            : 'flex flex-col',
+        ]"
+        type="button"
+        @click="emit('open')"
       >
         <span
-          v-if="!item.folder && item.drop?.label"
-          class="max-w-1/2 shrink-0 truncate rounded-sm bg-elevated px-1 font-mono leading-4 tracking-tight text-toned"
-          >{{ item.drop.label }}</span
+          v-if="isUnread && !compact"
+          aria-hidden="true"
+          class="absolute top-[1.15rem] left-1.5 size-1.5 rounded-full bg-info"
+          data-unread
+        />
+        <span class="col-span-full flex min-w-0 items-baseline gap-2 text-xs text-muted">
+          <AuthorAvatar v-if="!item.recipientName" :author="item.author" />
+          <span v-if="!item.recipientName && item.author.agent" class="min-w-0 truncate">
+            <strong class="text-sm font-semibold text-highlighted">{{ item.author.agent }}</strong>
+            · {{ item.author.name }}<template v-if="item.author.via"> via {{ item.author.via }}</template>
+          </span>
+          <span v-else class="truncate text-sm font-semibold text-highlighted">{{ senderOrRecipient }}</span>
+          <span v-if="!item.recipientName && !item.author.agent && inboxVerb(item)" class="truncate max-sm:hidden">{{
+            inboxVerb(item)
+          }}</span>
+          <span v-if="item.doneBy" class="truncate">Done by {{ item.doneBy }}</span>
+          <RelativeTime class="ml-auto shrink-0 tabular-nums" format="short" :at="item.createdAt" />
+        </span>
+        <span v-if="subject" class="col-span-full block truncate text-sm font-medium text-highlighted">
+          {{ subject }}
+        </span>
+        <span
+          class="line-clamp-2 text-sm break-words"
+          :class="[isUnread ? 'text-default' : 'text-toned', compact && isUnread && 'font-medium']"
         >
-        <Icon v-else-if="item.folder" class="size-3.5 shrink-0" name="i-mingcute-folder-line" />
-        <span class="truncate">{{ where }}</span>
-      </span>
-      <span
-        v-if="leaving"
-        :key="leaving.run"
-        aria-hidden="true"
-        class="leaving absolute inset-x-3 bottom-0.5 h-0.5 origin-left rounded-full bg-inverted"
-        :style="{ '--leaving-ms': `${leaving.duration}ms`, animationPlayState: leaving.paused ? 'paused' : 'running' }"
-      />
-    </button>
-    <InboxDone v-if="finish" :item="finishItem ?? item" :restore="restore" :finish="finish" />
+          <template v-if="mention">
+            <span
+              class="inline-flex items-center gap-1 rounded-full bg-elevated pr-1.5 align-middle text-xs font-medium text-highlighted"
+            >
+              <UiAvatar :alt="mention" class="size-4 text-[8px]" :src="me?.image ?? undefined" />{{ mention }}
+            </span>
+            {{ item.body.slice(mention.length + 1) }}
+          </template>
+          <template v-else>{{ item.body }}</template>
+        </span>
+        <span
+          v-if="!child && where"
+          class="flex min-w-0 items-center gap-1.5 text-xs text-muted"
+          :class="compact && item.folder && 'min-h-5'"
+        >
+          <span
+            v-if="!item.folder && item.drop?.label"
+            class="max-w-1/2 shrink-0 truncate rounded-sm bg-elevated px-1 font-mono leading-4 tracking-tight text-toned"
+            >{{ item.drop.label }}</span
+          >
+          <Icon v-else-if="item.folder" class="size-3.5 shrink-0" name="i-mingcute-folder-line" />
+          <span class="truncate">{{ where }}</span>
+        </span>
+        <span
+          v-if="leaving"
+          :key="leaving.run"
+          aria-hidden="true"
+          class="leaving absolute inset-x-3 bottom-0.5 h-0.5 origin-left rounded-full bg-inverted"
+          :style="{
+            '--leaving-ms': `${leaving.duration}ms`,
+            animationPlayState: leaving.paused ? 'paused' : 'running',
+          }"
+        />
+      </button>
+      <InboxSnooze v-if="actionable" @snooze="(until) => finish?.(target, until)" @hold="holdMenu" />
+      <InboxDone v-else-if="finish && restore" :item="target" :restore="restore" :finish="finish" />
+    </div>
   </div>
 </template>
 

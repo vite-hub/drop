@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vite-plus/test"
 import { fakeBrowser } from "wxt/testing/fake-browser"
+import { DEFAULT_DROP } from "../../lib/page"
+import { linkTo } from "../fake-drop"
 import Welcome from "../../entrypoints/welcome/App.vue"
 import { choose, DROP, press, render, settle, startBrowser, type } from "./browser"
 
@@ -20,7 +22,7 @@ async function atStep2() {
 
 async function checkOwn(address: string) {
   const { browser, wrapper } = await atStep2()
-  await choose(wrapper, "My own Drop")
+  await choose(wrapper, "team")
   await type(wrapper, "#drop-address", address)
   await wrapper.find("form").trigger("submit")
   await settle()
@@ -41,7 +43,7 @@ describe("welcome", () => {
     await startBrowser()
     const wrapper = await render(Welcome)
     expect(heading(wrapper)).toBe("Comment on any website")
-    expect(wrapper.find("[data-testid=step]").text()).toBe("Step 1 of 5")
+    expect(wrapper.find("[data-testid=step]").text()).toBe("Step 1 of 4")
     await press(wrapper, "Get started")
     expect(heading(wrapper)).toBe("Where is your Drop?")
     expect(document.activeElement).toBe(wrapper.find("h1").element)
@@ -72,14 +74,15 @@ describe("welcome", () => {
     await press(wrapper, "Continue")
     expect(await fakeBrowser.storage.local.get("drop")).toEqual({ drop: DROP })
     expect(heading(wrapper)).toBe("Connect to your Drop")
-    expect(wrapper.text()).toContain("Choose Allow in the window that opens.")
-    expect(wrapper.text()).not.toContain("Your browser asks to let Drop talk to")
+    expect(wrapper.text()).toContain("Site access granted")
+    expect(wrapper.text()).toContain("Connect your account")
+    expect(wrapper.text()).not.toContain("Choose Allow in your browser")
   })
 
   test("step 2 explains the browser's prompt before it shows", async () => {
     const { wrapper } = await atStep2()
-    await choose(wrapper, "My own Drop")
-    expect(status(wrapper)).toContain("your browser asks to let Drop talk to this address. Choose Allow.")
+    await choose(wrapper, "team")
+    expect(status(wrapper)).toContain("choose Allow to check this address.")
     expect(continueButton(wrapper).attributes("disabled")).toBeDefined()
   })
 
@@ -112,48 +115,75 @@ describe("welcome", () => {
     browser.answers.permission = false
     const wrapper = await render(Welcome)
     await press(wrapper, "Get started")
-    await choose(wrapper, "My own Drop")
+    await choose(wrapper, "team")
     await type(wrapper, "#drop-address", "drop.example.com")
     await wrapper.find("form").trigger("submit")
     await settle()
-    expect(status(wrapper)).toContain("Your browser didn't let Drop check drop.example.com.")
+    expect(status(wrapper)).toContain("Press Check and choose Allow.")
+    expect(continueButton(wrapper).attributes("disabled")).toBeDefined()
+    browser.answers.permission = true
+    await wrapper.find("form").trigger("submit")
+    await settle()
+    await press(wrapper, "Continue")
+    expect(wrapper.text()).toContain("Site access granted")
   })
 
   test("step 3 connects and shows the account", async () => {
-    const { wrapper } = await atConnect()
+    const { browser, wrapper } = await atConnect()
     await press(wrapper, "Connect")
+    expect(browser.asked).toEqual([`${DROP}/*`])
     expect(heading(wrapper)).toBe("You're connected")
     expect(wrapper.find("[data-testid=account]").text()).toBe("Connected as Example Reviewer")
     expect(wrapper.text()).toContain("reviewer@example.com · drop.example.com")
   })
 
-  test("step 3 on drop.vitehub.dev explains both windows and asks the browser first", async () => {
-    const { browser, wrapper } = await atStep2()
+  test("site access comes first on hosted Drop and a denial can be retried", async () => {
+    const browser = await startBrowser({ drop: DEFAULT_DROP })
+    const wrapper = await render(Welcome)
+    await press(wrapper, "Get started")
     await press(wrapper, "Continue")
-    expect(wrapper.text()).toContain("Choose Allow in both windows.")
-    expect(wrapper.text()).toContain("Your browser asks to let Drop talk to drop.vitehub.dev.")
+    expect(wrapper.text()).toContain("Choose Allow in your browser")
     browser.answers.permission = false
     await press(wrapper, "Connect")
-    expect(browser.asked).toEqual(["https://drop.vitehub.dev/*"])
-    expect(wrapper.find("[data-testid=connect-problem]").text()).toBe(
-      "Your browser didn't let Drop talk to drop.vitehub.dev, so it can't connect. Press Connect and choose Allow.",
-    )
+    expect(fakeBrowser.identity.launchWebAuthFlow).not.toHaveBeenCalled()
+    expect(wrapper.find("[role=alert]").text()).toContain("Your browser blocked access to drop.vitehub.dev")
+    browser.answers.permission = true
+    browser.answers.consent = "deny"
+    await press(wrapper, "Connect")
+    expect(wrapper.text()).toContain("Site access granted")
+    expect(wrapper.find("[role=alert]").text()).toContain("choose Allow in Drop")
+    browser.answers.consent = "approve"
+    await press(wrapper, "Connect")
+    expect(heading(wrapper)).toBe("You're connected")
+    expect(browser.asked).toEqual([`${DEFAULT_DROP}/*`, `${DEFAULT_DROP}/*`])
   })
 
-  test.each([
-    ["close", "The Drop window closed before you chose Allow. Press Connect to try again."],
-    ["cancel", "The Drop window closed before you chose Allow. Press Connect to try again."],
-    ["deny", "You chose not to connect this browser in Drop. Press Connect if you change your mind."],
-  ] as const)("step 3 explains a sign-in that ends with %s", async (consent, message) => {
+  test.each(["close", "cancel", "deny"] as const)("only account approval remains after %s", async (consent) => {
     const { browser, wrapper } = await atConnect()
     browser.answers.consent = consent
     await press(wrapper, "Connect")
     expect(heading(wrapper)).toBe("Connect to your Drop")
-    expect(wrapper.find("[data-testid=connect-problem]").text()).toBe(message)
+    expect(wrapper.text()).toContain("Site access granted")
+    expect(wrapper.find("[role=alert]").text()).toContain("Press Connect again and choose Allow in Drop.")
+    browser.answers.consent = "approve"
+    await press(wrapper, "Connect")
+    expect(heading(wrapper)).toBe("You're connected")
+    expect(browser.asked).toEqual([`${DROP}/*`])
   })
 
-  test("opened by Send on a page, it starts at connecting and takes you back to that page", async () => {
-    history.replaceState(null, "", "/welcome.html?back=42")
+  test("changing the address clears its grant indicator and any previous consent error", async () => {
+    const { browser, wrapper } = await atConnect()
+    browser.answers.consent = "deny"
+    await press(wrapper, "Connect")
+    await press(wrapper, "Back")
+    await choose(wrapper, "drop.vitehub.dev")
+    await press(wrapper, "Continue")
+    expect(wrapper.text()).not.toContain("Site access granted")
+    expect(wrapper.find("[role=alert]").exists()).toBe(false)
+  })
+
+  test.each(["popup", "draft"])("connects from a %s and takes you back to the page", async (source) => {
+    history.replaceState(null, "", source === "popup" ? "/welcome.html?from=popup&back=42" : "/welcome.html?back=42")
     try {
       await startBrowser()
       await fakeBrowser.storage.local.set({ drop: DROP })
@@ -164,7 +194,7 @@ describe("welcome", () => {
       const wrapper = await render(Welcome)
       expect(heading(wrapper)).toBe("Connect to your Drop")
       await press(wrapper, "Connect")
-      expect(wrapper.text()).toContain("Go back to your page and press Send again.")
+      expect(wrapper.text().includes("Go back to your page and press Send again.")).toBe(source === "draft")
       await press(wrapper, "Back to your page")
       expect(update).toHaveBeenCalledWith(42, { active: true })
       expect(remove).toHaveBeenCalledWith(9)
@@ -173,46 +203,75 @@ describe("welcome", () => {
     }
   })
 
-  test("step 3 can be skipped, and step 5 offers to connect", async () => {
-    const { wrapper } = await atConnect()
+  test("skipping goes straight to the sample pages and still offers to connect", async () => {
+    const { browser, wrapper } = await atConnect()
     await press(wrapper, "Skip for now")
-    expect(heading(wrapper)).toBe("Where should the hand show?")
-    await press(wrapper, "Continue")
     expect(heading(wrapper)).toBe("Try it")
     expect(wrapper.text()).toContain("Not connected yet.")
     await press(wrapper, "Connect")
     expect(wrapper.text()).not.toContain("Not connected yet.")
-  })
-
-  test("step 4 keeps the hand on the button unless the browser allows every page", async () => {
-    const { browser, wrapper } = await atConnect()
-    await press(wrapper, "Skip for now")
-    expect(wrapper.find("[data-testid=hand-warning]").exists()).toBe(false)
-    await choose(wrapper, "On every page")
-    expect(wrapper.find("[data-testid=hand-warning]").text()).toContain("read and change all your data")
-    browser.answers.permission = false
-    await press(wrapper, "Continue")
-    expect(heading(wrapper)).toBe("Where should the hand show?")
-    expect(wrapper.find("[data-testid=hand-denied]").exists()).toBe(true)
-    expect(wrapper.find("[role=radio][aria-checked=true]").element.closest("label")?.textContent).toContain(
-      "Only when I press",
-    )
+    expect(browser.asked).toEqual([`${DROP}/*`])
     expect(await fakeBrowser.storage.local.get("hand")).toEqual({})
-
-    browser.answers.permission = true
-    await choose(wrapper, "On every page")
-    await press(wrapper, "Continue")
-    expect(browser.asked.at(-1)).toBe("<all_urls>")
-    expect(await fakeBrowser.storage.local.get("hand")).toEqual({ hand: "everywhere" })
-    expect(heading(wrapper)).toBe("Try it")
-    expect(wrapper.text()).toContain("The hand now waits in the bottom corner of every page.")
   })
 
-  test("step 5 shows the shortcut and opens a page to try", async () => {
-    const { wrapper } = await atConnect()
+  test("points unpinned Firefox users to the Extensions menu", async () => {
+    const getURL = vi
+      .spyOn(fakeBrowser.runtime, "getURL")
+      .mockImplementation((path) => `moz-extension://test-extension-id${path}`)
+    try {
+      const { default: FirefoxWelcome } = await import("../../entrypoints/welcome/App.vue")
+      await startBrowser()
+      const wrapper = await render(FirefoxWelcome)
+      await press(wrapper, "Get started")
+      await press(wrapper, "Continue")
+      await press(wrapper, "Skip for now")
+      expect(wrapper.text()).toContain("Extensions menu")
+    } finally {
+      getURL.mockRestore()
+    }
+  })
+
+  test("an already connected, pinned user keeps their site and global settings", async () => {
+    const browser = await startBrowser({ hand: "everywhere", pinned: true, drop: DEFAULT_DROP })
+    const kept = ["https://www.example.com"]
+    await fakeBrowser.storage.local.set({ kept })
+    await linkTo(browser.drop)
+    const wrapper = await render(Welcome)
+    await press(wrapper, "Get started")
+    await press(wrapper, "Continue")
+    expect(heading(wrapper)).toBe("You're connected")
+    await press(wrapper, "Continue")
+    expect(heading(wrapper)).toBe("Try it")
+    expect(wrapper.text()).toContain("next to the address bar")
+    expect(wrapper.text()).not.toContain("Pin Drop")
+    expect(wrapper.text()).not.toContain("Extensions menu")
+    expect(browser.asked).toEqual([])
+    expect(await fakeBrowser.storage.local.get(["hand", "kept"])).toEqual({ hand: "everywhere", kept })
+  })
+
+  test("restores missing site access without asking an existing account to reconnect", async () => {
+    const browser = await startBrowser({ drop: DEFAULT_DROP })
+    await linkTo(browser.drop)
+    const wrapper = await render(Welcome)
+    await press(wrapper, "Get started")
+    await press(wrapper, "Continue")
+    expect(wrapper.text()).toContain("Account connected")
+    await press(wrapper, "Connect")
+    expect(browser.asked).toEqual([`${DEFAULT_DROP}/*`])
+    expect(fakeBrowser.identity.launchWebAuthFlow).not.toHaveBeenCalled()
+    expect(heading(wrapper)).toBe("You're connected")
+  })
+
+  test("step 4 explains how to comment and opens a page without requesting any more permissions", async () => {
+    const { browser, wrapper } = await atConnect()
     await press(wrapper, "Connect")
     await press(wrapper, "Continue")
-    await press(wrapper, "Continue")
+    expect(wrapper.find("[data-testid=step]").text()).toBe("Step 4 of 4")
+    expect(wrapper.text()).toContain("Pin Drop")
+    expect(wrapper.text()).toContain("Comments")
+    expect(wrapper.text()).toContain("Send")
+    expect(wrapper.text()).not.toContain("On every page")
+    expect(browser.asked).toEqual([`${DROP}/*`])
     expect(wrapper.find("[data-testid=shortcut]").text()).toMatch(/Or press\s+Alt\s*Shift\s*D\s+on any page\./)
     const opened = vi.spyOn(fakeBrowser.tabs, "create")
     const pages = wrapper.findAll("[data-testid=try-pages] a")

@@ -14,7 +14,7 @@ const state = computed({
   get: () => props.state,
   set: (next) => next && emit("state", next),
 })
-const { problem, detail, connecting, connect } = useConnect(state)
+const { problem, detail, connecting, connect, siteAccess } = useConnect(state)
 const host = computed(() => hostOf(props.state?.drop ?? ""))
 const who = computed(() => props.state?.account?.name ?? props.state?.account?.email ?? "Your account")
 </script>
@@ -42,6 +42,10 @@ const who = computed(() => props.state?.account?.name ?? props.state?.account?.e
         </div>
         <UiButton label="Connect" :loading="connecting" @click="connect" />
       </template>
+    </div>
+    <div v-if="state?.account && siteAccess === false" class="flex flex-wrap items-center justify-between gap-2">
+      <p class="text-sm text-muted">Your browser no longer has access to {{ host }}.</p>
+      <UiButton variant="outline" label="Restore site access" :loading="connecting" @click="connect" />
     </div>
     <ConnectProblem :problem="problem" :detail="detail" :host="host" />
   </div>

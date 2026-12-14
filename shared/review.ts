@@ -1,6 +1,8 @@
 export const REVIEW_TOKEN_HOURS = 12
 
 export const MAX_REVIEW_PAGE = 1000
+export const REVIEW_PR = /^[1-9]\d{0,14}$/
+export const REVIEW_COMMIT = /^[\da-f]{7,64}$/i
 
 export const isLocal = (hostname: string) =>
   hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]" || hostname.endsWith(".localhost")
@@ -44,7 +46,27 @@ export function siteMatches(address: string, origin: string): boolean {
 }
 
 export function siteCovers(siteUrl: string | null | undefined, address: string): boolean {
-  return !!siteUrl && URL.canParse(address) && siteMatches(siteUrl, new URL(address).origin)
+  const origin = exactOrigin(address)
+  return !!siteUrl && !!origin && siteMatches(siteUrl, origin)
+}
+
+export function previewOrigin(siteUrl: string, label: string) {
+  const origin = siteUrl.replace("*", () => label)
+  return siteMatches(siteUrl, origin) ? origin : null
+}
+
+export function sitePageUrl(siteUrl: string | null | undefined, page: string | null) {
+  if (!siteUrl || !page) return
+  const address = page.startsWith("/") && !isSitePattern(siteUrl) ? siteUrl + page : page
+  if (siteCovers(siteUrl, address)) return new URL(address)
+}
+
+export function reviewQuery(siteUrl: string, address: URL) {
+  const query = new URLSearchParams()
+  if (isSitePattern(siteUrl)) query.set("preview", address.hostname.split(".")[0]!)
+  const path = address.pathname + address.search + address.hash
+  if (path !== "/") query.set("path", path)
+  return query
 }
 
 export function siteAddressesFor(origin: string): string[] {
