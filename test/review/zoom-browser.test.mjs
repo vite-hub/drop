@@ -13,7 +13,7 @@ const framePolicy = viewer
   .match(/\s(?:allow|sandbox)="[^"]*"/g)
   .join("")
 const PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4z8DwHwyBDABH4gf5xxVeVQAAAABJRU5ErkJggg==",
+  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAD0lEQVQImWOYOXPmfxAGABfxBZUkQj1QAAAAAElFTkSuQmCC",
   "base64",
 )
 const THREAD = {
@@ -40,8 +40,15 @@ const FOLDER = {
   canApprove: true,
 }
 
-async function open(browser, { folder = null, reducedMotion = "no-preference", framed = false, thread = THREAD } = {}) {
-  const context = await browser.newContext({ viewport: { width: 900, height: 600 }, reducedMotion })
+async function open(
+  browser,
+  { folder = null, reducedMotion = "no-preference", framed = false, thread = THREAD, touch = false } = {},
+) {
+  const context = await browser.newContext({
+    viewport: { width: touch ? 320 : 900, height: 600 },
+    reducedMotion,
+    hasTouch: touch,
+  })
   await context.addInitScript(
     ({ drop }) => {
       const { value: attach } = Object.getOwnPropertyDescriptor(Element.prototype, "attachShadow")
@@ -96,10 +103,10 @@ test("a pinned screenshot copies as a PNG from the cross-origin site viewer", as
   try {
     const { page, ui } = await open(browser, { framed: true, thread: { ...THREAD, images: [], screenshot: "shot" } })
     await ui.locator(".pin:not([hidden])").first().click()
-    await ui.getByRole("button", { name: "Copy screenshot" }).click()
-    const toast = ui.getByText(/Screenshot copied\.|Couldn’t copy the screenshot\./)
+    await ui.getByRole("button", { name: "Copy full screenshot" }).click()
+    const toast = ui.getByText(/Full screenshot copied\.|Couldn’t copy the screenshot\./)
     await toast.waitFor()
-    assert.equal(await toast.textContent(), "Screenshot copied.")
+    assert.equal(await toast.textContent(), "Full screenshot copied.")
     await page.context().grantPermissions(["clipboard-read"], { origin: DROP })
     await page.getByRole("button", { name: "Focus Drop" }).click()
     const dimensions = await page.evaluate(async () => {
@@ -108,6 +115,34 @@ test("a pinned screenshot copies as a PNG from the cross-origin site viewer", as
       return [image.width, image.height]
     })
     assert.deepEqual(dimensions, [2, 1])
+  } finally {
+    await browser.close()
+  }
+})
+
+test("a blocked screenshot copy leaves the thread and draft available on touch", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser, { touch: true, thread: { ...THREAD, images: [], screenshot: "shot" } })
+    await page.context().grantPermissions([], { origin: SITE })
+    await ui.locator(".pin:not([hidden])").first().tap()
+    const reply = ui.getByRole("textbox", { name: "Reply" })
+    await reply.fill("Still working")
+    await ui.locator(".wide[href]").waitFor()
+    const more = ui.getByRole("button", { name: "More copy options" })
+    assert.ok(await more.isVisible())
+    const position = await ui.locator(".thread").boundingBox()
+    await more.tap()
+    await ui.getByRole("button", { name: "Copy comment link" }).waitFor()
+    await page.keyboard.press("Escape")
+    await ui.getByRole("link", { name: "View full screenshot" }).tap()
+    const zoom = ui.locator(".zoom[open]")
+    await zoom.getByRole("button", { name: "Copy full screenshot" }).tap()
+    await zoom.getByText(/Couldn’t copy the screenshot/).waitFor()
+    assert.equal(await ui.getByText("Full screenshot copied.").count(), 0)
+    await zoom.getByRole("button", { name: "Close image" }).tap()
+    assert.equal(await reply.inputValue(), "Still working")
+    assert.deepEqual(await ui.locator(".thread").boundingBox(), position)
   } finally {
     await browser.close()
   }

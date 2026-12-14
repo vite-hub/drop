@@ -140,9 +140,9 @@ function pageLabel(comment: DropComment) {
             v-if="!comment.delivery"
             class="absolute top-2 right-2 flex gap-1 pointer-coarse:top-0 pointer-coarse:right-0 pointer-coarse:gap-0"
           >
-            <UiTooltip v-if="screenshots.get(comment.id)" text="Copy image">
+            <UiTooltip v-if="screenshots.get(comment.id)" text="Copy full screenshot">
               <UiButton
-                :aria-label="`Copy image for comment #${comment.n}`"
+                :aria-label="`Copy full screenshot for comment #${comment.n}`"
                 class="touch-manipulation text-muted pointer-coarse:size-11"
                 icon="i-mingcute-pic-line"
                 size="xs"

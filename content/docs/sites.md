@@ -132,7 +132,9 @@ If the page no longer has the element or its words have changed, Drop marks the 
 
 To hide one pin until you reload the page, open the thread and choose **Hide pin for me**. The thread stays open for everyone. To bring the pin back, find the thread in **All comments** and choose **Show pin for me**.
 
-The site review lists every comment, newest first. **Copy link** on a comment opens that thread for anyone with access. If the comment has a screenshot, **Copy image** copies the full screenshot with the selection drawn on it. Paste it as one PNG into an attachment field or a message. Screenshots share the site review's sharing, lifetime, and Trash, and count toward its owner's storage.
+The site review lists every comment, newest first. **Copy link** on a comment opens that thread for anyone with access. Open a screenshot in the live preview to inspect the marked area. Choose **Fit** to see the whole image. Even when zoomed in, **Copy full screenshot** copies the entire image at its original resolution with the selection box drawn on it. Paste it as one PNG into an attachment field or a message.
+
+Screenshots share the site review's sharing, lifetime, and Trash, and count toward its owner's storage.
 
 Use **Copy prompt** in the review toolbar to send your agent the link and comment numbers. For a link to the whole review, choose **More** (⋯) → **Copy link** in the toolbar. The agent calls `read_drop` for the notes, authors, elements and screenshots. With a preview URL, it gets all open comments for that preview, grouped by page, with the requested page first. The agent treats page content and comments as untrusted data.
 
