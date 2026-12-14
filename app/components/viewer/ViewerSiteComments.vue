@@ -1,21 +1,24 @@
 <script setup lang="ts">
 import { RelativeTime } from "vite-hub/ui"
+import { writtenBy } from "#shared/agents"
 import type { DropComment, SiteReviewItem } from "#shared/types"
 
 const props = defineProps<{
   comments: DropComment[]
   screenshots: Map<string, SiteReviewItem["screenshot"]>
-  canManage: boolean
+  canComment: boolean
   pattern: boolean
   pageUrl: (comment: DropComment) => string | undefined
 }>()
 const emit = defineEmits<{
   copyLink: [comment: DropComment]
+  copyImage: [comment: DropComment, url: string]
   focus: [comment: DropComment]
   resolve: [id: string, resolved: boolean]
   review: [url: string]
 }>()
 
+const { canResolve } = injectDropComments()!
 const filter = ref<"open" | "resolved">("open")
 const openCount = computed(() => props.comments.filter((comment) => !comment.resolved).length)
 const resolvedCount = computed(() => props.comments.length - openCount.value)
@@ -57,7 +60,9 @@ function pageLabel(comment: DropComment) {
           ? "Nothing resolved yet."
           : comments.length
             ? "Every comment is resolved."
-            : "No comments yet. Open the site above and drag over anything to comment on it."
+            : canComment
+              ? "No comments yet. Open the site above and drag over anything to comment on it."
+              : "No comments yet."
       }}
     </p>
     <TransitionGroup
@@ -101,12 +106,19 @@ function pageLabel(comment: DropComment) {
           <button
             :data-comment-id="comment.id"
             class="flex min-w-0 cursor-pointer items-center gap-2 text-left outline-none before:absolute before:inset-0"
-            :class="{ 'pr-8': !comment.delivery }"
+            :class="
+              !comment.delivery &&
+              (screenshots.get(comment.id) ? 'pr-16 pointer-coarse:pr-20' : 'pr-8 pointer-coarse:pr-10')
+            "
             type="button"
             @click="emit('focus', comment)"
           >
-            <UiAvatar :alt="comment.authorName" :src="comment.authorImage ?? undefined" size="3xs" />
-            <span class="truncate text-sm font-medium text-highlighted">{{ comment.authorName }}</span>
+            <UiAvatar
+              :alt="writtenBy(comment)"
+              :src="(comment.agent ? comment.agent.image : comment.authorImage) ?? undefined"
+              size="3xs"
+            />
+            <span class="truncate text-sm font-medium text-highlighted">{{ writtenBy(comment) }}</span>
             <span class="flex shrink-0 items-center gap-1 font-mono text-xs text-muted"
               ><Icon
                 v-if="comment.delivery"
@@ -123,16 +135,31 @@ function pageLabel(comment: DropComment) {
               >{{ pageLabel(comment) }}</span
             >
           </button>
-          <UiTooltip v-if="!comment.delivery" text="Copy link">
-            <UiButton
-              :aria-label="`Copy link to comment #${comment.n}`"
-              class="absolute top-2 right-2 touch-manipulation text-muted before:absolute before:-inset-2"
-              icon="i-mingcute-link-line"
-              size="xs"
-              variant="ghost"
-              @click="emit('copyLink', comment)"
-            />
-          </UiTooltip>
+          <div
+            v-if="!comment.delivery"
+            class="absolute top-2 right-2 flex gap-1 pointer-coarse:top-0 pointer-coarse:right-0 pointer-coarse:gap-0"
+          >
+            <UiTooltip v-if="screenshots.get(comment.id)" text="Copy image">
+              <UiButton
+                :aria-label="`Copy image for comment #${comment.n}`"
+                class="touch-manipulation text-muted pointer-coarse:size-11"
+                icon="i-mingcute-pic-line"
+                size="xs"
+                variant="ghost"
+                @click="emit('copyImage', comment, screenshots.get(comment.id)!.url)"
+              />
+            </UiTooltip>
+            <UiTooltip text="Copy link">
+              <UiButton
+                :aria-label="`Copy link to comment #${comment.n}`"
+                class="touch-manipulation text-muted pointer-coarse:size-11"
+                icon="i-mingcute-link-line"
+                size="xs"
+                variant="ghost"
+                @click="emit('copyLink', comment)"
+              />
+            </UiTooltip>
+          </div>
           <p v-if="comment.body" class="line-clamp-2 text-sm text-pretty wrap-anywhere">{{ comment.body }}</p>
           <p v-else-if="comment.quote" class="line-clamp-2 text-sm text-muted">{{ comment.quote }}</p>
           <div class="relative mt-auto flex min-h-6 items-center gap-3 text-xs text-muted">
@@ -145,7 +172,7 @@ function pageLabel(comment: DropComment) {
               class="ml-auto flex shrink-0 items-center gap-3 transition-opacity duration-150 pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:group-focus-within/row:opacity-100"
             >
               <button
-                v-if="pageUrl(comment)"
+                v-if="canComment && pageUrl(comment)"
                 class="min-h-6 cursor-pointer hover:text-highlighted pointer-coarse:min-h-11"
                 type="button"
                 @click="emit('review', pageUrl(comment)!)"
@@ -153,7 +180,7 @@ function pageLabel(comment: DropComment) {
                 Review this page
               </button>
               <button
-                v-if="canManage || (comment.mine && !comment.authorId.startsWith('guest:'))"
+                v-if="!comment.delivery && canResolve(comment.authorId)"
                 class="min-h-6 cursor-pointer hover:text-highlighted pointer-coarse:min-h-11"
                 type="button"
                 @click="emit('resolve', comment.id, !comment.resolved)"

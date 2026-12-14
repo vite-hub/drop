@@ -15,6 +15,7 @@ import { absoluteFileLinks } from "#shared/embedded-images"
 import { expiryLabel } from "#shared/expiry"
 import { dropPath } from "#shared/links"
 import { isPdf, videoType } from "#shared/plans"
+import { highlightedScreenshot } from "#shared/review-image"
 import { clock, startTime } from "#shared/video-time"
 import type { DocHeader, DocHeaderFact, DocHeaderFolder, DocHeaderKindIcon, DocHeaderWho } from "#shared/doc-header"
 import { knownAgent } from "#shared/agents"
@@ -1833,6 +1834,16 @@ function copyCommentLink(comment: DropComment) {
   url.searchParams.set("comment", String(comment.n))
   void copy(url.href, { announce: "Link to the comment copied" })
 }
+async function copyCommentImage(comment: DropComment, url: string) {
+  try {
+    const png = $fetch<Blob>(url, { responseType: "blob" }).then((blob) => highlightedScreenshot(blob, comment))
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": png })])
+    notify.done("Image copied")
+  } catch (error) {
+    reportClientError("copy", error)
+    notify.alert("Couldn't copy the image")
+  }
+}
 function changesLink(version: DropVersion) {
   const url = new URL(link.value)
   url.searchParams.set("changes", String(version.version))
@@ -2950,6 +2961,7 @@ watch(
       :version="drop.version"
       @accept="accept"
       @cancel="backToComments"
+      @copy-image="copyCommentImage"
       @copy-link="copyCommentLink"
       @delete="removeComment"
       @delete-reply="(id, replyId) => state.removeReply(id, replyId)"
@@ -3095,6 +3107,7 @@ watch(
             :drop="drop"
             :reviewing="commentsOpen && drop.canComment && annotationsEnabled && !editing"
             :screenshots="screenshots"
+            @copy-image="copyCommentImage"
             @copy-link="copyCommentLink"
             @focus="focusComment"
             @resolve="resolve"

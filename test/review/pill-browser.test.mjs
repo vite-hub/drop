@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { chromium, firefox } from "playwright"
+import sharp from "sharp"
 import { expect, test } from "vite-plus/test"
 import { compileScript, parse } from "vue/compiler-sfc"
 import { transpileModule, ModuleKind } from "typescript"
@@ -356,6 +357,73 @@ test("Copy prompt shows on a page with no comments while the site has some waiti
   }
 })
 
+test(
+  "Copy image pastes the original screenshot with just this thread's box as one PNG attachment",
+  { timeout: 20_000 },
+  async () => {
+    const browser = await chromium.launch()
+    try {
+      const body = await sharp({ create: { width: 800, height: 300, channels: 3, background: "#339966" } })
+        .webp({ lossless: true })
+        .toBuffer()
+      const { page, context, pill } = await open(browser, "", {
+        threads: [
+          ...THREADS,
+          {
+            ...THREADS[0],
+            n: 9,
+            body: "Wrong price",
+            screenshot: "price",
+            box: { ox: 250, oy: 100, ow: 500, oh: 600 },
+          },
+        ],
+        api: {
+          "/api/review/images/price": (route) => {
+            assert.equal(route.request().headers().authorization, "Bearer t")
+            return route.fulfill({ contentType: "image/webp", headers: CORS, body })
+          },
+        },
+      })
+      await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: SITE })
+      await pickFromMenu(pill, "list")
+      await page.getByRole("dialog", { name: "Comments on this page" }).getByText("Wrong price").click()
+      await page.getByRole("button", { name: "More actions" }).click()
+      const copy = page.getByRole("menuitem", { name: "Copy image" })
+      assert.equal(await copy.count(), 1)
+      await page.keyboard.press("ArrowDown")
+      assert.ok(await copy.evaluate((node) => node.matches(":focus")))
+      await page.keyboard.press("Enter")
+      await page.getByText("Image copied").waitFor()
+      await page.evaluate(() => {
+        const field = document.body.appendChild(document.createElement("input"))
+        field.focus()
+        field.addEventListener("paste", (event) => {
+          window.files = [...event.clipboardData.files]
+        })
+      })
+      await page.keyboard.press("Control+v")
+      const pasted = await page.evaluate(async () => {
+        const [file] = window.files
+        const image = await createImageBitmap(file)
+        const canvas = new OffscreenCanvas(image.width, image.height)
+        const ctx = canvas.getContext("2d")
+        ctx.drawImage(image, 0, 0)
+        const pixel = (x, y) => [...ctx.getImageData(x, y, 1, 1).data]
+        return {
+          file: [window.files.length, file.type, image.width, image.height],
+          original: [pixel(50, 50), pixel(400, 100)],
+          edges: [pixel(200, 150), pixel(600, 150), pixel(400, 30), pixel(400, 210)],
+        }
+      })
+      assert.deepEqual(pasted.file, [1, "image/png", 800, 300])
+      for (const pixel of pasted.original) assert.deepEqual(pixel, [51, 153, 102, 255])
+      for (const pixel of pasted.edges) assert.notDeepEqual(pixel, pasted.original[0])
+    } finally {
+      await browser.close()
+    }
+  },
+)
+
 test("the toolbar's Copy link opens Drop's copy page with the token, so the site never sees the review's link", async () => {
   const browser = await chromium.launch()
   try {
@@ -475,6 +543,37 @@ test("the folder's Previous and Next stay in the bar and stop at the ends", asyn
   }
 })
 
+test("hiding one pin leaves the thread open and the other pin visible", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, pill } = await open(browser, "", {
+      html: "<h2>Date</h2>",
+      threads: [
+        { ...THREADS[0], messageId: "first", canResolve: false },
+        { ...THREADS[0], messageId: "second", n: 2, element: { selector: "h2" }, body: "Wrong date" },
+      ],
+    })
+    const pin = page.getByRole("button", { name: "Comment #1 by Ada" })
+    const more = page.getByRole("button", { name: "More actions" })
+    await pin.click()
+    assert.equal(await page.getByRole("button", { name: "Resolve" }).count(), 0)
+    await more.click()
+    const hide = page.getByRole("menuitem", { name: "Hide pin for me" })
+    assert.equal(await hide.count(), 1)
+    await hide.click()
+    await page.keyboard.press("Escape")
+    assert.ok(await pin.isHidden())
+    assert.ok(await page.getByRole("button", { name: "Comment #2 by Ada" }).isVisible())
+    await pickFromMenu(pill, "list")
+    await page.getByRole("dialog", { name: "Comments on this page" }).getByText("Too tight").click()
+    await more.click()
+    await page.getByRole("menuitem", { name: "Show pin for me" }).click()
+    assert.ok(await pin.isVisible())
+  } finally {
+    await browser.close()
+  }
+}, 20_000)
+
 test("Hide pins hides the comments' pins on the page and shows them again", async () => {
   const browser = await chromium.launch()
   try {
@@ -537,6 +636,32 @@ async function serveOpenPage(context) {
     })
   })
 }
+
+test("a comment without a screenshot offers its own link and opens its own thread", { timeout: 20_000 }, async () => {
+  const browser = await chromium.launch()
+  try {
+    const { context, page, pill } = await open(browser, "", {
+      threads: [...THREADS, { ...THREADS[0], n: 7, element: null, body: "Wrong date" }],
+    })
+    await serveOpenPage(context)
+    await context.grantPermissions([], { origin: DROP })
+    await pickFromMenu(pill, "list")
+    await page.getByText("Wrong date").click()
+    const more = page.getByRole("button", { name: "More actions" })
+    await more.click()
+    assert.equal(await page.getByRole("menuitem", { name: "Copy image" }).count(), 0)
+    const action = (name) => page.getByRole("menuitem", { name }).click()
+    const [copy] = await Promise.all([context.waitForEvent("page"), action("Copy link")])
+    await copy.getByRole("button", { name: "Copy link" }).waitFor()
+    assert.equal(await copy.locator("p").textContent(), DROP + "/d/t/review?comment=7")
+    await copy.close()
+    await more.click()
+    const [opened] = await Promise.all([context.waitForEvent("page"), action("Open in Drop")])
+    await opened.waitForURL(DROP + "/drops/t?comment=7")
+  } finally {
+    await browser.close()
+  }
+})
 
 test("Open in Drop opens reviews by token and documents by handle", async () => {
   const browser = await chromium.launch()

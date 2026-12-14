@@ -86,23 +86,23 @@ async function capture({ tabId, windowId }: HostSender) {
   return { dataUrl: await browser.tabs.captureVisibleTab(windowId, { format: "png" }) }
 }
 
-const DROP_WINDOW = { "copy-link": "copy", "copy-prompt": "prompt" } as const
+const OPEN_QUERY = { "copy-link": "copy", "copy-prompt": "prompt", review: "", share: "share=1" }
 
 async function openInDrop(
   origin: string,
   target: string,
-  what: "copy-link" | "copy-prompt" | "review" | "share",
+  { what, comment }: Extract<ReviewHostRequest, { type: "open" }>,
   expected: string,
 ) {
   const held = await reviewSession(origin, target, { expected })
   const link = await requireLink(expected)
   if (!held) throw new Error("Connect to Drop first.")
-  const hash = `#${encodeURIComponent(held.token)}`
-  if (what === "review" || what === "share")
-    await browser.tabs.create({ url: `${link.drop}/review/open${what === "share" ? "?share=1" : ""}${hash}` })
+  const params = [OPEN_QUERY[what], comment && `comment=${comment}`].filter(Boolean).join("&")
+  const url = `${link.drop}/review/open${params ? `?${params}` : ""}#${encodeURIComponent(held.token)}`
+  if (what === "review" || what === "share") await browser.tabs.create({ url })
   else
     await browser.windows.create({
-      url: `${link.drop}/review/open?${DROP_WINDOW[what]}${hash}`,
+      url,
       type: "popup",
       width: 420,
       height: 360,
@@ -215,6 +215,6 @@ async function boundHost(
       if (target === NOTES_TARGET.id) return answer(404, { message: "Notes are private: nobody else is here." })
       return reviewFetch(origin, target, "/api/review/presence", { method: "POST" }, expected)
     case "open":
-      return openInDrop(origin, target, request.what, expected)
+      return openInDrop(origin, target, request, expected)
   }
 }

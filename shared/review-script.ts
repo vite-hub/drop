@@ -6,6 +6,7 @@ import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
 import { REPLY_FACES, replyFacesCss } from "./reply-faces"
 import { MARK_COLORS, MARK_TIPS } from "./utils/marker"
 import { REVIEW_HOST_VERSION } from "./review-host"
+import { highlightedScreenshot } from "./review-image"
 import { CAPTURE, DESCRIBE_PINNED } from "./viewport-capture"
 import { PRESENCE_CURSOR_STYLE, PRESENCE_CURSORS } from "./presence-cursors"
 import { HAS_LINK } from "./links"
@@ -253,7 +254,12 @@ ${TOOLS}
 <form class="card pop" hidden>${COMPOSE("Comment", commentPlaceholder({ pin: true }), "Send")}</form>
 <div class="card thread" role="dialog" hidden><div class="head"><div class="meta"></div><button class="icon" type="button" data-act="thread-more" aria-label="More actions" title="More actions" aria-haspopup="menu" aria-controls="thread-actions" aria-expanded="false">${ICONS.more}</button><button class="icon" type="button" data-act="resolve"></button></div><div class="items"></div><form class="reply">${COMPOSE("Reply", "Reply", "Reply")}</form></div>
 <div class="card list" role="dialog" aria-label="Comments on this page" hidden><div class="title" hidden></div><div class="items"></div><button class="history" type="button" aria-expanded="false" hidden></button></div>
-<div class="card actions" id="thread-actions" role="menu" aria-label="More actions" hidden><button type="button" role="menuitem" data-act="copy-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>Copy link</button><button type="button" role="menuitem" data-act="open-drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>Open in Drop</button></div>
+<div class="card actions" id="thread-actions" role="menu" aria-label="More actions" hidden>
+  <button type="button" role="menuitem" data-act="copy-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>Copy link</button>
+  <button type="button" role="menuitem" data-act="copy-image" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>Copy image</button>
+  <button type="button" role="menuitem" data-act="open-drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>Open in Drop</button>
+  <button type="button" role="menuitem" data-act="toggle-pin" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg><span></span></button>
+</div>
 <nav class="links" id="folder-items" aria-label="Items in this folder" hidden></nav>
 <div class="toast" role="status" hidden></div>
 <dialog class="zoom" aria-label="Image"><div class="zoom-bg"></div><div class="zoom-head"><span></span><button class="icon" type="button" aria-label="Close image">${ICONS.close}</button></div><div class="zoom-stage"><img alt=""></div></dialog>
@@ -323,7 +329,7 @@ const PAGE_TRANSPORT = String.raw`// Every request to Drop: the token, never coo
   // Drop opens the review from the token, for people it's shared with. The page never learns the review's link.
   const reviewUrl = (query) => drop + "/review/open" + (query ? "?" + query : "") + "#" + encodeURIComponent((session && session.token) || "");
   const linkReview = (a) => { a.href = reviewUrl(); };
-  const openReview = () => { window.open(reviewUrl(), "_blank", "noopener"); };
+  const openReview = (n) => { window.open(reviewUrl(n ? "comment=" + n : ""), "_blank", "noopener"); };
   // Share opens the review in Drop with its share dialog open.
   const shareReview = () => { window.open(reviewUrl("share=1"), "_blank", "noopener"); };
   // Copy link and Copy prompt go through Drop the same way: a small Drop window copies there and closes. Each request
@@ -332,7 +338,7 @@ const PAGE_TRANSPORT = String.raw`// Every request to Drop: the token, never coo
     const url = drop + "/review/open?" + query + "#" + encodeURIComponent((session && session.token) || "");
     if (!window.open(url, "_blank", "popup,width=420,height=360")) say(blocked);
   }
-  const copyReviewLink = () => dropWindow("copy", "Allow pop-ups from this page to copy the review's link.");
+  const copyReviewLink = (n) => dropWindow(n ? "copy&comment=" + n : "copy", "Allow pop-ups from this page to copy the link.");
   const copyPrompt = () => dropWindow("prompt", "Allow pop-ups from this page to copy the prompt.");`
 
 const PAGE_CAPTURE = String.raw`${CAPTURE}
@@ -423,16 +429,16 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
     return found ? found.name + " · " + found.access : "";
   };
   // Drop's windows open from the background, which holds the review's link.
-  const openInDrop = (what) => hostSend("open", { what }).then((answer) => {
+  const openInDrop = (what, comment) => hostSend("open", { what, comment }).then((answer) => {
     if (!answer.opened) { save(null); say("Your review session ended. Connect again to comment."); }
   }).catch((error) => { if (error.message) say(error.message); });
   const linkReview = (a) => {
     a.href = drop + "/";
     a.onclick = (e) => { e.preventDefault(); void openInDrop("review"); };
   };
-  const openReview = () => openInDrop("review");
+  const openReview = (n) => openInDrop("review", n);
   const shareReview = () => openInDrop("share");
-  const copyReviewLink = () => openInDrop("copy-link");
+  const copyReviewLink = (n) => openInDrop("copy-link", n);
   // Copy prompt copies in the press. A Drop that doesn't give the extension the prompt yet, or a clipboard that says
   // no, gets Drop's window instead.
   async function copyPrompt() {
@@ -584,6 +590,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   let threads = [], openCount = 0, commentsTitle = "Comment on the page", waitingAll = 0, unseen = null, openN = null, hoverN = null, listOnly = null, pinsShown = true, here = "", counted = "";
   let listPointer = false;
   let strokes = [], forgetStroke = () => {}, still = null, inkAt = { x: 0, y: 0 };
+  const hiddenPins = new Set();
   const pinFor = new Map(), elementFor = new Map(), imageUrls = new Map(), shownImages = new Set();
   // The tools past the comments are in the More menu, as in Drop's viewer. Its icons are Lucide's, in a 24 box.
   const moreBar = $(".more", bar);
@@ -635,8 +642,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       ...(threads.length ? [
         { id: "pins", label: "Hide pins", icon: "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49M14.084 14.158a3 3 0 0 1-4.242-4.242M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143M2 2l20 20", pressed: !pinsShown, press: togglePins },
         { id: "list", label: "All comments", icon: "M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13", press: toggleList },
-        { id: "copy", label: "Copy link", icon: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71", press: copyReviewLink },
-        { id: "open", label: "Open in Drop", icon: "M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", press: openReview },
+        { id: "copy", label: "Copy link", icon: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71", press: () => copyReviewLink() },
+        { id: "open", label: "Open in Drop", icon: "M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", press: () => openReview() },
       ] : []),
     ],
   });
@@ -934,7 +941,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const groups = [];
     for (const [shown, at] of placed) {
       const inView = at && at.x >= -4 && at.y >= 0 && at.x <= innerWidth + 4 && at.y <= innerHeight + 28;
-      if (!inView) { pinFor.get(shown.n).hidden = true; continue; }
+      if (!inView || hiddenPins.has(shown.messageId)) { pinFor.get(shown.n).hidden = true; continue; }
       const answered = repliers(shown), width = answered.length ? stackWidth(answered.length) : 28;
       const near = groups.find((group) => {
         const dx = at.x - group.at.x, dy = Math.abs(group.at.y - at.y);
@@ -1029,6 +1036,17 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   zoom.addEventListener("cancel", (e) => { e.preventDefault(); void zoomOut(); }, { signal });
 
   // Pictures come with the token from /api/review/images, since the page can't send Drop's cookies to /f/.
+  const imageBlob = (id) => checked(hostCall("/api/review/images/" + encodeURIComponent(id), "GET")).then((r) => r.blob());
+  const highlightedScreenshot = ${highlightedScreenshot.toString()};
+  async function copyImage(item) {
+    try {
+      const png = imageBlob(item.screenshot).then((blob) => highlightedScreenshot(blob, item.box));
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+      say("Image copied");
+    } catch {
+      say("Couldn't copy the image. Choose Open in Drop and try there.");
+    }
+  }
   function image(id, name, wide) {
     const a = el("a", wide ? "wide" : "");
     a.target = "_blank"; a.rel = "noopener"; a.title = name || "Image";
@@ -1044,7 +1062,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     });
     if (known) known.then(show, () => {});
     else {
-      const loading = checked(hostCall("/api/review/images/" + encodeURIComponent(id), "GET")).then((r) => r.blob()).then((b) => URL.createObjectURL(b));
+      const loading = imageBlob(id).then((b) => URL.createObjectURL(b));
       loading.catch(() => imageUrls.delete(id));
       imageUrls.set(id, loading);
       loading.then(show, () => { a.textContent = name || "Image"; });
@@ -1098,24 +1116,28 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       loading.then((url) => URL.revokeObjectURL(url), () => {});
     });
   }
-  // The thread's ⋯ menu, as in Drop: the review's link and Drop itself.
+  // The thread's ⋯ menu acts on the open comment only.
   const threadActions = $(".actions"), threadMore = $("[data-act=thread-more]", thread);
-  const actionButtons = Array.from(threadActions.querySelectorAll("button"));
-  for (const button of actionButtons) button.tabIndex = -1;
+  const actionButtons = () => Array.from(threadActions.querySelectorAll("button:not([hidden])"));
+  for (const button of threadActions.querySelectorAll("button")) button.tabIndex = -1;
   function showThreadActions(open, index = 0) {
     threadActions.hidden = !open;
     threadMore.setAttribute("aria-expanded", String(open));
     if (!open) return;
+    const item = threads.find((t) => t.n === openN);
+    const pin = $("[data-act=toggle-pin]", threadActions);
+    pin.hidden = !pinsShown || item.resolved || !pointOf(item);
+    $("span", pin).textContent = hiddenPins.has(item.messageId) ? "Show pin for me" : "Hide pin for me";
     const at = threadMore.getBoundingClientRect();
     threadActions.style.left = Math.max(8, Math.min(at.right - threadActions.offsetWidth, innerWidth - threadActions.offsetWidth - 8)) + "px";
     threadActions.style.top = Math.min(at.bottom + 4, innerHeight - threadActions.offsetHeight - 8) + "px";
-    actionButtons[index].focus({ preventScroll: true });
+    actionButtons().at(index).focus({ preventScroll: true });
   }
   threadMore.addEventListener("click", () => showThreadActions(threadActions.hidden));
   threadMore.addEventListener("keydown", (event) => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     event.preventDefault();
-    showThreadActions(true, event.key === "ArrowDown" ? 0 : actionButtons.length - 1);
+    showThreadActions(true, event.key === "ArrowDown" ? 0 : -1);
   });
   threadActions.addEventListener("keydown", (event) => {
     if (event.key === "Tab") {
@@ -1123,21 +1145,27 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       threadMore.focus({ preventScroll: true });
       return;
     }
-    const index = actionButtons.indexOf(root.activeElement), length = actionButtons.length;
+    const buttons = actionButtons(), index = buttons.indexOf(root.activeElement), length = buttons.length;
     const next = event.key === "ArrowDown" ? (index + 1) % length :
       event.key === "ArrowUp" ? (index + length - 1) % length :
       event.key === "Home" ? 0 : event.key === "End" ? length - 1 : -1;
     if (next < 0) return;
     event.preventDefault();
-    actionButtons[next].focus({ preventScroll: true });
+    buttons[next].focus({ preventScroll: true });
   });
   threadActions.addEventListener("click", (e) => {
     const act = e.target.closest("button")?.dataset.act;
     if (!act) return;
     showThreadActions(false);
     threadMore.focus({ preventScroll: true });
-    if (act === "copy-link") void copyReviewLink();
-    else void openReview();
+    const item = threads.find((t) => t.n === openN);
+    if (!item) return;
+    if (act === "toggle-pin") {
+      if (!hiddenPins.delete(item.messageId)) hiddenPins.add(item.messageId);
+      layout();
+    } else if (act === "copy-image") void copyImage(item);
+    else if (act === "copy-link") void copyReviewLink(item.n);
+    else void openReview(item.n);
   });
   root.addEventListener("pointerdown", (e) => {
     if (!threadActions.hidden && !e.composedPath().some((node) => node === threadActions || node === threadMore)) showThreadActions(false);
@@ -1153,13 +1181,14 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
 
   function renderThread(item) {
+    $("[data-act=copy-image]", threadActions).hidden = !item.screenshot;
     const title = "#" + item.n + (item.resolved ? " · Resolved" : "");
     thread.setAttribute("aria-label", "Comment " + title);
     const resolve = $("[data-act=resolve]", thread);
     resolve.hidden = !item.canResolve;
     resolve.innerHTML = item.resolved ? ${JSON.stringify(ICONS.reopen)} : ${JSON.stringify(ICONS.check)};
-    resolve.title = item.resolved ? "Reopen" : "Resolve";
-    resolve.setAttribute("aria-label", resolve.title);
+    resolve.setAttribute("aria-label", item.resolved ? "Reopen" : "Resolve");
+    resolve.title = item.resolved ? "Reopen for everyone" : "Resolve for everyone";
     const items = $(".items", thread);
     const scrolled = items.scrollTop;
     items.textContent = "";

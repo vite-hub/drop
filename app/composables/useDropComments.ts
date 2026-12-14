@@ -126,11 +126,16 @@ function useDropComments(options: {
   }
 
   const mine = (author: CommentUser) => Boolean(user.value && author.id === user.value.id)
+  const canResolve = (authorId: string) => {
+    const shown = drop()
+    if (!shown || !user.value) return false
+    return shown.isOwner || user.value.id === authorId || (subject.value.kind === "site" && shown.canComment)
+  }
   const can: CommentCan = (action, { thread, message }) => {
     const shown = drop()
     if (!shown) return false
     if (action === "reply") return shown.canComment && (!thread.delivery || thread.delivery.error?.status !== 401)
-    if (action === "resolve") return !thread.delivery && (shown.isOwner || mine(thread.author))
+    if (action === "resolve") return !thread.delivery && canResolve(thread.author.id)
     if (!message || message.delivery) return false
     if (action === "edit") return mine(message.author)
     return shown.isOwner || mine(message.author)
@@ -157,6 +162,7 @@ function useDropComments(options: {
     user,
     people,
     can,
+    canResolve,
     upload: async (list: File[]) => stash(list),
     attachmentUrl: (key: string) => {
       const file = images.value.get(key)

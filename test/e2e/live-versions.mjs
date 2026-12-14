@@ -1242,7 +1242,7 @@ await step("19. A shared folder delivers site comments only to followers who can
     const { sites } = await api(owner, "/api/review/sites", { origin: url })
     const { token } = await api(owner, "/api/review/token", { origin: url, choice: sites[0].choice })
     return {
-      async comment(body) {
+      async comment(body, screenshot) {
         const data = {
           body,
           page: "/orders",
@@ -1256,6 +1256,7 @@ await step("19. A shared folder delivers site comments only to followers who can
         }
         const form = new FormData()
         form.set("data", JSON.stringify(data))
+        if (screenshot) form.set("screenshot", new Blob([screenshot], { type: "image/png" }), "page.png")
         const response = await fetch(new URL("/api/review/comments", origin).href, {
           method: "POST",
           headers: { origin: url, authorization: `Bearer ${token}` },
@@ -1269,7 +1270,7 @@ await step("19. A shared folder delivers site comments only to followers who can
   const south = await preview("south")
   const inbox = () => api(follower, "/api/inbox")
   const follow = (follow) => api(follower, "/api/inbox/follow", { folderId: folder.id, follow }, "PUT")
-  await north.comment("Unwatched")
+  await north.comment("Unwatched", png(800, 450, [30, 160, 60]))
   await follow(true)
   await north.comment("Check the delivery date")
   await south.comment("Add the tracking number")
@@ -1290,7 +1291,16 @@ await step("19. A shared folder delivers site comments only to followers who can
   await owner.grantPermissions(["clipboard-read", "clipboard-write"], { origin: origin.origin })
   const review = await tab(owner)
   await open(review, `/drops/${id}`)
+  const withShot = review.getByRole("listitem").filter({ hasText: "Unwatched" })
+  await withShot.locator("img[alt^='Screenshot']").waitFor({ state: "attached" })
+  const copyImage = withShot.getByRole("button", { name: "Copy image for comment" })
+  assert.equal(await copyImage.count(), 1)
+  await copyImage.click()
+  await review.getByText("Image copied").waitFor()
+  const copied = await review.evaluate(async () => (await navigator.clipboard.read()).map((item) => item.types))
+  assert.deepEqual(copied, [["image/png"]])
   const row = review.getByRole("listitem").filter({ hasText: delivery.body })
+  assert.equal(await row.getByRole("button", { name: "Copy image for comment" }).count(), 0)
   await row.getByRole("button", { name: "Copy link to comment" }).click()
   await review.getByText("Link to the comment copied").waitFor()
   const link = await review.evaluate(() => navigator.clipboard.readText())
@@ -1305,7 +1315,7 @@ await step("19. A shared folder delivers site comments only to followers who can
   )
   await Promise.all([open(page, link), seen])
   assert.ok((await seen).ok())
-  await page.getByText(delivery.body, { exact: true }).first().waitFor({ timeout: WAIT })
+  await page.locator("[data-comment-editor]").getByText(delivery.body, { exact: true }).waitFor({ timeout: WAIT })
   const readIds = async () => (await inbox()).items.filter((item) => item.read).map((item) => item.id)
   assert.deepEqual(await readIds(), [delivery.id])
   await page.close()

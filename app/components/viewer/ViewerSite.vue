@@ -11,11 +11,14 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   copyLink: [comment: DropComment]
+  copyImage: [comment: DropComment, url: string]
   focus: [comment: DropComment]
   resolve: [id: string, resolved: boolean]
 }>()
 
 const origin = useRequestURL().origin
+const { data: me } = useMe()
+const here = useHerePath()
 const snippet = reviewSnippet(origin)
 const bookmarklet = reviewBookmarklet(origin)
 const host = computed(() => (props.drop.siteUrl ? siteHost(props.drop.siteUrl) : ""))
@@ -153,14 +156,22 @@ function openHere(event: SubmitEvent) {
         <p v-else-if="pattern" class="text-sm text-pretty text-muted">
           Covers every preview that matches <span class="font-mono text-default">{{ drop.siteUrl }}</span>.
         </p>
+        <ViewerCommentRequest v-if="drop.commentRequest" class="-mx-2" />
+        <p v-else-if="!drop.canComment" class="text-sm text-muted">
+          View only.
+          <NuxtLink v-if="!me" class="underline" :to="{ path: '/signin', query: { redirect: here } }"
+            >Sign in to comment</NuxtLink
+          >
+        </p>
       </section>
 
       <ViewerSiteComments
-        :can-manage="drop.isOwner"
+        :can-comment="drop.canComment"
         :comments="comments"
         :page-url="pageUrl"
         :pattern="pattern"
         :screenshots="screenshots"
+        @copy-image="(comment, url) => emit('copyImage', comment, url)"
         @copy-link="emit('copyLink', $event)"
         @focus="emit('focus', $event)"
         @resolve="(id, resolved) => emit('resolve', id, resolved)"

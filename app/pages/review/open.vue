@@ -10,7 +10,9 @@ const error = ref("")
 const prompting = doc === null && "prompt" in route.query
 const copying = prompting || (doc === null && "copy" in route.query)
 const sharing = doc === null && "share" in route.query
-const what = prompting ? "prompt" : "review's link"
+const comment = Number(route.query.comment)
+const thread = doc === null && Number.isSafeInteger(comment) && comment > 0 ? `?comment=${comment}` : ""
+const what = prompting ? "prompt" : thread ? "comment's link" : "review's link"
 const link = ref("")
 const copied = ref(false)
 function closeWindow() {
@@ -36,8 +38,8 @@ onMounted(async () => {
   try {
     const found = await openReview(doc === null ? { token, ...(prompting ? { prompt: true } : {}) } : { doc })
     if (!copying || !("link" in found) || !found.link)
-      return await navigateTo(sharing ? `${found.to}?share=1` : found.to, { replace: true })
-    if (!prompting) link.value = found.link
+      return await navigateTo(sharing ? `${found.to}?share=1` : found.to + thread, { replace: true })
+    if (!prompting) link.value = found.link + thread
     else {
       const text = "prompt" in found ? found.prompt : null
       if (!text) return (error.value = "No comment on this review is waiting for an answer.")

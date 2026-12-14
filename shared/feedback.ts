@@ -67,7 +67,7 @@ export function feedbackPrompt(url: string, comments: WaitingThread[], errors = 
 }
 
 export function feedbackThreads<T extends Pick<DropComment, "n">>(comments: T[], url: URL | null): T[] {
-  const selected = url?.searchParams.get("threads")
+  const selected = url?.searchParams.get("threads") ?? url?.searchParams.get("comment")
   if (selected == null) return comments
   const numbers = new Set(selected.split(","))
   return comments.filter(({ n }) => numbers.has(String(n)))

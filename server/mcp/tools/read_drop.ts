@@ -206,9 +206,10 @@ export default defineMcpTool({
       ...(detail.previousDecisionAnswers ? { previousDecisionAnswers: detail.previousDecisionAnswers } : {}),
     }
     const reviewLink = page ? null : URL.parse(id)
-    const toolbar = reviewLink?.searchParams.has("threads")
-      ? null
-      : await toolbarComments(drop.id, new URL(meta.url).pathname, who)
+    const toolbar =
+      reviewLink?.searchParams.has("threads") || reviewLink?.searchParams.has("comment")
+        ? null
+        : await toolbarComments(drop.id, new URL(meta.url).pathname, who)
     const unread = detail.unseen
       ? `${unseenLine(detail.unseen)}. Your user's own comments and their agents' never count.\n`
       : ""
