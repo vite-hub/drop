@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import * as v from "valibot"
+import { InlineEdit } from "@vite-hub/ui"
 import { appLocation, appPageFor, pageUrl } from "#shared/project-bundle"
 import type { DropSummary } from "#shared/types"
 
@@ -21,20 +21,46 @@ const expanded = computed(() => open.value[props.drop.id] ?? here.value)
 const { data: me } = useMe()
 const changeable = computed(() => !props.drop.owner && (!props.drop.teamFolder || me.value?.role === "admin"))
 const { rename, remove } = useDropActions()
-const prompt = usePrompt()
-async function askRename() {
-  const title = await prompt({
-    title: "Rename",
-    label: "Name",
-    initial: props.drop.title,
-    confirmLabel: "Rename",
-    schema: v.pipe(v.string(), v.trim(), v.minLength(1, "Name it."), v.maxLength(160, "Keep it under 160 characters.")),
-  })
-  if (title && title !== props.drop.title) await rename(props.drop, title)
+const rowEl = useTemplateRef<HTMLElement>("rowEl")
+const editor = useTemplateRef("editor")
+const renaming = ref(false)
+let renameAfterMenu = false
+async function startRename() {
+  if (!changeable.value) return
+  renaming.value = true
+  await nextTick()
+  editor.value?.focus()
+}
+function menuClosed(event: Event) {
+  if (!renameAfterMenu) return
+  renameAfterMenu = false
+  event.preventDefault()
+  void startRename()
+}
+async function saveTitle(title: string) {
+  if (!(await rename(props.drop, title))) throw new Error("Couldn't rename it")
+}
+function stopRename() {
+  const focused = rowEl.value?.contains(document.activeElement)
+  renaming.value = false
+  if (focused) void nextTick(() => rowEl.value?.querySelector("a")?.focus())
+}
+async function leaveRename(event: FocusEvent) {
+  const field = event.currentTarget
+  if (!(field instanceof HTMLElement) || field.contains(event.relatedTarget as Node | null)) return
+  await nextTick()
+  if (!field.hasAttribute("data-dirty") && field.dataset.status === "idle") renaming.value = false
 }
 const menu = [
   [
-    { label: "Rename", icon: "i-mingcute-pencil-line", onSelect: askRename },
+    {
+      label: "Rename",
+      icon: "i-mingcute-pencil-line",
+      kbds: ["F2"],
+      onSelect: () => {
+        renameAfterMenu = true
+      },
+    },
     { label: "Move to Trash", icon: "i-mingcute-delete-2-line", onSelect: () => void remove(props.drop) },
   ],
 ]
@@ -47,8 +73,32 @@ const reveal = "hidden group-hover:grid group-focus-within:grid data-[state=open
 
 <template>
   <li>
-    <div :class="[row, here && !(expandable && file) ? active : idle]">
+    <div
+      ref="rowEl"
+      :class="[row, here && !(expandable && file) ? active : idle]"
+      @keydown.f2.prevent="startRename"
+    >
+      <div v-if="renaming" class="flex h-full min-w-0 flex-1 items-center gap-2">
+        <Icon
+          :name="drop.kind === 'folder' && expanded ? 'i-mingcute-folder-open-line' : KIND_ICONS[drop.kind]"
+          class="size-4 shrink-0 text-dimmed"
+        />
+        <InlineEdit
+          ref="editor"
+          class="min-w-0 flex-1"
+          :model-value="drop.title"
+          :save="saveTitle"
+          label="Name"
+          :maxlength="160"
+          required
+          select-on-focus
+          @save="stopRename"
+          @cancel="stopRename"
+          @focusout="leaveRename"
+        />
+      </div>
       <NuxtLink
+        v-else
         class="flex h-full min-w-0 flex-1 items-center gap-2"
         :to="`/drops/${drop.id}`"
         @click="emit('navigate')"
@@ -59,7 +109,7 @@ const reveal = "hidden group-hover:grid group-focus-within:grid data-[state=open
         />
         <span class="truncate" :title="drop.title">{{ drop.title }}</span>
       </NuxtLink>
-      <DeferredMenu v-if="changeable" :content="{ align: 'start', side: 'right' }" :items="menu">
+      <DeferredMenu v-if="changeable" :content="{ align: 'start', side: 'right', onCloseAutoFocus: menuClosed }" :items="menu">
         <button
           :aria-label="`Actions for ${drop.title}`"
           class="size-5 shrink-0 cursor-pointer place-items-center rounded-sm text-dimmed hover:bg-accented hover:text-highlighted"

@@ -45,6 +45,11 @@ export const SHORTCUT_GROUPS: { title: string; where: string; shortcuts: Shortcu
     ],
   },
   {
+    title: "In the sidebar",
+    where: "A drop in the tree",
+    shortcuts: [{ keys: ["F2"], label: "Rename the drop in place. Enter saves and Escape keeps the name", where: "A drop you manage" }],
+  },
+  {
     title: "Editing",
     where: "The live editor",
     shortcuts: [{ keys: ["meta", "s"], label: "Publish your edits as the next version" }],
