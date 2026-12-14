@@ -1,0 +1,114 @@
+import type { InboxItem } from "#shared/inbox"
+
+const AUTO_DONE_MS = 3000
+
+export type Leaving = { run: number; paused: boolean; duration: number }
+
+type Entry = {
+  item: InboxItem
+  openedOn: string
+  run: number
+  left?: number
+  since?: number
+  timer?: ReturnType<typeof setTimeout>
+}
+
+export function inboxAutoDone(options: {
+  ms?: number
+  done: (item: InboxItem, closing: boolean) => void
+  change: (leaving: ReadonlyMap<string, Leaving>) => void
+}) {
+  const ms = options.ms ?? AUTO_DONE_MS
+  const entries = new Map<string, Entry>()
+  let held: string | undefined
+  let hidden = false
+  let runs = 0
+
+  const paused = (id: string) => hidden || held === id
+  const publish = () =>
+    options.change(
+      new Map(
+        [...entries].flatMap(([id, entry]) =>
+          entry.left === undefined ? [] : [[id, { run: entry.run, paused: paused(id), duration: ms }] as const],
+        ),
+      ),
+    )
+  const stop = (entry: Entry) => {
+    if (entry.timer === undefined) return
+    clearTimeout(entry.timer)
+    entry.timer = undefined
+    entry.left = Math.max(0, entry.left! - (Date.now() - entry.since!))
+  }
+  const go = (id: string, entry: Entry) => {
+    if (entry.left === undefined || entry.timer !== undefined || paused(id)) return
+    entry.since = Date.now()
+    // doctor-disable-next-line vueuse/prefer-use-timers -- a plain module so tests drive it with fake timers; the page clears every timer through flush when it unmounts
+    entry.timer = setTimeout(() => finish(id, false), entry.left)
+  }
+  const sync = () => {
+    for (const [id, entry] of entries) {
+      if (paused(id)) stop(entry)
+      else go(id, entry)
+    }
+    publish()
+  }
+  function finish(id: string, closing: boolean) {
+    const entry = entries.get(id)
+    if (!entry) return
+    clearTimeout(entry.timer)
+    entries.delete(id)
+    if (held === id) held = undefined
+    publish()
+    options.done(entry.item, closing)
+  }
+
+  return {
+    act(item: InboxItem, openedOn = item.id) {
+      const previous = entries.get(item.id)
+      if (previous) clearTimeout(previous.timer)
+      if (held === item.id) held = undefined
+      entries.set(item.id, { item, openedOn, run: 0 })
+      if (previous?.left !== undefined) publish()
+    },
+    leave(openedOn: string) {
+      let changed = false
+      for (const [id, entry] of entries) {
+        if (entry.openedOn !== openedOn || entry.left !== undefined) continue
+        entry.left = ms
+        entry.run = ++runs
+        go(id, entry)
+        changed = true
+      }
+      if (changed) publish()
+    },
+    back(id: string) {
+      const entry = entries.get(id)
+      if (!entry) return
+      entry.openedOn = id
+      if (entry.left === undefined) return
+      stop(entry)
+      entry.left = undefined
+      if (held === id) held = undefined
+      publish()
+    },
+    hold(id?: string) {
+      held = id
+      sync()
+    },
+    hide(value: boolean) {
+      hidden = value
+      sync()
+    },
+    forget(ids: Iterable<string>) {
+      for (const id of ids) {
+        if (held === id) held = undefined
+        clearTimeout(entries.get(id)?.timer)
+        entries.delete(id)
+      }
+      publish()
+    },
+    flush(closing: boolean) {
+      for (const [id, entry] of entries) if (entry.left !== undefined) finish(id, closing)
+    },
+  }
+}

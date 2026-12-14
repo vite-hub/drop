@@ -8,6 +8,7 @@ const {
   child = false,
   compact = false,
   unread,
+  leaving,
 } = defineProps<{
   item: InboxItem
   selected?: boolean
@@ -17,8 +18,9 @@ const {
   finishItem?: InboxItem
   child?: boolean
   compact?: boolean
+  leaving?: Leaving
 }>()
-const emit = defineEmits<{ open: [] }>()
+const emit = defineEmits<{ open: []; hold: [on: boolean] }>()
 
 const senderOrRecipient = computed(() => (item.recipientName ? `To ${item.recipientName}` : item.author.name))
 const subject = computed(() => (!item.access && item.conversationId && item.subject !== item.body ? item.subject : ""))
@@ -37,6 +39,7 @@ const label = computed(() =>
     subject.value,
     item.body,
     child ? "" : where.value,
+    leaving ? "Moves to Done in a moment" : "",
   ]
     .filter(Boolean)
     .join(", "),
@@ -44,7 +47,11 @@ const label = computed(() =>
 </script>
 
 <template>
-  <div class="flex items-center gap-0.5">
+  <div
+    class="flex items-center gap-0.5"
+    @pointerenter="leaving && emit('hold', true)"
+    @pointerleave="leaving && emit('hold', false)"
+  >
     <button
       :aria-current="selected ? 'true' : undefined"
       :aria-label="label"
@@ -52,6 +59,7 @@ const label = computed(() =>
       :class="[
         compact ? 'pl-2.5' : 'pl-6',
         selected ? 'bg-accented/70' : 'hover:bg-elevated',
+        leaving && 'opacity-60',
         compact && item.folder
           ? 'grid grid-cols-[minmax(0,1fr)_fit-content(33%)] items-start gap-x-3'
           : 'flex flex-col',
@@ -108,7 +116,30 @@ const label = computed(() =>
         <Icon v-else-if="item.folder" class="size-3.5 shrink-0" name="i-mingcute-folder-line" />
         <span class="truncate">{{ where }}</span>
       </span>
+      <span
+        v-if="leaving"
+        :key="leaving.run"
+        aria-hidden="true"
+        class="leaving absolute inset-x-3 bottom-0.5 h-0.5 origin-left rounded-full bg-inverted"
+        :style="{ '--leaving-ms': `${leaving.duration}ms`, animationPlayState: leaving.paused ? 'paused' : 'running' }"
+      />
     </button>
     <InboxDone v-if="finish" :item="finishItem ?? item" :restore="restore" :finish="finish" />
   </div>
 </template>
+
+<style scoped>
+.leaving {
+  animation: leaving var(--leaving-ms) linear forwards;
+}
+@keyframes leaving {
+  to {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .leaving {
+    animation: none;
+  }
+}
+</style>

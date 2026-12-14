@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import type { InboxItem } from "#shared/inbox"
 
-const { items, selected } = defineProps<{
+const {
+  items,
+  selected,
+  leaving = new Map(),
+} = defineProps<{
   items: InboxItem[]
   selected?: string
+  leaving?: ReadonlyMap<string, Leaving>
   restore: boolean
   finish?: (item: InboxItem) => Promise<boolean>
 }>()
-const emit = defineEmits<{ open: [item: InboxItem] }>()
+const emit = defineEmits<{ open: [item: InboxItem]; hold: [id: string | undefined] }>()
 
 const groups = computed(() => inboxGroups(items))
 const open = defineModel<Set<string>>("expanded", { required: true })
@@ -17,6 +22,10 @@ function fold(key: string) {
   open.value = next
 }
 const count = (n: number) => `${n} ${n === 1 ? "update" : "updates"}`
+const leavingOf = (group: InboxGroup) => {
+  const item = group.items.find((entry) => leaving.has(entry.id))
+  return item && { id: item.id, ...leaving.get(item.id)! }
+}
 const contains = (group: InboxGroup) => group.items.some((item) => item.id === selected)
 const title = (group: InboxGroup) =>
   group.folder?.title ?? (group.head.conversationId ? group.head.subject : group.head.drop?.title)
@@ -34,7 +43,9 @@ const title = (group: InboxGroup) =>
           :finish="finish"
           :restore="restore"
           :item="group.head"
+          :leaving="leaving.get(group.head.id)"
           :selected="group.head.id === selected"
+          @hold="(on) => emit('hold', on ? group.head.id : undefined)"
           @open="emit('open', group.head)"
         />
       </template>
@@ -47,7 +58,9 @@ const title = (group: InboxGroup) =>
             class="min-w-0 flex-1"
             :item="group.head"
             :unread="group.unread > 0"
+            :leaving="leavingOf(group)"
             :selected="contains(group)"
+            @hold="(on) => emit('hold', on ? leavingOf(group)?.id : undefined)"
             @open="emit('open', group.head)"
           />
           <button
@@ -100,7 +113,9 @@ const title = (group: InboxGroup) =>
                 :key="item.id"
                 child
                 :item="item"
+                :leaving="leaving.get(item.id)"
                 :selected="item.id === selected"
+                @hold="(on) => emit('hold', on ? item.id : undefined)"
                 @open="emit('open', item)"
               />
             </section>
@@ -113,7 +128,9 @@ const title = (group: InboxGroup) =>
             :key="item.id"
             child
             :item="item"
+            :leaving="leaving.get(item.id)"
             :selected="item.id === selected"
+            @hold="(on) => emit('hold', on ? item.id : undefined)"
             @open="emit('open', item)"
           />
         </div>
