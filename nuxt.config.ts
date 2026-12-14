@@ -24,7 +24,6 @@ import { deployment, type Host } from "./scripts/deployment.ts"
 import { legacyViteHubRoutes } from "./scripts/legacy-vitehub-routes.ts"
 import { evlogOptions } from "./scripts/logging.ts"
 import { parseNotes } from "./scripts/release-notes.mjs"
-import { viteHubUiCss } from "./scripts/vite-hub-ui-css.ts"
 
 declare module "nuxt/schema" {
   interface RouteRuleConfigExtensions {
@@ -183,6 +182,7 @@ export default defineNuxtConfig({
     observability: { browserErrors: true },
     seo: { sitemap: { pages: false }, robots: { disallow: ROBOTS_DISALLOW } },
     auth: true,
+    compress: true,
     comments: { overlay: { presence: false } },
     console: { authorize: fileURLToPath(new URL("./server/console-authorize.ts", import.meta.url)) },
     env: {
@@ -261,7 +261,7 @@ export default defineNuxtConfig({
     "#shared/copy-icon.css",
   ],
   vite: {
-    plugins: [tailwindcss(), viteHubUiCss(), webhookHosts ? webhookPlugin : false],
+    plugins: [tailwindcss(), webhookHosts ? webhookPlugin : false],
     resolve: {
       alias: {
         "./typeset.css?raw": fileURLToPath(new URL("./shared/typeset.css", import.meta.url)) + "?inline",
