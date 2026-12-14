@@ -92,15 +92,15 @@ async function open(browser, { folder = null, reducedMotion = "no-preference", f
 }
 
 test("a pinned screenshot copies as a PNG from the cross-origin site viewer", async () => {
-  const browser = await chromium.launch()
+  const browser = await chromium.launch({ channel: "chromium" })
   try {
     const { page, ui } = await open(browser, { framed: true, thread: { ...THREAD, images: [], screenshot: "shot" } })
-    await page.context().grantPermissions(["clipboard-read"], { origin: DROP })
     await ui.locator(".pin:not([hidden])").first().click()
     await ui.getByRole("button", { name: "Copy screenshot" }).click()
     const toast = ui.getByText(/Screenshot copied\.|Couldn’t copy the screenshot\./)
     await toast.waitFor()
     assert.equal(await toast.textContent(), "Screenshot copied.")
+    await page.context().grantPermissions(["clipboard-read"], { origin: DROP })
     await page.getByRole("button", { name: "Focus Drop" }).click()
     const dimensions = await page.evaluate(async () => {
       const [item] = await navigator.clipboard.read()
