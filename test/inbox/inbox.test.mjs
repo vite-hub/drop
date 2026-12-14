@@ -795,6 +795,33 @@ test("private queue receipts belong to the version the agent handled", async () 
   assert.equal((await findDrop("task")).share, "private")
 })
 
+test("a card an agent published names its harness and person, and the client it came through", async () => {
+  folder("dir")
+  await queue(owner, "dir")
+  shared("task", { parent_id: "dir", actor_kind: "agent", actor_name: "executor", agent: '{"harness":"Claude Code"}' })
+  shared("mine", { parent_id: "dir", placed_at: 0 })
+  const [task, mine] = await feed(owner)
+  assert.deepEqual(task.author, { id: "owner", name: "Owner", image: null, agent: "Claude Code", via: "Executor" })
+  assert.deepEqual(mine.author, { id: "owner", name: "Owner", image: null, agent: null })
+})
+
+test("a folder filter keeps what happened in that folder and its subfolders", async () => {
+  folder("dir")
+  folder("sub", { parent_id: "dir" })
+  shared("inside", { parent_id: "sub" })
+  shared("outside")
+  await known("inside", ada)
+  await known("outside", ada)
+  await say("inside", owner, "Please check, @Ada", ["ada"])
+  await say("outside", owner, "And this, @Ada", ["ada"])
+  const filtered = await asking(listGet, request("/api/inbox?view=pending&folder=dir"), ada)
+  assert.deepEqual(
+    filtered.body.items.map((item) => item.drop.id),
+    ["inside"],
+  )
+  assert.equal((await feed(ada)).length, 2)
+})
+
 test("queue pages keep their order and only contain tasks", async () => {
   folder("dir")
   await queue(owner, "dir")

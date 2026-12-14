@@ -20,7 +20,8 @@ const {
 }>()
 const emit = defineEmits<{ open: [] }>()
 
-const senderOrRecipient = computed(() => (item.recipientName ? `To ${item.recipientName}` : item.author.name))
+const sender = computed(() => (item.author.agent ? `${item.author.agent} (${item.author.name})` : item.author.name))
+const senderOrRecipient = computed(() => (item.recipientName ? `To ${item.recipientName}` : sender.value))
 const subject = computed(() => (item.conversationId && item.subject !== item.body ? item.subject : ""))
 const where = computed(() => item.folder?.title ?? item.drop?.title)
 const isUnread = computed(() => unread || !item.read)
@@ -73,7 +74,7 @@ const label = computed(() =>
           :src="item.author.image ?? undefined"
         />
         <span class="truncate text-sm font-semibold text-highlighted">{{ senderOrRecipient }}</span>
-        <span v-if="item.author.agent" class="truncate">via {{ item.author.agent }}</span>
+        <span v-if="item.author.via" class="truncate">via {{ item.author.via }}</span>
         <span v-if="!item.recipientName" class="truncate max-sm:hidden">{{ inboxVerb(item) }}</span>
         <span v-if="item.doneBy" class="truncate">Done by {{ item.doneBy }}</span>
         <RelativeTime class="ml-auto shrink-0 tabular-nums" format="short" :at="item.createdAt" />

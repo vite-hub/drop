@@ -14,6 +14,7 @@ import {
   type InboxPage,
   type InboxSend,
 } from "#shared/inbox"
+import { declaredAgent, knownAgent } from "#shared/agents"
 import { dropPath } from "#shared/links"
 import { isSitePattern, siteCovers, siteHost } from "#shared/review"
 import { dropSeen, inboxDeliveries, inboxFollows, inboxMessages, user as users } from "../databases/default/index"
@@ -165,6 +166,8 @@ type Row = {
   author_name: string | null
   author_image: string | null
   agent: string | null
+  via?: string | null
+  harness?: string | null
   subject: string | null
   thread_id: string | null
   n: number | null
@@ -192,7 +195,8 @@ const before = (alias: string, after: { at: number; id: string } | null) =>
     : sql``
 
 const commentColumns = sql`m.body AS body, m.author_id AS author_id, m.author_name AS author_name,
-  m.author_image AS author_image, coalesce(json_extract(m.actor, '$.name'), json_extract(m.actor, '$.id')) AS agent, NULL AS subject, t.id AS thread_id, t.n AS n,
+  m.author_image AS author_image, coalesce(json_extract(m.actor, '$.name'), json_extract(m.actor, '$.id')) AS agent,
+  json_extract(m.actor, '$.via') AS via, NULL AS subject, t.id AS thread_id, t.n AS n,
   json_extract(t.metadata, '$.page') AS page, NULL AS link, NULL AS conversation_id`
 
 const messageKey = sql`CASE WHEN i.kind = 'review' THEN i.id || '_' || i.created_at ELSE i.id END`
@@ -228,10 +232,12 @@ function newest(
       SELECT * FROM (
         SELECT 'q:' || card.receipt AS id, 'task' AS kind, card.placed_at AS at, card.id AS drop_id, card.version,
           r.version IS NOT NULL AS read, r.done_by IS NOT NULL AS done, r.done_by,
-          card.title AS body, card.owner_id AS author_id, card.actor_name AS author_name, NULL AS author_image,
-          NULL AS agent, card.parent_id AS folder_id
-        FROM (SELECT f.user_id, d.id, d.owner_id, d.actor_name, d.title, d.parent_id, d.placed_at, d.version,
-          ${taskKey} AS receipt ${queueCards(userId)}) card
+          card.title AS body, card.owner_id AS author_id, owner.name AS author_name, owner.image AS author_image,
+          CASE WHEN card.actor_kind = 'agent' THEN card.actor_name END AS agent,
+          json_extract(card.agent, '$.harness') AS harness, card.parent_id AS folder_id
+        FROM (SELECT f.user_id, d.id, d.owner_id, d.actor_kind, d.actor_name, d.agent, d.title, d.parent_id,
+          d.placed_at, d.version, ${taskKey} AS receipt ${queueCards(userId)}) card
+        LEFT JOIN user owner ON owner.id = card.owner_id
         LEFT JOIN inbox_task_receipts r ON r.user_id = card.user_id AND r.drop_id = card.id AND r.version = card.version
       ) x WHERE 1 = 1 ${filter} ${taskBefore} ORDER BY x.at DESC, x.drop_id ASC LIMIT ${limit}`),
     )
@@ -296,11 +302,17 @@ const summary = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 80)
 function toItem(row: Row, drops: Map<string, DropRow>, who: Identity): InboxItem | null {
   const drop = row.drop_id ? drops.get(row.drop_id) : undefined
   const visible = readable(drop, who) ? drop : undefined
+  const writer =
+    row.agent && row.harness !== undefined
+      ? declaredAgent(knownAgent(row.agent)?.label ?? row.agent, row.harness)
+      : null
+  const via = writer ? writer.via : row.via
   const author = {
     id: row.author_id,
     name: row.author_name?.trim() || "Guest",
     image: row.author_image,
-    agent: row.agent,
+    agent: writer?.label ?? row.agent,
+    ...(via ? { via } : {}),
   }
   const base = {
     id: row.id,
@@ -339,6 +351,7 @@ export async function listInbox(
   cursor?: string,
   includeSent = false,
   view?: "pending" | "done" | "queue",
+  folderId?: string,
 ): Promise<InboxPage> {
   const followed = await db
     .select({ id: inboxFollows.folderId, queue: inboxFollows.queue })
@@ -373,8 +386,12 @@ export async function listInbox(
     const rows = merged.slice(0, fetched)
     const wanted = [...new Set(rows.flatMap((row) => (row.drop_id && !known.has(row.drop_id) ? [row.drop_id] : [])))]
     for (const [id, drop] of await findDrops(wanted, event)) known.set(id, drop)
+    const inFolder = (row: Row) =>
+      row.folder_id === folderId ||
+      row.drop_id === folderId ||
+      Boolean(row.drop_id && known.get(row.drop_id)?.ancestors?.some((node) => node.id === folderId))
     for (const row of rows) {
-      const item = toItem(row, known, who)
+      const item = !folderId || inFolder(row) ? toItem(row, known, who) : null
       if (item) items.push(item)
       if (items.length > INBOX_PAGE) break
       from = { at: row.at, id: row.id }

@@ -15,7 +15,7 @@ const VERBS: Record<InboxItem["kind"], string> = {
   message: "wrote to you",
   share: "shared a drop",
   review: "sent a review",
-  task: "queued a task",
+  task: "added a drop",
 }
 
 export const inboxVerb = (item: InboxItem) => VERBS[item.kind]
@@ -81,7 +81,7 @@ export type InboxAction = (threadId?: string) =>
 
 export type InboxUndo = { available: boolean; run: () => boolean }
 
-export type InboxView = "messages" | "folders" | "done" | "queue"
+export type InboxView = "messages" | "done"
 
 export function inboxDropTarget(items: InboxItem[], selected: InboxItem | undefined, threadId?: string) {
   if (!threadId) return selected?.threadId ? undefined : selected

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { InboxAction, InboxUndo } from "~/utils/inbox"
+import { dropPath } from "#shared/links"
 
 const { id, version, action } = defineProps<{
   id: string
@@ -8,6 +9,8 @@ const { id, version, action } = defineProps<{
   step?: (by: number) => void
   undo: InboxUndo
 }>()
+
+defineSlots<{ default(props: { path?: string }): unknown }>()
 
 const { drop, comments } = provideDrop(
   () => id,
@@ -30,7 +33,7 @@ const missingAction = computed(() => resolveAction())
     :inbox-action="resolveAction"
     :inbox-undo="undo"
   >
-    <template #inbox-tools><slot /></template>
+    <template #inbox-tools><slot :path="dropPath(drop.data.value, version)" /></template>
   </DropViewer>
   <UDashboardPanel v-else id="inbox-missing">
     <template #body>

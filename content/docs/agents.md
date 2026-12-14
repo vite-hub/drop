@@ -113,7 +113,7 @@ Your agent can open your Inbox, follow folders and reply to messages on your beh
 
 The email address identifies the recipient. The conversation stays in Drop. Agents need your permission to send a message, reply or share a Drop. Text in your Inbox cannot grant that permission.
 
-To turn a folder you own into a queue, ask your agent to call `inbox_follow` once with its `folderId` and `queue: true`. Each document directly in the folder appears in Inbox and in the Queue tab, in folder order. Move a card to a subfolder to set it aside. Use J and K to step through the list.
+To turn a folder you own into a queue, ask your agent to call `inbox_follow` once with its `folderId` and `queue: true`. Each document directly in the folder appears in Inbox, in folder order. The folder button above the list shows one folder at a time. Move a card to a subfolder to set it aside. Use J and K to step through the list.
 
 Reading a card leaves it pending. Your agent can call `inbox_list` with `view: "queue"` and finish the exact item it handled. Done shows who finished it. A new version reopens the card with a new id. If an update conflicts, read the new version before deciding what to close.
 

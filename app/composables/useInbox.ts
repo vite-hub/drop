@@ -1,21 +1,25 @@
 import { INBOX_MAX_IDS, type InboxItem, type InboxPage, type InboxSend } from "#shared/inbox"
 
-export function useInbox(view: "pending" | "done" | "queue" = "pending") {
+export function useInbox(view: "pending" | "done" = "pending", folder?: () => string | undefined) {
   const notify = useNotify()
   const { data: me } = useMe()
-  const query = { includeSent: "1", view }
+  const base = view === "done" ? keys.inboxDone : keys.inbox
+  const key = () => (folder?.() ? `${base}:${folder()}` : base)
+  const query = computed(() => ({ includeSent: "1", view, ...(folder?.() ? { folder: folder() } : {}) }))
   const page = useApi<InboxPage>("/api/inbox", {
-    key: view === "queue" ? keys.inboxQueue : view === "done" ? keys.inboxDone : keys.inbox,
+    key,
     query,
     server: false,
     lazy: true,
     immediate: view === "pending" && Boolean(me.value),
     default: () => ({ items: [], following: [], followedFolders: [] }),
   })
-  const older = useState<{ items: InboxItem[]; next?: string } | null>(
-    `inbox-older:${view}:${me.value?.id}`,
-    () => null,
-  )
+  type Older = { items: InboxItem[]; next?: string } | null
+  const olderPages = useState<Record<string, Older>>(`inbox-older:${me.value?.id}`, () => ({}))
+  const older = computed({
+    get: () => olderPages.value[key()] ?? null,
+    set: (value: Older) => (olderPages.value = { ...olderPages.value, [key()]: value }),
+  })
   const loadingMore = ref(false)
 
   const items = computed(() => {
@@ -41,7 +45,7 @@ export function useInbox(view: "pending" | "done" | "queue" = "pending") {
     if (!next.value || loadingMore.value) return
     loadingMore.value = true
     try {
-      const result = await $fetch<InboxPage>("/api/inbox", { query: { ...query, cursor: next.value } })
+      const result = await $fetch<InboxPage>("/api/inbox", { query: { ...query.value, cursor: next.value } })
       older.value = { items: [...(older.value?.items ?? []), ...result.items], next: result.next }
       return true
     } catch (error) {
@@ -71,7 +75,7 @@ export function useInbox(view: "pending" | "done" | "queue" = "pending") {
       return false
     }
     await refresh()
-    if (view !== "pending") void refreshNuxtData(keys.inbox)
+    if (view !== "pending" || folder?.()) void refreshNuxtData(keys.inbox)
     return true
   }
 
@@ -90,7 +94,6 @@ export function useInbox(view: "pending" | "done" | "queue" = "pending") {
         return
       }
     }
-    if (view === "queue") void refreshNuxtData(keys.inbox)
     if (selected.some((item) => item.kind === "comment" || item.kind === "share")) await refresh()
   }
 

@@ -661,6 +661,10 @@ watch(zen, (on) => on && (moreOpen.value = false))
 const gallery = useGallery(drop, publicView)
 const { items: galleryItems, at: galleryAt, prev: prevImage, next: nextImage } = gallery
 const router = useRouter()
+const fromInbox = ref(false)
+const checkFromInbox = () => (fromInbox.value = String(router.options.history.state.back ?? "").startsWith("/inbox"))
+onMounted(checkFromInbox)
+watch(() => route.fullPath, checkFromInbox)
 const inFolder = useFolderReview(drop, {
   publicView,
   available: () =>
@@ -3490,6 +3494,17 @@ watch(
               :thread-id="popover?.type === 'thread' ? popover.id : undefined"
               :reference="reviewDock?.toolbar ?? undefined"
             />
+            <UTooltip v-if="fromInbox && !inInbox" text="Back to Inbox">
+              <UButton
+                aria-label="Back to Inbox"
+                class="shrink-0"
+                data-review-primary
+                color="neutral"
+                icon="i-mingcute-arrow-left-line"
+                size="xs"
+                @click="router.back()"
+              />
+            </UTooltip>
             <LazyViewerShare
               v-if="shareLoaded"
               v-model:open="shareOpen"

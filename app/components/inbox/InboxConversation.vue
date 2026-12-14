@@ -29,6 +29,10 @@ watch(
   { immediate: true },
 )
 const subject = computed(() => items.value.find((item) => item.subject)?.subject ?? "Message")
+const writer = (author: InboxItem["author"]) => {
+  const name = author.id === me.value?.id ? "You" : author.name
+  return author.agent ? `${author.agent} (${name})` : name
+}
 const other = computed(() => items.value.find((item) => item.author.id !== me.value?.id)?.author.name)
 
 const reply = ref("")
@@ -66,10 +70,8 @@ async function submit() {
       <li v-for="item in items" :key="item.id" class="flex flex-col gap-1.5">
         <p class="flex items-center gap-2 text-xs text-muted">
           <UAvatar :alt="item.author.name" class="size-5 text-[9px]" :src="item.author.image ?? undefined" />
-          <span class="text-sm font-medium text-highlighted">{{
-            item.author.id === me?.id ? "You" : item.author.name
-          }}</span>
-          <span v-if="item.author.agent">via {{ item.author.agent }}</span>
+          <span class="text-sm font-medium text-highlighted">{{ writer(item.author) }}</span>
+          <span v-if="item.author.via">via {{ item.author.via }}</span>
           <RelativeTime class="tabular-nums" format="short" :at="item.createdAt" />
         </p>
         <p class="text-sm break-words whitespace-pre-wrap text-default">{{ item.body }}</p>

@@ -86,7 +86,6 @@ function leaveDocs() {
 <template>
   <UDashboardGroup unit="rem" storage="cookie" storage-key="drop">
     <UDashboardSidebar
-      v-if="!(at('/inbox') && route.query.full === '1' && route.query.drop)"
       :id="docs ? 'docs' : 'nav'"
       v-model:open="open"
       v-model:collapsed="collapsed"

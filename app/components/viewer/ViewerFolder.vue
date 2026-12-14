@@ -50,7 +50,7 @@ const to = (child: DropSummary) =>
   linked(child) ??
   child.href ??
   (route.path === "/inbox"
-    ? `/inbox?view=folders&drop=${child.id}`
+    ? `/inbox?${new URLSearchParams({ ...(typeof route.query.folder === "string" ? { folder: route.query.folder } : {}), drop: child.id })}`
     : props.publicView
       ? dropPath(child)
       : `/drops/${child.id}`)
