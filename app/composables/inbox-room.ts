@@ -13,6 +13,7 @@ const useInboxRoom = createSharedComposable((user: () => string | undefined) => 
     { maxWait: 1000 },
   )
   const { realtime } = useRuntimeConfig().public
+  const poll = realtime ? undefined : useIntervalFn(() => void refresh(), 60_000, { immediate: false })
   const { data } = useNuxtData<InboxPage>(keys.inbox)
   const missedWake = useTimeoutFn(
     () => {
@@ -34,10 +35,14 @@ const useInboxRoom = createSharedComposable((user: () => string | undefined) => 
     () => visibility.value === "visible" && user(),
     (id, _, onCleanup) => {
       if (!id) return
-      if (!realtime) {
+      if (poll) {
         if (catchUp) void refresh()
         catchUp = true
-        onCleanup(refresh.cancel)
+        poll.resume()
+        onCleanup(() => {
+          poll.pause()
+          refresh.cancel()
+        })
         return
       }
       const room = connectRealtimeNotices("inbox", "items")

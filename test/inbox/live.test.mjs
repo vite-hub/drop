@@ -19,11 +19,13 @@ async function setup(realtime) {
   const document = Object.assign(new EventTarget(), { visibilityState: "visible" })
   for (const [name, value] of Object.entries({ window: { document }, document, watch, onScopeDispose }))
     vi.stubGlobal(name, value)
-  const { createSharedComposable, useDebounceFn, useDocumentVisibility, useTimeoutFn } = await import("@vueuse/core")
+  const { createSharedComposable, useDebounceFn, useDocumentVisibility, useIntervalFn, useTimeoutFn } =
+    await import("@vueuse/core")
   for (const [name, value] of Object.entries({
     createSharedComposable,
     useDebounceFn,
-    useDocumentVisibility,
+    useDocumentVisibility: () => useDocumentVisibility({ document }),
+    useIntervalFn,
     useTimeoutFn,
   }))
     vi.stubGlobal(name, value)
@@ -113,6 +115,52 @@ test("one visible tab shares a private room and refreshes on first connect, reco
   assert.equal(rooms[2].destroy.mock.calls.length, 1)
 })
 
+test("without realtime, the visible inbox discovers remote changes even with no known deadline", async () => {
+  const { data, document, useLiveInbox } = await setup(false)
+  const user = ref("ada")
+  const refresh = vi.fn()
+  const scope = effectScope()
+  const setVisibility = (state) => {
+    document.visibilityState = state
+    document.dispatchEvent(new Event("visibilitychange"))
+  }
+  try {
+    scope.run(() => {
+      useLiveInbox(
+        () => user.value,
+        () => "inbox",
+        refresh,
+      )
+      useLiveInbox(
+        () => user.value,
+        () => "inbox",
+        refresh,
+      )
+    })
+    assert.equal(data.value.nextWakeIn, undefined)
+    await vi.advanceTimersByTimeAsync(60_200)
+    assert.equal(refresh.mock.calls.length, 1)
+    setVisibility("hidden")
+    await vi.advanceTimersByTimeAsync(120_000)
+    assert.equal(refresh.mock.calls.length, 1)
+    setVisibility("visible")
+    await vi.advanceTimersByTimeAsync(200)
+    assert.equal(refresh.mock.calls.length, 2)
+    await vi.advanceTimersByTimeAsync(60_000)
+    assert.equal(refresh.mock.calls.length, 3)
+    user.value = undefined
+    await vi.advanceTimersByTimeAsync(120_000)
+    assert.equal(refresh.mock.calls.length, 3)
+    user.value = "bob"
+    await vi.advanceTimersByTimeAsync(200)
+    assert.equal(refresh.mock.calls.length, 4)
+  } finally {
+    scope.stop()
+  }
+  await vi.advanceTimersByTimeAsync(120_000)
+  assert.equal(refresh.mock.calls.length, 4)
+})
+
 for (const realtime of [false, true]) {
   test(`each missed wake refreshes once with realtime ${realtime ? "enabled" : "disabled"}`, async () => {
     const { data, useLiveInbox } = await setup(realtime)
@@ -129,15 +177,15 @@ for (const realtime of [false, true]) {
       assert.equal(connect.mock.calls.length, Number(realtime))
       data.value = { nextWakeIn: 500 }
       await nextTick()
-      data.value = { nextWakeIn: 90_000 }
-      await vi.advanceTimersByTimeAsync(89_999)
+      data.value = { nextWakeIn: 9_000 }
+      await vi.advanceTimersByTimeAsync(8_999)
       assert.equal(refresh.mock.calls.length, 0)
       await vi.advanceTimersByTimeAsync(200)
       assert.equal(refresh.mock.calls.length, realtime ? 0 : 1)
-      await vi.advanceTimersByTimeAsync(180_000)
+      await vi.advanceTimersByTimeAsync(25_000)
       assert.equal(refresh.mock.calls.length, 1)
-      data.value = { nextWakeIn: 90_000 }
-      await vi.advanceTimersByTimeAsync(180_000)
+      data.value = { nextWakeIn: 9_000 }
+      await vi.advanceTimersByTimeAsync(25_000)
       assert.equal(refresh.mock.calls.length, 2)
     } finally {
       scope.stop()
