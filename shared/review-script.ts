@@ -77,7 +77,7 @@ const STYLE =
 .shots .wide:not([href]) { display: grid; place-items: center; color: var(--muted); font-size: 12px; cursor: default; }
 .shots .wide:not(:has(img)) { height: auto; padding: 6px; }
 .shots .wide[href]::after { content: "Full view"; position: absolute; top: 6px; right: 6px; padding: 3px 7px; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }
-.wide .crop { display: flex; width: 100%; height: 100%; overflow: hidden; }
+.wide .crop { display: flex; direction: ltr; width: 100%; height: 100%; overflow: hidden; }
 .capture { position: relative; flex: none; margin: auto; }
 .capture > img { display: block; width: 100%; max-width: none; max-height: none; }
 .selection { position: absolute; border: 2px solid #0a0a0a; border-radius: 3px; box-shadow: 0 0 0 1px white; pointer-events: none; }
@@ -131,7 +131,7 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .zoom:has(.capture) { cursor: auto; }
 .zoom:has(.capture) .zoom-head { padding-block: 4px; background: var(--bg); }
 .zoom-head small { display: block; color: var(--muted); font-weight: 400; }
-.zoom-stage:has(.capture) { display: flex; align-items: flex-start; overflow: auto; overscroll-behavior: contain; padding: 0; min-width: 0; }
+.zoom-stage:has(.capture) { display: flex; direction: ltr; align-items: flex-start; overflow: auto; overscroll-behavior: contain; padding: 0; min-width: 0; }
 .zoom-controls { background: var(--bg); position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 6px; }
 .zoom-controls output { min-width: 5ch; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
 .zoom .toast { inset: auto auto 64px 50% !important; translate: -50% 0 !important; width: max-content; max-width: 90%; }
@@ -1151,6 +1151,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }, { signal });
   zoom.addEventListener("cancel", (e) => { e.preventDefault(); void zoomOut(); }, { signal });
 
+  const cropFrames = new WeakMap();
+  const cropResize = new ResizeObserver((entries) => {
+    for (const { target } of entries) cropFrames.get(target)();
+  });
   // Pictures come with the token from /api/review/images, since the page can't send Drop's cookies to /f/.
   function image(id, name, shot) {
     const a = el("a", shot ? "wide" : "");
@@ -1164,11 +1168,15 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     } else a.appendChild(img);
     shownImages.add(id);
     img.onload = () => {
-      if (!img.isConnected) return;
+      if (!img.isConnected || (shot && thread.hidden)) return;
       a.href = img.src;
       if (shot) {
         const area = shot.box;
-        frameScreenshot(img, area, "selection");
+        const crop = $(".crop", a);
+        const reframe = () => frameScreenshot(img, area, "selection");
+        reframe();
+        cropFrames.set(crop, reframe);
+        cropResize.observe(crop);
         a.insertAdjacentHTML("afterend", ${JSON.stringify(SHOT_ACTIONS)});
         const actions = a.nextElementSibling;
         $("span", actions).textContent = area?.ow && area.oh ? "With highlight" : "Screenshot";
@@ -1306,6 +1314,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
 
   function closeThread() {
     openN = null; thread.hidden = true; mark.hidden = true;
+    cropResize.disconnect();
     shownImages.clear(); keepShownImages();
     replyBox.reset();
     layout();
@@ -1325,6 +1334,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     resolve.title += " for everyone";
     const items = $(".items", thread);
     const scrolled = items.scrollTop;
+    cropResize.disconnect();
     items.textContent = "";
     shownImages.clear();
     items.appendChild(entry(item, true));
@@ -2714,6 +2724,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   signal.addEventListener("abort", () => {
     observer.disconnect();
     draftSize.disconnect();
+    cropResize.disconnect();
     leavePresence();
     cursors.set([]);
     captureRun++;

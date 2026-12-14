@@ -42,7 +42,15 @@ const FOLDER = {
 
 async function open(
   browser,
-  { folder = null, reducedMotion = "no-preference", framed = false, thread = THREAD, touch = false } = {},
+  {
+    folder = null,
+    reducedMotion = "no-preference",
+    framed = false,
+    thread = THREAD,
+    touch = false,
+    direction = "ltr",
+    largeShot = false,
+  } = {},
 ) {
   const context = await browser.newContext({
     viewport: { width: touch ? 320 : 900, height: 600 },
@@ -67,7 +75,7 @@ async function open(
     if (url.origin === SITE)
       return route.fulfill({
         contentType: "text/html; charset=utf-8",
-        body: `<!doctype html><body style="margin:0"><button id="a" style="position:absolute;left:100px;top:100px">A</button>
+        body: `<!doctype html><html dir="${direction}"><body style="margin:0"><button id="a" style="position:absolute;left:100px;top:100px">A</button>
           <script src="${DROP}/review.js" defer></script></body>`,
       })
     if (url.origin !== DROP) return route.abort()
@@ -79,7 +87,15 @@ async function open(
     if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS })
     if (url.pathname === "/api/review/images/shot")
-      return route.fulfill({ contentType: "image/png", headers: CORS, body: PNG })
+      return route.fulfill(
+        largeShot
+          ? {
+              contentType: "image/svg+xml",
+              headers: CORS,
+              body: '<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900"/>',
+            }
+          : { contentType: "image/png", headers: CORS, body: PNG },
+      )
     if (url.pathname === "/review/open") return route.fulfill({ body: "Folder item" })
     return route.fulfill({
       contentType: "application/json",
@@ -97,6 +113,62 @@ async function open(
   await page.goto(framed ? DROP + "/frame" : SITE + "/")
   return { page, ui: (framed ? page.frameLocator("iframe") : page).locator("drop-review") }
 }
+
+const SCREENSHOT_THREAD = {
+  ...THREAD,
+  images: [],
+  screenshot: "shot",
+  box: { ox: 200, oy: 300, ow: 100, oh: 40 },
+}
+
+async function expectSelectionIn(view) {
+  await expect
+    .poll(() =>
+      view.locator(".selection").evaluate((selection) => {
+        const box = selection.getBoundingClientRect()
+        const crop = selection.parentElement.parentElement
+        const bounds = crop.getBoundingClientRect()
+        return (
+          box.left >= bounds.left &&
+          box.top >= bounds.top &&
+          box.right <= bounds.left + crop.clientWidth &&
+          box.bottom <= bounds.top + crop.clientHeight
+        )
+      }),
+    )
+    .toBe(true)
+}
+
+test("an RTL page frames the screenshot selection in the thread and viewer", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { ui } = await open(browser, { direction: "rtl", largeShot: true, thread: SCREENSHOT_THREAD })
+    await ui.locator(".pin:not([hidden])").first().click()
+    await expectSelectionIn(ui.locator(".wide .crop"))
+    await ui.getByRole("link", { name: "View full screenshot" }).click()
+    const zoom = ui.locator(".zoom[open]")
+    await expectSelectionIn(zoom.locator(".zoom-stage"))
+    await zoom.getByRole("button", { name: "Fit", exact: true }).click()
+    await zoom.getByRole("button", { name: "Selection", exact: true }).click()
+    await expectSelectionIn(zoom.locator(".zoom-stage"))
+  } finally {
+    await browser.close()
+  }
+})
+
+test("the thread reframes the screenshot selection when the viewport narrows", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser, { largeShot: true, thread: SCREENSHOT_THREAD })
+    await ui.locator(".pin:not([hidden])").first().click()
+    const crop = ui.locator(".wide .crop")
+    await expectSelectionIn(crop)
+    await page.setViewportSize({ width: 240, height: 600 })
+    await expectSelectionIn(crop)
+  } finally {
+    await browser.close()
+  }
+})
 
 test("a pinned screenshot copies as a PNG from the cross-origin site viewer", async () => {
   const browser = await chromium.launch({ channel: "chromium" })
