@@ -19,7 +19,7 @@ It's the same toolbar people get on a [live site review](/docs/sites), with **Co
 | Chrome | [Chrome Web Store](https://chromewebstore.google.com/detail/odjfncmfkicfogfdjhpoccoadbmpfhdc) |
 | Firefox 128 or newer | [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/vitehub-drop/) |
 
-The **welcome page** introduces Drop, helps you choose a Drop and connect your account, then offers a few pages to try. You can skip connecting and do it later from the toolbar button.
+On the **welcome page**, choose your Drop and connect your account. Once connected, press **Done** or open **Try an example page**. You can also skip connecting until you send your first comment.
 
 To leave your first comment, open a page and click **Drop** next to the address bar. If you haven't pinned it, look in the Extensions menu. Choose **Comments** at the bottom of the page, click what you want to comment on, write your comment and press **Send**.
 
@@ -34,11 +34,11 @@ If you decline either request or close the window, press **Connect** again. Drop
 
 If you remove browser access to your Drop's address, choose **Restore site access** from the toolbar button or Settings. You don't need to disconnect your account.
 
-The extension never sees your password. It gets a sign-in that only works for saving and reading comments, not for the rest of your Drop. Without connecting, you can still measure, draw and write a comment; Drop asks you to connect when you press **Send**, and keeps what you wrote. Until you connect, your Drop's pages keep suggesting the extension, because it only tells a Drop it's installed once it's connected there.
+The extension never sees your password. It gets a sign-in that only works for saving and reading comments, not for the rest of your Drop. Without connecting, you can still measure, draw and write a comment. If you connect from the toolbar button or a draft, Drop takes you back to your page. Your draft stays there until you press **Send** again. Until you connect, your Drop's pages keep suggesting the extension, because it only tells a Drop it's installed once it's connected there.
 
 ## Use your own Drop {#own-drop}
 
-The extension uses **drop.vitehub.dev** unless you pick another Drop. If your team runs its own, choose **A team or self-hosted Drop** on the welcome page or under **Your Drop** in the extension's settings, paste its address or a Drop link, and press **Check**. If your browser asks for site access, choose **Allow**. If you decline, press **Check** again to retry.
+The extension uses **drop.vitehub.dev** unless you pick another Drop. If your team runs its own, choose **A team or self-hosted Drop** on the welcome page or under **Account** → **Change Drop address** in the extension's settings, paste its address or a Drop link, and press **Check**. If your browser asks for site access, choose **Allow**. If you decline, press **Check** again to retry.
 
 | What the check says | What it means |
 | --- | --- |
@@ -81,7 +81,7 @@ By default, Drop opens when you press it. To have the hand appear automatically 
 
 For all sites, open **Settings**, choose **On every page** and press **Save**. Your browser asks for access to every site. Drop loads comments only where you have notes or a review. Elsewhere it tells your Drop nothing about the site until you send a comment. Press the hand or Drop's button to open the tools.
 
-Settings lists the sites where Drop stays. You can remove a site there or turn off **On this site** when you visit it.
+In Settings, **Saved sites** lists the sites where the hand appears automatically. You can remove a site there or turn off **On this site** when you visit it.
 
 ## Where comments go {#comments}
 
