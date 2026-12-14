@@ -46,7 +46,7 @@ export default defineValidatedHandler({
     if (answer.kind === "recall") return { answer: kept.answer }
     const [results, voters] = await Promise.all([
       quizResults(link, { question: answer.id }),
-      answer.kind === "poll" ? pollVoters(link, who.userId, { question: answer.id }) : undefined,
+      answer.kind === "poll" ? pollVoters(link, who.userId, answer.id) : undefined,
     ])
     const { counts, total } = results.get(answer.id) ?? { counts: {}, total: 0 }
     const faces = voters?.get(answer.id)

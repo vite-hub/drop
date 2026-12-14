@@ -236,6 +236,36 @@ test("a poll's results name a few of the people who picked each option, the read
   )
 })
 
+test("poll faces require a current saved selection, even when a note remains", async () => {
+  await quizDoc("notes", { visibility: "public", access: "view" }, NOTE_HTML)
+  sql
+    .prepare("INSERT INTO user (id, name, email, image) VALUES (?, ?, ?, ?)")
+    .run("ada", "Ada", ada.email, "https://example.com/ada.png")
+  await recordAnswer("notes", "ada", { id: "next", kind: "poll", choice: ["streams"], correct: null })
+
+  state.who = bob
+  const session = crypto.randomUUID()
+  const vote = (sequence, choice, note) => ({ id: "next", kind: "poll", choice, note, order: { session, sequence } })
+  const empty = { choice: [], correct: null, note: "My note" }
+  const aggregate = { counts: { streams: 1 }, total: 1 }
+  const withoutFaces = { answer: empty, results: aggregate }
+  const detailWithoutFaces = { answers: { next: empty }, results: { next: aggregate } }
+
+  assert.deepEqual(await post("notes", vote(1, [], "My note")), withoutFaces, "saving a note does not unlock faces")
+  assert.deepEqual((await detail("notes")).quiz, detailWithoutFaces)
+
+  const { results } = await post("notes", vote(3, ["workers"]))
+  assert.deepEqual(results.voters, {
+    streams: [{ name: "Ada", image: "https://example.com/ada.png" }],
+    workers: [{ name: "You" }],
+  })
+  assert.deepEqual((await post("notes", vote(2, []))).results, results, "an older clear cannot hide faces")
+
+  assert.deepEqual(await post("notes", vote(5, [])), withoutFaces, "clearing the vote hides faces again")
+  assert.deepEqual((await detail("notes")).quiz, detailWithoutFaces)
+  assert.deepEqual(await post("notes", vote(4, ["workers"])), withoutFaces, "an older vote cannot unlock faces")
+})
+
 test("people who aren't signed in get a 401 and nothing is kept, though the doc is public", async () => {
   await quizDoc("quiz", { visibility: "public", access: "view" })
   state.who = null
