@@ -180,7 +180,7 @@ async function finish(item: InboxItem) {
       const conversation = await $fetch<{ items: InboxItem[] }>("/api/inbox/conversation", {
         query: { id: item.conversationId },
       })
-      thread = conversation.items.filter((message) => !message.recipientName)
+      thread = conversation.items.filter((message) => !message.recipientName && message.done !== complete)
     } catch (cause) {
       saving.value = undefined
       notify.fail("Couldn't load conversation", cause)

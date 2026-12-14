@@ -53,7 +53,8 @@ function dropDraftDefault(layout: PillLayout): PillLayout {
     layout.named.join() !== DRAFT_DEFAULT_BAR ||
     layout.order.join() !== PILL_ACTIONS.join() ||
     Object.keys(layout.shortcuts ?? {}).length
-  ) return layout
+  )
+    return layout
   return { ...layout, bar: withoutDraft(layout.bar), named: withoutDraft(layout.named) }
 }
 

@@ -176,6 +176,7 @@ type Row = {
   link: string | null
   conversation_id: string | null
   done_by?: string | null
+  conversation_done?: number | null
   recipient_id: string
   access_role: AccessRole | null
   access_state: AccessState | null
@@ -328,6 +329,7 @@ function toItem(row: Row, drops: Map<string, DropRow>, who: Identity): InboxItem
     kind: row.kind,
     createdAt: row.at,
     read: Boolean(row.read),
+    ...(row.conversation_done != null ? { done: Boolean(row.conversation_done) } : {}),
     author,
     body: row.body,
     ...(row.done_by ? { doneBy: row.done_by } : {}),
@@ -662,6 +664,7 @@ export async function inboxConversation(event: H3Event, who: Identity, id: strin
   const rows = await db.all<Row>(sql`
     SELECT 'm:' || ${messageKey} AS id, i.kind AS kind, i.created_at AS at, i.drop_id AS drop_id,
       (i.sender_id = ${who.userId} OR i.read_at IS NOT NULL) AS read, i.body AS body, i.sender_id AS author_id,
+      CASE WHEN i.recipient_id = ${who.userId} THEN coalesce(i.done, i.kind = 'share' AND i.read_at IS NOT NULL) END AS conversation_done,
       u.name AS author_name, u.image AS author_image, ${messageAgent}, i.subject AS subject, NULL AS thread_id,
       NULL AS n, i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id, i.access_role, i.access_state, i.recipient_id,
       CASE WHEN i.recipient_id <> ${who.userId} THEN coalesce(nullif(trim(recipient.name), ''), 'Guest') END AS recipient_name

@@ -53,7 +53,8 @@ test("Draft stays in the menu by default, and a saved copy of the old default mo
     { ...saved, named: saved.named.filter((id) => id !== "share") },
     { ...saved, order: saved.order.toReversed() },
     { ...saved, shortcuts: { draft: "D" } },
-  ]) assert.deepEqual(currentPill(custom), custom)
+  ])
+    assert.deepEqual(currentPill(custom), custom)
   const chosen = { ...saved, bar: ["share", "draft"], named: ["draft"] }
   assert.deepEqual(currentPill(chosen).bar, ["share", "draft"])
 })

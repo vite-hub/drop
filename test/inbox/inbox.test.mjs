@@ -457,6 +457,13 @@ test("Done hides sent replies for me until I restore the conversation or receive
   const { body: followup } = await send(bob, { conversationId, body: "Another question" })
   assert.deepEqual(await ids(ada), [sent, `m:${followup.id}`].sort())
   assert.deepEqual(await ids(ada, "done"), [received])
+
+  const { items } = (await conversation(ada, conversationId)).body
+  const changed = items.filter((item) => !item.recipientName && !item.done).map((item) => item.id)
+  assert.deepEqual(changed, [`m:${followup.id}`])
+  assert.equal((await finish(ada, changed)).status, 200)
+  assert.equal((await finish(ada, changed, false)).status, 200)
+  assert.deepEqual(await ids(ada, "done"), [received])
 })
 
 test("the web feed identifies the recipient of each sent conversation", async () => {
@@ -1047,7 +1054,10 @@ test("a filtered conversation finishes and restores incoming messages without to
   for (const done of [true, false]) {
     const view = done ? "pending" : "done"
     const filtered = await asking(listGet, request(`/api/inbox?view=${view}&folder=dir`), ada)
-    assert.deepEqual(filtered.body.items.map((item) => item.id), [`m:${first.id}`])
+    assert.deepEqual(
+      filtered.body.items.map((item) => item.id),
+      [`m:${first.id}`],
+    )
     const { items } = (await conversation(ada, filtered.body.items[0].conversationId)).body
     const ids = items.filter((item) => !item.recipientName).map((item) => item.id)
     assert.deepEqual(ids.sort(), [`m:${first.id}`, `m:${followup.id}`].sort())
