@@ -1,5 +1,5 @@
 import { assertBodySize, defineHandler, readValidatedBody } from "vite-hub/server"
-import { DAY_MS } from "#shared/expiry"
+import { INBOX_MAX_SNOOZE } from "#shared/inbox"
 import * as v from "valibot"
 import { requireIdentity } from "../../utils/identity"
 import { readInbox } from "../../utils/inbox"
@@ -14,7 +14,7 @@ export default defineHandler(async (event) => {
         ids: v.array(v.string()),
         done: v.optional(v.boolean()),
         snoozeUntil: v.nullish(
-          v.pipe(v.number(), v.safeInteger(), v.minValue(Date.now() + 1), v.maxValue(Date.now() + 8 * DAY_MS)),
+          v.pipe(v.number(), v.safeInteger(), v.minValue(Date.now() + 1), v.maxValue(Date.now() + INBOX_MAX_SNOOZE)),
         ),
       }),
       v.check((input) => input.snoozeUntil === undefined || input.done === undefined),

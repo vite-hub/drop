@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
-import { beforeEach, test } from "vite-plus/test"
+import { beforeEach, test, vi } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
-import { insertDrop, migrate, reset, sql, state, who } from "../cost/harness.mjs"
+import { insertDrop, migrate, queries, reset, sql, state, who } from "../cost/harness.mjs"
 
 const { default: comments } = await import("../../server/comments.ts")
 const { default: listGet } = await import("../../server/api/inbox/index.get.ts")
@@ -11,6 +11,8 @@ const { default: followPut } = await import("../../server/api/inbox/follow.put.t
 const { default: conversationGet } = await import("../../server/api/inbox/conversation.get.ts")
 const { addThread, editMessage, findThread, replyTo } = await import("../../server/utils/comments.ts")
 const { findDrop } = await import("../../server/utils/drops.ts")
+const { publishApp } = await import("../../server/utils/drops/write.ts")
+const { planFolderOrder } = await import("../../server/utils/folders.ts")
 const { sendInbox } = await import("../../server/utils/inbox.ts")
 
 const person = (id, extra = {}) => ({
@@ -1159,13 +1161,13 @@ test("queue pages keep their order and only contain tasks", async () => {
 test("a reminder at the page boundary keeps its original date and paginates by wake time", async () => {
   folder("dir")
   await queue(owner, "dir")
-  for (let i = 0; i < 32; i++) shared("task" + i, { parent_id: "dir", placed_at: 100 + i * 10 })
+  for (let i = 0; i < 32; i++) shared("task" + i, { parent_id: "dir", placed_at: 100 + i * 10, created_at: 50 })
   const oldest = (await inbox(owner, (await inbox(owner)).next)).items.at(-1)
   await snooze(owner, [oldest.id], Date.now() + 3600000)
   sql.prepare("UPDATE inbox_task_receipts SET snoozed_until = 125").run()
   const page = await inbox(owner)
   assert.equal(page.items.at(-1).id, oldest.id)
-  assert.equal(page.items.at(-1).createdAt, 100)
+  assert.equal(page.items.at(-1).createdAt, 50)
   assert.deepEqual(
     (await inbox(owner, page.next)).items.map((item) => item.drop.id),
     ["task2", "task1"],
@@ -1305,4 +1307,82 @@ test("snoozing a self-review does not hide a new revision", async () => {
   assert.deepEqual(await feed(owner), [])
   await send(agent, { ...review, body: "Second pass" })
   assert.equal((await feed(owner))[0].body, "Second pass")
+})
+
+test("snoozed items wait in their own view with their wake time, and a task shows when its version was published", async () => {
+  folder("dir")
+  shared("task", { parent_id: "dir", created_at: 50, placed_at: 900 })
+  await queue(owner, "dir")
+  shared("doc")
+  await known("doc", owner)
+  await say("doc", ada, "Take a look @Owner", ["owner"])
+  await send(ada, { to: owner.email, body: "Ping" })
+  const items = await feed(owner)
+  assert.equal(items.find((item) => item.kind === "task").createdAt, 50)
+  const ids = items.map((item) => item.id)
+  const until = Date.now() + 3600000
+  await snooze(owner, ids, until)
+  assert.deepEqual(await feed(owner), [])
+  const snoozed = await feed(owner, "snoozed")
+  assert.deepEqual(snoozed.map((item) => item.id).sort(), ids.toSorted())
+  assert.ok(snoozed.every((item) => item.snoozedUntil === until))
+  sql.prepare("UPDATE inbox_task_receipts SET snoozed_until = ?").run(Date.now())
+  assert.deepEqual(
+    (await feed(owner, "snoozed")).map((item) => item.kind).sort(),
+    ["mention", "message"],
+    "only the items whose wake time is still in the future remain snoozed",
+  )
+  const [task] = await feed(owner, "queue")
+  assert.equal(task.snoozedUntil, undefined)
+})
+
+test("the snoozed view keeps the wake time even if a task wakes after selection", async () => {
+  folder("dir")
+  shared("task", { parent_id: "dir" })
+  await queue(owner, "dir")
+  const until = Date.now() + 3_600_000
+  await snooze(owner, ["q:task_1"], until)
+  const start = queries.length
+  const now = vi
+    .spyOn(Date, "now")
+    .mockImplementation(() =>
+      queries.slice(start).some(({ query }) => query.includes("AS receipt")) ? until : until - 1,
+    )
+  try {
+    const [task] = await feed(owner, "snoozed")
+    assert.equal(task.snoozedUntil, until)
+    assert.deepEqual(await feed(owner, "snoozed"), [])
+  } finally {
+    now.mockRestore()
+  }
+})
+
+test("a republished Queue app shows its new publish time without using it for placement", async () => {
+  folder("dir")
+  await queue(owner, "dir")
+  const dir = await findDrop("dir")
+  const publishedAt = Date.now()
+  const now = vi.spyOn(Date, "now").mockReturnValue(publishedAt)
+  try {
+    const app = await publishApp(owner, { folder: dir, files: { "index.html": "first" } })
+    assert.equal((await feed(owner, "queue"))[0].createdAt, publishedAt)
+    shared("other", { parent_id: dir.id, placed_at: publishedAt + 1 })
+
+    const revisedAt = publishedAt + 60_000
+    now.mockReturnValue(revisedAt)
+    const revised = await publishApp(owner, { id: app.id, files: { "index.html": "second" } })
+    const [other, task] = await feed(owner, "queue")
+    assert.equal(other.drop.id, "other")
+    assert.equal(task.id, `q:${app.id}_${revised.version}`)
+    assert.equal(task.createdAt, revisedAt)
+
+    now.mockReturnValue(revisedAt + 60_000)
+    const reorder = await planFolderOrder(dir, [app.id, "other"], owner)
+    await reorder()
+    const [reordered] = await feed(owner, "queue")
+    assert.equal(reordered.id, task.id)
+    assert.equal(reordered.createdAt, revisedAt)
+  } finally {
+    now.mockRestore()
+  }
 })
