@@ -360,7 +360,7 @@ test("a file browser sits on the page, flows at full height, and grows past the 
     Array.from({ length: 70 }, (_, index) => `Paragraph ${index + 1} after the file browser.`).join("\n\n"),
   ].join("\n")
   const { html } = await renderMarkdownCached("files-wide.md", async () => source)
-  assert.match(html, /<div class="cfs" data-wide/)
+  assert.match(html, /<div class="cfs"[^>]* data-wide/)
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 860 } })
