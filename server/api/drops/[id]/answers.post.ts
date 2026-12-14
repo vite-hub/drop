@@ -2,7 +2,7 @@ import { defineValidatedHandler, HTTPError } from "vite-hub/server"
 import { requireRateLimit } from "vite-hub/rate-limit"
 import { MAX_QUIZ_BLOCKS, QuizAnswerRequest } from "#shared/quiz"
 import type { QuizSaved } from "#shared/types"
-import { answerable, quizBlocks, quizResults, recordAnswer } from "../../../utils/answers"
+import { answerable, pollVoters, quizBlocks, quizResults, recordAnswer } from "../../../utils/answers"
 import { expiredLink, findDropAt, permissions, readText, waitingForReview } from "../../../utils/drops"
 import { requireIdentity } from "../../../utils/identity"
 import { logDrop } from "../../../utils/logs"
@@ -44,10 +44,12 @@ export default defineValidatedHandler({
       throw new HTTPError({ status: 409, statusText: `A doc keeps answers to ${MAX_QUIZ_BLOCKS} blocks at most.` })
     logDrop(event, drop, { change: "answer" })
     if (answer.kind === "recall") return { answer: kept.answer }
-    const { counts, total } = (await quizResults(link, { question: answer.id })).get(answer.id) ?? {
-      counts: {},
-      total: 0,
-    }
-    return { answer: kept.answer, results: { counts, total } }
+    const [results, voters] = await Promise.all([
+      quizResults(link, { question: answer.id }),
+      answer.kind === "poll" ? pollVoters(link, who.userId, answer.id) : undefined,
+    ])
+    const { counts, total } = results.get(answer.id) ?? { counts: {}, total: 0 }
+    const faces = voters?.get(answer.id)
+    return { answer: kept.answer, results: { counts, total, ...(faces ? { voters: faces } : {}) } }
   },
 })

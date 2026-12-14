@@ -47,6 +47,7 @@ type PickRow = {
   images: string[] | null
   question: string | null
   by: string | null
+  image: string | null
   revisedAt: number | null
 }
 
@@ -74,6 +75,7 @@ function toPick(row: PickRow | undefined, who: Identity | null, files: Files): D
     version: row.version,
     at: row.at,
     by: who ? row.by : null,
+    ...(who && row.image ? { image: row.image } : {}),
     ...(row.at < (row.revisedAt ?? 0) ? { beforeEdit: true as const } : {}),
     ...(who && row.voter === who.userId ? { mine: true as const } : {}),
   }
@@ -406,6 +408,7 @@ export async function picksOf(ids: string[], who: Identity | null) {
           images: dropPicks.images,
           question: dropPicks.question,
           by: user.name,
+          image: user.image,
           revisedAt,
         })
         .from(dropPicks)
