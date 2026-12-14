@@ -1,5 +1,5 @@
 import Tooltip from "~/tooltip/Content.vue"
-import { camelize, cloneVNode, Comment } from "vue"
+import { camelize, cloneVNode, Comment, mergeProps } from "vue"
 
 // SAFETY: a compiled SFC keeps its runtime props on `props`, and Tooltip.vue declares them as an object.
 const OWN = new Set(Object.keys((Tooltip as { props?: object }).props ?? {}))
@@ -46,14 +46,13 @@ export default defineComponent({
       )
       return cloneVNode(
         only,
-        {
-          ...trigger,
+        mergeProps(trigger, {
           onPointerenter: use,
           onPointerdown: () => (pointerActivation = true),
           onPointercancel: endPointerActivation,
           onClick: endPointerActivation,
           onFocusin: focus,
-        },
+        }),
         true,
       )
     }
