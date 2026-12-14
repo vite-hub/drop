@@ -485,7 +485,7 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
           >
             <InboxDone :item="conversationTarget" :restore="done" :finish="finish" />
           </InboxConversation>
-          <div v-else class="m-auto max-w-xs px-6 text-center">
+          <div v-else-if="items.length" class="m-auto max-w-xs px-6 text-center">
             <Icon name="i-mingcute-inbox-line" class="size-6 text-dimmed" />
             <p class="mt-3 text-sm text-muted">Pick a message to read it here.</p>
           </div>
