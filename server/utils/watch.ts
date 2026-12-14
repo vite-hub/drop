@@ -82,7 +82,7 @@ export async function mintWatch(
   if (drops.length > MAX_WATCHED) throw new HTTPError({ status: 400, message: `Watch up to ${MAX_WATCHED} drops.` })
   const seq = start ?? (await activityStart())
   const mine = async (ref: string) => {
-    const found = (await findDropByRef(ref, event)) ?? undefined
+    const found = (await findDropByRef(ref)) ?? undefined
     if (!live(found, who.userId))
       throw new HTTPError({ status: 404, message: `No drop ${ref} of yours to watch. Only a drop's owner watches it.` })
     return found
@@ -92,7 +92,7 @@ export async function mintWatch(
   const linked = await Promise.all(
     rows.map(async (row) => {
       const alias = aliasOf(row, event)
-      return alias && live((await findDrop(alias, event)) ?? undefined, who.userId) ? [alias] : []
+      return alias && live((await findDrop(alias)) ?? undefined, who.userId) ? [alias] : []
     }),
   )
   return watchUrl(event, {
