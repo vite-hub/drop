@@ -67,7 +67,7 @@ const entry = `
   window.useNotify = () => ({ done: () => {} })
   window.useConfirm = () => async () => false
   window.useVersionTo = () => () => ""
-  window.injectDrop = () => ({})
+  window.injectDrop = () => ({ drop: { data: Vue.ref({ kind: "markdown", versions: [] }) } })
   window.sent = []
   const params = new URL(location.href).searchParams
   const at = Date.now() - 6 * 60_000

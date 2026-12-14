@@ -261,3 +261,42 @@ test("agents can list pending tasks and finish or restore only the ids they hand
     assert.equal(inbox.readInbox.mock.calls.at(-1)[3], done)
   }
 })
+
+test("inbox_mark_read snoozes until a time with its offset, brings items back with null, and never with done", async () => {
+  const at = new Date(Date.now() + 3 * 3600000)
+  const iso = at.toISOString().replace(/\.\d+Z$/, "+00:00")
+  const result = await call(inboxMarkRead, { ids: ["q:card_1"], snoozeUntil: iso })
+  assert.equal(inbox.readInbox.mock.calls.at(-1)[4], Math.floor(at.getTime() / 1000) * 1000)
+  assert.match(result.content[0].text, /Snoozed 1 Inbox item until/)
+  await call(inboxMarkRead, { ids: ["q:card_1"], snoozeUntil: null })
+  assert.equal(inbox.readInbox.mock.calls.at(-1)[4], null)
+  const calls = inbox.readInbox.mock.calls.length
+  for (const input of [
+    { snoozeUntil: iso, done: true },
+    { snoozeUntil: iso.replace("+00:00", "") },
+    { snoozeUntil: new Date(Date.now() - 60000).toISOString() },
+    { snoozeUntil: new Date(Date.now() + 9 * 86400000).toISOString() },
+  ])
+    assert.equal((await call(inboxMarkRead, { ids: ["q:card_1"], ...input })).isError, true, JSON.stringify(input))
+  assert.equal(inbox.readInbox.mock.calls.length, calls)
+})
+
+test("inbox_mark_read rejects impossible calendar dates instead of moving them to the next month", async () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2027, 3, 30))
+  try {
+    const result = await call(inboxMarkRead, { ids: ["q:card_1"], snoozeUntil: "2027-04-31T09:00:00Z" })
+    assert.equal(result.isError, true)
+    assert.equal(inbox.readInbox.mock.calls.length, 0)
+  } finally {
+    now.mockRestore()
+  }
+})
+
+test("inbox_list shows snoozed items with the time they come back", async () => {
+  const snoozedUntil = Date.UTC(2026, 11, 14, 17)
+  inbox.listInbox.mockResolvedValue({ followedFolders: [], items: [item({ snoozedUntil })], following: [] })
+  const result = await call(inboxList, { view: "snoozed" })
+  assert.equal(inbox.listInbox.mock.calls[0][4], "snoozed")
+  assert.match(result.content[0].text, /snoozed until 2026-12-14T17:00:00\.000Z/)
+  assert.equal(result.structuredContent.items[0].snoozedUntil, snoozedUntil)
+})

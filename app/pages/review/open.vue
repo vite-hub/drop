@@ -10,7 +10,8 @@ const error = ref("")
 const prompting = doc === null && "prompt" in route.query
 const copying = prompting || (doc === null && "copy" in route.query)
 const sharing = doc === null && "share" in route.query
-const comment = doc === null && !prompting ? Number(route.query.comment) : 0
+const number = Number(route.query.comment)
+const comment = doc === null && !prompting && Number.isSafeInteger(number) && number > 0 ? number : 0
 const reply = comment && typeof route.query.reply === "string" ? route.query.reply : undefined
 const what = prompting ? "prompt" : reply ? "reply link" : comment ? "comment link" : "review's link"
 const link = ref("")
