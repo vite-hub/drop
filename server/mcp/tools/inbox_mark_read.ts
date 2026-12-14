@@ -27,7 +27,7 @@ export default defineMcpTool({
   name: "inbox_mark_read",
   title: "Read, finish, snooze or restore Inbox items",
   description:
-    "Mark specific ids from inbox_list as read. Set done only for work you verified or the user asked you to close or restore. Set snoozeUntil only when the user asked to see items later: they leave the Inbox until that time, then come back unread at the top. A new version of a snoozed task brings it back at once. null brings snoozed items back now. This changes their personal Inbox and leaves shared comments open. On conflict, read the remaining items again. Never clear the whole Inbox.",
+    "Mark inbox_list ids read. Set done only for verified work or as requested. Snooze only on request: items return unread at the top when due, or sooner on task republish. Shared comments stay open. On conflict, list again. Never clear the whole Inbox.",
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({
