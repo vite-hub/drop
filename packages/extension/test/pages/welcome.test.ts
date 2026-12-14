@@ -195,8 +195,12 @@ describe("welcome", () => {
       const browser = await startBrowser()
       await fakeBrowser.storage.local.set({ drop: DROP })
       const sourceWindow = await fakeBrowser.windows.create({ focused: false })
+      if (sourceWindow?.id === undefined) throw new Error("Missing source window ID")
       const sourceTab = await fakeBrowser.tabs.create({ windowId: sourceWindow.id })
-      const update = vi.spyOn(fakeBrowser.tabs, "update").mockResolvedValue(sourceTab)
+      const tabs: {
+        update: (id: number, options: { active: boolean }) => Promise<typeof sourceTab | undefined>
+      } = fakeBrowser.tabs
+      const update = vi.spyOn(tabs, "update").mockResolvedValue(sourceTab)
       const focus = vi.spyOn(fakeBrowser.windows, "update")
       const remove = mockWelcomeTab()
       const wrapper = await render(Welcome)
@@ -210,6 +214,7 @@ describe("welcome", () => {
       browser.answers.consent = "approve"
       await press(wrapper, "Connect")
       expect(update).toHaveBeenCalledWith(42, { active: true })
+      expect(update).toHaveBeenCalledBefore(focus)
       expect(focus).toHaveBeenCalledWith(sourceWindow.id, { focused: true })
       expect(focus).toHaveBeenCalledBefore(remove)
       expect(remove).toHaveBeenCalledWith(9)
