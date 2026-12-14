@@ -265,7 +265,7 @@ test(
         id: "reply",
         body: "Done",
         images: [],
-        author: { name: "Ada", agent: "Codex" },
+        author: { name: "Ada", agent: "Codex", participant: "codex" },
         createdAt: Date.now(),
       })
       saved.push({ ...saved[0], n: 2, messageId: "page", element: null, body: "Check the page", replies: [] })
@@ -296,11 +296,13 @@ test(
       assert.equal(await page.locator("#details").isVisible(), false)
       await pickFromMenu(ui, "list")
       assert.equal(await ui.locator(".row-item .drop-unread").count(), 0)
+      assert.ok(await ui.getByRole("img", { name: "Replies from Codex" }).isVisible())
       await page.evaluate(
         (ben) => window.__presence.set(2, ben, { active: true, at: "https://site.test/", typing: { thread: 1 } }),
         BEN,
       )
       await ui.locator(".row-item").getByText("Typing").waitFor()
+      assert.equal(await ui.locator(".row-item .repliers").count(), 0)
       await ui.locator(".row-item").filter({ hasText: "Keep these details" }).click()
       assert.equal(await ui.locator(".thread").getByText("Keep these details", { exact: true }).isVisible(), true)
       await context.close()

@@ -118,6 +118,10 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .row-item > span:last-child { min-width: 0; flex: 1; }
 .row-item .meta { gap: 7px; margin-bottom: 1px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .row-item b { margin-right: auto; font-size: 13px; color: var(--fg); }
+.row-item .repliers { display: inline-flex; align-items: center; flex: none; }
+@media (width < 372px) {
+  .row-item .status + .repliers ~ time { display: none; }
+}
 .row-item .drop-unread { position: static; flex: none; box-shadow: none; }
 .row-item .text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .row-item.done .text, .row-item .image { color: var(--muted); }
@@ -183,7 +187,8 @@ drop-review-pill:is([edge=left], [edge=right]) .seg .sep { width: 16px; height: 
 .links .new { min-width: 16px; height: 16px; margin-left: auto; padding: 0 4px; border-radius: 8px; font: 500 11px/16px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; }
 ` +
   PRESENCE_CURSOR_STYLE +
-  replyFacesCss(".pin", 20, "var(--primary)", 9)
+  replyFacesCss(".pin", 20, "var(--primary)", 9) +
+  replyFacesCss(".row-item .repliers", 16, "var(--bg)", 7)
 
 const svg = (path: string) => `<svg viewBox="0 0 256 256" aria-hidden="true">${path}</svg>`
 const ICONS = {
@@ -771,10 +776,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const chips = count > 3 ? 2 : count;
     return 9 + 20 + (chips - 1) * 17 + (count > 3 ? 4 + 8 * (1 + String(count - 2).length) : 0);
   }
-  function stack(pin, people) {
-    pin.textContent = "";
-    pin.style.background = pin.style.color = "";
-    faceStack(pin, people, people.length, (person) => {
+  function stack(into, people) {
+    into.textContent = "";
+    into.style.background = into.style.color = "";
+    faceStack(into, people, people.length, (person) => {
       const chip = face(el("span", "chip"), person);
       if (person.label) chip.dataset.busy = "";
       return chip;
@@ -1269,10 +1274,19 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       const text = el("span"), meta = el("span", "meta");
       meta.appendChild(el("b", "", item.author.name));
       const status = item.resolved ? "Resolved" : away(item) ? "Outdated" : !item.element ? "Page" : "";
-      if (status) meta.appendChild(el("span", "", status));
+      if (status) meta.appendChild(el("span", "status", status));
       const count = item.replies.length;
-      if (count) meta.appendChild(el("span", "", count + (count === 1 ? " reply" : " replies")));
       const activity = busyThreads.get(item.n);
+      const people = count && !activity ? repliers(item) : [];
+      if (people.length) {
+        const faces = el("span", "repliers");
+        faces.title = "Replies from " + people.map((person) => person.name).join(", ");
+        faces.setAttribute("role", "img");
+        faces.setAttribute("aria-label", faces.title);
+        stack(faces, people);
+        meta.appendChild(faces);
+      }
+      if (count) meta.appendChild(el("span", "", count + (count === 1 ? " reply" : " replies")));
       const unread = unreadReply(item);
       activityBadge(meta, activity, unread, true);
       if (!unread && (newInList.has(item.messageId) || unseen?.messages?.includes(item.messageId))) {
