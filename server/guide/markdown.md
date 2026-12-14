@@ -139,6 +139,8 @@ Save sits below the fold on a laptop screen.
 
 A draft is a person's notes for a part of the doc that isn't written yet. It shows tinted and in italics, with a Draft label and a **Copy prompt** button that copies `Address draft #d1 in <the doc's link>`. The person pastes that line into a chat with any agent.
 
+People who can edit the doc add drafts in place: they turn on **Draft** in the bottom bar (or press N), click a paragraph, write, and press Enter. The block lands under that paragraph and each save publishes a new version. You find it in the Markdown like any other draft.
+
 ```md
 ::draft{#d1 author="Fran"}
 Something small near the beach, not a big hotel. Needs parking.

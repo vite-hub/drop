@@ -61,6 +61,8 @@ export function useViewerFrame(options: {
   heading?: (id: string, copy: boolean) => void
   question?: (id: string) => void
   draftPrompt?: (id: string) => void
+  draftMode?: Ref<boolean>
+  draftWrite?: (write: Extract<FrameMessage, { type: "draft-write" }>["write"]) => Promise<boolean | "unchanged">
   docAction?: (action: "markdown" | "download" | "pdf") => void
   docIntent?: (what: "markdown" | "folder") => void
   docCopied?: (ok: boolean, error?: string) => void
@@ -436,6 +438,12 @@ export function useViewerFrame(options: {
       case "draft-prompt":
         if (drop.value.kind === "markdown") options.draftPrompt?.(message.id)
         return
+      case "draft-write":
+        if (drop.value.kind !== "markdown" || !options.draftWrite) return send({ type: "draft-failed" })
+        void options.draftWrite(message.write).then((saved) => {
+          return saved === true || send({ type: saved ? "draft-unchanged" : "draft-failed" })
+        })
+        return
       case "doc-action":
         if (drop.value.kind === "markdown") options.docAction?.(message.action)
         return
@@ -693,6 +701,10 @@ export function useViewerFrame(options: {
     () => ready.value && send({ type: "inset", right: options.inset.value, bottom: options.bottom.value }),
   )
   watch([ready, options.width], () => ready.value && send({ type: "width", column: DOC_WIDTHS[options.width.value] }))
+  watch(
+    [ready, () => options.draftMode?.value ?? false, () => drop.value.version],
+    ([loaded, on]) => loaded && drop.value.kind === "markdown" && send({ type: "draft-mode", on }),
+  )
   watch(
     [ready, () => options.zen?.value ?? false],
     ([loaded, zen]) => loaded && drop.value.kind === "markdown" && send({ type: "zen", on: zen }),
