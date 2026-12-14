@@ -49,8 +49,14 @@ const results = computed(() =>
 )
 const share = (index: number, option: number) => {
   const result = results.value[index]
-  return result?.total ? `${Math.round((result.names[option]!.length / result.total) * 100)}%` : "0%"
+  return result?.total ? `${Math.round((result.voters[option]!.length / result.total) * 100)}%` : "0%"
 }
+const FACES = 3
+const votersOf = (index: number, option: number) => results.value[index]?.voters[option] ?? []
+const namesOf = (index: number, option: number) =>
+  votersOf(index, option)
+    .map((voter) => voter.name)
+    .join(", ")
 const answeredBy = (total: number) => (total === 1 ? "1 answer" : `${total} answers`)
 
 const drafts = reactive(new Map<number, string>())
@@ -696,11 +702,32 @@ function nextOpen(from: number) {
                             <span class="t">{{ option.title }}</span>
                             <span v-if="option.recommended" class="rec">{{ option.recommended }}</span>
                             <span v-if="option.detail" class="d">{{ option.detail }}</span>
-                            <span v-if="results[index]?.names[at]!.length" class="voters">
-                              {{ results[index]!.names[at]!.join(", ") }}
-                            </span>
                           </span>
-                          <span v-if="results[index]" class="count">{{ results[index]!.names[at]!.length }}</span>
+                          <span
+                            v-if="votersOf(index, at).length"
+                            class="faces"
+                            role="img"
+                            :aria-label="namesOf(index, at)"
+                            :title="namesOf(index, at)"
+                          >
+                            <UiAvatar
+                              v-for="(voter, place) in votersOf(index, at).slice(0, FACES)"
+                              :key="place"
+                              :alt="voter.name"
+                              class="face"
+                              size="3xs"
+                              :src="voter.image"
+                            />
+                            <span v-if="votersOf(index, at).length > FACES" class="face more"
+                              >+{{ votersOf(index, at).length - FACES }}</span
+                            >
+                          </span>
+                          <span
+                            v-if="results[index]"
+                            class="count"
+                            :data-none="votersOf(index, at).length ? undefined : ''"
+                            >{{ share(index, at) }}</span
+                          >
                         </button>
                       </li>
                       <li v-if="results[index]" class="tally">
@@ -1193,10 +1220,15 @@ function nextOpen(from: number) {
   border-start-start-radius: 0;
   border-start-end-radius: 0;
 }
-/* Once you have answered, each option fills by its share of the answers, like a poll's bar. */
+/* Once you have answered, each option fills by its share of the answers, like a poll's bar. The fill is the only tint
+   in the row, so its width reads as the share, and your own pick's fill is the darker one. */
 .opt[data-results] {
   position: relative;
   isolation: isolate;
+  overflow: hidden;
+}
+.opt[data-results][aria-pressed="true"]:not(:hover) {
+  background: none;
 }
 .opt[data-results]::before {
   content: "";
@@ -1204,24 +1236,51 @@ function nextOpen(from: number) {
   inset: 0 auto 0 0;
   z-index: -1;
   width: var(--share);
-  border-radius: inherit;
-  background: color-mix(in oklab, var(--ui-text-highlighted) 5%, transparent);
+  background: color-mix(in oklab, var(--ui-text-highlighted) 9%, transparent);
   transition: width 240ms var(--ease);
+}
+.opt[data-results][aria-pressed="true"]::before {
+  background: color-mix(in oklab, var(--ui-text-highlighted) 14%, transparent);
 }
 .count {
   flex: none;
-  min-width: 16px;
+  min-width: 36px;
   font-size: 13px;
   line-height: 20px;
+  font-weight: 500;
   text-align: right;
-  color: var(--ui-text-muted);
+  color: var(--ui-text-highlighted);
   font-variant-numeric: tabular-nums;
 }
-.voters {
-  display: block;
-  font-size: 12px;
-  line-height: 18px;
+.count[data-none] {
+  font-weight: 400;
   color: var(--ui-text-muted);
+}
+/* Who picked the option: overlapping faces, each ringed in the panel's background. */
+.faces {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 20px;
+  padding-left: 4px;
+}
+.face {
+  margin-left: -4px;
+  box-shadow: 0 0 0 1.5px var(--ui-bg);
+}
+.face.more {
+  display: grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: var(--ui-bg-elevated);
+  font-size: 9px;
+  line-height: 1;
+  font-weight: 500;
+  color: var(--ui-text-muted);
+  font-variant-numeric: tabular-nums;
 }
 /* The tally reads in the options' text column, under their titles. */
 .tally {

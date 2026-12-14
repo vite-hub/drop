@@ -182,6 +182,7 @@ export interface DropPick {
   version: number
   at: number
   by: string | null
+  image?: string
   beforeEdit?: true
   mine?: true
 }
@@ -311,9 +312,15 @@ export interface QuizAnswer {
   note?: string
 }
 
+export interface PollVoter {
+  name: string
+  image?: string
+}
+
 export interface QuizResult {
   counts: Record<string, number>
   total: number
+  voters?: Record<string, PollVoter[]>
 }
 
 export interface DropQuiz {

@@ -91,9 +91,9 @@ function votesLines(decision: NonNullable<DropDetail["decisions"]>[number], vers
   const { votes } = decision
   if (!votes) return "Each person answers for themselves. Others' answers show once your user answers it."
   if (!votes.length) return "Each person answers for themselves. Nobody has answered yet."
-  const { names, ownWords } = tally(decision, votes, version)
-  const counts = names.flatMap((voters, at) =>
-    voters.length ? [`${at + 1}. ${decision.options[at]!.title}: ${voters.length}`] : [],
+  const { voters, ownWords } = tally(decision, votes, version)
+  const counts = voters.flatMap((picked, at) =>
+    picked.length ? [`${at + 1}. ${decision.options[at]!.title}: ${picked.length}`] : [],
   )
   const summary = [...counts, ...(ownWords ? [`own words only: ${ownWords}`] : [])].join("; ")
   const each = votes.map(

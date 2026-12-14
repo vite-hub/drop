@@ -227,6 +227,14 @@ const entry = `
               { id: "b", body: "The second", by: "Max", agent: null, version: 1, at: at(14, 25), editedAt: at(14, 26), mine: true },
             ]]
           : undefined
+        // With ?votes, the first question shows its results once answered: the reader's pick, and with ?votes=team five others'.
+        const face = (hue) => "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="4" height="4" fill="hsl(' + hue + ' 55% 45%)"/></svg>')
+        const others = [["Ana", 1, face(190)], ["Leo", 1], ["Mia", 1, face(30)], ["Noor", 1, face(270)], ["Sam", 2]].map(([by, option, image]) => ({
+          id: decision.id, choices: [{ option, title: decision.options[option].title }], question: decision.question, version: 1, at: 1, by, ...(image ? { image } : {}),
+        }))
+        const votes = () => params.has("votes") && picks.value[0]
+          ? [[{ ...picks.value[0], by: "Max", image: face(140), mine: true }, ...(params.get("votes") === "team" ? others : [])]]
+          : undefined
         const answerQuestion = (index, answer, onSaved) => {
           window.answer = answer
           if (params.has("saves")) save(index, answer)
@@ -264,7 +272,7 @@ const entry = `
           decision: () => [
             Vue.h(Decision, {
               hidden: withPrompt && commenting.value,
-              ref: (it) => (window.pill = it), decisions: questions, picks: picks.value, threads, busy: busy.value, onAnswer: answerQuestion,
+              ref: (it) => (window.pill = it), decisions: questions, picks: picks.value, votes: votes(), version: 1, threads, busy: busy.value, onAnswer: answerQuestion,
               ...(mobileModal ? { fullScreenOnPhone: true, collapsed: collapsed.value, "onUpdate:collapsed": value => (collapsed.value = value) } : {}),
             }),
             params.has("general") ? Vue.h(PageTab, { comments: [], canComment: !withPrompt || commenting.value, mode: withPrompt && commenting.value, visible: true }) : null,
@@ -444,7 +452,14 @@ const entry = `
   app.component("ViewerImagePicks", { render: () => null })
   app.component("ViewerPageComposer", Composer)
   app.component("ViewerTyping", Typing)
-  app.component("UiAvatar", { render: () => Vue.h("span", { class: "avatar" }) })
+  // The questions' faces (3xs) draw their picture or initial; the other avatars stay a bare box.
+  app.component("UiAvatar", {
+    props: ["src", "alt", "size"],
+    setup: (props) => () => props.size === "3xs"
+      ? Vue.h("span", { class: "avatar", style: "display:inline-grid;place-items:center;overflow:hidden;width:16px;height:16px;border-radius:9999px;background:var(--ui-bg-elevated);font-size:8px;font-weight:500" },
+          props.src ? Vue.h("img", { src: props.src, alt: props.alt, style: "width:100%;height:100%" }) : props.alt?.[0])
+      : Vue.h("span", { class: "avatar" }),
+  })
   app.component("Icon", { render: () => Vue.h("span", { class: "iconify" }) })
   app.component("NuxtLink", { setup: (_, { attrs, slots }) => () => Vue.h("a", { ...attrs, href: "#download" }, slots.default?.()) })
   app.component("ViewerDeviceButton", { render: () => Vue.h("button", { "aria-label": "Device mode" }, "Device") })
@@ -839,6 +854,64 @@ test("each question row starts with its number and keeps its circle on the first
     })
     assert.ok(box.lines > 1, "the long question wraps")
     assert.ok(Math.abs(box.offset) <= 1, `the circle is centered on the first line, off by ${box.offset}px`)
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("an answered question shows each option's share and the faces of the people who picked it", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 560, height: 700 },
+      reducedMotion: "reduce",
+      deviceScaleFactor: 2,
+    })
+    const rows = () =>
+      page.locator("[data-decision] .panel[data-open] .opt").evaluateAll((options) =>
+        options.map((option) => ({
+          share: option.querySelector(".count")?.textContent.trim(),
+          fill: getComputedStyle(option, "::before").width,
+          who: option.querySelector(".faces")?.getAttribute("aria-label"),
+          faces: [...option.querySelectorAll(".face")].map((face) =>
+            face.querySelector("img") ? "picture" : face.textContent.trim(),
+          ),
+        })),
+      )
+    // The first to answer: the whole bar and their own face on their pick.
+    await openDock(page, "?decision&rich&saves&votes")
+    await page.locator("[data-decision] .panel[data-open] .opt").nth(1).click()
+    const width = (await page.locator("[data-decision] .panel[data-open] .opt").nth(1).boundingBox()).width
+    const first = await rows()
+    assert.deepEqual(
+      first.map((row) => row.share),
+      ["0%", "100%", "0%", "0%"],
+    )
+    assert.deepEqual(
+      first.map((row) => parseFloat(row.fill)),
+      [0, width, 0, 0],
+    )
+    assert.deepEqual(
+      first.map((row) => row.who),
+      [undefined, "You", undefined, undefined],
+    )
+    assert.deepEqual(first[1].faces, ["picture"])
+    await page.mouse.move(0, 0)
+    if (process.env.SHOT) await page.locator("[data-decision]").screenshot({ path: `${process.env.SHOT}-first.png` })
+
+    // With more answers, a row shows three faces, then counts the rest.
+    await openDock(page, "?decision&rich&saves&votes=team")
+    await page.locator("[data-decision] .panel[data-open] .opt").nth(1).click()
+    const team = await rows()
+    assert.deepEqual(
+      team.map((row) => row.share),
+      ["0%", "83%", "17%", "0%"],
+    )
+    assert.equal(team[1].who, "You, Ana, Leo, Mia, Noor")
+    assert.deepEqual(team[1].faces, ["picture", "picture", "L", "+2"])
+    assert.deepEqual(team[2].faces, ["S"])
+    await page.mouse.move(0, 0)
+    if (process.env.SHOT) await page.locator("[data-decision]").screenshot({ path: `${process.env.SHOT}-team.png` })
   } finally {
     await browser.close()
   }

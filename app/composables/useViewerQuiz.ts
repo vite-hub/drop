@@ -60,7 +60,11 @@ export function useViewerQuiz(
         results: Object.fromEntries(
           shown.flatMap((id) => {
             const value = result(id)
-            return value ? [[id, { counts: { ...value.counts }, total: value.total }]] : []
+            if (!value) return []
+            const { counts, total, voters } = value
+            const faces =
+              voters && Object.entries(voters).map(([key, list]) => [key, list.map((voter) => ({ ...voter }))])
+            return [[id, { counts: { ...counts }, total, ...(faces ? { voters: Object.fromEntries(faces) } : {}) }]]
           }),
         ),
         voting: saved
