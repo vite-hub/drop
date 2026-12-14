@@ -50,6 +50,8 @@ Comments use the address above the page, including its query and fragment. The [
 
 If the preview stays blank, press **Open page** to open it directly. The back arrow opens **Review overview**, where **Comment outside Drop** lists the [extension](/docs/extension), script and bookmarklet options available to you.
 
+In **Review overview**, sign in and choose **Follow comments** beside **Comments** to get new comments and replies in your [Inbox](/docs/review#inbox). On a review with a wildcard address, **Follow all previews** covers every matching host. If you also follow the folder, each comment arrives once.
+
 ## Add the script to preview builds {#install}
 
 Add this tag to the site's preview builds, never production. Every preview then shows a **Comments** button to everyone, and with a pattern address, comments from every preview land on the same site review.

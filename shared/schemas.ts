@@ -16,6 +16,20 @@ export const COMMENT_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "im
 
 export const PublishBaseSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(1))
 
+export const InboxFollowSchema = v.object({
+  dropId: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(64), v.description("A site review or folder id."))),
+  folderId: v.optional(
+    v.pipe(
+      v.string(),
+      v.minLength(1),
+      v.maxLength(64),
+      v.description("Folder id from list_folders. Omit when using dropId."),
+    ),
+  ),
+  follow: v.boolean(),
+  queue: v.optional(v.pipe(v.boolean(), v.description("Use a folder you own as an Inbox queue."))),
+})
+
 export const NewDocSchema = v.object({
   filename: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
   content: v.pipe(v.string(), v.maxLength(MAX_FILE_BYTES, "The file exceeds the 4 MiB limit.")),

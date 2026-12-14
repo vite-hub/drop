@@ -78,6 +78,7 @@ export function useSitePreview(drop: Ref<DropDetail>, all: Ref<DropComment[]>) {
     const query = url && reviewQuery(site.value, url)
     const switching = url?.origin !== address.value?.origin
     if (switching) liveCommit.value = undefined
+    if (url?.href === requested.value?.href) initialLocation.value = undefined
     void setQuery({
       preview: query?.get("preview") ?? undefined,
       path: query?.get("path") ?? undefined,

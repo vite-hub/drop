@@ -165,11 +165,14 @@ test("inbox_mark_read sends each id once, and needs at least one", async () => {
 test("inbox_follow follows by default and unfollows on follow: false", async () => {
   await call(inboxFollow, { folderId: "f1" })
   await call(inboxFollow, { folderId: "f1", follow: false })
+  const site = await call(inboxFollow, { dropId: "preview" })
+  assert.deepEqual(site.structuredContent, { dropId: "preview", following: true, queue: false })
   assert.deepEqual(
-    inbox.followInbox.mock.calls.map((args) => args.slice(2)),
+    inbox.followInbox.mock.calls.map((args) => args[2]),
     [
-      ["f1", true, undefined],
-      ["f1", false, undefined],
+      { folderId: "f1", follow: true },
+      { folderId: "f1", follow: false },
+      { dropId: "preview", follow: true },
     ],
   )
 })
@@ -251,7 +254,7 @@ test("agents can list pending tasks and finish or restore only the ids they hand
   await call(inboxList, { view: "queue" })
   assert.equal(inbox.listInbox.mock.calls[0][4], "queue")
   await call(inboxFollow, { folderId: "cards", queue: true })
-  assert.equal(inbox.followInbox.mock.calls[0][4], true)
+  assert.equal(inbox.followInbox.mock.calls[0][2].queue, true)
   for (const done of [true, false]) {
     const result = await call(inboxMarkRead, { ids: ["q:card_1"], done })
     assert.equal(result.structuredContent.done, done)

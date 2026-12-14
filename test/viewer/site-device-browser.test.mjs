@@ -62,6 +62,7 @@ const entry = `
     route.query = Object.fromEntries(url.searchParams)
   }
   window.useRequestURL = () => new URL(location.href)
+  window.useMe = () => ({ data: Vue.ref(null) })
   window.useExtension = () => ({ prompt: Vue.ref(true), link: Vue.ref("/extension") })
   window.COMMENT_ICON = "comment"
   window.reviewing = Vue.ref(false)
@@ -82,7 +83,7 @@ const entry = `
       const comments = Vue.ref(window.fixture?.comments ?? [])
       const preview = window.preview = useSitePreview(drop, comments)
       const site = preview
-      const threadComment = Vue.computed(() => comments.value.find(item => item.n === Number(route.query.comment)))
+      const threadComment = Vue.computed(() => preview.scoped(comments.value).find(item => item.n === Number(route.query.comment)))
       const threadVisible = Vue.ref(true)
       const hideComments = () => threadVisible.value = false
       ${navigateSite}
@@ -434,6 +435,23 @@ test("a linked thread survives an initial redirect but closes on later browsing"
     await browser.close()
   }
 }, 30_000)
+
+test("submitting the original preview address retries it after an initial redirect", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, errors } = await review(browser, { redirects: true })
+    await page.goto("https://drop.test/?preview=pr42&path=/plans")
+    await page.waitForFunction(() => preview.address.value.pathname === "/plans/")
+    await page.route(buildUrl + "/plans", (route) => route.fulfill({ contentType: "text/html", body: "Plans" }))
+    const address = page.getByRole("textbox", { name: "Address of the page under review" })
+    await address.fill(buildUrl + "/plans")
+    await address.press("Enter")
+    await page.frameLocator("iframe").getByText("Plans", { exact: true }).waitFor()
+    assert.deepEqual(errors, [])
+  } finally {
+    await browser.close()
+  }
+}, 20_000)
 
 test("a read-only link has an escape from a blocked frame and ignores another build's thread", async () => {
   const browser = await chromium.launch()

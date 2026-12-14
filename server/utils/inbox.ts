@@ -16,6 +16,7 @@ import {
   type InboxPage,
   type InboxSend,
 } from "#shared/inbox"
+import type { InboxFollowSchema } from "#shared/schemas"
 import type { AgentMetadata } from "#shared/agent"
 import { declaredAgent, knownAgent } from "#shared/agents"
 import { dropPath } from "#shared/links"
@@ -31,10 +32,9 @@ import { teamsOfPeople } from "./teams"
 
 const rankOf = (column: string) => sql.raw(`(CASE ${column} WHEN 'mention' THEN 2 WHEN 'reply' THEN 1 ELSE 0 END)`)
 
-const unknownFolder = () => new HTTPError({ status: 404, statusText: "No folder you can follow with that id." })
 const unknownConversation = () => new HTTPError({ status: 404, statusText: "No conversation like that." })
 
-const readable = (drop: DropRow | undefined, who: Identity | null): drop is DropRow =>
+const readable = (drop: DropRow | null | undefined, who: Identity | null): drop is DropRow =>
   Boolean(drop && !drop.expired && !privateNote(drop) && permissions(drop, who).view)
 
 type Reach = { kind: "mention" | "reply" | "comment"; folderId: string | null }
@@ -65,22 +65,23 @@ export async function deliverComment(thread: CommentThread, message: CommentMess
   const found = reaches(written, message, only)
   if (!only) {
     const folders = [drop, ...(drop.ancestors ?? [])].filter((node) => node.kind === "folder").map((node) => node.id)
-    if (folders.length) {
+    const targets = drop.kind === "site" ? [...folders, drop.id] : folders
+    if (targets.length) {
       const followers = await db
-        .select({ userId: inboxFollows.userId, folderId: inboxFollows.folderId })
+        .select({ userId: inboxFollows.userId, target: inboxFollows.dropId })
         .from(inboxFollows)
         .where(
           and(
             eq(inboxFollows.queue, false),
-            inArray(inboxFollows.folderId, folders),
+            inArray(inboxFollows.dropId, targets),
             sql`${inboxFollows.at} <= ${message.createdAt}`,
           ),
         )
-      for (const { userId, folderId } of followers.sort(
-        (a, b) => folders.indexOf(b.folderId) - folders.indexOf(a.folderId),
+      for (const { userId, target } of followers.sort(
+        (a, b) => targets.indexOf(a.target) - targets.indexOf(b.target),
       )) {
-        if (userId !== message.author.id && (!found.has(userId) || found.get(userId)?.kind === "comment"))
-          found.set(userId, { kind: "comment", folderId })
+        if (userId !== message.author.id && !found.has(userId))
+          found.set(userId, { kind: "comment", folderId: target === drop.id && drop.kind === "site" ? null : target })
       }
     }
   }
@@ -308,7 +309,7 @@ function dropOf(drop: DropRow, n?: number | null, page?: string | null, version?
 
 const summary = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 80)
 
-function toItem(row: Row, drops: Map<string, DropRow>, who: Identity): InboxItem | null {
+function toItem(row: Row, drops: Map<string, DropRow>, who: Identity, sites?: Map<string, number>): InboxItem | null {
   const drop = row.drop_id ? drops.get(row.drop_id) : undefined
   const visible = readable(drop, who) ? drop : undefined
   const writer =
@@ -359,8 +360,15 @@ function toItem(row: Row, drops: Map<string, DropRow>, who: Identity): InboxItem
       ...(row.link ? { link: row.link } : {}),
     }
   if (!visible) return null
-  const folder = row.folder_id ? visible.ancestors?.find((node) => node.id === row.folder_id) : undefined
-  if (row.folder_id && (!folder || !readable(drops.get(row.folder_id), who))) return null
+  const folder =
+    row.folder_id && readable(drops.get(row.folder_id), who)
+      ? visible.ancestors?.find((node) => node.id === row.folder_id)
+      : undefined
+  if (!folder && row.kind === "task") return null
+  if (!folder && row.kind === "comment") {
+    const since = sites?.get(visible.id)
+    if (since === undefined || since > row.at) return null
+  }
   return {
     ...base,
     subject: visible.title,
@@ -380,23 +388,27 @@ export async function listInbox(
   folderId?: string,
 ): Promise<InboxPage> {
   const followed = await db
-    .select({ id: inboxFollows.folderId, queue: inboxFollows.queue })
+    .select({ id: inboxFollows.dropId, queue: inboxFollows.queue, at: inboxFollows.at })
     .from(inboxFollows)
     .where(eq(inboxFollows.userId, who.userId))
-    .orderBy(inboxFollows.at, inboxFollows.folderId)
+    .orderBy(inboxFollows.at, inboxFollows.dropId)
 
   const items: InboxItem[] = []
   const known = await findDrops(
     followed.map(({ id }) => id),
     event,
   )
-  const followedFolders = followed.flatMap(({ id, queue }) => {
-    const folder = known.get(id)
-    return readable(folder, who) && folder.kind === "folder"
-      ? [{ id, title: folder.title, updatedAt: folder.updatedAt, ...(queue ? { queue } : {}) }]
-      : []
-  })
-  const following = followedFolders.map(({ id }) => id)
+  const sites = new Map<string, number>()
+  const following: string[] = []
+  const followedFolders: InboxPage["followedFolders"] = []
+  for (const { id, queue, at } of followed) {
+    const drop = known.get(id)
+    if (!readable(drop, who)) continue
+    if (drop.kind === "site") sites.set(id, at)
+    following.push(id)
+    if (drop.kind === "folder")
+      followedFolders.push({ id, title: drop.title, updatedAt: drop.updatedAt, ...(queue ? { queue } : {}) })
+  }
   const hasQueue = followedFolders.some((folder) => folder.queue)
   const fetched = INBOX_PAGE * 2
   let from = cursorFrom(cursor)
@@ -417,7 +429,7 @@ export async function listInbox(
       row.drop_id === folderId ||
       Boolean(row.drop_id && known.get(row.drop_id)?.ancestors?.some((node) => node.id === folderId))
     for (const row of rows) {
-      const item = !folderId || inFolder(row) ? toItem(row, known, who) : null
+      const item = !folderId || inFolder(row) ? toItem(row, known, who, sites) : null
       if (item) items.push(item)
       if (items.length > INBOX_PAGE) break
       from = { at: row.at, id: row.id }
@@ -502,24 +514,47 @@ export async function readInbox(event: H3Event, who: Identity, ids: string[], do
   return { ok: true as const }
 }
 
-export async function followInbox(event: H3Event, who: Identity, folderId: string, follow: boolean, queue?: boolean) {
+export async function followInbox(event: H3Event, who: Identity, input: v.InferOutput<typeof InboxFollowSchema>) {
+  const { follow, queue } = input
+  const dropId = input.dropId ?? input.folderId
+  if (!dropId || (input.dropId && input.folderId))
+    throw new HTTPError({ status: 400, statusText: "Name one folder or site." })
   if (!follow) {
+    const mine = eq(inboxDeliveries.userId, who.userId)
+    const alsoFollowedSite = sql`EXISTS (
+      SELECT 1 FROM inbox_follows f WHERE f.user_id = inbox_deliveries.user_id
+        AND f.folder_id = inbox_deliveries.drop_id AND f.at <= inbox_deliveries.at AND f.queue = 0
+    )`
     await db.batch([
-      db.delete(inboxFollows).where(and(eq(inboxFollows.userId, who.userId), eq(inboxFollows.folderId, folderId))),
+      db.delete(inboxFollows).where(and(eq(inboxFollows.userId, who.userId), eq(inboxFollows.dropId, dropId))),
+      db
+        .update(inboxDeliveries)
+        .set({ folderId: null })
+        .where(and(mine, eq(inboxDeliveries.folderId, dropId), alsoFollowedSite)),
       db
         .delete(inboxDeliveries)
-        .where(and(eq(inboxDeliveries.userId, who.userId), eq(inboxDeliveries.folderId, folderId))),
+        .where(
+          and(
+            mine,
+            eq(inboxDeliveries.kind, "comment"),
+            sql`coalesce(${inboxDeliveries.folderId}, ${inboxDeliveries.dropId}) = ${dropId}`,
+          ),
+        ),
     ])
     return { ok: true as const }
   }
-  const folder = await findDrop(folderId, event)
-  if (!folder || folder.kind !== "folder" || !readable(folder, who) || (queue && folder.ownerId !== who.userId))
-    throw unknownFolder()
+  const drop = await findDrop(dropId, event)
+  if (
+    !readable(drop, who) ||
+    (drop.kind !== "folder" && drop.kind !== "site") ||
+    (queue && (drop.kind !== "folder" || drop.ownerId !== who.userId))
+  )
+    throw new HTTPError({ status: 404, statusText: "No folder or site you can follow with that id." })
   const [subscription] = await db
     .insert(inboxFollows)
-    .values({ userId: who.userId, folderId: folder.id, at: Date.now(), queue })
+    .values({ userId: who.userId, dropId, at: Date.now(), queue })
     .onConflictDoUpdate({
-      target: [inboxFollows.userId, inboxFollows.folderId],
+      target: [inboxFollows.userId, inboxFollows.dropId],
       set: { queue: queue ?? sql`inbox_follows.queue` },
     })
     .returning({ queue: inboxFollows.queue })
@@ -608,7 +643,7 @@ export async function sendInbox(event: H3Event, who: Identity, raw: InboxSend, d
   if (kind === "share" && !input.dropId && !input.link)
     throw new HTTPError({ status: 400, statusText: "Name the drop or link to share." })
   const [drop] = await Promise.all([input.dropId ? findDrop(input.dropId, event) : null, limitInbox(event, who)])
-  if (input.dropId && !readable(drop ?? undefined, who))
+  if (input.dropId && !readable(drop, who))
     throw new HTTPError({ status: 404, statusText: "No drop you can open with that id." })
   const recipientId = await counterpart(who, input)
   if (recipientId === who.userId && input.to && kind !== "review")

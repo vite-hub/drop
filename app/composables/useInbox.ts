@@ -106,16 +106,16 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
     if (selected.some((item) => item.kind === "comment" || item.kind === "share")) await refresh()
   }
 
-  async function follow(folderId: string, on: boolean) {
+  async function follow(dropId: string, on: boolean) {
     const before = page.data.value
-    const rest = before.following.filter((id) => id !== folderId)
-    page.data.value = { ...before, following: on ? [...rest, folderId] : rest }
+    const rest = before.following.filter((id) => id !== dropId)
+    page.data.value = { ...before, following: on ? [...rest, dropId] : rest }
     try {
-      await $fetch("/api/inbox/follow", { method: "PUT", body: { folderId, follow: on } })
+      await $fetch("/api/inbox/follow", { method: "PUT", body: { dropId, follow: on } })
       await refresh()
     } catch (error) {
       page.data.value = { ...page.data.value, following: before.following }
-      notify.fail(on ? "Couldn't follow the folder" : "Couldn't unfollow the folder", error)
+      notify.fail(on ? "Couldn't follow comments" : "Couldn't stop following comments", error)
     }
   }
 
