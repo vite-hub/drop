@@ -1407,6 +1407,9 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   await thread.filter({ hasText: "Have you bought the tickets?" }).waitFor()
   checkKept(check, await kept(page), "switching threads")
   check(await until(async () => (await inbox()).every(Boolean)), "both are now read")
+  await thread.getByRole("button", { name: "Back to comments" }).click()
+  await page.locator(`button[data-thread-id="${first.id}"]`).filter({ hasText: "Have you bought the tickets?" }).click()
+  await thread.filter({ hasText: "Have you bought the tickets?" }).locator("textarea:focus").waitFor()
   const inboxSelection = page.url()
   const path = await openDrop.getAttribute("href")
   assert.match(path, /^\/d\//)
@@ -1473,8 +1476,6 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   }
   await api(owner, "/api/inbox/follow", { folderId: folder.id, follow: true, queue: true }, "PUT")
   const page = await tab(owner)
-  await page.goto(new URL(`/inbox?folder=${folder.id}`, origin).href)
-  await page.getByRole("button", { name: "Folder: Decisions" }).waitFor()
   const selected = (title) => page.locator('button[aria-current="true"]').filter({ hasText: title }).waitFor()
   const preview = (title) =>
     page.frameLocator(`iframe[title="${title}"]:not([inert])`).getByRole("heading", { name: title })
@@ -1487,6 +1488,8 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
     await releaseTickets.promise
     await route.continue()
   })
+  await page.goto(new URL(`/inbox?folder=${folder.id}`, origin).href)
+  await page.getByRole("button", { name: "Folder: Decisions" }).waitFor()
   await page.getByRole("button", { name: /Pick a hotel/ }).waitFor()
   check(
     !(await page.locator("#drop-panel-inbox-list li").getByRole("button", { name: "Done", exact: true }).count()),
@@ -1515,12 +1518,14 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
     await selected("Book tickets")
     assert.ok(await until(() => loadingTickets), "the incoming card's comments are still loading")
     await preview("Pick a hotel").waitFor()
+    await page.locator(".loading-drop").waitFor()
     await bar.getByRole("button", { name: "Done", exact: true }).waitFor({ state: "hidden" })
   } finally {
     releaseTickets.resolve()
     await page.unrouteAll({ behavior: "wait" })
   }
   await preview("Book tickets").waitFor()
+  await page.locator(".loading-drop").waitFor({ state: "hidden" })
   await bar.getByRole("button", { name: "Done", exact: true }).waitFor()
   await page.keyboard.press("k")
   await selected("Pick a hotel")

@@ -100,14 +100,14 @@ const nav = computed<InboxNav | undefined>(() =>
 )
 const scroll = useTemplateRef("scroll")
 const loadingDrop = ref(false)
-// j and k should land on a drop that is already loaded: keep the one you leave, and load two rows each way.
-function warmNear() {
+function warmNear(renew = false) {
   if (composing.value || (itemId.value && rowIndex.value === -1)) return
   const at = Math.max(rowIndex.value, 0)
   for (const row of rows.value.slice(Math.max(0, at - 2), at + 3)) {
     const query = inboxQuery(row)
-    if (row.drop && query.drop && row.drop.id !== dropId.value)
-      warmDrop(row.drop, { version: Number(query.v) || undefined })
+    const rowVersion = Number(query.v) || undefined
+    if (row.drop && query.drop && (query.drop !== dropId.value || rowVersion !== version.value))
+      warmDrop(row.drop, { version: rowVersion, renew })
   }
 }
 if (import.meta.client) {
@@ -119,7 +119,7 @@ if (import.meta.client) {
     holdPrefetched(prefetchedDropKey(leftDrop), shown(leftDrop))
     holdPrefetched(keys.comments(left, leftVersion), shown(keys.comments(left, leftVersion)))
   })
-  watchEffect(warmNear)
+  watchEffect(() => warmNear())
 }
 async function step(by: number) {
   if (composing.value || document.querySelector('[aria-modal="true"], :modal')) return false
@@ -300,13 +300,13 @@ function inboxAction(id: string, shownVersion: number | undefined, threadId?: st
 }
 
 const visibility = useDocumentVisibility()
-function refreshVisible() {
+function refreshVisible(renew = false) {
   if (visibility.value !== "visible") return
   void refresh()
-  warmNear()
+  warmNear(renew)
 }
-useIntervalFn(refreshVisible, 60_000)
-watch(visibility, refreshVisible)
+useIntervalFn(() => refreshVisible(true), 60_000)
+watch(visibility, () => refreshVisible())
 watch(visibility, (state) => later.hide(state !== "visible"), { immediate: true })
 useEventListener("pagehide", () => later.flush(true))
 onScopeDispose(() => later.flush(true))

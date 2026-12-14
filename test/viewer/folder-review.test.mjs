@@ -171,6 +171,25 @@ test("Inbox preloads a queued version and its comments without replacing the lat
   assert.deepEqual(direct(keys.drop("queued", 3), app, initial), { url: "/api/drops/queued" })
 })
 
+test("an Inbox refresh renews warmed details and comments before expiry", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] })
+  let revision = 1
+  const fetch = vi.fn(async () => ({ revision }))
+  mockViewer(fetch)
+  vi.stubGlobal("navigator", { onLine: true })
+  for (const [name, value] of Object.entries({ keys, prefetch, prefetchedDropKey })) vi.stubGlobal(name, value)
+  const item = { id: "queued" }
+  warmDrop(item, { version: 3 })
+  await new Promise(setImmediate)
+  vi.setSystemTime(Date.now() + 59_000)
+  revision = 2
+  warmDrop(item, { version: 3, renew: true })
+  await new Promise(setImmediate)
+  assert.equal(fetch.mock.calls.length, 4)
+  assert.deepEqual(await takePrefetched(prefetchedDropKey(keys.drop(item.id, 3))), { revision: 2 })
+  assert.deepEqual(await takePrefetched(keys.comments(item.id, 3)), { revision: 2 })
+})
+
 test("an open folder item fetches its neighbours ahead, and each one is served once", async () => {
   const fetch = vi.fn(async (url) => ({ url }))
   mockViewer(fetch)

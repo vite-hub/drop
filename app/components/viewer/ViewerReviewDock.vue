@@ -9,7 +9,6 @@ const props = defineProps<{
   settle?: () => Promise<void>
   folded?: boolean
   handleLabel?: string
-  // Opened for the user rather than by them, as for an inbox item's comment: leave focus where it is.
   keepFocus?: boolean
 }>()
 const emit = defineEmits<{ close: [] }>()
