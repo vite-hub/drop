@@ -560,6 +560,34 @@ test("Open in Drop opens reviews by token and documents by handle", async () => 
   }
 })
 
+test("the thread opens its comment in Drop and copies links to the comment and individual replies", async () => {
+  const browser = await chromium.launch()
+  try {
+    const reply = { id: "m+2", author: { name: "Ben" }, body: "Fixed", createdAt: 1, images: [] }
+    const { context, page, pill } = await open(browser, "", { threads: [{ ...THREADS[0], replies: [reply] }] })
+    await context.grantPermissions([], { origin: DROP })
+    await serveOpenPage(context)
+    await pickFromMenu(pill, "list")
+    const thread = page.getByRole("dialog", { name: "Comment #1" })
+    for (const [name, suffix] of [
+      ["Copy comment link", ""],
+      ["Copy reply link", "&reply=m%2B2"],
+    ]) {
+      const [popup] = await Promise.all([context.waitForEvent("page"), thread.getByRole("button", { name }).click()])
+      await popup.getByRole("button", { name: "Copy link" }).waitFor()
+      assert.equal(await popup.locator("p").textContent(), DROP + "/d/t/review?comment=1" + suffix)
+      await popup.close()
+    }
+    const [opened] = await Promise.all([
+      context.waitForEvent("page"),
+      thread.getByRole("button", { name: "Open comment #1 in Drop" }).click(),
+    ])
+    await opened.waitForURL(DROP + "/drops/t?comment=1")
+  } finally {
+    await browser.close()
+  }
+})
+
 test("Open in Drop with ?share=1 sends the reviewer to the drop with ?share=1", async () => {
   const browser = await chromium.launch()
   try {

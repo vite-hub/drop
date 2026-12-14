@@ -213,6 +213,10 @@ describe("linked", () => {
     expect(popup).toHaveBeenCalledWith(
       expect.objectContaining({ url: expect.stringMatching(/\/review\/open\?prompt#review-/), type: "popup" }),
     )
+    await ask({ type: "open", what: "copy-link", comment: 5, reply: "a+b" })
+    expect(popup).toHaveBeenCalledWith(
+      expect.objectContaining({ url: expect.stringMatching(/\/review\/open\?copy=&comment=5&reply=a%2Bb#review-/) }),
+    )
   })
 
   test("a request from another version of the script is refused", async () => {

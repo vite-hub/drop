@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { chromium } from "playwright"
 import { test } from "vite-plus/test"
 import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
+import { pickFromMenu } from "./pill-menu.mjs"
 
 const SITE = "https://site.test"
 const DROP = "https://drop.test"
@@ -22,7 +23,6 @@ const thread = (n, selector, replies) => ({
   replies,
 })
 
-// Three comments on three buttons far apart: none answered, answered by one person (twice), three people, and four.
 const THREADS = [
   thread(1, "#a", []),
   thread(2, "#b", [reply(PEOPLE[0], 1), reply(PEOPLE[0], 2), reply(MAX, 3)]),
@@ -103,6 +103,43 @@ test("a comment's pin shows who replied: nothing for none, one, three, and more 
   }
 })
 
+test("All comments shows each other replier once and counts every reply", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, ui } = await open(browser, {
+      threads: () => [...THREADS.slice(0, 3), { ...THREADS[3], resolved: true }],
+    })
+    await page.setViewportSize({ width: 320, height: 600 })
+    await pickFromMenu(ui, "list")
+    const row = (n) => ui.locator(`.list .row-item[data-n="${n}"]`)
+    await row(1).waitFor()
+    assert.equal(await row(1).locator(".repliers").count(), 0)
+    assert.deepEqual(await row(2).getByRole("img", { name: "Replies from Ben Ortiz", exact: true }).allTextContents(), [
+      "BO",
+    ])
+    assert.equal(await row(2).getByTitle("3 replies").textContent(), "3")
+    assert.equal(await row(3).locator(".chip").count(), 3)
+    await ui.locator(".list .history").click()
+    assert.equal(await row(4).locator(".chip").count(), 3)
+    assert.equal(await row(4).getByTitle("4 replies").textContent(), "4")
+    assert.equal(await row(4).locator(".more").count(), 0)
+    assert.equal(
+      await row(4).locator(".repliers").getAttribute("title"),
+      "Replies from Ben Ortiz, Cleo Park, Dan Wu, Eva Roy",
+    )
+    assert.ok(await row(4).locator("b").isVisible())
+    assert.ok(
+      await row(4)
+        .locator(".meta")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    )
+    await row(2).locator(".chip").click()
+    await ui.locator(".thread").getByText("Note 2", { exact: true }).waitFor()
+  } finally {
+    await browser.close()
+  }
+})
+
 // An agent replying through the author's account comes with its own participant, its name and its logo's path on Drop.
 test("a pin shows an agent that replied through the author's account, once, with its logo, and not the author's own reply", async () => {
   const browser = await chromium.launch()
@@ -133,6 +170,19 @@ test("a pin shows an agent that replied through the author's account, once, with
     }
     assert.ok(logos.every((url) => url === DROP + "/agents/claude.svg") && logos.length > 0)
     assert.equal(await pin(3).locator(".chip").count(), 0, "the author's own reply is not an answer")
+    await pickFromMenu(ui, "list")
+    const rows = ui.locator(".list .row-item")
+    await rows.nth(1).waitFor()
+    assert.equal(await rows.nth(1).getByRole("img", { name: "Replies from Claude", exact: true }).count(), 1)
+    await rows.nth(1).locator(".chip img").waitFor()
+    assert.equal(await rows.nth(1).getByTitle("2 replies").locator("svg").count(), 0)
+    assert.equal(await rows.nth(2).locator(".repliers").count(), 0)
+    const count = rows.nth(2).getByTitle("1 reply")
+    assert.equal(await count.textContent(), "1")
+    assert.ok(await count.locator("svg").isVisible())
+    const name = await rows.nth(2).locator("b").boundingBox()
+    const time = await rows.nth(2).locator("time").boundingBox()
+    assert.ok(time.x - (name.x + name.width) < (await count.boundingBox()).x - (time.x + time.width))
   } finally {
     await browser.close()
   }
