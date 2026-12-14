@@ -127,6 +127,7 @@ test("a sent comment's pin shows before its screenshot and Drop's answer, and th
     await sending.waitFor({ state: "attached" })
     assert.equal(await ui.locator(".pop").isHidden(), true)
     assert.equal(drop.posts.length, 0)
+    await page.mouse.click(10, 10)
     // Nothing else opens while it's on its way: the note stays for a send that fails.
     await ui.getByRole("button", { name: /^Comments\b/ }).click()
     await ui.getByText("Sending your comment…").waitFor()
@@ -170,7 +171,7 @@ test("a sent comment joins an existing pin's group after Drop answers, with both
   }
 }, 20_000)
 
-test("the composer keeps keyboard focus and Send in view and can be canceled by touch", async () => {
+test("the composer keeps keyboard focus and Send in view, survives a swipe, and dismisses on a tap", async () => {
   const browser = await chromium.launch()
   try {
     const { drop, page, ui } = await open(browser, html, { hasTouch: true })
@@ -191,6 +192,21 @@ test("the composer keeps keyboard focus and Send in view and can be canceled by 
     assert.equal(await note.inputValue(), draft)
     assert.ok(await note.evaluate((node) => node.matches(":focus")))
     assert.equal(await ui.locator(".pop .field").getByRole("button").count(), 2)
+
+    await page.evaluate(() => {
+      document.body.style.height = "3000px"
+      document.addEventListener("scrollend", () => (window.swipeEnded = true), { once: true })
+    })
+    const cdp = await page.context().newCDPSession(page)
+    const touch = (type, y) =>
+      cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 10, y }] })
+    await touch("touchStart", 450)
+    for (let y = 430; y >= 150; y -= 20) await touch("touchMove", y)
+    await touch("touchEnd")
+    await page.waitForFunction(() => window.swipeEnded && scrollY > 100, null, { timeout: 5000 })
+    assert.ok(await note.isVisible(), "scrolling outside the composer keeps it open")
+    assert.equal(await note.inputValue(), draft)
+
     await page.touchscreen.tap(10, 10)
     assert.ok(await note.isHidden())
     assert.equal(drop.posts.length, 0)

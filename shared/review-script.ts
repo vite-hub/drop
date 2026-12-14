@@ -1968,10 +1968,11 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     startDrawing();
   }
   function toggleList() { if (list.hidden || listOnly) openList(); else list.hidden = true; }
-  // An outside press dismisses the active comment or list.
+  addEventListener("click", (e) => {
+    if (e.isTrusted && !pop.hidden && !busy && e.button === 0 && !e.composedPath().includes(host)) cancel();
+  }, true);
   addEventListener("pointerdown", (e) => {
     if (e.composedPath().includes(host)) return;
-    if (!pop.hidden && !busy && e.button === 0) cancel();
     if (!thread.hidden) closeThread();
     list.hidden = true;
     closeFolderList();
