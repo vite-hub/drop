@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DropMark from "../../../../app/components/DropMark.vue"
 import UiAvatar from "../../../../app/components/ui/Avatar.vue"
 import UiButton from "../../../../app/components/ui/Button.vue"
 import UiSwitch from "../../../../app/components/ui/Switch.vue"
@@ -51,58 +52,56 @@ const openOptions = () => browser.runtime.openOptionsPage()
 </script>
 
 <template>
-  <main class="flex w-80 flex-col text-sm">
-    <header class="flex items-center gap-2 px-4 pt-4">
-      <Icon name="i-mingcute-world-2-line" class="size-4 shrink-0 text-muted" />
-      <span class="truncate font-mono text-sm text-highlighted" data-testid="site">{{ siteHost ?? "No site" }}</span>
+  <main class="flex w-80 flex-col text-sm text-pretty">
+    <header class="flex items-center gap-3 border-b border-default py-2 pr-2 pl-4">
+      <DropMark class="h-4 w-7 shrink-0" />
+      <h1 class="min-w-0 flex-1 truncate font-medium text-highlighted" :title="siteHost" data-testid="site">
+        {{ siteHost ?? "Drop" }}
+      </h1>
+      <UiButton variant="ghost" icon="i-mingcute-settings-3-line" aria-label="Settings" @click="openOptions" />
     </header>
-    <p v-if="siteNote" class="px-4 pt-1 pb-3 text-xs text-muted">{{ siteNote }}</p>
+    <template v-if="state">
+      <p v-if="siteNote" class="p-4 text-muted">{{ siteNote }}</p>
 
-    <div v-if="state?.account && siteAccess === false" class="flex flex-col gap-2 px-4 pt-4">
-      <UiButton block label="Restore site access" @click="connect" />
-      <p class="text-center text-xs text-muted">
-        Allow your browser to reach your Drop again so you can send comments.
-      </p>
-    </div>
-    <div v-else-if="state && !state.account" class="flex flex-col gap-2 px-4 pt-4">
-      <UiButton block label="Connect to Drop" @click="connect" />
-      <p class="text-center text-xs text-muted">You can measure and draw without it. Sending a comment needs it.</p>
-    </div>
+      <div v-if="state.account && siteAccess === false" class="flex flex-col gap-2 border-b border-default p-4">
+        <UiButton block label="Restore site access" @click="connect" />
+        <p class="text-xs text-muted">Allow your browser to reach your Drop again so you can send comments.</p>
+      </div>
+      <div v-else-if="!state.account" class="flex flex-col gap-2 border-b border-default p-4">
+        <UiButton block label="Connect to Drop" @click="connect" />
+        <p class="text-xs text-muted">Measure and draw without connecting. Connect to send comments.</p>
+      </div>
 
-    <section v-if="site && !site.blocked" class="flex flex-col gap-3 p-4" aria-labelledby="hand-heading">
-      <h2 id="hand-heading" class="text-xs font-medium text-muted">Show the Drop hand</h2>
-      <UiSwitch
-        :model-value="everywhere || site.kept"
-        label="On this site"
-        :description="
-          everywhere
-            ? 'The hand appears on all sites. Change this in Settings.'
-            : 'Show the hand automatically when you visit this site.'
-        "
-        :disabled="everywhere"
-        :loading="busy === 'site.keep'"
-        @update:model-value="setKept"
-      />
-    </section>
+      <section v-if="site && !site.blocked" class="flex flex-col gap-2 p-4" aria-labelledby="hand-heading">
+        <h2 id="hand-heading" class="label-mono">Show the Drop hand</h2>
+        <UiSwitch
+          class="flex-row-reverse justify-between gap-3"
+          :model-value="everywhere || site.kept"
+          label="On this site"
+          :description="
+            everywhere
+              ? 'The hand appears on all sites. Change this in Settings.'
+              : 'Show the hand automatically on future visits.'
+          "
+          :disabled="everywhere"
+          :loading="busy === 'site.keep'"
+          @update:model-value="setKept"
+        />
+      </section>
 
-    <p v-if="error" class="px-4 pb-3 text-xs text-error" role="alert">{{ error }}</p>
-
-    <footer class="flex items-center gap-3 border-t border-default px-4 py-3">
-      <template v-if="state?.account">
-        <UiAvatar :alt="who" size="sm" />
-        <div class="min-w-0 flex-1">
-          <p class="truncate text-sm text-highlighted" data-testid="account">{{ who }}</p>
-          <p class="truncate font-mono text-xs text-muted">{{ hostOf(state.drop) }}</p>
-        </div>
-      </template>
-      <p v-else class="flex-1 text-sm text-muted">Not connected</p>
-      <UiButton
-        variant="ghost"
-        size="sm"
-        icon="i-mingcute-settings-3-line"
-        aria-label="Settings"
-        @click="openOptions"
-      />
-    </footer>
+      <footer class="flex items-center gap-3 border-t border-default bg-muted px-4 py-3">
+        <template v-if="state.account">
+          <UiAvatar :alt="who" size="sm" />
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-sm text-highlighted" data-testid="account">{{ who }}</p>
+            <p class="truncate font-mono text-xs text-muted">{{ hostOf(state.drop) }}</p>
+          </div>
+        </template>
+        <p v-else class="flex-1 text-sm text-muted">
+          Not connected · <span class="font-mono text-xs wrap-anywhere">{{ hostOf(state.drop) }}</span>
+        </p>
+      </footer>
+    </template>
+    <p v-if="error" class="p-4 text-sm text-error" role="alert">{{ error }}</p>
   </main>
 </template>

@@ -109,15 +109,14 @@ async function run(drop: string) {
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
+  <div class="flex flex-col gap-2">
     <UiRadioGroup
       v-model="where"
-      variant="card"
       legend="Where is your Drop?"
       :ui="{
         legend: 'sr-only',
-        fieldset: 'gap-y-3',
-        item: 'p-4 has-data-[state=checked]:border-inverted has-data-[state=checked]:ring-1 has-data-[state=checked]:ring-inverted',
+        fieldset: 'gap-0 -mx-3',
+        item: 'rounded-md px-3 py-2.5 transition-colors hover:bg-muted active:bg-elevated',
       }"
       :items="[
         { value: 'hosted', label: 'Drop', description: 'drop.vitehub.dev' },
@@ -137,7 +136,8 @@ async function run(drop: string) {
           v-model="address"
           class="flex-1"
           :ui="{ base: 'font-mono' }"
-          :highlight="failed"
+          :aria-invalid="failed"
+          aria-describedby="address-status"
           :readonly="busy"
           placeholder="drop.example.com"
           autocomplete="off"
@@ -147,7 +147,7 @@ async function run(drop: string) {
         <UiButton type="submit" variant="outline" label="Check" :loading="busy" />
       </div>
 
-      <div aria-live="polite" class="text-sm" data-testid="drop-status">
+      <div id="address-status" aria-live="polite" class="text-sm wrap-anywhere" data-testid="drop-status">
         <p v-if="status.kind === 'idle'" class="text-muted">
           If your browser asks, choose Allow to check this address. You’ll connect your account separately.
         </p>

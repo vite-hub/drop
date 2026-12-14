@@ -12,23 +12,22 @@ const choice = defineModel<Hand>("choice", { default: "press" })
   <div class="flex flex-col gap-4">
     <UiRadioGroup
       v-model="choice"
-      variant="card"
       legend="Where should the hand show?"
       :ui="{
         legend: 'sr-only',
-        fieldset: 'gap-y-3',
-        item: 'p-4 has-data-[state=checked]:border-inverted has-data-[state=checked]:ring-1 has-data-[state=checked]:ring-inverted',
+        fieldset: 'gap-0 -mx-3',
+        item: 'rounded-md px-3 py-2.5 transition-colors hover:bg-muted active:bg-elevated',
       }"
       :items="[
         {
           value: 'press',
-          label: 'Only when I press the Drop button',
-          description: 'Pages stay as they are until you press Drop in the toolbar.',
+          label: 'When I click Drop',
+          description: 'The hand stays hidden except on sites you’ve saved.',
         },
         {
           value: 'everywhere',
           label: 'On every page',
-          description: 'The hand waits in the corner of every page. Click it to comment.',
+          description: 'Show the hand automatically on all supported sites.',
         },
       ]"
     >
@@ -42,16 +41,17 @@ const choice = defineModel<Hand>("choice", { default: "press" })
 
     <p v-if="denied" class="flex gap-2 text-sm text-error" role="alert" data-testid="hand-denied">
       <Icon name="i-mingcute-warning-line" class="mt-0.5 size-4 shrink-0" />
-      <span>Your browser said no, so the hand shows only when you press Drop. You can change this later.</span>
+      <span>Access denied. Select “On every page” again and choose Allow to retry.</span>
     </p>
     <div
       v-else-if="choice === 'everywhere' && current !== 'everywhere'"
       class="rounded-lg bg-elevated p-4 text-sm"
       data-testid="hand-warning"
     >
-      <p class="font-medium text-highlighted">Your browser will warn you next</p>
+      <p class="font-medium text-highlighted">Allow access to all sites</p>
       <p class="mt-1 text-muted">
-        It says Drop can "read and change all your data on all websites". Drop only draws the hand and your comments.
+        When you save, your browser will ask to let Drop “read and change all your data on all websites” to show the
+        hand automatically.
       </p>
     </div>
   </div>
