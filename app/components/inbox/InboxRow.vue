@@ -65,7 +65,7 @@ const label = computed(() =>
         class="absolute top-[1.15rem] left-1.5 size-1.5 rounded-full bg-info"
         data-unread
       />
-      <span class="col-span-full flex min-w-0 items-center gap-2 text-xs text-muted">
+      <span class="col-span-full flex min-w-0 items-baseline gap-2 text-xs text-muted">
         <AuthorAvatar v-if="!item.recipientName" :author="item.author" />
         <span class="truncate text-sm font-semibold text-highlighted">{{ senderOrRecipient }}</span>
         <span v-if="!item.recipientName && inboxVerb(item)" class="truncate max-sm:hidden">{{ inboxVerb(item) }}</span>

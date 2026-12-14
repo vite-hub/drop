@@ -67,7 +67,7 @@ async function submit() {
     <p v-else-if="!items.length" class="text-sm text-muted">Loading…</p>
     <ol v-else class="flex flex-col gap-5" aria-label="Messages">
       <li v-for="item in items" :key="item.id" class="flex flex-col gap-1.5">
-        <p class="flex items-center gap-2 text-xs text-muted">
+        <p class="flex items-baseline gap-2 text-xs text-muted">
           <AuthorAvatar :author="item.author" />
           <span class="text-sm font-medium text-highlighted">{{ writer(item.author) }}</span>
           <span v-if="item.author.agent" class="truncate">{{ agentLine(item.author) }}</span>
