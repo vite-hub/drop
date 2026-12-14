@@ -77,13 +77,46 @@ async function open(browser, attributes = "", { api = {}, frame = false, touch =
 const place = (pill) =>
   pill.evaluate((el) => [el.getAttribute("edge"), el.style.getPropertyValue("--at"), el.hasAttribute("collapsed")])
 
+test("one open comment keeps resolved and outdated threads reachable from the list", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, pill } = await open(browser, "", {
+      touch: true,
+      threads: [
+        ...THREADS,
+        { ...THREADS[0], n: 2, resolved: true, canResolve: true, images: [], body: "Fixed" },
+        { ...THREADS[0], n: 3, element: { selector: "#gone" }, body: "Old" },
+      ],
+    })
+    const list = page.getByRole("dialog", { name: "Comments on this page" })
+    const toggle = list.getByRole("button", { name: "1 resolved · 1 outdated" })
+    await pickFromMenu(pill, "list")
+    assert.equal(await list.getByRole("button").count(), 2)
+    assert.equal(await list.evaluate((node) => node.scrollWidth <= node.clientWidth), true)
+    await toggle.tap()
+    assert.equal(await toggle.getAttribute("aria-expanded"), "true")
+    await list.getByText("Fixed").tap()
+    await page.getByRole("button", { name: "Reopen" }).waitFor()
+    await page.keyboard.press("Escape")
+    assert.equal(await toggle.getAttribute("aria-expanded"), "true")
+    await page.touchscreen.tap(10, 10)
+    assert.ok(await list.isHidden())
+    await pickFromMenu(pill, "list")
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false")
+  } finally {
+    await browser.close()
+  }
+}, 20_000)
+
 test(
   "the toolbar is ViteHub's page pill: it starts where the tag says, drags to an edge, collapses, and remembers",
   { timeout: 30_000 },
   async () => {
     const browser = await chromium.launch()
     try {
-      const { context, page, pill, mark } = await open(browser, 'data-edge="top" data-at="0" data-collapsed')
+      const { context, page, pill, mark } = await open(browser, 'data-edge="top" data-at="0" data-collapsed', {
+        threads: [...THREADS, { ...THREADS[0], n: 2, element: null, body: "Whole page" }],
+      })
       assert.deepEqual(await place(pill), ["top", "0", true])
       assert.equal(await mark.getAttribute("aria-label"), "Show Drop review tools")
       await mark.click()

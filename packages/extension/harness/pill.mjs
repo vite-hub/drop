@@ -309,12 +309,13 @@ try {
     30_000,
   )
 
-  out.checks.allComments = await step("All comments lists the review without asking where to send", async () => {
+  out.checks.allComments = await step("All comments opens a single thread without asking where to send", async () => {
     await ownUi.getByRole("button", { name: "More", exact: true }).click()
     await ownUi.locator("[data-item=list]").click()
-    const list = ownUi.getByRole("dialog", { name: "Comments on this page" })
-    await list.getByText("Taken over").waitFor()
-    if (await list.getByRole("combobox").count()) throw new Error("the list still offers a destination")
+    const thread = ownUi.getByRole("dialog")
+    await thread.getByText("Taken over").waitFor()
+    await thread.getByRole("textbox", { name: "Reply" }).waitFor()
+    if (await thread.getByRole("combobox").count()) throw new Error("the thread still offers a destination")
     return { review: sent(REVIEW.id).length }
   })
 } finally {

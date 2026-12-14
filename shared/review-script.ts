@@ -19,7 +19,7 @@ const STYLE =
 .ui { font: 14px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); -webkit-font-smoothing: antialiased; }
 .btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-weight: 500; cursor: pointer; }
 .btn:hover, .icon:hover { background: var(--soft); }
-.btn:focus-visible, .icon:focus-visible, textarea:focus-visible, .pin:focus-visible, .row-item:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.btn:focus-visible, .icon:focus-visible, textarea:focus-visible, .pin:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .btn.primary { border-color: var(--primary); background: var(--primary); color: var(--primary-fg); }
 .btn.primary:hover { opacity: .9; }
 .btn:disabled, .icon:disabled { opacity: .6; cursor: default; }
@@ -33,27 +33,31 @@ const STYLE =
 .hint { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); box-shadow: 0 4px 16px rgb(0 0 0 / .12); white-space: nowrap; }
 .box { position: fixed; border: 2px solid var(--mark); border-radius: 4px; background: color-mix(in oklab, var(--mark) 16%, transparent); pointer-events: none; }
 .mark { position: fixed; border: 1.5px dashed var(--mark); border-radius: 4px; pointer-events: none; }
-.card { position: fixed; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); box-shadow: 0 8px 28px rgb(0 0 0 / .16); overflow: hidden; }
+.card { position: fixed; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); box-shadow: 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); overflow: hidden; }
 /* As Drop's cards: the corner nearest the pin is the tight one. The new-comment bubble is its own frame, an edge drawn
    as a ring, with the field inside it edgeless. */
 .pop { width: min(288px, 100dvw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; border: 0; border-radius: 6px 18px 18px 18px; box-shadow: 0 0 0 1px var(--border), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
 .pop.above { border-radius: 18px 18px 18px 6px; }
 .pop:has(textarea:focus-visible) { box-shadow: 0 0 0 1px var(--ring), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
 .pop .field { border: 0; background: none; }
-.thread { width: 340px; max-height: min(480px, calc(100vh - 32px)); border-radius: 6px 16px 16px 16px; }
-.thread.left { border-radius: 16px 6px 16px 16px; }
-.list { width: 360px; max-height: min(520px, calc(100vh - 96px)); }
-.head { display: flex; align-items: center; gap: 4px; height: 40px; flex: none; padding: 0 6px 0 12px; border-bottom: 1px solid var(--border); }
-.head .title { margin-right: auto; font: 500 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .02em; }
-.head label { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; white-space: nowrap; cursor: pointer; }
-.head a { color: var(--muted); font-size: 12px; text-decoration: none; padding: 0 6px; white-space: nowrap; }
-.head a:hover { color: var(--fg); }
+.thread { width: min(340px, 100dvw - 16px); max-height: min(480px, 100dvh - 32px); border-radius: 16px; }
+.thread[data-corner=top-left] { border-top-left-radius: 6px; }
+.thread[data-corner=top-right] { border-top-right-radius: 6px; }
+.thread[data-corner=bottom-left] { border-bottom-left-radius: 6px; }
+.thread[data-corner=bottom-right] { border-bottom-right-radius: 6px; }
+.list { width: min(340px, 100dvw - 32px); max-height: min(400px, 100dvh - 96px); border-radius: 16px; }
+.list .title { padding: 10px 14px 0; color: var(--muted); font: 500 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.head { display: flex; align-items: center; gap: 4px; flex: none; padding: 7px 8px 3px 12px; }
+.head .meta { min-width: 0; margin: 0 auto 0 0; }
+.head time::before { content: "·"; margin-right: 6px; }
+.head .icon { flex: none; }
+.thread .item:first-child { padding-top: 0; }
 .items { flex: 1; min-height: 0; overflow-y: auto; }
 .item { padding: 10px 12px; border-bottom: 1px solid var(--border); }
 .item:last-child { border-bottom: 0; }
 .meta { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
 .meta b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.meta time { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.meta time, .meta .title { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .where { margin: 0 0 6px; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .avatar { display: inline-grid; place-items: center; width: 22px; height: 22px; flex: none; overflow: hidden; border-radius: 11px; background: var(--primary); color: var(--primary-fg); font: 600 10px/1 ui-sans-serif, system-ui, sans-serif; }
@@ -107,22 +111,27 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .msg { margin: 6px 0 0; color: var(--error); font-size: 13px; }
 .pop .msg { margin: 4px 12px 8px; overflow-wrap: anywhere; }
 .empty { padding: 16px 12px; color: var(--muted); }
-.row-item { display: flex; gap: 10px; width: 100%; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--border); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.row-item:hover { background: var(--soft); }
+.row-item, .history { display: flex; gap: 10px; width: 100%; padding: 10px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.row-item + .row-item, .history { border-top: 1px solid var(--border); }
+.list button:hover, .list button:focus-visible { background: var(--soft); }
+.list button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .row-item > span:last-child { min-width: 0; flex: 1; }
+.row-item .meta { gap: 7px; margin-bottom: 1px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.row-item b { margin-right: auto; font-size: 13px; color: var(--fg); }
+.row-item .drop-unread { position: static; flex: none; box-shadow: none; }
 .row-item .text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.row-item.done { opacity: .6; }
-.away { color: var(--muted); font-size: 12px; }
+.row-item.done .text, .row-item .image { color: var(--muted); }
+.history { flex: none; align-items: center; justify-content: space-between; color: var(--muted); font-size: 12px; }
+.history::after { content: ""; width: 6px; height: 6px; margin-right: 3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+.history[aria-expanded=true]::after { transform: translateY(2px) rotate(225deg); }
 .pins { position: fixed; inset: 0; pointer-events: none; }
 .pin { position: fixed; left: 0; top: 0; display: grid; place-items: center; width: 28px; height: 28px; margin: -28px 0 0 0; padding: 0; overflow: hidden; border: 0; border-radius: 14px 14px 14px 3px; background: var(--primary); color: var(--primary-fg); font: 600 11px/1 ui-sans-serif, system-ui, sans-serif; cursor: pointer; pointer-events: auto; box-shadow: 0 1px 4px rgb(0 0 0 / .3), 0 0 0 2px var(--bg); transition: scale 120ms; transform-origin: bottom left; }
 .pin:has(.drop-dots, .drop-unread) { overflow: visible; }
 .pin > img { border-radius: inherit; }
 .pin img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 .pin:hover, .pin.open { scale: 1.12; }
-.pin.done { opacity: .6; filter: grayscale(1); }
 .pin.replied { display: inline-flex; align-items: center; width: var(--pin-width); padding: 0 5px 0 4px; overflow: visible; }
 .pin.many { background: var(--primary); color: var(--primary-fg); font-size: 12px; }
-.head .away-toggle[hidden] { display: none; }
 .pin.sending { opacity: .7; cursor: progress; }
 .toast { position: fixed; display: flex; gap: 8px; max-width: 360px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); box-shadow: 0 4px 16px rgb(0 0 0 / .12); }
 .toast a { color: var(--fg); font-weight: 500; }
@@ -242,8 +251,8 @@ ${FOLDER}
 <div class="paint" hidden><div class="hint">Draw on what should change. Shift draws straight, Enter when done, Esc cancels.</div></div>
 ${TOOLS}
 <form class="card pop" hidden>${COMPOSE("Comment", commentPlaceholder({ pin: true }), "Send")}</form>
-<div class="card thread" role="dialog" hidden><div class="head"><span class="title"></span><button class="icon" type="button" data-act="thread-more" aria-label="More actions" title="More actions" aria-haspopup="menu" aria-controls="thread-actions" aria-expanded="false">${ICONS.more}</button><button class="icon" type="button" data-act="resolve"></button><button class="icon" type="button" data-act="close" aria-label="Close">${ICONS.close}</button></div><div class="items"></div><form class="reply">${COMPOSE("Reply", "Reply", "Reply")}</form></div>
-<div class="card list" role="dialog" aria-label="Comments on this page" hidden><div class="head"><span class="title">Comments</span><label class="away-toggle" hidden><input type="checkbox" data-act="outdated"><span></span></label><label><input type="checkbox" data-act="resolved">Resolved</label><a target="_blank" rel="noopener">Open in Drop</a></div><div class="items"></div></div>
+<div class="card thread" role="dialog" hidden><div class="head"><div class="meta"></div><button class="icon" type="button" data-act="thread-more" aria-label="More actions" title="More actions" aria-haspopup="menu" aria-controls="thread-actions" aria-expanded="false">${ICONS.more}</button><button class="icon" type="button" data-act="resolve"></button></div><div class="items"></div><form class="reply">${COMPOSE("Reply", "Reply", "Reply")}</form></div>
+<div class="card list" role="dialog" aria-label="Comments on this page" hidden><div class="title" hidden></div><div class="items"></div><button class="history" type="button" aria-expanded="false" hidden></button></div>
 <div class="card actions" id="thread-actions" role="menu" aria-label="More actions" hidden><button type="button" role="menuitem" data-act="copy-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>Copy link</button><button type="button" role="menuitem" data-act="open-drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>Open in Drop</button></div>
 <nav class="links" id="folder-items" aria-label="Items in this folder" hidden></nav>
 <div class="toast" role="status" hidden></div>
@@ -527,7 +536,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   const bar = $(".bar"), draw = $(".draw"), box = $(".box"), pop = $(".pop"), toast = $(".toast"), mark = $(".mark");
   const pinLayer = $(".pins"), thread = $(".thread"), list = $(".list"), listItems = $(".items", list);
   const peopleGroup = $(".people", bar), peopleButton = $("[data-act=people]", peopleGroup);
-  const showResolved = $("[data-act=resolved]", list), showOutdated = $("[data-act=outdated]", list), awayToggle = $(".away-toggle", list);
+  const historyToggle = $(".history", list);
   const tools = $(".tools"), paint = $(".paint"), inked = $(".inked"), ink = $(".ink", inked);
   const gauge = $(".gauge");
 
@@ -715,7 +724,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     } catch (e) {}
   }
 
-  const visible = () => threads.filter((item) => (item !== sending || item.page === pageKey()) && (!item.resolved || showResolved.checked));
   // Outdated: left on an element the page no longer has, or has with other words. It gets no pin, since any place for
   // it would be a guess on top of the page, and the list shows it only when asked, with the screenshot it came with.
   const away = (item) => Boolean(item.element) && !elementOf(item);
@@ -766,23 +774,20 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     pin.textContent = "";
     pin.style.background = pin.style.color = "";
     faceStack(pin, people, people.length, (person) => {
-      const chip = avatar(person, el("span", "chip"));
+      const chip = face(el("span", "chip"), person);
       if (person.label) chip.dataset.busy = "";
-      chip.style.background = faceTint(person.name);
       return chip;
     }, (n) => el("span", "more", "+" + n));
   }
-  function face(pin, person) {
-    const fallback = document.createTextNode(initials(person.name));
-    pin.replaceChildren(fallback);
-    pin.style.background = faceTint(person.name);
-    pin.style.color = "#fff";
-    const src = imageOf(person);
-    if (!src) return;
-    const img = document.createElement("img");
-    img.alt = ""; img.referrerPolicy = "no-referrer";
-    img.onload = () => { if (fallback.parentNode === pin) fallback.replaceWith(img); };
-    img.src = src;
+  function face(into, person) {
+    into.style.background = faceTint(person.name);
+    into.style.color = "#fff";
+    return avatar(person, into);
+  }
+  function commentAvatar(person) {
+    const node = face(el("span", "avatar"), person);
+    node.setAttribute("aria-hidden", "true");
+    return node;
   }
   // "now", "5m ago", "3h ago", "yesterday", "2d ago" for a week, then the date, in English like the rest of Drop.
   const relative = new Intl.RelativeTimeFormat("en", { style: "narrow", numeric: "auto" });
@@ -794,6 +799,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (s < 604800) return relative.format(-Math.floor(s / 86400), "day");
     return new Date(at).toLocaleDateString();
   }
+  const shortTime = (at) => ago(at).replace(/ ago$/, "");
   function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -859,7 +865,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
 
   function render() {
-    const shown = session ? visible() : [];
+    const shown = session ? threads.filter((item) => !item.resolved && (item !== sending || item.page === pageKey())) : [];
     if (!threads.length) list.hidden = true;
     actions.update();
     for (const [n, pin] of pinFor) if (!shown.some((item) => item.n === n && item.element)) { pin.remove(); pinFor.delete(n); }
@@ -880,7 +886,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
         pinLayer.appendChild(pin);
         pinFor.set(item.n, pin);
       }
-      pin.classList.toggle("done", item.resolved);
       pin.dataset.title = (item === sending ? "Sending: " : "#" + item.n + " " + item.author.name + ": ") + item.body.slice(0, 80);
       pin.dataset.label = item === sending ? "Sending your comment" : "Comment #" + item.n + " by " + item.author.name;
     }
@@ -905,8 +910,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     commentsTitle = "Comment on the page" + (open ? ". " + open + " open comment" + (open === 1 ? "" : "s") + " on this page" : "") +
       (outdated ? ", " + outdated + " outdated" : "") + (news ? ", " + news + " new on this review since you last looked, latest from " + unseen.by : "");
     actions.update();
-    awayToggle.hidden = !outdated;
-    $("span", awayToggle).textContent = outdated + " outdated";
     if (!list.hidden) renderList();
   }
 
@@ -920,7 +923,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const placed = [];
     for (const item of threads) if (item !== sending && pinFor.has(item.n)) placed.push([item, pointOf(item)]);
     if (sending && pinFor.has(sending.n)) placed.push([sending, pointOf(sending)]);
-    const focusN = openN !== null ? openN : hoverN;
+    const row = !list.hidden && ($(".row-item:focus-visible", list) || $(".row-item:hover", list));
+    const focusN = openN ?? hoverN ?? (row ? Number(row.dataset.n) : null);
     const item = focusN !== null && threads.find((t) => t.n === focusN);
     const focused = item && placed.find(([shown]) => shown === item);
     const at = focused ? focused[1] : item && pointOf(item);
@@ -1053,24 +1057,31 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     into.appendChild(row);
   }
 
-  function entry(person, at, body, files) {
-    const item = el("div", "item");
-    const meta = el("div", "meta");
-    meta.appendChild(avatar(person, el("span", "avatar")));
-    meta.appendChild(el("b", "", person.name));
-    meta.appendChild(el("time", "", ago(at)));
-    item.appendChild(meta);
-    item.appendChild(el("p", "text", body));
-    images(files, item);
+  function entry(message, title) {
+    const item = el("div", "item"), meta = title ? $(".head .meta", thread) : el("div", "meta");
+    meta.replaceChildren(commentAvatar(message.author), el("b", "", message.author.name));
+    if (title) {
+      const activity = busyThreads.get(message.n);
+      meta.appendChild(el("span", "title", title));
+      if (!activity && !message.resolved) meta.appendChild(el("time", "", shortTime(message.createdAt)));
+      activityBadge(meta, activity, false, true);
+    } else {
+      meta.appendChild(el("time", "", ago(message.createdAt)));
+      item.appendChild(meta);
+    }
+    item.appendChild(el("p", "text", message.body));
+    images(message.images, item);
     return item;
   }
 
-  function openThread(n) {
+  let fromList = false;
+  function openThread(n, back = false) {
     const item = threads.find((t) => t.n === n);
     // While a comment is on its way, its composer keeps the note in case the send fails, so nothing else opens.
     if (!item || sending) return;
     cancel();
     list.hidden = true;
+    fromList = back;
     openN = n;
     thread.hidden = false;
     renderThread(item);
@@ -1141,7 +1152,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
 
   function renderThread(item) {
-    $(".title", thread).textContent = "#" + item.n + (item.resolved ? " · Resolved" : "");
+    const title = "#" + item.n + (item.resolved ? " · Resolved" : "");
+    thread.setAttribute("aria-label", "Comment " + title);
     const resolve = $("[data-act=resolve]", thread);
     resolve.hidden = !item.canResolve;
     resolve.innerHTML = item.resolved ? ${JSON.stringify(ICONS.reopen)} : ${JSON.stringify(ICONS.check)};
@@ -1151,42 +1163,42 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const scrolled = items.scrollTop;
     items.textContent = "";
     shownImages.clear();
-    const first = entry(item.author, item.createdAt, item.body, item.images);
-    activityBadge($(".meta", first), busyThreads.get(item.n), false, true);
+    const first = entry(item, title);
     const placed = pointOf(item);
     const gone = away(item) ? "Outdated: the page no longer has " : "Was on ";
-    if (!placed && item.element && item.element.label) first.insertBefore(el("p", "where", gone + item.element.label), first.children[1]);
+    if (!placed && item.element && item.element.label) first.insertBefore(el("p", "where", gone + item.element.label), first.firstChild);
     // Without its element on the page, the screenshot shows what it was about.
     if (!placed && item.screenshot) images([{ id: item.screenshot, filename: "Screenshot" }], first, true);
     items.appendChild(first);
-    item.replies.forEach((reply) => items.appendChild(entry(reply.author, reply.createdAt, reply.body, reply.images)));
+    item.replies.forEach((reply) => items.appendChild(entry(reply)));
     keepShownImages();
     items.scrollTop = scrolled;
   }
 
+  const placeCard = ${placeCommentCard.toString()};
   function placeThread(at) {
-    const width = Math.min(340, innerWidth - 16);
-    thread.style.width = width + "px";
-    const height = thread.offsetHeight;
-    let left, top;
-    if (at) {
-      const right = at.x + 36 + width <= innerWidth - 8;
-      left = right ? at.x + 36 : at.x - width - 12;
-      thread.classList.toggle("left", !right);
-      top = at.y - 28;
-    } else {
-      thread.classList.remove("left");
-      left = innerWidth - width - 16; top = innerHeight - height - 64;
+    const width = thread.offsetWidth, height = thread.offsetHeight;
+    if (!at) {
+      delete thread.dataset.corner;
+      thread.style.left = Math.max(8, innerWidth - width - 16) + "px";
+      thread.style.top = Math.max(8, innerHeight - height - 64) + "px";
+      return;
     }
-    thread.style.left = Math.max(8, Math.min(left, innerWidth - width - 8)) + "px";
-    thread.style.top = Math.max(8, Math.min(top, innerHeight - height - 8)) + "px";
+    // When the card stacks under the pin, leave the element in view too if both fit.
+    const bottom = at.rect.bottom + height + 16 <= innerHeight ? at.rect.bottom : at.y;
+    const place = placeCard({
+      kind: "thread", anchor: { attach: "pin", rect: { left: at.x, right: at.x + 28, top: at.y - 28, bottom } },
+      size: { width, height }, viewport: { width: innerWidth, height: innerHeight },
+    });
+    thread.dataset.corner = place.corner;
+    thread.style.left = place.left + "px";
+    thread.style.top = place.top + "px";
   }
 
+  const historical = (item) => item.resolved || away(item);
   function shownList() {
-    return visible()
-      .filter((item) => item !== sending)
-      .filter((item) => (listOnly ? listOnly.includes(item.n) : showOutdated.checked || !away(item)))
-      .sort((a, b) => a.n - b.n);
+    return threads.filter((item) => item !== sending && (listOnly ? listOnly.includes(item.n) : historyToggle.ariaExpanded === "true" || !historical(item)))
+      .sort((a, b) => Number(historical(a)) - Number(historical(b)) || a.n - b.n);
   }
 
   let seenWrites = Promise.resolve();
@@ -1212,42 +1224,73 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     }).catch(() => {});
   }
 
-  // The list of the page's threads: the open ones that are still on the page, with the outdated and resolved ones
-  // behind their toggles. A press on a pin that stands for several lists only those.
-  function openList(only) {
+  // Keep the new-comment dots for this visit, even after the list marks the previews seen.
+  let newInList;
+  function openList(only, backTo) {
     closeThread();
     listOnly = only || null;
+    if (!backTo) {
+      historyToggle.ariaExpanded = "false";
+      newInList = new Set(unseen?.messages);
+      listItems.scrollTop = 0;
+    }
     list.hidden = false;
     renderList();
-    markSeen();
+    const previous = backTo && $('[data-n="' + backTo + '"]', list);
+    (previous || $(".row-item", list) || historyToggle).focus();
+    if (!backTo) markSeen();
+  }
+  function visit(item, back) {
+    elementOf(item)?.scrollIntoView({ block: "center", behavior: calm() ? "instant" : "smooth" });
+    openThread(item.n, back);
   }
   function renderList() {
-    linkReview($("a", list));
-    $(".title", list).textContent = listOnly ? listOnly.length + " comments here" : "Comments";
+    const title = $(".title", list);
+    title.hidden = !listOnly;
+    if (listOnly) title.textContent = listOnly.length + " comments here";
+    const resolved = threads.filter((item) => item.resolved).length;
+    const outdated = threads.filter((item) => !item.resolved && away(item)).length;
+    historyToggle.hidden = Boolean(listOnly) || !(resolved || outdated);
+    historyToggle.textContent = [resolved && resolved + " resolved", outdated && outdated + " outdated"].filter(Boolean).join(" · ");
+    const focused = root.activeElement?.dataset.n;
     listItems.textContent = "";
     const shown = shownList();
-    if (!shown.length) listItems.appendChild(el("p", "empty", threads.length ? "Nothing open here." : "No comments on this page yet."));
+    if (!shown.length) listItems.appendChild(el("div", "empty", resolved === threads.length ? "Everything here is resolved." : "Nothing open here."));
     for (const item of shown) {
-      const row = el("button", "row-item" + (item.resolved || away(item) ? " done" : ""));
+      const row = el("button", "row-item" + (historical(item) ? " done" : ""));
       row.type = "button";
-      row.appendChild(avatar(item.author, el("span", "avatar")));
-      const text = el("span");
-      const meta = el("span", "meta");
+      row.dataset.n = item.n;
+      const text = el("span"), meta = el("span", "meta");
       meta.appendChild(el("b", "", item.author.name));
-      meta.appendChild(el("time", "", "#" + item.n + " · " + ago(item.createdAt)));
-      text.appendChild(meta);
-      text.appendChild(el("span", "text", item.body));
-      if (away(item)) text.appendChild(el("span", "away", "Outdated: " + (item.element.label ? item.element.label + " isn't" : "its element isn't") + " on the page now"));
-      else if (!item.element) text.appendChild(el("span", "away", "About the whole page"));
-      row.appendChild(text);
-      row.addEventListener("click", () => {
-        const target = elementOf(item);
-        if (target) target.scrollIntoView({ block: "center", behavior: "smooth" });
-        openThread(item.n);
-      });
+      const status = item.resolved ? "Resolved" : away(item) ? "Outdated" : !item.element ? "Page" : "";
+      if (status) meta.appendChild(el("span", "", status));
+      const count = item.replies.length;
+      if (count) meta.appendChild(el("span", "", count + (count === 1 ? " reply" : " replies")));
+      const activity = busyThreads.get(item.n);
+      const unread = unreadReply(item);
+      activityBadge(meta, activity, unread, true);
+      if (!unread && (newInList.has(item.messageId) || unseen?.messages?.includes(item.messageId))) {
+        const dot = el("span", "drop-unread");
+        dot.setAttribute("aria-label", "New comment");
+        meta.appendChild(dot);
+      }
+      if (!activity) meta.appendChild(el("time", "", shortTime(item.createdAt)));
+      text.append(meta, el("span", item.body ? "text" : "text image", item.body || "Image"));
+      row.append(commentAvatar(item.author), text);
+      row.addEventListener("click", () => visit(item, true));
       listItems.appendChild(row);
+      if (row.dataset.n === focused) row.focus({ preventScroll: true });
     }
   }
+  for (const type of ["pointerover", "pointerout", "focusin", "focusout"]) list.addEventListener(type, schedule);
+  list.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    e.stopPropagation();
+    const rows = [...list.querySelectorAll("button:not([hidden])")];
+    const next = rows.indexOf(root.activeElement) + (e.key === "ArrowDown" ? 1 : -1);
+    rows[(next + rows.length) % rows.length].focus();
+  });
 
   const iconFrom = (html) => {
     const holder = document.createElement("template");
@@ -1574,7 +1617,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     actions.update();
     layout();
   }
-  function cancel() {
+  function cancel(restoreFocus = true) {
     if (!gauge.hidden) measure(false);
     const wasOpen = !draw.hidden || !pop.hidden;
     draw.hidden = true; box.hidden = true; pop.hidden = true; pill.hidden = bar.hidden = false;
@@ -1584,7 +1627,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     forgetStroke();
     layout();
     actions.update();
-    if (wasOpen) focusComments();
+    if (wasOpen && restoreFocus) focusComments();
   }
 
   draw.addEventListener("pointerdown", (e) => {
@@ -1651,7 +1694,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     newBox.note.focus({ preventScroll: true });
     layout();
   }
-  const placeCard = ${placeCommentCard.toString()};
   function positionComposer(rect) {
     const place = placeCard({
       kind: "composer", anchor: { attach: "text", rect },
@@ -1830,8 +1872,12 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!gauge.hidden) { e.preventDefault(); e.stopPropagation(); unpickOrStop(); }
     else if (!draw.hidden || !pop.hidden) { e.preventDefault(); e.stopPropagation(); cancel(); }
     else if (!threadActions.hidden) { e.stopPropagation(); showThreadActions(false); threadMore.focus({ preventScroll: true }); }
-    else if (!thread.hidden) { e.stopPropagation(); closeThread(); }
-    else if (!list.hidden) { e.stopPropagation(); list.hidden = true; }
+    else if (!thread.hidden) {
+      e.stopPropagation();
+      if (fromList) openList(listOnly, openN);
+      else closeThread();
+    }
+    else if (!list.hidden) { e.stopPropagation(); list.hidden = true; focusComments(); }
     else if (!folderList.hidden) {
       e.stopPropagation();
       if (root.activeElement && folderList.contains(root.activeElement)) spot.focus({ preventScroll: true });
@@ -1967,14 +2013,21 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     ${signInFirst}
     startDrawing();
   }
-  function toggleList() { if (list.hidden || listOnly) openList(); else list.hidden = true; }
+  function toggleList() {
+    if (sending) return say("Sending your comment…");
+    if (!list.hidden && !listOnly) { list.hidden = true; return; }
+    if (threads.length === 1 && !historical(threads[0])) visit(threads[0], false);
+    else openList();
+  }
+  // A swipe begins with a press too. Only a completed click dismisses a comment card.
   addEventListener("click", (e) => {
-    if (e.isTrusted && !pop.hidden && !busy && e.button === 0 && !e.composedPath().includes(host)) cancel();
+    if (!e.isTrusted || e.button !== 0 || e.composedPath().includes(host)) return;
+    if (!pop.hidden && !busy) cancel(false);
+    if (!thread.hidden) closeThread();
+    list.hidden = true;
   }, true);
   addEventListener("pointerdown", (e) => {
     if (e.composedPath().includes(host)) return;
-    if (!thread.hidden) closeThread();
-    list.hidden = true;
     closeFolderList();
   }, true);
   // Pressed while the comments are hidden, like any mode the pill has on.
@@ -1983,9 +2036,12 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     layout();
     actions.update();
   }
-  showResolved.addEventListener("change", () => { render(); markSeen(); });
-  showOutdated.addEventListener("change", () => { renderList(); markSeen(); });
-  $("[data-act=close]", thread).addEventListener("click", closeThread);
+  historyToggle.addEventListener("click", () => {
+    historyToggle.ariaExpanded = String(historyToggle.ariaExpanded !== "true");
+    renderList();
+    $(".done", list)?.scrollIntoView({ block: "nearest" });
+    markSeen();
+  });
 
   $("[data-act=resolve]", thread).addEventListener("click", async () => {
     const item = threads.find((t) => t.n === openN);
@@ -1995,7 +2051,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       await checked(hostCall(api + "/" + item.n, "PATCH", { resolved: !item.resolved }));
       item.resolved = !item.resolved;
       commented();
-      if (item.resolved && !showResolved.checked) { closeThread(); }
+      if (item.resolved) closeThread();
       render();
       void refresh();
     } catch (error) { say((error && error.message) || "Couldn't reach Drop."); }
@@ -2305,6 +2361,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (before !== JSON.stringify([...busyThreads])) {
       const opened = threads.find((item) => item.n === openN);
       if (opened) renderThread(opened);
+      if (!list.hidden) renderList();
       schedule();
     }
     renderPeople([...others.values()]);

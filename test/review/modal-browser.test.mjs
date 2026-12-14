@@ -166,7 +166,6 @@ test("a reviewed-site popover stays open while writing and its comment is reacha
     await page.click("#trigger")
     assert.equal(await page.locator("#popover").isVisible(), false)
     await pickFromMenu(ui, "list")
-    await ui.locator(".row-item").filter({ hasText: "Check this detail" }).click()
     await ui.locator(".thread").getByText("Check this detail", { exact: true }).waitFor()
   } finally {
     await browser.close()
