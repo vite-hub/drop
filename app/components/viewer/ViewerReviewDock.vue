@@ -9,6 +9,8 @@ const props = defineProps<{
   settle?: () => Promise<void>
   folded?: boolean
   handleLabel?: string
+  // Opened for the user rather than by them, as for an inbox item's comment: leave focus where it is.
+  keepFocus?: boolean
 }>()
 const emit = defineEmits<{ close: [] }>()
 const peek = defineModel<boolean>("peek", { default: false })
@@ -198,7 +200,7 @@ watch(
     if (!open) return
     await nextTick()
     await props.settle?.()
-    if (!props.open) return
+    if (!props.open || props.keepFocus) return
     const target = panel.value?.querySelector<HTMLElement>("[data-comment-editor] textarea") ?? panel.value
     target?.focus({ preventScroll: true })
   },
