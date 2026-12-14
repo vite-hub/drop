@@ -45,7 +45,7 @@ export default defineHandler(async (event) => {
       return new Response(
         method === "HEAD"
           ? null
-          : `Not found or sign-in required. Add ${event.url.origin}/mcp to your agent (setup: ${event.url.origin}/agents), sign in with the account the link was shared with and retry the read_drop MCP tool with the full link. If it still fails, check the URL or ask the owner for access.\n`,
+          : `Not found or sign-in required. If needed, follow ${event.url.origin}/agents.md to connect to ${event.url.origin}/mcp. Let the user sign in with the account the link was shared with, then retry the read_drop MCP tool with the full link. If it still fails, check the URL or ask the owner for access.\n`,
         {
           status: 404,
           headers: {

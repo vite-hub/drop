@@ -40,7 +40,7 @@ test("agent fetches get an MCP hint without disclosing whether the drop exists",
       const body = await response.text()
       assert.match(body, /read_drop MCP tool/)
       assert.match(body, /https:\/\/drop\.quiver\.dk\/mcp/)
-      assert.match(body, /\/agents.*sign in.*ask the owner for access/)
+      assert.match(body, /\/agents\.md.*sign in.*ask the owner for access/)
       assert.doesNotMatch(body, /SEO|Secret title|5031emz9d85y/)
       bodies.push(body)
     }
