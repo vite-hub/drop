@@ -1,6 +1,7 @@
 import PAGE_PILL from "vite-hub/page/pill.js?raw"
 import { commentImageCover, commentPasteText, commentPlaceholder, placeCommentCard } from "vite-hub/ui/headless"
 import DROP_MARK from "./drop-mark.svg?raw"
+import { COMMENT_ICON_SVG } from "./comment-icon"
 import { ELEMENT_NAMING, INK, KEY_SCROLL, PALETTE_KEY } from "./plan-runtime"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
 import { REPLY_FACES, replyFacesCss } from "./reply-faces"
@@ -123,11 +124,13 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .list button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .row-item > span:last-child { min-width: 0; flex: 1; }
 .row-item .meta { gap: 7px; margin-bottom: 1px; color: var(--muted); font-size: 12px; white-space: nowrap; }
-.row-item b { margin-right: auto; font-size: 13px; color: var(--fg); }
+.row-item .byline { display: flex; align-items: center; gap: 6px; min-width: 0; margin-right: auto; }
+.row-item b { font-size: 13px; color: var(--fg); }
 .row-item .repliers { display: inline-flex; align-items: center; flex: none; margin-right: -3px; }
-.row-item .count { font-weight: 500; font-variant-numeric: tabular-nums; }
+.row-item .count { display: inline-flex; align-items: center; gap: 3px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.row-item .count svg { width: 14px; height: 14px; }
 @media (width < 372px) {
-  .row-item .status + .repliers ~ time { display: none; }
+  .row-item:has(.status + .repliers) time { display: none; }
 }
 .row-item .drop-unread { position: static; flex: none; box-shadow: none; }
 .row-item .text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -1285,11 +1288,14 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       row.type = "button";
       row.dataset.n = item.n;
       const text = el("span"), meta = el("span", "meta");
-      meta.appendChild(el("b", "", item.author.name));
+      const activity = busyThreads.get(item.n);
+      const byline = el("span", "byline");
+      byline.appendChild(el("b", "", item.author.name));
+      if (!activity) byline.appendChild(el("time", "", shortTime(item.createdAt)));
+      meta.appendChild(byline);
       const status = item.resolved ? "Resolved" : away(item) ? "Outdated" : !item.element ? "Page" : "";
       if (status) meta.appendChild(el("span", "status", status));
       const count = item.replies.length;
-      const activity = busyThreads.get(item.n);
       const people = count && !activity ? repliers(item) : [];
       if (people.length) {
         const faces = el("span", "repliers");
@@ -1301,6 +1307,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       }
       if (count) {
         const total = el("span", "count", String(count));
+        if (!people.length) total.insertAdjacentHTML("afterbegin", ${JSON.stringify(COMMENT_ICON_SVG)});
         total.title = count + (count === 1 ? " reply" : " replies");
         total.setAttribute("aria-label", total.title);
         meta.appendChild(total);
@@ -1312,7 +1319,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
         dot.setAttribute("aria-label", "New comment");
         meta.appendChild(dot);
       }
-      if (!activity) meta.appendChild(el("time", "", shortTime(item.createdAt)));
       text.append(meta, el("span", item.body ? "text" : "text image", item.body || "Image"));
       row.append(commentAvatar(item.author), text);
       row.addEventListener("click", () => visit(item, true));

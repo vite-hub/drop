@@ -175,8 +175,14 @@ test("a pin shows an agent that replied through the author's account, once, with
     await rows.nth(1).waitFor()
     assert.equal(await rows.nth(1).getByRole("img", { name: "Replies from Claude", exact: true }).count(), 1)
     await rows.nth(1).locator(".chip img").waitFor()
+    assert.equal(await rows.nth(1).getByTitle("2 replies").locator("svg").count(), 0)
     assert.equal(await rows.nth(2).locator(".repliers").count(), 0)
-    assert.equal(await rows.nth(2).getByTitle("1 reply").textContent(), "1")
+    const count = rows.nth(2).getByTitle("1 reply")
+    assert.equal(await count.textContent(), "1")
+    assert.ok(await count.locator("svg").isVisible())
+    const name = await rows.nth(2).locator("b").boundingBox()
+    const time = await rows.nth(2).locator("time").boundingBox()
+    assert.ok(time.x - (name.x + name.width) < (await count.boundingBox()).x - (time.x + time.width))
   } finally {
     await browser.close()
   }
