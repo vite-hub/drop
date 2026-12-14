@@ -13,7 +13,7 @@ const framePolicy = viewer
   .match(/\s(?:allow|sandbox)="[^"]*"/g)
   .join("")
 const PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4z8DwHwyBDABH4gf5xxVeVQAAAABJRU5ErkJggg==",
+  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADklEQVQImWP4z8AAQv8BD/kD/XJRmSAAAAAASUVORK5CYII=",
   "base64",
 )
 const THREAD = {

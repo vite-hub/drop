@@ -21,6 +21,7 @@ import type { DocHeader, DocHeaderFact, DocHeaderFolder, DocHeaderKindIcon, DocH
 import { knownAgent } from "#shared/agents"
 import { feedbackMarkdown, feedbackPrompt, feedbackUrl, waitingForAnswer } from "#shared/feedback"
 import { describeTime } from "comark-time"
+import { sitePageUrl } from "#shared/review"
 import { resourceLabel } from "#shared/resources"
 import { SHARE_ICONS } from "#shared/share"
 import type { UiControl } from "#shared/ui-usage"
@@ -63,8 +64,9 @@ const {
 
 const state = injectDrop()!
 const drop = computed(() => state.drop.data.value!)
-const publishedComments = computed(() => state.comments.data.value)
-const comments = computed(() => state.list.value)
+const site = drop.value.kind === "site" ? useSitePreview(drop, state.list) : undefined
+const publishedComments = computed(() => site?.scoped(state.comments.data.value) ?? state.comments.data.value)
+const comments = computed(() => site?.scoped(state.list.value) ?? state.list.value)
 
 const siteReview =
   drop.value.kind === "site"
@@ -83,6 +85,7 @@ const { copy, copied } = useCopy()
 const { remove, restore, setPinned } = useDropActions()
 const [DefineDetails, ReuseDetails] = createReusableTemplate()
 const [DefineActivity, ReuseActivity] = createReusableTemplate()
+const [DefineCommentTarget, ReuseCommentTarget] = createReusableTemplate()
 const [DefineComposer, ReuseComposer] = createReusableTemplate()
 const { width: windowWidth, height: windowHeight } = useWindowSize()
 
@@ -162,6 +165,7 @@ const siteRef = useTemplateRef<{
   canDraw: boolean
   capturing: boolean
   pending: boolean
+  showPreview: () => void
 }>("siteRef")
 const commentsRef = useTemplateRef<{ focusComposer: () => void; focusComment: (id: string) => void }>("commentsRef")
 const reviewDock = useTemplateRef<InstanceType<typeof ViewerReviewDock>>("reviewDock")
@@ -355,6 +359,7 @@ function closeLightbox() {
 }
 const popoverRef = useTemplateRef<{ fail: (reason?: string, text?: string) => Promise<void> }>("popoverRef")
 const shareOpen = ref(false)
+const shareLink = ref("")
 const shareLoaded = ref(false)
 const shareInvoker = shallowRef<HTMLElement>()
 watch(shareOpen, (open) => {
@@ -457,9 +462,10 @@ onMounted(() =>
     { immediate: true },
   ),
 )
-onMounted(() => {
+onMounted(async () => {
   if (route.query.share !== "1") return
   void setQuery({ share: undefined })
+  if (site) await nextTick()
   openShare()
 })
 
@@ -1582,9 +1588,10 @@ watch(
   () => copied("markdown"),
   (on) => on && docHeader.value && send({ type: "doc-copied" }),
 )
-const feedbackLink = useShareUrl(drop, () =>
+const feedbackBase = useShareUrl(drop, () =>
   pageErrors.value.length && drop.value.kind === "html" ? drop.value.version : undefined,
 )
+const feedbackLink = computed(() => site?.link(feedbackBase.value) ?? feedbackBase.value)
 const feedback = () =>
   feedbackMarkdown(
     drop.value.title,
@@ -1602,14 +1609,23 @@ const readerId = computed(
 )
 const waiting = computed(() => waitingForAnswer(publishedComments.value, { me: readerId.value }))
 const prompt = () => feedbackPrompt(feedbackUrl(drop.value, feedbackLink.value), waiting.value, pageErrors.value.length)
+const currentLink = computed(() => {
+  if (!site) return link.value
+  const comment = threadComment.value
+  const url = new URL(site.link(link.value, comment))
+  const reply = textValue(route.query.reply)
+  if (reply && comment?.n === Number(route.query.comment)) url.searchParams.set("reply", reply)
+  return url.href
+})
 function openShare(event?: MouseEvent) {
+  shareLink.value = currentLink.value
   const control = event?.currentTarget
   shareInvoker.value = control instanceof HTMLElement ? control : undefined
   shareOpen.value = true
 }
 function copyLink(announce?: string) {
   if (owner.value && drop.value.share === "private") return openShare()
-  const url = new URL(link.value)
+  const url = new URL(currentLink.value)
   if (isApp.value && appAt.value !== "/") url.searchParams.set("path", appAt.value)
   const shown = variants.value && !editing.value && !lightbox.value && !shownVersion.value ? variants.value : null
   if (shown)
@@ -1626,7 +1642,13 @@ const canMarkArea = computed(
 )
 const canUseCommentMode = computed(() => framed.value && canDrawArea.value && !shownVersion.value)
 const canCommentOnPage = computed(
-  () => hasComments.value && drop.value.canComment && annotationsEnabled.value && !editing.value && !lightbox.value,
+  () =>
+    hasComments.value &&
+    drop.value.canComment &&
+    (!site || Boolean(site.address.value)) &&
+    annotationsEnabled.value &&
+    !editing.value &&
+    !lightbox.value,
 )
 watch(canUseCommentMode, (available) => !available && (commentMode.value = false))
 const inspectable = computed(
@@ -1830,9 +1852,8 @@ async function removeComment(id: string) {
 }
 
 function copyCommentLink(comment: DropComment) {
-  const url = new URL(link.value)
-  url.searchParams.set("comment", String(comment.n))
-  void copy(url.href, { announce: "Link to the comment copied" })
+  const url = site ? site.link(link.value, comment) : `${link.value}?comment=${comment.n}`
+  void copy(url, { announce: "Link to the comment copied" })
 }
 async function copyCommentImage(comment: DropComment, url: string) {
   try {
@@ -1880,7 +1901,23 @@ function focusPerson({ typing: target }: PresencePerson) {
   if (comment) void focusComment(comment)
 }
 
+function navigateSite(url?: URL, initial?: boolean) {
+  if (initial && url) {
+    site?.followInitialLocation(url)
+    return
+  }
+  if (threadComment.value || url?.origin !== site?.address.value?.origin) hideComments()
+  site?.select(url)
+}
+
 async function focusComment(comment: DropComment) {
+  if (site) {
+    const target = sitePageUrl(drop.value.siteUrl, comment.page)
+    if (target) {
+      siteRef.value?.showPreview()
+      site.select(target, comment)
+    }
+  }
   popover.value = { type: "thread", id: comment.id, x: 0, y: 0 }
   showComments()
   if (isApp.value && comment.page && comment.page !== page.value) {
@@ -1930,13 +1967,19 @@ async function openLinkedComment() {
       .catch(() => {})
   if (Number(route.query.comment) !== n) return
   const comment = comments.value.find((item) => item.n === n)
-  if (!comment) return notify.say(`Comment #${n} isn't on this version`, { icon: COMMENT_ICON })
-  activityScope.value = [comment.id]
+  if (!comment || (site && route.query.preview !== undefined && !site.address.value))
+    return notify.say(`Comment #${n} isn't on this version`, { icon: COMMENT_ICON })
+  if (!site) activityScope.value = [comment.id]
   commentsStatus.value = comment.resolved ? "resolved" : "open"
   void focusComment(comment)
 }
 onMounted(openLinkedComment)
-watch(() => inInbox.value && route.query.comment, openLinkedComment)
+watch(() => (site || inInbox.value) && route.query.comment, openLinkedComment)
+if (site)
+  watch(comments, (current, previous) => {
+    const n = Number(route.query.comment)
+    if (n && current.some((item) => item.n === n) && !previous.some((item) => item.n === n)) void openLinkedComment()
+  })
 
 async function deleteDrop() {
   if (await remove(drop.value)) await navigateTo("/drops")
@@ -2446,6 +2489,11 @@ watch(seenList, (messages, previous) => {
     })
     .catch(() => {})
 })
+const visibleUnseen = computed(() => {
+  if (!site?.address.value || !unreadMessages.value.size) return unseen.value
+  const messages = publishedComments.value.flatMap((item) => [item.messageId, ...item.replies.map((reply) => reply.id)])
+  return messages.filter((id) => unreadMessages.value.has(id)).length
+})
 const delivery = computed(() =>
   panelDelivery(panelComments.value, outbox.entries.value, outbox.clock(second.value.getTime())),
 )
@@ -2459,7 +2507,8 @@ const unlistedHere = computed(() => delivery.value.unlisted.some((entry) => drop
 provideDropComments({
   source: () => panelComments.value,
   scope: () => activityScope.value,
-  page: () => (isApp.value ? page.value : undefined),
+  page: () => (isApp.value ? page.value : site?.page.value),
+  currentBuild: site?.currentBuild,
 })
 const threadComment = computed(() => {
   const open = popover.value
@@ -2945,6 +2994,13 @@ watch(
       @threads="showThreads"
     />
   </DefineActivity>
+  <DefineCommentTarget>
+    <p v-if="inInbox" class="flex shrink-0 items-center gap-1.5 px-3 pt-2 text-xs text-muted">
+      <Icon class="size-3.5 shrink-0" name="i-mingcute-document-2-line" />
+      <span class="shrink-0 font-medium text-highlighted">Drop</span>
+      <span class="truncate">{{ drop.title }}</span>
+    </p>
+  </DefineCommentTarget>
   <DefineComposer>
     <div id="drop-site-composer" v-show="siteRef?.pending" class="flex min-h-0 flex-1 flex-col" />
     <LazyViewerCommentThread
@@ -3106,12 +3162,18 @@ watch(
             v-else-if="drop.kind === 'site'"
             :key="drop.id"
             ref="siteRef"
+            :address="site?.address.value?.href"
+            :build="site?.build.value"
             :comments="comments"
             :dock-top="reviewDock?.top"
             :drop="drop"
-            :reviewing="commentsOpen && drop.canComment && annotationsEnabled && !editing"
+            :reviewing="commentsOpen && !threadComment && canCommentOnPage"
             :screenshots="screenshots"
             @copy-image="copyCommentImage"
+            @browse="hideComments"
+            @commit="site?.identify($event)"
+            @comment="commentOnPage"
+            @navigate="navigateSite"
             @copy-link="copyCommentLink"
             @focus="focusComment"
             @resolve="resolve"
@@ -3245,7 +3307,7 @@ watch(
           v-model:peek="peek"
           :folded="pillFolded"
           :handle-label="handleLabel"
-          title="New comment"
+          :title="inInbox ? `Comment on drop · ${drop.title}` : 'New comment'"
           @close="closeComments"
         >
           <template #handle>
@@ -3295,7 +3357,9 @@ watch(
               @draft-change="trackPageDraft"
               @expand="expandPageTab"
               @open="focusComment"
-            />
+            >
+              <ReuseCommentTarget />
+            </ViewerPageTab>
             <Teleport v-if="draftNotes" to="body">
               <LazyViewerDraftNotes
                 ref="draftNotesEditor"
@@ -3339,6 +3403,7 @@ watch(
             />
           </template>
           <template #panel>
+            <ReuseCommentTarget v-if="!popover || popover.type === 'thread'" />
             <ReuseComposer v-if="!floating" />
             <ViewerCommentRequest v-if="drop.commentRequest && !popover" />
             <ViewerComments
@@ -3469,7 +3534,7 @@ watch(
                 v-model:on="commentMode"
                 :can-use-mode="canUseCommentMode"
                 :count="openCount"
-                :unseen="unseen"
+                :unseen="visibleUnseen"
                 :waiting="recovery.docked.value ? deliveryCount : 0"
                 :reference="reviewDock?.toolbar ?? undefined"
                 :list-open="commentsOpen && !popover"
@@ -3541,6 +3606,7 @@ watch(
             <LazyViewerShare
               v-if="shareLoaded"
               v-model:open="shareOpen"
+              :url="shareLink"
               :drop="drop"
               :invoker="shareInvoker"
               :reference="reviewDock?.toolbar ?? undefined"
@@ -3609,6 +3675,7 @@ watch(
       "
       :style="floatStyle"
     >
+      <ReuseCommentTarget />
       <ViewerPinComposer v-if="compactFloat" ref="popoverRef" @cancel="dismissPopover(true)" @submit="submit" />
       <ReuseComposer v-else />
     </section>
@@ -3628,6 +3695,7 @@ watch(
         :style="pinBubbleStyle"
         @keydown.esc="popover = null"
       >
+        <ReuseCommentTarget />
         <ReuseComposer />
       </section>
     </Transition>

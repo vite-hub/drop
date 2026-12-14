@@ -37,16 +37,16 @@ onMounted(async () => {
     return (error.value = `Press Comment on the site first, then ${copying ? "copy" : "open"} the review from there.`)
   if (!me.value) return
   try {
-    const found = await openReview(doc === null ? { token, ...(prompting ? { prompt: true } : {}) } : { doc })
+    const path = typeof route.query.path === "string" ? route.query.path : undefined
+    const found = await openReview(
+      doc === null ? { token, path, comment: comment || undefined, prompt: prompting || undefined } : { doc },
+    )
     const query = new URLSearchParams()
     if (sharing) query.set("share", "1")
-    if (comment) {
-      query.set("comment", String(comment))
-      if (reply) query.set("reply", reply)
-    }
-    const suffix = query.size ? `?${query}` : ""
-    if (!copying || !("link" in found) || !found.link) return await navigateTo(found.to + suffix, { replace: true })
-    if (!prompting) link.value = found.link + suffix
+    if (reply) query.set("reply", reply)
+    const withActions = (url: string) => (query.size ? `${url}${url.includes("?") ? "&" : "?"}${query}` : url)
+    if (!copying || !("link" in found) || !found.link) return await navigateTo(withActions(found.to), { replace: true })
+    if (!prompting) link.value = withActions(found.link)
     else {
       const text = "prompt" in found ? found.prompt : null
       if (!text) return (error.value = "No comment on this review is waiting for an answer.")

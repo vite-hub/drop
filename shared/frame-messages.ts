@@ -271,6 +271,12 @@ export function parseFrameMessage(data: unknown): FrameMessage | null {
 
 const ReviewScriptMessage = v.variant("type", [
   v.object({ __drop: v.literal(true), type: v.literal("review-ready") }),
+  v.object({
+    __drop: v.literal(true),
+    type: v.literal("location"),
+    path: v.pipe(v.string(), v.startsWith("/")),
+    build: v.optional(v.string()),
+  }),
   v.object({ __drop: v.literal(true), type: v.literal("key"), key: v.literal("meta_k") }),
 ])
 

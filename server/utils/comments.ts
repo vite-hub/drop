@@ -12,6 +12,7 @@ import type {
 import { declaredAgent, knownAgent, threadLink } from "#shared/agents"
 import type { AgentMetadata } from "#shared/agent"
 import { decodeInk } from "#shared/ink"
+import { ReviewBuildSchema } from "#shared/schemas"
 import { commentsSchema } from "vite-hub/comments/database"
 import { chunkParameters, db } from "vite-hub/database"
 import type { CommentAgent, CommentAttachment, CommentReply, DropComment } from "#shared/types"
@@ -80,6 +81,7 @@ const CommentMeta = v.object({
   ink: v.optional(v.nullable(v.string()), null),
   label: v.nullable(v.string()),
   page: v.nullable(v.string()),
+  ...ReviewBuildSchema.entries,
   elementX: v.nullable(v.number()),
   elementY: v.nullable(v.number()),
   requestId: v.optional(v.string()),
@@ -254,6 +256,7 @@ export function toComment(
     ink: decodeInk(meta.ink),
     label: meta.label,
     page: meta.page,
+    build: meta.pr || meta.commit ? { pr: meta.pr, commit: meta.commit } : undefined,
     body: first?.body ?? "",
     authorId: thread.author.id,
     authorName: thread.author.name ?? "Guest",
@@ -583,7 +586,7 @@ export async function setResolved(
   const messages = commentsSchema.vitehubCommentMessages
   await db
     .update(inboxDeliveries)
-    .set({ done: true, doneBy: actor?.name ?? who?.name })
+    .set({ done: true, doneBy: actor?.name ?? who?.name, snoozedUntil: null })
     .where(
       and(
         inArray(

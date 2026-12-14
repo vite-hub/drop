@@ -215,13 +215,24 @@ describe("linked", () => {
     expect(popup).toHaveBeenCalledWith(
       expect.objectContaining({ url: expect.stringMatching(/\/review\/open\?copy=&comment=7#review-/), type: "popup" }),
     )
+    const path = "/plans?billing=yearly#compare"
+    await ask({ type: "open", what: "copy-link", path, comment: 3 })
+    expect(popup).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: expect.stringContaining(`/review/open?copy=&path=${encodeURIComponent(path)}&comment=3#review-`),
+      }),
+    )
     await ask({ type: "open", what: "copy-prompt" })
     expect(popup).toHaveBeenCalledWith(
       expect.objectContaining({ url: expect.stringMatching(/\/review\/open\?prompt#review-/), type: "popup" }),
     )
-    await ask({ type: "open", what: "copy-link", comment: 5, reply: "a+b" })
+    await ask({ type: "open", what: "copy-link", path, comment: 5, reply: "a+b" })
     expect(popup).toHaveBeenCalledWith(
-      expect.objectContaining({ url: expect.stringMatching(/\/review\/open\?copy=&comment=5&reply=a%2Bb#review-/) }),
+      expect.objectContaining({
+        url: expect.stringContaining(
+          `/review/open?copy=&path=${encodeURIComponent(path)}&comment=5&reply=a%2Bb#review-`,
+        ),
+      }),
     )
   })
 
