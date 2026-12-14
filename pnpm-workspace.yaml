@@ -43,7 +43,7 @@ overrides:
   "@vite-hub/shell": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/shell@61bd80098fbd541147d834034d4440e567ac6b9d
   "@vite-hub/source": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/source@61bd80098fbd541147d834034d4440e567ac6b9d
   "@vite-hub/sync": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/sync@61bd80098fbd541147d834034d4440e567ac6b9d
-  "@vite-hub/ui": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@7dde5af76f696abe46d64601cc3bfc4047510e33
+  "@vite-hub/ui": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@5fa4d5b79b75de0292dfb4675e80c594994c8387
   "@vite-hub/web-container": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/web-container@61bd80098fbd541147d834034d4440e567ac6b9d
   "@vite-hub/webhooks": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/webhooks@61bd80098fbd541147d834034d4440e567ac6b9d
   "@vite-hub/workflow": https://pkg.pr.new/vite-hub/vitehub/@vite-hub/workflow@61bd80098fbd541147d834034d4440e567ac6b9d
