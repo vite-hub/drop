@@ -7,6 +7,7 @@ import { parse } from "vue/compiler-sfc"
 // A doc reader never sees these views, so naming one without `Lazy` puts it back on every doc page (~22 KB gzip).
 const VIEWS = [
   "ViewerBoard",
+  "ViewerDecision",
   "ViewerDiff",
   "ViewerEditNote",
   "ViewerEditor",

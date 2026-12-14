@@ -2943,23 +2943,35 @@ function decisionKey(key: string) {
   return true
 }
 const decisionRef = useTemplateRef<InstanceType<typeof ViewerDecision>>("decisionRef")
+let pendingQuestion: { questions: typeof decisions.value; index: number; option?: number } | undefined
+function showQuestion(index: number, option?: number) {
+  if (decisionRef.value) decisionRef.value.open(index, option)
+  else if (decisions.value) pendingQuestion = { questions: decisions.value, index, option }
+}
+watch(decisionRef, (panel) => {
+  if (!panel || !pendingQuestion) return
+  const { questions, index, option } = pendingQuestion
+  pendingQuestion = undefined
+  if (questions === decisions.value) panel.open(index, option)
+})
 function answerQuestion(event: MouseEvent) {
   commentMode.value = false
-  decisionRef.value?.answerFrom(event)
+  if (decisionRef.value) decisionRef.value.answerFrom(event)
+  else decisionCollapsed.value = false
 }
 function openQuestion(id: string) {
   const index = decisions.value?.findIndex((decision) => decision.id === id) ?? -1
   if (index < 0) return
   commentMode.value = false
   if (pillFolded.value) peek.value = true
-  void nextTick(() => decisionRef.value?.open(index))
+  void nextTick(() => showQuestion(index))
 }
 function focusOption(key: string) {
   const shown = shownDecision.value
   const number = Number(key)
   if (!shown || number > shown.options.length || !canDecide.value) return false
   const index = decisions.value!.indexOf(shown)
-  decisionRef.value?.open(index, number - 1)
+  showQuestion(index, number - 1)
   return true
 }
 function folderKey(key: string) {
@@ -3406,7 +3418,7 @@ watch(
             </span>
           </template>
           <template #decision>
-            <ViewerDecision
+            <LazyViewerDecision
               v-if="decisions"
               :key="`${drop.id}:${drop.version}:${decisionsRevision ?? 0}`"
               ref="decisionRef"
