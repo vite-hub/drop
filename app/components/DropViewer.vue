@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { InboxAction, InboxUndo } from "~/utils/inbox"
+import type { InboxAction, InboxNav, InboxStep, InboxUndo } from "~/utils/inbox"
 import type { DocWidth } from "#shared/documents"
 import type ViewerDecision from "~/components/viewer/ViewerDecision.vue"
 import type ViewerMoreMenu from "~/components/viewer/ViewerMoreMenu.vue"
@@ -52,12 +52,14 @@ import "vite-hub/ui/styles/review.css"
 const {
   publicView = false,
   inboxStep,
+  inboxNav,
   inboxAction,
   inboxUndo,
 } = defineProps<{
   publicView?: boolean
   inboxAction?: InboxAction
-  inboxStep?: (by: number) => void
+  inboxStep?: InboxStep
+  inboxNav?: InboxNav
   inboxUndo?: InboxUndo
 }>()
 
@@ -815,9 +817,14 @@ const previousVersion = computed(() =>
 )
 const galleryShown = computed(() => galleryItems.value.length > 0 && !lightbox.value && !shownVersion.value)
 const folderSwipe = computed(() => folderShown.value && folderItems.value.length > 1)
+const inboxSwipe = computed(() =>
+  inboxStep && inboxNav && inboxNav.at >= 0 && (inboxNav.items.length > 1 || inboxNav.hasMore)
+    ? { ...inboxNav, step: inboxStep }
+    : undefined,
+)
 const swipeable = computed(
   () =>
-    (folderSwipe.value || (galleryShown.value && galleryItems.value.length > 1)) &&
+    (folderSwipe.value || inboxSwipe.value || (galleryShown.value && galleryItems.value.length > 1)) &&
     tool.value === "browse" &&
     !editing.value &&
     !lightbox.value &&
@@ -829,14 +836,20 @@ const cardSwipe = useCardSwipe({
   card: useTemplateRef<HTMLElement>("card"),
   enabled: () => swipeable.value,
   can: (by) =>
-    folderSwipe.value
-      ? Boolean(folderItems.value[folderAt.value + by])
-      : Boolean(galleryItems.value[galleryAt.value + by]),
-  step: (by) => (folderSwipe.value ? inFolder.step(by) : galleryShown.value && gallery.step(by)),
+    inboxSwipe.value
+      ? Boolean(inboxSwipe.value.items[inboxSwipe.value.at + by] || (by > 0 && inboxSwipe.value.hasMore))
+      : folderSwipe.value
+        ? Boolean(folderItems.value[folderAt.value + by])
+        : Boolean(galleryItems.value[galleryAt.value + by]),
+  step: (by) => {
+    if (inboxSwipe.value) return inboxSwipe.value.step(by)
+    return folderSwipe.value ? inFolder.step(by) : galleryShown.value && gallery.step(by)
+  },
   moving: () =>
-    folderSwipe.value
+    !inboxSwipe.value &&
+    (folderSwipe.value
       ? folderAt.value !== drop.value.folderReview?.at
-      : galleryAt.value !== galleryItems.value.findIndex((item) => item.id === drop.value.id),
+      : galleryAt.value !== galleryItems.value.findIndex((item) => item.id === drop.value.id)),
 })
 let pushedChanges = false
 watch(shownVersion, (value) => !value && (pushedChanges = false))
@@ -3379,12 +3392,24 @@ watch(
               v-model:open="folderListOpen"
               :at="folderAt"
               :folder="drop.folderReview.folder.title"
-              :folder-to="inFolder.to(drop.folderReview.folder)"
+              :list="{ to: inFolder.to(drop.folderReview.folder), items: folderItems, link: inFolder.to }"
               :items="folderItems"
               :to="inFolder.to"
               :variant="phone ? 'dots' : 'counter'"
               @show="inFolder.show"
               @step="inFolder.step"
+            />
+          </template>
+          <template v-else-if="inboxSwipe" #below>
+            <LazyViewerFolderNav
+              :at="inboxSwipe.at"
+              folder="Inbox"
+              :items="inboxSwipe.items"
+              :has-more="inboxSwipe.hasMore"
+              :to="(item: InboxNav['items'][number]) => item.to"
+              :variant="phone ? 'dots' : 'counter'"
+              @show="(index: number) => inboxSwipe?.step(index - inboxSwipe.at)"
+              @step="inboxSwipe.step"
             />
           </template>
           <template #panel>
