@@ -274,3 +274,25 @@ test("only an editable document sends a caret, leaving links, drafts and word se
     await page.close()
   }
 })
+
+test("reader counts bare cells and the newline before a second line", async () => {
+  const { page, frame, nextPost } = await open(
+    "| Status |\n| --- |\n| Pending |\n\nPending\n\nHere  \nNow\n",
+    "hard-break.md",
+  )
+  try {
+    await page.evaluate(() => window.toFrame({ type: "editable", on: true }))
+    await frame.waitForFunction(() => document.documentElement.hasAttribute("data-drop-editable"))
+    await frame
+      .locator("article > p")
+      .first()
+      .click({ position: { x: 1, y: 8 } })
+    assert.deepEqual((await nextPost("edit-at", 0)).point, { text: "Pending", nth: 1, count: 2, offset: 0 })
+    const last = frame.locator("article > p").last()
+    const box = await last.boundingBox()
+    await last.click({ position: { x: 1, y: box.height - 8 } })
+    assert.deepEqual((await nextPost("edit-at", 1)).point, { text: "Here\nNow", nth: 0, count: 1, offset: 5 })
+  } finally {
+    await page.close()
+  }
+})

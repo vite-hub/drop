@@ -93,10 +93,25 @@ test("a click in the second matching paragraph edits that occurrence and reopens
   const schema = getSchema(liveEditor.extensions())
   const source = `The **harbour**.\n\n${report}\nThe **harbour**.\n`
   const state = EditorState.create({ schema, doc: schema.nodeFromJSON(await liveEditor.fromMarkdown(source)) })
-  const pos = editorPosition(state.doc, { text: "The harbour.", offset: 4, nth: 1 })
+  const pos = editorPosition(state.doc, { text: "The harbour.", offset: 4, nth: 1, count: 2 })
   assert.equal(typeof pos, "number")
   const edited = state.tr.insertText("old ", pos).doc
   const saved = await liveEditor.toMarkdown(edited.toJSON())
   assert.equal(await save(saved), saved)
   assert.equal(await page(saved), await page(source.replace(/The \*\*harbour\*\*\.\n$/, "The old **harbour**.\n")))
+})
+
+test("a bare table cell and a hard break occupy their own reader positions", async () => {
+  const { editorPosition } = await import("../../app/utils/editor-position.ts")
+  const schema = getSchema(liveEditor.extensions())
+  const source = "| Status |\n| --- |\n| Pending |\n\nPending\n\nHere  \nNow\n"
+  const doc = schema.nodeFromJSON(await liveEditor.fromMarkdown(source))
+  const point = { text: "Pending", nth: 1, count: 2, offset: 0 }
+  const start = editorPosition(doc, point)
+  assert.equal(doc.resolve(start).parent, doc.child(1))
+  const line = editorPosition(doc, { text: "Here\nNow", count: 1, nth: 0, offset: 5 })
+  assert.equal(doc.resolve(line).nodeAfter.text, "Now")
+  const saved = schema.nodeFromJSON(await liveEditor.fromMarkdown(source.replace("\nPending\n", "\nUpdated\n")))
+  assert.equal(editorPosition(saved, point), undefined)
+  assert.equal(editorPosition(saved, { ...point, nth: 0 }), undefined)
 })

@@ -43,7 +43,7 @@ async function editorBundle() {
       firstKeys.focus()
       const app = createApp({render: () => h(Viewer, {
         editor, firstKeys, synced: synced.value, publishing: false, dropId: "example", width: "readable",
-        point: {text: "The coast.", nth: 1, offset: 4},
+        point: {text: "The coast.", nth: 1, count: 2, offset: 4},
       })})
       app.component("ViewerEditorContent", Content)
       for (const name of ["ViewerMentionMenu", "ViewerCodeLanguages", "UiSkeleton", "Icon"]) app.component(name, {render: () => null})

@@ -1402,9 +1402,10 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   const draftArticle = () => document.querySelector("article.typeset");
   const draftKey = (text) => String(text || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
   // The words a reader sees, without what blocks carry for themselves: a link chip's styles, a code block's Copy button.
-  const draftText = (el) => {
+  const draftText = (el, hardBreaks = false) => {
     const copy = el.cloneNode(true);
     for (const extra of copy.querySelectorAll("style, script, template, button, [aria-hidden='true']")) extra.remove();
+    if (hardBreaks) for (const br of copy.querySelectorAll("br")) br.replaceWith("\n");
     return copy.textContent;
   };
   // A second click selects a word. Leave selections and interactive blocks in the reader.
@@ -1413,7 +1414,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (e.defaultPrevented || e.detail !== 1 || e.button || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !getSelection()?.isCollapsed) return;
     const target = e.target;
     if (!(target instanceof Element) || target.closest("a, button, input, select, textarea, label, summary, [role=button], [contenteditable], [data-zoom], .drop-draft, drop-bubble, drop-ins")) return;
-    const selector = "p,h1,h2,h3,h4,h5,h6,li:not(:has(p)),pre";
+    const selector = "p,h1,h2,h3,h4,h5,h6,:is(li,td,th):not(:has(p)),pre";
     const block = target.closest(selector);
     if (!block || !article.contains(block)) return;
     const caret = document.caretPositionFromPoint(e.clientX, e.clientY);
@@ -1421,14 +1422,14 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const before = document.createRange();
     before.setStart(block, 0);
     before.setEnd(caret.offsetNode, caret.offset);
-    const text = draftText(block);
-    const offset = draftText(before.cloneContents()).length;
-    let nth = 0;
-    for (const previous of article.querySelectorAll(selector)) {
-      if (previous === block) break;
-      if (previous.textContent.includes(text) && draftText(previous) === text) nth++;
+    const text = draftText(block, true);
+    const offset = draftText(before.cloneContents(), true).length;
+    let nth = 0, count = 0;
+    for (const candidate of article.querySelectorAll(selector)) {
+      if (candidate === block) nth = count;
+      if (draftText(candidate, true) === text) count++;
     }
-    post({ type: "edit-at", point: { text, offset, nth } });
+    post({ type: "edit-at", point: { text, offset, nth, count } });
   });
   const draftTops = () => {
     const article = draftArticle();

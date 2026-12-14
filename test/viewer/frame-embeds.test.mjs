@@ -47,6 +47,9 @@ const figures = (html) =>
 function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML }), errors, pinned = ref([])) {
   const drop = ref({ id: "doc", kind, content: "", html: RENDERED })
   const ready = ref(false)
+  const editable = ref(false)
+  const clicks = []
+  const states = []
   const sent = []
   const request = vi.fn(fetch)
   const pdfs = []
@@ -85,6 +88,7 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
       return {
         ready,
         send: (message) => {
+          if (message.type === "editable") states.push(message.on)
           if (["embed-data", "embed-page-data", "markers"].includes(message.type)) sent.push(message)
         },
       }
@@ -127,6 +131,8 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
   scope.run(() =>
     useViewerFrame({
       drop,
+      editable,
+      editAt: (point) => clicks.push(point),
       frame: ref(null),
       app: {
         files: ref({ "index.html": PRIVATE_HTML }),
@@ -148,7 +154,7 @@ function viewer(kind, fetch = async () => ({ kind: "html", content: PRIVATE_HTML
       errors,
     }),
   )
-  return { drop, sent, request, receive, pdfs, drawn, ready }
+  return { drop, sent, request, receive, pdfs, drawn, ready, editable, states, clicks }
 }
 
 test("markers resend when a cold agent logo loads without a comment update", async () => {
@@ -488,4 +494,24 @@ test("a pending embed cannot deliver its source after the viewer changes to an H
   await nextTick()
   await nextTick()
   assert.deepEqual(sent, [])
+})
+
+test("returning from Save sends editability to the replacement reader of the same version", async () => {
+  const { ready, receive, editable, states, clicks } = viewer("markdown")
+  const click = { type: "edit-at", point: { text: "Hello", count: 1, nth: 0, offset: 1 } }
+  editable.value = true
+  await nextTick()
+  ready.value = true
+  receive({ type: "ready" })
+  receive(click)
+  editable.value = false
+  await nextTick()
+  receive(click)
+  editable.value = true
+  await nextTick()
+  states.length = 0
+  receive({ type: "ready" })
+  assert.deepEqual(states, [true])
+  receive(click)
+  assert.deepEqual(clicks, [click.point, click.point])
 })

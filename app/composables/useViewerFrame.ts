@@ -517,6 +517,7 @@ export function useViewerFrame(options: {
         frameTool.value = message.tool
         return
       case "ready":
+        syncEditability()
         syncSelectionScope()
         if (!isDraft()) draftFrame.value = false
         kept.value = null
@@ -730,10 +731,10 @@ export function useViewerFrame(options: {
     () => ready.value && send({ type: "inset", right: options.inset.value, bottom: options.bottom.value }),
   )
   watch([ready, options.width], () => ready.value && send({ type: "width", column: DOC_WIDTHS[options.width.value] }))
-  watch(
-    [ready, () => options.editable?.value ?? false, () => drop.value.version],
-    ([loaded, on]) => loaded && drop.value.kind === "markdown" && send({ type: "editable", on }),
-  )
+  function syncEditability() {
+    if (ready.value && drop.value.kind === "markdown") send({ type: "editable", on: options.editable?.value ?? false })
+  }
+  watch([() => options.editable?.value, () => drop.value.version], syncEditability)
   watch(
     [ready, () => options.draftMode?.value ?? false, () => drop.value.version],
     ([loaded, on]) => loaded && drop.value.kind === "markdown" && send({ type: "draft-mode", on }),

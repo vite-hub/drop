@@ -43,8 +43,10 @@ watch(
     if (text && typeof position === "number") {
       editor.view.dispatch(editor.state.tr.insertText(text, position))
       editor.commands.focus(position + text.length)
-    } else {
+    } else if (position !== undefined) {
       editor.commands.focus(position)
+    } else if (!text) {
+      notify.say("The draft differs from this version. Click where you want to type.")
     }
     emit("focused", typeof position === "number")
   },
