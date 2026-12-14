@@ -57,6 +57,8 @@ const close = () => go(viewQuery.value)
 const sent = (id: string) => go({ conversation: id })
 const backLabel = "Back to Inbox"
 
+const layout = useInboxLayout()
+const compact = computed(() => layout.value === "compact")
 const markLabel = computed(() => (next.value ? "Mark loaded items as read" : "Mark all as read"))
 const selected = computed(() => items.value.find((item) => item.id === itemId.value))
 const conversationTarget = computed(() => {
@@ -247,6 +249,16 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
             </div>
             <span class="flex-1" />
             <InboxFolderFilter :model-value="folder" @update:model-value="filterFolder" />
+            <UTooltip :text="compact ? 'Comfortable rows' : 'Compact rows'">
+              <UButton
+                :aria-label="compact ? 'Comfortable rows' : 'Compact rows'"
+                color="neutral"
+                :icon="compact ? 'i-mingcute-list-expansion-line' : 'i-mingcute-list-collapse-line'"
+                size="sm"
+                variant="ghost"
+                @click="layout = compact ? 'comfortable' : 'compact'"
+              />
+            </UTooltip>
             <UTooltip v-if="view === 'messages' && (unread || releaseUnread)" :text="markLabel">
               <UButton
                 :aria-label="markLabel"
@@ -260,7 +272,7 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
           </div>
 
           <div ref="scroll" class="min-h-0 flex-1 overflow-y-auto px-2 pb-24">
-            <InboxRelease v-if="view === 'messages' && !folder" />
+            <InboxRelease v-if="view === 'messages' && !folder" :compact="compact" />
             <div
               v-if="error && !items.length"
               class="mx-2 rounded-lg border border-dashed border-default px-6 py-12 text-center"
@@ -288,6 +300,7 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
             <InboxMessages
               v-else
               v-model:expanded="expanded"
+              :compact="compact"
               :restore="done"
               :finish="done ? finish : undefined"
               :items="items"

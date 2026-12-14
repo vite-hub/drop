@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import type { InboxItem } from "#shared/inbox"
 
-const { items, selected } = defineProps<{
+const {
+  items,
+  selected,
+  compact = false,
+} = defineProps<{
   items: InboxItem[]
   selected?: string
+  compact?: boolean
   restore: boolean
   finish?: (item: InboxItem) => Promise<boolean>
 }>()
@@ -31,6 +36,7 @@ const title = (group: InboxGroup) =>
     <li v-for="group in groups" :key="group.key">
       <template v-if="group.items.length === 1">
         <InboxRow
+          :compact="compact"
           :finish="finish"
           :restore="restore"
           :item="group.head"
@@ -41,6 +47,7 @@ const title = (group: InboxGroup) =>
       <template v-else-if="!open.has(group.key)">
         <div class="flex items-center gap-0.5">
           <InboxRow
+            :compact="compact"
             :finish="group.head.conversationId ? finish : undefined"
             :finish-item="group.items.find((item) => !item.recipientName)"
             :restore="restore"
@@ -67,14 +74,15 @@ const title = (group: InboxGroup) =>
           :aria-controls="`inbox-group-${group.key}`"
           :aria-expanded="true"
           :aria-label="`Hide ${count(group.items.length)} in ${title(group)}`"
-          class="relative flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg py-2.5 pr-3 pl-6 text-left text-sm outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+          class="relative flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg py-2.5 pr-3 text-left text-sm outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
+          :class="compact ? 'pl-2.5' : 'pl-4'"
           type="button"
           @click="fold(group.key)"
         >
           <span
-            v-if="group.unread"
+            v-if="group.unread && !compact"
             aria-hidden="true"
-            class="absolute top-1/2 left-2.5 size-1.5 -translate-y-1/2 rounded-full bg-info"
+            class="absolute top-1/2 left-1.5 size-1.5 -translate-y-1/2 rounded-full bg-info"
           />
           <UIcon
             class="size-4 shrink-0 text-muted"
@@ -94,6 +102,7 @@ const title = (group: InboxGroup) =>
                 <span class="truncate">{{ site.title }}</span>
               </h3>
               <InboxRow
+                :compact="compact"
                 :finish="finish"
                 :restore="restore"
                 v-for="item in site.items"
@@ -106,6 +115,7 @@ const title = (group: InboxGroup) =>
             </section>
           </template>
           <InboxRow
+            :compact="compact"
             :finish="finish"
             :restore="restore"
             v-for="item in group.items"

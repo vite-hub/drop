@@ -15,7 +15,7 @@ const VERBS: Record<InboxItem["kind"], string> = {
   message: "wrote to you",
   share: "shared a drop",
   review: "sent a review",
-  task: "added a drop",
+  task: "",
 }
 
 export const inboxVerb = (item: InboxItem) => VERBS[item.kind]
