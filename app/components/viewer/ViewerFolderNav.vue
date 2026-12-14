@@ -1,13 +1,13 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="T extends { id: string; title: string }">
 import type { FolderReviewItem } from "#shared/types"
 
 const props = withDefaults(
   defineProps<{
     folder: string
-    folderTo: string
-    items: FolderReviewItem[]
+    list?: { to: string; items: FolderReviewItem[]; link: (item: FolderReviewItem) => string }
+    items: T[]
     at: number
-    to: (item: FolderReviewItem) => string
+    to: (item: T) => string
     variant?: "counter" | "dots"
   }>(),
   { variant: "dots" },
@@ -43,11 +43,12 @@ function grow(event: MouseEvent) {
   event.stopImmediatePropagation()
   expanded.value = true
 }
-const list = useTemplateRef<HTMLElement>("list")
+const listNav = useTemplateRef<HTMLElement>("listNav")
 function focusCurrent(event: Event) {
   event.preventDefault()
-  list.value?.querySelector<HTMLElement>("[aria-current=page]")?.focus()
+  listNav.value?.querySelector<HTMLElement>("[aria-current=page]")?.focus()
 }
+const keys = computed(() => (props.list ? "J K [" : "J K"))
 const meta = (item: FolderReviewItem) => item.where?.title ?? KIND_LABELS[item.kind]
 const label = computed(() => `${props.folder}, ${props.at + 1} of ${props.items.length}`)
 const popover = {
@@ -60,13 +61,13 @@ const popover = {
 
 <template>
   <DefineList>
-    <nav ref="list" :aria-label="`In ${folder}`" class="@container/folder-list p-1" data-folder-list>
+    <nav ref="listNav" :aria-label="`In ${folder}`" class="@container/folder-list p-1" data-folder-list>
       <ol class="folder-table gap-y-px">
-        <li v-for="(item, index) in items" :key="item.id" class="folder-row">
+        <li v-for="(item, index) in list?.items" :key="item.id" class="folder-row">
           <NuxtLink
             :aria-current="index === at ? 'page' : undefined"
             class="folder-row rounded-md px-2 py-1.5 outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted) focus-visible:ring-inset aria-[current=page]:bg-accented/70"
-            :to="to(item)"
+            :to="list?.link(item)"
             @click="pick($event, index)"
           >
             <ViewerFolderCells :item :linked="Boolean(item.linked)" :meta="meta(item)">
@@ -75,9 +76,9 @@ const popover = {
           </NuxtLink>
         </li>
       </ol>
-      <div class="mt-1 flex justify-end border-t border-default pt-1">
+      <div v-if="list" class="mt-1 flex justify-end border-t border-default pt-1">
         <NuxtLink
-          :to="folderTo"
+          :to="list.to"
           class="rounded-md px-2 py-1.5 text-sm text-muted hover:bg-elevated hover:text-highlighted focus-visible:text-highlighted"
         >
           Open folder
@@ -120,12 +121,13 @@ const popover = {
   <div
     v-if="variant === 'counter'"
     :aria-label="label"
-    aria-keyshortcuts="J K ["
+    :aria-keyshortcuts="keys"
     class="folder-counter pointer-events-auto flex items-center justify-center"
     data-folder-nav
     role="group"
   >
-    <UiPopover v-model:open="open" :content="popover.content" :ui="popover.ui">
+    <span v-if="!list" class="folder-count">{{ at + 1 }}<span class="text-muted">/{{ items.length }}</span></span>
+    <UiPopover v-else v-model:open="open" :content="popover.content" :ui="popover.ui">
       <button
         aria-keyshortcuts="["
         :aria-label="`${open ? 'Hide' : 'Show'} the folder's items`"
@@ -145,7 +147,7 @@ const popover = {
     v-else
     ref="dots"
     :aria-label="label"
-    aria-keyshortcuts="J K ["
+    :aria-keyshortcuts="keys"
     class="pointer-events-auto flex items-center justify-center"
     :class="expanded ? 'folder-steps' : 'folder-dots'"
     :data-folder-expanded="expanded || undefined"
@@ -154,7 +156,8 @@ const popover = {
   >
     <template v-if="expanded">
       <ReuseArrow :by="-1" :sideways="true" />
-      <UiPopover v-model:open="open" :content="popover.content" :ui="popover.ui">
+      <span v-if="!list" class="folder-count">{{ at + 1 }}<span class="text-muted">/{{ items.length }}</span></span>
+      <UiPopover v-else v-model:open="open" :content="popover.content" :ui="popover.ui">
         <button
           :aria-label="`${open ? 'Hide' : 'Show'} the folder's items`"
           class="folder-count"
@@ -186,7 +189,7 @@ const popover = {
         />
       </UiTooltip>
       <UiPopover
-        v-if="!coarse"
+        v-if="!coarse && list"
         v-model:open="open"
         :content="popover.content"
         :reference="dots ?? undefined"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { InboxAction, InboxUndo } from "~/utils/inbox"
+import type { InboxAction, InboxNav, InboxUndo } from "~/utils/inbox"
 import { dropPath } from "#shared/links"
 
 const { id, version, action } = defineProps<{
@@ -7,6 +7,7 @@ const { id, version, action } = defineProps<{
   version?: number
   action: (id: string, version: number | undefined, ...args: Parameters<InboxAction>) => ReturnType<InboxAction>
   step?: (by: number) => void
+  nav?: InboxNav
   undo: InboxUndo
 }>()
 
@@ -37,6 +38,7 @@ const standalone = computed(() => {
     v-if="drop.data.value"
     :key="viewerKey"
     :inbox-step="step"
+    :inbox-nav="nav"
     :inbox-action="resolveAction"
     :inbox-undo="undo"
   >
