@@ -10,7 +10,9 @@ const error = ref("")
 const prompting = doc === null && "prompt" in route.query
 const copying = prompting || (doc === null && "copy" in route.query)
 const sharing = doc === null && "share" in route.query
-const what = prompting ? "prompt" : "review's link"
+const comment = doc === null && !prompting ? Number(route.query.comment) : 0
+const reply = comment && typeof route.query.reply === "string" ? route.query.reply : undefined
+const what = prompting ? "prompt" : reply ? "reply link" : comment ? "comment link" : "review's link"
 const link = ref("")
 const copied = ref(false)
 function closeWindow() {
@@ -35,9 +37,15 @@ onMounted(async () => {
   if (!me.value) return
   try {
     const found = await openReview(doc === null ? { token, ...(prompting ? { prompt: true } : {}) } : { doc })
-    if (!copying || !("link" in found) || !found.link)
-      return await navigateTo(sharing ? `${found.to}?share=1` : found.to, { replace: true })
-    if (!prompting) link.value = found.link
+    const query = new URLSearchParams()
+    if (sharing) query.set("share", "1")
+    if (comment) {
+      query.set("comment", String(comment))
+      if (reply) query.set("reply", reply)
+    }
+    const suffix = query.size ? `?${query}` : ""
+    if (!copying || !("link" in found) || !found.link) return await navigateTo(found.to + suffix, { replace: true })
+    if (!prompting) link.value = found.link + suffix
     else {
       const text = "prompt" in found ? found.prompt : null
       if (!text) return (error.value = "No comment on this review is waiting for an answer.")

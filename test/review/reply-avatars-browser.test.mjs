@@ -117,11 +117,12 @@ test("All comments shows each other replier once and counts every reply", async 
     assert.deepEqual(await row(2).getByRole("img", { name: "Replies from Ben Ortiz", exact: true }).allTextContents(), [
       "BO",
     ])
-    assert.ok(await row(2).getByText("3 replies").isVisible())
+    assert.equal(await row(2).getByTitle("3 replies").textContent(), "3")
     assert.equal(await row(3).locator(".chip").count(), 3)
     await ui.locator(".list .history").click()
-    assert.equal(await row(4).locator(".chip").count(), 2)
-    assert.equal(await row(4).locator(".more").textContent(), "+2")
+    assert.equal(await row(4).locator(".chip").count(), 3)
+    assert.equal(await row(4).getByTitle("4 replies").textContent(), "4")
+    assert.equal(await row(4).locator(".more").count(), 0)
     assert.equal(
       await row(4).locator(".repliers").getAttribute("title"),
       "Replies from Ben Ortiz, Cleo Park, Dan Wu, Eva Roy",
@@ -175,7 +176,7 @@ test("a pin shows an agent that replied through the author's account, once, with
     assert.equal(await rows.nth(1).getByRole("img", { name: "Replies from Claude", exact: true }).count(), 1)
     await rows.nth(1).locator(".chip img").waitFor()
     assert.equal(await rows.nth(2).locator(".repliers").count(), 0)
-    assert.ok(await rows.nth(2).getByText("1 reply").isVisible())
+    assert.equal(await rows.nth(2).getByTitle("1 reply").textContent(), "1")
   } finally {
     await browser.close()
   }
