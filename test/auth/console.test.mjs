@@ -10,7 +10,12 @@ const { H3Event } = await import("h3")
 const user = { id: "operator", email: "operator@example.com", emailVerified: true, role: "member" }
 const request = new Request("https://drop.example/_vitehub/rpc", { method: "POST" })
 /** A call signed by the ViteHub Console for `email`. */
-const signed = (email) => ({ via: "console", request, key: "CONSOLE_TEST", user: { id: "console-user", email } })
+const signed = (email) => ({
+  via: "console",
+  request,
+  key: "CONSOLE_TEST",
+  user: { id: "console-user", email, emailVerified: true },
+})
 
 migrate()
 beforeEach(() => {
@@ -22,12 +27,43 @@ beforeEach(() => {
 })
 
 test("a Console person listed in DROP_ADMINS gets every section; any other team member gets Site access and Comments", async () => {
-  const member = { sections: ["site", "comments:read"], grants: ["comments-read", "comments-write"] }
+  const member = { sections: ["site", "comments:read"] }
   assert.equal(await authorize(signed(user.email)), true)
+  const unverified = { ...signed(user.email), user: { id: "console-user", email: user.email } }
+  assert.deepEqual(await authorize(unverified), member)
   assert.deepEqual(await authorize(signed("member@example.com")), member)
   assert.deepEqual(await authorize(signed(undefined)), member)
+  for (const surface of ["cli", "mcp"]) {
+    const access = await authorize({ ...signed("member@example.com"), surface })
+    assert.deepEqual(access.sections, ["site", "comments:read"])
+  }
   state.admins = "someone-else@example.com"
   assert.deepEqual(await authorize(signed(user.email)), member)
+})
+
+test("only the browser Site access handoff can request page write grants", async () => {
+  const body = { t: "q", i: "test", m: "site.access", a: [{}] }
+  const signedBody = (payload) => ({
+    ...signed("member@example.com"),
+    request: new Request(request.url, { method: "POST", body: payload }),
+  })
+  const handoff = signedBody(JSON.stringify(body))
+  assert.deepEqual(await authorize(handoff), {
+    sections: ["site", "comments"],
+    grants: ["comments-read", "comments-write"],
+  })
+  assert.deepEqual(await handoff.request.json(), body, "the SDK still needs to read and verify the signed body")
+  const readOnly = { sections: ["site", "comments:read"] }
+  for (const surface of ["cli", "mcp"]) {
+    assert.deepEqual(await authorize({ ...signedBody(JSON.stringify(body)), surface }), readOnly)
+  }
+  for (const payload of [
+    JSON.stringify({ ...body, m: "comments.edit", a: [{ body: "site.access" }] }),
+    JSON.stringify([body]),
+    JSON.stringify(body).padEnd(4097),
+  ]) {
+    assert.deepEqual(await authorize(signedBody(payload)), readOnly)
+  }
 })
 
 test("the CLI key gets every section, and agents get none", async () => {

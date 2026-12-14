@@ -3,7 +3,7 @@ import { daysUntil } from "#shared/expiry"
 import { isPublic, type Share, SHARE_HINTS, SHARE_LABELS } from "#shared/share"
 import type { DropDetail } from "#shared/types"
 
-const props = defineProps<{ drop: DropDetail; invoker?: HTMLElement; reference?: HTMLElement }>()
+const props = defineProps<{ drop: DropDetail; url: string; invoker?: HTMLElement; reference?: HTMLElement }>()
 const emit = defineEmits<{ restoreFocus: [invoker?: HTMLElement] }>()
 const open = defineModel<boolean>("open", { default: false })
 const notify = useNotify()
@@ -12,7 +12,6 @@ const { copy, copied } = useCopy()
 const { data: me } = useMe()
 const shared = computed(() => props.drop.share !== "private")
 const own = computed<Share>(() => props.drop.ownShare ?? props.drop.share)
-const url = useShareUrl(() => props.drop)
 const choices = computed(() => shareItems(me.value, props.drop))
 const now = useRelativeNow()
 const forTeam = computed(() => me.value?.mode === "team" || Boolean(props.drop.team))
@@ -28,7 +27,7 @@ const saving = ref(false)
 async function pick(next: Share) {
   const renew = next === own.value
   if (saving.value || (renew && !isPublic(next))) return
-  if (!shared.value && next !== "private") void copy(url.value)
+  if (!shared.value && next !== "private") void copy(props.url)
   saving.value = true
   const done = await setShare(props.drop, next)
   saving.value = false

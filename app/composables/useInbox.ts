@@ -66,21 +66,34 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
     if (older.value) older.value = { ...older.value, items: older.value.items.map(mark) }
   }
 
-  const setDone = (item: InboxItem) => changeDone(inboxThread(items.value, item), view !== "done")
+  const setDone = (item: InboxItem) => changeDone(inboxThread(items.value, item), { done: view !== "done" })
 
-  async function changeDone(thread: InboxItem[], done: boolean, { keepalive = false } = {}) {
+  async function changeDone(
+    thread: InboxItem[],
+    action: { done: boolean } | { snoozeUntil: number | null },
+    { keepalive = false }: { keepalive?: boolean } = {},
+  ) {
     const ids = thread.filter((entry) => !entry.recipientName).map((entry) => entry.id)
     try {
       while (ids.length) {
         await $fetch("/api/inbox/read", {
           method: "PUT",
-          body: { ids: ids.splice(0, INBOX_MAX_IDS), done },
+          body: { ids: ids.splice(0, INBOX_MAX_IDS), ...action },
           keepalive,
         })
       }
     } catch (error) {
       void refresh()
-      notify.fail(done ? "Couldn't mark as done" : "Couldn't move back to Inbox", error)
+      notify.fail(
+        "snoozeUntil" in action
+          ? action.snoozeUntil === null
+            ? "Couldn't undo snooze"
+            : "Couldn't snooze"
+          : action.done
+            ? "Couldn't mark as done"
+            : "Couldn't move back to Inbox",
+        error,
+      )
       return false
     }
     await refresh()
