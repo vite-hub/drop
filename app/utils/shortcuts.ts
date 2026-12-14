@@ -29,7 +29,7 @@ export const SHORTCUT_GROUPS: { title: string; where: string; shortcuts: Shortcu
       { keys: ["["], label: "Show the folder's tasks", where: "A drop in a folder" },
       { keys: ["m"], label: "Copy as Markdown", where: "A Markdown doc" },
       { keys: ["w"], label: "Switch the text width: readable, wide, or widest", where: "A Markdown doc" },
-      { keys: ["z"], label: "Zen mode: hide the outline and fold the review pill to a handle" },
+      { keys: ["z"], label: "Zen mode: hide the outline and the doc's header, and fold the review pill to a handle" },
       { keys: ["escape"], label: "Close a comment, leave area mode, go back from a version, or leave zen mode" },
     ],
   },
