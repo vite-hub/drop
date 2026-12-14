@@ -126,14 +126,14 @@ export function authorOf(who: Identity | null, name: string, guest: string | nul
 export const TOO_MANY_COMMENTS = "Too many comments in a minute. Wait a moment and send again."
 
 // Workaround: vite-hub/vitehub#6210
-type DropActor = CommentActor & { via?: string }
+type DropActor = CommentActor & { via?: string; model?: string }
 
 export function sessionThreadOf(declared?: AgentMetadata) {
   const thread = declared?.session?.thread
   return threadLink(thread) ? thread : undefined
 }
 
-export function actorOf(who: Identity | null, declared?: AgentMetadata): CommentActor | undefined {
+export function actorOf(who: Identity | null, declared?: AgentMetadata): DropActor | undefined {
   if (who?.actorKind !== "agent") return undefined
   const client = knownAgent(who.actorName)
   const signedIn = client?.label ?? (who.actorName.trim().slice(0, 80) || "Agent")
@@ -142,6 +142,7 @@ export function actorOf(who: Identity | null, declared?: AgentMetadata): Comment
     id: client?.key ?? signedIn.toLowerCase(),
     name: label,
     ...(via ? { via } : {}),
+    ...(declared?.model ? { model: declared.model } : {}),
   }
   return actor
 }
@@ -154,6 +155,7 @@ export function agentOf(actor: DropActor | undefined, thread?: string): CommentA
     name,
     image,
     ...(actor.via ? { via: actor.via } : {}),
+    ...(actor.model ? { model: actor.model } : {}),
     ...(thread ? { thread } : {}),
   }
 }

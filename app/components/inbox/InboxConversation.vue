@@ -29,10 +29,9 @@ watch(
   { immediate: true },
 )
 const subject = computed(() => items.value.find((item) => item.subject)?.subject ?? "Message")
-const writer = (author: InboxItem["author"]) => {
-  const name = author.id === me.value?.id ? "You" : author.name
-  return author.agent ? `${author.agent} (${name})` : name
-}
+const writer = (author: InboxItem["author"]) => (author.id === me.value?.id ? "You" : author.name)
+const agentLine = ({ agent, model, via }: InboxItem["author"]) =>
+  agent ? [agent, model, via ? `via ${via}` : ""].filter(Boolean).join(" · ") : ""
 const other = computed(() => items.value.find((item) => item.author.id !== me.value?.id)?.author.name)
 
 const reply = ref("")
@@ -69,9 +68,9 @@ async function submit() {
     <ol v-else class="flex flex-col gap-5" aria-label="Messages">
       <li v-for="item in items" :key="item.id" class="flex flex-col gap-1.5">
         <p class="flex items-center gap-2 text-xs text-muted">
-          <UAvatar :alt="item.author.name" class="size-5 text-[9px]" :src="item.author.image ?? undefined" />
+          <AuthorAvatar :author="item.author" />
           <span class="text-sm font-medium text-highlighted">{{ writer(item.author) }}</span>
-          <span v-if="item.author.via">via {{ item.author.via }}</span>
+          <span v-if="item.author.agent" class="truncate">{{ agentLine(item.author) }}</span>
           <RelativeTime class="tabular-nums" format="short" :at="item.createdAt" />
         </p>
         <p class="text-sm break-words whitespace-pre-wrap text-default">{{ item.body }}</p>

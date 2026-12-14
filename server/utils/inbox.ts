@@ -14,6 +14,7 @@ import {
   type InboxPage,
   type InboxSend,
 } from "#shared/inbox"
+import type { AgentMetadata } from "#shared/agent"
 import { declaredAgent, knownAgent } from "#shared/agents"
 import { dropPath } from "#shared/links"
 import { isSitePattern, siteCovers, siteHost } from "#shared/review"
@@ -167,6 +168,7 @@ type Row = {
   author_image: string | null
   agent: string | null
   via?: string | null
+  model?: string | null
   harness?: string | null
   subject: string | null
   thread_id: string | null
@@ -196,8 +198,11 @@ const before = (alias: string, after: { at: number; id: string } | null) =>
 
 const commentColumns = sql`m.body AS body, m.author_id AS author_id, m.author_name AS author_name,
   m.author_image AS author_image, coalesce(json_extract(m.actor, '$.name'), json_extract(m.actor, '$.id')) AS agent,
-  json_extract(m.actor, '$.via') AS via, NULL AS subject, t.id AS thread_id, t.n AS n,
+  json_extract(m.actor, '$.via') AS via, json_extract(m.actor, '$.model') AS model, NULL AS subject, t.id AS thread_id, t.n AS n,
   json_extract(t.metadata, '$.page') AS page, NULL AS link, NULL AS conversation_id`
+
+const messageAgent = sql`coalesce(json_extract(i.actor, '$.name'), i.agent) AS agent,
+  json_extract(i.actor, '$.via') AS via, json_extract(i.actor, '$.model') AS model`
 
 const messageKey = sql`CASE WHEN i.kind = 'review' THEN i.id || '_' || i.created_at ELSE i.id END`
 
@@ -234,7 +239,8 @@ function newest(
           r.version IS NOT NULL AS read, r.done_by IS NOT NULL AS done, r.done_by,
           card.title AS body, card.owner_id AS author_id, owner.name AS author_name, owner.image AS author_image,
           CASE WHEN card.actor_kind = 'agent' THEN card.actor_name END AS agent,
-          json_extract(card.agent, '$.harness') AS harness, card.parent_id AS folder_id
+          json_extract(card.agent, '$.harness') AS harness, json_extract(card.agent, '$.model') AS model,
+          card.parent_id AS folder_id
         FROM (SELECT f.user_id, d.id, d.owner_id, d.actor_kind, d.actor_name, d.agent, d.title, d.parent_id,
           d.placed_at, d.version, ${taskKey} AS receipt ${queueCards(userId)}) card
         LEFT JOIN user owner ON owner.id = card.owner_id
@@ -271,7 +277,7 @@ function newest(
         CASE WHEN i.recipient_id = ${userId} THEN coalesce(i.done, i.kind = 'share' AND i.read_at IS NOT NULL) END AS done,
         CASE WHEN i.recipient_id = ${userId} THEN i.done_by END AS done_by,
         i.body AS body, i.sender_id AS author_id, u.name AS author_name,
-        u.image AS author_image, i.agent AS agent, i.subject AS subject, NULL AS thread_id, NULL AS n,
+        u.image AS author_image, ${messageAgent}, i.subject AS subject, NULL AS thread_id, NULL AS n,
         i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id, NULL AS page,
         CASE WHEN i.recipient_id <> ${userId} THEN coalesce(nullif(trim(recipient.name), ''), 'Guest') END AS recipient_name
       FROM inbox_messages i JOIN user u ON u.id = i.sender_id
@@ -313,6 +319,7 @@ function toItem(row: Row, drops: Map<string, DropRow>, who: Identity): InboxItem
     image: row.author_image,
     agent: writer?.label ?? row.agent,
     ...(via ? { via } : {}),
+    ...(row.agent && row.model ? { model: row.model } : {}),
   }
   const base = {
     id: row.id,
@@ -556,7 +563,7 @@ async function counterpart(who: Identity, input: v.InferOutput<typeof SendSchema
   return found?.id ?? null
 }
 
-export async function sendInbox(event: H3Event, who: Identity, raw: InboxSend) {
+export async function sendInbox(event: H3Event, who: Identity, raw: InboxSend, declared?: AgentMetadata) {
   const input = checked(raw)
   const kind = input.kind ?? "message"
   if (input.to && input.conversationId)
@@ -586,7 +593,8 @@ export async function sendInbox(event: H3Event, who: Identity, raw: InboxSend) {
     window: "1m",
     message: TOO_MANY_MESSAGES,
   })
-  const agent = who.actorKind === "agent" ? (actorOf(who)?.name ?? who.actorName) : null
+  const actor = actorOf(who, declared) ?? null
+  const agent = actor?.name ?? null
   const review = kind === "review" && recipient.userId === who.userId && !input.conversationId
   const id = review && drop ? `review_${who.userId}_${drop.id}` : crypto.randomUUID()
   const conversationId = input.conversationId ?? `cv_${id}`
@@ -601,6 +609,7 @@ export async function sendInbox(event: H3Event, who: Identity, raw: InboxSend) {
     dropId: drop?.id ?? null,
     link: input.link ?? null,
     agent,
+    actor,
     createdAt: Date.now(),
   }
   await db
@@ -613,6 +622,7 @@ export async function sendInbox(event: H3Event, who: Identity, raw: InboxSend) {
         subject: message.subject,
         link: message.link,
         agent,
+        actor,
         createdAt: sql`max(excluded.created_at, inbox_messages.created_at + 1)`,
         readAt: null,
         done: null,
@@ -627,7 +637,7 @@ export async function inboxConversation(event: H3Event, who: Identity, id: strin
   const rows = await db.all<Row>(sql`
     SELECT 'm:' || ${messageKey} AS id, i.kind AS kind, i.created_at AS at, i.drop_id AS drop_id,
       (i.sender_id = ${who.userId} OR i.read_at IS NOT NULL) AS read, i.body AS body, i.sender_id AS author_id,
-      u.name AS author_name, u.image AS author_image, i.agent AS agent, i.subject AS subject, NULL AS thread_id,
+      u.name AS author_name, u.image AS author_image, ${messageAgent}, i.subject AS subject, NULL AS thread_id,
       NULL AS n, i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id
     FROM inbox_messages i JOIN user u ON u.id = i.sender_id
     WHERE i.conversation_id = ${id} AND (i.sender_id = ${who.userId} OR i.recipient_id = ${who.userId})

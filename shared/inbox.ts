@@ -6,7 +6,14 @@ export type InboxItem = {
   createdAt: number
   read: boolean
   doneBy?: string
-  author: { id: string; name: string; image?: string | null; agent?: string | null; via?: string | null }
+  author: {
+    id: string
+    name: string
+    image?: string | null
+    agent?: string | null
+    via?: string | null
+    model?: string | null
+  }
   recipientName?: string
   subject: string
   body: string

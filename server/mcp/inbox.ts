@@ -26,7 +26,8 @@ export function inboxLines(items: InboxItem[], origin: string, { whole = false }
   return items
     .map((raw) => {
       const item = inboxItem(raw, origin)
-      const from = `${item.author.name}${item.author.agent ? ` (agent: ${item.author.agent})` : ""}`
+      const { agent, model, via } = item.author
+      const from = `${item.author.name}${agent ? ` (agent: ${[agent, model, via && `via ${via}`].filter(Boolean).join(", ")})` : ""}`
       const where = [
         item.drop ? `drop=${item.drop.id} ${item.drop.url}` : "",
         item.folder ? `folder=${item.folder.id} "${item.folder.title}"` : "",

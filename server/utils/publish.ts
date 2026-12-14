@@ -252,11 +252,12 @@ export async function publishInput(who: Identity, input: PublishInput, event: H3
     return { text: `${published.text}\n\n${warning}`, result: { ...drop, notificationSkipped: warning } }
   }
   try {
-    await sendInbox(event, who, {
-      kind: "review",
-      dropId: drop.id,
-      body: input.changelog ?? input.note!,
-    })
+    await sendInbox(
+      event,
+      who,
+      { kind: "review", dropId: drop.id, body: input.changelog ?? input.note! },
+      agentMetadata(input.agent),
+    )
   } catch (error) {
     logError(event, error, { action: "notify-publish", drop: { id: drop.id } })
     const warning = "The Drop was published, but its Inbox notice failed. Do not publish it again."

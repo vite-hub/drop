@@ -11,6 +11,7 @@ const { default: followPut } = await import("../../server/api/inbox/follow.put.t
 const { default: conversationGet } = await import("../../server/api/inbox/conversation.get.ts")
 const { addThread, editMessage, findThread, replyTo } = await import("../../server/utils/comments.ts")
 const { findDrop } = await import("../../server/utils/drops.ts")
+const { sendInbox } = await import("../../server/utils/inbox.ts")
 
 const person = (id, extra = {}) => ({
   ...who,
@@ -553,6 +554,30 @@ test("a review is for yourself unless addressed, and only an agent may leave one
   assert.equal((await inbox(bob)).items[0].kind, "review")
 })
 
+test("an agent's message keeps its harness, model and the client it came through", async () => {
+  const executor = person("owner", { actorKind: "agent", actorName: "Executor" })
+  const declared = { harness: "Claude Code", model: "claude-opus-5-5" }
+  const sent = await sendInbox(request("/api/inbox"), executor, { to: "ada@example.com", body: "Ready" }, declared)
+  const [item] = (await inbox(ada)).items
+  assert.deepEqual(item.author, {
+    id: "owner",
+    name: "Owner",
+    image: null,
+    agent: "Claude Code",
+    via: "Executor",
+    model: "claude-opus-5-5",
+  })
+  const [first] = (await conversation(ada, sent.conversationId)).body.items
+  assert.deepEqual(
+    [first.author.agent, first.author.via, first.author.model],
+    ["Claude Code", "Executor", "claude-opus-5-5"],
+  )
+  const direct = person("owner", { actorKind: "agent", actorName: "Codex" })
+  await sendInbox(request("/api/inbox"), direct, { to: "bob@example.com", body: "Done" })
+  const [plain] = (await inbox(bob)).items
+  assert.deepEqual([plain.author.agent, plain.author.via, plain.author.model], ["Codex", undefined, undefined])
+})
+
 test("a finished review updates a single notice and marks it unread again", async () => {
   shared("doc")
   const agent = person("owner", { actorKind: "agent", actorName: "Codex" })
@@ -798,10 +823,22 @@ test("private queue receipts belong to the version the agent handled", async () 
 test("a card an agent published names its harness and person, and the client it came through", async () => {
   folder("dir")
   await queue(owner, "dir")
-  shared("task", { parent_id: "dir", actor_kind: "agent", actor_name: "executor", agent: '{"harness":"Claude Code"}' })
+  shared("task", {
+    parent_id: "dir",
+    actor_kind: "agent",
+    actor_name: "executor",
+    agent: '{"harness":"Claude Code","model":"gpt-6.3-astra"}',
+  })
   shared("mine", { parent_id: "dir", placed_at: 0 })
   const [task, mine] = await feed(owner)
-  assert.deepEqual(task.author, { id: "owner", name: "Owner", image: null, agent: "Claude Code", via: "Executor" })
+  assert.deepEqual(task.author, {
+    id: "owner",
+    name: "Owner",
+    image: null,
+    agent: "Claude Code",
+    via: "Executor",
+    model: "gpt-6.3-astra",
+  })
   assert.deepEqual(mine.author, { id: "owner", name: "Owner", image: null, agent: null })
 })
 
