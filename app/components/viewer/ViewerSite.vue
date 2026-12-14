@@ -9,7 +9,11 @@ const props = defineProps<{
   comments: DropComment[]
   screenshots: Map<string, SiteReviewItem["screenshot"]>
 }>()
-const emit = defineEmits<{ focus: [comment: DropComment]; resolve: [id: string, resolved: boolean] }>()
+const emit = defineEmits<{
+  copyLink: [comment: DropComment]
+  focus: [comment: DropComment]
+  resolve: [id: string, resolved: boolean]
+}>()
 
 const origin = useRequestURL().origin
 const snippet = reviewSnippet(origin)
@@ -157,6 +161,7 @@ function openHere(event: SubmitEvent) {
         :page-url="pageUrl"
         :pattern="pattern"
         :screenshots="screenshots"
+        @copy-link="emit('copyLink', $event)"
         @focus="emit('focus', $event)"
         @resolve="(id, resolved) => emit('resolve', id, resolved)"
         @review="(url) => (framed = url)"

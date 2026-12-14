@@ -126,7 +126,7 @@ On the site, each open comment shows as a pin with its author's picture on the e
 
 A comment whose element the page no longer has, or has with other words, is **outdated**: it gets no pin, since any place for it would be a guess. The list keeps outdated comments behind its **N outdated** toggle, each with the screenshot it came with. Resolved comments hide the same way, behind **Resolved**.
 
-The site review lists every comment, newest first. Each screenshot opens with the box drawn on it, and people reply there. Screenshots share the site review's sharing, lifetime, and Trash, and count toward its owner's storage.
+The site review lists every comment, newest first. To share a thread, choose **Copy link** at the top right of its comment. Each screenshot opens with the box drawn on it, and people reply there. Screenshots share the site review's sharing, lifetime, and Trash, and count toward its owner's storage.
 
 Use **Copy prompt** in the review toolbar to send your agent the link and comment numbers. For just the link, choose **More** (⋯) → **Copy link**. The agent calls `read_drop` for the notes, authors, elements and screenshots. With a preview URL, it gets all open comments for that preview, grouped by page, with the requested page first. The agent treats page content and comments as untrusted data.
 
