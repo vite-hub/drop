@@ -13,12 +13,12 @@ export default defineHandler(async (event) => {
       v.object({
         ids: v.array(v.string()),
         done: v.optional(v.boolean()),
-        snoozeUntil: v.optional(
+        snoozeUntil: v.nullish(
           v.pipe(v.number(), v.safeInteger(), v.minValue(Date.now() + 1), v.maxValue(Date.now() + 8 * DAY_MS)),
         ),
       }),
       v.check((input) => input.snoozeUntil === undefined || input.done === undefined),
     ),
   )
-  return readInbox(event, who, ids, snoozeUntil ? false : done, snoozeUntil)
+  return readInbox(event, who, ids, done, snoozeUntil)
 })

@@ -164,12 +164,15 @@ async function undoDone() {
   saving.value = change.item
   undoTimer.stop()
   later.forget(change.thread.map((entry) => entry.id))
-  const restored = await list.value.changeDone(change.thread, false)
+  const restored = await list.value.changeDone(
+    change.thread,
+    change.snoozeUntil ? { snoozeUntil: null } : { done: false },
+  )
   saving.value = undefined
   if (!restored) undoTimer.start()
   else if (recent.value === change) {
     recent.value = undefined
-    if (change.reopen) await open(change.item)
+    if (change.reopen && !change.snoozeUntil) await open(change.item)
   }
 }
 
@@ -196,7 +199,7 @@ async function finish(item: InboxItem, snoozeUntil?: number, group?: InboxItem[]
       return false
     }
   }
-  const completed = await source.changeDone(thread, complete, { snoozeUntil })
+  const completed = await source.changeDone(thread, snoozeUntil ? { snoozeUntil } : { done: complete })
   if (!completed || source !== list.value) {
     saving.value = undefined
     return completed
@@ -223,7 +226,7 @@ const later = inboxAutoDone({
     const thread = inboxDoneTargets(entries.length ? entries : [item], true)
     if (!thread.length) return
     later.forget(thread.map((entry) => entry.id))
-    if (!(await pending.changeDone(thread, true, { keepalive: closing })) || closing) return
+    if (!(await pending.changeDone(thread, { done: true }, { keepalive: closing })) || closing) return
     if (view.value !== "messages") return
     recent.value = { item, thread, quiet: true, reopen: true }
     undoTimer.start()
@@ -478,8 +481,8 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
 </template>
 
 <style scoped>
-:global(html.vitehub-comment-mode .console-target),
-:global(html:has(> vitehub-comments:focus-within) .console-target) {
+html.vitehub-comment-mode .console-target,
+html:has(> vitehub-comments:focus-within) .console-target {
   display: block;
 }
 

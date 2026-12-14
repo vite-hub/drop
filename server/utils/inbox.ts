@@ -241,7 +241,7 @@ function newest(
       db.all<Row>(sql`
       SELECT * FROM (
         SELECT 'q:' || card.receipt AS id, 'task' AS kind, coalesce(r.snoozed_until, card.placed_at) AS at, card.placed_at AS created_at, card.id AS drop_id, card.version,
-          r.version IS NOT NULL AND r.snoozed_until IS NULL AS read, r.done_by IS NOT NULL AS done, r.done_by,
+          coalesce(r.is_read, 0) AND r.snoozed_until IS NULL AS read, r.done_by IS NOT NULL AS done, r.done_by,
           card.title AS body, card.owner_id AS author_id, owner.name AS author_name, owner.image AS author_image,
           CASE WHEN card.actor_kind = 'agent' THEN card.actor_name END AS agent,
           json_extract(card.agent, '$.harness') AS harness, json_extract(card.agent, '$.model') AS model,
@@ -259,7 +259,7 @@ function newest(
     view === "pending"
       ? sql`AND coalesce((
         SELECT min(coalesce(incoming.snoozed_until > ${now}, 0)
-          OR coalesce(incoming.done, incoming.kind = 'share' AND incoming.read_at IS NOT NULL))
+          OR coalesce(incoming.done, incoming.kind = 'share' AND incoming.snoozed_until IS NULL AND incoming.read_at IS NOT NULL))
         FROM inbox_messages incoming
         WHERE incoming.conversation_id = i.conversation_id AND incoming.recipient_id = ${userId}
       ), 0) = 0`
@@ -267,9 +267,9 @@ function newest(
   const comments = db.all<Row>(sql`
     SELECT * FROM (
       SELECT 'c:' || d.message_id AS id, d.kind AS kind, coalesce(d.snoozed_until, d.at) AS at, d.at AS created_at, d.drop_id AS drop_id,
-        (d.read_at IS NOT NULL OR (s.message_id IS NOT NULL AND d.snoozed_until IS NULL)) AS read, ${commentColumns},
+        (d.snoozed_until IS NULL AND (d.read_at IS NOT NULL OR s.message_id IS NOT NULL)) AS read, ${commentColumns},
         coalesce(d.done, (t.status = 'resolved' AND t.resolved_at >= d.at)
-          OR (d.kind = 'comment' AND (d.read_at IS NOT NULL OR s.message_id IS NOT NULL))) AS done,
+          OR (d.kind = 'comment' AND d.snoozed_until IS NULL AND (d.read_at IS NOT NULL OR s.message_id IS NOT NULL))) AS done,
         d.done_by, d.folder_id AS folder_id
       FROM inbox_deliveries d
       JOIN vitehub_comment_messages m ON m.id = d.message_id
@@ -280,8 +280,8 @@ function newest(
   const messages = db.all<Row>(sql`
     SELECT * FROM (
       SELECT 'm:' || ${messageKey} AS id, i.kind AS kind, CASE WHEN i.recipient_id = ${userId} THEN coalesce(i.snoozed_until, i.created_at) ELSE i.created_at END AS at, i.created_at, i.drop_id AS drop_id,
-        (i.recipient_id <> ${userId} OR i.read_at IS NOT NULL) AS read,
-        CASE WHEN i.recipient_id = ${userId} THEN coalesce(i.done, i.kind = 'share' AND i.read_at IS NOT NULL) END AS done,
+        (i.recipient_id <> ${userId} OR (i.snoozed_until IS NULL AND i.read_at IS NOT NULL)) AS read,
+        CASE WHEN i.recipient_id = ${userId} THEN coalesce(i.done, i.kind = 'share' AND i.snoozed_until IS NULL AND i.read_at IS NOT NULL) END AS done,
         CASE WHEN i.recipient_id = ${userId} THEN i.done_by END AS done_by,
         i.body AS body, i.sender_id AS author_id, u.name AS author_name,
         u.image AS author_image, ${messageAgent}, i.subject AS subject, NULL AS thread_id, NULL AS n,
@@ -439,7 +439,13 @@ const ReadIds = v.pipe(
   v.maxLength(INBOX_MAX_IDS, `Mark up to ${INBOX_MAX_IDS} items at a time.`),
 )
 
-export async function readInbox(event: H3Event, who: Identity, ids: string[], done?: boolean, snoozeUntil?: number) {
+export async function readInbox(
+  event: H3Event,
+  who: Identity,
+  ids: string[],
+  done?: boolean,
+  snoozeUntil?: number | null,
+) {
   const parsed = v.safeParse(ReadIds, ids)
   if (!parsed.success)
     throw new HTTPError({ status: 400, statusText: parsed.issues[0]?.message ?? "Name items to mark." })
@@ -459,24 +465,44 @@ export async function readInbox(event: H3Event, who: Identity, ids: string[], do
     return readable(drop, who) && readable(folder, who) ? [id.slice(2)] : []
   })
   const doneBy = done ? (actorOf(who)?.name ?? who.name) : null
-  const receipt =
-    done === undefined
-      ? { readAt: now }
-      : { readAt: snoozeUntil ? null : now, done, doneBy, snoozedUntil: snoozeUntil ?? null }
+  const reminder = snoozeUntil !== undefined
+  const markRead = !reminder && done === undefined
+  const receipt = reminder
+    ? { snoozedUntil: snoozeUntil }
+    : { readAt: now, done, doneBy: markRead ? undefined : doneBy, snoozedUntil: null }
   const updates: Promise<unknown[]>[] = []
   if (readableTasks.length) {
-    const refresh =
-      done === undefined
-        ? sql`WHERE inbox_task_receipts.version <> excluded.version OR inbox_task_receipts.snoozed_until <= ${now}`
+    const targets = sql`${queueCards(who.userId)}
+      AND ${taskKey} IN (SELECT value FROM json_each(${JSON.stringify(readableTasks)}))`
+    if (snoozeUntil === null) {
+      updates.push(
+        db.all(sql`
+        UPDATE inbox_task_receipts SET snoozed_until = NULL
+        WHERE user_id = ${who.userId} AND (drop_id, version) IN (SELECT d.id, d.version ${targets})
+        RETURNING drop_id`),
+      )
+    } else {
+      const refresh = markRead
+        ? sql`WHERE inbox_task_receipts.version <> excluded.version OR inbox_task_receipts.snoozed_until <= ${now}
+          OR (inbox_task_receipts.snoozed_until IS NULL AND NOT inbox_task_receipts.is_read)`
         : sql``
-    updates.push(
-      db.all(sql`
-      INSERT INTO inbox_task_receipts (user_id, drop_id, version, done_by, snoozed_until)
-      SELECT f.user_id, d.id, d.version, ${doneBy}, ${snoozeUntil ?? null} ${queueCards(who.userId)}
-        AND ${taskKey} IN (SELECT value FROM json_each(${JSON.stringify(readableTasks)}))
-      ON CONFLICT(user_id, drop_id) DO UPDATE SET version = excluded.version, done_by = excluded.done_by, snoozed_until = excluded.snoozed_until ${refresh}
-      RETURNING drop_id`),
-    )
+      const sameVersion = sql`inbox_task_receipts.version = excluded.version`
+      const taskDone =
+        reminder || markRead
+          ? sql`CASE WHEN ${sameVersion} THEN inbox_task_receipts.done_by ELSE excluded.done_by END`
+          : sql`excluded.done_by`
+      const taskRead = reminder
+        ? sql`CASE WHEN ${sameVersion} THEN inbox_task_receipts.is_read ELSE excluded.is_read END`
+        : sql`excluded.is_read`
+      updates.push(
+        db.all(sql`
+        INSERT INTO inbox_task_receipts (user_id, drop_id, version, done_by, is_read, snoozed_until)
+        SELECT f.user_id, d.id, d.version, ${doneBy}, ${reminder ? 0 : 1}, ${snoozeUntil ?? null} ${targets}
+        ON CONFLICT(user_id, drop_id) DO UPDATE SET version = excluded.version, done_by = ${taskDone},
+          is_read = ${taskRead}, snoozed_until = excluded.snoozed_until ${refresh}
+        RETURNING drop_id`),
+      )
+    }
   }
   if (comments.length)
     updates.push(
@@ -486,8 +512,8 @@ export async function readInbox(event: H3Event, who: Identity, ids: string[], do
         .where(
           and(
             eq(inboxDeliveries.userId, who.userId),
-            done === undefined
-              ? sql`${inboxDeliveries.readAt} IS NULL AND coalesce(${inboxDeliveries.snoozedUntil}, 0) <= ${now}`
+            markRead
+              ? sql`(${inboxDeliveries.snoozedUntil} <= ${now} OR (${inboxDeliveries.snoozedUntil} IS NULL AND ${inboxDeliveries.readAt} IS NULL))`
               : undefined,
             sql`${inboxDeliveries.messageId} IN (SELECT value FROM json_each(${JSON.stringify(comments)}))`,
           ),
@@ -501,8 +527,8 @@ export async function readInbox(event: H3Event, who: Identity, ids: string[], do
       .where(
         and(
           eq(inboxMessages.recipientId, who.userId),
-          done === undefined
-            ? sql`${inboxMessages.readAt} IS NULL AND coalesce(${inboxMessages.snoozedUntil}, 0) <= ${now}`
+          markRead
+            ? sql`(${inboxMessages.snoozedUntil} <= ${now} OR (${inboxMessages.snoozedUntil} IS NULL AND ${inboxMessages.readAt} IS NULL))`
             : undefined,
           sql`${inboxMessages.id} IN (SELECT i.id FROM inbox_messages i
               WHERE ${messageKey} IN (SELECT value FROM json_each(${JSON.stringify(messages)}))
@@ -512,7 +538,7 @@ export async function readInbox(event: H3Event, who: Identity, ids: string[], do
     updates.push(update.returning({ id: inboxMessages.id }))
   }
   const changed = await Promise.all(updates)
-  if (done !== undefined && changed.flat().length !== tasks.length + comments.length + messages.length)
+  if (!markRead && changed.flat().length !== tasks.length + comments.length + messages.length)
     throw new HTTPError({ status: 409, statusText: "Inbox changed. Refresh before updating the remaining items." })
   return { ok: true as const }
 }
@@ -679,8 +705,8 @@ export async function inboxConversation(event: H3Event, who: Identity, id: strin
   if (!id || id.length > 80) throw unknownConversation()
   const rows = await db.all<Row>(sql`
     SELECT 'm:' || ${messageKey} AS id, i.kind AS kind, i.created_at AS at, i.created_at, i.drop_id AS drop_id,
-      (i.sender_id = ${who.userId} OR i.read_at IS NOT NULL) AS read, i.body AS body, i.sender_id AS author_id,
-      CASE WHEN i.recipient_id = ${who.userId} THEN coalesce(i.done, i.kind = 'share' AND i.read_at IS NOT NULL) END AS conversation_done,
+      (i.sender_id = ${who.userId} OR (i.snoozed_until IS NULL AND i.read_at IS NOT NULL)) AS read, i.body AS body, i.sender_id AS author_id,
+      CASE WHEN i.recipient_id = ${who.userId} THEN coalesce(i.done, i.kind = 'share' AND i.snoozed_until IS NULL AND i.read_at IS NOT NULL) END AS conversation_done,
       u.name AS author_name, u.image AS author_image, ${messageAgent}, i.subject AS subject, NULL AS thread_id,
       NULL AS n, i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id, i.access_role, i.access_state, i.recipient_id,
       CASE WHEN i.recipient_id <> ${who.userId} THEN coalesce(nullif(trim(recipient.name), ''), 'Guest') END AS recipient_name

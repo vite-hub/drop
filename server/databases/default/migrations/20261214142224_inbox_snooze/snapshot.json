@@ -2526,6 +2526,16 @@
     },
     {
       "table": "inbox_task_receipts",
+      "name": "is_read",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "true",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "inbox_task_receipts",
       "name": "snoozed_until",
       "type": "integer",
       "notNull": false,

@@ -171,6 +171,7 @@ export const inboxTaskReceipts = sqliteTable(
       .references(() => drops.id, { onDelete: "cascade" }),
     version: integer("version").notNull(),
     doneBy: text("done_by"),
+    isRead: integer("is_read", { mode: "boolean" }).notNull().default(true),
     snoozedUntil: integer("snoozed_until"),
   },
   (table) => [primaryKey({ columns: [table.userId, table.dropId] })],

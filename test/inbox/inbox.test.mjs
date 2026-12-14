@@ -1113,6 +1113,61 @@ test("queue pages break placement ties in folder order", async () => {
 const snooze = (as, ids, snoozeUntil) =>
   asking(readPut, request("/api/inbox/read", { method: "PUT", body: { ids, snoozeUntil } }), as)
 
+test("shares and folder activity still move to Done when read after waking", async () => {
+  folder("dir")
+  shared("doc", { parent_id: "dir" })
+  await known("doc", ada)
+  await follow(ada, "dir")
+  await say("doc", owner)
+  await send(owner, { kind: "share", to: ada.email, dropId: "doc", body: "A drop" })
+  const ids = (await feed(ada)).map((item) => item.id)
+  assert.equal(ids.length, 2)
+  assert.equal((await snooze(ada, ids, Date.now() + 3600000)).status, 200)
+  sql.prepare("UPDATE inbox_messages SET snoozed_until = ?").run(Date.now())
+  sql.prepare("UPDATE inbox_deliveries SET snoozed_until = ?").run(Date.now())
+  const woken = await feed(ada)
+  assert.equal(woken.filter((item) => !item.read).length, 2)
+  const [first, second] = woken
+  assert.equal((await markRead(ada, [first.id])).status, 200)
+  assert.deepEqual(
+    (await feed(ada)).map(({ id, read }) => ({ id, read })),
+    [{ id: second.id, read: false }],
+  )
+  assert.equal((await markRead(ada, [second.id])).status, 200)
+  assert.deepEqual(await feed(ada), [])
+  assert.deepEqual((await feed(ada, "done")).map((item) => item.kind).sort(), ["comment", "share"])
+})
+
+test("undoing snooze preserves mixed read states for messages, comments and tasks", async () => {
+  folder("dir")
+  for (const id of ["task-read", "task-unread"]) shared(id, { parent_id: "dir" })
+  await queue(owner, "dir")
+  shared("doc")
+  await known("doc", owner)
+  for (const body of ["read", "unread"]) {
+    await say("doc", ada, `Comment ${body} @Owner`, ["owner"])
+    await send(ada, { to: owner.email, body: `Message ${body}` })
+  }
+  const entries = await feed(owner)
+  assert.equal(entries.length, 6)
+  const ids = entries.map((item) => item.id)
+  const readIds = entries.filter((item) => /\bread\b/.test(item.body)).map((item) => item.id)
+  assert.equal(readIds.length, 3)
+  await markRead(owner, readIds)
+  assert.equal((await snooze(owner, ids, Date.now() + 3600000)).status, 200)
+  assert.deepEqual(await feed(owner), [])
+  assert.equal((await snooze(owner, ids, null)).status, 200)
+  const restored = await feed(owner)
+  assert.deepEqual(restored.map((item) => item.id).sort(), ids.sort())
+  assert.deepEqual(
+    restored
+      .filter((item) => item.read)
+      .map((item) => item.id)
+      .sort(),
+    readIds.sort(),
+  )
+})
+
 test("a snoozed conversation, including sent replies, leaves only my inbox and comes back unread", async () => {
   const { body: first } = await send(bob, { to: ada.email, body: "Question?" })
   await send(ada, { conversationId: first.conversationId, body: "Looking" })
