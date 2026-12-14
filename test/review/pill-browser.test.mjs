@@ -560,6 +560,26 @@ test("Open in Drop opens reviews by token and documents by handle", async () => 
   }
 })
 
+test("copying from a thread passes the current page and comment to Drop", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { context, page, pill } = await open(browser)
+    await serveOpenPage(context)
+    const path = "/plans?billing=yearly&team=a%2Bb#compare"
+    await page.goto(SITE + path)
+    await pickFromMenu(pill, "list")
+    const thread = page.locator("drop-review .thread")
+    await thread.getByRole("button", { name: "More actions" }).click()
+    const [request] = await Promise.all([
+      context.waitForEvent("request", (req) => req.url() === DROP + "/api/review/open"),
+      page.getByRole("menuitem", { name: "Copy link" }).click(),
+    ])
+    assert.deepEqual(request.postDataJSON(), { token: "t", path, comment: 1 })
+  } finally {
+    await browser.close()
+  }
+})
+
 test("Open in Drop with ?share=1 sends the reviewer to the drop with ?share=1", async () => {
   const browser = await chromium.launch()
   try {

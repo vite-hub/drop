@@ -34,9 +34,13 @@ onMounted(async () => {
     return (error.value = `Press Comment on the site first, then ${copying ? "copy" : "open"} the review from there.`)
   if (!me.value) return
   try {
-    const found = await openReview(doc === null ? { token, ...(prompting ? { prompt: true } : {}) } : { doc })
-    if (!copying || !("link" in found) || !found.link)
-      return await navigateTo(sharing ? `${found.to}?share=1` : found.to, { replace: true })
+    const path = typeof route.query.path === "string" ? route.query.path : undefined
+    const comment = Number(route.query.comment) || undefined
+    const found = await openReview(doc === null ? { token, path, comment, prompt: prompting || undefined } : { doc })
+    if (!copying || !("link" in found) || !found.link) {
+      const share = sharing ? (found.to.includes("?") ? "&share=1" : "?share=1") : ""
+      return await navigateTo(found.to + share, { replace: true })
+    }
     if (!prompting) link.value = found.link
     else {
       const text = "prompt" in found ? found.prompt : null

@@ -14,6 +14,7 @@ import { seal as sealValue, unseal as unsealValue } from "vite-hub/env/server"
 import { newLink, slugify } from "#shared/links"
 import {
   isSitePattern,
+  previewOrigin,
   REVIEW_TOKEN_HOURS,
   SITE_ADDRESS_RULE,
   siteAddress,
@@ -641,6 +642,7 @@ async function insertReviewComment(
     ow: input.ow,
     oh: input.oh,
     page: reviewPage(site, origin, input.page),
+    ...input.build,
     label: input.selector || null,
     quote: input.label || null,
     elementX: input.selector && input.spot ? input.spot.x : null,
@@ -772,9 +774,9 @@ export function reviewThreadOf(
   )
 }
 
-export async function waitingSiteItems(site: DropRow, reader: Reader, origin: string, previewOrigin: string) {
+export async function waitingSiteItems(site: DropRow, reader: Reader, origin: string, preview: string) {
   const items = await siteItems(site, reader, origin, { selection: "open" })
-  const within = site.siteUrl && isSitePattern(site.siteUrl) ? `${previewOrigin}/` : null
+  const within = site.siteUrl && isSitePattern(site.siteUrl) ? `${preview}/` : null
   return items.filter((item) => (!within || item.page?.startsWith(within)) && awaitsAgent(item))
 }
 
@@ -790,9 +792,8 @@ export async function sitePrompt(site: DropRow, who: Identity, origin: string, p
 export function reviewPreview(siteUrl: string, url: URL) {
   const label = url.searchParams.get("preview")
   if (label === null || !isSitePattern(siteUrl)) return null
-  const preview = siteUrl.replace("*", () => label)
-  if (!siteMatches(siteUrl, preview))
-    throw new HTTPError({ status: 400, message: "Invalid preview. Copy the review link again." })
+  const preview = previewOrigin(siteUrl, label)
+  if (!preview) throw new HTTPError({ status: 400, message: "Invalid preview. Copy the review link again." })
   return preview
 }
 

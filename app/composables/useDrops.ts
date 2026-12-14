@@ -2,6 +2,7 @@ import * as v from "valibot"
 import type { RouteLocationNormalizedLoaded } from "vue-router"
 import type { Lifetime } from "#shared/expiry"
 import type { Position } from "#shared/folder-order"
+import { isSitePattern, reviewQuery } from "#shared/review"
 import { dropPath } from "#shared/links"
 import type { Share } from "#shared/share"
 import type { DropDetail, DropSummary, DropTree, Viewer } from "#shared/types"
@@ -363,7 +364,10 @@ export function useDropActions() {
         body: { ...input, ...(parent ? { folder: parent.id } : {}) },
       })
       refreshAfterCreate(parent ?? (site.parentId ? { id: site.parentId } : undefined))
-      await navigateTo(`/drops/${site.id}`)
+      const query = isSitePattern(input.url)
+        ? undefined
+        : Object.fromEntries(reviewQuery(input.url, new URL(input.url)))
+      await navigateTo({ path: `/drops/${site.id}`, query })
     } catch (error) {
       notify.fail("Couldn't create the site review", error)
     }

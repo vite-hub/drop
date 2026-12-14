@@ -3,7 +3,7 @@ import { CARD_REASONS } from "./content-unavailable"
 import { LIFETIMES, MAX_KEEP_REASON } from "./expiry"
 import { MAX_SLUG, slugify } from "./links"
 import { MIB } from "./quotas"
-import { MAX_REVIEW_PAGE, SITE_ADDRESS_RULE, siteAddress } from "./review"
+import { MAX_REVIEW_PAGE, REVIEW_COMMIT, REVIEW_PR, SITE_ADDRESS_RULE, siteAddress } from "./review"
 import { SHARES } from "./share"
 import { DROP_KINDS } from "./types"
 import { MAX_USAGE_COUNTS, UI_CONTROLS, UI_MODES, UI_VIAS } from "./ui-usage"
@@ -124,7 +124,12 @@ export type Ink = v.InferOutput<typeof InkSchema>
 const RequestIdSchema = v.optional(v.pipe(v.string(), v.uuid()))
 const SenderSchema = v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(100)))
 
-export const CommentSchema = v.pipe(
+export const ReviewBuildSchema = v.object({
+  pr: v.optional(v.pipe(v.string(), v.regex(REVIEW_PR))),
+  commit: v.optional(v.pipe(v.string(), v.regex(REVIEW_COMMIT))),
+})
+
+export const SitePageCommentSchema = v.pipe(
   v.object({
     kind: v.picklist(["text", "image", "area", "page"]),
     areaLayout: v.optional(v.literal("plain")),
@@ -135,7 +140,8 @@ export const CommentSchema = v.pipe(
     oh: v.optional(thousandths, 0),
     quote: v.optional(v.pipe(v.string(), v.maxLength(2000))),
     label: v.optional(v.pipe(v.string(), v.maxLength(MAX_COMMENT_LABEL))),
-    page: v.optional(v.pipe(v.string(), v.maxLength(300))),
+    page: v.optional(v.pipe(v.string(), v.maxLength(MAX_REVIEW_PAGE + 300))),
+    build: v.optional(ReviewBuildSchema),
     suggestion: v.optional(v.pipe(v.string(), v.maxLength(2000))),
     at: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(86_400))),
     pdfPage: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100_000))),
@@ -174,12 +180,19 @@ export const CommentSchema = v.pipe(
   ),
 )
 
+export const CommentSchema = v.pipe(
+  SitePageCommentSchema,
+  v.check(({ build }) => !build, "Only a site comment can name a build."),
+  v.check(({ page }) => !page || page.length <= 300, "The page must be at most 300 characters."),
+)
+
 export const ReviewCommentSchema = v.pipe(
   v.object({
     body: v.pipe(v.string(), v.trim(), v.minLength(1, "Write a comment."), v.maxLength(4000)),
     requestId: RequestIdSchema,
     as: SenderSchema,
     page: v.pipe(v.string(), v.startsWith("/"), v.maxLength(MAX_REVIEW_PAGE)),
+    build: v.optional(ReviewBuildSchema),
     selector: v.optional(v.pipe(v.string(), v.maxLength(2000)), ""),
     label: v.optional(v.pipe(v.string(), v.maxLength(MAX_COMMENT_LABEL))),
     ox: thousandths,
@@ -217,7 +230,12 @@ export const NotesSessionSchema = v.object({
 })
 
 export const ReviewOpenSchema = v.union([
-  v.object({ token: v.pipe(v.string(), v.maxLength(2048)), prompt: v.optional(v.boolean()) }),
+  v.object({
+    token: v.pipe(v.string(), v.maxLength(2048)),
+    prompt: v.optional(v.boolean()),
+    path: v.optional(v.pipe(v.string(), v.startsWith("/"), v.maxLength(MAX_REVIEW_PAGE))),
+    comment: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(1))),
+  }),
   v.object({ doc: v.pipe(v.string(), v.maxLength(2048)) }),
 ])
 
@@ -251,6 +269,7 @@ export const SkillPatchSchema = v.object({ enabled: v.boolean("Say whether the s
 
 export type CodeImageInput = v.InferOutput<typeof CodeImageSchema>
 export type CommentInput = v.InferOutput<typeof CommentSchema>
+export type ReviewBuild = v.InferOutput<typeof ReviewBuildSchema>
 export type ReviewCommentInput = v.InferOutput<typeof ReviewCommentSchema>
 
 export const CodeImageSchema = v.strictObject({
