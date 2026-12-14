@@ -1560,7 +1560,15 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
     await releaseTickets.promise
     await route.continue()
   })
-  await page.getByRole("button", { name: /Pick a hotel/ }).waitFor()
+  const hotel = page.getByRole("button", { name: /Pick a hotel/ })
+  await hotel.waitFor()
+  const queue = async () => (await api(owner, "/api/inbox?view=queue")).items
+  const card = (await queue()).find((item) => item.drop.id === cards.get("Pick a hotel"))
+  const snooze = (snoozeUntil) => api(owner, "/api/inbox/read", { ids: [card.id], snoozeUntil }, "PUT")
+  await snooze(Date.now() + 60_000)
+  await hotel.waitFor({ state: "hidden", timeout: 10_000 })
+  await snooze(null)
+  await hotel.waitFor({ timeout: 10_000 })
   check(
     !(await page.locator("#drop-panel-inbox-list li").getByRole("button", { name: "Done", exact: true }).count()),
     "Done stays in the viewer",
@@ -1615,7 +1623,6 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await selected("Pick a hotel")
   await bar.getByRole("button", { name: "Done", exact: true }).click()
   await selected("Book tickets")
-  const queue = async () => (await api(owner, "/api/inbox?view=queue")).items
   check((await queue()).length === 1, "reading the next card keeps it pending")
   await page.getByRole("group", { name: "Inbox view" }).getByRole("button", { name: "Done" }).click()
   await page.getByRole("button", { name: /Pick a hotel/ }).click()
@@ -1873,9 +1880,8 @@ await step("27. Invite a reader privately and approve comments in the Inbox deta
   const path = `/drops/${doc.id}`
   const share = (page) => page.locator(BAR).getByRole("button", { name: "Share drop" }).click()
   const accept = async (page, match) => {
-    await page.goto(new URL("/inbox", origin).href)
     const row = page.getByRole("button", { name: match })
-    await row.waitFor()
+    await row.waitFor({ timeout: 10_000 })
     assert.equal(await row.locator("button").count(), 0)
     assert.equal(await page.getByRole("button", { name: "Accept", exact: true }).count(), 0)
     let reads = 0
@@ -1891,6 +1897,8 @@ await step("27. Invite a reader privately and approve comments in the Inbox deta
     page.off("request", record)
     check(reads === 1, "opening a conversation marks its invitation or request read once")
   }
+  await reader.goto(new URL("/inbox", origin).href)
+  await reader.getByRole("button", { name: /Ready to review/ }).waitFor()
   await open(writer, path)
   await share(writer)
   const panel = writer.getByRole("dialog", { name: "Share drop" })
@@ -1917,6 +1925,11 @@ await step("27. Invite a reader privately and approve comments in the Inbox deta
   await accept(reader, /invited.*Private brief/i)
   await open(reader, path)
   check(!(await api(member, `/api${path}`)).canComment, "the reader starts with view-only access")
+  await writer.goto(new URL("/inbox", origin).href)
+  await writer
+    .getByRole("button", { name: /Private brief/ })
+    .first()
+    .waitFor()
   await share(reader)
   check(!(await reader.getByRole("combobox", { name: "Who can open it" }).count()), "readers see no access picker")
   await reader.getByRole("button", { name: "Request to comment" }).click()

@@ -115,8 +115,8 @@ export const useRealtime = definition => ({
       const error = deliveryError()
       return error ? [error, undefined] : [undefined, { reseeded: true }]
     },
-    notify: async body => {
-      globalThis.dropTest.notices.push({ definition, room, body })
+    notify: async (body, options) => {
+      globalThis.dropTest.notices.push({ definition, room, body, ...options })
       const error = deliveryError()
       return error ? [error, undefined] : [undefined, { delivered: 1 }]
     }

@@ -68,6 +68,10 @@ test("only loaded messages are marked, even if an unloaded reply shares their ti
   const newer = comment("doc", mate, 30)
   sql.prepare("UPDATE vitehub_comment_threads SET revision = 2 WHERE id = 't3'").run()
   await markSeen("doc", who, [first, other, first])
+  await markSeen("doc", who, [first])
+  assert.deepEqual(state.notices, [
+    { definition: "inbox", room: "items", body: { type: "inbox" }, users: [who.userId] },
+  ])
   assert.equal((await unseenOn(["doc"], who)).get("doc").count, 2)
   assert.equal((await unseenOn(["other"], who)).get("other").count, 1)
   await markSeen("doc", who, ["t1-1", newer])
