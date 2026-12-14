@@ -408,6 +408,40 @@ await step("5. Markdown: a dismissed editor stays closed after a publish", async
   check(!(await close.isVisible()), "the editor stays closed")
 })
 
+await step("5b. Markdown: click, type, save and reopen the same unpublished draft", async (check) => {
+  const doc = await publish(owner, "Trip", "First stop.\n\nSecond stop.")
+  const page = await tab(owner)
+  let opens = 0
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/edit")) opens++
+  })
+  await open(page, `/drops/${doc.id}`)
+  const editor = page.locator(".drop-doc .ProseMirror")
+  const save = page.getByRole("button", { name: "Save", exact: true })
+  const click = async (label) => {
+    const frame = await until(() => docFrame(page))
+    await frame.locator("html[data-drop-editable]").waitFor({ state: "attached" })
+    await frame.getByText(label, { exact: true }).click({ position: { x: 1, y: 8 } })
+  }
+  await shows(page, "First stop.")
+  check(opens === 0, "reading does not open a draft")
+  await click("First stop.")
+  await page.keyboard.type("Our ")
+  await editor.getByText("Our First stop.", { exact: true }).waitFor()
+  await save.click()
+  await save.waitFor({ state: "hidden" })
+  await click("Second stop.")
+  await editor.getByText("Our First stop.", { exact: true }).waitFor()
+  await page.waitForSelector(".drop-doc .ProseMirror:focus")
+  await page.keyboard.type("Next ")
+  await editor.getByText("Next Second stop.", { exact: true }).waitFor()
+  check(opens === 2, "each click reopened the same draft")
+  check((await api(owner, `/api/drops/${doc.id}`)).version === 1, "Save leaves the published version alone")
+  await save.click()
+  await save.waitFor({ state: "hidden" })
+  await page.close()
+})
+
 /** The frame the doc renders in, or null. */
 async function docFrame(page) {
   for (const frame of page.frames().slice(1))
@@ -1613,7 +1647,7 @@ await step(
       })
     let frame = await until(() => docFrame(page))
     if (!check(frame, "the doc renders")) return
-    await frame.locator("p", { hasText: "Packing list" }).click()
+    await frame.evaluate(() => window.focus())
     await page.keyboard.press("d")
     const drafting = () =>
       docFrame(page).then((found) => found?.evaluate(() => "dropDraftMode" in document.documentElement.dataset))
@@ -1695,7 +1729,7 @@ await step(
     await page.unroute(drafts)
     check((await version()) === 3, "the failed save published nothing")
     frame = await until(() => docFrame(page))
-    await frame.locator("h1").click()
+    await frame.evaluate(() => window.focus())
     await page.keyboard.press("d")
     await until(drafting)
     await frame.locator("p", { hasText: "Packing list" }).click()
