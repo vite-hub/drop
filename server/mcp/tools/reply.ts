@@ -20,6 +20,7 @@ export default defineMcpTool({
   title: "Reply to a comment or an answer",
   description:
     "Answer a question or explain a blocker in its thread. Pass comment or question from read_drop. If you can't resolve it or aren't sure, omit resolve. For completed edits use resolves on publish or update_drop without replying.",
+  annotations: { readOnlyHint: false, destructiveHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({
       id: v.pipe(

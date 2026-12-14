@@ -9,7 +9,7 @@ export default defineMcpTool({
   title: "Follow or unfollow a folder",
   description:
     "Follow a folder for new comments. With queue: true, show the direct documents of a folder the user owns as tasks instead. Moving a document out removes its task. Pass follow: false to stop. Change a subscription only at the user's request. Get folder ids from list_folders and current subscriptions from inbox_list.",
-  annotations: { idempotentHint: true },
+  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({
       folderId: v.pipe(v.string(), v.minLength(1), v.description("The folder's id, from list_folders.")),

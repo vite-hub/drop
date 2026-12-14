@@ -485,6 +485,19 @@ test("cleanup_report protects unopened targets of live Markdown embeds", async (
   assert.deepEqual(await candidates(), [active.id, legacy.id, quoted.id].sort())
 })
 
+test("tools tell clients what they read or change and where to start a review", async () => {
+  const { tools } = (await rpc("tools/list", {})).result
+  for (const tool of tools) {
+    assert.ok(tool.title, tool.name)
+    assert.equal(typeof tool.annotations?.readOnlyHint, "boolean", tool.name)
+    if (!tool.annotations.readOnlyHint) assert.equal(typeof tool.annotations.destructiveHint, "boolean", tool.name)
+  }
+  assert.match(
+    tools.find((tool) => tool.name === "read_drop").description,
+    /^Use this first to resolve or answer comments/,
+  )
+})
+
 test("the cleanup prompt asks for approval and the report is read-only", async () => {
   const { result } = await rpc("prompts/get", { name: "clean_up_drops", arguments: {} })
   assert.ok(result?.messages.length)

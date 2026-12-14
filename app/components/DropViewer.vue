@@ -18,7 +18,7 @@ import { isPdf, videoType } from "#shared/plans"
 import { clock, startTime } from "#shared/video-time"
 import type { DocHeader, DocHeaderFact, DocHeaderFolder, DocHeaderKindIcon, DocHeaderWho } from "#shared/doc-header"
 import { knownAgent } from "#shared/agents"
-import { feedbackMarkdown, feedbackPromptTarget, promptMarkdown, waitingForAnswer } from "#shared/feedback"
+import { feedbackMarkdown, feedbackPrompt, feedbackUrl, waitingForAnswer } from "#shared/feedback"
 import { describeTime } from "comark-time"
 import { resourceLabel } from "#shared/resources"
 import { SHARE_ICONS } from "#shared/share"
@@ -1600,9 +1600,7 @@ const readerId = computed(
     "",
 )
 const waiting = computed(() => waitingForAnswer(publishedComments.value, { me: readerId.value }))
-const promptTarget = computed(() => feedbackPromptTarget(drop.value, feedbackLink.value))
-const prompt = () =>
-  promptMarkdown(promptTarget.value.drop, promptTarget.value.url, waiting.value, pageErrors.value.length)
+const prompt = () => feedbackPrompt(feedbackUrl(drop.value, feedbackLink.value), waiting.value, pageErrors.value.length)
 function openShare(event?: MouseEvent) {
   const control = event?.currentTarget
   shareInvoker.value = control instanceof HTMLElement ? control : undefined
@@ -3480,7 +3478,6 @@ watch(
                       v-if="(pageErrors.length || waiting.length) && !lightbox"
                       :count="waiting.length"
                       :errors="pageErrors.length"
-                      :signed-in="Boolean(me)"
                       :value="prompt"
                     />
                   </Transition>

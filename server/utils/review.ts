@@ -1,4 +1,4 @@
-import { awaitsAgent } from "#shared/feedback"
+import { awaitsAgent, feedbackPrompt, waitingForAnswer } from "#shared/feedback"
 import type { AgentMetadata } from "#shared/agent"
 import { writtenBy } from "#shared/agents"
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql } from "drizzle-orm"
@@ -776,6 +776,24 @@ export async function waitingSiteItems(site: DropRow, reader: Reader, origin: st
   const items = await siteItems(site, reader, origin, { selection: "open" })
   const within = site.siteUrl && isSitePattern(site.siteUrl) ? `${previewOrigin}/` : null
   return items.filter((item) => (!within || item.page?.startsWith(within)) && awaitsAgent(item))
+}
+
+export async function sitePrompt(site: DropRow, who: Identity, origin: string, preview: string, link: string) {
+  const items = await waitingSiteItems(site, readerOf(who, null), origin, preview)
+  if (!items.length) return null
+  const url = new URL(link)
+  if (site.siteUrl && isSitePattern(site.siteUrl))
+    url.searchParams.set("preview", new URL(preview).hostname.split(".")[0]!)
+  return feedbackPrompt(url.href, waitingForAnswer(items, { me: who.userId }))
+}
+
+export function reviewPreview(siteUrl: string, url: URL) {
+  const label = url.searchParams.get("preview")
+  if (label === null || !isSitePattern(siteUrl)) return null
+  const preview = siteUrl.replace("*", () => label)
+  if (!siteMatches(siteUrl, preview))
+    throw new HTTPError({ status: 400, message: "Invalid preview. Copy the review link again." })
+  return preview
 }
 
 function reviewThread(item: ReviewItem, others: boolean, signedIn: boolean): ReviewThread {

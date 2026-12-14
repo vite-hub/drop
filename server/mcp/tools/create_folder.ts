@@ -16,6 +16,7 @@ export default defineMcpTool({
   title: "Create a folder",
   description:
     "Create a personal folder when none in list_folders fits. Sharing, lifetime and Trash apply to its contents. Only admins create team folders in the browser.",
+  annotations: { readOnlyHint: false, destructiveHint: false },
   inputSchema: toStandardJsonSchema(
     v.object({
       title: v.pipe(v.string(), v.minLength(1), v.maxLength(160)),
