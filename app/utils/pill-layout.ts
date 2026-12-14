@@ -48,7 +48,12 @@ const DRAFT_DEFAULT_BAR = "comments,share,draft,done"
 const withoutDraft = (ids: string[]) => ids.filter((id) => id !== "draft")
 
 function dropDraftDefault(layout: PillLayout): PillLayout {
-  if (layout.bar.join() !== DRAFT_DEFAULT_BAR) return layout
+  if (
+    layout.bar.join() !== DRAFT_DEFAULT_BAR ||
+    layout.named.join() !== DRAFT_DEFAULT_BAR ||
+    layout.order.join() !== PILL_ACTIONS.join() ||
+    Object.keys(layout.shortcuts ?? {}).length
+  ) return layout
   return { ...layout, bar: withoutDraft(layout.bar), named: withoutDraft(layout.named) }
 }
 

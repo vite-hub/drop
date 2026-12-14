@@ -663,8 +663,10 @@ export async function inboxConversation(event: H3Event, who: Identity, id: strin
     SELECT 'm:' || ${messageKey} AS id, i.kind AS kind, i.created_at AS at, i.drop_id AS drop_id,
       (i.sender_id = ${who.userId} OR i.read_at IS NOT NULL) AS read, i.body AS body, i.sender_id AS author_id,
       u.name AS author_name, u.image AS author_image, ${messageAgent}, i.subject AS subject, NULL AS thread_id,
-      NULL AS n, i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id, i.access_role, i.access_state, i.recipient_id
+      NULL AS n, i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id, i.access_role, i.access_state, i.recipient_id,
+      CASE WHEN i.recipient_id <> ${who.userId} THEN coalesce(nullif(trim(recipient.name), ''), 'Guest') END AS recipient_name
     FROM inbox_messages i JOIN user u ON u.id = i.sender_id
+    LEFT JOIN user recipient ON recipient.id = i.recipient_id
     WHERE i.conversation_id = ${id} AND (i.sender_id = ${who.userId} OR i.recipient_id = ${who.userId})
     ORDER BY i.created_at, i.id`)
   if (!rows.length) throw unknownConversation()

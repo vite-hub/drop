@@ -166,14 +166,28 @@ async function undoDone() {
   }
 }
 
+const notify = useNotify()
 async function finish(item: InboxItem) {
   if (saving.value) return false
   saving.value = item
   const source = list.value
-  const thread = inboxThread(items.value, item)
+  let thread = inboxThread(items.value, item)
   const index = rowIndex.value
   const current = itemId.value
-  const completed = await source.changeDone(thread, !done.value)
+  const complete = !done.value
+  if (item.conversationId) {
+    try {
+      const conversation = await $fetch<{ items: InboxItem[] }>("/api/inbox/conversation", {
+        query: { id: item.conversationId },
+      })
+      thread = conversation.items.filter((message) => !message.recipientName)
+    } catch (cause) {
+      saving.value = undefined
+      notify.fail("Couldn't load conversation", cause)
+      return false
+    }
+  }
+  const completed = await source.changeDone(thread, complete)
   if (!completed || source !== list.value) {
     saving.value = undefined
     return completed

@@ -1035,6 +1035,28 @@ test("a folder filter keeps what happened in that folder and its subfolders", as
   assert.equal((await feed(ada)).length, 2)
 })
 
+test("a filtered conversation finishes and restores incoming messages without touching sent replies", async () => {
+  folder("dir")
+  shared("inside", { parent_id: "dir" })
+  await known("inside", ada)
+  const { body: first } = await send(owner, { to: ada.email, dropId: "inside", body: "Attachment" })
+  const { conversationId } = first
+  await send(ada, { conversationId, body: "Thanks" })
+  const { body: followup } = await send(owner, { conversationId, body: "Text only" })
+  const before = await feed(owner)
+  for (const done of [true, false]) {
+    const view = done ? "pending" : "done"
+    const filtered = await asking(listGet, request(`/api/inbox?view=${view}&folder=dir`), ada)
+    assert.deepEqual(filtered.body.items.map((item) => item.id), [`m:${first.id}`])
+    const { items } = (await conversation(ada, filtered.body.items[0].conversationId)).body
+    const ids = items.filter((item) => !item.recipientName).map((item) => item.id)
+    assert.deepEqual(ids.sort(), [`m:${first.id}`, `m:${followup.id}`].sort())
+    assert.equal((await finish(ada, ids, done)).status, 200)
+    assert.deepEqual(await feed(ada, view), [])
+    assert.deepEqual(await feed(owner), before)
+  }
+})
+
 test("queue pages keep their order and only contain tasks", async () => {
   folder("dir")
   await queue(owner, "dir")

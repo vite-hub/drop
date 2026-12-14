@@ -3,20 +3,12 @@ import type { InboxFolder } from "#shared/inbox"
 
 const selected = defineModel<string | undefined>({ required: true })
 
-const { following, followedFolders } = useInbox()
-const { data: mine } = useDrops()
-const { data: shared } = useSharedWithMe()
+const props = defineProps<{
+  folders: Pick<InboxFolder, "id" | "title">[]
+  following: Set<string>
+}>()
 const open = ref(false)
-const folders = computed(() => {
-  const byId = new Map<string, Pick<InboxFolder, "id" | "title" | "updatedAt">>()
-  for (const folder of followedFolders.value) byId.set(folder.id, folder)
-  for (const drop of [...shared.value, ...mine.value])
-    if (followable(drop) && !byId.has(drop.id)) byId.set(drop.id, drop)
-  return [...byId.values()].toSorted(
-    (a, b) => Number(following.value.has(b.id)) - Number(following.value.has(a.id)) || b.updatedAt - a.updatedAt,
-  )
-})
-const current = computed(() => folders.value.find((folder) => folder.id === selected.value))
+const current = computed(() => props.folders.find((folder) => folder.id === selected.value))
 
 function pick(id: string | undefined) {
   selected.value = id
@@ -36,9 +28,9 @@ const groups = computed(() => [
   },
   {
     id: "folders",
-    items: folders.value.map((folder) => ({
+    items: props.folders.map((folder) => ({
       label: folder.title,
-      suffix: following.value.has(folder.id) ? "Following" : undefined,
+      suffix: props.following.has(folder.id) ? "Following" : undefined,
       icon: "i-mingcute-folder-line",
       active: folder.id === selected.value,
       onSelect: () => pick(folder.id),

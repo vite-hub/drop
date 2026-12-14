@@ -46,7 +46,7 @@ import {
   type ConnectionStatusState,
   createCommentVisibility,
 } from "vite-hub/ui"
-import "vite-hub/ui/styles.css"
+import "vite-hub/ui/styles/review.css"
 
 const {
   publicView = false,
@@ -611,7 +611,7 @@ watch(floatShown, async (open) => {
   if (floatShown.value) floatRef.value?.querySelector<HTMLElement>("[data-comment-editor] textarea")?.focus()
 })
 watch(
-  () => pinThread.value && (popover.value?.type === "thread" ? popover.value.id : null),
+  () => pinThread.value && popoverRef.value,
   async (open) => {
     if (!open) return
     await nextTick()
@@ -662,10 +662,16 @@ watch(zen, (on) => on && (moreOpen.value = false))
 const gallery = useGallery(drop, publicView)
 const { items: galleryItems, at: galleryAt, prev: prevImage, next: nextImage } = gallery
 const router = useRouter()
-const fromInbox = ref(false)
-const checkFromInbox = () => (fromInbox.value = String(router.options.history.state.back ?? "").startsWith("/inbox"))
-onMounted(checkFromInbox)
-watch(() => route.fullPath, checkFromInbox)
+const inboxOrigin = ref<string>()
+onMounted(() => {
+  const back = router.options.history.state.back
+  if (typeof back === "string" && /^\/inbox(?:[?#]|$)/.test(back)) inboxOrigin.value = back
+})
+function backToInbox() {
+  if (!inboxOrigin.value) return
+  if (router.options.history.state.back === inboxOrigin.value) router.back()
+  else void router.push(inboxOrigin.value)
+}
 const inFolder = useFolderReview(drop, {
   publicView,
   available: () =>
@@ -2929,7 +2935,7 @@ watch(
   </DefineActivity>
   <DefineComposer>
     <div id="drop-site-composer" v-show="siteRef?.pending" class="flex min-h-0 flex-1 flex-col" />
-    <ViewerCommentThread
+    <LazyViewerCommentThread
       v-if="popover && !siteRef?.pending"
       :key="popover.type === 'thread' ? popover.id : 'new'"
       ref="popoverRef"
@@ -3507,14 +3513,14 @@ watch(
               :thread-id="popover?.type === 'thread' ? popover.id : undefined"
               :reference="reviewDock?.toolbar ?? undefined"
             />
-            <UiTooltip v-if="fromInbox && !inInbox" text="Back to Inbox">
+            <UiTooltip v-if="inboxOrigin && !inInbox" text="Back to Inbox">
               <UiButton
                 aria-label="Back to Inbox"
                 class="shrink-0"
                 data-review-primary
                 icon="i-mingcute-arrow-left-line"
                 size="xs"
-                @click="router.back()"
+                @click="backToInbox"
               />
             </UiTooltip>
             <LazyViewerShare

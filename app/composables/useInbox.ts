@@ -32,11 +32,12 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
   const unread = computed(() => inboxGroups(items.value).filter((group) => group.unread).length)
 
   async function refresh() {
+    const requested = key()
     const count = items.value.length
     await page.refresh()
-    if (page.error.value) return
+    if (page.error.value || requested !== key()) return
     older.value = null
-    while (next.value && items.value.length < count && !loadingMore.value) {
+    while (requested === key() && next.value && items.value.length < count && !loadingMore.value) {
       if (!(await more())) break
     }
   }
@@ -44,9 +45,13 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
   async function more() {
     if (!next.value || loadingMore.value) return
     loadingMore.value = true
+    const requested = key()
     try {
       const result = await $fetch<InboxPage>("/api/inbox", { query: { ...query.value, cursor: next.value } })
-      older.value = { items: [...(older.value?.items ?? []), ...result.items], next: result.next }
+      olderPages.value[requested] = {
+        items: [...(olderPages.value[requested]?.items ?? []), ...result.items],
+        next: result.next,
+      }
       return true
     } catch (error) {
       notify.fail("Couldn't load more", error)
