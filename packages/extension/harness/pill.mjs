@@ -311,7 +311,7 @@ try {
 
   out.checks.targetSwitch = await step("switching to My notes sends the next comment to the notes", async () => {
     await ownUi.getByRole("button", { name: "More", exact: true }).click()
-    await ownUi.locator("[data-item=comments]").click()
+    await ownUi.locator("[data-item=list]").click()
     await ownUi.getByRole("combobox", { name: "Where comments go" }).selectOption("notes")
     await own.waitForTimeout(500)
     await compose(own, "Note to self")

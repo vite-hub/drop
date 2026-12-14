@@ -455,6 +455,11 @@ onMounted(() =>
     { immediate: true },
   ),
 )
+onMounted(() => {
+  if (route.query.share !== "1") return
+  void setQuery({ share: undefined })
+  openShare()
+})
 
 const pageComments = computed(() =>
   isApp.value
