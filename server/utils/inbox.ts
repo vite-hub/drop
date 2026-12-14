@@ -15,6 +15,7 @@ import {
   type InboxKind,
   type InboxPage,
   type InboxSend,
+  type InboxListView,
 } from "#shared/inbox"
 import type { InboxFollowSchema } from "#shared/schemas"
 import type { AgentMetadata } from "#shared/agent"
@@ -185,6 +186,7 @@ type Row = {
   access_state: AccessState | null
   recipient_name?: string | null
   version?: number
+  snoozed_until?: number | null
 }
 
 const CURSOR = /^(\d{1,16})\.([cmq]:[\w-]{1,128})$/
@@ -227,10 +229,15 @@ function newest(
   limit: number,
   includeSent: boolean,
   hasQueue: boolean,
-  view?: "pending" | "done" | "queue",
+  view?: InboxListView,
 ) {
   const now = Date.now()
-  const filter = view ? sql`AND x.done = ${view === "done" ? 1 : 0}` : sql``
+  const snoozed = view === "snoozed"
+  const shown = (column: string) =>
+    snoozed
+      ? sql`${sql.raw(column)} > ${now}`
+      : sql`(${sql.raw(column)} IS NULL OR ${sql.raw(column)} <= ${now})`
+  const filter = view && !snoozed ? sql`AND x.done = ${view === "done" ? 1 : 0}` : sql``
   const taskBefore = !after
     ? sql``
     : after.id.startsWith("q:")
@@ -241,21 +248,23 @@ function newest(
     sources.push(
       db.all<Row>(sql`
       SELECT * FROM (
-        SELECT 'q:' || card.receipt AS id, 'task' AS kind, coalesce(r.snoozed_until, card.placed_at) AS at, card.placed_at AS created_at, card.id AS drop_id, card.version,
+        SELECT 'q:' || card.receipt AS id, 'task' AS kind, coalesce(r.snoozed_until, card.placed_at) AS at,
+          card.created_at, r.snoozed_until, card.id AS drop_id, card.version,
           coalesce(r.is_read, 0) AND r.snoozed_until IS NULL AS read, r.done_by IS NOT NULL AS done, r.done_by,
           card.title AS body, card.owner_id AS author_id, owner.name AS author_name, owner.image AS author_image,
           CASE WHEN card.actor_kind = 'agent' THEN card.actor_name END AS agent,
           json_extract(card.agent, '$.harness') AS harness, json_extract(card.agent, '$.model') AS model,
           card.parent_id AS folder_id
         FROM (SELECT f.user_id, d.id, d.owner_id, d.actor_kind, d.actor_name, d.agent, d.title, d.parent_id,
-          d.placed_at, d.version, ${taskKey} AS receipt ${queueCards(userId)}) card
+          d.placed_at, d.created_at, d.version, ${taskKey} AS receipt ${queueCards(userId)}) card
         LEFT JOIN user owner ON owner.id = card.owner_id
         LEFT JOIN inbox_task_receipts r ON r.user_id = card.user_id AND r.drop_id = card.id AND r.version = card.version
-        WHERE r.snoozed_until IS NULL OR r.snoozed_until <= ${now}
+        WHERE ${shown("r.snoozed_until")}
       ) x WHERE 1 = 1 ${filter} ${taskBefore} ORDER BY x.at DESC, x.drop_id ASC LIMIT ${limit}`),
     )
   if (view === "queue") return Promise.all(sources)
   const messageFilter = view === "pending" ? sql`AND x.done IS NOT 1` : filter
+  const sent = includeSent && !snoozed
   const pendingConversation =
     view === "pending"
       ? sql`AND coalesce((
@@ -267,7 +276,7 @@ function newest(
       : sql``
   const comments = db.all<Row>(sql`
     SELECT * FROM (
-      SELECT 'c:' || d.message_id AS id, d.kind AS kind, coalesce(d.snoozed_until, d.at) AS at, d.at AS created_at, d.drop_id AS drop_id,
+      SELECT 'c:' || d.message_id AS id, d.kind AS kind, coalesce(d.snoozed_until, d.at) AS at, d.at AS created_at, d.snoozed_until, d.drop_id AS drop_id,
         (d.snoozed_until IS NULL AND (d.read_at IS NOT NULL OR s.message_id IS NOT NULL)) AS read, ${commentColumns},
         coalesce(d.done, (t.status = 'resolved' AND t.resolved_at >= d.at)
           OR (d.kind = 'comment' AND d.snoozed_until IS NULL AND (d.read_at IS NOT NULL OR s.message_id IS NOT NULL))) AS done,
@@ -276,11 +285,12 @@ function newest(
       JOIN vitehub_comment_messages m ON m.id = d.message_id
       JOIN vitehub_comment_threads t ON t.id = m.thread_id
       LEFT JOIN drop_seen s ON s.message_id = d.message_id AND s.user_id = d.user_id
-      WHERE d.user_id = ${userId} AND (d.snoozed_until IS NULL OR d.snoozed_until <= ${now})
+      WHERE d.user_id = ${userId} AND ${shown("d.snoozed_until")}
     ) x WHERE 1 = 1 ${filter} ${before("x", after)} ORDER BY x.at DESC, x.id DESC LIMIT ${limit}`)
   const messages = db.all<Row>(sql`
     SELECT * FROM (
-      SELECT 'm:' || ${messageKey} AS id, i.kind AS kind, CASE WHEN i.recipient_id = ${userId} THEN coalesce(i.snoozed_until, i.created_at) ELSE i.created_at END AS at, i.created_at, i.drop_id AS drop_id,
+      SELECT 'm:' || ${messageKey} AS id, i.kind AS kind, CASE WHEN i.recipient_id = ${userId} THEN coalesce(i.snoozed_until, i.created_at) ELSE i.created_at END AS at, i.created_at,
+        CASE WHEN i.recipient_id = ${userId} THEN i.snoozed_until END AS snoozed_until, i.drop_id AS drop_id,
         (i.recipient_id <> ${userId} OR (i.snoozed_until IS NULL AND i.read_at IS NOT NULL)) AS read,
         CASE WHEN i.recipient_id = ${userId} THEN coalesce(i.done, i.kind = 'share' AND i.snoozed_until IS NULL AND i.read_at IS NOT NULL) END AS done,
         CASE WHEN i.recipient_id = ${userId} THEN i.done_by END AS done_by,
@@ -291,8 +301,8 @@ function newest(
         CASE WHEN i.recipient_id <> ${userId} THEN coalesce(nullif(trim(recipient.name), ''), 'Guest') END AS recipient_name
       FROM inbox_messages i JOIN user u ON u.id = i.sender_id
       LEFT JOIN user recipient ON recipient.id = i.recipient_id AND i.sender_id = ${userId}
-      WHERE (i.recipient_id = ${userId} AND (i.snoozed_until IS NULL OR i.snoozed_until <= ${now}))
-        ${includeSent ? sql`OR (i.sender_id = ${userId} AND i.recipient_id <> ${userId} ${pendingConversation})` : sql``}
+      WHERE (i.recipient_id = ${userId} AND ${shown("i.snoozed_until")})
+        ${sent ? sql`OR (i.sender_id = ${userId} AND i.recipient_id <> ${userId} ${pendingConversation})` : sql``}
     ) x WHERE 1 = 1 ${messageFilter} ${before("x", after)} ORDER BY x.at DESC, x.id DESC LIMIT ${limit}`)
   return Promise.all([...sources, comments, messages])
 }
@@ -341,6 +351,7 @@ function toItem(row: Row, drops: Map<string, DropRow>, who: Identity, sites?: Ma
     body: row.body,
     ...(row.done_by ? { doneBy: row.done_by } : {}),
     ...(row.recipient_name ? { recipientName: row.recipient_name } : {}),
+    ...(row.snoozed_until && row.snoozed_until > Date.now() ? { snoozedUntil: row.snoozed_until } : {}),
   }
   if (row.access_role && row.access_state) {
     const owner = row.kind === "invitation" ? row.author_id : row.recipient_id
@@ -390,7 +401,7 @@ export async function listInbox(
   who: Identity,
   cursor?: string,
   includeSent = false,
-  view?: "pending" | "done" | "queue",
+  view?: InboxListView,
   folderId?: string,
 ): Promise<InboxPage> {
   const followed = await db

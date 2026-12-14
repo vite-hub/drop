@@ -1159,7 +1159,7 @@ test("queue pages keep their order and only contain tasks", async () => {
 test("a reminder at the page boundary keeps its original date and paginates by wake time", async () => {
   folder("dir")
   await queue(owner, "dir")
-  for (let i = 0; i < 32; i++) shared("task" + i, { parent_id: "dir", placed_at: 100 + i * 10 })
+  for (let i = 0; i < 32; i++) shared("task" + i, { parent_id: "dir", placed_at: 100 + i * 10, created_at: 100 + i * 10 })
   const oldest = (await inbox(owner, (await inbox(owner)).next)).items.at(-1)
   await snooze(owner, [oldest.id], Date.now() + 3600000)
   sql.prepare("UPDATE inbox_task_receipts SET snoozed_until = 125").run()
@@ -1305,4 +1305,30 @@ test("snoozing a self-review does not hide a new revision", async () => {
   assert.deepEqual(await feed(owner), [])
   await send(agent, { ...review, body: "Second pass" })
   assert.equal((await feed(owner))[0].body, "Second pass")
+})
+
+test("snoozed items wait in their own view with their wake time, and a task shows when its version was published", async () => {
+  folder("dir")
+  shared("task", { parent_id: "dir", created_at: 50, placed_at: 900 })
+  await queue(owner, "dir")
+  shared("doc")
+  await known("doc", owner)
+  await say("doc", ada, "Take a look @Owner", ["owner"])
+  await send(ada, { to: owner.email, body: "Ping" })
+  const items = await feed(owner)
+  assert.equal(items.find((item) => item.kind === "task").createdAt, 50)
+  const ids = items.map((item) => item.id)
+  const until = Date.now() + 3600000
+  await snooze(owner, ids, until)
+  assert.deepEqual(await feed(owner), [])
+  const snoozed = await feed(owner, "snoozed")
+  assert.deepEqual(snoozed.map((item) => item.id).sort(), ids.toSorted())
+  assert.ok(snoozed.every((item) => item.snoozedUntil === until))
+  sql.prepare("UPDATE inbox_task_receipts SET snoozed_until = ?").run(Date.now())
+  assert.deepEqual(
+    (await feed(owner, "snoozed")).map((item) => item.kind).sort(),
+    ["mention", "message"],
+  )
+  const [task] = await feed(owner, "queue")
+  assert.equal(task.snoozedUntil, undefined)
 })
