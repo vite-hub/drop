@@ -86,9 +86,8 @@ async function pasteReply() {
 }
 </script>
 <template>
-  <NodeViewWrapper :id="id" class="human">
+  <NodeViewWrapper :id="id" class="human" role="group" aria-label="Human only">
     <div class="top" contenteditable="false">
-      <strong class="tag">Human only</strong>
       <span
         class="help"
         @pointerenter="dismissed = false"
@@ -108,17 +107,46 @@ async function pasteReply() {
             help = !help
           "
         >
-          ?
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 16 16"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.25"
+            stroke-linecap="round"
+          >
+            <circle cx="8" cy="8" r="6.5" />
+            <path d="M6.3 6.1a1.75 1.75 0 1 1 2.6 1.66C8.16 8.18 8 8.5 8 9.1M8 11.4v.05" />
+          </svg>
         </button>
         <span role="tooltip" :id="id + '-tip'" :class="{ pinned: help, dismissed }"
-          >El agente puede leer este bloque y proponer texto debajo. Solo tú puedes editarlo o resolverlo.</span
+          >El agente puede leer este bloque y sugerir texto debajo. Solo el autor puede editarlo o resolverlo.</span
         >
       </span>
-      <Button v-if="author" variant="outline" :disabled="!text" @click="copyPrompt">{{
-        copied ? "Copiado ✓" : "Copy to prompt"
-      }}</Button>
+      <Button v-if="author" class="copy" variant="ghost" size="xs" :disabled="!text" @click="copyPrompt">
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 16 16"
+          aria-hidden="true"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.3"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path v-if="copied" d="m3 8 3 3 7-7" />
+          <g v-else>
+            <rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.6" />
+            <path d="M3 10H2.8A1.3 1.3 0 0 1 1.5 8.7V3a1.5 1.5 0 0 1 1.5-1.5h5.7A1.3 1.3 0 0 1 10 2.8V3" />
+          </g>
+        </svg>
+        <span>{{ copied ? "Copiado ✓" : "Copy to prompt" }}</span>
+      </Button>
     </div>
-    <NodeViewContent class="notes" />
+    <NodeViewContent class="notes" :class="{ 'is-empty': author && !text }" data-placeholder="Escribe tu idea…" />
     <div contenteditable="false" class="actions">
       <template v-if="author && showPrompt">
         <details open>

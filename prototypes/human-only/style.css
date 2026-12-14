@@ -174,49 +174,69 @@ small {
 }
 .human {
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 12px;
   margin: 16px -16px;
-  border: 2px dashed var(--work);
-  padding: 12px 15px 14px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--work) 7%, var(--prototype-bg));
+  padding: 9px 15px;
+  border: 1px dashed color-mix(in srgb, var(--work) 65%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--work) 4%, var(--prototype-bg));
   color: var(--prototype-fg);
-}
-.human:focus-within {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--work) 13%, transparent);
 }
 .top,
 .actions {
   white-space: normal;
   cursor: default;
 }
-.tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font: 600 13px/1.4 var(--prototype-font);
-  color: var(--ink);
-  margin-right: auto;
+.top {
+  grid-area: 1 / 2;
+  flex-wrap: nowrap;
+  gap: 4px;
 }
-.tag:before {
-  content: "";
-  width: 21px;
-  height: 13px;
-  border-radius: 3px;
-  background: repeating-linear-gradient(-60deg, var(--stripe) 0px 5px, #242119 5px 8px);
+.actions {
+  grid-column: 1 / -1;
+}
+.notes {
+  grid-area: 1 / 1;
+}
+.actions > .row {
+  margin-top: 10px;
+}
+.help {
+  display: flex;
+}
+#v-human-only .top button {
+  min-height: 26px;
+  box-shadow: none;
+  padding: 3px 8px;
+  font-size: 12px;
+  border-radius: 6px;
 }
 #v-human-only .help button {
-  border-radius: 50%;
-  min-height: 28px;
-  width: 28px;
+  width: 26px;
   padding: 0;
-  font-size: 15px;
+  color: var(--prototype-muted);
+  background: transparent;
+  border: none;
+}
+#v-human-only .help button:hover {
+  color: var(--prototype-fg);
+}
+#v-human-only .copy {
+  min-width: 104px;
+  color: var(--prototype-muted);
+}
+.copy svg {
+  display: none;
 }
 .help [role="tooltip"] {
   display: none;
   position: absolute;
   z-index: 5;
   right: 12px;
-  top: 50px;
+  top: 40px;
   width: min(280px, calc(100% - 24px));
   padding: 10px 12px;
   border-radius: var(--prototype-radius);
@@ -231,8 +251,11 @@ small {
 }
 .notes p,
 .proposal p {
-  margin: 10px 0;
+  margin: 0;
   white-space: pre-wrap;
+}
+.notes p + p {
+  margin-top: 10px;
 }
 .proposal {
   border-top: 1px solid color-mix(in srgb, var(--work) 40%, transparent);
@@ -409,12 +432,26 @@ figure img {
     min-height: 42px;
     padding: 7px 8px;
   }
-  #v-human-only .help button {
-    min-height: 38px;
-    width: 38px;
+  .top {
+    margin: -9px -8px -9px 0;
+    gap: 0;
+  }
+  #v-human-only .top button {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0;
+  }
+  .copy svg {
+    display: block;
+  }
+  .copy span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    overflow: hidden;
   }
   .help [role="tooltip"] {
-    top: 56px;
+    top: 46px;
   }
   #v-human-only .vh-editor-drag-handle {
     display: none;
@@ -442,11 +479,8 @@ figure img {
   height: 5.45%;
 }
 .new:after {
-  left: 6.37%;
-  top: 25.19%;
-  width: 12.26%;
-  height: 4.13%;
-}
-.notes .is-empty:before {
-  content: "Escribe aquí tu idea…";
+  left: 77.32%;
+  top: 22.71%;
+  width: 16.43%;
+  height: 5.91%;
 }
