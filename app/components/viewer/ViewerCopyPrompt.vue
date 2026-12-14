@@ -32,16 +32,16 @@ const button = {
 <template>
   <div class="grid grid-cols-[1fr]">
     <div class="flex min-w-0 items-center">
-      <UTooltip :text="tip">
-        <UButton v-if="noAgent" v-bind="button" @click="open = true">
+      <UiTooltip :text="tip">
+        <UiButton v-if="noAgent" v-bind="button" @click="open = true">
           <span class="hidden sm:inline">Copy prompt</span>
-        </UButton>
+        </UiButton>
         <DropCopyButton v-else v-bind="button" :value="value">
           <span class="hidden sm:inline">Copy prompt</span>
         </DropCopyButton>
-      </UTooltip>
+      </UiTooltip>
     </div>
-    <UModal
+    <UiModal
       v-model:open="open"
       description="The prompt has your agent read this drop through Drop's MCP server, and no agent is connected to your account. Connect one, then paste the prompt into it."
       title="No agent connected"
@@ -51,9 +51,9 @@ const button = {
           <DropCopyButton color="neutral" icon="i-mingcute-copy-2-line" size="sm" :value="value" variant="ghost">
             Copy anyway
           </DropCopyButton>
-          <UButton autofocus color="neutral" label="Connect an agent" size="sm" target="_blank" to="/agents" />
+          <UiButton autofocus label="Connect an agent" size="sm" target="_blank" to="/agents" />
         </div>
       </template>
-    </UModal>
+    </UiModal>
   </div>
 </template>

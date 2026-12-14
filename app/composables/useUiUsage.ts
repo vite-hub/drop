@@ -1,4 +1,4 @@
-import type { CommandPaletteItem } from "@nuxt/ui"
+import type { CommandPaletteItem } from "~/utils/controls"
 import type { MaybeRefOrGetter } from "vue"
 import type { DropKind } from "#shared/types"
 import { isUiControl, KEY_CONTROLS, type UiControl, type UiVia } from "#shared/ui-usage"

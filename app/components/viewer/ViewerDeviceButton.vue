@@ -4,7 +4,7 @@ const toggle = () => (device.value = { ...device.value, on: !device.value.on })
 </script>
 
 <template>
-  <UTooltip :content="{ side: 'top', sideOffset: 8 }">
+  <UiTooltip :content="{ side: 'top', sideOffset: 8 }">
     <button
       aria-label="Device mode"
       :aria-pressed="device.on"
@@ -13,8 +13,8 @@ const toggle = () => (device.value = { ...device.value, on: !device.value.on })
       type="button"
       @click="toggle"
     >
-      <UIcon aria-hidden="true" class="size-5" name="i-mingcute-device-line" />
+      <Icon aria-hidden="true" class="size-5" name="i-mingcute-device-line" />
     </button>
     <template #content>Device mode</template>
-  </UTooltip>
+  </UiTooltip>
 </template>

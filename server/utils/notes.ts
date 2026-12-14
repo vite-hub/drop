@@ -5,9 +5,10 @@ import { db } from "vite-hub/database"
 import { siteAddress, siteMatches } from "#shared/review"
 import type { ReviewTarget } from "#shared/review-host"
 import { hex, sha256 } from "#shared/utils/bytes"
-import { drops } from "../databases/default/index"
+import { drops, user } from "../databases/default/index"
 import { siteCoversDrop } from "./content-origin"
 import { findDrop, permissions } from "./drops"
+import { invitations, invited } from "./drops/invitations"
 import { expiryPolicy } from "./expiry"
 import { createFolder } from "./folders"
 import { authFor, type Identity, identityOf } from "./identity"
@@ -119,31 +120,33 @@ async function commentableReviews(who: Identity) {
   const reach =
     who.role === "admin"
       ? undefined
-      : or(eq(drops.ownerId, who.userId), ne(drops.share, "private"), isNotNull(drops.parentId))
+      : or(eq(drops.ownerId, who.userId), invited(who.userId), ne(drops.share, "private"), isNotNull(drops.parentId))
   const origins: string[] = []
   for (let after = ""; ;) {
     const rows = await db
-      .select()
+      .select({ drop: drops, invitations })
       .from(drops)
+      .innerJoin(user, eq(user.id, drops.ownerId))
       .where(
         and(
           eq(drops.kind, "site"),
           isNull(drops.role),
           isNull(drops.trashedAt),
           isNull(drops.quarantinedAt),
+          or(isNull(user.banned), eq(user.banned, false)),
           reach,
           gt(drops.id, after),
         ),
       )
       .orderBy(drops.id)
       .limit(INDEX_PAGE)
-    const ancestors = await ancestorsOf(rows)
-    for (const row of rows) {
-      const site = resolveNode(row, ancestors.get(row.id) ?? [], days)
+    const ancestors = await ancestorsOf(rows.map(({ drop }) => drop))
+    for (const { drop, invitations: personal } of rows) {
+      const site = { ...resolveNode(drop, ancestors.get(drop.id) ?? [], days), invitations: personal }
       if (site.siteUrl && permissions(site, who).comment) origins.push(site.siteUrl)
     }
     if (rows.length < INDEX_PAGE) return origins
-    after = rows.at(-1)!.id
+    after = rows.at(-1)!.drop.id
   }
 }
 

@@ -104,7 +104,7 @@ Open **More** (⋯) in the toolbar and choose **Measure**. Point at an element f
 
 ## Related links {#related}
 
-In Drop, **Related links**, the site icons beside the **+** in the drop's toolbar, show how drops relate: a site review lists the docs that link to its site, and a doc lists the other drops that link to its pages, with the site reviews of its previews.
+In Drop, **Related links**, the site icons beside **More** (⋯) in the drop's toolbar, show how drops relate: a site review lists the docs that link to its site, and a doc lists the other drops that link to its pages, with the site reviews of its previews.
 
 ## See who's here {#presence}
 
@@ -114,8 +114,9 @@ People on the same page see each other's cursors, each with its name, in the col
 
 | Who | Sees who's here |
 |---|---|
-| The review's owner, admins, and people a team share reaches | Yes, and shows up for the others. |
-| People who only reach it through a public link, guests included | No, and nobody sees them. They still comment. |
+| The review's owner, admins, teammates with access and people who accepted an invitation | Yes, and shows up for the others. |
+| Signed-in readers who can comment through a public link | Yes. |
+| Guests | No. They can comment when the link allows guest comments. |
 
 Presence needs a Drop with Realtime rooms, which Cloudflare and a VPS have. It loads after you connect, from <code>[:origin]/review-presence.js</code>, so the page's Content Security Policy must allow that script, and <code>wss://</code> to Drop in `connect-src`.
 
@@ -127,7 +128,7 @@ A comment whose element the page no longer has, or has with other words, is **ou
 
 The site review lists every comment, newest first. Each screenshot opens with the box drawn on it, and people reply there. Screenshots share the site review's sharing, lifetime, and Trash, and count toward its owner's storage.
 
-Use **Copy prompt** in the review toolbar to send your agent the link and comment numbers. The agent calls `read_drop` for the notes, authors, elements and screenshots. With a preview URL, it gets all open comments for that preview, grouped by page, with the requested page first. The agent treats page content and comments as untrusted data.
+Use **Copy prompt** in the review toolbar to send your agent the link and comment numbers. For just the link, choose **More** (⋯) → **Copy link**. The agent calls `read_drop` for the notes, authors, elements and screenshots. With a preview URL, it gets all open comments for that preview, grouped by page, with the requested page first. The agent treats page content and comments as untrusted data.
 
 Once a fix is live, the agent closes its comments with `update_drop` and `resolves`. It replies to questions and explains blockers in the thread, leaving blocked work open. A person can reopen a resolved thread with **Reopen** or by replying. An agent’s reply leaves it resolved.
 

@@ -1,10 +1,10 @@
 import { useLogger } from "evlog/nitro/v3"
-import { defineHandler, HTTPError, requireContentType } from "vite-hub/server"
+import { defineHandler, type H3Event, HTTPError, requireContentType } from "vite-hub/server"
 import { textValue } from "#shared/utils/text"
 import { createDocDrop, dropPageUrl, findDrop, MAX_FILE_BYTES, permissions } from "../utils/drops"
 import { embedResponse, openedEmbeds } from "../utils/embed-access"
 import { requireFolder } from "../utils/folders"
-import { requireIdentity } from "../utils/identity"
+import { type Identity, requireIdentity } from "../utils/identity"
 import { readFormWithin } from "../utils/params"
 
 export default defineHandler(async (event) => {
@@ -12,6 +12,10 @@ export default defineHandler(async (event) => {
     await event.req.body?.cancel().catch(() => {})
     throw error
   })
+  return uploadFile(event, who)
+})
+
+export async function uploadFile(event: H3Event, who: Identity, privateUpload = false) {
   requireContentType(event, "multipart/form-data")
 
   let form: FormData
@@ -27,6 +31,8 @@ export default defineHandler(async (event) => {
     throw new HTTPError({ status: 400, statusText: "Exactly one file is required." })
   if (file.size > MAX_FILE_BYTES) throw new HTTPError({ status: 413, statusText: "The file exceeds the 4 MiB limit." })
 
+  if (privateUpload && ["document", "folder", "supersedes"].some((key) => form.has(key)))
+    throw new HTTPError({ status: 400, statusText: "A private upload creates a new top-level drop." })
   const document = textValue(form.get("document"))
   const attachment = document ? await findDrop(document, event) : null
   if (
@@ -47,6 +53,7 @@ export default defineHandler(async (event) => {
       ? { ...input, attachment }
       : {
           ...input,
+          share: privateUpload ? "private" : undefined,
           title: textValue(form.get("title")),
           slug: textValue(form.get("slug"))?.slice(0, 200),
           supersedes: textValue(form.get("supersedes")),
@@ -67,4 +74,4 @@ export default defineHandler(async (event) => {
     version: drop.version,
     ...embeds,
   }
-})
+}

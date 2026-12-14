@@ -1,10 +1,12 @@
-<script setup lang="ts">
+<script setup>
+// Workaround: vite-hub/vitehub#6995
 import { computed, ref } from "vue"
 import { useConsole } from "vite-hub/console/vue"
-import { formatBytes, KIND_LABELS } from "../../app/utils/format"
+import formatBytes from "pretty-bytes"
+import { KIND_LABELS } from "../../shared/drop-kind-labels.js"
 
 const { call } = useConsole()
-const rows = await call("drop.storage")
+const { rows, unopened } = await call("drop.storage")
 const labels = { current: "Current drops", history: "Earlier versions", apps: "App files", images: "Code images" }
 const category = ref("")
 const visible = computed(() => rows.filter((row) => !category.value || row.category === category.value))
@@ -22,6 +24,7 @@ const percent = new Intl.NumberFormat("en", { style: "percent", maximumFractionD
         <option v-for="(label, value) in labels" :key="value" :value="value">{{ label }}</option>
       </select>
     </header>
+    <p>{{ unopened.toLocaleString() }} active tracked drops not opened by their owner.</p>
     <p v-if="!items">No stored items in this category.</p>
     <template v-else>
       <dl aria-live="polite">

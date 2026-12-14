@@ -140,6 +140,7 @@ export function imageDrop(
     placedAt: now,
     lastAccessedAt: now,
     publicationIntent: null,
+    publicationActorKind: null,
     ownerFirstOpenedAt: null,
     ownerLastOpenedAt: null,
     lifetime: "review",

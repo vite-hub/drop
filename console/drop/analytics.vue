@@ -1,25 +1,27 @@
-<script setup lang="ts">
+<script setup>
+// Workaround: vite-hub/vitehub#6995
 import { computed, ref } from "vue"
 import { useConsole } from "vite-hub/console/vue"
-import { KIND_LABELS } from "../../app/utils/format"
-import { DAY_MS } from "../../shared/expiry"
+import { DAY_MS } from "../../shared/day.js"
+import { KIND_LABELS } from "../../shared/drop-kind-labels.js"
 
 const { call } = useConsole()
 const { until, rows } = await call("drop.analytics", { days: 30 })
 const days = ref(30)
 const format = ref("")
-const selected = ref<number>()
+const selected = ref(/** @type {number | undefined} */ (undefined))
 const date = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "UTC" })
 const percent = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 1 })
 const sources = {
   explicit: "Agent (requested)",
   implicit: "Agent (unrequested)",
-  unknown: "Agent (unspecified)",
+  unknown: "Unknown source",
   browser: "Browser",
 }
 const formats = [...new Set(rows.map((row) => row.kind))].sort()
 
-function totals(group: typeof rows) {
+/** @param {typeof rows} group */
+function totals(group) {
   const published = group.reduce((sum, row) => sum + row.published, 0)
   const eligible = group.reduce((sum, row) => sum + row.eligible, 0)
   const opened = group.reduce((sum, row) => sum + row.opened, 0)

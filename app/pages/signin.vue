@@ -70,20 +70,18 @@ async function connect() {
           The first sign-in creates your account. Use the same account your agent connects with: private drops belong to
           it.
         </p>
-        <UButton
+        <UiButton
           block
           class="mt-6"
-          color="neutral"
           icon="i-simple-icons-github"
           :label="me ? 'Use another GitHub account' : 'Sign in with GitHub'"
           :loading="pending"
           @click="connect"
         />
-        <UButton
+        <UiButton
           v-if="me"
           block
           class="mt-2"
-          color="neutral"
           label="Continue with this account"
           :to="next"
           variant="outline"

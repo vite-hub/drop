@@ -234,23 +234,26 @@ test("a database Drizzle Kit 0.x migrated to any point upgrades its ledger and r
   }
 })
 
-test("the latest Drizzle snapshot includes all migrated columns of its registered tables", () => {
+test("Drizzle snapshot heads include all migrated columns of their registered tables", () => {
   const directory = new URL("../../server/databases/default/migrations/", import.meta.url)
-  const latest = dropMigrations().at(-1).tag
-  const snapshot = JSON.parse(readFileSync(new URL(`${latest}/snapshot.json`, directory), "utf8"))
+  const migrations = dropMigrations()
+  const snapshots = migrations.map(({ tag }) =>
+    JSON.parse(readFileSync(new URL(`${tag}/snapshot.json`, directory), "utf8")),
+  )
+  const parents = new Set(snapshots.flatMap((snapshot) => snapshot.prevIds))
+  const ddl = snapshots.filter((snapshot) => !parents.has(snapshot.id)).flatMap((snapshot) => snapshot.ddl)
+  const tables = new Set(ddl.filter((entity) => entity.entityType === "tables").map((table) => table.name))
+  assert.ok(tables.size > 0)
   const database = new DatabaseSync(":memory:")
   try {
-    for (const migration of dropMigrations()) database.exec(migration.sql)
-    const tables = snapshot.ddl.filter((entity) => entity.entityType === "tables")
+    for (const migration of migrations) database.exec(migration.sql)
     for (const table of tables) {
-      const columns = database.prepare("SELECT name FROM pragma_table_info(?) ORDER BY name").all(table.name)
+      const columns = database.prepare("SELECT name FROM pragma_table_info(?) ORDER BY name").all(table)
+      const expected = ddl.filter((entity) => entity.entityType === "columns" && entity.table === table)
       assert.deepEqual(
         columns.map((column) => column.name),
-        snapshot.ddl
-          .filter((entity) => entity.entityType === "columns" && entity.table === table.name)
-          .map((column) => column.name)
-          .sort(),
-        table.name,
+        [...new Set(expected.map((column) => column.name))].sort(),
+        table,
       )
     }
   } finally {

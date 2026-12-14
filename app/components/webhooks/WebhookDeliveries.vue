@@ -40,19 +40,21 @@ async function replay(id: string) {
 </script>
 
 <template>
-  <USlideover
-    :ui="{ wrapper: 'min-w-0 pe-9 wrap-anywhere' }"
+  <UiModal
+    :ui="{
+      content: 'inset-y-0 end-0 left-auto max-h-none h-dvh translate-x-0 translate-y-0 rounded-none wrap-anywhere',
+    }"
     :title="`Deliveries · ${webhook.name}`"
     :description="`To ${webhook.host}. Drop keeps sent deliveries for 7 days and failed ones for 30.`"
     @update:open="(open) => !open && emit('close')"
   >
     <template #body>
       <div v-if="status === 'pending' && !data" class="space-y-2">
-        <USkeleton v-for="row in 4" :key="row" class="h-14 w-full" />
+        <UiSkeleton v-for="row in 4" :key="row" class="h-14 w-full" />
       </div>
       <div v-else-if="error" class="space-y-2 text-sm text-muted">
         <p>Couldn't load the deliveries.</p>
-        <UButton color="neutral" label="Try again" size="sm" variant="outline" @click="() => refresh()" />
+        <UiButton color="neutral" label="Try again" size="sm" variant="outline" @click="() => refresh()" />
       </div>
       <p v-else-if="!deliveries.length" class="text-sm text-muted">
         Nothing sent yet. Deliveries show here as activity happens.
@@ -61,10 +63,9 @@ async function replay(id: string) {
         <li v-for="item in deliveries" :key="item.id" class="flex items-start gap-3 px-3 py-2.5">
           <div class="min-w-0 flex-1 space-y-0.5">
             <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <UBadge
+              <UiBadge
                 :color="DELIVERY_BADGE[item.status].color"
                 :label="DELIVERY_BADGE[item.status].label"
-                size="sm"
                 variant="subtle"
               />
               <code class="font-mono text-xs text-highlighted">{{ item.type }}</code>
@@ -77,13 +78,12 @@ async function replay(id: string) {
             </p>
             <p class="truncate font-mono text-xs text-dimmed" :title="item.eventId">{{ item.eventId }}</p>
           </div>
-          <UButton
+          <UiButton
             v-if="canReplay(item, webhook)"
             :aria-label="`Send ${item.type} from ${when.format(item.occurredAt)} again`"
             color="neutral"
             label="Send again"
             :loading="replaying === item.id"
-            size="xs"
             variant="outline"
             @click="replay(item.id)"
           />
@@ -93,5 +93,5 @@ async function replay(id: string) {
         Resume the webhook to send an event again.
       </p>
     </template>
-  </USlideover>
+  </UiModal>
 </template>

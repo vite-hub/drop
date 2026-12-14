@@ -36,7 +36,7 @@ export function shareStatus(
 }
 
 export const SHARED_TITLES: Record<Share, string> = {
-  private: "Only you now",
+  private: "Link access restricted",
   team: "Shared with the team",
   team_edit: "The team can edit it",
   public: "Public link on",

@@ -9,9 +9,9 @@ const { wide = false } = defineProps<{
 </script>
 
 <template>
-  <UDashboardPanel :id="id" :ui="{ body: 'p-0 sm:p-0 gap-0' }">
+  <WorkspacePanel :id="id" :ui="{ body: 'p-0 sm:p-0 gap-0' }">
     <template #header>
-      <UDashboardNavbar
+      <WorkspaceNavbar
         :ui="{ root: 'h-12 gap-2 px-4 lg:px-6', left: 'min-w-0', title: 'shrink-0 text-sm font-medium' }"
       >
         <template #leading>
@@ -29,7 +29,7 @@ const { wide = false } = defineProps<{
         <template v-if="$slots.actions" #right>
           <slot name="actions" />
         </template>
-      </UDashboardNavbar>
+      </WorkspaceNavbar>
     </template>
     <template #body>
       <div class="mx-auto w-full p-4 lg:p-6" :class="wide ? 'max-w-6xl' : 'max-w-5xl'">
@@ -37,5 +37,5 @@ const { wide = false } = defineProps<{
         <slot />
       </div>
     </template>
-  </UDashboardPanel>
+  </WorkspacePanel>
 </template>

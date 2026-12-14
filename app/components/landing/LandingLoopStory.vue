@@ -116,23 +116,23 @@ const click = computed(() => (CLICKS[beat.value] ? BEATS[index.value]![1] - 380 
                   >{{ v2 ? "v2" : "v1" }}</span
                 >
                 <span class="flex items-center gap-1 rounded-md bg-elevated px-1.5 py-0.5 text-[11px] text-muted"
-                  ><UIcon name="i-mingcute-group-2-line" class="size-3" /> Team</span
+                  ><Icon name="i-mingcute-group-2-line" class="size-3" /> Team</span
                 >
                 <span class="ml-1 flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs text-muted"
-                  ><UIcon name="i-simple-icons-github" class="size-3.5" /> PR #412</span
+                  ><Icon name="i-simple-icons-github" class="size-3.5" /> PR #412</span
                 >
                 <div class="ml-auto flex items-center gap-1">
                   <span
                     class="flex h-7 items-center gap-1 rounded-md px-1.5 text-muted"
                     :class="posted && 'bg-elevated text-highlighted'"
-                    ><UIcon :name="COMMENT_ICON" class="size-4" /><span
+                    ><Icon :name="COMMENT_ICON" class="size-4" /><span
                       v-if="posted && !v2"
                       class="font-mono text-[11px] tabular-nums [animation:pop-in_300ms_var(--ease-out)]"
                       >1</span
                     ></span
                   >
                   <span class="grid size-7 place-items-center rounded-md text-muted"
-                    ><UIcon name="i-mingcute-history-line" class="size-4"
+                    ><Icon name="i-mingcute-history-line" class="size-4"
                   /></span>
                   <span class="ml-1 rounded-md bg-inverted px-2.5 py-1 text-xs font-medium text-inverted">Share</span>
                 </div>
@@ -194,7 +194,7 @@ const click = computed(() => (CLICKS[beat.value] ? BEATS[index.value]![1] - 380 
                     v-if="v2 && beat === 'b.v2'"
                     class="absolute bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-default bg-default px-3 py-2 text-xs text-highlighted shadow-lg [animation:pop-in_360ms_var(--ease-out)]"
                   >
-                    <UIcon name="i-mingcute-check-circle-line" class="size-4" /> Claude Code published v2
+                    <Icon name="i-mingcute-check-circle-line" class="size-4" /> Claude Code published v2
                   </p>
                 </article>
 
@@ -223,7 +223,7 @@ const click = computed(() => (CLICKS[beat.value] ? BEATS[index.value]![1] - 380 
                         v-if="v2"
                         class="mt-2 flex items-center gap-1 text-[10px] text-muted [animation:fade-in_400ms_ease-out]"
                       >
-                        <UIcon name="i-mingcute-check-line" class="size-3" /> Resolved in v2 by Claude Code
+                        <Icon name="i-mingcute-check-line" class="size-3" /> Resolved in v2 by Claude Code
                       </p>
                     </div>
                   </div>

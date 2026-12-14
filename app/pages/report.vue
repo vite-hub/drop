@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { FormSubmitEvent } from "@nuxt/ui"
+import type { FormSubmitEvent } from "~/utils/controls"
 import type { InferInput } from "valibot"
 import { ReportSchema } from "#shared/schemas"
 useSeoMeta({ title: "Report a drop", robots: "noindex, nofollow" })
@@ -51,34 +51,34 @@ const shortcut = () => void (sending.value || form.value?.submit())
       <p v-if="sent" role="status" class="rounded-lg border border-default p-4 text-sm">
         Report received. The operator reviews it{{ state.email ? ` and can reply to ${state.email}` : "" }}.
       </p>
-      <UForm v-else ref="form" :schema="ReportSchema" :state="state" class="space-y-4" @submit="submit">
-        <UFormField label="Drop or file path" name="target" required
-          ><UInput
+      <UiForm v-else ref="form" :schema="ReportSchema" :state="state" class="space-y-4" @submit="submit">
+        <UiFormField label="Drop or file path" name="target" required
+          ><UiInput
             v-model="state.target"
             autocomplete="off"
             class="w-full"
             placeholder="/d/drop-id"
             spellcheck="false"
             :maxlength="600"
-        /></UFormField>
-        <UFormField label="Reason" name="reason" required
-          ><USelect v-model="state.reason" :items="reasons" class="w-full"
-        /></UFormField>
-        <UFormField label="Details" name="details" help="Describe what needs review." required
-          ><UTextarea
+        /></UiFormField>
+        <UiFormField label="Reason" name="reason" required
+          ><UiSelect v-model="state.reason" :items="reasons" class="w-full"
+        /></UiFormField>
+        <UiFormField label="Details" name="details" help="Describe what needs review." required
+          ><UiTextarea
             v-model="state.details"
             class="w-full"
             :maxlength="4000"
             :rows="5"
             @keydown.meta.enter="shortcut"
             @keydown.ctrl.enter="shortcut"
-        /></UFormField>
-        <UFormField label="Email (optional)" name="email"
-          ><UInput v-model="state.email" autocomplete="email" type="email" class="w-full" :maxlength="254"
-        /></UFormField>
+        /></UiFormField>
+        <UiFormField label="Email (optional)" name="email"
+          ><UiInput v-model="state.email" autocomplete="email" type="email" class="w-full" :maxlength="254"
+        /></UiFormField>
         <p v-if="error" role="alert" class="text-sm text-error">{{ error }}</p>
-        <UButton type="submit" color="neutral" label="Send report" loading-auto />
-      </UForm>
+        <UiButton type="submit" label="Send report" :loading="sending" />
+      </UiForm>
       <p class="flex flex-wrap gap-4 text-sm">
         <NuxtLink to="/terms" class="underline underline-offset-4">Terms</NuxtLink
         ><NuxtLink to="/acceptable-use" class="underline underline-offset-4">Acceptable use</NuxtLink

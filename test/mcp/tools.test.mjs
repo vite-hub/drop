@@ -10,6 +10,7 @@ import { needsLook } from "../../app/utils/comment-threads.ts"
 import { MCP_INSTRUCTIONS } from "../../shared/mcp.ts"
 import { threadLink } from "../../shared/agents.ts"
 import { objects, sql, state, migrate, reset, who, calls, insertDrop, threads, event } from "../cost/harness.mjs"
+const { default: dropAccess } = await import("../../server/mcp/tools/drop_access.ts")
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: readDrop } = await import("../../server/mcp/tools/read_drop.ts")
 const { default: readFile } = await import("../../server/mcp/tools/read_file.ts")
@@ -55,6 +56,7 @@ const server = createMcpHandler({
   tools: [
     cleanupReport,
     publish,
+    dropAccess,
     readDrop,
     readFile,
     reply,
@@ -2324,6 +2326,52 @@ test("a built app goes up as one archive, binary files and all, and its next arc
     state.authSecret = undefined
     state.contentOrigin = undefined
   }
+})
+
+test("publish privately, resolve a namesake, and deliver just one invitation on retry", async () => {
+  const author = state.who
+  const created = await call(publish, {
+    markdown: "# Brief",
+    share: "private",
+    lifetime: "review",
+    changelog: "Review the brief",
+  })
+  const dropId = created.structuredContent.id
+  assert.equal((await findDrop(dropId)).share, "private")
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM inbox_messages").get().n, 0)
+  const input = { action: "invite", dropId, role: "view" }
+  const unknown = await call(dropAccess, { ...input, to: "missing@example.com" })
+  assert.equal(unknown.isError, true)
+  const people = ["alex1", "alex2"].map((userId) => ({ ...who, userId, name: "Alex", email: `${userId}@example.com` }))
+  state.identities = Object.fromEntries(people.map((person) => [person.userId, person]))
+  for (const person of people) {
+    sql.prepare("INSERT INTO user (id,name,email) VALUES (?,?,?)").run(person.userId, person.name, person.email)
+    sql
+      .prepare(
+        "INSERT INTO inbox_messages (id, conversation_id, sender_id, recipient_id, kind, subject, body, created_at) VALUES (?, ?, ?, ?, 'message', 'Hello', 'Hello', 1)",
+      )
+      .run(person.userId, person.userId, person.userId, author.userId)
+  }
+  const matches = await call(dropAccess, { action: "people", dropId, query: "Alex" })
+  assert.deepEqual(matches.structuredContent.people, [
+    { id: "alex1", name: "Alex" },
+    { id: "alex2", name: "Alex" },
+  ])
+  assert.equal((await call(dropAccess, { ...input, query: "Alex" })).isError, true)
+  const sent = (await call(dropAccess, { ...input, userId: "alex2" })).structuredContent
+  assert.equal(sent.delivered, true)
+  const repeated = (await call(dropAccess, { ...input, to: "Alex2@example.com" })).structuredContent
+  assert.equal(repeated.delivered, false)
+  assert.equal(repeated.itemId, sent.itemId)
+  assert.equal((await listInbox(event("/api/inbox"), people[0])).items.length, 0)
+  const [item] = (await listInbox(event("/api/inbox"), people[1])).items
+  assert.equal(item.author.agent, "Claude")
+  state.who = people[1]
+  assert.equal((await call(readDrop, { id: dropId })).isError, true)
+  const received = await call(dropAccess, { action: "accept", itemId: sent.itemId })
+  assert.equal(received.structuredContent.state, "accepted")
+  assert.equal((await call(readDrop, { id: dropId })).structuredContent.id, dropId)
+  assert.equal((await findDrop(dropId)).share, "private")
 })
 
 test("tools/list publishes every tool's input schema", async () => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { daysUntil } from "#shared/expiry"
-import { isPublic, type Share, SHARE_LABELS } from "#shared/share"
+import { isPublic, type Share, SHARE_HINTS, SHARE_LABELS } from "#shared/share"
 import type { DropDetail } from "#shared/types"
 
 const props = defineProps<{ drop: DropDetail; invoker?: HTMLElement; reference?: HTMLElement }>()
@@ -8,7 +8,7 @@ const emit = defineEmits<{ restoreFocus: [invoker?: HTMLElement] }>()
 const open = defineModel<boolean>("open", { default: false })
 const notify = useNotify()
 const { setShare } = useDropActions()
-const { copy } = useCopy()
+const { copy, copied } = useCopy()
 const { data: me } = useMe()
 const shared = computed(() => props.drop.share !== "private")
 const own = computed<Share>(() => props.drop.ownShare ?? props.drop.share)
@@ -17,13 +17,11 @@ const choices = computed(() => shareItems(me.value, props.drop))
 const now = useRelativeNow()
 const forTeam = computed(() => me.value?.mode === "team" || Boolean(props.drop.team))
 
-const linkNote = computed(() => {
-  if (props.drop.isOwner && !shared.value) return ""
-  if (!isPublic(props.drop.share)) return "Teammates sign in to open it."
-  if (!props.drop.publicUntil) return "It stays open until you change it."
+const expiry = computed(() => {
+  if (!isPublic(props.drop.share) || !props.drop.publicUntil) return
   const left = daysUntil(props.drop.publicUntil, now.value)
-  const after = forTeam.value ? "the team" : "only you"
-  return `Back to ${after} in ${left} ${left === 1 ? "day" : "days"}.${props.drop.isOwner ? " Pick it again to renew." : ""}`
+  const after = forTeam.value ? "the team" : "restricted access"
+  return `Back to ${after} in ${left} ${left === 1 ? "day" : "days"}.`
 })
 
 const saving = ref(false)
@@ -34,7 +32,9 @@ async function pick(next: Share) {
   saving.value = true
   const done = await setShare(props.drop, next)
   saving.value = false
-  if (done && renew) notify.done("Public link renewed")
+  if (!done) return
+  now.value = Date.now()
+  if (renew) notify.done("Public link renewed")
 }
 
 const headingId = useId()
@@ -44,13 +44,13 @@ function focusPanel(event: Event) {
     props.invoker ??
     props.reference?.querySelector<HTMLElement>('[data-usage="share"], [data-usage="more"]') ??
     undefined
-  focusViewerPopover(event, headingId)
+  focusViewerPopover(event, headingId, matchMedia("(pointer: fine)").matches)
 }
 const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocus))
 </script>
 
 <template>
-  <UPopover
+  <UiPopover
     v-model:open="open"
     :content="{
       align: 'center',
@@ -66,28 +66,76 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
     }"
   >
     <template #content>
-      <div class="flex flex-col gap-3 p-3">
-        <div class="flex items-center justify-between gap-2 pl-1">
+      <div class="flex flex-col gap-3 p-4">
+        <div class="flex items-center justify-between gap-2">
           <h2 :id="headingId" class="text-sm font-medium text-highlighted">Share drop</h2>
-          <UButton
+          <UiButton
             aria-label="Close sharing"
-            class="hover:bg-inverted/8 active:bg-inverted/12"
-            color="neutral"
+            class="-mr-1 hover:bg-inverted/8 active:bg-inverted/12"
             icon="i-mingcute-close-line"
             size="xs"
             variant="ghost"
             @click="open = false"
           />
         </div>
-        <p v-if="drop.sharedFrom" class="flex items-start gap-2 px-1 text-xs text-muted">
-          <UIcon name="i-mingcute-folder-line" class="mt-px size-4 shrink-0" />
-          <span
-            >Shared through {{ drop.sharedFrom.title }} ({{ SHARE_LABELS[drop.share] }}). Its own share can only reach
-            wider.</span
-          >
+        <ViewerInvitePeople v-if="drop.canInvite" :key="drop.id" :drop-id="drop.id" />
+        <ViewerCommentRequest v-if="drop.commentRequest" class="-mx-2 -my-1" />
+        <div>
+          <div class="flex items-center gap-2">
+            <div class="flex min-w-0 flex-1 flex-col items-start">
+              <UiSelect
+                v-if="drop.isOwner"
+                aria-label="Who can open it"
+                class="-ml-2 h-auto max-w-full py-0.5 ps-2 pe-7 text-start font-medium before:absolute before:inset-x-0 before:-inset-y-1 *:whitespace-normal pointer-coarse:before:-inset-y-2.5"
+                :content="{ align: 'start' }"
+                :aria-busy="saving"
+                :items="choices"
+                :model-value="own"
+                size="sm"
+                :ui="{
+                  content: 'w-[min(21rem,calc(100vw-2rem))]',
+                  itemLeadingIcon: 'hidden',
+                  itemLabel: 'text-sm font-medium',
+                  itemDescription: 'text-xs whitespace-normal',
+                  trailingIcon: 'text-muted',
+                }"
+                variant="ghost"
+                @update:model-value="pick"
+              />
+              <span v-else class="text-sm font-medium text-highlighted">{{ SHARE_LABELS[drop.share] }}</span>
+              <p v-if="!drop.sharedFrom" class="text-xs text-muted">
+                {{ shared ? SHARE_HINTS[drop.share] : "Sharing this link doesn’t grant access." }}
+              </p>
+            </div>
+            <UiButton
+              aria-live="polite"
+              class="min-w-22 shrink-0 justify-center pointer-coarse:h-11"
+              :disabled="drop.isOwner && !shared && !drop.canInvite"
+              :label="copied() ? 'Copied' : 'Copy link'"
+              size="sm"
+              variant="outline"
+              @click="copy(url)"
+            />
+          </div>
+          <p v-if="expiry" aria-live="polite" class="mt-1 text-xs text-muted">
+            {{ expiry }}
+            <button
+              v-if="drop.isOwner && isPublic(own)"
+              class="font-medium text-highlighted underline underline-offset-2"
+              :disabled="saving"
+              type="button"
+              @click="pick(own)"
+            >
+              Renew
+            </button>
+          </p>
+        </div>
+        <p v-if="drop.sharedFrom" class="text-xs text-muted">
+          Shared through {{ drop.sharedFrom.title }} ({{ SHARE_LABELS[drop.share] }}). This drop can only be shared more
+          widely.
         </p>
         <div v-if="drop.shareReview" class="flex items-start gap-2.5 rounded-lg bg-elevated p-2.5">
-          <UIcon name="i-mingcute-time-line" class="mt-px size-4 shrink-0 text-muted" />
+          <Icon name="i-mingcute-time-line" class="mt-px size-4 shrink-0 text-muted" />
           <div class="min-w-0 text-xs">
             <p class="font-medium text-highlighted">
               {{ drop.shareReview === "pending" ? "Waiting for review" : "Share rejected" }}
@@ -97,50 +145,7 @@ const focusReturn = useViewerPopoverReturn(() => emit("restoreFocus", returnFocu
             </p>
           </div>
         </div>
-        <p v-if="!drop.isOwner" class="px-1 text-xs text-muted">Only its owner changes who can open it.</p>
-        <URadioGroup
-          :aria-busy="saving"
-          aria-label="Who can open it"
-          color="neutral"
-          :disabled="!drop.isOwner"
-          :items="choices"
-          :model-value="own"
-          size="sm"
-          :ui="{
-            fieldset: 'gap-0',
-            item: 'relative -mx-1 rounded-md px-2 py-1.5 outline-inverted/25 has-focus-visible:outline-3 has-[button:enabled]:cursor-pointer has-[button:disabled]:cursor-not-allowed has-[button:enabled]:hover:bg-inverted/8 has-[button:enabled]:active:bg-inverted/12 motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-(--ease-out)',
-            base: 'focus-visible:outline-0',
-            wrapper: 'min-w-0',
-            label: 'flex items-center gap-1.5 font-medium cursor-[inherit] after:absolute after:inset-0',
-            description: 'text-xs',
-          }"
-          variant="list"
-          @update:model-value="pick"
-        >
-          <template #label="{ item }">
-            <UIcon aria-hidden="true" class="size-4 shrink-0 text-muted" :name="item.icon" />{{ item.label }}
-          </template>
-        </URadioGroup>
-        <div>
-          <div class="flex items-center gap-1 rounded-md border border-default bg-muted py-1 pr-1 pl-3">
-            <span
-              class="min-w-0 flex-1 truncate font-mono text-xs"
-              :class="{ 'text-dimmed': drop.isOwner && !shared }"
-              >{{ url }}</span
-            >
-            <DropCopyButton
-              aria-label="Copy link"
-              class="hover:bg-inverted/8 active:bg-inverted/12"
-              :disabled="drop.isOwner && !shared"
-              size="sm"
-              :value="url"
-            />
-          </div>
-          <p v-if="linkNote" aria-live="polite" class="mt-1.5 px-1 text-xs text-muted">
-            {{ linkNote }}
-          </p>
-        </div>
       </div>
     </template>
-  </UPopover>
+  </UiPopover>
 </template>

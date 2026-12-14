@@ -1,6 +1,6 @@
 # Notes for AMO reviewers
 
-Drop's extension is built with [WXT](https://wxt.dev) 0.21.5, Vue 3.5 and Nuxt UI 4.13 from the source in
+Drop's extension is built with [WXT](https://wxt.dev) 0.21.5, Vue 3.5 and UI SDK from the source in
 `packages/extension` of https://github.com/vite-hub/drop. To rebuild the submitted package:
 
 ```sh

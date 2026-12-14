@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { DropdownMenuItem } from "@nuxt/ui"
+import type { DropdownMenuItem } from "~/utils/controls"
 import { WEBHOOK_EVENT_INFO, type WebhookGroup, type WebhookView } from "#shared/webhooks"
 import type { WebhookStart, WebhookTest } from "~/composables/useWebhooks"
 
@@ -191,7 +191,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
       <div class="min-w-0 flex-1 space-y-1">
         <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span class="truncate text-sm font-medium text-highlighted">{{ webhook.name }}</span>
-          <UBadge :color="badge.color" :label="badge.label" size="sm" variant="subtle" />
+          <UiBadge :color="badge.color" :label="badge.label" variant="subtle" />
         </p>
         <p v-if="webhook.description" class="text-sm text-pretty text-muted">{{ webhook.description }}</p>
         <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-xs text-muted">
@@ -207,8 +207,8 @@ const menu = computed<DropdownMenuItem[][]>(() => [
           <dd>{{ manager === "you" ? "You" : manager }}</dd>
         </dl>
       </div>
-      <UDropdownMenu :content="{ align: 'end' }" :items="menu">
-        <UButton
+      <UiDropdownMenu :content="{ align: 'end' }" :items="menu">
+        <UiButton
           :aria-label="`Actions for ${webhook.name}`"
           color="neutral"
           icon="i-mingcute-more-1-fill"
@@ -216,7 +216,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
           size="sm"
           variant="ghost"
         />
-      </UDropdownMenu>
+      </UiDropdownMenu>
     </div>
 
     <div
@@ -228,7 +228,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
       <p class="text-sm text-toned">{{ step.hint }}</p>
 
       <div v-if="needsTest" class="space-y-2">
-        <UButton
+        <UiButton
           color="neutral"
           icon="i-mingcute-send-plane-line"
           label="Send test"
@@ -246,18 +246,24 @@ const menu = computed<DropdownMenuItem[][]>(() => [
           {{ testText }} Find the <code class="font-mono">code</code> in the request your server got.
         </p>
         <div class="flex flex-wrap gap-2">
-          <UInput
+          <UiInput
             v-model="code"
             :aria-label="`Code for ${webhook.name}`"
             autocomplete="one-time-code"
             class="w-44 font-mono"
-            :color="codeError ? 'error' : undefined"
+            :aria-invalid="codeError ? true : undefined"
             :highlight="Boolean(codeError)"
             placeholder="Code"
             spellcheck="false"
           />
-          <UButton color="neutral" :disabled="!code.trim()" label="Verify" :loading="busy === 'verify'" type="submit" />
-          <UButton
+          <UiButton
+            color="neutral"
+            :disabled="!code.trim()"
+            label="Verify"
+            :loading="busy === 'verify'"
+            type="submit"
+          />
+          <UiButton
             color="neutral"
             label="Send another code"
             :loading="busy === 'test'"
@@ -268,7 +274,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
         <p v-if="codeError" class="text-xs text-error" role="alert">{{ codeError }}</p>
       </form>
 
-      <UButton
+      <UiButton
         v-else-if="webhook.status === 'verified'"
         color="neutral"
         icon="i-mingcute-play-circle-line"
@@ -277,7 +283,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
         size="sm"
         @click="start('activate')"
       />
-      <UButton
+      <UiButton
         v-else-if="webhook.status === 'paused'"
         color="neutral"
         icon="i-mingcute-play-circle-line"
@@ -295,7 +301,7 @@ const menu = computed<DropdownMenuItem[][]>(() => [
       <p class="min-w-0 flex-1 text-toned">
         A new secret is waiting. Switch once your server accepts it; until then Drop signs with the old one.
       </p>
-      <UButton
+      <UiButton
         color="neutral"
         label="Switch to the new secret"
         :loading="busy === 'switch'"

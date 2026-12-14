@@ -7,12 +7,11 @@ const hosts = computed(() => (props.host ? [hostById(props.host)] : HOSTS))
 
 <template>
   <div class="flex flex-wrap gap-2">
-    <UButton
+    <UiButton
       v-for="item in hosts"
       :key="item.id"
       :to="DEPLOY_URLS[item.id]"
       :icon="item.icon"
-      color="neutral"
       variant="outline"
       :label="item.id === 'vps' ? 'Run on a VPS' : `Deploy to ${item.name}`"
     />

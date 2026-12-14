@@ -990,10 +990,18 @@ await step("9. Private queued text and image are hidden after session expiry and
     await tab.getByRole("button", { name: "Sign in with GitHub" }).click({ trial: true })
     await api(author, "/api/auth/sign-in/email", { email: address, password })
     await tab.goto(new URL("/home", origin).href)
-    await tab.getByRole("button", { name: "Unsent comments (1)" }).click()
+    const trigger = tab.getByRole("button", { name: "Unsent comments (1)" })
+    await trigger.click()
     await recovery.getByText(words).waitFor()
     check((await entriesWith(tab, words))[0].blobs.length === 1, "the image stays with the draft")
     check((await recovery.locator("a[download]").count()) === 0, "the panel omits filenames and download links")
+    await recovery.getByRole("button", { name: "Collapse unsent comments" }).click()
+    await recovery.waitFor({ state: "hidden" })
+    await until(
+      () => trigger.evaluate((button) => button === document.activeElement),
+      WAIT,
+      "focus returns to recovery trigger",
+    )
   } finally {
     network = "online"
     await author.close()

@@ -57,7 +57,7 @@ const address = computed(() =>
         >
       </div>
       <div class="mt-2.5 flex min-w-0 items-center gap-1.5 px-0.5">
-        <UIcon :name="KIND_ICONS[drop.kind]" class="size-3.5 shrink-0 text-muted" />
+        <Icon :name="KIND_ICONS[drop.kind]" class="size-3.5 shrink-0 text-muted" />
         <span
           class="truncate text-sm font-medium"
           :class="drop.kind === 'folder' && drop.items === 0 ? 'font-normal text-muted' : 'text-highlighted'"
@@ -71,7 +71,7 @@ const address = computed(() =>
           <template v-if="drop.version > 1">v{{ drop.version }} · </template>{{ drop.owner?.name ?? drop.actorName }} ·
           <RelativeTime format="short" :at="drop.updatedAt" />
         </span>
-        <UIcon
+        <Icon
           v-if="shared"
           :aria-label="status"
           class="ml-auto size-3.5 shrink-0"
@@ -84,17 +84,11 @@ const address = computed(() =>
       class="absolute top-2 right-2 z-50 flex gap-0.5 rounded-lg bg-default p-0.5 opacity-0 shadow-md ring-1 ring-default transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
     >
       <DeferredMenu v-if="linkChoices" :items="linkChoices" :content="{ align: 'end' }">
-        <UButton aria-label="Copy link" color="neutral" icon="i-mingcute-link-line" size="xs" variant="ghost" />
+        <UiButton aria-label="Copy link" icon="i-mingcute-link-line" size="xs" variant="ghost" />
       </DeferredMenu>
       <DropCopyButton v-else aria-label="Copy link" icon="i-mingcute-link-line" size="xs" :value="link" />
       <DeferredMenu :items="menu" :content="{ align: 'end' }">
-        <UButton
-          :aria-label="`Actions for ${drop.title}`"
-          color="neutral"
-          icon="i-mingcute-more-1-fill"
-          size="xs"
-          variant="ghost"
-        />
+        <UiButton :aria-label="`Actions for ${drop.title}`" icon="i-mingcute-more-1-fill" size="xs" variant="ghost" />
       </DeferredMenu>
     </div>
   </li>

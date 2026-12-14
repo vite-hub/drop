@@ -14,7 +14,7 @@ const shown = ref(["Share", "Activity"])
       <p class="mb-2 text-sm font-medium text-highlighted">Customize pill</p>
       <label v-for="action in actions" :key="action.label" class="flex cursor-pointer items-center gap-2 py-2 text-sm">
         <input v-model="shown" type="checkbox" class="size-4" :value="action.label" />
-        <UIcon :name="action.icon" class="size-4" />
+        <Icon :name="action.icon" class="size-4" />
         {{ action.label }}
       </label>
     </fieldset>
@@ -22,13 +22,13 @@ const shown = ref(["Share", "Activity"])
       role="status"
       class="flex max-w-full flex-wrap items-center justify-center gap-3 rounded-xl bg-inverted p-3 text-xs text-inverted shadow-md"
     >
-      <UIcon name="i-mingcute-chat-1-line" class="size-4" />
+      <Icon name="i-mingcute-chat-1-line" class="size-4" />
       <template v-for="action in actions" :key="action.label">
         <span v-if="shown.includes(action.label)" class="action flex items-center gap-1">
-          <UIcon :name="action.icon" class="size-4" /> {{ action.label }}
+          <Icon :name="action.icon" class="size-4" /> {{ action.label }}
         </span>
       </template>
-      <UIcon name="i-mingcute-more-1-fill" class="size-4" />
+      <Icon name="i-mingcute-more-1-fill" class="size-4" />
     </div>
     <p class="text-center text-xs text-muted">Try the checkboxes. Your own pill stays the same.</p>
   </div>

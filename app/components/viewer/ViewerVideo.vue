@@ -261,7 +261,7 @@ const variables = {
             <media-seek-forward-button class="hidden p-2.5 @md:inline-flex" seekoffset="10" />
             <media-time-range class="hidden flex-1 p-2.5 @2xl:inline-flex" />
             <media-time-display class="mr-auto p-2.5 font-mono tabular-nums @2xl:mr-0" showduration />
-            <UTooltip v-if="canComment" text="Comment on this frame">
+            <UiTooltip v-if="canComment" text="Comment on this frame">
               <button
                 class="video-action"
                 type="button"
@@ -269,19 +269,19 @@ const variables = {
                 :disabled="commenting"
                 @click="commentOnFrame"
               >
-                <UIcon :name="COMMENT_ICON" class="size-5" />
+                <Icon :name="COMMENT_ICON" class="size-5" />
               </button>
-            </UTooltip>
-            <UTooltip :text="linkLabel">
+            </UiTooltip>
+            <UiTooltip :text="linkLabel">
               <button class="video-action" type="button" :aria-label="linkLabel" @click="copyLink">
-                <UIcon :name="copied('video-link') ? 'i-mingcute-check-line' : 'i-mingcute-link-line'" class="size-5" />
+                <Icon :name="copied('video-link') ? 'i-mingcute-check-line' : 'i-mingcute-link-line'" class="size-5" />
               </button>
-            </UTooltip>
-            <UTooltip text="Copy frame">
+            </UiTooltip>
+            <UiTooltip text="Copy frame">
               <button class="video-action" type="button" aria-label="Copy frame" @click="copyFrame">
-                <UIcon :name="copiedFrame ? 'i-mingcute-check-line' : 'i-mingcute-pic-line'" class="size-5" />
+                <Icon :name="copiedFrame ? 'i-mingcute-check-line' : 'i-mingcute-pic-line'" class="size-5" />
               </button>
-            </UTooltip>
+            </UiTooltip>
             <media-mute-button class="p-2.5" />
             <media-volume-range class="hidden p-2.5 @2xl:inline-flex" />
             <media-playback-rate-button class="p-2.5" />
@@ -295,7 +295,7 @@ const variables = {
           aria-label="Comments on frames"
           :style="{ marginLeft: `${track.left}px`, width: track.width ? `${track.width}px` : undefined }"
         >
-          <UTooltip v-for="marker in markers" :key="marker.at" :text="marker.label">
+          <UiTooltip v-for="marker in markers" :key="marker.at" :text="marker.label">
             <button
               type="button"
               class="frame-marker"
@@ -304,7 +304,7 @@ const variables = {
               :aria-label="`Comment ${marker.label}`"
               @click="emit('open', marker.comments[0]!)"
             >
-              <UIcon
+              <Icon
                 v-if="marker.comments.length === 1 && marker.comments[0]!.delivery"
                 name="i-mingcute-time-line"
                 class="size-3 align-[-2px]"
@@ -313,7 +313,7 @@ const variables = {
                 marker.comments.length > 1 ? marker.comments.length : marker.comments[0]!.n
               }}</template>
             </button>
-          </UTooltip>
+          </UiTooltip>
         </div>
       </div>
     </div>

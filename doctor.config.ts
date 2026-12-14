@@ -33,9 +33,16 @@ export default defineDoctorConfig({
     "typescript/boundaries/no-inherited-key-lookup": "off",
     "typescript/boundaries/no-cross-realm-builtin-instanceof": "off",
     "vue/ssr/data-allow-mismatch-surgical": "off",
-    "nuxt/middleware/no-route-middleware-api-security": ["warn", { guards: ["requireAdmin", "notesCaller"] }],
+    "nuxt/middleware/no-route-middleware-api-security": [
+      "warn",
+      { guards: ["requireAdmin", "requireIdentity", "notesCaller"] },
+    ],
   },
   overrides: [
+    {
+      files: ["app/components/ui/{Avatar,Button,Input,Kbd,RadioGroup,Switch}.vue"],
+      rules: { "nuxt/imports/no-explicit-auto-import": "off" },
+    },
     {
       files: ["skills/**"],
       rules: { "typescript/strict/no-comments": "off", "vueuse/prefer-use-timers": "off" },

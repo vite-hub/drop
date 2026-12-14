@@ -26,16 +26,14 @@ const dev = import.meta.dev
         </a>
       </div>
       <div class="ml-auto flex items-center sm:gap-1">
-        <UButton
-          color="neutral"
+        <UiButton
           variant="ghost"
           size="sm"
           label="Docs"
           to="/docs"
           :class="route.path.startsWith('/docs') ? 'text-highlighted' : 'text-muted'"
         />
-        <UButton
-          color="neutral"
+        <UiButton
           variant="ghost"
           size="sm"
           label="Pricing"
@@ -43,33 +41,16 @@ const dev = import.meta.dev
           :class="[route.path === '/pricing' ? 'text-highlighted' : 'text-muted', 'hidden sm:inline-flex']"
         />
         <ClientOnly v-if="!signedIn">
-          <UColorModeButton size="sm" />
+          <UiColorModeButton size="sm" />
           <template #fallback><span class="size-8" /></template>
         </ClientOnly>
         <LandingGitHubStars />
         <template v-if="signedIn">
-          <UButton class="ml-1" color="neutral" variant="outline" size="sm" label="Open Drop" to="/drops" />
+          <UiButton class="ml-1" variant="outline" size="sm" label="Open Drop" to="/drops" />
           <UserMenu compact />
         </template>
-        <UButton
-          v-else-if="dev"
-          class="ml-1"
-          color="neutral"
-          variant="outline"
-          size="sm"
-          label="Sign in"
-          to="/signin"
-        />
-        <UButton
-          v-else
-          class="ml-1"
-          color="neutral"
-          variant="outline"
-          size="sm"
-          label="Sign in"
-          :to="signInHref"
-          external
-        />
+        <UiButton v-else-if="dev" class="ml-1" variant="outline" size="sm" label="Sign in" to="/signin" />
+        <UiButton v-else class="ml-1" variant="outline" size="sm" label="Sign in" :to="signInHref" external />
       </div>
     </div>
   </header>

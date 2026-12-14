@@ -14,21 +14,20 @@ const here = useHerePath()
 
 <template>
   <DropViewer v-if="drop.data.value" :key="viewerKey" />
-  <UDashboardPanel v-else id="drop-missing">
+  <WorkspacePanel v-else id="drop-missing">
     <template #header>
-      <UDashboardNavbar :ui="{ root: 'h-12 gap-2 px-2 sm:px-3' }">
+      <WorkspaceNavbar :ui="{ root: 'h-12 gap-2 px-2 sm:px-3' }">
         <template #left>
           <SidebarExpand />
-          <UButton
+          <UiButton
             aria-label="Back to drops"
-            color="neutral"
             icon="i-mingcute-arrow-left-line"
             size="sm"
             variant="ghost"
             to="/drops"
           />
         </template>
-      </UDashboardNavbar>
+      </WorkspaceNavbar>
     </template>
     <template #body>
       <ContentUnavailable
@@ -39,5 +38,5 @@ const here = useHerePath()
       />
       <p v-else class="m-auto text-sm text-muted">Loading…</p>
     </template>
-  </UDashboardPanel>
+  </WorkspacePanel>
 </template>

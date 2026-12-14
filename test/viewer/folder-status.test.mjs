@@ -19,7 +19,7 @@ new Function("require", "exports", "computed", outputText)(() => vue, component,
 
 async function render(status) {
   const app = vue.createSSRApp(component.default, { status })
-  app.component("UIcon", () => vue.h("i"))
+  app.component("Icon", () => vue.h("i"))
   const html = await renderToString(app)
   return {
     html,

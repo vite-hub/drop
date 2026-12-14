@@ -68,8 +68,8 @@ const entry = `
     },
   })
   app.component("ViewerDevice", Device)
-  app.component("UButton", { props: ["label", "icon"], setup: (props, { attrs }) => () => Vue.h("button", attrs, props.label || "←") })
-  app.component("UInput", { props: ["modelValue"], setup: props => () => Vue.h("input", { value: props.modelValue }) })
+  app.component("UiButton", { props: ["label", "icon"], setup: (props, { attrs }) => () => Vue.h("button", attrs, props.label || "←") })
+  app.component("UiInput", { props: ["modelValue"], setup: props => () => Vue.h("input", { value: props.modelValue }) })
   app.mount("#app")
 `
 const bundle = await build({
@@ -79,7 +79,7 @@ const bundle = await build({
   resolve: {
     alias: [
       { find: "#shared", replacement: root + "shared" },
-      // The ViteHub UI root also loads its Nuxt UI parts; the device frame alone needs no SFC compiler.
+      // The ViteHub UI root also loads its Vue components; the device frame alone needs no SFC compiler.
       { find: /^vite-hub\/ui$/, replacement: root + "node_modules/@vite-hub/ui/dist/parts/components/device-frame.js" },
     ],
   },

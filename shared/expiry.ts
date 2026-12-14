@@ -1,4 +1,6 @@
-export const DAY_MS = 86_400_000
+import { DAY_MS } from "./day.js"
+
+export { DAY_MS }
 export const DEFAULT_EXPIRY_DAYS = 30
 export const TEMPORARY_DAYS = 14
 export const TRASH_DAYS = 15
