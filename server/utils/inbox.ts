@@ -27,6 +27,7 @@ import { actorOf, dropThread } from "./comments"
 import { type DropRow, findDrop, findDrops, permissions, toSummary } from "./drops"
 import { type Identity, identityOf, roleOf } from "./identity"
 import { canInvite, privateNote } from "./drops/invitations"
+import { notifyInbox } from "./inbox-notices"
 import { labelId } from "./labels"
 import { isMember, membersOnly } from "./members"
 import { teamsOfPeople } from "./teams"
@@ -121,6 +122,7 @@ export async function deliverComment(thread: CommentThread, message: CommentMess
     const { kind, folderId } = found.get(userId)!
     rows.push({ userId, messageId: message.id, dropId: drop.id, kind, folderId, at })
   }
+  const recipients: string[] = []
   for (const values of chunkParameters(rows, { per: 6 })) {
     const delivery = db
       .insert(inboxDeliveries)
@@ -139,22 +141,13 @@ export async function deliverComment(thread: CommentThread, message: CommentMess
         setWhere: sql`${rankOf("excluded.kind")} > ${rankOf("inbox_deliveries.kind")}
           OR (excluded.kind = 'mention' AND inbox_deliveries.kind = 'mention' AND excluded.at > inbox_deliveries.at)`,
       })
-    if (!only) {
-      await delivery
-      continue
-    }
     const refreshed = await delivery.returning({ userId: inboxDeliveries.userId })
-    if (refreshed.length)
-      await db.delete(dropSeen).where(
-        and(
-          eq(dropSeen.messageId, message.id),
-          inArray(
-            dropSeen.userId,
-            refreshed.map(({ userId }) => userId),
-          ),
-        ),
-      )
+    const changed = refreshed.map(({ userId }) => userId)
+    if (only && changed.length)
+      await db.delete(dropSeen).where(and(eq(dropSeen.messageId, message.id), inArray(dropSeen.userId, changed)))
+    recipients.push(...changed)
   }
+  await notifyInbox(recipients)
 }
 
 type Row = {
@@ -570,6 +563,7 @@ export async function readInbox(
     updates.push(update.returning({ id: inboxMessages.id }))
   }
   const changed = await Promise.all(updates)
+  if (changed.some((rows) => rows.length)) await notifyInbox([who.userId], event)
   if (!markRead && changed.flat().length !== tasks.length + comments.length + messages.length)
     throw new HTTPError({ status: 409, statusText: "Inbox changed. Refresh before updating the remaining items." })
   return { ok: true as const }
@@ -602,6 +596,7 @@ export async function followInbox(event: H3Event, who: Identity, input: v.InferO
           ),
         ),
     ])
+    await notifyInbox([who.userId], event)
     return { ok: true as const }
   }
   const drop = await findDrop(dropId, event)
@@ -619,6 +614,7 @@ export async function followInbox(event: H3Event, who: Identity, input: v.InferO
       set: { queue: queue ?? sql`inbox_follows.queue` },
     })
     .returning({ queue: inboxFollows.queue })
+  await notifyInbox([who.userId], event)
   return { ok: true as const, ...(subscription?.queue && { queue: true }) }
 }
 
@@ -753,6 +749,7 @@ export async function sendInbox(event: H3Event, who: Identity, raw: InboxSend, d
         snoozedUntil: null,
       },
     })
+  await notifyInbox([message.recipientId, message.senderId], event)
   return { id, conversationId }
 }
 

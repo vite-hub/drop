@@ -9,6 +9,7 @@ import { defaultShare, isPublic, type Share } from "#shared/share"
 import { drops } from "../databases/default/index"
 import { type DropRow, lifetimeFields, publicationFields, type LifetimeInput } from "./drops"
 import type { Identity } from "./identity"
+import { notifyQueues } from "./inbox-notices"
 import { logDrop } from "./logs"
 import { nextPlacedAt, touchFolder, uniqueSlug } from "./nodes"
 import { requireKeepSlot, withDropQuota } from "./quotas"
@@ -110,6 +111,7 @@ export async function createLinkDrop(
       decisionsRevisedAt: null,
     }
     await quota.commit([db.insert(drops).values(row), ...(folder ? [touchFolder(folder.id, now)] : [])])
+    await notifyQueues(event, row.parentId)
     logDrop(event, row, { change: "create" })
     return row
   })
