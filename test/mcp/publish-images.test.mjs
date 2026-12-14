@@ -247,6 +247,11 @@ test("with previous, ./name finds the images the doc has, and a new A.png replac
   assert.equal(text.images, undefined)
   assert.equal(await source(first.id), `# v2\n\n![](${first.images[1].fileUrl})`)
 
+  const missing = await call({ previous: first.id, markdown: "![](./B.png)\n![](./typo.png)" })
+  assert.equal(missing.isError, true)
+  assert.match(missing.message, /\.\/typo\.png, which isn't in images or on the doc already/)
+  assert.equal(await source(first.id), `# v2\n\n![](${first.images[1].fileUrl})`)
+
   const swapped = (
     await call({
       previous: first.id,
