@@ -1426,7 +1426,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const blocks = [];
     let index = -1;
     for (const candidate of article.querySelectorAll(selector)) {
-      if (candidate.closest(".drop-draft, drop-bubble, [hidden]")) continue;
+      if (candidate.closest(".drop-head, .drop-draft, drop-bubble, [hidden]")) continue;
       if (candidate === block) index = blocks.length;
       const container = candidate.closest("td, th, li, blockquote");
       const tag = candidate.localName;
