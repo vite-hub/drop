@@ -1,7 +1,8 @@
 import { defineHandler, HTTPError } from "vite-hub/server"
 import { requireRateLimit } from "vite-hub/rate-limit"
 import { encodeInk } from "#shared/ink"
-import { CommentSchema } from "#shared/schemas"
+import { sitePageUrl } from "#shared/review"
+import { CommentSchema, SitePageCommentSchema } from "#shared/schemas"
 import { clientAddress } from "../../../utils/client-address"
 import {
   attachmentsById,
@@ -40,14 +41,17 @@ export default defineHandler(async (event) => {
     window: "1m",
     message: TOO_MANY_COMMENTS,
   })
-  const { input, images } = await readCommentBody(event, CommentSchema)
+  const site = drop.kind === "site"
+  const { input, images } = await readCommentBody(event, site ? SitePageCommentSchema : CommentSchema)
+  if (site && input.page && !sitePageUrl(drop.siteUrl, input.page))
+    throw new HTTPError({ status: 400, statusText: "That address isn't part of this site." })
   requireSender(who, input.as)
   if (!input.body && !images.length && input.suggestion === undefined)
     throw new HTTPError({ status: 400, statusText: "Write a comment." })
   const guest = who ? null : await guestOf(event, { mint: true })
   const author = authorOf(who, who?.name ?? "Guest", guest)
   const reader = readerOf(who, guest)
-  const { body, quote, label, page, mentions, ink, requestId, as: _sender, ...anchor } = input
+  const { body, quote, label, page, build, mentions, ink, requestId, as: _sender, ...anchor } = input
   const earlier = requestId ? await earlierThread(drop, requestId, author, guest ?? (await guestOf(event))) : null
   if (earlier)
     return toComment(
@@ -64,6 +68,7 @@ export default defineHandler(async (event) => {
       addThread(drop, {
         fields: {
           ...anchor,
+          ...build,
           quote: quote ?? null,
           ink: ink ? encodeInk(ink) : null,
           label: label ?? null,

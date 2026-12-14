@@ -4,7 +4,7 @@ import { WriterAgentInput, agentMetadata } from "#shared/agent"
 import { LIFETIMES, MAX_KEEP_REASON, PUBLICATION_INTENTS } from "#shared/expiry"
 import { MAX_SLUG, slugify } from "#shared/links"
 import { appLinkIssues, appPageLinks, MAX_LISTED_PAGES } from "#shared/project-bundle"
-import { reviewBookmarklet, reviewSnippet } from "#shared/review"
+import { isSitePattern, reviewBookmarklet, reviewQuery, reviewSnippet } from "#shared/review"
 import { PositionSchema } from "#shared/schemas"
 import { SHARE_LABELS, SHARES } from "#shared/share"
 import { BoardInput } from "../mcp/board"
@@ -386,10 +386,15 @@ async function publishDrop(who: Identity, input: PublishInput, event: H3Event, u
       (await withLabels([toSummary((await findDrop(row.id, event)) ?? row)], [row]))[0]!,
       event.url.origin,
     )
+    const siteUrl = row.siteUrl!
+    if (!isSitePattern(siteUrl)) {
+      const query = reviewQuery(siteUrl, new URL(input.site.url))
+      if (query.size) drop.url += `?${query}`
+    }
     const script = reviewSnippet(event.url.origin)
     return {
-      text: `Created a site review:\n${dropLine(drop)}${folderLife(drop, input.lifetime)}\n\nPeople review ${row.siteUrl} with the "Review with Drop" bookmarklet on the drop's page; the site needs no change. To show the Comment button without it, add this tag to the site's preview builds only, never production. It carries no key:\n${script}\n\nComments sent from ${row.siteUrl} land on the drop; read them with read_drop.`,
-      result: { ...drop, siteUrl: row.siteUrl!, script, bookmarklet: reviewBookmarklet(event.url.origin) },
+      text: `Created a site review:\n${dropLine(drop)}${folderLife(drop, input.lifetime)}\n\nOpen the link to review ${siteUrl} in Drop. If the site blocks embedding, open the page directly and use the extension or bookmarklet. To show the Comment button on preview builds only, add this tag there. Keep it out of production.\n${script}\n\nRead comments with read_drop.`,
+      result: { ...drop, siteUrl, script, bookmarklet: reviewBookmarklet(event.url.origin) },
     }
   }
   let previous = input.previous ? await findDropByRef(input.previous, event) : null
@@ -546,7 +551,7 @@ async function publishDrop(who: Identity, input: PublishInput, event: H3Event, u
       const files = previous ? await attachedImages(previous, event.url.origin) : new Map<string, string>()
       for (const image of planned) files.set(image.name, image.fileUrl)
       const linked = await linkImages(markdown, files)
-      if (input.images && linked.missing.length)
+      if (linked.missing.length)
         throw new HTTPError({
           status: 400,
           message: `The doc links to ${linked.missing.map((name) => `./${name}`).join(", ")}, which ${linked.missing.length === 1 ? "isn't" : "aren't"} in images${previous ? " or on the doc already" : ""}. Add ${linked.missing.length === 1 ? "it" : "them"} to images, or fix the link.`,

@@ -148,15 +148,15 @@ export const inboxFollows = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    folderId: text("folder_id")
+    dropId: text("folder_id")
       .notNull()
       .references(() => drops.id, { onDelete: "cascade" }),
     at: integer("at").notNull(),
     queue: integer("queue", { mode: "boolean" }).notNull().default(false),
   },
   (table) => [
-    primaryKey({ columns: [table.userId, table.folderId] }),
-    index("inbox_follows_folder_idx").on(table.folderId),
+    primaryKey({ columns: [table.userId, table.dropId] }),
+    index("inbox_follows_folder_idx").on(table.dropId),
   ],
 )
 

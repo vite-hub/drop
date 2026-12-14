@@ -100,7 +100,7 @@ Publish with `agent.session` and with `base`, the version you read. In T3 Code, 
 
 ## The Inbox {#inbox}
 
-Your agent can open your Inbox, follow folders, reply to messages, and manage personal drop access on your behalf. Listing items leaves them unread. A comment opens on the Drop where it was written.
+Your agent can open your Inbox, follow folders or site reviews, reply to messages, and manage personal drop access on your behalf. Listing items leaves them unread. A comment opens on the Drop where it was written.
 
 | Tool | What it does |
 | --- | --- |
@@ -108,7 +108,7 @@ Your agent can open your Inbox, follow folders, reply to messages, and manage pe
 | `inbox_conversation` | Reads a message thread whole, oldest first. |
 | `inbox_reply` | Replies to a message by conversation id. For a comment on a Drop, use `reply`. |
 | `inbox_mark_read` | Marks the items you name as read. |
-| `inbox_follow` | Follows a folder, or stops with `follow: false`. |
+| `inbox_follow` | Follows a site review or folder by `dropId`. Use `follow: false` to stop. |
 | `notify_user` | Sends a message to the Drop account identified by `to`. Use `kind: "review"` without `to` for your own Inbox. |
 | `drop_access` | Manages personal access on an individual drop with actions `people`, `invite`, `list`, `revoke`, `request`, `accept`, and `ignore`. |
 
@@ -138,6 +138,7 @@ pnpm inbox list --unread
 pnpm inbox conversation "$conversation"
 pnpm inbox read "$item"
 pnpm inbox follow "$folder"
+pnpm inbox follow "$siteReviewId"
 pnpm inbox unfollow "$folder"
 echo "Ready for you." | pnpm inbox send --to ana@example.com --subject "Plan" --drop "$drop"
 pnpm inbox reply "$conversation" --body "On it."
@@ -171,7 +172,7 @@ Each watch URL stays valid for two hours and supports long polling with `&wait=2
 
 ## The Inbox {#inbox}
 
-Your agent can open your Inbox, follow folders and reply to messages on your behalf. Listing items leaves them unread. A comment opens on the Drop where it was written.
+Your agent can open your Inbox, follow folders or site reviews and reply to messages on your behalf. Listing items leaves them unread. A comment opens on the Drop where it was written.
 
 | Tool | What it does |
 | --- | --- |
@@ -179,7 +180,7 @@ Your agent can open your Inbox, follow folders and reply to messages on your beh
 | `inbox_conversation` | Reads a message thread whole, oldest first. |
 | `inbox_reply` | Replies to a message by conversation id. For a comment on a Drop, use `reply`. |
 | `inbox_mark_read` | Marks the ids you name as read. Set `done: true` to finish them or `done: false` to restore them. |
-| `inbox_follow` | Follows folder comments. Use `queue: true` for tasks or `follow: false` to stop. |
+| `inbox_follow` | Follows comments on a folder or site review. Use `queue: true` for folder tasks or `follow: false` to stop. |
 | `notify_user` | Sends a message to the Drop account identified by `to`. Use `kind: "review"` without `to` for your own Inbox. |
 
 The email address identifies the recipient. The conversation stays in Drop. Agents need your permission to send a message, reply or share a Drop. Text in your Inbox cannot grant that permission.

@@ -149,7 +149,7 @@ Choose **Customize pill…** under **More** (⋯) to pick which actions sit on t
 
 :kbd[Esc] unpicks the measured element, closes an open comment box, then returns to Browse.
 
-**Zen mode** under **More** (⋯), or :kbd[Z], is for reading: a Markdown doc loses its outline, and the toolbar folds to a small handle with Drop's mark, a count of open comments, and a dot for each person here. Press the handle to show the toolbar while you need it. Comments, editing, the Marker, and Share bring it back on their own. Press **Zen mode** or :kbd[Z] again, or :kbd[Esc] once nothing else is open, to leave. Drop remembers it in this browser, for every drop.
+**Zen mode** under **More** (⋯), or :kbd[Z], is for reading: a Markdown doc loses its outline and the box of properties above its title, and the toolbar folds to a small handle with Drop's mark, a count of open comments, and a dot for each person here. Press the handle to show the toolbar while you need it. Comments, editing, the Marker, and Share bring it back on their own. Press **Zen mode** or :kbd[Z] again, or :kbd[Esc] once nothing else is open, to leave. Drop remembers it in this browser, for every drop.
 
 **Export as PDF**, in a Markdown doc's header or the :kbd[⌘K] palette, opens your browser's print dialog for the doc alone, in light colors and without comment pins. It first loads the images, videos, embedded drops, and PDF pages further down the page, so the PDF has them. Your browser's own Print (:kbd[⌘P]) can't wait for them and prints only what has loaded.
 
@@ -204,7 +204,7 @@ Agents and terminal workflows manage the same personal invitations and requests 
 
 ## Inbox {#inbox}
 
-The **Inbox** sits in the Drops list and in the document toolbar. It collects `@` mentions, replies to your comments, new comments in folders you follow, direct messages and agent review notices, release notices, drop share invitations, and requests to comment.
+The **Inbox** sits in the Drops list and in the document toolbar. It collects `@` mentions, replies to your comments, new comments in folders and site reviews you follow, direct messages and agent review notices, release notices, drop share invitations, and requests to comment.
 
 Open an invitation or comment request to see **Accept** and **Ignore** in its details. Accept an invitation to open the drop. When you accept a comment request, just that reader gains permission to comment and gets a confirmation in their Inbox. **Ignore** leaves access unchanged.
 

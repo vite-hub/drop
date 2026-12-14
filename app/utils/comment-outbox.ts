@@ -7,6 +7,7 @@ export type CommentPlace = Omit<CommentInput, "body" | "mentions">
 
 export interface SiteCommentPlace {
   page: string
+  build?: DropComment["build"]
   ox: number
   oy: number
   ow: number
@@ -368,7 +369,7 @@ function pendingComment(entry: CommentsOutboxEntry, target: Target, view: Outbox
   }
   if (target.route === "review") {
     const { page, ox, oy, ow, oh } = target.place
-    return { ...base, ...words, kind: "area", ox, oy, ow, oh, page }
+    return { ...base, ...words, kind: "area", ox, oy, ow, oh, page: target.origin + page, build: target.place.build }
   }
   const { place } = target
   return {
@@ -388,6 +389,7 @@ function pendingComment(entry: CommentsOutboxEntry, target: Target, view: Outbox
     ink: place.ink ?? null,
     label: place.label ?? null,
     page: place.page ?? null,
+    build: place.build,
   }
 }
 
