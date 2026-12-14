@@ -204,7 +204,7 @@ Agents and terminal workflows manage the same personal invitations and requests 
 
 ## Inbox {#inbox}
 
-The **Inbox** sits in the Drops list and in the document toolbar. It collects `@` mentions, replies to your comments, new comments in folders you follow, direct messages and agent review notices, release notices, drop share invitations, and requests to comment.
+The **Inbox** sits in the Drops list and in the document toolbar. It collects `@` mentions, replies to your comments, new comments in folders and site reviews you follow, direct messages and agent review notices, release notices, drop share invitations, and requests to comment.
 
 Open an invitation or comment request to see **Accept** and **Ignore** in its details. Accept an invitation to open the drop. When you accept a comment request, just that reader gains permission to comment and gets a confirmation in their Inbox. **Ignore** leaves access unchanged.
 

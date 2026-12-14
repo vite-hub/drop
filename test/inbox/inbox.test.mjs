@@ -65,8 +65,9 @@ const inbox = async (as, cursor = "") =>
   (await asking(listGet, request(`/api/inbox${cursor ? `?cursor=${cursor}` : ""}`), as)).body
 const send = (as, body) => asking(sendPost, request("/api/inbox", { method: "POST", body }), as)
 const markRead = (as, ids) => asking(readPut, request("/api/inbox/read", { method: "PUT", body: { ids } }), as)
-const follow = (as, folderId, on = true) =>
-  asking(followPut, request("/api/inbox/follow", { method: "PUT", body: { folderId, follow: on } }), as)
+const subscription = (as, body) => asking(followPut, request("/api/inbox/follow", { method: "PUT", body }), as)
+const follow = (as, folderId, on = true) => subscription(as, { folderId, follow: on })
+const followSite = (as, dropId, on = true) => subscription(as, { dropId, follow: on })
 const conversation = (as, id) =>
   asking(conversationGet, request(`/api/inbox/conversation?id=${encodeURIComponent(id)}`), as)
 
@@ -288,6 +289,81 @@ test("a folder keeps each thread addressable when several comments arrive on the
   )
   sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'b'").run()
   assert.deepEqual(await inbox(ada), { items: [], following: [], followedFolders: [] })
+})
+
+test("following one preview delivers new threads and screenshot replies with links to that preview", async () => {
+  folder("dir")
+  shared("preview", { kind: "site", parent_id: "dir", site_url: "https://pr1.example.com" })
+  shared("other", { kind: "site", parent_id: "dir", site_url: "https://pr2.example.com" })
+  insertDrop("shot", { kind: "image", parent_id: "preview", share: "private" })
+  await say("preview", bob, "Before")
+  assert.equal((await followSite(ada, "preview")).status, 200)
+  await say("other", bob)
+  await say("preview", ada)
+  const thread = await say("shot", bob, "Alignment")
+  await answerThread(thread, cy)
+  const page = await inbox(ada)
+  assert.deepEqual(page.following, ["preview"])
+  assert.deepEqual(page.followedFolders, [])
+  assert.equal(page.items.length, 2)
+  for (const item of page.items) {
+    assert.equal(item.drop.id, "preview")
+    assert.equal(item.threadId, thread.id)
+    assert.ok(item.drop.url.endsWith(`?comment=${thread.n}`))
+    assert.equal(item.folder, undefined)
+  }
+  await say("preview", bob, "@Ada", ["ada"])
+  assert.equal((await followSite(ada, "preview", false)).status, 200)
+  await say("preview", cy)
+  assert.deepEqual(kinds(await inbox(ada)), [["mention", "bob"]])
+})
+
+test("a folder and a preview share one delivery until both subscriptions stop", async () => {
+  folder("dir")
+  shared("site", { kind: "site", parent_id: "dir", site_url: "https://*.example.com" })
+  for (const reader of [ada, cy]) {
+    await follow(reader, "dir")
+    await followSite(reader, "site")
+  }
+  await say("site", bob, "Checkout", [], { ...page, page: "https://pr1.example.com/cart" })
+  const { items } = await inbox(ada)
+  assert.equal(items.length, 1)
+  assert.equal(items[0].folder.id, "dir")
+  assert.equal(items[0].drop.label, "pr1.example.com/cart")
+  await markRead(ada, [items[0].id])
+  sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'dir'").run()
+  assert.equal((await inbox(ada)).items[0].folder, undefined)
+  sql.prepare("UPDATE drops SET share = 'public_comment' WHERE id = 'dir'").run()
+  await follow(ada, "dir", false)
+  await followSite(cy, "site", false)
+  const [retained] = (await inbox(ada)).items
+  assert.equal(retained.id, items[0].id)
+  assert.equal(retained.read, true)
+  assert.equal(retained.folder, undefined)
+  assert.equal((await inbox(cy)).items[0].folder.id, "dir")
+  await say("site", bob, "Payment", [], { ...page, page: "https://pr2.example.com/pay" })
+  for (const reader of [ada, cy]) assert.equal((await inbox(reader)).items.length, 2)
+  await followSite(ada, "site", false)
+  await follow(cy, "dir", false)
+  for (const reader of [ada, cy]) assert.deepEqual((await inbox(reader)).items, [])
+})
+
+test("following a preview needs access and never makes a queue", async () => {
+  shared("site", { kind: "site", site_url: "https://preview.example.com" })
+  assert.equal((await subscription(ada, { follow: true })).status, 400)
+  assert.equal((await subscription(ada, { dropId: "site", folderId: "dir", follow: true })).status, 400)
+  assert.equal((await subscription(owner, { dropId: "site", queue: true, follow: true })).status, 404)
+  await followSite(ada, "site")
+  await say("site", bob, "Public")
+  sql.prepare("UPDATE drops SET share = 'private' WHERE id = 'site'").run()
+  assert.equal((await followSite(cy, "site")).status, 404)
+  await say("site", owner, "Private")
+  assert.deepEqual(await inbox(ada), { items: [], following: [], followedFolders: [] })
+  sql.prepare("UPDATE drops SET share = 'public_comment' WHERE id = 'site'").run()
+  assert.deepEqual(
+    (await inbox(ada)).items.map((item) => item.body),
+    ["Public"],
+  )
 })
 
 test("the Inbox lists followed subfolders that inherit sharing from a parent", async () => {
@@ -930,8 +1006,7 @@ test("only the recipient can finish a message and a refreshed review is pending 
   assert.deepEqual(await feed(owner, "done"), [])
 })
 
-const queue = (as, folderId) =>
-  asking(followPut, request("/api/inbox/follow", { method: "PUT", body: { folderId, follow: true, queue: true } }), as)
+const queue = (as, folderId) => subscription(as, { folderId, follow: true, queue: true })
 
 test("only the owner's direct cards enter a queue, in folder order, until deferred or trashed", async () => {
   folder("dir")

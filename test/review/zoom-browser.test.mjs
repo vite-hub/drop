@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { chromium } from "playwright"
 import { expect, test } from "vite-plus/test"
 import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
@@ -6,6 +7,11 @@ import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
 const SITE = "https://site.test"
 const DROP = "https://drop.test"
 const CORS = { "access-control-allow-origin": SITE, "access-control-allow-headers": "authorization, content-type" }
+const viewer = readFileSync(new URL("../../app/components/viewer/ViewerSiteFrame.vue", import.meta.url), "utf8")
+const framePolicy = viewer
+  .match(/<iframe\b[^>]*>/)[0]
+  .match(/\s(?:allow|sandbox)="[^"]*"/g)
+  .join("")
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4z8DwHwyBDABH4gf5xxVeVQAAAABJRU5ErkJggg==",
   "base64",
@@ -34,7 +40,7 @@ const FOLDER = {
   canApprove: true,
 }
 
-async function open(browser, { folder = null, reducedMotion = "no-preference" } = {}) {
+async function open(browser, { folder = null, reducedMotion = "no-preference", framed = false, thread = THREAD } = {}) {
   const context = await browser.newContext({ viewport: { width: 900, height: 600 }, reducedMotion })
   await context.addInitScript(
     ({ drop }) => {
@@ -58,6 +64,11 @@ async function open(browser, { folder = null, reducedMotion = "no-preference" } 
           <script src="${DROP}/review.js" defer></script></body>`,
       })
     if (url.origin !== DROP) return route.abort()
+    if (url.pathname === "/frame")
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html><button>Focus Drop</button><br><iframe${framePolicy} src="${SITE}/" width="880" height="540"></iframe>`,
+      })
     if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS })
     if (url.pathname === "/api/review/images/shot")
@@ -71,14 +82,36 @@ async function open(browser, { folder = null, reducedMotion = "no-preference" } 
           ? (folder ?? { folder: null })
           : url.pathname === "/api/review/approval"
             ? { approval: { by: "Ada", at: 0 } }
-            : { threads: [THREAD] },
+            : { threads: [thread] },
       ),
     })
   })
   const page = await context.newPage()
-  await page.goto(SITE + "/")
-  return { page, ui: page.locator("drop-review") }
+  await page.goto(framed ? DROP + "/frame" : SITE + "/")
+  return { page, ui: (framed ? page.frameLocator("iframe") : page).locator("drop-review") }
 }
+
+test("a pinned screenshot copies as a PNG from the cross-origin site viewer", async () => {
+  const browser = await chromium.launch({ channel: "chromium" })
+  try {
+    const { page, ui } = await open(browser, { framed: true, thread: { ...THREAD, images: [], screenshot: "shot" } })
+    await ui.locator(".pin:not([hidden])").first().click()
+    await ui.getByRole("button", { name: "Copy screenshot" }).click()
+    const toast = ui.getByText(/Screenshot copied\.|Couldn’t copy the screenshot\./)
+    await toast.waitFor()
+    assert.equal(await toast.textContent(), "Screenshot copied.")
+    await page.context().grantPermissions(["clipboard-read"], { origin: DROP })
+    await page.getByRole("button", { name: "Focus Drop" }).click()
+    const dimensions = await page.evaluate(async () => {
+      const [item] = await navigator.clipboard.read()
+      const image = await createImageBitmap(await item.getType("image/png"))
+      return [image.width, image.height]
+    })
+    assert.deepEqual(dimensions, [2, 1])
+  } finally {
+    await browser.close()
+  }
+})
 
 test("a picture in a message and one in the reply box zoom in place, and closing the zoom keeps the thread open", async () => {
   const browser = await chromium.launch()

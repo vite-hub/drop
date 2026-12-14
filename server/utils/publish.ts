@@ -546,7 +546,7 @@ async function publishDrop(who: Identity, input: PublishInput, event: H3Event, u
       const files = previous ? await attachedImages(previous, event.url.origin) : new Map<string, string>()
       for (const image of planned) files.set(image.name, image.fileUrl)
       const linked = await linkImages(markdown, files)
-      if (input.images && linked.missing.length)
+      if (linked.missing.length)
         throw new HTTPError({
           status: 400,
           message: `The doc links to ${linked.missing.map((name) => `./${name}`).join(", ")}, which ${linked.missing.length === 1 ? "isn't" : "aren't"} in images${previous ? " or on the doc already" : ""}. Add ${linked.missing.length === 1 ? "it" : "them"} to images, or fix the link.`,

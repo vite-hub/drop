@@ -387,13 +387,8 @@ test(
       await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: SITE })
       await pickFromMenu(pill, "list")
       await page.getByRole("dialog", { name: "Comments on this page" }).getByText("Wrong price").click()
-      await page.getByRole("button", { name: "More actions" }).click()
-      const copy = page.getByRole("menuitem", { name: "Copy image" })
-      assert.equal(await copy.count(), 1)
-      await page.keyboard.press("ArrowDown")
-      assert.ok(await copy.evaluate((node) => node.matches(":focus")))
-      await page.keyboard.press("Enter")
-      await page.getByText("Image copied").waitFor()
+      await page.getByRole("button", { name: "Copy screenshot" }).click()
+      await page.getByText("Screenshot copied.").waitFor()
       await page.evaluate(() => {
         const field = document.body.appendChild(document.createElement("input"))
         field.focus()
@@ -554,11 +549,9 @@ test("hiding one pin leaves the thread open and the other pin visible", async ()
       ],
     })
     const pin = page.getByRole("button", { name: "Comment #1 by Ada" })
-    const more = page.getByRole("button", { name: "More actions" })
     await pin.click()
     assert.equal(await page.getByRole("button", { name: "Resolve" }).count(), 0)
-    await more.click()
-    const hide = page.getByRole("menuitem", { name: "Hide pin for me" })
+    const hide = page.getByRole("button", { name: "Hide pin for me" })
     assert.equal(await hide.count(), 1)
     await hide.click()
     await page.keyboard.press("Escape")
@@ -566,8 +559,7 @@ test("hiding one pin leaves the thread open and the other pin visible", async ()
     assert.ok(await page.getByRole("button", { name: "Comment #2 by Ada" }).isVisible())
     await pickFromMenu(pill, "list")
     await page.getByRole("dialog", { name: "Comments on this page" }).getByText("Too tight").click()
-    await more.click()
-    await page.getByRole("menuitem", { name: "Show pin for me" }).click()
+    await page.getByRole("button", { name: "Show pin for me" }).click()
     assert.ok(await pin.isVisible())
   } finally {
     await browser.close()
@@ -647,16 +639,13 @@ test("a comment without a screenshot offers its own link and opens its own threa
     await context.grantPermissions([], { origin: DROP })
     await pickFromMenu(pill, "list")
     await page.getByText("Wrong date").click()
-    const more = page.getByRole("button", { name: "More actions" })
-    await more.click()
-    assert.equal(await page.getByRole("menuitem", { name: "Copy image" }).count(), 0)
-    const action = (name) => page.getByRole("menuitem", { name }).click()
-    const [copy] = await Promise.all([context.waitForEvent("page"), action("Copy link")])
+    assert.equal(await page.getByRole("button", { name: "Copy screenshot" }).count(), 0)
+    const action = (name) => page.getByRole("button", { name }).click()
+    const [copy] = await Promise.all([context.waitForEvent("page"), action("Copy comment link")])
     await copy.getByRole("button", { name: "Copy link" }).waitFor()
     assert.equal(await copy.locator("p").textContent(), DROP + "/d/t/review?comment=7")
     await copy.close()
-    await more.click()
-    const [opened] = await Promise.all([context.waitForEvent("page"), action("Open in Drop")])
+    const [opened] = await Promise.all([context.waitForEvent("page"), action("Open comment #7 in Drop")])
     await opened.waitForURL(DROP + "/drops/t?comment=7")
   } finally {
     await browser.close()
@@ -680,6 +669,34 @@ test("Open in Drop opens reviews by token and documents by handle", async () => 
       await popup.close()
     }
     await context.close()
+  } finally {
+    await browser.close()
+  }
+})
+
+test("the thread opens its comment in Drop and copies links to the comment and individual replies", async () => {
+  const browser = await chromium.launch()
+  try {
+    const reply = { id: "m+2", author: { name: "Ben" }, body: "Fixed", createdAt: 1, images: [] }
+    const { context, page, pill } = await open(browser, "", { threads: [{ ...THREADS[0], replies: [reply] }] })
+    await context.grantPermissions([], { origin: DROP })
+    await serveOpenPage(context)
+    await pickFromMenu(pill, "list")
+    const thread = page.getByRole("dialog", { name: "Comment #1" })
+    for (const [name, suffix] of [
+      ["Copy comment link", ""],
+      ["Copy reply link", "&reply=m%2B2"],
+    ]) {
+      const [popup] = await Promise.all([context.waitForEvent("page"), thread.getByRole("button", { name }).click()])
+      await popup.getByRole("button", { name: "Copy link" }).waitFor()
+      assert.equal(await popup.locator("p").textContent(), DROP + "/d/t/review?comment=1" + suffix)
+      await popup.close()
+    }
+    const [opened] = await Promise.all([
+      context.waitForEvent("page"),
+      thread.getByRole("button", { name: "Open comment #1 in Drop" }).click(),
+    ])
+    await opened.waitForURL(DROP + "/drops/t?comment=1")
   } finally {
     await browser.close()
   }

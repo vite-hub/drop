@@ -77,7 +77,7 @@ test("conversation, read, follow and unfollow call the contract's routes", async
     const run = cli([command, "f1"])
     await run.done
     assert.equal(run.requests[0].url, "https://drop.example/api/inbox/follow")
-    assert.deepEqual(JSON.parse(run.requests[0].init.body), { folderId: "f1", follow })
+    assert.deepEqual(JSON.parse(run.requests[0].init.body), { dropId: "f1", follow })
   }
 })
 

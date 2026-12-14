@@ -86,27 +86,26 @@ async function capture({ tabId, windowId }: HostSender) {
   return { dataUrl: await browser.tabs.captureVisibleTab(windowId, { format: "png" }) }
 }
 
-const OPEN_QUERY = { "copy-link": "copy", "copy-prompt": "prompt", review: "", share: "share=1" }
+const DROP_WINDOW = { "copy-link": "copy", "copy-prompt": "prompt" } as const
 
 async function openInDrop(
   origin: string,
-  target: string,
-  { what, comment }: Extract<ReviewHostRequest, { type: "open" }>,
+  { target, what, comment, reply }: Extract<ReviewHostRequest, { type: "open" }>,
   expected: string,
 ) {
   const held = await reviewSession(origin, target, { expected })
   const link = await requireLink(expected)
   if (!held) throw new Error("Connect to Drop first.")
-  const params = [OPEN_QUERY[what], comment && `comment=${comment}`].filter(Boolean).join("&")
-  const url = `${link.drop}/review/open${params ? `?${params}` : ""}#${encodeURIComponent(held.token)}`
-  if (what === "review" || what === "share") await browser.tabs.create({ url })
-  else
-    await browser.windows.create({
-      url,
-      type: "popup",
-      width: 420,
-      height: 360,
-    })
+  const url = new URL("/review/open", link.drop)
+  url.hash = encodeURIComponent(held.token)
+  if (what === "share") url.search = "share=1"
+  if (what === "copy-link" || what === "copy-prompt") url.search = DROP_WINDOW[what]
+  if (comment) {
+    url.searchParams.set("comment", String(comment))
+    if (reply) url.searchParams.set("reply", reply)
+  }
+  if (what === "review" || what === "share") await browser.tabs.create({ url: url.href })
+  else await browser.windows.create({ url: url.href, type: "popup", width: 420, height: 360 })
   return { opened: true }
 }
 
@@ -215,6 +214,6 @@ async function boundHost(
       if (target === NOTES_TARGET.id) return answer(404, { message: "Notes are private: nobody else is here." })
       return reviewFetch(origin, target, "/api/review/presence", { method: "POST" }, expected)
     case "open":
-      return openInDrop(origin, target, request, expected)
+      return openInDrop(origin, request, expected)
   }
 }

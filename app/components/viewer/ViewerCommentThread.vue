@@ -11,6 +11,7 @@ const props = defineProps<{
   screenshot?: SiteReviewItem["screenshot"]
   pending?: PendingComment
   comment?: DropComment
+  linkedReply?: string
   activity?: { name: string; label: string; image?: string }
   unplaced?: boolean
   canAccept?: boolean
@@ -62,6 +63,10 @@ const suggestion = computed({
   set: (text: string) => emit("suggest", text),
 })
 const card = useTemplateRef<HTMLElement>("card")
+const linked = useTemplateRef<HTMLElement>("linked")
+watch(linked, (marker) => marker?.closest('[data-slot="comment-reply"]')?.scrollIntoView({ block: "center" }), {
+  flush: "post",
+})
 onMounted(() => {
   const field = card.value?.querySelector<HTMLTextAreaElement>(
     suggesting.value ? "[data-suggestion] textarea" : "textarea",
@@ -309,6 +314,7 @@ const edit = (messageId: string, text: string, ids: string[]) =>
         </UiDropdownMenu>
       </template>
       <template #footer="{ message }">
+        <span v-if="message.id === linkedReply" ref="linked" data-linked-reply hidden />
         <p
           v-if="agentOf(message.id)?.model || agentOf(message.id)?.via || agentOf(message.id)?.thread"
           class="flex flex-wrap items-center gap-x-1.5 text-xs text-dimmed"
@@ -381,6 +387,11 @@ const edit = (messageId: string, text: string, ids: string[]) =>
 
 .drop-comment-card :deep([data-slot="comment-thread-header"]) {
   min-height: 2.75rem;
+}
+
+.drop-comment-card :deep([data-slot="comment-reply"]:has([data-linked-reply])) {
+  background: var(--ui-bg-muted);
+  box-shadow: inset 2px 0 var(--ui-primary);
 }
 
 .drop-comment-card :deep([data-slot="comment-thread-title"]) {
