@@ -17,6 +17,14 @@ type RuntimeReport = {
 }
 
 export type ViewerVariants = Omit<Extract<FrameMessage, { type: "variants" }>, "type">
+export type DraftTarget = Extract<FrameMessage, { type: "draft-open" }>["write"]
+export type DraftPlace = {
+  left: number
+  top: number
+  width: number
+  scale: number
+  clip: { top: number; bottom: number }
+}
 export type PickerCommand =
   | "show"
   | "prev"
@@ -62,7 +70,8 @@ export function useViewerFrame(options: {
   question?: (id: string) => void
   draftPrompt?: (id: string) => void
   draftMode?: Ref<boolean>
-  draftWrite?: (write: Extract<FrameMessage, { type: "draft-write" }>["write"]) => Promise<boolean | "unchanged">
+  draftOpen?: (open: { write: DraftTarget; source: string; place: DraftPlace }) => void
+  draftMove?: (place: DraftPlace) => void
   docAction?: (action: "markdown" | "download" | "pdf") => void
   docIntent?: (what: "markdown" | "folder") => void
   docCopied?: (ok: boolean, error?: string) => void
@@ -365,6 +374,16 @@ export function useViewerFrame(options: {
   let selectionScope = 0
   const appSelectionPath = () => (isApp.value && contentOrigin.value ? location.value : null)
   const syncSelectionScope = () => send({ type: "selection-scope", scope: ++selectionScope })
+  const draftPlace = (rect: { left: number; top: number; right: number; bottom: number }, box: FrameBox) => {
+    const shown = frame.value?.getBoundingClientRect()
+    return {
+      left: box.left + rect.left * box.scale,
+      top: box.top + rect.top * box.scale,
+      width: rect.right - rect.left,
+      scale: box.scale,
+      clip: { top: shown?.top ?? 0, bottom: shown?.bottom ?? 0 },
+    }
+  }
   const { ready, send } = useDropFrame(frame, contentOrigin, docFrames.spareElements, (message, box) => {
     switch (message.type) {
       case "download-png":
@@ -438,11 +457,11 @@ export function useViewerFrame(options: {
       case "draft-prompt":
         if (drop.value.kind === "markdown") options.draftPrompt?.(message.id)
         return
-      case "draft-write":
-        if (drop.value.kind !== "markdown" || !options.draftWrite) return send({ type: "draft-failed" })
-        void options.draftWrite(message.write).then((saved) => {
-          return saved === true || send({ type: saved ? "draft-unchanged" : "draft-failed" })
-        })
+      case "draft-open":
+        if (drop.value.kind !== "markdown" || !options.draftOpen) return send({ type: "draft-close" })
+        return options.draftOpen({ write: message.write, source: message.source, place: draftPlace(message.rect, box) })
+      case "draft-rect":
+        if (drop.value.kind === "markdown") options.draftMove?.(draftPlace(message.rect, box))
         return
       case "doc-action":
         if (drop.value.kind === "markdown") options.docAction?.(message.action)
