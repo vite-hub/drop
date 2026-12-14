@@ -26,7 +26,8 @@ function blockKind(doc: Node, node: Node, pos: number) {
   return tag
 }
 
-export function editorPosition(doc: Node, point: EditPoint) {
+export function editorPosition(doc: Node, point: EditPoint, published: Node | undefined) {
+  if (!published || !doc.eq(published)) return
   const target = point.blocks[point.index]
   if (!target || point.offset > target[1].length) return
   let index = 0

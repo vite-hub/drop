@@ -98,7 +98,7 @@ test("a click in the second matching paragraph edits that occurrence and reopens
     ["p", "Arrival"],
     ["p", "The harbour."],
   ]
-  const pos = editorPosition(state.doc, { blocks, index: 2, offset: 4 })
+  const pos = editorPosition(state.doc, { blocks, index: 2, offset: 4 }, state.doc)
   assert.equal(typeof pos, "number")
   const edited = state.tr.insertText("old ", pos).doc
   const saved = await liveEditor.toMarkdown(edited.toJSON())
@@ -118,13 +118,25 @@ test("a bare table cell and a hard break occupy their own reader positions", asy
     ["p", "Here\nNow"],
   ]
   const point = { blocks, index: 2, offset: 0 }
-  const start = editorPosition(doc, point)
+  const start = editorPosition(doc, point, doc)
   assert.equal(doc.resolve(start).parent, doc.child(1))
-  const line = editorPosition(doc, { blocks, index: 3, offset: 5 })
+  const line = editorPosition(doc, { blocks, index: 3, offset: 5 }, doc)
   assert.equal(doc.resolve(line).nodeAfter.text, "Now")
   const saved = schema.nodeFromJSON(await liveEditor.fromMarkdown(source.replace("\nPending\n", "\nUpdated\n")))
-  assert.equal(editorPosition(saved, point), undefined)
-  assert.equal(editorPosition(saved, { ...point, index: 1 }), undefined)
+  assert.equal(editorPosition(saved, point, doc), undefined)
+  assert.equal(editorPosition(saved, { ...point, index: 1 }, doc), undefined)
+})
+
+test("a unique paragraph moved in a saved draft cannot receive buffered typing", async () => {
+  const { editorPosition } = await import("../../app/utils/editor-position.ts")
+  const schema = getSchema(liveEditor.extensions())
+  const published = schema.nodeFromJSON(await liveEditor.fromMarkdown("First stop.\n\nSecond stop."))
+  const draft = schema.nodeFromJSON(await liveEditor.fromMarkdown("Meet at noon.\n\nFirst stop."))
+  const blocks = [
+    ["p", "First stop."],
+    ["p", "Second stop."],
+  ]
+  assert.equal(editorPosition(draft, { blocks, index: 0, offset: 0 }, published), undefined)
 })
 
 test("an unrelated image does not prevent typing in a unique paragraph", async () => {
@@ -139,10 +151,10 @@ test("an unrelated image does not prevent typing in a unique paragraph", async (
     index: 1,
     offset: 7,
   }
-  const pos = editorPosition(doc, point)
+  const pos = editorPosition(doc, point, doc)
   assert.equal(typeof pos, "number")
   assert.equal(doc.resolve(pos).nodeAfter.text, "stop.")
-  assert.equal(editorPosition(doc, { ...point, index: 0, offset: 0 }), undefined)
+  assert.equal(editorPosition(doc, { ...point, index: 0, offset: 0 }, doc), undefined)
 })
 
 test("a draft with the same number of matches can still have changed the clicked block", async () => {
@@ -159,8 +171,8 @@ test("a draft with the same number of matches can still have changed the clicked
     index: 1,
     offset: 0,
   }
-  assert.equal(published.resolve(editorPosition(published, point)).index(0), 1)
-  assert.equal(editorPosition(draft, point), undefined)
+  assert.equal(published.resolve(editorPosition(published, point, published)).index(0), 1)
+  assert.equal(editorPosition(draft, point, published), undefined)
   const differentKind = schema.nodeFromJSON(await liveEditor.fromMarkdown("Pending\n\n> Pending\n\nUpdated\n"))
-  assert.equal(editorPosition(differentKind, point), undefined)
+  assert.equal(editorPosition(differentKind, point, published), undefined)
 })

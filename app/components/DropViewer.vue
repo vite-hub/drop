@@ -471,6 +471,7 @@ const clickToEdit = computed(
     tool.value === "browse",
 )
 const editPoint = shallowRef<EditPoint>()
+const clickedSource = shallowRef<string>()
 const firstKeys = useTemplateRef("firstKeys")
 const pendingEdit = useTimeoutFn(
   () => {
@@ -481,6 +482,7 @@ const pendingEdit = useTimeoutFn(
 )
 async function editAt(point: EditPoint) {
   if (live.opening.value) return
+  clickedSource.value = drop.value.content
   editPoint.value = point
   preloadEditor()
   await nextTick()
@@ -499,6 +501,7 @@ function finishEditAt(inserted = false) {
     })
   }
   editPoint.value = undefined
+  clickedSource.value = undefined
 }
 function cancelEditAt() {
   if (!live.opening.value && !editing.value) finishEditAt()
@@ -3220,6 +3223,7 @@ watch(
             :drop-id="drop.id"
             :editor="live.editor.value"
             :point="editPoint"
+            :source="clickedSource"
             :first-keys="firstKeys"
             @focused="finishEditAt"
             :publishing="live.publishing.value"

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { EmojiItem } from "@tiptap/extension-emoji"
 import type { Editor } from "@tiptap/vue-3"
-import { uploadKey, uploadPlugin, type UploadOptions } from "comark-ui/editor"
+import { createEditorCodec, uploadKey, uploadPlugin, type UploadOptions } from "comark-ui/editor"
+import { splitFrontmatter } from "#shared/frontmatter"
+import { LIVE_EDITOR_KIT } from "#shared/live-editor"
 import * as v from "valibot"
 import type { EditPoint } from "#shared/frame-messages"
 import { DOC_WIDTHS, type DocWidth } from "#shared/documents"
@@ -11,6 +13,7 @@ import "#shared/typeset.css"
 const props = defineProps<{
   editor?: Editor
   point?: EditPoint
+  source?: string
   firstKeys?: HTMLTextAreaElement | null
   synced: boolean
   publishing: boolean
@@ -18,6 +21,12 @@ const props = defineProps<{
   width: DocWidth
 }>()
 const notify = useNotify()
+const published =
+  props.point && props.source !== undefined
+    ? createEditorCodec({ kit: LIVE_EDITOR_KIT })
+        .fromMarkdown(splitFrontmatter(props.source).body)
+        .catch(() => undefined)
+    : undefined
 
 const emit = defineEmits<{ focused: [inserted: boolean] }>()
 let focused = false
@@ -30,7 +39,9 @@ watch(
       return
     }
     if (focused && !restoreFocus) return
+    const source = await published
     await nextTick()
+    if (editor !== props.editor || (focused && !restoreFocus)) return
     if (editor.isDestroyed || !editor.isEditable || !props.synced) return
     if (focused) {
       restoreFocus = false
@@ -38,7 +49,9 @@ watch(
       return
     }
     focused = true
-    const position = props.point ? editorPosition(editor.state.doc, props.point) : "end"
+    const position = props.point
+      ? editorPosition(editor.state.doc, props.point, source && editor.schema.nodeFromJSON(source))
+      : "end"
     const text = props.firstKeys?.value
     if (text && typeof position === "number") {
       editor.view.dispatch(editor.state.tr.insertText(text, position))

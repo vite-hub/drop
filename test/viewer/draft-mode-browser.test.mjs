@@ -288,7 +288,7 @@ test("a reader click after an image inserts in the synced paragraph", async () =
     const { point } = await nextPost("edit-at", 0)
     const schema = getSchema(liveEditor.extensions())
     const doc = schema.nodeFromJSON(await liveEditor.fromMarkdown(markdown))
-    const pos = editorPosition(doc, point)
+    const pos = editorPosition(doc, point, schema.nodeFromJSON(await liveEditor.fromMarkdown(markdown)))
     assert.equal(typeof pos, "number")
     assert.equal(EditorState.create({ doc }).tr.insertText("Our ", pos).doc.lastChild.textContent, "Our Second stop.")
   } finally {

@@ -418,7 +418,6 @@ await step("5b. Markdown: click, type, save and reopen the same unpublished draf
   await open(page, `/drops/${doc.id}`)
   const editor = page.locator(".drop-doc .ProseMirror")
   const save = page.getByRole("button", { name: "Save", exact: true })
-  const opening = page.locator('textarea[aria-label="Opening the editor"]:focus')
   const click = async () => {
     const frame = await until(() => docFrame(page))
     await frame.locator("html[data-drop-editable]").waitFor({ state: "attached" })
@@ -428,22 +427,18 @@ await step("5b. Markdown: click, type, save and reopen the same unpublished draf
       .click({ position: { x: 1, y: 8 } })
   }
   const typeOnOpen = async (text) => {
-    let resume
-    const hold = new Promise((resolve) => (resume = resolve))
-    const pauseEdit = async (route) => {
-      await hold
-      await route.continue()
-    }
-    await page.route("**/edit", pauseEdit)
-    try {
-      await Promise.all([page.waitForRequest(`**/drops/${doc.id}/edit`), click()])
-      await opening.waitFor({ state: "attached" })
-      await page.keyboard.type(text)
-      check((await opening.inputValue()) === text, "typed into the handoff buffer before draft sync")
-    } finally {
-      resume()
-      await page.unroute("**/edit", pauseEdit)
-    }
+    await page.evaluate((text) => {
+      window.buffered = null
+      function type(event) {
+        if (!event.target.matches('textarea[aria-label="Opening the editor"]')) return
+        document.removeEventListener("focusin", type)
+        document.execCommand("insertText", false, text)
+        window.buffered = event.target.value
+      }
+      document.addEventListener("focusin", type)
+    }, text)
+    await Promise.all([page.waitForRequest(`**/drops/${doc.id}/edit`), click()])
+    check((await page.evaluate(() => window.buffered)) === text, "typed into the handoff buffer before draft sync")
   }
   await shows(page, "First stop.")
   check(opens === 0, "reading does not open a draft")
