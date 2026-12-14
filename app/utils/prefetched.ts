@@ -135,12 +135,22 @@ export function holdPrefetched(key: string, data: unknown) {
   keep(key, { data: raw, expires: origin.expires })
 }
 
-export async function prefetch(key: string, load: () => Promise<unknown>, renew = false): Promise<unknown> {
+export async function prefetch(
+  key: string,
+  load: () => Promise<unknown>,
+  renew: boolean | "always" = false,
+): Promise<unknown> {
   if (sessionChanges) return
   const now = Date.now()
   for (const [cachedKey, entry] of held) if (now >= entry.expires) held.delete(cachedKey)
   const holding = held.get(key)
-  if (holding && renew && !holding.renewing && holding.data !== undefined && holding.expires - now < FRESH / 2) {
+  if (
+    holding &&
+    renew &&
+    !holding.renewing &&
+    holding.data !== undefined &&
+    (renew === "always" || holding.expires - now < FRESH / 2)
+  ) {
     holding.renewing = true
     await load().then(
       (data) => {
