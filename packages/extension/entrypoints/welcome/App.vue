@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import UiAvatar from "../../../../app/components/ui/Avatar.vue"
+import UiButton from "../../../../app/components/ui/Button.vue"
+import UiKbd from "../../../../app/components/ui/Kbd.vue"
+
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue"
 import { browser } from "wxt/browser"
 import DropMark from "../../../../app/components/DropMark.vue"
@@ -115,241 +119,218 @@ function tryIt(url: string) {
 </script>
 
 <template>
-  <UApp>
-    <header class="fixed top-6 left-6 flex items-center gap-2 text-highlighted">
-      <DropMark class="h-4 w-7" />
-      <span class="font-semibold">Drop</span>
-    </header>
-    <main class="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-6 py-20 text-base">
-      <div class="flex gap-1.5" aria-hidden="true">
-        <span
-          v-for="n in STEPS"
-          :key="n"
-          class="h-1 flex-1 rounded-full transition-colors duration-200"
-          :class="n <= step ? 'bg-inverted' : 'bg-accented'"
-        />
-      </div>
-      <p class="mt-4 font-mono text-xs text-dimmed" data-testid="step">Step {{ step }} of {{ STEPS }}</p>
+  <header class="fixed top-6 left-6 flex items-center gap-2 text-highlighted">
+    <DropMark class="h-4 w-7" />
+    <span class="font-semibold">Drop</span>
+  </header>
+  <main class="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-6 py-20 text-base">
+    <div class="flex gap-1.5" aria-hidden="true">
+      <span
+        v-for="n in STEPS"
+        :key="n"
+        class="h-1 flex-1 rounded-full transition-colors duration-200"
+        :class="n <= step ? 'bg-inverted' : 'bg-accented'"
+      />
+    </div>
+    <p class="mt-4 font-mono text-xs text-dimmed" data-testid="step">Step {{ step }} of {{ STEPS }}</p>
 
-      <section v-if="step === 1" class="mt-2 flex flex-col gap-6" data-step="what">
-        <h1 ref="heading" tabindex="-1" class="text-2xl font-semibold text-balance text-highlighted outline-none">
-          Comment on any website
+    <section v-if="step === 1" class="mt-2 flex flex-col gap-6" data-step="what">
+      <h1 ref="heading" tabindex="-1" class="text-2xl font-semibold text-balance text-highlighted outline-none">
+        Comment on any website
+      </h1>
+      <ul class="flex flex-col gap-2.5 text-pretty text-default">
+        <li class="flex gap-3">
+          <Icon name="i-mingcute-chat-1-line" class="mt-0.5 size-5 shrink-0 text-dimmed" />
+          <span>Click anything on a page and leave a comment.</span>
+        </li>
+        <li class="flex gap-3">
+          <Icon name="i-mingcute-group-2-line" class="mt-0.5 size-5 shrink-0 text-dimmed" />
+          <span>On shared reviews, your team can see and reply to your comments.</span>
+        </li>
+        <li class="flex gap-3">
+          <Icon name="i-mingcute-folder-line" class="mt-0.5 size-5 shrink-0 text-dimmed" />
+          <span>Your Drop saves comments, with screenshots when available.</span>
+        </li>
+      </ul>
+      <PillSketch />
+    </section>
+
+    <section v-else-if="step === 2" class="mt-2 flex flex-col gap-6" data-step="where">
+      <div class="flex flex-col gap-2">
+        <h1 ref="heading" tabindex="-1" class="text-2xl font-semibold text-highlighted outline-none">
+          Where is your Drop?
         </h1>
-        <ul class="flex flex-col gap-2.5 text-pretty text-default">
-          <li class="flex gap-3">
-            <UIcon name="i-mingcute-chat-1-line" class="mt-0.5 size-5 shrink-0 text-dimmed" />
-            <span>Click anything on a page and leave a comment.</span>
-          </li>
-          <li class="flex gap-3">
-            <UIcon name="i-mingcute-group-2-line" class="mt-0.5 size-5 shrink-0 text-dimmed" />
-            <span>On shared reviews, your team can see and reply to your comments.</span>
-          </li>
-          <li class="flex gap-3">
-            <UIcon name="i-mingcute-folder-line" class="mt-0.5 size-5 shrink-0 text-dimmed" />
-            <span>Your Drop saves comments, with screenshots when available.</span>
-          </li>
-        </ul>
-        <PillSketch />
-      </section>
+        <p class="text-muted">Drop keeps your notes. Pick the one you sign in to.</p>
+      </div>
+      <DropAddress v-model:choice="choice" :state="state" />
+      <p v-if="error" class="text-sm text-error" role="alert">{{ error }}</p>
+    </section>
 
-      <section v-else-if="step === 2" class="mt-2 flex flex-col gap-6" data-step="where">
-        <div class="flex flex-col gap-2">
-          <h1 ref="heading" tabindex="-1" class="text-2xl font-semibold text-highlighted outline-none">
-            Where is your Drop?
-          </h1>
-          <p class="text-muted">Drop keeps your notes. Pick the one you sign in to.</p>
-        </div>
-        <DropAddress v-model:choice="choice" :state="state" />
-        <p v-if="error" class="text-sm text-error" role="alert">{{ error }}</p>
-      </section>
-
-      <section v-else-if="step === 3 && connected" class="mt-2 flex flex-col gap-6" data-step="connected">
-        <div class="flex flex-col gap-2">
-          <h1 ref="heading" tabindex="-1" class="text-2xl font-semibold text-highlighted outline-none">
-            You're connected
-          </h1>
-          <p class="text-muted">
-            Notes you write in this browser go to your Drop.<template v-if="back !== undefined">
-              Go back to your page and press Send again.</template
-            >
+    <section v-else-if="step === 3 && connected" class="mt-2 flex flex-col gap-6" data-step="connected">
+      <div class="flex flex-col gap-2">
+        <h1 ref="heading" tabindex="-1" class="text-2xl font-semibold text-highlighted outline-none">
+          You're connected
+        </h1>
+        <p class="text-muted">
+          Notes you write in this browser go to your Drop.<template v-if="back !== undefined">
+            Go back to your page and press Send again.</template
+          >
+        </p>
+      </div>
+      <div class="flex items-center gap-3 rounded-lg border border-default p-4">
+        <UiAvatar :alt="who" size="lg" />
+        <div class="min-w-0 flex-1">
+          <p class="truncate font-medium text-highlighted" data-testid="account">Connected as {{ who }}</p>
+          <p class="truncate text-sm text-muted">
+            <template v-if="state?.account?.email && state.account.name">{{ state.account.email }} · </template>
+            <span class="font-mono">{{ host }}</span>
           </p>
         </div>
-        <div class="flex items-center gap-3 rounded-lg border border-default p-4">
-          <UAvatar :alt="who" size="lg" />
-          <div class="min-w-0 flex-1">
-            <p class="truncate font-medium text-highlighted" data-testid="account">Connected as {{ who }}</p>
-            <p class="truncate text-sm text-muted">
-              <template v-if="state?.account?.email && state.account.name">{{ state.account.email }} · </template>
-              <span class="font-mono">{{ host }}</span>
-            </p>
-          </div>
-          <UIcon name="i-mingcute-check-circle-line" class="size-5 shrink-0 text-success" />
-        </div>
-      </section>
+        <Icon name="i-mingcute-check-circle-line" class="size-5 shrink-0 text-success" />
+      </div>
+    </section>
 
-      <section v-else-if="step === 3" class="mt-2 flex flex-col gap-6" data-step="connect">
-        <div class="flex flex-col gap-2">
-          <h1 ref="heading" tabindex="-1" class="text-2xl font-semibold text-highlighted outline-none">
-            Connect to your Drop
-          </h1>
-          <p class="text-muted">
-            So your comments are saved as you.
-            {{ allowed ? "Choose Allow in the window that opens." : "Choose Allow in both windows." }}
-          </p>
-        </div>
-        <ol class="flex flex-col gap-3">
-          <li v-if="!allowed" class="flex items-baseline gap-3">
+    <section v-else-if="step === 3" class="mt-2 flex flex-col gap-6" data-step="connect">
+      <div class="flex flex-col gap-2">
+        <h1 ref="heading" tabindex="-1" class="text-2xl font-semibold text-highlighted outline-none">
+          Connect to your Drop
+        </h1>
+        <p class="text-muted">
+          So your comments are saved as you.
+          {{ allowed ? "Choose Allow in the window that opens." : "Choose Allow in both windows." }}
+        </p>
+      </div>
+      <ol class="flex flex-col gap-3">
+        <li v-if="!allowed" class="flex items-baseline gap-3">
+          <span class="grid size-6 shrink-0 place-items-center rounded-full bg-elevated font-mono text-xs">1</span>
+          <span>Your browser asks to let Drop talk to <span class="font-mono">{{ host }}</span>.</span>
+        </li>
+        <li class="flex items-baseline gap-3">
+          <span class="grid size-6 shrink-0 place-items-center rounded-full bg-elevated font-mono text-xs">{{
+            allowed ? 1 : 2
+          }}</span>
+          <span>Drop asks if this browser may save comments to your account.</span>
+        </li>
+      </ol>
+      <p class="text-sm text-dimmed">Not now? Drop asks when you send your first comment.</p>
+      <ConnectProblem :problem="problem" :detail="detail" :host="host" />
+    </section>
+
+    <section v-else-if="step === 4" class="mt-2 flex flex-col gap-6" data-step="hand">
+      <div class="flex flex-col gap-2">
+        <h1 ref="heading" tabindex="-1" class="text-2xl font-semibold text-highlighted outline-none">
+          Where should the hand show?
+        </h1>
+        <p class="text-muted">
+          The hand <DropMark class="inline h-3 w-5 align-baseline text-highlighted" /> opens Drop's tools on a page.
+        </p>
+      </div>
+      <HandChoice v-model:choice="hand" :current="state?.hand" :denied="handDenied" />
+      <p v-if="error" class="text-sm text-error" role="alert">{{ error }}</p>
+    </section>
+
+    <section v-else class="mt-2 flex flex-col gap-6" data-step="try">
+      <div class="flex flex-col gap-2">
+        <h1 ref="heading" tabindex="-1" class="text-2xl font-semibold text-highlighted outline-none">Try it</h1>
+        <p class="text-muted">Keep Drop one click away, then open a page and leave a note on it.</p>
+      </div>
+      <template v-if="isFirefox">
+        <p>
+          Drop's button is in the toolbar, next to the address bar. Press it on any page to open Drop there. To move it,
+          right-click the toolbar and choose Customize Toolbar.
+        </p>
+      </template>
+      <template v-else>
+        <PinSketch />
+        <ol class="flex flex-col gap-2">
+          <li class="flex items-center gap-3">
             <span class="grid size-6 shrink-0 place-items-center rounded-full bg-elevated font-mono text-xs">1</span>
-            <span>Your browser asks to let Drop talk to <span class="font-mono">{{ host }}</span>.</span>
+            <span
+              >Click the puzzle piece
+              <Icon name="i-mingcute-plugin-2-line" class="inline size-4 align-text-bottom" /> next to the address
+              bar.</span
+            >
           </li>
-          <li class="flex items-baseline gap-3">
-            <span class="grid size-6 shrink-0 place-items-center rounded-full bg-elevated font-mono text-xs">{{
-              allowed ? 1 : 2
-            }}</span>
-            <span>Drop asks if this browser may save comments to your account.</span>
+          <li class="flex items-center gap-3">
+            <span class="grid size-6 shrink-0 place-items-center rounded-full bg-elevated font-mono text-xs">2</span>
+            <span
+              >Click the pin <Icon name="i-mingcute-pin-line" class="inline size-4 align-text-bottom" /> next to Drop,
+              so its button stays there.</span
+            >
           </li>
         </ol>
-        <p class="text-sm text-dimmed">Not now? Drop asks when you send your first comment.</p>
-        <ConnectProblem :problem="problem" :detail="detail" :host="host" />
-      </section>
-
-      <section v-else-if="step === 4" class="mt-2 flex flex-col gap-6" data-step="hand">
-        <div class="flex flex-col gap-2">
-          <h1 ref="heading" tabindex="-1" class="text-2xl font-semibold text-highlighted outline-none">
-            Where should the hand show?
-          </h1>
-          <p class="text-muted">
-            The hand <DropMark class="inline h-3 w-5 align-baseline text-highlighted" /> opens Drop's tools on a page.
-          </p>
-        </div>
-        <HandChoice v-model:choice="hand" :current="state?.hand" :denied="handDenied" />
-        <p v-if="error" class="text-sm text-error" role="alert">{{ error }}</p>
-      </section>
-
-      <section v-else class="mt-2 flex flex-col gap-6" data-step="try">
-        <div class="flex flex-col gap-2">
-          <h1 ref="heading" tabindex="-1" class="text-2xl font-semibold text-highlighted outline-none">Try it</h1>
-          <p class="text-muted">Keep Drop one click away, then open a page and leave a note on it.</p>
-        </div>
-        <template v-if="isFirefox">
-          <p>
-            Drop's button is in the toolbar, next to the address bar. Press it on any page to open Drop there. To move
-            it, right-click the toolbar and choose Customize Toolbar.
-          </p>
-        </template>
-        <template v-else>
-          <PinSketch />
-          <ol class="flex flex-col gap-2">
-            <li class="flex items-center gap-3">
-              <span class="grid size-6 shrink-0 place-items-center rounded-full bg-elevated font-mono text-xs">1</span>
-              <span
-                >Click the puzzle piece
-                <UIcon name="i-mingcute-plugin-2-line" class="inline size-4 align-text-bottom" /> next to the address
-                bar.</span
-              >
-            </li>
-            <li class="flex items-center gap-3">
-              <span class="grid size-6 shrink-0 place-items-center rounded-full bg-elevated font-mono text-xs">2</span>
-              <span
-                >Click the pin <UIcon name="i-mingcute-pin-line" class="inline size-4 align-text-bottom" /> next to
-                Drop, so its button stays there.</span
-              >
-            </li>
-          </ol>
-        </template>
-        <p v-if="keys.length" class="text-sm text-muted" data-testid="shortcut">
-          Or press
-          <span class="inline-flex gap-1 align-middle"><UKbd v-for="key in keys" :key="key" :value="key" /></span>
-          on any page.
+      </template>
+      <p v-if="keys.length" class="text-sm text-muted" data-testid="shortcut">
+        Or press
+        <span class="inline-flex gap-1 align-middle"><UiKbd v-for="key in keys" :key="key" :value="key" /></span>
+        on any page.
+      </p>
+      <p v-else class="text-sm text-muted" data-testid="shortcut">
+        You can set a keyboard shortcut for Drop in your browser's extension settings.
+      </p>
+      <div class="flex flex-col gap-2" data-testid="try-pages">
+        <a
+          v-for="page in TRY_PAGES"
+          :key="page.url"
+          :href="page.url"
+          class="flex items-center gap-3 rounded-lg border border-default p-3 transition-colors hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary"
+          @click.prevent="tryIt(page.url)"
+        >
+          <Icon :name="page.icon" class="size-5 shrink-0 text-muted" />
+          <span class="min-w-0 flex-1">
+            <span class="block truncate font-medium text-highlighted">{{ page.label }}</span>
+            <span class="block truncate text-sm text-muted">{{ page.detail }}</span>
+          </span>
+          <Icon
+            :name="tried === page.url ? 'i-mingcute-check-line' : 'i-mingcute-arrow-right-up-line'"
+            class="size-4 shrink-0 text-dimmed"
+          />
+        </a>
+        <p class="text-sm text-muted">
+          Or open any page{{ isFirefox ? "" : " or PDF" }} you like and press Drop there.
         </p>
-        <p v-else class="text-sm text-muted" data-testid="shortcut">
-          You can set a keyboard shortcut for Drop in your browser's extension settings.
-        </p>
-        <div class="flex flex-col gap-2" data-testid="try-pages">
-          <a
-            v-for="page in TRY_PAGES"
-            :key="page.url"
-            :href="page.url"
-            class="flex items-center gap-3 rounded-lg border border-default p-3 transition-colors hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary"
-            @click.prevent="tryIt(page.url)"
-          >
-            <UIcon :name="page.icon" class="size-5 shrink-0 text-muted" />
-            <span class="min-w-0 flex-1">
-              <span class="block truncate font-medium text-highlighted">{{ page.label }}</span>
-              <span class="block truncate text-sm text-muted">{{ page.detail }}</span>
-            </span>
-            <UIcon
-              :name="tried === page.url ? 'i-mingcute-check-line' : 'i-mingcute-arrow-right-up-line'"
-              class="size-4 shrink-0 text-dimmed"
-            />
-          </a>
-          <p class="text-sm text-muted">
-            Or open any page{{ isFirefox ? "" : " or PDF" }} you like and press Drop there.
-          </p>
-        </div>
-        <div v-if="!connected" class="flex items-center gap-3 rounded-lg bg-elevated p-4 text-sm">
-          <UIcon name="i-mingcute-information-line" class="size-5 shrink-0 text-muted" />
-          <span class="flex-1"
-            >Not connected yet. You can measure, draw and write now; Drop asks you to connect when you send a
-            comment.</span
-          >
-          <UButton color="neutral" variant="outline" size="sm" label="Connect" :loading="connecting" @click="connect" />
-        </div>
-        <ConnectProblem :problem="problem" :detail="detail" :host="host" />
-        <div v-if="state?.hand === 'everywhere'" class="flex items-center gap-3 rounded-lg bg-elevated p-4 text-sm">
-          <DropMark class="h-3.5 w-6 shrink-0" />
-          <span>The hand now waits in the bottom corner of every page.</span>
-        </div>
-      </section>
+      </div>
+      <div v-if="!connected" class="flex items-center gap-3 rounded-lg bg-elevated p-4 text-sm">
+        <Icon name="i-mingcute-information-line" class="size-5 shrink-0 text-muted" />
+        <span class="flex-1"
+          >Not connected yet. You can measure, draw and write now; Drop asks you to connect when you send a
+          comment.</span
+        >
+        <UiButton variant="outline" size="sm" label="Connect" :loading="connecting" @click="connect" />
+      </div>
+      <ConnectProblem :problem="problem" :detail="detail" :host="host" />
+      <div v-if="state?.hand === 'everywhere'" class="flex items-center gap-3 rounded-lg bg-elevated p-4 text-sm">
+        <DropMark class="h-3.5 w-6 shrink-0" />
+        <span>The hand now waits in the bottom corner of every page.</span>
+      </div>
+    </section>
 
-      <footer class="mt-10 flex items-center justify-between gap-3">
-        <UButton
-          v-if="step > 1"
-          color="neutral"
-          variant="ghost"
-          icon="i-mingcute-left-line"
-          label="Back"
-          @click="step--"
-        />
-        <span v-else />
-        <UButton
-          v-if="step === 1"
-          color="neutral"
-          label="Get started"
-          trailing-icon="i-mingcute-arrow-right-line"
-          @click="step = 2"
-        />
-        <UButton
-          v-else-if="step === 2"
-          color="neutral"
-          label="Continue"
-          :disabled="!choice"
-          :loading="busy === 'deployment.set' || busy === 'deployment.reset'"
-          @click="saveDrop"
-        />
-        <UButton
-          v-else-if="step === 3 && connected && back !== undefined"
-          color="neutral"
-          label="Back to your page"
-          trailing-icon="i-mingcute-arrow-right-line"
-          @click="backToPage"
-        />
-        <UButton v-else-if="step === 3 && connected" color="neutral" label="Continue" @click="step = 4" />
-        <span v-else-if="step === 3" class="flex gap-2">
-          <UButton color="neutral" variant="ghost" label="Skip for now" @click="step = 4" />
-          <UButton color="neutral" label="Connect" :loading="connecting" @click="connect" />
-        </span>
-        <UButton
-          v-else-if="step === 4"
-          color="neutral"
-          label="Continue"
-          :loading="busy === 'hand.set'"
-          @click="saveHand"
-        />
-        <p v-else-if="tried" class="flex items-center gap-2 text-sm text-muted" role="status">
-          <UIcon name="i-mingcute-check-line" class="size-4" />Opened in a new tab
-        </p>
-      </footer>
-    </main>
-  </UApp>
+    <footer class="mt-10 flex items-center justify-between gap-3">
+      <UiButton v-if="step > 1" variant="ghost" icon="i-mingcute-left-line" label="Back" @click="step--" />
+      <span v-else />
+      <UiButton v-if="step === 1" label="Get started" trailing-icon="i-mingcute-arrow-right-line" @click="step = 2" />
+      <UiButton
+        v-else-if="step === 2"
+        label="Continue"
+        :disabled="!choice"
+        :loading="busy === 'deployment.set' || busy === 'deployment.reset'"
+        @click="saveDrop"
+      />
+      <UiButton
+        v-else-if="step === 3 && connected && back !== undefined"
+        label="Back to your page"
+        trailing-icon="i-mingcute-arrow-right-line"
+        @click="backToPage"
+      />
+      <UiButton v-else-if="step === 3 && connected" label="Continue" @click="step = 4" />
+      <span v-else-if="step === 3" class="flex gap-2">
+        <UiButton variant="ghost" label="Skip for now" @click="step = 4" />
+        <UiButton label="Connect" :loading="connecting" @click="connect" />
+      </span>
+      <UiButton v-else-if="step === 4" label="Continue" :loading="busy === 'hand.set'" @click="saveHand" />
+      <p v-else-if="tried" class="flex items-center gap-2 text-sm text-muted" role="status">
+        <Icon name="i-mingcute-check-line" class="size-4" />Opened in a new tab
+      </p>
+    </footer>
+  </main>
 </template>

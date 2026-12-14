@@ -1,13 +1,61 @@
-/*
- * Drop's design system on Nuxt UI, for the app (app/assets/css/main.css) and the browser extension's pages
- * (packages/extension/assets/main.css). Import it after Tailwind, Nuxt UI and shared/theme.css.
- *
- * shadcn/ui's tokens and radii (new-york v4) with Executor's restraint: grayscale surfaces, hairlines over shadows,
- * Geist + Geist Mono, one filled button per view, destructive red as the only hue. Nuxt UI reads --ui-*, so each one
- * points at a shadcn token; the few steps shadcn has no name for sit on the same gray ramp.
- */
-/* The classes in the components' theme (shared/ui-config.ts), which Tailwind's own scan doesn't reach. */
-@source "./ui-config.ts";
+@custom-variant dark (&:where(.dark, .dark *));
+@source "../app/components/ui";
+
+@layer base {
+  svg.iconify {
+    display: inline-block;
+    vertical-align: middle;
+  }
+  body {
+    background-color: var(--ui-bg);
+    color: var(--ui-text);
+  }
+  button:enabled,
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline-color: var(--ui-primary);
+  }
+}
+
+@theme inline {
+  --color-primary: var(--ui-primary);
+  --color-error: var(--ui-error);
+  --color-warning: var(--ui-warning);
+  --color-success: var(--ui-success);
+  --color-info: var(--ui-info);
+  --color-secondary: var(--ui-text-muted);
+  --color-default: var(--ui-border);
+  --color-inverted: var(--ui-border-inverted);
+  --color-accented: var(--ui-border-accented);
+  --color-muted: var(--ui-border-muted);
+  --color-dimmed: var(--ui-text-dimmed);
+  --color-highlighted: var(--ui-text-highlighted);
+  --color-toned: var(--ui-text-toned);
+  --color-elevated: var(--ui-bg-elevated);
+  --text-color-default: var(--ui-text);
+  --text-color-inverted: var(--ui-text-inverted);
+  --text-color-muted: var(--ui-text-muted);
+  --background-color-default: var(--ui-bg);
+  --background-color-inverted: var(--ui-bg-inverted);
+  --background-color-muted: var(--ui-bg-muted);
+  --background-color-accented: var(--ui-bg-accented);
+  --background-color-elevated: var(--ui-bg-elevated);
+}
+
+:root {
+  --ui-success: var(--color-green-500);
+  --ui-warning: var(--color-amber-500);
+  --ui-info: var(--color-blue-500);
+}
+.dark {
+  color-scheme: dark;
+  --ui-success: var(--color-green-400);
+  --ui-warning: var(--color-amber-400);
+  --ui-info: var(--color-blue-400);
+}
+
 @theme static {
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, monospace;
@@ -85,4 +133,10 @@
 .dark {
   --glass-blur: 16px;
   --glass-saturation: 1.08;
+}
+
+@layer components {
+  .ui-field {
+    @apply rounded-md border border-accented bg-default text-base text-highlighted placeholder:text-dimmed focus:border-inverted focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-error md:text-sm;
+  }
 }

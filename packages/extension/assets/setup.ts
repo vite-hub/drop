@@ -1,7 +1,7 @@
-import ui from "@nuxt/ui/vue-plugin"
+import { DropIcon } from "./iconify-offline"
 import { createApp, type Component } from "vue"
 import "./main.css"
 
 export function mount(App: Component) {
-  createApp(App).use(ui).mount("#app")
+  createApp(App).component("Icon", DropIcon).mount("#app")
 }

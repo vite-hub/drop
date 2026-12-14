@@ -7,7 +7,7 @@ description: Drop's extension for Chrome and Firefox puts the review toolbar on 
 
 The **Drop extension** puts Drop's review toolbar on any website you open, even one you don't run. Click something on the page and write a note about it. Drop saves the note in your Drop with a screenshot, so you can find it and share it later.
 
-It's the same toolbar people get on a [live site review](/docs/sites), with a **Comments** button and **Marker** and **Measure** under **More** (⋯). The difference is that you don't need anyone to add a script to the site.
+It's the same toolbar people get on a [live site review](/docs/sites), with **Comments** and **Copy prompt** on the bar, and **Marker**, **Measure**, **Hide pins**, **All comments**, **Copy link**, and **Open in Drop** under **More** (⋯). Anyone can use it on any page with no site script required. Pressing **Copy prompt** in the extension copies the prompt for open threads directly to your clipboard in one click.
 
 ::docs-figure{name="extension/wiki-comment"}
 ::
@@ -19,7 +19,7 @@ It's the same toolbar people get on a [live site review](/docs/sites), with a **
 | Chrome | [Chrome Web Store](https://chromewebstore.google.com/detail/odjfncmfkicfogfdjhpoccoadbmpfhdc) |
 | Firefox 128 or newer | [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/vitehub-drop/) |
 
-Installing opens a **welcome page** that walks you through five steps: what Drop does, which Drop you use, connecting your account, where the hand shows, and trying it on example.com. You can skip connecting and do it later from the toolbar button.
+Installing opens a **welcome page** that walks you through five steps: what Drop does, which Drop you use, connecting your account, where the hand shows, and trying it on sample pages (a Wikipedia article, a GitHub README, and an arXiv PDF in Chrome). You can skip connecting and do it later from the toolbar button.
 
 The extension asks for no website when you install it. Your browser asks you each time Drop needs a new site, and you can say no. See [Permissions](#permissions).
 
@@ -69,7 +69,7 @@ The **hand** is Drop's mark on a page. It opens the **toolbar**, the bar of tool
 
 In Chrome, pin the button so it stays next to the address bar: click the puzzle piece, then the pin next to Drop. To change the shortcut, open your browser's extension shortcuts page.
 
-In Chrome, the toolbar comes back as you move between pages of the same site. Firefox forgets the press when the page changes, so press Drop again, or turn on **On this site**. Drop doesn't run on your Drop's own pages, which have their own comments, or on the browser's own pages. On a site that already loads Drop's [review script](/docs/sites#install), the extension takes over, so you see one toolbar.
+In Chrome, the toolbar comes back as you move between pages of the same site, and it also works on web PDFs. Firefox forgets the press when the page changes, so press Drop again, or turn on **On this site**. Drop stays off your Drop's own pages, pages that already have their own comments, and the browser's built-in pages. On a site that already loads Drop's [review script](/docs/sites#install), the extension takes over, so you see one toolbar.
 
 ### Where the hand shows {#hand}
 

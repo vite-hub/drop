@@ -1,9 +1,9 @@
+import { iconBundle } from "./scripts/icons"
 import { fileURLToPath } from "node:url"
-import ui from "@nuxt/ui/vite"
+import tailwindcss from "@tailwindcss/vite"
 import { runnerImport, type Plugin } from "vite-plus"
 import { defineConfig } from "wxt"
 import type { reviewScript } from "../../shared/review-script"
-import { customizeIcon, ui as theme } from "../../shared/ui-config"
 import { packageVersion } from "./scripts/package-version"
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url))
@@ -90,20 +90,7 @@ export default defineConfig({
     },
   },
   vite: () => ({
-    resolve: {
-      alias: [
-        {
-          find: /^@iconify\/vue$/,
-          replacement: fileURLToPath(new URL("./assets/iconify-offline.ts", import.meta.url)),
-        },
-      ],
-    },
-    plugins: [
-      dropReview(),
-      ui({
-        ui: theme,
-        icon: { customize: customizeIcon, clientBundle: { scan: true } },
-      }),
-    ],
+    define: iconBundle,
+    plugins: [dropReview(), tailwindcss()],
   }),
 })

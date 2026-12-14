@@ -17,6 +17,14 @@ type RuntimeReport = {
 }
 
 export type ViewerVariants = Omit<Extract<FrameMessage, { type: "variants" }>, "type">
+export type DraftTarget = Extract<FrameMessage, { type: "draft-open" }>["write"]
+export type DraftPlace = {
+  left: number
+  top: number
+  width: number
+  scale: number
+  clip: { top: number; bottom: number }
+}
 export type PickerCommand =
   | "show"
   | "prev"
@@ -61,6 +69,11 @@ export function useViewerFrame(options: {
   heading?: (id: string, copy: boolean) => void
   question?: (id: string) => void
   draftPrompt?: (id: string) => void
+  draftMode?: Ref<boolean>
+  draftOpen?: (open: { write: DraftTarget; source: string; place: DraftPlace }) => void
+  draftMove?: (place: DraftPlace) => void
+  draftAct?: (act: Extract<FrameMessage, { type: "draft-act" }>["act"], id: string) => void
+  draftTools?: Ref<boolean>
   docAction?: (action: "markdown" | "download" | "pdf") => void
   docIntent?: (what: "markdown" | "folder") => void
   docCopied?: (ok: boolean, error?: string) => void
@@ -363,6 +376,16 @@ export function useViewerFrame(options: {
   let selectionScope = 0
   const appSelectionPath = () => (isApp.value && contentOrigin.value ? location.value : null)
   const syncSelectionScope = () => send({ type: "selection-scope", scope: ++selectionScope })
+  const draftPlace = (rect: { left: number; top: number; right: number; bottom: number }, box: FrameBox) => {
+    const shown = frame.value?.getBoundingClientRect()
+    return {
+      left: box.left + rect.left * box.scale,
+      top: box.top + rect.top * box.scale,
+      width: rect.right - rect.left,
+      scale: box.scale,
+      clip: { top: shown?.top ?? 0, bottom: shown?.bottom ?? 0 },
+    }
+  }
   const { ready, send } = useDropFrame(frame, contentOrigin, docFrames.spareElements, (message, box) => {
     switch (message.type) {
       case "download-png":
@@ -435,6 +458,15 @@ export function useViewerFrame(options: {
         return
       case "draft-prompt":
         if (drop.value.kind === "markdown") options.draftPrompt?.(message.id)
+        return
+      case "draft-open":
+        if (drop.value.kind !== "markdown" || !options.draftOpen) return send({ type: "draft-close" })
+        return options.draftOpen({ write: message.write, source: message.source, place: draftPlace(message.rect, box) })
+      case "draft-rect":
+        if (drop.value.kind === "markdown") options.draftMove?.(draftPlace(message.rect, box))
+        return
+      case "draft-act":
+        if (drop.value.kind === "markdown") options.draftAct?.(message.act, message.id)
         return
       case "doc-action":
         if (drop.value.kind === "markdown") options.docAction?.(message.action)
@@ -693,6 +725,14 @@ export function useViewerFrame(options: {
     () => ready.value && send({ type: "inset", right: options.inset.value, bottom: options.bottom.value }),
   )
   watch([ready, options.width], () => ready.value && send({ type: "width", column: DOC_WIDTHS[options.width.value] }))
+  watch(
+    [ready, () => options.draftMode?.value ?? false, () => drop.value.version],
+    ([loaded, on]) => loaded && drop.value.kind === "markdown" && send({ type: "draft-mode", on }),
+  )
+  watch(
+    [ready, () => options.draftTools?.value ?? false, () => drop.value.version],
+    ([loaded, on]) => loaded && drop.value.kind === "markdown" && send({ type: "draft-tools", on }),
+  )
   watch(
     [ready, () => options.zen?.value ?? false],
     ([loaded, zen]) => loaded && drop.value.kind === "markdown" && send({ type: "zen", on: zen }),

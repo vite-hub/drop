@@ -392,11 +392,11 @@ async function newBoard() {
             type="button"
             @click="searchFolder"
           >
-            <UIcon class="size-4 shrink-0" name="i-mingcute-search-line" />
+            <Icon class="size-4 shrink-0" name="i-mingcute-search-line" />
             <span class="min-w-0 flex-1 truncate text-left">Search {{ itemCount(children.length) }}</span>
-            <UKbd value="/" />
+            <UiKbd value="/" />
           </button>
-          <UInput
+          <UiInput
             v-else-if="searchable"
             v-model="search"
             aria-label="Search this folder"
@@ -417,9 +417,8 @@ async function newBoard() {
                 @folder="newFolder"
                 @site="newSite(drop)"
               />
-              <UTooltip text="Or paste files, or drop them on the page">
-                <UButton
-                  color="neutral"
+              <UiTooltip text="Or paste files, or drop them on the page">
+                <UiButton
                   icon="i-mingcute-upload-2-line"
                   :label="uploading ? `Uploading ${uploading}…` : 'Upload'"
                   :loading="uploading > 0"
@@ -427,7 +426,7 @@ async function newBoard() {
                   variant="outline"
                   @click="openPicker()"
                 />
-              </UTooltip>
+              </UiTooltip>
             </template>
           </div>
         </div>
@@ -465,7 +464,7 @@ async function newBoard() {
           v-else-if="!children.length && !uploading"
           class="rounded-lg border border-dashed border-default px-6 py-16 text-center"
         >
-          <UIcon name="i-mingcute-folder-open-line" class="size-6 text-dimmed" />
+          <Icon name="i-mingcute-folder-open-line" class="size-6 text-dimmed" />
           <p class="mt-3 font-medium text-highlighted">Nothing in this folder yet</p>
           <p class="mx-auto mt-1 max-w-sm text-sm text-muted">
             {{ adds ? "Drop or paste files here, upload them, ask" : "Ask" }} your agent to publish into
@@ -481,7 +480,7 @@ async function newBoard() {
               <span class="folder-secondary">{{ wherePlaces ? "Where" : "Kind" }}</span>
               <span class="text-right">Updated</span>
             </div>
-            <UContextMenu :content="{ onCloseAutoFocus: menuClosed }" :external-icon="false" :items="menu">
+            <UiContextMenu :content="{ onCloseAutoFocus: menuClosed }" :items="menu">
               <ul
                 ref="list"
                 :aria-label="`In ${drop.title}`"
@@ -571,7 +570,7 @@ async function newBoard() {
                   </li>
                 </template>
               </ul>
-            </UContextMenu>
+            </UiContextMenu>
           </div>
           <ViewerFolderComments v-if="me" :folder="drop.id" :public-view="publicView" />
         </template>
@@ -611,7 +610,7 @@ async function newBoard() {
       class="pointer-events-none absolute inset-2 z-10 grid place-items-center rounded-lg border-2 border-dashed border-inverted bg-default/85"
     >
       <p class="flex items-center gap-2 text-sm font-medium text-highlighted">
-        <UIcon name="i-mingcute-upload-2-line" class="size-4" />
+        <Icon name="i-mingcute-upload-2-line" class="size-4" />
         Drop to add to {{ drop.title }}
       </p>
     </div>

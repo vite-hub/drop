@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { DropdownMenuItem, DropdownMenuProps } from "@nuxt/ui"
+import type { DropdownMenuItem, DropdownMenuProps } from "~/utils/controls"
 
 const { items, content } = defineProps<{
   items: DropdownMenuItem[] | DropdownMenuItem[][]
@@ -15,6 +15,6 @@ function first() {
 </script>
 
 <template>
-  <UDropdownMenu v-if="mounted" v-model:open="open" :content="content" :items="items"><slot /></UDropdownMenu>
+  <UiDropdownMenu v-if="mounted" v-model:open="open" :content="content" :items="items"><slot /></UiDropdownMenu>
   <span v-else class="contents" @click="first"><slot /></span>
 </template>

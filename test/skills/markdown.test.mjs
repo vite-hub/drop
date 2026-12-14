@@ -434,15 +434,29 @@ test("a draft keeps its notes apart from the agent's reply", async () => {
   const [first, second] = html.split('<section class="drop-draft"').slice(1)
   assert.match(
     first,
-    /^ id="draft-d1" data-draft="d1"><span class="drop-draft-tag" title="Notes by Fran">Draft<\/span>/,
+    /^ id="draft-d1" data-draft="d1"><span class="drop-draft-lead"><button type="button" class="drop-draft-delete" data-draft-act="delete" aria-label="Delete draft #d1"[^>]*>.*?<\/button><span class="drop-draft-tag" title="Notes by Fran">Draft<\/span><\/span>/,
   )
   assert.match(first, /<div class="drop-draft-notes">Something small near the beach\. Needs parking\.<\/div>/)
   assert.match(
     first,
-    /<div class="drop-draft-reply">.*Written from the draft<\/p>A guesthouse in a village, with parking\.<\/div>/,
+    /<div class="drop-draft-reply" data-draft-reply-source="A guesthouse in a village, with parking\."><p class="drop-draft-reply-head">.*Written from the draft<\/p><div class="drop-draft-reply-text">A guesthouse in a village, with parking\.<\/div><\/div><div class="drop-draft-reply-actions"><button[^>]*data-draft-act="use-reply"[^>]*><svg[^]*?<\/svg><span>Use<\/span><\/button><button[^>]*data-draft-act="edit-reply"[^>]*><svg[^]*?<\/svg><span>Edit<\/span><\/button><button[^>]*data-draft-act="use-notes"[^>]*><svg[^]*?<\/svg><span>Use notes<\/span><\/button><\/div>/,
   )
   assert.match(first, /<button type="button" class="drop-draft-copy" data-draft-prompt="d1">/)
+  assert.doesNotMatch(first, /drop-draft-actions">[^]*?use-notes[^]*?<\/div><div class="drop-draft-reply"/)
   assert.doesNotMatch(second, /drop-draft-reply/)
+  assert.match(
+    second,
+    /<div class="drop-draft-actions"><button[^>]*data-draft-prompt="d2">[^]*?<\/button><button[^>]*data-draft-act="use-notes"/,
+  )
+
+  const changed = await renderMarkdownCached("draft-stale.md", async () =>
+    DRAFT.replace('author="Fran"}', 'author="Fran" agent="Claude" stale edited="Ana"}'),
+  )
+  assert.match(
+    changed.html,
+    /<div class="drop-draft-reply"[^>]* data-draft-stale><p class="drop-draft-reply-head">.*Written from earlier notes<span>· Claude<\/span><span>· edited by Ana<\/span><\/p>/,
+  )
+  assert.deepEqual(await lintMarkdown(DRAFT.replace('author="Fran"}', 'author="Fran" stale edited="Ana"}')), [])
 
   const agent = await renderMarkdownCached("draft-agent.md", async () =>
     DRAFT.replace('author="Fran"}', 'author="Fran" agent="<b>Claude</b>"}'),
@@ -476,4 +490,11 @@ test("repeated draft IDs show their content but only a unique draft ID gets a Co
 test("the live editor saves a draft and its reply without changing the Markdown", async () => {
   const { liveEditor } = await import("../../server/utils/live-editor.ts")
   assert.deepEqual(await liveEditor.verify(DRAFT), { writable: true, canonical: DRAFT })
+})
+
+test("a draft whose notes hold a code block can still be edited in place", async () => {
+  const markdown = "::draft{#d1}\nTry:\n\n```md\n#reply\n::\n```\n::\n"
+  const { html } = await renderMarkdownCached("draft-fence.md", async () => markdown)
+  assert.match(html, /data-draft-source="Try:\n\n```md\n#reply\n::\n```"/)
+  assert.doesNotMatch(html, /drop-draft-reply/)
 })

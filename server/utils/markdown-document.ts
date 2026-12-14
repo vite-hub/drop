@@ -1,4 +1,6 @@
 import { type H3Event, HTTPError } from "vite-hub/server"
+import { draftRanges } from "#shared/draft-blocks"
+import { splitFrontmatter } from "#shared/frontmatter"
 import type { Node } from "@comark/html/parse"
 import type { NodeHandler } from "@comark/html/render"
 import { renderHtmlFromDocument } from "@comark/html"
@@ -258,9 +260,23 @@ const renderCallout: NodeHandler = async ([tag, attrs, ...children], { render })
 
 const DRAFT_ID = /^[\w-]{1,40}$/
 const DRAFT_COPY_ICON =
-  '<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5"/></svg>'
+  '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>'
 const DRAFT_SPARK =
   '<svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0l1.6 5.2L15 7l-5.4 1.8L8 14l-1.6-5.2L1 7l5.4-1.8z"/></svg>'
+
+const DRAFT_TRASH_ICON =
+  '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18m-2 0v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6m3 0V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2m-6 5v6m4-6v6"/></svg>'
+const DRAFT_ACT_ICONS: Record<string, string> = {
+  "use-reply":
+    '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',
+  "edit-reply":
+    '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>',
+  "use-notes":
+    '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18H3M17 6H3M21 12H3"/></svg>',
+}
+
+const draftAct = (name: string, label: string, title: string) =>
+  `<button type="button" class="drop-draft-act" data-draft-act="${name}" title="${title}">${DRAFT_ACT_ICONS[name] ?? ""}<span>${label}</span></button>`
 
 const isReplySlot = (node: Node) => Array.isArray(node) && node[0] === "template" && textValue(node[1].name) === "reply"
 const draftId = (attrs: Record<string, unknown>) => {
@@ -282,26 +298,55 @@ function countDraftIds(nodes: MarkdownNode[], counts = new Map<string, number>()
 }
 
 const draftRenderer =
-  (counts: Map<string, number>): NodeHandler =>
-  async ([, attrs, ...children], { render }) => {
+  (counts: Map<string, number>, ranges: ReturnType<typeof draftRanges>): NodeHandler =>
+  async ([, attrs, ...children], state) => {
+    async function renderDraftChildren(nodes: Node[]) {
+      let html = ""
+      for (const node of nodes) html += await state.one(node, state)
+      return html
+    }
     const id = draftId(attrs)
     const target = id && counts.get(id) === 1 ? escapeHtml(id) : undefined
+    const source = target && id ? ranges.get(id)?.source : undefined
+    const editable = source === undefined ? "" : ` data-draft-source="${escapeHtml(source)}"`
     const slot = children.find(isReplySlot)
-    const notes = await render(children.filter((child) => !isReplySlot(child)))
+    const notes = await renderDraftChildren(children.filter((child) => !isReplySlot(child)))
     const [, , ...replyNodes] = Array.isArray(slot) ? slot : []
-    const reply = replyNodes.length ? (await render(replyNodes)).trim() : ""
+    const reply = (await renderDraftChildren(replyNodes)).trim()
     const author = textValue(attrs.author)?.trim()
     const agent = textValue(attrs.agent)?.trim()
-    const head = `${DRAFT_SPARK}Written from the draft${agent ? `<span>· ${escapeHtml(agent)}</span>` : ""}`
-    const action = target
-      ? `<button type="button" class="drop-draft-copy" data-draft-prompt="${target}">${DRAFT_COPY_ICON}<span>Copy prompt</span></button>`
+    const edited = textValue(attrs.edited)?.trim()
+    const stale = [attrs.stale, attrs[":stale"]].some((value) => value === true || value === "true" || value === "")
+    const replySource = target && id ? ranges.get(id)?.reply?.source : undefined
+    const head =
+      `${DRAFT_SPARK}${stale ? "Written from earlier notes" : "Written from the draft"}` +
+      (agent ? `<span>· ${escapeHtml(agent)}</span>` : "") +
+      (edited ? `<span>· edited by ${escapeHtml(edited)}</span>` : "")
+    const useNotes = draftAct(
+      "use-notes",
+      "Use notes",
+      "Put the notes in the doc as normal text, in place of the draft",
+    )
+    const actions = target
+      ? `<div class="drop-draft-actions"><button type="button" class="drop-draft-copy" data-draft-prompt="${target}">${DRAFT_COPY_ICON}<span>Copy prompt</span></button>` +
+        `${reply ? "" : useNotes}</div>`
       : `<aside class="callout drop-draft-warning" data-kind="warning"><p><code>::draft</code> needs ${id ? "a unique id" : "an id"} so a prompt can point at it, for example <code>::draft{#d1}</code>.</p></aside>`
+    const trash = target
+      ? `<button type="button" class="drop-draft-delete" data-draft-act="delete" aria-label="Delete draft #${target}" title="Delete this draft, notes and reply">${DRAFT_TRASH_ICON}</button>`
+      : ""
+    const replyHtml = reply
+      ? `<div class="drop-draft-reply"${replySource === undefined ? "" : ` data-draft-reply-source="${escapeHtml(replySource)}"`}${stale ? " data-draft-stale" : ""}>` +
+        `<p class="drop-draft-reply-head">${head}</p><div class="drop-draft-reply-text">${reply}</div></div>` +
+        (target
+          ? `<div class="drop-draft-reply-actions">${draftAct("use-reply", "Use", "Put this reply in the doc as normal text, in place of the draft")}` +
+            `${replySource === undefined ? "" : draftAct("edit-reply", "Edit", "Edit this reply")}${useNotes}</div>`
+          : "")
+      : ""
     return (
       `<section class="drop-draft"${target ? ` id="draft-${target}" data-draft="${target}"` : ""}>` +
-      `<span class="drop-draft-tag"${author ? ` title="Notes by ${escapeHtml(author)}"` : ""}>Draft</span>` +
-      `<div class="drop-draft-body"><div class="drop-draft-notes">${notes}</div>` +
-      (reply ? `<div class="drop-draft-reply"><p class="drop-draft-reply-head">${head}</p>${reply}</div>` : "") +
-      `</div>${action}</section>`
+      `<span class="drop-draft-lead">${trash}<span class="drop-draft-tag"${author ? ` title="Notes by ${escapeHtml(author)}"` : ""}>Draft</span></span>` +
+      `<div class="drop-draft-body"${editable}><div class="drop-draft-notes">${notes}</div></div>` +
+      `${actions}${replyHtml}</section>`
     )
   }
 
@@ -545,7 +590,7 @@ export async function renderMarkdownBody(
         alert: renderCallout,
         callout: renderCallout,
         caution: renderCallout,
-        draft: draftRenderer(countDraftIds(document.nodes)),
+        draft: draftRenderer(countDraftIds(document.nodes), draftRanges(splitFrontmatter(markdown).body)),
         drop: renderDropEmbed,
         embed: renderEmbed,
         important: renderCallout,

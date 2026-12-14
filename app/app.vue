@@ -31,12 +31,12 @@ useHead({ link: [{ rel: "preload", as: "font", type: "font/woff2", href: geist, 
 </script>
 
 <template>
-  <UApp :toaster="{ position: docked ? 'top-center' : 'bottom-center', progress: false }">
+  <DropApp>
     <QuotaNotice />
     <StatusNote />
     <LazyCommentsRecovery v-if="!docked && (unsent.length || held.length)" />
     <NuxtLayout>
       <NuxtPage />
     </NuxtLayout>
-  </UApp>
+  </DropApp>
 </template>

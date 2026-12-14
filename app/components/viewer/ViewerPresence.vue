@@ -30,7 +30,7 @@ function select(person: PresencePerson) {
 
 <template>
   <div class="flex shrink-0 items-center">
-    <UTooltip v-for="person in people.slice(0, 3)" :key="person.id" :text="label(person)">
+    <UiTooltip v-for="person in people.slice(0, 3)" :key="person.id" :text="label(person)">
       <button
         type="button"
         data-pill-icon
@@ -39,20 +39,19 @@ function select(person: PresencePerson) {
         @click="select(person)"
       >
         <span class="relative flex">
-          <UAvatar :alt="person.name" size="2xs" :src="person.image" />
+          <UiAvatar :alt="person.name" size="2xs" :src="person.image" />
           <ViewerTyping v-if="person.typing" class="absolute inset-0" />
         </span>
       </button>
-    </UTooltip>
-    <UPopover
+    </UiTooltip>
+    <UiPopover
       v-model:open="open"
       :content="{ align: 'end', side: 'top' }"
       :ui="{ content: 'w-[min(16rem,calc(100vw-1rem))] rounded-[12px]' }"
     >
-      <UButton
+      <UiButton
         aria-label="Who's here"
         class="px-1"
-        color="neutral"
         :label="people.length > 3 ? '+' + (people.length - 3) : undefined"
         size="xs"
         trailing-icon="i-mingcute-down-line"
@@ -69,7 +68,7 @@ function select(person: PresencePerson) {
                 :disabled="!person.typing"
                 @click="select(person)"
               >
-                <UAvatar :alt="person.name" size="2xs" :src="person.image" />
+                <UiAvatar :alt="person.name" size="2xs" :src="person.image" />
                 <span class="min-w-0 flex-1">
                   <span class="block truncate text-sm text-highlighted">{{ person.name }}</span>
                   <span v-if="whereOf(person)" class="block truncate text-xs text-muted">{{ whereOf(person) }}</span>
@@ -78,10 +77,10 @@ function select(person: PresencePerson) {
               </button>
             </li>
           </ul>
-          <USeparator class="my-1" />
-          <USwitch v-model="showCursors" class="px-1.5 pb-1" label="Show cursors" size="sm" />
+          <UiSeparator class="my-1" />
+          <UiSwitch v-model="showCursors" class="px-1.5 pb-1" label="Show cursors" size="sm" />
         </div>
       </template>
-    </UPopover>
+    </UiPopover>
   </div>
 </template>

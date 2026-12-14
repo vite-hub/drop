@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { FormSubmitEvent } from "@nuxt/ui"
+import type { FormSubmitEvent } from "~/utils/controls"
 import * as v from "valibot"
 
 const {
@@ -22,19 +22,19 @@ const submit = (event: FormSubmitEvent<{ value: string }>) => emit("close", even
 </script>
 
 <template>
-  <UModal :title="title" @update:open="(open) => !open && emit('close', null)">
+  <UiModal :title="title" @update:open="(open) => !open && emit('close', null)">
     <template #body>
-      <UForm :id="formId" :schema="schema" :state="state" @submit="submit">
-        <UFormField :label="label" name="value">
-          <UInput v-model="state.value" autofocus class="w-full font-mono" :placeholder="placeholder" />
-        </UFormField>
-      </UForm>
+      <UiForm :id="formId" :schema="schema" :state="state" @submit="submit">
+        <UiFormField :label="label" name="value">
+          <UiInput v-model="state.value" autofocus class="w-full font-mono" :placeholder="placeholder" />
+        </UiFormField>
+      </UiForm>
     </template>
     <template #footer>
       <div class="flex w-full justify-end gap-2">
-        <UButton color="neutral" label="Cancel" variant="ghost" @click="emit('close', null)" />
-        <UButton color="neutral" :form="formId" :label="confirmLabel" type="submit" />
+        <UiButton label="Cancel" variant="ghost" @click="emit('close', null)" />
+        <UiButton :form="formId" :label="confirmLabel" type="submit" />
       </div>
     </template>
-  </UModal>
+  </UiModal>
 </template>

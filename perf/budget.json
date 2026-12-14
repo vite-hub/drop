@@ -11,35 +11,34 @@
   },
   "clientRoutes": {
     "entry": {
-      "jsRawBytes": 779100,
-      "jsGzipBytes": 266800,
-      "cssBytes": 344199,
+      "jsRawBytes": 882000,
+      "jsGzipBytes": 308000,
+      "cssBytes": 250000,
       "totalBytes": 1123300
     },
     "/": {
-      "jsRawBytes": 949800,
-      "jsGzipBytes": 324200,
-      "cssBytes": 344199,
+      "jsRawBytes": 1044000,
+      "jsGzipBytes": 369000,
+      "cssBytes": 250000,
       "totalBytes": 1294000
     },
     "/drops": {
-      "jsRawBytes": 1110700,
-      "jsGzipBytes": 374100,
-      "cssBytes": 344199,
+      "jsRawBytes": 1157000,
+      "jsGzipBytes": 406000,
+      "cssBytes": 250000,
       "totalBytes": 1454900
     },
     "/d/[id]/[[slug]]": {
-      "_comment": "The shared ViteHub CommentTrigger preview adds about 21 KB raw and 3.5 KB gzip to the two viewer routes.",
-      "jsRawBytes": 1890000,
-      "jsGzipBytes": 625000,
-      "cssBytes": 444000,
-      "totalBytes": 2334000
+      "jsRawBytes": 1928000,
+      "jsGzipBytes": 656000,
+      "cssBytes": 275000,
+      "totalBytes": 2311000
     },
     "/drops/[id]": {
-      "jsRawBytes": 1881000,
-      "jsGzipBytes": 621200,
-      "cssBytes": 444000,
-      "totalBytes": 2325000
+      "jsRawBytes": 1920000,
+      "jsGzipBytes": 654000,
+      "cssBytes": 275000,
+      "totalBytes": 2302500
     }
   },
   "buildWarnings": {

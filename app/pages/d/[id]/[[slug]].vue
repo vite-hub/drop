@@ -71,31 +71,30 @@ const here = useHerePath()
   <ViewerPresent v-if="presenting && drop.data.value" :key="`${drop.data.value.id}@${drop.data.value.version}`" />
   <template v-else-if="me">
     <DropViewer v-if="drop.data.value" :key="viewerKey" public-view />
-    <UDashboardPanel v-else id="drop-missing">
+    <WorkspacePanel v-else id="drop-missing">
       <template #header>
-        <UDashboardNavbar :ui="{ root: 'h-12 gap-2 px-2 sm:px-3' }">
+        <WorkspaceNavbar :ui="{ root: 'h-12 gap-2 px-2 sm:px-3' }">
           <template #left>
             <SidebarExpand />
-            <UButton
+            <UiButton
               aria-label="Back to drops"
-              color="neutral"
               icon="i-mingcute-arrow-left-line"
               size="sm"
               variant="ghost"
               to="/drops"
             />
           </template>
-        </UDashboardNavbar>
+        </WorkspaceNavbar>
       </template>
       <template #body>
         <ContentUnavailable :status="drop.error.value?.status ?? 500" :path="here" :waiting-for-review="waiting" />
       </template>
-    </UDashboardPanel>
+    </WorkspacePanel>
   </template>
-  <UDashboardGroup v-else-if="drop.data.value" unit="rem" storage="cookie" storage-key="drop-public">
+  <Workspace v-else-if="drop.data.value">
     <DropViewer :key="viewerKey" public-view />
     <ShortcutsModal />
-  </UDashboardGroup>
+  </Workspace>
   <ContentUnavailable
     v-else
     class="min-h-dvh"

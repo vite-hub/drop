@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import EagerTooltip from "@nuxt/ui/components/Tooltip.vue"
 import type { InboxItem } from "#shared/inbox"
 
 const props = defineProps<{ reference?: HTMLElement; dropId?: string; threadId?: string }>()
@@ -49,7 +48,7 @@ function open(item: InboxItem, close: () => void) {
       @touchcancel="opened = false"
     />
   </Teleport>
-  <UPopover
+  <UiPopover
     v-if="shown"
     v-model:open="opened"
     :reference="reference"
@@ -61,11 +60,10 @@ function open(item: InboxItem, close: () => void) {
     }"
   >
     <template #default>
-      <EagerTooltip text="Inbox" :disabled="opened" :content="{ side: 'top', sideOffset: 8 }">
-        <UButton
+      <UiTooltip text="Inbox" :disabled="opened" :content="{ side: 'top', sideOffset: 8 }">
+        <UiButton
           :aria-label="anyUnread ? 'Inbox, unread notification' : 'Inbox'"
           class="relative size-7 shrink-0 justify-center"
-          color="neutral"
           icon="i-mingcute-inbox-line"
           size="xs"
           variant="ghost"
@@ -75,8 +73,8 @@ function open(item: InboxItem, close: () => void) {
               class="absolute top-1/2 left-1/2 size-1.5 translate-x-1 -translate-y-2.5 rounded-full bg-info ring-1 ring-(--ui-bg)"
             />
           </template>
-        </UButton>
-      </EagerTooltip>
+        </UiButton>
+      </UiTooltip>
     </template>
     <template #content="{ close }">
       <div class="flex h-8 items-center justify-between pl-2.5">
@@ -94,8 +92,8 @@ function open(item: InboxItem, close: () => void) {
         @click="close"
       >
         Open Inbox
-        <UIcon class="size-4" name="i-mingcute-arrow-right-line" />
+        <Icon class="size-4" name="i-mingcute-arrow-right-line" />
       </NuxtLink>
     </template>
-  </UPopover>
+  </UiPopover>
 </template>

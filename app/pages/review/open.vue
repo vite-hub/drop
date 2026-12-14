@@ -9,6 +9,7 @@ const ready = useMounted()
 const error = ref("")
 const prompting = doc === null && "prompt" in route.query
 const copying = prompting || (doc === null && "copy" in route.query)
+const sharing = doc === null && "share" in route.query
 const what = prompting ? "prompt" : "review's link"
 const link = ref("")
 const copied = ref(false)
@@ -34,7 +35,8 @@ onMounted(async () => {
   if (!me.value) return
   try {
     const found = await openReview(doc === null ? { token, ...(prompting ? { prompt: true } : {}) } : { doc })
-    if (!copying || !("link" in found) || !found.link) return await navigateTo(found.to, { replace: true })
+    if (!copying || !("link" in found) || !found.link)
+      return await navigateTo(sharing ? `${found.to}?share=1` : found.to, { replace: true })
     if (!prompting) link.value = found.link
     else {
       const text = "prompt" in found ? found.prompt : null
@@ -78,33 +80,25 @@ const signInTo = computed(() => ({ path: "/signin", query: { redirect: route.ful
                 : "The document opens for people it's shared with."
             }}
           </p>
-          <UButton
-            block
-            class="mt-6"
-            color="neutral"
-            icon="i-simple-icons-github"
-            label="Sign in with GitHub"
-            :to="signInTo"
-          />
+          <UiButton block class="mt-6" icon="i-simple-icons-github" label="Sign in with GitHub" :to="signInTo" />
         </template>
         <template v-else-if="ready && link">
           <h1 class="text-lg font-semibold tracking-tight text-highlighted" role="status">
             {{ copied ? (prompting ? "Prompt copied" : "Link copied") : `The ${what}` }}
           </h1>
           <p class="mt-2 truncate text-sm text-muted">{{ link }}</p>
-          <UButton
+          <UiButton
             v-if="!copied"
             block
             class="mt-6"
-            color="neutral"
             icon="i-mingcute-link-line"
             :label="prompting ? 'Copy prompt' : 'Copy link'"
             @click="copyLink"
           />
         </template>
         <template v-else>
-          <USkeleton class="h-6 w-2/3" />
-          <USkeleton class="mt-3 h-4 w-full" />
+          <UiSkeleton class="h-6 w-2/3" />
+          <UiSkeleton class="mt-3 h-4 w-full" />
         </template>
       </div>
     </div>

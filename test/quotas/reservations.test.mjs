@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { beforeEach, test, vi } from "vite-plus/test"
 import { initLogger } from "evlog"
-import { migrate, reset, sql, state } from "../cost/harness.mjs"
+import { migrate, reset, sql, state, who } from "../cost/harness.mjs"
 const { getUsage, withDropQuota } = await import("../../server/utils/quotas.ts")
 const { default: cleanup } = await import("../../server/schedules/cleanup.ts")
 
@@ -116,4 +116,25 @@ test("each member's limits follow their own tier, and anything else falls back t
   // Admins pick Free or Pro; an old `unlimited` row doesn't lift the limits.
   sql.prepare("UPDATE user SET plan = 'unlimited' WHERE id = 'owner'").run()
   assert.equal((await getUsage("owner")).plan, "free")
+})
+
+test("only unmetered instances can change the total app limits across edits", async () => {
+  const { publishApp } = await import("../../server/utils/drops.ts")
+  state.appBytes = 9
+  state.appFiles = 2
+  try {
+    assert.deepEqual((await getUsage("owner")).app, { files: 300, bytes: 10 * 1024 * 1024 })
+    sql.prepare("UPDATE user SET plan='pro' WHERE id='owner'").run()
+    assert.deepEqual((await getUsage("owner")).app, { files: 1000, bytes: 25 * 1024 * 1024 })
+    state.quotasEnabled = false
+    assert.deepEqual((await getUsage("owner")).app, { files: 2, bytes: 9 })
+    const { id } = await publishApp(who, { files: { "index.html": "1234", "a.js": "12345" } })
+    await assert.rejects(publishApp(who, { id, files: { "a.js": "123456" } }), { status: 413 })
+    await assert.rejects(publishApp(who, { id, files: { "b.js": "" } }), { status: 413 })
+    state.appBytes = 10
+    assert.equal((await publishApp(who, { id, files: { "a.js": "123456" } })).size, 10)
+  } finally {
+    delete state.appBytes
+    delete state.appFiles
+  }
 })

@@ -51,8 +51,26 @@ async function api(context, path, body, method = body ? "POST" : "GET") {
     ...(body ? { data: body } : {}),
   })
   const text = await response.text()
-  if (!response.ok()) throw new Error(`${method} ${path} answered ${response.status()}: ${text.slice(0, 200)}`)
+  if (!response.ok()) {
+    const error = new Error(`${method} ${path} answered ${response.status()}: ${text.slice(0, 200)}`)
+    error.retryAfter = Number(response.headers()["x-retry-after"])
+    error.status = response.status()
+    throw error
+  }
   return text ? JSON.parse(text) : null
+}
+
+/** Signs a new person up. Better Auth allows a few sign-ups per window and keeps the count in the database, so the
+ * second suite of a CI run, on the same database, waits for the window to pass instead of failing on a 429. */
+async function signUp(context, name, email) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await api(context, "/api/auth/sign-up/email", { name, email, password: "live-versions-password" })
+    } catch (error) {
+      if (error?.status !== 429 || attempt === 2) throw error
+      await new Promise((resolve) => setTimeout(resolve, (error.retryAfter > 0 ? error.retryAfter : 10) * 1000 + 250))
+    }
+  }
 }
 
 /** Publishes a Markdown drop, or its next version with `supersedes`, and shares it on a public link. */
@@ -120,11 +138,7 @@ const newComment = (page) => page.getByRole("region", { name: "New comment" }).g
 
 // The owner publishes; a guest, in a context of their own, reads the public link.
 const owner = await browser.newContext({ viewport: { width: 1400, height: 900 } })
-await api(owner, "/api/auth/sign-up/email", {
-  name: "Owner",
-  email: `live-${crypto.randomUUID()}@example.test`,
-  password: "live-versions-password",
-})
+await signUp(owner, "Owner", `live-${crypto.randomUUID()}@example.test`)
 const guest = await browser.newContext({ viewport: { width: 1400, height: 900 } })
 const errors = []
 const tab = async (context) => {
@@ -1217,11 +1231,7 @@ await step("18. The Inbox and What’s new share the release’s read state", as
 
 await step("19. A shared folder delivers site comments only to followers who can still see it", async (check) => {
   const follower = await browser.newContext()
-  await api(follower, "/api/auth/sign-up/email", {
-    name: "Follower",
-    email: `follow-${crypto.randomUUID()}@example.test`,
-    password: "live-versions-password",
-  })
+  await signUp(follower, "Follower", `follow-${crypto.randomUUID()}@example.test`)
   const folder = await api(owner, "/api/folders", { title: "Portals" })
   const share = (share) => api(owner, `/api/drops/${folder.id}`, { share }, "PATCH")
   await share("public_comment")
@@ -1339,11 +1349,7 @@ await step("21. Markdown: number shortcuts still work on an answered single ques
 
 await step("22. Open one Inbox thread without reading its neighbour, then switch in the same viewer", async (check) => {
   const member = await browser.newContext({ viewport: { width: 1400, height: 900 } })
-  const { user } = await api(member, "/api/auth/sign-up/email", {
-    name: "Alex",
-    email: `alex-${crypto.randomUUID()}@example.test`,
-    password: "live-versions-password",
-  })
+  const { user } = await signUp(member, "Alex", `alex-${crypto.randomUUID()}@example.test`)
   const doc = await publish(member, "Weekend in Ordesa", "Bus tickets.\n\nBook a table.")
   const comment = (context, drop, quote, body, mentions = []) =>
     api(context, `/api/drops/${drop.id}/comments`, {
@@ -1460,13 +1466,16 @@ await step("23. Read, finish and restore private cards from the Inbox queue", as
   await page.locator(BAR).getByRole("button", { name: "Share drop" }).click()
   const panel = page.getByRole("dialog", { name: "Share drop" })
   const copy = panel.getByRole("button", { name: "Copy link" })
-  assert.ok(await copy.isDisabled())
-  await panel.getByText("Public link", { exact: true }).click()
-  await panel.getByRole("radio", { name: /Public link/, checked: true }).waitFor()
-  await panel.locator('[aria-busy="true"]').waitFor({ state: "hidden" })
+  const access = panel.getByRole("combobox", { name: "Who can open it" })
+  assert.equal(await access.innerText(), "Restricted")
   assert.ok(await copy.isEnabled())
-  await panel.getByText("Only me", { exact: true }).click()
-  await panel.getByRole("radio", { name: /Only me/, checked: true }).waitFor()
+  for (const label of ["Public link", "Restricted"]) {
+    await access.click()
+    await page.getByRole("option", { name: label }).click()
+    await access.filter({ hasText: label }).waitFor()
+    await panel.locator('[aria-busy="true"]').waitFor({ state: "hidden" })
+    assert.ok(await panel.getByRole("button", { name: /^(Copy link|Copied)$/ }).isEnabled())
+  }
   await panel.getByRole("button", { name: "Close sharing" }).click()
   await panel.waitFor({ state: "hidden" })
   try {
@@ -1532,6 +1541,308 @@ await step("24. Docs stays expanded without changing the saved sidebar preferenc
   await page.getByRole("button", { name: "Show sidebar" }).waitFor()
   await page.keyboard.press("ControlOrMeta+b")
   await page.getByRole("navigation", { name: "Main" }).waitFor()
+  await page.close()
+})
+
+await step(
+  "25. Markdown: Draft writes notes in the editor under a paragraph and saves each as a version",
+  async (check) => {
+    const doc = await publish(
+      owner,
+      "Weekend trip",
+      'We leave Friday after work.\n\n::draft{#d1 author="Owner"}\nSomewhere __quiet__ near the beach.\n::\n\nPacking list comes later.',
+    )
+    const version = async () => (await api(owner, `/api/drops/${doc.id}`)).version
+    const page = await tab(owner)
+    await open(page, `/drops/${doc.id}`)
+    const editor = page.locator("[data-draft-notes-editor] .ProseMirror")
+    const closed = () => until(async () => !(await editor.count()))
+    // The editor draws before it takes focus, and keys typed in between reach the doc, whose shortcuts open Drop's tools.
+    const ready = () =>
+      until(
+        async () =>
+          (await editor.isVisible()) && (await page.evaluate(() => document.activeElement?.matches(".ProseMirror"))),
+      )
+    // A new version can swap in a new frame, so each check looks the doc's frame up again.
+    const live = (test) =>
+      until(async () => {
+        const found = await docFrame(page)
+        return found && (await test(found)) ? found : null
+      })
+    let frame = await until(() => docFrame(page))
+    if (!check(frame, "the doc renders")) return
+    await frame.locator("p", { hasText: "Packing list" }).click()
+    await page.keyboard.press("d")
+    const drafting = () =>
+      docFrame(page).then((found) => found?.evaluate(() => "dropDraftMode" in document.documentElement.dataset))
+    if (!check(await until(drafting), "D turns Draft on")) return
+
+    // Opening notes and leaving them untouched publishes nothing, though the editor writes __quiet__ as **quiet**.
+    await frame.locator("section.drop-draft[data-draft='d1'] .drop-draft-notes").click()
+    if (!check(await until(() => editor.isVisible()), "a click on the notes opens them")) return
+    await frame.locator("h1").click()
+    check(await closed(), "a click away closes the untouched notes")
+    await page.waitForTimeout(1000)
+    check((await version()) === 1, "untouched notes publish no version")
+
+    await frame.locator("p", { hasText: "We leave Friday" }).click({ position: { x: 30, y: 6 } })
+    if (!check(await ready(), "a click opens the editor under the paragraph")) return
+    await page.keyboard.type("Where do we park?")
+    await page.keyboard.press("Control+Enter")
+    await page.keyboard.type("Ask the host about the second car.")
+    check((await editor.locator("p").count()) === 2, "Ctrl+Enter starts a new paragraph")
+    const [held, drawn] = await Promise.all([
+      frame.locator("[data-draft-composer] .drop-draft-notes").boundingBox(),
+      page.locator("[data-draft-notes-editor]").boundingBox(),
+    ])
+    check(
+      held &&
+        drawn &&
+        Math.abs(held.x - drawn.x) < 2 &&
+        Math.abs(held.y - drawn.y) < 2 &&
+        Math.abs(held.height - drawn.height) < 2,
+      `the editor covers the box the doc holds for it: ${JSON.stringify({ held, drawn })}`,
+    )
+    await shot(page, "25-draft-writing")
+    await page.keyboard.press("Enter")
+    check(await closed(), "Enter saves and closes the editor")
+    check(await until(async () => (await version()) === 2), "the draft is published as v2")
+    frame = await live(async (found) =>
+      /Where do we park\?\s+Ask the host about the second car\./.test(
+        await found.locator("section.drop-draft[data-draft='d2'] .drop-draft-notes").innerText(),
+      ),
+    )
+    if (!check(frame, "v2 shows the new draft with both paragraphs")) return
+
+    check(await until(drafting), "Draft stays on after the save")
+    frame = await until(() => docFrame(page))
+    await frame.locator("section.drop-draft[data-draft='d1'] .drop-draft-notes").click()
+    if (!check(await ready(), "a click on a draft's notes edits them")) return
+    check((await editor.locator("strong").innerText()) === "quiet", "the notes open with their formatting")
+    await page.keyboard.press("ControlOrMeta+End")
+    await page.keyboard.type(" With parking.")
+    await frame.locator("h1").click()
+    check(await closed(), "a click in the doc saves the notes")
+    check(await until(async () => (await version()) === 3), "the edit is published as v3")
+    frame = await live(async (found) =>
+      (await found.locator("section.drop-draft[data-draft='d1']").innerText()).includes("With parking."),
+    )
+    if (!check(frame, "v3 shows the edited notes")) return
+    check(await until(drafting), "Draft stays on after the edit")
+    frame = await until(() => docFrame(page))
+
+    await frame.locator("p", { hasText: "Packing list" }).click()
+    if (!check(await ready(), "a click opens another draft")) return
+    await page.keyboard.type("Never mind")
+    await page.keyboard.press("Escape")
+    check(await closed(), "Esc discards the draft")
+    check(
+      await until(async () => (await frame.locator("[data-draft-composer]").count()) === 0),
+      "the doc drops the box Esc discarded",
+    )
+
+    await frame.locator("p", { hasText: "Packing list" }).click()
+    if (!check(await ready(), "the editor opens again")) return
+    await page.keyboard.type("Bring towels.")
+    await page.waitForTimeout(800)
+    // Leaving the page saves the open notes; here that save fails, as when the tab closes or the network drops.
+    const drafts = "**/api/drops/*/drafts"
+    await page.route(drafts, (route) => route.abort())
+    await page.reload()
+    await open(page, `/drops/${doc.id}`)
+    await page.unroute(drafts)
+    check((await version()) === 3, "the failed save published nothing")
+    frame = await until(() => docFrame(page))
+    await frame.locator("h1").click()
+    await page.keyboard.press("d")
+    await until(drafting)
+    await frame.locator("p", { hasText: "Packing list" }).click()
+    check(
+      await until(async () => (await editor.innerText().catch(() => "")) === "Bring towels."),
+      "notes not yet saved come back after a reload",
+    )
+    await page
+      .getByRole("button", { name: /^Draft/ })
+      .first()
+      .click()
+    check(await closed(), "turning Draft off in the bar closes the editor")
+    check(
+      await until(async () => (await version()) === 4),
+      "turning Draft off saves the open notes as v4, and Esc published nothing",
+    )
+    await page.close()
+  },
+)
+
+await step("26. Markdown: an answered draft is edited, used as text, or deleted, each as a version", async (check) => {
+  const doc = await publish(
+    owner,
+    "Saturday",
+    'We arrive at noon.\n\n::draft{#d1 author="Owner" agent="Claude"}\nWhere do we park?\n\n#reply\nAsk the host about the second car.\n::\n\n::draft{#d2 author="Owner"}\nBring towels?\n::\n\nDinner at eight.',
+  )
+  const version = async () => (await api(owner, `/api/drops/${doc.id}`)).version
+  const page = await tab(owner)
+  await open(page, `/drops/${doc.id}`)
+  const editor = page.locator("[data-draft-notes-editor] .ProseMirror")
+  const live = (test) =>
+    until(async () => {
+      const found = await docFrame(page)
+      return found && (await test(found)) ? found : null
+    })
+  let frame = await live((found) => found.locator("section[data-draft='d1'] [data-draft-act='use-reply']").isVisible())
+  if (!check(frame, "the owner sees Use on the answered draft")) return
+  check(
+    await frame.locator("section[data-draft='d2'] [data-draft-act='delete']").isVisible(),
+    "and the trash by the label",
+  )
+  await shot(page, "26-draft-tools")
+
+  await frame.locator("section[data-draft='d1'] [data-draft-act='edit-reply']").click()
+  if (
+    !check(
+      await until(
+        async () =>
+          (await editor.isVisible()) && (await page.evaluate(() => document.activeElement?.matches(".ProseMirror"))),
+      ),
+      "Edit opens the reply in the editor",
+    )
+  )
+    return
+  check((await editor.innerText()) === "Ask the host about the second car.", "with the reply as written")
+  await page.keyboard.press("ControlOrMeta+a")
+  await page.getByRole("button", { name: "Link", exact: true }).click()
+  const linkDialog = page.getByRole("dialog", { name: "Insert link" })
+  const href = "https://example.com/parking"
+  await linkDialog.getByRole("textbox", { name: "URL" }).fill(href)
+  await linkDialog.getByRole("button", { name: "Insert", exact: true }).click()
+  await editor.locator(`a[href="${href}"]`).waitFor()
+  check((await version()) === 1, "editing a link does not commit the draft on blur")
+  await page.keyboard.press("ControlOrMeta+End")
+  await page.keyboard.type(" Or park by the church.")
+  await page.keyboard.press("Enter")
+  check(await until(async () => (await version()) === 2), "Enter publishes the edited reply as v2")
+  frame = await live(async (found) =>
+    /edited by/.test(await found.locator("section[data-draft='d1'] .drop-draft-reply-head").innerText()),
+  )
+  if (!check(frame, "v2 names who edited the reply")) return
+  check(
+    (await frame.locator(`section[data-draft='d1'] .drop-draft-reply-text a[href="${href}"]`).count()) === 1,
+    "v2 preserves the inserted link",
+  )
+  check(
+    (await frame.locator("section[data-draft='d1'] .drop-draft-reply-text").innerText()).includes(
+      "Or park by the church.",
+    ),
+    "v2 shows the edited reply",
+  )
+
+  await page.keyboard.press("Escape")
+  await frame.locator("section[data-draft='d1'] [data-draft-act='use-reply']").click()
+  check(await until(async () => (await version()) === 3), "Use publishes v3")
+  frame = await live(async (found) => !(await found.locator("section[data-draft='d1']").count()))
+  if (!check(frame, "v3 has no draft #d1")) return
+  check(
+    (await frame.locator("article p", { hasText: "Or park by the church." }).count()) === 1,
+    "the reply is a normal paragraph in its place",
+  )
+
+  await frame.locator("section[data-draft='d2'] [data-draft-act='delete']").click()
+  check(await until(async () => (await version()) === 4), "the trash publishes v4")
+  frame = await live(async (found) => !(await found.locator("section.drop-draft").count()))
+  check(frame, "v4 has no drafts left")
+  await page.close()
+})
+
+await step("27. Invite a reader privately and approve comments in the Inbox detail", async (check) => {
+  const member = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  const email = `reader-${crypto.randomUUID()}@example.test`
+  await signUp(member, "Alex Reader", email)
+  const doc = await api(owner, "/api/drops", {
+    filename: "brief.md",
+    title: "Private brief",
+    content: "# Private brief\n\nFor review.",
+  })
+  await api(owner, "/api/inbox", { to: email, body: "Ready to review?" })
+  const writer = await tab(owner)
+  const reader = await tab(member)
+  const path = `/drops/${doc.id}`
+  const share = (page) => page.locator(BAR).getByRole("button", { name: "Share drop" }).click()
+  const accept = async (page, match) => {
+    await page.goto(new URL("/inbox", origin).href)
+    const row = page.getByRole("button", { name: match })
+    await row.waitFor()
+    assert.equal(await row.locator("button").count(), 0)
+    assert.equal(await page.getByRole("button", { name: "Accept", exact: true }).count(), 0)
+    let reads = 0
+    const record = (request) => {
+      if (request.url().endsWith("/api/inbox/read")) reads++
+    }
+    page.on("request", record)
+    await row.click()
+    const detail = page.getByRole("list", { name: "Messages" })
+    await detail.getByRole("button", { name: "Ignore" }).waitFor()
+    await detail.getByRole("button", { name: "Accept" }).click()
+    await detail.getByText("Accepted", { exact: true }).waitFor()
+    page.off("request", record)
+    check(reads === 1, "opening a conversation marks its invitation or request read once")
+  }
+  await open(writer, path)
+  await share(writer)
+  const panel = writer.getByRole("dialog", { name: "Share drop" })
+  const access = panel.getByRole("combobox", { name: "Who can open it" })
+  const permission = panel.getByRole("combobox", { name: "Invitation permission" })
+  check((await access.innerText()) === "Restricted", "the owner sees the current setting")
+  check(!(await permission.count()), "personal permissions appear after choosing a recipient")
+  check(!(await writer.getByRole("option").count()), "opening Share leaves the link setting unobstructed")
+  await access.click()
+  await writer.getByRole("option", { name: /Public link/ }).waitFor()
+  await writer.keyboard.press("Escape")
+  await writer.getByRole("listbox").waitFor({ state: "hidden" })
+  check(await until(() => access.evaluate((button) => button === document.activeElement)), "Escape refocuses access")
+  const recipient = panel.getByPlaceholder("Name or account email")
+  await recipient.fill("Alex")
+  await writer.getByRole("option", { name: /Alex Reader/ }).click()
+  check((await permission.innerText()) === "Can view", "each invitation starts with view access")
+  await panel.getByRole("button", { name: "Change recipient" }).click()
+  await recipient.fill(email)
+  await recipient.press("Escape")
+  await panel.getByRole("button", { name: "Invite", exact: true }).click()
+  await writer.getByText("Invited Alex Reader", { exact: true }).waitFor()
+  check((await recipient.inputValue()) === "", "sending clears the typed email")
+  await accept(reader, /invited.*Private brief/i)
+  await open(reader, path)
+  check(!(await api(member, `/api${path}`)).canComment, "the reader starts with view-only access")
+  await share(reader)
+  check(!(await reader.getByRole("combobox", { name: "Who can open it" }).count()), "readers see no access picker")
+  await reader.getByRole("button", { name: "Request to comment" }).click()
+  await reader.getByRole("dialog", { name: "Share drop" }).getByText("Request sent", { exact: true }).waitFor()
+  await accept(writer, /asked to comment.*Private brief/i)
+  const approved = await api(member, `/api${path}`)
+  check(approved.canComment && !approved.canEdit && approved.share === "private", "only comments were granted")
+  await writer.close()
+  await member.close()
+})
+
+await step("28. Open the account and creation menus and validate a folder name", async (check) => {
+  const page = await tab(owner)
+  await page.goto(new URL("/drops", origin).href)
+  await page.waitForFunction(() => document.querySelector("#__nuxt")?.__vue_app__?.$nuxt?.isHydrating === false)
+  await page.getByRole("button", { name: "Account menu" }).click()
+  await page.getByRole("menu").getByRole("switch").waitFor()
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: "New drop", exact: true }).first().click()
+  await page.getByRole("menuitem", { name: "Folder", exact: true }).click()
+  const folder = page.getByRole("dialog", { name: "New folder" })
+  const title = folder.getByRole("textbox", { name: "Name" })
+  const focused = () => title.evaluate((input) => input === document.activeElement)
+  check(await until(focused), "the name takes focus when the menu hands off to the dialog")
+  await folder.getByRole("button", { name: "Create" }).click()
+  await folder.getByRole("alert").waitFor()
+  check(await focused(), "a missing name returns focus to the invalid field")
+  await page.keyboard.press("Escape")
+  await folder.waitFor({ state: "hidden" })
+  await page.keyboard.press("Control+k")
+  await page.getByPlaceholder(/Search drops/).waitFor()
   await page.close()
 })
 

@@ -22,7 +22,9 @@ const team = computed(() => me.value?.mode === "team")
 const { data: trash } = useTrash()
 const { data: pinned, status: pinnedStatus, error: pinnedError, refresh: refreshPinned } = usePinned()
 const { data: shared } = useSharedWithMe()
-const withMe = computed(() => (team.value ? shared.value : shared.value.filter((drop) => !drop.team)))
+const withMe = computed(() =>
+  team.value ? shared.value : shared.value.filter((drop) => !drop.team || drop.personallyShared),
+)
 const getStartedHidden = useGetStartedHidden()
 
 const route = useRoute("drops")
@@ -169,7 +171,7 @@ async function newTeamFolder() {
 </script>
 
 <template>
-  <UDashboardPanel id="drops" :ui="{ body: 'p-0 sm:p-0 gap-0 overflow-hidden' }">
+  <WorkspacePanel id="drops" :ui="{ body: 'p-0 sm:p-0 gap-0 overflow-hidden' }">
     <template #body>
       <div ref="root" class="relative flex min-h-0 flex-1">
         <div class="min-w-0 flex-1 overflow-y-auto">
@@ -195,7 +197,7 @@ async function newTeamFolder() {
                   type="button"
                   @click="show(item.value)"
                 >
-                  <UIcon :name="item.icon" class="size-4" />
+                  <Icon :name="item.icon" class="size-4" />
                   {{ item.label }}
                   <span
                     v-if="item.value === 'trash' && trash.length"
@@ -212,9 +214,8 @@ async function newTeamFolder() {
                 <span class="font-mono text-xs tabular-nums">{{
                   searchStatus === "pending" ? "…" : found.length
                 }}</span>
-                <UButton
+                <UiButton
                   aria-label="Clear the search"
-                  color="neutral"
                   icon="i-mingcute-close-line"
                   size="xs"
                   variant="ghost"
@@ -222,7 +223,7 @@ async function newTeamFolder() {
                 />
               </span>
               <span class="flex-1" />
-              <UButton
+              <UiButton
                 v-if="place === 'trash' && trash.length"
                 color="error"
                 icon="i-mingcute-delete-2-line"
@@ -232,9 +233,8 @@ async function newTeamFolder() {
                 variant="ghost"
                 @click="emptyTrash(trash.length)"
               />
-              <UButton
+              <UiButton
                 v-if="place === 'with-me' && team && me?.role === 'admin'"
-                color="neutral"
                 icon="i-mingcute-new-folder-line"
                 label="New team folder"
                 size="sm"
@@ -247,7 +247,7 @@ async function newTeamFolder() {
                 role="radiogroup"
                 aria-label="Layout"
               >
-                <UTooltip
+                <UiTooltip
                   v-for="item in ['grid', 'list'] as const"
                   :key="item"
                   :text="item === 'grid' ? 'Cards' : 'List'"
@@ -265,12 +265,12 @@ async function newTeamFolder() {
                     type="button"
                     @click="layout = item"
                   >
-                    <UIcon
+                    <Icon
                       :name="item === 'grid' ? 'i-mingcute-grid-line' : 'i-mingcute-list-check-line'"
                       class="size-4"
                     />
                   </button>
-                </UTooltip>
+                </UiTooltip>
               </div>
               <LazyInboxPopover />
             </div>
@@ -290,9 +290,9 @@ async function newTeamFolder() {
               class="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-x-4 gap-y-6"
             >
               <li v-for="index in 8" :key="index">
-                <USkeleton class="aspect-[16/10] w-full rounded-xl" />
-                <USkeleton class="mt-3 h-4 w-40 max-w-full" />
-                <USkeleton class="mt-1.5 h-3 w-28 max-w-full" />
+                <UiSkeleton class="aspect-[16/10] w-full rounded-xl" />
+                <UiSkeleton class="mt-3 h-4 w-40 max-w-full" />
+                <UiSkeleton class="mt-1.5 h-3 w-28 max-w-full" />
               </li>
             </ul>
 
@@ -301,14 +301,13 @@ async function newTeamFolder() {
               class="rounded-lg border border-dashed border-default px-6 py-16 text-center"
               role="alert"
             >
-              <UIcon name="i-mingcute-warning-line" class="size-6 text-error" />
+              <Icon name="i-mingcute-warning-line" class="size-6 text-error" />
               <p class="mt-3 font-medium text-highlighted">
                 {{ showingPinned ? "Couldn't load your pins" : "Couldn't load your drops" }}
               </p>
               <p class="mt-1 text-sm text-muted">Try again in a moment.</p>
-              <UButton
+              <UiButton
                 class="mt-5"
-                color="neutral"
                 label="Try again"
                 variant="outline"
                 @click="showingPinned ? refreshPinned() : refresh()"
@@ -319,7 +318,7 @@ async function newTeamFolder() {
               v-else-if="place === 'trash' && !trash.length"
               class="rounded-lg border border-dashed border-default px-6 py-16 text-center"
             >
-              <UIcon name="i-mingcute-delete-2-line" class="size-6 text-dimmed" />
+              <Icon name="i-mingcute-delete-2-line" class="size-6 text-dimmed" />
               <p class="mt-3 font-medium text-highlighted">The Trash is empty</p>
               <p class="mx-auto mt-1 max-w-sm text-sm text-muted">
                 Deleted and expired drops stay here for {{ TRASH_DAYS }} days, then they're gone for good.
@@ -330,7 +329,7 @@ async function newTeamFolder() {
               v-else-if="place === 'with-me' && !withMe.length"
               class="rounded-lg border border-dashed border-default px-6 py-16 text-center"
             >
-              <UIcon
+              <Icon
                 :name="team ? 'i-mingcute-group-2-line' : 'i-mingcute-folder-open-line'"
                 class="size-6 text-dimmed"
               />
@@ -359,20 +358,14 @@ async function newTeamFolder() {
               v-else-if="!place && !searching && !showingPinned && !drops.length && !uploading"
               class="rounded-lg border border-dashed border-default px-6 py-16 text-center"
             >
-              <UIcon name="i-mingcute-layers-line" class="size-6 text-dimmed" />
+              <Icon name="i-mingcute-layers-line" class="size-6 text-dimmed" />
               <p class="mt-3 font-medium text-highlighted">Nothing dropped yet</p>
               <p class="mx-auto mt-1 max-w-sm text-sm text-muted">
                 Connect an agent and it drops plans, specs, and small apps here. You can drop a file on this page too.
               </p>
               <div class="mt-5 flex justify-center gap-2">
-                <UButton color="neutral" label="Connect an agent" to="/agents" />
-                <UButton
-                  color="neutral"
-                  icon="i-mingcute-upload-2-line"
-                  label="Upload"
-                  variant="outline"
-                  @click="openPicker()"
-                />
+                <UiButton label="Connect an agent" to="/agents" />
+                <UiButton icon="i-mingcute-upload-2-line" label="Upload" variant="outline" @click="openPicker()" />
               </div>
             </div>
 
@@ -380,19 +373,13 @@ async function newTeamFolder() {
               v-else-if="showingPinned && pinnedStatus === 'success' && !pinned.length && !showsUploads"
               class="mb-8 rounded-lg border border-dashed border-default px-6 py-16 text-center"
             >
-              <UIcon name="i-mingcute-pin-line" class="size-6 text-dimmed" />
+              <Icon name="i-mingcute-pin-line" class="size-6 text-dimmed" />
               <p class="mt-3 font-medium text-highlighted">Nothing pinned yet</p>
               <p class="mx-auto mt-1 max-w-sm text-sm text-pretty text-muted">
                 Pin the drops you keep coming back to, yours or {{ team ? "a teammate's" : "one shared with you" }}, and
                 they wait here. Pin one from the + on its page, from ⌘K, or from a card's menu.
               </p>
-              <UButton
-                class="mt-5"
-                color="neutral"
-                label="See recent drops"
-                variant="outline"
-                @click="show('recent')"
-              />
+              <UiButton class="mt-5" label="See recent drops" variant="outline" @click="show('recent')" />
             </div>
 
             <p v-else-if="!visible.length && !showsUploads" class="py-16 text-center text-sm text-muted">
@@ -475,8 +462,7 @@ async function newTeamFolder() {
               </section>
             </div>
             <div v-if="visible.length > shown" ref="more" class="flex justify-center">
-              <UButton
-                color="neutral"
+              <UiButton
                 :label="`Show ${Math.min(ROWS, visible.length - shown)} more`"
                 variant="ghost"
                 @click="shown += ROWS"
@@ -514,11 +500,11 @@ async function newTeamFolder() {
           class="pointer-events-none absolute inset-2 z-10 grid place-items-center rounded-lg border-2 border-dashed border-inverted bg-default/85"
         >
           <p class="flex items-center gap-2 text-sm font-medium text-highlighted">
-            <UIcon name="i-mingcute-upload-2-line" class="size-4" />
+            <Icon name="i-mingcute-upload-2-line" class="size-4" />
             Drop to upload
           </p>
         </div>
       </div>
     </template>
-  </UDashboardPanel>
+  </WorkspacePanel>
 </template>

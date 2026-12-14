@@ -27,9 +27,7 @@ async function act(id: string, action: "dismiss" | "quarantine" | "ban") {
     :count="data?.length"
     description="Quarantine stops serving a drop, including its older versions. Ban stops all drops owned by the publisher."
   >
-    <template #actions
-      ><UButton to="/admin/review" label="Review shares" color="neutral" size="sm" variant="ghost"
-    /></template>
+    <template #actions><UiButton to="/admin/review" label="Review shares" size="sm" variant="ghost" /></template>
     <p v-if="error" role="alert" class="text-sm">Only admins can read reports.</p>
     <p v-else-if="!data?.length" role="status" class="text-sm text-muted">No reports. New ones show up here.</p>
     <div v-for="report in data" :key="report.id" class="mb-4 space-y-3 rounded-lg border border-default p-4">
@@ -41,20 +39,19 @@ async function act(id: string, action: "dismiss" | "quarantine" | "ban") {
         · {{ report.email || "No contact email" }}
       </p>
       <div class="flex flex-wrap gap-2">
-        <UButton
+        <UiButton
           v-if="report.status === 'open'"
           :disabled="busy"
-          color="neutral"
           variant="outline"
           label="Dismiss"
           @click="act(report.id, 'dismiss')"
-        /><UButton
+        /><UiButton
           :disabled="busy"
           color="error"
           variant="outline"
           label="Quarantine drop"
           @click="act(report.id, 'quarantine')"
-        /><UButton
+        /><UiButton
           v-if="report.publisherId"
           :disabled="busy"
           color="error"

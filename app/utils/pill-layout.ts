@@ -17,6 +17,7 @@ export const PILL_ACTIONS = [
   "xray",
   "device",
   "edit",
+  "draft",
   "zen",
   "list",
   "done",
@@ -24,8 +25,8 @@ export const PILL_ACTIONS = [
 export const MENU_ONLY = ["width", "lifetime"]
 export const PILL_DEFAULT: PillLayout = {
   order: PILL_ACTIONS,
-  bar: ["comments", "share", "done"],
-  named: ["comments", "share", "done"],
+  bar: ["comments", "share", "draft", "done"],
+  named: ["comments", "share", "draft", "done"],
 }
 
 export function arrangePill<T extends { id: string }>(actions: T[], order: readonly string[]) {
@@ -43,7 +44,20 @@ export function reorderPill(order: readonly string[], shown: readonly string[]) 
   return full
 }
 
-export function currentPill(layout: PillLayout): PillLayout {
+const includeDraft = (ids: string[]) => (ids.includes("draft") ? ids : [...ids, "draft"])
+
+function includeDraftDefaults(layout: PillLayout): PillLayout {
+  if (layout.order.includes("draft")) return layout
+  return {
+    ...layout,
+    order: includeDraft(layout.order),
+    bar: includeDraft(layout.bar),
+    named: includeDraft(layout.named),
+  }
+}
+
+export function currentPill(saved: PillLayout): PillLayout {
+  const layout = includeDraftDefaults(saved)
   if (layout.order.includes("comments")) return layout
   return {
     ...layout,

@@ -2,7 +2,7 @@ import { defineDatabase } from "vite-hub/database"
 import { commentsSchema } from "vite-hub/comments/database"
 import type { DropChoice } from "../../../shared/types.ts"
 import { sql } from "drizzle-orm"
-import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core"
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
 import { quotaReservations } from "./quotas"
 import { abuseReports } from "./trust"
 import { skillSettings } from "./skills"
@@ -215,7 +215,9 @@ export const inboxMessages = sqliteTable(
     recipientId: text("recipient_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    kind: text("kind", { enum: ["message", "share", "review"] }).notNull(),
+    kind: text("kind", { enum: ["message", "share", "review", "invitation", "comment_request"] }).notNull(),
+    accessRole: text("access_role", { enum: ["view", "comment"] }),
+    accessState: text("access_state", { enum: ["pending", "accepted", "ignored", "revoked"] }),
     subject: text("subject").notNull(),
     body: text("body").notNull(),
     dropId: text("drop_id").references(() => drops.id, { onDelete: "set null" }),
@@ -231,6 +233,9 @@ export const inboxMessages = sqliteTable(
     index("inbox_messages_conversation_idx").on(table.conversationId, table.createdAt),
     index("inbox_messages_sender_idx").on(table.senderId),
     index("inbox_messages_drop_idx").on(table.dropId),
+    uniqueIndex("inbox_messages_access_idx")
+      .on(table.dropId, table.senderId, table.recipientId)
+      .where(sql`${table.accessState} IN ('pending', 'accepted')`),
   ],
 )
 
@@ -389,6 +394,25 @@ export const verification = sqliteTable(
   (table) => [index("verification_identifier_idx").on(table.identifier)],
 )
 
+export interface UploadFile {
+  path: string
+  size: number
+  hashes: string[]
+  blobKey: string
+  reused: boolean
+}
+
+export const appUploads = sqliteTable("app_uploads", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").unique(),
+  expiresAt: integer("expires_at").notNull(),
+  busyUntil: integer("busy_until").notNull().default(0),
+  files: text("files", { mode: "json" }).$type<UploadFile[]>().notNull(),
+  cursor: integer("cursor").notNull().default(0),
+  uploadId: text("upload_id"),
+  parts: text("parts", { mode: "json" }).$type<{ etag: string; partNumber: number }[]>().notNull(),
+})
+
 export const rateLimit = sqliteTable("rate_limit", {
   id: text("id").primaryKey(),
   key: text("key").notNull().unique(),
@@ -438,6 +462,7 @@ export {
 
 export default defineDatabase({
   schema: {
+    appUploads,
     quotaReservations,
     abuseReports,
     skillSettings,

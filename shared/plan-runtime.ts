@@ -80,7 +80,7 @@ export const ELEMENT_NAMING = String.raw`function pathOf(el, article) {
   }
 
   // The sticky or fixed element that el is, or is in, which stays put while the page scrolls; null when there's none.
-  // A fixed element that covers the whole viewport is the app's frame (Nuxt UI's dashboard shell), so it doesn't count.
+  // A fixed element that covers the whole viewport is the app's frame (the workspace), so it doesn't count.
   function pinnedOf(el) {
     for (let node = el; node && node !== document.documentElement; node = node.parentElement) {
       const position = getComputedStyle(node).position;
@@ -1383,6 +1383,130 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     e.stopPropagation();
     post({ type: "draft-prompt", id: button.dataset.draftPrompt });
   });
+  // Use, Use notes, Edit and the trash, for people who can change the doc: Drop turns them on and publishes the change.
+  document.addEventListener("click", (e) => {
+    const button = e.target && e.target.closest ? e.target.closest("[data-draft-act]") : null;
+    const section = button && button.closest("section.drop-draft[data-draft]");
+    if (!section) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const act = button.dataset.draftAct;
+    if (act === "edit-reply") return void (!draftOpen && editReply(section));
+    if (!draftOpen) post({ type: "draft-act", act, id: section.dataset.draft });
+  });
+  // Draft mode (D, or Draft in Drop's bar): a click on a paragraph opens a draft under it, and a click on a draft's notes
+  // edits them. Drop draws its Markdown editor over the box, so this page only holds the place: it reports where the box
+  // is as the page scrolls, and grows the box to the editor's height. Drop saves the notes as a new version.
+  // A block is named by its text, so Drop can find it in the Markdown; its index helps when the text isn't enough.
+  let draftMode = false, draftOpen = null, draftFrame = 0;
+  const draftArticle = () => document.querySelector("article.typeset");
+  const draftKey = (text) => String(text || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  // The words a reader sees, without what blocks carry for themselves: a link chip's styles, a code block's Copy button.
+  const draftText = (el) => {
+    const copy = el.cloneNode(true);
+    for (const extra of copy.querySelectorAll("style, script, template, button, [aria-hidden='true']")) extra.remove();
+    return copy.textContent;
+  };
+  const draftTops = () => {
+    const article = draftArticle();
+    return article ? [...article.children].filter((el) => !el.matches("style, script, template, [hidden], [data-draft-composer]")) : [];
+  };
+  function draftAnchor(el) {
+    if (el.matches("section.drop-draft[data-draft]")) return { kind: "draft", id: el.dataset.draft };
+    const tops = draftTops();
+    const index = tops.indexOf(el);
+    const key = draftKey(draftText(el));
+    const nth = tops.slice(0, index).filter((top) => draftKey(draftText(top)) === key).length;
+    return { kind: "block", key, nth, index: Math.max(0, index), count: Math.max(1, tops.length) };
+  }
+  const draftRect = (el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+  };
+  function placeDraftNotes() {
+    draftFrame = 0;
+    if (draftOpen) post({ type: "draft-rect", rect: draftRect(draftOpen.notes) });
+  }
+  const queueDraftPlace = () => { if (draftOpen && !draftFrame) draftFrame = requestAnimationFrame(placeDraftNotes); };
+  const draftResize = typeof ResizeObserver === "function" ? new ResizeObserver(queueDraftPlace) : null;
+  addEventListener("scroll", queueDraftPlace, { capture: true, passive: true });
+  addEventListener("resize", queueDraftPlace);
+  function closeDraft() {
+    if (!draftOpen) return;
+    const { box, section, notes } = draftOpen;
+    draftResize?.disconnect();
+    if (box) box.remove();
+    if (section) delete section.dataset.draftEditing;
+    notes.style.minHeight = "";
+    draftOpen = null;
+  }
+  function openDraft(write, notes, source, extra) {
+    draftOpen = { notes, ...extra };
+    draftResize?.observe(notes);
+    post({ type: "draft-open", write, source, rect: draftRect(notes) });
+  }
+  function newDraft(after) {
+    const anchor = draftAnchor(after);
+    const box = document.createElement("section");
+    box.className = "drop-draft";
+    box.dataset.draftComposer = "";
+    box.innerHTML = '<span class="drop-draft-lead"><span class="drop-draft-tag">Draft</span></span><div class="drop-draft-body"><div class="drop-draft-notes"></div></div><span class="drop-draft-hint" aria-hidden="true">↵ Save · Esc</span>';
+    after.after(box);
+    openDraft({ op: "add", anchor }, box.querySelector(".drop-draft-notes"), "", { box });
+  }
+  function editDraft(section) {
+    const body = section.querySelector(":scope > .drop-draft-body[data-draft-source]");
+    const notes = body && body.querySelector(":scope > .drop-draft-notes");
+    if (!notes) return false;
+    section.dataset.draftEditing = "notes";
+    openDraft({ op: "edit", id: section.dataset.draft }, notes, body.dataset.draftSource, { section });
+    return true;
+  }
+  function editReply(section) {
+    const reply = section.querySelector(":scope > .drop-draft-reply[data-draft-reply-source]");
+    const text = reply && reply.querySelector(":scope > .drop-draft-reply-text");
+    if (!text) return false;
+    section.dataset.draftEditing = "reply";
+    openDraft({ op: "reply", id: section.dataset.draft }, text, reply.dataset.draftReplySource, { section });
+    return true;
+  }
+  function setDraftMode(on) {
+    draftMode = on;
+    if (on) document.documentElement.dataset.dropDraftMode = "";
+    else delete document.documentElement.dataset.dropDraftMode;
+    if (!on) closeDraft();
+  }
+  document.addEventListener("click", (e) => {
+    if (!draftMode) return;
+    const target = e.target instanceof Element ? e.target : null;
+    if (!target || target.closest("[data-draft-prompt], [data-draft-act]")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    // While a draft is open, a click elsewhere only leaves it: Drop saves it when its editor loses focus.
+    if (draftOpen) return;
+    const article = draftArticle();
+    let top = target;
+    while (top && top.parentElement !== article) top = top.parentElement;
+    if (!top) return;
+    if (top.matches("section.drop-draft[data-draft]") && target.closest(".drop-draft-notes") && editDraft(top)) return;
+    if (top.matches("section.drop-draft[data-draft]") && target.closest(".drop-draft-reply-text") && editReply(top)) return;
+    newDraft(top);
+  }, true);
+  document.addEventListener("drop:morphed", () => { draftOpen = null; draftResize?.disconnect(); setDraftMode(draftMode); });
+  window.addEventListener("message", (e) => {
+    const m = e.data;
+    if (!m || !m.__drop || e.source !== parent) return;
+    if (m.type === "draft-mode") setDraftMode(m.on === true);
+    if (m.type === "draft-tools") {
+      if (m.on === true) document.documentElement.dataset.dropDraftTools = "";
+      else delete document.documentElement.dataset.dropDraftTools;
+    }
+    if (m.type === "draft-close") closeDraft();
+    if (m.type === "draft-size" && draftOpen && typeof m.height === "number") {
+      draftOpen.notes.style.minHeight = Math.max(0, Math.min(m.height, 100000)) + "px";
+      queueDraftPlace();
+    }
+  });
   document.addEventListener("click", (e) => {
     const target = e.target && e.target.closest ? e.target : null;
     // Comark zooms its own blocks, such as annotated screenshots: its view keeps their marks and notes and pages
@@ -2263,7 +2387,9 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (e.metaKey || e.ctrlKey || e.altKey || typing || e.defaultPrevented) return;
     // With text selected, C comments on it and E suggests an edit to it: the bar over it is outside the page's focus.
     if (lastQuote && (key === "c" || key === "e")) { e.preventDefault(); return post({ type: "key", key }); }
-    if (/^[vrsuxbpatzjkl[1-9]$/.test(key) || (tool === "mark" && key === "]")) post({ type: "key", key, tool });
+    // Shift+D is Download and D is Draft, so the frame keeps them apart.
+    if (key === "d" && e.shiftKey) post({ type: "key", key: "D", tool });
+    else if (/^[vrsuxbpatzjkld[1-9]$/.test(key) || (tool === "mark" && key === "]")) post({ type: "key", key, tool });
     // An image's page (the one Drop takes point comments on) has no use for ← and →: Drop moves to the folder's next image.
     if (pointComments && (e.key === "ArrowLeft" || e.key === "ArrowRight")) post({ type: "key", key: e.key });
   });

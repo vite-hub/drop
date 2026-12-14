@@ -42,7 +42,7 @@ const chip = `${rings} grid size-5 place-items-center rounded-full bg-white inse
 </script>
 
 <template>
-  <UPopover
+  <UiPopover
     v-if="count"
     :content="{ align: 'center', side: 'top', sideOffset: 8 }"
     :reference="bar"
@@ -52,7 +52,7 @@ const chip = `${rings} grid size-5 place-items-center rounded-full bg-white inse
     }"
   >
     <template #default="{ open }">
-      <UTooltip :disabled="open" text="Related links" :content="{ side: 'top', sideOffset: 8 }">
+      <UiTooltip :disabled="open" text="Related links" :content="{ side: 'top', sideOffset: 8 }">
         <button
           ref="trigger"
           :aria-label="`Related links (${count})`"
@@ -61,7 +61,7 @@ const chip = `${rings} grid size-5 place-items-center rounded-full bg-white inse
         >
           <span aria-hidden="true" class="flex -space-x-1">
             <span v-if="!shown.length && related[0]" :class="chip">
-              <UIcon class="size-3.5 text-muted" :name="KIND_ICONS[related[0].kind]" />
+              <Icon class="size-3.5 text-muted" :name="KIND_ICONS[related[0].kind]" />
             </span>
             <span v-for="url in shown" :key="url" :class="[chip, '*:size-3.5!']">
               <ViewerResourceIcon :url="url" />
@@ -77,7 +77,7 @@ const chip = `${rings} grid size-5 place-items-center rounded-full bg-white inse
             >
           </span>
         </button>
-      </UTooltip>
+      </UiTooltip>
     </template>
     <template #content="{ close }">
       <nav aria-label="Related links" class="p-1">
@@ -90,7 +90,7 @@ const chip = `${rings} grid size-5 place-items-center rounded-full bg-white inse
               :to="`/drops/${row.drop.id}`"
               @click="close"
             >
-              <UIcon aria-hidden="true" class="mt-0.5 size-4 shrink-0 text-muted" :name="KIND_ICONS[row.drop.kind]" />
+              <Icon aria-hidden="true" class="mt-0.5 size-4 shrink-0 text-muted" :name="KIND_ICONS[row.drop.kind]" />
               <span class="min-w-0 flex-1 truncate">{{ row.drop.title }}</span>
             </NuxtLink>
             <a
@@ -107,7 +107,7 @@ const chip = `${rings} grid size-5 place-items-center rounded-full bg-white inse
               <span v-if="row.link.host" class="ml-auto min-w-0 max-w-2/5 truncate pl-2 text-xs/5 text-muted">{{
                 row.link.host
               }}</span>
-              <UIcon
+              <Icon
                 aria-hidden="true"
                 :class="['mt-0.75 size-3.5 shrink-0 text-dimmed', { 'ml-auto': !row.link.host }]"
                 name="i-mingcute-arrow-right-up-line"
@@ -118,5 +118,5 @@ const chip = `${rings} grid size-5 place-items-center rounded-full bg-white inse
         </ul>
       </nav>
     </template>
-  </UPopover>
+  </UiPopover>
 </template>

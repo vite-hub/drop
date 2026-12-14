@@ -53,7 +53,7 @@ const CARD_RING =
     <header class="flex items-center gap-3">
       <h2 id="get-started" class="text-lg font-semibold text-highlighted">Get started</h2>
       <span class="text-sm text-muted tabular-nums">{{ finished }} of {{ required.length }} done</span>
-      <UButton class="ml-auto" color="neutral" label="Hide" size="xs" variant="ghost" @click="hidden = true" />
+      <UiButton class="ml-auto" label="Hide" size="xs" variant="ghost" @click="hidden = true" />
     </header>
     <p class="mt-1 text-sm text-pretty text-muted">
       Your agents drop plans, specs, and small apps here, and you comment on them.
@@ -76,7 +76,7 @@ const CARD_RING =
                 : 'text-muted ring-1 ring-(--ui-border-accented)'
           "
         >
-          <UIcon v-if="step.done" name="i-mingcute-check-line" class="size-3.5" />
+          <Icon v-if="step.done" name="i-mingcute-check-line" class="size-3.5" />
           <template v-else>{{ index + 1 }}</template>
         </span>
         <div class="min-w-0 flex-1">
@@ -115,10 +115,9 @@ const CARD_RING =
     <div class="mb-3 flex h-4 items-center gap-3">
       <h2 id="get-started" class="label-mono">Get started</h2>
       <span class="text-xs text-muted tabular-nums">{{ finished }} of {{ required.length }}</span>
-      <UButton
+      <UiButton
         aria-label="Hide get started"
         class="ml-auto"
-        color="neutral"
         icon="i-mingcute-close-line"
         size="xs"
         variant="ghost"
@@ -127,15 +126,15 @@ const CARD_RING =
     </div>
     <ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <li v-for="step in steps" :key="step.id">
-        <UPopover :content="{ align: 'start', sideOffset: 8 }">
+        <UiPopover :content="{ align: 'start', sideOffset: 8 }">
           <button
             class="flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left transition-shadow duration-150 enabled:cursor-pointer enabled:hover:shadow-[0_0_0_1px_rgb(0_0_0/.12),0_2px_4px_rgb(0_0_0/.06)] dark:enabled:hover:shadow-[0_0_0_1px_rgb(255_255_255/.16)]"
             :class="CARD_RING"
             :disabled="step.done"
             type="button"
           >
-            <UIcon v-if="step.done" name="i-mingcute-check-circle-fill" class="size-5 shrink-0 text-highlighted" />
-            <UIcon v-else name="i-mingcute-round-line" class="size-5 shrink-0 text-dimmed" />
+            <Icon v-if="step.done" name="i-mingcute-check-circle-fill" class="size-5 shrink-0 text-highlighted" />
+            <Icon v-else name="i-mingcute-round-line" class="size-5 shrink-0 text-dimmed" />
             <span class="min-w-0">
               <span class="block truncate text-sm" :class="step.done ? 'text-muted' : 'font-medium text-highlighted'">
                 {{ step.title }}
@@ -157,7 +156,7 @@ const CARD_RING =
               />
             </div>
           </template>
-        </UPopover>
+        </UiPopover>
       </li>
     </ul>
   </section>
