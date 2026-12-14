@@ -18,7 +18,7 @@ function viewer({ inbox, folder = [] }) {
       `
       const ref = (value) => ({ value })
       const computed = (get) => ({ get value() { return get() } })
-      const inboxStep = inboxNav ? (by) => stepped.push(["inbox", by]) : undefined
+      const inboxStep = inboxNav ? async (by) => (stepped.push(["inbox", by]), true) : undefined
       const folderShown = ref(folderItems.value.length > 0), folderAt = ref(0)
       const inFolder = { step: (by) => (stepped.push(["folder", by]), true) }
       const galleryShown = ref(false), galleryItems = ref([]), galleryAt = ref(-1), gallery = {}
@@ -38,16 +38,25 @@ function viewer({ inbox, folder = [] }) {
 
 const rows = ["a", "b", "c"].map((id) => ({ id, title: id.toUpperCase(), to: `/inbox?item=${id}` }))
 
-test("a sideways swipe on a drop opened from the Inbox steps through the Inbox's rows", () => {
+test("a sideways swipe on a drop opened from the Inbox steps through the Inbox's rows", async () => {
   const { swipe, stepped } = viewer({ inbox: { at: 1, items: rows } })
   assert.equal(swipe.swipeable.value, true)
   assert.equal(swipe.options.enabled(), true)
-  assert.equal(swipe.options.step(1), true)
-  assert.equal(swipe.options.step(-1), true)
+  const forward = swipe.options.step(1)
+  assert.ok(forward instanceof Promise)
+  assert.equal(await forward, true)
+  assert.equal(await swipe.options.step(-1), true)
   assert.deepEqual(stepped, [
     ["inbox", 1],
     ["inbox", -1],
   ])
+})
+
+test("a swipe can load the next Inbox page from the last visible row", () => {
+  const { swipe } = viewer({ inbox: { at: 0, items: rows.slice(0, 1), hasMore: true } })
+  assert.equal(swipe.options.enabled(), true)
+  assert.equal(swipe.options.can(1), true)
+  assert.equal(swipe.options.can(-1), false)
 })
 
 test("the Inbox's first and last rows hold against a swipe past them", () => {

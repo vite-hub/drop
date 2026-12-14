@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import type { InboxAction, InboxNav, InboxUndo } from "~/utils/inbox"
+import type { InboxAction, InboxNav, InboxStep, InboxUndo } from "~/utils/inbox"
 import { dropPath } from "#shared/links"
 
 const { id, version, action } = defineProps<{
   id: string
   version?: number
   action: (id: string, version: number | undefined, ...args: Parameters<InboxAction>) => ReturnType<InboxAction>
-  step?: (by: number) => void
+  step?: InboxStep
   nav?: InboxNav
   undo: InboxUndo
 }>()

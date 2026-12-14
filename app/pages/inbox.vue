@@ -92,6 +92,7 @@ const nav = computed<InboxNav | undefined>(() =>
     ? undefined
     : {
         at: rowIndex.value,
+        hasMore: Boolean(next.value),
         items: rows.value.map((row) => ({
           id: row.id,
           title: row.drop?.title ?? (row.subject || row.body),
@@ -111,13 +112,13 @@ if (import.meta.client) {
   })
 }
 async function step(by: number) {
-  if (composing.value || document.querySelector('[aria-modal="true"], :modal')) return
+  if (composing.value || document.querySelector('[aria-modal="true"], :modal')) return false
   const index = rowIndex.value < 0 ? (by > 0 ? 0 : rows.value.length - 1) : rowIndex.value + by
   if (index === rows.value.length && next.value) await list.value.more()
   const item = rows.value[index]
-  if (!item) return
-  await go({ ...viewQuery.value, ...inboxQuery(item) })
+  if (!item || (await go({ ...viewQuery.value, ...inboxQuery(item) }))) return false
   scroll.value?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" })
+  return true
 }
 
 useEventListener(

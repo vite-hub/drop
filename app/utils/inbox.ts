@@ -102,7 +102,8 @@ export type InboxAction = (threadId?: string) =>
 
 export type InboxUndo = { available: boolean; run: () => boolean }
 
-export type InboxNav = { at: number; items: { id: string; title: string; to: string }[] }
+export type InboxNav = { at: number; hasMore?: boolean; items: { id: string; title: string; to: string }[] }
+export type InboxStep = (by: number) => Promise<boolean>
 
 export type InboxView = "messages" | "done"
 

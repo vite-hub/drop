@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { InboxAction, InboxNav, InboxUndo } from "~/utils/inbox"
+import type { InboxAction, InboxNav, InboxStep, InboxUndo } from "~/utils/inbox"
 import type { DocWidth } from "#shared/documents"
 import type ViewerDecision from "~/components/viewer/ViewerDecision.vue"
 import type ViewerMoreMenu from "~/components/viewer/ViewerMoreMenu.vue"
@@ -58,7 +58,7 @@ const {
 } = defineProps<{
   publicView?: boolean
   inboxAction?: InboxAction
-  inboxStep?: (by: number) => void
+  inboxStep?: InboxStep
   inboxNav?: InboxNav
   inboxUndo?: InboxUndo
 }>()
@@ -818,7 +818,9 @@ const previousVersion = computed(() =>
 const galleryShown = computed(() => galleryItems.value.length > 0 && !lightbox.value && !shownVersion.value)
 const folderSwipe = computed(() => folderShown.value && folderItems.value.length > 1)
 const inboxSwipe = computed(() =>
-  inboxStep && inboxNav && inboxNav.at >= 0 && inboxNav.items.length > 1 ? { ...inboxNav, step: inboxStep } : undefined,
+  inboxStep && inboxNav && inboxNav.at >= 0 && (inboxNav.items.length > 1 || inboxNav.hasMore)
+    ? { ...inboxNav, step: inboxStep }
+    : undefined,
 )
 const swipeable = computed(
   () =>
@@ -835,14 +837,13 @@ const cardSwipe = useCardSwipe({
   enabled: () => swipeable.value,
   can: (by) =>
     inboxSwipe.value
-      ? Boolean(inboxSwipe.value.items[inboxSwipe.value.at + by])
+      ? Boolean(inboxSwipe.value.items[inboxSwipe.value.at + by] || (by > 0 && inboxSwipe.value.hasMore))
       : folderSwipe.value
         ? Boolean(folderItems.value[folderAt.value + by])
         : Boolean(galleryItems.value[galleryAt.value + by]),
   step: (by) => {
-    if (!inboxSwipe.value) return folderSwipe.value ? inFolder.step(by) : galleryShown.value && gallery.step(by)
-    inboxSwipe.value.step(by)
-    return true
+    if (inboxSwipe.value) return inboxSwipe.value.step(by)
+    return folderSwipe.value ? inFolder.step(by) : galleryShown.value && gallery.step(by)
   },
   moving: () =>
     !inboxSwipe.value &&
@@ -3404,6 +3405,7 @@ watch(
               :at="inboxSwipe.at"
               folder="Inbox"
               :items="inboxSwipe.items"
+              :has-more="inboxSwipe.hasMore"
               :to="(item: InboxNav['items'][number]) => item.to"
               :variant="phone ? 'dots' : 'counter'"
               @show="(index: number) => inboxSwipe?.step(index - inboxSwipe.at)"
