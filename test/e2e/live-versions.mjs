@@ -51,8 +51,26 @@ async function api(context, path, body, method = body ? "POST" : "GET") {
     ...(body ? { data: body } : {}),
   })
   const text = await response.text()
-  if (!response.ok()) throw new Error(`${method} ${path} answered ${response.status()}: ${text.slice(0, 200)}`)
+  if (!response.ok()) {
+    const error = new Error(`${method} ${path} answered ${response.status()}: ${text.slice(0, 200)}`)
+    error.retryAfter = Number(response.headers()["x-retry-after"])
+    error.status = response.status()
+    throw error
+  }
   return text ? JSON.parse(text) : null
+}
+
+/** Signs a new person up. Better Auth allows a few sign-ups per window and keeps the count in the database, so the
+ * second suite of a CI run, on the same database, waits for the window to pass instead of failing on a 429. */
+async function signUp(context, name, email) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await api(context, "/api/auth/sign-up/email", { name, email, password: "live-versions-password" })
+    } catch (error) {
+      if (error?.status !== 429 || attempt === 2) throw error
+      await new Promise((resolve) => setTimeout(resolve, (error.retryAfter > 0 ? error.retryAfter : 10) * 1000 + 250))
+    }
+  }
 }
 
 /** Publishes a Markdown drop, or its next version with `supersedes`, and shares it on a public link. */
@@ -120,11 +138,7 @@ const newComment = (page) => page.getByRole("region", { name: "New comment" }).g
 
 // The owner publishes; a guest, in a context of their own, reads the public link.
 const owner = await browser.newContext({ viewport: { width: 1400, height: 900 } })
-await api(owner, "/api/auth/sign-up/email", {
-  name: "Owner",
-  email: `live-${crypto.randomUUID()}@example.test`,
-  password: "live-versions-password",
-})
+await signUp(owner, "Owner", `live-${crypto.randomUUID()}@example.test`)
 const guest = await browser.newContext({ viewport: { width: 1400, height: 900 } })
 const errors = []
 const tab = async (context) => {
@@ -1217,11 +1231,7 @@ await step("18. The Inbox and What’s new share the release’s read state", as
 
 await step("19. A shared folder delivers site comments only to followers who can still see it", async (check) => {
   const follower = await browser.newContext()
-  await api(follower, "/api/auth/sign-up/email", {
-    name: "Follower",
-    email: `follow-${crypto.randomUUID()}@example.test`,
-    password: "live-versions-password",
-  })
+  await signUp(follower, "Follower", `follow-${crypto.randomUUID()}@example.test`)
   const folder = await api(owner, "/api/folders", { title: "Portals" })
   const share = (share) => api(owner, `/api/drops/${folder.id}`, { share }, "PATCH")
   await share("public_comment")
@@ -1339,11 +1349,7 @@ await step("21. Markdown: number shortcuts still work on an answered single ques
 
 await step("22. Open one Inbox thread without reading its neighbour, then switch in the same viewer", async (check) => {
   const member = await browser.newContext({ viewport: { width: 1400, height: 900 } })
-  const { user } = await api(member, "/api/auth/sign-up/email", {
-    name: "Alex",
-    email: `alex-${crypto.randomUUID()}@example.test`,
-    password: "live-versions-password",
-  })
+  const { user } = await signUp(member, "Alex", `alex-${crypto.randomUUID()}@example.test`)
   const doc = await publish(member, "Weekend in Ordesa", "Bus tickets.\n\nBook a table.")
   const comment = (context, drop, quote, body, mentions = []) =>
     api(context, `/api/drops/${drop.id}/comments`, {
@@ -1541,7 +1547,7 @@ await step("24. Docs stays expanded without changing the saved sidebar preferenc
 await step("25. Invite a reader privately and approve comments in the Inbox detail", async (check) => {
   const member = await browser.newContext({ viewport: { width: 390, height: 844 } })
   const email = `reader-${crypto.randomUUID()}@example.test`
-  await api(member, "/api/auth/sign-up/email", { name: "Alex Reader", email, password: "live-versions-password" })
+  await signUp(member, "Alex Reader", email)
   const doc = await api(owner, "/api/drops", {
     filename: "brief.md",
     title: "Private brief",
