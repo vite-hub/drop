@@ -145,7 +145,7 @@ test("folder shortcuts are inactive during zoom and work again after Escape", as
   const browser = await chromium.launch()
   try {
     const { page, ui } = await open(browser, { folder: FOLDER })
-    const approve = ui.locator("[data-act=approve]")
+    const approve = ui.locator("[data-action=approve]")
     await approve.waitFor()
     await ui.locator(".pin:not([hidden])").first().click()
     const thread = ui.locator(".thread:not([hidden])")
@@ -167,7 +167,7 @@ test("folder shortcuts are inactive during zoom and work again after Escape", as
     )
     await page.keyboard.press("a")
     assert.deepEqual((await approved).request().postDataJSON(), { approved: true })
-    await expect.poll(() => approve.getAttribute("aria-label")).toBe("Approved by Ada. Undo")
+    await expect.poll(() => approve.getAttribute("title")).toBe("Approved by Ada · undo (A)")
     await page.keyboard.press("j")
     await page.waitForURL(DROP + "/review/open#doc=next")
   } finally {
