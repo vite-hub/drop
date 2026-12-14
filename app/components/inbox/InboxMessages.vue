@@ -5,6 +5,8 @@ const {
   items,
   selected,
   compact = false,
+  finish,
+  restore,
   leaving = new Map(),
 } = defineProps<{
   items: InboxItem[]
@@ -12,7 +14,7 @@ const {
   compact?: boolean
   leaving?: ReadonlyMap<string, Leaving>
   restore: boolean
-  finish?: (item: InboxItem) => Promise<boolean>
+  finish: (item: InboxItem, snoozeUntil?: number, group?: InboxItem[]) => Promise<boolean>
 }>()
 const emit = defineEmits<{ open: [item: InboxItem]; hold: [id: string | undefined] }>()
 
@@ -27,6 +29,10 @@ const count = (n: number) => `${n} ${n === 1 ? "update" : "updates"}`
 const leavingOf = (group: InboxGroup) => {
   const item = group.items.find((entry) => leaving.has(entry.id))
   return item && { id: item.id, ...leaving.get(item.id)! }
+}
+function finishGroup(group: InboxGroup) {
+  if (group.head.conversationId) return finish
+  if (!restore) return (item: InboxItem, until?: number) => finish(item, until, group.items)
 }
 const contains = (group: InboxGroup) => group.items.some((item) => item.id === selected)
 const title = (group: InboxGroup) =>
@@ -56,7 +62,7 @@ const title = (group: InboxGroup) =>
         <div class="flex items-center gap-0.5">
           <InboxRow
             :compact="compact"
-            :finish="group.head.conversationId ? finish : undefined"
+            :finish="finishGroup(group)"
             :finish-item="group.items.find((item) => !item.recipientName)"
             :restore="restore"
             class="min-w-0 flex-1"

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "vite-plus/test"
+import { inboxSnoozeOptions } from "../../app/utils/inbox-snooze.ts"
 import {
   conversationNeedsRefresh,
   followable,
@@ -215,4 +216,26 @@ test("each queued document has its own row beside comments from the same folder"
   const rows = inboxGroups([...tasks, item({ folder, drop: drop("a") })])
   assert.equal(rows.length, 3)
   assert.deepEqual(inboxQuery(rows[1].head), { item: tasks[1].id, drop: "b" })
+})
+
+test("snooze options use elapsed hours and local calendar mornings across the weekend", () => {
+  const friday = new Date(2026, 2, 27, 19, 30)
+  const options = inboxSnoozeOptions(friday)
+  assert.deepEqual(
+    options.map(({ at }) => at),
+    [
+      friday.getTime() + 3600000,
+      friday.getTime() + 10800000,
+      new Date(2026, 2, 27, 20).getTime(),
+      new Date(2026, 2, 28, 8).getTime(),
+      new Date(2026, 2, 28, 8).getTime(),
+      new Date(2026, 2, 30, 8).getTime(),
+    ],
+  )
+  const saturday = new Date(2026, 2, 28, 20)
+  const late = inboxSnoozeOptions(saturday)
+  assert.ok(late.every(({ at }) => at > saturday.getTime()))
+  assert.ok(!late.some(({ label }) => label === "Tonight"))
+  assert.equal(late.find(({ label }) => label === "Saturday").at, new Date(2026, 3, 4, 8).getTime())
+  assert.equal(inboxSnoozeOptions(new Date(2026, 2, 30, 7)).at(-1).at, new Date(2026, 3, 6, 8).getTime())
 })

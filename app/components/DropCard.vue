@@ -86,7 +86,7 @@ const address = computed(() =>
       <DeferredMenu v-if="linkChoices" :items="linkChoices" :content="{ align: 'end' }">
         <UiButton aria-label="Copy link" icon="i-mingcute-link-line" size="xs" variant="ghost" />
       </DeferredMenu>
-      <DropCopyButton v-else aria-label="Copy link" icon="i-mingcute-link-line" size="xs" :value="link" />
+      <DropCopyButton v-else aria-label="Copy link" size="sm" :value="link" />
       <DeferredMenu :items="menu" :content="{ align: 'end' }">
         <UiButton :aria-label="`Actions for ${drop.title}`" icon="i-mingcute-more-1-fill" size="xs" variant="ghost" />
       </DeferredMenu>

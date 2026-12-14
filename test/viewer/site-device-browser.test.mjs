@@ -13,11 +13,13 @@ import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
 // Mount the actual site frame, device frame and review dock. Only Nuxt services and unrelated UI are stubbed.
 const require = createRequire(import.meta.url)
 const root = fileURLToPath(new URL("../../", import.meta.url))
+const viewer = readFileSync(root + "app/components/DropViewer.vue", "utf8")
+const navigateSite = transpileModule(viewer.match(/function navigateSite\([\s\S]*?\n\}/)[0], {}).outputText
 const components = new Map()
 const candidates = []
 let styles = readFileSync(require.resolve("tailwindcss/preflight.css"), "utf8")
 styles += readFileSync(root + "node_modules/@vite-hub/ui/dist/styles.css", "utf8")
-for (const name of ["ViewerSiteFrame", "ViewerDevice", "ViewerReviewDock"]) {
+for (const name of ["ViewerSite", "ViewerSiteComments", "ViewerSiteFrame", "ViewerDevice", "ViewerReviewDock"]) {
   const { descriptor } = parse(readFileSync(`${root}app/components/viewer/${name}.vue`, "utf8"))
   const id = `data-v-${name}`
   let code = transpileModule(compileScript(descriptor, { id, inlineTemplate: true }).content, {
@@ -38,13 +40,31 @@ styles += utilities.build([...candidates, "absolute", "z-30", "fixed", "z-[60]"]
 const entry = `
   import * as Vue from "vue"
   import * as VueUse from "@vueuse/core"
-  import Site from "ViewerSiteFrame"
+  import Site from "ViewerSite"
+  import Frame from "ViewerSiteFrame"
+  import Comments from "ViewerSiteComments"
+  import { useSitePreview } from "${root}app/composables/useSitePreview.ts"
+  import { textValue } from "${root}shared/utils/text.ts"
   import Device from "ViewerDevice"
   import Dock from "ViewerReviewDock"
   import { useKeyboardOpen } from "${root}app/composables/useKeyboardOpen.ts"
   import { usePasteSend } from "${root}app/composables/usePasteSend.ts"
   import { frameScrollKey } from "${root}app/utils/frame-scroll-key.ts"
   Object.assign(window, Vue, VueUse, { frameScrollKey, useKeyboardOpen, usePasteSend })
+  const route = Vue.reactive({ query: Object.fromEntries(new URLSearchParams(location.search)) })
+  window.useRoute = () => route
+  window.textValue = textValue
+  window.useSetQuery = () => patch => {
+    const url = new URL(location.href)
+    for (const [key, value] of Object.entries(patch))
+      value === undefined ? url.searchParams.delete(key) : url.searchParams.set(key, value)
+    history.replaceState(null, "", url)
+    route.query = Object.fromEntries(url.searchParams)
+  }
+  window.useRequestURL = () => new URL(location.href)
+  window.useMe = () => ({ data: Vue.ref(null) })
+  window.useExtension = () => ({ prompt: Vue.ref(true), link: Vue.ref("/extension") })
+  window.COMMENT_ICON = "comment"
   window.reviewing = Vue.ref(false)
   window.device = Vue.ref({ on: false, id: "iphone", width: 393, height: 852, zoom: null })
   window.useDeviceSize = () => device
@@ -53,13 +73,29 @@ const entry = `
   window.paletteOpened = 0
   window.usePaletteOpener = () => () => window.paletteOpened++
   window.injectDrop = () => undefined
+  window.injectDropComments = () => ({})
   window.useTabCapture = () => ({ active: Vue.ref(false), exact: Vue.ref(true) })
   window.injectReviewDraft = () => ({ body: Vue.ref(""), clear() {}, images: { picks: Vue.ref([]) }, scope: Vue.ref("site") })
   const app = Vue.createApp({
     setup() {
       const dock = Vue.ref(null)
+      const drop = Vue.ref({ title: "Site", siteUrl: "https://site.test", canComment: true, ...window.fixture?.drop })
+      const comments = Vue.ref(window.fixture?.comments ?? [])
+      const preview = window.preview = useSitePreview(drop, comments)
+      const site = preview
+      const threadComment = Vue.computed(() => preview.scoped(comments.value).find(item => item.n === Number(route.query.comment)))
+      const threadVisible = Vue.ref(true)
+      const hideComments = () => threadVisible.value = false
+      ${navigateSite}
       return () => [
-        Vue.h(Site, { drop: { title: "Site", siteUrl: "https://site.test" }, address: "https://site.test/", reviewing: reviewing.value, dockTop: dock.value?.top }),
+        Vue.h(Site, {
+          drop: drop.value, comments: preview.scoped(comments.value), screenshots: new Map(),
+          address: preview.address.value?.href, build: preview.build.value, reviewing: reviewing.value,
+          dockTop: dock.value?.top, onNavigate: navigateSite, onComment: () => reviewing.value = true,
+          onBrowse: () => reviewing.value = false, onCommit: preview.identify,
+          onCopyLink: comment => window.copied = preview.link("https://drop.test/", comment),
+        }),
+        threadVisible.value && threadComment.value && Vue.h("aside", { "aria-label": "Linked thread" }, threadComment.value.body),
         Vue.h(Dock, { ref: dock, open: false, heading: "none" }, {
           toolbar: () => ["Preview tools", "Device mode", "Comments", "Details", "Share"].map(label =>
             Vue.h("button", { style: { display: "inline-flex", flexShrink: 0 } }, label)),
@@ -68,10 +104,22 @@ const entry = `
     },
   })
   app.component("ViewerDevice", Device)
-  app.component("UiButton", { props: ["label", "icon"], setup: (props, { attrs }) => () => Vue.h("button", attrs, props.label || "←") })
-  app.component("UiInput", { props: ["modelValue"], setup: props => () => Vue.h("input", { value: props.modelValue }) })
+  app.component("ViewerSiteFrame", Frame)
+  app.component("ViewerSiteComments", Comments)
+  app.component("UiTooltip", { setup: (_, { slots }) => () => slots.default() })
+  app.component("UiButton", { props: ["label", "icon", "to"], setup: (props, { attrs }) => () =>
+    Vue.h(props.to ? "a" : "button", { ...attrs, href: props.to }, props.label || "←") })
+  app.component("UiInput", { props: ["modelValue"], setup: (props, { emit }) => () =>
+    Vue.h("input", { value: props.modelValue, onInput: event => emit("update:modelValue", event.target.value) }) })
   app.mount("#app")
 `
+components.set(
+  "fixture-ui",
+  `
+  export * from "${root}node_modules/@vite-hub/ui/dist/parts/components/device-frame.js"
+  export * from "${root}node_modules/@vite-hub/ui/dist/parts/components/relative-time.js"
+`,
+)
 const bundle = await build({
   configFile: false,
   logLevel: "silent",
@@ -79,8 +127,7 @@ const bundle = await build({
   resolve: {
     alias: [
       { find: "#shared", replacement: root + "shared" },
-      // The ViteHub UI root also loads its Vue components; the device frame alone needs no SFC compiler.
-      { find: /^vite-hub\/ui$/, replacement: root + "node_modules/@vite-hub/ui/dist/parts/components/device-frame.js" },
+      { find: /^vite-hub\/ui$/, replacement: "fixture-ui" },
     ],
   },
   plugins: [
@@ -247,3 +294,182 @@ test("Ctrl+K on the site under review opens Drop's palette once Drop answers its
     await browser.close()
   }
 }, 30_000)
+
+const buildUrl = "https://pr42.preview.test"
+const commit = "abc1234".repeat(5) + "abc12"
+const details = "/plans?billing=yearly&team=a%2Bb#compare"
+async function review(browser, { canComment = true, blocked = false, redirects = false, deployed = commit } = {}) {
+  const page = await browser.newPage()
+  const errors = []
+  page.on("pageerror", (error) => errors.push(error.message))
+  page.setDefaultTimeout(5000)
+  const comments = [buildUrl + details, "https://pr43.preview.test/about"].map((url, i) => ({
+    n: i + 1,
+    id: String(i + 1),
+    page: url,
+    build: i ? { pr: "43", commit: "123abcd" } : undefined,
+    body: i ? "Another build" : "Which price includes tax?",
+    authorName: "Ada",
+    authorId: "ada",
+    resolved: false,
+    replies: [],
+    createdAt: 1,
+  }))
+  const fixture = { drop: { siteUrl: "https://*.preview.test", canComment }, comments }
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname === "/fixture.js") return route.fulfill({ contentType: "text/javascript", body: script })
+    if (url.pathname === "/review.js") return route.fulfill({ contentType: "text/javascript", body: REVIEW_SCRIPT })
+    if (redirects && url.origin === buildUrl && url.pathname === "/plans")
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<script>location.replace(${JSON.stringify(`/plans/${url.search}`)} + location.hash)</script>`,
+      })
+    if (url.hostname.endsWith(".preview.test"))
+      return route.fulfill({
+        contentType: "text/html",
+        headers: blocked ? { "X-Frame-Options": "DENY" } : {},
+        body: `<meta name="vitehub:build" content='${url.origin === buildUrl ? JSON.stringify({ repository: "example/store", commit: deployed }) : "{}"}'>
+             <button onclick="history.pushState({}, '', '/billing?tab=tax#vat'); this.textContent='Moved'">Next</button>
+             <script src="https://drop.test/review.js"></script>`,
+      })
+    return route.fulfill({
+      contentType: "text/html",
+      body: `<style>${styles} #app{display:flex;flex-direction:column;height:100vh}</style>
+      <div id="app"></div><script>window.fixture=${JSON.stringify(fixture)}</script><script type="module" src="/fixture.js"></script>`,
+    })
+  })
+  return { page, errors }
+}
+
+test("a wildcard review chooses a build, copies a page comment and reopens its exact address", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, errors } = await review(browser)
+    await page.goto("https://drop.test/")
+    await page.getByRole("heading", { name: "Choose a preview" }).waitFor()
+    assert.equal(await page.locator("iframe").count(), 0)
+    assert.equal(await page.getByText("Install the extension").isVisible(), false)
+    const input = page.getByLabel("Address to review")
+    await input.fill("https://pr42.preview.test.evil.test/")
+    await input.press("Enter")
+    await page.getByRole("alert").waitFor()
+    assert.equal(await page.locator("iframe").count(), 0)
+    await input.fill(buildUrl + "/")
+    await input.press("Enter")
+    await page.waitForURL((url) => url.searchParams.get("commit") === commit)
+    await page.getByRole("button", { name: "Comment", exact: true }).click()
+    await page.locator(".cursor-crosshair").waitFor()
+    await page.getByRole("button", { name: "Browse" }).click()
+    await page.getByRole("button", { name: "Review overview" }).click()
+    assert.equal(await page.getByText("Another build").count(), 0)
+    await page.getByLabel("Copy link to comment #1").click()
+    const link = new URL(await page.evaluate(() => window.copied))
+    assert.equal(link.searchParams.get("preview"), "pr42")
+    assert.equal(link.searchParams.get("commit"), commit)
+    assert.equal(link.searchParams.get("comment"), "1")
+    assert.equal(link.searchParams.get("path"), details)
+    await page.goto(link.href)
+    const direct = page.getByRole("link", { name: "Open page in new tab" })
+    assert.equal(await direct.getAttribute("href"), buildUrl + details)
+    await page.goto("https://drop.test/?comment=1")
+    assert.equal(await direct.getAttribute("href"), buildUrl + details)
+    await page.goto("https://drop.test/?comment=2")
+    await page.getByText("PR #43 · 123abcd").waitFor()
+    const restored = new URL(await page.evaluate(() => preview.link("https://drop.test/")))
+    assert.equal(restored.searchParams.get("pr"), "43")
+    assert.equal(restored.searchParams.get("commit"), "123abcd")
+    assert.deepEqual(errors, [])
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("in-frame navigation updates the shared page without reloading the preview", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, errors } = await review(browser)
+    await page.goto("https://drop.test/?preview=pr42&pr=42&commit=abc1234")
+    const frame = page.frameLocator("iframe")
+    await frame.getByText("Next").click()
+    const path = "/billing?tab=tax#vat"
+    await page.waitForURL((url) => url.searchParams.get("path") === path)
+    assert.equal(await frame.getByRole("button", { name: "Moved" }).count(), 1)
+    assert.equal(await page.evaluate(() => preview.page.value), buildUrl + path)
+    const copied = await page.evaluate(() => preview.link("https://drop.test/"))
+    const address = page.getByLabel("Address of the page under review")
+    await address.fill(buildUrl + "/")
+    await address.press("Enter")
+    await frame.getByText("Next").waitFor()
+    await page.goto(copied)
+    assert.equal(await page.getByLabel("Address of the page under review").inputValue(), buildUrl + path)
+    await page.getByText("PR #42 · abc1234").waitFor()
+    await address.fill("https://pr43.preview.test/")
+    await address.press("Enter")
+    await page.waitForURL("https://drop.test/?preview=pr43")
+    assert.deepEqual(errors, [])
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("a linked thread survives an initial redirect but closes on later browsing", async () => {
+  const browser = await chromium.launch()
+  try {
+    const deployed = "789def0".repeat(5) + "789de"
+    const { page, errors } = await review(browser, { redirects: true, deployed })
+    await page.goto("https://drop.test/?comment=1&pr=42&commit=abc1234")
+    const direct = page.getByRole("link", { name: "Open page in new tab" })
+    await page.waitForFunction(() => preview.address.value.pathname === "/plans/")
+    assert.equal(new URL(await direct.getAttribute("href")).pathname, "/plans/")
+    const thread = page.getByRole("complementary", { name: "Linked thread" })
+    assert.equal(await thread.textContent(), "Which price includes tax?")
+    assert.equal(new URL(page.url()).searchParams.get("comment"), "1")
+    const copied = new URL(await page.evaluate(() => preview.link("https://drop.test/")))
+    assert.equal(copied.searchParams.get("commit"), deployed)
+    await page.frameLocator("iframe").getByRole("button", { name: "Next" }).click()
+    await page.waitForURL((url) => !url.searchParams.has("comment") && url.searchParams.has("path"))
+    await thread.waitFor({ state: "hidden" })
+    assert.deepEqual(errors, [])
+  } finally {
+    await browser.close()
+  }
+}, 30_000)
+
+test("submitting the original preview address retries it after an initial redirect", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, errors } = await review(browser, { redirects: true })
+    await page.goto("https://drop.test/?preview=pr42&path=/plans")
+    await page.waitForFunction(() => preview.address.value.pathname === "/plans/")
+    await page.route(buildUrl + "/plans", (route) => route.fulfill({ contentType: "text/html", body: "Plans" }))
+    const address = page.getByRole("textbox", { name: "Address of the page under review" })
+    await address.fill(buildUrl + "/plans")
+    await address.press("Enter")
+    await page.frameLocator("iframe").getByText("Plans", { exact: true }).waitFor()
+    assert.deepEqual(errors, [])
+  } finally {
+    await browser.close()
+  }
+}, 20_000)
+
+test("a read-only link has an escape from a blocked frame and ignores another build's thread", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, errors } = await review(browser, { canComment: false, blocked: true })
+    await page.goto("https://drop.test/?preview=pr42&path=/plans&comment=2")
+    const direct = page.getByRole("link", { name: "Open page in new tab" })
+    assert.equal(await direct.getAttribute("href"), buildUrl + "/plans")
+    assert.equal(await direct.getAttribute("target"), "_blank")
+    assert.equal(await page.getByRole("button", { name: "Comment", exact: true }).count(), 0)
+    await page.getByRole("button", { name: "Review overview" }).click()
+    assert.equal(await page.getByText("Another build").count(), 0)
+    assert.equal(await page.getByText("Install the extension").count(), 0)
+    await page.getByRole("button", { name: "All previews" }).click()
+    await page.getByRole("heading", { name: "Choose a preview" }).waitFor()
+    assert.equal(new URL(page.url()).search, "")
+    assert.deepEqual(errors, [])
+  } finally {
+    await browser.close()
+  }
+}, 20_000)

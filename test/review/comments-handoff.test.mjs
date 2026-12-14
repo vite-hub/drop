@@ -125,6 +125,7 @@ test("a stale session cookie does not embed a tools session for a signed-out vis
 test.each([
   { roles: ["console", "comments-read", "comments-write"], read: true, comment: true },
   { roles: ["console", "comments-read"], read: true, comment: false },
+  { roles: ["console", "comments-read", "comments-write"], signedIn: true, read: true, comment: true },
   { roles: ["console"], read: false, comment: false },
   { kind: "guest", roles: ["comments-read", "comments-write"], read: false, comment: false },
   { kind: "guest", roles: ["comments-read", "comments-write"], signedIn: true, read: false, comment: false },
@@ -160,8 +161,33 @@ test.each([
       body: JSON.stringify({ page, body: "Feedback on Drop's page" }),
     }),
   )
-  if (comment) assert.equal(created.ok, true, await created.text())
-  else assert.equal(created.status, 403)
+  if (comment) {
+    assert.equal(created.ok, true, await created.clone().text())
+    const { data: thread } = await created.json()
+    assert.equal(thread.author.id, signedIn ? who.userId : "site-access:visitor")
+    const resolve = await api.fetch(
+      new Request(`${origin}/_vitehub/comments/threads/${thread.id}/resolve`, {
+        method: "POST",
+        headers: { cookie: credentials, origin },
+      }),
+    )
+    assert.equal(resolve.status, 403)
+  } else {
+    assert.equal(created.status, 403)
+    const upload = await api.fetch(
+      new Request(`${origin}/_vitehub/comments/attachments`, {
+        method: "POST",
+        headers: { cookie: credentials, origin, "content-type": "application/json" },
+        body: JSON.stringify({
+          subject: { kind: "page", id: page },
+          name: "image.png",
+          type: "image/png",
+          data: "AAAA",
+        }),
+      }),
+    )
+    assert.equal(upload.status, 403)
+  }
   const pageThreads = await api.fetch(
     new Request(`${origin}/_vitehub/comments/threads?page=${page}`, {
       headers: { cookie: credentials },

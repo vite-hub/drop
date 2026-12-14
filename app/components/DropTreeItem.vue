@@ -23,6 +23,7 @@ const { data: me } = useMe()
 const changeable = computed(() => !props.drop.owner && (!props.drop.teamFolder || me.value?.role === "admin"))
 const { rename, remove } = useDropActions()
 const rowEl = useTemplateRef<HTMLElement>("rowEl")
+const editEl = useTemplateRef<HTMLElement>("editEl")
 const editor = useTemplateRef("editor")
 const renaming = ref(false)
 let renameAfterMenu = false
@@ -42,9 +43,15 @@ async function saveTitle(title: string) {
   if (!(await rename(props.drop, title))) throw new Error("Couldn't rename it")
 }
 function stopRename() {
-  const focused = rowEl.value?.contains(document.activeElement)
+  const focused = editEl.value?.contains(document.activeElement)
   renaming.value = false
   if (focused) void nextTick(() => rowEl.value?.querySelector("a")?.focus())
+}
+async function submitRename(event: KeyboardEvent) {
+  if (event.isComposing || !(event.target instanceof HTMLInputElement)) return
+  event.preventDefault()
+  event.stopPropagation()
+  if ((await editor.value?.commit()) && renaming.value) stopRename()
 }
 async function leaveRename(event: FocusEvent) {
   const field = event.currentTarget
@@ -66,7 +73,7 @@ const menu = [
   ],
 ]
 
-const row = "group flex h-7 min-w-0 items-center gap-2 rounded-md pl-2 pr-1 text-sm transition-colors"
+const row = "group flex min-w-0 items-center gap-2 rounded-md pl-2 pr-1 text-sm transition-colors"
 const idle = "text-muted hover:bg-accented/60 hover:text-highlighted"
 const active = "bg-accented text-highlighted"
 const reveal = "hidden group-hover:grid group-focus-within:grid data-[state=open]:grid pointer-coarse:grid"
@@ -76,10 +83,10 @@ const reveal = "hidden group-hover:grid group-focus-within:grid data-[state=open
   <li>
     <div
       ref="rowEl"
-      :class="[row, here && !(expandable && file) ? active : idle]"
+      :class="[row, renaming ? 'min-h-7' : 'h-7', here && !(expandable && file) ? active : idle]"
       @keydown.f2.prevent="startRename"
     >
-      <div v-if="renaming" class="flex h-full min-w-0 flex-1 items-center gap-2">
+      <div v-if="renaming" ref="editEl" class="flex min-w-0 flex-1 items-center gap-2">
         <Icon
           :name="drop.kind === 'folder' && expanded ? 'i-mingcute-folder-open-line' : KIND_ICONS[drop.kind]"
           class="size-4 shrink-0 text-dimmed"
@@ -95,6 +102,7 @@ const reveal = "hidden group-hover:grid group-focus-within:grid data-[state=open
           select-on-focus
           @save="stopRename"
           @cancel="stopRename"
+          @keydown.enter.capture="submitRename"
           @focusout="leaveRename"
         />
       </div>

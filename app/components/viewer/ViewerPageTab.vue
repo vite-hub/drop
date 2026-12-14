@@ -156,6 +156,7 @@ defineExpose({ focus, close, composing })
           </li>
         </ul>
         <div v-show="canComment" class="shrink-0" :class="!mode && 'border-t border-default'">
+          <slot />
           <KeepAlive>
             <ViewerPageComposer
               :key="draftKey"

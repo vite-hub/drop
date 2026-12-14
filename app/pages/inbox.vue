@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { breakpointsTailwind } from "@vueuse/core"
 import type { InboxItem } from "#shared/inbox"
-import type { InboxView } from "~/utils/inbox"
+import type { InboxNav, InboxView } from "~/utils/inbox"
 
 useSeoMeta({ title: "Inbox", robots: "noindex, nofollow" })
 
@@ -86,6 +86,20 @@ const rows = computed(() =>
   }),
 )
 const rowIndex = computed(() => rows.value.findIndex((row) => row.id === itemId.value))
+const router = useRouter()
+const nav = computed<InboxNav | undefined>(() =>
+  showList.value
+    ? undefined
+    : {
+        at: rowIndex.value,
+        hasMore: Boolean(next.value),
+        items: rows.value.map((row) => ({
+          id: row.id,
+          title: row.drop?.title ?? (row.subject || row.body),
+          to: router.resolve({ path: "/inbox", query: { ...viewQuery.value, ...inboxQuery(row) } }).fullPath,
+        })),
+      },
+)
 const scroll = useTemplateRef("scroll")
 if (import.meta.client) {
   watchEffect(() => {
@@ -98,13 +112,13 @@ if (import.meta.client) {
   })
 }
 async function step(by: number) {
-  if (composing.value || document.querySelector('[aria-modal="true"], :modal')) return
+  if (composing.value || document.querySelector('[aria-modal="true"], :modal')) return false
   const index = rowIndex.value < 0 ? (by > 0 ? 0 : rows.value.length - 1) : rowIndex.value + by
   if (index === rows.value.length && next.value) await list.value.more()
   const item = rows.value[index]
-  if (!item) return
-  await go({ ...viewQuery.value, ...inboxQuery(item) })
+  if (!item || (await go({ ...viewQuery.value, ...inboxQuery(item) }))) return false
   scroll.value?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" })
+  return true
 }
 
 useEventListener(
@@ -137,7 +151,13 @@ useEventListener(
   { capture: true },
 )
 
-const recent = shallowRef<{ item: InboxItem; thread: InboxItem[]; quiet?: boolean }>()
+const recent = shallowRef<{
+  item: InboxItem
+  thread: InboxItem[]
+  quiet?: boolean
+  reopen?: boolean
+  snoozeUntil?: number
+}>()
 const undoMs = 8000
 const undoTimer = useTimeoutFn(() => (recent.value = undefined), undoMs, { immediate: false })
 watch(view, () => (recent.value = undefined))
@@ -158,21 +178,24 @@ async function undoDone() {
   saving.value = change.item
   undoTimer.stop()
   later.forget(change.thread.map((entry) => entry.id))
-  const restored = await list.value.changeDone(change.thread, false)
+  const restored = await list.value.changeDone(
+    change.thread,
+    change.snoozeUntil ? { snoozeUntil: null } : { done: false },
+  )
   saving.value = undefined
   if (!restored) undoTimer.start()
   else if (recent.value === change) {
     recent.value = undefined
-    await open(change.item)
+    if (change.reopen && !change.snoozeUntil) await open(change.item)
   }
 }
 
 const notify = useNotify()
-async function finish(item: InboxItem) {
+async function finish(item: InboxItem, snoozeUntil?: number, group?: InboxItem[]) {
   if (saving.value) return false
   saving.value = item
   const source = list.value
-  let thread = inboxThread(items.value, item)
+  let thread = group ?? inboxThread(items.value, item)
   later.forget(thread.map((entry) => entry.id))
   const index = rowIndex.value
   const current = itemId.value
@@ -190,13 +213,13 @@ async function finish(item: InboxItem) {
       return false
     }
   }
-  const completed = await source.changeDone(thread, complete)
+  const completed = await source.changeDone(thread, snoozeUntil ? { snoozeUntil } : { done: complete })
   if (!completed || source !== list.value) {
     saving.value = undefined
     return completed
   }
   if (!done.value) {
-    recent.value = { item, thread }
+    recent.value = { item, thread, snoozeUntil, reopen: thread.some((entry) => entry.id === current) }
     undoTimer.start()
   }
   if (current === itemId.value && index >= 0 && !selected.value) {
@@ -217,9 +240,9 @@ const later = inboxAutoDone({
     const thread = inboxDoneTargets(entries.length ? entries : [item], true)
     if (!thread.length) return
     later.forget(thread.map((entry) => entry.id))
-    if (!(await pending.changeDone(thread, true, { keepalive: closing })) || closing) return
+    if (!(await pending.changeDone(thread, { done: true }, { keepalive: closing })) || closing) return
     if (view.value !== "messages") return
-    recent.value = { item, thread, quiet: true }
+    recent.value = { item, thread, quiet: true, reopen: true }
     undoTimer.start()
     announcement.value = `Moved to Done: ${item.subject || item.body}`
   },
@@ -278,6 +301,12 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
 
 <template>
   <div class="contents">
+    <p
+      role="status"
+      class="console-target pointer-events-none fixed top-3 left-1/2 z-50 hidden -translate-x-1/2 rounded-full bg-inverted px-3 py-1.5 text-xs font-medium whitespace-nowrap text-inverted shadow-sm"
+    >
+      ViteHub Console · Feedback on /inbox
+    </p>
     <WorkspacePanel
       v-if="showList"
       id="inbox-list"
@@ -366,7 +395,7 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
               v-model:expanded="expanded"
               :compact="compact"
               :restore="done"
-              :finish="done ? finish : undefined"
+              :finish="finish"
               :items="items"
               :leaving="leaving"
               :selected="itemId"
@@ -384,8 +413,13 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
             class="relative flex shrink-0 items-center gap-2 border-t border-default px-4 py-2 text-sm"
             role="status"
           >
-            <Icon class="size-4 shrink-0 text-muted" name="i-mingcute-check-line" />
-            <span class="min-w-0 flex-1 truncate">{{ recent.item.subject }}</span>
+            <Icon
+              class="size-4 shrink-0 text-muted"
+              :name="recent.snoozeUntil ? 'i-mingcute-time-line' : 'i-mingcute-check-line'"
+            />
+            <span class="min-w-0 flex-1 truncate">{{
+              recent.snoozeUntil ? `Snoozed until ${reminderTime(recent.snoozeUntil)}` : recent.item.subject
+            }}</span>
             <UiButton
               label="Undo"
               class="pointer-coarse:min-h-11"
@@ -411,6 +445,7 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
           :key="`${dropId}@${version ?? ''}`"
           :version="version"
           :step="step"
+          :nav="nav"
           :action="inboxAction"
           :undo="{ available: undoAvailable, run: runUndo }"
         >
@@ -461,6 +496,11 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
 </template>
 
 <style scoped>
+html.vitehub-comment-mode .console-target,
+html:has(> vitehub-comments:focus-within) .console-target {
+  display: block;
+}
+
 .undo-time {
   animation: undo-time var(--undo-duration) linear forwards;
 }

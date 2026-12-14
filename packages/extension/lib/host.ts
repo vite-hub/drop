@@ -90,7 +90,7 @@ const DROP_WINDOW = { "copy-link": "copy", "copy-prompt": "prompt" } as const
 
 async function openInDrop(
   origin: string,
-  { target, what, comment, reply }: Extract<ReviewHostRequest, { type: "open" }>,
+  { target, what, path, comment, reply }: Extract<ReviewHostRequest, { type: "open" }>,
   expected: string,
 ) {
   const held = await reviewSession(origin, target, { expected })
@@ -100,9 +100,12 @@ async function openInDrop(
   url.hash = encodeURIComponent(held.token)
   if (what === "share") url.search = "share=1"
   if (what === "copy-link" || what === "copy-prompt") url.search = DROP_WINDOW[what]
-  if (comment) {
-    url.searchParams.set("comment", String(comment))
-    if (reply) url.searchParams.set("reply", reply)
+  if (what !== "copy-prompt") {
+    if (path && path !== "/") url.searchParams.set("path", path)
+    if (comment) {
+      url.searchParams.set("comment", String(comment))
+      if (reply) url.searchParams.set("reply", reply)
+    }
   }
   if (what === "review" || what === "share") await browser.tabs.create({ url: url.href })
   else await browser.windows.create({ url: url.href, type: "popup", width: 420, height: 360 })
