@@ -259,7 +259,7 @@ const boxes = {
   },
 }
 const DICTATED =
-  "The second option reads better on a phone, but the button under it wraps onto two lines and the price " +
+  "As noted in ./README.md, the second option reads better on a phone, but the button wraps and the price " +
   "moves below the fold. Could the button keep one line and the price stay next to it?"
 
 async function open(browser, box, flag) {

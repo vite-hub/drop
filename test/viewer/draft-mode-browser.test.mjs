@@ -40,7 +40,13 @@ async function open(markdown = source, name = "draft-mode.md") {
     return route.fulfill({
       contentType: "text/html; charset=utf-8",
       body: `<iframe sandbox="${previewSandbox("markdown")}" srcdoc="${escaped}" style="width:100vw;height:100vh;border:0"></iframe>
-        <script>window.posts = []; addEventListener("message", (e) => { if (e.data?.__drop) window.posts.push(e.data); });
+        <textarea></textarea>
+        <script>window.posts = []; addEventListener("message", (e) => {
+          if (!e.data?.__drop) return;
+          window.posts.push(e.data)
+          if (e.data.type === "edit-at") document.querySelector("textarea").focus()
+          if (e.data.type === "selection" && e.data.quote) document.querySelector("iframe").focus()
+        });
         window.toFrame = (m) => document.querySelector("iframe").contentWindow.postMessage({ __drop: true, ...m }, "*");</script>`,
     })
   })
@@ -237,4 +243,83 @@ test("an answered draft offers Use, Edit, Use notes and the trash to people Drop
   await frame.waitForFunction(() => !("dropDraftTools" in document.documentElement.dataset))
   assert.equal(await use.isVisible(), false)
   await page.close()
+})
+
+test("only an editable document sends a caret, leaving links, drafts and word selections alone", async () => {
+  const { page, frame, posted, nextPost } = await open()
+  try {
+    const paragraph = frame.getByText("Packing list comes later.")
+    await paragraph.click()
+    await page.waitForTimeout(300)
+    assert.deepEqual(await posted("edit-at"), [])
+    await page.evaluate(() => window.toFrame({ type: "editable", on: true }))
+    await frame.waitForFunction(() => document.documentElement.hasAttribute("data-drop-editable"))
+    await paragraph.dblclick({ position: { x: 16, y: 10 } })
+    await page.waitForTimeout(300)
+    assert.ok(await frame.evaluate(() => getSelection().toString()))
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), "IFRAME")
+    const clicks = (await posted("edit-at")).length
+    await frame.locator(".drop-draft-notes").click()
+    await frame.locator("a[href='https://example.com/map']").first().click()
+    await page.waitForTimeout(300)
+    assert.equal((await posted("edit-at")).length, clicks)
+    await paragraph.click({ position: { x: 16, y: 10 } })
+    const { point } = await nextPost("edit-at", clicks)
+    await page.keyboard.type("d")
+    assert.equal(await page.locator("textarea").inputValue(), "d")
+    assert.deepEqual(point.blocks[point.index], ["p", "Packing list comes later."])
+    assert.ok(point.offset > 0 && point.offset < 6)
+  } finally {
+    await page.close()
+  }
+})
+
+test("a reader click after an image inserts in the synced paragraph", async () => {
+  const { getSchema } = await import("@tiptap/core")
+  const { EditorState } = await import("@tiptap/pm/state")
+  const { liveEditor } = await import("../../server/utils/live-editor.ts")
+  const { editorPosition } = await import("../../app/utils/editor-position.ts")
+  const markdown = "![Map](map.png)\n\nSecond stop."
+  const { page, frame, nextPost } = await open(markdown, "trip-map.md")
+  try {
+    await page.evaluate(() => window.toFrame({ type: "editable", on: true }))
+    await frame.waitForFunction(() => document.documentElement.hasAttribute("data-drop-editable"))
+    await frame.getByText("Second stop.", { exact: true }).click({ position: { x: 1, y: 8 } })
+    const { point } = await nextPost("edit-at", 0)
+    const schema = getSchema(liveEditor.extensions())
+    const doc = schema.nodeFromJSON(await liveEditor.fromMarkdown(markdown))
+    const pos = editorPosition(doc, point, schema.nodeFromJSON(await liveEditor.fromMarkdown(markdown)))
+    assert.equal(typeof pos, "number")
+    assert.equal(EditorState.create({ doc }).tr.insertText("Our ", pos).doc.lastChild.textContent, "Our Second stop.")
+  } finally {
+    await page.close()
+  }
+})
+
+test("reader counts bare cells and the newline before a second line", async () => {
+  const { page, frame, nextPost } = await open(
+    "| Status |\n| --- |\n| Pending |\n\nPending\n\nHere  \nNow\n",
+    "hard-break.md",
+  )
+  try {
+    await page.evaluate(() => window.toFrame({ type: "editable", on: true }))
+    await frame.waitForFunction(() => document.documentElement.hasAttribute("data-drop-editable"))
+    await frame
+      .locator("article > p")
+      .first()
+      .click({ position: { x: 1, y: 8 } })
+    const blocks = [
+      ["th/p", "Status"],
+      ["td/p", "Pending"],
+      ["p", "Pending"],
+      ["p", "Here\nNow"],
+    ]
+    assert.deepEqual((await nextPost("edit-at", 0)).point, { blocks, index: 2, offset: 0 })
+    const last = frame.locator("article > p").last()
+    const box = await last.boundingBox()
+    await last.click({ position: { x: 1, y: box.height - 8 } })
+    assert.deepEqual((await nextPost("edit-at", 1)).point, { blocks, index: 3, offset: 5 })
+  } finally {
+    await page.close()
+  }
 })

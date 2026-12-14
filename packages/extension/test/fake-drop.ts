@@ -72,6 +72,7 @@ export function createFakeDrop(drop = DROP) {
     refreshGate: undefined as Promise<void> | undefined,
     reviewScript: "",
     presence: true,
+    wholePageComments: false,
     reader: { ...READER, image: null as string | null },
   }
 
@@ -273,7 +274,10 @@ export function createFakeDrop(drop = DROP) {
         counts.index++
         const tag = etag()
         if (request.headers.get("if-none-match") === tag) return new Response(null, { status: 304 })
-        return json({ origins: indexed() }, { headers: { etag: tag } })
+        return json(
+          { origins: indexed(), ...(options.wholePageComments ? { wholePageComments: true } : {}) },
+          { headers: { etag: tag } },
+        )
       }
       case "/api/review/notes/targets": {
         if (!signedIn) return json({ error: "unauthorized" }, { status: 401 })

@@ -1,4 +1,6 @@
-import { commentPasteBody, commentPasteText } from "vite-hub/ui/headless"
+import { find } from "linkifyjs"
+import { commentPasteText } from "vite-hub/ui/headless"
+import { readCommentPaste } from "#shared/comment-paste"
 
 export type PastedDraft = { write: (text: string) => void }
 
@@ -9,7 +11,7 @@ export function usePasteSend() {
     const field = event.target
     if (event.defaultPrevented || !(field instanceof HTMLTextAreaElement) || field.closest("[data-suggestion]")) return
     const data = event.clipboardData
-    const pasted = data && commentPasteBody(data)
+    const pasted = data && readCommentPaste(data, find)
     if (!pasted) return
     const text = commentPasteText(field, pasted)
     if (text !== field.value) {

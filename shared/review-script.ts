@@ -4,6 +4,7 @@ import { buildMetaName } from "@vite-hub/forge/build"
 import { commentImageCover, commentPasteText, commentPlaceholder, placeCommentCard } from "vite-hub/ui/headless"
 import DROP_MARK from "./drop-mark.svg?raw"
 import { COMMENT_ICON_SVG } from "./comment-icon"
+import { readCommentPaste } from "./comment-paste"
 import { ELEMENT_NAMING, INK, KEY_SCROLL, PALETTE_KEY } from "./plan-runtime"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
 import { REPLY_FACES, replyFacesCss } from "./reply-faces"
@@ -488,6 +489,7 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
       const next = found.destination;
       drop = bridge.drop = next.drop;
       bridge.targets = next.targets;
+      bridge.wholePageComments = next.wholePageComments === true;
       targetId = next.target || next.targets[0].id;
       resumes++; reads++;
       if (!found.session) {
@@ -495,6 +497,7 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
         throw new Error("Your Drop connection changed. Press Send again to send to " + next.drop + " · " + targetName() + ".");
       }
       save(found.session);
+      actions.update();
       return;
     }
     save(found);
@@ -592,6 +595,7 @@ const SIGN_IN_FIRST = String.raw`try { await ensureToken(); }
 export function reviewScript({ host }: { host: "page" | "extension" }) {
   const page = host === "page"
   const signInFirst = page ? SIGN_IN_FIRST : ""
+  const allowsWholePage = page ? "true" : "bridge.wholePageComments === true"
   return String.raw`(() => {
   ${page ? PAGE_HEADER : EXTENSION_HEADER}
   // The toolbar's listeners, timers and requests stop with this signal, when the toolbar comes off the page (below).
@@ -707,7 +711,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     actions: () => [
       ...folderActions(),
       { id: "comments", label: "Comments", icon: ICON.comment, group: "Comments", bar: true, named: true, pressed: !draw.hidden || !pop.hidden, count: openCount, title: commentsTitle, press: () => pressComment(false) },
-      { id: "page", label: "Comment on the whole page", icon: ICON.comment, group: "Comments", press: () => pressComment(true) },
+      ...(${allowsWholePage} ? [
+        { id: "page", label: "Comment on the whole page", icon: ICON.comment, group: "Comments", press: () => pressComment(true) },
+      ] : []),
       ...(waitingAll || threads.some((item) => item.waiting) ? [
         // Copy prompt shows while a thread anywhere on the site waits for an answer, as Drop's prompt counts them, not
         // only this page's: an agent's reply ends the wait.
@@ -1662,6 +1668,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     button.title = text + " (Enter)";
   }
   ${LINKIFY}
+  const readPastedNote = ${readCommentPaste.toString()};
   const pastedNote = ${commentPasteText.toString()};
   function composer(form) {
     const note = $("textarea", form), files = $(".files", form), input = $("input[type=file]", form), msg = $(".msg", form);
@@ -1718,13 +1725,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       if (!data || e.defaultPrevented) return;
       const pasted = Array.from(data.files).filter((file) => file.type.startsWith("image/"));
       if (pasted.length) { e.preventDefault(); add(pasted); return; }
-      if (data.files.length || (trustedOnly && !e.isTrusted)) return;
-      // This script runs without Vue. Keep links and pictures in the draft, as the comment composer does.
-      const text = data.getData("text/plain");
-      if (!text.trim() || data.getData("text/uri-list") || linkify.find(text, "url").length) return;
-      if (/<(?:a\s[^>]*\bhref\s*=|img\b)/i.test(data.getData("text/html"))) return;
-      if (/\b(?:[a-z][a-z\d+.-]*:\/\/|www\.|mailto:|tel:|sms:)\S/i.test(text)) return;
-      if (/\[[^\]\n]*\]\s*(?:\([^\n)]*\)|\[[^\]\n]*\])|<[^<>\s@]+@[^<>\s@]+>/u.test(text)) return;
+      if (trustedOnly && !e.isTrusted) return;
+      const text = readPastedNote(data, linkify.find);
+      if (!text) return;
       const before = note.value, next = pastedNote(note, text);
       const sendNow = () => { if (!note.readOnly) { armed = true; form.requestSubmit(); } };
       const room = note.maxLength - before.length + note.selectionEnd - note.selectionStart;
@@ -2411,6 +2414,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       }
       // After a session ended, this click opens the popup again and the note is kept.
       await ensureToken(true);
+      if (area.wholePage && !(${allowsWholePage})) throw new Error("This Drop doesn't support whole-page comments.");
       const data = {
         body: body.slice(0, 4000), page: reviewLocation().path,
         requestId: uuid(),
