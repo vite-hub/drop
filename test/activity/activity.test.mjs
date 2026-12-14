@@ -244,7 +244,7 @@ test("a link in a folder doesn't bring the drop it points to into that folder", 
   assert.deepEqual(fact.folderIds, [])
 })
 
-test("site comments land on the site, or on its screenshot, and never on a drop their metadata names elsewhere", async () => {
+test("site comments belong to the site even when their metadata points to a screenshot or another drop", async () => {
   folder("shelf")
   insertDrop("site", { kind: "site", parent_id: "shelf", site_url: "https://example.com" })
   insertDrop("shot", { kind: "image", parent_id: "site" })
@@ -264,7 +264,7 @@ test("site comments land on the site, or on its screenshot, and never on a drop 
     (await since()).map(({ dropId, folderIds }) => [dropId, folderIds]),
     [
       ["site", ["shelf"]],
-      ["shot", ["shelf"]],
+      ["site", ["shelf"]],
       ["site", ["shelf"]],
       ["site", ["shelf"]],
     ],
