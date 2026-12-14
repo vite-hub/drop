@@ -410,7 +410,7 @@ test("a file browser stays wide when its Markdown mentions data-wide", async () 
     "files-wide-marker.md",
     async () => "::files\n```md [layout.md]\nA data-wide attribute marks a wide block.\n```\n::",
   )
-  assert.match(html, /<div class="cfs" data-wide/)
+  assert.match(html, /<div class="cfs"[^>]* data-wide/)
   assert.match(html, /<p>A data-wide attribute marks a wide block\.<\/p>/)
 })
 
