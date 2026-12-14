@@ -120,7 +120,7 @@ async function run(drop: string) {
       }"
       :items="[
         { value: 'hosted', label: 'Drop', description: 'drop.vitehub.dev' },
-        { value: 'own', label: 'A team or self-hosted Drop', description: 'Use a different address' },
+        { value: 'own', label: 'A team or self-hosted Drop' },
       ]"
     >
       <template #description="{ item }">
@@ -149,7 +149,7 @@ async function run(drop: string) {
 
       <div id="address-status" aria-live="polite" class="text-sm wrap-anywhere" data-testid="drop-status">
         <p v-if="status.kind === 'idle'" class="text-muted">
-          If your browser asks, choose Allow to check this address. You’ll connect your account separately.
+          If your browser asks, choose Allow to check this address.
         </p>
         <p v-else-if="status.kind === 'asking'" class="text-muted">Choose Allow in your browser's window.</p>
         <p v-else-if="status.kind === 'checking'" class="text-muted">
@@ -160,10 +160,7 @@ async function run(drop: string) {
           <span>Found <b class="font-medium">{{ status.name }}</b> at <span class="font-mono">{{ host }}</span>.</span>
         </p>
         <div v-else-if="status.kind === 'elsewhere'" class="flex flex-col items-start gap-3 rounded-lg bg-elevated p-3">
-          <p>
-            This Drop lives at <span class="font-mono">{{ hostOf(status.home) }}</span>. Use it? Your browser may ask
-            for access to that address.
-          </p>
+          <p>This Drop lives at <span class="font-mono">{{ hostOf(status.home) }}</span>.</p>
           <UiButton size="sm" :label="`Use ${hostOf(status.home)}`" @click="useHome" />
         </div>
         <p v-else class="flex gap-2 text-error" role="alert">

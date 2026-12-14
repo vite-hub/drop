@@ -71,7 +71,7 @@ async function removeSite(origin: string) {
         <SetupDetails label="Change Drop address">
           <DropAddress v-model:choice="choice" :state="state" />
           <div v-if="moved" class="mt-3 flex flex-wrap items-center gap-3 rounded-lg bg-muted p-3 text-sm">
-            <span class="flex-1">Changing your Drop disconnects this browser. Connect again afterwards.</span>
+            <span class="flex-1">Changing your Drop disconnects this browser.</span>
             <UiButton
               label="Use this Drop"
               :loading="busy === 'deployment.set' || busy === 'deployment.reset'"
@@ -90,10 +90,7 @@ async function removeSite(origin: string) {
       </section>
 
       <section class="flex flex-col gap-2 border-t border-default pt-6" aria-labelledby="sites-heading">
-        <div class="flex flex-col gap-1">
-          <h2 id="sites-heading" class="label-mono">Saved sites</h2>
-          <p v-if="state.kept.length" class="text-muted">The hand appears automatically on these sites.</p>
-        </div>
+        <h2 id="sites-heading" class="label-mono">Saved sites</h2>
         <KeptSites :sites="state.kept" :busy="busy === 'site.keep'" @remove="removeSite" />
       </section>
     </template>

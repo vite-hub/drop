@@ -114,89 +114,68 @@ function tryIt(url: string) {
     <header class="flex items-center gap-2 border-b border-default pb-4 text-highlighted">
       <DropMark class="h-4 w-7" />
       <span class="font-semibold">Drop</span>
-      <span
-        v-if="!finished && !fromPopup && back === undefined"
-        class="ml-auto text-sm text-muted tabular-nums"
-        data-testid="step"
-        >Step {{ step }} of {{ STEPS }}</span
-      >
+      <p v-if="!finished && !fromPopup && back === undefined" class="ml-auto flex gap-1" data-testid="step">
+        <span class="sr-only">Step {{ step }} of {{ STEPS }}</span>
+        <span
+          v-for="n in STEPS"
+          :key="n"
+          aria-hidden="true"
+          class="h-1 w-5 rounded-full transition-colors duration-200 motion-reduce:transition-none"
+          :class="n <= step ? 'bg-inverted' : 'bg-accented'"
+          :data-done="n <= step"
+        />
+      </p>
     </header>
 
     <section v-if="step === 1" class="flex flex-col gap-4" data-step="what">
-      <h1 ref="heading" tabindex="-1" class="text-xl font-semibold text-balance text-highlighted outline-none">
-        Comment on any website
-      </h1>
-      <ul class="flex flex-col gap-2.5 text-pretty text-default">
-        <li class="flex gap-3">
-          <Icon name="i-mingcute-chat-1-line" class="mt-0.5 size-5 shrink-0 text-dimmed" />
-          <span>Click anything on a page and leave a comment.</span>
-        </li>
-        <li class="flex gap-3">
-          <Icon name="i-mingcute-group-2-line" class="mt-0.5 size-5 shrink-0 text-dimmed" />
-          <span>On shared reviews, your team can see and reply to your comments.</span>
-        </li>
-        <li class="flex gap-3">
-          <Icon name="i-mingcute-folder-line" class="mt-0.5 size-5 shrink-0 text-dimmed" />
-          <span>Your Drop saves comments, with screenshots when available.</span>
-        </li>
-      </ul>
+      <div class="flex flex-col gap-2">
+        <h1 ref="heading" tabindex="-1" class="text-xl font-semibold text-balance text-highlighted outline-none">
+          Comment on any website
+        </h1>
+        <p class="text-muted" data-testid="pitch">
+          Click anything on a page to leave a comment. On shared reviews, your team can reply.
+        </p>
+      </div>
       <PillSketch />
     </section>
 
     <section v-else-if="step === 2" class="flex flex-col gap-4" data-step="where">
-      <div class="flex flex-col gap-2">
-        <h1 ref="heading" tabindex="-1" class="text-xl font-semibold text-highlighted outline-none">
-          Where is your Drop?
-        </h1>
-        <p class="text-muted">
-          Choose the address you use to sign in. If your team sent you a Drop link, use the address from that link.
-        </p>
-      </div>
+      <h1 ref="heading" tabindex="-1" class="text-xl font-semibold text-highlighted outline-none">
+        Where is your Drop?
+      </h1>
       <DropAddress v-model:choice="choice" :state="state" />
     </section>
 
     <section v-else-if="!finished" class="flex flex-col gap-4" data-step="connect">
-      <div class="flex flex-col gap-2">
-        <h1 ref="heading" tabindex="-1" class="text-xl font-semibold text-highlighted outline-none">
-          Connect to your Drop
-        </h1>
-        <p class="text-muted">Save comments as yourself on <span class="font-mono break-all">{{ host }}</span>.</p>
-      </div>
-      <ol class="flex flex-col gap-4" aria-live="polite">
-        <li class="flex gap-3">
+      <h1 ref="heading" tabindex="-1" class="text-xl font-semibold text-highlighted outline-none">
+        Connect to your Drop
+      </h1>
+      <ol class="flex flex-col gap-3" aria-live="polite">
+        <li class="flex gap-3" data-testid="grant-site" :data-done="siteAccess">
           <Icon v-if="siteAccess" name="i-mingcute-check-circle-line" class="mt-0.5 size-5 shrink-0 text-success" />
           <Icon v-else name="i-mingcute-world-2-line" class="mt-0.5 size-5 shrink-0 text-muted" />
-          <div>
+          <div class="min-w-0">
             <p class="font-medium text-highlighted">{{ siteAccess ? "Site access granted" : "Allow site access" }}</p>
-            <p class="text-sm text-muted">
-              {{
-                siteAccess
-                  ? "Your browser lets the extension reach this address."
-                  : "Choose Allow in your browser so the extension can reach this address."
-              }}
+            <p class="text-muted wrap-anywhere">
+              <template v-if="!siteAccess">Choose Allow in your browser for </template
+              ><span class="font-mono">{{ host }}</span>
             </p>
           </div>
         </li>
-        <li class="flex gap-3">
+        <li class="flex gap-3" data-testid="grant-account" :data-done="!!state?.account">
           <Icon v-if="state?.account" name="i-mingcute-check-circle-line" class="mt-0.5 size-5 shrink-0 text-success" />
           <Icon v-else name="i-mingcute-user-3-line" class="mt-0.5 size-5 shrink-0 text-muted" />
-          <div>
+          <div class="min-w-0">
             <p class="font-medium text-highlighted">
               {{ state?.account ? "Account connected" : "Connect your account" }}
             </p>
-            <p v-if="state?.account" class="text-sm wrap-anywhere text-muted">{{ who }}</p>
-            <p v-else class="text-sm text-muted">
-              In Drop, sign in if asked and choose Allow to read and save comments.
-            </p>
+            <p class="text-muted wrap-anywhere">{{ state?.account ? who : "Choose Allow in Drop" }}</p>
           </div>
         </li>
       </ol>
-      <p v-if="back !== undefined" class="text-muted">
-        After connecting, you’ll return to your page.<template v-if="!fromPopup">
-          Press Send again to post your comment.</template
-        >
+      <p v-if="back !== undefined && !fromPopup" class="text-muted">
+        Drop takes you back to your draft. Press Send again to post it.
       </p>
-      <p v-else class="text-muted">You can also connect when you send your first comment.</p>
       <ConnectProblem :problem="problem" :detail="detail" :host="host" />
     </section>
 
@@ -207,27 +186,23 @@ function tryIt(url: string) {
       <div v-if="connected" class="flex items-center gap-3">
         <UiAvatar :alt="who" size="lg" />
         <div class="min-w-0 flex-1">
-          <p class="truncate font-medium text-highlighted" data-testid="account">Connected as {{ who }}</p>
-          <p class="text-sm wrap-anywhere text-muted">
+          <p class="truncate font-medium text-highlighted" data-testid="account">{{ who }}</p>
+          <p class="text-muted wrap-anywhere">
             <template v-if="state?.account?.email && state.account.name">{{ state.account.email }} · </template>
             <span class="font-mono">{{ host }}</span>
           </p>
         </div>
-        <Icon name="i-mingcute-check-circle-line" class="size-5 shrink-0 text-success" />
       </div>
-      <p v-else class="text-muted">You can measure and draw now. Connect when you send your first comment.</p>
+      <p v-else class="text-muted">You can measure and draw now. Connect to send comments.</p>
       <p v-if="pageGone" role="status">Your original tab is no longer available.</p>
-      <p>
-        On a page you want to review, click <b class="font-medium">Drop</b>
-        <template v-if="pinned"> next to the address bar.</template>
-        <template v-else> in the Extensions menu next to the address bar.</template>
-        Choose <b class="font-medium">Comments</b>, click an item, write your comment and press
-        <b class="font-medium">Send</b>.
-      </p>
-      <p v-if="keys.length" class="text-muted" data-testid="shortcut">
-        Or press
-        <span class="inline-flex gap-1 align-middle"><UiKbd v-for="key in keys" :key="key" :value="key" /></span>
-        on any page.
+      <p data-testid="how">
+        On any page, click <b class="font-medium">Drop</b
+        >{{ pinned ? " next to the address bar" : " in the Extensions menu next to the address bar" }}<template
+          v-if="keys.length"
+          >, or press
+          <span class="inline-flex gap-1 align-middle" data-testid="shortcut"
+            ><UiKbd v-for="key in keys" :key="key" :value="key" /></span></template
+        >, and choose <b class="font-medium">Comments</b>.
       </p>
       <div class="divide-y divide-default">
         <SetupDetails v-if="!isFirefox && !pinned" label="Pin Drop to the toolbar">

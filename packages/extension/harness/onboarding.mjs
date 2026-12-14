@@ -81,11 +81,27 @@ async function open(context, url) {
 async function shot(page, name, options = {}) {
   await page.waitForTimeout(150)
   const path = join(shots, `${name}.png`)
-  await page.screenshot({ path, ...options })
+  await page.screenshot({ path, animations: "disabled", ...options })
   out.shots.push(path)
 }
 
+async function expectHow(page) {
+  const how = await page.getByTestId("how").innerText()
+  if (!/click Drop (next to|in the Extensions menu)/.test(how) || /Drop(next|in)\b/.test(how))
+    throw new Error(`Setup instructions run words together: ${JSON.stringify(how)}`)
+}
+
 const button = (page, name) => page.getByRole("button", { name, exact: true })
+
+async function expectProgress(page, current) {
+  const bar = page.getByTestId("step")
+  const label = (await bar.locator(".sr-only").textContent()).trim()
+  const filled = await bar.locator("[aria-hidden=true][data-done=true]").count()
+  const segments = await bar.locator("[aria-hidden=true]").count()
+  const height = await bar.evaluate((element) => element.getBoundingClientRect().height)
+  if (label !== `Step ${current} of 3` || filled !== current || segments !== 3 || height > 8)
+    throw new Error(`Progress at step ${current}: ${JSON.stringify({ label, filled, segments, height })}`)
+}
 
 async function checkOwn(page, address) {
   await page.getByRole("radio", { name: /A team or self-hosted Drop/ }).click()
@@ -105,8 +121,10 @@ async function screens(scheme) {
 
     const theme = await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)
     if (theme !== scheme) throw new Error(`Expected ${scheme}, got ${theme}`)
+    await expectProgress(page, 1)
     await shot(page, tag("welcome-1"))
     await button(page, "Get started").click()
+    await expectProgress(page, 2)
     await shot(page, tag("welcome-2"))
     for (const [name, address] of [
       ["not-a-drop", "www.example.com"],
@@ -120,9 +138,12 @@ async function screens(scheme) {
     }
     await button(page, "Continue").click()
     await page.getByText("Site access granted").waitFor()
+    await expectProgress(page, 3)
     await shot(page, tag("welcome-3"))
     await button(page, "Skip for now").click()
     await page.getByRole("heading", { name: "Try Drop without connecting" }).waitFor()
+    if (await page.getByTestId("step").count()) throw new Error("Setup still shows steps after skipping")
+    await expectHow(page)
     await shot(page, tag("welcome-skipped"))
 
     await seed({ link: ACCOUNT, kept: ["https://www.example.com", "https://acme.example.com"] })
@@ -132,6 +153,7 @@ async function screens(scheme) {
     await button(page, "Continue").click()
     await page.getByText("You're connected").waitFor()
     if (await page.getByTestId("step").count()) throw new Error("Setup still shows steps after connecting")
+    await expectHow(page)
     await shot(page, tag("welcome-3-connected"))
     await Promise.all([page.waitForEvent("close"), button(page, "Done").click()])
 

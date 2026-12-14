@@ -63,31 +63,25 @@ const openOptions = () => browser.runtime.openOptionsPage()
     <template v-if="state">
       <p v-if="siteNote" class="p-4 text-muted">{{ siteNote }}</p>
 
-      <div v-if="state.account && siteAccess === false" class="flex flex-col gap-2 border-b border-default p-4">
+      <div v-if="state.account && siteAccess === false" class="border-b border-default p-4">
         <UiButton block label="Restore site access" @click="connect" />
-        <p class="text-xs text-muted">Allow your browser to reach your Drop again so you can send comments.</p>
       </div>
-      <div v-else-if="!state.account" class="flex flex-col gap-2 border-b border-default p-4">
+      <div v-else-if="!state.account" class="border-b border-default p-4">
         <UiButton block label="Connect to Drop" @click="connect" />
-        <p class="text-xs text-muted">Measure and draw without connecting. Connect to send comments.</p>
       </div>
 
-      <section v-if="site && !site.blocked" class="flex flex-col gap-2 p-4" aria-labelledby="hand-heading">
-        <h2 id="hand-heading" class="label-mono">Show the Drop hand</h2>
-        <UiSwitch
-          class="flex-row-reverse justify-between gap-3"
-          :model-value="everywhere || site.kept"
-          label="On this site"
-          :description="
-            everywhere
-              ? 'The hand appears on all sites. Change this in Settings.'
-              : 'Show the hand automatically on future visits.'
-          "
-          :disabled="everywhere"
-          :loading="busy === 'site.keep'"
-          @update:model-value="setKept"
-        />
-      </section>
+      <UiSwitch
+        v-if="site && !site.blocked"
+        class="flex-row-reverse justify-between gap-3 p-4"
+        :model-value="everywhere || site.kept"
+        label="On this site"
+        :description="
+          everywhere ? 'The hand is on every page. Change this in Settings.' : 'Show the Drop hand on every visit'
+        "
+        :disabled="everywhere"
+        :loading="busy === 'site.keep'"
+        @update:model-value="setKept"
+      />
 
       <footer class="flex items-center gap-3 border-t border-default bg-muted px-4 py-3">
         <template v-if="state.account">

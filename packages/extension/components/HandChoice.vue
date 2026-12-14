@@ -27,7 +27,6 @@ const choice = defineModel<Hand>("choice", { default: "press" })
         {
           value: 'everywhere',
           label: 'On every page',
-          description: 'Show the hand automatically on all supported sites.',
         },
       ]"
     >
@@ -45,14 +44,10 @@ const choice = defineModel<Hand>("choice", { default: "press" })
     </p>
     <div
       v-else-if="choice === 'everywhere' && current !== 'everywhere'"
-      class="rounded-lg bg-elevated p-4 text-sm"
+      class="rounded-lg bg-elevated p-3 text-sm text-muted"
       data-testid="hand-warning"
     >
-      <p class="font-medium text-highlighted">Allow access to all sites</p>
-      <p class="mt-1 text-muted">
-        When you save, your browser will ask to let Drop “read and change all your data on all websites” to show the
-        hand automatically.
-      </p>
+      When you save, your browser asks to let Drop “read and change all your data on all websites”.
     </div>
   </div>
 </template>
