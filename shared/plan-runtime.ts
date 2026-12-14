@@ -1414,7 +1414,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (e.defaultPrevented || e.detail !== 1 || e.button || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !getSelection()?.isCollapsed) return;
     const target = e.target;
     if (!(target instanceof Element) || target.closest("a, button, input, select, textarea, label, summary, [role=button], [contenteditable], [data-zoom], .drop-draft, drop-bubble, drop-ins")) return;
-    const selector = "p,h1,h2,h3,h4,h5,h6,:is(li,td,th):not(:has(p)),pre";
+    const selector = "p,h1,h2,h3,h4,h5,h6,:is(li,td,th):not(:has(p,h1,h2,h3,h4,h5,h6,pre)),pre";
     const block = target.closest(selector);
     if (!block || !article.contains(block)) return;
     const caret = document.caretPositionFromPoint(e.clientX, e.clientY);
@@ -1422,14 +1422,18 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const before = document.createRange();
     before.setStart(block, 0);
     before.setEnd(caret.offsetNode, caret.offset);
-    const text = draftText(block, true);
     const offset = draftText(before.cloneContents(), true).length;
-    let nth = 0, count = 0;
+    const blocks = [];
+    let index = -1;
     for (const candidate of article.querySelectorAll(selector)) {
-      if (candidate === block) nth = count;
-      if (draftText(candidate, true) === text) count++;
+      if (candidate.closest(".drop-draft, drop-bubble, [hidden]")) continue;
+      if (candidate === block) index = blocks.length;
+      const container = candidate.closest("td, th, li, blockquote");
+      const tag = candidate.localName;
+      const kind = container ? container.localName + "/" + (candidate === container ? "p" : tag) : tag;
+      blocks.push([kind, draftText(candidate, true)]);
     }
-    post({ type: "edit-at", point: { text, offset, nth, count } });
+    if (index >= 0) post({ type: "edit-at", point: { blocks, index, offset } });
   });
   const draftTops = () => {
     const article = draftArticle();

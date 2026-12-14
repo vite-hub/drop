@@ -14,9 +14,8 @@ export const PresenceSelection = v.pipe(
 export type PresenceSelection = v.InferOutput<typeof PresenceSelection>
 
 export const EditPoint = v.object({
-  text: v.pipe(v.string(), v.maxLength(20_000)),
-  count: v.pipe(v.number(), v.integer(), v.minValue(1)),
-  nth: v.pipe(v.number(), v.integer(), v.minValue(0)),
+  blocks: v.array(v.tuple([v.string(), v.string()])),
+  index: v.pipe(v.number(), v.integer(), v.minValue(0)),
   offset: v.pipe(v.number(), v.integer(), v.minValue(0)),
 })
 export type EditPoint = v.InferOutput<typeof EditPoint>

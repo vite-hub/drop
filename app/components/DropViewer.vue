@@ -494,7 +494,7 @@ function finishEditAt(inserted = false) {
   pendingEdit.stop()
   const text = firstKeys.value?.value
   if (text && !inserted) {
-    notify.say("Couldn't place what you typed while the document opened", {
+    notify.say("Couldn't place your typing. Copy it and choose where to type in the draft.", {
       action: { label: "Copy text", onClick: () => void copy(text) },
     })
   }

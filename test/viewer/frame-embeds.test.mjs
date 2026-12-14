@@ -498,7 +498,7 @@ test("a pending embed cannot deliver its source after the viewer changes to an H
 
 test("returning from Save sends editability to the replacement reader of the same version", async () => {
   const { ready, receive, editable, states, clicks } = viewer("markdown")
-  const click = { type: "edit-at", point: { text: "Hello", count: 1, nth: 0, offset: 1 } }
+  const click = { type: "edit-at", point: { blocks: [["p", "Hello"]], index: 0, offset: 1 } }
   editable.value = true
   await nextTick()
   ready.value = true

@@ -267,9 +267,8 @@ test("only an editable document sends a caret, leaving links, drafts and word se
     const { point } = await nextPost("edit-at", clicks)
     await page.keyboard.type("d")
     assert.equal(await page.locator("textarea").inputValue(), "d")
-    assert.equal(point.text, "Packing list comes later.")
+    assert.deepEqual(point.blocks[point.index], ["p", "Packing list comes later."])
     assert.ok(point.offset > 0 && point.offset < 6)
-    assert.equal(point.nth, 0)
   } finally {
     await page.close()
   }
@@ -287,11 +286,17 @@ test("reader counts bare cells and the newline before a second line", async () =
       .locator("article > p")
       .first()
       .click({ position: { x: 1, y: 8 } })
-    assert.deepEqual((await nextPost("edit-at", 0)).point, { text: "Pending", nth: 1, count: 2, offset: 0 })
+    const blocks = [
+      ["th/p", "Status"],
+      ["td/p", "Pending"],
+      ["p", "Pending"],
+      ["p", "Here\nNow"],
+    ]
+    assert.deepEqual((await nextPost("edit-at", 0)).point, { blocks, index: 2, offset: 0 })
     const last = frame.locator("article > p").last()
     const box = await last.boundingBox()
     await last.click({ position: { x: 1, y: box.height - 8 } })
-    assert.deepEqual((await nextPost("edit-at", 1)).point, { text: "Here\nNow", nth: 0, count: 1, offset: 5 })
+    assert.deepEqual((await nextPost("edit-at", 1)).point, { blocks, index: 3, offset: 5 })
   } finally {
     await page.close()
   }

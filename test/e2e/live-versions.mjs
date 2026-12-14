@@ -409,7 +409,7 @@ await step("5. Markdown: a dismissed editor stays closed after a publish", async
 })
 
 await step("5b. Markdown: click, type, save and reopen the same unpublished draft", async (check) => {
-  const doc = await publish(owner, "Trip", "First stop.\n\nSecond stop.")
+  const doc = await publish(owner, "Trip", "First stop.\n\nFirst stop.\n\nSecond stop.")
   const page = await tab(owner)
   let opens = 0
   page.on("request", (request) => {
@@ -418,23 +418,55 @@ await step("5b. Markdown: click, type, save and reopen the same unpublished draf
   await open(page, `/drops/${doc.id}`)
   const editor = page.locator(".drop-doc .ProseMirror")
   const save = page.getByRole("button", { name: "Save", exact: true })
-  const click = async (label) => {
+  const opening = page.getByRole("textbox", { name: "Opening the editor", exact: true })
+  const click = async () => {
     const frame = await until(() => docFrame(page))
     await frame.locator("html[data-drop-editable]").waitFor({ state: "attached" })
-    await frame.getByText(label, { exact: true }).click({ position: { x: 1, y: 8 } })
+    await frame
+      .getByText("First stop.", { exact: true })
+      .nth(1)
+      .click({ position: { x: 2, y: 12 } })
+  }
+  const typeOnOpen = async (text) => {
+    let resume
+    const hold = new Promise((resolve) => (resume = resolve))
+    const pauseEdit = async (route) => {
+      await hold
+      await route.continue()
+    }
+    await page.route("**/edit", pauseEdit)
+    try {
+      await click()
+      await opening.and(page.locator(":focus")).waitFor()
+      await page.keyboard.type(text)
+      check((await opening.inputValue()) === text, "typed into the handoff buffer before draft sync")
+    } finally {
+      resume()
+      await page.unroute("**/edit", pauseEdit)
+    }
   }
   await shows(page, "First stop.")
   check(opens === 0, "reading does not open a draft")
-  await click("First stop.")
-  await page.keyboard.type("Our ")
+  await typeOnOpen("Our ")
   await editor.getByText("Our First stop.", { exact: true }).waitFor()
+  const second = editor.getByText("Second stop.", { exact: true })
+  await second.click()
+  await page.keyboard.press("Home")
+  await page.keyboard.press("Shift+End")
+  await page.keyboard.type("First stop.")
   await save.click()
   await save.waitFor({ state: "hidden" })
-  await click("Second stop.")
+  await typeOnOpen("Next ")
   await editor.getByText("Our First stop.", { exact: true }).waitFor()
-  await page.waitForSelector(".drop-doc .ProseMirror:focus")
+  await page.getByRole("button", { name: "Copy text", exact: true }).waitFor()
+  check(
+    (await editor.getByText("First stop.", { exact: true }).count()) === 2,
+    "ambiguous typing did not edit a duplicate",
+  )
+  await editor.getByText("Our First stop.", { exact: true }).click()
+  await page.keyboard.press("Home")
   await page.keyboard.type("Next ")
-  await editor.getByText("Next Second stop.", { exact: true }).waitFor()
+  await editor.getByText("Next Our First stop.", { exact: true }).waitFor()
   check(opens === 2, "each click reopened the same draft")
   check((await api(owner, `/api/drops/${doc.id}`)).version === 1, "Save leaves the published version alone")
   await save.click()
