@@ -1268,7 +1268,7 @@ test("a comment carried to v2 takes replies; the agent answers in the thread and
   assert.equal(sql.prepare("SELECT count(*) AS n FROM vitehub_comment_messages").get().n, 0)
 })
 
-test("a reply names the harness the agent declared, through the client it signed in with, and links its session for its person only", async () => {
+test("a reply names the harness and model the agent declared, through the client it signed in with, and links its session for its person only", async () => {
   const route = (id, init) => {
     const event = new H3Event(
       new Request(
@@ -1293,7 +1293,8 @@ test("a reply names the harness the agent declared, through the client it signed
   const agent = { model: "claude-opus-5-5", harness: "Claude Code", session: { harness: "T3 Code", thread } }
   const answered = await call(reply, { id: doc.id, comment: 1, body: "Friday.", agent })
   const claude = { name: "Claude Code", image: "/agents/claude.svg", via: "Executor" }
-  assert.deepEqual(answered.structuredContent.reply.agent, { ...claude, thread })
+  const opus = { ...claude, model: "claude-opus-5-5" }
+  assert.deepEqual(answered.structuredContent.reply.agent, { ...opus, thread })
   const plain = await call(reply, { id: doc.id, comment: 2, body: "Me." })
   assert.deepEqual(plain.structuredContent.reply.agent, { name: "Executor", image: "/agents/executor.png" })
   const other = await call(reply, {
@@ -1306,9 +1307,9 @@ test("a reply names the harness the agent declared, through the client it signed
   assert.match((await call(readDrop, { id: doc.id })).content[0].text, /↳ \[agent\] Claude Code \(Owner\): Friday\./)
 
   state.who = { ...who, actorKind: "browser", actorName: who.name }
-  assert.deepEqual((await commentsGet(route(doc.id)))[0].replies[0].agent, { ...claude, thread })
+  assert.deepEqual((await commentsGet(route(doc.id)))[0].replies[0].agent, { ...opus, thread })
   state.who = { ...who, userId: "other", name: "Other", actorKind: "browser", actorName: "Other" }
-  assert.deepEqual((await commentsGet(route(doc.id)))[0].replies[0].agent, claude, "only its person sees the session")
+  assert.deepEqual((await commentsGet(route(doc.id)))[0].replies[0].agent, opus, "only its person sees the session")
   const otherReader = {
     runtime: await commentsRuntime(),
     gate: { read: true },
@@ -1319,13 +1320,10 @@ test("a reply names the harness the agent declared, through the client it signed
   await call(updateDrop, { id: doc.id, resolves: [1], agent })
   const resolved = threads().find((item) => item.n === 1)
   assert.equal(resolved.status, "resolved")
-  assert.deepEqual(JSON.parse(resolved.resolved_by).actor, {
-    id: "executor",
-    name: "Claude Code",
-    via: "Executor",
-  })
+  const actor = { id: "executor", name: "Claude Code", via: "Executor", model: "claude-opus-5-5" }
+  assert.deepEqual(JSON.parse(resolved.resolved_by).actor, actor)
   const raw = await commentActions.get({ threadId: resolved.id }, otherReader)
-  assert.deepEqual(raw.messages[1].actor, { id: "executor", name: "Claude Code", via: "Executor" })
+  assert.deepEqual(raw.messages[1].actor, actor)
   assert.deepEqual(raw.resolvedActor, raw.messages[1].actor)
   const shown = (await commentsGet(route(doc.id))).find((item) => item.id === resolved.id)
   assert.equal(shown.resolvedBy.id, who.userId)

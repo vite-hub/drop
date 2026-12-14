@@ -6,6 +6,7 @@ export type Leaving = { run: number; paused: boolean; duration: number }
 
 type Entry = {
   item: InboxItem
+  conversation?: InboxItem[]
   openedOn: string
   run: number
   left?: number
@@ -15,7 +16,7 @@ type Entry = {
 
 export function inboxAutoDone(options: {
   ms?: number
-  done: (item: InboxItem, closing: boolean) => void
+  done: (item: InboxItem, closing: boolean, conversation?: InboxItem[]) => void
   change: (leaving: ReadonlyMap<string, Leaving>) => void
 }) {
   const ms = options.ms ?? AUTO_DONE_MS
@@ -59,15 +60,15 @@ export function inboxAutoDone(options: {
     entries.delete(id)
     if (held === id) held = undefined
     publish()
-    options.done(entry.item, closing)
+    options.done(entry.item, closing, entry.conversation)
   }
 
   return {
-    act(item: InboxItem, openedOn = item.id) {
+    act(item: InboxItem, openedOn = item.id, conversation?: InboxItem[]) {
       const previous = entries.get(item.id)
       if (previous) clearTimeout(previous.timer)
       if (held === item.id) held = undefined
-      entries.set(item.id, { item, openedOn, run: 0 })
+      entries.set(item.id, { item, openedOn, run: 0, conversation })
       if (previous?.left !== undefined) publish()
     },
     leave(openedOn: string) {

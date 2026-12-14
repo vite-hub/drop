@@ -3,7 +3,7 @@ import { RelativeTime } from "vite-hub/ui"
 import { INBOX_MAX_BODY, type InboxItem } from "#shared/inbox"
 
 const { id } = defineProps<{ id: string }>()
-const emit = defineEmits<{ drop: [id: string]; replied: [] }>()
+const emit = defineEmits<{ drop: [id: string]; replied: [id: string, conversation: InboxItem[]] }>()
 
 const { data: me } = useMe()
 const { send, items: inbox, markRead, refresh } = useInbox()
@@ -29,6 +29,9 @@ watch(
   { immediate: true },
 )
 const subject = computed(() => items.value.find((item) => item.subject)?.subject ?? "Message")
+const writer = (author: InboxItem["author"]) => (author.id === me.value?.id ? "You" : author.name)
+const agentLine = ({ agent, model, via }: InboxItem["author"]) =>
+  agent ? [agent, model, via ? `via ${via}` : ""].filter(Boolean).join(" · ") : ""
 const other = computed(() => items.value.find((item) => item.author.id !== me.value?.id)?.author.name)
 
 const deciding = ref<"accept" | "ignore">()
@@ -58,10 +61,11 @@ async function submit() {
   if (!body || sending.value) return
   sending.value = true
   failure.value = ""
+  const conversationId = id
   try {
-    await send({ conversationId: id, body })
+    await send({ conversationId, body })
     reply.value = ""
-    emit("replied")
+    if (id === conversationId) emit("replied", conversationId, items.value)
     await thread.refresh()
   } catch (error) {
     failure.value = errorText(error, "Couldn't send the reply. Try again.")
@@ -86,12 +90,10 @@ async function submit() {
     </p>
     <ol v-else class="flex flex-col gap-5" aria-label="Messages">
       <li v-for="item in items" :key="item.id" class="flex flex-col gap-1.5">
-        <p class="flex items-center gap-2 text-xs text-muted">
-          <UiAvatar :alt="item.author.name" class="size-5 text-[9px]" :src="item.author.image ?? undefined" />
-          <span class="text-sm font-medium text-highlighted">{{
-            item.author.id === me?.id ? "You" : item.author.name
-          }}</span>
-          <span v-if="item.author.agent">via {{ item.author.agent }}</span>
+        <p class="flex items-baseline gap-2 text-xs text-muted">
+          <AuthorAvatar :author="item.author" />
+          <span class="text-sm font-medium text-highlighted">{{ writer(item.author) }}</span>
+          <span v-if="item.author.agent" class="truncate">{{ agentLine(item.author) }}</span>
           <RelativeTime class="tabular-nums" format="short" :at="item.createdAt" />
         </p>
         <p class="text-sm break-words whitespace-pre-wrap text-default">{{ item.body }}</p>

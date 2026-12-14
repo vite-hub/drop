@@ -13,5 +13,6 @@ export default defineHandler(async (event) => {
     query.get("cursor") ?? undefined,
     query.get("includeSent") === "1",
     view === "pending" || view === "done" || view === "queue" ? view : undefined,
+    query.get("folder") || undefined,
   )
 })

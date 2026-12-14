@@ -297,9 +297,10 @@ const edit = (messageId: string, text: string, ids: string[]) =>
       </template>
       <template #footer="{ message }">
         <p
-          v-if="agentOf(message.id)?.via || agentOf(message.id)?.thread"
+          v-if="agentOf(message.id)?.model || agentOf(message.id)?.via || agentOf(message.id)?.thread"
           class="flex flex-wrap items-center gap-x-1.5 text-xs text-dimmed"
         >
+          <span v-if="agentOf(message.id)?.model">{{ agentOf(message.id)?.model }}</span>
           <span v-if="agentOf(message.id)?.via">via {{ agentOf(message.id)?.via }}</span>
           <AgentThreadLink :thread="agentOf(message.id)?.thread" />
         </p>

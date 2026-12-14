@@ -19,8 +19,16 @@ export type InboxItem = {
   kind: InboxKind
   createdAt: number
   read: boolean
+  done?: boolean
   doneBy?: string
-  author: { id: string; name: string; image?: string | null; agent?: string | null }
+  author: {
+    id: string
+    name: string
+    image?: string | null
+    agent?: string | null
+    via?: string | null
+    model?: string | null
+  }
   recipientName?: string
   subject: string
   body: string

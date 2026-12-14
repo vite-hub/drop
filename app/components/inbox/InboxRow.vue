@@ -34,7 +34,7 @@ const mention = computed(() => {
 const label = computed(() =>
   [
     isUnread.value ? "Unread" : "",
-    senderOrRecipient.value,
+    item.recipientName ? senderOrRecipient.value : writerDetail(item.author),
     item.recipientName ? "" : inboxVerb(item),
     subject.value,
     item.body,
@@ -57,7 +57,7 @@ const label = computed(() =>
       :aria-label="label"
       class="relative w-full min-w-0 cursor-pointer gap-y-1 rounded-lg py-2.5 pr-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
       :class="[
-        compact ? 'pl-2.5' : 'pl-6',
+        compact ? 'pl-2.5' : 'pl-4',
         selected ? 'bg-accented/70' : 'hover:bg-elevated',
         leaving && 'opacity-60',
         compact && item.folder
@@ -70,19 +70,13 @@ const label = computed(() =>
       <span
         v-if="isUnread && !compact"
         aria-hidden="true"
-        class="absolute top-[1.15rem] left-2.5 size-1.5 rounded-full bg-info"
+        class="absolute top-[1.15rem] left-1.5 size-1.5 rounded-full bg-info"
         data-unread
       />
-      <span class="col-span-full flex min-w-0 items-center gap-2 text-xs text-muted">
-        <UiAvatar
-          v-if="!item.recipientName"
-          :alt="item.author.name"
-          class="size-5 shrink-0 text-[9px]"
-          :src="item.author.image ?? undefined"
-        />
+      <span class="col-span-full flex min-w-0 items-baseline gap-2 text-xs text-muted">
+        <AuthorAvatar v-if="!item.recipientName" :author="item.author" />
         <span class="truncate text-sm font-semibold text-highlighted">{{ senderOrRecipient }}</span>
-        <span v-if="item.author.agent" class="truncate">via {{ item.author.agent }}</span>
-        <span v-if="!item.recipientName" class="truncate max-sm:hidden">{{ inboxVerb(item) }}</span>
+        <span v-if="!item.recipientName && inboxVerb(item)" class="truncate max-sm:hidden">{{ inboxVerb(item) }}</span>
         <span v-if="item.doneBy" class="truncate">Done by {{ item.doneBy }}</span>
         <RelativeTime class="ml-auto shrink-0 tabular-nums" format="short" :at="item.createdAt" />
       </span>

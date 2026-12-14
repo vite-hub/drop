@@ -86,7 +86,7 @@ function leaveDocs() {
 
 <template>
   <Workspace>
-    <WorkspaceSidebar :docs="docs" v-if="!(at('/inbox') && route.query.full === '1' && route.query.drop)">
+    <WorkspaceSidebar :docs="docs">
       <template #header>
         <NuxtLink class="flex items-center gap-2" to="/drops" @click="close">
           <DropMark class="h-4 w-6" />

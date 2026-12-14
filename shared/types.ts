@@ -386,6 +386,7 @@ export interface CommentAgent {
   name: string
   image: string | null
   via?: string
+  model?: string
   thread?: string
 }
 

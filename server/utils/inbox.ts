@@ -16,6 +16,8 @@ import {
   type InboxPage,
   type InboxSend,
 } from "#shared/inbox"
+import type { AgentMetadata } from "#shared/agent"
+import { declaredAgent, knownAgent } from "#shared/agents"
 import { dropPath } from "#shared/links"
 import { isSitePattern, siteCovers, siteHost } from "#shared/review"
 import { dropSeen, inboxDeliveries, inboxFollows, inboxMessages, user as users } from "../databases/default/index"
@@ -163,6 +165,9 @@ type Row = {
   author_name: string | null
   author_image: string | null
   agent: string | null
+  via?: string | null
+  model?: string | null
+  harness?: string | null
   subject: string | null
   thread_id: string | null
   n: number | null
@@ -171,6 +176,7 @@ type Row = {
   link: string | null
   conversation_id: string | null
   done_by?: string | null
+  conversation_done?: number | null
   recipient_id: string
   access_role: AccessRole | null
   access_state: AccessState | null
@@ -193,8 +199,12 @@ const before = (alias: string, after: { at: number; id: string } | null) =>
     : sql``
 
 const commentColumns = sql`m.body AS body, m.author_id AS author_id, m.author_name AS author_name,
-  m.author_image AS author_image, coalesce(json_extract(m.actor, '$.name'), json_extract(m.actor, '$.id')) AS agent, NULL AS subject, t.id AS thread_id, t.n AS n,
+  m.author_image AS author_image, coalesce(json_extract(m.actor, '$.name'), json_extract(m.actor, '$.id')) AS agent,
+  json_extract(m.actor, '$.via') AS via, json_extract(m.actor, '$.model') AS model, NULL AS subject, t.id AS thread_id, t.n AS n,
   json_extract(t.metadata, '$.page') AS page, NULL AS link, NULL AS conversation_id`
+
+const messageAgent = sql`coalesce(json_extract(i.actor, '$.name'), i.agent) AS agent,
+  json_extract(i.actor, '$.via') AS via, json_extract(i.actor, '$.model') AS model`
 
 const messageKey = sql`CASE WHEN i.kind = 'review' THEN i.id || '_' || i.created_at ELSE i.id END`
 
@@ -229,10 +239,13 @@ function newest(
       SELECT * FROM (
         SELECT 'q:' || card.receipt AS id, 'task' AS kind, card.placed_at AS at, card.id AS drop_id, card.version,
           r.version IS NOT NULL AS read, r.done_by IS NOT NULL AS done, r.done_by,
-          card.title AS body, card.owner_id AS author_id, card.actor_name AS author_name, NULL AS author_image,
-          NULL AS agent, card.parent_id AS folder_id
-        FROM (SELECT f.user_id, d.id, d.owner_id, d.actor_name, d.title, d.parent_id, d.placed_at, d.version,
-          ${taskKey} AS receipt ${queueCards(userId)}) card
+          card.title AS body, card.owner_id AS author_id, owner.name AS author_name, owner.image AS author_image,
+          CASE WHEN card.actor_kind = 'agent' THEN card.actor_name END AS agent,
+          json_extract(card.agent, '$.harness') AS harness, json_extract(card.agent, '$.model') AS model,
+          card.parent_id AS folder_id
+        FROM (SELECT f.user_id, d.id, d.owner_id, d.actor_kind, d.actor_name, d.agent, d.title, d.parent_id,
+          d.placed_at, d.version, ${taskKey} AS receipt ${queueCards(userId)}) card
+        LEFT JOIN user owner ON owner.id = card.owner_id
         LEFT JOIN inbox_task_receipts r ON r.user_id = card.user_id AND r.drop_id = card.id AND r.version = card.version
       ) x WHERE 1 = 1 ${filter} ${taskBefore} ORDER BY x.at DESC, x.drop_id ASC LIMIT ${limit}`),
     )
@@ -266,7 +279,7 @@ function newest(
         CASE WHEN i.recipient_id = ${userId} THEN coalesce(i.done, i.kind = 'share' AND i.read_at IS NOT NULL) END AS done,
         CASE WHEN i.recipient_id = ${userId} THEN i.done_by END AS done_by,
         i.body AS body, i.sender_id AS author_id, u.name AS author_name,
-        u.image AS author_image, i.agent AS agent, i.subject AS subject, NULL AS thread_id, NULL AS n,
+        u.image AS author_image, ${messageAgent}, i.subject AS subject, NULL AS thread_id, NULL AS n,
         i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id, NULL AS page,
         i.access_role, i.access_state, i.recipient_id,
         CASE WHEN i.recipient_id <> ${userId} THEN coalesce(nullif(trim(recipient.name), ''), 'Guest') END AS recipient_name
@@ -298,17 +311,25 @@ const summary = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 80)
 function toItem(row: Row, drops: Map<string, DropRow>, who: Identity): InboxItem | null {
   const drop = row.drop_id ? drops.get(row.drop_id) : undefined
   const visible = readable(drop, who) ? drop : undefined
+  const writer =
+    row.agent && row.harness !== undefined
+      ? declaredAgent(knownAgent(row.agent)?.label ?? row.agent, row.harness)
+      : null
+  const via = writer ? writer.via : row.via
   const author = {
     id: row.author_id,
     name: row.author_name?.trim() || "Guest",
     image: row.author_image,
-    agent: row.agent,
+    agent: writer?.label ?? row.agent,
+    ...(via ? { via } : {}),
+    ...(row.agent && row.model ? { model: row.model } : {}),
   }
   const base = {
     id: row.id,
     kind: row.kind,
     createdAt: row.at,
     read: Boolean(row.read),
+    ...(row.conversation_done != null ? { done: Boolean(row.conversation_done) } : {}),
     author,
     body: row.body,
     ...(row.done_by ? { doneBy: row.done_by } : {}),
@@ -356,6 +377,7 @@ export async function listInbox(
   cursor?: string,
   includeSent = false,
   view?: "pending" | "done" | "queue",
+  folderId?: string,
 ): Promise<InboxPage> {
   const followed = await db
     .select({ id: inboxFollows.folderId, queue: inboxFollows.queue })
@@ -390,8 +412,12 @@ export async function listInbox(
     const rows = merged.slice(0, fetched)
     const wanted = [...new Set(rows.flatMap((row) => (row.drop_id && !known.has(row.drop_id) ? [row.drop_id] : [])))]
     for (const [id, drop] of await findDrops(wanted, event)) known.set(id, drop)
+    const inFolder = (row: Row) =>
+      row.folder_id === folderId ||
+      row.drop_id === folderId ||
+      Boolean(row.drop_id && known.get(row.drop_id)?.ancestors?.some((node) => node.id === folderId))
     for (const row of rows) {
-      const item = toItem(row, known, who)
+      const item = !folderId || inFolder(row) ? toItem(row, known, who) : null
       if (item) items.push(item)
       if (items.length > INBOX_PAGE) break
       from = { at: row.at, id: row.id }
@@ -572,7 +598,7 @@ async function counterpart(who: Identity, input: v.InferOutput<typeof SendSchema
   return found?.id ?? null
 }
 
-export async function sendInbox(event: H3Event, who: Identity, raw: InboxSend) {
+export async function sendInbox(event: H3Event, who: Identity, raw: InboxSend, declared?: AgentMetadata) {
   const input = checked(raw)
   const kind = input.kind ?? "message"
   if (input.to && input.conversationId)
@@ -594,7 +620,8 @@ export async function sendInbox(event: H3Event, who: Identity, raw: InboxSend) {
       statusText: "Could not deliver the message. Check the email address and access to the Drop.",
     })
   await limitInbox(event, who, recipient)
-  const agent = who.actorKind === "agent" ? (actorOf(who)?.name ?? who.actorName) : null
+  const actor = actorOf(who, declared) ?? null
+  const agent = actor?.name ?? null
   const review = kind === "review" && recipient.userId === who.userId && !input.conversationId
   const id = review && drop ? `review_${who.userId}_${drop.id}` : crypto.randomUUID()
   const conversationId = input.conversationId ?? `cv_${id}`
@@ -609,6 +636,7 @@ export async function sendInbox(event: H3Event, who: Identity, raw: InboxSend) {
     dropId: drop?.id ?? null,
     link: input.link ?? null,
     agent,
+    actor,
     createdAt: Date.now(),
   }
   await db
@@ -621,6 +649,7 @@ export async function sendInbox(event: H3Event, who: Identity, raw: InboxSend) {
         subject: message.subject,
         link: message.link,
         agent,
+        actor,
         createdAt: sql`max(excluded.created_at, inbox_messages.created_at + 1)`,
         readAt: null,
         done: null,
@@ -635,9 +664,12 @@ export async function inboxConversation(event: H3Event, who: Identity, id: strin
   const rows = await db.all<Row>(sql`
     SELECT 'm:' || ${messageKey} AS id, i.kind AS kind, i.created_at AS at, i.drop_id AS drop_id,
       (i.sender_id = ${who.userId} OR i.read_at IS NOT NULL) AS read, i.body AS body, i.sender_id AS author_id,
-      u.name AS author_name, u.image AS author_image, i.agent AS agent, i.subject AS subject, NULL AS thread_id,
-      NULL AS n, i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id, i.access_role, i.access_state, i.recipient_id
+      CASE WHEN i.recipient_id = ${who.userId} THEN coalesce(i.done, i.kind = 'share' AND i.read_at IS NOT NULL) END AS conversation_done,
+      u.name AS author_name, u.image AS author_image, ${messageAgent}, i.subject AS subject, NULL AS thread_id,
+      NULL AS n, i.link AS link, i.conversation_id AS conversation_id, NULL AS folder_id, i.access_role, i.access_state, i.recipient_id,
+      CASE WHEN i.recipient_id <> ${who.userId} THEN coalesce(nullif(trim(recipient.name), ''), 'Guest') END AS recipient_name
     FROM inbox_messages i JOIN user u ON u.id = i.sender_id
+    LEFT JOIN user recipient ON recipient.id = i.recipient_id
     WHERE i.conversation_id = ${id} AND (i.sender_id = ${who.userId} OR i.recipient_id = ${who.userId})
     ORDER BY i.created_at, i.id`)
   if (!rows.length) throw unknownConversation()

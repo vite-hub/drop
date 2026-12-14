@@ -11,6 +11,7 @@ const { default: followPut } = await import("../../server/api/inbox/follow.put.t
 const { default: conversationGet } = await import("../../server/api/inbox/conversation.get.ts")
 const { addThread, editMessage, findThread, replyTo } = await import("../../server/utils/comments.ts")
 const { findDrop } = await import("../../server/utils/drops.ts")
+const { sendInbox } = await import("../../server/utils/inbox.ts")
 
 const person = (id, extra = {}) => ({
   ...who,
@@ -456,6 +457,13 @@ test("Done hides sent replies for me until I restore the conversation or receive
   const { body: followup } = await send(bob, { conversationId, body: "Another question" })
   assert.deepEqual(await ids(ada), [sent, `m:${followup.id}`].sort())
   assert.deepEqual(await ids(ada, "done"), [received])
+
+  const { items } = (await conversation(ada, conversationId)).body
+  const changed = items.filter((item) => !item.recipientName && !item.done).map((item) => item.id)
+  assert.deepEqual(changed, [`m:${followup.id}`])
+  assert.equal((await finish(ada, changed)).status, 200)
+  assert.equal((await finish(ada, changed, false)).status, 200)
+  assert.deepEqual(await ids(ada, "done"), [received])
 })
 
 test("the web feed identifies the recipient of each sent conversation", async () => {
@@ -551,6 +559,30 @@ test("a review is for yourself unless addressed, and only an agent may leave one
   assert.equal((await send(agent, { body: "A message needs someone" })).status, 400)
   assert.equal((await send(owner, { to: "bob@example.com", kind: "review", body: "Please look" })).status, 200)
   assert.equal((await inbox(bob)).items[0].kind, "review")
+})
+
+test("an agent's message keeps its harness, model and the client it came through", async () => {
+  const executor = person("owner", { actorKind: "agent", actorName: "Executor" })
+  const declared = { harness: "Claude Code", model: "claude-opus-5-5" }
+  const sent = await sendInbox(request("/api/inbox"), executor, { to: "ada@example.com", body: "Ready" }, declared)
+  const [item] = (await inbox(ada)).items
+  assert.deepEqual(item.author, {
+    id: "owner",
+    name: "Owner",
+    image: null,
+    agent: "Claude Code",
+    via: "Executor",
+    model: "claude-opus-5-5",
+  })
+  const [first] = (await conversation(ada, sent.conversationId)).body.items
+  assert.deepEqual(
+    [first.author.agent, first.author.via, first.author.model],
+    ["Claude Code", "Executor", "claude-opus-5-5"],
+  )
+  const direct = person("owner", { actorKind: "agent", actorName: "Codex" })
+  await sendInbox(request("/api/inbox"), direct, { to: "bob@example.com", body: "Done" })
+  const [plain] = (await inbox(bob)).items
+  assert.deepEqual([plain.author.agent, plain.author.via, plain.author.model], ["Codex", undefined, undefined])
 })
 
 test("a finished review updates a single notice and marks it unread again", async () => {
@@ -969,6 +1001,70 @@ test("private queue receipts belong to the version the agent handled", async () 
   assert.equal((await feed(owner))[0].read, false)
   assert.match((await feed(owner))[0].drop.url, /\?v=2$/)
   assert.equal((await findDrop("task")).share, "private")
+})
+
+test("a card an agent published names its harness and person, and the client it came through", async () => {
+  folder("dir")
+  await queue(owner, "dir")
+  shared("task", {
+    parent_id: "dir",
+    actor_kind: "agent",
+    actor_name: "executor",
+    agent: '{"harness":"Claude Code","model":"gpt-6.3-astra"}',
+  })
+  shared("mine", { parent_id: "dir", placed_at: 0 })
+  const [task, mine] = await feed(owner)
+  assert.deepEqual(task.author, {
+    id: "owner",
+    name: "Owner",
+    image: null,
+    agent: "Claude Code",
+    via: "Executor",
+    model: "gpt-6.3-astra",
+  })
+  assert.deepEqual(mine.author, { id: "owner", name: "Owner", image: null, agent: null })
+})
+
+test("a folder filter keeps what happened in that folder and its subfolders", async () => {
+  folder("dir")
+  folder("sub", { parent_id: "dir" })
+  shared("inside", { parent_id: "sub" })
+  shared("outside")
+  await known("inside", ada)
+  await known("outside", ada)
+  await say("inside", owner, "Please check, @Ada", ["ada"])
+  await say("outside", owner, "And this, @Ada", ["ada"])
+  const filtered = await asking(listGet, request("/api/inbox?view=pending&folder=dir"), ada)
+  assert.deepEqual(
+    filtered.body.items.map((item) => item.drop.id),
+    ["inside"],
+  )
+  assert.equal((await feed(ada)).length, 2)
+})
+
+test("a filtered conversation finishes and restores incoming messages without touching sent replies", async () => {
+  folder("dir")
+  shared("inside", { parent_id: "dir" })
+  await known("inside", ada)
+  const { body: first } = await send(owner, { to: ada.email, dropId: "inside", body: "Attachment" })
+  const { conversationId } = first
+  await send(ada, { conversationId, body: "Thanks" })
+  const { body: followup } = await send(owner, { conversationId, body: "Text only" })
+  const before = await feed(owner)
+  for (const done of [true, false]) {
+    const view = done ? "pending" : "done"
+    const filtered = await asking(listGet, request(`/api/inbox?view=${view}&folder=dir`), ada)
+    assert.deepEqual(
+      filtered.body.items.map((item) => item.id),
+      [`m:${first.id}`],
+    )
+    const { items } = (await conversation(ada, filtered.body.items[0].conversationId)).body
+    const ids = items.filter((item) => !item.recipientName).map((item) => item.id)
+    assert.deepEqual(ids.sort(), [`m:${first.id}`, `m:${followup.id}`].sort())
+    assert.equal((await finish(ada, ids, done)).status, 200)
+    assert.deepEqual(await feed(ada, view), [])
+    assert.deepEqual(await feed(owner), before)
+  }
 })
 
 test("queue pages keep their order and only contain tasks", async () => {

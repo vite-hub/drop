@@ -15,6 +15,12 @@ export const useDropsView = () =>
   })
 export const useDropsLayout = () =>
   useCookie<"grid" | "list">("drop-drops-layout", { default: () => "grid", maxAge: year, sameSite: "lax" })
+export const useInboxLayout = () =>
+  useCookie<"comfortable" | "compact">("drop-inbox-layout", {
+    default: () => "comfortable",
+    maxAge: year,
+    sameSite: "lax",
+  })
 export const useDocWidth = () =>
   useCookie<DocWidth>("drop-doc-width", { default: () => "readable", maxAge: year, sameSite: "lax" })
 

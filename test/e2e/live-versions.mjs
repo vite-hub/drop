@@ -1388,8 +1388,10 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
     .getByRole("button", { name: /^Inbox/ })
     .click()
   await button(/Table for two/).click()
-  await page.locator(BAR).getByRole("button", { name: "Full screen" }).waitFor()
-  await page.getByText("@Alex Table for two?", { exact: true }).last().waitFor()
+  const openDrop = page.locator(`${BAR} a[aria-label="Open drop"][href]`)
+  await openDrop.waitFor()
+  const thread = page.locator("[data-comment-editor]")
+  await thread.filter({ hasText: "Table for two?" }).waitFor()
   await button(/Show 2 updates/).click()
   check(await until(async () => (await inbox())[0]), "opening the mention reads it")
   assert.deepEqual(await inbox(), [true, false])
@@ -1397,13 +1399,26 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   await mark(page)
   await page.keyboard.press("j")
   await page.locator('button[aria-current="true"]').filter({ hasText: "both tickets" }).waitFor()
-  await page.getByText("Have you bought the tickets?", { exact: true }).waitFor()
+  await thread.filter({ hasText: "Have you bought the tickets?" }).waitFor()
   checkKept(check, await kept(page), "switching threads")
   check(await until(async () => (await inbox()).every(Boolean)), "both are now read")
-  await button("Full screen").click()
-  await button("Back to Inbox").click()
+  const inboxSelection = page.url()
+  const path = await openDrop.getAttribute("href")
+  assert.match(path, /^\/d\//)
+  const selectedComment = new URL(inboxSelection).searchParams.get("comment")
+  assert.ok(selectedComment)
+  assert.equal(new URL(path, origin).searchParams.get("comment"), selectedComment)
+  await openDrop.click()
+  await page.waitForURL(new URL(path, origin).href)
+  await thread.filter({ hasText: "Have you bought the tickets?" }).waitFor()
+  await page.locator(BAR).getByRole("button", { name: "Back to Inbox" }).click()
+  await page.waitForURL(inboxSelection)
+  await openDrop.waitFor()
   await page.setViewportSize({ width: 390, height: 844 })
   await button("Back to Inbox").click()
+  const collapsed = button(/Show 2 updates/)
+  await collapsed.or(button(/Hide 2 updates/)).waitFor()
+  if (await collapsed.isVisible()) await collapsed.click()
   await button(/Hide 2 updates/).waitFor()
   await button(/both tickets/).click()
   const finish = page.locator(BAR).getByRole("button", { name: "Done", exact: true })
@@ -1442,7 +1457,7 @@ await step("22. Open one Inbox thread without reading its neighbour, then switch
   await member.close()
 })
 
-await step("23. Read, finish and restore private cards from the Inbox queue", async (check) => {
+await step("23. Read, finish and restore private cards in a filtered Inbox", async (check) => {
   await owner.grantPermissions(["clipboard-read", "clipboard-write"], { origin: origin.origin })
   const folder = await api(owner, "/api/folders", { title: "Decisions" })
   const cards = new Map()
@@ -1453,7 +1468,8 @@ await step("23. Read, finish and restore private cards from the Inbox queue", as
   }
   await api(owner, "/api/inbox/follow", { folderId: folder.id, follow: true, queue: true }, "PUT")
   const page = await tab(owner)
-  await page.goto(new URL("/inbox?view=queue", origin).href)
+  await page.goto(new URL(`/inbox?folder=${folder.id}`, origin).href)
+  await page.getByRole("button", { name: "Folder: Decisions" }).waitFor()
   const selected = (title) => page.locator('button[aria-current="true"]').filter({ hasText: title }).waitFor()
   const preview = (title) =>
     page.frameLocator(`iframe[title="${title}"]:not([inert])`).getByRole("heading", { name: title })
@@ -1672,11 +1688,11 @@ await step(
       await until(async () => (await editor.innerText().catch(() => "")) === "Bring towels."),
       "notes not yet saved come back after a reload",
     )
-    await page
-      .getByRole("button", { name: /^Draft/ })
-      .first()
-      .click()
-    check(await closed(), "turning Draft off in the bar closes the editor")
+    const bar = page.locator(BAR)
+    assert.equal(await bar.getByRole("button", { name: /^Draft/ }).count(), 0)
+    await bar.getByRole("button", { name: "More", exact: true }).click()
+    await page.getByRole("menuitemcheckbox", { name: /^Draft/ }).click()
+    check(await closed(), "turning Draft off in the menu closes the editor")
     check(
       await until(async () => (await version()) === 4),
       "turning Draft off saves the open notes as v4, and Esc published nothing",

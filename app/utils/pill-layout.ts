@@ -25,8 +25,8 @@ export const PILL_ACTIONS = [
 export const MENU_ONLY = ["width", "lifetime"]
 export const PILL_DEFAULT: PillLayout = {
   order: PILL_ACTIONS,
-  bar: ["comments", "share", "draft", "done"],
-  named: ["comments", "share", "draft", "done"],
+  bar: ["comments", "share", "done"],
+  named: ["comments", "share", "done"],
 }
 
 export function arrangePill<T extends { id: string }>(actions: T[], order: readonly string[]) {
@@ -44,20 +44,22 @@ export function reorderPill(order: readonly string[], shown: readonly string[]) 
   return full
 }
 
-const includeDraft = (ids: string[]) => (ids.includes("draft") ? ids : [...ids, "draft"])
+const DRAFT_DEFAULT_BAR = "comments,share,draft,done"
+const withoutDraft = (ids: string[]) => ids.filter((id) => id !== "draft")
 
-function includeDraftDefaults(layout: PillLayout): PillLayout {
-  if (layout.order.includes("draft")) return layout
-  return {
-    ...layout,
-    order: includeDraft(layout.order),
-    bar: includeDraft(layout.bar),
-    named: includeDraft(layout.named),
-  }
+function dropDraftDefault(layout: PillLayout): PillLayout {
+  if (
+    layout.bar.join() !== DRAFT_DEFAULT_BAR ||
+    layout.named.join() !== DRAFT_DEFAULT_BAR ||
+    layout.order.join() !== PILL_ACTIONS.join() ||
+    Object.keys(layout.shortcuts ?? {}).length
+  )
+    return layout
+  return { ...layout, bar: withoutDraft(layout.bar), named: withoutDraft(layout.named) }
 }
 
 export function currentPill(saved: PillLayout): PillLayout {
-  const layout = includeDraftDefaults(saved)
+  const layout = dropDraftDefault(saved)
   if (layout.order.includes("comments")) return layout
   return {
     ...layout,

@@ -6,31 +6,19 @@ import type { InboxView } from "~/utils/inbox"
 useSeoMeta({ title: "Inbox", robots: "noindex, nofollow" })
 
 const route = useRoute("inbox")
-const pending = useInbox()
-const history = useInbox("done")
-const queue = useInbox("queue")
+const folder = computed(() => textValue(route.query.folder))
+const pending = useInbox("pending", () => folder.value)
+const history = useInbox("done", () => folder.value)
 const { unread } = pending
 const { unread: releaseUnread, markRead: markRelease } = useReleaseNotice()
 
-const view = computed<InboxView>(() => {
-  const value = route.query.view
-  return value === "folders" || value === "done" || value === "queue" ? value : "messages"
-})
+const view = computed<InboxView>(() => (route.query.view === "done" ? "done" : "messages"))
 const done = computed(() => view.value === "done")
-const list = computed(() => (view.value === "queue" ? queue : done.value ? history : pending))
-const tabs = computed(() =>
-  (
-    [
-      { value: "messages", label: "Inbox" },
-      { value: "queue", label: "Queue" },
-      { value: "done", label: "Done" },
-      { value: "folders", label: "Folders" },
-    ] as const
-  ).filter(
-    (tab) =>
-      tab.value !== "queue" || view.value === "queue" || pending.followedFolders.value.some((folder) => folder.queue),
-  ),
-)
+const list = computed(() => (done.value ? history : pending))
+const tabs = [
+  { value: "messages", label: "Inbox" },
+  { value: "done", label: "Done" },
+] as const
 const items = computed(() => list.value.items.value)
 const next = computed(() => list.value.next.value)
 const status = computed(() => list.value.status.value)
@@ -44,31 +32,33 @@ watch(
   },
   { immediate: true },
 )
-const viewQuery = computed((): Record<string, string> => (view.value === "messages" ? {} : { view: view.value }))
+const listQuery = (doneView: boolean, id: string | undefined): Record<string, string> => ({
+  ...(doneView ? { view: "done" } : {}),
+  ...(id ? { folder: id } : {}),
+})
+const viewQuery = computed(() => listQuery(done.value, folder.value))
 const dropId = computed(() => textValue(route.query.drop))
 const version = computed(() => Number(route.query.v) || undefined)
 const conversationId = computed(() => textValue(route.query.conversation))
 const composing = computed(() => route.query.compose === "1")
 const itemId = computed(() => textValue(route.query.item))
 const detail = computed(() => Boolean(dropId.value || conversationId.value || composing.value))
-const full = computed(() => route.query.full === "1")
 
 const wide = useBreakpoints(breakpointsTailwind, { ssrWidth: 1280 }).greaterOrEqual("lg")
-const showList = computed(() => (wide.value ? !(full.value && detail.value) : !detail.value))
+const showList = computed(() => wide.value || !detail.value)
 const showDetail = computed(() => wide.value || detail.value)
 
-const setQuery = useSetQuery()
 const go = (query: Record<string, string>) => navigateTo({ path: "/inbox", query })
 const open = (item: InboxItem) => go({ ...viewQuery.value, ...inboxQuery(item) })
-const openFolder = (id: string) => go({ view: "folders", drop: id, ...(full.value ? { full: "1" } : {}) })
 const openDrop = (id: string) => go({ drop: id, ...viewQuery.value })
-const showView = (value: InboxView) => go(value === "messages" ? {} : { view: value })
+const showView = (value: InboxView) => go(listQuery(value === "done", folder.value))
+const filterFolder = (id: string | undefined) => go(listQuery(done.value, id))
 const close = () => go(viewQuery.value)
 const sent = (id: string) => go({ conversation: id })
-const toggleFull = () => setQuery({ full: full.value ? undefined : "1" })
-const back = () => (wide.value ? toggleFull() : close())
-const backLabel = computed(() => (view.value === "folders" ? "Back to folders" : "Back to Inbox"))
+const backLabel = "Back to Inbox"
 
+const layout = useInboxLayout()
+const compact = computed(() => layout.value === "compact")
 const markLabel = computed(() => (next.value ? "Mark loaded items as read" : "Mark all as read"))
 const selected = computed(() => items.value.find((item) => item.id === itemId.value))
 const conversationTarget = computed(() => {
@@ -99,7 +89,7 @@ const rowIndex = computed(() => rows.value.findIndex((row) => row.id === itemId.
 const scroll = useTemplateRef("scroll")
 if (import.meta.client) {
   watchEffect(() => {
-    if (view.value === "folders" || composing.value) return
+    if (composing.value) return
     if (itemId.value && rowIndex.value === -1) return
     const upcoming = rows.value[rowIndex.value + 1]
     if (!upcoming?.drop || upcoming.drop.id === dropId.value) return
@@ -108,12 +98,12 @@ if (import.meta.client) {
   })
 }
 async function step(by: number) {
-  if (view.value === "folders" || composing.value || document.querySelector('[aria-modal="true"], :modal')) return
+  if (composing.value || document.querySelector('[aria-modal="true"], :modal')) return
   const index = rowIndex.value < 0 ? (by > 0 ? 0 : rows.value.length - 1) : rowIndex.value + by
   if (index === rows.value.length && next.value) await list.value.more()
   const item = rows.value[index]
   if (!item) return
-  await go({ ...viewQuery.value, ...inboxQuery(item), ...(full.value ? { full: "1" } : {}) })
+  await go({ ...viewQuery.value, ...inboxQuery(item) })
   scroll.value?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" })
 }
 
@@ -130,7 +120,7 @@ useEventListener(
       event.shiftKey
     )
       return
-    if (view.value === "folders" || composing.value || document.querySelector("[data-pill-customize]")) return
+    if (composing.value || document.querySelector("[data-pill-customize]")) return
     const target = event.composedPath()[0]
     if (
       target instanceof HTMLElement &&
@@ -152,9 +142,7 @@ const undoMs = 8000
 const undoTimer = useTimeoutFn(() => (recent.value = undefined), undoMs, { immediate: false })
 watch(view, () => (recent.value = undefined))
 const saving = shallowRef<InboxItem>()
-const undoAvailable = computed(() =>
-  Boolean(recent.value && !saving.value && view.value !== "folders" && !composing.value),
-)
+const undoAvailable = computed(() => Boolean(recent.value && !saving.value && !composing.value))
 function runUndo() {
   if (
     !undoAvailable.value ||
@@ -179,15 +167,30 @@ async function undoDone() {
   }
 }
 
+const notify = useNotify()
 async function finish(item: InboxItem) {
   if (saving.value) return false
   saving.value = item
   const source = list.value
-  const thread = inboxThread(items.value, item)
+  let thread = inboxThread(items.value, item)
   later.forget(thread.map((entry) => entry.id))
   const index = rowIndex.value
   const current = itemId.value
-  const completed = await source.changeDone(thread, !done.value)
+  const complete = !done.value
+  if (item.conversationId) {
+    try {
+      const conversation = await $fetch<{ items: InboxItem[] }>("/api/inbox/conversation", {
+        query: { id: item.conversationId },
+      })
+      thread = inboxDoneTargets(conversation.items, complete)
+      later.forget(thread.map((entry) => entry.id))
+    } catch (cause) {
+      saving.value = undefined
+      notify.fail("Couldn't load conversation", cause)
+      return false
+    }
+  }
+  const completed = await source.changeDone(thread, complete)
   if (!completed || source !== list.value) {
     saving.value = undefined
     return completed
@@ -209,9 +212,10 @@ const leaving = shallowRef<ReadonlyMap<string, Leaving>>(new Map())
 const announcement = ref("")
 const later = inboxAutoDone({
   change: (state) => (leaving.value = state),
-  done: async (item, closing) => {
-    const thread = inboxThread(pending.items.value, item)
-    if (!thread.length) thread.push(item)
+  done: async (item, closing, conversation) => {
+    const entries = conversation?.length ? conversation : inboxThread(pending.items.value, item)
+    const thread = inboxDoneTargets(entries.length ? entries : [item], true)
+    if (!thread.length) return
     later.forget(thread.map((entry) => entry.id))
     if (!(await pending.changeDone(thread, true, { keepalive: closing })) || closing) return
     if (view.value !== "messages") return
@@ -221,8 +225,9 @@ const later = inboxAutoDone({
   },
 })
 let openedAt = Date.now()
-const act = () => {
-  if (view.value === "messages" && selected.value) later.act(selected.value)
+const act = (id: string, conversation: InboxItem[]) => {
+  const item = selected.value
+  if (view.value === "messages" && item?.conversationId === id) later.act(item, item.id, conversation)
 }
 const threadIds = (id: string) => {
   const loaded = pending.items.value
@@ -268,7 +273,7 @@ watch(visibility, refreshVisible)
 watch(visibility, (state) => later.hide(state !== "visible"), { immediate: true })
 useEventListener("pagehide", () => later.flush(true))
 onScopeDispose(() => later.flush(true))
-defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : undefined) })
+defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : undefined) })
 </script>
 
 <template>
@@ -309,6 +314,16 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
               </button>
             </div>
             <span class="flex-1" />
+            <InboxFolders :model-value="folder" @update:model-value="filterFolder" />
+            <UiTooltip :text="compact ? 'Comfortable rows' : 'Compact rows'">
+              <UiButton
+                :aria-label="compact ? 'Comfortable rows' : 'Compact rows'"
+                :icon="compact ? 'i-mingcute-list-expansion-line' : 'i-mingcute-list-collapse-line'"
+                size="sm"
+                variant="ghost"
+                @click="layout = compact ? 'comfortable' : 'compact'"
+              />
+            </UiTooltip>
             <UiTooltip v-if="view === 'messages' && (unread || releaseUnread)" :text="markLabel">
               <UiButton
                 :aria-label="markLabel"
@@ -321,46 +336,46 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
           </div>
 
           <div ref="scroll" class="min-h-0 flex-1 overflow-y-auto px-2 pb-24">
-            <InboxFolders v-if="view === 'folders'" :selected="dropId" @open="openFolder" />
-            <template v-else>
-              <InboxRelease v-if="view === 'messages'" />
-              <div
-                v-if="error && !items.length"
-                class="mx-2 rounded-lg border border-dashed border-default px-6 py-12 text-center"
-                role="alert"
-              >
-                <Icon name="i-mingcute-warning-line" class="size-6 text-error" />
-                <p class="mt-3 font-medium text-highlighted">Couldn't load your Inbox</p>
-                <UiButton class="mt-4" label="Try again" variant="outline" @click="refresh()" />
-              </div>
-              <ul
-                v-else-if="(status === 'pending' || status === 'idle') && !items.length"
-                aria-hidden="true"
-                class="flex flex-col gap-2 px-3"
-              >
-                <li v-for="index in 5" :key="index"><UiSkeleton class="h-16 w-full rounded-lg" /></li>
-              </ul>
-              <p
-                v-else-if="!items.length && (view !== 'messages' || !releaseUnread) && !next"
-                class="px-3 py-12 text-center text-sm text-muted"
-              >
-                {{ done ? "Nothing marked as done yet." : "You're all caught up." }}
-              </p>
-              <InboxMessages
-                v-else
-                v-model:expanded="expanded"
-                :restore="done"
-                :finish="done ? finish : undefined"
-                :items="items"
-                :leaving="leaving"
-                :selected="itemId"
-                @hold="later.hold"
-                @open="open"
-              />
-              <div v-if="next" class="flex justify-center py-3">
-                <UiButton label="Show older" :loading="list.loadingMore.value" variant="ghost" @click="list.more()" />
-              </div>
-            </template>
+            <InboxRelease v-if="view === 'messages' && !folder" :compact="compact" />
+            <div
+              v-if="error && !items.length"
+              class="mx-2 rounded-lg border border-dashed border-default px-6 py-12 text-center"
+              role="alert"
+            >
+              <Icon name="i-mingcute-warning-line" class="size-6 text-error" />
+              <p class="mt-3 font-medium text-highlighted">Couldn't load your Inbox</p>
+              <UiButton class="mt-4" label="Try again" variant="outline" @click="refresh()" />
+            </div>
+            <ul
+              v-else-if="(status === 'pending' || status === 'idle') && !items.length"
+              aria-hidden="true"
+              class="flex flex-col gap-2 px-3"
+            >
+              <li v-for="index in 5" :key="index"><UiSkeleton class="h-16 w-full rounded-lg" /></li>
+            </ul>
+            <p
+              v-else-if="!items.length && (view !== 'messages' || folder || !releaseUnread) && !next"
+              class="px-3 py-12 text-center text-sm text-muted"
+            >
+              {{
+                folder ? "Nothing from this folder." : done ? "Nothing marked as done yet." : "You're all caught up."
+              }}
+            </p>
+            <InboxMessages
+              v-else
+              v-model:expanded="expanded"
+              :compact="compact"
+              :restore="done"
+              :finish="done ? finish : undefined"
+              :items="items"
+              :leaving="leaving"
+              :selected="itemId"
+              @hold="later.hold"
+              @open="open"
+            />
+            <div v-if="next" class="flex justify-center py-3">
+              <UiButton label="Show older" :loading="list.loadingMore.value" variant="ghost" @click="list.more()" />
+            </div>
           </div>
           <p class="sr-only" role="status">{{ announcement }}</p>
           <div
@@ -395,20 +410,23 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
           :id="dropId"
           :key="`${dropId}@${version ?? ''}`"
           :version="version"
-          :step="view === 'folders' ? undefined : step"
+          :step="step"
           :action="inboxAction"
           :undo="{ available: undoAvailable, run: runUndo }"
         >
-          <UiTooltip :text="showList ? 'Full screen' : backLabel">
-            <UiButton
-              :aria-label="showList ? 'Full screen' : backLabel"
-              class="shrink-0"
-              data-review-primary
-              :icon="showList ? 'i-mingcute-fullscreen-line' : 'i-mingcute-arrow-left-line'"
-              size="xs"
-              @click="showList ? toggleFull() : back()"
-            />
-          </UiTooltip>
+          <template #default="{ path }">
+            <UiTooltip v-if="path || !showList" :text="showList ? 'Open drop' : backLabel">
+              <UiButton
+                :aria-label="showList ? 'Open drop' : backLabel"
+                class="shrink-0"
+                data-review-primary
+                :icon="showList ? 'i-mingcute-arrow-right-up-line' : 'i-mingcute-arrow-left-line'"
+                size="xs"
+                :to="showList ? path : undefined"
+                @click="showList || close()"
+              />
+            </UiTooltip>
+          </template>
         </InboxDrop>
       </Suspense>
       <WorkspacePanel v-else id="inbox-detail" :ui="{ body: 'p-0 sm:p-0 gap-0 overflow-y-auto' }">
@@ -420,7 +438,7 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
             :label="backLabel"
             size="sm"
             variant="ghost"
-            @click="back"
+            @click="close"
           />
           <InboxCompose v-if="composing" @sent="sent" />
           <InboxConversation
@@ -428,15 +446,13 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
             :id="conversationId"
             :key="conversationId"
             @drop="openDrop"
-            @replied="act()"
+            @replied="act"
           >
             <InboxDone :item="conversationTarget" :restore="done" :finish="finish" />
           </InboxConversation>
           <div v-else class="m-auto max-w-xs px-6 text-center">
             <Icon name="i-mingcute-inbox-line" class="size-6 text-dimmed" />
-            <p class="mt-3 text-sm text-muted">
-              {{ view === "folders" ? "Pick a folder to read it here." : "Pick a message to read it here." }}
-            </p>
+            <p class="mt-3 text-sm text-muted">Pick a message to read it here.</p>
           </div>
         </template>
       </WorkspacePanel>

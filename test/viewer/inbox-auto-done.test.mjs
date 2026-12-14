@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { inboxAutoDone } from "../../app/utils/inbox-auto-done.ts"
+import { inboxDoneTargets } from "../../app/utils/inbox.ts"
 
 const item = (id) => ({
   id,
@@ -25,6 +26,23 @@ function setup() {
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
+
+test.each([false, true])("auto-Done retains hidden incoming replies for Undo (closing: %s)", (closing) => {
+  const attachment = item("attachment")
+  const followup = item("text-only")
+  const previous = { ...item("already-done"), done: true }
+  const sent = { ...item("sent"), recipientName: "B" }
+  const done = vi.fn()
+  const later = inboxAutoDone({ done, change: () => {} })
+  const conversation = [attachment, followup, previous, sent]
+  later.act(attachment, attachment.id, conversation)
+  later.leave(attachment.id)
+  if (closing) later.flush(true)
+  else vi.advanceTimersByTime(3000)
+  assert.deepEqual(done.mock.calls, [[attachment, closing, conversation]])
+  assert.deepEqual(inboxDoneTargets(conversation, true), [attachment, followup])
+  assert.deepEqual(inboxDoneTargets(conversation, false), [previous])
+})
 
 test("an answered item counts down only after you leave it, then goes to Done", () => {
   const { later, done, leaving } = setup()
