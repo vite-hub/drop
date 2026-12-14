@@ -1,0 +1,110 @@
+import assert from "node:assert/strict"
+import { afterEach, beforeEach, test, vi } from "vite-plus/test"
+import { inboxAutoDone } from "../../app/utils/inbox-auto-done.ts"
+
+const item = (id) => ({
+  id,
+  kind: "message",
+  createdAt: 0,
+  read: true,
+  author: { id: "a", name: "A" },
+  subject: id,
+  body: "",
+})
+
+function setup() {
+  const done = []
+  let leaving = new Map()
+  const later = inboxAutoDone({
+    ms: 3000,
+    done: (entry, threads, closing) => done.push({ id: entry.id, threads: [...threads], closing }),
+    change: (next) => (leaving = next),
+  })
+  return { later, done, leaving: () => leaving }
+}
+
+beforeEach(() => vi.useFakeTimers())
+afterEach(() => vi.useRealTimers())
+
+test("an answered item counts down only after you leave it, then goes to Done", () => {
+  const { later, done, leaving } = setup()
+  later.act(item("a"), "thread-1")
+  vi.advanceTimersByTime(10_000)
+  assert.deepEqual(done, [])
+  later.leave("a")
+  assert.equal(leaving().get("a")?.paused, false)
+  vi.advanceTimersByTime(2999)
+  assert.deepEqual(done, [])
+  vi.advanceTimersByTime(1)
+  assert.deepEqual(done, [{ id: "a", threads: ["thread-1"], closing: false }])
+  assert.equal(leaving().size, 0)
+})
+
+test("items you only read never count down", () => {
+  const { later, done, leaving } = setup()
+  later.leave("a")
+  vi.advanceTimersByTime(5000)
+  assert.deepEqual(done, [])
+  assert.equal(leaving().size, 0)
+})
+
+test("coming back stops the countdown, and leaving again starts it from the full time", () => {
+  const { later, done, leaving } = setup()
+  later.act(item("a"))
+  later.leave("a")
+  const first = leaving().get("a").run
+  vi.advanceTimersByTime(2000)
+  later.back("a")
+  assert.equal(leaving().size, 0)
+  vi.advanceTimersByTime(5000)
+  assert.deepEqual(done, [])
+  later.leave("a")
+  assert.notEqual(leaving().get("a").run, first)
+  vi.advanceTimersByTime(2999)
+  assert.deepEqual(done, [])
+  vi.advanceTimersByTime(1)
+  assert.equal(done.length, 1)
+})
+
+test("resting the pointer on the row or hiding the tab pauses the countdown where it was", () => {
+  const { later, done, leaving } = setup()
+  later.act(item("a"))
+  later.act(item("b"))
+  later.leave("a")
+  later.leave("b")
+  vi.advanceTimersByTime(1000)
+  later.hold("a")
+  assert.equal(leaving().get("a").paused, true)
+  assert.equal(leaving().get("b").paused, false)
+  vi.advanceTimersByTime(5000)
+  assert.deepEqual(
+    done.map((entry) => entry.id),
+    ["b"],
+  )
+  later.hold()
+  later.hide(true)
+  vi.advanceTimersByTime(5000)
+  assert.equal(done.length, 1)
+  later.hide(false)
+  vi.advanceTimersByTime(1999)
+  assert.equal(done.length, 1)
+  vi.advanceTimersByTime(1)
+  assert.deepEqual(
+    done.map((entry) => entry.id),
+    ["b", "a"],
+  )
+})
+
+test("closing the page sends what is counting down, and forgetting drops it", () => {
+  const { later, done } = setup()
+  later.act(item("a"))
+  later.act(item("b"))
+  later.act(item("c"))
+  later.leave("a")
+  later.leave("b")
+  later.forget(["b"])
+  later.flush(true)
+  assert.deepEqual(done, [{ id: "a", threads: [], closing: true }])
+  vi.advanceTimersByTime(5000)
+  assert.equal(done.length, 1)
+})
