@@ -266,7 +266,7 @@ try {
 
   out.checks.reload = await step("the comment is still there after a reload", async () => {
     await page.reload()
-    const list = ui.getByRole("button", { name: /^Comments, 1 open\b/ })
+    const list = ui.getByRole("button", { name: "Comments, 1", exact: true })
     await list.waitFor()
     return { title: await list.getAttribute("title"), hosts: await ui.count() }
   })
@@ -309,12 +309,11 @@ try {
     30_000,
   )
 
-  out.checks.targetSwitch = await step("switching to My notes sends the next comment to the notes", async () => {
-    await ownUi.getByRole("button", { name: "More", exact: true }).click()
-    await ownUi.locator("[data-item=list]").click()
-    await ownUi.getByRole("combobox", { name: "Where comments go" }).selectOption("notes")
-    await own.waitForTimeout(500)
+  out.checks.targetSwitch = await step("a draft switched to private notes goes only to my notes", async () => {
     await compose(own, "Note to self")
+    const picker = ownUi.getByRole("combobox", { name: "Comment destination" })
+    if (!(await picker.isVisible())) throw new Error("The draft has no destination picker")
+    await picker.selectOption("notes")
     await ownUi.getByRole("button", { name: "Send" }).click()
     const notes = await until(() => fake.notesDrops.get(ACME), "the notes drop")
     await until(() => sent(notes).length === 1, "the note")

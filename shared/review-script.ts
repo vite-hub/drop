@@ -9,6 +9,7 @@ import { REVIEW_HOST_VERSION } from "./review-host"
 import { CAPTURE, DESCRIBE_PINNED } from "./viewport-capture"
 import { PRESENCE_CURSOR_STYLE, PRESENCE_CURSORS } from "./presence-cursors"
 import { HAS_LINK } from "./links"
+import { SHARE_LABELS } from "./share"
 
 const STYLE =
   `
@@ -96,7 +97,13 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .zoom-stage img { display: block; max-width: 100%; max-height: 100%; border-radius: 6px; object-fit: contain; }
 .file .remove { position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 9px; background: rgb(0 0 0 / .6); color: #fff; cursor: pointer; }
 .file svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 28; stroke-linecap: round; }
-.target { display: block; width: fit-content; max-width: 100%; margin: 0 0 8px; padding: 2px 8px; overflow: hidden; border-radius: 10px; background: var(--soft); color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.destination { position: relative; display: flex; align-items: center; gap: 5px; width: fit-content; max-width: calc(100% - 12px); min-height: 26px; margin: 5px 6px 0; padding: 0 7px; color: var(--muted); font-size: 12px; border-radius: 8px; }
+.destination:hover, .destination:focus-within { background: var(--soft); }
+.destination:has(:focus-visible) { outline: 2px solid var(--ring); }
+.destination::after { content: ""; flex: none; width: 5px; height: 5px; margin: -3px 2px 0; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.destination select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font: inherit; }
+.target { display: flex; min-width: 0; gap: 4px; white-space: nowrap; }
+.target b { overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--fg); }
 .actions { width: 180px; padding: 4px; border-radius: 10px; }
 .actions button { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
 .actions button:is(:hover, :focus-visible) { background: var(--soft); outline: none; }
@@ -244,7 +251,7 @@ ${FOLDER}
 <div class="box" hidden></div>
 <div class="paint" hidden><div class="hint">Draw on what should change. Shift draws straight, Enter when done, Esc cancels.</div></div>
 ${TOOLS}
-<form class="card pop" hidden><p class="target" hidden></p>${COMPOSE("Comment", commentPlaceholder({ pin: true }), "Send", true)}</form>
+<form class="card pop" hidden><label class="destination" hidden><span class="target" aria-hidden="true"></span><select aria-label="Comment destination"></select></label>${COMPOSE("Comment", commentPlaceholder({ pin: true }), "Send", true)}</form>
 <div class="card thread" role="dialog" hidden><div class="head"><span class="title"></span><button class="icon" type="button" data-act="thread-more" aria-label="More actions" title="More actions" aria-haspopup="menu" aria-controls="thread-actions" aria-expanded="false">${ICONS.more}</button><button class="icon" type="button" data-act="resolve"></button><button class="icon" type="button" data-act="close" aria-label="Close">${ICONS.close}</button></div><div class="items"></div><form class="reply">${COMPOSE("Reply", "Reply", "Reply")}</form></div>
 <div class="card list" role="dialog" aria-label="Comments on this page" hidden><div class="head"><span class="title">Comments</span><select data-act="target" aria-label="Where comments go" hidden></select><label class="away-toggle" hidden><input type="checkbox" data-act="outdated"><span></span></label><label><input type="checkbox" data-act="resolved">Resolved</label><a target="_blank" rel="noopener">Open in Drop</a><button class="icon" type="button" data-act="close" aria-label="Close">${ICONS.close}</button></div><div class="items"></div></div>
 <div class="card actions" id="thread-actions" role="menu" aria-label="More actions" hidden><button type="button" role="menuitem" data-act="copy-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>Copy link</button><button type="button" role="menuitem" data-act="open-drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>Open in Drop</button></div>
@@ -289,7 +296,6 @@ const PAGE_TRANSPORT = String.raw`// Every request to Drop: the token, never coo
   }
   const resume = async () => session;
   const targets = () => [];
-  const targetName = () => (session && session.title) || "";
 
   // Drop's popup runs on Drop's origin, with Drop's session, and posts the token to this origin only.
   function connect() {
@@ -407,21 +413,16 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
       bridge.targets = next.targets;
       targetId = next.target || next.targets[0].id;
       resumes++; reads++;
+      paintTargets();
       if (!found.session) {
         save(null);
-        paintTarget();
-        throw new Error("Your Drop connection changed. Press Send again to send to " + next.drop + " · " + targetName() + ".");
+        throw new Error("Your Drop connection changed. Press Send again to send to " + next.drop + " · " + draftTarget.title + ".");
       }
-      paintTarget();
       save(found.session);
       return;
     }
     save(found);
   }
-  const targetName = () => {
-    const found = targets().find((target) => target.id === targetId);
-    return found ? found.name + " · " + found.access : "";
-  };
   // Drop's windows open from the background, which holds the review's link.
   const openInDrop = (what) => hostSend("open", { what }).then((answer) => {
     if (!answer.opened) { save(null); say("Your review session ended. Connect again to comment."); }
@@ -692,40 +693,42 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
   const imageFile = (file) => ({ field: "image", blob: file, name: file.name || "image" });
 
-  // Where comments go: the review this session is for, or in the extension, the target picked in the list.
-  const targetChip = $(".target", pop), targetSwitch = $("[data-act=target]", list);
+  // Browser notes is the folder. Each site has its own private notes inside it.
+  const shareLabels = ${JSON.stringify(SHARE_LABELS)};
+  const destination = $(".destination", pop), draftTarget = $("select", destination), listTarget = $("[data-act=target]", list);
+  const pickers = [draftTarget, listTarget];
+  const targetParts = (target) => target.id === "notes"
+    ? [location.host, "Private notes"]
+    : [target.name, shareLabels[target.access] || target.access];
+  function paintTargets() {
+    const all = targets();
+    destination.hidden = listTarget.hidden = all.length < 2;
+    for (const picker of pickers) picker.replaceChildren(...all.map((target) => new Option(targetParts(target).join(" · "), target.id)));
+    if (all.length) paintTarget();
+  }
   function paintTarget() {
-    const name = targetName();
-    targetChip.textContent = name;
-    targetChip.title = name ? "Your comment goes to " + name : "";
-    const all = targets(), picked = all.find((target) => target.id === targetId);
-    // Only a shared review is worth naming above the box: private notes are where comments go by default.
-    targetChip.hidden = !name || all.length < 2 || !picked || picked.id === "notes";
-    targetSwitch.hidden = all.length < 2;
-    if (targetSwitch.hidden) return;
-    targetSwitch.replaceChildren(...all.map((target) => {
-      const option = document.createElement("option");
-      option.value = target.id;
-      option.textContent = target.name + " · " + target.access;
-      return option;
-    }));
-    targetSwitch.value = targetId;
+    draftTarget.value = listTarget.value = targetId;
+    const [name, access] = targetParts(targets()[draftTarget.selectedIndex]);
+    $(".target", destination).replaceChildren(el("b", "", name), " · " + access);
+    draftTarget.title = name + " · " + access;
+    newBox.note.setAttribute("aria-description", draftTarget.title);
+    nameButton(send, send.getAttribute("aria-label"));
   }
   // Another target has its own session, threads and people. A comment on its way finishes first.
   async function switchTarget(id) {
     if (id === targetId) return;
-    if (busy || sending) { targetSwitch.value = targetId; return say("Sending your comment…"); }
+    if (busy || sending) { draftTarget.value = listTarget.value = targetId; return say("Sending your comment…"); }
     targetId = id;
+    paintTarget();
+    newBox.show("");
     session = null; reads++;
     closeThread(); forgetFolder(); leavePresence();
     elementFor.clear(); hoverN = listOnly = null;
     threads = []; waitingAll = 0; render();
     await resume(true);
-    if (targetId !== id) return;
-    if (session) await refresh();
-    paintTarget();
+    if (targetId === id && session) await refresh();
   }
-  targetSwitch.addEventListener("change", () => void switchTarget(targetSwitch.value));
+  for (const picker of pickers) picker.addEventListener("change", () => void switchTarget(picker.value));
 
   // ---- Threads on the page ----
 
@@ -1269,7 +1272,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
   function renderList() {
     linkReview($("a", list));
-    paintTarget();
     $(".title", list).textContent = listOnly ? listOnly.length + " comments here" : "Comments";
     listItems.textContent = "";
     const shown = shownList();
@@ -1453,7 +1455,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   // The send buttons are icons: their name, and the tooltip with the key, change in place.
   function nameButton(button, text) {
     button.setAttribute("aria-label", text);
-    button.title = text + " (Enter)";
+    const target = button.form === pop && draftTarget.title;
+    button.title = text + (target ? " to " + target : "") + " (Enter)";
   }
   const pastedNote = ${commentPasteText.toString()};
   function composer(form) {
@@ -1560,7 +1563,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   retryCapture.textContent = "Retry screenshot";
   captureNote.append(captureStatus, " ", retryCapture);
   captureNote.hidden = true;
-  targetChip.after(captureNote);
+  destination.after(captureNote);
   retryCapture.addEventListener("click", () => {
     if (area && !busy && !retryCapture.disabled) trackScreenshot(area, captureInView(area.sameView, area.retake));
   });
@@ -1695,7 +1698,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     area.sameView = matches;
     trackScreenshot(area, shot);`
     }
-    paintTarget();
     pop.hidden = false;
     positionComposer(anchor);
     newBox.note.focus({ preventScroll: true });
@@ -2155,7 +2157,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!newBox.sendable()) return;
     const body = newBox.note.value.trim();
     if (!body || busy || !area) return;
-    busy = true; send.disabled = cancelComment.disabled = true; newBox.note.readOnly = true; nameButton(send, "Sending…"); newBox.show("");
+    busy = true; send.disabled = draftTarget.disabled = cancelComment.disabled = true; newBox.note.readOnly = true; nameButton(send, "Sending…"); newBox.show("");
     try {
       ${
         page
@@ -2203,7 +2205,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       unsend();
       newBox.show((error && error.message) || "Couldn't reach Drop.");
     } finally {
-      busy = false; send.disabled = cancelComment.disabled = false; newBox.note.readOnly = false; nameButton(send, ${page ? '"Send"' : 'area?.noScreenshot ? "Send without screenshot" : "Send"'});
+      busy = false; send.disabled = draftTarget.disabled = cancelComment.disabled = false; newBox.note.readOnly = false; nameButton(send, ${page ? '"Send"' : 'area?.noScreenshot ? "Send without screenshot" : "Send"'});
     }
   });
 
@@ -2532,8 +2534,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   });
   ${page ? `addEventListener("drop-review:yield", () => life.abort());` : `bridge.signal.addEventListener("abort", () => life.abort(), { once: true });`}
   document.documentElement.appendChild(host);
-  paintTarget();
-  ${page ? "void refresh();" : "render(); void resume().then(refresh);"}
+  ${page ? "void refresh();" : "paintTargets(); render(); void resume().then(refresh);"}
 })();`
 }
 

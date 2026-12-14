@@ -84,16 +84,16 @@ Turn a switch off and the extension gives that permission back. Settings lists t
 
 ## Where comments go {#comments}
 
-A comment goes to one of two places, and the comment box says which before you send:
+When a site has a review, choose where to send your comment at the top of the comment box. You can switch while writing and keep your text, screenshot, and attachments.
 
 | Place | When |
 | --- | --- |
-| **A review of the site** | Someone made a [site review](/docs/sites) that covers this site and you may comment on it. A review always comes first. |
-| **My notes** | No review covers the site. Your notes are private: only you see them. |
+| **A review of the site** | A [site review](/docs/sites) you can comment on is selected first. The box shows its title and who has access. |
+| **Private notes** | Only you see these. If no review covers the site, the picker stays hidden. Hover over the send arrow to check the site. |
 
-To switch, open **More** (⋯), choose **All comments**, and pick another place in the list's header. The extension remembers your choice for that site.
+You can also switch in **More** (⋯) → **All comments**. The extension remembers your choice for that site.
 
-**Browser notes** is a private folder in your Drop that holds your notes. Drop makes it the first time you send a comment on a site no review covers, with one notes drop per origin (scheme, host, and port). Comments work on HTTPS and on local HTTP addresses like `localhost`. On other HTTP pages you can still measure and highlight. Notes are kept until you delete them and don't count against your kept drops. Open them in Drop like any other drop.
+**Browser notes** is a private folder in your Drop that holds your notes. Drop creates it when you save your first private note, with one notes drop per origin (scheme, host, and port). Comments work on HTTPS and on local HTTP addresses like `localhost`. On other HTTP pages you can still measure and highlight. Notes are kept until you delete them and don't count against your kept drops. Open them in Drop like any other drop.
 
 ## Permissions {#permissions}
 
