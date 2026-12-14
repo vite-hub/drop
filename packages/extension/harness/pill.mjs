@@ -309,17 +309,13 @@ try {
     30_000,
   )
 
-  out.checks.targetSwitch = await step("switching to My notes sends the next comment to the notes", async () => {
+  out.checks.allComments = await step("All comments lists the review without asking where to send", async () => {
     await ownUi.getByRole("button", { name: "More", exact: true }).click()
     await ownUi.locator("[data-item=list]").click()
-    await ownUi.getByRole("combobox", { name: "Where comments go" }).selectOption("notes")
-    await own.waitForTimeout(500)
-    await compose(own, "Note to self")
-    await ownUi.getByRole("button", { name: "Send" }).click()
-    const notes = await until(() => fake.notesDrops.get(ACME), "the notes drop")
-    await until(() => sent(notes).length === 1, "the note")
-    if (sent(REVIEW.id).some((t) => t.body === "Note to self")) throw new Error("the note went to the review")
-    return { notes: sent(notes).map((t) => t.body), review: sent(REVIEW.id).length }
+    const list = ownUi.getByRole("dialog", { name: "Comments on this page" })
+    await list.getByText("Taken over").waitFor()
+    if (await list.getByRole("combobox").count()) throw new Error("the list still offers a destination")
+    return { review: sent(REVIEW.id).length }
   })
 } finally {
   await context.close()

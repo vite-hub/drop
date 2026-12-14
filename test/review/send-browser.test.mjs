@@ -190,7 +190,8 @@ test("the composer keeps keyboard focus and Send in view and can be canceled by 
     })
     assert.equal(await note.inputValue(), draft)
     assert.ok(await note.evaluate((node) => node.matches(":focus")))
-    await ui.getByRole("button", { name: "Cancel comment" }).tap()
+    assert.equal(await ui.locator(".pop .field").getByRole("button").count(), 2)
+    await page.touchscreen.tap(10, 10)
     assert.ok(await note.isHidden())
     assert.equal(drop.posts.length, 0)
   } finally {

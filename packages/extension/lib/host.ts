@@ -42,15 +42,6 @@ const answer = (status: number, body: unknown): HostReply => ({
   text: JSON.stringify(body),
 })
 
-async function picked(origin: string) {
-  return ((await local.get("picked")) ?? {})[origin]
-}
-
-async function pick(origin: string, target: string) {
-  const all = (await local.get("picked")) ?? {}
-  if (all[origin] !== target) await local.set("picked", { ...all, [origin]: target })
-}
-
 async function reachable(origin: string, drop: string, connection: string) {
   try {
     return indexed(await siteIndex({ expected: connection }), origin)
@@ -71,7 +62,7 @@ async function destination(origin: string, drop: string): Promise<ReviewDestinat
   if (!siteAddress(origin)) return { drop, connection, targets: [], commentError: HTTP_COMMENT_ERROR }
   if (!connection || !(await reachable(origin, drop, connection))) return { drop, connection, targets: [NOTES_TARGET] }
   const targets = await siteTargets(origin, connection).catch(() => [NOTES_TARGET])
-  const target = await picked(origin)
+  const target = (await local.get("picked"))?.[origin]
   return { drop, connection, targets, ...(target && targets.some((item) => item.id === target) ? { target } : {}) }
 }
 
@@ -184,7 +175,6 @@ async function boundHost(
         await forgetSession(origin, target, undefined, expected)
         return null
       }
-      if (request.chosen) await pick(origin, target)
       if (!(await reachable(origin, drop, expected))) return null
       return (await reviewSession(origin, target, { expected }))?.reply ?? null
     }

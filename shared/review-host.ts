@@ -19,7 +19,7 @@ export type PresenceTicket = {
 type Base = { v: typeof REVIEW_HOST_VERSION; target: string }
 
 export type ReviewHostRequest =
-  | (Base & { type: "session"; clear?: true; chosen?: true })
+  | (Base & { type: "session"; clear?: true })
   | (Base & { type: "connect"; origin: string; changeDestination?: true })
   | (Base & { type: "list"; page: string; refresh?: true })
   | (Base & { type: "call"; path: string; method: "GET" | "POST" | "PATCH"; json?: unknown })

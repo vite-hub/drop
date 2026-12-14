@@ -5,7 +5,7 @@ description: Drop's extension for Chrome and Firefox puts the review toolbar on 
 
 ## What it does {#what}
 
-The **Drop extension** puts Drop's review toolbar on any website you open, even one you don't run. Click something on the page and write a note about it. Drop saves the note in your Drop with a screenshot, so you can find it and share it later.
+The **Drop extension** puts Drop's review toolbar on any website you open, even one you don't run. Click something on the page, write a note and press **Send** to save it with a screenshot. To close the box without sending, click outside it or press :kbd[Esc].
 
 It's the same toolbar people get on a [live site review](/docs/sites), with **Comments** and **Copy prompt** on the bar, and **Marker**, **Measure**, **Hide pins**, **All comments**, **Copy link**, and **Open in Drop** under **More** (⋯). Anyone can use it on any page with no site script required. Pressing **Copy prompt** in the extension copies the prompt for open threads directly to your clipboard in one click.
 
@@ -86,7 +86,7 @@ Turn a switch off and the extension gives that permission back. Settings lists t
 
 By default, comments go to a [site review](/docs/sites) you can comment on. Everyone with access to that review can see them. If no review is available, comments go to your private notes.
 
-To check or change where comments go, open **More** (⋯) → **All comments**. The extension remembers your choice for that site.
+If you chose where to send comments in an earlier version, Drop keeps using that choice while it's available.
 
 **Browser notes** is a private folder in your Drop that holds your notes. Drop creates it when you save your first private note, with one notes drop per origin (scheme, host, and port). Comments work on HTTPS and on local HTTP addresses like `localhost`. On other HTTP pages you can still measure and highlight. Notes are kept until you delete them and don't count against your kept drops. Open them in Drop like any other drop.
 
@@ -154,7 +154,7 @@ This section is the privacy policy of the Drop browser extension.
 
 **Screenshots.** A screenshot is taken only when you mark something for a comment, and leaves your browser only when you press **Send**. It shows the visible part of the tab, without Drop's toolbar.
 
-**What it keeps in your browser.** Your Drop's address; your sign-in, which is the tokens your Drop issues and the account name and email it returns; and your settings: where the hand shows, the sites where Drop stays, and where comments go on each site. Until you close the browser, it also keeps the list of sites where you have notes or reviews. The extension never sees your password, and your sign-in never reaches the websites you visit.
+**What it keeps in your browser.** The extension keeps your Drop's address, the tokens your Drop issues when you sign in, and your account name and email. It also keeps your toolbar settings and any site choices saved by earlier versions. Until you close the browser, it keeps the list of sites where you have notes or reviews. The extension never sees your password, and your sign-in never reaches the websites you visit.
 
 **Your notes.** Notes are private to you in your Drop's Browser notes folder. A review's comments and replies are seen, with your name, by the people that review is shared with. They also see your face and cursor while you have the toolbar open there.
 

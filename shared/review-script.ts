@@ -104,8 +104,6 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .actions svg { width: 15px; height: 15px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .capture-note { margin: 8px 12px 4px; color: var(--muted); font-size: 12px; }
 .capture-note button { padding: 0; border: 0; background: none; color: var(--fg); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-.head select { min-width: 0; max-width: 160px; margin-right: auto; text-overflow: ellipsis; height: 26px; padding: 0 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-size: 12px; }
-.head:has(select:not([hidden])) .title { display: none; }
 .msg { margin: 6px 0 0; color: var(--error); font-size: 13px; }
 .pop .msg { margin: 4px 12px 8px; overflow-wrap: anywhere; }
 .empty { padding: 16px 12px; color: var(--muted); }
@@ -195,14 +193,11 @@ const ICONS = {
   plus: svg(`<path d="M40 128h176M128 40v176"/>`),
   more: svg(`<circle cx="60" cy="128" r="6"/><circle cx="128" cy="128" r="6"/><circle cx="196" cy="128" r="6"/>`),
 }
-const COMPOSE = (label: string, placeholder: string, send: string, cancel = false) =>
+const COMPOSE = (label: string, placeholder: string, send: string) =>
   `<div class="compose"><div class="files"></div><div class="field">` +
   `<button class="icon" type="button" data-act="attach" title="Add images (or paste them)" aria-label="Add images">${ICONS.plus}</button>` +
   `<textarea rows="1" aria-label="${label}" maxlength="4000" placeholder="${placeholder}"></textarea>` +
   `<button class="send" type="submit" aria-label="${send}" aria-keyshortcuts="Enter">${ICONS.up}</button>` +
-  (cancel
-    ? `<button class="icon" type="button" data-act="cancel" title="Cancel comment (Esc)" aria-label="Cancel comment">${ICONS.close}</button>`
-    : "") +
   `</div><p class="msg" role="alert" hidden></p><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden></div>`
 
 const SEPARATOR = `<span class="sep" aria-hidden="true"></span>`
@@ -246,9 +241,9 @@ ${FOLDER}
 <div class="box" hidden></div>
 <div class="paint" hidden><div class="hint">Draw on what should change. Shift draws straight, Enter when done, Esc cancels.</div></div>
 ${TOOLS}
-<form class="card pop" hidden>${COMPOSE("Comment", commentPlaceholder({ pin: true }), "Send", true)}</form>
+<form class="card pop" hidden>${COMPOSE("Comment", commentPlaceholder({ pin: true }), "Send")}</form>
 <div class="card thread" role="dialog" hidden><div class="head"><span class="title"></span><button class="icon" type="button" data-act="thread-more" aria-label="More actions" title="More actions" aria-haspopup="menu" aria-controls="thread-actions" aria-expanded="false">${ICONS.more}</button><button class="icon" type="button" data-act="resolve"></button><button class="icon" type="button" data-act="close" aria-label="Close">${ICONS.close}</button></div><div class="items"></div><form class="reply">${COMPOSE("Reply", "Reply", "Reply")}</form></div>
-<div class="card list" role="dialog" aria-label="Comments on this page" hidden><div class="head"><span class="title">Comments</span><select data-act="target" aria-label="Where comments go" hidden></select><label class="away-toggle" hidden><input type="checkbox" data-act="outdated"><span></span></label><label><input type="checkbox" data-act="resolved">Resolved</label><a target="_blank" rel="noopener">Open in Drop</a><button class="icon" type="button" data-act="close" aria-label="Close">${ICONS.close}</button></div><div class="items"></div></div>
+<div class="card list" role="dialog" aria-label="Comments on this page" hidden><div class="head"><span class="title">Comments</span><label class="away-toggle" hidden><input type="checkbox" data-act="outdated"><span></span></label><label><input type="checkbox" data-act="resolved">Resolved</label><a target="_blank" rel="noopener">Open in Drop</a></div><div class="items"></div></div>
 <div class="card actions" id="thread-actions" role="menu" aria-label="More actions" hidden><button type="button" role="menuitem" data-act="copy-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>Copy link</button><button type="button" role="menuitem" data-act="open-drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>Open in Drop</button></div>
 <nav class="links" id="folder-items" aria-label="Items in this folder" hidden></nav>
 <div class="toast" role="status" hidden></div>
@@ -289,8 +284,6 @@ const PAGE_TRANSPORT = String.raw`// Every request to Drop: the token, never coo
   function store(value) {
     try { value ? sessionStorage.setItem(stored, JSON.stringify(value)) : sessionStorage.removeItem(stored); } catch (e) {}
   }
-  const resume = async () => session;
-  const targets = () => [];
 
   // Drop's popup runs on Drop's origin, with Drop's session, and posts the token to this origin only.
   function connect() {
@@ -389,12 +382,11 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
   function store(value) {
     if (!value) hostSend("session", { clear: true }).catch(() => {});
   }
-  // chosen: the person picked this target, so the extension remembers it for the site.
   let resumes = 0;
-  async function resume(chosen) {
+  async function resume() {
     const read = ++resumes;
     try {
-      const found = await hostSend("session", chosen ? { chosen: true } : {});
+      const found = await hostSend("session");
       if (read === resumes && found && found.expiresAt > Date.now()) session = found;
     } catch (e) {}
     return session;
@@ -584,8 +576,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   let strokes = [], forgetStroke = () => {}, still = null, inkAt = { x: 0, y: 0 };
   const pinFor = new Map(), elementFor = new Map(), imageUrls = new Map(), shownImages = new Set();
   // The tools past the comments are in the More menu, as in Drop's viewer. Its icons are Lucide's, in a 24 box.
-  // The list shows once the page has threads, and with more than one place to send to it stays reachable for its switch.
-  const listShown = () => threads.length > 0 || targets().length > 1;
   const moreBar = $(".more", bar);
   // Lucide's icons, in a 24 box.
   const ICON = {
@@ -632,9 +622,9 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       ...(session ? [{ id: "share", label: "Share", icon: ICON.share, bar: true, named: true, title: "Share this review in Drop", press: shareReview }] : []),
       { id: "mark", label: "Marker", icon: "m9 11-6 6v3h9l3-3M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4", press: () => void markFromMenu() },
       { id: "measure", label: "Measure", icon: "M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0ZM14.5 12.5l2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2", keys: "S", pressed: !gauge.hidden, press: () => measure(gauge.hidden) },
-      ...(threads.length ? [{ id: "pins", label: "Hide pins", icon: "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49M14.084 14.158a3 3 0 0 1-4.242-4.242M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143M2 2l20 20", pressed: !pinsShown, press: togglePins }] : []),
-      ...(listShown() ? [{ id: "list", label: "All comments", icon: "M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13", press: toggleList }] : []),
       ...(threads.length ? [
+        { id: "pins", label: "Hide pins", icon: "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49M14.084 14.158a3 3 0 0 1-4.242-4.242M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143M2 2l20 20", pressed: !pinsShown, press: togglePins },
+        { id: "list", label: "All comments", icon: "M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13", press: toggleList },
         { id: "copy", label: "Copy link", icon: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71", press: copyReviewLink },
         { id: "open", label: "Open in Drop", icon: "M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", press: openReview },
       ] : []),
@@ -690,33 +680,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     return response;
   }
   const imageFile = (file) => ({ field: "image", blob: file, name: file.name || "image" });
-
-  const targetSwitch = $("[data-act=target]", list);
-  function paintTarget() {
-    const all = targets();
-    targetSwitch.hidden = all.length < 2;
-    if (targetSwitch.hidden) return;
-    targetSwitch.replaceChildren(...all.map((target) => {
-      const option = document.createElement("option");
-      option.value = target.id;
-      option.textContent = target.name + " · " + target.access;
-      return option;
-    }));
-    targetSwitch.value = targetId;
-  }
-  // Another target has its own session, threads and people. A comment on its way finishes first.
-  async function switchTarget(id) {
-    if (id === targetId) return;
-    if (busy || sending) { targetSwitch.value = targetId; return say("Sending your comment…"); }
-    targetId = id;
-    session = null; reads++;
-    closeThread(); forgetFolder(); leavePresence();
-    elementFor.clear(); hoverN = listOnly = null;
-    threads = []; waitingAll = 0; render();
-    await resume(true);
-    if (targetId === id && session) await refresh();
-  }
-  targetSwitch.addEventListener("change", () => void switchTarget(targetSwitch.value));
 
   // ---- Threads on the page ----
 
@@ -897,7 +860,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
 
   function render() {
     const shown = session ? visible() : [];
-    if (!listShown()) list.hidden = true;
+    if (!threads.length) list.hidden = true;
     actions.update();
     for (const [n, pin] of pinFor) if (!shown.some((item) => item.n === n && item.element)) { pin.remove(); pinFor.delete(n); }
     for (const item of shown) {
@@ -1260,7 +1223,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
   function renderList() {
     linkReview($("a", list));
-    paintTarget();
     $(".title", list).textContent = listOnly ? listOnly.length + " comments here" : "Comments";
     listItems.textContent = "";
     const shown = shownList();
@@ -1534,8 +1496,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
   const newBox = composer(pop), replyBox = composer($(".reply", thread));
   const send = $("[type=submit]", pop), replySend = $("[type=submit]", thread);
-  const cancelComment = $("[data-act=cancel]", pop);
-  cancelComment.addEventListener("click", () => { if (!busy) cancel(); });
   const placeDraft = () => { if (area && !pop.hidden) positionComposer(area.anchor); };
   const draftSize = new ResizeObserver(placeDraft);
   draftSize.observe(pop);
@@ -2008,9 +1968,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     startDrawing();
   }
   function toggleList() { if (list.hidden || listOnly) openList(); else list.hidden = true; }
-  // A press anywhere else on the page closes the thread or the list, as in Figma.
+  // An outside press dismisses the active comment or list.
   addEventListener("pointerdown", (e) => {
     if (e.composedPath().includes(host)) return;
+    if (!pop.hidden && !busy && e.button === 0) cancel();
     if (!thread.hidden) closeThread();
     list.hidden = true;
     closeFolderList();
@@ -2023,7 +1984,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
   showResolved.addEventListener("change", () => { render(); markSeen(); });
   showOutdated.addEventListener("change", () => { renderList(); markSeen(); });
-  $("[data-act=close]", list).addEventListener("click", () => { list.hidden = true; });
   $("[data-act=close]", thread).addEventListener("click", closeThread);
 
   $("[data-act=resolve]", thread).addEventListener("click", async () => {
@@ -2145,7 +2105,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (!newBox.sendable()) return;
     const body = newBox.note.value.trim();
     if (!body || busy || !area) return;
-    busy = true; send.disabled = cancelComment.disabled = true; newBox.note.readOnly = true; nameButton(send, "Sending…"); newBox.show("");
+    busy = true; send.disabled = true; newBox.note.readOnly = true; nameButton(send, "Sending…"); newBox.show("");
     try {
       ${
         page
@@ -2193,7 +2153,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       unsend();
       newBox.show((error && error.message) || "Couldn't reach Drop.");
     } finally {
-      busy = false; send.disabled = cancelComment.disabled = false; newBox.note.readOnly = false; nameButton(send, ${page ? '"Send"' : 'area?.noScreenshot ? "Send without screenshot" : "Send"'});
+      busy = false; send.disabled = false; newBox.note.readOnly = false; nameButton(send, ${page ? '"Send"' : 'area?.noScreenshot ? "Send without screenshot" : "Send"'});
     }
   });
 

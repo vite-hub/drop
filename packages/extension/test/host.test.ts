@@ -104,7 +104,7 @@ describe("linked", () => {
     expect(drop.requests.map((r) => new URL(r.url).pathname)).toEqual(["/api/review/notes/index"])
   })
 
-  test("a covered site lists its reviews first and resumes only a target picked in the list", async () => {
+  test("a site review comes first unless the user previously chose private notes", async () => {
     drop.reviews.set(site, [review])
     const { start } = await import("../lib/host")
     expect(await start(site, { drop: DROP })).toEqual({
@@ -115,7 +115,7 @@ describe("linked", () => {
     await ask({ type: "connect", origin: site, target: review.id })
     expect(await ask({ type: "session", target: review.id })).toMatchObject({ title: "Acme launch" })
     expect(await start(site, { drop: DROP })).not.toHaveProperty("target")
-    await ask({ type: "session", target: "notes", chosen: true })
+    await fakeBrowser.storage.local.set({ picked: { [site]: "notes" } })
     expect(await start(site, { drop: DROP })).toMatchObject({ target: "notes" })
   })
 

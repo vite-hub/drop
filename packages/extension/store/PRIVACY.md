@@ -20,10 +20,10 @@ requirements.
 **Screenshots.** A screenshot is taken only when you mark something for a comment, and leaves your browser only when
 you press **Send**. It shows the visible part of the tab, without Drop's toolbar.
 
-**What it keeps in your browser.** Your Drop's address; your sign-in, which is the tokens your Drop issues and the
-account name and email it returns; and your settings: where the hand shows, the sites where Drop stays, and where
-comments go on each site. Until you close the browser, it also keeps the list of sites where you have notes or reviews.
-The extension never sees your password, and your sign-in never reaches the websites you visit.
+**What it keeps in your browser.** The extension keeps your Drop's address, the tokens your Drop issues when you
+sign in, and your account name and email. It also keeps your toolbar settings and any site choices saved by earlier
+versions. Until you close the browser, it keeps the list of sites where you have notes or reviews. The extension
+never sees your password, and your sign-in never reaches the websites you visit.
 
 **Your notes.** Notes are private to you in your Drop's Browser notes folder. A review's comments and replies are seen,
 with your name, by the people that review is shared with. They also see your face and cursor while you have the toolbar
