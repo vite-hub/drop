@@ -7,7 +7,6 @@ import { foldName, rankMentionName } from "vite-hub/comments/client"
 import { commentsSchema } from "vite-hub/comments/database"
 import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"
-import { consoleAccount } from "./console-authorize"
 import { member, user as users } from "./databases/default/index"
 import { type Identity, identify, identityOf } from "./utils/identity"
 import { sharePolicy } from "./utils/share"
@@ -125,6 +124,7 @@ export default defineComments({
   siteAccess: "members",
   async identify({ event, consoleUser }) {
     if (consoleUser) {
+      const { consoleAccount } = await import("./utils/console-account")
       const account = await consoleAccount(consoleUser)
       return {
         id: `site-access:${consoleUser.id}`,

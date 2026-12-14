@@ -1,25 +1,6 @@
-import { and, eq, isNull, or } from "drizzle-orm"
 import { defineConsoleAuthorize } from "vite-hub/console/auth"
-import { db } from "vite-hub/database"
 import { H3Event } from "vite-hub/server"
-import { user as users } from "./databases/default/index"
 import { contentHost } from "./utils/content-origin"
-
-export async function consoleAccount(user: { email?: string; emailVerified?: boolean }) {
-  if (!user.emailVerified || !user.email) return
-  const [account] = await db
-    .select({ id: users.id, role: users.role })
-    .from(users)
-    .where(
-      and(
-        eq(users.email, user.email.toLowerCase()),
-        eq(users.emailVerified, true),
-        or(isNull(users.banned), eq(users.banned, false)),
-      ),
-    )
-    .limit(1)
-  return account
-}
 
 async function isSiteAccessHandoff(request: Request) {
   if (request.method !== "POST" || !new URL(request.url).pathname.endsWith("/_vitehub/rpc") || !request.body) {
@@ -59,6 +40,7 @@ export default defineConsoleAuthorize(async (context) => {
   if (contentHost(new H3Event(context.request))) return new Response(null, { status: 404 })
   switch (context.via) {
     case "console": {
+      const { consoleAccount } = await import("./utils/console-account")
       if ((await consoleAccount(context.user))?.role !== "admin") {
         // Workaround: vite-hub/vitehub#7022
         if (!context.surface && (await isSiteAccessHandoff(context.request))) {
