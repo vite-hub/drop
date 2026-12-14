@@ -2,6 +2,7 @@ import PAGE_PILL from "vite-hub/page/pill.js?raw"
 import { buildMetaName } from "@vite-hub/forge/build"
 import { commentImageCover, commentPasteText, commentPlaceholder, placeCommentCard } from "vite-hub/ui/headless"
 import DROP_MARK from "./drop-mark.svg?raw"
+import { COMMENT_ICON_SVG } from "./comment-icon"
 import { ELEMENT_NAMING, INK, KEY_SCROLL, PALETTE_KEY } from "./plan-runtime"
 import { MEASURE, MEASURE_CSS, measureColors } from "./measure"
 import { REPLY_FACES, replyFacesCss } from "./reply-faces"
@@ -41,24 +42,29 @@ const STYLE =
 .pop.above { border-radius: 18px 18px 18px 6px; }
 .pop:has(textarea:focus-visible) { box-shadow: 0 0 0 1px var(--ring), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
 .pop .field { border: 0; background: none; }
-.thread { width: min(340px, 100dvw - 16px); max-height: min(480px, 100dvh - 32px); border-radius: 16px; }
+.thread { width: min(340px, 100dvw - 16px); max-height: min(448px, 100dvh - 32px); border-radius: 16px; font-size: 13px; line-height: 1.5; }
 .thread[data-corner=top-left] { border-top-left-radius: 6px; }
 .thread[data-corner=top-right] { border-top-right-radius: 6px; }
 .thread[data-corner=bottom-left] { border-bottom-left-radius: 6px; }
 .thread[data-corner=bottom-right] { border-bottom-right-radius: 6px; }
 .list { width: min(340px, 100dvw - 32px); max-height: min(400px, 100dvh - 96px); border-radius: 16px; }
 .list .title { padding: 10px 14px 0; color: var(--muted); font: 500 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
-.head { display: flex; align-items: center; gap: 4px; flex: none; padding: 7px 8px 3px 12px; }
-.head .meta { min-width: 0; margin: 0 auto 0 0; }
-.head time::before { content: "·"; margin-right: 6px; }
-.head .icon { flex: none; }
-.thread .item:first-child { padding-top: 0; }
-.items { flex: 1; min-height: 0; overflow-y: auto; }
-.item { padding: 10px 12px; border-bottom: 1px solid var(--border); }
-.item:last-child { border-bottom: 0; }
+.head { display: flex; align-items: center; flex: none; padding: 4px 4px 0 6px; }
+.head .number { display: inline-flex; gap: 4px; width: auto; margin-right: auto; padding: 0 6px; font: 500 12px/1.5 ui-sans-serif, system-ui, sans-serif; }
+.head .number svg { width: 12px; height: 12px; }
+.items { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.item { padding: 8px 12px; }
+.item + .item { border-top: 1px solid var(--border); }
+.item .meta { gap: 6px; min-height: 20px; margin-bottom: 2px; }
+.item .avatar { width: 18px; height: 18px; font-size: 9px; }
+.item .meta b { font-weight: 600; }
+.item .icon { flex: none; margin: -4px -6px -4px auto; }
+@media (hover: hover) and (pointer: fine) {
+  .item:not(:hover, :focus-within) .icon { opacity: 0; }
+}
 .meta { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
 .meta b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.meta time, .meta .title { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.meta time { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .where { margin: 0 0 6px; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .avatar { display: inline-grid; place-items: center; width: 22px; height: 22px; flex: none; overflow: hidden; border-radius: 11px; background: var(--primary); color: var(--primary-fg); font: 600 10px/1 ui-sans-serif, system-ui, sans-serif; }
@@ -66,7 +72,13 @@ const STYLE =
 .shots { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .shots a { display: block; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--soft); cursor: zoom-in; }
 .shots img { display: block; max-width: 144px; max-height: 108px; }
-.shots .wide img { max-width: 100%; max-height: 180px; }
+.shots .wide { display: grid; place-items: center; width: 100%; height: 124px; padding: 6px; border: 0; border-radius: 8px; }
+.shots .wide img { max-width: 100%; max-height: 112px; border-radius: 4px; outline: 1px solid var(--border); outline-offset: -1px; }
+.shots .wide:not([href]) { color: var(--muted); font-size: 12px; cursor: default; }
+.shots .wide:not(:has(img)) { height: auto; }
+.reply { flex: none; }
+.reply .field { background: var(--soft); border-color: transparent; }
+.reply .field:focus-within { border-color: var(--border); }
 .compose { flex: none; padding: 8px; border-top: 1px solid var(--border); }
 .pop .compose { padding: 0; border: 0; }
 /* One rounded row, as Drop's comment box: images, the note, and a round send button. */
@@ -102,11 +114,6 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .zoom-stage img { display: block; max-width: 100%; max-height: 100%; border-radius: 6px; object-fit: contain; }
 .file .remove { position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 9px; background: rgb(0 0 0 / .6); color: #fff; cursor: pointer; }
 .file svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 28; stroke-linecap: round; }
-.actions { width: 180px; padding: 4px; border-radius: 10px; }
-.actions button { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
-.actions button:is(:hover, :focus-visible) { background: var(--soft); outline: none; }
-@media (forced-colors: active) { .actions button:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; } }
-.actions svg { width: 15px; height: 15px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .capture-note { margin: 8px 12px 4px; color: var(--muted); font-size: 12px; }
 .capture-note button { padding: 0; border: 0; background: none; color: var(--fg); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .msg { margin: 6px 0 0; color: var(--error); font-size: 13px; }
@@ -118,7 +125,14 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .list button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .row-item > span:last-child { min-width: 0; flex: 1; }
 .row-item .meta { gap: 7px; margin-bottom: 1px; color: var(--muted); font-size: 12px; white-space: nowrap; }
-.row-item b { margin-right: auto; font-size: 13px; color: var(--fg); }
+.row-item .byline { display: flex; align-items: center; gap: 6px; min-width: 0; margin-right: auto; }
+.row-item b { font-size: 13px; color: var(--fg); }
+.row-item .repliers { display: inline-flex; align-items: center; flex: none; margin-right: -3px; }
+.row-item .count { font-weight: 500; font-variant-numeric: tabular-nums; }
+.row-item .count svg { width: 13px; height: 13px; margin-right: 2px; vertical-align: -2px; }
+@media (width < 372px) {
+  .row-item:has(.status + .repliers) time { display: none; }
+}
 .row-item .drop-unread { position: static; flex: none; box-shadow: none; }
 .row-item .text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .row-item.done .text, .row-item .image { color: var(--muted); }
@@ -184,7 +198,8 @@ drop-review-pill:is([edge=left], [edge=right]) .seg .sep { width: 16px; height: 
 .links .new { min-width: 16px; height: 16px; margin-left: auto; padding: 0 4px; border-radius: 8px; font: 500 11px/16px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; }
 ` +
   PRESENCE_CURSOR_STYLE +
-  replyFacesCss(".pin", 20, "var(--primary)", 9)
+  replyFacesCss(".pin", 20, "var(--primary)", 9) +
+  replyFacesCss(".row-item .repliers", 16, "var(--bg)", 7)
 
 const svg = (path: string) => `<svg viewBox="0 0 256 256" aria-hidden="true">${path}</svg>`
 const ICONS = {
@@ -201,7 +216,13 @@ const ICONS = {
   text: svg(`<path d="M56 72V56h144v16"/><path d="M128 56v144"/><path d="M100 200h56"/>`),
   up: svg(`<path d="M128 216V40M56 112l72-72 72 72"/>`),
   plus: svg(`<path d="M40 128h176M128 40v176"/>`),
-  more: svg(`<circle cx="60" cy="128" r="6"/><circle cx="128" cy="128" r="6"/><circle cx="196" cy="128" r="6"/>`),
+  link: svg(
+    `<path d="M104 152a48 48 0 0 0 68 0l44-44a48 48 0 0 0-68-68l-20 20M152 104a48 48 0 0 0-68 0l-44 44a48 48 0 0 0 68 68l20-20"/>`,
+  ),
+  copyImage: svg(
+    `<rect x="76" y="76" width="148" height="148" rx="20"/><path d="M76 184l42-42 33 33 22-22 51 51M32 172V52a20 20 0 0 1 20-20h120"/><circle cx="173" cy="118" r="9"/>`,
+  ),
+  external: svg(`<path d="M60 196 196 60M68 60h128v128"/>`),
 }
 const COMPOSE = (label: string, placeholder: string, send: string) =>
   `<div class="compose"><div class="files"></div><div class="field">` +
@@ -252,9 +273,16 @@ ${FOLDER}
 <div class="paint" hidden><div class="hint">Draw on what should change. Shift draws straight, Enter when done, Esc cancels.</div></div>
 ${TOOLS}
 <form class="card pop" hidden>${COMPOSE("Comment", commentPlaceholder({ pin: true }), "Send")}</form>
-<div class="card thread" role="dialog" hidden><div class="head"><div class="meta"></div><button class="icon" type="button" data-act="thread-more" aria-label="More actions" title="More actions" aria-haspopup="menu" aria-controls="thread-actions" aria-expanded="false">${ICONS.more}</button><button class="icon" type="button" data-act="resolve"></button></div><div class="items"></div><form class="reply">${COMPOSE("Reply", "Reply", "Reply")}</form></div>
+<div class="card thread" role="dialog" hidden>
+  <div class="head">
+    <button class="icon number" type="button" data-act="open-drop" title="Open in Drop"><span></span>${ICONS.external}</button>
+    <button class="icon" type="button" data-act="copy-link" aria-label="Copy comment link" title="Copy comment link">${ICONS.link}</button>
+    <button class="icon" type="button" data-act="copy-image" aria-label="Copy screenshot" title="Copy screenshot" hidden>${ICONS.copyImage}</button>
+    <button class="icon" type="button" data-act="resolve"></button>
+  </div>
+  <div class="items"></div><form class="reply">${COMPOSE("Reply", "Reply", "Reply")}</form>
+</div>
 <div class="card list" role="dialog" aria-label="Comments on this page" hidden><div class="title" hidden></div><div class="items"></div><button class="history" type="button" aria-expanded="false" hidden></button></div>
-<div class="card actions" id="thread-actions" role="menu" aria-label="More actions" hidden><button type="button" role="menuitem" data-act="copy-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>Copy link</button><button type="button" role="menuitem" data-act="open-drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>Open in Drop</button></div>
 <nav class="links" id="folder-items" aria-label="Items in this folder" hidden></nav>
 <div class="toast" role="status" hidden></div>
 <dialog class="zoom" aria-label="Image"><div class="zoom-bg"></div><div class="zoom-head"><span></span><button class="icon" type="button" aria-label="Close image">${ICONS.close}</button></div><div class="zoom-stage"><img alt=""></div></dialog>
@@ -322,12 +350,13 @@ const PAGE_TRANSPORT = String.raw`// Every request to Drop: the token, never coo
   }
 
   // Drop opens the review from the token, for people it's shared with. The page never learns the review's link.
-  function reviewUrl(action) {
+  function reviewUrl(action, comment = reviewLocation().comment, reply) {
     const query = [action];
     if (action !== "prompt") {
-      const { path, comment } = reviewLocation();
+      const { path } = reviewLocation();
       if (path !== "/") query.push("path=" + encodeURIComponent(path));
       if (comment) query.push("comment=" + comment);
+      if (comment && reply) query.push("reply=" + encodeURIComponent(reply));
     }
     const search = query.filter(Boolean).join("&");
     return drop + "/review/open" + (search ? "?" + search : "") + "#" + encodeURIComponent((session && session.token) || "");
@@ -338,11 +367,12 @@ const PAGE_TRANSPORT = String.raw`// Every request to Drop: the token, never coo
   const shareReview = () => { window.open(reviewUrl("share=1"), "_blank", "noopener"); };
   // Copy link and Copy prompt go through Drop the same way: a small Drop window copies there and closes. Each request
   // gets a fresh document: an earlier window may still be waiting for a manual copy of another review.
-  function dropWindow(query, blocked) {
-    const url = reviewUrl(query);
-    if (!window.open(url, "_blank", "popup,width=420,height=360")) say(blocked);
+  function dropWindow(action, blocked, comment, reply) {
+    if (!window.open(reviewUrl(action, comment, reply), "_blank", "popup,width=420,height=360")) say(blocked);
   }
   const copyReviewLink = () => dropWindow("copy", "Allow pop-ups from this page to copy the review's link.");
+  const openComment = (n) => window.open(reviewUrl(undefined, n), "_blank", "noopener");
+  const copyCommentLink = (n, reply) => dropWindow("copy", "Allow pop-ups from this page to copy the link.", n, reply);
   const copyPrompt = () => dropWindow("prompt", "Allow pop-ups from this page to copy the prompt.");`
 
 const PAGE_CAPTURE = String.raw`${CAPTURE}
@@ -433,7 +463,7 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
     return found ? found.name + " · " + found.access : "";
   };
   // Drop's windows open from the background, which holds the review's link.
-  const openInDrop = (what) => hostSend("open", { what, ...reviewLocation() }).then((answer) => {
+  const openInDrop = (what, comment = reviewLocation().comment, reply) => hostSend("open", { what, path: reviewLocation().path, comment, reply }).then((answer) => {
     if (!answer.opened) { save(null); say("Your review session ended. Connect again to comment."); }
   }).catch((error) => { if (error.message) say(error.message); });
   const linkReview = (a) => {
@@ -443,6 +473,8 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
   const openReview = () => openInDrop("review");
   const shareReview = () => openInDrop("share");
   const copyReviewLink = () => openInDrop("copy-link");
+  const openComment = (n) => openInDrop("review", n);
+  const copyCommentLink = (n, reply) => openInDrop("copy-link", n, reply);
   // Copy prompt copies in the press. A Drop that doesn't give the extension the prompt yet, or a clipboard that says
   // no, gets Drop's window instead.
   async function copyPrompt() {
@@ -782,10 +814,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const chips = count > 3 ? 2 : count;
     return 9 + 20 + (chips - 1) * 17 + (count > 3 ? 4 + 8 * (1 + String(count - 2).length) : 0);
   }
-  function stack(pin, people) {
-    pin.textContent = "";
-    pin.style.background = pin.style.color = "";
-    faceStack(pin, people, people.length, (person) => {
+  function stack(into, people) {
+    into.textContent = "";
+    into.style.background = into.style.color = "";
+    faceStack(into, people, people.length, (person) => {
       const chip = face(el("span", "chip"), person);
       if (person.label) chip.dataset.busy = "";
       return chip;
@@ -1046,20 +1078,30 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const img = el("img"); img.alt = name || "Image";
     a.appendChild(img);
     shownImages.add(id);
-    const known = imageUrls.get(id);
-    const show = (url) => { img.src = url; a.href = url; };
+    img.onload = () => {
+      if (!img.isConnected) return;
+      if (wide) copyImage.disabled = false;
+      else schedule();
+    };
+    const failed = () => {
+      a.removeAttribute("href");
+      a.textContent = wide ? "Screenshot unavailable" : name || "Image";
+      if (wide && a.isConnected) copyImage.hidden = true;
+      if (a.isConnected) schedule();
+    };
+    img.onerror = failed;
     a.addEventListener("click", (e) => {
       if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !img.src) return;
       e.preventDefault();
       zoomIn(img, name);
     });
-    if (known) known.then(show, () => {});
-    else {
-      const loading = checked(hostCall("/api/review/images/" + encodeURIComponent(id), "GET")).then((r) => r.blob()).then((b) => URL.createObjectURL(b));
+    let loading = imageUrls.get(id);
+    if (!loading) {
+      loading = checked(hostCall("/api/review/images/" + encodeURIComponent(id), "GET")).then((r) => r.blob()).then((b) => URL.createObjectURL(b));
       loading.catch(() => imageUrls.delete(id));
       imageUrls.set(id, loading);
-      loading.then(show, () => { a.textContent = name || "Image"; });
     }
+    loading.then((url) => { img.src = url; a.href = url; }, failed);
     return a;
   }
   function images(files, into, wide) {
@@ -1069,20 +1111,29 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     into.appendChild(row);
   }
 
-  function entry(message, title) {
-    const item = el("div", "item"), meta = title ? $(".head .meta", thread) : el("div", "meta");
-    meta.replaceChildren(commentAvatar(message.author), el("b", "", message.author.name));
-    if (title) {
-      const activity = busyThreads.get(message.n);
-      meta.appendChild(el("span", "title", title));
-      if (!activity && !message.resolved) meta.appendChild(el("time", "", shortTime(message.createdAt)));
-      activityBadge(meta, activity, false, true);
-    } else {
-      meta.appendChild(el("time", "", ago(message.createdAt)));
-      item.appendChild(meta);
+  function entry(message, first = false) {
+    const item = el("div", "item"), meta = el("div", "meta");
+    meta.append(commentAvatar(message.author), el("b", "", message.author.name));
+    const activity = first && busyThreads.get(message.n);
+    if (activity) activityBadge(meta, activity, false, true);
+    else meta.appendChild(el("time", "", shortTime(message.createdAt)));
+    if (!first) {
+      const link = el("button", "icon");
+      link.type = "button";
+      link.title = "Copy reply link";
+      link.setAttribute("aria-label", link.title);
+      link.innerHTML = ${JSON.stringify(ICONS.link)};
+      link.onclick = () => copyCommentLink(openN, message.id);
+      meta.appendChild(link);
+    }
+    item.appendChild(meta);
+    if (first && message.element?.label && !pointOf(message)) {
+      const gone = away(message) ? "Outdated: the page no longer has " : "Was on ";
+      item.appendChild(el("p", "where", gone + message.element.label));
     }
     item.appendChild(el("p", "text", message.body));
     images(message.images, item);
+    if (message.screenshot) images([{ id: message.screenshot, filename: "Screenshot" }], item, true);
     return item;
   }
 
@@ -1109,54 +1160,27 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       loading.then((url) => URL.revokeObjectURL(url), () => {});
     });
   }
-  // The thread's ⋯ menu, as in Drop: the review's link and Drop itself.
-  const threadActions = $(".actions"), threadMore = $("[data-act=thread-more]", thread);
-  const actionButtons = Array.from(threadActions.querySelectorAll("button"));
-  for (const button of actionButtons) button.tabIndex = -1;
-  function showThreadActions(open, index = 0) {
-    threadActions.hidden = !open;
-    threadMore.setAttribute("aria-expanded", String(open));
-    if (!open) return;
-    const at = threadMore.getBoundingClientRect();
-    threadActions.style.left = Math.max(8, Math.min(at.right - threadActions.offsetWidth, innerWidth - threadActions.offsetWidth - 8)) + "px";
-    threadActions.style.top = Math.min(at.bottom + 4, innerHeight - threadActions.offsetHeight - 8) + "px";
-    actionButtons[index].focus({ preventScroll: true });
-  }
-  threadMore.addEventListener("click", () => showThreadActions(threadActions.hidden));
-  threadMore.addEventListener("keydown", (event) => {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    event.preventDefault();
-    showThreadActions(true, event.key === "ArrowDown" ? 0 : actionButtons.length - 1);
-  });
-  threadActions.addEventListener("keydown", (event) => {
-    if (event.key === "Tab") {
-      showThreadActions(false);
-      threadMore.focus({ preventScroll: true });
-      return;
+  $("[data-act=open-drop]", thread).onclick = () => openComment(openN);
+  $("[data-act=copy-link]", thread).onclick = () => copyCommentLink(openN);
+  const copyImage = $("[data-act=copy-image]", thread);
+  copyImage.onclick = async () => {
+    const img = $(".wide img", thread);
+    try {
+      const png = new Promise((resolve, reject) => {
+        const canvas = el("canvas");
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        canvas.getContext("2d").drawImage(img, 0, 0);
+        canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Image encoding failed")), "image/png");
+      });
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+      say("Screenshot copied.");
+    } catch {
+      say("Couldn’t copy the screenshot. Open the image and copy it from there.");
     }
-    const index = actionButtons.indexOf(root.activeElement), length = actionButtons.length;
-    const next = event.key === "ArrowDown" ? (index + 1) % length :
-      event.key === "ArrowUp" ? (index + length - 1) % length :
-      event.key === "Home" ? 0 : event.key === "End" ? length - 1 : -1;
-    if (next < 0) return;
-    event.preventDefault();
-    actionButtons[next].focus({ preventScroll: true });
-  });
-  threadActions.addEventListener("click", (e) => {
-    const act = e.target.closest("button")?.dataset.act;
-    if (!act) return;
-    showThreadActions(false);
-    threadMore.focus({ preventScroll: true });
-    if (act === "copy-link") void copyReviewLink();
-    else void openReview();
-  });
-  root.addEventListener("pointerdown", (e) => {
-    if (!threadActions.hidden && !e.composedPath().some((node) => node === threadActions || node === threadMore)) showThreadActions(false);
-  }, { signal });
-  document.addEventListener("pointerdown", (e) => { if (!e.composedPath().includes(host)) showThreadActions(false); }, { capture: true, signal });
+  };
 
   function closeThread() {
-    showThreadActions(false);
     openN = null; thread.hidden = true; mark.hidden = true;
     shownImages.clear(); keepShownImages();
     replyBox.reset();
@@ -1166,6 +1190,10 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   function renderThread(item) {
     const title = "#" + item.n + (item.resolved ? " · Resolved" : "");
     thread.setAttribute("aria-label", "Comment " + title);
+    $(".number span", thread).textContent = title;
+    $(".number", thread).setAttribute("aria-label", "Open comment #" + item.n + " in Drop");
+    copyImage.hidden = !item.screenshot;
+    copyImage.disabled = true;
     const resolve = $("[data-act=resolve]", thread);
     resolve.hidden = !item.canResolve;
     resolve.innerHTML = item.resolved ? ${JSON.stringify(ICONS.reopen)} : ${JSON.stringify(ICONS.check)};
@@ -1175,13 +1203,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const scrolled = items.scrollTop;
     items.textContent = "";
     shownImages.clear();
-    const first = entry(item, title);
-    const placed = pointOf(item);
-    const gone = away(item) ? "Outdated: the page no longer has " : "Was on ";
-    if (!placed && item.element && item.element.label) first.insertBefore(el("p", "where", gone + item.element.label), first.firstChild);
-    // Without its element on the page, the screenshot shows what it was about.
-    if (!placed && item.screenshot) images([{ id: item.screenshot, filename: "Screenshot" }], first, true);
-    items.appendChild(first);
+    items.appendChild(entry(item, true));
     item.replies.forEach((reply) => items.appendChild(entry(reply)));
     keepShownImages();
     items.scrollTop = scrolled;
@@ -1278,12 +1300,30 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       row.type = "button";
       row.dataset.n = item.n;
       const text = el("span"), meta = el("span", "meta");
-      meta.appendChild(el("b", "", item.author.name));
-      const status = item.resolved ? "Resolved" : away(item) ? "Outdated" : !item.element ? "Page" : "";
-      if (status) meta.appendChild(el("span", "", status));
-      const count = item.replies.length;
-      if (count) meta.appendChild(el("span", "", count + (count === 1 ? " reply" : " replies")));
       const activity = busyThreads.get(item.n);
+      const byline = el("span", "byline");
+      byline.appendChild(el("b", "", item.author.name));
+      if (!activity) byline.appendChild(el("time", "", shortTime(item.createdAt)));
+      meta.appendChild(byline);
+      const status = item.resolved ? "Resolved" : away(item) ? "Outdated" : !item.element ? "Page" : "";
+      if (status) meta.appendChild(el("span", "status", status));
+      const count = item.replies.length;
+      const people = count && !activity ? repliers(item) : [];
+      if (people.length) {
+        const faces = el("span", "repliers");
+        faces.title = "Replies from " + people.map((person) => person.name).join(", ");
+        faces.setAttribute("role", "img");
+        faces.setAttribute("aria-label", faces.title);
+        stack(faces, people.slice(0, 3));
+        meta.appendChild(faces);
+      }
+      if (count) {
+        const total = el("span", "count", String(count));
+        if (!people.length) total.insertAdjacentHTML("afterbegin", ${JSON.stringify(COMMENT_ICON_SVG)});
+        total.title = count + (count === 1 ? " reply" : " replies");
+        total.setAttribute("aria-label", total.title);
+        meta.appendChild(total);
+      }
       const unread = unreadReply(item);
       activityBadge(meta, activity, unread, true);
       if (!unread && (newInList.has(item.messageId) || unseen?.messages?.includes(item.messageId))) {
@@ -1291,7 +1331,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
         dot.setAttribute("aria-label", "New comment");
         meta.appendChild(dot);
       }
-      if (!activity) meta.appendChild(el("time", "", shortTime(item.createdAt)));
       text.append(meta, el("span", item.body ? "text" : "text image", item.body || "Image"));
       row.append(commentAvatar(item.author), text);
       row.addEventListener("click", () => visit(item, true));
@@ -1893,7 +1932,6 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     if (e.key !== "Escape" || busy || e.isComposing) return;
     if (!gauge.hidden) { e.preventDefault(); e.stopPropagation(); unpickOrStop(); }
     else if (!draw.hidden || !pop.hidden) { e.preventDefault(); e.stopPropagation(); cancel(); }
-    else if (!threadActions.hidden) { e.stopPropagation(); showThreadActions(false); threadMore.focus({ preventScroll: true }); }
     else if (!thread.hidden) {
       e.stopPropagation();
       if (fromList) openList(listOnly, openN);

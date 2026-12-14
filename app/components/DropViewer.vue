@@ -2917,7 +2917,8 @@ const handleLabel = computed(() => {
 })
 watch(
   () => (commentsOpen.value ? threadComment.value?.n : undefined),
-  (n) => textValue(route.query.comment) !== (n ? String(n) : undefined) && void setQuery({ comment: n }),
+  (n) =>
+    textValue(route.query.comment) !== (n ? String(n) : undefined) && void setQuery({ comment: n, reply: undefined }),
 )
 watch(
   () => drop.value.id,
@@ -2979,6 +2980,7 @@ watch(
       :key="popover.type === 'thread' ? popover.id : 'new'"
       ref="popoverRef"
       :comment="threadComment"
+      :linked-reply="textValue(route.query.reply)"
       :activity="threadComment && presence.threads.value.get(threadComment.n)"
       :unplaced="drop.kind === 'markdown' && Boolean(threadComment && unplaced.has(threadComment.id))"
       :screenshot="threadComment ? screenshots.get(threadComment.id) : undefined"

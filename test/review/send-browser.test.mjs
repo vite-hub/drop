@@ -215,7 +215,7 @@ test("the composer keeps keyboard focus and Send in view, survives a swipe, and 
   }
 }, 20_000)
 
-test("a saved pin confirms Send only when visible, and thread actions support arrow keys", async () => {
+test("a saved pin confirms Send only when visible, and thread actions are in the tab order", async () => {
   const browser = await chromium.launch()
   try {
     const { drop, page, ui } = await open(browser)
@@ -232,13 +232,10 @@ test("a saved pin confirms Send only when visible, and thread actions support ar
     await save(1)
     await ui.getByRole("button", { name: /^Comment #1 by / }).click()
     assert.ok(await ui.getByText("Sent as #1.").isHidden())
-    const more = ui.getByRole("button", { name: "More actions" })
-    await more.press("Enter")
-    const openDrop = ui.getByRole("menuitem", { name: "Open in Drop" })
-    await page.keyboard.press("ArrowDown")
-    assert.ok(await openDrop.evaluate((node) => node.matches(":focus")))
-    await page.keyboard.press("Escape")
-    assert.ok(await more.evaluate((node) => node.matches(":focus")))
+    await ui.getByRole("button", { name: "Open comment #1 in Drop" }).focus()
+    await page.keyboard.press("Tab")
+    assert.ok(await ui.getByRole("button", { name: "Copy comment link" }).evaluate((node) => node.matches(":focus")))
+    assert.ok(await ui.getByRole("button", { name: "Copy screenshot" }).isHidden())
     await page.keyboard.press("Escape")
     assert.ok(await ui.locator(".thread").isHidden())
     await pickFromMenu(ui, "pins")

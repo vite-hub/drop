@@ -83,6 +83,7 @@ export function useSitePreview(drop: Ref<DropDetail>, all: Ref<DropComment[]>) {
       preview: query?.get("preview") ?? undefined,
       path: query?.get("path") ?? undefined,
       comment: comment?.n,
+      ...(Number(route.query.comment) !== comment?.n && { reply: undefined }),
       ...(switching && { pr: undefined, commit: undefined }),
       ...comment?.build,
     })

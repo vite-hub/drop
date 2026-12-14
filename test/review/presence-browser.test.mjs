@@ -265,7 +265,7 @@ test(
         id: "reply",
         body: "Done",
         images: [],
-        author: { name: "Ada", agent: "Codex" },
+        author: { name: "Ada", agent: "Codex", participant: "codex" },
         createdAt: Date.now(),
       })
       saved.push({ ...saved[0], n: 2, messageId: "page", element: null, body: "Check the page", replies: [] })
@@ -283,24 +283,27 @@ test(
       assert.equal(unread, true, "the list previews the root but not the unread reply")
       assert.equal(newPage, false, "the visible comment has been seen")
       await ui.getByRole("button", { name: /New comment.*Check the page/ }).waitFor()
-      await ui.locator(".row-item").filter({ hasText: "1 reply" }).locator(".drop-unread").waitFor()
-      await ui.locator(".row-item").filter({ hasText: "Keep these details" }).click()
+      const row = ui.getByRole("button", { name: /1 reply.*Keep these details/ })
+      await row.locator(".drop-unread").waitFor()
+      await row.click()
       await ui.locator(".pin .drop-unread").waitFor({ state: "detached" })
       assert.equal(unread, false)
       await page.keyboard.press("Escape")
       await ui.locator(".list").waitFor()
-      assert.equal(await ui.locator(".row-item", { hasText: "1 reply" }).locator(".drop-unread").count(), 0)
+      assert.equal(await row.locator(".drop-unread").count(), 0)
       assert.equal(await page.locator("#details").isVisible(), true)
       // Close it through the page's own outside-click handler, then reach the comment through the review's list.
       await page.locator("h1").click()
       assert.equal(await page.locator("#details").isVisible(), false)
       await pickFromMenu(ui, "list")
       assert.equal(await ui.locator(".row-item .drop-unread").count(), 0)
+      assert.ok(await ui.getByRole("img", { name: "Replies from Codex" }).isVisible())
       await page.evaluate(
         (ben) => window.__presence.set(2, ben, { active: true, at: "https://site.test/", typing: { thread: 1 } }),
         BEN,
       )
       await ui.locator(".row-item").getByText("Typing").waitFor()
+      assert.equal(await ui.locator(".row-item .repliers").count(), 0)
       await ui.locator(".row-item").filter({ hasText: "Keep these details" }).click()
       assert.equal(await ui.locator(".thread").getByText("Keep these details", { exact: true }).isVisible(), true)
       await context.close()

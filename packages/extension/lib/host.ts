@@ -90,28 +90,25 @@ const DROP_WINDOW = { "copy-link": "copy", "copy-prompt": "prompt" } as const
 
 async function openInDrop(
   origin: string,
-  { target, what, path, comment }: Extract<ReviewHostRequest, { type: "open" }>,
+  { target, what, path, comment, reply }: Extract<ReviewHostRequest, { type: "open" }>,
   expected: string,
 ) {
   const held = await reviewSession(origin, target, { expected })
   const link = await requireLink(expected)
   if (!held) throw new Error("Connect to Drop first.")
-  const query = []
-  if (what === "share") query.push("share=1")
-  if (what === "copy-link" || what === "copy-prompt") query.push(DROP_WINDOW[what])
+  const url = new URL("/review/open", link.drop)
+  url.hash = encodeURIComponent(held.token)
+  if (what === "share") url.search = "share=1"
+  if (what === "copy-link" || what === "copy-prompt") url.search = DROP_WINDOW[what]
   if (what !== "copy-prompt") {
-    if (path && path !== "/") query.push(`path=${encodeURIComponent(path)}`)
-    if (comment) query.push(`comment=${encodeURIComponent(comment)}`)
+    if (path && path !== "/") url.searchParams.set("path", path)
+    if (comment) {
+      url.searchParams.set("comment", String(comment))
+      if (reply) url.searchParams.set("reply", reply)
+    }
   }
-  const url = `${link.drop}/review/open${query.length ? `?${query.join("&")}` : ""}#${encodeURIComponent(held.token)}`
-  if (what === "review" || what === "share") await browser.tabs.create({ url })
-  else
-    await browser.windows.create({
-      url,
-      type: "popup",
-      width: 420,
-      height: 360,
-    })
+  if (what === "review" || what === "share") await browser.tabs.create({ url: url.href })
+  else await browser.windows.create({ url: url.href, type: "popup", width: 420, height: 360 })
   return { opened: true }
 }
 

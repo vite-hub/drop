@@ -304,6 +304,7 @@ defineExpose({ capturing, pending: computed(() => Boolean(pending.value)) })
             class="absolute inset-0 size-full border-0 bg-white"
             referrerpolicy="strict-origin"
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads"
+            allow="clipboard-write 'src'"
             :src="src"
             :title="`${drop.title}: the site under review`"
           />
