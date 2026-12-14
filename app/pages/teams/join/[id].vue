@@ -31,9 +31,9 @@ async function join() {
   <PageShell id="team-join" title="Join a team">
     <div class="max-w-md space-y-3 text-sm">
       <template v-if="status === 'pending' && !invitation">
-        <USkeleton class="h-4 w-full" />
-        <USkeleton class="h-4 w-2/3" />
-        <USkeleton class="h-9 w-32" />
+        <UiSkeleton class="h-4 w-full" />
+        <UiSkeleton class="h-4 w-2/3" />
+        <UiSkeleton class="h-9 w-32" />
       </template>
       <template v-else-if="invitation">
         <p>
@@ -41,7 +41,7 @@ async function join() {
           <span class="font-medium text-highlighted">{{ invitation.organizationName }}</span>. Its folders, and what its
           members share in them, open to you and your agents.
         </p>
-        <UButton color="neutral" label="Join the team" :loading="joining" @click="join" />
+        <UiButton label="Join the team" :loading="joining" @click="join" />
       </template>
       <p v-else-if="error" class="text-muted">
         This invitation is for another email, was cancelled, or has expired. Sign in with the email it was sent to, or

@@ -1,4 +1,4 @@
-import { lastMessage } from "#shared/feedback"
+import { feedbackThreads, lastMessage } from "#shared/feedback"
 import { agentLabel, sessionLabel } from "#shared/agent"
 import { tally } from "#shared/poll-results"
 import { toStandardJsonSchema } from "@valibot/to-json-schema"
@@ -205,7 +205,10 @@ export default defineMcpTool({
       ...(detail.decisions ? { decisions: detail.decisions } : {}),
       ...(detail.previousDecisionAnswers ? { previousDecisionAnswers: detail.previousDecisionAnswers } : {}),
     }
-    const toolbar = await toolbarComments(drop.id, new URL(meta.url).pathname, who)
+    const reviewLink = page ? null : URL.parse(id)
+    const toolbar = reviewLink?.searchParams.has("threads")
+      ? null
+      : await toolbarComments(drop.id, new URL(meta.url).pathname, who)
     const unread = detail.unseen
       ? `${unseenLine(detail.unseen)}. Your user's own comments and their agents' never count.\n`
       : ""
@@ -214,12 +217,8 @@ export default defineMcpTool({
         siteItems(drop, who.userId, event.url.origin, { selection: resolved ? "all" : "open" }),
       )
       const preview =
-        page && isSitePattern(drop.siteUrl!)
-          ? originOf(page)
-          : URL.canParse(id)
-            ? reviewPreview(drop.siteUrl!, new URL(id))
-            : null
-      const items = list
+        page && isSitePattern(drop.siteUrl!) ? originOf(page) : reviewLink && reviewPreview(drop.siteUrl!, reviewLink)
+      const items = feedbackThreads(list, reviewLink)
         .filter((item) => (resolved || !item.resolved) && (!preview || Boolean(item.page?.startsWith(`${preview}/`))))
         .sort((a, b) => a.n - b.n)
       if (workingOn) await noticeWorking(event, drop, who, harness, workingOn, items)
@@ -278,9 +277,8 @@ export default defineMcpTool({
             permissions(drop, who).owner ? pollNotes(link) : undefined,
           ]).then(([results, mine, notes]) => mcpAnswers(results, mine, quizBlocks(detail.html ?? "").keys(), notes))
         : null
-    const { list: shown, unavailable } = await unlessUnavailable(
-      listComments(drop, who.userId, resolved ? "all" : "open"),
-    )
+    const { list, unavailable } = await unlessUnavailable(listComments(drop, who.userId, resolved ? "all" : "open"))
+    const shown = feedbackThreads(list, reviewLink)
     if (workingOn) await noticeWorking(event, drop, who, harness, workingOn, shown)
     const reviews = detail.children
       ? await childReviews(drop, detail.children, who, event.url.origin, event)
@@ -338,6 +336,7 @@ export default defineMcpTool({
       ],
       structuredContent: {
         ...meta,
+        ...(detail.commentRequest ? { commentRequest: detail.commentRequest } : {}),
         ...(views ? { views } : {}),
         ...resources,
         approval: detail.approval ?? null,

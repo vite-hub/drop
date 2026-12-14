@@ -76,16 +76,27 @@ import {
 import type { Identity } from "../identity"
 import { logDrop, logError } from "../logs"
 import type { DropRow } from "./types"
+import { canInvite, invitationFor, invitations, invited } from "./invitations"
 import { permissions, toCrumb, toSummary } from "./access"
 const TEXT_KINDS = new Set(["markdown", "html"])
 
-type Found = { drop: typeof drops.$inferSelect; owner: typeof user.$inferSelect | null }
+type Found = {
+  invitations: DropRow["invitations"]
+  drop: typeof drops.$inferSelect
+  owner: typeof user.$inferSelect | null
+}
 
-function resolveFound(row: Found, byId: Map<string, typeof drops.$inferSelect>, event?: H3Event) {
+const indexFound = (rows: Found[]) =>
+  new Map(rows.map(({ drop, invitations: personal }) => [drop.id, { ...drop, invitations: personal }]))
+
+function resolveFound(row: Found, byId: Map<string, DropRow>, event?: H3Event) {
   const ancestors = row.drop.parentId ? walkUp([row.drop], byId).get(row.drop.id)! : []
+  const parent = ancestors[0]
+  const inherited = parent && parent.kind !== "folder" ? byId.get(parent.id)?.invitations : undefined
   return currentReview(
     {
       ...resolveNode(row.drop, ancestors, expiryPolicy(event).days),
+      invitations: inherited?.length ? [...(row.invitations ?? []), ...inherited] : row.invitations,
       ownerBanned: !row.owner || Boolean(row.owner.banned),
       ...(row.owner ? { ownerProfile: { name: row.owner.name, image: row.owner.image } } : {}),
     },
@@ -96,13 +107,13 @@ function resolveFound(row: Found, byId: Map<string, typeof drops.$inferSelect>, 
 
 async function findOne(hit: SQL, event?: H3Event): Promise<DropRow | null> {
   const rows = await db
-    .select({ drop: drops, owner: user, hit: sql<number>`${drops.id} = (${hit})`.mapWith(Number) })
+    .select({ drop: drops, owner: user, invitations, hit: sql<number>`${drops.id} = (${hit})`.mapWith(Number) })
     .from(drops)
     .leftJoin(user, eq(user.id, drops.ownerId))
     .where(inArray(drops.id, withAncestors(hit)))
   const row = rows.find((item) => item.hit)
   if (!row) return null
-  const found = await resolveFound(row, new Map(rows.map((item) => [item.drop.id, item.drop])), event)
+  const found = await resolveFound(row, indexFound(rows), event)
   logDrop(event, found)
   return found
 }
@@ -110,11 +121,11 @@ async function findOne(hit: SQL, event?: H3Event): Promise<DropRow | null> {
 export async function findDrops(ids: string[], event?: H3Event): Promise<Map<string, DropRow>> {
   if (!ids.length) return new Map()
   const rows = await db
-    .select({ drop: drops, owner: user })
+    .select({ drop: drops, owner: user, invitations })
     .from(drops)
     .leftJoin(user, eq(user.id, drops.ownerId))
     .where(inArray(drops.id, withAncestors(sql`SELECT value FROM json_each(${JSON.stringify(ids)})`)))
-  const byId = new Map(rows.map((item) => [item.drop.id, item.drop]))
+  const byId = indexFound(rows)
   const wanted = new Set(ids)
   const found = await Promise.all(
     rows.filter((item) => wanted.has(item.drop.id)).map((item) => resolveFound(item, byId, event)),
@@ -662,9 +673,9 @@ function reachableSql(node: string, who: Identity, now: number, event?: H3Event)
 
 export async function listSharedWithMe(who: Identity, event?: H3Event): Promise<DropSummary[]> {
   const now = Date.now()
-  const others = and(ne(drops.ownerId, who.userId), reachableSql(`"drops"`, who, now, event))
+  const others = and(ne(drops.ownerId, who.userId), or(invited(who.userId), reachableSql(`"drops"`, who, now, event)))
   const rows = await db
-    .select({ drop: drops, ownerName: user.name, ownerImage: user.image })
+    .select({ drop: drops, ownerName: user.name, ownerImage: user.image, invitations })
     .from(drops)
     .innerJoin(user, eq(user.id, drops.ownerId))
     .where(
@@ -680,31 +691,42 @@ export async function listSharedWithMe(who: Identity, event?: H3Event): Promise<
     .limit(200)
   const { days } = expiryPolicy(event)
   const ancestors = await ancestorsOf(rows.map((row) => row.drop))
+  const personalMode = sharePolicy(event).mode === "personal"
   const listed = new Set(rows.map((row) => row.drop.id))
   const owners = new Map(rows.map((row) => [row.drop.id, { name: row.ownerName, image: row.ownerImage }]))
+  const personal = new Set<string>()
   const nodes = rows
-    .map((row) => resolveNode(row.drop, ancestors.get(row.drop.id) ?? [], days, now))
+    .map((row) => {
+      const node = {
+        ...resolveNode(row.drop, ancestors.get(row.drop.id) ?? [], days, now),
+        invitations: row.invitations,
+      }
+      if (invitationFor(node, who.userId)) personal.add(node.id)
+      return node
+    })
     .filter(
       (node) =>
         !node.expired &&
         !node.quarantinedAt &&
-        (modeFor(node, event) === "team" || !node.shareReview) &&
-        !node.ancestors!.some(
-          (above) =>
-            listed.has(above.id) || (modeFor(node, event) === "team" && shareNow(above, now, "team") !== "private"),
-        ),
+        permissions(node, who).view &&
+        ((personalMode && personal.has(node.id)) ||
+          !node.ancestors!.some(
+            (above) =>
+              listed.has(above.id) || (modeFor(node, event) === "team" && shareNow(above, now, "team") !== "private"),
+          )),
     )
     .sort((a, b) => Number(b.teamFolder) - Number(a.teamFolder))
   return (await summarize(nodes, days, {})).map((summary) => ({
     ...summary,
     ...(summary.teamFolder ? {} : { owner: owners.get(summary.id)! }),
+    ...(personal.has(summary.id) ? { personallyShared: true } : {}),
   }))
 }
 
 export async function listPinned(who: Identity, event?: H3Event): Promise<DropSummary[]> {
   const pinnedIds = sql`SELECT ${dropPins.dropId} FROM ${dropPins} WHERE ${dropPins.userId} = ${who.userId}`
   const rows = await db
-    .select({ drop: drops, owner: user })
+    .select({ drop: drops, owner: user, invitations })
     .from(dropPins)
     .innerJoin(drops, eq(drops.id, dropPins.dropId))
     .innerJoin(user, eq(user.id, drops.ownerId))
@@ -712,7 +734,7 @@ export async function listPinned(who: Identity, event?: H3Event): Promise<DropSu
     .orderBy(desc(dropPins.at), desc(dropPins.dropId))
   const { days } = expiryPolicy(event)
   const owners = new Map(rows.map(({ drop, owner }) => [drop.id, owner]))
-  const dropsToResolve = rows.map(({ drop }) => drop)
+  const dropsToResolve = rows.map((row) => ({ ...row.drop, invitations: row.invitations }))
   const ancestorRows = dropsToResolve.some((drop) => drop.parentId)
     ? await db
         .select()
@@ -784,8 +806,13 @@ async function searchShared(
       ofKinds(kinds),
       isNull(drops.trashedAt),
       isNull(drops.quarantinedAt),
-      team ? undefined : isNull(drops.shareReview),
-      or(reachable(`"drops"`), inArray(drops.parentId, openFolders)),
+      or(
+        invited(who.userId),
+        and(
+          team ? undefined : isNull(drops.shareReview),
+          or(reachable(`"drops"`), inArray(drops.parentId, openFolders)),
+        ),
+      ),
       sql`EXISTS (SELECT 1 FROM user u WHERE u.id = ${drops.ownerId} AND coalesce(u.banned, 0) = 0)`,
     ),
     words,
@@ -964,6 +991,10 @@ export async function dropDetail(
     isOwner: can.manage,
     canTrash: can.trash,
     canComment: can.comment,
+    ...(can.owner && canInvite(row) ? { canInvite: true } : {}),
+    ...(who && !can.comment && canInvite(row)
+      ? { commentRequest: invitationFor(row, who.userId)?.request === "pending" ? "pending" : "available" }
+      : {}),
     canEdit: liveEditable(row, who),
     versions,
     ancestors: openableAncestors(row, who, days),

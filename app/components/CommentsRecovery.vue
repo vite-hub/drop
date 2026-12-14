@@ -50,7 +50,7 @@ onScopeDispose(() => (open.value = false))
 </script>
 
 <template>
-  <UPopover
+  <UiPopover
     v-if="visible"
     v-model:open="open"
     :reference="reference"
@@ -65,9 +65,8 @@ onScopeDispose(() => (open.value = false))
     }"
   >
     <slot>
-      <UButton
+      <UiButton
         class="fixed bottom-3 left-3 z-40 shadow-sm pointer-coarse:min-h-11"
-        color="neutral"
         icon="i-mingcute-time-line"
         :label="`Unsent comments (${count})`"
         size="sm"
@@ -77,29 +76,25 @@ onScopeDispose(() => (open.value = false))
     <template #content>
       <div class="flex shrink-0 items-center gap-2 py-1.5 pr-1.5 pl-3">
         <h2 :id="headingId" class="min-w-0 flex-1 text-[13px] font-medium text-highlighted">Unsent comments</h2>
-        <UButton
+        <UiButton
           v-if="signIn"
           :to="{ path: '/signin', query: { redirect: route.path } }"
           class="pointer-coarse:min-h-11"
-          color="neutral"
           label="Sign in to send"
           size="xs"
         />
-        <UButton
+        <UiButton
           v-if="canSend"
           class="pointer-coarse:min-h-11"
-          color="neutral"
           label="Send all"
           :disabled="!delivery.online"
           :loading="sending"
-          loading-auto
           size="xs"
           @click="retry()"
         />
-        <UButton
+        <UiButton
           aria-label="Collapse unsent comments"
           class="pointer-coarse:size-11 pointer-coarse:justify-center"
-          color="neutral"
           icon="i-mingcute-down-line"
           size="xs"
           variant="ghost"
@@ -120,12 +115,12 @@ onScopeDispose(() => (open.value = false))
                 :download="file.name"
                 >{{ file.name }}</a
               >
-              <UButton color="neutral" label="Discard draft" size="xs" variant="ghost" @click="discard(entry.id)" />
+              <UiButton label="Discard draft" size="xs" variant="ghost" @click="discard(entry.id)" />
             </div>
           </details>
         </li>
       </ul>
       <p v-if="notice" class="shrink-0 px-3 pb-2.5 text-xs text-pretty text-muted" role="status">{{ notice }}</p>
     </template>
-  </UPopover>
+  </UiPopover>
 </template>

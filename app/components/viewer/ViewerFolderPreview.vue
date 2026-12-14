@@ -136,16 +136,15 @@ const about = computed(() =>
           </p>
           <p class="mt-0.5 truncate text-xs text-muted">{{ about }}</p>
         </div>
-        <UTooltip text="Close preview">
-          <UButton
+        <UiTooltip text="Close preview">
+          <UiButton
             aria-label="Close preview"
-            color="neutral"
             icon="i-mingcute-close-line"
             size="sm"
             variant="ghost"
             @click="emit('close')"
           />
-        </UTooltip>
+        </UiTooltip>
       </div>
       <div v-if="items" class="min-h-0 flex-1 overflow-y-auto p-1.5">
         <p v-if="!items.length" class="px-4 py-12 text-center text-sm text-muted">Nothing in this folder yet</p>
@@ -190,16 +189,16 @@ const about = computed(() =>
                 class="grid size-6 shrink-0 place-items-center rounded-md bg-elevated text-muted ring-1 ring-default ring-inset"
               >
                 <ViewerResourceIcon v-if="item.href" class="size-3.5!" :url="item.href" />
-                <UIcon v-else :name="KIND_ICONS[item.kind]" class="size-3.5" />
+                <Icon v-else :name="KIND_ICONS[item.kind]" class="size-3.5" />
               </span>
               <span class="min-w-0 flex-1 truncate text-sm text-highlighted">{{ item.title }}</span>
-              <UIcon v-if="item.kind === 'folder'" name="i-mingcute-right-line" class="size-3.5 shrink-0 text-dimmed" />
+              <Icon v-if="item.kind === 'folder'" name="i-mingcute-right-line" class="size-3.5 shrink-0 text-dimmed" />
             </NuxtLink>
           </li>
         </ul>
       </div>
       <div v-else class="min-h-0 flex-1 space-y-1 p-1.5">
-        <USkeleton v-for="index in 3" :key="index" class="h-7 w-full" />
+        <UiSkeleton v-for="index in 3" :key="index" class="h-7 w-full" />
       </div>
       <div class="shrink-0 space-y-3 border-t border-default p-3">
         <p class="flex min-w-0 items-center gap-1.5 px-1 text-xs text-muted">
@@ -212,8 +211,8 @@ const about = computed(() =>
           /></span>
         </p>
         <div class="flex gap-2">
-          <UButton block class="flex-1" color="neutral" label="Open" size="sm" :to="to" />
-          <UTooltip text="Copy link">
+          <UiButton block class="flex-1" label="Open" size="sm" :to="to" />
+          <UiTooltip text="Copy link">
             <DropCopyButton
               aria-label="Copy link"
               icon="i-mingcute-link-line"
@@ -221,7 +220,7 @@ const about = computed(() =>
               :value="link"
               variant="outline"
             />
-          </UTooltip>
+          </UiTooltip>
         </div>
       </div>
     </div>

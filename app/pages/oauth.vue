@@ -97,9 +97,9 @@ async function answer(accept: boolean) {
         </template>
 
         <template v-else-if="!ready">
-          <USkeleton class="h-6 w-2/3" />
-          <USkeleton class="mt-3 h-4 w-full" />
-          <USkeleton class="mt-6 h-9 w-full" />
+          <UiSkeleton class="h-6 w-2/3" />
+          <UiSkeleton class="mt-3 h-4 w-full" />
+          <UiSkeleton class="mt-6 h-9 w-full" />
         </template>
 
         <template v-else-if="!loggedIn">
@@ -107,10 +107,9 @@ async function answer(accept: boolean) {
           <p class="mt-2 text-sm leading-relaxed text-muted">
             Sign in to choose whether it can drop docs and apps for you and read their comments.
           </p>
-          <UButton
+          <UiButton
             block
             class="mt-6"
-            color="neutral"
             icon="i-simple-icons-github"
             label="Sign in with GitHub"
             :loading="pending === 'github'"
@@ -140,7 +139,7 @@ async function answer(accept: boolean) {
               :key="item"
               class="flex gap-2"
             >
-              <UIcon name="i-mingcute-check-line" class="mt-0.5 size-4 shrink-0 text-muted" />{{ item }}
+              <Icon name="i-mingcute-check-line" class="mt-0.5 size-4 shrink-0 text-muted" />{{ item }}
             </li>
           </ul>
           <p v-if="destination?.local" class="mt-4 text-xs leading-relaxed text-muted">
@@ -152,18 +151,16 @@ async function answer(accept: boolean) {
           </p>
           <p class="mt-4 text-xs leading-relaxed text-muted">You can disconnect it any time on the Agents page.</p>
           <div class="mt-6 grid grid-cols-2 gap-2">
-            <UButton
+            <UiButton
               block
-              color="neutral"
               label="Deny"
               variant="outline"
               :disabled="pending !== null"
               :loading="pending === 'deny'"
               @click="answer(false)"
             />
-            <UButton
+            <UiButton
               block
-              color="neutral"
               label="Allow"
               :disabled="pending !== null"
               :loading="pending === 'allow'"

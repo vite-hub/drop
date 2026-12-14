@@ -38,7 +38,7 @@ export function feedbackUrl(drop: Pick<DropDetail, "kind" | "ancestors">, url: s
   return drop.kind === "image" && parent?.kind === "site" ? new URL(dropPath(parent), url).href : url
 }
 
-export type WaitingMark = "ask" | "quote"
+type WaitingMark = "ask" | "quote"
 
 export type WaitingThread = DropComment & { mark: WaitingMark }
 
@@ -57,9 +57,18 @@ export function waitingForAnswer(comments: DropComment[], { me }: { me: string }
 }
 
 export function feedbackPrompt(url: string, comments: WaitingThread[], errors = 0) {
-  if (!comments.length) return `Fix the page errors on ${url}`
+  const link = new URL(url)
+  link.searchParams.set("threads", comments.map(({ n }) => n).join(","))
+  if (!comments.length) return `Fix the page errors on ${link.href}`
   const mine = comments.some((comment) => comment.mark === "ask")
   const others = comments.some((comment) => comment.mark === "quote")
   const action = mine ? `Resolve my comments${others ? " and answer the others" : ""}` : "Answer the open comments"
-  return `${action}${errors ? " and fix the page errors" : ""} on ${url}`
+  return `${action}${errors ? " and fix the page errors" : ""} on ${link.href}`
+}
+
+export function feedbackThreads<T extends Pick<DropComment, "n">>(comments: T[], url: URL | null): T[] {
+  const selected = url?.searchParams.get("threads")
+  if (selected == null) return comments
+  const numbers = new Set(selected.split(","))
+  return comments.filter(({ n }) => numbers.has(String(n)))
 }

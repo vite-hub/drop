@@ -38,7 +38,7 @@ const to = (comment: FolderComment) => {
           class="flex items-start gap-3 rounded-md px-2 py-1.5 outline-none hover:bg-elevated focus-visible:ring-2 focus-visible:ring-(--ui-border-inverted)"
           :to="to(comment)"
         >
-          <UAvatar :alt="comment.author.name" size="2xs" :src="comment.author.image ?? undefined" />
+          <UiAvatar :alt="comment.author.name" size="2xs" :src="comment.author.image ?? undefined" />
           <span class="min-w-0 flex-1">
             <span class="block truncate text-sm text-highlighted">{{ comment.body }}</span>
             <span class="block truncate text-xs text-muted">

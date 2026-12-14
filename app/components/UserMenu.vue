@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { DropdownMenuItem } from "@nuxt/ui"
+import type { DropdownMenuItem } from "~/utils/controls"
 
 const { compact = false } = defineProps<{ compact?: boolean }>()
 
@@ -25,7 +25,7 @@ const roleLabel = computed(() => ({ admin: "Admin", editor: "Editor", member: "M
 </script>
 
 <template>
-  <UDropdownMenu
+  <UiDropdownMenu
     :items="items"
     :content="
       compact ? { side: 'bottom', align: 'end', sideOffset: 6 } : { side: 'top', align: 'start', sideOffset: 6 }
@@ -42,7 +42,7 @@ const roleLabel = computed(() => ({ admin: "Admin", editor: "Editor", member: "M
       type="button"
       aria-label="Account menu"
     >
-      <UAvatar
+      <UiAvatar
         :alt="me?.name ?? 'You'"
         :class="compact ? 'rounded-md' : 'rounded-lg'"
         :src="me?.image ?? undefined"
@@ -53,13 +53,13 @@ const roleLabel = computed(() => ({ admin: "Admin", editor: "Editor", member: "M
           <span class="block truncate text-sm font-medium text-highlighted">{{ me?.name ?? "You" }}</span>
           <span class="block truncate text-xs text-muted">{{ roleLabel }}</span>
         </span>
-        <UIcon name="i-mingcute-selector-vertical-line" class="size-4 shrink-0 text-dimmed" />
+        <Icon name="i-mingcute-selector-vertical-line" class="size-4 shrink-0 text-dimmed" />
       </template>
     </button>
 
     <template #account>
       <div class="flex min-w-0 items-center gap-2.5 py-0.5">
-        <UAvatar :alt="me?.name ?? 'You'" class="rounded-lg" :src="me?.image ?? undefined" size="md" />
+        <UiAvatar :alt="me?.name ?? 'You'" class="rounded-lg" :src="me?.image ?? undefined" size="md" />
         <div class="min-w-0">
           <p class="truncate text-sm font-medium text-highlighted">{{ me?.name }}</p>
           <p class="truncate text-xs font-normal text-muted">{{ me?.email }}</p>
@@ -70,8 +70,8 @@ const roleLabel = computed(() => ({ admin: "Admin", editor: "Editor", member: "M
     <template #theme>
       <div class="flex w-full items-center justify-between gap-3">
         <span>Theme</span>
-        <UColorModeSwitch size="sm" @click.stop />
+        <UiColorModeSwitch size="sm" @click.stop />
       </div>
     </template>
-  </UDropdownMenu>
+  </UiDropdownMenu>
 </template>

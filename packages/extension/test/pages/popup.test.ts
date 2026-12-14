@@ -20,9 +20,7 @@ async function onSite(url: string) {
 }
 
 const switchFor = (wrapper: Awaited<ReturnType<typeof render>>, label: string) =>
-  wrapper
-    .findAll("[role=switch]")
-    .find((item) => item.element.closest("div")?.parentElement?.textContent?.includes(label))!
+  wrapper.findAll("[role=switch]").find((item) => item.attributes("aria-label") === label)!
 
 describe("popup", () => {
   test("offers to connect, and keeps Drop on this site once the browser allows it", async () => {

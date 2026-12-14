@@ -21,9 +21,9 @@ const button = {
 </script>
 
 <template>
-  <UTooltip :text="tip">
+  <UiTooltip :text="tip">
     <DropCopyButton v-bind="button" :value="value">
       <span class="hidden sm:inline">Copy prompt</span>
     </DropCopyButton>
-  </UTooltip>
+  </UiTooltip>
 </template>

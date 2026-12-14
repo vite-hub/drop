@@ -375,6 +375,31 @@ test("index lists notes origins and commentable reviews, answers 304 to its ETag
   assert.equal((await index({ "if-none-match": etag })).status, 200)
 })
 
+test("a private review enters the extension index only while a comment invitation is accepted", async () => {
+  review("site", { owner_id: "owner" })
+  sql
+    .prepare(`INSERT INTO inbox_messages (id, conversation_id, sender_id, recipient_id, kind, access_role,
+    access_state, subject, body, drop_id, created_at)
+    VALUES ('invite', 'invite', 'owner', ?, 'invitation', 'view', 'accepted', '', '', 'site', 1)`)
+    .run(adaId)
+  assert.deepEqual((await index()).body.origins, [])
+  assert.deepEqual(
+    (await listTargets(SITE)).body.targets.map(({ id }) => id),
+    ["notes"],
+  )
+
+  sql.exec("UPDATE inbox_messages SET access_role = 'comment', access_state = 'pending' WHERE id = 'invite'")
+  assert.deepEqual((await index()).body.origins, [])
+  sql.exec("UPDATE inbox_messages SET access_state = 'accepted' WHERE id = 'invite'")
+  assert.deepEqual((await index()).body.origins, [SITE])
+  assert.deepEqual(
+    (await listTargets(SITE)).body.targets.map(({ id }) => id),
+    ["site", "notes"],
+  )
+  sql.exec("UPDATE inbox_messages SET access_state = 'revoked' WHERE id = 'invite'")
+  assert.deepEqual((await index()).body.origins, [])
+})
+
 test("notes routes take only notes tokens, and a notes token opens nothing else", async () => {
   for (const token of [mcpToken, "not-a-token", ""]) {
     assert.equal((await index({}, token)).status, 401)
@@ -486,7 +511,7 @@ test("Copy prompt in the extension gets the prompt with its own token, and a pag
   assert.equal(sent.status, 200, await sent.clone().text())
   const copied = await prompt(token)
   assert.equal(copied.status, 200)
-  assert.equal(copied.body.prompt, "Resolve my comments on https://drop.example/d/site/site")
+  assert.equal(copied.body.prompt, "Resolve my comments on https://drop.example/d/site/site?threads=1")
   assert.equal(copied.headers.get("access-control-allow-origin"), null)
   const page = (await signReviewToken(request("/"), { d: "site", u: adaId, n: "Ada", o: SITE })).token
   const refused = await prompt(page, { origin: SITE })

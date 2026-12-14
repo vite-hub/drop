@@ -205,18 +205,16 @@ defineExpose({ capturing, pending: computed(() => Boolean(pending.value)) })
 <template>
   <div class="flex min-h-0 flex-1 flex-col">
     <div class="flex h-12 shrink-0 items-center gap-2 border-b border-default px-3">
-      <UButton
-        color="neutral"
+      <UiButton
         icon="i-mingcute-arrow-left-line"
         variant="ghost"
         aria-label="Back to site setup"
         @click="emit('close')"
       />
       <form class="min-w-0 flex-1" @submit.prevent="go">
-        <UInput
+        <UiInput
           v-model="typed"
           class="w-full"
-          :color="valid ? 'neutral' : 'error'"
           :highlight="!valid"
           icon="i-mingcute-world-2-line"
           size="sm"
@@ -224,10 +222,9 @@ defineExpose({ capturing, pending: computed(() => Boolean(pending.value)) })
           spellcheck="false"
         />
       </form>
-      <UButton
+      <UiButton
         v-if="reviewing && !pending"
         :aria-pressed="browsing"
-        color="neutral"
         icon="i-mingcute-cursor-3-line"
         label="Use the site"
         size="sm"
@@ -305,7 +302,7 @@ defineExpose({ capturing, pending: computed(() => Boolean(pending.value)) })
               }"
             />
           </div>
-          <UTextarea
+          <UiTextarea
             v-model="note"
             aria-label="Comment"
             autofocus
@@ -320,24 +317,22 @@ defineExpose({ capturing, pending: computed(() => Boolean(pending.value)) })
           <ViewerImagePicks :picks="picks" @remove="remove" />
           <p v-if="problem" class="text-xs text-error" role="alert">{{ problem }}</p>
           <div class="flex justify-end gap-2">
-            <UTooltip text="Add images">
-              <UButton
+            <UiTooltip text="Add images">
+              <UiButton
                 aria-label="Add images"
                 class="mr-auto"
-                color="neutral"
                 icon="i-mingcute-pic-line"
                 variant="ghost"
                 @click="pickImages"
               />
-            </UTooltip>
-            <UButton
+            </UiTooltip>
+            <UiButton
               class="hidden in-[#drop-comments]:inline-flex"
-              color="neutral"
               label="Remove area"
               variant="ghost"
               @click="discard"
             />
-            <UButton color="neutral" :disabled="!note.trim()" label="Send" type="submit" />
+            <UiButton :disabled="!note.trim()" label="Send" type="submit" />
           </div>
         </form>
       </Teleport>

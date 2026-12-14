@@ -24,7 +24,7 @@ const emit = defineEmits<{ toggle: []; pins: [] }>()
     role="group"
     aria-label="Comments"
   >
-    <UTooltip
+    <UiTooltip
       v-if="!hideTrigger"
       :text="on ? 'Stop commenting' : canUseMode ? 'Comment on the page' : 'Show comments'"
       :kbds="shortcut ? [shortcut] : undefined"
@@ -43,21 +43,21 @@ const emit = defineEmits<{ toggle: []; pins: [] }>()
         data-usage="comments"
         @click="emit('toggle')"
       />
-    </UTooltip>
+    </UiTooltip>
     <LazyCommentsRecovery v-if="waiting" :reference="reference">
-      <UTooltip text="Show what wasn't sent" :content="{ side: 'top', sideOffset: 8 }">
+      <UiTooltip text="Show what wasn't sent" :content="{ side: 'top', sideOffset: 8 }">
         <button
           :aria-label="`${waiting} not sent`"
           class="-ml-0.5 inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium tabular-nums transition-colors hover:bg-elevated focus-visible:outline-2 focus-visible:outline-inverted active:scale-96 motion-reduce:active:scale-100"
           data-waiting
           type="button"
         >
-          <UIcon name="i-mingcute-time-line" class="size-3.5" />{{ waiting }}
+          <Icon name="i-mingcute-time-line" class="size-3.5" />{{ waiting }}
         </button>
-      </UTooltip>
+      </UiTooltip>
     </LazyCommentsRecovery>
     <span class="sr-only" role="status">{{ waiting ? `${waiting} not sent` : "" }}</span>
-    <UTooltip v-if="pins" text="Hide comments" :content="{ side: 'top', sideOffset: 8 }">
+    <UiTooltip v-if="pins" text="Hide comments" :content="{ side: 'top', sideOffset: 8 }">
       <button
         aria-label="Hide comments"
         :aria-pressed="!pinsShown"
@@ -66,9 +66,9 @@ const emit = defineEmits<{ toggle: []; pins: [] }>()
         type="button"
         @click="emit('pins')"
       >
-        <UIcon :name="pinsShown ? 'i-mingcute-eye-line' : 'i-mingcute-eye-close-line'" class="size-3.5" />
+        <Icon :name="pinsShown ? 'i-mingcute-eye-line' : 'i-mingcute-eye-close-line'" class="size-3.5" />
       </button>
-    </UTooltip>
+    </UiTooltip>
     <slot name="tools" />
   </div>
 </template>

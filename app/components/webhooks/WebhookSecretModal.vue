@@ -15,23 +15,22 @@ async function copy() {
 </script>
 
 <template>
-  <UModal
-    :dismissible="false"
-    :close="false"
+  <UiModal
+    persistent
     :title="rotation ? 'Your new signing secret' : 'Your signing secret'"
     :description="`Drop signs every request to ${host} with it. You won't see it again.`"
   >
     <template #body>
       <div class="space-y-4 text-sm">
         <div class="flex gap-2">
-          <UInput
+          <UiInput
             aria-label="Signing secret"
             class="min-w-0 flex-1 font-mono"
             :model-value="secret"
             readonly
             @focus="($event.target as HTMLInputElement).select()"
           />
-          <UButton color="neutral" icon="i-mingcute-copy-2-line" label="Copy" variant="outline" @click="copy" />
+          <UiButton color="neutral" icon="i-mingcute-copy-2-line" label="Copy" variant="outline" @click="copy" />
         </div>
         <ol class="list-decimal space-y-1.5 pl-5 text-muted">
           <li>Save the secret in your server’s secret store.</li>
@@ -48,13 +47,13 @@ async function copy() {
           <li v-if="rotation">Check both secrets until you switch. Drop keeps signing with the old one until then.</li>
         </ol>
         <p class="text-xs text-muted">Lost it later? Rotate it from the webhook's menu.</p>
-        <UCheckbox v-model="saved" label="I've stored the secret" />
+        <label class="flex items-center gap-2"> <UiCheckbox v-model="saved" /> I've stored the secret </label>
       </div>
     </template>
     <template #footer>
       <div class="flex w-full justify-end">
-        <UButton color="neutral" :disabled="!saved" label="Done" @click="emit('close')" />
+        <UiButton color="neutral" :disabled="!saved" label="Done" @click="emit('close')" />
       </div>
     </template>
-  </UModal>
+  </UiModal>
 </template>

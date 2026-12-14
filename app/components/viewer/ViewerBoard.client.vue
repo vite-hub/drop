@@ -485,7 +485,7 @@ function sync(
     <div ref="host" class="board absolute inset-0" />
     <div v-if="state !== 'ready'" class="absolute inset-0 grid place-items-center text-sm text-muted">
       <span v-if="state === 'loading'" class="flex items-center gap-2">
-        <UIcon name="i-mingcute-loading-line" class="size-4 animate-spin" />
+        <Icon name="i-mingcute-loading-line" class="size-4 animate-spin" />
         Loading the board…
       </span>
       <span v-else>This board couldn't be opened. Reload to try again.</span>

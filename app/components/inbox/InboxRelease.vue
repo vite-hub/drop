@@ -12,16 +12,15 @@ const { releaseTitle, version, to, unread, markRead } = useReleaseNotice()
       :class="compact ? 'pl-2.5' : 'pl-6'"
       @click="emit('open')"
     >
-      <UIcon name="i-mingcute-gift-line" class="mt-0.5 size-4 shrink-0 text-muted" />
+      <Icon name="i-mingcute-gift-line" class="mt-0.5 size-4 shrink-0 text-muted" />
       <span class="min-w-0">
         <span class="font-semibold text-highlighted">Drop v{{ version }} is out</span>
         <span class="mt-0.5 block text-xs text-muted">{{ releaseTitle }}</span>
       </span>
     </NuxtLink>
     <span v-if="!compact" aria-hidden="true" class="absolute top-4 left-2.5 size-1.5 rounded-full bg-info" />
-    <UButton
+    <UiButton
       class="mt-1.5 mr-1 shrink-0"
-      color="neutral"
       aria-label="Mark as read"
       title="Mark as read"
       icon="i-mingcute-check-circle-line"

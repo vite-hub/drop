@@ -67,14 +67,19 @@ interface Circle {
   onTeam: SQL | null
 }
 
-async function circleOf(subject: CommentSubject | undefined, writer: Identity | null): Promise<Circle | null> {
+export async function circleOf(
+  subject: CommentSubject | undefined,
+  writer: Identity | null,
+  ownerId?: string,
+): Promise<Circle | null> {
   if (sharePolicy().mode === "team" || (subject && subject.kind !== "drop" && subject.kind !== "site")) return null
-  const drop = subject ? await import("./utils/drops").then(({ findDrop }) => findDrop(subject.id)) : null
+  const owner =
+    ownerId ?? (subject ? (await import("./utils/drops").then(({ findDrop }) => findDrop(subject.id)))?.ownerId : null)
   const onDrop =
     (subject &&
-      drop &&
+      owner &&
       or(
-        eq(users.id, drop.ownerId),
+        eq(users.id, owner),
         inArray(
           users.id,
           db
@@ -100,6 +105,22 @@ async function inCircle(circle: Circle | null, id: string) {
     .where(and(eq(users.id, id), circle.onTeam ? or(circle.onDrop, circle.onTeam) : circle.onDrop))
     .limit(1)
   return Boolean(found)
+}
+
+export async function searchPeople(query: string, limit: number, scope?: SQL) {
+  const everyone = db
+    .select({ id: users.id, name: users.name, image: users.image })
+    .from(users)
+    .where(and(notBanned, scope))
+    .orderBy(asc(users.name), asc(users.id))
+  const needle = foldName(query.slice(0, 40)).trim()
+  if (!needle) return (await everyone.limit(limit)).map(person)
+  return (await everyone)
+    .map((row) => ({ row, tier: rankMentionName(row.name, needle) }))
+    .filter(({ tier }) => tier >= 0)
+    .sort((a, b) => a.tier - b.tier)
+    .slice(0, limit)
+    .map(({ row }) => person(row))
 }
 
 export async function peopleByIds(ids: readonly string[]): Promise<CommentUser[]> {
@@ -152,19 +173,7 @@ export default defineComments({
     async search(query, limit, { user, thread, subject }) {
       const circle = await circleOf(subject ?? thread?.subject, identityIn(user))
       const scope = circle ? (circle.onTeam ? or(circle.onDrop, circle.onTeam) : circle.onDrop) : undefined
-      const everyone = db
-        .select({ id: users.id, name: users.name, image: users.image })
-        .from(users)
-        .where(and(notBanned, scope))
-        .orderBy(asc(users.name), asc(users.id))
-      const needle = foldName(query.slice(0, 40)).trim()
-      if (!needle) return (await everyone.limit(limit)).map(person)
-      return (await everyone)
-        .map((row) => ({ row, tier: rankMentionName(row.name, needle) }))
-        .filter(({ tier }) => tier >= 0)
-        .sort((a, b) => a.tier - b.tier)
-        .slice(0, limit)
-        .map(({ row }) => person(row))
+      return searchPeople(query, limit, scope)
     },
     byIds: peopleByIds,
   },

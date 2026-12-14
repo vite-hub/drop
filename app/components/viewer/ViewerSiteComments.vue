@@ -45,15 +45,7 @@ function pageLabel(comment: DropComment) {
         Comments
         <span v-if="openCount" class="ml-1 font-mono text-xs font-normal text-muted">{{ openCount }} open</span>
       </h2>
-      <UTabs
-        v-if="resolvedCount"
-        v-model="filter"
-        color="neutral"
-        :content="false"
-        :items="tabs"
-        size="xs"
-        variant="pill"
-      />
+      <UiTabs v-if="resolvedCount" v-model="filter" :items="tabs" size="xs" />
     </div>
     <p
       v-if="!visible.length"
@@ -102,7 +94,7 @@ function pageLabel(comment: DropComment) {
               }"
             />
           </span>
-          <UIcon v-else :name="COMMENT_ICON" class="size-5 text-dimmed" />
+          <Icon v-else :name="COMMENT_ICON" class="size-5 text-dimmed" />
         </figure>
         <div class="flex min-w-0 flex-1 flex-col gap-1">
           <button
@@ -111,10 +103,10 @@ function pageLabel(comment: DropComment) {
             type="button"
             @click="emit('focus', comment)"
           >
-            <UAvatar :alt="comment.authorName" :src="comment.authorImage ?? undefined" size="3xs" />
+            <UiAvatar :alt="comment.authorName" :src="comment.authorImage ?? undefined" size="3xs" />
             <span class="truncate text-sm font-medium text-highlighted">{{ comment.authorName }}</span>
             <span class="flex shrink-0 items-center gap-1 font-mono text-xs text-muted"
-              ><UIcon
+              ><Icon
                 v-if="comment.delivery"
                 :aria-label="waitingLabel(comment.delivery)"
                 class="size-3.5"
@@ -133,7 +125,7 @@ function pageLabel(comment: DropComment) {
           <p v-else-if="comment.quote" class="line-clamp-2 text-sm text-muted">{{ comment.quote }}</p>
           <div class="relative mt-auto flex min-h-6 items-center gap-3 text-xs text-muted">
             <span v-if="comment.replies.length" class="flex shrink-0 items-center gap-1">
-              <UIcon :name="COMMENT_ICON" class="size-3.5" />{{
+              <Icon :name="COMMENT_ICON" class="size-3.5" />{{
                 comment.replies.length === 1 ? "1 reply" : `${comment.replies.length} replies`
               }}
             </span>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { FormSubmitEvent } from "@nuxt/ui"
+import type { FormSubmitEvent } from "~/utils/controls"
 import * as v from "valibot"
 import { siteAddress, siteHost } from "#shared/review"
 import { SiteSchema } from "#shared/schemas"
@@ -18,30 +18,30 @@ const submit = (event: FormSubmitEvent<v.InferOutput<typeof schema>>) =>
 </script>
 
 <template>
-  <UModal
+  <UiModal
     title="New site review"
     description="People comment on the live site, and their notes land here with screenshots."
     @update:open="(open) => !open && emit('close', null)"
   >
     <template #body>
-      <UForm :id="formId" class="space-y-4" :schema="schema" :state="state" @submit="submit">
-        <UFormField
+      <UiForm :id="formId" class="space-y-4" :schema="schema" :state="state" @submit="submit">
+        <UiFormField
           label="Address"
           name="url"
           :help="`One origin, or a pattern like ${pattern} that covers every preview.`"
         >
-          <UInput v-model="state.url" autofocus class="w-full font-mono" :placeholder="pattern" />
-        </UFormField>
-        <UFormField label="Name" name="title" hint="Optional">
-          <UInput v-model="state.title" class="w-full" :maxlength="160" :placeholder="placeholder" />
-        </UFormField>
-      </UForm>
+          <UiInput v-model="state.url" autofocus class="w-full font-mono" :placeholder="pattern" />
+        </UiFormField>
+        <UiFormField label="Name" name="title" hint="Optional">
+          <UiInput v-model="state.title" class="w-full" :maxlength="160" :placeholder="placeholder" />
+        </UiFormField>
+      </UiForm>
     </template>
     <template #footer>
       <div class="flex w-full justify-end gap-2">
-        <UButton color="neutral" label="Cancel" variant="ghost" @click="emit('close', null)" />
-        <UButton color="neutral" :form="formId" label="Create" type="submit" />
+        <UiButton label="Cancel" variant="ghost" @click="emit('close', null)" />
+        <UiButton :form="formId" label="Create" type="submit" />
       </div>
     </template>
-  </UModal>
+  </UiModal>
 </template>

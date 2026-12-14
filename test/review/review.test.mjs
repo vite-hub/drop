@@ -3,7 +3,7 @@ import { beforeEach, test, vi } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { insertDrop, migrate, objects, reset, sql, state, threads, who } from "../cost/harness.mjs"
-import { feedbackMarkdown } from "../../shared/feedback.ts"
+import { feedbackMarkdown, feedbackPrompt, feedbackUrl, waitingForAnswer } from "../../shared/feedback.ts"
 const { reviewBookmarklet, siteAddress, siteAddressesFor, siteMatches } = await import("../../shared/review.ts")
 const { REVIEW_SCRIPT } = await import("../../shared/review-script.ts")
 const { readReviewToken, reviewThreads, sealChoice, signReviewToken } = await import("../../server/utils/review.ts")
@@ -861,6 +861,38 @@ test("comments on a pattern keep the origin of the preview they came from", asyn
   assert.equal((await json(await count(pr13, "/pricing", "https://pr13-acme.preview.example.com"))).open, 1)
 })
 
+test("a screenshot handoff reads only its waiting threads in HTTP and MCP", async () => {
+  site("previews", { site_url: PATTERN })
+  state.who = who
+  const pr12 = (await token(SITE)).body.token
+  const pr13Origin = "https://pr13-acme.preview.example.com"
+  const pr13 = (await token(pr13Origin)).body.token
+  assert.equal((await comment(pr12, { body: "Screenshot note" }, { screenshot: PNG })).status, 200)
+  assert.equal((await comment(pr12, { body: "Another page note", page: "/about" })).status, 200)
+  assert.equal((await comment(pr13, { body: "Another preview note" }, { origin: pr13Origin })).status, 200)
+
+  const { id } = sql.prepare("SELECT id FROM drops WHERE kind = 'image'").get()
+  const capture = await json(await answer(dropGet, request(`/api/drops/${id}`, { id })))
+  const comments = await dropComments(request(`/api/drops/${id}/comments`, { id }))
+  const parentLink = feedbackUrl(capture, `https://drop.example/d/${id}`)
+  const link = feedbackPrompt(parentLink, waitingForAnswer(comments, { me: who.userId }))
+    .split(" ")
+    .at(-1)
+  const { default: access } = await import("../../server/middleware/0.drop-access.ts")
+  const url = new URL(link)
+  const markdown = await (await access(request(url.pathname + url.search, { headers: { accept: "*/*" } }))).text()
+  assert.match(markdown, /Screenshot note/)
+  assert.doesNotMatch(markdown, /Another (page|preview) note/)
+  assert.deepEqual(
+    (await call(readDrop, { id: link })).structuredContent.comments.map(({ n }) => n),
+    [1],
+  )
+  assert.deepEqual(
+    (await call(readDrop, { id: parentLink })).structuredContent.comments.map(({ n }) => n),
+    [1, 2, 3],
+  )
+})
+
 /** A comment from Drop's embedded review: the signed-in reviewer, the address open in the frame, and a capture. */
 function embedded(id, data, { screenshot, origin = SITE } = {}) {
   const form = new FormData()
@@ -1271,6 +1303,39 @@ test("Copy prompt includes waiting feedback older than the page list", async () 
   assert.match(prompt, /^Resolve my comments on https:/)
 })
 
+test("the copied prompt excludes open threads waiting on a person", async () => {
+  site()
+  state.who = who
+  const { body } = await token(SITE)
+  assert.equal((await comment(body.token, { body: "Still waiting" })).status, 200)
+  assert.equal((await comment(body.token, { body: "Already answered" })).status, 200)
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  const answered = await call(replyTool, { id: "site", comment: 2, body: "Please confirm the edit." })
+  assert.equal(answered.isError, undefined, answered.message)
+  state.who = who
+
+  const copied = await openPost(post("/api/review/open", { token: body.token, prompt: true }))
+  const link = `${copied.link}?threads=1`
+  assert.equal(copied.prompt, `Resolve my comments on ${link}`)
+  const { default: access } = await import("../../server/middleware/0.drop-access.ts")
+  const readMarkdown = async (href) => {
+    const url = new URL(href)
+    return (await access(request(url.pathname + url.search, { headers: { accept: "*/*" } }))).text()
+  }
+  const scoped = await readMarkdown(link)
+  assert.match(scoped, /Still waiting/)
+  assert.doesNotMatch(scoped, /Already answered/)
+  assert.match(await readMarkdown(copied.link), /Already answered/)
+  assert.deepEqual(
+    (await call(readDrop, { id: link })).structuredContent.comments.map(({ n }) => n),
+    [1],
+  )
+  assert.deepEqual(
+    (await call(readDrop, { id: copied.link })).structuredContent.comments.map(({ n }) => n),
+    [1, 2],
+  )
+})
+
 test("an agent on a pull request finds the review by its preview's address, says what it fixed, and resolves", async () => {
   state.mode = "team"
   site("previews", { site_url: PATTERN, visibility: "team" })
@@ -1289,7 +1354,7 @@ test("an agent on a pull request finds the review by its preview's address, says
   )
   const copy = () => openPost(post("/api/review/open", { token: ole, prompt: true }))
   const copied = await copy()
-  const link = `${copied.link}?preview=pr12-acme`
+  const link = `${copied.link}?preview=pr12-acme&threads=1%2C2`
   assert.equal(copied.prompt, `Resolve my comments on ${link}`)
   const { default: access } = await import("../../server/middleware/0.drop-access.ts")
   const fetched = await access(request(link.slice(new URL(link).origin.length), { headers: { accept: "*/*" } }))
@@ -1885,6 +1950,40 @@ test("read_drop reports site approval in text and structured results by ID and p
     assert.match(read.content[0].text, /Approved at v1 by Ada/)
     assert.equal(read.structuredContent.approval.by, "Ada")
   }
+})
+
+test("a private site view invitation resolves the preview URL without opening a review session", async () => {
+  site("site", { share: "private", site_url: PATTERN })
+  const preview = `${SITE}/pricing`
+  sql.exec(`INSERT INTO inbox_messages (id, conversation_id, sender_id, recipient_id, kind, access_role,
+    access_state, subject, body, drop_id, created_at)
+    VALUES ('invite', 'invite', 'owner', 'ada', 'invitation', 'view', 'pending', '', '', 'site', 1)`)
+  state.who = ada
+  assert.equal((await call(readDrop, { id: preview })).isError, true)
+  sql.exec("UPDATE inbox_messages SET access_state = 'accepted' WHERE id = 'invite'")
+  assert.equal((await call(readDrop, { id: "site" })).structuredContent.siteUrl, PATTERN)
+  assert.equal((await call(readDrop, { id: preview })).structuredContent.page, preview)
+  assert.equal((await sites()).body.sites.length, 0)
+  sql.exec("UPDATE inbox_messages SET access_state = 'revoked' WHERE id = 'invite'")
+  assert.equal((await call(readDrop, { id: preview })).isError, true)
+})
+
+test("preview writes never fall back to an older commentable review", async () => {
+  site("older", { site_url: PATTERN, updated_at: 1 })
+  state.who = who
+  const bearer = (await token()).body.token
+  await comment(bearer, { body: "Older review comment" })
+  site("newer", { share: "private", title: "Newer review", updated_at: 2 })
+  sql.exec(`INSERT INTO inbox_messages (id, conversation_id, sender_id, recipient_id, kind, access_role,
+    access_state, subject, body, drop_id, created_at)
+    VALUES ('invite', 'invite', 'owner', 'ada', 'invitation', 'view', 'accepted', '', '', 'newer', 1)`)
+  state.who = ada
+  const id = `${SITE}/pricing`
+  const read = await call(readDrop, { id })
+  assert.equal(read.structuredContent.title, "Newer review")
+  assert.equal((await call(replyTool, { id, comment: 1, body: "Wrong review" })).isError, true)
+  assert.equal((await call(updateDrop, { id, resolves: [1] })).isError, true)
+  assert.equal((await call(readDrop, { id: "older" })).structuredContent.comments.length, 1)
 })
 
 test("a review outside a folder, and someone's own notes, have no folder in the toolbar", async () => {

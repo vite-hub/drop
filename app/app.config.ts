@@ -1,6 +1,5 @@
-import { customizeIcon, iconAliases, ui } from "../shared/ui-config"
+import { customizeIcon, iconAliases } from "../shared/ui-config"
 
 export default defineAppConfig({
   icon: { customize: customizeIcon, aliases: iconAliases },
-  ui,
 })

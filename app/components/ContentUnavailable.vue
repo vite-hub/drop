@@ -43,7 +43,7 @@ const reportTarget = computed(() => props.path.split("?")[0]!.replace(/^\/drops\
             :external="message.action.to === path"
             @click="acted"
           >
-            <UIcon
+            <Icon
               v-if="message.action.to.startsWith('/signin')"
               name="i-simple-icons-github"
               class="size-4"
