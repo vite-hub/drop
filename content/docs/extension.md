@@ -84,7 +84,7 @@ Turn a switch off and the extension gives that permission back. Settings lists t
 
 ## Where comments go {#comments}
 
-When a site has a review, choose where to send your comment at the top of the comment box. You can switch while writing and keep your text, screenshot, and attachments.
+When a site has a review, the tab below the comment box shows where your comment will go. Select the tab to switch destinations without losing your text, screenshot, or attachments.
 
 | Place | When |
 | --- | --- |

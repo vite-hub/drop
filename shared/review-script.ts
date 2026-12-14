@@ -37,9 +37,11 @@ const STYLE =
 .card { position: fixed; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); box-shadow: 0 8px 28px rgb(0 0 0 / .16); overflow: hidden; }
 /* As Drop's cards: the corner nearest the pin is the tight one. The new-comment bubble is its own frame, an edge drawn
    as a ring, with the field inside it edgeless. */
-.pop { width: min(288px, 100dvw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; border: 0; border-radius: 6px 18px 18px 18px; box-shadow: 0 0 0 1px var(--border), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
-.pop.above { border-radius: 18px 18px 18px 6px; }
-.pop:has(textarea:focus-visible) { box-shadow: 0 0 0 1px var(--ring), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
+.pop { position: fixed; display: flex; flex-direction: column; width: min(288px, 100dvw - 16px); max-height: calc(100dvh - 16px); pointer-events: none; }
+.pop > * { pointer-events: auto; }
+.pop .compose { z-index: 1; flex: 0 1 auto; overflow-y: auto; padding: 0; border: 0; border-radius: 6px 18px 18px 18px; background: var(--bg); box-shadow: 0 0 0 1px var(--border), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
+.pop.above .compose { border-radius: 18px 18px 18px 6px; }
+.pop .compose:has(textarea:focus-visible) { box-shadow: 0 0 0 1px var(--ring), 0 2px 4px rgb(0 0 0 / .06), 0 10px 24px -6px rgb(0 0 0 / .18); }
 .pop .field { border: 0; background: none; }
 .thread { width: 340px; max-height: min(480px, calc(100vh - 32px)); border-radius: 6px 16px 16px 16px; }
 .thread.left { border-radius: 16px 6px 16px 16px; }
@@ -64,7 +66,6 @@ const STYLE =
 .shots img { display: block; max-width: 144px; max-height: 108px; }
 .shots .wide img { max-width: 100%; max-height: 180px; }
 .compose { flex: none; padding: 8px; border-top: 1px solid var(--border); }
-.pop .compose { padding: 0; border: 0; }
 /* One rounded row, as Drop's comment box: images, the note, and a round send button. */
 .field { display: flex; align-items: flex-end; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 18px; background: var(--bg); }
 .field:focus-within { border-color: var(--ring); }
@@ -82,6 +83,7 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .send svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 24; stroke-linecap: round; stroke-linejoin: round; }
 .field:has(textarea:placeholder-shown) .send:not(:disabled) { background: var(--soft); color: var(--muted); }
 .files { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.pop .files { margin: 8px 8px 2px; }
 .files:empty { display: none; }
 .file { position: relative; width: 52px; height: 52px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--soft); }
 .file img { width: 100%; height: 100%; object-fit: cover; }
@@ -97,22 +99,24 @@ textarea[readonly] { cursor: progress; opacity: .7; }
 .zoom-stage img { display: block; max-width: 100%; max-height: 100%; border-radius: 6px; object-fit: contain; }
 .file .remove { position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 9px; background: rgb(0 0 0 / .6); color: #fff; cursor: pointer; }
 .file svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 28; stroke-linecap: round; }
-.destination { position: relative; display: flex; align-items: center; gap: 5px; width: fit-content; max-width: calc(100% - 12px); min-height: 26px; margin: 5px 6px 0; padding: 0 7px; color: var(--muted); font-size: 12px; border-radius: 8px; }
-.destination:hover, .destination:focus-within { background: var(--soft); }
-.destination:has(:focus-visible) { outline: 2px solid var(--ring); }
+.destination { position: relative; display: flex; flex: none; align-self: center; align-items: center; gap: 6px; max-width: calc(100% - 36px); height: 29px; padding: 0 10px; border: 1px solid var(--border); border-top: 0; border-radius: 0 0 8px 8px; background: var(--bg); color: color-mix(in oklab, var(--muted), var(--fg) 10%); font-size: 12px; }
+.destination:hover, .destination:focus-within { color: var(--fg); }
+.destination:has(:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
 .destination::after { content: ""; flex: none; width: 5px; height: 5px; margin: -3px 2px 0; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 .destination select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font: inherit; }
 .target { display: flex; min-width: 0; gap: 4px; white-space: nowrap; }
-.target b { overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--fg); }
+.target b { overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 .actions { width: 180px; padding: 4px; border-radius: 10px; }
 .actions button { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
 .actions button:is(:hover, :focus-visible) { background: var(--soft); outline: none; }
 @media (forced-colors: active) { .actions button:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; } }
 .actions svg { width: 15px; height: 15px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.capture-note { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
+.capture-note { margin: 8px 12px 4px; color: var(--muted); font-size: 12px; }
+.capture-note button { padding: 0; border: 0; background: none; color: var(--fg); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .head select { min-width: 0; max-width: 160px; margin-right: auto; text-overflow: ellipsis; height: 26px; padding: 0 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-size: 12px; }
 .head:has(select:not([hidden])) .title { display: none; }
 .msg { margin: 6px 0 0; color: var(--error); font-size: 13px; }
+.pop .msg { margin: 4px 12px 8px; overflow-wrap: anywhere; }
 .empty { padding: 16px 12px; color: var(--muted); }
 .row-item { display: flex; gap: 10px; width: 100%; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--border); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .row-item:hover { background: var(--soft); }
@@ -251,7 +255,7 @@ ${FOLDER}
 <div class="box" hidden></div>
 <div class="paint" hidden><div class="hint">Draw on what should change. Shift draws straight, Enter when done, Esc cancels.</div></div>
 ${TOOLS}
-<form class="card pop" hidden><label class="destination" hidden><span class="target" aria-hidden="true"></span><select aria-label="Comment destination"></select></label>${COMPOSE("Comment", commentPlaceholder({ pin: true }), "Send", true)}</form>
+<form class="pop" hidden>${COMPOSE("Comment", commentPlaceholder({ pin: true }), "Send", true)}<label class="destination" hidden><span class="target" aria-hidden="true"></span><select aria-label="Comment destination"></select></label></form>
 <div class="card thread" role="dialog" hidden><div class="head"><span class="title"></span><button class="icon" type="button" data-act="thread-more" aria-label="More actions" title="More actions" aria-haspopup="menu" aria-controls="thread-actions" aria-expanded="false">${ICONS.more}</button><button class="icon" type="button" data-act="resolve"></button><button class="icon" type="button" data-act="close" aria-label="Close">${ICONS.close}</button></div><div class="items"></div><form class="reply">${COMPOSE("Reply", "Reply", "Reply")}</form></div>
 <div class="card list" role="dialog" aria-label="Comments on this page" hidden><div class="head"><span class="title">Comments</span><select data-act="target" aria-label="Where comments go" hidden></select><label class="away-toggle" hidden><input type="checkbox" data-act="outdated"><span></span></label><label><input type="checkbox" data-act="resolved">Resolved</label><a target="_blank" rel="noopener">Open in Drop</a><button class="icon" type="button" data-act="close" aria-label="Close">${ICONS.close}</button></div><div class="items"></div></div>
 <div class="card actions" id="thread-actions" role="menu" aria-label="More actions" hidden><button type="button" role="menuitem" data-act="copy-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>Copy link</button><button type="button" role="menuitem" data-act="open-drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>Open in Drop</button></div>
@@ -1563,7 +1567,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   retryCapture.textContent = "Retry screenshot";
   captureNote.append(captureStatus, " ", retryCapture);
   captureNote.hidden = true;
-  destination.after(captureNote);
+  $(".compose", pop).prepend(captureNote);
   retryCapture.addEventListener("click", () => {
     if (area && !busy && !retryCapture.disabled) trackScreenshot(area, captureInView(area.sameView, area.retake));
   });
