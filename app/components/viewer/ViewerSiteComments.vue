@@ -41,11 +41,12 @@ function pageLabel(comment: DropComment) {
 
 <template>
   <section class="space-y-4" aria-labelledby="site-comments-heading">
-    <div class="flex min-h-8 items-center justify-between gap-4">
-      <h2 id="site-comments-heading" class="text-sm font-medium text-highlighted">
+    <div class="flex min-h-8 flex-wrap items-center gap-2">
+      <h2 id="site-comments-heading" class="mr-auto text-sm font-medium text-highlighted">
         Comments
         <span v-if="openCount" class="ml-1 font-mono text-xs font-normal text-muted">{{ openCount }} open</span>
       </h2>
+      <slot />
       <UiTabs v-if="resolvedCount" v-model="filter" :items="tabs" size="xs" />
     </div>
     <p

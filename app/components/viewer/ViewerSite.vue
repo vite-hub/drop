@@ -15,6 +15,7 @@ const emit = defineEmits<{
   resolve: [id: string, resolved: boolean]
 }>()
 
+const { data: me } = useMe()
 const origin = useRequestURL().origin
 const snippet = reviewSnippet(origin)
 const bookmarklet = reviewBookmarklet(origin)
@@ -165,7 +166,9 @@ function openHere(event: SubmitEvent) {
         @focus="emit('focus', $event)"
         @resolve="(id, resolved) => emit('resolve', id, resolved)"
         @review="(url) => (framed = url)"
-      />
+      >
+        <InboxFollow v-if="me && !drop.role && !drop.trashedAt" :all-previews="pattern" :drop="drop" />
+      </ViewerSiteComments>
 
       <details
         v-if="drop.canComment"

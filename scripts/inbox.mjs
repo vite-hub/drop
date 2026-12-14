@@ -21,8 +21,8 @@ Commands:
   read <item-id...>                       Mark Inbox items read
   done <item-id...>                       Finish personal Inbox items
   restore <item-id...>                    Put items back in the Inbox
-  follow <folder-id> [--queue]            Follow comments or queue the folder’s documents
-  unfollow <folder-id>                    Stop following it
+  follow <drop-id> [--queue]              Follow a folder or site review, or queue a folder’s documents
+  unfollow <drop-id>                      Stop following it
   send --to <email> [--subject <text>] [--drop <id>] [--link <url>] [--kind message|share|review]
                                           Message a person with a Drop account (the body is --body or stdin)
   send --kind review                      With no --to, a review request to yourself
@@ -228,12 +228,12 @@ export async function run(argv, { env = process.env, fetch = globalThis.fetch, s
     }
     case "follow":
     case "unfollow": {
-      const folderId = one("folder-id")
+      const dropId = one("drop-id")
       const data = await api("/api/inbox/follow", {
         method: "PUT",
-        body: JSON.stringify({ folderId, follow: command === "follow", queue: values.queue }),
+        body: JSON.stringify({ dropId, follow: command === "follow", queue: values.queue }),
       })
-      show(data, `${command === "follow" ? "Following" : "Unfollowed"} ${folderId}.`)
+      show(data, `${command === "follow" ? "Following" : "Unfollowed"} ${dropId}.`)
       return
     }
     case "send":
