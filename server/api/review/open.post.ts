@@ -1,11 +1,9 @@
 import { defineValidatedHandler, HTTPError } from "vite-hub/server"
-import { promptMarkdown, waitingForAnswer } from "#shared/feedback"
 import { ReviewOpenSchema } from "#shared/schemas"
 import { authError } from "../../utils/auth-errors"
-import { readerOf } from "../../utils/comments"
 import { dropPageUrl, findDrop } from "../../utils/drops"
 import { identify } from "../../utils/identity"
-import { openable, openDoc, readReviewToken, waitingSiteItems } from "../../utils/review"
+import { openable, openDoc, readReviewToken, sitePrompt } from "../../utils/review"
 
 export default defineValidatedHandler({
   validate: { body: ReviewOpenSchema },
@@ -35,12 +33,10 @@ export default defineValidatedHandler({
     event.res.headers.set("Cache-Control", "no-store")
     const link = dropPageUrl(event.url.origin, site)
     if (!body.prompt) return { to: `/drops/${site.id}`, link }
-    const items = await waitingSiteItems(site, readerOf(who, null), event.url.origin, claims.o)
-    const waiting = waitingForAnswer(items, { me: who.userId })
     return {
       to: `/drops/${site.id}`,
       link,
-      prompt: waiting.length ? promptMarkdown(site, link, waiting) : null,
+      prompt: await sitePrompt(site, who, event.url.origin, claims.o, link),
     }
   },
 })

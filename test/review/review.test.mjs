@@ -3,7 +3,7 @@ import { beforeEach, test, vi } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
 import { createMcpHandler } from "nitro-mcp-toolkit"
 import { insertDrop, migrate, objects, reset, sql, state, threads, who } from "../cost/harness.mjs"
-import { feedbackMarkdown } from "../../shared/feedback.ts"
+import { feedbackMarkdown, feedbackPrompt, feedbackUrl, waitingForAnswer } from "../../shared/feedback.ts"
 const { reviewBookmarklet, siteAddress, siteAddressesFor, siteMatches } = await import("../../shared/review.ts")
 const { REVIEW_SCRIPT } = await import("../../shared/review-script.ts")
 const { readReviewToken, reviewThreads, sealChoice, signReviewToken } = await import("../../server/utils/review.ts")
@@ -861,6 +861,38 @@ test("comments on a pattern keep the origin of the preview they came from", asyn
   assert.equal((await json(await count(pr13, "/pricing", "https://pr13-acme.preview.example.com"))).open, 1)
 })
 
+test("a screenshot handoff reads only its waiting threads in HTTP and MCP", async () => {
+  site("previews", { site_url: PATTERN })
+  state.who = who
+  const pr12 = (await token(SITE)).body.token
+  const pr13Origin = "https://pr13-acme.preview.example.com"
+  const pr13 = (await token(pr13Origin)).body.token
+  assert.equal((await comment(pr12, { body: "Screenshot note" }, { screenshot: PNG })).status, 200)
+  assert.equal((await comment(pr12, { body: "Another page note", page: "/about" })).status, 200)
+  assert.equal((await comment(pr13, { body: "Another preview note" }, { origin: pr13Origin })).status, 200)
+
+  const { id } = sql.prepare("SELECT id FROM drops WHERE kind = 'image'").get()
+  const capture = await json(await answer(dropGet, request(`/api/drops/${id}`, { id })))
+  const comments = await dropComments(request(`/api/drops/${id}/comments`, { id }))
+  const parentLink = feedbackUrl(capture, `https://drop.example/d/${id}`)
+  const link = feedbackPrompt(parentLink, waitingForAnswer(comments, { me: who.userId }))
+    .split(" ")
+    .at(-1)
+  const { default: access } = await import("../../server/middleware/0.drop-access.ts")
+  const url = new URL(link)
+  const markdown = await (await access(request(url.pathname + url.search, { headers: { accept: "*/*" } }))).text()
+  assert.match(markdown, /Screenshot note/)
+  assert.doesNotMatch(markdown, /Another (page|preview) note/)
+  assert.deepEqual(
+    (await call(readDrop, { id: link })).structuredContent.comments.map(({ n }) => n),
+    [1],
+  )
+  assert.deepEqual(
+    (await call(readDrop, { id: parentLink })).structuredContent.comments.map(({ n }) => n),
+    [1, 2, 3],
+  )
+})
+
 /** A comment from Drop's embedded review: the signed-in reviewer, the address open in the frame, and a capture. */
 function embedded(id, data, { screenshot, origin = SITE } = {}) {
   const form = new FormData()
@@ -1268,7 +1300,40 @@ test("Copy prompt includes waiting feedback older than the page list", async () 
   const elsewhere = await json(await count(body.token, "/contact"))
   assert.deepEqual([elsewhere.threads.length, elsewhere.waiting], [0, 1])
   const { prompt } = await openPost(post("/api/review/open", { token: body.token, prompt: true }))
-  assert.match(prompt, /Resolve my comment 1 /)
+  assert.match(prompt, /^Resolve my comments on https:/)
+})
+
+test("the copied prompt excludes open threads waiting on a person", async () => {
+  site()
+  state.who = who
+  const { body } = await token(SITE)
+  assert.equal((await comment(body.token, { body: "Still waiting" })).status, 200)
+  assert.equal((await comment(body.token, { body: "Already answered" })).status, 200)
+  state.who = { ...who, actorKind: "agent", actorName: "Claude Code" }
+  const answered = await call(replyTool, { id: "site", comment: 2, body: "Please confirm the edit." })
+  assert.equal(answered.isError, undefined, answered.message)
+  state.who = who
+
+  const copied = await openPost(post("/api/review/open", { token: body.token, prompt: true }))
+  const link = `${copied.link}?threads=1`
+  assert.equal(copied.prompt, `Resolve my comments on ${link}`)
+  const { default: access } = await import("../../server/middleware/0.drop-access.ts")
+  const readMarkdown = async (href) => {
+    const url = new URL(href)
+    return (await access(request(url.pathname + url.search, { headers: { accept: "*/*" } }))).text()
+  }
+  const scoped = await readMarkdown(link)
+  assert.match(scoped, /Still waiting/)
+  assert.doesNotMatch(scoped, /Already answered/)
+  assert.match(await readMarkdown(copied.link), /Already answered/)
+  assert.deepEqual(
+    (await call(readDrop, { id: link })).structuredContent.comments.map(({ n }) => n),
+    [1],
+  )
+  assert.deepEqual(
+    (await call(readDrop, { id: copied.link })).structuredContent.comments.map(({ n }) => n),
+    [1, 2],
+  )
 })
 
 test("an agent on a pull request finds the review by its preview's address, says what it fixed, and resolves", async () => {
@@ -1288,7 +1353,21 @@ test("an agent on a pull request finds the review by its preview's address, says
     "Copy prompt counts the preview's other pages, not another preview's",
   )
   const copy = () => openPost(post("/api/review/open", { token: ole, prompt: true }))
-  assert.match((await copy()).prompt, /Resolve my comments 1 and 2 on /)
+  const copied = await copy()
+  const link = `${copied.link}?preview=pr12-acme&threads=1%2C2`
+  assert.equal(copied.prompt, `Resolve my comments on ${link}`)
+  const { default: access } = await import("../../server/middleware/0.drop-access.ts")
+  const fetched = await access(request(link.slice(new URL(link).origin.length), { headers: { accept: "*/*" } }))
+  const markdown = await fetched.text()
+  assert.match(markdown, /Button covers the table/)
+  assert.match(markdown, /Typo in the footer/)
+  assert.doesNotMatch(markdown, /Other PR/)
+  const read = await call(readDrop, { id: link })
+  assert.deepEqual(
+    read.structuredContent.comments.map((item) => item.n),
+    [1, 2],
+  )
+  assert.match((await call(readDrop, { id: `${copied.link}?preview=bad.label` })).message, /Invalid preview/)
 
   // Ada is on the team but doesn't own the review. Her agent works on PR 12 and knows only its preview's address.
   state.who = { ...ada, actorKind: "agent", actorName: "Claude Code" }

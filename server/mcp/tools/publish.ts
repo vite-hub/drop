@@ -13,6 +13,7 @@ export default defineMcpTool({
   title: "Publish a drop",
   description:
     "Publish a document (markdown or html), static app (files or archive), file, website for review (site), board or link. For a new drop, call list_folders first and set publicationIntent. For revisions pass previous and the base version from read_drop. On conflict read again. With files, send changed app files and list deletions in removes. With archive, upload the complete build and omit removes. Share the relevant ?path= link from the result. Before naming generated screenshot uploads, use pr-evidence/scripts/compress-screenshot.py if available. Use lossless WebP when smaller and compatible; otherwise keep the original. For Markdown images, list filenames in images, reference each as ./<name> and upload to each returned uploadUrl with curl -T. Pass agent including session.thread when known. Never repeat a successful publish.",
+  annotations: { readOnlyHint: false, destructiveHint: true },
   inputSchema: toStandardJsonSchema(PublishInput),
   handler: async (input, event) =>
     quotaToolResult(async () => {

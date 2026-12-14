@@ -12,6 +12,7 @@ export default defineMcpTool({
   title: "Send a message to someone's Inbox",
   description:
     "Send an explicitly requested in-app message to a user-supplied email. Attach accessible drops by dropId; invite with drop_access. Omit to only for requested review notices in the user’s own Inbox. Read replies with inbox_conversation.",
+  annotations: { readOnlyHint: false, destructiveHint: false },
   inputSchema: toStandardJsonSchema(
     v.object({
       to: v.optional(

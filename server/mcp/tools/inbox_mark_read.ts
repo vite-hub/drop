@@ -10,7 +10,7 @@ export default defineMcpTool({
   title: "Read, finish or restore Inbox items",
   description:
     "Mark specific ids from inbox_list as read. Set done only for work you verified or the user asked you to close or restore. This changes their personal Inbox and leaves shared comments open. On conflict, read the remaining items again. Never clear the whole Inbox.",
-  annotations: { idempotentHint: true },
+  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
   inputSchema: toStandardJsonSchema(
     v.object({
       done: v.optional(v.pipe(v.boolean(), v.description("True finishes, false restores. Omit to mark read only."))),

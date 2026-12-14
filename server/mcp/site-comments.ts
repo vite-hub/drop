@@ -69,6 +69,7 @@ export const siteCommentTools = [
     name: "comments_reply",
     title: tools.get("comments_reply")!.title,
     description: describe("comments_reply"),
+    annotations: { readOnlyHint: false, destructiveHint: false },
     inputSchema: toStandardJsonSchema(
       v.object({
         id: thread,
@@ -81,7 +82,7 @@ export const siteCommentTools = [
     name: "comments_resolve_thread",
     title: tools.get("comments_resolve_thread")!.title,
     description: describe("comments_resolve_thread"),
-    annotations: { idempotentHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     inputSchema: toStandardJsonSchema(
       v.object({
         id: thread,
