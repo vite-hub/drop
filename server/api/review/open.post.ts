@@ -49,7 +49,7 @@ export default defineValidatedHandler({
     return {
       to: `/drops/${site.id}`,
       link,
-      prompt: await sitePrompt(site, who, event.url.origin, claims.o, link),
+      prompt: await sitePrompt(site, who, link, claims.o, body.comment),
     }
   },
 })

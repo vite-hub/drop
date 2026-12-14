@@ -263,6 +263,7 @@ export default defineMcpTool({
             target: formatSiteElementReference(item),
             element: { selector: item.label, text: item.quote },
             box: { ox: item.ox, oy: item.oy, ow: item.ow, oh: item.oh },
+            screenshotId: item.screenshot?.id ?? null,
             fileUrl: item.screenshot?.url ?? null,
           })),
         },
@@ -505,7 +506,7 @@ const siteLine = (item: SiteReviewItem, origin: string, ownerId: string) =>
   [
     `${item.n}. ${formatSiteElementReference(item).replace(/\n/g, "\n   ")}`,
     `   ${item.body.replaceAll("\n", "\n     ")}${messageAuthorSuffix(item, ownerId)}${item.resolved ? " [resolved]" : ""}${replyLines(item, origin, ownerId)}`,
-    ...(item.screenshot ? [`   Screenshot: ${item.screenshot.url}`] : []),
+    ...(item.screenshot ? [`   Screenshot: ${item.screenshot.url} (read_file id: ${item.screenshot.id})`] : []),
     ...(item.attachments.length ? [`   Images: ${imageUrls(item, origin).join(" ")}`] : []),
   ].join("\n")
 

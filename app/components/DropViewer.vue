@@ -19,7 +19,7 @@ import { highlightedScreenshot } from "#shared/review-image"
 import { clock, startTime } from "#shared/video-time"
 import type { DocHeader, DocHeaderFact, DocHeaderFolder, DocHeaderKindIcon, DocHeaderWho } from "#shared/doc-header"
 import { knownAgent } from "#shared/agents"
-import { feedbackMarkdown, feedbackPrompt, feedbackUrl, waitingForAnswer } from "#shared/feedback"
+import { commentPrompt, feedbackMarkdown, feedbackPrompt, feedbackUrl, waitingForAnswer } from "#shared/feedback"
 import { describeTime } from "comark-time"
 import { sitePageUrl } from "#shared/review"
 import { resourceLabel } from "#shared/resources"
@@ -1868,6 +1868,12 @@ function copyCommentLink(comment: DropComment) {
   const url = site ? site.link(link.value, comment) : `${link.value}?comment=${comment.n}`
   void copy(url, { announce: "Link to the comment copied" })
 }
+function copyCommentPrompt(comment: DropComment) {
+  const item = waiting.value.find((thread) => thread.id === comment.id)
+  if (!item) return notify.alert("This comment isn't waiting for an answer.")
+  const url = site?.link(link.value, item) ?? feedbackUrl(drop.value, link.value)
+  void copy(commentPrompt(url, item), { announce: "Prompt copied" })
+}
 async function copyCommentImage(comment: DropComment, url: string) {
   try {
     const png = $fetch<Blob>(url, { responseType: "blob" })
@@ -3036,6 +3042,7 @@ watch(
       @cancel="backToComments"
       @copy-image="copyCommentImage"
       @copy-link="copyCommentLink"
+      @copy-prompt="copyCommentPrompt"
       @delete="removeComment"
       @delete-reply="(id, replyId) => state.removeReply(id, replyId)"
       @resolve="resolve"
@@ -3188,6 +3195,7 @@ watch(
             @comment="commentOnPage"
             @navigate="navigateSite"
             @copy-link="copyCommentLink"
+            @copy-prompt="copyCommentPrompt"
             @focus="focusComment"
             @resolve="resolve"
           />

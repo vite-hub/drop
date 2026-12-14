@@ -1,4 +1,4 @@
-import { awaitsAgent, feedbackPrompt, waitingForAnswer } from "#shared/feedback"
+import { awaitsAgent, commentPrompt, feedbackPrompt, waitingForAnswer } from "#shared/feedback"
 import type { AgentMetadata } from "#shared/agent"
 import { writtenBy } from "#shared/agents"
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql } from "drizzle-orm"
@@ -16,11 +16,13 @@ import {
   isSitePattern,
   previewOrigin,
   REVIEW_TOKEN_HOURS,
+  reviewQuery,
   SITE_ADDRESS_RULE,
   siteAddress,
   siteAddressesFor,
   siteHost,
   siteMatches,
+  sitePageUrl,
 } from "#shared/review"
 import { MAX_FILE_BYTES, type ReviewCommentInput, ReviewCommentSchema } from "#shared/schemas"
 import type { CommentAttachment, DropDecision, ReviewThread, SiteReviewItem } from "#shared/types"
@@ -774,19 +776,29 @@ export function reviewThreadOf(
   )
 }
 
-export async function waitingSiteItems(site: DropRow, reader: Reader, origin: string, preview: string) {
-  const items = await siteItems(site, reader, origin, { selection: "open" })
+export async function waitingSiteItems(
+  site: DropRow,
+  reader: Reader,
+  origin: string,
+  preview: string,
+  comment?: number,
+) {
+  const items = await siteItems(site, reader, origin, { selection: comment ?? "open" })
   const within = site.siteUrl && isSitePattern(site.siteUrl) ? `${preview}/` : null
   return items.filter((item) => (!within || item.page?.startsWith(within)) && awaitsAgent(item))
 }
 
-export async function sitePrompt(site: DropRow, who: Identity, origin: string, preview: string, link: string) {
-  const items = await waitingSiteItems(site, readerOf(who, null), origin, preview)
-  if (!items.length) return null
+export async function sitePrompt(site: DropRow, who: Identity, link: string, preview: string, comment?: number) {
   const url = new URL(link)
-  if (site.siteUrl && isSitePattern(site.siteUrl))
-    url.searchParams.set("preview", new URL(preview).hostname.split(".")[0]!)
-  return feedbackPrompt(url.href, waitingForAnswer(items, { me: who.userId }))
+  const items = await waitingSiteItems(site, readerOf(who, null), url.origin, preview, comment)
+  const waiting = waitingForAnswer(items, { me: who.userId })
+  if (!waiting.length) return null
+  const selected = comment === undefined ? undefined : waiting[0]
+  if (site.siteUrl) {
+    const page = selected && sitePageUrl(site.siteUrl, selected.page)
+    url.search = reviewQuery(site.siteUrl, page ?? new URL(preview), selected?.build).toString()
+  }
+  return selected ? commentPrompt(url.href, selected) : feedbackPrompt(url.href, waiting)
 }
 
 export function reviewPreview(siteUrl: string, url: URL) {

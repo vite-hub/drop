@@ -306,6 +306,7 @@ ${TOOLS}
 <div class="card thread" role="dialog" hidden>
   <div class="head">
     <button class="icon number" type="button" data-act="open-drop" title="Open in Drop"><span></span>${ICONS.external}</button>
+    <button class="btn ghost" type="button" data-act="copy-prompt" title="Copy a prompt for this comment only">Copy prompt</button>
     <button class="icon" type="button" data-act="copy-link" aria-label="Copy comment link" title="Copy comment link">${ICONS.link}</button>
     <button class="icon" type="button" data-act="toggle-pin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></button>
     <button class="icon" type="button" data-act="resolve"></button>
@@ -391,14 +392,14 @@ const PAGE_TRANSPORT = String.raw`// Every request to Drop: the token, never coo
   }
 
   // Drop opens the review from the token, for people it's shared with. The page never learns the review's link.
-  function reviewUrl(action, comment = reviewLocation().comment, reply) {
+  function reviewUrl(action, comment = action === "prompt" ? undefined : reviewLocation().comment, reply) {
     const query = [action];
     if (action !== "prompt") {
       const { path } = reviewLocation();
       if (path !== "/") query.push("path=" + encodeURIComponent(path));
-      if (comment) query.push("comment=" + comment);
-      if (comment && reply) query.push("reply=" + encodeURIComponent(reply));
     }
+    if (comment) query.push("comment=" + comment);
+    if (comment && reply) query.push("reply=" + encodeURIComponent(reply));
     const search = query.filter(Boolean).join("&");
     return drop + "/review/open" + (search ? "?" + search : "") + "#" + encodeURIComponent((session && session.token) || "");
   }
@@ -414,7 +415,7 @@ const PAGE_TRANSPORT = String.raw`// Every request to Drop: the token, never coo
   const copyReviewLink = () => dropWindow("copy", "Allow pop-ups from this page to copy the review's link.");
   const openComment = (n) => window.open(reviewUrl(undefined, n), "_blank", "noopener");
   const copyCommentLink = (n, reply) => dropWindow("copy", "Allow pop-ups from this page to copy the link.", n, reply);
-  const copyPrompt = () => dropWindow("prompt", "Allow pop-ups from this page to copy the prompt.");`
+  const copyPrompt = (n) => dropWindow("prompt", "Allow pop-ups from this page to copy the prompt.", n);`
 
 const PAGE_CAPTURE = String.raw`${CAPTURE}
   // Loaded when someone presses Comment, so the box's screenshot can start the moment it's drawn.
@@ -504,7 +505,7 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
     return found ? found.name + " · " + found.access : "";
   };
   // Drop's windows open from the background, which holds the review's link.
-  const openInDrop = (what, comment = reviewLocation().comment, reply) => hostSend("open", { what, path: reviewLocation().path, comment, reply }).then((answer) => {
+  const openInDrop = (what, comment = what === "copy-prompt" ? undefined : reviewLocation().comment, reply) => hostSend("open", { what, path: reviewLocation().path, comment, reply }).then((answer) => {
     if (!answer.opened) { save(null); say("Your review session ended. Connect again to comment."); }
   }).catch((error) => { if (error.message) say(error.message); });
   const linkReview = (a) => {
@@ -516,23 +517,27 @@ const EXTENSION_TRANSPORT = String.raw`// One message to the extension's backgro
   const copyReviewLink = () => openInDrop("copy-link");
   const openComment = (n) => openInDrop("review", n);
   const copyCommentLink = (n, reply) => openInDrop("copy-link", n, reply);
-  // Copy prompt copies in the press. A Drop that doesn't give the extension the prompt yet, or a clipboard that says
-  // no, gets Drop's window instead.
-  async function copyPrompt() {
+  // Older Drops ignore the selection. Only use their window for the whole review.
+  async function copyPrompt(n) {
     const target = targetId, origin = drop;
     const current = () => !signal.aborted && targetId === target && drop === origin;
+    let canOpen = !n;
     try {
-      const response = await hostCall("/api/review/prompt", "GET");
+      const response = await hostCall("/api/review/prompt" + (n ? "?comment=" + n : ""), "GET");
       if (response.ok) {
-        const { prompt } = await response.json();
+        const { prompt, comment } = await response.json();
         if (!current()) return;
-        if (!prompt) return say("No comment is waiting for an answer.");
+        if (n && comment !== n) return say("Update Drop to copy a prompt for one comment.");
+        if (!prompt) return say(n ? "This comment isn't waiting for an answer." : "No comment is waiting for an answer.");
+        canOpen = true;
         await navigator.clipboard.writeText(prompt);
         if (current()) say("Prompt copied.");
         return;
       }
     } catch (e) {}
-    if (current()) void openInDrop("copy-prompt");
+    if (!current()) return;
+    if (!canOpen) return say("Couldn't get a prompt for this comment.");
+    void openInDrop("copy-prompt", n);
   }`
 
 const EXTENSION_CAPTURE = String.raw`${DESCRIBE_PINNED}
@@ -710,7 +715,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
       ...(waitingAll || threads.some((item) => item.waiting) ? [
         // Copy prompt shows while a thread anywhere on the site waits for an answer, as Drop's prompt counts them, not
         // only this page's: an agent's reply ends the wait.
-        { id: "prompt", label: "Copy prompt", icon: ICON.prompt, group: "Comments", bar: true, named: true, title: "Copy a prompt for your agent to answer the open comments", press: copyPrompt },
+        { id: "prompt", label: "Copy prompt", icon: ICON.prompt, group: "Comments", bar: true, named: true, title: "Copy a prompt for all comments waiting for an answer", press: () => copyPrompt() },
       ] : []),
       ...(session ? [{ id: "share", label: "Share", icon: ICON.share, bar: true, named: true, title: "Share this review in Drop", press: shareReview }] : []),
       { id: "mark", label: "Marker", icon: "m9 11-6 6v3h9l3-3M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4", press: () => void markFromMenu() },
@@ -1278,6 +1283,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   }
   $("[data-act=open-drop]", thread).onclick = () => openComment(openN);
   $("[data-act=copy-link]", thread).onclick = () => copyCommentLink(openN);
+  const promptButton = $("[data-act=copy-prompt]", thread);
+  promptButton.onclick = () => copyPrompt(openN);
   const togglePin = $("[data-act=toggle-pin]", thread);
   function updatePinButton(item) {
     togglePin.hidden = !pinsShown || item.resolved || !pointOf(item);
@@ -1337,6 +1344,8 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     thread.setAttribute("aria-label", "Comment " + title);
     $(".number span", thread).textContent = title;
     $(".number", thread).setAttribute("aria-label", "Open comment #" + item.n + " in Drop");
+    promptButton.hidden = !item.waiting;
+    promptButton.setAttribute("aria-label", "Copy prompt for comment #" + item.n);
     updatePinButton(item);
     const resolve = $("[data-act=resolve]", thread);
     resolve.hidden = !item.canResolve;

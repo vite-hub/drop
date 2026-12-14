@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RelativeTime } from "vite-hub/ui"
 import { writtenBy } from "#shared/agents"
+import { awaitsAgent } from "#shared/feedback"
 import { sitePageUrl } from "#shared/review"
 import type { DropComment, SiteReviewItem } from "#shared/types"
 
@@ -13,6 +14,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   copyLink: [comment: DropComment]
+  copyPrompt: [comment: DropComment]
   copyImage: [comment: DropComment, url: string]
   focus: [comment: DropComment]
   resolve: [id: string, resolved: boolean]
@@ -105,10 +107,12 @@ function pageLabel(url: URL) {
         <div class="flex min-w-0 flex-1 flex-col gap-1">
           <button
             :data-comment-id="comment.id"
-            class="flex min-w-0 cursor-pointer items-center gap-2 text-left outline-none before:absolute before:inset-0"
+            class="flex min-w-0 cursor-pointer items-center gap-x-2 text-left outline-none before:absolute before:inset-0 max-sm:flex-wrap"
             :class="
-              !comment.delivery &&
-              (screenshots.get(comment.id) ? 'pr-16 pointer-coarse:pr-20' : 'pr-8 pointer-coarse:pr-10')
+              !comment.delivery && [
+                screenshots.get(comment.id) ? 'pr-16 pointer-coarse:pr-20' : 'pr-8 pointer-coarse:pr-10',
+                awaitsAgent(comment) && 'mr-8 pointer-coarse:mr-11',
+              ]
             "
             type="button"
             @click="emit('focus', comment)"
@@ -118,27 +122,37 @@ function pageLabel(url: URL) {
               :src="(comment.agent ? comment.agent.image : comment.authorImage) ?? undefined"
               size="3xs"
             />
-            <span class="truncate text-sm font-medium text-highlighted">{{ writtenBy(comment) }}</span>
-            <span class="flex shrink-0 items-center gap-1 font-mono text-xs text-muted"
-              ><Icon
-                v-if="comment.delivery"
-                :aria-label="waitingLabel(comment.delivery)"
-                class="size-3.5"
-                name="i-mingcute-time-line"
-                role="img" /><template v-else>#{{ comment.n }}</template> ·
-              <RelativeTime format="short" :at="comment.createdAt"
-            /></span>
-            <span
-              v-if="comment.page"
-              class="ml-auto min-w-0 truncate font-mono text-[11px] text-dimmed"
-              :title="comment.page"
-              >{{ url ? pageLabel(url) : comment.page }}</span
-            >
+            <span class="truncate text-sm font-medium text-highlighted max-sm:flex-1">{{ writtenBy(comment) }}</span>
+            <Icon
+              v-if="comment.delivery"
+              :aria-label="waitingLabel(comment.delivery)"
+              class="size-3.5 text-muted"
+              name="i-mingcute-time-line"
+              role="img"
+            />
+            <span v-else class="font-mono text-xs text-muted">#{{ comment.n }}</span>
+            <span class="flex min-w-0 flex-1 items-center gap-1 font-mono text-xs text-muted max-sm:basis-full">
+              <span class="max-sm:hidden">·</span>
+              <RelativeTime class="shrink-0" format="short" :at="comment.createdAt" />
+              <span v-if="comment.page" class="ml-auto truncate text-[11px] text-dimmed" :title="comment.page">
+                {{ url ? pageLabel(url) : comment.page }}
+              </span>
+            </span>
           </button>
           <div
             v-if="!comment.delivery"
             class="absolute top-2 right-2 flex gap-1 pointer-coarse:top-0 pointer-coarse:right-0 pointer-coarse:gap-0"
           >
+            <UiTooltip v-if="awaitsAgent(comment)" text="Copy prompt for this comment">
+              <UiButton
+                :aria-label="`Copy prompt for comment #${comment.n}`"
+                class="touch-manipulation text-muted pointer-coarse:size-11"
+                icon="i-mingcute-copy-2-line"
+                size="xs"
+                variant="ghost"
+                @click="emit('copyPrompt', comment)"
+              />
+            </UiTooltip>
             <UiTooltip v-if="screenshots.get(comment.id)" text="Copy full screenshot">
               <UiButton
                 :aria-label="`Copy full screenshot for comment #${comment.n}`"

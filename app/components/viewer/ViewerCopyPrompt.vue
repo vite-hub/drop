@@ -4,7 +4,7 @@ import type { CopyValue } from "vite-hub/ui"
 const props = defineProps<{ value: CopyValue; count: number; errors?: number }>()
 const what = computed(() => {
   const comments = props.count
-    ? `${props.count === 1 ? "the comment" : `the ${props.count} comments`} that wait for an answer`
+    ? `${props.count === 1 ? "the comment" : `all ${props.count} comments`} waiting for an answer`
     : ""
   const errors = props.errors ? (props.errors === 1 ? "the page error" : `the ${props.errors} page errors`) : ""
   return [comments, errors].filter(Boolean).join(" and ")
