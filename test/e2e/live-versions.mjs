@@ -1689,7 +1689,16 @@ await step("26. Markdown: an answered draft is edited, used as text, or deleted,
   await shot(page, "26-draft-tools")
 
   await frame.locator("section[data-draft='d1'] [data-draft-act='edit-reply']").click()
-  if (!check(await until(() => editor.isVisible()), "Edit opens the reply in the editor")) return
+  if (
+    !check(
+      await until(
+        async () =>
+          (await editor.isVisible()) && (await page.evaluate(() => document.activeElement?.matches(".ProseMirror"))),
+      ),
+      "Edit opens the reply in the editor",
+    )
+  )
+    return
   check((await editor.innerText()) === "Ask the host about the second car.", "with the reply as written")
   await page.keyboard.press("ControlOrMeta+End")
   await page.keyboard.type(" Or park by the church.")
