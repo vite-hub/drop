@@ -25,6 +25,7 @@ const { default: threadPatch } = await import("../../server/api/review/comments/
 const { default: threadReply } = await import("../../server/api/review/comments/[n]/replies.post.ts")
 const { default: reviewImageGet } = await import("../../server/api/review/images/[id].get.ts")
 const { default: commentDelete } = await import("../../server/api/comments/[id]/index.delete.ts")
+const { default: commentPatch } = await import("../../server/api/comments/[id]/index.patch.ts")
 const { default: replyPost } = await import("../../server/api/comments/[id]/replies.post.ts")
 const { default: replyDelete } = await import("../../server/api/comments/[id]/replies/[messageId].delete.ts")
 const { deleteDrop, findDrop } = await import("../../server/utils/drops.ts")
@@ -1361,7 +1362,7 @@ test("Copy prompt includes waiting feedback older than the page list", async () 
   assert.match(prompt, /^Resolve my comments on https:/)
 })
 
-test("the copied prompt excludes open threads waiting on a person", async () => {
+test("the prompt includes waiting threads, a comment link includes only its thread and the review includes both", async () => {
   site()
   state.who = who
   const { body } = await token(SITE)
@@ -1388,10 +1389,65 @@ test("the copied prompt excludes open threads waiting on a person", async () => 
     (await call(readDrop, { id: link })).structuredContent.comments.map(({ n }) => n),
     [1],
   )
+  const thread = `${copied.link}?comment=2`
+  assert.deepEqual(
+    (await call(readDrop, { id: thread })).structuredContent.comments.map(({ n }) => n),
+    [2],
+  )
+  const note = await readMarkdown(thread)
+  assert.match(note, /Already answered/)
+  assert.doesNotMatch(note, /Still waiting/)
   assert.deepEqual(
     (await call(readDrop, { id: copied.link })).structuredContent.comments.map(({ n }) => n),
     [1, 2],
   )
+})
+
+test.for(["site", "document"])("a resolved %s thread stays readable through its direct link", async (kind) => {
+  state.who = who
+  if (kind === "site") {
+    site("linked", { site_url: PATTERN })
+    const bearer = (await token()).body.token
+    assert.equal((await comment(bearer, { body: "Still open" })).status, 200)
+    assert.equal((await comment(bearer, { body: "Later resolved" })).status, 200)
+  } else {
+    insertDrop("linked")
+    for (const body of ["Still open", "Later resolved"]) {
+      await dropCommentsPost(
+        request("/api/drops/linked/comments", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ kind: "page", selector: "", ox: 0, oy: 0, body }),
+          id: "linked",
+        }),
+      )
+    }
+  }
+  assert.deepEqual((await call(updateDrop, { id: "linked", resolves: [2] })).structuredContent.resolved, [2])
+
+  const { default: access } = await import("../../server/middleware/0.drop-access.ts")
+  const path = `/d/linked${kind === "site" ? "/review?preview=pr12-acme&" : "?"}`
+  const readMarkdown = async (query) => (await access(request(path + query, { headers: { accept: "*/*" } }))).text()
+  const read = (query) => call(readDrop, { id: `https://drop.example${path}${query}` })
+
+  const result = await read("comment=2")
+  assert.deepEqual(
+    result.structuredContent.comments.map(({ n, resolved }) => [n, resolved]),
+    [[2, true]],
+  )
+  assert.match(result.content[0].text, /Later resolved.*\[resolved\]/)
+  const markdown = await readMarkdown("comment=2")
+  assert.match(markdown, /Later resolved.*\[resolved\]/)
+  assert.doesNotMatch(markdown, /Still open/)
+  for (const query of ["", "threads=1,2", "threads=1,2&comment=2"]) {
+    assert.deepEqual(
+      (await read(query)).structuredContent.comments.map(({ n }) => n),
+      [1],
+    )
+    const open = await readMarkdown(query)
+    assert.match(open, /Still open/)
+    assert.doesNotMatch(open, /Later resolved/)
+  }
 })
 
 test("an agent on a pull request finds the review by its preview's address, says what it fixed, and resolves", async () => {
@@ -1545,6 +1601,33 @@ test("an agent finds the review by a page's address on a fixed staging host and 
     /No drop/,
   )
   assert.match((await call(readDrop, { id: "http://staging.example.org/settings/billing" })).message, /No drop/)
+})
+
+test("the viewer checks site access before resolving a screenshot thread", async () => {
+  site("site", { share: "private" })
+  state.who = who
+  await comment((await token()).body.token, { body: "Wrong date" }, { screenshot: PNG })
+  const [{ id }] = threads()
+  const resolve = () =>
+    answer(
+      commentPatch,
+      request(`/api/comments/${id}`, {
+        id,
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ resolved: true }),
+      }),
+    )
+  state.who = null
+  assert.equal((await resolve()).status, 404)
+  sql.exec(`INSERT INTO inbox_messages (id, conversation_id, sender_id, recipient_id, kind, access_role,
+    access_state, subject, body, drop_id, created_at)
+    VALUES ('invite', 'invite', 'owner', 'ada', 'invitation', 'view', 'accepted', '', '', 'site', 1)`)
+  state.who = ada
+  assert.equal((await resolve()).status, 404)
+  sql.exec("UPDATE inbox_messages SET access_role = 'comment' WHERE id = 'invite'")
+  assert.equal((await resolve()).status, 200)
+  assert.equal(threads()[0].status, "resolved")
 })
 
 test("on a site review, people signed in who may comment resolve each other's comments; guests resolve nothing", async () => {

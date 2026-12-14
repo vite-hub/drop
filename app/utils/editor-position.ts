@@ -1,8 +1,6 @@
 import type { Node } from "@tiptap/pm/model"
 import type { EditPoint } from "#shared/frame-messages"
 
-// Reader and draft may differ. Only replay keystrokes when the same occurrence
-// still exists and every inline character maps to a single document position.
 export function editorPosition(doc: Node, point: EditPoint) {
   if (point.offset > point.text.length) return
   let count = 0

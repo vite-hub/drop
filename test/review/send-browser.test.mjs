@@ -235,7 +235,7 @@ test("a saved pin confirms Send only when visible, and thread actions are in the
     await ui.getByRole("button", { name: "Open comment #1 in Drop" }).focus()
     await page.keyboard.press("Tab")
     assert.ok(await ui.getByRole("button", { name: "Copy comment link" }).evaluate((node) => node.matches(":focus")))
-    assert.ok(await ui.getByRole("button", { name: "Copy screenshot" }).isHidden())
+    assert.ok(await ui.getByRole("button", { name: "Copy full screenshot" }).isHidden())
     await page.keyboard.press("Escape")
     assert.ok(await ui.locator(".thread").isHidden())
     await pickFromMenu(ui, "pins")

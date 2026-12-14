@@ -28,9 +28,11 @@ const emit = defineEmits<{
   delete: [id: string]
   deleteReply: [id: string, replyId: string]
   copyLink: [comment: DropComment]
+  copyImage: [comment: DropComment, url: string]
   suggest: [text: string]
   accept: [id: string]
 }>()
+const state = injectDrop()!
 const dropComments = injectDropComments()!
 const { user, people, attachmentUrl } = dropComments
 const can: CommentCan = (action, context) =>
@@ -101,8 +103,20 @@ const menu = computed<DropdownMenuItem[][]>(() => {
   if (!comment || !current) return []
   const first = current.messages.find((message) => message.id === comment.messageId)
   const groups: DropdownMenuItem[][] = []
-  if (!comment.delivery)
-    groups.push([{ label: "Copy link", icon: "i-mingcute-link-line", onSelect: () => emit("copyLink", comment) }])
+  if (!comment.delivery) {
+    const actions: DropdownMenuItem[] = [
+      { label: "Copy link", icon: "i-mingcute-link-line", onSelect: () => emit("copyLink", comment) },
+    ]
+    const drop = state.drop.data.value
+    const url = props.screenshot?.url ?? (drop?.siteScreenshot ? drop.url : null)
+    if (url)
+      actions.push({
+        label: "Copy full screenshot",
+        icon: "i-mingcute-pic-line",
+        onSelect: () => emit("copyImage", comment, url),
+      })
+    groups.push(actions)
+  }
   if (first && dropComments.can("delete", { thread: current, message: first }))
     groups.push([
       {
@@ -123,7 +137,6 @@ const menu = computed<DropdownMenuItem[][]>(() => {
   return groups
 })
 const versionTo = useVersionTo()
-const state = injectDrop()!
 const earlier = computed(() =>
   props.comment && props.version && props.comment.version < props.version
     ? state.drop.data.value?.versions.find((item) => item.version === props.comment!.version)
