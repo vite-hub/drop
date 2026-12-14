@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "@nuxt/ui";
 /* Geist from node_modules, bundled into the extension: pages load no remote fonts. */
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";

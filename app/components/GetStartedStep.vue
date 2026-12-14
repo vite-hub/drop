@@ -22,14 +22,7 @@ const tabsUi = {
     <template v-if="step === 'agent'">
       <p>Add Drop's server to your agent. It signs in through your browser once; there are no keys to paste.</p>
       <div class="-mx-1 overflow-x-auto px-1">
-        <UTabs
-          v-model="client"
-          :content="false"
-          color="neutral"
-          :items="clients"
-          size="xs"
-          :ui="{ ...tabsUi, root: 'w-max' }"
-        />
+        <UiTabs v-model="client" :items="clients" size="xs" :ui="{ ...tabsUi, root: 'w-max' }" />
       </div>
       <AgentsCodeBlock :code="snippets[client]" />
       <p>
@@ -43,8 +36,7 @@ const tabsUi = {
       <AgentsCodeBlock :code="PROMPT" />
       <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
         Or drop a Markdown, HTML, or image file yourself.
-        <UButton
-          color="neutral"
+        <UiButton
           icon="i-mingcute-upload-2-line"
           label="Upload a file"
           size="xs"
@@ -63,9 +55,8 @@ const tabsUi = {
         Everything starts private. Open a drop and press Share to turn on a public link, and choose whether people with
         it can comment.
       </p>
-      <UButton
+      <UiButton
         v-if="firstDoc"
-        color="neutral"
         :label="`Open ${firstDoc.title}`"
         size="xs"
         :to="`/drops/${firstDoc.id}`"
@@ -80,8 +71,7 @@ const tabsUi = {
         Comment on any live website, such as a preview build, with the Drop browser extension or a script tag. Each note
         arrives with a screenshot your agent can read.
       </p>
-      <UButton
-        color="neutral"
+      <UiButton
         icon="i-mingcute-globe-line"
         label="New site review"
         size="xs"

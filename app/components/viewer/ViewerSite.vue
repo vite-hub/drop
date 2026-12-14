@@ -91,10 +91,9 @@ function openHere(event: SubmitEvent) {
     <div class="mx-auto max-w-3xl space-y-8 px-4 pt-10 pb-36 sm:px-6 sm:pb-28">
       <section class="space-y-3">
         <form v-if="drop.canComment" class="flex items-center gap-2" novalidate @submit.prevent="openHere">
-          <UInput
+          <UiInput
             v-model="address"
             class="min-w-0 flex-1"
-            color="error"
             :highlight="Boolean(addressError)"
             icon="i-mingcute-world-2-line"
             :placeholder="example"
@@ -108,17 +107,10 @@ function openHere(event: SubmitEvent) {
             :aria-invalid="Boolean(addressError) || undefined"
             :aria-describedby="addressError ? 'site-address-error' : undefined"
           />
-          <UButton
-            color="neutral"
-            label="Review here"
-            size="lg"
-            trailing-icon="i-mingcute-arrow-right-line"
-            type="submit"
-          />
-          <UTooltip v-if="addressCovered" text="Open in a new tab">
-            <UButton
+          <UiButton label="Review here" size="lg" trailing-icon="i-mingcute-arrow-right-line" type="submit" />
+          <UiTooltip v-if="addressCovered" text="Open in a new tab">
+            <UiButton
               aria-label="Open in a new tab"
-              color="neutral"
               external
               icon="i-mingcute-external-link-line"
               size="lg"
@@ -126,18 +118,17 @@ function openHere(event: SubmitEvent) {
               :to="address"
               variant="outline"
             />
-          </UTooltip>
+          </UiTooltip>
         </form>
         <div v-else class="flex items-center gap-2">
           <span
             class="flex min-w-0 flex-1 items-center gap-2 rounded-md bg-elevated px-3 py-2 font-mono text-sm text-highlighted"
           >
-            <UIcon name="i-mingcute-world-2-line" class="size-4 shrink-0 text-muted" />
+            <Icon name="i-mingcute-world-2-line" class="size-4 shrink-0 text-muted" />
             <span class="truncate">{{ drop.siteUrl }}</span>
           </span>
-          <UButton
+          <UiButton
             v-if="siteLink"
-            color="neutral"
             external
             icon="i-mingcute-external-link-line"
             label="Open site"
@@ -152,7 +143,7 @@ function openHere(event: SubmitEvent) {
           <template v-if="pattern">
             Paste any preview that matches <span class="font-mono text-default">{{ drop.siteUrl }}</span>.
           </template>
-          Open it here, then drag over anything to comment on it, or press <UKbd value="R" />. Your browser asks to
+          Open it here, then drag over anything to comment on it, or press <UiKbd value="R" />. Your browser asks to
           share the screen only when you mark an area.
         </p>
         <p v-else-if="pattern" class="text-sm text-pretty text-muted">
@@ -180,7 +171,7 @@ function openHere(event: SubmitEvent) {
         <summary
           class="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg px-4 text-sm font-medium text-highlighted transition-colors duration-150 select-none focus-visible:ring-2 focus-visible:ring-inverted focus-visible:outline-none pointer-fine:hover:bg-elevated/50 [&::-webkit-details-marker]:hidden"
         >
-          <UIcon
+          <Icon
             name="i-mingcute-right-line"
             class="size-4 text-muted transition-transform duration-150 ease-(--ease-out) group-open/setup:rotate-90 motion-reduce:transition-none"
           />
@@ -200,9 +191,8 @@ function openHere(event: SubmitEvent) {
                 on the site, and it works where this page stays blank.
               </p>
             </div>
-            <UButton
+            <UiButton
               class="shrink-0"
-              color="neutral"
               icon="i-mingcute-download-2-line"
               label="Install"
               size="sm"
@@ -227,19 +217,19 @@ function openHere(event: SubmitEvent) {
               <p class="text-sm text-pretty text-muted">
                 Nothing to install; it lasts until you reload. Drag the button to your {{ bar }}
                 <span class="inline-flex gap-0.5 align-middle"
-                  ><UKbd v-for="key in BAR_KEYS" :key="key" :value="key" /></span
+                  ><UiKbd v-for="key in BAR_KEYS" :key="key" :value="key" /></span
                 >{{ afterBar }}
               </p>
             </div>
-            <UTooltip :text="`Drag it to your ${bar}, then click it on any page of ${host}`">
+            <UiTooltip :text="`Drag it to your ${bar}, then click it on any page of ${host}`">
               <a
                 class="inline-flex h-8 shrink-0 cursor-grab items-center gap-1.5 rounded-md border border-default bg-elevated px-3 text-sm font-medium text-highlighted transition-colors hover:bg-accented focus-visible:ring-2 focus-visible:ring-inverted focus-visible:outline-none active:cursor-grabbing"
                 :href="bookmarklet"
                 @click.prevent
               >
-                <UIcon :name="COMMENT_ICON" class="size-4 text-muted" />Review with Drop
+                <Icon :name="COMMENT_ICON" class="size-4 text-muted" />Review with Drop
               </a>
-            </UTooltip>
+            </UiTooltip>
           </li>
         </ul>
       </details>

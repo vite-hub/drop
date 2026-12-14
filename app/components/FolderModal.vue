@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { FormSubmitEvent } from "@nuxt/ui"
+import type { FormSubmitEvent } from "~/utils/controls"
 import * as v from "valibot"
 import { FolderSchema } from "#shared/schemas"
 
@@ -17,23 +17,23 @@ const submit = (event: FormSubmitEvent<v.InferOutput<typeof schema>>) =>
 </script>
 
 <template>
-  <UModal
+  <UiModal
     :title="inside ? `New folder in ${inside}` : 'New folder'"
     description="Say what goes in it: your agents read this to put things in the right place."
     @update:open="(open) => !open && emit('close', null)"
   >
     <template #body>
-      <UForm :id="formId" class="space-y-4" :schema="schema" :state="state" @submit="submit">
-        <UFormField label="Name" name="title">
-          <UInput v-model="state.title" autofocus class="w-full" :maxlength="160" placeholder="Meeting notes" />
-        </UFormField>
-        <UFormField
+      <UiForm :id="formId" class="space-y-4" :schema="schema" :state="state" @submit="submit">
+        <UiFormField label="Name" name="title">
+          <UiInput v-model="state.title" autofocus class="w-full" :maxlength="160" placeholder="Meeting notes" />
+        </UiFormField>
+        <UiFormField
           label="Description"
           name="description"
           hint="Optional"
           help="What belongs in it, and how to name and write it."
         >
-          <UTextarea
+          <UiTextarea
             v-model="state.description"
             class="w-full"
             :maxlength="2000"
@@ -41,20 +41,20 @@ const submit = (event: FormSubmitEvent<v.InferOutput<typeof schema>>) =>
             :rows="3"
             :ui="{ base: 'field-sizing-content min-h-[calc(3lh+--spacing(3))] max-h-[calc(10lh+--spacing(3))]' }"
           />
-        </UFormField>
-        <USwitch
+        </UiFormField>
+        <UiSwitch
           v-if="offerTeam"
           v-model="state.team"
           description="Everyone adds to it and finds it under Team. Only admins rename, describe, or share it."
           label="The team's folder"
         />
-      </UForm>
+      </UiForm>
     </template>
     <template #footer>
       <div class="flex w-full justify-end gap-2">
-        <UButton color="neutral" label="Cancel" variant="ghost" @click="emit('close', null)" />
-        <UButton color="neutral" :form="formId" label="Create" type="submit" />
+        <UiButton label="Cancel" variant="ghost" @click="emit('close', null)" />
+        <UiButton :form="formId" label="Create" type="submit" />
       </div>
     </template>
-  </UModal>
+  </UiModal>
 </template>

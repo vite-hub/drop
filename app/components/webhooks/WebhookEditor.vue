@@ -35,8 +35,8 @@ const state = reactive({
 })
 
 const template = computed(() => templateOf(state.events))
-function pickTemplate(value: WebhookTemplate) {
-  if (value !== "custom") state.events = [...WEBHOOK_TEMPLATES[value]]
+function pickTemplate(value: WebhookTemplate | null | undefined) {
+  if (value && value !== "custom") state.events = [...WEBHOOK_TEMPLATES[value]]
 }
 function toggle(event: WebhookEvent, on: boolean) {
   state.events = WEBHOOK_EVENTS.filter((item) => (item === event ? on : state.events.includes(item)))
@@ -252,64 +252,65 @@ const estimateText = computed(() => {
 </script>
 
 <template>
-  <UModal
+  <UiModal
     :title="webhook ? `Edit ${webhook.name}` : 'New webhook'"
     :description="
       webhook
         ? 'A name or description changes at once. Fewer events or a smaller source apply at once too.'
         : 'Saving makes an inactive draft and sends nothing. You test it next.'
     "
-    :ui="{ content: 'sm:max-w-2xl', wrapper: 'min-w-0 pe-9 wrap-anywhere' }"
+    :ui="{ content: 'sm:max-w-2xl wrap-anywhere' }"
     @update:open="(open) => !open && emit('close', null)"
   >
     <template #body>
       <form :id="formId" class="space-y-6" @submit.prevent="save">
         <div class="grid gap-4 sm:grid-cols-2">
-          <UFormField label="Name" required>
-            <UInput v-model="state.name" autofocus class="w-full" :maxlength="80" placeholder="Project status" />
-          </UFormField>
-          <UFormField label="Description" hint="Optional">
-            <UInput
+          <UiFormField label="Name" required>
+            <UiInput v-model="state.name" autofocus class="w-full" :maxlength="80" placeholder="Project status" />
+          </UiFormField>
+          <UiFormField label="Description" hint="Optional">
+            <UiInput
               v-model="state.description"
               class="w-full"
               :maxlength="280"
               placeholder="Updates the status board"
             />
-          </UFormField>
+          </UiFormField>
         </div>
 
-        <UFormField
+        <UiFormField
           :label="webhook ? 'New URL' : 'URL'"
           :required="!webhook"
-          :error="urlError ?? undefined"
           :help="
             webhook
               ? `Sends to ${webhook.host} now. Drop never shows the full URL again; to change it, enter a new one.`
               : `HTTPS only, on ${listText(group.hosts)}.`
           "
         >
-          <UInput
+          <UiInput
             v-model="state.url"
             autocomplete="off"
             class="w-full font-mono"
             inputmode="url"
+            :aria-invalid="urlError ? true : undefined"
             :placeholder="`https://${group.hosts[0]}/drop-events`"
             spellcheck="false"
             type="url"
           />
-        </UFormField>
-        <UAlert
+          <p v-if="urlError" role="alert" class="text-xs text-error">{{ urlError }}</p>
+        </UiFormField>
+        <UiAlert
           v-if="urlChanges && !urlError"
           color="warning"
           icon="i-mingcute-pause-circle-line"
           title="Changing the URL pauses this webhook"
           description="It gets a new signing secret and needs a new test and code before it sends again."
-          variant="subtle"
+          :actions="[]"
         />
 
         <fieldset class="space-y-3">
           <legend class="mb-2 text-sm font-medium text-highlighted">Events</legend>
-          <URadioGroup
+          <UiRadioGroup
             :items="WEBHOOK_TEMPLATE_CHOICES"
             :model-value="template"
             orientation="horizontal"
@@ -320,17 +321,20 @@ const estimateText = computed(() => {
           />
           <ul class="divide-y divide-default rounded-lg border border-default">
             <li v-for="event in WEBHOOK_EVENTS" :key="event" class="px-3 py-2.5">
-              <UCheckbox
-                :model-value="state.events.includes(event)"
-                :label="WEBHOOK_EVENT_INFO[event].label"
-                :description="`${WEBHOOK_EVENT_INFO[event].when}. Leaves out ${WEBHOOK_EVENT_INFO[event].excludes.toLowerCase()}.`"
-                @update:model-value="(on) => toggle(event, on === true)"
-              >
-                <template #label>
+              <label class="flex items-start gap-2 text-sm">
+                <UiCheckbox
+                  :model-value="state.events.includes(event)"
+                  @update:model-value="(on) => toggle(event, on === true)"
+                />
+                <span>
                   {{ WEBHOOK_EVENT_INFO[event].label }}
                   <code class="ml-1.5 font-mono text-xs font-normal text-muted">{{ event }}</code>
-                </template>
-              </UCheckbox>
+                  <span class="block text-xs text-muted">
+                    {{ WEBHOOK_EVENT_INFO[event].when }}. Leaves out
+                    {{ WEBHOOK_EVENT_INFO[event].excludes.toLowerCase() }}.
+                  </span>
+                </span>
+              </label>
             </li>
           </ul>
           <p v-if="!state.events.length" class="text-xs text-error">Pick at least one event.</p>
@@ -338,7 +342,7 @@ const estimateText = computed(() => {
 
         <fieldset class="space-y-3">
           <legend class="mb-2 text-sm font-medium text-highlighted">Source</legend>
-          <URadioGroup
+          <UiRadioGroup
             v-model="state.scopeKind"
             :items="sources"
             variant="card"
@@ -346,30 +350,28 @@ const estimateText = computed(() => {
             aria-label="Which docs"
           />
           <div v-if="state.scopeKind !== 'all'" class="space-y-2">
-            <UButton
+            <UiButton
               v-if="trail.length"
               variant="link"
               color="neutral"
-              icon="i-lucide-arrow-up"
+              icon="i-mingcute-arrow-up-line"
               :disabled="loadingFolder"
               @click="navigate(trail.slice(0, -1))"
-              >Up from {{ trail.at(-1)?.title }}</UButton
+              >Up from {{ trail.at(-1)?.title }}</UiButton
             >
-            <USelectMenu
+            <UiSelectMenu
               v-if="folders.length"
               :model-value="undefined"
               :items="folders"
-              value-key="value"
               placeholder="Browse inside a folder"
               aria-label="Browse inside a folder"
               class="w-full"
-              :loading="loadingFolder"
               :disabled="loadingFolder"
               @update:model-value="browse"
             />
             <p v-if="folderError" class="text-xs text-error">Couldn't load this folder. Try again.</p>
           </div>
-          <USelectMenu
+          <UiSelectMenu
             v-if="state.scopeKind !== 'all'"
             :disabled="loadingFolder"
             v-model="state.scopeId"
@@ -378,23 +380,25 @@ const estimateText = computed(() => {
             :items="choices"
             :placeholder="state.scopeKind === 'folder' ? 'Pick a folder' : 'Pick a doc'"
             :search-input="{ placeholder: 'Search by name' }"
-            value-key="value"
           >
             <template #empty>
               {{ state.scopeKind === "folder" ? "No folders here yet." : "No docs here yet." }}
             </template>
-          </USelectMenu>
-          <UCheckbox
-            v-else
-            v-model="state.everything"
-            :label="team ? 'Yes, send activity from every doc of the team' : 'Yes, send activity from every doc I own'"
-            description="Docs added later are included. Trashed, expired and quarantined docs never are."
-          />
+          </UiSelectMenu>
+          <label v-else class="flex items-start gap-2 text-sm">
+            <UiCheckbox v-model="state.everything" />
+            <span>
+              {{ team ? "Yes, send activity from every doc of the team" : "Yes, send activity from every doc I own" }}
+              <span class="block text-xs text-muted"
+                >Docs added later are included. Trashed, expired and quarantined docs never are.</span
+              >
+            </span>
+          </label>
         </fieldset>
 
         <div class="space-y-2 rounded-lg bg-elevated/50 px-3 py-2.5 text-sm" aria-live="polite">
           <p class="flex items-center gap-2 text-highlighted">
-            <UIcon name="i-mingcute-chart-bar-line" class="size-4 shrink-0 text-muted" />
+            <Icon name="i-mingcute-chart-bar-line" class="size-4 shrink-0 text-muted" />
             <span v-if="estimating && !estimate" class="text-muted">Counting…</span>
             <span v-else-if="estimateText">{{ estimateText }}</span>
             <span v-else-if="estimateFailed" class="text-muted">Couldn't count the docs. You can still save.</span>
@@ -413,14 +417,21 @@ const estimateText = computed(() => {
           </details>
         </div>
 
-        <UAlert v-if="problem" color="error" icon="i-mingcute-warning-line" :title="problem" variant="subtle" />
+        <UiAlert
+          v-if="problem"
+          color="error"
+          icon="i-mingcute-warning-line"
+          :title="problem"
+          description=""
+          :actions="[]"
+        />
       </form>
     </template>
     <template #footer>
       <div class="flex w-full items-center justify-end gap-2">
         <p v-if="!webhook" class="mr-auto hidden text-xs text-muted sm:block">Nothing is sent when you save.</p>
-        <UButton color="neutral" label="Cancel" variant="ghost" @click="emit('close', null)" />
-        <UButton
+        <UiButton color="neutral" label="Cancel" variant="ghost" @click="emit('close', null)" />
+        <UiButton
           color="neutral"
           :disabled="!ready"
           :form="formId"
@@ -430,5 +441,5 @@ const estimateText = computed(() => {
         />
       </div>
     </template>
-  </UModal>
+  </UiModal>
 </template>

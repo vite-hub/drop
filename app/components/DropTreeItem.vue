@@ -53,7 +53,7 @@ const reveal = "hidden group-hover:grid group-focus-within:grid data-[state=open
         :to="`/drops/${drop.id}`"
         @click="emit('navigate')"
       >
-        <UIcon
+        <Icon
           :name="drop.kind === 'folder' && expanded ? 'i-mingcute-folder-open-line' : KIND_ICONS[drop.kind]"
           class="size-4 shrink-0 text-dimmed"
         />
@@ -66,7 +66,7 @@ const reveal = "hidden group-hover:grid group-focus-within:grid data-[state=open
           :class="reveal"
           type="button"
         >
-          <UIcon name="i-mingcute-more-1-fill" class="size-3.5" />
+          <Icon name="i-mingcute-more-1-fill" class="size-3.5" />
         </button>
       </DeferredMenu>
       <button
@@ -77,7 +77,7 @@ const reveal = "hidden group-hover:grid group-focus-within:grid data-[state=open
         type="button"
         @click="open[drop.id] = !expanded"
       >
-        <UIcon
+        <Icon
           name="i-mingcute-right-line"
           class="size-3.5 motion-safe:transition-transform duration-150"
           :class="expanded && 'rotate-90'"

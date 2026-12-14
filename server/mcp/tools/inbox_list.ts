@@ -10,7 +10,7 @@ export default defineMcpTool({
   title: "List the Inbox",
   description: `Read the user's Inbox without changing it. Choose pending, done or queue (pending tasks in folder order), or omit view for all deliveries.
 Reading leaves tasks pending. Use inbox_mark_read on handled ids with done: true to finish or false to restore. Each revision has a new id.
-Use inbox_conversation and inbox_reply for messages. Pass next as cursor to continue the same view. Only read the Inbox when asked or during an authorized queue pass.
+Use inbox_conversation and inbox_reply for messages. Use drop_access with actionable item ids. Pass next as cursor to continue the same view. Only read the Inbox when asked or during an authorized queue pass.
 ${INBOX_DATA}`,
   annotations: { readOnlyHint: true },
   inputSchema: toStandardJsonSchema(

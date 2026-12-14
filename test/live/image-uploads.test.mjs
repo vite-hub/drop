@@ -3,6 +3,7 @@ import { H3Event } from "vite-hub/server"
 import { beforeEach, test } from "vite-plus/test"
 import { insertDrop, migrate, objects, reset, sql, state, who } from "../cost/harness.mjs"
 
+const { default: uploadPrivate } = await import("../../server/api/files/private.post.ts")
 const { default: uploadFile } = await import("../../server/api/files.post.ts")
 const { createDocDrop, dropDetail, findDrop, findDropByBlob, listDrops } = await import("../../server/utils/drops.ts")
 const { requireBlobAccess } = await import("../../server/utils/content-access.ts")
@@ -228,4 +229,16 @@ test("document uploads require a browser editor and validate image bytes rather 
   const file = await upload("draft", new File([png], "picture.html", { type: "image/png" }))
   assert.match(file.url, /\.png$/)
   assert.equal((await findDropByBlob(filePath(file.url).slice(3))).contentType, "image/png")
+})
+
+test("the private CLI upload never inherits a team default or publishes into a shared folder", async () => {
+  const body = new FormData()
+  body.set("file", new File(["# Private"], "brief.md"))
+  const upload = () => uploadPrivate(context(new Request(`${origin}/api/files/private`, { method: "POST", body })))
+  const result = await upload()
+  assert.equal(result.share, "private")
+  state.who = teammate
+  await assert.rejects(readFile(result.url), status(404))
+  body.set("folder", "team-folder")
+  await assert.rejects(upload(), status(400))
 })

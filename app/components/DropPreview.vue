@@ -57,7 +57,7 @@ const FAN = ["left-[24%] z-30", "left-[8%] top-[18%] z-20 -rotate-6", "left-[40%
       >
         {{ note }}
       </p>
-      <UIcon
+      <Icon
         v-if="!notes.length"
         class="absolute inset-0 m-auto size-[14cqw] text-dimmed"
         name="i-mingcute-drawing-board-line"
@@ -84,7 +84,7 @@ const FAN = ["left-[24%] z-30", "left-[8%] top-[18%] z-20 -rotate-6", "left-[40%
       class="grid size-full place-content-center justify-items-center gap-[2cqw] p-[4cqw] text-[4cqw] text-muted"
     >
       <span class="absolute inset-[4cqw] rounded-[2.5cqw] border border-dashed border-accented" />
-      <UIcon class="size-[9cqw]" name="i-mingcute-folder-line" />
+      <Icon class="size-[9cqw]" name="i-mingcute-folder-line" />
       Empty folder
     </div>
     <div v-else-if="kind === 'folder' && inside.length" class="relative size-full bg-muted">
@@ -102,7 +102,7 @@ const FAN = ["left-[24%] z-30", "left-[8%] top-[18%] z-20 -rotate-6", "left-[40%
       v-else
       class="grid size-full place-content-center justify-items-center gap-[2cqw] bg-muted px-[6cqw] text-center"
     >
-      <UIcon :name="KIND_ICONS[kind]" class="size-[10cqw] text-dimmed" />
+      <Icon :name="KIND_ICONS[kind]" class="size-[10cqw] text-dimmed" />
       <span
         v-if="(kind === 'file' || kind === 'link') && address"
         class="max-w-full truncate font-mono text-[3.6cqw] text-muted"

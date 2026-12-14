@@ -1,5 +1,5 @@
-import Tooltip from "@nuxt/ui/components/Tooltip.vue"
-import { camelize, cloneVNode, Comment } from "vue"
+import Tooltip from "~/tooltip/Content.vue"
+import { camelize, cloneVNode, Comment, mergeProps } from "vue"
 
 // SAFETY: a compiled SFC keeps its runtime props on `props`, and Tooltip.vue declares them as an object.
 const OWN = new Set(Object.keys((Tooltip as { props?: object }).props ?? {}))
@@ -8,7 +8,7 @@ const FOCUSABLE = "a[href], button, input, select, textarea, [tabindex]:not([tab
 
 // SAFETY: it renders Tooltip with the props it was given, or Tooltip's trigger alone until first use.
 export default defineComponent({
-  name: "UTooltip",
+  name: "UiTooltip",
   inheritAttrs: false,
   setup(_, { attrs, slots }) {
     const used = ref(false)
@@ -46,14 +46,13 @@ export default defineComponent({
       )
       return cloneVNode(
         only,
-        {
-          ...trigger,
+        mergeProps(trigger, {
           onPointerenter: use,
           onPointerdown: () => (pointerActivation = true),
           onPointercancel: endPointerActivation,
           onClick: endPointerActivation,
           onFocusin: focus,
-        },
+        }),
         true,
       )
     }

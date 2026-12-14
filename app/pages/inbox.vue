@@ -225,19 +225,20 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
 
 <template>
   <div class="contents">
-    <UDashboardPanel
+    <WorkspacePanel
       v-if="showList"
       id="inbox-list"
       :default-size="24"
       :max-size="40"
       :min-size="18"
+      :split="wide"
       :resizable="wide && detail"
       :ui="{ body: 'p-0 sm:p-0 gap-0 overflow-hidden' }"
     >
       <template #body>
         <div class="flex min-h-0 flex-1 flex-col">
           <div class="mb-2 flex h-12 shrink-0 items-center gap-1 border-b border-default px-2">
-            <UDashboardSidebarToggle class="lg:hidden" />
+            <SidebarToggle class="lg:hidden" />
             <SidebarExpand />
             <div class="flex min-w-0 items-center overflow-x-auto" role="group" aria-label="Inbox view">
               <button
@@ -260,16 +261,15 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
               </button>
             </div>
             <span class="flex-1" />
-            <UTooltip v-if="view === 'messages' && (unread || releaseUnread)" :text="markLabel">
-              <UButton
+            <UiTooltip v-if="view === 'messages' && (unread || releaseUnread)" :text="markLabel">
+              <UiButton
                 :aria-label="markLabel"
-                color="neutral"
                 icon="i-mingcute-check-circle-line"
                 size="sm"
                 variant="ghost"
                 @click="readAll"
               />
-            </UTooltip>
+            </UiTooltip>
           </div>
 
           <div ref="scroll" class="min-h-0 flex-1 overflow-y-auto px-2 pb-24">
@@ -281,16 +281,16 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
                 class="mx-2 rounded-lg border border-dashed border-default px-6 py-12 text-center"
                 role="alert"
               >
-                <UIcon name="i-mingcute-warning-line" class="size-6 text-error" />
+                <Icon name="i-mingcute-warning-line" class="size-6 text-error" />
                 <p class="mt-3 font-medium text-highlighted">Couldn't load your Inbox</p>
-                <UButton class="mt-4" color="neutral" label="Try again" variant="outline" @click="refresh()" />
+                <UiButton class="mt-4" label="Try again" variant="outline" @click="refresh()" />
               </div>
               <ul
                 v-else-if="(status === 'pending' || status === 'idle') && !items.length"
                 aria-hidden="true"
                 class="flex flex-col gap-2 px-3"
               >
-                <li v-for="index in 5" :key="index"><USkeleton class="h-16 w-full rounded-lg" /></li>
+                <li v-for="index in 5" :key="index"><UiSkeleton class="h-16 w-full rounded-lg" /></li>
               </ul>
               <p
                 v-else-if="!items.length && (view !== 'messages' || !releaseUnread) && !next"
@@ -308,13 +308,7 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
                 @open="open"
               />
               <div v-if="next" class="flex justify-center py-3">
-                <UButton
-                  color="neutral"
-                  label="Show older"
-                  :loading="list.loadingMore.value"
-                  variant="ghost"
-                  @click="list.more()"
-                />
+                <UiButton label="Show older" :loading="list.loadingMore.value" variant="ghost" @click="list.more()" />
               </div>
             </template>
           </div>
@@ -324,12 +318,11 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
             class="relative flex shrink-0 items-center gap-2 border-t border-default px-4 py-2 text-sm"
             role="status"
           >
-            <UIcon class="size-4 shrink-0 text-muted" name="i-mingcute-check-line" />
+            <Icon class="size-4 shrink-0 text-muted" name="i-mingcute-check-line" />
             <span class="min-w-0 flex-1 truncate">{{ recent.item.subject }}</span>
-            <UButton
+            <UiButton
               label="Undo"
               class="pointer-coarse:min-h-11"
-              color="neutral"
               size="sm"
               variant="ghost"
               :disabled="!!saving"
@@ -343,7 +336,7 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
           </div>
         </div>
       </template>
-    </UDashboardPanel>
+    </WorkspacePanel>
 
     <div v-if="showDetail" class="relative flex min-h-0 min-w-0 flex-1">
       <Suspense v-if="dropId">
@@ -355,25 +348,23 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
           :action="inboxAction"
           :undo="{ available: undoAvailable, run: runUndo }"
         >
-          <UTooltip :text="showList ? 'Full screen' : backLabel">
-            <UButton
+          <UiTooltip :text="showList ? 'Full screen' : backLabel">
+            <UiButton
               :aria-label="showList ? 'Full screen' : backLabel"
               class="shrink-0"
               data-review-primary
-              color="neutral"
               :icon="showList ? 'i-mingcute-fullscreen-line' : 'i-mingcute-arrow-left-line'"
               size="xs"
               @click="showList ? toggleFull() : back()"
             />
-          </UTooltip>
+          </UiTooltip>
         </InboxDrop>
       </Suspense>
-      <UDashboardPanel v-else id="inbox-detail" :ui="{ body: 'p-0 sm:p-0 gap-0 overflow-y-auto' }">
+      <WorkspacePanel v-else id="inbox-detail" :ui="{ body: 'p-0 sm:p-0 gap-0 overflow-y-auto' }">
         <template #body>
-          <UButton
+          <UiButton
             v-if="detail && !showList"
             class="mt-2 ml-2 self-start"
-            color="neutral"
             icon="i-mingcute-arrow-left-line"
             :label="backLabel"
             size="sm"
@@ -385,13 +376,13 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? back() : unde
             <InboxDone :item="conversationTarget" :restore="done" :finish="finish" />
           </InboxConversation>
           <div v-else class="m-auto max-w-xs px-6 text-center">
-            <UIcon name="i-mingcute-inbox-line" class="size-6 text-dimmed" />
+            <Icon name="i-mingcute-inbox-line" class="size-6 text-dimmed" />
             <p class="mt-3 text-sm text-muted">
               {{ view === "folders" ? "Pick a folder to read it here." : "Pick a message to read it here." }}
             </p>
           </div>
         </template>
-      </UDashboardPanel>
+      </WorkspacePanel>
     </div>
   </div>
 </template>

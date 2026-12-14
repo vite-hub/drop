@@ -52,6 +52,7 @@ export interface DropSummary {
   ownShare?: Share
   teamFolder?: boolean
   team?: string
+  personallyShared?: boolean
   items?: number
   href?: string
   thumbnail?: string
@@ -259,6 +260,8 @@ export interface DropDetail extends DropSummary {
   isOwner: boolean
   canTrash: boolean
   canComment: boolean
+  canInvite?: boolean
+  commentRequest?: "available" | "pending"
   canEdit: boolean
   unpublishedEdits?: true
   editNote?: string

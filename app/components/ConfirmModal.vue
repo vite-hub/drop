@@ -9,16 +9,11 @@ const emit = defineEmits<{ close: [confirmed: boolean] }>()
 </script>
 
 <template>
-  <UModal
-    :description="description"
-    :dismissible="true"
-    :title="title"
-    @update:open="(value) => !value && emit('close', false)"
-  >
+  <UiModal :description="description" :title="title" @update:open="(value) => !value && emit('close', false)">
     <template #footer>
       <div class="flex w-full justify-end gap-2">
-        <UButton color="neutral" label="Cancel" variant="ghost" @click="emit('close', false)" />
-        <UButton
+        <UiButton label="Cancel" variant="ghost" @click="emit('close', false)" />
+        <UiButton
           autofocus
           :color="destructive ? 'error' : 'neutral'"
           :label="confirmLabel"
@@ -26,5 +21,5 @@ const emit = defineEmits<{ close: [confirmed: boolean] }>()
         />
       </div>
     </template>
-  </UModal>
+  </UiModal>
 </template>

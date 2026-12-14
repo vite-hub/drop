@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { WebhookGroup } from "#shared/webhooks"
-import type { PolicyMember } from "~/components/webhooks/WebhookTeamPolicy.vue"
+import WebhookCard from "~/components/webhooks/WebhookCard.vue"
+import WebhookTeamPolicy, { type PolicyMember } from "~/components/webhooks/WebhookTeamPolicy.vue"
 
 definePageMeta({ layout: "dashboard", middleware: "auth" })
 useSeoMeta({ title: "Developers" })
@@ -63,29 +64,24 @@ watch(
 <template>
   <PageShell id="developers" title="Developers" description="Send activity from your docs to servers you run.">
     <div class="space-y-8">
-      <UAlert
+      <UiAlert
         v-if="reauth"
         color="warning"
         icon="i-mingcute-lock-line"
         title="Sign in again to continue"
         description="Changing where your activity goes needs a sign-in from the last 10 minutes. Your drafts stay as they are."
-        variant="subtle"
-        :actions="[{ label: 'Sign in again', color: 'neutral', to: signInAgain, external: true }]"
+        :actions="[{ label: 'Sign in again', color: 'neutral', to: signInAgain, size: 'sm', variant: 'outline' }]"
         close
         @update:open="(open) => !open && (reauth = false)"
       />
 
-      <UAlert
+      <UiAlert
         color="neutral"
         icon="i-mingcute-notification-line"
         title="Only want to hear about comments and approvals?"
-        variant="soft"
-      >
-        <template #description>
-          Use your Inbox for notifications. Webhooks are for developers who want to send activity to another server.
-          Only connect a server you can verify and have permission to share data with.
-        </template>
-      </UAlert>
+        description="Use your Inbox for notifications. Webhooks are for developers who want to send activity to another server. Only connect a server you can verify and have permission to share data with."
+        :actions="[]"
+      />
 
       <section aria-labelledby="webhooks-title" class="space-y-6">
         <div>
@@ -96,12 +92,12 @@ watch(
         </div>
 
         <div v-if="!list && !error" class="space-y-3">
-          <USkeleton class="h-5 w-32" />
-          <USkeleton class="h-24 w-full rounded-lg" />
+          <UiSkeleton class="h-5 w-32" />
+          <UiSkeleton class="h-24 w-full rounded-lg" />
         </div>
         <div v-else-if="error" class="space-y-2 text-sm text-muted">
           <p>Couldn't load your webhooks.</p>
-          <UButton color="neutral" label="Try again" size="sm" variant="outline" @click="() => refresh()" />
+          <UiButton color="neutral" label="Try again" size="sm" variant="outline" @click="() => refresh()" />
         </div>
         <div
           v-else-if="list && !list.enabled"
@@ -132,7 +128,7 @@ watch(
                   <span class="ms-1 whitespace-nowrap">{{ quotaText(group) }}.</span>
                 </p>
               </div>
-              <UButton
+              <UiButton
                 v-if="group.canManage"
                 color="neutral"
                 :disabled="!group.hosts.length || group.used >= group.limit"
@@ -149,7 +145,7 @@ watch(
               None of this team's hosts are available. Ask a team admin to update the rules.
             </p>
 
-            <WebhooksWebhookTeamPolicy
+            <WebhookTeamPolicy
               v-if="group.owner.kind === 'team' && group.policy"
               :hosts="list.hosts"
               :members="rosters[group.owner.id] ?? []"
@@ -162,7 +158,7 @@ watch(
               v-if="group.webhooks.length"
               class="divide-y divide-default overflow-hidden rounded-lg border border-default"
             >
-              <WebhooksWebhookCard
+              <WebhookCard
                 v-for="webhook in group.webhooks"
                 :key="webhook.id"
                 :group="group"

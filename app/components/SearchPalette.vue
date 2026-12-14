@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { CommandPaletteGroup, CommandPaletteItem } from "@nuxt/ui"
+import type { CommandPaletteGroup, CommandPaletteItem } from "~/utils/controls"
 import { DROP_KINDS, type DropSummary } from "#shared/types"
 
 const { data: me } = useMe()
@@ -17,7 +17,13 @@ const pinnedIds = computed(() => new Set(pinned.value.map((drop) => drop.id)))
 const recent = computed(() => newest.value.filter((drop) => !pinnedIds.value.has(drop.id)))
 const dropsView = useDropsView()
 const term = usePaletteTerm()
-const open = ref(false)
+const open = usePaletteOpen()
+const toggle = usePaletteOpener()
+defineShortcuts({ meta_k: toggle })
+watch(open, (value) => {
+  if (!value) term.value = ""
+})
+onBeforeUnmount(() => (open.value = false))
 function moveCaretToEnd() {
   if (!import.meta.client) return
   const input = document.querySelector<HTMLInputElement>("[role=dialog] input")
@@ -139,7 +145,7 @@ const account: CommandPaletteItem[] = [
 ]
 
 const colorMode = useColorMode()
-const appConfig = useAppConfig()
+const icons = { system: "i-mingcute-computer-line", light: "i-mingcute-sun-line", dark: "i-mingcute-moon-line" }
 const theme = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() =>
   colorMode.forced
     ? []
@@ -151,7 +157,7 @@ const theme = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() =>
             id: `theme-${mode}`,
             label: mode.charAt(0).toUpperCase() + mode.slice(1),
             suffix: "Theme",
-            icon: appConfig.ui.icons[mode],
+            icon: icons[mode],
             active: colorMode.preference === mode,
             onSelect: () => (colorMode.preference = mode),
           })),
@@ -295,58 +301,57 @@ const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => [
 </script>
 
 <template>
-  <UDashboardSearch
-    v-model:open="open"
-    v-model:search-term="term"
-    description="Search your drops, drops shared with you, and pages, act on the drop open, or make a new drop. Type in: and a folder, or kind: and a kind, to narrow the drops."
-    :groups="groups"
-    :color-mode="false"
-    preserve-group-order
-    :search-delay="0"
-    :transition="false"
-    :loading="pending && !unknownFolder"
-    placeholder="Search drops, docs and pages, or make one"
-    title="Search"
-    :ui="{ itemDescription: 'line-clamp-2 whitespace-normal', itemLabelSuffix: 'truncate', footer: 'p-0' }"
-  >
-    <template #empty>
-      <p class="py-6 text-center text-sm text-muted">
-        <template v-if="unknownFolder">No folder named “{{ parsed.folder }}”.</template>
-        <template v-else>{{ pending ? "Searching…" : "Nothing matches." }}</template>
-      </p>
-    </template>
-    <template #footer>
-      <div
-        class="flex items-center gap-1 overflow-x-auto px-2 py-1.5 [scrollbar-width:none]"
-        role="group"
-        aria-label="Filters"
+  <UiModal v-model:open="open" title="Search" :ui="{ content: 'max-w-3xl rounded-xl' }"
+    ><template #content>
+      <UiCommandPalette
+        close
+        @select="open = false"
+        @update:open="open = $event"
+        v-model:search-term="term"
+        :groups="groups"
+        :loading="pending && !unknownFolder"
+        placeholder="Search drops, docs and pages, or make one"
       >
-        <button
-          v-if="scope"
-          :aria-pressed="searched?.id === scope.id"
-          class="max-w-48"
-          :class="chip(searched?.id === scope.id)"
-          type="button"
-          @click="term = toggleFolder(term, scope.title)"
-          @mousedown.prevent
-        >
-          <UIcon class="size-3.5 shrink-0" name="i-mingcute-folder-line" />
-          <span class="truncate">{{ scope.title }}</span>
-        </button>
-        <span v-if="scope" aria-hidden="true" class="mx-1 h-4 w-px shrink-0 bg-(--ui-border)" />
-        <button
-          v-for="item in kinds"
-          :key="item.kind"
-          :aria-pressed="parsed.kinds.includes(item.kind)"
-          :class="chip(parsed.kinds.includes(item.kind))"
-          type="button"
-          @click="term = toggleKind(term, item.kind)"
-          @mousedown.prevent
-        >
-          <UIcon class="size-3.5 shrink-0" :name="KIND_ICONS[item.kind]" />
-          {{ item.label }}
-        </button>
-      </div>
-    </template>
-  </UDashboardSearch>
+        <template #empty>
+          <p class="py-6 text-center text-sm text-muted">
+            <template v-if="unknownFolder">No folder named “{{ parsed.folder }}”.</template>
+            <template v-else>{{ pending ? "Searching…" : "Nothing matches." }}</template>
+          </p>
+        </template>
+        <template #footer>
+          <div
+            class="flex items-center gap-1 overflow-x-auto px-2 py-1.5 [scrollbar-width:none]"
+            role="group"
+            aria-label="Filters"
+          >
+            <button
+              v-if="scope"
+              :aria-pressed="searched?.id === scope.id"
+              class="max-w-48"
+              :class="chip(searched?.id === scope.id)"
+              type="button"
+              @click="term = toggleFolder(term, scope.title)"
+              @mousedown.prevent
+            >
+              <Icon class="size-3.5 shrink-0" name="i-mingcute-folder-line" />
+              <span class="truncate">{{ scope.title }}</span>
+            </button>
+            <span v-if="scope" aria-hidden="true" class="mx-1 h-4 w-px shrink-0 bg-(--ui-border)" />
+            <button
+              v-for="item in kinds"
+              :key="item.kind"
+              :aria-pressed="parsed.kinds.includes(item.kind)"
+              :class="chip(parsed.kinds.includes(item.kind))"
+              type="button"
+              @click="term = toggleKind(term, item.kind)"
+              @mousedown.prevent
+            >
+              <Icon class="size-3.5 shrink-0" :name="KIND_ICONS[item.kind]" />
+              {{ item.label }}
+            </button>
+          </div>
+        </template>
+      </UiCommandPalette></template
+    ></UiModal
+  >
 </template>

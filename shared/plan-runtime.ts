@@ -80,7 +80,7 @@ export const ELEMENT_NAMING = String.raw`function pathOf(el, article) {
   }
 
   // The sticky or fixed element that el is, or is in, which stays put while the page scrolls; null when there's none.
-  // A fixed element that covers the whole viewport is the app's frame (Nuxt UI's dashboard shell), so it doesn't count.
+  // A fixed element that covers the whole viewport is the app's frame (the workspace), so it doesn't count.
   function pinnedOf(el) {
     for (let node = el; node && node !== document.documentElement; node = node.parentElement) {
       const position = getComputedStyle(node).position;

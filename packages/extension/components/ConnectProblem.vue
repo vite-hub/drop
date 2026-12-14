@@ -6,7 +6,7 @@ defineProps<{ problem?: ConnectProblem; detail?: string; host: string }>()
 
 <template>
   <p v-if="problem" class="flex gap-2 text-sm text-error" role="alert" data-testid="connect-problem">
-    <UIcon name="i-mingcute-warning-line" class="mt-0.5 size-4 shrink-0" />
+    <Icon name="i-mingcute-warning-line" class="mt-0.5 size-4 shrink-0" />
     <span v-if="problem === 'permission'">
       Your browser didn't let Drop talk to <span class="font-mono">{{ host }}</span>, so it can't connect. Press Connect
       and choose Allow.

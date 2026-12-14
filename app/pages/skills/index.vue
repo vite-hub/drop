@@ -14,7 +14,7 @@ const { skills, status, setEnabled } = useSkills()
     description="Instructions your agents load over MCP, alongside Drop's tools."
   >
     <div v-if="status === 'pending' && !skills.length" class="space-y-3">
-      <USkeleton v-for="n in 3" :key="n" class="h-20 w-full" />
+      <UiSkeleton v-for="n in 3" :key="n" class="h-20 w-full" />
     </div>
     <p v-else-if="!skills.length" class="text-sm text-muted">No skills are on. An admin can turn them on here.</p>
 
@@ -23,7 +23,7 @@ const { skills, status, setEnabled } = useSkills()
         <div class="min-w-0">
           <h2 class="flex items-center gap-2 text-sm font-medium text-highlighted">
             <span class="font-mono">{{ skill.name }}</span>
-            <UBadge v-if="!skill.enabled" color="neutral" variant="subtle" size="sm">Off</UBadge>
+            <UiBadge v-if="!skill.enabled" color="neutral" variant="subtle">Off</UiBadge>
           </h2>
           <p class="mt-1 max-w-xl text-sm leading-relaxed text-muted">{{ skill.description }}</p>
           <a
@@ -32,10 +32,10 @@ const { skills, status, setEnabled } = useSkills()
             target="_blank"
             rel="noreferrer"
           >
-            Read on GitHub<UIcon name="i-mingcute-arrow-right-up-line" class="size-3.5" />
+            Read on GitHub<Icon name="i-mingcute-arrow-right-up-line" class="size-3.5" />
           </a>
         </div>
-        <USwitch
+        <UiSwitch
           v-if="admin"
           class="mt-0.5"
           :model-value="skill.enabled"
