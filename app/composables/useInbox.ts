@@ -42,7 +42,7 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
     }
   }
 
-  if (import.meta.client && useRuntimeConfig().public.realtime) {
+  if (import.meta.client) {
     const refreshLoaded = () => {
       if (view === "pending" || page.status.value !== "idle") void refresh()
     }

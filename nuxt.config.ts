@@ -93,6 +93,7 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
     rateLimit: true,
     schedule: true,
     realtime: { driver: "cloudflare" },
+    workflow: true,
     ...webhookQueue,
   },
   vercel: {
@@ -100,6 +101,7 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
     blob: { ...files, driver: "vercel", access: "private" },
     database: d1("vitehub-drop-vercel"),
     schedule: {
+      timers: false,
       cron: {
         cleanup: "0 0 * * *",
         "agent-drafts": "0 0 * * *",
@@ -113,7 +115,7 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
     host: "netlify",
     blob: files,
     database: d1("vitehub-drop-netlify"),
-    schedule: true,
+    schedule: { timers: false },
     realtime: false,
   },
   deno: {
@@ -145,6 +147,7 @@ const VITEHUB: Record<Host, NonNullable<NuxtConfig["vitehub"]>> = {
     rateLimit: { driver: "memory" },
     schedule: { runtime: { driver: "process" } },
     realtime: { driver: "memory" },
+    workflow: { sqlite: { path: ".data/workflows.db" } },
     ...webhookQueue,
   },
 }

@@ -174,7 +174,12 @@ export const inboxTaskReceipts = sqliteTable(
     isRead: integer("is_read", { mode: "boolean" }).notNull().default(true),
     snoozedUntil: integer("snoozed_until"),
   },
-  (table) => [primaryKey({ columns: [table.userId, table.dropId] })],
+  (table) => [
+    primaryKey({ columns: [table.userId, table.dropId] }),
+    index("inbox_tasks_wake_idx")
+      .on(table.userId, table.snoozedUntil)
+      .where(sql`${table.snoozedUntil} IS NOT NULL`),
+  ],
 )
 
 export const inboxDeliveries = sqliteTable(
@@ -199,6 +204,9 @@ export const inboxDeliveries = sqliteTable(
   },
   (table) => [
     primaryKey({ columns: [table.userId, table.messageId] }),
+    index("inbox_deliveries_wake_idx")
+      .on(table.userId, table.snoozedUntil)
+      .where(sql`${table.snoozedUntil} IS NOT NULL`),
     index("inbox_deliveries_user_at_idx").on(table.userId, table.at),
     index("inbox_deliveries_user_drop_idx").on(table.userId, table.dropId, table.at),
     index("inbox_deliveries_message_idx").on(table.messageId),
@@ -234,6 +242,9 @@ export const inboxMessages = sqliteTable(
     snoozedUntil: integer("snoozed_until"),
   },
   (table) => [
+    index("inbox_messages_wake_idx")
+      .on(table.recipientId, table.snoozedUntil)
+      .where(sql`${table.snoozedUntil} IS NOT NULL`),
     index("inbox_messages_recipient_idx").on(table.recipientId, table.createdAt),
     index("inbox_messages_conversation_idx").on(table.conversationId, table.createdAt),
     index("inbox_messages_sender_idx").on(table.senderId),

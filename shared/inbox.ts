@@ -45,7 +45,13 @@ export type InboxListView = "pending" | "done" | "queue" | "snoozed"
 
 export type InboxFolder = { queue?: boolean; id: string; title: string; updatedAt: number }
 
-export type InboxPage = { items: InboxItem[]; following: string[]; followedFolders: InboxFolder[]; next?: string }
+export type InboxPage = {
+  items: InboxItem[]
+  following: string[]
+  followedFolders: InboxFolder[]
+  nextWakeIn?: number
+  next?: string
+}
 
 export type InboxSend = {
   to?: string

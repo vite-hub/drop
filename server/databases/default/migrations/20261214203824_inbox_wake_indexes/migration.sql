@@ -1,0 +1,3 @@
+CREATE INDEX `inbox_deliveries_wake_idx` ON `inbox_deliveries` (`user_id`,`snoozed_until`) WHERE "inbox_deliveries"."snoozed_until" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX `inbox_messages_wake_idx` ON `inbox_messages` (`recipient_id`,`snoozed_until`) WHERE "inbox_messages"."snoozed_until" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX `inbox_tasks_wake_idx` ON `inbox_task_receipts` (`user_id`,`snoozed_until`) WHERE "inbox_task_receipts"."snoozed_until" IS NOT NULL;
