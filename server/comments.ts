@@ -21,9 +21,11 @@ const identityIn = (user: DropCommentsUser | null): Identity | null => (user?.gu
 const hasSiteVisitor = (value: unknown): value is Required<Pick<CommentsPluginOptions, "siteVisitor">> =>
   typeof value === "object" && value !== null && "siteVisitor" in value && typeof value.siteVisitor === "function"
 
-async function siteVisitor(request: Request) {
+async function siteMember(request: Request) {
   const pageTools: unknown = Reflect.get(globalThis, Symbol.for("vitehub.page-tools"))
-  if (hasSiteVisitor(pageTools)) return pageTools.siteVisitor(request).catch(() => undefined)
+  if (!hasSiteVisitor(pageTools)) return
+  const visitor = await pageTools.siteVisitor(request).catch(() => undefined)
+  return visitor?.kind === "member" ? visitor : undefined
 }
 
 const pageGrant = (subject: CommentSubject | undefined, user: DropCommentsUser | null, action: CommentAction) =>
@@ -141,7 +143,7 @@ export default defineComments({
     const reader = consoleReaders.get(request.req)
     if (reader) return { ...reader, consoleReader: true }
     const who = await identify(request)
-    const visitor = who?.role === "admin" ? undefined : await siteVisitor(request.req)
+    const visitor = who?.role === "admin" ? undefined : await siteMember(request.req)
     const profile = who ? { ...who, id: who.userId } : visitor && { ...visitor, id: `site-access:${visitor.id}` }
     if (!profile) return null
     return {
