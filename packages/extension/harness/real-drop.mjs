@@ -271,9 +271,7 @@ async function compose(tab, words) {
   await browser.clickAt(tab, BLOCK.left + BLOCK.width / 2, BLOCK.top + BLOCK.height / 2)
   await until(() => browser.pillState(tab, (root) => !root.querySelector(".pop")?.hidden), "the comment box")
   await browser.pill(tab, ".pop textarea", { type: words })
-  const target = await browser.pillState(tab, (root) => root.querySelector(".pop .target")?.textContent ?? "")
   await browser.pill(tab, ".pop [type=submit]", { click: true })
-  return target
 }
 
 async function showPill(tab) {
@@ -372,10 +370,10 @@ try {
     async () => {
       const from = log.length
       await showPill(notesTab)
-      const target = await compose(notesTab, "Note with a screenshot")
+      await compose(notesTab, "Note with a screenshot")
       const session = await answered("POST", "/api/review/notes/session", 200, from)
       const posted = await answered("POST", "/api/review/comments", 200, from)
-      return { target, session: session.status, comment: posted.status }
+      return { session: session.status, comment: posted.status }
     },
     45_000,
   )
@@ -436,15 +434,14 @@ try {
       const tab = await browser.open(`${REVIEW_SITE}/pricing`)
       await showPill(tab)
       const targets = await answered("POST", "/api/review/notes/targets", 200, from)
-      const target = await compose(tab, "Review comment")
+      await compose(tab, "Review comment")
       await answered("POST", "/api/review/comments", 200, from)
       const threads = await threadsOf(dropTab, review.id)
       if (!threads.some((item) => item.body === "Review comment"))
         throw new Error(`not in the review: ${JSON.stringify(threads).slice(0, 300)}`)
       const notes = await threadsOf(dropTab, out.notesDrop)
       if (notes.some((item) => item.body === "Review comment")) throw new Error("the comment went to the notes")
-      if (!target.includes("Acme launch")) throw new Error(`the composer named ${JSON.stringify(target)}`)
-      return { review: review.id, target, targets: targets.status }
+      return { review: review.id, targets: targets.status }
     },
     60_000,
   )

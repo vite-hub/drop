@@ -32,8 +32,8 @@ async function open(browser) {
       version: 1,
       drop: "https://drop.example.com",
       targets: [
-        { id: "pr-12", name: "PR 12 review", access: "team" },
-        { id: "notes", name: "Browser notes", access: "private" },
+        { id: "pr-12", name: "PR 12 review", access: "Team" },
+        { id: "notes", name: "My notes", access: "private" },
       ],
       async send(message) {
         window.sent.push(message)
@@ -106,7 +106,7 @@ async function compose(page, ui, words) {
   await ui.getByRole("textbox", { name: "Comment" }).fill(words)
 }
 
-test("the extension's toolbar sends through its host, to the target it names, and only on a real press", async () => {
+test("the extension sends to the review or notes selected in All comments without asking in the draft", async () => {
   const browser = await chromium.launch()
   try {
     const { page, elsewhere, ui } = await open(browser)
@@ -119,7 +119,9 @@ test("the extension's toolbar sends through its host, to the target it names, an
     )
 
     await compose(page, ui, "Should be 10 €")
-    assert.equal(await ui.locator(".target").textContent(), "PR 12 review · Team")
+    const draft = ui.locator(".pop")
+    const field = draft.locator(".field")
+    assert.equal((await draft.boundingBox()).height, (await field.boundingBox()).height, "only the comment row")
     // A click or a submit a script makes sends nothing.
     await page.evaluate(() => {
       const root = document.querySelector("drop-review").shadowRoot
@@ -159,8 +161,7 @@ test("the extension's toolbar sends through its host, to the target it names, an
     )
     assert.ok(!(await sent(page, "session")).slice(0, 1)[0].chosen, "the first session is not a choice")
     await compose(page, ui, "Note to self")
-    assert.equal(await ui.locator(".target").isVisible(), true)
-    assert.equal(await ui.getByRole("combobox", { name: "Comment destination" }).inputValue(), "notes")
+    assert.equal((await draft.boundingBox()).height, (await field.boundingBox()).height, "the same row for notes")
     await ui.getByRole("button", { name: "Send" }).click()
     // This waits for the second upload itself.
     await page.waitForFunction(() => window.sent.filter((m) => m.type === "upload").length === 2)
@@ -217,55 +218,6 @@ test("a delayed receipt confirms Send without restoring a thread after sign-out"
     await pickFromMenu(ui, "list")
     assert.equal(await ui.getByText("Saved just before disconnect", { exact: true }).count(), 0)
     assert.equal(await ui.locator(".pop textarea").inputValue(), "")
-  } finally {
-    await browser.close()
-  }
-}, 30_000)
-
-test("the draft can move from private notes to a review without losing the text or pictures", async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, ui } = await open(browser)
-    await page.evaluate(() => {
-      window.fakeHost.target = "notes"
-      window.fakeHost.targets = [
-        { id: "site", name: "Pricing review", access: "public_comment" },
-        { id: "notes", name: "Browser notes", access: "private" },
-      ]
-    })
-    await inject(page)
-    await compose(page, ui, "Show the yearly price")
-    const draft = ui.locator(".pop")
-    const picker = draft.getByRole("combobox", { name: "Comment destination" })
-    assert.equal(await picker.isVisible(), true)
-    const field = await draft.locator(".field").boundingBox()
-    const tab = await picker.boundingBox()
-    assert.ok(tab.y >= field.y + field.height, "the destination sits below the comment")
-    assert.ok(Math.abs(tab.x + tab.width / 2 - (field.x + field.width / 2)) < 1, "the tab is centered")
-    assert.equal(await picker.inputValue(), "notes")
-    assert.equal(await draft.locator(".target").innerText(), "shop.example.com")
-    assert.equal(await picker.locator("option:checked").textContent(), "shop.example.com · Private notes")
-    assert.equal(await picker.getAttribute("title"), "shop.example.com · Private notes")
-    await draft.locator("input[type=file]").setInputFiles({
-      name: "price.png",
-      mimeType: "image/png",
-      buffer: await page.screenshot(),
-    })
-    await picker.selectOption("site")
-    assert.equal(await draft.locator(".target").textContent(), "Pricing review · Public, anyone comments")
-    assert.equal((await sent(page, "upload")).length, 0)
-    await draft.getByRole("button", { name: "Send" }).click()
-    await ui.getByRole("button", { name: /^Comment #1 by / }).waitFor()
-    const [upload] = await sent(page, "upload")
-    assert.equal(upload.target, "site")
-    assert.equal(upload.data.body, "Show the yearly price")
-    assert.deepEqual(
-      upload.files.map((file) => file.field),
-      ["screenshot", "image"],
-    )
-    assert.equal((await sent(page, "capture")).length, 1)
-    await pickFromMenu(ui, "list")
-    assert.equal(await ui.getByRole("combobox", { name: "Where comments go" }).inputValue(), "site")
   } finally {
     await browser.close()
   }
@@ -552,7 +504,6 @@ test("shown by itself the hand starts folded, and an unlinked extension asks to 
     await page.evaluate(() => {
       const answer = window.fakeHost.send
       window.fakeHost.collapsed = true
-      window.fakeHost.targets = [{ id: "notes", name: "My notes", access: "Private" }]
       window.fakeHost.send = async (message) => {
         if (message.type === "session") {
           window.sent.push(message)
@@ -577,11 +528,6 @@ test("shown by itself the hand starts folded, and an unlinked extension asks to 
       "and on an open one, does nothing",
     )
     await compose(page, ui, "Should be 10 €")
-    assert.equal(await ui.locator(".target").isHidden(), true)
-    assert.equal(
-      await ui.getByRole("button", { name: "Send" }).getAttribute("title"),
-      "Send to shop.example.com · Private notes (Enter)",
-    )
     assert.equal((await sent(page, "connect")).length, 0, "drawing and writing ask nothing")
     await ui.getByRole("button", { name: "Send" }).click()
     await ui.getByText("Connect to Drop in the tab that opened, then press Send again.").waitFor()

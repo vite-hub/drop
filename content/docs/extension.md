@@ -84,14 +84,9 @@ Turn a switch off and the extension gives that permission back. Settings lists t
 
 ## Where comments go {#comments}
 
-When a site has a review, the tab below the comment box shows where your comment will go. Select the tab to switch destinations without losing your text, screenshot, or attachments.
+By default, comments go to a [site review](/docs/sites) you can comment on. Everyone with access to that review can see them. If no review is available, comments go to your private notes.
 
-| Place | When |
-| --- | --- |
-| **A review of the site** | A [site review](/docs/sites) you can comment on is selected first. The box shows its title and who has access. |
-| **Private notes** | A lock beside the site name means only you can see the note. If no review covers the site, the tab stays hidden. Hover over the send arrow to check the site. |
-
-You can also switch in **More** (⋯) → **All comments**. The extension remembers your choice for that site.
+To check or change where comments go, open **More** (⋯) → **All comments**. The extension remembers your choice for that site.
 
 **Browser notes** is a private folder in your Drop that holds your notes. Drop creates it when you save your first private note, with one notes drop per origin (scheme, host, and port). Comments work on HTTPS and on local HTTP addresses like `localhost`. On other HTTP pages you can still measure and highlight. Notes are kept until you delete them and don't count against your kept drops. Open them in Drop like any other drop.
 
