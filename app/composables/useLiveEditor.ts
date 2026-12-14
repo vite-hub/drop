@@ -65,7 +65,6 @@ export function useLiveEditor(
     if (generation !== lookGeneration || documentId.value !== id || !outOfReach.value) return
     if (head === undefined || (head && head.version === draft.version && head.canEdit)) return
     realtime.value?.provider.value?.disconnect()
-    editor.value?.setEditable(false, false)
     if (head && head.version > draft.version) {
       refused.value = head.version
       notify.say(`v${head.version} was published while you were editing`, {
@@ -78,10 +77,23 @@ export function useLiveEditor(
     }
   }
 
-  watch([() => realtime.value?.readOnlyReason.value, editor], ([reason, current], [before]) => {
-    if (reason !== "document") return
-    current?.setEditable(false, false)
-    if (reason !== before) notify.say("This doc can't be edited in Drop", { icon: "i-mingcute-lock-line" })
+  const reason = computed(() => realtime.value?.readOnlyReason.value)
+  const writable = computed(() => drop.value.canEdit && refused.value === undefined && !reason.value)
+  watch(
+    [writable, editor],
+    ([allowed, current], [before]) => {
+      if (!allowed || !before) current?.setEditable(allowed, false)
+    },
+    { flush: "sync" },
+  )
+  watch(reason, (why) => {
+    if (!why) return
+    const message = {
+      document: "This doc can't be edited in Drop",
+      version: "Reload to get the latest editor",
+      access: "You can't edit this drop anymore",
+    }
+    notify.say(message[why], { icon: "i-mingcute-lock-line" })
   })
 
   async function openLatest(id: string, edit = false, canNavigate?: () => boolean) {
@@ -115,6 +127,16 @@ export function useLiveEditor(
     { flush: "sync" },
   )
 
+  watch(
+    () => drop.value.canEdit,
+    (allowed) => {
+      if (allowed || !editing.value || refused.value !== undefined) return
+      refused.value = 0
+      realtime.value?.provider.value?.disconnect()
+    },
+    { flush: "sync" },
+  )
+
   async function open() {
     if (editing.value || opening.value || publishing.value || !drop.value.canEdit) return
     const { id: dropId, version } = drop.value
@@ -126,7 +148,7 @@ export function useLiveEditor(
           : import("~/composables/live-room"),
         $fetch<{ documentId: string }>(`/api/drops/${dropId}/edit`, { method: "POST" }),
       ])
-      if (!scope.active || drop.value.id !== dropId || drop.value.version !== version) return
+      if (!scope.active || !drop.value.canEdit || drop.value.id !== dropId || drop.value.version !== version) return
       const draft = draftOf(id)
       if (!draft || draft.id !== dropId) throw new Error("The server returned a draft for a different drop.")
       if (draft.version !== version) {
@@ -183,7 +205,7 @@ export function useLiveEditor(
         if ((await mayClose()) && current()) close()
         return
       }
-      if (!room.value?.edited.value || refused.value !== undefined) {
+      if (!room.value?.edited.value || !writable.value) {
         close()
         return
       }
@@ -240,7 +262,8 @@ export function useLiveEditor(
   }
 
   async function publishKept() {
-    if (editing.value || opening.value || publishing.value || !drop.value.unpublishedEdits) return
+    if (!drop.value.canEdit || editing.value || opening.value || publishing.value || !drop.value.unpublishedEdits)
+      return
     const { id, version } = drop.value
     const route = router.currentRoute.value
     const canNavigate = () => scope.active && router.currentRoute.value === route && drop.value.id === id
@@ -276,9 +299,11 @@ export function useLiveEditor(
   async function publish(base?: number): Promise<void> {
     const document = documentId.value
     const draft = document && draftOf(document)
-    if (!draft || publishing.value || saving.value) return
+    const connection = realtime.value
+    if (!draft || !connection || publishing.value || saving.value) return
     const current = () =>
       scope.active &&
+      writable.value &&
       documentId.value === document &&
       drop.value.id === draft.id &&
       drop.value.version === draft.version
@@ -289,7 +314,8 @@ export function useLiveEditor(
     }
     publishing.value = true
     try {
-      await realtime.value?.save()
+      const [error] = await connection.save()
+      if (error) throw error
       if (!current()) return
       const next = await $fetch<DropSummary & EmbedCheck & { unchanged?: boolean }>(`/api/drops/${draft.id}/versions`, {
         method: "POST",
@@ -356,6 +382,7 @@ export function useLiveEditor(
     status: computed(() => realtime.value?.status.value ?? "disconnected"),
     synced: computed(() => realtime.value?.synced.value ?? false),
     refused: readonly(refused),
+    writable,
     open,
     close,
     leave,
