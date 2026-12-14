@@ -24,6 +24,7 @@ import {
   siteMatches,
   sitePageUrl,
 } from "#shared/review"
+import { appRole } from "#shared/roles"
 import { MAX_FILE_BYTES, type ReviewCommentInput, ReviewCommentSchema } from "#shared/schemas"
 import type { CommentAttachment, DropDecision, ReviewThread, SiteReviewItem } from "#shared/types"
 import { labeler, type Labeler } from "./labels"
@@ -60,7 +61,7 @@ import {
   permissions,
   storageFailure,
 } from "./drops"
-import { type Identity, roleOf } from "./identity"
+import type { Identity } from "./identity"
 import { notifyQueues } from "./inbox-notices"
 import { background, logDrop } from "./logs"
 import { isMember, membersOnly } from "./members"
@@ -320,7 +321,7 @@ export async function reviewer(claims: Pick<ReviewClaims, "u">): Promise<Identit
     name: row.name,
     email: row.email,
     image: row.image ?? null,
-    role: roleOf(row),
+    role: appRole(row.role),
     actorKind: "browser",
     actorName: row.name,
     teams,

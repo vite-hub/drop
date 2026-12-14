@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
 import sharp from "sharp"
 import { describe, expect, test } from "vite-plus/test"
-import { ADMIN_EMAIL, withFixture } from "../../scripts/shots/fixture.mjs"
+import { withFixture } from "../../scripts/shots/fixture.mjs"
 
 const root = fileURLToPath(new URL("../../", import.meta.url))
 const read = (path) => readFileSync(join(root, path))
@@ -86,7 +86,6 @@ test("each shot run gets a fresh database shared with the production fixture pro
       assert.equal(process.env.NITRO_PORT, "0")
       assert.equal(process.env.DROP_TEST_SIGNIN, "true")
       assert.equal(process.env.DROP_MODE, "team")
-      assert.equal(process.env.DROP_ADMINS, ${JSON.stringify(ADMIN_EMAIL)})
       const database = new DatabaseSync(new URL(process.env.DROP_DATABASE_URL))
       database.exec("create table fixture (title text); insert into fixture values ('Billing migration')")
       database.close()

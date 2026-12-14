@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { createHmac } from "node:crypto"
 import { readdir, readFile } from "node:fs/promises"
+import { createAuthConsole } from "@vite-hub/auth/console-runtime"
 import { checkCaller, withAnonymousAuthorization } from "@vite-hub/auth/server"
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
@@ -8,9 +9,8 @@ import { admin } from "better-auth/plugins"
 import { H3 } from "vite-hub/server"
 import { afterEach, beforeEach, test, vi } from "vite-plus/test"
 import { defineAuth } from "vite-hub/auth"
+import { ac, roles } from "../../server/utils/access.ts"
 import { migrate, reset, sql, state } from "../cost/harness.mjs"
-import { currentRoleAdapter } from "../../server/utils/current-role-adapter.ts"
-import { roleFor } from "../../shared/roles.ts"
 
 const { default: schema } = await import("../../server/databases/default/index.ts")
 // Load the installed policy itself, rather than the application test stub for checkAuthMember.
@@ -31,23 +31,38 @@ afterEach(() => vi.unstubAllGlobals())
 beforeEach(() => {
   reset()
   sql.exec(`INSERT INTO user (id, name, email, email_verified, role) VALUES
-    ('promoted', 'Promoted', 'promoted@example.com', 1, 'member'),
-    ('removed', 'Removed', 'removed@example.com', 1, 'admin')`)
+    ('promoted', 'Promoted', 'promoted@example.com', 1, 'admin'),
+    ('removed', 'Removed', 'removed@example.com', 1, 'member')`)
 })
 
 function auth(members = [{ kind: "email", email: "listed@example.com" }]) {
-  const plugins = [admin({ defaultRole: "member" })]
+  const plugins = [admin({ ac, roles, defaultRole: "member" })]
   const gate = createMembersGate(members, [], plugins)
   const instance = betterAuth({
     baseURL: "https://drop.example",
+    disabledPaths: ["/admin/set-role"],
     secret: "test-only-secret-at-least-thirty-two-characters",
-    database: currentRoleAdapter(drizzleAdapter(state.db, { provider: "sqlite", schema: schema.schema }), (person) =>
-      roleFor(person, "promoted@example.com", false),
-    ),
+    database: drizzleAdapter(state.db, { provider: "sqlite", schema: schema.schema }),
     plugins: [...plugins, createAccessPolicyPlugin({ members: gate, policy: { recheck: "0s", allow: () => true } })],
   })
   return { instance, gate }
 }
+
+test("Auth Console role changes take effect in the membership gate", async () => {
+  const { instance, gate } = auth()
+  const context = await instance.$context
+  await context.internalAdapter.createSession("promoted")
+  const api = createAuthConsole(instance, {}, undefined, { actor: { email: "promoted@example.com" } })
+  const request = new Request("https://drop.example/_vitehub/rpc", { method: "POST" })
+  for (const role of ["admin", "member"]) {
+    const [error, response] = await api.execute({ action: "setRole", userId: "removed", role }, request)
+    assert.equal(error, undefined)
+    assert.equal((await response.json()).actor, "user:promoted")
+    const user = await context.internalAdapter.findUserById("removed")
+    assert.equal(user.role, role)
+    assert.equal(await gate.allows(context, user), role === "admin")
+  }
+})
 
 test("real membership gate uses current roles before session creation and sessionless admission", async () => {
   const { instance, gate } = auth()

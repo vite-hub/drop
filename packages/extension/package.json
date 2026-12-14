@@ -30,7 +30,7 @@
     "@iconify/vue": "5.0.5",
     "@tailwindcss/vite": "4.3.5",
     "@ui-sdk/vue": "0.1.0-beta.20",
-    "@vite-hub/realtime": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/realtime@61bd80098fbd541147d834034d4440e567ac6b9d",
+    "@vite-hub/realtime": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/realtime@284c7cf2f8759bff741cd6c14c19fa1c2532f747",
     "@vitejs/plugin-vue": "6.0.11",
     "@vue/test-utils": "2.5.1",
     "@wxt-dev/module-vue": "1.0.3",

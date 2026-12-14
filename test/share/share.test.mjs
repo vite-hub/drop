@@ -13,7 +13,6 @@ const { closePublicLinks } = await import("../../server/utils/share.ts")
 const { liveShare, shareBlock, SHARES } = await import("../../shared/share.ts")
 // The states someone may pick for a drop: every one `shareBlock` lets through.
 const sharesFor = (mode, days, drop) => SHARES.filter((share) => !shareBlock(share, mode, days, drop))
-const { roleFor } = await import("../../shared/roles.ts")
 const { default: publish } = await import("../../server/mcp/tools/publish.ts")
 const { default: listFoldersTool } = await import("../../server/mcp/tools/list_folders.ts")
 const { default: updateTool } = await import("../../server/mcp/tools/update_drop.ts")
@@ -656,22 +655,4 @@ test("anyone on the team trashes what's in a team folder; only admins change the
     (await call(updateTool, { id: mine.id, description: "Before and after shots." })).description,
     "Before and after shots.",
   )
-})
-
-test("DROP_ADMINS names admins by verified email, whatever they sign in with", () => {
-  const admins = "Maxi@Example.com, ops@example.com"
-  assert.equal(roleFor({ email: "maxi@example.com", emailVerified: true }, admins), "admin")
-  assert.equal(roleFor({ email: "ops@example.com ", emailVerified: true }, admins), "admin")
-  assert.equal(
-    roleFor({ email: "maxi@example.com", emailVerified: false }, admins),
-    "member",
-    "an unverified email proves nothing",
-  )
-  assert.equal(
-    roleFor({ email: "maxi@example.com", emailVerified: false }, admins, true),
-    "admin",
-    "except in nuxt dev and the runtime tests",
-  )
-  assert.equal(roleFor({ email: "someone@example.com", emailVerified: true }, admins), "member")
-  assert.equal(roleFor({ email: "maxi@example.com", emailVerified: true }, ""), "member")
 })

@@ -25,7 +25,8 @@ import { isSitePattern, siteCovers, siteHost } from "#shared/review"
 import { dropSeen, inboxDeliveries, inboxFollows, inboxMessages, user as users } from "../databases/default/index"
 import { actorOf, dropThread } from "./comments"
 import { type DropRow, findDrop, findDrops, permissions, toSummary } from "./drops"
-import { type Identity, identityOf, roleOf } from "./identity"
+import { type Identity, identityOf } from "./identity"
+import { appRole } from "#shared/roles"
 import { canInvite, privateNote } from "./drops/invitations"
 import { notifyInbox } from "./inbox-notices"
 import { labelId } from "./labels"
@@ -91,7 +92,7 @@ export async function deliverComment(thread: CommentThread, message: CommentMess
   const ids = [...found.keys()]
   const [accounts, teams] = await Promise.all([
     db
-      .select({ id: users.id, name: users.name, email: users.email, emailVerified: users.emailVerified })
+      .select({ id: users.id, name: users.name, email: users.email, role: users.role })
       .from(users)
       .where(
         and(
@@ -110,7 +111,7 @@ export async function deliverComment(thread: CommentThread, message: CommentMess
       !permissions(drop, {
         ...account,
         userId,
-        role: roleOf(account),
+        role: appRole(account.role),
         actorKind: "browser",
         actorName: account.name,
         image: null,

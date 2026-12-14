@@ -7,8 +7,7 @@ import { authError } from "./auth-errors"
 import { logActor, logDenied, logError, requestLog } from "./logs"
 import { isMember, rethrowMembershipOutage } from "./members"
 import { type TeamRole, teamsOf } from "./teams"
-import { useServerEnv } from "vite-hub/env"
-import { type Role, roleFor } from "#shared/roles"
+import { appRole, type Role } from "#shared/roles"
 import type { ActorKind } from "#shared/types"
 
 declare module "h3" {
@@ -29,24 +28,6 @@ export interface Identity {
   actorKind: ActorKind
   actorName: string
   teams?: Record<string, TeamRole>
-}
-
-export const roleOf = (
-  person: { email: string; emailVerified?: boolean | null },
-  admins = useServerEnv().drop.admins.unseal(),
-): Role => roleFor(person, admins, import.meta.dev || useServerEnv().drop.testSignin)
-
-export async function syncRole(userId: string) {
-  const [row] = await db
-    .select({ email: users.email, emailVerified: users.emailVerified, role: users.role })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1)
-  if (row && row.role !== roleOf(row))
-    await db
-      .update(users)
-      .set({ role: roleOf(row) })
-      .where(eq(users.id, userId))
 }
 
 export const authFor = (event: H3Event) => useAuth(event)
@@ -127,7 +108,7 @@ async function resolveIdentity(event: H3Event): Promise<Identity | null> {
     email: user.email,
     emailVerified: user.emailVerified,
     image: user.image ?? null,
-    role: roleOf(user),
+    role: appRole(user.role),
     actorKind: caller.kind,
     actorName: caller.kind === "agent" ? (caller.client.name ?? "MCP client") : user.name,
   }
@@ -146,7 +127,7 @@ export async function identityOf(userId: string): Promise<Identity | null> {
     email: person.email,
     emailVerified: person.emailVerified,
     image: person.image ?? null,
-    role: roleOf(person),
+    role: appRole(person.role),
     actorKind: "browser",
     actorName: person.name,
     teams,

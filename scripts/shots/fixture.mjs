@@ -7,8 +7,6 @@ import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { pathToFileURL } from "node:url"
 
-export const ADMIN_EMAIL = "lea.novak@acme.test"
-
 async function listening(log, signal) {
   const ready = AbortSignal.any([signal, AbortSignal.timeout(60_000)])
   while (true) {
@@ -34,7 +32,6 @@ export async function withFixture(entry, capture) {
       NITRO_PORT: "0",
       DROP_TEST_SIGNIN: "true",
       DROP_MODE: "team",
-      DROP_ADMINS: ADMIN_EMAIL,
       DROP_DATABASE_URL: database,
       BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
     },

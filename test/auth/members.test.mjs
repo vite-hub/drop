@@ -4,7 +4,6 @@ import { afterEach, beforeEach, test } from "vite-plus/test"
 // ViteHub Auth's own tests cover its rules: verified emails, domains, accounts, admins and GitHub organizations.
 import { migrate, reset, sql, state } from "../cost/harness.mjs"
 const { isMember, membersOnly } = await import("../../server/utils/members.ts")
-const { isListed } = await import("../../shared/roles.ts")
 
 migrate()
 beforeEach(() => {
@@ -41,10 +40,4 @@ test("taking someone off VITEHUB_MEMBERS locks them out", async () => {
 test("a GitHub outage answers 503 instead of locking a member out", async () => {
   Object.assign(state, { members: "github-org:acme", memberCheckError: "AUTH_GITHUB_UNAVAILABLE" })
   await assert.rejects(isMember("fran"), (error) => error.status === 503)
-})
-
-test("isListed is the check DROP_ADMINS uses", () => {
-  assert.equal(isListed({ email: "a@example.com", emailVerified: true }, "b@example.com, A@example.com"), true)
-  assert.equal(isListed({ email: "a@example.com", emailVerified: false }, "a@example.com"), false)
-  assert.equal(isListed({ email: "a@example.com", emailVerified: false }, "a@example.com", true), true)
 })
