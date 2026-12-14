@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { beforeEach, test, vi } from "vite-plus/test"
 import { H3Event, toResponse } from "vite-hub/server"
-import { insertDrop, migrate, queries, reset, sql, state, who } from "../cost/harness.mjs"
+import { insertDrop, migrate, planOf, queries, reset, sql, state, who } from "../cost/harness.mjs"
 
 const { default: comments } = await import("../../server/comments.ts")
 const { default: listGet } = await import("../../server/api/inbox/index.get.ts")
@@ -1293,6 +1293,54 @@ test("undoing snooze preserves mixed read states for messages, comments and task
       .sort(),
     readIds.sort(),
   )
+})
+
+test("one schedule wakes the recipient of a snoozed batch, including after an earlier snooze was replaced", async () => {
+  const { body: first } = await send(bob, { to: ada.email, body: "Ready?" })
+  const { body: second } = await send(bob, { to: ada.email, body: "One more" })
+  const ids = [`m:${first.id}`, `m:${second.id}`]
+  const until = Date.now() + 60_000
+  assert.equal((await snooze(cy, ids, until)).status, 409)
+  assert.equal((await snooze(ada, ids, until)).status, 200)
+  assert.deepEqual(state.schedules, [{ name: "inbox-snooze", at: new Date(until), payload: { userId: "ada" } }])
+  const { default: wake } = await import("../../server/schedules/inbox-snooze.ts")
+  await snooze(ada, ids, until + 60_000)
+  const now = vi.spyOn(Date, "now").mockReturnValue(until)
+  try {
+    const run = ({ at, payload }) => wake.run({ scheduledAt: at, payload })
+    state.notices.length = 0
+    await run(state.schedules[0])
+    assert.deepEqual(notifications(), [])
+    const pending = (await asking(listGet, request("/api/inbox?view=pending&includeSent=1"), ada)).body
+    assert.deepEqual(pending.items, [])
+    assert.equal(pending.nextWakeIn, 60_000)
+    const plan = planOf(queries.findLast(({ query }) => query.includes("min(snoozed_until)")))
+    for (const source of ["tasks", "deliveries", "messages"]) assert.ok(plan.includes(`inbox_${source}_wake_idx`), plan)
+    now.mockReturnValue(until + 60_000)
+    await run(state.schedules[1])
+    assert.deepEqual(notifications(), [["ada"]])
+    assert.deepEqual((await feed(ada)).map((item) => item.id).sort(), ids.toSorted())
+  } finally {
+    now.mockRestore()
+  }
+})
+
+test("hosts without realtime return a deadline until undo without scheduling a workflow", async () => {
+  const { body } = await send(bob, { to: ada.email, body: "Later" })
+  const ids = [`m:${body.id}`]
+  const pending = async () => (await asking(listGet, request("/api/inbox?view=pending&includeSent=1"), ada)).body
+  state.realtime = false
+  try {
+    assert.equal((await snooze(ada, ids, Date.now() + 60_000)).status, 200)
+    const page = await pending()
+    assert.deepEqual(page.items, [])
+    assert.ok(page.nextWakeIn > 0 && page.nextWakeIn <= 60_000)
+    assert.equal((await snooze(ada, ids, null)).status, 200)
+    assert.equal((await pending()).nextWakeIn, undefined)
+  } finally {
+    state.realtime = true
+  }
+  assert.deepEqual(state.schedules, [])
 })
 
 test("a snoozed conversation, including sent replies, leaves only my inbox and comes back unread", async () => {

@@ -1588,6 +1588,11 @@ await step("23. Read, finish and restore private cards in a filtered Inbox", asy
   await hotel.waitFor({ state: "hidden", timeout: 10_000 })
   await snooze(null)
   await hotel.waitFor({ timeout: 10_000 })
+  const wakeAt = Date.now() + 4_000
+  await snooze(wakeAt)
+  await hotel.waitFor({ state: "hidden", timeout: 10_000 })
+  await hotel.waitFor({ timeout: 10_000 })
+  check(Date.now() >= wakeAt, "The scheduled notice brings the card back at its wake time")
   check(
     !(await page.locator("#drop-panel-inbox-list li").getByRole("button", { name: "Done", exact: true }).count()),
     "Done stays in the viewer",

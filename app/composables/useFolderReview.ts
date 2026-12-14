@@ -84,7 +84,7 @@ export function warmDrop(
     folder: options.folder,
     version: options.version,
     publicView: options.publicView ?? false,
-    load: (key, read) => prefetch(key, read, options.renew ? "always" : false),
+    load: (key, read) => prefetch(key, read, options.renew),
     priority: "auto",
   })
   void Promise.all([...(link ? [link] : []), detail, comments]).catch(() => {})

@@ -185,6 +185,10 @@ test("an Inbox refresh renews warmed details and comments before expiry", async 
   revision = 2
   warmDrop(item, { version: 3, renew: true })
   await new Promise(setImmediate)
+  assert.equal(fetch.mock.calls.length, 2, "moving between nearby cards reuses fresh details and comments")
+  vi.setSystemTime(Date.now() + 2_000)
+  warmDrop(item, { version: 3, renew: true })
+  await new Promise(setImmediate)
   assert.equal(fetch.mock.calls.length, 4)
   assert.deepEqual(await takePrefetched(prefetchedDropKey(keys.drop(item.id, 3))), { revision: 2 })
   assert.deepEqual(await takePrefetched(keys.comments(item.id, 3)), { revision: 2 })

@@ -52,7 +52,13 @@ export const requireRateLimit = async (...args) => {
   const { retryAfter } = error.data
   throw new HTTPError({ status: 429, statusText: "Too Many Requests", message: args[2].message ?? "Rate limit exceeded.", headers: retryAfter === undefined ? undefined : { "Retry-After": String(retryAfter) } })
 }`,
-  "vite-hub/schedule": "export const defineSchedule = value => value",
+  "vite-hub/schedule": `export const defineSchedule = value => value
+export const useSchedule = name => ({
+  start: async options => {
+    globalThis.dropTest.schedules.push({ name, ...options })
+    return [undefined, { id: 'schedule' }]
+  }
+})`,
   // ViteHub Events and Webhooks' member ledger, as test/webhooks/ledger.mjs builds it: `dropTest.ledger`.
   "vite-hub/events": "export const emit = (...args) => globalThis.dropTest.ledger.emit(...args)",
   "vite-hub/webhooks": `const l = () => globalThis.dropTest.ledger
