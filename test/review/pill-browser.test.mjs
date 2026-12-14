@@ -77,6 +77,58 @@ async function open(browser, attributes = "", { api = {}, frame = false, touch =
 const place = (pill) =>
   pill.evaluate((el) => [el.getAttribute("edge"), el.style.getPropertyValue("--at"), el.hasAttribute("collapsed")])
 
+test("a tall thread opens to the left of a right-edge anchor when it fits", async () => {
+  const browser = await chromium.launch()
+  try {
+    const replies = Array.from({ length: 10 }, (_, index) => ({
+      id: "reply-" + index,
+      body: "A reply to the heading",
+      author: { name: "Bo" },
+      createdAt: 0,
+      images: [],
+    }))
+    const { page, pill } = await open(browser, "", { threads: [{ ...THREADS[0], replies }] })
+    await page.addStyleTag({ content: "h1 { position: fixed; left: 710px; top: 281px; margin: 0; }" })
+    await pickFromMenu(pill, "list")
+    const thread = page.locator("drop-review .thread")
+    await thread.getByText("Too tight").waitFor()
+    const [card, anchor] = await Promise.all([thread.boundingBox(), page.locator("h1").boundingBox()])
+    assert.ok(card.x + card.width < anchor.x, "the card leaves the heading visible on its right")
+  } finally {
+    await browser.close()
+  }
+})
+
+test("hover and arrow keys each take over the comment preview", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, pill } = await open(browser, "", {
+      threads: [...THREADS, { ...THREADS[0], n: 2, body: "Second comment", element: { selector: "#second" } }],
+    })
+    await page.evaluate(() => {
+      const second = document.createElement("h2")
+      second.id = "second"
+      second.textContent = "Second heading"
+      document.body.insertBefore(second, document.querySelector("h1").nextSibling)
+    })
+    const list = page.getByRole("dialog", { name: "Comments on this page" })
+    const outline = page.locator("drop-review div.mark")
+    const previewTop = async () => (await outline.boundingBox())?.y
+    const headingTop = async (selector) => (await page.locator(selector).boundingBox()).y - 3
+    await pickFromMenu(pill, "list")
+    await page.keyboard.press("ArrowDown")
+    await list.locator(":focus").getByText("Second comment").waitFor()
+    await expect.poll(previewTop).toBe(await headingTop("#second"))
+    await list.getByRole("button", { name: /Too tight/ }).hover()
+    await expect.poll(previewTop).toBe(await headingTop("h1"))
+    await page.keyboard.press("ArrowUp")
+    await page.keyboard.press("ArrowDown")
+    await expect.poll(previewTop).toBe(await headingTop("#second"))
+  } finally {
+    await browser.close()
+  }
+})
+
 test("one open comment keeps resolved and outdated threads reachable from the list", async () => {
   const browser = await chromium.launch()
   try {

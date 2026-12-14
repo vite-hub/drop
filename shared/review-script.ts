@@ -582,6 +582,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   let sending = null, sendingBox = false;
   let folder = null, folderFor = null, folderReads = 0, approving = null;
   let threads = [], openCount = 0, commentsTitle = "Comment on the page", waitingAll = 0, unseen = null, openN = null, hoverN = null, listOnly = null, pinsShown = true, here = "", counted = "";
+  let listPointer = false;
   let strokes = [], forgetStroke = () => {}, still = null, inkAt = { x: 0, y: 0 };
   const pinFor = new Map(), elementFor = new Map(), imageUrls = new Map(), shownImages = new Set();
   // The tools past the comments are in the More menu, as in Drop's viewer. Its icons are Lucide's, in a 24 box.
@@ -923,7 +924,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     const placed = [];
     for (const item of threads) if (item !== sending && pinFor.has(item.n)) placed.push([item, pointOf(item)]);
     if (sending && pinFor.has(sending.n)) placed.push([sending, pointOf(sending)]);
-    const row = !list.hidden && ($(".row-item:focus-visible", list) || $(".row-item:hover", list));
+    const row = !list.hidden && ((listPointer && $(".row-item:hover", list)) || $(".row-item:focus-visible", list));
     const focusN = openN ?? hoverN ?? (row ? Number(row.dataset.n) : null);
     const item = focusN !== null && threads.find((t) => t.n === focusN);
     const focused = item && placed.find(([shown]) => shown === item);
@@ -1186,8 +1187,12 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     }
     // When the card stacks under the pin, leave the element in view too if both fit.
     const bottom = at.rect.bottom + height + 16 <= innerHeight ? at.rect.bottom : at.y;
+    const rect = { left: at.x, right: at.x + 28, top: at.y - 28, bottom };
+    const gap = 8, edge = 8;
+    const left = rect.left - gap - width;
+    const rail = rect.right + gap + width > innerWidth - edge && left >= edge ? { left, width } : undefined;
     const place = placeCard({
-      kind: "thread", anchor: { attach: "pin", rect: { left: at.x, right: at.x + 28, top: at.y - 28, bottom } },
+      kind: "thread", anchor: { attach: "pin", rect, rail },
       size: { width, height }, viewport: { width: innerWidth, height: innerHeight },
     });
     thread.dataset.corner = place.corner;
@@ -1228,6 +1233,7 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
   let newInList;
   function openList(only, backTo) {
     closeThread();
+    listPointer = false;
     listOnly = only || null;
     if (!backTo) {
       historyToggle.ariaExpanded = "false";
@@ -1283,7 +1289,12 @@ export function reviewScript({ host }: { host: "page" | "extension" }) {
     }
   }
   for (const type of ["pointerover", "pointerout", "focusin", "focusout"]) list.addEventListener(type, schedule);
+  list.addEventListener("pointermove", () => {
+    if (!listPointer) { listPointer = true; schedule(); }
+  });
   list.addEventListener("keydown", (e) => {
+    listPointer = false;
+    schedule();
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     e.preventDefault();
     e.stopPropagation();
