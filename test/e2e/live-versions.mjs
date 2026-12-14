@@ -444,6 +444,8 @@ await step("5b. Markdown: click, type, save and reopen the same unpublished draf
   check(opens === 0, "reading does not open a draft")
   await typeOnOpen("Our ")
   await editor.getByText("Our First stop.", { exact: true }).waitFor()
+  check((await editor.locator("p").nth(1).textContent()) === "Our First stop.", "typing reached the clicked paragraph")
+  check(!(await page.getByRole("button", { name: "Copy text", exact: true }).isVisible()), "the buffer kept focus")
   const second = editor.getByText("Second stop.", { exact: true })
   await second.click()
   await page.keyboard.press("Home")

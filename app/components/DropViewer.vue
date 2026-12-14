@@ -511,7 +511,8 @@ watch([editing, live.opening, live.writable], ([active, opening, writable]) => {
 })
 function startEdit(point?: EditPoint) {
   if (!canEditDocument.value || live.opening.value || writing.value) return
-  closeComments()
+  if (point) hideComments()
+  else closeComments()
   popover.value = null
   closeChanges()
   detailsPop.value = false
