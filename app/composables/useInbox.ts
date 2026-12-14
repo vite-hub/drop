@@ -68,11 +68,15 @@ export function useInbox(view: "pending" | "done" = "pending", folder?: () => st
 
   const setDone = (item: InboxItem) => changeDone(inboxThread(items.value, item), view !== "done")
 
-  async function changeDone(thread: InboxItem[], done: boolean) {
+  async function changeDone(thread: InboxItem[], done: boolean, { keepalive = false } = {}) {
     const ids = thread.filter((entry) => !entry.recipientName).map((entry) => entry.id)
     try {
       while (ids.length) {
-        await $fetch("/api/inbox/read", { method: "PUT", body: { ids: ids.splice(0, INBOX_MAX_IDS), done } })
+        await $fetch("/api/inbox/read", {
+          method: "PUT",
+          body: { ids: ids.splice(0, INBOX_MAX_IDS), done },
+          keepalive,
+        })
       }
     } catch (error) {
       void refresh()

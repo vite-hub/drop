@@ -3097,6 +3097,7 @@ watch(
             :drop="drop"
             :reviewing="commentsOpen && drop.canComment && annotationsEnabled && !editing"
             :screenshots="screenshots"
+            @copy-link="copyCommentLink"
             @focus="focusComment"
             @resolve="resolve"
           />

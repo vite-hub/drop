@@ -3,7 +3,7 @@ import { RelativeTime } from "vite-hub/ui"
 import { INBOX_MAX_BODY, type InboxItem } from "#shared/inbox"
 
 const { id } = defineProps<{ id: string }>()
-const emit = defineEmits<{ drop: [id: string] }>()
+const emit = defineEmits<{ drop: [id: string]; replied: [id: string, conversation: InboxItem[]] }>()
 
 const { data: me } = useMe()
 const { send, items: inbox, markRead, refresh } = useInbox()
@@ -61,9 +61,11 @@ async function submit() {
   if (!body || sending.value) return
   sending.value = true
   failure.value = ""
+  const conversationId = id
   try {
-    await send({ conversationId: id, body })
+    await send({ conversationId, body })
     reply.value = ""
+    if (id === conversationId) emit("replied", conversationId, items.value)
     await thread.refresh()
   } catch (error) {
     failure.value = errorText(error, "Couldn't send the reply. Try again.")

@@ -137,7 +137,7 @@ useEventListener(
   { capture: true },
 )
 
-const recent = shallowRef<{ item: InboxItem; thread: InboxItem[] }>()
+const recent = shallowRef<{ item: InboxItem; thread: InboxItem[]; quiet?: boolean }>()
 const undoMs = 8000
 const undoTimer = useTimeoutFn(() => (recent.value = undefined), undoMs, { immediate: false })
 watch(view, () => (recent.value = undefined))
@@ -157,6 +157,7 @@ async function undoDone() {
   if (!change || saving.value) return
   saving.value = change.item
   undoTimer.stop()
+  later.forget(change.thread.map((entry) => entry.id))
   const restored = await list.value.changeDone(change.thread, false)
   saving.value = undefined
   if (!restored) undoTimer.start()
@@ -172,6 +173,7 @@ async function finish(item: InboxItem) {
   saving.value = item
   const source = list.value
   let thread = inboxThread(items.value, item)
+  later.forget(thread.map((entry) => entry.id))
   const index = rowIndex.value
   const current = itemId.value
   const complete = !done.value
@@ -180,7 +182,8 @@ async function finish(item: InboxItem) {
       const conversation = await $fetch<{ items: InboxItem[] }>("/api/inbox/conversation", {
         query: { id: item.conversationId },
       })
-      thread = conversation.items.filter((message) => !message.recipientName && message.done !== complete)
+      thread = inboxDoneTargets(conversation.items, complete)
+      later.forget(thread.map((entry) => entry.id))
     } catch (cause) {
       saving.value = undefined
       notify.fail("Couldn't load conversation", cause)
@@ -205,6 +208,51 @@ async function finish(item: InboxItem) {
   return completed
 }
 
+const leaving = shallowRef<ReadonlyMap<string, Leaving>>(new Map())
+const announcement = ref("")
+const later = inboxAutoDone({
+  change: (state) => (leaving.value = state),
+  done: async (item, closing, conversation) => {
+    const entries = conversation?.length ? conversation : inboxThread(pending.items.value, item)
+    const thread = inboxDoneTargets(entries.length ? entries : [item], true)
+    if (!thread.length) return
+    later.forget(thread.map((entry) => entry.id))
+    if (!(await pending.changeDone(thread, true, { keepalive: closing })) || closing) return
+    if (view.value !== "messages") return
+    recent.value = { item, thread, quiet: true }
+    undoTimer.start()
+    announcement.value = `Moved to Done: ${item.subject || item.body}`
+  },
+})
+let openedAt = Date.now()
+const act = (id: string, conversation: InboxItem[]) => {
+  const item = selected.value
+  if (view.value === "messages" && item?.conversationId === id) later.act(item, item.id, conversation)
+}
+const threadIds = (id: string) => {
+  const loaded = pending.items.value
+  const item = loaded.find((entry) => entry.id === id)
+  return item ? inboxThread(loaded, item).map((entry) => entry.id) : [id]
+}
+watch(itemId, (id, previous) => {
+  openedAt = Date.now()
+  const now = id ? threadIds(id) : []
+  if (previous && !now.includes(previous)) for (const entry of threadIds(previous)) later.leave(entry)
+  for (const entry of now) later.back(entry)
+})
+watch(view, () => later.flush(true))
+const outbox = useCommentsOutbox()
+watch(outbox.entries, (entries, before) => {
+  const current = selected.value
+  if (view.value !== "messages" || !current) return
+  const known = new Set(before?.map((entry) => entry.id))
+  for (const entry of entries) {
+    if (known.has(entry.id) || entry.createdAt < openedAt || dropOf(entry) !== dropId.value) continue
+    const target = entry.kind === "reply" ? inboxDropTarget(items.value, current, entry.input.threadId) : current
+    if (target && !target.recipientName) later.act(target, current.id)
+  }
+})
+
 function inboxAction(id: string, shownVersion: number | undefined, threadId?: string) {
   const active = () => id === dropId.value && shownVersion === version.value
   if (!active()) return
@@ -222,6 +270,9 @@ const visibility = useDocumentVisibility()
 const refreshVisible = () => visibility.value === "visible" && void refresh()
 useIntervalFn(refreshVisible, 60_000)
 watch(visibility, refreshVisible)
+watch(visibility, (state) => later.hide(state !== "visible"), { immediate: true })
+useEventListener("pagehide", () => later.flush(true))
+onScopeDispose(() => later.flush(true))
 defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : undefined) })
 </script>
 
@@ -317,15 +368,18 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
               :restore="done"
               :finish="done ? finish : undefined"
               :items="items"
+              :leaving="leaving"
               :selected="itemId"
+              @hold="later.hold"
               @open="open"
             />
             <div v-if="next" class="flex justify-center py-3">
               <UiButton label="Show older" :loading="list.loadingMore.value" variant="ghost" @click="list.more()" />
             </div>
           </div>
+          <p class="sr-only" role="status">{{ announcement }}</p>
           <div
-            v-if="recent"
+            v-if="recent && !recent.quiet"
             :key="recent.item.id"
             class="relative flex shrink-0 items-center gap-2 border-t border-default px-4 py-2 text-sm"
             role="status"
@@ -387,7 +441,13 @@ defineShortcuts({ escape: () => (detail.value && !showList.value ? close() : und
             @click="close"
           />
           <InboxCompose v-if="composing" @sent="sent" />
-          <InboxConversation v-else-if="conversationId" :id="conversationId" :key="conversationId" @drop="openDrop">
+          <InboxConversation
+            v-else-if="conversationId"
+            :id="conversationId"
+            :key="conversationId"
+            @drop="openDrop"
+            @replied="act"
+          >
             <InboxDone :item="conversationTarget" :restore="done" :finish="finish" />
           </InboxConversation>
           <div v-else class="m-auto max-w-xs px-6 text-center">

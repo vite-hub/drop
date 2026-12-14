@@ -88,6 +88,10 @@ export function inboxThread(items: InboxItem[], item: InboxItem) {
   )
 }
 
+export function inboxDoneTargets(items: InboxItem[], done: boolean) {
+  return items.filter((item) => !item.recipientName && Boolean(item.done) !== done)
+}
+
 export type InboxAction = (threadId?: string) =>
   | {
       item: InboxItem
