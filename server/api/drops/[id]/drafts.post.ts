@@ -1,7 +1,7 @@
 import { defineValidatedHandler, HTTPError } from "vite-hub/server"
 import * as v from "valibot"
 import { requireRateLimit } from "vite-hub/rate-limit"
-import { addDraft, DraftWrite, editDraftNotes } from "#shared/draft-blocks"
+import { addDraft, deleteDraft, DraftWrite, editDraftNotes, editDraftReply, useDraft } from "#shared/draft-blocks"
 import { joinFrontmatter, splitFrontmatter } from "#shared/frontmatter"
 import { PublishBaseSchema } from "#shared/schemas"
 import { createDocDrop, findDrop, permissions, readText, toSummary } from "../../../utils/drops"
@@ -24,13 +24,17 @@ export default defineValidatedHandler({
       !drop.blobKey ||
       !permissions(drop, who).edit
     )
-      throw new HTTPError({ status: 404, statusText: "You can't add drafts to this drop." })
+      throw new HTTPError({ status: 404, statusText: "You can't change drafts in this drop." })
     await requireRateLimit(event, "drop-version", { key: `${drop.id}:${who.userId}`, limit: 20, window: "1m" })
     const input = await event.req.json()
     if (input.base !== drop.version)
       throw new HTTPError({
         status: 409,
-        statusText: `v${drop.version} was published since you opened the doc. Your draft is still in the box: save it again.`,
+        statusText: `v${drop.version} was published since you opened the doc. ${
+          input.op === "use" || input.op === "delete"
+            ? "Look at it, then try again."
+            : "Your draft is still in the box: save it again."
+        }`,
         data: { head: { id: drop.id, version: drop.version } },
       })
     const source = await readText(drop.blobKey)
@@ -38,15 +42,37 @@ export default defineValidatedHandler({
     if (await unpublishedEdits(drop, body))
       throw new HTTPError({
         status: 409,
-        statusText: "This doc has unpublished edits. Publish or discard them in edit mode, then add the draft.",
+        statusText: "This doc has unpublished edits. Publish or discard them in edit mode, then save the draft.",
       })
-    const written =
-      input.op === "add"
-        ? addDraft(body, input.anchor, input.notes, who.name)
-        : { ...editDraftNotes(body, input.id, input.notes), id: input.id }
+    const written = (() => {
+      switch (input.op) {
+        case "add":
+          return addDraft(body, input.anchor, input.notes, who.name)
+        case "edit":
+          return { ...editDraftNotes(body, input.id, input.notes), id: input.id }
+        case "reply":
+          return { ...editDraftReply(body, input.id, input.text, who.name), id: input.id }
+        case "use":
+          return { ...useDraft(body, input.id, input.from), id: input.id }
+        case "delete":
+          return { ...deleteDraft(body, input.id), id: input.id }
+        default:
+          throw new HTTPError({ status: 400, statusText: "Unknown draft change." })
+      }
+    })()
     if ("error" in written) throw new HTTPError({ status: 409, statusText: written.error })
     const { id } = written
-    if (written.body === body) return { ...toSummary(drop), draft: id, unchanged: true }
+    const note = {
+      add: `Added draft #${id}`,
+      edit: `Changed the notes of draft #${id}`,
+      reply: `Changed the reply to draft #${id}`,
+      use:
+        input.op === "use" && input.from === "notes"
+          ? `Put the notes of draft #${id} in the doc`
+          : `Put the reply to draft #${id} in the doc`,
+      delete: `Deleted draft #${id}`,
+    }[input.op]
+    if (written.body === body) return { ...toSummary(drop), draft: id, note, unchanged: true }
     const next = await createDocDrop(
       who,
       {
@@ -54,10 +80,10 @@ export default defineValidatedHandler({
         bytes: new TextEncoder().encode(joinFrontmatter(frontmatter, written.body)),
         supersedes: drop.id,
         base: drop.version,
-        note: input.op === "add" ? `Added draft #${id}` : `Changed the notes of draft #${id}`,
+        note,
       },
       event,
     )
-    return { ...toSummary(next), draft: id }
+    return { ...toSummary(next), draft: id, note }
   },
 })
