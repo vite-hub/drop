@@ -62,6 +62,7 @@ const entry = `
     route.query = Object.fromEntries(url.searchParams)
   }
   window.useRequestURL = () => new URL(location.href)
+  window.useHerePath = () => Vue.ref(location.pathname + location.search)
   window.useMe = () => ({ data: Vue.ref(null) })
   window.useExtension = () => ({ prompt: Vue.ref(true), link: Vue.ref("/extension") })
   window.COMMENT_ICON = "comment"
@@ -73,7 +74,7 @@ const entry = `
   window.paletteOpened = 0
   window.usePaletteOpener = () => () => window.paletteOpened++
   window.injectDrop = () => undefined
-  window.injectDropComments = () => ({})
+  window.injectDropComments = () => ({ canResolve: () => false })
   window.useTabCapture = () => ({ active: Vue.ref(false), exact: Vue.ref(true) })
   window.injectReviewDraft = () => ({ body: Vue.ref(""), clear() {}, images: { picks: Vue.ref([]) }, scope: Vue.ref("site") })
   const app = Vue.createApp({
