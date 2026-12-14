@@ -21,7 +21,7 @@ It's the same toolbar people get on a [live site review](/docs/sites), with **Co
 
 The **welcome page** introduces Drop, helps you choose a Drop and connect your account, then offers a few pages to try. You can skip connecting and do it later from the toolbar button.
 
-To leave your first comment, open a page and click **Drop** next to the address bar. In Chrome, look in the Extensions menu if you haven't pinned it. Choose **Comments** at the bottom of the page, click what you want to comment on, write your comment and press **Send**.
+To leave your first comment, open a page and click **Drop** next to the address bar. If you haven't pinned it, look in the Extensions menu. Choose **Comments** at the bottom of the page, click what you want to comment on, write your comment and press **Send**.
 
 ## Connect your account {#connect}
 
@@ -31,6 +31,8 @@ Press **Connect** on the welcome page, in the toolbar button's window, or in the
 2. **Account access.** In the Drop window, sign in if asked and choose **Allow** to let the extension read and save comments.
 
 If you decline either request or close the window, press **Connect** again. Drop asks only for the permission you still need.
+
+If you remove browser access to your Drop's address, choose **Restore site access** from the toolbar button or Settings. You don't need to disconnect your account.
 
 The extension never sees your password. It gets a sign-in that only works for saving and reading comments, not for the rest of your Drop. Without connecting, you can still measure, draw and write a comment; Drop asks you to connect when you press **Send**, and keeps what you wrote. Until you connect, your Drop's pages keep suggesting the extension, because it only tells a Drop it's installed once it's connected there.
 

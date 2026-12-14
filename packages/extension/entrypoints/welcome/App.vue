@@ -75,7 +75,10 @@ async function saveDrop() {
 }
 
 watch(step, async (current) => {
-  if (current === 4 && !isFirefox) pinned.value = (await browser.action.getUserSettings()).isOnToolbar
+  if (current === 4) {
+    const settings = await browser.action.getUserSettings().catch(() => undefined)
+    pinned.value = settings?.isOnToolbar ?? false
+  }
 })
 
 async function backToPage() {
@@ -215,7 +218,7 @@ function tryIt(url: string) {
           <span class="grid size-6 shrink-0 place-items-center rounded-full bg-elevated font-mono text-xs">1</span>
           <span>
             Click <DropMark class="inline h-3 w-5" /> <b class="font-medium">Drop</b>
-            <template v-if="isFirefox || pinned"> next to the address bar.</template>
+            <template v-if="pinned"> next to the address bar.</template>
             <template v-else>
               in the Extensions menu
               <Icon name="i-mingcute-plugin-2-line" class="inline size-4 align-text-bottom" /> next to the address

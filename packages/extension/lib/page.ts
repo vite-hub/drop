@@ -51,24 +51,20 @@ export function useBackground() {
 
 export type ConnectProblem = "permission" | LinkProblem
 
-export function useConnect(state: Ref<State | undefined>) {
-  const problem = ref<ConnectProblem>()
-  const detail = ref("")
-  const connecting = ref(false)
-  const siteAccess = ref(false)
+export function useSiteAccess(state: Ref<State | undefined>) {
+  const siteAccess = ref<boolean>()
 
   async function checkAccess() {
     const drop = state.value?.drop
     if (!drop) return
-    const granted = await hasOrigin(drop)
+    const granted = await hasOrigin(drop).catch(() => undefined)
     if (state.value?.drop === drop) siteAccess.value = granted
   }
 
   watch(
     () => state.value?.drop,
     () => {
-      problem.value = undefined
-      siteAccess.value = false
+      siteAccess.value = undefined
       void checkAccess()
     },
     { immediate: true },
@@ -79,6 +75,19 @@ export function useConnect(state: Ref<State | undefined>) {
     browser.permissions.onAdded.removeListener(checkAccess)
     browser.permissions.onRemoved.removeListener(checkAccess)
   })
+  return siteAccess
+}
+
+export function useConnect(state: Ref<State | undefined>) {
+  const problem = ref<ConnectProblem>()
+  const detail = ref("")
+  const connecting = ref(false)
+  const siteAccess = useSiteAccess(state)
+
+  watch(
+    () => state.value?.drop,
+    () => (problem.value = undefined),
+  )
 
   async function connect() {
     problem.value = undefined

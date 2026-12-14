@@ -214,6 +214,23 @@ describe("welcome", () => {
     expect(await fakeBrowser.storage.local.get("hand")).toEqual({})
   })
 
+  test("points unpinned Firefox users to the Extensions menu", async () => {
+    const getURL = vi
+      .spyOn(fakeBrowser.runtime, "getURL")
+      .mockImplementation((path) => `moz-extension://test-extension-id${path}`)
+    try {
+      const { default: FirefoxWelcome } = await import("../../entrypoints/welcome/App.vue")
+      await startBrowser()
+      const wrapper = await render(FirefoxWelcome)
+      await press(wrapper, "Get started")
+      await press(wrapper, "Continue")
+      await press(wrapper, "Skip for now")
+      expect(wrapper.text()).toContain("Extensions menu")
+    } finally {
+      getURL.mockRestore()
+    }
+  })
+
   test("an already connected, pinned user keeps their site and global settings", async () => {
     const browser = await startBrowser({ hand: "everywhere", pinned: true, drop: DEFAULT_DROP })
     const kept = ["https://www.example.com"]

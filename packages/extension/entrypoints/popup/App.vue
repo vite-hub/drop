@@ -6,10 +6,11 @@ import UiSwitch from "../../../../app/components/ui/Switch.vue"
 import { computed, onMounted, ref } from "vue"
 import { browser } from "wxt/browser"
 import { send, type InjectResult } from "../../lib/messages"
-import { hostOf, useBackground } from "../../lib/page"
+import { hostOf, useBackground, useSiteAccess } from "../../lib/page"
 import { allowOrigin, isFirefox } from "../../lib/permissions"
 
 const { state, error, busy, act } = useBackground()
+const siteAccess = useSiteAccess(state)
 const tabId = ref<number>()
 const injected = ref<InjectResult>()
 
@@ -57,7 +58,13 @@ const openOptions = () => browser.runtime.openOptionsPage()
     </header>
     <p v-if="siteNote" class="px-4 pt-1 pb-3 text-xs text-muted">{{ siteNote }}</p>
 
-    <div v-if="state && !state.account" class="flex flex-col gap-2 px-4 pt-4">
+    <div v-if="state?.account && siteAccess === false" class="flex flex-col gap-2 px-4 pt-4">
+      <UiButton block label="Restore site access" @click="connect" />
+      <p class="text-center text-xs text-muted">
+        Allow your browser to reach your Drop again so you can send comments.
+      </p>
+    </div>
+    <div v-else-if="state && !state.account" class="flex flex-col gap-2 px-4 pt-4">
       <UiButton block label="Connect to Drop" @click="connect" />
       <p class="text-center text-xs text-muted">You can measure and draw without it. Sending a comment needs it.</p>
     </div>

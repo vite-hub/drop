@@ -24,6 +24,21 @@ const switchFor = (wrapper: Awaited<ReturnType<typeof render>>, label: string) =
   wrapper.findAll("[role=switch]").find((item) => item.attributes("aria-label") === label)!
 
 describe("popup", () => {
+  test("offers site access recovery for a saved account", async () => {
+    const browser = await startBrowser()
+    await fakeBrowser.storage.local.set({ drop: DROP })
+    await linkTo(browser.drop)
+    const tab = await onSite("https://www.example.com/")
+    const wrapper = await render(Popup)
+    const create = vi.spyOn(fakeBrowser.tabs, "create")
+    expect(wrapper.find("[data-testid=account]").text()).toBe("Example Reviewer")
+    await press(wrapper, "Restore site access")
+    expect(create).toHaveBeenCalledWith({
+      url: `${fakeBrowser.runtime.getURL("/welcome.html")}?from=popup&back=${tab.id}`,
+    })
+    expect(browser.asked).toEqual([])
+  })
+
   test("opens the connection steps in a tab that survives the permission prompt", async () => {
     const browser = await startBrowser()
     const tab = await onSite("https://www.example.com/")
@@ -106,6 +121,18 @@ describe("popup", () => {
 })
 
 describe("options", () => {
+  test("restores site access without disconnecting the saved account", async () => {
+    const browser = await startBrowser()
+    await fakeBrowser.storage.local.set({ drop: DROP })
+    await linkTo(browser.drop)
+    const wrapper = await render(Options)
+    await press(wrapper, "Restore site access")
+    expect(browser.asked).toEqual([`${DROP}/*`])
+    expect(fakeBrowser.identity.launchWebAuthFlow).not.toHaveBeenCalled()
+    expect(wrapper.find("[data-testid=account]").text()).toBe("Connected as Example Reviewer")
+    expect(wrapper.text()).not.toContain("Restore site access")
+  })
+
   test("denying all sites in Settings keeps click-to-open", async () => {
     const browser = await startBrowser()
     browser.answers.permission = false
