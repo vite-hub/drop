@@ -364,6 +364,7 @@ test("Chromium: a pasted image sends nothing from any box", { timeout: 60_000 },
       const page = await open(browser, box)
       await page.locator(boxes[box].field).evaluate((field) => {
         const clipboardData = new DataTransfer()
+        clipboardData.setData("text/plain", "Caption")
         clipboardData.items.add(new File(["png"], "shot.png", { type: "image/png" }))
         field.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }))
       })
@@ -383,12 +384,14 @@ test("Chromium: a pasted link stays in every box and sends nothing", { timeout: 
     for (const box of Object.keys(boxes)) {
       const page = await open(browser, box)
       const field = page.locator(boxes[box].field)
-      await field.fill("Write it like ")
-      await page.evaluate(() => navigator.clipboard.writeText("https://paulgraham.com/simply.html"))
-      await field.press("Control+V")
-      await page.waitForTimeout(150)
-      assert.deepEqual(await page.evaluate(() => window.sent), [], `the ${box} box sent on a pasted link`)
-      assert.equal(await field.inputValue(), "Write it like https://paulgraham.com/simply.html")
+      for (const link of ["https://paulgraham.com/simply.html", "example.org/help", "[Example](/guide)"]) {
+        await field.fill("Write it like ")
+        await page.evaluate((link) => navigator.clipboard.writeText(link), link)
+        await field.press("Control+V")
+        await page.waitForTimeout(150)
+        assert.deepEqual(await page.evaluate(() => window.sent), [], `the ${box} box sent on a pasted link`)
+        assert.equal(await field.inputValue(), "Write it like " + link)
+      }
       await page.context().close()
     }
   } finally {
