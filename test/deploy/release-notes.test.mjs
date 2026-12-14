@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { parseMarkdown } from "comark"
 import { visit } from "comark/utils"
 import { test } from "vite-plus/test"
+import { releaseSections } from "../../app/utils/releaseSections.ts"
 import { githubBody, parseNotes } from "../../scripts/release-notes.mjs"
 
 const notes = `---
@@ -83,4 +84,15 @@ test("the GitHub release leaves external URLs and code examples alone", () => {
     "~~~~",
   ].join("\n")
   assert.equal(githubBody({ title: "Examples", body: examples }, ""), `## Examples\n\n${examples}\n`)
+})
+
+test("the timeline folds secondary notes and keeps upgrade instructions visible", async () => {
+  const { nodes } = await parseMarkdown("Try it.\n\n---\n\n- A fix.\n\n---\n\nBack up D1.")
+  const { lead, more, upgrade } = releaseSections(nodes)
+  assert.deepEqual(lead, nodes.slice(0, 1))
+  assert.deepEqual(more, nodes.slice(2, 3))
+  assert.deepEqual(upgrade, nodes.slice(4))
+  for (const plain of [nodes.slice(0, 1), nodes.slice(0, 3)]) {
+    assert.deepEqual(releaseSections(plain), { lead: plain, more: [], upgrade: [] })
+  }
 })

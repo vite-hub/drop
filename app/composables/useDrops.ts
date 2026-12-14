@@ -25,7 +25,7 @@ export function useSidebarDrops() {
   const { data: all } = useNuxtData<DropSummary[]>(keys.drops)
   return {
     drops: computed(() => (all.value?.length ? all.value : tree.value.drops)),
-    total: computed(() => all.value?.length || tree.value.total),
+    total: computed(() => tree.value.total),
     complete: computed(() => Boolean(all.value?.length)),
     status,
   }
@@ -303,23 +303,33 @@ export function useDropActions() {
     }
   }
 
+  const emptyingTrash = ref(false)
   async function emptyTrash(count: number) {
-    if (
-      !(await confirm({
-        title: "Empty the Trash?",
-        description: `${count} ${count === 1 ? "drop" : "drops"}, with every version, comment, and embedded file. This can't be undone.`,
-        confirmLabel: "Empty Trash",
-        destructive: true,
-      }))
-    )
-      return false
+    if (emptyingTrash.value) return false
+    emptyingTrash.value = true
     try {
-      await $fetch("/api/trash", { method: "DELETE" })
+      if (
+        !(await confirm({
+          title: "Empty the Trash?",
+          description: `${count} ${count === 1 ? "drop" : "drops"}, with every version, comment, and embedded file. This can't be undone.`,
+          confirmLabel: "Empty Trash",
+          destructive: true,
+        }))
+      )
+        return false
+      let before: number | undefined
+      do {
+        const batch: { next?: number } = await $fetch("/api/trash", { method: "DELETE", query: { before } })
+        before = batch.next
+      } while (before !== undefined)
       await refreshNuxtData([keys.trash, keys.usage])
       return true
     } catch (error) {
       notify.fail("Couldn't empty the Trash", error)
+      await refreshNuxtData([keys.trash, keys.usage])
       return false
+    } finally {
+      emptyingTrash.value = false
     }
   }
 
@@ -433,6 +443,7 @@ export function useDropActions() {
     restore,
     deleteForever,
     emptyTrash,
+    emptyingTrash,
     createFolder,
     newSite,
     createDoc,

@@ -8,6 +8,7 @@ const {
 } = defineProps<{
   item?: InboxItem
   restore?: boolean
+  iconOnly?: boolean
   finish: (item: InboxItem) => Promise<boolean>
 }>()
 
@@ -52,7 +53,8 @@ async function toggle(event: MouseEvent) {
     v-if="item && !item.recipientName"
     class="shrink-0"
     :icon="restore ? 'i-mingcute-back-line' : 'i-mingcute-check-line'"
-    :label="restore ? 'Restore' : 'Done'"
+    :aria-label="restore ? 'Restore' : 'Done'"
+    :label="iconOnly ? undefined : restore ? 'Restore' : 'Done'"
     :loading="saving"
     size="xs"
     variant="ghost"

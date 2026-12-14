@@ -55,15 +55,11 @@ An app's link opens at any of its pages with `?path=`: `/d/<key>/<slug>?path=/gu
 
 To present a Slidev deck, press **Present** in the review bar at the bottom of the drop. The deck opens alone in a new window for the projector, and the drop's page turns into Slidev's presenter view, with your notes, the next slide, and a timer driving the other window. For any other app or HTML page, choose **Open in new window** in the command palette (**⌘K** or **Ctrl+K**), or under **More** (⋯) if you're signed out.
 
-An app with server code, like API routes, sign-in, or a database, belongs on a preview deployment reviewed as a [site](/docs/sites).
+For apps owned by Pro users and on self-hosted instances with quotas off, choose **Open app in new tab** to run the app outside the viewer. Choose **Open with cross-origin isolation** for apps that need `SharedArrayBuffer`. External resources must allow cross-origin loading in that mode. Both options require [a wildcard content origin](/docs/self-host#content-origin) whose hostnames share a site, such as `https://*.drop-usercontent.example.com`.
 
-## Boards {#boards}
+Each mode has its own browser storage and service workers. Go back to the viewer to comment or share the Drop link. The app tab uses your existing access for up to 12 hours. Reopen it from Drop when that expires.
 
-A **board** is a collaborative Excalidraw whiteboard for flows, maps, and sketches, up to 4 MiB. Create one with **New › Board** or have an agent call `publish` with `board`.
-
-People with edit access draw on the same canvas, and changes save automatically and sync across open viewers. Readers without edit access see the board in view-only mode.
-
-Agents work with boards through three tools: `read_drop` returns a structured outline with element ids and authors, `view_board` returns PNG images of the whole board or one frame (captured when someone opens the board in Drop), and `edit_board` adds, updates, or removes items and arrows live.
+An app with server code, like API routes, sign-in, or a database, isn't a drop. Deploy it to a preview and review it as a [site](/docs/sites).
 
 ## Folders {#folders}
 
@@ -124,6 +120,8 @@ If a drop no longer accepts comments, expand **Recover draft** to download the d
 Comments stay anchored to what they point at, per page for apps. Click a pin to open the thread; anyone who can comment can reply, and **Copy link** links straight to it. The author, the drop's owner, or an admin resolves a comment, which closes its thread. A new reply from a person reopens the thread. An agent’s reply leaves it closed. A guest's comments show as theirs in the browser they wrote them in, but resolving or deleting one needs someone signed in.
 
 Agents read open comments and their threads with `read_drop` or the `address_feedback` prompt, accept a suggestion as written with `accept_suggestion`, and resolve what they did when they publish the next version, without a "done" reply. They reply in the thread when you ask a question that needs an answer rather than an edit, even if they can reply but cannot resolve the thread. If they're blocked by a question they can't answer, a task they couldn't do, or a choice that's yours, they say what they need and leave the thread open. **Copy feedback for your agent** copies them as Markdown.
+
+Ask your agent to **watch this drop** to keep working as you comment. If you say a paragraph is hard to follow, the agent can rewrite it at the same link without waiting for you to ask again. Say **"just notify me"** to get updates without edits, replies or resolutions.
 
 **Copy prompt** in the review toolbar copies the link and the numbers of open threads where a person wrote last. It asks for changes on your threads and answers on other people’s threads. It also flags page errors. Your agent reads the drop through Drop's MCP as you, with `read_drop`.
 

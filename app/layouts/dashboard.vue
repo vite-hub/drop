@@ -167,7 +167,7 @@ function leaveDocs() {
                 to="/drops"
                 @navigate="close"
               >
-                <SidebarNew />
+                <SidebarNew @navigate="close" />
               </SidebarItem>
               <SidebarItem
                 active-icon="i-mingcute-inbox-fill"

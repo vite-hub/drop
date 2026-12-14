@@ -6,6 +6,7 @@ import { expect, test } from "vite-plus/test"
 import { compileScript, parse } from "vue/compiler-sfc"
 import { transpileModule, ModuleKind } from "typescript"
 import { REVIEW_SCRIPT } from "../../shared/review-script.ts"
+import { assertCommentIcon } from "../viewer/comment-icon.mjs"
 import { pickFromMenu } from "./pill-menu.mjs"
 
 // Mount the real copy page in Drop's popup, with only Nuxt's shell and API replaced.
@@ -128,11 +129,13 @@ test("the pill steps aside while a spot is picked and comes back after", async (
   try {
     const { context, page, pill } = await open(browser)
     assert.deepEqual(await place(pill), ["bottom", "50", false])
-    await pill.getByRole("button", { name: /^Comments\b/ }).click()
+    const comments = pill.getByRole("button", { name: /^Comments\b/ })
+    await assertCommentIcon(comments)
+    await comments.click()
     await page.locator("drop-review .draw").waitFor()
     assert.equal(await pill.isVisible(), false)
     await page.keyboard.press("Escape")
-    await pill.getByRole("button", { name: /^Comments\b/ }).waitFor()
+    await comments.waitFor()
     assert.equal(await pill.isVisible(), true)
     await context.close()
   } finally {

@@ -2909,3 +2909,17 @@ test("reply with resolve: true after the agent already resolved the comment leav
     "resolves takes back a thread someone replied to after it was resolved",
   )
 })
+
+test("list_drops filters kind and Trash in the query, so old drops past the 500 latest still show", async () => {
+  for (let i = 0; i < 510; i++) insertDrop(`doc-${i}`, { updated_at: Date.now() - i, lifetime: "keep" })
+  insertDrop("shot", { kind: "image", content_type: "image/png", updated_at: 1, lifetime: "keep" })
+  insertDrop("binned", { updated_at: 1, trashed_at: Date.now(), trash_reason: "deleted" })
+  assert.deepEqual(
+    (await call(listDrops, { kind: "image" })).structuredContent.drops.map((drop) => drop.id),
+    ["shot"],
+  )
+  assert.deepEqual(
+    (await call(listDrops, { trash: true })).structuredContent.drops.map((drop) => drop.id),
+    ["binned"],
+  )
+})

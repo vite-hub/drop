@@ -4,6 +4,7 @@ import { chromium, firefox } from "playwright"
 import { test } from "vite-plus/test"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
+import { assertCommentIcon } from "./comment-icon.mjs"
 
 // Vitest reads CSS `?raw` imports as empty strings, so the frame gets the real stylesheets the way the app builds them.
 const css = (name) => readFile(new URL(`../../shared/${name}`, import.meta.url), "utf8")
@@ -85,7 +86,6 @@ for (const engine of [chromium, firefox]) {
         return {
           pill: box(el.querySelector(".pl")),
           chip: box(el.querySelector(".chip")),
-          icon: [...el.querySelectorAll(".pl svg path")].map((path) => path.getAttribute("d")).join(""),
         }
       })
       // The face sits in the middle of the pill, not above or below it.
@@ -94,8 +94,7 @@ for (const engine of [chromium, firefox]) {
       // and as near the pill's end as its top: the pill hugs it, with no extra room on the side.
       const end = bubble.pill.x + bubble.pill.width - (bubble.chip.x + bubble.chip.width)
       assert.ok(Math.abs(end - (bubble.chip.y - bubble.pill.y)) <= 0.5, JSON.stringify(bubble))
-      // Drop's one comment icon, the bubble with two lines (COMMENT_ICON), not the package's plain speech bubble.
-      assert.match(bubble.icon, /M104 108h60M104 150h28/)
+      await assertCommentIcon(frame.locator('drop-bubble[data-id="c1"] .pl'))
 
       // Hovering a bubble ends its ring's transition; that mustn't draw the bubbles again, or the next one starts.
       await frame.evaluate(() => {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test, vi } from "vite-plus/test"
-import { computed, effectScope, nextTick, reactive, ref, shallowRef, watch } from "vue"
+import { computed, effectScope, nextTick, reactive, ref, shallowRef, watch, watchEffect } from "vue"
 import { createMemoryHistory, createRouter } from "vue-router"
 import { appPages } from "../../app/utils/viewer.ts"
 import { textValue } from "../../shared/utils/text.ts"
@@ -50,6 +50,7 @@ function openApp(query, { hash = "", files: given, router, served = false, prese
     ref,
     shallowRef,
     watch,
+    watchEffect,
     appPages,
     textValue,
     useRoute: () => route,

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { InboxAction, InboxUndo } from "~/utils/inbox"
 import type { DocWidth } from "#shared/documents"
 import type ViewerDecision from "~/components/viewer/ViewerDecision.vue"
 import type ViewerMoreMenu from "~/components/viewer/ViewerMoreMenu.vue"
@@ -45,7 +46,17 @@ import {
 } from "vite-hub/ui"
 import "vite-hub/ui/styles.css"
 
-const { publicView = false, inboxStep } = defineProps<{ publicView?: boolean; inboxStep?: (by: number) => void }>()
+const {
+  publicView = false,
+  inboxStep,
+  inboxAction,
+  inboxUndo,
+} = defineProps<{
+  publicView?: boolean
+  inboxAction?: InboxAction
+  inboxStep?: (by: number) => void
+  inboxUndo?: InboxUndo
+}>()
 
 const state = injectDrop()!
 const drop = computed(() => state.drop.data.value!)
@@ -180,6 +191,7 @@ function toggleComments() {
   else showComments()
 }
 const commentMode = ref(false)
+const draftMode = ref(false)
 const usage = useUiUsage({
   pill: () => reviewDock.value?.toolbar,
   menuPortal: () => moreMenu.value?.portal,
@@ -687,10 +699,17 @@ const { docFrames, contentOrigin, frameScheme, pageScheme, ready, send, unplaced
     swipe: computed(() => swipeable.value),
     touch: (message, box) => cardSwipe.touch(message, box),
     shortcut: frameShortcut,
+    skipLegacyShortcut: (key, under) =>
+      key !== "c" && key !== "e" && !(under === "mark" && key === "b") && overridesPillDefault(key.toUpperCase()),
+    viewerShortcuts: framePillKeys,
+    viewerShortcut: framePillShortcut,
     presence,
     unreadMessages,
     neighbours: () => inFolder.neighbours.value,
     question: (id) => openQuestion(id),
+    draftPrompt: (id) => void copy(`Address draft #${id} in ${link.value}`, { announce: "Prompt copied" }),
+    draftMode,
+    draftWrite: (write) => state.writeDraft(write),
     heading: (id, copySection) => {
       const here = new URL(route.fullPath, link.value)
       here.hash = id
@@ -806,6 +825,25 @@ function closeChanges() {
 }
 
 const presents = computed(() => isApp.value || drop.value.kind === "html")
+const appLaunchActions = computed(() => {
+  if (!drop.value.standaloneApp || older.value || trashed.value) return []
+  const launch = (mode: "app" | "isolated") => {
+    const params = new URLSearchParams({ mode, path: appAt.value })
+    window.open(`/api/drops/${encodeURIComponent(drop.value.link)}/open?${params}`, "_blank", "noopener,noreferrer")
+  }
+  return [
+    {
+      label: "Open app in new tab",
+      icon: "i-mingcute-external-link-line",
+      onSelect: () => launch("app"),
+    },
+    {
+      label: "Open with cross-origin isolation",
+      icon: "i-mingcute-shield-line",
+      onSelect: () => launch("isolated"),
+    },
+  ]
+})
 function openWindow() {
   const query = new URLSearchParams({ present: "" })
   if (older.value) query.set("v", String(drop.value.version))
@@ -836,6 +874,7 @@ const viewerShortcuts: Record<string, () => unknown> = {
     if (selection.value) return commentOnSelection(true)
     usage.key("e", () => !editing.value && showEditTool.value && runShortcut(edit))
   },
+  n: () => usage.key("n", () => canDraft.value && runShortcut(toggleDraftMode)),
   h: () => {
     if (canvasShown.value) return canvasTool("hand")
     usage.key("h", () => !editing.value && runShortcut(showDetails))
@@ -874,10 +913,11 @@ const typing = (event: KeyboardEvent) =>
 const inPhoneQuestion = (event: KeyboardEvent) =>
   event.target instanceof Element && Boolean(event.target.closest(".phone-question-modal"))
 onKeyStroke(true, (event) => {
-  if (event.defaultPrevented || event.isComposing || fromWidget(event) || event.altKey || event.shiftKey) return
+  if (event.defaultPrevented || event.isComposing || fromWidget(event) || event.altKey) return
   const key = event.key.toLowerCase()
   if (inPhoneQuestion(event) && (event.ctrlKey || event.metaKey || !/^[1-9]$/.test(key))) return
   if (event.ctrlKey || event.metaKey) {
+    if (event.shiftKey) return
     if (usesCommandKey() ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return
     if (key === "s") {
       event.preventDefault()
@@ -888,7 +928,14 @@ onKeyStroke(true, (event) => {
     }
     return
   }
-  if (typing(event) || !Object.hasOwn(viewerShortcuts, key)) return
+  if (typing(event) || customizeOpen.value) return
+  const bindings = pillLayout.value.shortcuts
+  const shortcut = pillShortcut(event)
+  if (bindings && shortcut && pillKeysAllowed()) {
+    if (runPillKey(shortcut, event.repeat)) return event.preventDefault()
+    if (overridesPillDefault(shortcut) && !(selection.value && (key === "c" || key === "e"))) return
+  }
+  if (event.shiftKey || !Object.hasOwn(viewerShortcuts, key)) return
   event.preventDefault()
   if (event.repeat && /^[1-9]$/.test(key)) return
   viewerShortcuts[key]?.()
@@ -944,6 +991,7 @@ onKeyStroke("Escape", (event) => {
   if (popover.value) void dismissPopover()
   else if (commentsOpen.value) closeComments()
   else if (commentMode.value) commentMode.value = false
+  else if (draftMode.value) draftMode.value = false
   annotations.dismiss()
 })
 
@@ -1164,7 +1212,42 @@ const lifetimeItem = computed<DropdownMenuItem[]>(() => {
 })
 const pillLayout = usePillLayout()
 const customizeOpen = ref(false)
+const customizeRequested = ref(false)
+const pillKeysAllowed = () =>
+  import.meta.client &&
+  !customizeOpen.value &&
+  !editing.value &&
+  !marking.value &&
+  !document.querySelector('[aria-modal="true"], :modal')
+function overridesPillDefault(key: string) {
+  const bindings = pillLayout.value.shortcuts
+  return Boolean(
+    bindings && pillActions.value.actions.some(({ id, defaultKey }) => defaultKey === key && id in bindings),
+  )
+}
+function runPillKey(shortcut: string, repeat = false) {
+  const match = pillActions.value.actions.find(({ id }) => pillLayout.value.shortcuts?.[id] === shortcut)
+  if (!match?.item.run) return false
+  if (!repeat) match.item.run()
+  return true
+}
+function framePillKeys() {
+  const bindings = pillLayout.value.shortcuts
+  return {
+    keys:
+      bindings && !editing.value && !customizeOpen.value
+        ? pillActions.value.actions.flatMap(({ id, item }) => (bindings[id] && item.run ? [bindings[id]] : []))
+        : [],
+    undo: Boolean(inboxUndo?.available && !customizeOpen.value && !editing.value),
+  }
+}
+function framePillShortcut(shortcut: string) {
+  if (!pillKeysAllowed()) return
+  if (shortcut === "undo") inboxUndo?.run()
+  else runPillKey(shortcut)
+}
 const menuAction = (control: UiControl, select: () => unknown) => ({ ...usage.menu(control, select), run: select })
+const completion = computed(() => inboxAction?.(commentsOpen.value ? threadComment.value?.id : undefined))
 const pillActions = computed(() => {
   const d = drop.value
   const pick = menuAction
@@ -1318,6 +1401,18 @@ const pillActions = computed(() => {
           },
         ]
       : []),
+    ...(canDraft.value
+      ? [
+          {
+            type: "checkbox" as const,
+            label: "Draft",
+            icon: "i-mingcute-quill-pen-line",
+            kbds: ["N"],
+            checked: draftMode.value,
+            ...pick("draft", toggleDraftMode),
+          },
+        ]
+      : []),
     ...(phone.value
       ? []
       : [
@@ -1365,14 +1460,40 @@ const pillActions = computed(() => {
         ]
       : []),
   ]
+  if (commentTrack.value)
+    review.unshift({
+      label: "Comments",
+      icon: COMMENT_ICON,
+      kbds: ["C"],
+      ...pick("comments", toggleCommentMode),
+    })
+  const target = completion.value
+  if (target) {
+    const run = () => target.finish(target.item)
+    review.push({
+      action: "done",
+      label: target.restore ? "Restore" : "Done",
+      icon: target.restore ? "i-mingcute-back-line" : "i-mingcute-check-line",
+      run,
+      onSelect: () => void run(),
+    })
+  }
   const actions = Object.entries({ share, about, view, review }).flatMap(([group, items]) =>
-    items.map((item) => ({ id: String(item.action ?? item.usageControl), group, item })),
+    items.map((item) => {
+      const id = String(item.action ?? item.usageControl)
+      const defaultKey = item.kbds?.[0]?.toString()
+      const shortcut = pillLayout.value.shortcuts?.[id]
+      if (shortcut !== undefined) item.kbds = shortcut ? [shortcut] : undefined
+      return { id, group, item, defaultKey }
+    }),
   )
   return { actions: arrangePill(actions, pillLayout.value.order), danger }
 })
 type PillAction = (typeof pillActions.value.actions)[number]
 const inBar = (action: PillAction) => !MENU_ONLY.includes(action.id) && pillLayout.value.bar.includes(action.id)
-const barActions = computed(() => pillActions.value.actions.filter(inBar))
+const barActions = computed(() =>
+  pillActions.value.actions.filter((action) => action.id === "comments" || inBar(action)),
+)
 const moreItems = computed<DropdownMenuItem[][]>(() => {
   const { actions, danger } = pillActions.value
   const groups: DropdownMenuItem[][] = []
@@ -1386,21 +1507,26 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
   const customize = {
     label: "Customize pill…",
     icon: "i-mingcute-settings-6-line",
-    onSelect: () => (customizeOpen.value = true),
+    onSelect: () => {
+      customizeRequested.value = true
+      customizeOpen.value = true
+    },
   }
-  return [...groups, [customize], danger].filter((items) => items.length)
+  return [...groups, appLaunchActions.value, [customize], danger].filter((items) => items.length)
 })
 const customizeRows = computed(() =>
-  pillActions.value.actions.map(({ id, item }) => ({
+  pillActions.value.actions.map(({ id, item, defaultKey }) => ({
     id,
+    defaultKey,
     label: String(item.label),
     icon: item.icon,
-    kbd: item.kbds?.[0] === undefined ? undefined : String(item.kbds[0]),
+    kbd: item.kbds?.[0]?.toString(),
   })),
 )
 function pillButton({ id, item }: PillAction) {
   const named = pillLayout.value.named.includes(id)
   return {
+    "aria-keyshortcuts": item.kbds?.[0]?.toString(),
     "aria-label": id === "share" ? "Share drop" : item.label,
     "aria-pressed": item.type === "checkbox" ? Boolean(item.checked) : undefined,
     ...(id === "share" && { "aria-haspopup": "dialog" as const, "aria-expanded": shareOpen.value }),
@@ -1512,6 +1638,29 @@ function edit() {
   if (drop.value.canEdit) startEdit()
   else editNoteOpen.value = true
 }
+const canDraft = computed(
+  () =>
+    drop.value.kind === "markdown" &&
+    Boolean(drop.value.canEdit) &&
+    !trashed.value &&
+    !older.value &&
+    !shownVersion.value &&
+    !editing.value &&
+    !lightbox.value,
+)
+function toggleDraftMode() {
+  if (!canDraft.value) return false
+  draftMode.value = !draftMode.value
+  return true
+}
+watch(canDraft, (available) => !available && (draftMode.value = false))
+watch(draftMode, (on) => {
+  if (!on) return
+  commentMode.value = false
+  tool.value = "browse"
+})
+watch(commentMode, (on) => on && (draftMode.value = false))
+watch(tool, (picked) => picked !== "browse" && (draftMode.value = false))
 const showEditTool = computed(
   () =>
     !lightbox.value &&
@@ -1771,6 +1920,7 @@ function dropPalette() {
     ...(slidev.value && contentOrigin.value && !lightbox.value && !shownVersion.value
       ? [{ label: "Present", icon: "i-mingcute-presentation-2-line", onSelect: usage.palette("present", present) }]
       : []),
+    ...appLaunchActions.value,
     ...(presents.value && !slidev.value
       ? [
           {
@@ -2582,7 +2732,15 @@ function folderKey(key: string) {
 }
 function frameShortcut(key: string, under?: ViewerTool) {
   if (isApp.value && (under ?? "browse") === "browse") return false
+  if (key === "Escape" && draftMode.value) {
+    draftMode.value = false
+    return true
+  }
   if (/^[1-9]$/.test(key)) return focusOption(key)
+  if (key === "n") {
+    usage.key("n", () => canDraft.value && runShortcut(toggleDraftMode))
+    return true
+  }
   if (inboxStep && (key === "j" || key === "k")) {
     inboxStep(key === "j" ? 1 : -1)
     return true
@@ -3028,7 +3186,7 @@ watch(
             />
           </template>
           <template v-if="folderShown && drop.folderReview" #below>
-            <ViewerFolderNav
+            <LazyViewerFolderNav
               v-model:open="folderListOpen"
               :at="folderAt"
               :folder="drop.folderReview.folder.title"
@@ -3126,17 +3284,48 @@ watch(
                 @undo="undoMark"
               />
             </template>
-            <template v-else-if="commentTrack">
-              <UiButton
-                size="xs"
-                v-if="slidev && contentOrigin && !lightbox && !shownVersion"
-                data-usage="present"
-                icon="i-mingcute-presentation-2-line"
-                label="Present"
-                variant="ghost"
-                @click="present"
+            <UiButton
+              size="xs"
+              v-else-if="commentTrack && slidev && contentOrigin && !lightbox && !shownVersion"
+              data-usage="present"
+              icon="i-mingcute-presentation-2-line"
+              label="Present"
+              variant="ghost"
+              @click="present"
+            />
+            <span
+              v-if="hasComments && !trashed"
+              aria-hidden="true"
+              class="w-1 shrink-0"
+              :class="prototypeCanvas && 'max-sm:hidden'"
+            />
+            <template v-if="!editing && presence.people.value.length">
+              <ViewerPresence
+                v-model:show-cursors="presence.showCursors.value"
+                :people="presence.people.value"
+                @focus="focusPerson"
+                :site="drop.kind === 'site'"
               />
+              <span aria-hidden="true" class="w-1 shrink-0" />
+            </template>
+            <ViewerResources
+              v-if="drop.kind !== 'markdown'"
+              :related-to="relatesTo"
+              :resources="drop.resources ?? []"
+            />
+            <LazyViewerGitHubReview
+              v-if="drop.githubReview && !editing && !trashed"
+              :key="drop.id"
+              :drop-id="drop.id"
+              :review="drop.githubReview"
+              :refresh-target="() => state.drop.refresh()"
+            />
+            <template v-for="action in barActions" :key="action.id">
               <ViewerCommentsSegment
+                v-if="action.id === 'comments'"
+                :hide-trigger="!inBar(action)"
+                :icon-only="!pillLayout.named.includes('comments')"
+                :shortcut="action.item.kbds?.[0]?.toString()"
                 v-model:on="commentMode"
                 :can-use-mode="canUseCommentMode"
                 :count="openCount"
@@ -3172,49 +3361,27 @@ watch(
                   </Transition>
                 </template>
               </ViewerCommentsSegment>
-            </template>
-            <span
-              v-if="hasComments && !trashed"
-              aria-hidden="true"
-              class="w-1 shrink-0"
-              :class="prototypeCanvas && 'max-sm:hidden'"
-            />
-            <template v-if="!editing && presence.people.value.length">
-              <ViewerPresence
-                v-model:show-cursors="presence.showCursors.value"
-                :people="presence.people.value"
-                @focus="focusPerson"
-                :site="drop.kind === 'site'"
+              <InboxDone
+                v-else-if="action.id === 'done' && completion"
+                v-bind="completion"
+                :icon-only="!pillLayout.named.includes('done')"
+                :aria-keyshortcuts="action.item.kbds?.[0]?.toString()"
               />
-              <span aria-hidden="true" class="w-1 shrink-0" />
+              <UiTooltip
+                v-else
+                :content="{ side: 'top', sideOffset: 8 }"
+                :kbds="action.item.kbds"
+                :text="action.item.label"
+              >
+                <UiButton
+                  v-bind="pillButton(action)"
+                  class="shrink-0"
+                  size="xs"
+                  variant="ghost"
+                  @click="pressPill(action, $event)"
+                />
+              </UiTooltip>
             </template>
-            <ViewerResources
-              v-if="drop.kind !== 'markdown'"
-              :related-to="relatesTo"
-              :resources="drop.resources ?? []"
-            />
-            <LazyViewerGitHubReview
-              v-if="drop.githubReview && !editing && !trashed"
-              :key="drop.id"
-              :drop-id="drop.id"
-              :review="drop.githubReview"
-              :refresh-target="() => state.drop.refresh()"
-            />
-            <UiTooltip
-              v-for="action in barActions"
-              :key="action.id"
-              :content="{ side: 'top', sideOffset: 8 }"
-              :kbds="action.item.kbds"
-              :text="action.item.label"
-            >
-              <UiButton
-                v-bind="pillButton(action)"
-                class="shrink-0"
-                size="xs"
-                variant="ghost"
-                @click="pressPill(action, $event)"
-              />
-            </UiTooltip>
             <slot v-if="inInbox" name="inbox-tools" :thread-id="commentsOpen ? threadComment?.id : undefined" />
             <LazyInboxPopover
               v-else-if="me && !editing && !marking"
@@ -3255,10 +3422,12 @@ watch(
                 <template #details><ReuseDetails /></template>
                 <template #activity><ReuseActivity /></template>
               </ViewerMoreMenu>
-              <ViewerPillCustomize
+              <LazyViewerPillCustomize
+                v-if="customizeRequested"
                 v-model:layout="pillLayout"
                 v-model:open="customizeOpen"
                 :actions="customizeRows"
+                :reserved="Object.keys(viewerShortcuts)"
                 :reference="reviewDock?.toolbar ?? undefined"
                 @restore-focus="restoreToolFocus()"
               />

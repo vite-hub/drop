@@ -3,12 +3,13 @@
 @import "tailwindcss";
 /* The reader's typography, for the live editor (.drop-doc below). Only the .typeset rules: never shared/document-shell.css. */
 @import "comark-ui/typeset.css";
-@import "../../../shared/typeset.css";
 
 /* Drop's colors in shadcn's names (Neutral), shared with every drop's document. */
 @import "../../../shared/theme.css";
 /* Fonts, radii, the tool blue and the --ui-* map onto those colors, shared with the browser extension. */
 @import "../../../shared/ui.css";
+
+@source not "../../../test";
 
 @utility surface-glass {
   background-color: color-mix(in srgb, var(--ui-bg) var(--glass-opacity), transparent);

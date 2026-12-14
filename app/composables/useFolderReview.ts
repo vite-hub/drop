@@ -45,31 +45,41 @@ function warmFile(path: string, load: Load, priority: "low" | "auto") {
   return load(keys.image(path), () => $fetch<Blob>(path, { responseType: "blob", priority }))
 }
 
-type DropRef = Pick<FolderReviewItem, "id" | "link">
+type DropRef = Pick<FolderReviewItem, "id"> & { link?: string }
 
 function readDrop(
   item: DropRef,
   {
     folder,
+    version,
     publicView,
     load,
     priority,
-  }: { folder?: string; publicView: boolean; load: Load; priority: "low" | "auto" },
+  }: { folder?: string; version?: number; publicView: boolean; load: Load; priority: "low" | "auto" },
 ) {
   return {
-    link: publicView ? load(keys.dropLink(item.link), () => $fetch(`/api/links/${item.link}`, { priority })) : null,
+    link:
+      publicView && item.link
+        ? load(keys.dropLink(item.link), () => $fetch(`/api/links/${item.link}`, { priority }))
+        : null,
     // SAFETY: this key holds what this request returned.
-    detail: load(prefetchedDropKey(keys.drop(item.id), folder), () =>
-      $fetch<DropDetail>(`/api/drops/${item.id}`, { query: { prefetch: 1, in: folder }, priority }),
+    detail: load(prefetchedDropKey(keys.drop(item.id, version), folder), () =>
+      $fetch<DropDetail>(`/api/drops/${item.id}`, {
+        query: { prefetch: 1, in: folder, ...(version && { v: version }) },
+        priority,
+      }),
     ) as Promise<DropDetail | undefined>,
-    comments: load(keys.comments(item.id), () => $fetch(`/api/drops/${item.id}/comments`, { priority })),
+    comments: load(keys.comments(item.id, version), () =>
+      $fetch(`/api/drops/${item.id}/comments`, { ...(version && { query: { v: version } }), priority }),
+    ),
   }
 }
 
-export function warmDrop(item: DropRef, options: { folder?: string; publicView?: boolean } = {}) {
+export function warmDrop(item: DropRef, options: { folder?: string; version?: number; publicView?: boolean } = {}) {
   if (!prefetchedSession()() || saveData()) return
   const { link, detail, comments } = readDrop(item, {
     folder: options.folder,
+    version: options.version,
     publicView: options.publicView ?? false,
     load: (key, read) => prefetch(key, read),
     priority: "auto",

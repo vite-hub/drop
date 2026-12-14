@@ -33,12 +33,15 @@ function select(person: PresencePerson) {
     <UiTooltip v-for="person in people.slice(0, 3)" :key="person.id" :text="label(person)">
       <button
         type="button"
-        class="relative grid size-6 cursor-pointer place-items-center rounded-full hover:bg-elevated"
+        data-pill-icon
+        class="grid cursor-pointer place-items-center"
         :aria-label="label(person)"
         @click="select(person)"
       >
-        <UiAvatar :alt="person.name" size="2xs" :src="person.image" />
-        <ViewerTyping v-if="person.typing" class="absolute inset-0" />
+        <span class="relative flex">
+          <UiAvatar :alt="person.name" size="2xs" :src="person.image" />
+          <ViewerTyping v-if="person.typing" class="absolute inset-0" />
+        </span>
       </button>
     </UiTooltip>
     <UiPopover

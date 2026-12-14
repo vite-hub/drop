@@ -25,7 +25,7 @@ const label = computed(() =>
     </span>
     <span
       v-if="stars !== null"
-      class="flex h-full items-center gap-1 border-l border-default px-2.5 text-muted tabular-nums"
+      class="hidden h-full items-center gap-1 border-l border-default px-2.5 text-muted tabular-nums sm:flex"
     >
       <svg
         aria-hidden="true"

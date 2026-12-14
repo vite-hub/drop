@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const emit = defineEmits<{ navigate: [] }>()
 const { upload, createFolder, newSite, createDoc, createBoard } = useDropActions()
 const folderDialog = useFolderDialog()
 const { data: me } = useMe()
@@ -37,6 +38,7 @@ const items = [
     },
     { label: "Site review", icon: "i-mingcute-globe-line", onSelect: () => void newSite() },
   ],
+  [{ label: "New message", icon: "i-mingcute-edit-2-line", to: "/inbox?compose=1", onSelect: () => emit("navigate") }],
   [{ label: "Upload a file", icon: "i-mingcute-upload-2-line", onSelect: () => picker.open() }],
 ]
 </script>

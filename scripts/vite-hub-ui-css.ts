@@ -69,10 +69,13 @@ export function trimViteHubUiCss(css: string) {
       const prelude = head.slice(statementEnd + 1).trim()
       i = open + 1
       const body = block()
-      const keep = prelude.startsWith("@")
-        ? body.trim() !== "" || prelude.startsWith("@keyframes")
-        : !selectors(prelude).every(unused)
-      out += before + (keep ? `\n${prelude} {${body}}` : "")
+      const rule = prelude.startsWith("@")
+        ? prelude
+        : selectors(prelude)
+            .filter((selector) => !unused(selector))
+            .join(",")
+      out += before
+      if (rule && (body.trim() || rule.startsWith("@keyframes"))) out += `\n${rule} {${body}}`
     }
     return out
   }

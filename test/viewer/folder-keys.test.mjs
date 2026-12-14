@@ -18,6 +18,7 @@ function viewer(inbox = false) {
     `
     const ref = (value) => ({ value })
     const isApp = ref(false), editing = ref(false), marking = ref(false)
+    const draftMode = ref(false)
     const trashed = ref(false), older = ref(false), shownVersion = ref(false), me = ref({}), drop = ref({ id: "first", canComment: true })
     const publicView = false
     const inboxStep = inbox ? (by) => pressed.push(by) : undefined
@@ -27,7 +28,7 @@ function viewer(inbox = false) {
     const copyLink = () => pressed.push("copy")
     const focusOption = (key) => (pressed.push("focus " + key), true)
     ${handlers}
-    return { folderKey, frameShortcut, options: ${options} }
+    return { folderKey, frameShortcut, draftMode, options: ${options} }
   `,
   )(pressed, inbox)
   return { ...state, pressed }
@@ -51,10 +52,17 @@ test("J and K in an Inbox frame step through Inbox instead of the folder", () =>
   assert.deepEqual(pressed, [1, -1])
 })
 
-test("Share starts on the pill, named, and moves to ⋯ when it's unchecked", async () => {
+test("Escape leaves Draft mode when the framed page has focus", () => {
+  const { frameShortcut, draftMode } = viewer()
+  draftMode.value = true
+  assert.equal(frameShortcut("Escape", "browse"), true)
+  assert.equal(draftMode.value, false)
+})
+
+test("Share and Draft start on the pill, named, and move to ⋯ when unchecked", async () => {
   const { PILL_DEFAULT } = await import("../../app/utils/pill-layout.ts")
-  assert.deepEqual(PILL_DEFAULT.bar, ["share"])
-  assert.deepEqual(PILL_DEFAULT.named, ["share"])
+  assert.deepEqual(PILL_DEFAULT.bar, ["comments", "share", "draft", "done"])
+  assert.deepEqual(PILL_DEFAULT.named, ["comments", "share", "draft", "done"])
   assert.match(source, /label: "Share", icon: SHARE_ICONS\[d\.share\], \.\.\.pick\("share"/)
   assert.match(source, /id === "share" \? openShare\(event\)/)
 })
@@ -66,9 +74,11 @@ test("each ⋯ action counts under its own usage id and shows its shortcut", asy
   assert.deepEqual(
     ids.toSorted(),
     [
+      "comments",
       "details",
       "device",
       "download",
+      "draft",
       "edit",
       "list",
       "mark",
@@ -97,6 +107,7 @@ test("each ⋯ action counts under its own usage id and shows its shortcut", asy
     Measure: "S",
     "X-ray": "X",
     "Zen mode": "Z",
+    Draft: "N",
   }))
     assert.match(menu, new RegExp(`label: "${label}",(?:\\n\\s+(?!label:).*){0,4}\\n\\s+kbds: \\["${key}"\\]`), label)
 })

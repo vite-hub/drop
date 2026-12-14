@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { createServer } from "node:http"
 import { once } from "node:events"
+import { Readable } from "node:stream"
 import { chromium } from "playwright"
 import { test } from "vite-plus/test"
 import { H3Event } from "vite-hub/server"
@@ -9,6 +10,9 @@ import { CONTENT_SANDBOX } from "../../app/utils/feedback.ts"
 
 const { default: contentMiddleware } = await import("../../server/middleware/0.05.content-origin.ts")
 const { default: detailHandler } = await import("../../server/api/drops/[id].get.ts")
+const { default: openHandler } = await import("../../server/api/drops/[id]/open.get.ts")
+const { appFilesGrant } = await import("../../server/utils/app-files.ts")
+const { contentOrigin: originFor } = await import("../../server/utils/content-origin.ts")
 const { buildProjectDocument } = await import("../../shared/project-bundle.ts")
 const { injectRuntime } = await import("../../shared/plan-runtime.ts")
 
@@ -184,3 +188,95 @@ test("explicit HTML page reads bypass cached frame-host navigations", async () =
     await new Promise((resolve) => server.close(resolve))
   }
 }, 60_000)
+
+test("standalone tabs preserve the route and renew access even with a root service worker", async () => {
+  reset()
+  state.authSecret = "test-secret"
+  state.who = { userId: "owner", role: "member" }
+  state.identities = { owner: state.who }
+  insertDrop("tabs", { kind: "app", filename: "tabs/", blob_key: null, visibility: "private" })
+  for (const [path, body] of [
+    ["index.html", "<!doctype html><h1>App</h1>"],
+    ["live.txt", "Access renewed"],
+    [
+      "sw.js",
+      `self.addEventListener('install', () => self.skipWaiting());
+       self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+       self.addEventListener('fetch', (event) => {
+         if (event.request.mode === 'navigate') event.respondWith(new Response('<h1>Worker shell</h1>', {
+           headers: {
+             'Content-Type': 'text/html',
+             'Cross-Origin-Opener-Policy': 'same-origin',
+             'Cross-Origin-Embedder-Policy': 'require-corp',
+           },
+         }));
+       });`,
+    ],
+  ]) {
+    const key = `apps/tabs/1/${path}`
+    objects.set(key, { body: new Blob([body]), uploadedAt: new Date() })
+    sql
+      .prepare("INSERT INTO drop_files (drop_id, path, blob_key, size) VALUES ('tabs', ?, ?, ?)")
+      .run(path, key, body.length)
+  }
+  const server = createServer(async (req, res) => {
+    const request = event(`http://${req.headers.host}${req.url}`, {
+      method: req.method,
+      headers: req.headers,
+      ...(req.method === "POST" ? { body: Readable.toWeb(req), duplex: "half" } : {}),
+    })
+    request.context.params = { id: "tabs" }
+    const response = await (request.url.pathname === "/api/drops/tabs/open"
+      ? openHandler(request)
+      : contentMiddleware(request))
+    res.writeHead(response.status, Object.fromEntries(response.headers))
+    res.end(Buffer.from(await response.arrayBuffer()))
+  })
+  const browser = await chromium.launch()
+  try {
+    server.listen(0, "127.0.0.1")
+    await once(server, "listening")
+    state.contentOrigin = `http://*.drop.localhost:${server.address().port}`
+    const detailEvent = event("https://drop.test/api/drops/tabs")
+    detailEvent.context.params = { id: "tabs" }
+    const { standaloneApp, contentOrigin } = await detailHandler(detailEvent)
+    assert.ok(standaloneApp)
+    const context = await browser.newContext()
+    const page = await context.newPage()
+    const path = "/orders?year=2026#today"
+    for (const mode of ["app", "isolated"]) {
+      const origin = await originFor(detailEvent, "tabs", mode)
+      assert.notEqual(origin, contentOrigin)
+      const open = (path) =>
+        `http://localhost:${server.address().port}/api/drops/tabs/open?${new URLSearchParams({ mode, path })}`
+      await page.goto(open(path), { waitUntil: "commit" })
+      await page.waitForURL(origin + path, { timeout: 5000 })
+      assert.equal(await page.textContent("body"), "App")
+      assert.equal(
+        await page.evaluate(() => crossOriginIsolated && typeof SharedArrayBuffer === "function"),
+        mode === "isolated",
+      )
+      assert.equal(
+        await page.evaluate(async () => (await navigator.serviceWorker.register("/sw.js")).scope),
+        origin + "/",
+      )
+      await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+
+      const expired = await appFilesGrant(detailEvent, "tabs", state.who, Date.now() - 13 * 3_600_000)
+      await context.addCookies([{ name: "drop_app_grant", value: expired, url: origin, httpOnly: true }])
+      assert.equal(await page.evaluate(async () => (await fetch("/live.txt", { cache: "no-store" })).status), 404)
+
+      const reopened = await context.newPage()
+      const next = "/orders?year=2027#next"
+      await reopened.goto(open(next), { waitUntil: "commit" })
+      await reopened.waitForURL(origin + next, { timeout: 5000 })
+      assert.equal(await reopened.textContent("body"), "Worker shell")
+      assert.equal(await reopened.evaluate(async () => (await fetch("/live.txt")).text()), "Access renewed")
+      await reopened.close()
+    }
+  } finally {
+    await browser.close()
+    server.closeAllConnections()
+    await new Promise((resolve) => server.close(resolve))
+  }
+}, 30_000)

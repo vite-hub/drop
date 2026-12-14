@@ -252,6 +252,12 @@ export default defineNuxtConfig({
   ],
   vite: {
     plugins: [tailwindcss(), viteHubUiCss(), webhookHosts ? webhookPlugin : false],
+    resolve: {
+      alias: {
+        "./typeset.css?raw": fileURLToPath(new URL("./shared/typeset.css", import.meta.url)) + "?inline",
+        "./document-shell.css?raw": fileURLToPath(new URL("./shared/document-shell.css", import.meta.url)) + "?inline",
+      },
+    },
   },
   devtools: false,
   compatibilityDate: "2026-07-17",

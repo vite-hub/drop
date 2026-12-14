@@ -7,6 +7,18 @@ const { data: me } = useMe()
 const { unread: releaseUnread } = useReleaseNotice()
 const { items, unread, refresh, setDone } = useInbox()
 
+const opened = ref(false)
+const frameFocused = () => import.meta.client && document.activeElement instanceof HTMLIFrameElement
+useEventListener("blur", () => {
+  if (!opened.value) return
+  requestAnimationFrame(() => {
+    if (frameFocused()) opened.value = false
+  })
+})
+function keepFrameFocus(event: Event) {
+  if (frameFocused()) event.preventDefault()
+}
+
 const current = computed(() =>
   items.value.find(
     (item) =>
@@ -27,14 +39,27 @@ function open(item: InboxItem, close: () => void) {
 
 <template>
   <InboxDone v-if="current" :item="current" :finish="setDone" />
+  <Teleport v-if="opened && reference" to="body">
+    <div
+      aria-hidden="true"
+      class="fixed inset-x-0 top-0 bottom-(--vitehub-page-bar) z-40 hidden cursor-pointer pointer-coarse:block"
+      @click="opened = false"
+      @touchend.prevent="opened = false"
+      @touchcancel="opened = false"
+    />
+  </Teleport>
   <UiPopover
     v-if="shown"
+    v-model:open="opened"
     :reference="reference"
     @update:open="(open) => open && refresh()"
-    :content="{ side: reference ? 'top' : 'bottom', sideOffset: 10 }"
-    :ui="{ content: 'w-80 max-w-[calc(100vw-1rem)] rounded-[12px] p-1.5' }"
+    :content="{ side: reference ? 'top' : 'bottom', sideOffset: 10, onCloseAutoFocus: keepFrameFocus }"
+    :ui="{
+      content:
+        'z-[70] w-96 max-w-[calc(100vw-1rem)] max-h-(--reka-popover-content-available-height) overflow-y-auto overscroll-contain rounded-[12px] p-1.5',
+    }"
   >
-    <template #default="{ open: opened }">
+    <template #default>
       <UiTooltip text="Inbox" :disabled="opened" :content="{ side: 'top', sideOffset: 8 }">
         <UiButton
           :aria-label="anyUnread ? 'Inbox, unread notification' : 'Inbox'"
@@ -55,16 +80,10 @@ function open(item: InboxItem, close: () => void) {
       <div class="flex h-8 items-center justify-between pl-2.5">
         <h2 class="text-sm font-medium text-highlighted">Inbox</h2>
       </div>
-      <InboxRelease @open="close" />
+      <InboxRelease compact @open="close" />
       <ul v-if="recent.length" class="flex flex-col">
         <li v-for="group in recent" :key="group.key">
-          <InboxRow
-            :finish="group.items.length === 1 || group.head.conversationId ? setDone : undefined"
-            :finish-item="group.items.find((item) => !item.recipientName)"
-            :item="group.head"
-            :unread="group.unread > 0"
-            @open="open(group.head, close)"
-          />
+          <InboxRow compact :item="group.head" :unread="group.unread > 0" @open="open(group.head, close)" />
         </li>
       </ul>
       <NuxtLink

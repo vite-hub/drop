@@ -1,0 +1,175 @@
+import * as v from "valibot"
+
+export const DRAFT_ID = /^[\w-]{1,40}$/
+export const MAX_DRAFT_NOTES = 4000
+
+export const DraftAnchor = v.variant("kind", [
+  v.object({
+    kind: v.literal("block"),
+    key: v.pipe(v.string(), v.maxLength(20_000)),
+    nth: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(10_000)),
+    index: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(10_000)),
+    count: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(10_000)),
+  }),
+  v.object({ kind: v.literal("draft"), id: v.pipe(v.string(), v.regex(DRAFT_ID)) }),
+])
+export type DraftAnchor = v.InferOutput<typeof DraftAnchor>
+
+const DraftNotes = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(MAX_DRAFT_NOTES))
+
+export const DraftWrite = v.variant("op", [
+  v.object({ op: v.literal("add"), anchor: DraftAnchor, notes: DraftNotes }),
+  v.object({ op: v.literal("edit"), id: v.pipe(v.string(), v.regex(DRAFT_ID)), notes: DraftNotes }),
+])
+export type DraftWrite = v.InferOutput<typeof DraftWrite>
+
+export const blockKey = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "")
+
+interface Block {
+  start: number
+  end: number
+  key: string
+  draft: string | null
+}
+
+const FENCE = /^ {0,3}(`{3,}|~{3,})/
+const OPEN = /^\s*:{2,}[\w-]/
+const CLOSE = /^\s*:{2,}\s*$/
+const HEADING = /^ {0,3}#{1,6}(?:\s|$)/
+const DRAFT_OPEN = /^::draft\{([^}]*)\}\s*$/
+
+const draftIdOf = (attrs: string) => attrs.match(/(?:^|\s)#([\w-]{1,40})(?=\s|$)/)?.[1] ?? null
+
+const plainKey = (markdown: string) =>
+  blockKey(
+    markdown
+      .split("\n")
+      .filter((line) => !OPEN.test(line) && !CLOSE.test(line) && !FENCE.test(line))
+      .join("\n")
+      .replace(/\]\([^)]*\)/g, "")
+      .replace(/<[^>]+>/g, ""),
+  )
+
+function blocksOf(body: string): Block[] {
+  const blocks: Block[] = []
+  let start = -1
+  let end = 0
+  let fence = ""
+  let depth = 0
+  let at = 0
+  const close = () => {
+    if (start < 0) return
+    const text = body.slice(start, end)
+    const attrs = text.split("\n", 1)[0]?.match(DRAFT_OPEN)?.[1]
+    blocks.push({ start, end, key: plainKey(text), draft: attrs === undefined ? null : draftIdOf(attrs) })
+    start = -1
+  }
+  for (const line of body.split("\n")) {
+    const lineEnd = at + line.length
+    if (fence) {
+      const marker = line.match(FENCE)?.[1]
+      if (marker?.startsWith(fence) && line.trim() === marker) fence = ""
+      end = lineEnd
+      if (!fence && !depth) close()
+    } else if (!line.trim() && depth === 0) {
+      close()
+    } else {
+      const opens = line.match(FENCE)?.[1]
+      if (!depth && (opens || OPEN.test(line) || HEADING.test(line))) close()
+      if (start < 0) start = at
+      end = lineEnd
+      if (opens) fence = opens
+      else if (CLOSE.test(line)) depth = Math.max(0, depth - 1)
+      else if (OPEN.test(line)) depth += 1
+      if (!depth && (CLOSE.test(line) || HEADING.test(line))) close()
+    }
+    at = lineEnd + 1
+  }
+  close()
+  return blocks
+}
+
+function blockAt(blocks: Block[], anchor: DraftAnchor): Block | null {
+  if (anchor.kind === "draft") return blocks.find((block) => block.draft === anchor.id) ?? null
+  if (!anchor.key) return null
+  const match = blocks.filter((block) => !block.draft && block.key === anchor.key)[anchor.nth]
+  if (blocks.length === anchor.count && match !== blocks[anchor.index]) return null
+  return match ?? null
+}
+
+const usedIds = (body: string) =>
+  new Set(
+    body
+      .split("\n")
+      .map((line) => line.match(DRAFT_OPEN)?.[1])
+      .flatMap((attrs) => (attrs === undefined ? [] : [draftIdOf(attrs)]))
+      .filter((id): id is string => id !== null),
+  )
+
+export function nextDraftId(body: string) {
+  const used = usedIds(body)
+  let n = 1
+  while (used.has(`d${n}`)) n += 1
+  return `d${n}`
+}
+
+const SLOT = /^\s*#[\w-]+\s*$/
+
+const notesMarkdown = (notes: string) =>
+  notes
+    .replace(/\r\n?/g, "\n")
+    .trim()
+    .split("\n")
+    .map((line) => (OPEN.test(line) || CLOSE.test(line) || SLOT.test(line) ? line.replace(/^(\s*)/, "$1\\") : line))
+    .join("\n")
+
+const authorAttr = (name: string) =>
+  name
+    .replace(/["\\\n\r{}]/g, "")
+    .trim()
+    .slice(0, 80)
+
+export function addDraft(
+  body: string,
+  anchor: DraftAnchor,
+  notes: string,
+  author: string,
+): { body: string; id: string } | { error: string } {
+  const block = blockAt(blocksOf(body), anchor)
+  if (!block) return { error: "Drop couldn't find that paragraph in the Markdown. Add the draft in edit mode instead." }
+  const id = nextDraftId(body)
+  const name = authorAttr(author)
+  const opener = `::draft{#${id}${name ? ` author="${name}"` : ""}}`
+  return { body: `${body.slice(0, block.end)}\n\n${opener}\n${notesMarkdown(notes)}\n::${body.slice(block.end)}`, id }
+}
+
+export function draftRanges(body: string) {
+  const ranges = new Map<string, { start: number; end: number; source: string }>()
+  const seen = new Set<string>()
+  for (const block of blocksOf(body)) {
+    const id = block.draft
+    if (!id) continue
+    if (seen.has(id)) {
+      ranges.delete(id)
+      continue
+    }
+    seen.add(id)
+    const start = body.indexOf("\n", block.start) + 1
+    const lines = body.slice(start, block.end).split("\n")
+    if (!CLOSE.test(lines.pop() ?? "")) continue
+    const reply = lines.findIndex((line) => /^\s*#reply\s*$/.test(line))
+    const notes = reply < 0 ? lines : lines.slice(0, reply)
+    if (notes.some((line) => OPEN.test(line) || CLOSE.test(line) || SLOT.test(line) || FENCE.test(line))) continue
+    const source = notes.join("\n").trimEnd()
+    ranges.set(id, { start, end: start + source.length, source })
+  }
+  return ranges
+}
+
+export function editDraftNotes(body: string, id: string, notes: string): { body: string } | { error: string } {
+  const range = draftRanges(body).get(id)
+  if (!range) return { error: `Draft #${id} couldn't be safely located. Use edit mode instead.` }
+  const suffix = body.slice(range.end)
+  const separator = /^\r?\n/.test(suffix) ? "" : "\n"
+  return { body: body.slice(0, range.start) + notesMarkdown(notes) + separator + suffix }
+}

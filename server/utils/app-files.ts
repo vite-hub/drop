@@ -1,12 +1,13 @@
 import { eq } from "drizzle-orm"
 import { useLogger } from "evlog/nitro/v3"
-import { getCookie, type H3Event } from "vite-hub/server"
+import { assertBodySize, getCookie, type H3Event } from "vite-hub/server"
 import * as v from "valibot"
 import { blob } from "vite-hub/blob"
 import { db } from "vite-hub/database"
-import { contentTypeOf, isTextFile } from "#shared/project-bundle"
+import { appPageFor, contentTypeOf, isTextFile } from "#shared/project-bundle"
 import { dropFiles } from "../databases/default/index"
-import { onOwnOrigin } from "./content-origin"
+import { canOpenApp } from "./quotas"
+import { type AppMode, contentOrigin, onOwnOrigin, standaloneOrigins } from "./content-origin"
 import { findDrop, permissions } from "./drops"
 import { identityOf, type Identity } from "./identity"
 import { seal, unseal } from "./review"
@@ -17,13 +18,42 @@ const Grant = v.object({ l: v.string(), u: v.nullable(v.string()), e: v.number()
 export const appFilesGrant = (event: H3Event, link: string, who: Identity | null, now = Date.now()) =>
   seal(event, "app-files", { l: link, u: who?.userId ?? null, e: now + GRANT_MS } satisfies v.InferOutput<typeof Grant>)
 
+const standaloneCookie = (event: H3Event) => (event.url.protocol === "https:" ? "__Host-drop_grant" : "drop_app_grant")
+
+export async function redeemAppGrant(event: H3Event, mode: AppMode): Promise<Response | null> {
+  const origin = event.req.headers.get("origin")
+  if (!origin || !(await standaloneOrigins(event))) return null
+  assertBodySize(event, 768)
+  const sealed = await event.req.text()
+  const grant = await unseal(event, "app-files", Grant, sealed, 768)
+  const now = Date.now()
+  if (!grant || grant.e <= now || !(await onOwnOrigin(event, grant.l, mode))) return null
+  if (origin !== (await contentOrigin(event, grant.l, "launch"))) return null
+  const secure = event.url.protocol === "https:" ? "; Secure" : ""
+  return new Response(null, {
+    status: 204,
+    headers: {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Credentials": "true",
+      "Cache-Control": "no-store",
+      "Set-Cookie": `${standaloneCookie(event)}=${sealed}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.ceil((grant.e - now) / 1000)}${secure}`,
+    },
+  })
+}
+
 const KEEP_MS = 5_000
 const SHARED_WAIT_MS = 1_000
 type AppFiles = Map<string, string> | null
 const kept = new Map<string, { at: number; files: Promise<AppFiles> }>()
 
-async function appFiles(event: H3Event, grant: v.InferOutput<typeof Grant>, now: number, fresh: boolean) {
-  const key = `${grant.l}\n${grant.u ?? ""}`
+async function appFiles(
+  event: H3Event,
+  grant: v.InferOutput<typeof Grant>,
+  now: number,
+  fresh: boolean,
+  standalone: boolean,
+) {
+  const key = `${standalone}\n${grant.l}\n${grant.u ?? ""}`
   const entry = kept.get(key)
   if (entry && !fresh && now - entry.at < KEEP_MS) {
     const settled = entry.files.then(
@@ -39,17 +69,22 @@ async function appFiles(event: H3Event, grant: v.InferOutput<typeof Grant>, now:
     ])
     if (shared) return { files: shared.files, wasKept: true }
   }
-  const files = lookUpAppFiles(event, grant)
+  const files = lookUpAppFiles(event, grant, standalone)
   for (const [other, old] of kept) if (now - old.at >= KEEP_MS) kept.delete(other)
   kept.set(key, { at: now, files })
   files.catch(() => kept.get(key)?.files === files && kept.delete(key))
   return { files: await files, wasKept: false }
 }
 
-async function lookUpAppFiles(event: H3Event, grant: v.InferOutput<typeof Grant>): Promise<AppFiles> {
+async function lookUpAppFiles(
+  event: H3Event,
+  grant: v.InferOutput<typeof Grant>,
+  standalone: boolean,
+): Promise<AppFiles> {
   const [drop, who] = await Promise.all([findDrop(grant.l, event), grant.u ? identityOf(grant.u) : null])
   if (!drop || drop.kind !== "app" || drop.trashedAt !== null || drop.expired || !permissions(drop, who).view)
     return null
+  if (standalone && !(await canOpenApp(drop.ownerId))) return null
   const rows = await db
     .select({ path: dropFiles.path, blobKey: dropFiles.blobKey })
     .from(dropFiles)
@@ -125,11 +160,11 @@ function keepFile(event: H3Event, blobKey: string, status: number, body: Readabl
   return sent
 }
 
-export async function serveAppFile(event: H3Event, now = Date.now()): Promise<Response | null> {
-  const sealed = getCookie(event, "drop_grant")
+export async function serveAppFile(event: H3Event, now = Date.now(), mode?: AppMode): Promise<Response | null> {
+  const sealed = getCookie(event, mode ? standaloneCookie(event) : "drop_grant")
   const grant = sealed ? await unseal(event, "app-files", Grant, sealed, 768) : null
   if (!grant || grant.e <= now) return null
-  if (!(await onOwnOrigin(event, grant.l))) return null
+  if (!(await onOwnOrigin(event, grant.l, mode))) return null
 
   let path = event.url.pathname
   try {
@@ -139,9 +174,12 @@ export async function serveAppFile(event: H3Event, now = Date.now()): Promise<Re
   const candidates = [path, `${path.replace(/\/$/, "")}/index.html`.replace(/^\//, "")].filter(Boolean)
 
   for (const fresh of [false, true]) {
-    const { files, wasKept } = await appFiles(event, grant, now, fresh)
+    const { files, wasKept } = await appFiles(event, grant, now, fresh, !!mode)
     if (!files) return null
-    const file = candidates.find((candidate) => files.has(candidate))
+    const navigation = mode && ["document", "iframe"].includes(event.req.headers.get("sec-fetch-dest") ?? "")
+    const file =
+      candidates.find((candidate) => files.has(candidate)) ??
+      (navigation ? appPageFor([...files.keys()], event.url.pathname) : undefined)
     if (!file) {
       if (wasKept) continue
       return null

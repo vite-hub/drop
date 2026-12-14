@@ -1,3 +1,4 @@
+import type { DraftWrite } from "#shared/draft-blocks"
 import { dropPath } from "#shared/links"
 import type { CommentReply, DropComment, DropDetail, DropSummary, DropVersion } from "#shared/types"
 import type { FetchContext } from "ofetch"
@@ -361,6 +362,21 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
       return false
     }
   }
+  async function writeDraft(input: DraftWrite) {
+    try {
+      const next = await $fetch<DropSummary & { draft: string; unchanged?: boolean }>(
+        `/api/drops/${toValue(id)}/drafts`,
+        { method: "POST", body: { ...input, base: drop.data.value?.version } },
+      )
+      if (next.unchanged) return "unchanged" as const
+      await reloadVersion()
+      notify.say(`Published v${next.version} with draft #${next.draft}`)
+      return true
+    } catch (error) {
+      notify.fail("Couldn't save the draft", error)
+      return false
+    }
+  }
   async function undo(commentId: string) {
     try {
       const next = await $fetch<DropSummary>(`/api/comments/${commentId}/accept`, { method: "DELETE" })
@@ -393,6 +409,7 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
     editMessage,
     removeReply,
     acceptSuggestion,
+    writeDraft,
   }
 }
 

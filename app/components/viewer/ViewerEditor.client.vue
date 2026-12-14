@@ -5,6 +5,7 @@ import { uploadKey, uploadPlugin, type UploadOptions } from "comark-ui/editor"
 import * as v from "valibot"
 import { DOC_WIDTHS, type DocWidth } from "#shared/documents"
 import { EDITOR_IMAGE_PICK, editorImageExtension } from "#shared/editor-images"
+import "#shared/typeset.css"
 
 const props = defineProps<{ editor?: Editor; synced: boolean; publishing: boolean; dropId: string; width: DocWidth }>()
 const notify = useNotify()

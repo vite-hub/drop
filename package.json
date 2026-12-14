@@ -76,7 +76,7 @@
     "@vite-hub/rate-limit": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/rate-limit@40b3cb7338200e61714566515d948ea5ff5275a4",
     "@vite-hub/realtime": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/realtime@40b3cb7338200e61714566515d948ea5ff5275a4",
     "@vite-hub/schedule": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/schedule@40b3cb7338200e61714566515d948ea5ff5275a4",
-    "@vite-hub/ui": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@40b3cb7338200e61714566515d948ea5ff5275a4",
+    "@vite-hub/ui": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/ui@fe901aa4c184d278dcc75e6743f46fe07b871d01",
     "@vite-hub/webhooks": "https://pkg.pr.new/vite-hub/vitehub/@vite-hub/webhooks@40b3cb7338200e61714566515d948ea5ff5275a4",
     "@vueuse/core": "^15.1.0",
     "@vueuse/nuxt": "^15.1.0",

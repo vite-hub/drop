@@ -1,4 +1,6 @@
 import { type H3Event, HTTPError } from "vite-hub/server"
+import { draftRanges } from "#shared/draft-blocks"
+import { splitFrontmatter } from "#shared/frontmatter"
 import type { Node } from "@comark/html/parse"
 import type { NodeHandler } from "@comark/html/render"
 import { renderHtmlFromDocument } from "@comark/html"
@@ -63,7 +65,7 @@ function scriptsOf(html: string): string[] {
 }
 
 export const COMPONENT_TAGS =
-  "alert annotation callout caution compare important info note screenshot tip warning".split(" ")
+  "alert annotation callout caution compare draft important info note screenshot tip warning".split(" ")
 const LEGACY_TAGS = ["drop", "template"]
 const ALLOWED_TAGS = [...preset.tags, ...Object.keys(preset.components), ...COMPONENT_TAGS, ...LEGACY_TAGS]
 
@@ -255,6 +257,62 @@ const renderCallout: NodeHandler = async ([tag, attrs, ...children], { render })
   const kind = textValue(attrs.type) ?? tag
   return `<aside class="callout" data-kind="${escapeHtml(kind)}">${await render(children)}</aside>`
 }
+
+const DRAFT_ID = /^[\w-]{1,40}$/
+const DRAFT_COPY_ICON =
+  '<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5"/></svg>'
+const DRAFT_SPARK =
+  '<svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0l1.6 5.2L15 7l-5.4 1.8L8 14l-1.6-5.2L1 7l5.4-1.8z"/></svg>'
+
+const isReplySlot = (node: Node) => Array.isArray(node) && node[0] === "template" && textValue(node[1].name) === "reply"
+const draftId = (attrs: Record<string, unknown>) => {
+  const id = textValue(attrs.id)?.trim() ?? ""
+  return DRAFT_ID.test(id) ? id : undefined
+}
+
+function countDraftIds(nodes: MarkdownNode[], counts = new Map<string, number>()) {
+  for (const node of nodes) {
+    if (!Array.isArray(node) || node[0] === null) continue
+    const [tag, attrs, ...children] = node
+    if (tag === "draft") {
+      const id = draftId(attrs)
+      if (id) counts.set(id, (counts.get(id) ?? 0) + 1)
+    }
+    countDraftIds(children, counts)
+  }
+  return counts
+}
+
+const draftRenderer =
+  (counts: Map<string, number>, ranges: ReturnType<typeof draftRanges>): NodeHandler =>
+  async ([, attrs, ...children], state) => {
+    async function renderDraftChildren(nodes: Node[]) {
+      let html = ""
+      for (const node of nodes) html += await state.one(node, state)
+      return html
+    }
+    const id = draftId(attrs)
+    const target = id && counts.get(id) === 1 ? escapeHtml(id) : undefined
+    const source = target && id ? ranges.get(id)?.source : undefined
+    const editable = source === undefined ? "" : ` data-draft-source="${escapeHtml(source)}"`
+    const slot = children.find(isReplySlot)
+    const notes = await renderDraftChildren(children.filter((child) => !isReplySlot(child)))
+    const [, , ...replyNodes] = Array.isArray(slot) ? slot : []
+    const reply = (await renderDraftChildren(replyNodes)).trim()
+    const author = textValue(attrs.author)?.trim()
+    const agent = textValue(attrs.agent)?.trim()
+    const head = `${DRAFT_SPARK}Written from the draft${agent ? `<span>· ${escapeHtml(agent)}</span>` : ""}`
+    const action = target
+      ? `<button type="button" class="drop-draft-copy" data-draft-prompt="${target}">${DRAFT_COPY_ICON}<span>Copy prompt</span></button>`
+      : `<aside class="callout drop-draft-warning" data-kind="warning"><p><code>::draft</code> needs ${id ? "a unique id" : "an id"} so a prompt can point at it, for example <code>::draft{#d1}</code>.</p></aside>`
+    return (
+      `<section class="drop-draft"${target ? ` id="draft-${target}" data-draft="${target}"` : ""}>` +
+      `<span class="drop-draft-tag"${author ? ` title="Notes by ${escapeHtml(author)}"` : ""}>Draft</span>` +
+      `<div class="drop-draft-body"${editable}><div class="drop-draft-notes">${notes}</div>` +
+      (reply ? `<div class="drop-draft-reply"><p class="drop-draft-reply-head">${head}</p>${reply}</div>` : "") +
+      `</div>${action}</section>`
+    )
+  }
 
 const EMBED_HEIGHT = { min: 120, max: 1600, default: 480 }
 
@@ -496,6 +554,7 @@ export async function renderMarkdownBody(
         alert: renderCallout,
         callout: renderCallout,
         caution: renderCallout,
+        draft: draftRenderer(countDraftIds(document.nodes), draftRanges(splitFrontmatter(markdown).body)),
         drop: renderDropEmbed,
         embed: renderEmbed,
         important: renderCallout,

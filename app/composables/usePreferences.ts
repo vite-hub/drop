@@ -120,5 +120,11 @@ export function useCopy() {
   }
 }
 
-export const usePillLayout = () =>
-  useCookie<PillLayout>("drop-pill-layout", { default: () => PILL_DEFAULT, maxAge: year, sameSite: "lax" })
+export function usePillLayout() {
+  const saved = useCookie<PillLayout>("drop-pill-layout", {
+    default: () => PILL_DEFAULT,
+    maxAge: year,
+    sameSite: "lax",
+  })
+  return computed({ get: () => currentPill(saved.value), set: (layout) => (saved.value = layout) })
+}

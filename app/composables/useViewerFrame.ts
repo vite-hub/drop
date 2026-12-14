@@ -1,7 +1,6 @@
 import { DOC_WIDTHS, type DocWidth, imageSource, planDocument } from "#shared/documents"
 import type { FrameMessage } from "#shared/frame-messages"
 import { awaitsPicker, injectRuntime, loadPicker, withVariantBar } from "#shared/plan-runtime"
-import { answeredBy } from "#shared/reply-faces"
 import { appLocation, appPageFor, appStaticPageFor, buildProjectDocument } from "#shared/project-bundle"
 import type { DropComment, DropDetail, DropRuntimeError } from "#shared/types"
 import type { ViewerTool } from "~/composables/useViewerAnnotations"
@@ -53,11 +52,17 @@ export function useViewerFrame(options: {
   swipe?: Ref<boolean>
   touch?: (message: Extract<FrameMessage, { type: "touch" }>, box: FrameBox) => void
   shortcut?: (key: string, tool?: ViewerTool) => boolean
+  skipLegacyShortcut?: (key: string, tool?: ViewerTool) => boolean
+  viewerShortcuts?: () => { keys: string[]; undo: boolean }
+  viewerShortcut?: (key: string) => void
   presence?: Presence
   unreadMessages?: Ref<Set<string>>
   neighbours?: () => readonly DropDetail[]
   heading?: (id: string, copy: boolean) => void
   question?: (id: string) => void
+  draftPrompt?: (id: string) => void
+  draftMode?: Ref<boolean>
+  draftWrite?: (write: Extract<FrameMessage, { type: "draft-write" }>["write"]) => Promise<boolean | "unchanged">
   docAction?: (action: "markdown" | "download" | "pdf") => void
   docIntent?: (what: "markdown" | "folder") => void
   docCopied?: (ok: boolean, error?: string) => void
@@ -77,6 +82,7 @@ export function useViewerFrame(options: {
   const mounted = useMounted()
   const dark = computed(() => colorMode.value === "dark")
   const isApp = computed(() => drop.value.kind === "app")
+  const viewerKeysAllowed = () => drop.value.kind === "markdown" || drop.value.kind === "image"
   const mediaPath = computed(() => (isApp.value ? location.value.replace(/[?#].*$/s, "") : null))
   const mediaScope = computed(() => {
     const path = mediaPath.value
@@ -429,6 +435,15 @@ export function useViewerFrame(options: {
       case "question":
         if (drop.value.kind === "markdown") options.question?.(message.id)
         return
+      case "draft-prompt":
+        if (drop.value.kind === "markdown") options.draftPrompt?.(message.id)
+        return
+      case "draft-write":
+        if (drop.value.kind !== "markdown" || !options.draftWrite) return send({ type: "draft-failed" })
+        void options.draftWrite(message.write).then((saved) => {
+          return saved === true || send({ type: saved ? "draft-unchanged" : "draft-failed" })
+        })
+        return
       case "doc-action":
         if (drop.value.kind === "markdown") options.docAction?.(message.action)
         return
@@ -487,8 +502,18 @@ export function useViewerFrame(options: {
         return
       case "touch":
         return options.touch?.(message, box)
+      case "viewer-shortcut":
+        if (
+          import.meta.client &&
+          viewerKeysAllowed() &&
+          options.viewerShortcuts &&
+          document.activeElement === frame.value
+        )
+          options.viewerShortcut?.(message.key)
+        return
       case "key":
         if (message.key === "meta_k") return options.palette?.()
+        if (options.skipLegacyShortcut?.(message.key, message.tool)) return
         if (message.key === "z")
           return isApp.value && (message.tool ?? "browse") === "browse" ? undefined : options.toggleZen?.()
         if (message.key === "Escape" && options.escape?.()) return
@@ -553,10 +578,9 @@ export function useViewerFrame(options: {
   function activityFor(n: number) {
     const person = options.presence?.threads.value.get(n)
     if (!person) return
-    const image = person.image && URL.parse(person.image, window.location.origin)
-    return { ...person, image: image && image.protocol === "https:" ? image.href : null }
+    return { ...person, image: frameAvatar(person.image) }
   }
-  watch([ready, options.pinned, () => options.presence?.threads.value, () => options.unreadMessages?.value], () => {
+  watchEffect(() => {
     if (ready.value)
       send({
         type: "markers",
@@ -604,7 +628,7 @@ export function useViewerFrame(options: {
             image: authorImage,
             body,
             replies: replies.length,
-            ...answeredBy({ authorId, agent, replies }, window.location.origin),
+            ...answeredBy({ authorId, agent, replies }),
             activity: activityFor(n),
             unread: replies.some((reply) => options.unreadMessages?.value.has(reply.id)),
             ...(delivery ? { waiting: delivery.status } : {}),
@@ -619,6 +643,10 @@ export function useViewerFrame(options: {
     [ready, openThread, () => options.threadOverCard?.value],
     () =>
       ready.value && send({ type: "active", id: openThread.value, covered: options.threadOverCard?.value ?? false }),
+  )
+  watch(
+    [frame, () => ready.value && viewerKeysAllowed() && options.viewerShortcuts?.()],
+    ([, shortcuts]) => shortcuts && send({ type: "viewer-shortcuts", ...shortcuts }),
   )
   watch(
     [ready, annotations.frameTool, () => options.clickComments?.value],
@@ -673,6 +701,10 @@ export function useViewerFrame(options: {
     () => ready.value && send({ type: "inset", right: options.inset.value, bottom: options.bottom.value }),
   )
   watch([ready, options.width], () => ready.value && send({ type: "width", column: DOC_WIDTHS[options.width.value] }))
+  watch(
+    [ready, () => options.draftMode?.value ?? false, () => drop.value.version],
+    ([loaded, on]) => loaded && drop.value.kind === "markdown" && send({ type: "draft-mode", on }),
+  )
   watch(
     [ready, () => options.zen?.value ?? false],
     ([loaded, zen]) => loaded && drop.value.kind === "markdown" && send({ type: "zen", on: zen }),

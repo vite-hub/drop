@@ -1,9 +1,9 @@
-import { and, eq, sql } from "drizzle-orm"
+import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm"
 import type { H3Event } from "vite-hub/server"
 import { isbot } from "isbot"
 import { db } from "vite-hub/database"
 import { useServerEnv } from "vite-hub/env"
-import { DAY_MS, DEFAULT_EXPIRY_DAYS, expiresAt } from "#shared/expiry"
+import { DAY_MS, DEFAULT_EXPIRY_DAYS, expiresAt, lifetimeDays } from "#shared/expiry"
 import { drops } from "../databases/default/index"
 import type { DropRow } from "./drops/types"
 import type { Identity } from "./identity"
@@ -24,6 +24,13 @@ type ExpiryFields = Pick<typeof drops.$inferSelect, "createdAt" | "lastAccessedA
 export function isExpired(row: ExpiryFields, now: number, days: number) {
   const at = expiresAt(row, days)
   return at !== null && at <= now
+}
+
+export function inTrash(days: number, now = Date.now()) {
+  if (!days) return isNotNull(drops.trashedAt)
+  const deadline = sql`coalesce(${drops.lastAccessedAt}, ${drops.createdAt}) + CASE ${drops.lifetime}
+    WHEN 'temporary' THEN ${lifetimeDays("temporary", days) * DAY_MS} WHEN 'review' THEN ${lifetimeDays("review", days) * DAY_MS} END`
+  return or(isNotNull(drops.trashedAt), and(isNull(drops.parentId), sql`ifnull(${deadline} <= ${now}, 0)`))!
 }
 
 export function isHumanVisit(headers: Headers, kind: "beacon" | "document") {

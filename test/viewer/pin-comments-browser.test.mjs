@@ -1,10 +1,14 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { chromium, webkit } from "playwright"
-import { test } from "vite-plus/test"
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test"
+import { computed, shallowRef } from "vue"
 import { PREVIEW_SANDBOX } from "../../app/utils/feedback.ts"
 import { planDocument } from "../../shared/documents.ts"
-import { answeredBy } from "../../shared/reply-faces.ts"
+import { answeredBy, frameAvatar } from "../../app/utils/frame-faces.ts"
+
+beforeEach(() => vi.stubGlobal("shallowRef", shallowRef))
+afterEach(() => vi.unstubAllGlobals())
 
 // The Pin comment style (view.style "pin"): text comments on a Markdown doc get an avatar pin in the gutter right of the
 // column, level with the quote's last line, instead of the margin's cards.
@@ -51,15 +55,11 @@ async function open(browser, width, list = markers, shown = view, content = html
   const escaped = document.replaceAll("&", "&amp;").replaceAll('"', "&quot;")
   const context = await browser.newContext({ viewport: { width, height: 900 } })
   await context.route("**/*", (route) =>
-    route.request().url() === "https://logo.test/agents/claude.svg"
+    new URL(route.request().url()).hostname === "drop.test"
       ? route.fulfill({
-          contentType: "image/svg+xml",
-          body: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>',
-        })
-      : new URL(route.request().url()).hostname === "drop.test"
-        ? route.fulfill({
-            contentType: "text/html; charset=utf-8",
-            body: `<style>body{margin:0}iframe{border:0;width:100vw;height:100vh}</style>
+          headers: { "Content-Security-Policy": "img-src data:" },
+          contentType: "text/html; charset=utf-8",
+          body: `<style>body{margin:0}iframe{border:0;width:100vw;height:100vh}</style>
             <iframe sandbox="${PREVIEW_SANDBOX}" srcdoc="${escaped}"></iframe>
             <script>window.posts = []; addEventListener("message", (e) => {
               if (!e.data?.__drop) return;
@@ -82,8 +82,8 @@ async function open(browser, width, list = markers, shown = view, content = html
                 frame.postMessage({ __drop: true, type: "settle" }, "*");
               });
             };</script>`,
-          })
-        : route.abort(),
+        })
+      : route.abort(),
   )
   const page = await context.newPage()
   await page.goto("https://drop.test/")
@@ -510,18 +510,19 @@ test("a pin shows an agent that replied through the author's account, once, and 
     }))
     return text(id, quote, {
       replies: replies.length,
-      ...answeredBy({ authorId: "sara", agent: null, replies }, "https://drop.test"),
+      ...answeredBy({ authorId: "sara", agent: null, replies }),
     })
   }
+  await expect.poll(() => frameAvatar(claude.image)).toMatch(/^data:image\/svg\+xml,/)
   const list = [
     thread("c1", "one set of numbers", [claude]),
     thread("c2", "behind the new API", [claude, claude]),
     thread("c3", "We copy every comment", [null]),
   ]
-  assert.deepEqual(list[0].repliers, [{ name: "Claude", image: "https://drop.test/agents/claude.svg" }])
   const browser = await chromium.launch()
   try {
     const { frame } = await open(browser, 1440, list)
+    await frame.locator(".gp .chip img").nth(1).waitFor()
     const marks = await frame.evaluate(() =>
       [...document.querySelector("drop-comments").shadowRoot.querySelectorAll(".gp")].map((pin) => [
         pin.getAttribute("aria-label"),
@@ -530,26 +531,42 @@ test("a pin shows an agent that replied through the author's account, once, and 
     )
     assert.deepEqual(marks.sort(), [
       ["Comment by Sara Lindqvist, 2 comments", []],
-      ["Comment by Sara Lindqvist, 2 comments, answered by Claude", ["C"]],
-      ["Comment by Sara Lindqvist, 3 comments, answered by Claude", ["C"]],
+      ["Comment by Sara Lindqvist, 2 comments, answered by Claude", ["img"]],
+      ["Comment by Sara Lindqvist, 3 comments, answered by Claude", ["img"]],
     ])
   } finally {
     await browser.close()
   }
 }, 30_000)
 
+test("a working agent keeps its logo on the area pin when the frame only allows inline images", async () => {
+  const activity = computed(() => ({ name: "Codex", image: frameAvatar("/agents/codex.svg"), label: "Working" }))
+  await expect.poll(() => activity.value.image).toMatch(/^data:image\/svg\+xml,/)
+  const area = { ...text("c1", ""), kind: "area", selector: "article > h1", ow: 400, oh: 600, activity: activity.value }
+  const browser = await chromium.launch()
+  try {
+    const { frame } = await open(browser, 1240, [area])
+    const chip = frame.locator('[data-slot="comment-mark-pin"] [data-busy]')
+    await expect.poll(() => chip.locator("img").count()).toBe(1)
+    const logo = await chip.locator("img").boundingBox()
+    const dots = await chip.locator(".drop-dots").boundingBox()
+    assert.equal(dots.x + dots.width / 2, logo.x + logo.width / 2)
+    assert.ok(dots.y < logo.y + logo.height)
+  } finally {
+    await browser.close()
+  }
+})
+
 // A comment that doesn't get the margin's bubble keeps ViteHub's plain pin: from an earlier version, resolved, on an
 // area, or on a page too narrow for the margin. Its pin shows who answered all the same.
 test("a plain pin shows who answered, from an earlier version, resolved, on an area, and without a margin", async () => {
   const claude = { name: "Claude", image: "/agents/claude.svg" }
-  const agentAnswered = answeredBy(
-    {
-      authorId: "sara",
-      agent: null,
-      replies: [{ authorId: "sara", authorName: "Sara Lindqvist", authorImage: null, agent: claude }],
-    },
-    "https://logo.test",
-  )
+  await expect.poll(() => frameAvatar(claude.image)).toBeTruthy()
+  const agentAnswered = answeredBy({
+    authorId: "sara",
+    agent: null,
+    replies: [{ authorId: "sara", authorName: "Sara Lindqvist", authorImage: null, agent: claude }],
+  })
   const four = { repliers: [person("Ben Ortiz"), person("Cleo Park")], answered: 4 }
   const list = [
     text("c1", "one set of numbers", { earlier: true, replies: 1, ...agentAnswered }),
@@ -629,11 +646,11 @@ test("a malformed profile image does not interrupt document reply faces", () => 
     { authorId: "ben", authorName: "Ben Ortiz", authorImage: "https://", agent: null },
     { authorId: "sara", agent: { name: "Claude", image: "/agents/claude.svg" } },
   ]
-  assert.deepEqual(answeredBy({ authorId: "sara", agent: null, replies }, "https://drop.test"), {
+  assert.deepEqual(answeredBy({ authorId: "sara", agent: null, replies }), {
     answered: 2,
     repliers: [
       { name: "Ben Ortiz", image: null },
-      { name: "Claude", image: "https://drop.test/agents/claude.svg" },
+      { name: "Claude", image: frameAvatar("/agents/claude.svg") },
     ],
   })
 })

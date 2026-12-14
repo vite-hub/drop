@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import { beforeEach, test, vi } from "vite-plus/test"
 import {
   sql,
+  queries,
+  databaseCalls,
   state,
   migrate,
   reset,
@@ -12,8 +14,10 @@ import {
   deferring,
   settle,
 } from "../cost/harness.mjs"
-const { createDocDrop, findDrop, findDropAt, findDropByBlob, permissions, listDrops, publishApp } =
+const { createDocDrop, findDrop, findDropAt, findDropByBlob, permissions, listDrops, listTree, publishApp } =
   await import("../../server/utils/drops.ts")
+const { trashUsageSQL } = await import("../../server/utils/quota-sql.ts")
+const { default: emptyTrashHandler } = await import("../../server/api/trash.delete.ts")
 const { isHumanVisit, recordVisit } = await import("../../server/utils/expiry.ts")
 const { requireBlobAccess } = await import("../../server/utils/content-access.ts")
 const { default: detailHandler } = await import("../../server/api/drops/[id].get.ts")
@@ -21,6 +25,7 @@ const { default: patchHandler } = await import("../../server/api/drops/[id].patc
 const { default: deleteHandler } = await import("../../server/api/drops/[id].delete.ts")
 const { default: visitHandler } = await import("../../server/api/drops/[id]/visit.post.ts")
 const { default: cleanup } = await import("../../server/schedules/cleanup.ts")
+const { TREE_ROWS } = await import("../../shared/types.ts")
 const { DAY_MS, expiryLabel } = await import("../../shared/expiry.ts")
 
 migrate()
@@ -441,6 +446,125 @@ test("DROP_EXPIRY_DAYS=0 keeps every drop and hides expiry", async () => {
   const [summary] = await listDrops(who)
   assert.equal(summary.expiresAt, null)
   assert.equal(permissions(await findDrop("ancient"), null).view, true)
+})
+
+const trashUsage = () => sql.prepare(trashUsageSQL).get("owner", Date.now(), 14 * DAY_MS, 30 * DAY_MS)
+
+test("the Trash lists and empties all the quota counts, not just the 500 latest updated drops", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now })
+  state.who = who
+  for (let i = 0; i < 510; i++) insertDrop(`live-${i}`, { updated_at: now - i, lifetime: "keep" })
+  insertDrop("expired", { updated_at: 1, last_accessed_at: visitedDaysAgo(40) })
+  insertDrop("trashed", { updated_at: 1, trashed_at: now - 3 * DAY_MS, trash_reason: "deleted" })
+  insertDrop("folder", { kind: "folder", blob_key: null, updated_at: now, lifetime: "keep" })
+  insertDrop("inside", { parent_id: "folder", updated_at: 1, trashed_at: now - DAY_MS, trash_reason: "deleted" })
+  insertDrop("untouched", { updated_at: 1, lifetime: "keep" })
+  await deleteHandler(request("/api/drops/untouched", { method: "DELETE", id: "untouched" }))
+  assert.equal(
+    sql.prepare("SELECT updated_at AS at FROM drops WHERE id = 'untouched'").get().at,
+    1,
+    "moving a drop to the Trash leaves it as old as its last update",
+  )
+
+  const listed = (await listDrops(who, undefined, { trash: true })).map((drop) => drop.id)
+  assert.deepEqual(listed, ["untouched", "inside", "trashed", "expired"], "newest in the Trash first")
+  assert.equal(trashUsage().bytes, 4 * 8)
+
+  assert.deepEqual(await emptyTrashHandler(request("/api/trash", { method: "DELETE" })), { deleted: 4 })
+  assert.deepEqual({ ...trashUsage() }, { oldest: null, bytes: 0 })
+  assert.deepEqual(await listDrops(who, undefined, { trash: true }), [])
+  assert.deepEqual(["expired", "trashed", "inside", "untouched"].filter(exists), [])
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM drops").get().n, 511, "the live drops and the folder stay")
+})
+
+test("Empty Trash continues in separate requests for hundreds of drops and a wide folder", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now })
+  state.who = who
+  insertDrop("trashed-folder", { kind: "folder", blob_key: null, trashed_at: now })
+  for (let index = 0; index < 510; index++) insertDrop(`image-${index}`, { kind: "image", trashed_at: now })
+  for (let index = 0; index < 60; index++) insertDrop(`leaf-${index}`, { kind: "image", parent_id: "trashed-folder" })
+  assert.equal((await listDrops(who, undefined, { trash: true })).length, 511)
+
+  let path = "/api/trash"
+  let total = 0
+  for (let requestNumber = 0; requestNumber < 40; requestNumber++) {
+    const start = queries.length
+    const callsBefore = databaseCalls
+    const batch = await emptyTrashHandler(request(path, { method: "DELETE" }))
+    const calls = databaseCalls - callsBefore
+    assert.ok(calls <= 40, `${calls} database calls; reserve 10 of 50 for authentication and middleware`)
+    assert.ok(batch.deleted > 0 && batch.deleted <= 20)
+    assert.ok(queries.length - start < 1000, "even counting each statement in a D1 batch")
+    total += batch.deleted
+    if (requestNumber === 0) {
+      assert.ok(exists("trashed-folder"), "a wide folder is not deleted before its children")
+      insertDrop("newly-trashed", { trashed_at: now + 1 })
+      vi.setSystemTime(now + 1)
+    }
+    if (batch.next === undefined) break
+    path = `/api/trash?before=${batch.next}`
+  }
+  assert.equal(total, 571)
+  assert.equal(trashUsage().bytes, 8, "the next operation, not this one, owns the newly trashed bytes")
+  assert.deepEqual(await emptyTrashHandler(request("/api/trash", { method: "DELETE" })), { deleted: 1 })
+  assert.equal(trashUsage().bytes, 0)
+})
+
+test("an already trashed attachment of a live doc is visible and can be restored", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now })
+  state.who = who
+  insertDrop("live-doc", { lifetime: "keep" })
+  insertDrop("adopted-image", { kind: "image", parent_id: "live-doc", trashed_at: now })
+  assert.deepEqual(
+    (await listDrops(who, undefined, { trash: true })).map((row) => row.id),
+    ["adopted-image"],
+  )
+  await patchHandler(
+    request("/api/drops/adopted-image", {
+      method: "PATCH",
+      id: "adopted-image",
+      body: { trashed: false },
+    }),
+  )
+  assert.deepEqual(await emptyTrashHandler(request("/api/trash", { method: "DELETE" })), { deleted: 0 })
+  assert.ok(exists("adopted-image"))
+  assert.ok(exists("live-doc"))
+})
+
+test("the sidebar counts every live root and includes an open drop beyond the first 500", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now })
+  for (let i = 0; i < 510; i++) insertDrop(`live-${i}`, { updated_at: now - i })
+  insertDrop("team", { kind: "folder", team_folder: 1 })
+  insertDrop("nested", { parent_id: "team" })
+  insertDrop("other", { owner_id: "someone" })
+  insertDrop("trashed", { trashed_at: now })
+  insertDrop("expired", { last_accessed_at: visitedDaysAgo(40) })
+
+  const tree = await listTree(who, undefined, "live-509")
+  assert.equal(tree.total, 510)
+  assert.deepEqual(
+    tree.drops.map((drop) => drop.id),
+    [...Array.from({ length: TREE_ROWS }, (_, i) => `live-${i}`), "live-509"],
+  )
+  assert.equal((await listTree(who, undefined, "other")).drops.length, TREE_ROWS)
+})
+
+test("drops in the Trash don't take the 500 slots of the drop list", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now })
+  for (let i = 0; i < 510; i++)
+    insertDrop(`gone-${i}`, { updated_at: now - i, trashed_at: now - i, trash_reason: "deleted" })
+  insertDrop("lapsed", { updated_at: now, last_accessed_at: visitedDaysAgo(40) })
+  insertDrop("kept", { updated_at: 1, lifetime: "keep", last_accessed_at: visitedDaysAgo(400) })
+  assert.deepEqual(
+    (await listDrops(who)).map((drop) => drop.id),
+    ["kept"],
+  )
+  const tree = await listTree(who)
+  assert.deepEqual(
+    tree.drops.map((drop) => drop.id),
+    ["kept"],
+  )
+  assert.equal(tree.total, 1)
 })
 
 test("cleanup runs only on its cron, so nobody can start it with a later date and purge the trash early", () => {

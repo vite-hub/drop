@@ -8,9 +8,9 @@ const dev = import.meta.dev
 
 <template>
   <header class="sticky top-0 z-30 border-b border-default bg-default">
-    <div class="mx-auto flex h-14 items-center gap-3 px-4 sm:gap-4 sm:px-6" :class="wide ? 'max-w-6xl' : 'max-w-5xl'">
-      <div class="flex items-center gap-2.5">
-        <NuxtLink class="flex items-center gap-2 font-semibold tracking-tight text-highlighted" to="/">
+    <div class="mx-auto flex h-14 items-center gap-1 px-2 sm:gap-4 sm:px-6" :class="wide ? 'max-w-6xl' : 'max-w-5xl'">
+      <div class="flex items-center gap-1 sm:gap-2.5">
+        <NuxtLink class="flex items-center gap-1 font-semibold tracking-tight text-highlighted sm:gap-2" to="/">
           <DropMark class="h-5 w-7" />
           <span>Drop</span>
         </NuxtLink>
@@ -25,7 +25,7 @@ const dev = import.meta.dev
           <ViteHubMark class="size-3.5" /><span class="hidden sm:inline">ViteHub</span>
         </a>
       </div>
-      <div class="ml-auto flex items-center gap-1">
+      <div class="ml-auto flex items-center sm:gap-1">
         <UiButton
           variant="ghost"
           size="sm"
