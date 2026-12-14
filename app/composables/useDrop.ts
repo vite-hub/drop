@@ -364,13 +364,15 @@ function useDrop(id: MaybeRefOrGetter<string>, version?: MaybeRefOrGetter<number
   }
   async function writeDraft(input: DraftWrite) {
     try {
-      const next = await $fetch<DropSummary & { draft: string; unchanged?: boolean }>(
+      const next = await $fetch<DropSummary & { draft: string; note?: string; unchanged?: boolean }>(
         `/api/drops/${toValue(id)}/drafts`,
         { method: "POST", body: { ...input, base: drop.data.value?.version } },
       )
       if (next.unchanged) return "unchanged" as const
       await reloadVersion()
-      notify.say(`Published v${next.version} with draft #${next.draft}`)
+      notify.say(
+        next.note ? `Published v${next.version}: ${next.note}` : `Published v${next.version} with draft #${next.draft}`,
+      )
       return true
     } catch (error) {
       notify.fail("Couldn't save the draft", error)

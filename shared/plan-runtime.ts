@@ -1383,6 +1383,17 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     e.stopPropagation();
     post({ type: "draft-prompt", id: button.dataset.draftPrompt });
   });
+  // Use, Use notes, Edit and the trash, for people who can change the doc: Drop turns them on and publishes the change.
+  document.addEventListener("click", (e) => {
+    const button = e.target && e.target.closest ? e.target.closest("[data-draft-act]") : null;
+    const section = button && button.closest("section.drop-draft[data-draft]");
+    if (!section) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const act = button.dataset.draftAct;
+    if (act === "edit-reply") return void (!draftOpen && editReply(section));
+    if (!draftOpen) post({ type: "draft-act", act, id: section.dataset.draft });
+  });
   // Draft mode (D, or Draft in Drop's bar): a click on a paragraph opens a draft under it, and a click on a draft's notes
   // edits them. Drop draws its Markdown editor over the box, so this page only holds the place: it reports where the box
   // is as the page scrolls, and grows the box to the editor's height. Drop saves the notes as a new version.
@@ -1439,7 +1450,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const box = document.createElement("section");
     box.className = "drop-draft";
     box.dataset.draftComposer = "";
-    box.innerHTML = '<span class="drop-draft-tag">Draft</span><div class="drop-draft-body"><div class="drop-draft-notes"></div></div><span class="drop-draft-hint" aria-hidden="true">↵ Save · Esc</span>';
+    box.innerHTML = '<span class="drop-draft-lead"><span class="drop-draft-tag">Draft</span></span><div class="drop-draft-body"><div class="drop-draft-notes"></div></div><span class="drop-draft-hint" aria-hidden="true">↵ Save · Esc</span>';
     after.after(box);
     openDraft({ op: "add", anchor }, box.querySelector(".drop-draft-notes"), "", { box });
   }
@@ -1447,8 +1458,16 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const body = section.querySelector(":scope > .drop-draft-body[data-draft-source]");
     const notes = body && body.querySelector(":scope > .drop-draft-notes");
     if (!notes) return false;
-    section.dataset.draftEditing = "";
+    section.dataset.draftEditing = "notes";
     openDraft({ op: "edit", id: section.dataset.draft }, notes, body.dataset.draftSource, { section });
+    return true;
+  }
+  function editReply(section) {
+    const reply = section.querySelector(":scope > .drop-draft-reply[data-draft-reply-source]");
+    const text = reply && reply.querySelector(":scope > .drop-draft-reply-text");
+    if (!text) return false;
+    section.dataset.draftEditing = "reply";
+    openDraft({ op: "reply", id: section.dataset.draft }, text, reply.dataset.draftReplySource, { section });
     return true;
   }
   function setDraftMode(on) {
@@ -1460,7 +1479,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   document.addEventListener("click", (e) => {
     if (!draftMode) return;
     const target = e.target instanceof Element ? e.target : null;
-    if (!target || target.closest("[data-draft-prompt]")) return;
+    if (!target || target.closest("[data-draft-prompt], [data-draft-act]")) return;
     e.preventDefault();
     e.stopPropagation();
     // While a draft is open, a click elsewhere only leaves it: Drop saves it when its editor loses focus.
@@ -1470,6 +1489,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     while (top && top.parentElement !== article) top = top.parentElement;
     if (!top) return;
     if (top.matches("section.drop-draft[data-draft]") && target.closest(".drop-draft-notes") && editDraft(top)) return;
+    if (top.matches("section.drop-draft[data-draft]") && target.closest(".drop-draft-reply-text") && editReply(top)) return;
     newDraft(top);
   }, true);
   document.addEventListener("drop:morphed", () => { draftOpen = null; draftResize?.disconnect(); setDraftMode(draftMode); });
@@ -1477,6 +1497,10 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const m = e.data;
     if (!m || !m.__drop || e.source !== parent) return;
     if (m.type === "draft-mode") setDraftMode(m.on === true);
+    if (m.type === "draft-tools") {
+      if (m.on === true) document.documentElement.dataset.dropDraftTools = "";
+      else delete document.documentElement.dataset.dropDraftTools;
+    }
     if (m.type === "draft-close") closeDraft();
     if (m.type === "draft-size" && draftOpen && typeof m.height === "number") {
       draftOpen.notes.style.minHeight = Math.max(0, Math.min(m.height, 100000)) + "px";

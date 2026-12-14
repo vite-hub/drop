@@ -27,9 +27,9 @@ beforeAll(async () => {
 })
 afterAll(() => browser?.close())
 
-async function open() {
-  const { html } = await renderMarkdownCached("draft-mode.md", async () => source)
-  const escaped = planDocument("markdown", source, false, html)
+async function open(markdown = source, name = "draft-mode.md") {
+  const { html } = await renderMarkdownCached(name, async () => markdown)
+  const escaped = planDocument("markdown", markdown, false, html)
     .replace("</head>", `<style>${styles}</style></head>`)
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;")
@@ -154,5 +154,87 @@ test("D in the page is Drop's Draft key, and Shift+D its Download key", async ()
   await page.keyboard.press("Shift+D")
   await page.waitForFunction(() => window.posts.some((m) => m.type === "key" && m.key === "D"))
   assert.equal((await page.evaluate(() => window.posts.filter((m) => m.type === "key" && m.key === "d"))).length, 1)
+  await page.close()
+})
+
+const answered = `# Trip
+
+Intro.
+
+::draft{#d2 author="Fran" agent="Claude"}
+Where do we park?
+
+#reply
+Ask the **host** about the second car.
+::
+
+The end.
+`
+
+test("an answered draft offers Use, Edit, Use notes and the trash to people Drop lets change it", async () => {
+  const { page, frame, posted, nextPost } = await open(answered, "draft-answered.md")
+  const draft = frame.locator("section[data-draft='d2']")
+  const use = draft.locator("[data-draft-act='use-reply']")
+  const trash = draft.locator("[data-draft-act='delete']")
+  assert.equal(await use.isVisible(), false, "readers don't see the tools")
+  assert.equal(await trash.isVisible(), false)
+
+  await page.evaluate(() => window.toFrame({ type: "draft-tools", on: true }))
+  await use.waitFor()
+  const [tag, bin, reply, useBox, copyBox, actions] = await Promise.all(
+    [
+      draft.locator(".drop-draft-tag"),
+      trash,
+      draft.locator(".drop-draft-reply"),
+      use,
+      draft.locator(".drop-draft-copy"),
+      draft.locator(".drop-draft-reply-actions"),
+    ].map((el) => el.boundingBox()),
+  )
+  if (process.env.DRAFT_SHOT) await page.screenshot({ path: process.env.DRAFT_SHOT })
+  assert.ok(bin.x + bin.width <= tag.x, "the trash sits next to the Draft label")
+  assert.ok(Math.abs(bin.y + bin.height / 2 - (tag.y + tag.height / 2)) <= 1)
+  assert.ok(useBox.x >= reply.x + reply.width, "Use sits right of the reply")
+  const notesRow = await draft.locator(".drop-draft-body").boundingBox()
+  assert.ok(reply.y - (notesRow.y + notesRow.height) <= 8, "the reply follows the notes without a gap")
+  assert.ok(Math.abs(useBox.x - copyBox.x) <= 1, "in the column of Copy prompt")
+  assert.ok(Math.abs(actions.y - reply.y) <= 1, "Edit and Use start level with the reply's header")
+
+  await trash.click()
+  assert.deepEqual(await nextPost("draft-act", 0), { __drop: true, type: "draft-act", act: "delete", id: "d2" })
+  await use.click()
+  assert.equal((await nextPost("draft-act", 1)).act, "use-reply")
+  await draft.locator("[data-draft-act='use-notes']").click()
+  assert.equal((await nextPost("draft-act", 2)).act, "use-notes")
+
+  // Edit opens the reply in Drop's editor, even outside Draft mode: Drop turns Draft on.
+  await draft.locator("[data-draft-act='edit-reply']").click()
+  const opened = await nextPost("draft-open", 0)
+  assert.deepEqual(opened.write, { op: "reply", id: "d2" })
+  assert.equal(opened.source, "Ask the **host** about the second car.")
+  const text = draft.locator(".drop-draft-reply-text")
+  const box = await text.evaluate((el) => el.getBoundingClientRect().toJSON())
+  assert.deepEqual([opened.rect.left, opened.rect.top].map(Math.round), [box.left, box.top].map(Math.round))
+  assert.equal(await draft.getAttribute("data-draft-editing"), "reply")
+  assert.equal(await text.evaluate((el) => getComputedStyle(el).visibility), "hidden")
+  assert.equal(await draft.locator(".drop-draft-notes").evaluate((el) => getComputedStyle(el).visibility), "visible")
+  await page.evaluate(() => window.toFrame({ type: "draft-close" }))
+  await frame.waitForFunction(() => !document.querySelector("[data-draft-editing]"))
+
+  // In Draft mode a click on the reply edits it, and the tools still act instead of opening a new draft.
+  await page.evaluate(() => window.toFrame({ type: "draft-mode", on: true }))
+  await frame.waitForFunction(() => "dropDraftMode" in document.documentElement.dataset)
+  await text.click()
+  assert.deepEqual((await nextPost("draft-open", 1)).write, { op: "reply", id: "d2" })
+  await page.evaluate(() => window.toFrame({ type: "draft-close" }))
+  await frame.waitForFunction(() => !document.querySelector("[data-draft-editing]"))
+  await use.click()
+  assert.equal((await nextPost("draft-act", 3)).act, "use-reply")
+  assert.equal(await frame.locator("[data-draft-composer]").count(), 0)
+  assert.equal((await posted("draft-open")).length, 2)
+
+  await page.evaluate(() => window.toFrame({ type: "draft-tools", on: false }))
+  await frame.waitForFunction(() => !("dropDraftTools" in document.documentElement.dataset))
+  assert.equal(await use.isVisible(), false)
   await page.close()
 })

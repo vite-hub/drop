@@ -72,6 +72,8 @@ export function useViewerFrame(options: {
   draftMode?: Ref<boolean>
   draftOpen?: (open: { write: DraftTarget; source: string; place: DraftPlace }) => void
   draftMove?: (place: DraftPlace) => void
+  draftAct?: (act: Extract<FrameMessage, { type: "draft-act" }>["act"], id: string) => void
+  draftTools?: Ref<boolean>
   docAction?: (action: "markdown" | "download" | "pdf") => void
   docIntent?: (what: "markdown" | "folder") => void
   docCopied?: (ok: boolean, error?: string) => void
@@ -463,6 +465,9 @@ export function useViewerFrame(options: {
       case "draft-rect":
         if (drop.value.kind === "markdown") options.draftMove?.(draftPlace(message.rect, box))
         return
+      case "draft-act":
+        if (drop.value.kind === "markdown") options.draftAct?.(message.act, message.id)
+        return
       case "doc-action":
         if (drop.value.kind === "markdown") options.docAction?.(message.action)
         return
@@ -723,6 +728,10 @@ export function useViewerFrame(options: {
   watch(
     [ready, () => options.draftMode?.value ?? false, () => drop.value.version],
     ([loaded, on]) => loaded && drop.value.kind === "markdown" && send({ type: "draft-mode", on }),
+  )
+  watch(
+    [ready, () => options.draftTools?.value ?? false, () => drop.value.version],
+    ([loaded, on]) => loaded && drop.value.kind === "markdown" && send({ type: "draft-tools", on }),
   )
   watch(
     [ready, () => options.zen?.value ?? false],

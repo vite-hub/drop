@@ -8,7 +8,13 @@ import { LIVE_EDITOR_KIT } from "#shared/live-editor"
 import type { DraftPlace } from "~/composables/useViewerFrame"
 import "#shared/typeset.css"
 
-const props = defineProps<{ source: string; place: DraftPlace; storageKey: string; saving: boolean }>()
+const props = defineProps<{
+  source: string
+  place: DraftPlace
+  storageKey: string
+  saving: boolean
+  part?: "notes" | "reply"
+}>()
 const emit = defineEmits<{ commit: [markdown: string]; discard: []; size: [height: number] }>()
 const prompt = usePrompt()
 
@@ -81,7 +87,12 @@ onMounted(async () => {
   const current = new Editor({
     extensions: [
       ...codec.extensions(),
-      Placeholder.configure({ placeholder: "Write your notes for this part. Ctrl+Enter starts a new paragraph." }),
+      Placeholder.configure({
+        placeholder:
+          props.part === "reply"
+            ? "Write the paragraph. Ctrl+Enter starts a new paragraph."
+            : "Write your notes for this part. Ctrl+Enter starts a new paragraph.",
+      }),
       DraftKeys,
     ],
     content,
@@ -153,7 +164,12 @@ provide(viewerEditorControls, {
 <template>
   <div ref="root" class="typeset comark-typeset fixed z-20 origin-top-left" :style="style" data-draft-notes-editor>
     <section class="drop-draft drop-draft-overlay">
-      <div class="drop-draft-notes" :data-saving="saving ? '' : undefined" :aria-busy="saving">
+      <div
+        class="drop-draft-notes"
+        :data-part="part ?? 'notes'"
+        :data-saving="saving ? '' : undefined"
+        :aria-busy="saving"
+      >
         <MarkdownEditor v-if="editor" :editor="editor" />
       </div>
     </section>
@@ -169,6 +185,15 @@ provide(viewerEditorControls, {
 .typeset .drop-draft-overlay .drop-draft-notes {
   min-height: 2.25rem;
   box-shadow: 0 0 0 2px var(--drop-draft-line);
+}
+
+/* A reply reads as it does in the doc, upright and in the text colour, over the reply box the doc still draws. */
+.typeset .drop-draft-overlay .drop-draft-notes[data-part="reply"] {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-style: normal;
 }
 
 .drop-draft-overlay .drop-draft-notes[data-saving] {

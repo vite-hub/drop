@@ -141,6 +141,8 @@ A draft is a person's notes for a part of the doc that isn't written yet. It sho
 
 People who can edit the doc add drafts in place: they turn on **Draft** in the bottom bar (or press D), click a paragraph, and write in Drop's Markdown editor. Enter saves, Ctrl+Enter starts a new paragraph, and Esc discards. A click on a draft's notes edits them. The block lands under that paragraph and each save publishes a new version. You find it in the Markdown like any other draft.
 
+Once a draft has a reply, the person decides what stays. **Use** puts the reply in the doc as normal text in place of the whole draft, **Use notes** does the same with the notes, **Edit** opens the reply in the editor, and the trash by the Draft label deletes the draft. Each of these publishes a new version, so the draft is still in the history.
+
 ```md
 ::draft{#d1 author="Fran"}
 Something small near the beach, not a big hotel. Needs parking.
@@ -154,11 +156,13 @@ When a prompt asks you to address a draft:
 
 - **Read the latest version** with `read_drop` and find `::draft{#d1}`.
 - **Never change the notes.** They are the person's words: don't reword, shorten, fix, move, or delete them, and leave every other draft as it is.
-- **Write your paragraph in the `#reply` slot** of that draft, after the notes, and set `agent` to your name: `::draft{#d1 author="Fran" agent="Claude"}`. Replace an earlier reply; don't add a second one.
+- **Write your paragraph in the `#reply` slot** of that draft, after the notes, and set `agent` to your name: `::draft{#d1 author="Fran" agent="Claude"}`. Replace an earlier reply; don't add a second one, and remove `stale` and `edited` from the draft when you publish.
+- **`stale`** means the notes changed after the last reply was written: write the reply again from the notes as they are now.
+- **`edited="Name"`** means that person rewrote the reply and is asking you for another pass: start from their version, keep their changes, and check it against the notes.
 - **Write from the notes only.** Keep every point they make and add none they don't. Where they ask a question or leave something open, keep it open.
 - **Publish the next version** with `previous` and `base`, and say in the changelog which draft you addressed.
 
-`id` names the draft in the prompt: letters, digits, `-` and `_`, up to 40. Give each draft a unique ID in the document. Drafts without a valid, unique ID show their notes and reply but offer no Copy prompt. `author` names who wrote the notes.
+`id` names the draft in the prompt: letters, digits, `-` and `_`, up to 40. Give each draft a unique ID in the document. Drafts without a valid, unique ID show their notes and reply but offer no Copy prompt. `author` names who wrote the notes. Drop sets `stale` and `edited` itself when people change the notes or the reply in the viewer.
 
 ## Interactive drops
 
