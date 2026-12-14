@@ -7,6 +7,24 @@ const source = readFileSync(new URL("../../app/components/DropViewer.vue", impor
 const block = source.match(/onMounted\(async \(\) => \{\n {2}if \(route\.query\.share !== "1"\)[\s\S]*?\n\}\)\n/)[0]
 const run = new Function("onMounted", "route", "setQuery", "site", "nextTick", "openShare", block)
 
+test("Copy and Share keep the selected reply only on its own thread", () => {
+  const selection = source.match(/const currentLink = [\s\S]*?(?=\nfunction openShare)/)[0]
+  const current = new Function(
+    "computed",
+    "site",
+    "link",
+    "threadComment",
+    "route",
+    "textValue",
+    `${selection}\nreturn currentLink`,
+  )
+  const route = { query: { comment: "1", reply: "m+2" } }
+  const site = { link: (base, comment) => `${base}?preview=pr42&comment=${comment.n}` }
+  const url = (n) => new URL(current((read) => read(), site, ref("https://drop.test/"), ref({ n }), route, String))
+  assert.equal(url(1).searchParams.get("reply"), "m+2")
+  assert.equal(url(2).searchParams.has("reply"), false)
+})
+
 async function visit(query, site = false) {
   const calls = []
   const preview = ref(undefined)

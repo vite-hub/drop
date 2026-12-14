@@ -223,7 +223,9 @@ describe("linked", () => {
     await ask({ type: "open", what: "copy-link", path, comment: 5, reply: "a+b" })
     expect(popup).toHaveBeenCalledWith(
       expect.objectContaining({
-        url: expect.stringContaining(`/review/open?copy=&path=${encodeURIComponent(path)}&comment=5&reply=a%2Bb#review-`),
+        url: expect.stringContaining(
+          `/review/open?copy=&path=${encodeURIComponent(path)}&comment=5&reply=a%2Bb#review-`,
+        ),
       }),
     )
   })

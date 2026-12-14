@@ -1607,7 +1607,14 @@ const readerId = computed(
 )
 const waiting = computed(() => waitingForAnswer(publishedComments.value, { me: readerId.value }))
 const prompt = () => feedbackPrompt(feedbackUrl(drop.value, feedbackLink.value), waiting.value, pageErrors.value.length)
-const currentLink = computed(() => site?.link(link.value, threadComment.value) ?? link.value)
+const currentLink = computed(() => {
+  if (!site) return link.value
+  const comment = threadComment.value
+  const url = new URL(site.link(link.value, comment))
+  const reply = textValue(route.query.reply)
+  if (reply && comment?.n === Number(route.query.comment)) url.searchParams.set("reply", reply)
+  return url.href
+})
 function openShare(event?: MouseEvent) {
   shareLink.value = currentLink.value
   const control = event?.currentTarget
