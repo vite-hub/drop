@@ -59,6 +59,7 @@ import {
   storageFailure,
 } from "./drops"
 import { type Identity, roleOf } from "./identity"
+import { notifyQueues } from "./inbox-notices"
 import { background, logDrop } from "./logs"
 import { isMember, membersOnly } from "./members"
 import { teamsOf } from "./teams"
@@ -519,6 +520,7 @@ export async function createSiteDrop(
       decisionsRevisedAt: null,
     }
     await quota.commit([db.insert(drops).values(row), ...(folder ? [touchFolder(folder.id, now)] : [])])
+    if (!row.role) await notifyQueues(event, row.parentId)
     logDrop(event, row, { change: "create" })
     return row
   })

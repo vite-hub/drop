@@ -12,6 +12,7 @@ import { embedResponse, openedEmbeds } from "./embed-access"
 import { expiryPolicy, renewDrop } from "./expiry"
 import { MAX_FOLDER_DESCRIPTION, moveNode, planFolderOrder, planPlacement, requireFolder } from "./folders"
 import type { Identity } from "./identity"
+import { notifyQueues } from "./inbox-notices"
 import { logDrop } from "./logs"
 import { linkAddress } from "./link-items"
 import { isAttachment, itemCounts, parentNode, resolveNode, rootOf, uniqueSlug } from "./nodes"
@@ -139,6 +140,8 @@ export async function updateDrop(found: DropRow, who: Identity, body: DropChange
       : {}
   if (drop.parentId && Object.keys(share).length) drop = (await findDrop(drop.id, event)) ?? drop
   else drop = { ...drop, ...change, raw: { ...own, ...change } }
+  if (drop.kind === "folder") await notifyQueues(event, drop.id)
+  else await notifyQueues(event, found.parentId, drop.parentId)
   const fields = Object.keys(body)
   const only = fields.length === 1 && body.trashed !== undefined
   logDrop(event, drop, { change: only ? (body.trashed ? "trash" : "restore") : "update", fields })

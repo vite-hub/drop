@@ -10,6 +10,7 @@ const { default: readPut } = await import("../../server/api/inbox/read.put.ts")
 const { default: followPut } = await import("../../server/api/inbox/follow.put.ts")
 const { default: conversationGet } = await import("../../server/api/inbox/conversation.get.ts")
 const { addThread, editMessage, findThread, replyTo } = await import("../../server/utils/comments.ts")
+const { updateDrop } = await import("../../server/utils/drop-update.ts")
 const { findDrop } = await import("../../server/utils/drops.ts")
 const { publishApp } = await import("../../server/utils/drops/write.ts")
 const { planFolderOrder } = await import("../../server/utils/folders.ts")
@@ -105,6 +106,7 @@ async function answerThread(thread, as, body = "Right", mentions = []) {
 async function known(id, ...people) {
   for (const one of people) await say(id, one, "Hello")
 }
+const notifications = () => state.notices.filter(({ definition }) => definition === "inbox").map(({ users }) => users)
 const kinds = (page) => page.items.map((item) => [item.kind, item.author.id])
 
 test("the migration adds the tables, and deleting a drop, a message or an account takes their rows with them", () => {
@@ -161,6 +163,10 @@ test("a reply reaches the author of the thread and of the comment before it, onc
   assert.deepEqual(kinds(await inbox(ada)), [["reply", "bob"]])
   const last = await findThread(thread.id)
   await answerThread(last, cy, "Second")
+  assert.deepEqual(
+    notifications().map((ids) => ids.toSorted()),
+    [["ada"], ["ada", "bob"]],
+  )
   assert.deepEqual(kinds(await inbox(ada)), [
     ["reply", "cy"],
     ["reply", "bob"],
@@ -476,6 +482,9 @@ test("messages arrive at the addressed account and failed delivery is reported",
   const missing = await send(ada, { to: "nobody@example.com", body: "Hello?" })
   assert.equal(missing.status, 404)
   assert.ok(!missing.body.conversationId)
+  assert.deepEqual(state.notices, [
+    { definition: "inbox", room: "items", body: { type: "inbox" }, users: ["bob", "ada"] },
+  ])
   assert.equal(sql.prepare("SELECT count(*) AS n FROM inbox_messages").get().n, 1)
   const [item] = (await inbox(bob)).items
   assert.deepEqual(
@@ -486,6 +495,24 @@ test("messages arrive at the addressed account and failed delivery is reported",
   assert.deepEqual((await inbox(ada)).items, [])
   await markRead(bob, [item.id])
   assert.equal((await inbox(bob)).items[0].read, true)
+  await markRead(bob, [item.id])
+  assert.deepEqual(notifications(), [["bob", "ada"], ["bob"]])
+})
+
+test("a missing or unreachable realtime driver leaves delivered messages in the Inbox", async () => {
+  try {
+    state.realtime = false
+    assert.equal((await send(ada, { to: bob.email, body: "Offline" })).status, 200)
+    assert.deepEqual(notifications(), [])
+    state.realtime = true
+    state.failRealtimeDelivery = true
+    assert.equal((await send(ada, { to: bob.email, body: "Unreachable" })).status, 200)
+    assert.deepEqual(notifications(), [["bob", "ada"]])
+    assert.equal((await inbox(bob)).items.length, 2)
+  } finally {
+    delete state.realtime
+    delete state.failRealtimeDelivery
+  }
 })
 
 test("the web feed can reopen sent conversations without marking the delivery read", async () => {
@@ -746,6 +773,7 @@ test("a private invitation, a comment request and removal change only one person
   const again = await access(owner, "invite", input)
   assert.equal(again.body.itemId, invite.body.itemId)
   assert.equal(again.body.delivered, false)
+  assert.deepEqual(notifications(), [["ada", owner.userId]])
   const { items } = await inbox(ada)
   assert.equal(items.length, 1)
   const [item] = items
@@ -977,6 +1005,7 @@ test("Done is personal, resolving the thread clears it for everyone and a reply 
   assert.equal((await feed(ada))[0].read, true)
   const { setResolved } = await import("../../server/utils/comments.ts")
   await setResolved(thread, true, owner)
+  assert.deepEqual(notifications().at(-1)?.toSorted(), ["ada", "bob"])
   assert.deepEqual(await feed(ada), [])
   assert.deepEqual(await feed(bob), [])
   const [unreadMention] = (await inbox(bob)).items
@@ -1009,6 +1038,27 @@ test("only the recipient can finish a message and a refreshed review is pending 
 })
 
 const queue = (as, folderId) => subscription(as, { folderId, follow: true, queue: true })
+
+test("publishing, snoozing and moving a card tell only the affected queue owner", async () => {
+  folder("dir")
+  folder("later", { parent_id: "dir" })
+  await queue(owner, "dir")
+  await follow(ada, "dir")
+  state.notices.length = 0
+  const app = await publishApp(owner, { folder: await findDrop("dir"), files: { "index.html": "first" } })
+  const [task] = await feed(owner, "queue")
+  await snooze(owner, [task.id], Date.now() + 60_000)
+  assert.deepEqual(await feed(owner, "queue"), [])
+  await publishApp(owner, { id: app.id, files: { "index.html": "second" } })
+  assert.equal((await feed(owner, "queue")).length, 1)
+  await updateDrop(await findDrop(app.id), owner, { folder: "later" })
+  assert.deepEqual(await feed(owner, "queue"), [])
+  await updateDrop(await findDrop(app.id), owner, { title: "Backlog item" })
+  assert.deepEqual(
+    notifications(),
+    Array.from({ length: 4 }, () => [owner.userId]),
+  )
+})
 
 test("only the owner's direct cards enter a queue, in folder order, until deferred or trashed", async () => {
   folder("dir")

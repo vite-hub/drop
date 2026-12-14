@@ -87,3 +87,92 @@ test("the upload placeholder stays pending until the image is inserted or the up
   assert.equal(pending(), 0)
   assert.equal(view.state.doc.firstChild.childCount, 1)
 })
+
+test("a click in the second matching paragraph edits that occurrence and reopens with Comark intact", async () => {
+  const { editorPosition } = await import("../../app/utils/editor-position.ts")
+  const schema = getSchema(liveEditor.extensions())
+  const source = "The **harbour**.\n\nArrival\n\nThe **harbour**.\n"
+  const state = EditorState.create({ schema, doc: schema.nodeFromJSON(await liveEditor.fromMarkdown(source)) })
+  const blocks = [
+    ["p", "The harbour."],
+    ["p", "Arrival"],
+    ["p", "The harbour."],
+  ]
+  const pos = editorPosition(state.doc, { blocks, index: 2, offset: 4 }, state.doc)
+  assert.equal(typeof pos, "number")
+  const edited = state.tr.insertText("old ", pos).doc
+  const saved = await liveEditor.toMarkdown(edited.toJSON())
+  assert.equal(await save(saved), saved)
+  assert.equal(await page(saved), await page(source.replace(/The \*\*harbour\*\*\.\n$/, "The old **harbour**.\n")))
+})
+
+test("a bare table cell and a hard break occupy their own reader positions", async () => {
+  const { editorPosition } = await import("../../app/utils/editor-position.ts")
+  const schema = getSchema(liveEditor.extensions())
+  const source = "| Status |\n| --- |\n| Pending |\n\nPending\n\nHere  \nNow\n"
+  const doc = schema.nodeFromJSON(await liveEditor.fromMarkdown(source))
+  const blocks = [
+    ["th/p", "Status"],
+    ["td/p", "Pending"],
+    ["p", "Pending"],
+    ["p", "Here\nNow"],
+  ]
+  const point = { blocks, index: 2, offset: 0 }
+  const start = editorPosition(doc, point, doc)
+  assert.equal(doc.resolve(start).parent, doc.child(1))
+  const line = editorPosition(doc, { blocks, index: 3, offset: 5 }, doc)
+  assert.equal(doc.resolve(line).nodeAfter.text, "Now")
+  const saved = schema.nodeFromJSON(await liveEditor.fromMarkdown(source.replace("\nPending\n", "\nUpdated\n")))
+  assert.equal(editorPosition(saved, point, doc), undefined)
+  assert.equal(editorPosition(saved, { ...point, index: 1 }, doc), undefined)
+})
+
+test("a unique paragraph moved in a saved draft cannot receive buffered typing", async () => {
+  const { editorPosition } = await import("../../app/utils/editor-position.ts")
+  const schema = getSchema(liveEditor.extensions())
+  const published = schema.nodeFromJSON(await liveEditor.fromMarkdown("First stop.\n\nSecond stop."))
+  const draft = schema.nodeFromJSON(await liveEditor.fromMarkdown("Meet at noon.\n\nFirst stop."))
+  const blocks = [
+    ["p", "First stop."],
+    ["p", "Second stop."],
+  ]
+  assert.equal(editorPosition(draft, { blocks, index: 0, offset: 0 }, published), undefined)
+})
+
+test("an unrelated image does not prevent typing in a unique paragraph", async () => {
+  const { editorPosition } = await import("../../app/utils/editor-position.ts")
+  const schema = getSchema(liveEditor.extensions())
+  const doc = schema.nodeFromJSON(await liveEditor.fromMarkdown("![Map](map.png)\n\nSecond stop."))
+  const point = {
+    blocks: [
+      ["p", ""],
+      ["p", "Second stop."],
+    ],
+    index: 1,
+    offset: 7,
+  }
+  const pos = editorPosition(doc, point, doc)
+  assert.equal(typeof pos, "number")
+  assert.equal(doc.resolve(pos).nodeAfter.text, "stop.")
+  assert.equal(editorPosition(doc, { ...point, index: 0, offset: 0 }, doc), undefined)
+})
+
+test("a draft with the same number of matches can still have changed the clicked block", async () => {
+  const { editorPosition } = await import("../../app/utils/editor-position.ts")
+  const schema = getSchema(liveEditor.extensions())
+  const published = schema.nodeFromJSON(await liveEditor.fromMarkdown("Pending\n\nPending\n\nUpdated\n"))
+  const draft = schema.nodeFromJSON(await liveEditor.fromMarkdown("Pending\n\nUpdated\n\nPending\n"))
+  const point = {
+    blocks: [
+      ["p", "Pending"],
+      ["p", "Pending"],
+      ["p", "Updated"],
+    ],
+    index: 1,
+    offset: 0,
+  }
+  assert.equal(published.resolve(editorPosition(published, point, published)).index(0), 1)
+  assert.equal(editorPosition(draft, point, published), undefined)
+  const differentKind = schema.nodeFromJSON(await liveEditor.fromMarkdown("Pending\n\n> Pending\n\nUpdated\n"))
+  assert.equal(editorPosition(differentKind, point, published), undefined)
+})
