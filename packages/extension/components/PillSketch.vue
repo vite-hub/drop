@@ -14,7 +14,7 @@ import DropMark from "../../../app/components/DropMark.vue"
       class="absolute top-30 left-5 grid h-7 w-24 place-items-center rounded-md bg-accented text-[11px] font-medium text-toned"
       >Sign up</span
     >
-    <span class="absolute top-29 left-4 h-9 w-26 rounded-lg border-[1.5px] border-dashed border-info" />
+    <span class="absolute top-29 left-4 h-9 w-26 rounded-lg border-[1.5px] border-dashed border-tool" />
     <span
       class="absolute top-23.5 left-28 grid size-6 place-items-center rounded-full rounded-bl-none bg-inverted text-[11px] font-medium text-inverted ring-2 ring-(--ui-bg-muted)"
       >A</span
@@ -31,17 +31,17 @@ import DropMark from "../../../app/components/DropMark.vue"
       </p>
       <p class="mt-1 text-toned">Can this say "Start free"?</p>
       <p class="mt-2.5 flex items-center gap-1.5">
-        <span class="grid size-4 place-items-center rounded-full bg-info text-[9px] font-medium text-white">L</span>
+        <span class="grid size-4 place-items-center rounded-full bg-tool text-[9px] font-medium text-white">L</span>
         <span class="font-medium text-highlighted">Leo</span>
       </p>
       <p class="mt-1 text-toned">Yes, changing it now.</p>
     </div>
 
     <span class="absolute top-29 left-52 flex items-start max-[30rem]:top-16 max-[30rem]:left-10">
-      <svg viewBox="0 0 16 16" class="size-4 text-info drop-shadow-sm">
+      <svg viewBox="0 0 16 16" class="size-4 text-tool drop-shadow-sm">
         <path fill="currentColor" stroke="white" stroke-width="1.2" d="M2.5 1.5 13 7.2l-4.6 1.1-2.1 4.4z" />
       </svg>
-      <span class="mt-3 -ml-1 rounded-full bg-info px-1.5 py-px text-[10px] font-medium text-white">Leo</span>
+      <span class="mt-3 -ml-1 rounded-full bg-tool px-1.5 py-px text-[10px] font-medium text-white">Leo</span>
     </span>
 
     <div
@@ -57,7 +57,7 @@ import DropMark from "../../../app/components/DropMark.vue"
           class="grid size-5 place-items-center rounded-full bg-neutral-100 text-[9px] font-medium text-neutral-900 ring-2 ring-neutral-900"
           >A</span
         >
-        <span class="grid size-5 place-items-center rounded-full bg-info text-[9px] font-medium ring-2 ring-neutral-900"
+        <span class="grid size-5 place-items-center rounded-full bg-tool text-[9px] font-medium ring-2 ring-neutral-900"
           >L</span
         >
       </span>

@@ -7,8 +7,9 @@
 @import "../../../shared/ui.css";
 
 body {
-  background: var(--ui-bg);
-  color: var(--ui-text);
+  background-image: var(--surface-grain);
+  background-size: var(--surface-grain-size);
+  font-size: var(--text-sm);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }

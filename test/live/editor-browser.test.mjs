@@ -1,0 +1,100 @@
+import assert from "node:assert/strict"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
+import { chromium } from "playwright"
+import { build } from "vite-plus"
+import { test } from "vite-plus/test"
+import { compileScript, parse } from "vue/compiler-sfc"
+
+// Run the same view as the viewer with a delayed initial sync and a real Comark document.
+const root = fileURLToPath(new URL("../../", import.meta.url))
+const fixture = root + "node_modules/.cache/live-editor/"
+async function editorBundle() {
+  mkdirSync(fixture, { recursive: true })
+  for (const [component, id] of [
+    ["ViewerEditor.client", "Editor"],
+    ["ViewerEditorContent", "Content"],
+  ]) {
+    const source = readFileSync(root + "app/components/viewer/" + component + ".vue", "utf8")
+    const script = compileScript(parse(source).descriptor, { id, inlineTemplate: true }).content
+    writeFileSync(
+      fixture + id + ".ts",
+      'import {onMounted,computed,ref,watch,nextTick,shallowRef,toRef} from "vue";\n' + script,
+    )
+  }
+  writeFileSync(
+    fixture + "main.ts",
+    `
+    import {createApp,ref,h} from "vue"
+    import {Editor} from "@tiptap/vue-3"
+    import {createEditorCodec} from "comark-ui/editor"
+    import Viewer from "./Editor.ts"
+    import Content from "./Content.ts"
+    import { editorPosition } from "~/utils/editor-position"
+    window.editorPosition = editorPosition
+    window.usePeople = () => ({people: ref([])})
+    window.useNotify = () => ({})
+    window.usePrompt = () => () => null
+    const synced = ref(false)
+    const codec = createEditorCodec()
+    async function main() {
+      const editor = new Editor({extensions: codec.extensions(), content: await codec.fromMarkdown("The **coast**.\\n\\nThe **coast**.\\n")})
+      const firstKeys = document.querySelector("textarea")
+      firstKeys.focus()
+      const app = createApp({render: () => h(Viewer, {
+        editor, firstKeys, synced: synced.value, publishing: false, dropId: "example", width: "readable",
+        source: "The **coast**.\\n\\nThe **coast**.\\n",
+        point: {blocks: [["p", "The coast."], ["p", "The coast."]], index: 1, offset: 4},
+      })})
+      app.component("ViewerEditorContent", Content)
+      for (const name of ["ViewerMentionMenu", "ViewerCodeLanguages", "UiSkeleton", "Icon"]) app.component(name, {render: () => null})
+      app.mount("#app")
+      window.sync = value => { synced.value = value }
+      window.save = () => codec.toMarkdown(editor.getJSON())
+    }
+    main()
+  `,
+  )
+  const [output] = await build({
+    configFile: false,
+    define: { "process.env.NODE_ENV": JSON.stringify("production") },
+    logLevel: "error",
+    resolve: {
+      alias: { "~": root + "app", "#shared": root + "shared" },
+      dedupe: ["@tiptap/core", "@tiptap/pm", "@tiptap/vue-3", "vue", "comark-ui"],
+    },
+    build: {
+      write: false,
+      lib: { entry: fixture + "main.ts", formats: ["iife"], name: "EditorFixture" },
+      minify: false,
+    },
+  })
+  return output.output.find((item) => item.type === "chunk").code
+}
+
+test("early typing lands at the clicked word and a reconnect keeps the new caret", { timeout: 60000 }, async () => {
+  const script = await editorBundle()
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    await page.setContent('<textarea></textarea><div id="app"></div>')
+    await page.addScriptTag({ content: script })
+    await page.waitForFunction(() => window.sync !== undefined)
+    await page.keyboard.type("old ")
+    await page.evaluate(() => window.sync(true))
+    await page.waitForSelector(".ProseMirror:focus")
+    await page.keyboard.type("west ")
+    assert.equal(await page.evaluate(() => window.save()), "The **coast**.\n\nThe old west **coast**.\n")
+    await page.keyboard.press("Home")
+    await page.waitForFunction(
+      () => document.querySelector(".ProseMirror").editor.state.selection.$head.parentOffset === 0,
+    )
+    await page.evaluate(() => window.sync(false))
+    await page.evaluate(() => window.sync(true))
+    await page.waitForSelector(".ProseMirror:focus")
+    await page.keyboard.type("New ")
+    assert.equal(await page.evaluate(() => window.save()), "The **coast**.\n\nNew The old west **coast**.\n")
+  } finally {
+    await browser.close()
+  }
+})

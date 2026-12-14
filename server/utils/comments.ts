@@ -27,6 +27,7 @@ import {
 import { attachmentsUnder, deleteImages, toAttachment } from "./comment-images"
 import type { DropRow } from "./drops"
 import type { Identity } from "./identity"
+import { notifyInbox } from "./inbox-notices"
 import { background } from "./logs"
 
 type Commented = Pick<DropRow, "id" | "kind" | "parentId" | "version"> & {
@@ -584,7 +585,7 @@ export async function setResolved(
     return
   if (error) throw commentsFailure(error)
   const messages = commentsSchema.vitehubCommentMessages
-  await db
+  const affected = await db
     .update(inboxDeliveries)
     .set({ done: true, doneBy: actor?.name ?? who?.name, snoozedUntil: null })
     .where(
@@ -596,6 +597,8 @@ export async function setResolved(
         sql`${inboxDeliveries.at} <= ${updated.resolvedAt}`,
       ),
     )
+    .returning({ userId: inboxDeliveries.userId })
+  await notifyInbox(affected.map(({ userId }) => userId))
   const url = actor && sessionThreadOf(declared)
   if (url && who && updated.resolvedAt !== undefined) {
     const values = { userId: who.userId, resolvedAt: updated.resolvedAt, url }

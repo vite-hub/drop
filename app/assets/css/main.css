@@ -92,15 +92,6 @@ body {
   box-decoration-break: clone;
 }
 
-/* Mono uppercase section labels, Executor's signature. */
-@utility label-mono {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ui-text-muted);
-}
-
 /* A folder's table: the name takes what the other columns, sized to their content, leave. Each row is a folder-row. */
 @utility folder-table {
   display: grid;

@@ -17,6 +17,7 @@ import { defaultShare, isPublic, type Share } from "#shared/share"
 import { MAX_KEEP_REASON } from "#shared/expiry"
 import { shareReviewFor } from "../trust"
 import type { Identity } from "../identity"
+import { notifyQueues } from "../inbox-notices"
 import { background, logDrop } from "../logs"
 import { checkAppSize, requireKeepSlot, withDropQuota } from "../quotas"
 import { expiryPolicy } from "../expiry"
@@ -514,6 +515,7 @@ export async function createDocDrop(
         if (previous.kind === "markdown") await clearAgentDraft(row.id)
         await refreshLatest(row.id)
       }
+      if (!attachment) await notifyQueues(event, row.parentId)
       logDrop(event, row, { change: "publish" })
       return Object.assign(row, { warnings })
     },
@@ -810,6 +812,7 @@ export async function publishApp(
           await deleteBlobKeys(old.filter((file) => !live.has(file.blobKey)).map((file) => file.blobKey))
           await refreshLatest(next.id)
         }
+        await notifyQueues(event, next.parentId)
         logDrop(event, next, { change: "publish" })
         return Object.assign(next, { warnings: appLinkIssues(linkedText(encoded), paths), paths })
       } catch (error) {

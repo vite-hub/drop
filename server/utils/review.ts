@@ -22,6 +22,7 @@ import {
   siteHost,
   siteMatches,
 } from "#shared/review"
+import { appRole } from "#shared/roles"
 import { MAX_FILE_BYTES, type ReviewCommentInput, ReviewCommentSchema } from "#shared/schemas"
 import type { CommentAttachment, DropDecision, ReviewThread, SiteReviewItem } from "#shared/types"
 import { labeler, type Labeler } from "./labels"
@@ -59,7 +60,7 @@ import {
   storageFailure,
 } from "./drops"
 import type { Identity } from "./identity"
-import { appRole } from "#shared/roles"
+import { notifyQueues } from "./inbox-notices"
 import { background, logDrop } from "./logs"
 import { isMember, membersOnly } from "./members"
 import { teamsOf } from "./teams"
@@ -520,6 +521,7 @@ export async function createSiteDrop(
       decisionsRevisedAt: null,
     }
     await quota.commit([db.insert(drops).values(row), ...(folder ? [touchFolder(folder.id, now)] : [])])
+    if (!row.role) await notifyQueues(event, row.parentId)
     logDrop(event, row, { change: "create" })
     return row
   })
