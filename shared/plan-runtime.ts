@@ -46,7 +46,7 @@ export const ELEMENT_NAMING = String.raw`function pathOf(el, article) {
   }
 
   function isDocumentHit(el, skip) {
-    return el !== skip && el !== document.documentElement && !el.closest("drop-comments, drop-bubble, drop-ins");
+    return el !== skip && el !== document.documentElement && !el.closest("drop-comments, drop-bubble, drop-ins, drop-edit");
   }
 
   // A rectangle anchors to the smallest element that holds it, never the script's own root (skip). What shows on top
@@ -405,6 +405,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     '.wt{position:absolute;top:-6px;right:-6px;display:grid;place-items:center;width:16px;height:16px;border-radius:8px;background:var(--background);color:var(--foreground);box-shadow:0 0 0 1px var(--border);pointer-events:none}.wt svg{width:10px;height:10px}' +
     '[data-delivery="failed"] .wt{color:var(--destructive,#dc2626)}' +
     '@media (prefers-reduced-motion:reduce){.gp.in{animation:none}}' +
+    '.ec{position:absolute;width:1.5px;background:var(--foreground);pointer-events:none;z-index:3}@media(prefers-reduced-motion:no-preference){.ec{animation:ec-blink 1s steps(1) infinite}}@keyframes ec-blink{50%{opacity:0}}' +
     // On what opens a closed tooltip or menu (standIn), not on the thing itself.
     '.away{outline:1.5px dashed var(--foreground);outline-offset:2px}' +
     '.cp{position:absolute;display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:6px;background:var(--card);box-shadow:0 0 0 1px var(--border),0 1px 2px rgb(0 0 0/.06);color:var(--muted-foreground);cursor:pointer;opacity:0;transition:opacity 150ms ease-out,color 150ms ease-out}' +
@@ -443,7 +444,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   // While Comark's zoom holds this layer (see onZoom), the page's own marks, which sit at page coordinates, stay hidden
   // behind it as they were behind the top layer; the tool's layer, hover outlines, and rulers are fixed and work on it.
   // Ink kept from a Marker session on the zoom (.zink) is drawn at viewport coordinates and shows only there.
-  const ZOOMED_STYLE = '<style>:host([data-zoomed]) :is(.marks,.leave,.pcs),:host([data-zoomed]) .draft>:not(.zink),:host(:not([data-zoomed])) .zink{display:none}</style>';
+  const ZOOMED_STYLE = '<style>:host([data-zoomed]) :is(.marks,.leave,.pcs,.ec),:host([data-zoomed]) .draft>:not(.zink),:host(:not([data-zoomed])) .zink{display:none}</style>';
   shadow.innerHTML = STYLE + RAIL_STYLE + ZOOMED_STYLE + LAYERS;
   const marks = shadow.querySelector(".marks"), draft = shadow.querySelector(".draft");
   const leave = shadow.appendChild(Object.assign(document.createElement("div"), { className: "leave" }));
@@ -503,7 +504,8 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     // Comark's zoom ends above it and its thumbnails stay clickable. Its backdrop still runs under the dock.
     ".cz-dialog{padding-bottom:var(--drop-bottom,0px)}" +
     // A prototype canvas's Hand (EVENT_HOLD): the tools' layer lets the pointer through to the picker, which shows grab.
-    "html[data-prototype-hand] drop-comments{pointer-events:none!important}";
+    "html[data-prototype-hand] drop-comments{pointer-events:none!important}" +
+    "drop-edit{display:inline;white-space:pre-wrap}";
   // A margin comment's bubble sits in the page's own text after its quote, so it takes its room in the line as a doc's
   // thread does and covers nothing. It's a <drop-bubble> with no text of its own: quotes are found and elements named
   // (findRange, pathOf) as if it weren't there, and render() takes it out again. The bubble stays inline, so the word
@@ -1366,6 +1368,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   document.addEventListener("mouseup", () => setTimeout(reportSelection, 0));
   document.addEventListener("selectionchange", () => {
     const sel = getSelection();
+    if (editPreview && !editPreview.el && sel && !sel.isCollapsed) clearEditPreview();
     if (restoredSelection && sel && sel.anchorNode === restoredSelection[0] && sel.anchorOffset === restoredSelection[1] &&
         sel.focusNode === restoredSelection[2] && sel.focusOffset === restoredSelection[3]) return;
     restoredSelection = null;
@@ -1402,21 +1405,69 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   const draftArticle = () => document.querySelector("article.typeset");
   const draftKey = (text) => String(text || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
   // The words a reader sees, without what blocks carry for themselves: a link chip's styles, a code block's Copy button.
+  const DRAFT_STRIP = "style, script, template, button, [aria-hidden='true'], drop-edit";
   const draftText = (el, hardBreaks = false) => {
+    if (el instanceof Element) {
+      if (!el.childElementCount) return el.textContent;
+      if (!el.querySelector(hardBreaks ? DRAFT_STRIP + ", br" : DRAFT_STRIP)) return el.textContent;
+    }
     const copy = el.cloneNode(true);
-    for (const extra of copy.querySelectorAll("style, script, template, button, [aria-hidden='true']")) extra.remove();
+    for (const extra of copy.querySelectorAll(DRAFT_STRIP)) extra.remove();
     if (hardBreaks) for (const br of copy.querySelectorAll("br")) br.replaceWith("\n");
     return copy.textContent;
   };
+  const EDIT_BLOCK = "p,h1,h2,h3,h4,h5,h6,:is(li,td,th):not(:has(p,h1,h2,h3,h4,h5,h6,pre)),pre";
+  const EDIT_SKIP = "a, button, input, select, textarea, label, summary, [role=button], [contenteditable], [data-zoom], .drop-draft, drop-bubble, drop-ins";
+  let editSeq = 0, editPreview = null;
+  const editCaret = shadow.appendChild(Object.assign(document.createElement("div"), { className: "ec" }));
+  editCaret.hidden = true;
+  function placeEditCaret() {
+    if (!editPreview) return;
+    const { range, block } = editPreview;
+    if (!article.contains(block)) return clearEditPreview();
+    const rect = range.getBoundingClientRect();
+    const box = rect.height ? rect : block.getBoundingClientRect();
+    editCaret.style.left = box.left + scrollX + "px";
+    editCaret.style.top = box.top + scrollY + "px";
+    editCaret.style.height = (rect.height || parseFloat(getComputedStyle(block).lineHeight)) + "px";
+    editCaret.hidden = false;
+  }
+  function clearEditPreview() {
+    editCaret.hidden = true;
+    if (editPreview?.el) {
+      const parent = editPreview.el.parentNode;
+      editPreview.el.remove();
+      parent?.normalize();
+    }
+    editPreview = null;
+  }
+  function updateEditPreview({ id, text, caret }) {
+    if (!editPreview || editPreview.id !== id) return;
+    if (text === undefined) return clearEditPreview();
+    // Inserting even an empty element would split the word before a double click selects it.
+    if (!text && !editPreview.el) return placeEditCaret();
+    const { range } = editPreview;
+    if (!editPreview.el) {
+      editPreview.el = document.createElement("drop-edit");
+      range.insertNode(editPreview.el);
+    }
+    const node = editPreview.el.firstChild || editPreview.el.appendChild(document.createTextNode(""));
+    if (node.data !== text) node.data = text;
+    range.setStart(node, caret);
+    range.collapse(true);
+    placeEditCaret();
+    editCaret.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  addEventListener("resize", placeEditCaret);
   // A second click selects a word. Leave selections and interactive blocks in the reader.
   document.addEventListener("click", (e) => {
     if (!article || !document.documentElement.hasAttribute("data-drop-editable") || tool !== "browse" || draftMode || opened || drafted) return;
     if (e.defaultPrevented || e.detail !== 1 || e.button || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !getSelection()?.isCollapsed) return;
     const target = e.target;
-    if (!(target instanceof Element) || target.closest("a, button, input, select, textarea, label, summary, [role=button], [contenteditable], [data-zoom], .drop-draft, drop-bubble, drop-ins")) return;
-    const selector = "p,h1,h2,h3,h4,h5,h6,:is(li,td,th):not(:has(p,h1,h2,h3,h4,h5,h6,pre)),pre";
-    const block = target.closest(selector);
+    if (!(target instanceof Element) || target.closest(EDIT_SKIP)) return;
+    const block = target.closest(EDIT_BLOCK);
     if (!block || !article.contains(block)) return;
+    clearEditPreview();
     const caret = document.caretPositionFromPoint(e.clientX, e.clientY);
     if (!caret || !block.contains(caret.offsetNode)) return;
     const before = document.createRange();
@@ -1425,7 +1476,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const offset = draftText(before.cloneContents(), true).length;
     const blocks = [];
     let index = -1;
-    for (const candidate of article.querySelectorAll(selector)) {
+    for (const candidate of article.querySelectorAll(EDIT_BLOCK)) {
       if (candidate.closest(".drop-head, .drop-draft, drop-bubble, [hidden]")) continue;
       if (candidate === block) index = blocks.length;
       const container = candidate.closest("td, th, li, blockquote");
@@ -1433,7 +1484,12 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
       const kind = container ? container.localName + "/" + (candidate === container ? "p" : tag) : tag;
       blocks.push([kind, draftText(candidate, true)]);
     }
-    if (index >= 0) post({ type: "edit-at", point: { blocks, index, offset } });
+    if (index >= 0) {
+      const id = ++editSeq;
+      before.collapse(false);
+      editPreview = { id, block, range: before };
+      post({ type: "edit-at", id, point: { blocks, index, offset } });
+    }
   });
   const draftTops = () => {
     const article = draftArticle();
@@ -1500,7 +1556,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
   }
   function setDraftMode(on) {
     draftMode = on;
-    if (on) document.documentElement.dataset.dropDraftMode = "";
+    if (on) { clearEditPreview(); document.documentElement.dataset.dropDraftMode = ""; }
     else delete document.documentElement.dataset.dropDraftMode;
     if (!on) closeDraft();
   }
@@ -1520,11 +1576,12 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     if (top.matches("section.drop-draft[data-draft]") && target.closest(".drop-draft-reply-text") && editReply(top)) return;
     newDraft(top);
   }, true);
-  document.addEventListener("drop:morphed", () => { draftOpen = null; draftResize?.disconnect(); setDraftMode(draftMode); });
+  document.addEventListener("drop:morphed", () => { clearEditPreview(); draftOpen = null; draftResize?.disconnect(); setDraftMode(draftMode); });
   window.addEventListener("message", (e) => {
     const m = e.data;
     if (!m || !m.__drop || e.source !== parent) return;
     if (m.type === "editable") document.documentElement.toggleAttribute("data-drop-editable", m.on === true);
+    if (m.type === "edit-preview") updateEditPreview(m);
     if (m.type === "draft-mode") setDraftMode(m.on === true);
     if (m.type === "draft-tools") {
       if (m.on === true) document.documentElement.dataset.dropDraftTools = "";
@@ -1757,6 +1814,7 @@ const ANNOTATOR_SCRIPT = String.raw`(() => {
     const wasHeld = tool !== "browse";
     if (tool === "mark") leaveMark();
     tool = next;
+    if (tool !== "browse") clearEditPreview();
     self.__dropHold(tool === "browse" ? null : held);
     if (!wasHeld && tool !== "browse") { heldHover = Array.from(document.querySelectorAll(":hover")); pointer = null; freeze(); }
     // The picture each comment keeps (shoot) starts sooner with its module loaded.

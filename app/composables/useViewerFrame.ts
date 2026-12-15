@@ -17,6 +17,7 @@ type RuntimeReport = {
 }
 
 export type ViewerVariants = Omit<Extract<FrameMessage, { type: "variants" }>, "type">
+export type EditPreviewTarget = (text?: string, caret?: number) => void
 export type DraftTarget = Extract<FrameMessage, { type: "draft-open" }>["write"]
 export type DraftPlace = {
   left: number
@@ -69,7 +70,7 @@ export function useViewerFrame(options: {
   heading?: (id: string, copy: boolean) => void
   question?: (id: string) => void
   editable?: Ref<boolean>
-  editAt?: (point: EditPoint) => void
+  editAt?: (point: EditPoint, preview: EditPreviewTarget) => void
   draftPrompt?: (id: string) => void
   draftMode?: Ref<boolean>
   draftOpen?: (open: { write: DraftTarget; source: string; place: DraftPlace }) => void
@@ -458,9 +459,16 @@ export function useViewerFrame(options: {
       case "question":
         if (drop.value.kind === "markdown") options.question?.(message.id)
         return
-      case "edit-at":
-        if (drop.value.kind === "markdown" && options.editable?.value) options.editAt?.(message.point)
+      case "edit-at": {
+        if (drop.value.kind !== "markdown" || !options.editable?.value) return
+        const source = frame.value
+        const { id, version } = drop.value
+        options.editAt?.(message.point, (text, caret) => {
+          if (frame.value !== source || drop.value.id !== id || drop.value.version !== version) return
+          send({ type: "edit-preview", id: message.id, text, caret })
+        })
         return
+      }
       case "draft-prompt":
         if (drop.value.kind === "markdown") options.draftPrompt?.(message.id)
         return
