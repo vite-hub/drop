@@ -1,7 +1,7 @@
 import * as v from "valibot"
 import { DRAFT_ID, DraftAnchor } from "./draft-blocks"
 import { MAX_QUIZ_BLOCKS, QuizAnswerInput, QuizId } from "./quiz"
-import { InkSchema } from "./schemas"
+import { ImageKeySchema, InkSchema } from "./schemas"
 
 export const PresenceSelection = v.pipe(
   v.object({
@@ -130,6 +130,7 @@ export const FrameMessage = v.variant("type", [
     type: v.literal("image"),
     src: v.string(),
     alt: v.string(),
+    imageKey: ImageKeySchema,
     selector: v.string(),
     label: v.string(),
     rect: v.optional(Rect),
@@ -138,6 +139,7 @@ export const FrameMessage = v.variant("type", [
     type: v.literal("area"),
     kind: v.optional(v.picklist(["area", "image"])),
     areaLayout: v.optional(v.literal("plain")),
+    imageKey: ImageKeySchema,
     selector: v.string(),
     label: v.string(),
     ox: v.number(),

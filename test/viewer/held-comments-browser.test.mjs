@@ -443,3 +443,50 @@ test("under the Comment tool a tooltip shown only by CSS :hover stays open while
     await browser.close()
   }
 }, 30_000)
+
+const slide = (color) =>
+  "data:image/svg+xml," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="100%" height="100%" fill="${color}"/></svg>`,
+  )
+
+for (const legacy of [false, true]) {
+  test(`image comments follow the original slide across replacements and swaps (legacy=${legacy})`, async () => {
+    const browser = await chromium.launch()
+    try {
+      const { page, frame } = await open(browser, {
+        page: `<!doctype html><html><body><main id="stage"><button><img width="400" height="200" src="${slide("red")}" alt="After"></button></main></body></html>`,
+      })
+      await page.evaluate(() => send({ type: "tool", tool: "mark", pen: { tool: "pen", color: "#ec4899", width: 8 } }))
+      await frame.waitForFunction(() => document.querySelector("drop-comments").shadowRoot.querySelector(".draw.mark"))
+      await drag(page, { left: 80, top: 60 })
+      await page.evaluate(() => send({ type: "mark", do: "done" }))
+      const area = await (await page.waitForFunction(() => posts.find((m) => m.type === "area"))).jsonValue()
+      assert.equal(area.label, 'img "After"')
+      const mark = marker("m1", area.selector, { ...area, imageKey: legacy ? undefined : area.imageKey })
+      await page.evaluate((mark) => {
+        send({ type: "tool", tool: "browse" })
+        send({ type: "clear-area" })
+        send({ type: "markers", markers: [mark] })
+      }, mark)
+      const ink = frame.locator("drop-comments .marks .inkp path")
+      await ink.waitFor({ timeout: 2500 })
+      await frame.locator("#stage").evaluate(
+        (stage, { legacy, src }) => {
+          stage.innerHTML = `<button><img width="400" height="200" src="${src}" alt="${legacy ? "Other" : "After"}"></button>`
+        },
+        { legacy, src: slide("blue") },
+      )
+      await ink.waitFor({ state: "hidden", timeout: 2500 })
+      assert.deepEqual(await pins(frame), [])
+      await frame.locator("img").evaluate((img, src) => {
+        img.src = src
+        img.alt = "After"
+      }, slide("red"))
+      await ink.waitFor({ timeout: 2500 })
+      assert.equal((await pins(frame)).length, 1)
+    } finally {
+      await browser.close()
+    }
+  }, 20_000)
+}

@@ -369,6 +369,7 @@ export interface DropComment {
   n: number
   kind: "text" | "image" | "area" | "page"
   areaLayout?: "plain"
+  imageKey?: string
   selector: string
   ox: number
   oy: number
@@ -446,6 +447,7 @@ export interface CommentAttachment {
 }
 
 export interface SiteReviewItem extends DropComment {
+  elementImageKey?: string
   requestId?: string
   screenshot: { id: string; link: string; slug: string; url: string } | null
   spot: { x: number; y: number } | null
@@ -470,7 +472,7 @@ export interface ReviewThread {
   mine: boolean
   canResolve: boolean
   page: string | null
-  element: { selector: string; label: string | null } | null
+  element: { selector: string; imageKey?: string; label: string | null } | null
   spot: { x: number; y: number } | null
   box: { ox: number; oy: number; ow: number; oh: number }
   screenshot: string | null

@@ -12,7 +12,7 @@ import type {
 import { declaredAgent, knownAgent, threadLink } from "#shared/agents"
 import type { AgentMetadata } from "#shared/agent"
 import { decodeInk } from "#shared/ink"
-import { ReviewBuildSchema } from "#shared/schemas"
+import { ImageKeySchema, ReviewBuildSchema } from "#shared/schemas"
 import { commentsSchema } from "vite-hub/comments/database"
 import { chunkParameters, db } from "vite-hub/database"
 import type { CommentAgent, CommentAttachment, CommentReply, DropComment } from "#shared/types"
@@ -83,6 +83,7 @@ const CommentMeta = v.object({
   label: v.nullable(v.string()),
   page: v.nullable(v.string()),
   ...ReviewBuildSchema.entries,
+  elementImageKey: ImageKeySchema,
   elementX: v.nullable(v.number()),
   elementY: v.nullable(v.number()),
   requestId: v.optional(v.string()),
@@ -97,13 +98,13 @@ export function dropThread(thread: CommentThread): DropThread | null {
   return parsed.success ? { ...thread, meta: parsed.output, version: thread.revision ?? 1 } : null
 }
 
-function anchorOf(meta: Omit<CommentMeta, "dropId">): CommentAnchor {
+function anchorOf(meta: Omit<CommentMeta, "dropId">, imageKey?: string): CommentAnchor {
   const selector = meta.selector || "body"
   if (meta.kind === "page") return { kind: "page" }
   if (meta.kind === "text" && meta.quote)
     return { kind: "text", selector, exact: meta.quote.slice(0, 2000), prefix: "", suffix: "" }
   const box = meta.ow > 0 && meta.oh > 0 ? { width: meta.ow, height: meta.oh } : null
-  if (meta.kind === "image") return { kind: "image", selector, x: meta.ox, y: meta.oy, ...box }
+  if (meta.kind === "image" || imageKey) return { kind: "image", selector, imageKey, x: meta.ox, y: meta.oy, ...box }
   return box
     ? { kind: "area", selector, x: meta.ox, y: meta.oy, ...box }
     : { kind: "element", selector, x: meta.ox, y: meta.oy }
@@ -267,6 +268,7 @@ export function toComment(
     n: thread.n,
     kind: meta.kind,
     areaLayout: meta.areaLayout,
+    imageKey: thread.anchor.kind === "image" ? thread.anchor.imageKey : undefined,
     selector: meta.selector,
     ox: meta.ox,
     oy: meta.oy,
@@ -448,7 +450,7 @@ export async function toolbarThreadsOn(dropId: string): Promise<{ page: string; 
 export async function addThread(
   row: Commented,
   input: {
-    fields: Omit<v.InferInput<typeof CommentMeta>, "dropId">
+    fields: Omit<v.InferInput<typeof CommentMeta>, "dropId"> & { imageKey?: string }
     body: string
     author: CommentUser
     actor?: CommentActor
@@ -458,10 +460,11 @@ export async function addThread(
   },
   list?: CommentList,
 ): Promise<DropThread> {
-  const meta: CommentMeta = { suggestion: null, at: null, pdfPage: null, ink: null, dropId: row.id, ...input.fields }
+  const { imageKey, ...fields } = input.fields
+  const meta: CommentMeta = { suggestion: null, at: null, pdfPage: null, ink: null, dropId: row.id, ...fields }
   const [error, thread] = await comments.create({
     subject: (list ?? (await commentList(row))).subject,
-    anchor: anchorOf(meta),
+    anchor: anchorOf(meta, imageKey),
     metadata: meta,
     revision: row.version,
     body: input.body,

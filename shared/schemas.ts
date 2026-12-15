@@ -148,11 +148,14 @@ export const ReviewBuildSchema = v.object({
   commit: v.optional(v.pipe(v.string(), v.regex(REVIEW_COMMIT))),
 })
 
+export const ImageKeySchema = v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(64)))
+
 export const SitePageCommentSchema = v.pipe(
   v.object({
     agent: v.optional(WriterAgentInput),
     kind: v.picklist(["text", "image", "area", "page"]),
     areaLayout: v.optional(v.literal("plain")),
+    imageKey: ImageKeySchema,
     selector: v.pipe(v.string(), v.maxLength(2000)),
     ox: thousandths,
     oy: thousandths,
@@ -219,6 +222,7 @@ const ReviewAreaSchema = v.pipe(
   v.object({
     ...reviewMessage,
     kind: v.optional(v.literal("area")),
+    imageKey: ImageKeySchema,
     selector: v.optional(v.pipe(v.string(), v.maxLength(2000)), ""),
     label: v.optional(v.pipe(v.string(), v.maxLength(MAX_COMMENT_LABEL))),
     ox: thousandths,

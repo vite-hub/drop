@@ -79,7 +79,9 @@ export const PublishInput = v.object({
     v.pipe(
       v.string(),
       v.maxLength(MAX_FILE_BYTES),
-      v.description("A self-contained HTML page. For a page saved on disk, pass file with its .html name instead."),
+      v.description(
+        "A self-contained HTML page. If a container switches views, change its data-comment-id with each view so comments stay with it. For a page saved on disk, pass file with its .html name instead.",
+      ),
     ),
   ),
   files: v.optional(
