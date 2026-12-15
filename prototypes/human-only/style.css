@@ -77,6 +77,13 @@ dialog form,
 #v-human-only-settings {
   position-anchor: --settings;
   position-area: bottom span-right;
+}
+.block-options {
+  position-area: bottom span-left;
+  position-try-fallbacks: flip-block;
+}
+#v-human-only-settings,
+.block-options {
   inset: auto;
   margin: 4px 0 0;
   width: min(310px, 100vw - 32px);
@@ -201,13 +208,40 @@ small {
 .notes {
   grid-area: 1 / 1;
 }
-.actions > .row {
+#v-human-only .block-options {
+  width: min(265px, 100vw - 48px);
+  padding: 4px;
+}
+#v-human-only .block-options button {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  align-items: flex-start;
+  flex-direction: column;
+  white-space: normal;
+  text-align: left;
+  font-size: 13px;
+}
+.block-options small {
+  font-weight: 400;
+}
+#v-human-only .top .more {
+  padding: 0;
+  width: 26px;
+  color: var(--prototype-muted);
+}
+.proposal small {
+  display: block;
+  line-height: 1.5;
+}
+.proposal .row {
   margin-top: 10px;
 }
 .help {
   display: flex;
 }
-#v-human-only .top button {
+#v-human-only .top > button,
+#v-human-only .help button {
   min-height: 26px;
   box-shadow: none;
   padding: 3px 8px;
@@ -266,10 +300,10 @@ small {
   font-size: 13px;
 }
 .proposal p {
-  margin: 6px 0 14px;
+  margin: 4px 0 6px;
 }
 .actions details {
-  margin: 10px 0 0;
+  margin: 4px 0 0;
   font: 14px/1.5 var(--prototype-font);
 }
 summary {
@@ -290,6 +324,9 @@ summary {
   border-radius: var(--prototype-radius);
   color: var(--prototype-fg);
   font: 14px/1.4 var(--prototype-font);
+}
+#v-human-only textarea[rows="1"]:placeholder-shown:not(:focus) {
+  min-height: 42px;
 }
 kbd {
   font: 13px var(--prototype-font-mono);
@@ -436,7 +473,8 @@ figure img {
     margin: -9px -8px -9px 0;
     gap: 0;
   }
-  #v-human-only .top button {
+  #v-human-only .top > button,
+  #v-human-only .help button {
     min-height: 44px;
     min-width: 44px;
     padding: 0;
@@ -479,8 +517,8 @@ figure img {
   height: 5.45%;
 }
 .new:after {
-  left: 77.32%;
-  top: 22.71%;
-  width: 16.43%;
-  height: 5.91%;
+  left: 6.25%;
+  top: 55.72%;
+  width: 17.5%;
+  height: 7.27%;
 }

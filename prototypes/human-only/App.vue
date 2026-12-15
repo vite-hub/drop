@@ -13,7 +13,7 @@ import {
 } from "@vite-hub/ui/editor"
 import Button from "../../app/components/ui/Button.vue"
 import HumanBlock from "./HumanBlock.vue"
-import { author, session, example } from "./session.mjs"
+import { author, session, example, proposal, record } from "./session.mjs"
 import before from "./before.webp"
 import after from "./after.webp"
 
@@ -66,15 +66,21 @@ function insertExample() {
     if (typeof target === "number" && block.type.name === "paragraph" && !block.content.size)
       target = { from: offset, to: offset + block.nodeSize }
   })
-  editor
+  const id = newId()
+  const inserted = editor
     .chain()
     .focus()
     .insertContentAt(target, {
       type: "humanOnly",
-      attrs: { id: newId() },
+      attrs: { id },
       content: [{ type: "paragraph", content: [{ type: "text", text: example }] }],
     })
     .run()
+  if (inserted) {
+    session.replies[id] = { original: example, body: proposal, example: true }
+    record(id, "Ejemplo insertado", example, proposal)
+    document.getElementById(id)?.scrollIntoView({ block: "nearest" })
+  }
 }
 provide(
   editorHandlersKey,
@@ -118,10 +124,10 @@ provide(
       </label>
       <template v-if="author">
         <p>
-          Escribe <kbd>/human only</kbd> en una línea vacía, añade tu idea y copia el prompt. Pega la respuesta debajo o
-          prueba el ejemplo.
+          Escribe <kbd>/human only</kbd> en una línea vacía. Copia el prompt para pedir una propuesta en tu chat. En el
+          menú «…» puedes quitar Human only y conservar lo escrito.
         </p>
-        <Button variant="outline" @click="insertExample">Insertar ejemplo</Button>
+        <Button variant="outline" @click="insertExample">Insertar ejemplo con propuesta</Button>
       </template>
       <p v-else-if="session.role === 'Agente'">
         Puedes proponer texto debajo del bloque. El autor decide si lo incorpora.
