@@ -134,7 +134,7 @@
     "vite-hub": "https://pkg.pr.new/vite-hub/vitehub/vite-hub@838dbd84bdd650835b5dcadff0eb226c17717e67",
     "vue": "3.5.46",
     "vue-router": "5.5.1",
-    "whoacted": "https://github.com/words-with-agents/whoacted/releases/download/preview-7c86d52/whoacted-0.1.0.tgz",
+    "whoacted": "0.1.0",
     "yjs": "13.6.33"
   },
   "devDependencies": {
