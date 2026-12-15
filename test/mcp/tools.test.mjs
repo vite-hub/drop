@@ -2132,17 +2132,35 @@ test("a file without base64 gets an upload URL; curl -T creates the drop once, a
   }
 })
 
+function put(url, text) {
+  const body = new TextEncoder().encode(text)
+  const event = new H3Event(
+    new Request(url, { method: "PUT", body, headers: { "content-length": String(body.length) } }),
+  )
+  event.context.log = { set() {}, error() {}, warn() {} }
+  event.context.params = { ticket: new URL(url).pathname.split("/").pop() }
+  return uploadPut(event)
+}
+
+test("file uploads in a folder keep long slugs and make room for each suffix within 60 characters", async () => {
+  insertDrop("review", { kind: "folder", blob_key: null })
+  const upload = async (title) => {
+    const ticket = await call(publish, { folder: "review", file: { name: "notes.md" }, title, note: "Draft" })
+    assert.equal(ticket.isError, undefined, ticket.message)
+    const drop = await put(ticket.structuredContent.uploadUrl, "# Notes")
+    return new URL(drop.url).pathname.split("/").pop()
+  }
+  for (const length of [48, 49, 60]) {
+    const title = "a".repeat(length)
+    assert.equal(await upload(title), title)
+  }
+  for (let n = 2; n <= 9; n++) assert.equal(await upload("a".repeat(60)), `${"a".repeat(58)}-${n}`)
+  assert.equal(await upload("a".repeat(60)), `${"a".repeat(57)}-10`)
+  assert.equal(await upload("a".repeat(60)), `${"a".repeat(57)}-11`)
+})
+
 test("two PUTs racing on one upload URL publish once, and a failed publish frees the URL for a retry", async () => {
   state.authSecret = "test-secret"
-  const put = (url, text) => {
-    const body = new TextEncoder().encode(text)
-    const event = new H3Event(
-      new Request(url, { method: "PUT", body, headers: { "content-length": String(body.length) } }),
-    )
-    event.context.log = { set() {}, error() {}, warn() {} }
-    event.context.params = { ticket: new URL(url).pathname.split("/").pop() }
-    return uploadPut(event)
-  }
   const { put: blobPut } = state.blob
   try {
     const ticket = (await call(publish, { file: { name: "race.md" }, note: "Race", lifetime: "review" }))
@@ -2225,15 +2243,6 @@ test("a slow publish holds the claim for the ticket's lifetime", async () => {
 test("a doc saved as .md goes up through the file upload URL and publishes like markdown, versions included", async () => {
   state.authSecret = "test-secret"
   try {
-    const put = (url, text) => {
-      const body = new TextEncoder().encode(text)
-      const event = new H3Event(
-        new Request(url, { method: "PUT", body, headers: { "content-length": String(body.length) } }),
-      )
-      event.context.log = { set() {}, error() {}, warn() {} }
-      event.context.params = { ticket: new URL(url).pathname.split("/").pop() }
-      return uploadPut(event)
-    }
     const ticket = (
       await call(publish, { file: { name: "report.md" }, slug: "long-report", note: "First", lifetime: "review" })
     ).structuredContent
