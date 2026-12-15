@@ -34,6 +34,7 @@
   if (!variants.length) return;
   const hosted = self.__dropVariantBar === true && parent !== self;
   const root = document.documentElement;
+  const mobile = matchMedia("(pointer: coarse)");
   const key = "drop-prototype:" + location.pathname;
   const canvasKey = "drop-prototype-canvas:" + location.pathname;
   const remembered = () => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -80,6 +81,11 @@
     html[data-prototype-layout="canvas"], html[data-prototype-layout="canvas"] body { overflow: hidden !important; overscroll-behavior: none !important; height: 100% !important; }
     html[data-prototype-layout="canvas"] body { margin: 0 !important; cursor: default; }
     html[data-prototype-layout="canvas"] body > [data-variant] { cursor: auto; }
+    html[data-prototype-photo], html[data-prototype-photo] body { margin: 0 !important; height: 100% !important; overflow: hidden !important; }
+    html[data-prototype-photo] body > [data-variant]:not([hidden]) { position: fixed !important; inset: 0 auto auto 0 !important;
+      margin: 0 !important; padding: 0 !important; max-width: none !important; transform-origin: 0 0 !important; }
+    html[data-prototype-photo] [data-variant] :is(div, figure, picture) { display: contents !important; }
+    html[data-prototype-photo] [data-variant] img { display: block !important; width: 100% !important; height: 100% !important; object-fit: contain !important; }
     html[data-prototype-hand], html[data-prototype-hand] body { cursor: grab !important; }
     html[data-prototype-hand="grabbing"], html[data-prototype-hand="grabbing"] body { cursor: grabbing !important; }`;
   document.head.append(css);
@@ -96,6 +102,7 @@
     button:hover { color: #fafafa; background: rgb(255 255 255 / .08); }
     button[aria-pressed="true"] { color: #171717; background: #fafafa; }
     button:focus-visible { outline: 2px solid #fafafa; outline-offset: 1px; }
+    .bar[hidden] { display: none; }
     .bar > span { padding: 0 8px; color: #a3a3a3; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .bar .current { color: #fafafa; max-width: 44ch; overflow: hidden; text-overflow: ellipsis; }
     .bar .note { max-width: 64ch; overflow: hidden; text-overflow: ellipsis; }
@@ -103,10 +110,15 @@
     .bar .sep { width: 1px; height: 16px; padding: 0; margin: 0 4px; background: rgb(255 255 255 / .12); }
     .bar:not(.canvas) .cam, .bar.canvas .one { display: none; }
     .tags { display: none; position: fixed; inset: 0 var(--drop-inset, 0px) 0 0; z-index: 2147482000; overflow: hidden; pointer-events: none; }
-    .tags.on { display: block; }
+    .tags.on, .tags.photo { display: block; }
+    .tags.photo > :not(.shield) { display: none; }
     .shield { position: absolute; inset: 0; display: none; cursor: grab; touch-action: none; }
     .tags.hand .shield { display: block; pointer-events: auto; }
     .tags:not(.hand) .tag > :is(button, .tnote) { pointer-events: auto; }
+    @media (pointer: coarse) {
+      .map { display: none; }
+      .tags:not(.commenting) .shield { display: block; pointer-events: auto; z-index: 1; }
+    }
     .tags.grabbing .shield { cursor: grabbing; }
     .tag { position: absolute; left: 0; top: 0; display: grid; grid-template-columns: 20px minmax(0, 1fr) 20px; align-items: center; min-height: 22px; pointer-events: none;
       color: #171717; font: 500 12px/1 ui-sans-serif, system-ui, sans-serif; overflow: hidden; }
@@ -292,6 +304,7 @@
   let mode = "", current = -1, gesture = null, space = false, tool = "move", frame = 0, settleTimer = 0, touched = false, suppressUntil = 0;
   let synced = false, reportedZoom = 0, placed = false, wanted = null, shared = "";
   let dockBottom = 72, fitted = null;
+  let photo = null, tapTimer = 0;
   let labelFocusFrame = 0;
   const cam = saved.camera ? { ...saved.camera } : { x: 48, y: 64, z: 1 };
   const inset = () => parseFloat(getComputedStyle(root).getPropertyValue("--drop-inset")) || 0;
@@ -316,6 +329,7 @@
   // touching another: name and note, then the name alone, then nothing. The handle, in the gap to the left, goes the same way.
   function render() {
     frame = 0;
+    if (photo) return drawPhoto();
     if (mode !== "canvas") return;
     const rects = items.map((it) => {
       const b = box(it), l = cam.x + it.x * cam.z, t = cam.y + it.y * cam.z;
@@ -465,8 +479,10 @@
     cam.z = clamp(cam.z, MIN_Z, MAX_Z);
     cam.x = clamp(cam.x, -LIMIT, LIMIT); cam.y = clamp(cam.y, -LIMIT, LIMIT);
     const v = view(), z = cam.z;
+    // A phone has to fit the gap and both edges before it can pan across to the next item.
+    const keep = mobile.matches ? 24 : KEEP;
     const boxes = items.map((it) => {
-      const b = box(it), kx = Math.min(KEEP, b.w * z), ky = Math.min(KEEP, b.h * z);
+      const b = box(it), kx = Math.min(keep, b.w * z), ky = Math.min(keep, b.h * z);
       return { x0: kx - (b.x + b.w) * z, x1: v.w - kx - b.x * z, y0: ky - (b.y + b.h) * z, y1: v.h - ky - b.y * z };
     });
     const inside = (r, c) => c.x >= r.x0 - .5 && c.x <= r.x1 + .5 && c.y >= r.y0 - .5 && c.y <= r.y1 + .5;
@@ -570,17 +586,17 @@
     const doc = { v: 1, camera: mode === "canvas" || saved.camera ? { x: Math.round(cam.x * 100) / 100, y: Math.round(cam.y * 100) / 100, z: Math.round(cam.z * 1e4) / 1e4 } : null, positions, moved: [...moves.keys()], authored: hasAuthored, version, rows: !legacy };
     try { localStorage.setItem(canvasKey, JSON.stringify(doc)); } catch {}
   }
-  function zoomAt(z, px, py) {
+  function zoomAt(z, px, py, x = px, y = py) {
     z = clamp(z, Math.min(floor(), cam.z), MAX_Z);
     const wx = (px - cam.x) / cam.z, wy = (py - cam.y) / cam.z;
-    cam.z = z; cam.x = px - wx * z; cam.y = py - wy * z;
+    cam.z = z; cam.x = x - wx * z; cam.y = y - wy * z;
     touched = true; fitted = null; bound(); schedule(); settle();
   }
   const zoomCenter = (f) => { const v = view(); zoomAt(cam.z * f, v.w / 2, v.h / 2); };
   const box = (it) => ({ x: it.x, y: it.y, w: it.mw || it.w, h: it.mh || it.h || 1 });
   // Fits the given items between the top labels and the bottom bar, at 100% or less.
   function fit(list = items) {
-    const v = view(), top = 56, bottom = dockBottom, side = 64, b = extent(list);
+    const v = view(), top = 56, bottom = dockBottom, side = mobile.matches ? 16 : 64, b = extent(list);
     if (!b) return;
     fitted = list;
     const { x0, y0, x1, y1 } = b;
@@ -670,6 +686,8 @@
   function toCanvas() {
     if (mode === "canvas") return;
     const from = mode === "focus" ? items[current] : null;
+    const previous = photo?.el.getBoundingClientRect();
+    leavePhoto();
     mode = "canvas";
     root.dataset.prototypeLayout = "canvas";
     for (const it of items) {
@@ -686,12 +704,18 @@
     bar.classList.add("canvas");
     hand();
     schedule();
+    const recenter = from && mobile.matches && !wanted && saved.camera;
+    if (recenter) {
+      const b = box(from);
+      look({ it: from, ox: b.w / 2, oy: b.h / 2, z: saved.camera.z });
+      if (previous) requestAnimationFrame(() => animateFrom(from.el, previous));
+    }
     // Coming back from focus centres that item; the first visit fits everything, unless a camera is saved.
     const go = () => requestAnimationFrame(() => requestAnimationFrame(() => {
       if (mode !== "canvas" || gesture?.kind === "move") return;
       placed = true;
       if (wanted) { look(wanted); wanted = null; }
-      else if (from) reveal(from);
+      else if (from && !recenter) reveal(from);
       else if (!saved.camera && !touched) fit();
       else { bound(); schedule(); settle(); }
     }));
@@ -706,6 +730,8 @@
   function toFocus(i) {
     i = (i + variants.length) % variants.length;
     if (mode === "focus" && i === current) return;
+    const previous = mode === "canvas" && mobile.matches ? items[i].el.getBoundingClientRect() : null;
+    leavePhoto();
     fitted = null;
     if (mode === "canvas") {
       saved.camera = { ...cam };
@@ -726,6 +752,7 @@
     const it = items[i];
     if (it.width) set(it.el, [["width", it.width + "px"], ["max-width", "100%"], ["margin-inline", "auto"], ["box-sizing", "border-box"]]);
     if (it.height || it.src) set(it.el, [["height", it.height ? it.height + "px" : "100vh"], ["overflow", it.src ? "hidden" : "auto"]]);
+    if (several && mobile.matches) showPhoto(it, previous);
     scrollTo(0, 0);
     currentText.textContent = `${it.name} (${i + 1}/${variants.length})`;
     noteText.textContent = it.el.dataset.note || "";
@@ -761,7 +788,7 @@
     if (!hosted || !synced || !several) return;
     reportedZoom = Math.round(cam.z * 100);
     const list = variants.map((el) => ({ id: el.id, label: nameOf(el), note: el.dataset.note || "" }));
-    parent.postMessage({ __drop: true, type: "variants", variants: list, current: Math.max(current, 0), canvas: mode === "canvas", zoom: reportedZoom, tool, view: shared }, "*");
+    parent.postMessage({ __drop: true, type: "variants", variants: list, current: Math.max(current, 0), canvas: mode === "canvas", zoom: reportedZoom, tool, view: shared, ...(photo && { immersive: bar.hidden }) }, "*");
   }
   const commands = {
     sync: () => { synced = true; report(); },
@@ -787,7 +814,7 @@
     if (e.source !== parent || !m || m.__drop !== true) return;
     if (m.type === "inset" && Number.isFinite(m.bottom)) {
       setDockBottom(Math.max(72, m.bottom + 4));
-    } else if (m.type === "tool" && typeof m.tool === "string") { commenting = m.tool !== "browse"; rest(); }
+    } else if (m.type === "tool" && typeof m.tool === "string") { commenting = m.tool !== "browse"; tags.classList.toggle("commenting", commenting); rest(); }
     else if (m.type === "active") { openThread = typeof m.id === "string" ? m.id : null; rest(); }
     else if (m.type === "markers" && Array.isArray(m.markers)) markers = m.markers;
     else if (m.type === "picker" && Object.hasOwn(commands, m.do)) commands[m.do](m);
@@ -871,6 +898,140 @@
     handButton.setAttribute("aria-pressed", String(tool === "hand"));
   }
 
+  // Keep the original image and its comment anchors. Live pages and controls own their gestures in focus.
+  function showPhoto({ el }, previous) {
+    const [img, second] = el.querySelectorAll("img");
+    if (!img || second || el.textContent.trim() || interactive(el) || el.hasAttribute("onclick")) return;
+    if (el.querySelector(":not(div, figure, picture, source, img), [tabindex], [role=button], [onclick], [contenteditable]")) return;
+    photo = { el, img, z: 1, x: 0, y: 0 };
+    root.dataset.prototypePhoto = "";
+    tags.classList.add("photo");
+    img.addEventListener("load", fitPhoto);
+    fitPhoto();
+    if (previous) animateFrom(el, previous);
+  }
+  function leavePhoto() {
+    clearTimeout(tapTimer);
+    tapTimer = 0;
+    bar.hidden = false;
+    photo?.img.removeEventListener("load", fitPhoto);
+    photo = null;
+    delete root.dataset.prototypePhoto;
+    tags.classList.remove("photo");
+  }
+  function fitPhoto() {
+    const { el, img } = photo, v = view();
+    const ratio = img.naturalWidth ? img.naturalWidth / img.naturalHeight : items[current].w / (items[current].h || v.h);
+    photo.w = Math.min(v.w, v.h * ratio);
+    photo.h = photo.w / ratio;
+    set(el, [["width", photo.w + "px"], ["height", photo.h + "px"]]);
+    drawPhoto();
+  }
+  function drawPhoto() {
+    const v = view(), w = photo.w * photo.z, h = photo.h * photo.z;
+    const limit = (offset, size, screen) => {
+      const edge = Math.max(0, (size - screen) / 2);
+      return clamp(offset, -edge, edge);
+    };
+    if (!swiping) {
+      photo.x = limit(photo.x, w, v.w);
+      photo.y = limit(photo.y, h, v.h);
+    }
+    const x = (v.w - w) / 2 + photo.x, y = (v.h - h) / 2 + photo.y;
+    photo.el.style.setProperty("transform", `translate(${x}px, ${y}px) scale(${photo.z})`, "important");
+    document.dispatchEvent(new Event("canvasmove"));
+  }
+  function zoomPhoto(z, prev, p) {
+    const v = view(), factor = z / photo.z;
+    photo.x = p.x - v.w / 2 - (prev.x - v.w / 2 - photo.x) * factor;
+    photo.y = p.y - v.h / 2 - (prev.y - v.h / 2 - photo.y) * factor;
+    photo.z = z;
+    schedule();
+  }
+  function animateFrom(el, before) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const after = el.getBoundingClientRect(), k = before.width / after.width;
+    const translate = (before.left - after.left * k) + "px " + (before.top - after.top * k) + "px";
+    const animation = el.animate([{ translate, scale: String(k) }, { translate: "0px 0px", scale: "1" }], { duration: 200, easing: "ease-out" });
+    const align = () => {
+      document.dispatchEvent(new Event("canvasmove"));
+      if (animation.playState === "running") requestAnimationFrame(align);
+    };
+    align();
+  }
+  function tapPhoto(p) {
+    if (tapTimer) {
+      clearTimeout(tapTimer);
+      tapTimer = 0;
+      const before = photo.el.getBoundingClientRect();
+      zoomPhoto(photo.z === 1 ? 2.5 : 1, p, p);
+      requestAnimationFrame(() => { if (photo) animateFrom(photo.el, before); });
+      return;
+    }
+    tapTimer = setTimeout(() => {
+      tapTimer = 0;
+      bar.hidden = !bar.hidden;
+      report();
+    }, 260);
+  }
+
+  // The same shield covers live frames and static items, so a second finger can land on either.
+  function fingers(touches) {
+    const [a, b = a] = touches;
+    return { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2,
+      distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) };
+  }
+  let startTouch, lastTouch, moved, swiping;
+  shield.addEventListener("touchstart", (e) => {
+    e.preventDefault();
+    lastTouch = fingers(e.touches);
+    moved = e.touches.length > 1;
+    swiping = !moved && photo?.z === 1;
+    if (!moved) startTouch = lastTouch;
+  }, { passive: false });
+  shield.addEventListener("touchmove", (e) => {
+    const p = fingers(e.touches);
+    if (!moved && Math.hypot(p.x - startTouch.x, p.y - startTouch.y) < 8) return;
+    moved = true;
+    const prev = lastTouch;
+    lastTouch = p;
+    const factor = prev.distance && p.distance ? p.distance / prev.distance : 1;
+    if (photo) {
+      zoomPhoto(clamp(photo.z * factor, 0.5, 6), prev, p);
+    } else if (p.distance) zoomAt(cam.z * factor, prev.x, prev.y, p.x, p.y);
+    else pan(p.x - prev.x, p.y - prev.y);
+  });
+  shield.addEventListener("touchend", (e) => {
+    if (e.touches.length) { lastTouch = fingers(e.touches); return; }
+    if (photo) {
+      const swipe = swiping;
+      swiping = false;
+      if (!moved) return tapPhoto(startTouch);
+      if (photo.z < 0.75) return toCanvas();
+      if (photo.z < 1) { photo.z = 1; schedule(); }
+      if (!swipe) return;
+      const dx = lastTouch.x - startTouch.x, dy = lastTouch.y - startTouch.y;
+      if (Math.abs(dx) > Math.max(48, Math.abs(dy))) {
+        toFocus(current - Math.sign(dx));
+        if (photo) {
+          const r = photo.el.getBoundingClientRect();
+          animateFrom(photo.el, { left: r.left + dx - Math.sign(dx) * innerWidth, top: r.top, width: r.width });
+        }
+      } else if (dy > 64) toCanvas();
+      else schedule();
+      return;
+    }
+    if (moved) return settle();
+    const el = document.elementsFromPoint(startTouch.x, startTouch.y).find((el) => variants.includes(el));
+    if (el) toFocus(variants.indexOf(el));
+  });
+
+  shield.addEventListener("touchcancel", () => {
+    swiping = false;
+    if (photo) { photo.z = Math.max(1, photo.z); schedule(); }
+    else settle();
+  });
+
   // Gestures. The Hand tool, Space + drag, and middle-drag pan anywhere and win over everything else; a plain drag pans
   // only from empty space, so previews keep their clicks, selection, and inputs.
   function endGesture() {
@@ -884,7 +1045,7 @@
     else settle();
   }
   window.addEventListener("pointerdown", (e) => {
-    if (mode !== "canvas" || gesture) return;
+    if (mode !== "canvas" || gesture || e.pointerType === "touch") return;
     const empty = e.target === root || e.target === document.body, shielded = e.composedPath()[0] === shield;
     if (!(e.button === 1 || (e.button === 0 && (space || shielded || (empty && e.pointerType === "mouse"))))) return;
     e.preventDefault();
@@ -944,8 +1105,8 @@
   }, { passive: false, capture: true });
   // Safari reports trackpad pinch as gesture events.
   let pinchFrom = 1;
-  window.addEventListener("gesturestart", (e) => { if (mode === "canvas") { e.preventDefault(); pinchFrom = cam.z; } });
-  window.addEventListener("gesturechange", (e) => { if (mode === "canvas") { e.preventDefault(); zoomAt(pinchFrom * e.scale, e.clientX, e.clientY); } });
+  window.addEventListener("gesturestart", (e) => { if (mode === "canvas" && !mobile.matches) { e.preventDefault(); pinchFrom = cam.z; } });
+  window.addEventListener("gesturechange", (e) => { if (mode === "canvas" && !mobile.matches) { e.preventDefault(); zoomAt(pinchFrom * e.scale, e.clientX, e.clientY); } });
 
   // The page never scrolls under the plane; focus that lands off screen moves the camera instead.
   const unscroll = () => {
@@ -969,6 +1130,7 @@
   });
   // A resize, which entering the canvas and the end of a gesture send too, measures the minimap and the labels again.
   window.addEventListener("resize", () => {
+    if (photo) fitPhoto();
     mapSize = null;
     for (const it of items) it.labelWidth = null;
     if (mode === "canvas") { dockMinimap(); bound(); }

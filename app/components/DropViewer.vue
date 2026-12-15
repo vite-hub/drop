@@ -3388,7 +3388,7 @@ watch(
         </div>
         <ViewerReviewDock
           ref="reviewDock"
-          :class="{ invisible: siteRef?.capturing }"
+          :class="{ invisible: siteRef?.capturing || (variants?.immersive && !variants.canvas && !reviewing) }"
           :editing="editing"
           :open="dockOpen"
           :keep-focus="keepThreadFocus"
