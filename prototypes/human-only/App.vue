@@ -144,7 +144,16 @@ provide(
         typeset
         :toolbar="{ items: toolbarItems }"
         :menu="{
-          items: [{ kind: 'humanOnly', label: 'Human only', description: 'Solo tú puedes editarlo' }, ...menuItems],
+          items: [
+            {
+              kind: 'humanOnly',
+              label: 'Human only',
+              icon: 'i-lucide-pencil',
+              class: 'human-option',
+              description: 'Tú editas. El agente sugiere.',
+            },
+            ...menuItems,
+          ],
         }"
       >
         <template #handle><EditorDragHandle v-if="author" :editor="editor" /></template>

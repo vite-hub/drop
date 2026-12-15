@@ -10,7 +10,7 @@ const browser = await chromium.launch()
 const errors = []
 async function open(mobile) {
   const page = await browser.newPage({
-    viewport: mobile ? { width: 390, height: 844 } : { width: 920, height: 780 },
+    viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 780 },
     hasTouch: mobile,
     permissions: ["clipboard-read", "clipboard-write"],
   })
@@ -50,10 +50,12 @@ async function checkContrast(page) {
       const fg = luminance()
       return (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05)
     }
-    return [".ProseMirror h1", ".ProseMirror p", ".vh-editor-suggestion-menu [role=option]"].map((selector) => [
-      selector,
-      contrast(selector),
-    ])
+    return [
+      ".ProseMirror h1",
+      ".ProseMirror p",
+      ".vh-editor-suggestion-menu [role=option]",
+      '[data-slot="editor-suggestion-description"]',
+    ].map((selector) => [selector, contrast(selector)])
   })
   for (const [selector, ratio] of values) assert.ok(ratio >= 4.5, `${selector} contrast was ${ratio}`)
 }
@@ -61,10 +63,18 @@ async function create(page, touch) {
   const paragraph = page.locator(".ProseMirror > p").nth(1)
   if (touch) await paragraph.tap()
   else await paragraph.click()
-  await page.keyboard.type("/human only")
+  await page.keyboard.type("/hu")
   const option = page.getByRole("option", { name: /Human only/ })
   await option.waitFor()
+  assert.ok(await option.locator("svg path").isVisible())
+  assert.ok((await option.boundingBox()).height >= 44)
+  assert.equal(await option.getAttribute("aria-selected"), "true")
+  assert.notEqual(
+    await page.locator(".vh-editor-suggestion-menu").evaluate((el) => getComputedStyle(el).boxShadow),
+    "none",
+  )
   await checkContrast(page)
+  await page.keyboard.type("man only")
   if (touch) await option.tap()
   else await page.keyboard.press("Enter")
   const block = page.getByRole("group", { name: "Human only" })
@@ -72,6 +82,7 @@ async function create(page, touch) {
   assert.equal(await field.evaluate((el) => getComputedStyle(el, "::before").content), '"Escribe tu idea…"')
   const buttons = block.getByRole("button")
   assert.equal(await buttons.count(), 0)
+  const empty = await field.boundingBox()
   await page.keyboard.type("a")
   assert.equal(await buttons.count(), 2)
   await page.keyboard.press("Backspace")
@@ -84,13 +95,16 @@ async function create(page, touch) {
   assert.ok((await copy.locator("span").boundingBox()).width > 80)
   const tab = await block.getByRole("note").boundingBox()
   const notes = await field.boundingBox()
+  assert.deepEqual(notes, empty)
   assert.ok(Math.abs(tab.y - notes.y - notes.height) <= 1)
   const button = await copy.boundingBox()
   if (touch) {
     assert.ok(button.y >= tab.y + tab.height)
     assert.ok(button.height >= 44 && (await promote.boundingBox()).height >= 44)
   } else {
-    assert.ok(notes.x + notes.width < button.x)
+    const column = await page.locator(".ProseMirror").boundingBox()
+    assert.ok(column.x + column.width < button.x)
+    assert.ok(button.x + button.width <= page.viewportSize().width)
     assert.ok((await promote.boundingBox()).y >= button.y + button.height)
     assert.ok(Math.abs(notes.y + notes.height / 2 - button.y - button.height / 2) <= 2)
   }
@@ -192,7 +206,7 @@ try {
       }),
     ),
   )
-  assert.deepEqual(images, [840, 840])
+  assert.deepEqual(images, [840, 1020])
   await page.getByText("Cerrar", { exact: true }).filter({ visible: true }).click()
   assert.equal(await page.locator("dialog[open]").count(), 0)
   const pointer = await open(false)
