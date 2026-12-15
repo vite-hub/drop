@@ -231,6 +231,7 @@ export const FrameMessage = v.variant("type", [
       ),
       current: v.pipe(v.number(), v.integer(), v.minValue(0)),
       canvas: v.boolean(),
+      immersive: v.optional(v.boolean()),
       zoom: v.pipe(v.number(), v.minValue(0), v.maxValue(1000)),
       tool: v.optional(v.picklist(["move", "hand"])),
       view: v.optional(v.pipe(v.string(), v.maxLength(400), v.regex(/^(@.+,-?[\d.]+,-?[\d.]+,[\d.]+z)?$/))),
