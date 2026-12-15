@@ -456,6 +456,12 @@ watch(
   max-width: calc(100% - 6rem);
 }
 
+/* A spacer separates a group from what came before it, so with nothing before it, it would only widen the pill's
+   left padding. */
+.review-toolbar > :deep(span[aria-hidden="true"]:empty:first-child) {
+  display: none;
+}
+
 .review-toolbar :deep(button) {
   min-width: 28px;
   height: 28px;
