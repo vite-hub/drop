@@ -450,7 +450,7 @@ await step("5b. Markdown: click, type, publish in place and comment from the sam
     await page.evaluate((text) => {
       window.buffered = null
       function type(event) {
-        if (!event.target.matches('textarea[aria-label="Opening the editor"]')) return
+        if (!event.target.matches('textarea[aria-label="Document text"]')) return
         document.removeEventListener("focusin", type)
         document.execCommand("insertText", false, text)
         window.buffered = event.target.value
@@ -462,6 +462,16 @@ await step("5b. Markdown: click, type, publish in place and comment from the sam
   }
   await shows(page, "First stop.")
   check(opens === 0, "reading does not open a draft")
+  await click()
+  const original = await docFrame(page)
+  const title = await original.locator("article h1").boundingBox()
+  const caret = original.locator("drop-comments .ec")
+  await caret.waitFor({ state: "visible" })
+  await page.waitForTimeout(500)
+  check(opens === 0 && !(await editor.count()) && (await caret.isVisible()), "a tap just places the caret")
+  await shot(page, "5b-caret")
+  await page.keyboard.press("Escape")
+  await caret.waitFor({ state: "hidden" })
   const previewVisible = async () => {
     const frame = await docFrame(page)
     if (!frame) return false
@@ -476,7 +486,6 @@ await step("5b. Markdown: click, type, publish in place and comment from the sam
     await typeOnOpen("Our ")
     check(await until(previewVisible, 3000), "typing shows in the second paragraph before the draft request finishes")
     const frame = await docFrame(page)
-    const caret = frame.locator("drop-comments .ec")
     await caret.waitFor({ state: "visible" })
     await frame.getByText("Second stop.", { exact: true }).click()
     await caret.waitFor({ state: "hidden" })
@@ -500,6 +509,9 @@ await step("5b. Markdown: click, type, publish in place and comment from the sam
   check(await bar.getByRole("button", { name: "More", exact: true }).isVisible(), "More stays on the toolbar")
   check(!(await page.locator("[data-edit-actions]").count()), "there is no separate editor toolbar")
   check(!(await page.getByRole("button", { name: /^(Save|Publish)$/ }).count()), "no manual publish step")
+  const heading = await editor.locator("h1").boundingBox()
+  check(Math.abs(heading.height - title.height) < 1 && Math.abs(heading.y - title.y) < 1, "the heading stays in place")
+  await shot(page, "5b-typing")
   check(await shows(reader, "Our First stop."), "a reader sees the first change while the author keeps editing")
   const second = editor.getByText("Second stop.", { exact: true })
   await second.click()
@@ -542,20 +554,65 @@ await step("5c. Markdown: the review bar stays above the phone keyboard while ty
   })
   try {
     const page = await tab(phone)
-    await open(page, `/drops/${doc.id}?edit=1`)
-    const editor = page.locator(".drop-doc .ProseMirror")
-    await editor.waitFor({ timeout: WAIT })
-    await editor.tap()
+    await open(page, `/drops/${doc.id}`)
+    const frame = await until(() => docFrame(page))
+    await frame.locator("html[data-drop-editable]").waitFor({ state: "attached" })
+    await frame.getByText("First stop.", { exact: true }).tap({ position: { x: 1, y: 8 } })
+    await frame.locator("drop-comments .ec").waitFor({ state: "visible" })
     await page.setViewportSize({ width: 390, height: 455 })
+    await page.keyboard.type("Our ")
+    await page.locator(".drop-doc .ProseMirror").getByText("Our First stop.").waitFor({ timeout: WAIT })
     await page.locator(".review-dock[data-keyboard]").waitFor({ timeout: WAIT })
     const trigger = commentMode(page)
     const box = await trigger.boundingBox()
     check(box && box.y + box.height <= 455, "the Comments button fits above the keyboard")
+    await shot(page, "5c-phone")
     await trigger.tap({ timeout: WAIT })
     await page.getByRole("textbox", { name: "Comment on this item" }).waitFor({ timeout: WAIT })
   } finally {
     await phone.close()
   }
+})
+
+await step("5d. Markdown: typing stays in place and changing pages saves the last word", async (check) => {
+  const lines = Array.from({ length: 60 }, (_, i) => `Stop ${i}.`)
+  const doc = await publish(owner, "Trip", lines.join("\n\n"))
+  const other = await api(owner, "/api/drops", { filename: "untitled.md", title: "Untitled doc", content: "" })
+  const page = await tab(owner)
+  await open(page, `/drops/${doc.id}`)
+  const frame = await until(() => docFrame(page))
+  await frame.locator("html[data-drop-editable]").waitFor({ state: "attached" })
+  const line = frame.getByText("Stop 30.", { exact: true })
+  await line.evaluate((el) => el.scrollIntoView({ block: "center" }))
+  const before = await line.boundingBox()
+  await line.click({ position: { x: 1, y: 8 } })
+  await frame.locator("drop-comments .ec").waitFor({ state: "visible" })
+  await page.keyboard.type("Last ")
+  const typed = page.locator(".drop-doc .ProseMirror").getByText("Last Stop 30.", { exact: true })
+  await typed.waitFor({ timeout: WAIT })
+  await page.locator(".drop-doc .ProseMirror:focus").waitFor({ timeout: WAIT })
+  const after = await typed.boundingBox()
+  check(Math.abs(after.y - before.y) < 6, `the paragraph stayed at ${before.y} after typing (now ${after.y})`)
+  check(Math.abs(after.x - before.x) < 6, `the text column stayed at ${before.x} after typing (now ${after.x})`)
+  check(await frame.locator("dl.drop-head").isVisible(), "the document header remains available")
+  await page.keyboard.type("train ")
+  await page.evaluate(
+    (id) => document.querySelector("#__nuxt").__vue_app__.$nuxt.$router.push(`/drops/${id}`),
+    other.id,
+  )
+  check(await shows(page, "This document is empty."), "another document opened directly")
+  check((await api(owner, `/api/drops/${doc.id}`)).content.includes("Last train Stop 30."), "the last word saved")
+  check(!(await page.locator(".drop-doc .ProseMirror").count()), "the new page has its own focus")
+  const next = await docFrame(page)
+  await next.locator("html[data-drop-editable]").waitFor({ state: "attached" })
+  await next.locator(".empty-document").click()
+  await next.locator("drop-comments .ec").waitFor({ state: "visible" })
+  await page.keyboard.type("Begin here")
+  await commentMode(page).click()
+  await page.getByRole("textbox", { name: "Comment on this item" }).waitFor({ timeout: WAIT })
+  check(await shows(page, "Begin here"), "an empty page saves typing even when immediately commenting")
+  check((await api(owner, `/api/drops/${other.id}`)).content.trim() === "Begin here", "only the typed text saved")
+  await page.close()
 })
 
 /** The frame the doc renders in, or null. */
