@@ -1939,6 +1939,23 @@ test("an agent links a drop to its pull request and preview; publishing again ad
   ])
 })
 
+test("a new doc shows a link once when it's passed and in the front matter", async () => {
+  const pr = "https://github.com/acme/portal/pull/42"
+  const issue = "https://github.com/acme/portal/issues/7"
+  const doc = (
+    await call(publish, {
+      markdown: `---\nresources:\n  - url: ${pr}\n    title: "PR #42"\n  - ${issue}\n---\n\n# Evidence\n`,
+      note: "v1",
+      lifetime: "review",
+      resources: [{ url: pr }, { url: issue }],
+    })
+  ).structuredContent
+  assert.deepEqual((await call(readDrop, { id: doc.id })).structuredContent.resources, [
+    { url: pr, title: "PR #42" },
+    { url: issue },
+  ])
+})
+
 test("a Markdown doc lists its links in its front matter, also as a .md file sent to an upload URL", async () => {
   const pr = "https://github.com/acme/portal/pull/42"
   const issue = "https://github.com/acme/portal/issues/7"
