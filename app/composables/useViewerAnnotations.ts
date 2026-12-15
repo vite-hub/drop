@@ -7,7 +7,13 @@ import type { FrameBox } from "~/composables/useDropFrame"
 type PendingComment = Omit<CommentInput, "body" | "mentions">
 type Area = { ox: number; oy: number; ow: number; oh: number }
 type Rect = { left: number; top: number; right: number; bottom: number }
-type Selection = { quote: string; selector: string; label: string; rect: Rect }
+type Selection = {
+  quote: string
+  quoteContext?: CommentInput["quoteContext"]
+  selector: string
+  label: string
+  rect: Rect
+}
 type Lightbox = {
   src: string
   alt: string
@@ -222,6 +228,7 @@ export function useViewerAnnotations(options: {
           ? null
           : {
               quote: message.quote,
+              quoteContext: message.quoteContext,
               selector: message.selector,
               label: message.label,
               rect: {
@@ -351,7 +358,7 @@ export function useViewerAnnotations(options: {
 
   function commentOnSelection(suggest = false) {
     if (!commenting.value || !selection.value) return
-    const { selector, quote, label, rect } = selection.value
+    const { selector, quote, quoteContext, label, rect } = selection.value
     popover.value = {
       type: "new",
       pending: {
@@ -362,6 +369,7 @@ export function useViewerAnnotations(options: {
         ow: 0,
         oh: 0,
         quote,
+        quoteContext,
         label,
         ...(suggest ? { suggestion: quote } : {}),
       },

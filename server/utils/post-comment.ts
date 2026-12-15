@@ -1,7 +1,7 @@
 import { type H3Event, HTTPError } from "vite-hub/server"
 import { requireRateLimit } from "vite-hub/rate-limit"
 import { agentMetadata } from "#shared/agent"
-import { encodeInk } from "#shared/ink"
+import { encodeInk } from "vite-hub/comments/anchor"
 import { sitePageUrl } from "#shared/review"
 import { type CommentInput, CommentSchema, SitePageCommentSchema } from "#shared/schemas"
 import { clientAddress } from "./client-address"

@@ -1,12 +1,14 @@
+import { markerColors, markerTips } from "vite-hub/comments/anchor"
+
 export const MARK_TIPS = {
-  marker: { label: "Marker", key: "B", icon: "i-mingcute-mark-pen-line", sizes: [8, 14, 22, 32] },
-  pen: { label: "Pen", key: "P", icon: "i-mingcute-pen-2-line", sizes: [2, 3, 5, 8] },
-  arrow: { label: "Arrow", key: "A", icon: "i-mingcute-arrow-right-up-line", sizes: [2, 3, 5, 8] },
-  text: { label: "Text", key: "T", icon: "i-mingcute-text-line", sizes: [16, 20, 28, 36] },
+  marker: { ...markerTips.marker, icon: "i-mingcute-mark-pen-line", sizes: [8, 14, 22, 32] },
+  pen: { ...markerTips.pen, icon: "i-mingcute-pen-2-line", sizes: [2, 3, 5, 8] },
+  arrow: { ...markerTips.arrow, icon: "i-mingcute-arrow-right-up-line", sizes: [2, 3, 5, 8] },
+  text: { ...markerTips.text, icon: "i-mingcute-text-line", sizes: [16, 20, 28, 36] },
 } as const
 export type MarkTip = keyof typeof MARK_TIPS
 
-export const MARK_COLORS = { pink: "#ec4899", amber: "#f59e0b", blue: "#2563eb", green: "#16a34a" } as const
+export const MARK_COLORS = markerColors
 export type MarkColor = keyof typeof MARK_COLORS
 
 export type MarkPen = { tip: MarkTip; color: MarkColor; sizes: Record<MarkTip, number> }

@@ -59,8 +59,8 @@ const entry = `
   import { pickFrom, toggleOption, writeAnswer } from "${root}app/utils/decision-answer.ts"
   import { messageTime, messageTimeTitle } from "${root}app/utils/format.ts"
   import { toThread } from "${root}app/utils/comment-threads.ts"
-  import { replyKey, withOutbox } from "${root}app/utils/comment-outbox.ts"
-  import { replyMessageId } from "vite-hub/comments/client"
+  import { withOutbox } from "${root}app/utils/comment-outbox.ts"
+  import { replyKey, replyMessageId } from "vite-hub/comments/client"
   Object.assign(window, Vue, VueUse, { useKeyboardOpen, usePasteSend, toggleOption, writeAnswer })
   window.useRelativeNow = () => Vue.ref(Date.now())
   window.useHead = () => {}
@@ -75,7 +75,7 @@ const entry = `
   const comment = Vue.ref({
     ...person, id: "c1", messageId: "m1", n: 1, kind: "area", selector: "", ox: 0, oy: 0, ow: 0, oh: 0, quote: null,
     suggestion: null, at: null, pdfPage: null, ink: null, label: null, page: null, body: "The price wraps on a phone.",
-    resolved: false, resolvedAt: null, createdAt: at, version: 1, replies: [], people: [],
+    resolved: false, resolvedAt: null, createdAt: at, updatedAt: at, version: 1, replies: [], people: [],
   })
   // With ?outbox a reply goes as in Drop: useDrop names it with the id the server will store it under, the outbox keeps
   // it, withOutbox shows it as pending, and when the save answers, useDrop's replied puts the server's copy in its place.

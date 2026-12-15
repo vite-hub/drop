@@ -600,3 +600,45 @@ test("missing earlier-version anchors stay unplaced while overlays are hidden or
     await browser.close()
   }
 }, 30_000)
+
+test("a comment stays on the selected occurrence of repeated words after the paragraph is replaced", async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, frame } = await open(browser, 1440)
+    await frame.evaluate(() => {
+      const p = document.createElement("p")
+      p.id = "stock"
+      p.textContent = "Available in Madrid. Available in Bilbao."
+      document.querySelector("main > article").append(p)
+      const range = document.createRange()
+      const at = p.textContent.lastIndexOf("Available")
+      range.setStart(p.firstChild, at)
+      range.setEnd(p.firstChild, at + "Available in ".length)
+      getSelection().removeAllRanges()
+      getSelection().addRange(range)
+      document.dispatchEvent(new MouseEvent("mouseup"))
+    })
+    await page.waitForFunction(() => window.posts.some((m) => m.type === "selection" && m.quote === "Available in"))
+    const selected = await page.evaluate(() => window.posts.findLast((m) => m.type === "selection"))
+    assert.deepEqual(selected.quoteContext, { prefix: "Available in Madrid. ", suffix: " Bilbao." })
+    await frame.evaluate(() => {
+      getSelection().removeAllRanges()
+      document.querySelector("#stock").innerHTML = "<b>Today</b> Available in Madrid. Available  in Bilbao."
+    })
+    const marker = text("c9", selected.quote, { selector: selected.selector, quoteContext: selected.quoteContext })
+    await page.evaluate(
+      (marker) =>
+        document
+          .querySelector("iframe")
+          .contentWindow.postMessage({ __drop: true, type: "markers", markers: [marker] }, "*"),
+      marker,
+    )
+    await frame.waitForSelector('#stock drop-bubble[data-id="c9"]')
+    assert.equal(
+      await frame.evaluate(() => document.querySelector("#stock drop-bubble").nextSibling.textContent),
+      " Bilbao.",
+    )
+  } finally {
+    await browser.close()
+  }
+})

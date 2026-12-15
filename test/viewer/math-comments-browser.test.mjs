@@ -93,28 +93,43 @@ test("comments quote, anchor, and mark text around and inside math, and leave th
       into.setEnd(p.querySelector("math mi").firstChild, 1)
       const display = document.createRange()
       display.selectNodeContents(document.querySelector("math[display=block]"))
-      // A letter in a formula, with the same letter in the prose before it, and a formula with invisible space.
-      const [stock, phantom] = [...document.querySelectorAll("main p")]
-        .find((p) => p.textContent.includes("capital stock"))
-        .querySelectorAll("math")
-      const letter = document.createRange()
-      letter.selectNodeContents(stock)
-      const spaced = document.createRange()
-      spaced.selectNodeContents(phantom)
-      return { into: select(into), display: select(display), letter: select(letter), spaced: select(spaced) }
+      return { into: select(into), display: select(display) }
     })
+    const selectFormula = async (index) => {
+      const quote = await probe.frame.evaluate((index) => {
+        const paragraph = [...document.querySelectorAll("main p")].find((p) => p.textContent.includes("capital stock"))
+        const range = document.createRange()
+        range.selectNodeContents(paragraph.querySelectorAll("math")[index])
+        getSelection().removeAllRanges()
+        getSelection().addRange(range)
+        document.dispatchEvent(new Event("mouseup"))
+        return getSelection().toString().trim().replace(/\s+/g, " ")
+      }, index)
+      const message = await probe.page.waitForFunction(
+        (quote) => window.posts.find((m) => m.type === "selection" && m.quote === quote),
+        quote,
+      )
+      const { quoteContext, selector } = await message.jsonValue()
+      return { quote, quoteContext, selector }
+    }
+    const letter = await selectFormula(0)
+    const spaced = await selectFormula(1)
     await probe.context.close()
     assert.match(quotes.into, /^output is \S+$/)
     assert.ok(quotes.display.length > 10, quotes.display)
+    assert.match(letter.quoteContext?.prefix, /capital stock/)
+    assert.match(spaced.quoteContext?.prefix, /with input/)
 
-    const { context, frame } = await open(browser, [
+    const { context, frame, page } = await open(browser, [
       comment("c1", "In the Solow model, output is"),
       comment("c2", quotes.into),
       comment("c3", quotes.display),
-      comment("c4", quotes.letter),
-      comment("c5", quotes.spaced),
+      { ...comment("c4", letter.quote), ...letter },
+      { ...comment("c5", spaced.quote), ...spaced },
+      comment("c6", letter.quote),
     ])
     await frame.waitForFunction(() => document.querySelectorAll("drop-bubble").length === 5, null, { timeout: 8000 })
+    await page.waitForFunction(() => window.posts.some((m) => m.type === "unplaced" && m.ids.includes("c6")))
     const drawn = await frame.evaluate(() => ({
       marked: CSS.highlights.get("drop-margin")?.size ?? 0,
       // MathML holds no HTML: a bubble at a quote's end inside a formula goes right after its <math>.
@@ -159,7 +174,9 @@ test("runtime selections preserve compatibility characters in prose across math"
       await probe.page.waitForFunction(() => window.posts.some((m) => m.type === "selection" && m.quote))
       const saved = await probe.page.evaluate(() => window.posts.findLast((m) => m.type === "selection" && m.quote))
       await probe.context.close()
-      const restored = await open(browser, [{ ...comment("c1", saved.quote), selector: saved.selector }])
+      const restored = await open(browser, [
+        { ...comment("c1", saved.quote), selector: saved.selector, quoteContext: saved.quoteContext },
+      ])
       await restored.frame.waitForFunction(() => document.querySelector("drop-bubble"))
       const range = await restored.frame.evaluate(() => {
         const range = [...CSS.highlights.get("drop-margin")][0]

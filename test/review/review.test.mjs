@@ -2334,3 +2334,23 @@ test("a review keeps the source image key separate from its screenshot", async (
   const stored = sql.prepare("SELECT anchor FROM vitehub_comment_threads").get()
   assert.equal(JSON.parse(stored.anchor).imageKey, undefined)
 })
+
+test("a repeated quote keeps its context in the Comments anchor only", async () => {
+  insertDrop("doc")
+  state.who = who
+  const quoteContext = { prefix: "One apple. ", suffix: " pear." }
+  const input = { kind: "text", selector: "#stock", quote: "One", quoteContext, ox: 0, oy: 0, body: "Which one?" }
+  const posted = await dropCommentsPost(
+    request("/api/drops/doc/comments", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(input),
+      id: "doc",
+    }),
+  )
+  const [listed] = await dropComments(request("/api/drops/doc/comments", { id: "doc" }))
+  assert.deepEqual(listed.quoteContext, quoteContext)
+  const stored = sql.prepare("SELECT anchor, metadata FROM vitehub_comment_threads WHERE id = ?").get(posted.id)
+  assert.deepEqual(JSON.parse(stored.anchor), { kind: "text", selector: "#stock", exact: "One", ...quoteContext })
+  assert.equal(JSON.parse(stored.metadata).quoteContext, undefined)
+})

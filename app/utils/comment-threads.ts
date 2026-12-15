@@ -1,3 +1,4 @@
+import { commentAnchor } from "#shared/comment-anchor"
 import { lastMessage } from "#shared/feedback"
 import type { CommentActor, CommentMessage, CommentSubject, CommentThread, CommentUser } from "vite-hub/comments/client"
 import type { CommentAgent, CommentAttachment, CommentReply, DropComment, DropDetail } from "#shared/types"
@@ -49,7 +50,7 @@ export function toThread(comment: DropComment, subject: CommentSubject): Comment
     scope: `${subject.kind}:${subject.id}`,
     n: comment.n,
     subject,
-    anchor: { kind: "page" },
+    anchor: commentAnchor(comment),
     status: comment.resolved ? "resolved" : "open",
     ...(comment.resolved && comment.resolvedAt ? { resolvedAt: comment.resolvedAt } : {}),
     author: person(comment.authorId, comment.authorName, comment.authorImage),
@@ -59,7 +60,7 @@ export function toThread(comment: DropComment, subject: CommentSubject): Comment
     resolvedActor: comment.resolvedBy?.agent ? actor(comment.resolvedBy.agent) : undefined,
     revision: comment.version,
     createdAt: comment.createdAt,
-    updatedAt: Math.max(...messages.map((item) => item.editedAt ?? item.createdAt)),
+    updatedAt: Math.max(comment.updatedAt, ...messages.map((item) => item.editedAt ?? item.createdAt)),
     ...(comment.requestId ? { requestId: comment.requestId } : {}),
     ...(comment.delivery ? { delivery: comment.delivery } : {}),
   }

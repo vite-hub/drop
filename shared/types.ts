@@ -2,7 +2,8 @@ import type { CommentDelivery } from "vite-hub/comments/client"
 import type { AgentMetadata } from "./agent"
 import type { Lifetime } from "./expiry"
 import type { Role } from "./roles"
-import type { Ink, ReviewBuild } from "./schemas"
+import type { Ink } from "vite-hub/comments/anchor"
+import type { ReviewBuild } from "./schemas"
 import type { DropMode, Share } from "./share"
 
 export const DROP_KINDS = ["markdown", "html", "image", "file", "app", "folder", "site", "board", "link"] as const
@@ -376,6 +377,7 @@ export interface DropComment {
   ow: number
   oh: number
   quote: string | null
+  quoteContext?: { prefix: string; suffix: string }
   suggestion: string | null
   at: number | null
   pdfPage: number | null

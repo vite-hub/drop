@@ -436,3 +436,21 @@ test("a screenshot that comes in after the next area started lands on its own co
   assert.equal(await state.shotFor(state.popover.value.shot, 5), null)
   assert.equal(await state.shotFor(undefined), null)
 })
+
+test("a text draft keeps the selection context through the frame", () => {
+  const state = viewer()
+  const quoteContext = { prefix: "One apple. ", suffix: " pear." }
+  state.receive(
+    {
+      type: "selection",
+      quote: "One",
+      quoteContext,
+      selector: "p",
+      label: "Paragraph",
+      rect: { top: 0, left: 0, bottom: 10, right: 50 },
+    },
+    { top: 0, left: 0, scale: 1 },
+  )
+  state.commentOnSelection()
+  assert.deepEqual(state.popover.value.pending.quoteContext, quoteContext)
+})
