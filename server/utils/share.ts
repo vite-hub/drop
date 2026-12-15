@@ -52,7 +52,7 @@ export function shareFields(
   const policy = sharePolicy(event)
   const { publicLinkDays } = policy
   const mode: DropMode = policy.mode === "team" || drop.team ? "team" : "personal"
-  const share = requested ?? defaultShare(mode, publicLinkDays, drop.nested)
+  const share = requested ?? (drop.teamFolder ? "team" : defaultShare(mode, publicLinkDays, drop.nested))
   const blocked = shareBlock(share, mode, publicLinkDays, drop, teamsEnabled(event))
   if (blocked) throw new HTTPError({ status: 400, statusText: `${blocked}${nextStep(share, mode)}` })
   return { share, publicUntil: isPublic(share) ? publicUntilFrom(publicLinkDays, drop.lifetime, now) : null }

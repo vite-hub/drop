@@ -88,7 +88,7 @@ Canvas details (flows, URL items for live previews, every page of a preview, var
 
 ## 4. Publish the first round
 
-Check the audience before publishing. New personal drops are unlisted and anyone with the link can view them. Team drops default to the team. For sensitive prototypes use `share: "private"` outside shared folders. Otherwise omit `share`, including on revisions, and report the access Drop returns.
+Check the audience before publishing. On personal and team hosts, anyone with the link can view a new top-level prototype by default. For internal prototypes on a team host use `share: "team"` outside public folders. For sensitive prototypes use `share: "private"` outside shared folders. Otherwise omit `share`, including on revisions, and report the access Drop returns.
 
 Call `list_folders` and use a folder that fits the audience and purpose. Publish ONE page with `publish`: `html`, a `title`, a `slug`, `lifetime: "temporary"` unless it goes in a folder, and a `changelog` that names the question the items answer. Fix any warnings from `publish` and submit corrections with `previous` and `base`. Only open the prototype if the user asks for a visual check. One page holds every item; a doc of links or one drop per item splits the comments and the comparison.
 

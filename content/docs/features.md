@@ -23,7 +23,7 @@ More in [Comments](/docs/review#comments).
 
 ## Who can open a link? {#sharing}
 
-New top-level drops start with an unlisted **Public link** on a personal Drop and **Team** on a team Drop. Choose **Restricted** to limit access to the owner, admins and invited people. Open **Share** to invite someone by name or account email, let the team open or edit the drop, or share a public link. Invitations and requests to comment land in the [Inbox](/docs/review#inbox).
+New top-level drops start with a **Public link** on both personal and team hosts by default. Anyone with the link can read them. Choose **Team** on a team host for internal work. Choose **Restricted** to limit access to the owner, admins and invited people. Open **Share** to invite someone by name or account email, let the team open or edit the drop, or share a public link. Invitations and requests to comment land in the [Inbox](/docs/review#inbox).
 
 ::docs-figure{name="share" .mx-auto .max-w-sm}
 ::
